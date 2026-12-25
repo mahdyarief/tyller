@@ -13,6 +13,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+from procstats import ROLE_LABEL, ROLE_ORDER  # noqa: E402, F401
 from lab_report_intervals import (  # noqa: E402, F401
     MIB,
     _counters,

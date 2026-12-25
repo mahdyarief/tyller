@@ -62,6 +62,7 @@ from app_report_metrics import (  # noqa: E402, F401
     _series_by_role,
     _series_metrics,
     _smooth_metrics,
+    _timeline_metrics,
     compute_metrics,
     round_metrics,
     timeline_windows,
