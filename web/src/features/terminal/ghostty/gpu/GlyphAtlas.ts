@@ -14,6 +14,8 @@ export {
   GLYPH_ENTRY_FLAG_NEIGHBOUR, GLYPH_ENTRY_FLAG_SYMBOL, GLYPH_ENTRY_WORDS,
 };
 
+/**
+ * A glyph atlas shared by every surface that uses one font at one device pixel
  * ratio. Pixels live only on the GPU: glyphs are written with `writeTexture`
  * when rasterized and the textures grow 1024^2 -> 2048^2 -> 4096^2 (colour:
  * 512^2 -> 2048^2) by a GPU copy before anything is evicted. When the largest

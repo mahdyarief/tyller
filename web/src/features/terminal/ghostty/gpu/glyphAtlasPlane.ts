@@ -36,8 +36,6 @@ export type Plane = {
   readonly allocator: SkylineAtlasAllocator;
 };
 
-/**
-
 export function bytesPerTexel(plane: Plane): number {
   return plane.format === "r8unorm" ? 1 : 4;
 }
