@@ -1,0 +1,62 @@
+//! Titles and notes: what is allowed, and how other text is made to fit.
+
+use super::*;
+
+pub(super) fn forbidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c as u32,
+            0x200E..=0x200F | 0x202A..=0x202E | 0x2066..=0x2069
+        )
+}
+
+pub fn validate_title(title: &str) -> Result<(), TaskError> {
+    let count = title.chars().count();
+    if count == 0 {
+        return Err(TaskError::new("invalid_input", "title is empty"));
+    }
+    if count > MAX_TITLE {
+        return Err(TaskError::new("invalid_input", "title is too long"));
+    }
+    if title.chars().any(forbidden) {
+        return Err(TaskError::new("invalid_input", "title has forbidden characters"));
+    }
+    Ok(())
+}
+
+pub fn validate_note(note: &str) -> Result<(), TaskError> {
+    if note.chars().count() > MAX_NOTE {
+        return Err(TaskError::new("invalid_input", "note is too long"));
+    }
+    if note.chars().any(forbidden) {
+        return Err(TaskError::new("invalid_input", "note has forbidden characters"));
+    }
+    Ok(())
+}
+
+/// Plain text only, one line, within the limits.
+fn clean_text(text: &str, max: usize) -> String {
+    let line: String = text
+        .chars()
+        .map(|c| if forbidden(c) { ' ' } else { c })
+        .collect();
+    line.trim().chars().take(max).collect()
+}
+
+pub(super) fn clean_title(title: &str) -> Option<String> {
+    let cleaned = clean_text(title, MAX_TITLE);
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+pub(super) fn clean_note_or(note: Option<&str>, fallback: &str) -> String {
+    let cleaned = note.map(|text| clean_text(text, MAX_NOTE)).unwrap_or_default();
+    if cleaned.trim().is_empty() {
+        fallback.to_owned()
+    } else {
+        cleaned
+    }
+}
