@@ -31,23 +31,14 @@ fn traversal_and_absolute_entries_are_rejected() {
 #[test]
 fn symlink_entry_is_rejected() {
     let dest = tempfile::tempdir().unwrap();
-    // zip 9.9's writer keeps only permission bits in unix_permissions, so
-    // build the symlink entry from a real symlink on disk.
-    let target = tempfile::tempdir().unwrap();
-    std::fs::write(target.path().join("passwd"), b"root").unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(target.path().join("passwd"), target.path().join("link")).unwrap();
-    #[cfg(unix)]
+    let mut buf = Vec::new();
     {
-        let mut buf = Vec::new();
-        {
-            let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-            let opts = zip::write::SimpleFileOptions::default();
-            w.add_symlink("link", "/etc/passwd", opts).unwrap();
-            w.finish().unwrap();
-        }
-        assert!(unpack(Cursor::new(buf), dest.path()).is_err());
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+        let opts = zip::write::SimpleFileOptions::default();
+        w.add_symlink("link", "/etc/passwd", opts).unwrap();
+        w.finish().unwrap();
     }
+    assert!(unpack(Cursor::new(buf), dest.path()).is_err());
 }
 
 #[test]

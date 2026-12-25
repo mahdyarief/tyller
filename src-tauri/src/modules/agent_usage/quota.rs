@@ -861,10 +861,10 @@ fn codex_command(path: &Path, dirs: &[PathBuf], deps: &Deps) -> Option<Command> 
     Some(command)
 }
 
-fn kill_child(child: &mut Child, pid: u32) {
+fn kill_child(child: &mut Child) {
     #[cfg(unix)]
     unsafe {
-        libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
+        libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
     }
     let _ = child.kill();
     let _ = child.wait();
@@ -872,20 +872,16 @@ fn kill_child(child: &mut Child, pid: u32) {
 
 struct ChildGuard {
     child: Option<Child>,
-    pid: u32,
 }
 
 impl ChildGuard {
-    fn new(child: Child, pid: u32) -> Self {
-        Self {
-            child: Some(child),
-            pid,
-        }
+    fn new(child: Child) -> Self {
+        Self { child: Some(child) }
     }
 
     fn kill(&mut self) {
         if let Some(mut child) = self.child.take() {
-            kill_child(&mut child, self.pid);
+            kill_child(&mut child);
         }
     }
 }
@@ -935,8 +931,7 @@ fn fetch_codex(deps: &Deps, now: u64) -> Stored {
     let Ok(child) = command.spawn() else {
         return failure(CODEX_FAILED, now);
     };
-    let pid = child.id();
-    let mut guard = ChildGuard::new(child, pid);
+    let mut guard = ChildGuard::new(child);
     #[cfg(test)]
     if PANIC_CODEX.swap(false, Ordering::SeqCst) {
         std::thread::sleep(Duration::from_millis(100));

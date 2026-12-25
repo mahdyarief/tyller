@@ -255,6 +255,7 @@ pub(crate) mod hook_end_to_end {
 
     impl Server {
         /// What the terminal of this server's pane gets.
+        #[cfg(unix)]
         pub(crate) fn shell(&self) -> ShellControlEnv {
             ShellControlEnv {
                 address: self.address.clone(),

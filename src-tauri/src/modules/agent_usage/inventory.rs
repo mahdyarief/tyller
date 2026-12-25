@@ -392,17 +392,14 @@ fn is_executable_file(path: &Path) -> bool {
     let Ok(meta) = fs::metadata(path) else {
         return false;
     };
-    if !meta.is_file() {
-        return false;
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o111 != 0
+        meta.is_file() && meta.permissions().mode() & 0o111 != 0
     }
     #[cfg(not(unix))]
     {
-        true
+        meta.is_file()
     }
 }
 
@@ -466,6 +463,7 @@ pub(super) fn run_command(
         cmd.process_group(0);
     }
     let mut child = cmd.spawn().map_err(|_| RunError::Spawn)?;
+    #[cfg(unix)]
     let pid = child.id();
     let (sender, receiver) = mpsc::channel();
     let mut readers = 0usize;
@@ -927,6 +925,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     fn wait_idle(env: Option<OsString>, home: Option<PathBuf>, now: Instant) -> Vec<Value> {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {

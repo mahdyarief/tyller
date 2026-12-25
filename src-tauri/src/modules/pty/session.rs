@@ -266,7 +266,7 @@ impl Session {
     pub(crate) fn submitted(&self) -> watch::Receiver<(u64, usize)> {
         self.submitted.subscribe()
     }
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn replay_snapshot(&self) -> (u64, u64, Vec<u8>) { self.output.replay_snapshot() }
     pub(crate) fn replay_since(&self, seq: u64) -> super::queue::ReplaySince { self.output.replay_since(seq) }
     /// Output that rebuilds this terminal for a viewer that starts empty. A
