@@ -118,17 +118,21 @@ pub(crate) fn authorize_mutation_entry(
     }
 }
 
-// Legacy host-spelling wrappers, kept for the explorer and host tests that
-// already hold canonical `PathBuf`s. New callers use the backend forms above.
+/// The root as `std::fs::canonicalize` spells it, which on Windows is not the
+/// form we show: compare it only with paths from that same call.
 pub(crate) fn resolve_authorized_root_path(
     root: &str,
     workspace: &WorkspaceEnv,
     registry: &WorkspaceRegistry,
 ) -> Result<std::path::PathBuf, String> {
-    let ws = backend_for(workspace);
-    Ok(std::path::PathBuf::from(resolve_authorized_root(
-        &*ws, root, registry,
-    )?))
+    let root = registry
+        .canonicalize_cached(resolve_path(root, workspace))
+        .map_err(|error| format!("workspace root is not accessible: {error}"))?;
+    if registry.is_authorized(&root) {
+        Ok(root)
+    } else {
+        Err(format!("workspace root is not authorized: {}", super::to_canon(root)))
+    }
 }
 
 pub(crate) fn authorize_mutation_entry_path(path: &Path, root: &Path) -> Result<(), String> {
@@ -610,12 +614,6 @@ pub(crate) fn create_file_path(pth: &Path) -> Result<(), String> {
 pub(crate) fn create_dir_path(pth: &Path) -> Result<(), String> {
     let ws = backend_for(&WorkspaceEnv::Local);
     create_dir(&*ws, &pth.to_string_lossy())
-}
-pub(crate) fn fs_move_impl_path(from: &Path, to: &Path, root: &Path, expected: Option<&str>, workspace: &WorkspaceEnv) -> Result<FsMoveResult, String> {
-    // Host spelling only; SSH callers use fs_move_impl with the backend.
-    let _ = workspace;
-    let ws = backend_for(&WorkspaceEnv::Local);
-    fs_move_impl(&*ws, &from.to_string_lossy(), &to.to_string_lossy(), &root.to_string_lossy(), expected)
 }
 
 #[cfg(test)]
