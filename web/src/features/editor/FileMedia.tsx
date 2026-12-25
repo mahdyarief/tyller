@@ -1,0 +1,152 @@
+import "./FileMedia.css";
+import { lazy } from "solid-js";
+
+const LazyImagePreview = lazy(() => import("./ImagePreview"), {
+  export: "ImagePreview",
+});
+
+import { createAssetGrant } from "@/core/assetGrant";
+import type { WorkspaceEnv } from "@/core/commands";
+import {
+  bindMediaPlayback,
+  type MediaPreviewKind,
+} from "@/features/editor/lib/mediaPreview";
+import { getWindowInactive, subscribeWindowInactive } from "@/features/theme";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+} from "solid-js";
+
+function Playback(props: {
+  kind: "audio" | "video";
+  src: string;
+  active: boolean;
+}) {
+  const [inactive, setInactive] = createSignal(getWindowInactive());
+  const [media, setMedia] = createSignal<HTMLMediaElement>();
+  onSettled(() => {
+    const sync = () => setInactive(getWindowInactive());
+    const stop = subscribeWindowInactive(sync);
+    sync();
+    return stop;
+  });
+  const active = () => props.active && !inactive();
+  createEffect(
+    () => ({ element: media(), active: active() }),
+    ({ element, active }) => element && bindMediaPlayback(element, active),
+  );
+  return (
+    <Show
+      when={props.kind === "video"}
+      fallback={
+        // biome-ignore lint/a11y/useMediaCaption: Local file previews cannot assume a caption track.
+        <audio
+          ref={setMedia}
+          controls
+          preload="metadata"
+          class="w-full max-w-md"
+          hidden={!active()}
+          src={props.src}
+        />
+      }
+    >
+      {/* biome-ignore lint/a11y/useMediaCaption: Local file previews cannot assume captions. */}
+      <video
+        ref={setMedia}
+        controls
+        preload="metadata"
+        class="max-w-full max-h-full"
+        hidden={!active()}
+        src={props.src}
+      />
+    </Show>
+  );
+}
+
+function sameWorkspace(
+  a: WorkspaceEnv | null,
+  b: WorkspaceEnv | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  return a.kind !== "wsl" || (b.kind === "wsl" && a.distro === b.distro);
+}
+
+export function FileMedia(props: {
+  kind: MediaPreviewKind;
+  path: string;
+  size?: number;
+  workspace: WorkspaceEnv | null;
+  active: boolean;
+}) {
+  const workspace = createMemo(() => props.workspace, {
+    equals: sameWorkspace,
+  });
+  const grant = createAssetGrant(() => props.path, workspace);
+  const name = () => props.path.split(/[\\/]/).pop();
+  const formatBytes = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  };
+  return (
+    <Show
+      when={grant.urlFor(props.path)}
+      fallback={
+        <div class="p-4 text-xs text-muted-foreground">
+          <Show when={grant.error()} fallback="Loading media preview…">
+            {(error) => (
+              <>
+                <p role="alert">Media preview unavailable: {error()}</p>
+                <button
+                  type="button"
+                  class="mt-2 underline"
+                  onClick={grant.retry}
+                >
+                  Retry
+                </button>
+              </>
+            )}
+          </Show>
+        </div>
+      }
+    >
+      {(src) => (
+        <Switch>
+          <Match when={props.kind === "image"}>
+            <LazyImagePreview
+              src={src()}
+              name={name() ?? ""}
+              sizeLabel={
+                props.size !== undefined ? formatBytes(props.size) : undefined
+              }
+            />
+          </Match>
+          <Match when={props.kind === "pdf"}>
+            <div class="flex h-full min-h-0 flex-col items-center justify-center bg-background p-4 overflow-auto">
+              <iframe
+                src={src()}
+                class="w-full h-full border-none"
+                title={name()}
+              />
+            </div>
+          </Match>
+          <Match when={props.kind === "video" || props.kind === "audio"}>
+            <div class="flex h-full min-h-0 flex-col items-center justify-center bg-background p-4 overflow-auto">
+              <Playback
+                kind={props.kind === "video" ? "video" : "audio"}
+                src={src()}
+                active={props.active}
+              />
+            </div>
+          </Match>
+        </Switch>
+      )}
+    </Show>
+  );
+}

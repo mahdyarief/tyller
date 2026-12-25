@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// foreign-daemon: the shared background process of another Tyller (condition C).
+// It listens on another address, with another token and pane, and records every
+// request the fake codex sends to it. It never logs the token.
+import fs from "node:fs";
+import path from "node:path";
+import net from "node:net";
+
+const [host, portText] = (process.env.REACH_FOREIGN_ADDR || "127.0.0.1:0").split(":");
+const port = Number(portText);
+const token = process.env.REACH_FOREIGN_TOKEN || "";
+const pane = String(process.env.REACH_FOREIGN_PANE || "");
+const home = process.env.HOME || "";
+const dir = path.join(home, "fake-agents");
+fs.mkdirSync(dir, { recursive: true });
+
+const server = net.createServer((socket) => {
+  let buffer = "";
+  socket.on("data", (chunk) => {
+    buffer += chunk.toString("utf8");
+    for (;;) {
+      const at = buffer.indexOf("\n");
+      if (at < 0) break;
+      const line = buffer.slice(0, at).trim();
+      buffer = buffer.slice(at + 1);
+      if (!line) continue;
+      let message = null;
+      try { message = JSON.parse(line); } catch {}
+      const belongs = !!message && message.token === token && String(message.pane) === pane;
+      const record = { at: Date.now(), kind: message?.kind ?? "unknown", agent: message?.agent ?? null, belongs };
+      fs.appendFileSync(path.join(dir, "foreign-received.jsonl"), `${JSON.stringify(record)}\n`);
+      socket.write(`${JSON.stringify({ ok: false, error: belongs ? "foreign_pane" : "foreign_credentials", message: "this server belongs to another Tyller" })}\n`);
+    }
+  });
+  socket.on("error", () => {});
+});
+server.listen(port, host, () => {
+  fs.writeFileSync(path.join(dir, "foreign-ready"), `${host}:${port}\n`);
+});

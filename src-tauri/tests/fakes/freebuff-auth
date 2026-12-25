@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+// Stand-in for freebuff-auth and the Freebuff terminal program it runs. It
+// takes its task only as a person's paste and Enter, logs every byte it gets
+// so the test sees who wrote, and reports with the program the text names.
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const HOME = process.env.HOME;
+const log = (event, data = {}) =>
+  fs.appendFileSync(path.join(HOME, "fake-agents/events.jsonl"),
+    `${JSON.stringify({ at: Date.now(), agent: "freebuff", pane: process.env.TYLLER_PANE_ID, event, ...data })}\n`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+log("started", { argv: process.argv.slice(2) });
+if (process.argv.slice(2).join(" ") !== "run auto") process.exit(2);
+process.stdin.setRawMode(true);
+process.stdout.write("\x1b[?2004hFreebuff (stand-in) is ready. Paste a task.\r\n> ");
+
+// Scenario "monitor": nobody pastes a task. The file says what the screen does.
+if (fs.existsSync(path.join(HOME, "reach-fake/freebuff-mode"))) void show();
+async function show() {
+  let mode = "";
+  for (let turn = 0; ; turn++) {
+    const next = fs.readFileSync(path.join(HOME, "reach-fake/freebuff-mode"), "utf8").trim() || mode;
+    if (next !== mode) {
+      mode = next;
+      log("mode", { mode });
+      if (mode === "redraw") process.stdout.write("\x1b[2K\r> ");
+      if (mode === "end") process.exit(0);
+    }
+    if (mode === "spin") process.stdout.write(`\x1b[2K\r${"|/-\\"[turn % 4]} Working`);
+    await sleep(100);
+  }
+}
+
+let text = "";
+let busy = false;
+let asked;
+process.stdin.on("data", (chunk) => {
+  const got = chunk.toString("utf8");
+  if (asked && got.includes("\r")) asked();
+  log("input", { bytes: chunk.length });
+  if (got === "\x03") process.exit(0);
+  text += got;
+  const end = text.lastIndexOf("\x1b[201~");
+  if (busy || end < 0 || !text.slice(end).includes("\r")) return;
+  busy = true;
+  const task = text.slice(text.indexOf("\x1b[200~") + 6, end);
+  text = "";
+  void work(task).then(() => { busy = false; });
+});
+
+async function work(task) {
+  process.stdout.write("\r\nWorking.\r\n");
+  const program = /run: `("(?:[^"\\]|\\.)*"|\S+) task report /.exec(task)?.[1];
+  log("task", { text: task, program: program ?? null });
+  const tyller = (args) => {
+    const result = spawnSync("bash", ["-c", `${program} ${args}`], { encoding: "utf8" });
+    log("ran", { args, ok: result.status === 0, out: (result.stdout + result.stderr).slice(0, 300) });
+  };
+  const which = task.startsWith("Check") ? "second" : "first";
+  const gate = async (name) => {
+    while (!fs.existsSync(path.join(HOME, "reach-fake", `go-${name}-${which}`))) await sleep(100);
+  };
+  // Until the test saw what the person's own Enter does.
+  await gate("call");
+  if (task.includes("Read them once before you start")) tyller("task inbox");
+  if (which === "first") {
+    await gate("ask");
+    tyller('task report --message "Which icon do you mean?" --state question');
+    process.stdout.write("Which icon do you mean?\r\n> ");
+    await new Promise((resolve) => { asked = resolve; });
+    asked = undefined;
+    log("answered");
+  }
+  await gate("report");
+  tyller('task report --message "Icon done." --state done');
+  process.stdout.write("Reported.\r\n");
+}

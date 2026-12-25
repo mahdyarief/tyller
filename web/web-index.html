@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#111111" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Tyller</title>
+    <link rel="stylesheet" href="/boot.css" />
+    <script src="/theme-boot.js"></script>
+    <!-- Never cache private app data: the document and API are no-store. -->
+    <meta http-equiv="Cache-Control" content="no-store" />
+    <script type="module" src="/src/web/main.tsx"></script>
+    <style>
+      html, body, #root { height: 100%; margin: 0; }
+      body { overscroll-behavior: none; overflow-x: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div id="boot-loading" role="status" aria-live="polite" aria-label="Loading Tyller">
+        <img src="/logo.png" alt="" />
+        <div class="bar" aria-hidden="true"></div>
+        <span>Loading Tyller…</span>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,2 @@
+#!/bin/sh
+REACH_FAKE_NAME=codex exec /usr/bin/node "$(dirname "$0")/fake-agent.mjs" "$@"

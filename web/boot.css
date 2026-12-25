@@ -1,0 +1,39 @@
+html { background: #1e1e1e; color-scheme: dark; }
+html.light { background: #ffffff; color-scheme: light; }
+@media (prefers-color-scheme: light) {
+  html:not(.dark) { background: #ffffff; color-scheme: light; }
+}
+#boot-loading {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px;
+  font: 500 12px ui-monospace, monospace;
+  background: #1e1e1e; color: #a1a1aa;
+  animation: boot-in 0.2s ease-out 0.15s both;
+}
+html.light #boot-loading { background: #fff; color: #52525b; }
+@media (prefers-color-scheme: light) {
+  html:not(.dark) #boot-loading { background: #fff; color: #52525b; }
+}
+#boot-loading img { width: 44px; height: 44px; opacity: 0.9; }
+/* One quiet indeterminate bar under the mark instead of a spinner. */
+#boot-loading .bar {
+  position: relative; width: 96px; height: 2px; overflow: hidden;
+  border-radius: 2px; background: currentColor;
+  background: color-mix(in srgb, currentColor 25%, transparent);
+}
+/* Stepped like the app's .tyller-progress-sweep, not a repaint every frame. */
+#boot-loading .bar::after {
+  content: ""; position: absolute; inset: 0; width: 25%;
+  border-radius: inherit; background: currentColor;
+  animation: boot-slide 1.6s steps(24, end) infinite;
+}
+/* The words only appear when loading is slow enough to wonder about. */
+#boot-loading span { opacity: 0; animation: boot-in 0.3s ease-out 2.5s both; }
+@keyframes boot-slide {
+  from { transform: translateX(-100%); } to { transform: translateX(400%); }
+}
+@keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #boot-loading, #boot-loading span { animation: none; opacity: 1; }
+  #boot-loading .bar::after { animation: none; width: 100%; opacity: 0.5; }
+}

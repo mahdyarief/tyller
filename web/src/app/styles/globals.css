@@ -1,0 +1,667 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./fonts.css";
+@import "./code-highlight.css";
+
+@custom-variant data-checked (&:where([data-state="checked"], [data-checked]:not([data-checked="false"])));
+@custom-variant data-unchecked (&:where([data-state="unchecked"], [data-unchecked]:not([data-unchecked="false"])));
+@custom-variant data-disabled (&:where([data-disabled]:not([data-disabled="false"])));
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
+
+@custom-variant dark (&:is(.dark *));
+
+/* Tailwind v4 only applies hover styles inside `@media (hover: hover)`. A
+   touchscreen laptop can report `hover: none` even while a mouse is in use,
+   which switched off every hover style in the app. Apply them unconditionally. */
+@custom-variant hover (&:hover);
+
+/* Loading indicators tick instead of animating every display frame. An
+ * infinite smooth animation keeps the compositor producing frames at the
+ * display rate for as long as it is on screen; `steps()` caps that at a
+ * handful of repaints per second, which is all a spinner or placeholder pulse
+ * needs to read as "working". Spinner: 1 turn = 12 ticks. Pulse: each of the
+ * two half-cycles = 4 ticks (4 fps). */
+/* Touch: a control looks the same, its area is at least 44 px. The control
+ * needs a position of its own. */
+@utility hit-area {
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--hit-width, 44px));
+      height: max(100%, var(--hit-height, 44px));
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/* Bars whose buttons touch each other: the areas grow up and down only. */
+@utility hit-dense {
+  --hit-width: 100%;
+}
+
+@theme {
+  --animate-spin: spin 1s steps(12, end) infinite;
+  --animate-pulse: pulse 2s steps(4, end) infinite;
+}
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'JetBrains Mono', ui-monospace, monospace;
+    --color-koma-bg: var(--background);
+    --color-koma-fg: var(--foreground);
+    --color-koma-panel: var(--sidebar);
+    --color-koma-dim: var(--muted-foreground);
+    --color-koma-border: var(--sidebar-border);
+    --color-koma-hover: color-mix(in srgb, var(--foreground) 7%, transparent);
+    --color-koma-active: var(--sidebar-accent);
+    --color-koma-accent: var(--sidebar-ring);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --color-frame: var(--frame);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Baseline tokens mirror the built-in default theme, so the first paint already
+ * matches what `applyTheme` writes a frame later. */
+:root {
+    --background: #ffffff;
+    --foreground: #111111;
+    --card: #f5f6f7;
+    --card-foreground: #111111;
+    --popover: #ffffff;
+    --popover-foreground: #111111;
+    --primary: #111111;
+    --primary-foreground: #ffffff;
+    --secondary: #ededed;
+    --secondary-foreground: #111111;
+    --muted: #ededed;
+    --muted-foreground: #656565;
+    --accent: #e5e5e5;
+    --accent-foreground: #111111;
+    --destructive: #c0392f;
+    --border: rgba(0, 0, 0, 0.09);
+    --input: rgba(0, 0, 0, 0.13);
+    --ring: #8a8a8a;
+    --chart-1: #111111;
+    --chart-2: #4a4a4a;
+    --chart-3: #656565;
+    --chart-4: #8a8a8a;
+    --chart-5: #b4b4b4;
+    --radius: 0.3rem;
+    --sidebar: #f5f6f7;
+    --sidebar-foreground: #111111;
+    --sidebar-primary: #111111;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e5e5e5;
+    --sidebar-accent-foreground: #111111;
+    --sidebar-border: rgba(0, 0, 0, 0.09);
+    --sidebar-ring: #147442;
+}
+
+.dark {
+    --background: #1e1e1e;
+    --foreground: #e2e2e2;
+    --card: #272727;
+    --card-foreground: #e2e2e2;
+    --popover: #272727;
+    --popover-foreground: #e2e2e2;
+    --primary: #e2e2e2;
+    --primary-foreground: #1e1e1e;
+    --secondary: #343434;
+    --secondary-foreground: #e2e2e2;
+    --muted: #272727;
+    --muted-foreground: #ababab;
+    --accent: #343434;
+    --accent-foreground: #e2e2e2;
+    --destructive: #e35d5d;
+    --border: rgba(255, 255, 255, 0.09);
+    --input: rgba(255, 255, 255, 0.13);
+    --ring: #8a8a8a;
+    --chart-1: #e2e2e2;
+    --chart-2: #b4b4b4;
+    --chart-3: #8a8a8a;
+    --chart-4: #656565;
+    --chart-5: #4a4a4a;
+    --sidebar: #272727;
+    --sidebar-foreground: #e2e2e2;
+    --sidebar-primary: #e2e2e2;
+    --sidebar-primary-foreground: #1e1e1e;
+    --sidebar-accent: #343434;
+    --sidebar-accent-foreground: #e2e2e2;
+    --sidebar-border: rgba(255, 255, 255, 0.09);
+    --sidebar-ring: #8bdba1;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    overflow: hidden;
+    }
+  html, body, #root {
+    height: 100%;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+
+:root {
+  --terminal-background: var(--background);
+  --terminal-foreground: var(--foreground);
+  --terminal-cursor: var(--foreground);
+  --terminal-cursor-accent: var(--background);
+  --terminal-selection: var(--accent);
+  --terminal-ansi-black: #111111;
+  --terminal-ansi-red: #c0392f;
+  --terminal-ansi-green: #2f7d4f;
+  --terminal-ansi-yellow: #a37413;
+  --terminal-ansi-blue: #2f6bb5;
+  --terminal-ansi-magenta: #8a4fb5;
+  --terminal-ansi-cyan: #227d85;
+  --terminal-ansi-white: #cfcfcf;
+  --terminal-ansi-bright-black: #656565;
+  --terminal-ansi-bright-red: #d94f42;
+  --terminal-ansi-bright-green: #3d9c64;
+  --terminal-ansi-bright-yellow: #bf8a1f;
+  --terminal-ansi-bright-blue: #3f82d4;
+  --terminal-ansi-bright-magenta: #a065cf;
+  --terminal-ansi-bright-cyan: #2b98a2;
+  --terminal-ansi-bright-white: #111111;
+}
+
+/* The default theme short-circuits `applyTheme` (ThemeProvider calls
+ * clearTheme instead), so these vars are the whole palette, not a pre-paint
+ * placeholder. An unscoped ANSI block would put dark colours on a white
+ * terminal for every light-mode user. */
+.dark {
+  --terminal-ansi-black: #3f3f3f;
+  --terminal-ansi-red: #e35d5d;
+  --terminal-ansi-green: #6ec48f;
+  --terminal-ansi-yellow: #e0b34d;
+  --terminal-ansi-blue: #6ea8e8;
+  --terminal-ansi-magenta: #b98ce0;
+  --terminal-ansi-cyan: #5fc6cc;
+  --terminal-ansi-white: #d8d8d8;
+  --terminal-ansi-bright-black: #6e6e6e;
+  --terminal-ansi-bright-red: #f27f7f;
+  --terminal-ansi-bright-green: #85d9a4;
+  --terminal-ansi-bright-yellow: #eec469;
+  --terminal-ansi-bright-blue: #8dbcf2;
+  --terminal-ansi-bright-magenta: #cba5ee;
+  --terminal-ansi-bright-cyan: #7bdbe0;
+  --terminal-ansi-bright-white: #f7f7f7;
+}
+
+:root {
+  --app-zoom: 1;
+  --editor-font-size: 13px;
+}
+
+:root {
+  --frame: var(--background);
+  --pane-radius: 0px;
+  --pane-shadow: none;
+}
+
+.tyller-pane {
+  border-radius: var(--pane-radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  box-shadow: var(--pane-shadow);
+  overflow: hidden;
+}
+
+/* Window vibrancy (macOS NSVisualEffectView / Windows Mica). Only the frame
+ * goes translucent: panes keep `--background` so terminal and editor text
+ * stays on a solid, readable surface and the terminal canvas still matches its
+ * container. Redefining `--frame` rather than layering an overlay means
+ * `bg-frame` and the borderless-chrome `#root` both follow automatically. */
+html[data-vibrancy="on"],
+html[data-vibrancy="on"] body {
+  background: transparent;
+}
+html[data-vibrancy="on"] {
+  --frame: color-mix(in oklab, var(--card) 55%, transparent);
+}
+
+html[data-chrome="borderless"] {
+  --window-radius: 12px;
+}
+html[data-chrome="borderless"] .tyller-bg-surface {
+  border-radius: var(--window-radius);
+}
+/* Window drag (macOS WebKit): while `data-live-resize` is set (see
+ * modules/theme/livePageResize) the document is given an invisible size rounded
+ * up to the tile quantum, so the page tile does not change size at every step.
+ * WebKit allocates a new viewport-sized IOSurface per step otherwise (hundreds
+ * of MiB for a drag) and frees them only after it ends. Hidden and
+ * non-interactive: nothing paints or hit-tests there. */
+html[data-live-resize] body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: round(up, 100vw, 512px);
+  height: round(up, 100vh, 512px);
+  visibility: hidden;
+  pointer-events: none;
+}
+.zoom-content {
+  zoom: var(--app-zoom);
+}
+.zoom-exempt {
+  zoom: calc(1 / var(--app-zoom));
+}
+
+/* Custom window chrome (Linux/Windows): the OS gives us a transparent
+ * borderless window, and we paint the rounded corners + border + shadow
+ * ourselves so the app doesn't look naked on GNOME/KDE/Hyprland. */
+html[data-chrome="borderless"],
+html[data-chrome="borderless"] body {
+  background: transparent !important;
+}
+html[data-chrome="borderless"] #root,
+html[data-chrome="borderless"] #settings-root {
+  height: 100%;
+  border-radius: var(--window-radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+html[data-chrome="borderless"] #root {
+  background: var(--frame);
+}
+/* The app is as high as the window (h-dvh); inside the 1px border that was 2px too many,
+ * so #root could be scrolled by them (focus does that, a wheel does not). */
+html[data-chrome="borderless"] #root > .h-dvh {
+  height: 100%;
+}
+
+/* Modal backdrops are portaled to body, outside the rounded app root. */
+html[data-chrome="borderless"] :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]) {
+  border-radius: var(--window-radius);
+}
+
+
+
+.cm-editor,
+.cm-scroller {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.cm-editor::-webkit-scrollbar,
+.cm-scroller::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input,
+textarea,
+[contenteditable="true"],
+.cm-editor,
+.select-text,
+.select-text * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Error text stays selectable even where the app disables selection globally. */
+[role="alert"],
+[role="alertdialog"],
+[role="alert"] :not(button):not(input):not(textarea):not([role="button"]),
+[role="alertdialog"] :not(button):not(input):not(textarea):not([role="button"]),
+.text-destructive,
+.text-destructive :not(button):not(input):not(textarea):not([role="button"]),
+.tyller-toast-copy,
+.tyller-toast-copy * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.cm-color-swatch {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.35em;
+  border-radius: 3px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  vertical-align: middle;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.cm-color-swatch-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+
+.no-scrollbar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.no-scrollbar::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+
+.no-scrollbar-deep,
+.no-scrollbar-deep * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.no-scrollbar-deep::-webkit-scrollbar,
+.no-scrollbar-deep *::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+
+/* Kill native scrollbars everywhere by default — Linux/Windows ship chunky
+ * Chromium bars that break the chrome, and macOS WKWebView flashes its overlay
+ * scrollbar briefly during layout transitions (AI panel open, pane split,
+ * window resize) which looks like a glitch. Visible scroll affordances are
+ * provided per-region via shadcn <ScrollArea>. */
+html,
+html *,
+html *::before,
+html *::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* Opt-in visible scrollbars (port of React globals.css). */
+.tyller-visible-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent)
+    transparent;
+}
+.tyller-visible-scrollbar::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+.tyller-visible-scrollbar::-webkit-scrollbar-track,
+.tyller-visible-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.tyller-visible-scrollbar::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 20%, transparent);
+  background-clip: padding-box;
+}
+.tyller-visible-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--foreground) 34%, transparent);
+  background-clip: padding-box;
+}
+
+.tyller-code-editor .cm-scroller {
+  margin-right: -4px;
+  scrollbar-width: thin !important;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent)
+    transparent !important;
+}
+.tyller-code-editor .cm-scroller::-webkit-scrollbar {
+  width: 7px !important;
+  height: 7px !important;
+  display: block !important;
+}
+.tyller-code-editor .cm-scroller::-webkit-scrollbar-track,
+.tyller-code-editor .cm-scroller::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.tyller-code-editor .cm-scroller::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 18%, transparent);
+  background-clip: padding-box;
+}
+.tyller-code-editor .cm-scroller::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--foreground) 30%,
+    transparent
+  );
+}
+
+/* Motion tokens. Reduced-motion zeroes the durations as a global snap. */
+:root {
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-slow: 320ms;
+  --ease-premium: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes tyller-collapsible-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes tyller-collapsible-up {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+.tyller-collapsible-content {
+  overflow: hidden;
+}
+.tyller-collapsible-content[data-state="open"] {
+  animation: tyller-collapsible-down var(--dur-base) var(--ease-soft);
+}
+.tyller-collapsible-content[data-state="closed"] {
+  animation: tyller-collapsible-up var(--dur-base) var(--ease-soft);
+}
+
+/* Height auto<->0 reveal without JS measuring: animate the grid track from 0fr
+ * to 1fr. The inner child must be the sole grid row with min-height:0. Used by
+ * the docked AI input bar and the composer voice-status row. */
+.tyller-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease-premium),
+    opacity var(--dur-base) var(--ease-premium);
+  opacity: 0;
+}
+.tyller-reveal[data-state="open"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.tyller-reveal > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@keyframes tyller-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.tyller-panel-in {
+  animation: tyller-panel-in var(--dur-slow) var(--ease-premium);
+}
+
+@keyframes tyller-tab-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.tyller-tab-in {
+  animation: tyller-tab-in var(--dur-base) var(--ease-premium);
+}
+
+/* File icons load lazily; a slot that was blank at mount fades its icon in. */
+@keyframes tyller-icon-in {
+  from {
+    opacity: 0;
+  }
+}
+.tyller-icon-in {
+  animation: tyller-icon-in var(--dur-fast) var(--ease-soft);
+}
+
+/* Shortcut and icon in the "+" menu; plain CSS keeps the startup JS small. */
+.tyller-new-tab-item > span[aria-hidden] {
+  margin-left: 1.5rem;
+  font-size: 11px;
+  letter-spacing: 0.025em;
+  font-variant-numeric: tabular-nums;
+}
+.tyller-new-tab-item:not(:focus) > span[aria-hidden] {
+  color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+}
+.tyller-new-tab-item:not(:focus) > svg:first-child {
+  color: var(--muted-foreground);
+}
+
+@keyframes tyller-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.tyller-pill-in {
+  animation: tyller-pill-in var(--dur-base) var(--ease-premium);
+}
+
+/* Draws the eye to a pending prompt for a few beats, then settles to a static
+ * dot: a waiting approval must not animate for as long as it sits there. */
+@keyframes tyller-attention {
+  50% {
+    opacity: 0.3;
+  }
+}
+.tyller-attention-pulse {
+  animation: tyller-attention 1.6s steps(8, end) 3;
+}
+
+/* A window that is unfocused, hidden or occluded shows nothing the user is
+ * watching, so no animation should keep producing frames for it.
+ * `data-window-inactive` is maintained on <html> by modules/theme/windowActivity
+ * (window focus + document visibility + native occlusion). Paused animations
+ * resume where they stopped when the window comes back. */
+html[data-window-inactive] *,
+html[data-window-inactive] *::before,
+html[data-window-inactive] *::after {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0.01ms;
+    --dur-base: 0.01ms;
+    --dur-slow: 0.01ms;
+  }
+  .tyller-reveal {
+    transition: none;
+  }
+  .tyller-attention-pulse {
+    animation: none;
+  }
+}
+
+/* Touch: the 44 px areas of 28 px neighbours need this much room. */
+@media (pointer: coarse) {
+  .flex:has(> [data-slot="button"] ~ [data-slot="button"]) {
+    row-gap: 16px;
+  }
+  .flex:not(.hit-dense, .hit-dense *):has(
+      > [data-slot="button"][data-size^="icon"]
+    ) {
+    column-gap: 8px;
+  }
+  .flex:not(.hit-dense, .hit-dense *):has(
+      > [data-slot="button"][data-size^="icon"]
+        ~ [data-slot="button"][data-size^="icon"]
+    ) {
+    column-gap: 16px;
+  }
+}

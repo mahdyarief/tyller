@@ -1,0 +1,25 @@
+[package]
+name = "tyller-remote-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Wire protocol between Tyller and tyller-agent: framing, messages and the client"
+
+[dependencies]
+specta = { version = "=2.0.0-rc.28", features = ["derive", "serde_json"], optional = true }
+rmp-serde = "1"
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+tyller-workspace-core = { path = "../tyller-workspace-core" }
+
+[dev-dependencies]
+proptest = "1"
+sha2 = "0.10"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[features]
+specta = ["dep:specta"]

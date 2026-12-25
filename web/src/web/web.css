@@ -1,0 +1,21 @@
+/* Browser (web remote) pages: shared design tokens plus touch sizing.
+ * Imported by web/src/web/main.tsx so Vite emits a hashed stylesheet that
+ * dist/web-index.html links with a text/css content type. */
+@import "../app/styles/globals.css";
+
+html,
+body {
+  overflow-x: hidden;
+}
+
+body {
+  overflow-y: auto;
+}
+
+/* Thumb-sized hit areas only on coarse pointers, like React (globals.css). */
+@media (pointer: coarse) {
+  [data-remote-touch-target] {
+    min-height: 36px;
+    min-width: 36px;
+  }
+}

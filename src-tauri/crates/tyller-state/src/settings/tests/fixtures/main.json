@@ -1,0 +1,216 @@
+{
+  "theme": "dark",
+  "themeId": "nord",
+  "backgroundKind": "image",
+  "backgroundImageId": "wallpaper-a",
+  "backgroundOpacity": 0.5,
+  "backgroundBlur": 0,
+  "defaultModelId": "gpt-5.4-mini",
+  "editorTheme": "github-dark",
+  "editorFontSize": 13,
+  "customInstructions": "",
+  "autostart": false,
+  "windowVibrancy": true,
+  "restoreWindowState": true,
+  "autocompleteEnabled": false,
+  "autocompleteTrigger": "auto",
+  "autocompleteProvider": "ollama",
+  "autocompleteModelId": "qwen2.5-coder:7b",
+  "lmstudioBaseURL": "http://localhost:1234/v1",
+  "lmstudioModelId": "",
+  "mlxBaseURL": "http://127.0.0.1:8080/v1",
+  "mlxModelId": "",
+  "ollamaBaseURL": "http://localhost:11434/v1",
+  "ollamaModelId": "",
+  "openaiCompatibleBaseURL": "",
+  "openaiCompatibleModelId": "",
+  "openaiCompatibleContextLimit": 128000.0,
+  "customEndpoints": [
+    {
+      "id": "e4b202ca",
+      "name": "Local development",
+      "baseURL": "http://localhost:8000/v1",
+      "modelId": "local-coder",
+      "contextLimit": 32000.0
+    }
+  ],
+  "openrouterModelId": "",
+  "sttProvider": "openai",
+  "groqSttModel": "whisper-large-v3-turbo",
+  "whispercppBaseURL": "http://127.0.0.1:8080",
+  "favoriteModelIds": [],
+  "recentModelIds": [],
+  "vimMode": false,
+  "editorWordWrap": true,
+  "editorWordWrapColumn": 80,
+  "showHidden": false,
+  "explorerGitDecorations": true,
+  "terminalRenderer": "webgpu",
+  "terminalScreenReader": false,
+  "terminalCursorBlink": false,
+  "terminalCursorStyle": "bar",
+  "terminalFontFamily": "",
+  "terminalFontWeight": "500",
+  "terminalShell": "",
+  "terminalLetterSpacing": 0.0,
+  "terminalFontSize": 14.0,
+  "terminalScrollback": 2000,
+  "terminalScrollSpeed": 1.25,
+  "terminalMacOptionAsAlt": "left",
+  "confirmCloseRunningTerminal": true,
+  "terminalResumeAgents": true,
+  "lastWslDistro": null,
+  "zoomLevel": 1.0,
+  "agentNotifications": true,
+  "agentNotificationSound": true,
+  "welcomeSeen": true,
+  "agentLaunchCommands": {
+    "claude": "claude",
+    "codex": "codex",
+    "gemini": "gemini",
+    "pi": "pi",
+    "opencode": "opencode",
+    "grok": "grok"
+  },
+  "cliAgents": {
+    "builtins": [
+      {
+        "id": "claude",
+        "command": "claude",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @anthropic-ai/claude-code"
+      },
+      {
+        "id": "codex",
+        "command": "codex",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @openai/codex"
+      },
+      {
+        "id": "antigravity",
+        "command": "agy",
+        "brief": {
+          "kind": "flag",
+          "flag": "--prompt-interactive"
+        },
+        "modelFlag": "--model"
+      },
+      {
+        "id": "pi",
+        "command": "pi",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @earendil-works/pi-coding-agent"
+      },
+      {
+        "id": "opencode",
+        "command": "opencode",
+        "brief": {
+          "kind": "flag",
+          "flag": "--prompt"
+        },
+        "modelFlag": null,
+        "install": "npm install -g @opencode/cli"
+      },
+      {
+        "id": "grok",
+        "command": "grok",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model"
+      },
+      {
+        "id": "freebuff",
+        "command": "freebuff",
+        "brief": {
+          "kind": "manual"
+        },
+        "modelFlag": null,
+        "install": "npm install -g freebuff"
+      },
+      {
+        "id": "openclaude",
+        "command": "openclaude",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @rayss-dev/openclaude"
+      },
+      {
+        "id": "commandcode",
+        "command": "commandcode",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g command-code"
+      },
+      {
+        "id": "kilo",
+        "command": "kilo",
+        "brief": {
+          "kind": "flag",
+          "flag": "--prompt"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @kilocode/cli"
+      }
+    ],
+    "stored": null
+  },
+  "defaultWorkspaceEnv": "wsl:Ubuntu",
+  "shortcuts": {
+    "settings.open": [
+      {
+        "key": "F8",
+        "ctrl": true
+      }
+    ]
+  },
+  "editorAutoSave": false,
+  "editorAutoSaveDelay": 1000,
+  "editorFormatOnSave": false,
+  "editorFormatter": "lsp",
+  "editorFormatterByLang": {
+    "rust": "rustfmt"
+  },
+  "editorCustomFormatCommand": "",
+  "lspActivation": {
+    "rust-analyzer": "enabled"
+  },
+  "lspCustomServers": [
+    {
+      "id": "custom-zls",
+      "name": "Zig",
+      "command": "zls",
+      "args": [
+        "--verbose"
+      ],
+      "languages": {
+        "zig": "zig"
+      },
+      "rootMarkers": [
+        "build.zig"
+      ]
+    }
+  ],
+  "futurePreference": {
+    "future-option": [
+      false,
+      "widget"
+    ]
+  },
+  "smartCopyPaste": true,
+  "terminalPasteWithoutPrompt": true,
+  "terminalHost": false
+}

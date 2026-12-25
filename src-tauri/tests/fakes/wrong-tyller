@@ -1,0 +1,8 @@
+#!/bin/sh
+# Another program called `tyller` first on the login shell's PATH: the installed
+# desktop binary without the CLI verbs, run without a display. It prints the
+# GTK message, exits 1 and leaves a marker file.
+printf '%s\n' "wrong-tyller: GdkDisplay not found. This usually means gtk_init hasn't been called yet." >&2
+: > "${HOME:?}/wrong-tyller.marker"
+printf '%s\n' "$@" >>"${HOME:?}/wrong-tyller.calls"
+exit 1

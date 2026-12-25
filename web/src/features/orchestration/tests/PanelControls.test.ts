@@ -1,0 +1,67 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const read = (rel: string) =>
+  readFileSync(new URL(rel, import.meta.url), "utf8");
+
+const css = read("../panelControls.css");
+const app = read("../../../app/App.tsx");
+
+describe("Agents panel controls", () => {
+  it("is one unlayered stylesheet scoped to .agents-ui", () => {
+    expect(css).not.toContain("@layer");
+    expect(css).not.toContain("!important");
+    expect(css).not.toMatch(
+      /(^|\n)\s*(button|select|input|summary|label|article)\s*\{/,
+    );
+    // Buttons get their size from ui/button.tsx, as everywhere else.
+    expect(css).not.toContain('data-slot="button"');
+  });
+
+  it("keeps controls 28 px high with panel-sized text on every pointer", () => {
+    expect(css).toMatch(/min-height:\s*28px/);
+    expect(css).toMatch(/padding:\s*0 10px/);
+    expect(css).toMatch(/font-size:\s*12px/);
+    expect(css).toMatch(/border-radius:\s*calc\(var\(--radius-md\)/);
+  });
+
+  it("hides coarse touch areas in ::after and keeps fields out of them", () => {
+    expect(css).toContain("@media (pointer: coarse)");
+    expect(css).toMatch(/min-width:\s*44px/);
+    expect(css).toMatch(/min-height:\s*44px/);
+    expect(css).toMatch(/height:\s*calc\(100% \+ 16px\)/);
+    expect(css).toContain(
+      '.agents-ui label:has(> input[type="checkbox"])::after',
+    );
+    expect(css).not.toContain("input::after");
+  });
+
+  it("draws a 28 px visible field line inside transparent 8 px borders", () => {
+    expect(css).toMatch(/height:\s*44px/);
+    expect(css).toMatch(/margin-block:\s*-8px/);
+    expect(css).toContain("border-width: 8px 1px");
+    expect(css).toContain("background-clip: padding-box");
+    expect(css).toContain("inset 0 0 0 1px var(--sidebar-border)");
+    expect(css).toMatch(/:focus-visible[\s\S]*inset 0 0 0 2px var\(--ring\)/);
+  });
+
+  it("separates coarse rows, keeps task rows 44 px and lets labels wrap", () => {
+    expect(css).toMatch(/row-gap:\s*16px/);
+    expect(css).toMatch(/article\s*\{[\s\S]*min-height:\s*44px/);
+    expect(css).toMatch(/white-space:\s*normal/);
+    expect(css).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+
+  it("scopes WorkerPanel and ApprovalBar and imports the stylesheet", () => {
+    expect(app).toContain(
+      'import "@/features/orchestration/panelControls.css";',
+    );
+    expect(app).toMatch(
+      /<div class="agents-ui contents">\s*<Loading>\s*<ApprovalBar/,
+    );
+    expect(app).toMatch(
+      /<div class="agents-ui contents">\s*<Loading>\s*<WorkerPanel/,
+    );
+  });
+});

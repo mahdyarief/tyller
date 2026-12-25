@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "remote-capability",
+  "description": "Relay windows of paired browsers. Which event a browser may follow is checked in web_remote/app/invoke.rs.",
+  "windows": ["remote-*"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

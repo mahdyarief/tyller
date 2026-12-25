@@ -1,0 +1,223 @@
+import { commands, type WorkspaceEnv } from "@/core/commands";
+import { commands as editor } from "@/core/editorBindings";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+} from "solid-js";
+
+export function diagramName(input: string) {
+  const stem = input
+    .trim()
+    .replace(/(\.(?:mmd|mermaid|diag))+$/i, "")
+    .trim();
+  return !stem ||
+    stem.includes("..") ||
+    /[\\/:*?"<>|]/.test(stem) ||
+    Array.from(stem).some((ch) => ch.charCodeAt(0) < 32)
+    ? null
+    : `${stem}.mmd`;
+}
+
+export default function DiagramPanel(props: {
+  root: string;
+  workspace: WorkspaceEnv | null;
+  onOpen(path: string): void;
+}) {
+  const [files, setFiles] = createSignal<string[]>([]);
+  const [query, setQuery] = createSignal("");
+  const [name, setName] = createSignal("");
+  const [creating, setCreating] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal("");
+  const matches = createMemo(() =>
+    files().filter((file) =>
+      file.toLowerCase().includes(query().trim().toLowerCase()),
+    ),
+  );
+  let revision = 0;
+  onCleanup(() => {
+    revision++;
+  });
+  const [truncated, setTruncated] = createSignal(false);
+  function join(root: string, filename: string) {
+    const base = root.replace(/[\\/]+$/, "");
+    return `${base}/${filename}`;
+  }
+  async function refresh(root: string, env: WorkspaceEnv | null) {
+    const id = ++revision;
+    setFiles([]);
+    setTruncated(false);
+    setError("");
+    setBusy(!!root);
+    if (!root) return;
+    try {
+      const result = await commands.fsGlob(
+        "**/*.{[mM][mM][dD],[mM][eE][rR][mM][aA][iI][dD]}",
+        root,
+        1000,
+        env,
+      );
+      if (id !== revision) return;
+      setTruncated(result.truncated);
+      setFiles(
+        result.hits.map((item) => item.rel).sort((a, b) => a.localeCompare(b)),
+      );
+    } catch (e) {
+      if (id === revision) setError(String(e));
+    } finally {
+      if (id === revision) setBusy(false);
+    }
+  }
+  createEffect(
+    () => [props.root, props.workspace] as const,
+    ([root, env]) => {
+      setCreating(false);
+      setName("");
+      setQuery("");
+      void refresh(root, env);
+    },
+  );
+  async function create() {
+    const root = props.root,
+      env = props.workspace;
+    if (!root || busy()) return;
+    const filename = diagramName(name());
+    if (!filename) {
+      setError("Enter a file name without a path.");
+      return;
+    }
+    const id = ++revision;
+    const path = join(root, filename);
+    setBusy(true);
+    setError("");
+    try {
+      await editor.fsSaveFileAs(
+        path,
+        root,
+        "flowchart LR\n  A[Start] --> B[Finish]\n",
+        env,
+      );
+      if (id !== revision) return;
+      setCreating(false);
+      setName("");
+      setQuery("");
+      setFiles((prev) =>
+        [...prev, filename].sort((a, b) => a.localeCompare(b)),
+      );
+      props.onOpen(path);
+    } catch (e) {
+      if (id === revision) setError(String(e));
+    } finally {
+      if (id === revision) setBusy(false);
+    }
+  }
+  const input =
+    "h-7 w-full min-w-0 rounded-md border border-koma-border bg-koma-bg px-2 text-xs focus-visible:outline-koma-accent";
+  return (
+    <section
+      aria-label="Workspace diagrams"
+      class="flex h-full flex-col text-xs text-koma-fg"
+    >
+      <div class="flex h-9 shrink-0 items-center gap-1 border-b border-koma-border px-2">
+        <h2 class="mr-auto">Diagrams</h2>
+        <button
+          type="button"
+          aria-label="New diagram"
+          title="New diagram"
+          class="size-7 rounded-md text-lg hover:bg-koma-hover"
+          disabled={!props.root || busy()}
+          onClick={() => {
+            setCreating(!creating());
+            setError("");
+          }}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          aria-label="Refresh diagrams"
+          title="Refresh diagrams"
+          class="size-7 rounded-md text-base hover:bg-koma-hover"
+          disabled={busy()}
+          onClick={() => void refresh(props.root, props.workspace)}
+        >
+          ↻
+        </button>
+      </div>
+      <div class="space-y-2 p-2">
+        <Show when={creating()}>
+          <form
+            class="flex gap-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void create();
+            }}
+          >
+            <input
+              class={input}
+              ref={(el) => queueMicrotask(() => el.isConnected && el.focus())}
+              aria-label="Diagram name"
+              placeholder="name.mmd"
+              value={name()}
+              onInput={(e) => setName(e.currentTarget.value)}
+            />
+            <button
+              type="submit"
+              class="h-7 rounded-md bg-koma-accent px-2.5 text-xs text-koma-bg"
+              disabled={busy()}
+            >
+              Create
+            </button>
+          </form>
+        </Show>
+        <input
+          type="search"
+          aria-label="Search diagrams"
+          placeholder="Search diagrams…"
+          class={input}
+          value={query()}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+        />
+        <Show when={truncated()}>
+          <p>Showing the first 1,000 files.</p>
+        </Show>
+        <Show when={error()}>
+          <p role="alert" class="break-words text-destructive">
+            {error()}
+          </p>
+        </Show>
+      </div>
+      <div class="min-h-0 flex-1 overflow-auto">
+        <For
+          each={matches()}
+          fallback={
+            <p class="px-2 text-koma-dim">
+              {busy()
+                ? "Loading…"
+                : !props.root
+                  ? "Open a workspace first."
+                  : files().length
+                    ? "No matching diagrams."
+                    : "No Mermaid files found."}
+            </p>
+          }
+        >
+          {(file) => (
+            <button
+              type="button"
+              title={file}
+              class="block h-7 w-full truncate px-2 text-left hover:bg-koma-hover"
+              onClick={() => props.onOpen(join(props.root, file))}
+            >
+              {file}
+            </button>
+          )}
+        </For>
+      </div>
+    </section>
+  );
+}

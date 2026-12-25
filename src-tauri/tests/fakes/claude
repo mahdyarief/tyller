@@ -1,0 +1,2 @@
+#!/bin/sh
+REACH_FAKE_NAME=claude exec /usr/bin/node "$(dirname "$0")/fake-agent.mjs" "$@"

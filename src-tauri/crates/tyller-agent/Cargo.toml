@@ -1,0 +1,31 @@
+[package]
+name = "tyller-agent"
+# The app's version (src-tauri/Cargo.toml), not the CLI's: the app compares
+# it with its own to decide whether to reinstall the agent on a server.
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Serves a Tyller workspace over stdio, next to the files (on a remote server)"
+
+[[bin]]
+name = "tyller-agent"
+path = "src/main.rs"
+
+[dependencies]
+tyller-remote-protocol = { path = "../tyller-remote-protocol" }
+tyller-pty-core = { path = "../tyller-pty-core" }
+tyller-workspace-core = { path = "../tyller-workspace-core" }
+log = "0.4"
+serde_json = "1"
+portable-pty = "0.9"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
+
+[dev-dependencies]
+sha2 = "0.10"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

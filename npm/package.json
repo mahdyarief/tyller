@@ -1,0 +1,36 @@
+{
+  "name": "tyller",
+  "version": "1.0.0",
+  "description": "A lightweight, terminal-first workspace for steering AI coding agents.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/mahdyarief/tyller",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mahdyarief/tyller.git"
+  },
+  "bin": {
+    "tyller": "bin/tyller.js",
+    "tyller-cli": "bin/tyller-cli.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "files": [
+    "bin",
+    "install.js",
+    "run.js",
+    "checksums.json"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ]
+}

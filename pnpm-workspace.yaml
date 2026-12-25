@@ -1,0 +1,26 @@
+packages:
+  - packages/*
+
+minimumReleaseAge: 4320
+minimumReleaseAgeStrict: true
+catalog:
+  '@lezer/highlight': 1.2.5
+overrides:
+  # mermaid 12 pins older majors that duplicate the project's newer copies
+  # (one-version bundle rule in web/src/app/tests/dist-budget.test.ts).
+  # Unify on the newer majors mermaid already loads through d3@7:
+  # d3-sankey 0.12.3 declares d3-array "1 - 2" / d3-shape ^1.2.0, so it
+  # keeps the 2.x/3.x lines below via d3@7's copies and d3-shape@1.3.7
+  # cannot take d3-path 3.x; instead pin the old lines once each.
+  'd3-sankey>d3-array': '3.2.5'
+  'd3-sankey>d3-shape': '3.2.1'
+  'mermaid>katex': '0.19.1'
+  'mermaid>marked': '17.0.6'
+  'cytoscape-cose-bilkent>cose-base': '2.2.0'
+  # Parsers and themes must share Lezer's highlighting metadata identity.
+  '@lezer/highlight': 'catalog:'
+  'codemirror-languageserver@1>marked': 17.0.6
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: false
+  msw: true

@@ -1,0 +1,393 @@
+import type { AgentSettings } from "@/features/agents";
+import {
+  cleanup,
+  fireEvent as rawEvent,
+  render,
+  screen,
+  within,
+} from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { McpManager } from "../McpManager";
+import { parseTool, type ToolConfig, toolRows } from "../tools";
+
+const flushHandler = <T extends (...args: never[]) => unknown>(fn: T) =>
+  ((...args: Parameters<T>) => {
+    fn(...args);
+    flush();
+  }) as T;
+const fireEvent = {
+  click: flushHandler(rawEvent.click),
+  change: flushHandler(rawEvent.change),
+  input: flushHandler(rawEvent.input),
+};
+
+const bridge = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  found: ["claude", "codex", "freebuff"],
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: bridge.invoke }));
+vi.mock("@/features/agents", async (original) => {
+  const real = await original<typeof import("@/features/agents")>();
+  const builtin = (id: string, command = id) => ({
+    id,
+    command,
+    brief: real.MANUAL_BRIEF,
+    modelFlag: null,
+  });
+  const settings = {
+    ...real.DEFAULT_AGENT_SETTINGS,
+    builtins: [
+      builtin("claude"),
+      builtin("codex"),
+      builtin("antigravity", "agy"),
+      builtin("pi"),
+      builtin("opencode"),
+      builtin("freebuff"),
+    ],
+    custom: [
+      {
+        id: "custom-abcd",
+        label: "Work Claude",
+        command: "claude-work",
+        enabled: true,
+        integration: "claude",
+        icon: "claude",
+        brief: real.MANUAL_BRIEF,
+        modelFlag: null,
+      },
+    ],
+  } as unknown as AgentSettings;
+  return {
+    ...real,
+    agentSettings: () => settings,
+    connectAgentSettings: () => {},
+    checkAgentCommand: async (command: string) =>
+      bridge.found.includes(command),
+  };
+});
+
+const FILES = [
+  ["claude", ".mcp.json"],
+  ["codex", ".codex/config.toml"],
+  ["antigravity", ".agents/mcp_config.json"],
+  ["freebuff", ".agents/mcp.json"],
+  ["opencode", "opencode.json"],
+];
+type Servers = Record<string, Record<string, unknown>>;
+function config(
+  servers: Record<string, Servers> = {},
+  more: Partial<ToolConfig> = {},
+): ToolConfig {
+  return {
+    files: FILES.map(([agent, file]) => ({
+      agent,
+      file,
+      revision: `${agent}-1`,
+      servers: servers[agent] ?? {},
+    })),
+    home: false,
+    headless: false,
+    ...more,
+  };
+}
+
+const files = { command: "node", args: ["files.js"], env: { KEY: "********" } };
+let onDisk: ToolConfig;
+let refuse: string[];
+beforeEach(() => {
+  onDisk = config();
+  refuse = [];
+  // Without this a closed dialog stays for its closing animation.
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("reduced-motion"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  bridge.invoke.mockImplementation(async (command: string) => {
+    if (command === "mcp_config_save" && refuse.length)
+      throw new Error(refuse.shift());
+    return onDisk;
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+const saves = () =>
+  bridge.invoke.mock.calls
+    .filter(([command]) => command === "mcp_config_save")
+    .map(([, args]) => args.changes);
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const box = (name: string) =>
+  screen.getByRole<HTMLInputElement>("checkbox", { name });
+
+async function open(root = "/work/repo") {
+  const view = render(() => <McpManager root={root} />);
+  await vi.waitFor(() =>
+    expect(button("Add tool").hasAttribute("disabled")).toBe(false),
+  );
+  return view;
+}
+async function pick(name: RegExp) {
+  fireEvent.click(button("Add tool"));
+  fireEvent.click(await screen.findByRole("button", { name }));
+  await screen.findByText("Agents that get it");
+  await vi.waitFor(() => expect(box("Codex").checked).toBe(true));
+}
+async function menu(row: string, action: string) {
+  fireEvent.click(button(`More for ${row}`));
+  fireEvent.click(await screen.findByRole("menuitem", { name: action }));
+  await screen.findByRole("dialog");
+}
+const type = (label: string, value: string) => {
+  const field = screen.getByLabelText(label);
+  fireEvent.input(field, { target: { value } });
+  fireEvent.change(field, { target: { value } });
+};
+
+it("says what it is and shows equal tools of several agents as one row", async () => {
+  onDisk = config({
+    claude: { files, docs: { url: "https://a.test" } },
+    codex: { files: { env: files.env, args: files.args, command: "node" } },
+    opencode: { docs: { url: "https://b.test" } },
+  });
+  await open();
+  expect(screen.getByText(/library documentation/)).toBeTruthy();
+  expect(screen.getByText(/needs nothing here/)).toBeTruthy();
+  const rows = within(screen.getByLabelText("Extra tools")).getAllByRole(
+    "listitem",
+  );
+  expect(rows).toHaveLength(3);
+  const shared = rows.find((row) => row.textContent?.includes("files.js"));
+  expect(
+    within(shared as HTMLElement)
+      .getAllByRole("img")
+      .map((icon) => icon.getAttribute("aria-label")),
+  ).toEqual(["Claude, Work Claude", "Codex"]);
+});
+
+it("adds a preset to the agents that are on this computer", async () => {
+  await open();
+  await pick(/Library docs/);
+  expect(box("Claude, Work Claude").checked).toBe(true);
+  expect(box("Freebuff").checked).toBe(true);
+  expect(box("OpenCode").checked).toBe(false);
+  expect(box("Pi").disabled).toBe(true);
+  expect(
+    screen.getByText("Tyller knows no project file for its tools"),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Adds context7 to .mcp.json, .codex/config.toml, .agents/mcp.json.",
+    ),
+  ).toBeTruthy();
+  fireEvent.click(box("Codex"));
+  fireEvent.click(button("Add"));
+  await screen.findByText(/Claude asks once to approve/);
+  expect(saves()).toEqual([
+    [
+      {
+        agent: "claude",
+        revision: "claude-1",
+        set: { context7: { url: "https://mcp.context7.com/mcp" } },
+      },
+      {
+        agent: "freebuff",
+        revision: "freebuff-1",
+        set: {
+          context7: { command: "npx", args: ["-y", "@upstash/context7-mcp"] },
+        },
+      },
+    ],
+  ]);
+  expect(screen.queryByText(/project you trust/)).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("starts a browser without a window where there is no screen", async () => {
+  onDisk = config({}, { headless: true });
+  await open();
+  await pick(/Browser/);
+  expect(box("Work without a window").checked).toBe(true);
+  fireEvent.click(button("Add"));
+  await screen.findByText(/project you trust/);
+  expect(saves()[0][0].set.playwright.args).toEqual([
+    "-y",
+    "@playwright/mcp@latest",
+    "--headless",
+  ]);
+  cleanup();
+  onDisk = config();
+  await open();
+  await pick(/Browser/);
+  expect(screen.queryByText("Work without a window")).toBeNull();
+});
+
+it("never replaces a tool of the same name when adding", async () => {
+  onDisk = config({ claude: { playwright: files } });
+  await open();
+  await pick(/Browser/);
+  expect(box("Claude, Work Claude").disabled).toBe(true);
+  expect(screen.getByText("Already has it")).toBeTruthy();
+  fireEvent.click(button("Add"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0].map((c: { agent: string }) => c.agent)).toEqual([
+    "codex",
+    "freebuff",
+  ]);
+});
+
+it("adds a custom tool from the fields or from pasted JSON", async () => {
+  await open();
+  await pick(/Custom/);
+  expect(button("Add").hasAttribute("disabled")).toBe(true);
+  type("Name", "my tool");
+  expect(screen.getByRole("alert").textContent).toContain("letters");
+  type("Name", "search");
+  type("Or its address (URL)", "https://s.test/mcp");
+  expect(box("Freebuff").disabled).toBe(true);
+  type(
+    "Tool as JSON",
+    '{"mcpServers": {"find": {"command": "node", "args": ["a b", "c"]}}}',
+  );
+  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
+    "find",
+  );
+  expect(box("Freebuff").disabled).toBe(false);
+  type("Environment (KEY=VALUE per line)", "KEY=$KEY\nMODE=a=b");
+  fireEvent.click(button("Add"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0][0].set).toEqual({
+    find: {
+      command: "node",
+      args: ["a b", "c"],
+      env: { KEY: "$KEY", MODE: "a=b" },
+    },
+  });
+});
+
+it("edits a shared row in every file and says what changes", async () => {
+  onDisk = config({ claude: { files }, codex: { files } });
+  await open();
+  await menu("files", "Edit");
+  expect(button("Save").hasAttribute("disabled")).toBe(true);
+  type("Command", "deno");
+  expect(
+    screen.getByText("Changes command in .mcp.json, .codex/config.toml."),
+  ).toBeTruthy();
+  fireEvent.click(button("Save"));
+  await screen.findByText("Saved. Next:");
+  const set = { files: { ...files, command: "deno" } };
+  expect(saves()).toEqual([
+    [
+      { agent: "claude", revision: "claude-1", set },
+      { agent: "codex", revision: "codex-1", set },
+    ],
+  ]);
+});
+
+it("moves a tool between agents and removes it", async () => {
+  const plain = { command: "node", timeout: 5 };
+  onDisk = config({ claude: { plain, files } });
+  await open();
+  await menu("plain", "Agents");
+  fireEvent.click(box("Claude, Work Claude"));
+  fireEvent.click(box("OpenCode"));
+  expect(screen.getByText("Adds plain to opencode.json.")).toBeTruthy();
+  expect(screen.getByText("Removes plain from .mcp.json.")).toBeTruthy();
+  fireEvent.click(button("Save"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toEqual([
+    { agent: "claude", revision: "claude-1", remove: ["plain"] },
+    {
+      agent: "opencode",
+      revision: "opencode-1",
+      set: { plain: { command: "node" } },
+    },
+  ]);
+
+  // Hidden values cannot be copied to another file.
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await menu("files", "Agents");
+  expect(box("Codex").disabled).toBe(true);
+  fireEvent.click(button("Cancel"));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  await menu("files", "Remove");
+  fireEvent.click(button("Remove"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(2));
+  expect(saves()[1]).toEqual([
+    { agent: "claude", revision: "claude-1", remove: ["files"] },
+  ]);
+});
+
+it("reads the files again when one changed, and keeps what was typed", async () => {
+  await open();
+  await pick(/Custom/);
+  type("Name", "search");
+  type("Command", "node");
+  refuse = ["stale revision: .mcp.json changed on disk"];
+  onDisk.files[0].revision = "claude-2";
+  onDisk = { ...onDisk, files: onDisk.files.map((file) => ({ ...file })) };
+  fireEvent.click(button("Add"));
+  await screen.findByText(/changed on disk meanwhile/);
+  expect((screen.getByLabelText("Command") as HTMLInputElement).value).toBe(
+    "node",
+  );
+  fireEvent.click(button("Add"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(2));
+  expect(saves()[1][0].revision).toBe("claude-2");
+});
+
+it("names a file it cannot read and leaves that agent out", async () => {
+  onDisk = config({ claude: { files } });
+  onDisk.files[1] = {
+    agent: "codex",
+    file: ".codex/config.toml",
+    error: ".codex/config.toml cannot be read: expected a value",
+  };
+  await open();
+  expect(screen.getByRole("alert").textContent).toContain(".codex/config.toml");
+  expect(screen.getByText("files")).toBeTruthy();
+  fireEvent.click(button("Add tool"));
+  fireEvent.click(await screen.findByRole("button", { name: /Browser/ }));
+  expect((await screen.findByText("Its file cannot be read")) != null).toBe(
+    true,
+  );
+  expect(box("Codex").disabled).toBe(true);
+});
+
+it("warns in a home folder and drops a late answer for another project", async () => {
+  let late: (value: ToolConfig) => void = () => {};
+  bridge.invoke.mockImplementationOnce(
+    () => new Promise<ToolConfig>((resolve) => (late = resolve)),
+  );
+  onDisk = config({}, { home: true });
+  const [root, setRoot] = createSignal("/work/one");
+  render(() => <McpManager root={root()} />);
+  setRoot("/home/me");
+  flush();
+  await screen.findByText(/is your home folder/);
+  late(config({ claude: { files } }));
+  await Promise.resolve();
+  flush();
+  expect(screen.queryByText("files")).toBeNull();
+});
+
+it("reads one tool in the shapes documentation uses", () => {
+  expect(parseTool('{"command": "a"}')).toEqual({ entry: { command: "a" } });
+  expect(parseTool('{"env": {"A": "b"}}')).toEqual({
+    entry: { env: { A: "b" } },
+  });
+  expect(parseTool('{"x": {"url": "u"}}')).toEqual({
+    name: "x",
+    entry: { url: "u" },
+  });
+  expect(parseTool('{"x": {}, "y": {}}')).toBe("Paste one tool at a time.");
+  expect(parseTool("[]")).toContain("JSON object");
+  expect(parseTool("{")).toContain("Invalid JSON");
+  expect(toolRows([])).toEqual([]);
+});

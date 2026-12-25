@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "spaces": [
+    {
+      "id": "default",
+      "name": "Default",
+      "root": "/home/example",
+      "env": { "kind": "local" },
+      "view": "main",
+      "hostWindowLabel": "main",
+      "createdAt": 1773565200000,
+      "updatedAt": 1773565201000,
+      "futureSpaceField": { "kept": true }
+    },
+    {
+      "id": "sp-ssh",
+      "name": "Remote",
+      "root": "/srv/app",
+      "env": { "kind": "ssh", "host": "dev.internal" },
+      "createdAt": 1773565200000,
+      "updatedAt": 1773565201000
+    }
+  ],
+  "activeId": "default",
+  "activeIdByWindow": { "main": "default" },
+  "futureRootField": [1, 2, 3],
+  "state:default": {
+    "activeTabIndex": 0,
+    "tabs": [
+      {
+        "kind": "terminal",
+        "customTitle": "Work",
+        "tree": {
+          "kind": "split",
+          "dir": "row",
+          "sizes": [60, 40],
+          "children": [
+            { "kind": "leaf", "paneId": "pane_7", "cwd": "/home/example", "session": { "agent": "claude", "sessionId": "sess-1" }, "active": true, "futureLeafField": "x" },
+            { "kind": "leaf", "paneId": "pane_9", "cwd": "/home/example/sub", "ptyId": 42 }
+          ]
+        },
+        "futureTabField": true
+      },
+      { "kind": "editor", "path": "/home/example/a.txt", "preview": true, "id": 5 }
+    ],
+    "futureStateField": "kept"
+  },
+  "state:sp-ssh": {
+    "activeTabIndex": 0,
+    "tabs": [
+      { "kind": "terminal", "tree": { "kind": "leaf", "cwd": "/srv/app", "active": true } }
+    ]
+  },
+  "state:orphan-space": {
+    "activeTabIndex": 0,
+    "tabs": []
+  }
+}

@@ -1,0 +1,10 @@
+Tyller
+Copyright the Tyller contributors
+
+This product is based on Terax (https://github.com/crynta/terax-ai)
+by crynta, licensed under the Apache License, Version 2.0.
+Copyright the Terax contributors.
+
+Tyller is licensed under the Apache License, Version 2.0; see LICENSE.
+Notices of the bundled terminal components are in public/licenses/ and
+packages/ghostty-core/.

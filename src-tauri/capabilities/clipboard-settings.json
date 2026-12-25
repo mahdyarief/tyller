@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "clipboard-settings",
+  "description": "Native clipboard write for the copy buttons of the Settings window, which never reads the clipboard.",
+  "platforms": ["linux", "macOS", "windows"],
+  "windows": ["settings"],
+  "permissions": ["clipboard-manager:allow-write-text"]
+}

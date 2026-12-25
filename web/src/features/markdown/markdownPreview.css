@@ -1,0 +1,410 @@
+/* The whole look of rendered Markdown. It sits in the components layer, so the
+ * utilities of embedded controls (buttons, diagram viewer) still win. */
+@layer components {
+  .markdown-body,
+  .markdown-frontmatter {
+    --markdown-column: 46rem;
+    --markdown-radius: calc(var(--radius) * 1.8);
+  }
+
+  .markdown-body {
+    --markdown-text: color-mix(in oklab, var(--foreground) 88%, transparent);
+    font-size: 15px;
+    line-height: 1.7;
+    white-space: normal;
+    overflow-wrap: break-word;
+    color: var(--markdown-text);
+  }
+
+  /* Text keeps a readable line. Tables, code and diagrams line up with it and
+   * grow past it only when their content is wider. */
+  .markdown-body > * {
+    max-width: var(--markdown-column);
+    margin-inline: auto;
+  }
+  .markdown-body > :is(.markdown-table, .markdown-code, .markdown-pre) {
+    width: fit-content;
+    min-width: min(100%, var(--markdown-column));
+    max-width: min(100%, 64rem);
+  }
+  .markdown-body > .markdown-diagram {
+    max-width: 64rem;
+  }
+
+  .markdown-body
+    :where(blockquote, details, li, dd, section, .markdown-callout)
+    > *
+    + *,
+  .markdown-body > * + * {
+    margin-top: 1.05rem;
+  }
+  .markdown-body > :is(h3, h4, h5, h6) + * {
+    margin-top: 0.6rem;
+  }
+
+  .markdown-body :is(h1, h2, h3, h4, h5, h6) {
+    color: var(--foreground);
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+  .markdown-body h1 {
+    font-size: 2em;
+  }
+  .markdown-body h2 {
+    padding-bottom: 0.35em;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.4em;
+  }
+  .markdown-body h3 {
+    font-size: 1.13em;
+  }
+  .markdown-body :is(h4, h5, h6) {
+    font-size: 1em;
+  }
+  .markdown-body h6 {
+    color: var(--muted-foreground);
+  }
+  .markdown-body > * + h1,
+  .markdown-body > * + h2 {
+    margin-top: 2em;
+  }
+  .markdown-body > * + :is(h3, h4, h5, h6) {
+    margin-top: 1.7em;
+  }
+
+  .markdown-body :is(strong, b, dt) {
+    font-weight: 650;
+  }
+  .markdown-body a[href] {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-decoration-color: var(--sidebar-ring);
+    text-underline-offset: 0.2em;
+  }
+  .markdown-body a[href]:hover {
+    text-decoration-thickness: 2px;
+  }
+  .markdown-body hr {
+    margin-block: 2rem;
+  }
+  .markdown-body dd {
+    padding-left: 1.6em;
+  }
+
+  .markdown-body :is(ul, ol) {
+    padding-left: 1.6em;
+    list-style: disc outside;
+  }
+  .markdown-body ol {
+    padding-left: 2.1em;
+    list-style-type: decimal;
+  }
+  .markdown-body li::marker {
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .markdown-body li + li,
+  .markdown-body li > :is(ul, ol) {
+    margin-top: 0.3em;
+  }
+  .markdown-body li > p + p {
+    margin-top: 0.6em;
+  }
+
+  /* The box hangs where the bullet would be, so nested tasks line up. */
+  .markdown-body .markdown-task {
+    position: relative;
+    list-style: none;
+    color: var(--markdown-text);
+  }
+  .markdown-body .markdown-task[data-done] {
+    color: var(--muted-foreground);
+  }
+  .markdown-task > input,
+  .markdown-task > p > input {
+    position: absolute;
+    top: 0.35em;
+    left: -1.6em;
+    width: 1em;
+    height: 1em;
+    appearance: none;
+    border: 1.5px solid var(--muted-foreground);
+    border-radius: 0.28em;
+  }
+  .markdown-task input:checked {
+    border-color: var(--terminal-ansi-green);
+    background: var(--terminal-ansi-green);
+  }
+  .markdown-task input:checked::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: var(--background);
+    clip-path: polygon(12% 52%, 25% 39%, 42% 56%, 76% 19%, 89% 32%, 42% 82%);
+  }
+
+  .markdown-body blockquote {
+    padding-left: 1.1em;
+    border-left: 3px solid
+      color-mix(in oklab, var(--muted-foreground) 40%, transparent);
+    color: var(--muted-foreground);
+  }
+
+  .markdown-callout {
+    --callout: var(--terminal-ansi-blue);
+    padding: 0.75em 1em;
+    border: 1px solid color-mix(in oklab, var(--callout) 30%, transparent);
+    border-radius: var(--markdown-radius);
+    background: color-mix(in oklab, var(--callout) 9%, transparent);
+  }
+  .markdown-callout[data-callout="tip"] {
+    --callout: var(--terminal-ansi-green);
+  }
+  .markdown-callout[data-callout="important"] {
+    --callout: var(--terminal-ansi-magenta);
+  }
+  .markdown-callout[data-callout="warning"] {
+    --callout: var(--terminal-ansi-yellow);
+  }
+  .markdown-callout[data-callout="caution"] {
+    --callout: var(--terminal-ansi-red);
+  }
+  .markdown-callout-title svg {
+    color: var(--callout);
+  }
+  .markdown-callout-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    color: color-mix(in oklab, var(--callout) 35%, var(--foreground));
+    font-size: 0.9em;
+    font-weight: 650;
+  }
+  .markdown-body .markdown-callout > .markdown-callout-title + * {
+    margin-top: 0.2rem;
+  }
+
+  .markdown-body :is(code, kbd) {
+    padding: 0.125rem 0.375rem;
+    border-radius: var(--radius);
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+    color: var(--foreground);
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
+  .markdown-body kbd {
+    border: 1px solid color-mix(in oklab, var(--foreground) 22%, transparent);
+    border-bottom-width: 2px;
+    font-size: 0.8em;
+  }
+
+  .markdown-code,
+  .markdown-pre {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--markdown-radius);
+  }
+  .markdown-pre {
+    background: color-mix(in oklab, var(--muted) 30%, transparent);
+  }
+  .markdown-code pre,
+  .markdown-pre {
+    padding: 0.8em 1em;
+    color: var(--foreground);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+  }
+  .markdown-pre {
+    overflow-x: auto;
+  }
+
+  .markdown-body pre > code {
+    padding: 0;
+    background: none;
+    font-size: inherit;
+  }
+
+  .markdown-table {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--markdown-radius);
+    background: var(--sidebar);
+  }
+  .markdown-table-viewport {
+    max-height: 300px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+  }
+  .markdown-body table {
+    width: 100%;
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .markdown-body :is(th, td) {
+    padding: 0.6em 1em;
+    text-align: left;
+  }
+  .markdown-body th {
+    color: var(--muted-foreground);
+    font-size: 12.5px;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .markdown-body td[style*="right"] {
+    white-space: nowrap;
+  }
+  .markdown-body tbody tr {
+    border-top: 1px solid var(--border);
+  }
+  .markdown-body tbody tr:hover {
+    background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  }
+
+  .markdown-image {
+    position: relative;
+    display: inline-block;
+    vertical-align: middle;
+  }
+  .markdown-image img {
+    max-width: 100%;
+    border-radius: var(--markdown-radius);
+  }
+
+  .markdown-body .math-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-align: center;
+  }
+
+  .markdown-body details {
+    padding: 0.6em 1em;
+    border: 1px solid var(--border);
+    border-radius: var(--markdown-radius);
+  }
+  .markdown-body summary {
+    cursor: pointer;
+    color: var(--foreground);
+    font-weight: 550;
+  }
+
+  .markdown-body [data-footnotes] {
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 0.875em;
+  }
+  .markdown-body [data-footnotes] > h2 {
+    padding: 0;
+    border: 0;
+    font-size: 1em;
+  }
+  .markdown-body :is([data-footnote-ref], [data-footnote-backref]) {
+    padding-inline: 0.15em;
+    text-decoration: none;
+    color: var(--sidebar-ring);
+  }
+
+  .markdown-frontmatter {
+    max-width: var(--markdown-column);
+    margin: 0 auto 1.5rem;
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--markdown-radius);
+    background: color-mix(in oklab, var(--muted) 30%, transparent);
+    font-size: 12px;
+  }
+}
+
+.markdown-table-action {
+  padding: 0.25rem;
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+
+.markdown-table-action:hover {
+  color: var(--foreground);
+}
+
+.markdown-table-menu {
+  position: relative;
+}
+
+.markdown-table-formats {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 20;
+  min-width: 120px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--background);
+  box-shadow: 0 10px 16px rgb(0 0 0 / 15%);
+}
+
+.markdown-table-formats button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.markdown-table-formats button:hover {
+  background: var(--muted);
+}
+
+.markdown-image-download {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--background);
+  color: var(--foreground);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.markdown-image:hover .markdown-image-download,
+.markdown-image:focus-within .markdown-image-download {
+  opacity: 1;
+}
+
+.markdown-image-download svg {
+  margin-inline: auto;
+}
+
+.markdown-image-overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  border-radius: calc(var(--radius) * 1.8);
+  background: rgb(0 0 0 / 10%);
+}
+
+.markdown-image:hover .markdown-image-overlay {
+  display: block;
+}
+
+/* The shared code palette is a little faint for these two on a card. It is
+ * unlayered, so this is too. */
+.markdown-code .tok-comment {
+  color: var(--muted-foreground);
+}
+
+.markdown-code :is(.tok-typeName, .tok-className, .tok-namespace) {
+  color: color-mix(in oklab, var(--tok-type) 80%, var(--foreground));
+}

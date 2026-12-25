@@ -1,0 +1,2 @@
+/* FileMedia image zoom/pan: transform is inline; this keeps the drag
+   surface from showing a text cursor and keeps touch panning available. */

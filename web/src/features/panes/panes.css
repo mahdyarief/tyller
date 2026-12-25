@@ -1,0 +1,152 @@
+[data-pane-hidden="true"] {
+  display: none !important;
+}
+
+/* Card arrangement after upstream Tyller 1.0.1. Corners keep --pane-radius. */
+[data-pane-split] [data-pane-leaf] {
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--pane-radius);
+  transition: border-color var(--dur-fast) var(--ease-soft);
+}
+[data-pane-split] [data-pane-focused] {
+  border-color: color-mix(in srgb, var(--foreground) 34%, var(--background));
+}
+.pane-divider[aria-orientation="vertical"] {
+  width: 6px;
+}
+.pane-divider[aria-orientation="horizontal"] {
+  height: 6px;
+}
+/* A stack of cards reaches half a gap out, so that outer edges line up. */
+[data-cards] {
+  --card-bar: 29px;
+  margin: -3px;
+}
+/* That overhang holds nothing: unclipped, it let the panel around the cards scroll by 3px. */
+:has(> [data-cards=""]) {
+  overflow: clip;
+}
+/* A phone shows one card, and the pane around it has the frame. */
+[data-cards="phone"] {
+  margin: 0;
+}
+[data-zen] [data-cards] {
+  --card-bar: 0px;
+}
+[data-zen] .card-header {
+  display: none;
+}
+.workspace-card,
+[data-cards] .card-content {
+  position: absolute;
+  margin: 3px;
+}
+/* Lies over the tabs and lets the pointer through, except in its strip. */
+.workspace-card {
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  border: 1px solid var(--border);
+  border-radius: var(--pane-radius);
+  transition: border-color var(--dur-fast) var(--ease-soft);
+  container-type: inline-size;
+}
+.workspace-card[data-current] {
+  border-color: color-mix(in srgb, var(--foreground) 34%, var(--background));
+}
+.workspace-card[data-idle] [data-tab-pill] {
+  border-top-color: var(--border);
+}
+.card-header {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--card-bar);
+  padding-right: 2px;
+  pointer-events: auto;
+  background: var(--color-koma-panel);
+  border-bottom: 1px solid var(--border);
+}
+[data-cards] .card-content {
+  border: 1px solid transparent;
+  border-top-width: calc(var(--card-bar) + 1px);
+  background-clip: padding-box;
+}
+[data-cards="phone"] :is(.workspace-card, .card-content) {
+  margin: 0;
+  border-width: 0;
+}
+[data-cards="phone"] .card-content {
+  border-top-width: var(--card-bar);
+}
+/* Always there in the card in use; the others show them on hover. */
+.card-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.workspace-card[data-idle] .card-tools {
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.workspace-card[data-idle]
+  :is(.card-header:hover .card-tools, .card-tools:focus-within) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .workspace-card[data-idle] .card-tools {
+    opacity: 1;
+  }
+}
+/* Splits stay on their keys and in the tab menu when a card is narrow. */
+@container (max-width: 360px) {
+  .card-split {
+    display: none;
+  }
+}
+.workspace-card[data-drop]::after {
+  content: "";
+  position: absolute;
+  inset: var(--card-bar) 0 0;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+.workspace-card[data-drop="left"]::after {
+  right: 50%;
+}
+.workspace-card[data-drop="right"]::after {
+  left: 50%;
+}
+.workspace-card[data-drop="up"]::after {
+  bottom: 50%;
+}
+.workspace-card[data-drop="down"]::after {
+  top: 50%;
+}
+.card-divider {
+  position: absolute;
+  z-index: 5;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+}
+.card-divider[aria-orientation="vertical"] {
+  min-width: 10px;
+  margin-inline: -5px;
+  cursor: col-resize;
+}
+.card-divider[aria-orientation="horizontal"] {
+  min-height: 10px;
+  margin-block: -5px;
+  cursor: row-resize;
+}
+.card-divider::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  transition: background var(--dur-fast);
+}
+.card-divider:is(:hover, :focus-visible, :active)::after {
+  background: color-mix(in srgb, var(--foreground) 34%, var(--background));
+}

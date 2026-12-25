@@ -1,0 +1,47 @@
+name: Desktop parity
+on:
+  push:
+    branches: [test/solid-desktop-parity]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/native-vt
+        with:
+          platform: ${{ matrix.os }}
+          target: ${{ matrix.target }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - name: Desktop UI and terminal tests
+        run: pnpm exec vitest run --root web src/ui/resizable/tests src/features/sidebar/tests src/features/web-remote/tests/RemoteAccessPill.test.tsx src/features/terminal/tests/ghostty/webgl src/features/agents src/features/orchestration
+      - name: Build desktop assets
+        run: |
+          pnpm build
+          pnpm build:cli:dev
+      - name: Build and exercise native WebView
+        run: python scripts/ci-desktop-parity.py

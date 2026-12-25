@@ -1,0 +1,154 @@
+{
+  "theme": "system",
+  "themeId": "tyller-default",
+  "backgroundKind": "none",
+  "backgroundImageId": null,
+  "backgroundOpacity": 0.5,
+  "backgroundBlur": 0,
+  "editorTheme": "auto",
+  "editorFontSize": 13,
+  "autostart": false,
+  "windowVibrancy": false,
+  "restoreWindowState": true,
+  "vimMode": false,
+  "editorWordWrap": true,
+  "editorWordWrapColumn": 80,
+  "showHidden": false,
+  "explorerGitDecorations": true,
+  "terminalRenderer": "auto",
+  "terminalScreenReader": false,
+  "terminalCursorBlink": false,
+  "terminalCursorStyle": "bar",
+  "terminalFontFamily": "",
+  "terminalFontWeight": "normal",
+  "terminalShell": "",
+  "terminalLetterSpacing": 0.0,
+  "terminalFontSize": 14.0,
+  "terminalScrollback": 2000,
+  "terminalScrollSpeed": 1.0,
+  "terminalMacOptionAsAlt": "off",
+  "confirmCloseRunningTerminal": true,
+  "terminalResumeAgents": true,
+  "lastWslDistro": null,
+  "zoomLevel": 1.0,
+  "agentNotifications": true,
+  "agentNotificationSound": true,
+  "welcomeSeen": false,
+  "agentLaunchCommands": {
+    "claude": "claude",
+    "codex": "codex",
+    "gemini": "gemini",
+    "pi": "pi",
+    "opencode": "opencode",
+    "grok": "grok"
+  },
+  "cliAgents": {
+    "builtins": [
+      {
+        "id": "claude",
+        "command": "claude",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @anthropic-ai/claude-code"
+      },
+      {
+        "id": "codex",
+        "command": "codex",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @openai/codex"
+      },
+      {
+        "id": "antigravity",
+        "command": "agy",
+        "brief": {
+          "kind": "flag",
+          "flag": "--prompt-interactive"
+        },
+        "modelFlag": "--model"
+      },
+      {
+        "id": "pi",
+        "command": "pi",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @earendil-works/pi-coding-agent"
+      },
+      {
+        "id": "opencode",
+        "command": "opencode",
+        "brief": {
+          "kind": "flag",
+          "flag": "--prompt"
+        },
+        "modelFlag": null,
+        "install": "npm install -g @opencode/cli"
+      },
+      {
+        "id": "grok",
+        "command": "grok",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model"
+      },
+      {
+        "id": "freebuff",
+        "command": "freebuff",
+        "brief": {
+          "kind": "manual"
+        },
+        "modelFlag": null,
+        "install": "npm install -g freebuff"
+      },
+      {
+        "id": "openclaude",
+        "command": "openclaude",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @rayss-dev/openclaude"
+      },
+      {
+        "id": "commandcode",
+        "command": "commandcode",
+        "brief": {
+          "kind": "argument"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g command-code"
+      },
+      {
+        "id": "kilo",
+        "command": "kilo",
+        "brief": {
+          "kind": "flag",
+          "flag": "--prompt"
+        },
+        "modelFlag": "--model",
+        "install": "npm install -g @kilocode/cli"
+      }
+    ],
+    "stored": null
+  },
+  "defaultWorkspaceEnv": "local",
+  "shortcuts": {},
+  "editorAutoSave": false,
+  "editorAutoSaveDelay": 1000,
+  "editorFormatOnSave": false,
+  "editorFormatter": "lsp",
+  "editorFormatterByLang": {},
+  "editorCustomFormatCommand": "",
+  "lspActivation": {},
+  "lspCustomServers": [],
+  "smartCopyPaste": true,
+  "terminalPasteWithoutPrompt": true,
+  "terminalHost": false
+}

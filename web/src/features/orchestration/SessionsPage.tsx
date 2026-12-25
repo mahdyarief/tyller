@@ -1,0 +1,199 @@
+import {
+  type AgentEntity_Serialize,
+  type AgentSessionRow_Serialize,
+  type WorkspaceView_Serialize,
+  commands,
+} from "@/core/commands";
+import { errorMessage } from "@/core/errorMessage";
+import { useTopic } from "@/core/state";
+import { Button } from "@/ui/button";
+import { Input } from "@/ui/input";
+import {
+  For,
+  Show,
+  createEffect,
+  createSignal,
+  onSettled,
+  untrack,
+} from "solid-js";
+
+type Row = AgentSessionRow_Serialize;
+
+function inFolder(cwd: string, root: string | null | undefined) {
+  if (!root) return false;
+  if (cwd === root) return true;
+  return cwd.startsWith(root.endsWith("/") ? root : `${root}/`);
+}
+
+/** /app hands a plain text refusal over as JSON, still in its quotes. */
+const reason = (error: unknown) =>
+  errorMessage(error).replace(/^"(.*)"$/s, "$1");
+
+const agentLabel = { claude: "Claude Code", codex: "Codex" } satisfies Record<
+  Row["agent"],
+  string
+>;
+
+export default function SessionsPage(props: {
+  spaceId: string;
+  focus: (tabId: number) => void;
+}) {
+  const workspace = useTopic("workspace") as {
+    value?: WorkspaceView_Serialize;
+  };
+  const agents = useTopic("agents") as {
+    value?: Record<string, AgentEntity_Serialize>;
+  };
+  const [words, setWords] = createSignal("");
+  const [rows, setRows] = createSignal<Row[]>([]);
+  const [more, setMore] = createSignal(false);
+  const [loading, setLoading] = createSignal(true);
+  const [opening, setOpening] = createSignal(false);
+  const [listError, setListError] = createSignal("");
+  const [openError, setOpenError] = createSignal("");
+  const root = () =>
+    workspace.value?.spaces.find((space) => space.id === props.spaceId)?.root;
+  const current = () => rows().filter((row) => inFolder(row.cwd, root()));
+  const others = () => rows().filter((row) => !inFolder(row.cwd, root()));
+  let generation = 0;
+  let alive = true;
+
+  async function load() {
+    const request = ++generation;
+    const query = untrack(words).trim();
+    setLoading(true);
+    setListError("");
+    try {
+      const page = query
+        ? {
+            rows: await commands.agentSessionsSearch(props.spaceId, query),
+            more: false,
+          }
+        : await commands.agentSessionsList(props.spaceId);
+      if (!alive || request !== generation) return;
+      setRows(page.rows);
+      setMore(page.more);
+    } catch (error) {
+      if (!alive || request !== generation) return;
+      setRows([]);
+      setMore(false);
+      setListError(reason(error));
+    } finally {
+      if (alive && request === generation) setLoading(false);
+    }
+  }
+
+  createEffect(words, () => {
+    generation++;
+    setLoading(true);
+    const timer = setTimeout(() => void load(), 200);
+    return () => clearTimeout(timer);
+  });
+
+  const working = () =>
+    Object.entries(agents.value ?? {})
+      .filter(([, agent]) => agent.activity === "working")
+      .map(([key]) => key);
+  createEffect(working, (next, previous) => {
+    if (previous?.some((key) => !next.includes(key))) void load();
+  });
+  onSettled(() => () => {
+    alive = false;
+  });
+
+  async function open(row: Row) {
+    if (untrack(opening)) return;
+    setOpening(true);
+    setOpenError("");
+    try {
+      // Even an open row goes through the host so the folder grant is checked again.
+      const tabId = await commands.agentSessionContinue(row.key);
+      if (alive) props.focus(tabId);
+    } catch (error) {
+      if (alive) setOpenError(reason(error));
+    } finally {
+      if (alive) setOpening(false);
+    }
+  }
+
+  const group = (label: string, items: Row[]) => (
+    <Show when={items.length > 0}>
+      <section aria-label={label} class="grid min-w-0 gap-2">
+        <h3 class="font-medium text-koma-fg">{label}</h3>
+        <ul class="grid min-w-0 gap-1">
+          <For each={items}>
+            {(row) => (
+              <li class="flex min-w-0 items-center gap-2 rounded-md border border-koma-border px-2 py-1.5">
+                <div class="grid min-w-0 flex-1 gap-0.5">
+                  <div class="truncate font-medium" title={row.title}>
+                    {row.title}
+                  </div>
+                  <div class="truncate text-muted-foreground" title={row.cwd}>
+                    {row.cwd}
+                  </div>
+                  <div
+                    class="truncate text-muted-foreground"
+                    title={row.branch ?? undefined}
+                  >
+                    {agentLabel[row.agent]}
+                    {row.branch ? ` · ${row.branch}` : ""}
+                    {" · "}
+                    <time datetime={new Date(row.lastActiveAt).toISOString()}>
+                      {new Date(row.lastActiveAt).toLocaleDateString()}
+                    </time>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={opening() || loading()}
+                  aria-label={`${row.tabId === null ? "Continue" : "Open"} ${row.title}`}
+                  onClick={() => void open(row)}
+                >
+                  {row.tabId === null ? "Continue" : "Open"}
+                </Button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+    </Show>
+  );
+
+  return (
+    <section class="grid min-w-0 gap-3" aria-label="Sessions">
+      <div class="flex min-w-0 gap-2">
+        <Input
+          type="search"
+          aria-label="Search sessions"
+          placeholder="Search sessions"
+          class="min-w-0 flex-1 border-koma-border"
+          value={words()}
+          onInput={(event) => setWords(event.currentTarget.value)}
+        />
+        <Button size="sm" variant="ghost" onClick={() => void load()}>
+          Refresh
+        </Button>
+      </div>
+      <Show when={listError() || openError()}>
+        <p role="alert" class="break-words text-destructive">
+          {listError() || openError()}
+        </p>
+      </Show>
+      <Show when={rows().length === 0 && !listError()}>
+        <p role="status" class="text-muted-foreground">
+          {loading()
+            ? "Loading sessions…"
+            : words().trim()
+              ? "No matching sessions."
+              : "No sessions found."}
+        </p>
+      </Show>
+      {group("This Space", current())}
+      {group("Other sessions", others())}
+      <Show when={more() && !loading()}>
+        <p class="text-muted-foreground">Search to find older sessions.</p>
+      </Show>
+    </section>
+  );
+}
