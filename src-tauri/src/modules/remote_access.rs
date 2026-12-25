@@ -4142,7 +4142,7 @@ mod tests {
         use tempfile::tempdir;
         let dir = tempdir().unwrap();
         // A page names folders as the host listed them, never through an alias.
-        let base = std::fs::canonicalize(dir.path()).unwrap();
+        let base = dunce::canonicalize(dir.path()).unwrap();
         let space_root = base.join("space");
         let inside = space_root.join("inner");
         let outside = base.join("outside");
