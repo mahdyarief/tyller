@@ -1,78 +1,14 @@
+import { PARSE_BUDGET_MS, type PtyOutputReceiver, type PtyTransportStatus } from "@/features/terminal/lib/PtyOutputReceiver";
+import { decodeFrames, encodeRequest, MAX_ACKS_PER_REQUEST, type PtyAck, type PtyFrame } from "@/features/terminal/lib/ptyWire";
 import {
-  PARSE_BUDGET_MS,
-  type PtyOutputReceiver,
-  type PtyTransportStatus,
-} from "@/features/terminal/lib/PtyOutputReceiver";
-import {
-  decodeFrames,
-  encodeRequest,
-  MAX_ACKS_PER_REQUEST,
-  PTY_WINDOW_BYTES,
-  type PtyAck,
-  type PtyFrame,
-} from "@/features/terminal/lib/ptyWire";
+  ACK_ONLY_BYTES, type Entry, type Included, type PtyNativeOutput,
+  type PtyStreamHandle, type PtyStreamResponse, type PtyStreamTransport,
+  RETRY_BASE_MS, RETRY_MAX_MS, STALL_AFTER_FAILURES,
+} from "./ptyOutputHubTypes";
 
-/** Unparsed-but-acknowledgeable bytes that justify an ack-only request. */
-export const ACK_ONLY_BYTES = PTY_WINDOW_BYTES / 2;
-const RETRY_BASE_MS = 50;
-const RETRY_MAX_MS = 1_000;
-const STALL_AFTER_FAILURES = 5;
+export { ACK_ONLY_BYTES };
+export type { PtyNativeOutput, PtyStreamHandle, PtyStreamResponse, PtyStreamTransport };
 
-export type PtyStreamResponse = { status: number; body: Uint8Array };
-
-/** The network edge of the stream; faked in tests, `fetch` in the app. */
-export interface PtyStreamTransport {
-  /** Opens (or reopens) the stream and returns its secret token. */
-  open(): Promise<Uint8Array>;
-  /** Long poll: resolves when native has output due, or after a keepalive. */
-  poll(
-    body: Uint8Array<ArrayBuffer>,
-    signal: AbortSignal,
-  ): Promise<PtyStreamResponse>;
-  ack(body: Uint8Array<ArrayBuffer>): Promise<PtyStreamResponse>;
-}
-
-type NativeFrame = Extract<PtyFrame, { kind: `native${string}` }>;
-
-type PtyStreamCursor = {
-  /** Bytes delivered to the receiver: the offset the next data frame must carry. */
-  received: number;
-  /** Cumulative bytes the receiver finished parsing (at chunk boundaries). */
-  target: number;
-  /** Highest `target` included in a request that is outstanding or applied. */
-  sent: number;
-  /** Highest `target` known to be applied natively. */
-  confirmed: number;
-};
-
-export type PtyNativeOutput = {
-  recover(): void;
-  deliver(frame: NativeFrame, cursor: PtyStreamCursor): number;
-};
-
-type Entry = PtyStreamCursor & {
-  readonly id: number;
-  readonly receiver: PtyOutputReceiver;
-  readonly native?: PtyNativeOutput;
-  readonly onExit: (code: number) => void;
-  /** An acknowledgement entry (the attach announcement) was sent. */
-  attachSent: boolean;
-  /** Native accepted the attach announcement. */
-  attached: boolean;
-  /** Native is waiting on this PTY: acknowledge as soon as bytes are parsed. */
-  urgent: boolean;
-  /** Exited or failed: no more acknowledgements. */
-  dead: boolean;
-};
-
-type Included = { entry: Entry; bytes: number };
-
-export type PtyStreamHandle = {
-  /** The receiver parsed up to this cumulative offset. */
-  progress(processedBytes: number): void;
-};
-
-/**
  * Owns the single long-poll loop that carries every terminal's output.
  *
  * Native holds one outstanding `poll` and answers when some terminal's output

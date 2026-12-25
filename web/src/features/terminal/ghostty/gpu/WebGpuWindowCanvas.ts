@@ -1,162 +1,25 @@
 import { smoothHooks } from "@/core/smoothHooks";
 import { noteTerminalHostResize } from "@/core/terminalResizeGesture";
-import {
-  subscribeTerminalResizeInteraction,
-  terminalResizeInteractionActive,
-} from "@/core/terminalResizeInteraction";
-import type { Rgb } from "../core/packedCells";
+import { subscribeTerminalResizeInteraction, terminalResizeInteractionActive } from "@/core/terminalResizeInteraction";
 import { CanvasBackingStore, type GestureGrowth } from "./CanvasBackingStore";
 import { DevicePixelRatioMonitor } from "./DevicePixelRatioMonitor";
-import {
-  type CssSize,
-  gestureBackingBound,
-  measureGestureBackingEnvironment,
-  windowInnerSize,
-} from "./GestureBacking";
-import {
-  clampToCanvas,
-  type CssRect,
-  cssRectsEqual,
-  type DeviceRect,
-  deviceRectsEqual,
-  snapPaneRect,
-} from "./PaneRects";
+import { type CssSize, gestureBackingBound, measureGestureBackingEnvironment, windowInnerSize } from "./GestureBacking";
+import { clampToCanvas, type CssRect, cssRectsEqual, deviceRectsEqual, snapPaneRect } from "./PaneRects";
 import { snapOffsetCss } from "./TerminalFit";
 import { devicePixelScale } from "./terminalVisuals";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
+import {
+  GEOMETRY_CHECK_INTERVAL_MS, HIDE_DELAY_MS, type PaneBinding, type PaneState,
+  type WindowCanvasConfiguration, type WindowCanvasHooks, type WindowCanvasPane,
+  type WindowCanvasStats, type WindowFrameResult, type WindowFrameStart,
+  encodeWindowPass, findTerminalArea, reconcilePaneRects, textureLimit, windowFrameNeeded,
+} from "./windowCanvasTypes";
 
-/**
- * One WebGPU canvas for a whole window's terminal area, shared by every visible pane.
- *
- * WebKit (macOS 26) keeps the swapchain of a presented WebGPU canvas that was destroyed, and
- * the buffers of every swapchain a resizing canvas retires, until JavaScriptCore happens to
- * collect the wrappers (minutes). A canvas per pane therefore cost a swapchain on every tab
- * switch between different pane geometries (the panes' canvases were resized) and one per
- * step of a window drag. Here the canvas follows the terminal area only: a tab switch, a pane
- * split or a divider drag moves viewports inside it and never reallocates it, and a window
- * drag reallocates it at most twice (`CanvasBackingStore`, `GestureBacking`).
- *
- * Canvas textures are not preserved between frames, so a frame clears the canvas and draws
- * every visible pane into its device-pixel rectangle (`setViewport` plus `setScissorRect`, the
- * scissor stops glyph overhang from reaching a neighbour). Cell buffers stay resident on the
- * GPU and no per-cell work happens, so drawing panes that did not change costs encoding only.
- * A frame is still produced only when something changed (`windowFrameNeeded`).
- *
- * The canvas is never destroyed, unconfigured or shrunk while the runtime lives. It stays in
- * the document with its size when no pane is visible (an editor tab is active, the window is
- * occluded) and is only hidden.
- */
-
-export type WindowCanvasConfiguration = {
-  readonly device: GPUDevice;
-  readonly format: GPUTextureFormat;
-  readonly generation: number;
+export { GEOMETRY_CHECK_INTERVAL_MS, HIDE_DELAY_MS, findTerminalArea, windowFrameNeeded };
+export type {
+  PaneBinding, WindowCanvasConfiguration, WindowCanvasPane,
+  WindowCanvasStats, WindowFrameResult, WindowFrameStart,
 };
-
-/** What the window canvas needs from a pane to draw it. */
-export interface WindowCanvasPane {
-  /** Queue a missed fit before this frame. True if the pane must prepare. */
-  recoverFit?(bounds: CssRect, scale: number, missedResize: boolean): boolean;
-  /** The pane has uploaded a frame and its bind group is ready. */
-  drawable(): boolean;
-  /** Theme background; the first drawable pane's colour clears the canvas. */
-  background(): Rgb;
-  /** Encodes the pane's draw calls; viewport and scissor already cover its rectangle. */
-  encode(pass: GPURenderPassEncoder, resources: WebGpuSharedResources): void;
-  /** App lab: id in the smoothness probe. */
-  readonly benchId?: number;
-}
-
-/** The pane's side of its membership in the window canvas. */
-export type PaneBinding = {
-  /** The pane host's rectangle changed (layout callback or explicit measurement). */
-  setBounds(bounds: CssRect): void;
-  /** The pane's rectangle in canvas device pixels; valid after `beginFrame`. */
-  rect(): DeviceRect | null;
-  /** The pane's pixels changed in a way only a window frame can show (resumed, restyled). */
-  invalidate(): void;
-};
-
-type PaneState = {
-  readonly host: HTMLElement;
-  css: CssRect | null;
-  rect: DeviceRect | null;
-  missedResize: boolean;
-  /** Drawn at least once since it joined. */
-  drawn: boolean;
-};
-
-export type WindowFrameStart = {
-  /** The backing store was reallocated: the canvas is blank and everything must draw. */
-  readonly reallocated: boolean;
-  /** Panes whose rectangle or grid must be refreshed before drawing. */
-  readonly moved: readonly WindowCanvasPane[];
-};
-
-export type WindowFrameResult = {
-  readonly drawn: number;
-  /** Panes drawn for the first time since they joined. */
-  readonly revealed: readonly WindowCanvasPane[];
-};
-
-export type WindowCanvasStats = {
-  readonly width: number;
-  readonly height: number;
-  readonly colorBytes: number;
-  readonly panes: number;
-  readonly drawable: number;
-  /** Backing-store allocations since the canvas was created, including the first. */
-  readonly reallocations: number;
-  readonly frames: number;
-  readonly geometryChecks: number;
-  readonly geometryCorrections: number;
-  readonly gestureActive: boolean;
-  readonly reconfigured: number;
-};
-
-/**
- * The element a pane's canvas lives in: the terminal area marked `[data-terminal-area]` that
- * contains the host (a harness), else the area layer of the pane's `[data-terminal-stack]`
- * (`TerminalStack` keeps it beside the tab layers, not above them), else the host's parent.
- */
-export function findTerminalArea(host: HTMLElement): HTMLElement {
-  const ancestor = host.closest?.("[data-terminal-area]") as HTMLElement | null;
-  if (ancestor) return ancestor;
-  const layer = host
-    .closest?.("[data-terminal-stack]")
-    ?.querySelector(":scope > [data-terminal-area]") as HTMLElement | null;
-  return layer ?? host.parentElement ?? host;
-}
-
-/** How long an empty canvas stays visible before it is hidden. */
-export const HIDE_DELAY_MS = 250;
-
-/** How often the layout is re-read while frames are produced, as a safety net (see below). */
-export const GEOMETRY_CHECK_INTERVAL_MS = 1_000;
-
-/**
- * A window frame is produced only when a pane's pixels changed, the canvas was reallocated or
- * a pane moved, appeared or disappeared, and only when something can be drawn. An unchanged
- * frame acquires no texture.
- */
-export function windowFrameNeeded(state: {
-  readonly paneChanged: boolean;
-  readonly dirty: boolean;
-  readonly reallocated: boolean;
-  readonly moved: number;
-  readonly drawable: number;
-}): boolean {
-  if (state.drawable === 0) return false;
-  return (
-    state.paneChanged || state.dirty || state.reallocated || state.moved > 0
-  );
-}
-
-type WindowCanvasHooks = { readonly requestFrame: () => void };
-
-function textureLimit(device: GPUDevice): number {
-  return device.limits?.maxTextureDimension2D ?? 8192;
-}
 
 export class WebGpuWindowCanvas {
   readonly #hooks: WindowCanvasHooks;
@@ -417,49 +280,12 @@ export class WebGpuWindowCanvas {
    * Clears the canvas and draws every drawable pane into its rectangle. Call only after
    * `windowFrameNeeded`: it acquires the canvas texture.
    */
-  encode(
-    encoder: GPUCommandEncoder,
-    resources: WebGpuSharedResources,
-  ): WindowFrameResult {
-    let clear: GPUColor | null = null;
-    const drawable: Array<[WindowCanvasPane, PaneState]> = [];
-    for (const entry of this.#panes) {
-      if (!entry[1].rect || !entry[0].drawable()) continue;
-      drawable.push(entry);
-      clear ??= rgbClear(entry[0].background());
-    }
-    if (!clear) return { drawn: 0, revealed: [] };
-    const pass = encoder.beginRenderPass({
-      label: "Tyller terminal window pass",
-      colorAttachments: [
-        {
-          view: this.#context.getCurrentTexture().createView(),
-          clearValue: clear,
-          loadOp: "clear",
-          storeOp: "store",
-        },
-      ],
-    });
-    const revealed: WindowCanvasPane[] = [];
-    for (const [pane, state] of drawable) {
-      const rect = state.rect as DeviceRect;
-      pass.setViewport(rect.x, rect.y, rect.width, rect.height, 0, 1);
-      pass.setScissorRect(rect.x, rect.y, rect.width, rect.height);
-      pane.encode(pass, resources);
-      if (!state.drawn) {
-        state.drawn = true;
-        revealed.push(pane);
-      }
-    }
-    pass.end();
-    if (__TYLLER_BENCH__) {
-      const now = performance.now();
-      for (const [pane] of drawable)
-        if (pane.benchId !== undefined) smoothHooks()?.drawn(pane.benchId, now);
-    }
+  encode(encoder: GPUCommandEncoder, resources: WebGpuSharedResources): WindowFrameResult {
+    const result = encodeWindowPass(this.#panes, this.#context, encoder, resources);
+    if (result.drawn === 0) return result;
     this.#frames += 1;
     this.#show();
-    return { drawn: drawable.length, revealed };
+    return result;
   }
 
   /**
@@ -467,32 +293,13 @@ export class WebGpuWindowCanvas {
    * and only while producing frames. Idle windows do no work.
    */
   verifyGeometry(now: number): void {
-    if (
-      !this.#area ||
-      now - this.#lastGeometryCheck < GEOMETRY_CHECK_INTERVAL_MS
-    )
-      return;
+    if (!this.#area || now - this.#lastGeometryCheck < GEOMETRY_CHECK_INTERVAL_MS) return;
     this.#lastGeometryCheck = now;
     this.#geometryChecks += 1;
     if (this.#readAreaRect()) this.#geometryCorrections += 1;
-    for (const state of this.#panes.values()) {
-      const rect = state.host.getBoundingClientRect();
-      const next: CssRect = {
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      };
-      if (cssRectsEqual(state.css, next)) continue;
-      // Count corrections only after the pane has its first measurement.
-      if (state.css) {
-        this.#geometryCorrections += 1;
-        if (state.css.width !== next.width || state.css.height !== next.height)
-          state.missedResize = true;
-      }
-      state.css = next;
-      this.#layoutStale = true;
-    }
+    const { corrections, stale } = reconcilePaneRects(this.#panes);
+    this.#geometryCorrections += corrections;
+    if (stale) this.#layoutStale = true;
     if (this.#layoutStale) this.#dirty = true;
   }
 
@@ -637,13 +444,4 @@ export class WebGpuWindowCanvas {
       this.canvas.style.visibility = "hidden";
     }, HIDE_DELAY_MS);
   }
-}
-
-function rgbClear(color: Rgb): GPUColor {
-  return {
-    r: color[0] / 255,
-    g: color[1] / 255,
-    b: color[2] / 255,
-    a: 1,
-  };
 }

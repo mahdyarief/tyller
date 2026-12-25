@@ -1,7 +1,6 @@
 import "@/features/terminal/block/block.css";
 
 import { unescapeForShell } from "@/core/shellQuote";
-import { buildTerminalTheme } from "@/app/styles/terminalTheme";
 import {
   acceptCompletion,
   autocompletion,
@@ -20,7 +19,6 @@ import {
   insertNewline,
 } from "@codemirror/commands";
 import {
-  HighlightStyle,
   StreamLanguage,
   syntaxHighlighting,
 } from "@codemirror/language";
@@ -35,7 +33,6 @@ import {
   rectangularSelection,
   tooltips,
 } from "@codemirror/view";
-import { tags as t } from "@lezer/highlight";
 import { completionIcon } from "./completionIcons";
 import { historyOpen, historyPopover } from "./historyPopover";
 import { inlineSuggestion } from "./inlineSuggest";
@@ -44,6 +41,8 @@ import { changesPasteTarget } from "./shellPaste";
 import { shellWordAt } from "./shellWord";
 
 const shellLanguage = StreamLanguage.define(shell);
+import { baseTheme, highlightStyle, SHELL_COMMANDS, SHELL_KEYWORDS } from "./shellEditorTheme";
+
 
 type ShellCompletionEnvironment = {
   windows(): boolean;
@@ -95,127 +94,6 @@ export type ShellEditorHandle = {
 // Common shell keywords + frequently used commands. This is the static layer
 // of "type a command, get a list"; the Rust history layer (later) ranks real
 // usage on top. The dynamic layer below adds words already on screen.
-const SHELL_KEYWORDS = [
-  "if",
-  "then",
-  "else",
-  "elif",
-  "fi",
-  "for",
-  "while",
-  "do",
-  "done",
-  "case",
-  "esac",
-  "in",
-  "function",
-  "select",
-  "until",
-  "return",
-  "break",
-  "continue",
-  "export",
-  "unset",
-  "alias",
-  "unalias",
-  "source",
-  "set",
-  "local",
-  "read",
-];
-const SHELL_COMMANDS = [
-  "cd",
-  "ls",
-  "pwd",
-  "echo",
-  "printf",
-  "cat",
-  "grep",
-  "rg",
-  "find",
-  "fd",
-  "awk",
-  "sed",
-  "sort",
-  "uniq",
-  "wc",
-  "head",
-  "tail",
-  "less",
-  "tee",
-  "xargs",
-  "cut",
-  "tr",
-  "diff",
-  "touch",
-  "mkdir",
-  "rmdir",
-  "rm",
-  "cp",
-  "mv",
-  "ln",
-  "chmod",
-  "chown",
-  "stat",
-  "du",
-  "df",
-  "ps",
-  "top",
-  "htop",
-  "kill",
-  "jobs",
-  "nohup",
-  "env",
-  "which",
-  "man",
-  "history",
-  "clear",
-  "exit",
-  "ssh",
-  "scp",
-  "rsync",
-  "curl",
-  "wget",
-  "ping",
-  "tar",
-  "gzip",
-  "zip",
-  "unzip",
-  "make",
-  "cmake",
-  "gcc",
-  "clang",
-  "git",
-  "gh",
-  "node",
-  "npm",
-  "npx",
-  "pnpm",
-  "yarn",
-  "bun",
-  "deno",
-  "python",
-  "python3",
-  "pip",
-  "pip3",
-  "cargo",
-  "rustc",
-  "rustup",
-  "go",
-  "docker",
-  "kubectl",
-  "helm",
-  "terraform",
-  "brew",
-  "apt",
-  "systemctl",
-  "code",
-  "vim",
-  "nvim",
-  "nano",
-  "open",
-];
-
 const DOC_WORD_RE = /[A-Za-z_][\w./-]+/g;
 const VALID_FOR = /^[\w./+-]*$/;
 // Command position = start of a command segment: line start, or right after a
@@ -294,74 +172,6 @@ function makeCompletionSource(
 
 // Map legacy-shell token styles to the live terminal palette so the input
 // line is colored by the same theme the terminal grid uses.
-function highlightStyle(): HighlightStyle {
-  const c = buildTerminalTheme();
-  const fg = c.foreground ?? "inherit";
-  return HighlightStyle.define([
-    { tag: t.keyword, color: c.magenta ?? fg },
-    { tag: t.string, color: c.green ?? fg },
-    { tag: t.comment, color: c.brightBlack ?? fg, fontStyle: "italic" },
-    { tag: [t.number, t.bool, t.atom], color: c.yellow ?? fg },
-    { tag: t.standard(t.variableName), color: c.cyan ?? fg },
-    { tag: t.special(t.variableName), color: c.blue ?? fg },
-    { tag: t.variableName, color: fg },
-    { tag: t.operator, color: c.brightBlack ?? fg },
-  ]);
-}
-
-function baseTheme(fontFamily: string, fontSize: number, fontWeight: string) {
-  const c = buildTerminalTheme();
-  const caret = c.cursor ?? c.foreground ?? "currentColor";
-  return EditorView.theme({
-    "&": {
-      backgroundColor: "transparent",
-      color: c.foreground ?? "inherit",
-      fontSize: `${fontSize}px`,
-      minHeight: "1.5em",
-    },
-    ".cm-content": {
-      padding: "0 2px",
-      fontFamily,
-      fontWeight,
-      caretColor: caret,
-      lineHeight: "1.5",
-      minHeight: "1.5em",
-    },
-    ".cm-line": { padding: "0", lineHeight: "1.5", minHeight: "1.5em" },
-    ".cm-scroller": {
-      fontFamily,
-      lineHeight: "1.5",
-      overflow: "auto",
-      minHeight: "1.5em",
-      maxHeight: "200px",
-    },
-    "&.cm-focused": { outline: "none" },
-    ".cm-cursor, .cm-dropCursor": { borderLeftColor: caret },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
-      { backgroundColor: c.selectionBackground ?? "rgba(255,255,255,0.15)" },
-    ".cm-placeholder": { color: "rgba(128,128,128,0.5)" },
-    ".cm-ghost": { opacity: "0.4" },
-    ".cm-tooltip": {
-      backgroundColor: "var(--popover)",
-      color: "var(--popover-foreground)",
-      border: "1px solid var(--border)",
-      borderRadius: "8px",
-      overflow: "hidden",
-      boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
-    },
-    ".cm-tooltip-autocomplete > ul": { fontFamily, maxHeight: "16rem" },
-    ".cm-tooltip-autocomplete > ul > li": { padding: "2px 8px" },
-    ".cm-tooltip-autocomplete ul li[aria-selected]": {
-      backgroundColor: "var(--accent, rgba(127,127,127,0.2))",
-      color: "var(--accent-foreground, inherit)",
-    },
-    ".cm-completionIcon": { paddingRight: "0.6em", opacity: "0.7" },
-  });
-}
-
-// Arrow keys drive the completion popup when it is open; each command returns
-// false when no completion is active, so the keys fall through (e.g. to the
-// history popover / cursor movement).
 const completionNav = Prec.highest(
   keymap.of([
     { key: "ArrowDown", run: moveCompletionSelection(true) },
