@@ -675,8 +675,17 @@ mod tests {
             native: None,
         };
         let mut command = CommandBuilder::new("/bin/sh");
-        command.args(["-c", "trap '' HUP; sleep 0.4; exit 0"]);
+        let dir = tempfile::tempdir().unwrap();
+        command.cwd(dir.path());
+        command.args(["-c", "trap '' HUP; : > ready; sleep 0.4; exit 0"]);
         let session = spawn_with(host, PtySize::default(), || Ok(command)).unwrap();
+        // Before the trap is set the hangup ends the shell at once, not late.
+        for _ in 0..500 {
+            if dir.path().join("ready").exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let before = wait_threads();
         let state = Arc::new(PtyState::default());
         state.sessions.write().unwrap().insert(7, session);
@@ -691,7 +700,7 @@ mod tests {
         let wakes = Arc::new(AtomicUsize::new(0));
         let counter = wakes.clone();
         stop_with(&state, 7, move || {
-            // Counted last: the test looks at the topic as soon as it sees the count.
+            // Counted last: the test reads the topic as soon as it sees the count.
             wake_state.notify_invalidated();
             counter.fetch_add(1, Ordering::SeqCst);
         })
