@@ -340,9 +340,10 @@ mod tests {
         settings
     }
 
+    /// On a server, where the shell rules are the same whatever runs the test.
     fn claude(command: &str) -> Result<ResolvedAgent, ResolveError> {
         let stored = json!({"overrides": {"claude": {"command": command}}});
-        resolve(&settings(stored), "claude", "local")
+        resolve(&settings(stored), "claude", "ssh:box")
     }
 
     #[test]
