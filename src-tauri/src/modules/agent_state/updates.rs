@@ -65,7 +65,7 @@ fn update_pty(app: &AppHandle, id: u32, apply: impl FnOnce(&mut WindowAgents, u6
         return;
     };
     let mut update = apply(&mut owner.agents, now);
-    app.state::<super::turns::Turns>()
+    app.state::<super::super::turns::Turns>()
         .pane(app, id, owner.agents.agent(id));
     name_custom(app, &mut update);
     let schedule_expiry = update.schedule_expiry;
@@ -144,7 +144,7 @@ async fn expire_finished(app: AppHandle) {
 pub(super) fn pty_closed(app: &AppHandle, id: u32) {
     update_pty(app, id, |model, _| model.close(id));
     // Also when its window went first and nobody owns the terminal any more.
-    app.state::<super::turns::Turns>().pane(app, id, None);
+    app.state::<super::super::turns::Turns>().pane(app, id, None);
 }
 
 pub(super) fn signal(
@@ -152,7 +152,7 @@ pub(super) fn signal(
     id: u32,
     kind: SignalKind,
     agent: Option<&str>,
-    link: &super::pty::agent_detect::AgentLink,
+    link: &super::super::pty::agent_detect::AgentLink,
 ) {
     update_pty(app, id, |model, at| {
         // The other thread was faster: an exit of a replaced agent, or a start
@@ -178,7 +178,7 @@ pub(super) fn signal(
 pub(super) fn hook(
     app: &AppHandle,
     event: &AgentEvent,
-    link: &super::pty::agent_detect::AgentLink,
+    link: &super::super::pty::agent_detect::AgentLink,
     run: Option<u64>,
 ) {
     // Bind the authenticated hook to the live pane/instance before trusting

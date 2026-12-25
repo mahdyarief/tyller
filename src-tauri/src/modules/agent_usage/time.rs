@@ -1,5 +1,3 @@
-use std::path::{Path, PathBuf};
-
 use sha2::{Digest, Sha256};
 
 pub(crate) fn opaque(value: &str) -> String {

@@ -1,3 +1,4 @@
+use super::super::inventory;
 use std::path::Path;
 
 use super::super::timestamp_ms;

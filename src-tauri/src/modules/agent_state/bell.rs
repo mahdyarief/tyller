@@ -111,7 +111,7 @@ pub(super) fn apply_bell_action(
     Ok((changed, None))
 }
 
-fn acknowledge_bell(
+pub(super) fn acknowledge_bell(
     app: &AppHandle,
     actor: &str,
     acknowledgement: AgentAcknowledgement,
@@ -132,30 +132,4 @@ fn acknowledge_bell(
         save_bell(app);
     }
     result.map(|(_, token)| token)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn agent_acknowledge(
-    webview: Webview,
-    acknowledgement: AgentAcknowledgement,
-) -> Result<Option<String>, String> {
-    if webview.label().starts_with("remote-") {
-        return Err("bell actions require a scoped browser document".into());
-    }
-    if let AgentAcknowledgement::Activity { pty_ids } = acknowledgement {
-        if pty_ids.len() > 256 {
-            return Err("too many agent acknowledgements".into());
-        }
-        update_window(webview.app_handle(), webview.label(), |model| {
-            (model.acknowledge(&pty_ids, now_ms()), ())
-        });
-        return Ok(None);
-    }
-    acknowledge_bell(
-        webview.app_handle(),
-        webview.label(),
-        acknowledgement,
-        |_| true,
-    )
 }

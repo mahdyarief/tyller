@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use serde_json::json;
 
 const SESSION: &str = "12345678-1234-1234-1234-123456789abc";

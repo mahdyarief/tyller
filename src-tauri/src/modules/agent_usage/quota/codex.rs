@@ -1,3 +1,4 @@
+use super::super::inventory;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;

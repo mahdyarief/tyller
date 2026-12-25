@@ -353,16 +353,42 @@ fn name_custom(app: &AppHandle, update: &mut Update) {
 }
 
 
+#[tauri::command]
+#[specta::specta]
+pub async fn agent_acknowledge(
+    webview: Webview,
+    acknowledgement: AgentAcknowledgement,
+) -> Result<Option<String>, String> {
+    if webview.label().starts_with("remote-") {
+        return Err("bell actions require a scoped browser document".into());
+    }
+    if let AgentAcknowledgement::Activity { pty_ids } = acknowledgement {
+        if pty_ids.len() > 256 {
+            return Err("too many agent acknowledgements".into());
+        }
+        update_window(webview.app_handle(), webview.label(), |model| {
+            (model.acknowledge(&pty_ids, now_ms()), ())
+        });
+        return Ok(None);
+    }
+    acknowledge_bell(
+        webview.app_handle(),
+        webview.label(),
+        acknowledgement,
+        |_| true,
+    )
+}
+
 mod bell;
 mod leaf;
 mod updates;
 
-pub use bell::{agent_acknowledge, AgentAcknowledgement};
+pub use bell::AgentAcknowledgement;
 pub use updates::update_window;
 pub(super) use bell::{browser_acknowledge, browser_summary};
 pub(super) use updates::{hook, pty_closed, pty_opened, signal};
 pub(crate) use leaf::{close_window, leaf_session_action, move_terminal, reset_focus, LeafSessionAction};
-use bell::{allows_pane, apply_bell_action};
+use bell::{acknowledge_bell, allows_pane, apply_bell_action};
 
 #[tauri::command]
 #[specta::specta]

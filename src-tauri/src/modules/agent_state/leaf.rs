@@ -58,11 +58,11 @@ pub(super) fn record_leaf_session(app: &AppHandle, event: &AgentEvent, _instance
     match leaf_session_action(event, current.as_deref(), session_ending_now(app)) {
         LeafSessionAction::Noop => {}
         LeafSessionAction::Clear => {
-            app.state::<super::workspace_state::WorkspaceService>()
+            app.state::<super::super::workspace_state::WorkspaceService>()
                 .set_leaf_session(app, event.pty_id, None);
         }
         LeafSessionAction::Set { agent, session_id } => {
-            app.state::<super::workspace_state::WorkspaceService>().set_leaf_session(
+            app.state::<super::super::workspace_state::WorkspaceService>().set_leaf_session(
                 app,
                 event.pty_id,
                 Some(tyller_state::workspace::AgentSessionRef { agent, session_id }),
@@ -72,7 +72,7 @@ pub(super) fn record_leaf_session(app: &AppHandle, event: &AgentEvent, _instance
 }
 
 fn current_leaf_session(app: &AppHandle, pty_id: u32) -> Option<String> {
-    app.state::<super::workspace_state::WorkspaceService>()
+    app.state::<super::super::workspace_state::WorkspaceService>()
         .current_leaf_session(pty_id)
 }
 
@@ -80,7 +80,7 @@ fn current_leaf_session(app: &AppHandle, pty_id: u32) -> Option<String> {
 /// the quit seam in lib.rs (`RunEvent::Exit`); fails safe (false) until
 /// that point so a confirmed `SessionEnd` may clear a matching session.
 fn session_ending_now(_app: &AppHandle) -> bool {
-    super::workspace_state::session_ending()
+    super::super::workspace_state::session_ending()
 }
 
 pub(crate) fn reset_focus(app: &AppHandle, label: &str) {
