@@ -1,0 +1,207 @@
+import { errorMessage } from "@/core/errorMessage";
+import { cn } from "@/core/utils";
+
+export type UsageSnapshot = {
+  enabled: boolean;
+  partial: boolean;
+  missing?: string[];
+  updatedAt: number;
+  clients: {
+    provider: string;
+    installed: boolean;
+    version: string | null;
+    auth: string;
+    quotas: {
+      windowMinutes: number;
+      usedPercent: number;
+      resetsAt: number | null;
+      at: number;
+      label?: string | null;
+    }[];
+    quotaNote?: string | null;
+    quotaPending?: boolean;
+    inventoryPending?: boolean;
+  }[];
+  rows: {
+    at: number;
+    provider: string;
+    session: string;
+    worker: string | null;
+    workerName?: string | null;
+    model: string;
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+    costMicros: number | null;
+    estimatedCostMicros?: number | null;
+    rateVersion?: string | null;
+  }[];
+};
+
+/** `follow` answers with the recorded rows only, without clients or quotas. */
+export type Action = "read" | "follow" | "refresh" | "enable" | "disable" | "clear";
+
+export type Range = "day" | "week" | "month" | "custom";
+
+export const button =
+  "inline-flex h-7 shrink-0 items-center justify-center rounded-md border border-koma-border bg-koma-bg px-2 text-xs text-koma-fg transition-colors hover:bg-koma-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-koma-accent";
+
+export const chosenButton = cn(
+  button,
+  "border-primary bg-primary text-primary-foreground hover:bg-primary",
+);
+
+export const field =
+  "min-w-0 border border-koma-border bg-koma-bg px-1.5 py-1 text-xs text-koma-fg";
+
+const countFormat = new Intl.NumberFormat("en-US");
+
+const percentFormat = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 1,
+});
+
+const usdFormat = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+
+export const compactFormat = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+export function formatCount(value: number) {
+  return countFormat.format(value);
+}
+
+export function formatMoney(micros: number) {
+  return micros > 0 && micros < 10_000
+    ? "<$0.01"
+    : usdFormat.format(micros / 1_000_000);
+}
+
+export function plural(count: number, word: string) {
+  return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
+}
+
+export function formatPercent(value: number) {
+  return percentFormat.format(value);
+}
+
+export function formatDateTime(ms: number) {
+  return dateTimeFormat.format(ms);
+}
+
+function formatWindow(minutes: number) {
+  if (minutes > 0 && minutes % 1440 === 0) return `${minutes / 1440}d`;
+  if (minutes > 0 && minutes % 60 === 0) return `${minutes / 60}h`;
+  return `${minutes}m`;
+}
+
+export function authLabel(auth: string, hasQuota: boolean) {
+  if (hasQuota) return "Signed in";
+  const value = auth.trim().toLowerCase();
+  if (value === "authenticated") return "Signed in";
+  if (value === "notauthenticated") return "Not signed in";
+  return "";
+}
+
+export function providerName(provider: string) {
+  const id = provider.trim().toLowerCase();
+  if (id === "claude") return "Claude";
+  if (id === "codex") return "Codex";
+  if (id === "agy") return "agy";
+  return provider;
+}
+
+export function windowLabel(quota: { windowMinutes: number; label?: string | null }) {
+  const base = `${formatWindow(quota.windowMinutes)} window`;
+  const label = quota.label?.trim();
+  return label ? `${base} · ${label}` : base;
+}
+
+export function quotaSentence(client: {
+  provider: string;
+  quotaNote?: string | null;
+}) {
+  const note = client.quotaNote?.trim();
+  if (note) return note;
+  return "No quota reported yet.";
+}
+
+export function quotaAsOf(quotas: { at: number }[]) {
+  return Math.max(...quotas.map((quota) => quota.at));
+}
+
+const MISSING: Record<string, string> = {
+  pruned: "oldest records removed",
+  skipped: "part of a log could not be read",
+  past: "use before a session was first seen",
+  reading: "still reading logs",
+};
+
+export function partialLabel(missing: string[] = []) {
+  const reasons = missing.flatMap((reason) => MISSING[reason] ?? []);
+  return ["Partial data", reasons.join(", ")].filter(Boolean).join(": ");
+}
+
+export const POLL_MS = 1000;
+
+export const FOLLOW_MS = 5000;
+
+export const REFRESH_MS = 15 * 60 * 1000;
+
+export function pageVisible() {
+  return (
+    typeof document === "undefined" || document.visibilityState !== "hidden"
+  );
+}
+
+export function isDenied(error: unknown) {
+  const code =
+    error &&
+    typeof error === "object" &&
+    typeof (error as { code?: unknown }).code === "string"
+      ? (error as { code: string }).code
+      : "";
+  const name = error instanceof Error ? error.name : "";
+  const text = `${name} ${code} ${errorMessage(error)}`;
+  return /\b(denied|forbidden|permission|unauthori[sz]ed|not allowed)\b/i.test(
+    text,
+  );
+}
+
+function pad(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+export function localDateInput(ms: number) {
+  const date = new Date(ms);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function parseDateInput(value: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const date = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+  );
+  return Number.isNaN(date.getTime()) ? null : date.getTime();
+}
+
+export function addLocalDays(ms: number, days: number) {
+  const date = new Date(ms);
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() + days,
+  ).getTime();
+}

@@ -1,26 +1,6 @@
-import type { StreamParser } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
+import { defineLanguage, type LanguageDefinition } from "./languageLoader";
 
-type LanguageLoader = () => Promise<Extension>;
-
-export interface LanguageDefinition {
-  name: string;
-  extensions: string[];
-  loader: LanguageLoader;
-
-  filenames?: string[];
-  userSelectable?: boolean;
-}
-
-async function defineLanguage(
-  parser: Promise<StreamParser<unknown>>,
-): Promise<Extension> {
-  const [{ StreamLanguage }, resolvedParser] = await Promise.all([
-    import("@codemirror/language"),
-    parser,
-  ]);
-  return StreamLanguage.define(resolvedParser);
-}
+export type { LanguageDefinition } from "./languageLoader";
 
 export const LANGUAGES: LanguageDefinition[] = [
   {
