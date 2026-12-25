@@ -1,13 +1,18 @@
 //! The one list of CLI agents: agent tabs, workers and the coordinator all
 //! start from it. Built-ins live here; only the owner's changes are stored.
 
+mod launch;
+mod valid;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use specta::Type;
 
-use super::{from_value, types::normalized_command, Settings};
+use super::from_value;
+
+use valid::{is_builtin, valid_command, valid_label, valid_options, valid_workspaces};
 
 /// The program that picks a Freebuff account and runs Freebuff.
 pub const FREEBUFF_AUTH: &str = "freebuff-auth";
@@ -333,153 +338,6 @@ impl StoredAgents {
     }
 }
 
-impl Settings {
-    /// Every agent as (id, short name), built-ins first. The id is the key
-    /// everywhere inside; agents read and write the short name.
-    pub fn agent_names(&self) -> Vec<(String, String)> {
-        let custom = self.cli_agents.stored.iter().flat_map(|stored| &stored.custom);
-        let ids: Vec<&String> = self
-            .cli_agents
-            .builtins
-            .iter()
-            .map(|agent| &agent.id)
-            .chain(custom.clone().map(|agent| &agent.id))
-            .collect();
-        let mut names: Vec<(String, String)> = self
-            .cli_agents
-            .builtins
-            .iter()
-            .map(|agent| (agent.id.clone(), agent.id.clone()))
-            .collect();
-        for agent in custom {
-            let slug = slug(&agent.label);
-            let free = |name: &String| {
-                !names.iter().any(|(_, taken)| taken == name)
-                    && !ids.iter().any(|id| *id == name && **id != agent.id)
-            };
-            let name = std::iter::once(slug.clone())
-                .chain((2..).map(|n| format!("{slug}-{n}")))
-                .find(free)
-                .unwrap_or_else(|| agent.id.clone());
-            names.push((agent.id.clone(), name));
-        }
-        names
-    }
-
-    /// Every command that starts an agent, in any workspace and also while the
-    /// agent is turned off, as (id, command) in the owner's order.
-    pub fn agent_commands(&self) -> Vec<(String, String)> {
-        let stored = self.cli_agents.stored.clone().unwrap_or_default();
-        let mut agents = Vec::new();
-        for base in &self.cli_agents.builtins {
-            let change = stored.overrides.get(&base.id).cloned().unwrap_or_default();
-            let older = self.older_command(&base.id).filter(|_| self.cli_agents.stored.is_none());
-            let command = change.command.or(older).unwrap_or_else(|| base.command.clone());
-            agents.push((base.id.clone(), command, change.workspace_commands));
-        }
-        for agent in stored.custom {
-            agents.push((agent.id, agent.command, agent.workspace_commands));
-        }
-        let place = |id: &String| stored.order.iter().position(|known| known == id);
-        agents.sort_by_key(|(id, ..)| place(id).unwrap_or(usize::MAX));
-        agents
-            .into_iter()
-            .flat_map(|(id, command, others)| {
-                std::iter::once(command)
-                    .chain(others.into_values())
-                    .map(move |command| (id.clone(), command))
-            })
-            .collect()
-    }
-
-    /// The label the owner gave a custom agent.
-    pub fn custom_label(&self, id: &str) -> Option<&str> {
-        let custom = &self.cli_agents.stored.as_ref()?.custom;
-        Some(custom.iter().find(|agent| agent.id == id)?.label.as_str())
-    }
-
-    /// The short name of agent `id`; an agent that is gone keeps its id.
-    pub fn agent_name(&self, id: &str) -> String {
-        self.agent_names()
-            .into_iter()
-            .find_map(|(known, name)| (known == id).then_some(name))
-            .unwrap_or_else(|| id.to_owned())
-    }
-
-    /// The id behind an id or a short name. No short name equals another
-    /// agent's id, so the answer is never ambiguous.
-    pub fn agent_id(&self, name: &str) -> Option<String> {
-        self.agent_names()
-            .into_iter()
-            .find_map(|(id, known)| (id == name || known == name).then_some(id))
-    }
-
-    /// How to start an agent in a workspace (`local`, `wsl:<distro>`,
-    /// `ssh:<host>`); `None` when it is unknown or turned off.
-    pub fn agent_launch(&self, id: &str, scope: &str) -> Option<AgentLaunch> {
-        let mut launch = self.stored_launch(id, scope)?;
-        // Freebuff ends at once on an unknown argument and may block an account
-        // for typed input, so a stored `brief` or `modelFlag` does not count.
-        if starts_freebuff(id, &launch.command) {
-            launch.brief = manual();
-            launch.model_flag = None;
-        }
-        Some(launch)
-    }
-
-    fn stored_launch(&self, id: &str, scope: &str) -> Option<AgentLaunch> {
-        let stored = self.cli_agents.stored.as_ref();
-        if let Some(base) = self.cli_agents.builtins.iter().find(|agent| agent.id == id) {
-            let mut base = base.clone();
-            if let Some(command) = base.elsewhere.take().filter(|_| scope != "local") {
-                base.command = command;
-            }
-            let Some(stored) = stored else {
-                return Some(AgentLaunch {
-                    command: self.older_command(id).unwrap_or(base.command),
-                    brief: base.brief,
-                    model_flag: base.model_flag,
-                });
-            };
-            let change = stored.overrides.get(id).cloned().unwrap_or_default();
-            return (change.enabled != Some(false)).then(|| AgentLaunch {
-                command: change
-                    .workspace_commands
-                    .get(scope)
-                    .cloned()
-                    .or(change.command)
-                    .unwrap_or(base.command),
-                brief: change.brief.unwrap_or(base.brief),
-                model_flag: change.model_flag.unwrap_or(base.model_flag),
-            });
-        }
-        let agent = stored?.custom.iter().find(|agent| agent.id == id)?;
-        agent.enabled.then(|| AgentLaunch {
-            command: agent
-                .workspace_commands
-                .get(scope)
-                .unwrap_or(&agent.command)
-                .clone(),
-            brief: agent.brief.clone(),
-            model_flag: agent.model_flag.clone(),
-        })
-    }
-
-    /// `agentLaunchCommands`, used until agents are stored. Its `gemini` is
-    /// the Gemini CLI, which is no longer a built-in.
-    fn older_command(&self, id: &str) -> Option<String> {
-        let commands = &self.agent_launch_commands;
-        Some(match id {
-            "claude" => commands.claude.clone(),
-            "codex" => commands.codex.clone(),
-            "pi" => commands.pi.clone(),
-            "opencode" => commands.opencode.clone(),
-            "grok" => commands.grok.clone(),
-            _ => return None,
-        })
-    }
-}
-
 /// Freebuff, or a program that starts it (freebuff-auth, freebuff-switch),
 /// named anywhere in `text`: behind another command, in a path or package
 /// name, or with a version. A longer name that only starts the same is
@@ -504,108 +362,4 @@ pub fn valid_agent_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
-/// A label as an agent id: at most 46 characters, so a number still fits.
-fn slug(label: &str) -> String {
-    let mut slug = String::new();
-    for c in label.chars().flat_map(char::to_lowercase) {
-        match c {
-            'a'..='z' | '0'..='9' => slug.push(c),
-            'à'..='å' | 'ā' | 'ă' | 'ą' => slug.push('a'),
-            'ç' | 'ć' | 'č' => slug.push('c'),
-            'ď' | 'đ' => slug.push('d'),
-            'è'..='ë' | 'ē' | 'ė' | 'ę' | 'ě' => slug.push('e'),
-            'ğ' => slug.push('g'),
-            'ì'..='ï' | 'ī' | 'ı' => slug.push('i'),
-            'ł' => slug.push('l'),
-            'ñ' | 'ń' | 'ň' => slug.push('n'),
-            'ò'..='ö' | 'ø' | 'ō' | 'ő' => slug.push('o'),
-            'ř' => slug.push('r'),
-            'ś' | 'ş' | 'š' | 'ș' => slug.push('s'),
-            'ß' => slug.push_str("ss"),
-            'ť' | 'ț' => slug.push('t'),
-            'ù'..='ü' | 'ū' | 'ů' | 'ű' => slug.push('u'),
-            'ý' | 'ÿ' => slug.push('y'),
-            'ź' | 'ż' | 'ž' => slug.push('z'),
-            // A combining accent belongs to the letter before it.
-            '\u{300}'..='\u{36f}' => {}
-            _ if slug.is_empty() || slug.ends_with('-') => {}
-            _ => slug.push('-'),
-        }
-    }
-    slug.truncate(MAX_LABEL);
-    let slug = slug.trim_end_matches('-');
-    if !slug.contains(|c: char| c.is_ascii_lowercase()) {
-        return "agent".into();
-    }
-    if slug.starts_with(|c: char| c.is_ascii_digit()) {
-        return format!("agent-{slug}");
-    }
-    slug.to_owned()
-}
-
-fn is_builtin(id: &str) -> bool {
-    builtin_agents().iter().any(|agent| agent.id == id)
-}
-
-fn valid_label(label: &str) -> Result<String, String> {
-    let label = label.trim();
-    if label.is_empty()
-        || label.encode_utf16().count() > MAX_LABEL
-        || label.chars().any(|c| c.is_ascii_control())
-    {
-        return Err(format!("An agent needs a single-line name of 1 to {MAX_LABEL} characters"));
-    }
-    Ok(label.to_owned())
-}
-
-fn valid_command(command: &str) -> Result<String, String> {
-    normalized_command(command)
-        .map(str::to_owned)
-        .ok_or_else(|| "An agent needs a single-line command of 1 to 256 characters".into())
-}
-
-fn valid_options(brief: Option<&AgentBrief>, model_flag: Option<&String>) -> Result<(), String> {
-    let brief_flag = match brief {
-        Some(AgentBrief::Flag { flag }) => Some(flag),
-        _ => None,
-    };
-    for flag in brief_flag.into_iter().chain(model_flag) {
-        if flag.len() > 64
-            || !flag.starts_with('-')
-            || !flag.contains(|c: char| c.is_ascii_alphanumeric())
-            || !flag
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-        {
-            return Err("An option looks like --prompt or -p".into());
-        }
-    }
-    Ok(())
-}
-
-fn valid_workspaces(
-    commands: BTreeMap<String, String>,
-) -> Result<BTreeMap<String, String>, String> {
-    if commands.len() > MAX_WORKSPACES {
-        return Err(format!("At most {MAX_WORKSPACES} workspace commands per agent"));
-    }
-    commands
-        .into_iter()
-        .map(|(scope, command)| {
-            let name = |prefix, max| {
-                scope.strip_prefix(prefix).is_some_and(|name: &str| {
-                    (1..=max).contains(&name.encode_utf16().count())
-                        && !name.chars().any(|c| c.is_ascii_control())
-                })
-            };
-            let ssh = name("ssh:", 255) && !scope.contains(char::is_whitespace);
-            if scope != "local" && !name("wsl:", 128) && !ssh {
-                return Err("Unknown workspace for an agent command".into());
-            }
-            let command = valid_command(&command)?;
-            Ok((scope, command))
-        })
-        .collect()
 }

@@ -1,14 +1,18 @@
 pub mod managed;
 pub mod policy;
 pub mod reducer;
+mod registration;
+mod summary;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use managed::{ManagedAgent, ManagedPhase, ManagedRegistration, ManagedReview};
-use policy::{AgentNotification, NotificationIntent, NotificationKind, NotificationState};
-use reducer::{
-    accepted_notification, attention_order, reduce_agent, Agent, AgentState, ModelEvent, SignalKind,
-};
+use managed::ManagedAgent;
+#[cfg(test)]
+use managed::{ManagedPhase, ManagedRegistration};
+use policy::{AgentNotification, NotificationIntent, NotificationKind};
+#[cfg(test)]
+use policy::NotificationState;
+use reducer::{accepted_notification, reduce_agent, Agent, AgentState, ModelEvent, SignalKind};
 use serde::Serialize;
 use specta::Type;
 use tyller_control_protocol::hook::HookKind;
@@ -177,30 +181,6 @@ impl WindowAgents {
         update
     }
 
-    fn project(&self, id: u32, update: &mut Update) {
-        let terminal = &self.terminals[&id];
-        let session = terminal.live();
-        let managed = terminal
-            .leaf_id
-            .filter(|&leaf| self.managed.contains_key(&leaf) && self.pty_for_leaf(leaf) == Some(id))
-            .and_then(|leaf| self.managed.get(&leaf));
-        if session.is_none() && managed.is_none() {
-            update.entities.remove.insert(id.to_string());
-        } else {
-            let view = AgentEntity {
-                pty_id: Some(id),
-                leaf_id: terminal.leaf_id,
-                tab_id: terminal.tab_id.or_else(|| managed.map(|m| m.tab_id)),
-                activity: terminal.activity(),
-                session,
-                managed,
-            };
-            update
-                .entities
-                .upsert
-                .insert(id.to_string(), serde_json::json!(view));
-        }
-    }
 
     pub fn apply(&mut self, id: u32, event: ModelEvent<'_>, now: u64) -> Update {
         let mut update = Update::default();
@@ -389,236 +369,6 @@ impl WindowAgents {
     /// The agent running in this terminal.
     pub fn agent(&self, pty: u32) -> Option<&Agent> {
         self.terminals.get(&pty)?.live()
-    }
-
-    pub fn describe(&self, pty: u32) -> Option<(&str, &'static str)> {
-        let agent = self.terminals.get(&pty)?.live()?;
-        let state = match agent.state {
-            AgentState::Starting if agent.is_quiet() => "quiet",
-            AgentState::Starting => "running",
-            AgentState::Working => "working",
-            AgentState::NeedsInput | AgentState::NeedsApproval => "waiting",
-            AgentState::Done => "finished",
-            AgentState::Error => "failed",
-            AgentState::Idle => "idle",
-            AgentState::Exited => return None,
-        };
-        Some((&agent.agent, state))
-    }
-
-    /// The most urgent activity in `ids` and whose it is. Every live agent keeps its
-    /// name: a tab that needs you must say which agent asks. One that exited has none.
-    pub fn tab_activity(&self, ids: &[u32]) -> Option<(Activity, Option<&str>)> {
-        let mut best = None;
-        for terminal in ids.iter().filter_map(|id| self.terminals.get(id)) {
-            let Some(activity) = terminal.activity() else {
-                continue;
-            };
-            let name = terminal
-                .live()
-                .map(|a| a.agent.as_str())
-                .filter(|name| !name.is_empty() && *name != "agent");
-            if activity == Activity::Idle && name.is_none() {
-                continue;
-            }
-            if best.is_none_or(|(old, old_name): (Activity, Option<&str>)| {
-                activity > old || activity == old && old_name.is_none() && name.is_some()
-            }) {
-                best = Some((activity, name));
-            }
-        }
-        best
-    }
-
-    pub fn summary<'a>(
-        &self,
-        notifications: &'a NotificationState,
-        away_since: Option<u64>,
-        allows: impl Fn(&AgentNotification) -> bool,
-    ) -> AgentsSummary<'a> {
-        let live = || self.terminals.values().filter_map(Terminal::live);
-        let ranked = attention_order(live(), true);
-        let next_waiting = ranked
-            .iter()
-            .max_by_key(|a| (a.attention_since, std::cmp::Reverse(a.pty_id)))
-            .map(|a| a.pty_id);
-        let waiting_count = ranked.len();
-        let history: Vec<_> = notifications
-            .history()
-            .iter()
-            .filter(|line| allows(line))
-            .collect();
-        AgentsSummary {
-            active_count: live().count(),
-            waiting_count,
-            unread_count: history.iter().filter(|n| !n.read).count(),
-            badge: ranked
-                .iter()
-                .filter(|agent| {
-                    let Some(terminal) = self.terminals.get(&agent.pty_id) else {
-                        return false;
-                    };
-                    (agent.state == AgentState::NeedsApproval
-                        || !notifications.muted_agents().contains(&agent.agent))
-                        && !terminal
-                            .leaf_id
-                            .is_some_and(|leaf| notifications.is_muted(terminal.tab_id, leaf))
-                })
-                .count()
-                + history
-                    .iter()
-                    .filter(|n| !n.read && n.target.kind != NotificationKind::Attention)
-                    .count(),
-            attention_queue: ranked.into_iter().map(|a| a.pty_id).collect(),
-            next_waiting,
-            away_since,
-            muted_agents: notifications.muted_agents(),
-            history,
-        }
-    }
-
-    fn project_leaf(&self, leaf: u32) -> Update {
-        let mut update = Update::default();
-        if let Some(id) = self.pty_for_leaf(leaf) {
-            self.project(id, &mut update);
-        } else if let Some(managed) = self.managed.get(&leaf) {
-            let entity = AgentEntity {
-                pty_id: None,
-                leaf_id: Some(leaf),
-                tab_id: Some(managed.tab_id),
-                session: None,
-                managed: Some(managed),
-                activity: None,
-            };
-            update
-                .entities
-                .upsert
-                .insert(format!("leaf:{leaf}"), serde_json::json!(entity));
-        } else {
-            update.entities.remove.insert(format!("leaf:{leaf}"));
-        }
-        update
-    }
-
-    pub fn register_managed(&mut self, registration: ManagedRegistration) -> Update {
-        let leaf = registration.leaf_id;
-        self.managed.insert(leaf, ManagedAgent::new(registration));
-        self.project_leaf(leaf)
-    }
-
-    pub fn register_running_managed(
-        &mut self,
-        pty: u32,
-        registration: ManagedRegistration,
-    ) -> Option<Update> {
-        let leaf = registration.leaf_id;
-        let terminal = self.terminals.get(&pty)?;
-        if self.pty_for_leaf(leaf) != Some(pty) || terminal.tab_id != Some(registration.tab_id) {
-            return None;
-        }
-        let finished = terminal
-            .live()
-            .is_some_and(|agent| agent.state == AgentState::Done);
-        let mut agent = ManagedAgent::new(registration);
-        agent.phase = ManagedPhase::Working;
-        if finished {
-            agent.on_finished(None);
-        }
-        self.managed.insert(leaf, agent);
-        let mut update = self.project_leaf(leaf);
-        update.review_queued = finished;
-        Some(update)
-    }
-
-    pub fn owns_pane(&self, pty: u32, leaf: u32, tab: u32) -> bool {
-        self.pty_for_leaf(leaf) == Some(pty)
-            && self
-                .terminals
-                .get(&pty)
-                .is_some_and(|terminal| terminal.tab_id == Some(tab))
-    }
-
-    /// The live terminal shown in this pane of this tab.
-    pub fn pty_in(&self, leaf: u32, tab: u32) -> Option<u32> {
-        self.pty_for_leaf(leaf).filter(|&pty| self.owns_pane(pty, leaf, tab))
-    }
-
-    pub fn accepts_claude_prompt(&self, pty: u32, leaf: u32, tab: u32) -> bool {
-        self.owns_pane(pty, leaf, tab)
-            && self.terminals[&pty].live().is_some_and(|agent| {
-                agent.agent == "claude"
-                    && !matches!(
-                        agent.state,
-                        AgentState::NeedsApproval | AgentState::NeedsInput | AgentState::Error
-                    )
-            })
-    }
-
-    pub fn managed_status(&self, pty: u32, leaf: u32, session: &str) -> Option<ManagedAgent> {
-        let mut agent = self.managed.get(&leaf)?.clone();
-        if agent.session_id != session || self.pty_for_leaf(leaf) != Some(pty) {
-            return None;
-        }
-        let terminal = self.terminals.get(&pty)?;
-        if terminal.tab_id != Some(agent.tab_id) {
-            return None;
-        }
-        if agent.pending_review
-            && terminal
-                .live()
-                .is_some_and(|agent| agent.state == AgentState::Done)
-        {
-            agent.phase = ManagedPhase::Reviewing;
-        }
-        Some(agent)
-    }
-
-    pub fn set_managed_phase(&mut self, leaf: u32, phase: ManagedPhase) -> Update {
-        let Some(agent) = self.managed.get_mut(&leaf) else {
-            return Update::default();
-        };
-        if agent.phase == phase {
-            return Update::default();
-        }
-        agent.phase = phase;
-        self.project_leaf(leaf)
-    }
-
-    pub fn bump_round(&mut self, leaf: u32) -> Update {
-        let Some(agent) = self.managed.get_mut(&leaf) else {
-            return Update::default();
-        };
-        agent.bump_round();
-        self.project_leaf(leaf)
-    }
-
-    pub fn remove_managed(&mut self, leaf: u32) -> Update {
-        if self.managed.remove(&leaf).is_none() {
-            return Update::default();
-        }
-        self.project_leaf(leaf)
-    }
-
-    pub fn take_reviews(&mut self, session: &str) -> (Update, Vec<ManagedReview>) {
-        let mut update = Update::default();
-        let mut reviews = Vec::new();
-        let pending: Vec<_> = self
-            .managed
-            .values()
-            .filter(|m| m.pending_review && m.session_id == session)
-            .map(|m| m.leaf_id)
-            .collect();
-        for leaf in pending {
-            reviews.extend(
-                self.managed
-                    .get_mut(&leaf)
-                    .unwrap()
-                    .take_pending_review(session),
-            );
-            let changes = self.project_leaf(leaf).entities;
-            update.entities.upsert.extend(changes.upsert);
-        }
-        (update, reviews)
     }
 }
 
