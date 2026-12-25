@@ -1,27 +1,9 @@
-import { type OpenTab_Deserialize, type ScmTopics, type WorkspaceEnv } from "@/core/commands";
+import type { Props, Draft, RepoAction, Feedback } from "./repositoryPanelModel";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { ArrowRight01Icon, Download01Icon, FolderCloudIcon, FolderGitTwoIcon, GitBranchIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { RepositoryPanel } from "./RepositoryPanel";
-
-export type Props = {
-  visible?: boolean;
-  topics: ScmTopics | null | undefined;
-  workspace: WorkspaceEnv | null;
-  openError?: string;
-  fixed?: boolean;
-  onRetry?(): void;
-  onPinRepository?(repoRoot: string): void;
-  onFollowRepositoryContext?(): void;
-  onNavigateToPath?(path: string): void;
-  onOpenFile?(path: string): void;
-  onOpenDiff(
-    tab: Extract<OpenTab_Deserialize, { kind: "gitDiff" | "gitCommitFile" }>,
-  ): void | Promise<void>;
-  onOpenHistory?(): void | Promise<void>;
-  onOpenReview?(): void | Promise<void>;
-};
 
 /** The header the panel keeps while no repository is open: the same pill and
  * actions as a repository, idle, and the Commit Graph row. */
@@ -109,21 +91,6 @@ export function PanelCenter(props: {
     </div>
   );
 }
-
-export type Draft = {
-  repoId: string;
-  message: string;
-  amend: boolean;
-  selected?: string;
-  edit: symbol;
-};
-
-export const emptyDraft = (repoId: string): Draft => ({
-  repoId,
-  message: "",
-  amend: false,
-  edit: Symbol(),
-});
 
 export function SourceControlPanel(props: Props) {
   const [draft, setDraft] = createSignal<Draft>();
@@ -238,7 +205,3 @@ export function SourceControlPanel(props: Props) {
     </Show>
   );
 }
-
-export type Feedback = { kind: "success" | "error"; text: string };
-
-export type RepoAction = { busy?: string; feedback?: Feedback };

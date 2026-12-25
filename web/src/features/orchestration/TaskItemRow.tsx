@@ -74,13 +74,13 @@ export function taskLiveRun(task: TaskItem, runs: Run[]): Run | undefined {
 }
 
 export function TaskItemRow(props: TaskItemRowProps) {
-  const section690: ReturnType<typeof createTaskItemRow> = createTaskItemRow(props);
-  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, noteText, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, resultOpen, reportText, artifactPath, lastFinished, waitingBrief, onlyCopy, showViewResult, setResultOpen, reach } = section690;
+  const rowState: ReturnType<typeof createTaskItemRow> = createTaskItemRow(props);
+  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, noteText, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, resultOpen, reportText, artifactPath, lastFinished, waitingBrief, onlyCopy, showViewResult, setResultOpen, reach } = rowState;
 
   return (
     <article
       ref={(el) => {
-        section690.rowRef = el;
+        rowState.rowRef = el;
       }}
       data-task-id={task().id}
       class="flex min-w-0 flex-col gap-1"

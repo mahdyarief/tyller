@@ -1,3 +1,12 @@
+import type {
+  CloseTarget,
+  ShortcutId,
+  SpaceMeta_Serialize,
+  Tab_Serialize,
+  TabGroup_Serialize as TabGroup,
+  WorkspaceEnv,
+} from "@/core/commands";
+import type { TabAgents } from "./tabPresentation";
 import { Icon } from "@/ui/Icon";
 import { MenuActions } from "@/ui/menu-items";
 import { MenuPopup } from "@/ui/menu-popup";
@@ -7,7 +16,6 @@ import { InlineRename } from "../../ui/InlineRename";
 import { TabIcon } from "./tabPresentation";
 import { workspaceAction } from "./workspaceAction";
 import { createTabBarState } from "./tabBarState";
-import type { TabBarProps } from "./tabBarState";
 import { createTabBarDrag } from "./tabBarDrag";
 import { createTabBarMenus } from "./tabBarMenus";
 import { DropIndicator, MainTabIcon } from "./TabBarIcons";
@@ -16,6 +24,63 @@ import { DropIndicator, MainTabIcon } from "./TabBarIcons";
  * One strip in two roles. With `groups` it is the top strip, an entry per main
  * tab; without, it is the row of sub tabs of one card.
  */
+export type TabBarProps = {
+  /** The sub tabs of the card; with `groups`, every tab of the Space. */
+  tabs: readonly Tab_Serialize[];
+  /** `groupStrip(view)`: draws main tabs. */
+  groups?: readonly TabGroup[];
+  /** The + of the top strip: a new main tab. */
+  onNewGroup?: () => void;
+  /** The tab in front. The top strip finds its main tab by itself. */
+  activeId: number | null;
+  spaceId: string | null;
+  spaces: readonly SpaceMeta_Serialize[];
+  agents?: TabAgents;
+  compact?: boolean;
+  onClose: (target: CloseTarget) => void;
+  /** Remote mode: create a terminal through POST /api/tabs. */
+  onNewTab?: (mode: "terminal" | "blocks" | "private") => void;
+  onFocusTab?: (tabId: number) => void;
+  /** For the row of a card: what reaches outside it. */
+  cards?: {
+    many: boolean;
+    /** Tabs of the whole Space: the last one stays. */
+    total: number;
+    canSplit: boolean;
+    split(tabId: number, edge: "right" | "down"): void;
+    /** Makes this the card in use: a new tab joins that one. */
+    use(): Promise<void>;
+    toNextCard(tabId: number): void;
+    /** Joins the card of the tab with its neighbour. Only on a phone, which has no
+     * button for it, and with two or more cards. */
+    join?(tabId: number): void;
+    place(tabId: number, targetId: number, edge: "before" | "after"): void;
+    /** A dragged tab outside this strip; false when it is over it. */
+    dragOver(tabId: number, point?: { x: number; y: number }): boolean;
+    dropAt(tabId: number, point: { x: number; y: number }): boolean;
+  };
+  onSelectTab?: (tabId: number) => void;
+  terminalCwd?: string | null;
+  /**
+   * Installed shells for the Terminal submenu (shell menu, row 73). Items
+   * stay disabled until integration wires `onPickShell` through the
+   * workspace open-tab command, which has no shell field yet.
+   */
+  shells?: readonly {
+    readonly name: string;
+    readonly path: string;
+    readonly integrated: boolean;
+  }[];
+  onPickShell?: (path: string) => void;
+  onNewEditor?: () => void;
+  onNewGitGraph?: () => void;
+  terminalShell?: string;
+  spaceEnv?: WorkspaceEnv;
+  onLaunchAgents?: (back: () => void, anchor: HTMLButtonElement) => void;
+  onOpenNewTabMenu?: () => void;
+  shortcut?: (id: ShortcutId) => string;
+};
+
 export function TabBar(props: TabBarProps) {
   const tabState: ReturnType<typeof createTabBarState> = createTabBarState(props, (pointerId) => tabDrag.endDrag(pointerId));
   const { activate, tabs, setPopup, setMenuOpen, mainOf, setEditing, closeTab, drop, pill, pillReady, activeId, entered, editing, menuTrigger, menuId, labelOf, addLabel, newTabMenuOpen, menuOpen, popup } = tabState;

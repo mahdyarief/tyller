@@ -2,43 +2,7 @@ import { AgentGlyph } from "@/features/tabs/tabPresentation";
 import { Checkbox } from "@/ui/checkbox";
 import { type Element, For, Show } from "solid-js";
 import { CARD, FieldLabel } from "../form";
-import { PRESETS, type ToolTarget } from "./tools";
-import type { View } from "./mcpTools";
-
-export function PresetList(props: { onView: (view: View) => void }) {
-  const choice = (label: string, about: string, needs: string, next: View) => (
-    <li>
-      <button
-        type="button"
-        class="flex w-full flex-col gap-0.5 px-3 py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/30"
-        onClick={() => props.onView(next)}
-      >
-        <span class="text-xs font-medium">{label}</span>
-        <span class="text-[11px] text-muted-foreground">
-          {about} {needs}
-        </span>
-      </button>
-    </li>
-  );
-  return (
-    <ul class={CARD}>
-      <For each={PRESETS}>
-        {(preset) =>
-          choice(preset.label, preset.about, preset.needs, {
-            kind: "preset",
-            preset,
-          })
-        }
-      </For>
-      {choice(
-        "Custom",
-        "Any other tool, also called an MCP server.",
-        "Needs its command or its address.",
-        { kind: "custom" },
-      )}
-    </ul>
-  );
-}
+import type { ToolTarget } from "./tools";
 
 export function CheckRow(props: {
   checked: boolean;

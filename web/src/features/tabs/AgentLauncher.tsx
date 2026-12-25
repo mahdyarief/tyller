@@ -37,9 +37,7 @@ import {
 } from "solid-js";
 import { AgentGlyph } from "./tabPresentation";
 import { workspaceAction } from "./workspaceAction";
-import { PaneGlyph } from "./PaneGlyph";
-
-export const counts = [1, 2, 3, 4] as const;
+import { PaneGlyph, counts } from "./PaneGlyph";
 
 function scopeKey(env: WorkspaceEnv | undefined) {
   if (!env || env.kind === "local") return "local";

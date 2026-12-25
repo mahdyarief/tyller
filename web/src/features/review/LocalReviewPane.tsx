@@ -22,7 +22,12 @@ import { gaveUpText, STATUS_LETTER, turnLabel } from "./model";
 import { RestoreDialog } from "./RestoreDialog";
 import { createLocalReview } from "./reviewState";
 import type { ReviewPaneProps } from "./reviewState";
-import { VIEWS } from "./ReviewPane";
+const VIEWS = [
+  ["turn", "Turn", "What one agent turn changed"],
+  ["new", "New", "Everything since you last marked it reviewed"],
+  ["uncommitted", "Uncommitted", "Everything not committed yet"],
+  ["branch", "Branch", "Everything this branch changed"],
+] as const;
 import { Strip, LeftOut } from "./ReviewNotices";
 
 export function LocalReviewPane(props: ReviewPaneProps) {

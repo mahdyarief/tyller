@@ -333,8 +333,6 @@ export const [groupVersion, setGroupVersion] = createSignal(0);
 /** The Spaces whose approval bar the app shows now. */
 export const [bars, setBars] = createSignal<string[]>([]);
 
-export { setBars };
-
 /** What each group was first shown as, so a later list cannot change it silently. */
 export const seenGroups = new Map<string, Member[]>();
 

@@ -14,10 +14,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { CARD, SettingGroup, SettingsError } from "../form";
 import { RowActions } from "../RowActions";
-import { type ToolChange, type ToolConfig, toolRows, toolTargets } from "./tools";
+import { type ToolChange, type ToolConfig, PRESETS, toolRows, toolTargets } from "./tools";
 import { EMPTY, summary } from "./mcpTools";
 import type { View } from "./mcpTools";
-import { PresetList } from "./McpToolLists";
 import { ToolForm } from "./McpToolForm";
 
 /** The extra tools (MCP servers) of the agents in one project. */
@@ -235,3 +234,38 @@ function title(view: View): string {
 }
 
 export default McpManager;
+
+function PresetList(props: { onView: (view: View) => void }) {
+  const choice = (label: string, about: string, needs: string, next: View) => (
+    <li>
+      <button
+        type="button"
+        class="flex w-full flex-col gap-0.5 px-3 py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/30"
+        onClick={() => props.onView(next)}
+      >
+        <span class="text-xs font-medium">{label}</span>
+        <span class="text-[11px] text-muted-foreground">
+          {about} {needs}
+        </span>
+      </button>
+    </li>
+  );
+  return (
+    <ul class={CARD}>
+      <For each={PRESETS}>
+        {(preset) =>
+          choice(preset.label, preset.about, preset.needs, {
+            kind: "preset",
+            preset,
+          })
+        }
+      </For>
+      {choice(
+        "Custom",
+        "Any other tool, also called an MCP server.",
+        "Needs its command or its address.",
+        { kind: "custom" },
+      )}
+    </ul>
+  );
+}

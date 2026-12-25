@@ -5,7 +5,7 @@ import { Textarea } from "@/ui/textarea";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { DIALOG_ACTIONS, Field, SettingsError } from "../form";
 import { changedFields, hasHidden, nextSteps, parseTool, sharedPart, type ToolChange, type ToolEntry, type ToolTarget, withoutWindow } from "./tools";
-import { NAME, text, summary, pretty, lines, envText, parseEnv } from "./mcpTools";
+import { NAME, text, pretty, lines, envText, parseEnv } from "./mcpTools";
 import type { View } from "./mcpTools";
 import { AgentList, CheckRow } from "./McpToolLists";
 

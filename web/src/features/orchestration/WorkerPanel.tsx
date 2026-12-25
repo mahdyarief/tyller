@@ -140,3 +140,5 @@ export { sessionKey } from "./workerSessionModel";
 export type { WorkerSession } from "./workerSession";
 
 export { createSession } from "./workerSession";
+
+export { setBars } from "./workerSessionModel";

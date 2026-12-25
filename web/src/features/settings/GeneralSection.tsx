@@ -23,11 +23,9 @@ import { createGeneralSettings } from "./generalSettings";
 import type { NotificationTestState } from "./generalSettings";
 
 const Slider = lazy(() => import("@/ui/Slider"), { export: "Slider" });
-
 const ResumeAgents = lazy(() =>
   import("./ResumeAgents").then((m) => ({ default: m.ResumeAgents })),
 );
-
 const BackgroundTerminalsRow = lazy(() =>
   import("./BackgroundTerminalsRow").then((m) => ({
     default: m.BackgroundTerminalsRow,
@@ -43,13 +41,9 @@ const APPEARANCE = [
   string,
   typeof ComputerIcon,
 ])[];
-
 const FONT_SIZES = [10, 12, 13, 14, 15, 16, 18, 20, 22, 24];
-
 const SCROLLBACK = [500, 1000, 2000, 5000, 10000, 25000];
-
 const LETTER_SPACINGS = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
-
 const SCROLL_SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 
 const notificationTestInfo: Record<NotificationTestState, [string, string]> = {

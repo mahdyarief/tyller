@@ -1,3 +1,4 @@
+import type { TabBarProps } from "./TabBar";
 import type { Tab_Serialize } from "@/core/commands";
 import { defaultShellPath } from "@/features/terminal/lib/shells";
 import { type MenuAction } from "@/ui/menu-items";
@@ -9,7 +10,7 @@ import {
   resolveDisplayName,
 } from "./languageCatalog";
 import { workspaceAction } from "./workspaceAction";
-import type { TabBarProps, createTabBarState, Popup } from "./tabBarState";
+import type { createTabBarState, Popup } from "./tabBarState";
 
 export function createTabBarMenus(props: TabBarProps, tabState: ReturnType<typeof createTabBarState>) {
   const { setPopup, setMenuOpen, setAllLanguages, tabs, mainOf, setEditing, closeTab, allLanguages, remote, openTab, drop } = tabState;

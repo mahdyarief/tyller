@@ -1,19 +1,12 @@
-import type {
-  CloseTarget,
-  OpenTab_Deserialize,
-  ShortcutId,
-  SpaceMeta_Serialize,
-  Tab_Serialize,
-  TabGroup_Serialize as TabGroup,
-  WorkspaceEnv,
-} from "@/core/commands";
+import type { TabBarProps } from "./TabBar";
+import type { OpenTab_Deserialize, Tab_Serialize } from "@/core/commands";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { type TabPointerGesture } from "@/features/tabs/tabPointerGesture";
 import { type MenuAction } from "@/ui/menu-items";
 import { type MenuAnchor } from "@/ui/menu-popup";
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, onSettled } from "solid-js";
 import { createMainTabNames, mainTabs } from "./groupStrip";
-import { type TabAgents, tabLabel } from "./tabPresentation";
+import { tabLabel } from "./tabPresentation";
 import { tabWheelPixels } from "./tabWheel";
 import { workspaceAction } from "./workspaceAction";
 
@@ -22,63 +15,6 @@ export type Popup = {
   class: string;
   itemClass?: string;
   actions: () => readonly MenuAction[];
-};
-
-export type TabBarProps = {
-  /** The sub tabs of the card; with `groups`, every tab of the Space. */
-  tabs: readonly Tab_Serialize[];
-  /** `groupStrip(view)`: draws main tabs. */
-  groups?: readonly TabGroup[];
-  /** The + of the top strip: a new main tab. */
-  onNewGroup?: () => void;
-  /** The tab in front. The top strip finds its main tab by itself. */
-  activeId: number | null;
-  spaceId: string | null;
-  spaces: readonly SpaceMeta_Serialize[];
-  agents?: TabAgents;
-  compact?: boolean;
-  onClose: (target: CloseTarget) => void;
-  /** Remote mode: create a terminal through POST /api/tabs. */
-  onNewTab?: (mode: "terminal" | "blocks" | "private") => void;
-  onFocusTab?: (tabId: number) => void;
-  /** For the row of a card: what reaches outside it. */
-  cards?: {
-    many: boolean;
-    /** Tabs of the whole Space: the last one stays. */
-    total: number;
-    canSplit: boolean;
-    split(tabId: number, edge: "right" | "down"): void;
-    /** Makes this the card in use: a new tab joins that one. */
-    use(): Promise<void>;
-    toNextCard(tabId: number): void;
-    /** Joins the card of the tab with its neighbour. Only on a phone, which has no
-     * button for it, and with two or more cards. */
-    join?(tabId: number): void;
-    place(tabId: number, targetId: number, edge: "before" | "after"): void;
-    /** A dragged tab outside this strip; false when it is over it. */
-    dragOver(tabId: number, point?: { x: number; y: number }): boolean;
-    dropAt(tabId: number, point: { x: number; y: number }): boolean;
-  };
-  onSelectTab?: (tabId: number) => void;
-  terminalCwd?: string | null;
-  /**
-   * Installed shells for the Terminal submenu (shell menu, row 73). Items
-   * stay disabled until integration wires `onPickShell` through the
-   * workspace open-tab command, which has no shell field yet.
-   */
-  shells?: readonly {
-    readonly name: string;
-    readonly path: string;
-    readonly integrated: boolean;
-  }[];
-  onPickShell?: (path: string) => void;
-  onNewEditor?: () => void;
-  onNewGitGraph?: () => void;
-  terminalShell?: string;
-  spaceEnv?: WorkspaceEnv;
-  onLaunchAgents?: (back: () => void, anchor: HTMLButtonElement) => void;
-  onOpenNewTabMenu?: () => void;
-  shortcut?: (id: ShortcutId) => string;
 };
 
 export function createTabBarState(props: TabBarProps, endDrag: (pointerId: number) => void) {

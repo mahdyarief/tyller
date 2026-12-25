@@ -1,6 +1,6 @@
 import { type AgentInstanceCount } from "@/features/agents";
 import { For } from "solid-js";
-import { counts } from "./AgentLauncher";
+export const counts = [1, 2, 3, 4] as const;
 
 export function PaneGlyph(props: { count: AgentInstanceCount }) {
   return (

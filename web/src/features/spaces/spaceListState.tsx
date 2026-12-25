@@ -248,45 +248,6 @@ export function createSpaceList(props: SpaceListProps) {
     setDrop(drag.target);
     setOverlay({ x: event.clientX + 12, y: event.clientY + 8 });
   }
-  function finish(event: PointerEvent, activate?: () => void) {
-    if (!drag || event.pointerId !== drag.pointer) return;
-    const { source, target, active } = drag;
-    drag = undefined;
-    setDragging(undefined);
-    setDrop(undefined);
-    setOverlay(undefined);
-    if (event.type !== "pointerup") return;
-    if (!active) {
-      activate?.();
-      return;
-    }
-    if (source.kind === "space" && target?.kind === "space") {
-      const result = state.spaces
-        .map((space) => space.id)
-        .filter((id) => id !== source.id);
-      const index = result.indexOf(target.id);
-      if (index < 0 || !state.spaces.some((space) => space.id === source.id))
-        return;
-      result.splice(index + (target.edge === "after" ? 1 : 0), 0, source.id);
-      if (result.some((id, index) => id !== state.spaces[index]?.id))
-        // Remote lists only granted spaces, which is exactly what the server
-        // requires: orderedIds == granted space ids.
-        void workspaceAction({ kind: "reorderSpaces", orderedIds: result });
-    } else if (source.kind === "tab" && target?.kind === "tab") {
-      void workspaceAction({
-        kind: "placeTab",
-        tabId: source.id,
-        targetTabId: target.id,
-        edge: target.edge,
-      });
-    } else if (source.kind === "tab" && target?.kind === "into") {
-      void workspaceAction({
-        kind: "moveTab",
-        tabId: source.id,
-        targetSpaceId: target.id,
-      });
-    }
-  }
   return {
     close,
     get panel() { return panel; },
@@ -301,7 +262,11 @@ export function createSpaceList(props: SpaceListProps) {
     drop,
     start,
     move,
-    finish,
+    get drag() { return drag; },
+    set drag(value: typeof drag) { drag = value; },
+    setDragging,
+    setDrop,
+    setOverlay,
     setActive,
     setEditing,
     changeFolder,

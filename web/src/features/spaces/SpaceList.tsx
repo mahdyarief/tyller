@@ -34,7 +34,47 @@ import { ConnectedSpace, DropLine, SpaceAvatar, RowAction, TabRow } from "./Spac
 
 export default function SpaceList(props: SpaceListProps) {
   const spaceState: ReturnType<typeof createSpaceList> = createSpaceList(props);
-  const { close, state, search, setSearch, visibleSpaces, windowLabel, dragging, editing, drop, start, move, finish, setActive, setEditing, changeFolder, remote, jumpTo, createSpace, openFolder, overlay } = spaceState;
+  const { close, state, search, setSearch, visibleSpaces, windowLabel, dragging, editing, drop, start, move, setDragging, setDrop, setOverlay, setActive, setEditing, changeFolder, remote, jumpTo, createSpace, openFolder, overlay } = spaceState;
+
+  function finish(event: PointerEvent, activate?: () => void) {
+    if (!spaceState.drag || event.pointerId !== spaceState.drag.pointer) return;
+    const { source, target, active } = spaceState.drag;
+    spaceState.drag = undefined;
+    setDragging(undefined);
+    setDrop(undefined);
+    setOverlay(undefined);
+    if (event.type !== "pointerup") return;
+    if (!active) {
+      activate?.();
+      return;
+    }
+    if (source.kind === "space" && target?.kind === "space") {
+      const result = state.spaces
+        .map((space) => space.id)
+        .filter((id) => id !== source.id);
+      const index = result.indexOf(target.id);
+      if (index < 0 || !state.spaces.some((space) => space.id === source.id))
+        return;
+      result.splice(index + (target.edge === "after" ? 1 : 0), 0, source.id);
+      if (result.some((id, index) => id !== state.spaces[index]?.id))
+        // Remote lists only granted spaces, which is exactly what the server
+        // requires: orderedIds == granted space ids.
+        void workspaceAction({ kind: "reorderSpaces", orderedIds: result });
+    } else if (source.kind === "tab" && target?.kind === "tab") {
+      void workspaceAction({
+        kind: "placeTab",
+        tabId: source.id,
+        targetTabId: target.id,
+        edge: target.edge,
+      });
+    } else if (source.kind === "tab" && target?.kind === "into") {
+      void workspaceAction({
+        kind: "moveTab",
+        tabId: source.id,
+        targetSpaceId: target.id,
+      });
+    }
+  }
 
   return (
     <>

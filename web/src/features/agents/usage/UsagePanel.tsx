@@ -38,8 +38,8 @@ export type UsagePanelProps = {
 };
 
 export default function UsagePanel(props: UsagePanelProps) {
-  const section521: ReturnType<typeof createUsagePanel> = createUsagePanel(props);
-  const { busy, denied, act, error, snapshot, quotaReset, range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, chosen, provider, choices, setProvider, model, setModel, session, setSession, worker, setWorker, filtered, sessions, totals, canCollect, confirmClear, setConfirmClear } = section521;
+  const usageState: ReturnType<typeof createUsagePanel> = createUsagePanel(props);
+  const { busy, denied, act, error, snapshot, quotaReset, range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, chosen, provider, choices, setProvider, model, setModel, session, setSession, worker, setWorker, filtered, sessions, totals, canCollect, confirmClear, setConfirmClear } = usageState;
 
   return (
     <aside

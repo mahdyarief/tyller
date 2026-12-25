@@ -7,13 +7,6 @@ const ItemView = lazy(() => import("@/features/github/ItemView"), {
   export: "ItemView",
 });
 
-export const VIEWS = [
-  ["turn", "Turn", "What one agent turn changed"],
-  ["new", "New", "Everything since you last marked it reviewed"],
-  ["uncommitted", "Uncommitted", "Everything not committed yet"],
-  ["branch", "Branch", "Everything this branch changed"],
-] as const;
-
 export function ReviewPane(props: ReviewPaneProps) {
   const target = () => {
     const pull = reviewPull();

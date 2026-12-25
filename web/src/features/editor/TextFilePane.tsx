@@ -26,7 +26,6 @@ const mermaidViews = [
 ] as const;
 
 const MermaidBuilder = lazy(() => import("@/features/diagram/MermaidBuilder"));
-
 const DiagramEditor = lazy(() => import("@/features/diagram/DiagramEditor"));
 
 const LazyImagePreview = lazy(() => import("./ImagePreview"), {
