@@ -33,4 +33,5 @@ repository and are not included in the application bundle.
 
 ## Contributing guides
 
+- [Code standards](contributing/code-standards.md) - file size, naming, shared code and module boundaries, and what checks each.
 - [Testing](contributing/testing.md) - the testing contract, how to run checks, and what makes a good core-subsystem test.

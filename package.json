@@ -23,6 +23,8 @@
     "profile:ghostty": "node scripts/ghostty-profile.mjs",
     "soak:ghostty": "vitest run --config scripts/ghostty-soak.config.ts",
     "check-types": "tsc -p web --noEmit",
+    "check:standards": "node scripts/check-code-standards.mjs",
+    "test:standards": "node --test scripts/__tests__/check-code-standards.test.mjs",
     "lint": "biome lint web/src",
     "lint:fix": "biome lint --write web/src",
     "format": "biome format --write web",
