@@ -19,7 +19,7 @@ pub enum Cancel {
 }
 
 impl Cancel {
-    fn outcome(self) -> &'static str {
+    pub(super) fn outcome(self) -> &'static str {
         match self {
             Cancel::UiGone => "ui-gone",
             Cancel::PaneClosed => "pane-closed",
@@ -190,7 +190,7 @@ impl DecisionBroker {
     }
 
     #[cfg(test)]
-    fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.pending.lock().unwrap().len()
     }
 }

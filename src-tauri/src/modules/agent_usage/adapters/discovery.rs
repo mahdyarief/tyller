@@ -22,7 +22,7 @@ pub(super) fn discover(
     }
 }
 
-pub(super) fn is_uuid(value: &str) -> bool {
+fn is_uuid(value: &str) -> bool {
     if value.len() != 36 {
         return false;
     }
