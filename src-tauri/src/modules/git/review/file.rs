@@ -116,7 +116,7 @@ pub(super) fn load_contents(
     repo: &ResolvedGitDirectory,
     scope: &ResolvedScope,
     file: &DiffFileSummary,
-    pub(super) untracked_text: Option<Vec<u8>>,
+    untracked_text: Option<Vec<u8>>,
     patch: &ParsedFileDiff,
 ) -> Result<(Option<FileContents>, Option<ContentsOmitted>)> {
     let original = match file.status {
@@ -166,7 +166,7 @@ pub(super) fn load_contents(
 pub(super) struct FileFacts {
     pub(super) summary: DiffFileSummary,
     pub(super) untracked: bool,
-    untracked_text: Option<Vec<u8>>,
+    pub(super) untracked_text: Option<Vec<u8>>,
 }
 
 impl FileFacts {

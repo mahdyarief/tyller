@@ -12,6 +12,7 @@ use tauri::{Emitter, Manager};
 use tempfile::NamedTempFile;
 
 use super::blocking;
+use super::FILE_MUTATIONS;
 use super::index::FileIndexState;
 use super::mutate::{note_changed, note_changed_in, resolve_authorized_root_path};
 use crate::modules::workspace::backend_for;

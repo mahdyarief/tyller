@@ -58,7 +58,7 @@ pub async fn fs_write_file(
         let target = resolve_path(&path, &workspace);
         let write = || {
             let tmp = stage_write(&target, content.as_bytes())?;
-            let _commit = super::super::FILE_MUTATIONS
+            let _commit = super::FILE_MUTATIONS
                 .lock()
                 .map_err(|_| io::Error::other("file mutation lock poisoned"))?;
             publish_write(tmp, &target, fs::metadata(&target).ok())

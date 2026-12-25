@@ -57,7 +57,7 @@ pub(in crate::modules::git) fn left_out_of(repo: &ResolvedGitDirectory, commit: 
 pub(super) struct LastRestore {
     pub(super) task_id: String,
     pub(super) ref_name: String,
-    tree: String,
+    pub(super) tree: String,
 }
 
 pub(super) fn read_last_restore(admin: &Admin) -> Option<LastRestore> {
