@@ -263,6 +263,10 @@ pub fn confine_workspace(
                         break;
                     }
                     Err(e2) if e2.kind() == std::io::ErrorKind::NotFound => {
+                        // There, but resolving to nothing: a dangling link, whose target may be outside.
+                        if workspace.symlink_metadata(cur.to_string_lossy().as_ref()).is_ok() {
+                            return Err(AccessError::invalid_request("path escapes explorer root"));
+                        }
                         if let Some(name) = cur.file_name() {
                             tail.push(name.to_os_string());
                         }
@@ -527,7 +531,10 @@ mod tests {
         let outside = dir.path().join("outside.txt");
         fs::write(&outside, "x").unwrap();
         #[cfg(unix)]
-        let _ = std::os::unix::fs::symlink("/etc/hostname", root.join("linkout"));
+        {
+            std::os::unix::fs::symlink(&outside, root.join("linkout")).unwrap();
+            std::os::unix::fs::symlink(dir.path().join("nowhere"), root.join("dangling")).unwrap();
+        }
 
         let ws = tyller_workspace_core::host::HostWorkspace::new(WorkspaceEnv::Local);
         let root_canon = ws.canonicalize(root.to_str().unwrap()).unwrap();
@@ -542,7 +549,9 @@ mod tests {
         assert!(confine_workspace(&ws, root_path, &missing.to_string_lossy()).is_ok());
         // symlink out rejected
         #[cfg(unix)]
-        assert!(confine_workspace(&ws, root_path, &root.join("linkout").to_string_lossy()).is_err());
+        for link in ["linkout", "dangling", "dangling/new.txt"] {
+            assert!(confine_workspace(&ws, root_path, &root.join(link).to_string_lossy()).is_err(), "{link}");
+        }
         // outside root rejected
         assert!(confine_workspace(&ws, root_path, &outside.to_string_lossy()).is_err());
         // .. rejected
