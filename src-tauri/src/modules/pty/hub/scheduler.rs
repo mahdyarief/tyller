@@ -31,8 +31,6 @@ pub(super) struct Entry {
     nudged: Option<(u64, u64)>,
 }
 
-pub(in crate::modules::pty) type TokenSource = Box<dyn FnMut() -> Result<u64, &'static str> + Send>;
-
 pub(in crate::modules::pty) struct HubCore {
     pub(super) streams: HashMap<Arc<str>, Stream>,
     pub(super) entries: HashMap<u32, Entry>,

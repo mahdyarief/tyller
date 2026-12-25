@@ -29,7 +29,7 @@ pub(super) fn model_signal(transition: &Transition) -> (SignalKind, Option<&str>
 /// Tells once when Freebuff has printed nothing for long. It sleeps until that
 /// can be true and ends with the first quiet period or with Freebuff; steady
 /// output starts it again.
-pub(super) fn watch_silence(
+fn watch_silence(
     link: Arc<AgentLink>,
     run: u64,
     signal: impl Fn(Transition) + Send + Sync + 'static,
@@ -271,7 +271,7 @@ pub(in crate::modules::pty) fn app_host(
 }
 
 #[cfg(feature = "native-vt")]
-fn init_native(init: impl FnOnce() -> Result<NativeModel, String>) -> Result<NativeModel, String> {
+pub(super) fn init_native(init: impl FnOnce() -> Result<NativeModel, String>) -> Result<NativeModel, String> {
     catch_native(init)
         .map_err(native_init_error)?
         .map_err(native_init_error)

@@ -1,6 +1,5 @@
 use super::*;
 use portable_pty::PtySize;
-use tauri::Manager;
 
 /// Types into a shell this process opened (the agent launch from /app/).
 pub(crate) async fn write_session(state: &PtyState, id: u32, bytes: Vec<u8>) -> Result<(), String> {

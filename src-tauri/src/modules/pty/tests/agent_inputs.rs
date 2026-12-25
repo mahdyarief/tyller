@@ -1,4 +1,5 @@
 use super::*;
+use portable_pty::CommandBuilder;
 use std::time::Duration;
 use tyller_state::agents::reducer::SignalKind;
 use std::sync::mpsc as std_mpsc;

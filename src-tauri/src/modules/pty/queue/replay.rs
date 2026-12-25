@@ -173,10 +173,5 @@ impl OutputQueue {
     pub fn unwatched(&self) -> bool {
         !self.shown.load(Ordering::Acquire) && self.replay_watch.receiver_count() == 0
     }
-    /// Reader side. Blocks while the 2 MiB pending plus in-flight bound (and
-    /// any overdraft) is full; returns `false` once the queue is closed.
-    pub fn push(&self, bytes: &[u8]) -> bool {
-        self.push_with(bytes, Instant::now)
-    }
     pub fn replay_subscribe(&self) -> tokio::sync::watch::Receiver<u64> { self.replay_watch.subscribe() }
 }

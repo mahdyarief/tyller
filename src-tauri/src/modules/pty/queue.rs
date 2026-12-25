@@ -280,6 +280,12 @@ impl OutputQueue {
         self.attached.load(Ordering::Acquire)
     }
 
+    /// Reader side. Blocks while the 2 MiB pending plus in-flight bound (and
+    /// any overdraft) is full; returns `false` once the queue is closed.
+    pub fn push(&self, bytes: &[u8]) -> bool {
+        self.push_with(bytes, Instant::now)
+    }
+
     /// `now` is only consulted when the queue was empty, to stamp the start of
     /// the coalescing window.
     pub fn push_with(&self, bytes: &[u8], now: impl FnOnce() -> Instant) -> bool {

@@ -29,12 +29,12 @@ use lifecycle::CONPTY_LIFECYCLE_LOCK;
 use lifecycle::{close_pseudoconsole, lock_lifecycle};
 use input::{type_resume, InputMessage};
 pub(super) use pipeline::run;
-pub(super) use spawn::{spawn_with, spawn_with_redaction, Parts};
-#[cfg(all(test, unix))]
-use spawn::spawn_with_resume;
+pub(super) use spawn::{spawn_with, spawn_with_redaction, spawn_with_resume, Parts};
 
 #[cfg(all(test, unix))]
 use app_host::model_signal;
+#[cfg(all(test, unix, feature = "native-vt"))]
+use app_host::init_native;
 #[cfg(all(test, unix))]
 use input::{entered, only_reports, only_wheel_reports};
 #[cfg(test)]

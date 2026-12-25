@@ -161,10 +161,10 @@ pub(super) struct HubDiagnostics {
     pub(super) unknown_acks: u64,
 }
 
+pub(super) type TokenSource = Box<dyn FnMut() -> Result<u64, &'static str> + Send>;
+
 mod scheduler;
-use scheduler::HubCore;
-#[cfg(test)]
-use scheduler::TokenSource;
+pub(super) use scheduler::HubCore;
 
 struct Shared {
     inbox: Mutex<Vec<Command>>,

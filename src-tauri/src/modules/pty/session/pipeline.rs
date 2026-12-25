@@ -1,5 +1,4 @@
 use super::*;
-use super::app_host::watch_silence;
 #[cfg(unix)]
 use super::app_host::look_for_agent;
 use super::input::queue_reply;

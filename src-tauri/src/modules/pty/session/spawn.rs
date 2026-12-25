@@ -21,7 +21,7 @@ pub(in crate::modules::pty) fn spawn_with(
     size: PtySize,
     build_command: impl FnOnce() -> Result<CommandBuilder, String>,
 ) -> Result<Arc<Session>, String> {
-    spawn_with_resume(host, size, build_command, None)
+    super::spawn_with_resume(host, size, build_command, None)
 }
 
 /// A resumed CLI may print its own identity, including at shutdown.

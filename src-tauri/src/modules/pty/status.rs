@@ -1,6 +1,5 @@
 use super::*;
 use super::io_commands::can_present;
-use tauri::Manager;
 
 #[tauri::command]
 #[specta::specta]
