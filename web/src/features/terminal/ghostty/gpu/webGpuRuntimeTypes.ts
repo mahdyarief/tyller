@@ -1,8 +1,8 @@
+import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import type { GlyphAtlas } from "./GlyphAtlas";
 import type { RasterBudget } from "./GlyphMap";
 import type { GcPressureStats } from "./GcPressure";
 import type { TerminalFontMetrics } from "./terminalVisuals";
-import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import type { WindowCanvasPane, WindowCanvasStats } from "./WebGpuWindowCanvas";
 
 export const MAX_ATLAS_COUNT = 8;
@@ -127,7 +127,7 @@ export type WebGpuRuntimeStats = {
   };
 };
 
-export type LatencyStats = {
+type LatencyStats = {
   readonly count: number;
   readonly sumMs: number;
   readonly maxMs: number;

@@ -1,18 +1,33 @@
 import { isBuiltinGlyph } from "./BuiltinGlyphs";
 import { isNeighbourAware, isNonGraphicsSymbol } from "./GlyphPlacement";
 import { GlyphRasterizer, type RasterizedGlyph } from "./GlyphRasterizer";
+import { SkylineAtlasAllocator } from "./SkylineAtlasAllocator";
 import type { TerminalFontMetrics } from "./terminalVisuals";
 import {
-  ATLAS_FULL, COLOR_SIZES, COVERAGE_SIZES, GLYPH_ENTRY_BYTES,
-  GLYPH_ENTRY_FLAG_COLOR, GLYPH_ENTRY_FLAG_EXACT, GLYPH_ENTRY_FLAG_NEIGHBOUR,
-  GLYPH_ENTRY_FLAG_SYMBOL, GLYPH_ENTRY_WORDS, MAX_TABLE_ENTRIES, MIN_TABLE_ENTRIES,
-  type Plane, type Retired, createAtlasPlane, growAtlasPlane,
+  ATLAS_FULL,
+  COLOR_SIZES,
+  COVERAGE_SIZES,
+  GLYPH_ENTRY_BYTES,
+  GLYPH_ENTRY_FLAG_COLOR,
+  GLYPH_ENTRY_FLAG_EXACT,
+  GLYPH_ENTRY_FLAG_NEIGHBOUR,
+  GLYPH_ENTRY_FLAG_SYMBOL,
+  GLYPH_ENTRY_WORDS,
+  MAX_TABLE_ENTRIES,
+  MIN_TABLE_ENTRIES,
+  type Plane,
+  type Retired,
+  bytesPerTexel,
 } from "./glyphAtlasPlane";
 
 export {
-  ATLAS_FULL, GLYPH_ENTRY_FLAG_COLOR, GLYPH_ENTRY_FLAG_EXACT,
-  GLYPH_ENTRY_FLAG_NEIGHBOUR, GLYPH_ENTRY_FLAG_SYMBOL, GLYPH_ENTRY_WORDS,
-};
+  GLYPH_ENTRY_WORDS,
+  GLYPH_ENTRY_FLAG_COLOR,
+  GLYPH_ENTRY_FLAG_EXACT,
+  GLYPH_ENTRY_FLAG_NEIGHBOUR,
+  GLYPH_ENTRY_FLAG_SYMBOL,
+  ATLAS_FULL,
+} from "./glyphAtlasPlane";
 
 /**
  * A glyph atlas shared by every surface that uses one font at one device pixel
@@ -371,8 +386,36 @@ export class GlyphAtlas {
     this.table = null;
   }
 
-  private createPlane(format: Plane["format"], allSizes: readonly number[], label: string): Plane {
-    return createAtlasPlane(this.device, format, allSizes, label);
+  private createPlane(
+    format: Plane["format"],
+    allSizes: readonly number[],
+    label: string,
+  ): Plane {
+    const limit = this.device.limits?.maxTextureDimension2D ?? 8_192;
+    const sizes = allSizes.filter((size) => size <= limit);
+    const size = sizes[0] ?? allSizes[0];
+    const texture = this.device.createTexture({
+      label: `Tyller terminal glyph ${label} atlas`,
+      size: [size, size],
+      format,
+      usage:
+        GPUTextureUsage.COPY_DST |
+        GPUTextureUsage.COPY_SRC |
+        GPUTextureUsage.TEXTURE_BINDING,
+    });
+    try {
+      return {
+        format,
+        sizes: sizes.length > 0 ? sizes : [size],
+        step: 0,
+        texture,
+        view: texture.createView(),
+        allocator: new SkylineAtlasAllocator(size, size),
+      };
+    } catch (error) {
+      texture.destroy();
+      throw error;
+    }
   }
 
   private createColorPlane(): Plane {
@@ -383,8 +426,44 @@ export class GlyphAtlas {
   }
 
   private growPlane(plane: Plane): boolean {
-    const grew = growAtlasPlane(this.device, plane, (resource, bytes) => this.retire(resource, bytes));
-    if (!grew) return false;
+    if (plane.step + 1 >= plane.sizes.length) return false;
+    const previousSize = plane.allocator.width;
+    const size = plane.sizes[plane.step + 1];
+    const texture = this.device.createTexture({
+      label: `Tyller terminal glyph ${plane.format === "r8unorm" ? "coverage" : "color"} atlas`,
+      size: [size, size],
+      format: plane.format,
+      usage:
+        GPUTextureUsage.COPY_DST |
+        GPUTextureUsage.COPY_SRC |
+        GPUTextureUsage.TEXTURE_BINDING,
+    });
+    let view: GPUTextureView;
+    try {
+      view = texture.createView();
+      // Submitted on its own so it runs after every earlier writeTexture and
+      // before any glyph written into the larger texture afterwards.
+      const encoder = this.device.createCommandEncoder({
+        label: "Tyller terminal glyph atlas growth",
+      });
+      encoder.copyTextureToTexture({ texture: plane.texture }, { texture }, [
+        previousSize,
+        previousSize,
+        1,
+      ]);
+      this.device.queue.submit([encoder.finish()]);
+    } catch (error) {
+      texture.destroy();
+      throw error;
+    }
+    this.retire(
+      plane.texture,
+      previousSize * previousSize * bytesPerTexel(plane),
+    );
+    plane.texture = texture;
+    plane.view = view;
+    plane.step += 1;
+    plane.allocator.grow(size, size);
     this.growthCountValue += 1;
     this.generationValue += 1;
     return true;
@@ -434,4 +513,3 @@ export class GlyphAtlas {
     if (this.disposed) throw new Error("Glyph atlas is disposed");
   }
 }
-

@@ -1,5 +1,6 @@
+import type { TerminalDamage } from "@/features/terminal/backend/contracts";
 import { CellFlags } from "@tyller/ghostty-core/protocol";
-import type { Rgb, TerminalCellReader } from "../core/packedCells";
+import type { TerminalCellReader } from "../core/packedCells";
 import type { GhosttyTerminalModelApi } from "../GhosttyTerminalModel";
 import { isNonGraphicsSymbol } from "../gpu/GlyphPlacement";
 import type {
@@ -17,8 +18,8 @@ export const GLYPH_POSITION_OFFSET = 13;
 export const RECTANGLE_FLOATS = 9;
 export const INITIAL_RECTANGLE_CAPACITY = 64;
 export const MAX_SURFACE_CELLS = 262_144;
-export const CELL_CAPACITY_ALIGNMENT = 256;
-export const MIN_CELL_CAPACITY = 1_024;
+const CELL_CAPACITY_ALIGNMENT = 256;
+const MIN_CELL_CAPACITY = 1_024;
 export const CONTEXT_RESTORE_TIMEOUT_MS = 3_000;
 export const SEARCH_MATCH_BACKGROUND = 0x515c6a;
 export const SEARCH_ACTIVE_MATCH_BACKGROUND = 0xd18616;
@@ -61,10 +62,6 @@ export type RectangleVertices = {
   attributes: Float32Array;
   count: number;
 };
-
-export function packRgb(color: Rgb): number {
-  return (color[0] << 16) | (color[1] << 8) | color[2];
-}
 
 /** No glyph is drawn in the cell: empty, a space or invisible text (the WebGPU glyph id 0). */
 export function cellIsBlank(cells: TerminalCellReader, index: number): boolean {

@@ -1,25 +1,55 @@
 import { smoothHooks } from "@/core/smoothHooks";
 import { noteTerminalHostResize } from "@/core/terminalResizeGesture";
-import { subscribeTerminalResizeInteraction, terminalResizeInteractionActive } from "@/core/terminalResizeInteraction";
+import {
+  subscribeTerminalResizeInteraction,
+  terminalResizeInteractionActive,
+} from "@/core/terminalResizeInteraction";
 import { CanvasBackingStore, type GestureGrowth } from "./CanvasBackingStore";
 import { DevicePixelRatioMonitor } from "./DevicePixelRatioMonitor";
-import { type CssSize, gestureBackingBound, measureGestureBackingEnvironment, windowInnerSize } from "./GestureBacking";
-import { clampToCanvas, type CssRect, cssRectsEqual, deviceRectsEqual, snapPaneRect } from "./PaneRects";
+import {
+  type CssSize,
+  gestureBackingBound,
+  measureGestureBackingEnvironment,
+  windowInnerSize,
+} from "./GestureBacking";
+import {
+  clampToCanvas,
+  type CssRect,
+  cssRectsEqual,
+  type DeviceRect,
+  deviceRectsEqual,
+  snapPaneRect,
+} from "./PaneRects";
 import { snapOffsetCss } from "./TerminalFit";
 import { devicePixelScale } from "./terminalVisuals";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import {
-  GEOMETRY_CHECK_INTERVAL_MS, HIDE_DELAY_MS, type PaneBinding, type PaneState,
-  type WindowCanvasConfiguration, type WindowCanvasHooks, type WindowCanvasPane,
-  type WindowCanvasStats, type WindowFrameResult, type WindowFrameStart,
-  encodeWindowPass, findTerminalArea, reconcilePaneRects, textureLimit, windowFrameNeeded,
+  GEOMETRY_CHECK_INTERVAL_MS,
+  HIDE_DELAY_MS,
+  type PaneBinding,
+  type PaneState,
+  type WindowCanvasConfiguration,
+  type WindowCanvasHooks,
+  type WindowCanvasPane,
+  type WindowCanvasStats,
+  type WindowFrameResult,
+  type WindowFrameStart,
+  rgbClear,
+  textureLimit,
 } from "./windowCanvasTypes";
 
-export { GEOMETRY_CHECK_INTERVAL_MS, HIDE_DELAY_MS, findTerminalArea, windowFrameNeeded };
-export type {
-  PaneBinding, WindowCanvasConfiguration, WindowCanvasPane,
-  WindowCanvasStats, WindowFrameResult, WindowFrameStart,
-};
+export {
+  type WindowCanvasConfiguration,
+  type WindowCanvasPane,
+  type PaneBinding,
+  type WindowFrameStart,
+  type WindowFrameResult,
+  type WindowCanvasStats,
+  findTerminalArea,
+  HIDE_DELAY_MS,
+  GEOMETRY_CHECK_INTERVAL_MS,
+  windowFrameNeeded,
+} from "./windowCanvasTypes";
 
 export class WebGpuWindowCanvas {
   readonly #hooks: WindowCanvasHooks;
@@ -280,12 +310,49 @@ export class WebGpuWindowCanvas {
    * Clears the canvas and draws every drawable pane into its rectangle. Call only after
    * `windowFrameNeeded`: it acquires the canvas texture.
    */
-  encode(encoder: GPUCommandEncoder, resources: WebGpuSharedResources): WindowFrameResult {
-    const result = encodeWindowPass(this.#panes, this.#context, encoder, resources);
-    if (result.drawn === 0) return result;
+  encode(
+    encoder: GPUCommandEncoder,
+    resources: WebGpuSharedResources,
+  ): WindowFrameResult {
+    let clear: GPUColor | null = null;
+    const drawable: Array<[WindowCanvasPane, PaneState]> = [];
+    for (const entry of this.#panes) {
+      if (!entry[1].rect || !entry[0].drawable()) continue;
+      drawable.push(entry);
+      clear ??= rgbClear(entry[0].background());
+    }
+    if (!clear) return { drawn: 0, revealed: [] };
+    const pass = encoder.beginRenderPass({
+      label: "Tyller terminal window pass",
+      colorAttachments: [
+        {
+          view: this.#context.getCurrentTexture().createView(),
+          clearValue: clear,
+          loadOp: "clear",
+          storeOp: "store",
+        },
+      ],
+    });
+    const revealed: WindowCanvasPane[] = [];
+    for (const [pane, state] of drawable) {
+      const rect = state.rect as DeviceRect;
+      pass.setViewport(rect.x, rect.y, rect.width, rect.height, 0, 1);
+      pass.setScissorRect(rect.x, rect.y, rect.width, rect.height);
+      pane.encode(pass, resources);
+      if (!state.drawn) {
+        state.drawn = true;
+        revealed.push(pane);
+      }
+    }
+    pass.end();
+    if (__TYLLER_BENCH__) {
+      const now = performance.now();
+      for (const [pane] of drawable)
+        if (pane.benchId !== undefined) smoothHooks()?.drawn(pane.benchId, now);
+    }
     this.#frames += 1;
     this.#show();
-    return result;
+    return { drawn: drawable.length, revealed };
   }
 
   /**
@@ -293,13 +360,32 @@ export class WebGpuWindowCanvas {
    * and only while producing frames. Idle windows do no work.
    */
   verifyGeometry(now: number): void {
-    if (!this.#area || now - this.#lastGeometryCheck < GEOMETRY_CHECK_INTERVAL_MS) return;
+    if (
+      !this.#area ||
+      now - this.#lastGeometryCheck < GEOMETRY_CHECK_INTERVAL_MS
+    )
+      return;
     this.#lastGeometryCheck = now;
     this.#geometryChecks += 1;
     if (this.#readAreaRect()) this.#geometryCorrections += 1;
-    const { corrections, stale } = reconcilePaneRects(this.#panes);
-    this.#geometryCorrections += corrections;
-    if (stale) this.#layoutStale = true;
+    for (const state of this.#panes.values()) {
+      const rect = state.host.getBoundingClientRect();
+      const next: CssRect = {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      };
+      if (cssRectsEqual(state.css, next)) continue;
+      // Count corrections only after the pane has its first measurement.
+      if (state.css) {
+        this.#geometryCorrections += 1;
+        if (state.css.width !== next.width || state.css.height !== next.height)
+          state.missedResize = true;
+      }
+      state.css = next;
+      this.#layoutStale = true;
+    }
     if (this.#layoutStale) this.#dirty = true;
   }
 

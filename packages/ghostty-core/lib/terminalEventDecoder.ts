@@ -1,4 +1,4 @@
-import type { GhosttyTerminalEvent } from './types';
+import type { GhosttyTerminalEvent } from "./types";
 
 const TERMINAL_EVENT_HEADER_BYTES = 5;
 const MAX_TERMINAL_EVENT_PAYLOAD_BYTES = 1024 * 1024;

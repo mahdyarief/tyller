@@ -26,7 +26,6 @@ export function supportsWasmSimd(): boolean {
   }
   return wasmSimdAvailable;
 }
-
 export const RECLAIM_DELAY_MS = 250;
 
 export const requiredExports = [

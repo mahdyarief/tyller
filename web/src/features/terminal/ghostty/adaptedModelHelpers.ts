@@ -6,23 +6,17 @@ import type {
 import type {
   TyllerGhosttyRenderBase,
   TyllerGhosttyRenderState,
-  TyllerGhosttyTerminal,
 } from "@tyller/ghostty-core/adapted";
-import type { GhosttyTerminalConfig } from "@tyller/ghostty-core/protocol";
 import { CellFlags } from "@tyller/ghostty-core/protocol";
-import {
-  CELL_STRIDE,
-  type Rgb,
-  type TerminalCellReader,
-} from "./core/packedCells";
+import type { Rgb, TerminalCellReader } from "./core/packedCells";
 import type {
   GhosttyGpuGlyph,
   TerminalBufferPoint,
   TerminalBufferSelection,
 } from "./GhosttyTerminalModel";
 
-export const MAX_DIMENSION = 4_096;
-export const MAX_CELLS = 1_048_576;
+const MAX_DIMENSION = 4_096;
+const MAX_CELLS = 1_048_576;
 export const NO_DAMAGE: TerminalDamage = { kind: "none" };
 export const FULL_DAMAGE: TerminalDamage = { kind: "full" };
 export const NO_GLYPHS: readonly GhosttyGpuGlyph[] = Object.freeze([]);
@@ -45,93 +39,6 @@ export const DEFAULT_MODES: TerminalModes = Object.freeze({
   mouseTracking: false,
   synchronizedOutput: false,
 });
-
-export function applyTerminalConfig(
-  terminal: TyllerGhosttyTerminal,
-  config: GhosttyTerminalConfig | undefined,
-): void {
-  if (!config) return;
-  if (config.fgColor !== undefined || config.bgColor !== undefined || config.cursorColor !== undefined) {
-    terminal.setDefaultColors(
-      config.fgColor ?? 0xffff_ffff,
-      config.bgColor ?? 0xffff_ffff,
-      config.cursorColor ?? 0xffff_ffff,
-    );
-  }
-  if (config.palette && config.palette.length > 0) {
-    terminal.setPalette(encodePalette(config.palette));
-  }
-  if (config.cursorStyle !== undefined || config.cursorBlink !== undefined) {
-    terminal.setCursorOptions(config.cursorStyle ?? "block", config.cursorBlink ?? false);
-  }
-}
-
-export function packRenderState(
-  state: TyllerGhosttyRenderState,
-  current: Uint8Array,
-): Uint8Array {
-  const byteLength = state.cellCount * CELL_STRIDE;
-  const bytes = current.byteLength === byteLength ? current : new Uint8Array(byteLength);
-  const words = new Uint32Array(bytes.buffer, bytes.byteOffset, byteLength / 4);
-  const halves = new Uint16Array(bytes.buffer, bytes.byteOffset, byteLength / 2);
-
-  for (let index = 0; index < state.cellCount; index += 1) {
-    const cellOffset = index * CELL_STRIDE;
-    const colorOffset = index * 4;
-    words[index * 4] = state.codepoints[index];
-    bytes[cellOffset + 4] = state.foregroundRgba[colorOffset];
-    bytes[cellOffset + 5] = state.foregroundRgba[colorOffset + 1];
-    bytes[cellOffset + 6] = state.foregroundRgba[colorOffset + 2];
-    bytes[cellOffset + 7] = state.backgroundRgba[colorOffset];
-    bytes[cellOffset + 8] = state.backgroundRgba[colorOffset + 1];
-    bytes[cellOffset + 9] = state.backgroundRgba[colorOffset + 2];
-    bytes[cellOffset + 10] = rendererFlags(state.styleFlags[index], state.underlineStyles[index]);
-    bytes[cellOffset + 11] = rendererWidth(state.widths[index]);
-    halves[index * 8 + 6] = Math.min(0xffff, state.linkIds[index]);
-    bytes[cellOffset + 14] = Math.min(0xff, state.graphemeLengths[index]);
-    bytes[cellOffset + 15] = 0;
-  }
-  return bytes;
-}
-
-export function computeWordRange(
-  cells: readonly string[],
-  cols: number,
-  columnInput: number,
-): { readonly start: number; readonly end: number } {
-  const column = clampInteger(columnInput, 0, cols - 1);
-  const category = wordCategory(cells[column] ?? "");
-  let start = column;
-  let end = column;
-  while (start > 0 && wordCategory(cells[start - 1] ?? "") === category) start -= 1;
-  while (end + 1 < cols && wordCategory(cells[end + 1] ?? "") === category) end += 1;
-  return { start, end };
-}
-
-export function formatSelectionText(
-  selection: TerminalBufferSelection,
-  cols: number,
-  readLines: (firstLine: number, lastLine: number) => Map<number, BufferLine>,
-): string {
-  const normalized = normalizeBufferSelection(selection);
-  const snapshots = readLines(normalized.start.line, normalized.end.line);
-  const lines: string[] = [];
-  for (let line = normalized.start.line; line <= normalized.end.line; line += 1) {
-    const snapshot = snapshots.get(line) ?? emptyBufferLine(cols);
-    const startColumn = selection.rectangular
-      ? normalized.left
-      : line === normalized.start.line ? normalized.start.column : 0;
-    const endColumn = selection.rectangular
-      ? normalized.right
-      : line === normalized.end.line ? normalized.end.column : cols - 1;
-    let value = "";
-    for (let column = startColumn; column <= endColumn; column += 1) value += snapshot.cells[column] ?? "";
-    const text = value.trimEnd();
-    if (lines.length > 0 && !selection.rectangular && snapshot.wrapped) lines[lines.length - 1] += text;
-    else lines.push(text);
-  }
-  return lines.join("\n");
-}
 
 export class GhosttyRenderCellView implements TerminalCellReader {
   #state: TyllerGhosttyRenderState | null = null;
@@ -234,7 +141,7 @@ export function rendererFlags(style: number, underlineStyle: number): number {
   return flags;
 }
 
-export function packedRgb(colors: Uint8Array, offset: number): number {
+function packedRgb(colors: Uint8Array, offset: number): number {
   return (
     (colors[offset] << 16) | (colors[offset + 1] << 8) | colors[offset + 2]
   );

@@ -221,6 +221,3 @@ pub(super) fn read_bounded(mut pipe: impl Read, max_bytes: usize) -> Vec<u8> {
     }
     buf
 }
-
-/// Bounded stdout/stderr capture with a wait timeout and process-group kill,
-/// so a descendant holding a pipe cannot pin a drain thread or read forever.

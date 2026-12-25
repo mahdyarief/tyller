@@ -161,7 +161,7 @@ export function selectionForRanges(
   };
 }
 
-export function comparePoints(
+function comparePoints(
   left: TerminalBufferPoint,
   right: TerminalBufferPoint,
 ): number {

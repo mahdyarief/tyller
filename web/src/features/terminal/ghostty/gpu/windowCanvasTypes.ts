@@ -1,7 +1,28 @@
-import { smoothHooks } from "@/core/smoothHooks";
 import type { Rgb } from "../core/packedCells";
-import { type CssRect, cssRectsEqual, type DeviceRect } from "./PaneRects";
+import type { CssRect, DeviceRect } from "./PaneRects";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
+
+/**
+ * One WebGPU canvas for a whole window's terminal area, shared by every visible pane.
+ *
+ * WebKit (macOS 26) keeps the swapchain of a presented WebGPU canvas that was destroyed, and
+ * the buffers of every swapchain a resizing canvas retires, until JavaScriptCore happens to
+ * collect the wrappers (minutes). A canvas per pane therefore cost a swapchain on every tab
+ * switch between different pane geometries (the panes' canvases were resized) and one per
+ * step of a window drag. Here the canvas follows the terminal area only: a tab switch, a pane
+ * split or a divider drag moves viewports inside it and never reallocates it, and a window
+ * drag reallocates it at most twice (`CanvasBackingStore`, `GestureBacking`).
+ *
+ * Canvas textures are not preserved between frames, so a frame clears the canvas and draws
+ * every visible pane into its device-pixel rectangle (`setViewport` plus `setScissorRect`, the
+ * scissor stops glyph overhang from reaching a neighbour). Cell buffers stay resident on the
+ * GPU and no per-cell work happens, so drawing panes that did not change costs encoding only.
+ * A frame is still produced only when something changed (`windowFrameNeeded`).
+ *
+ * The canvas is never destroyed, unconfigured or shrunk while the runtime lives. It stays in
+ * the document with its size when no pane is visible (an editor tab is active, the window is
+ * occluded) and is only hidden.
+ */
 
 export type WindowCanvasConfiguration = {
   readonly device: GPUDevice;
@@ -115,59 +136,10 @@ export function textureLimit(device: GPUDevice): number {
 }
 
 export function rgbClear(color: Rgb): GPUColor {
-  return { r: color[0] / 255, g: color[1] / 255, b: color[2] / 255, a: 1 };
-}
-
-export function encodeWindowPass(
-  panes: Map<WindowCanvasPane, PaneState>,
-  context: GPUCanvasContext,
-  encoder: GPUCommandEncoder,
-  resources: WebGpuSharedResources,
-): WindowFrameResult {
-  let clear: GPUColor | null = null;
-  const drawable: Array<[WindowCanvasPane, PaneState]> = [];
-  for (const entry of panes) {
-    if (!entry[1].rect || !entry[0].drawable()) continue;
-    drawable.push(entry);
-    clear ??= rgbClear(entry[0].background());
-  }
-  if (!clear) return { drawn: 0, revealed: [] };
-  const pass = encoder.beginRenderPass({
-    label: "Tyller terminal window pass",
-    colorAttachments: [{
-      view: context.getCurrentTexture().createView(),
-      clearValue: clear, loadOp: "clear", storeOp: "store",
-    }],
-  });
-  const revealed: WindowCanvasPane[] = [];
-  for (const [pane, state] of drawable) {
-    const rect = state.rect as DeviceRect;
-    pass.setViewport(rect.x, rect.y, rect.width, rect.height, 0, 1);
-    pass.setScissorRect(rect.x, rect.y, rect.width, rect.height);
-    pane.encode(pass, resources);
-    if (!state.drawn) { state.drawn = true; revealed.push(pane); }
-  }
-  pass.end();
-  if (__TYLLER_BENCH__) {
-    const now = performance.now();
-    for (const [pane] of drawable) if (pane.benchId !== undefined) smoothHooks()?.drawn(pane.benchId, now);
-  }
-  return { drawn: drawable.length, revealed };
-}
-
-export function reconcilePaneRects(panes: Map<WindowCanvasPane, PaneState>): { corrections: number; stale: boolean } {
-  let corrections = 0;
-  let stale = false;
-  for (const state of panes.values()) {
-    const rect = state.host.getBoundingClientRect();
-    const next: CssRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-    if (cssRectsEqual(state.css, next)) continue;
-    if (state.css) {
-      corrections += 1;
-      if (state.css.width !== next.width || state.css.height !== next.height) state.missedResize = true;
-    }
-    state.css = next;
-    stale = true;
-  }
-  return { corrections, stale };
+  return {
+    r: color[0] / 255,
+    g: color[1] / 255,
+    b: color[2] / 255,
+    a: 1,
+  };
 }

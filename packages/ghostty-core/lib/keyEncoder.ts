@@ -1,10 +1,10 @@
 import {
-  KeyEncoderOption,
   type GhosttyWasmExports,
+  KeyEncoderOption,
   type KeyEvent,
   type KittyKeyFlags,
-} from './types';
-import { nextPowerOfTwo } from './terminalEventDecoder';
+} from "./types";
+import { nextPowerOfTwo } from "./terminalEventDecoder";
 
 /**
  * Key Encoder - converts keyboard events into terminal escape sequences

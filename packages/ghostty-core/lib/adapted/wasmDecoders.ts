@@ -2,15 +2,15 @@ import type { TyllerGhosttyLine, TyllerGhosttyRenderBase } from "./types";
 import { GpuGlyphBatch } from "./gpuGlyphs";
 import type { GhosttyTerminalEvent } from "../types";
 
+export const MAX_SEARCH_QUERY_BYTES = 4 * 1024;
+const MAX_DIMENSION = 4_096;
+const MAX_CELLS = 1_048_576;
 export const CURSOR_BYTES = 16;
 export const EVENT_HEADER_BYTES = 5;
 export const SEARCH_STATUS_BYTES = 16;
 export const SEARCH_VIEWPORT_SPAN_BYTES = 8;
 export const MAX_EVENT_PAYLOAD_BYTES = 256 * 1024;
 export const LINE_CHUNK_LINES = 64;
-export const MAX_SEARCH_QUERY_BYTES = 4 * 1024;
-const MAX_DIMENSION = 4_096;
-const MAX_CELLS = 1_048_576;
 
 export const textDecoder = new TextDecoder();
 export const emptyBytes = new Uint8Array(0);
@@ -18,22 +18,6 @@ export const emptyUint32 = new Uint32Array(0);
 // Empty batches own no WASM memory and remain valid across instances and growth.
 export const emptyGlyphs = Object.freeze(new GpuGlyphBatch(emptyUint32));
 export const emptyEvents: GhosttyTerminalEvent[] = [];
-
-export type RecordViewHolder = { view: DataView | null };
-
-// A memory growth replaces the buffer and detaches the old view. Check
-// the requested region even when reusing the view for another record.
-export function getRecordView(
-  memory: WebAssembly.Memory,
-  holder: RecordViewHolder,
-  pointer: number,
-  length: number,
-): DataView {
-  const buffer = memory.buffer;
-  validateRange(buffer, pointer, length);
-  if (holder.view?.buffer !== buffer) holder.view = new DataView(buffer);
-  return holder.view;
-}
 
 export function validateDimensions(cols: number, rows: number): void {
   if (

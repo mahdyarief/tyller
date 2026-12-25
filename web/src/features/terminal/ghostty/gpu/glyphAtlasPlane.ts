@@ -1,4 +1,4 @@
-import { SkylineAtlasAllocator } from "./SkylineAtlasAllocator";
+import type { SkylineAtlasAllocator } from "./SkylineAtlasAllocator";
 
 /** Words per `glyph_table` entry: rect xy, size wh, bearing xy, flags. */
 export const GLYPH_ENTRY_WORDS = 4;
@@ -38,66 +38,4 @@ export type Plane = {
 
 export function bytesPerTexel(plane: Plane): number {
   return plane.format === "r8unorm" ? 1 : 4;
-}
-
-export function createAtlasPlane(
-  device: GPUDevice,
-  format: Plane["format"],
-  allSizes: readonly number[],
-  label: string,
-): Plane {
-  const limit = device.limits?.maxTextureDimension2D ?? 8_192;
-  const sizes = allSizes.filter((size) => size <= limit);
-  const size = sizes[0] ?? allSizes[0];
-  const texture = device.createTexture({
-    label: `Tyller terminal glyph ${label} atlas`,
-    size: [size, size],
-    format,
-    usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
-  });
-  try {
-    return {
-      format,
-      sizes: sizes.length > 0 ? sizes : [size],
-      step: 0,
-      texture,
-      view: texture.createView(),
-      allocator: new SkylineAtlasAllocator(size, size),
-    };
-  } catch (error) {
-    texture.destroy();
-    throw error;
-  }
-}
-
-export function growAtlasPlane(
-  device: GPUDevice,
-  plane: Plane,
-  retire: (resource: { destroy(): void }, bytes: number) => void,
-): boolean {
-  if (plane.step + 1 >= plane.sizes.length) return false;
-  const previousSize = plane.allocator.width;
-  const size = plane.sizes[plane.step + 1];
-  const texture = device.createTexture({
-    label: `Tyller terminal glyph ${plane.format === "r8unorm" ? "coverage" : "color"} atlas`,
-    size: [size, size],
-    format: plane.format,
-    usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
-  });
-  let view: GPUTextureView;
-  try {
-    view = texture.createView();
-    const encoder = device.createCommandEncoder({ label: "Tyller terminal glyph atlas growth" });
-    encoder.copyTextureToTexture({ texture: plane.texture }, { texture }, [previousSize, previousSize, 1]);
-    device.queue.submit([encoder.finish()]);
-  } catch (error) {
-    texture.destroy();
-    throw error;
-  }
-  retire(plane.texture, previousSize * previousSize * bytesPerTexel(plane));
-  plane.texture = texture;
-  plane.view = view;
-  plane.step += 1;
-  plane.allocator.grow(size, size);
-  return true;
 }

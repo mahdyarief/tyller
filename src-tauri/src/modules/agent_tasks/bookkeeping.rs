@@ -342,3 +342,4 @@ impl Registry {
         }
         true
     }
+}

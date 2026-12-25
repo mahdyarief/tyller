@@ -4,30 +4,71 @@
  */
 
 import type { TerminalDamage } from "@/features/terminal/backend/contracts";
-import { CanvasBackingStore, type GestureGrowth } from "../gpu/CanvasBackingStore";
-import { DWRITE_GAMMA_RATIOS } from "../gpu/textContrast";
-import { WebGlGlyphAtlas } from "./WebGlGlyphAtlas";
+import { CellFlags } from "@tyller/ghostty-core/protocol";
+import type { Rgb, TerminalCellReader } from "../core/packedCells";
 import {
-  GLYPH_FLOATS, MAX_SURFACE_CELLS,
-  type WebGlCellRendererStats, type WebGlRendererFrame, type WebGlRendererProfile,
-  nextPowerOfTwo, nextWebGlCellCapacity, paintCanvasFrame, rendererProfileKey, resetGlyphGrid,
+  CanvasBackingStore,
+  type GestureGrowth,
+} from "../gpu/CanvasBackingStore";
+import { blockCursorSpan } from "../gpu/cursorText";
+import { isNeighbourAware, roomyAt } from "../gpu/GlyphPlacement";
+import { DWRITE_GAMMA_RATIOS } from "../gpu/textContrast";
+import {
+  selectionBoundsContain,
+} from "../selection/TerminalSelectionController";
+import { WebGlGlyphAtlas, type WebGlGlyphEntry } from "./WebGlGlyphAtlas";
+import {
+  CONTEXT_RESTORE_TIMEOUT_MS,
+  GLYPH_FLOATS,
+  GLYPH_POSITION_OFFSET,
+  INITIAL_RECTANGLE_CAPACITY,
+  MAX_SURFACE_CELLS,
+  RECTANGLE_FLOATS,
+  type RectangleVertices,
+  SEARCH_ACTIVE_MATCH_BACKGROUND,
+  SEARCH_MATCH_BACKGROUND,
+  type WebGlCellRendererStats,
+  type WebGlRendererFrame,
+  type WebGlRendererProfile,
+  blendPackedRgb,
+  cellIsBlank,
+  cellIsSymbol,
+  nextPowerOfTwo,
+  nextWebGlCellCapacity,
+  paintCanvasFrame,
+  rendererProfileKey,
+  resetGlyphGrid,
+  writeNormalizedPackedColor,
 } from "./webGlRendererModel";
 import {
-  COLOR_FRAGMENT_SHADER, COLOR_VERTEX_SHADER, GLYPH_FRAGMENT_SHADER, GLYPH_VERTEX_SHADER,
-  PROJECTION_MATRIX, type Program, type RendererResources, createRendererResources,
+  COLOR_FRAGMENT_SHADER,
+  COLOR_VERTEX_SHADER,
+  GLYPH_FRAGMENT_SHADER,
+  GLYPH_VERTEX_SHADER,
+  PROJECTION_MATRIX,
+  type Program,
+  type RendererResources,
+  createGlyphVao,
+  createProgram,
+  createRectangleVao,
+  requiredBuffer,
+  requiredUniform,
 } from "./webGlShaders";
-import {
-  type WebGlSceneState, allocateWebGlSceneCells, buildWebGlBackgrounds, buildWebGlRows,
-  createWebGlSceneState, releaseWebGlSceneArrays, resetWebGlSceneModel, updateWebGlCursor,
-} from "./webGlSceneBuilder";
 
 export {
-  COLOR_FRAGMENT_SHADER, COLOR_VERTEX_SHADER, GLYPH_FRAGMENT_SHADER, GLYPH_VERTEX_SHADER,
-  nextWebGlCellCapacity, rendererProfileKey, resetGlyphGrid,
-};
-export type { WebGlCellRendererStats, WebGlRendererFrame, WebGlRendererProfile };
-
-const CONTEXT_RESTORE_TIMEOUT_MS = 3_000;
+  type WebGlRendererProfile,
+  type WebGlRendererFrame,
+  type WebGlCellRendererStats,
+  rendererProfileKey,
+  resetGlyphGrid,
+  nextWebGlCellCapacity,
+} from "./webGlRendererModel";
+export {
+  COLOR_VERTEX_SHADER,
+  COLOR_FRAGMENT_SHADER,
+  GLYPH_VERTEX_SHADER,
+  GLYPH_FRAGMENT_SHADER,
+} from "./webGlShaders";
 
 export class WebGlCellRenderer {
   readonly canvas = document.createElement("canvas");
@@ -35,22 +76,54 @@ export class WebGlCellRenderer {
   private readonly backingStore = new CanvasBackingStore(this.canvas);
   private readonly context: WebGL2RenderingContext | null;
   private readonly fallback: CanvasRenderingContext2D | null;
-  private readonly scene: WebGlSceneState = createWebGlSceneState();
 
   private get gl(): WebGL2RenderingContext {
     if (!this.context) throw new Error("WebGL2 is not active");
     return this.context;
   }
-
   private resources: RendererResources | null = null;
   private profile: WebGlRendererProfile | null = null;
   private atlas: WebGlGlyphAtlas | null = null;
+  private glyphAttributes = new Float32Array(0);
+  private backgrounds = new Uint32Array(0);
+  private foregrounds = new Uint32Array(0);
+  private underlineColors = new Uint32Array(0);
+  private flags = new Uint8Array(0);
+  private widths = new Uint8Array(0);
+  private decorations = new Uint8Array(0);
+  private blinkingRows = new Uint8Array(0);
+  /** The cells a drawn block cursor covers (count 0: none); their glyphs take the cursor text colour. */
+  private blockColumn = 0;
+  private blockRow = 0;
+  private blockCount = 0;
+  private readonly backgroundVertices: RectangleVertices = {
+    attributes: new Float32Array(INITIAL_RECTANGLE_CAPACITY * RECTANGLE_FLOATS),
+    count: 0,
+  };
+  private rectangleRows = new Uint32Array(0);
+  private rectangleDirtyRows = new Uint8Array(0);
+  private readonly rectangleScratch: RectangleVertices = {
+    attributes: new Float32Array(0),
+    count: 0,
+  };
+  private uploadedRectangleBytes = 0;
+  private backgroundGpuBytes = 0;
+  private readonly cursorVertices: RectangleVertices = {
+    attributes: new Float32Array(RECTANGLE_FLOATS * 4),
+    count: 0,
+  };
+  private readonly uploadedCursor = new Float32Array(RECTANGLE_FLOATS);
+  private uploadedCursorCount = -1;
   private forcePresent = true;
   private lastTextBlinkVisible = true;
   private glyphInstanceCount = 0;
   private glyphGpuCapacity = 0;
   private cellCapacity = 0;
   private rowCapacity = 0;
+  private cols = 0;
+  private rows = 0;
+  private gridWidth = 1;
+  private gridHeight = 1;
   private forceFullRedraw = true;
   private contextLost = false;
   private viewportDirty = true;
@@ -60,6 +133,7 @@ export class WebGlCellRenderer {
   private uploadedGlyphBytes = 0;
   private contextRecoveryCount = 0;
   private backingStoreResizeCount = 0;
+  private blinkingRowCount = 0;
   private disposed = false;
   private onContextRestored: (() => void) | null = null;
   private onContextFailure: ((error: Error) => void) | null = null;
@@ -83,14 +157,20 @@ export class WebGlCellRenderer {
       stencil: false,
     });
     this.context = context;
-    this.fallback = context ? null : this.canvas.getContext("2d", { alpha: false });
+    this.fallback = context
+      ? null
+      : this.canvas.getContext("2d", { alpha: false });
     if (!context) {
-      if (!this.fallback) throw new Error("WebGL2 is unavailable in this webview and Canvas 2D failed");
+      if (!this.fallback)
+        throw new Error("WebGL2 is unavailable in this webview and Canvas 2D failed");
       return;
     }
-    this.resources = createRendererResources(this.gl);
+    this.resources = this.createResources();
     this.canvas.addEventListener("webglcontextlost", this.handleContextLost);
-    this.canvas.addEventListener("webglcontextrestored", this.handleContextRestored);
+    this.canvas.addEventListener(
+      "webglcontextrestored",
+      this.handleContextRestored,
+    );
   }
 
   configure(
@@ -101,7 +181,9 @@ export class WebGlCellRenderer {
     this.assertLive();
     this.onContextRestored = onContextRestored;
     this.onContextFailure = onContextFailure;
-    const fontChanged = !this.profile || rendererProfileKey(this.profile) !== rendererProfileKey(profile);
+    const fontChanged =
+      !this.profile ||
+      rendererProfileKey(this.profile) !== rendererProfileKey(profile);
     this.profile = profile;
     if (this.context && fontChanged && !this.contextLost) {
       this.atlas?.dispose();
@@ -124,20 +206,28 @@ export class WebGlCellRenderer {
     this.onContextFailure = null;
   }
 
-  resize(cols: number, rows: number, deferCompaction = false, gesture?: GestureGrowth): boolean {
+  resize(
+    cols: number,
+    rows: number,
+    deferCompaction = false,
+    gesture?: GestureGrowth,
+  ): boolean {
     this.assertLive();
     if (!this.profile) throw new Error("WebGL renderer is not configured");
     if (cols * rows > MAX_SURFACE_CELLS) {
-      throw new RangeError(`Terminal surface exceeds ${MAX_SURFACE_CELLS} visible cells`);
+      throw new RangeError(
+        `Terminal surface exceeds ${MAX_SURFACE_CELLS} visible cells`,
+      );
     }
 
-    const changed = cols !== this.scene.cols || rows !== this.scene.rows;
-    this.scene.cols = cols;
-    this.scene.rows = rows;
+    const changed = cols !== this.cols || rows !== this.rows;
+    this.cols = cols;
+    this.rows = rows;
     const width = Math.max(1, cols * this.profile.metrics.deviceCellWidth);
     const height = Math.max(1, rows * this.profile.metrics.deviceCellHeight);
     if (this.fallback) {
-      const resized = this.canvas.width !== width || this.canvas.height !== height;
+      const resized =
+        this.canvas.width !== width || this.canvas.height !== height;
       if (resized) {
         this.canvas.width = width;
         this.canvas.height = height;
@@ -147,43 +237,74 @@ export class WebGlCellRenderer {
       this.canvas.style.height = `${height / this.profile.scale}px`;
       return changed || resized;
     }
-    if (width !== this.scene.gridWidth || height !== this.scene.gridHeight) {
-      this.scene.gridWidth = width;
-      this.scene.gridHeight = height;
+    if (width !== this.gridWidth || height !== this.gridHeight) {
+      this.gridWidth = width;
+      this.gridHeight = height;
       this.viewportDirty = true;
     }
-    const backingStoreChanged = this.backingStore.stage(width, height, this.profile.scale, gesture);
+    const backingStoreChanged = this.backingStore.stage(
+      width,
+      height,
+      this.profile.scale,
+      gesture,
+    );
     if (backingStoreChanged) this.viewportDirty = true;
     if (changed) this.resizeModel(cols, rows);
-    const capacityChanged = deferCompaction ? false : this.compactModelIfNeeded(cols * rows, rows);
-    if (changed || backingStoreChanged || capacityChanged) this.forceFullRedraw = true;
+    const capacityChanged = deferCompaction
+      ? false
+      : this.compactModelIfNeeded(cols * rows, rows);
+    if (changed || backingStoreChanged || capacityChanged) {
+      this.forceFullRedraw = true;
+    }
     return changed || backingStoreChanged || capacityChanged;
   }
 
   render(frame: WebGlRendererFrame): boolean {
     this.assertLive();
-    if (this.fallback && this.profile && this.scene.cols && this.scene.rows) {
+    if (this.fallback && this.profile && this.cols && this.rows) {
       paintCanvasFrame(this.fallback, frame, this.profile);
       this.frameCount++;
       return true;
     }
-    if (this.contextLost || !this.resources || !this.profile || !this.atlas || this.scene.cols < 1 || this.scene.rows < 1) {
+    if (
+      this.contextLost ||
+      !this.resources ||
+      !this.profile ||
+      !this.atlas ||
+      this.cols < 1 ||
+      this.rows < 1
+    ) {
       return false;
     }
     const backingStoreChanged = this.backingStore.commit();
     if (backingStoreChanged) this.backingStoreResizeCount += 1;
     if (backingStoreChanged || this.viewportDirty) {
       // The backing store can retain slack. Anchor the visible grid at its top-left.
-      this.gl.viewport(0, this.canvas.height - this.scene.gridHeight, this.scene.gridWidth, this.scene.gridHeight);
+      this.gl.viewport(
+        0,
+        this.canvas.height - this.gridHeight,
+        this.gridWidth,
+        this.gridHeight,
+      );
       this.viewportDirty = false;
       this.forceFullRedraw = true;
     }
 
-    const damage = this.forceFullRedraw ? { kind: "full" as const } : frame.damage;
+    const damage = this.forceFullRedraw
+      ? { kind: "full" as const }
+      : frame.damage;
     if (damage.kind !== "none") this.updateModel(frame, damage);
-    const cursorChanged = updateWebGlCursor(this.scene, this.profile, frame, this.gl, this.resources?.cursorBuffer ?? null);
-    const blinkChanged = this.hasBlinkingCells && this.lastTextBlinkVisible !== frame.textBlinkVisible;
-    if (damage.kind === "none" && !cursorChanged && !blinkChanged && !this.forcePresent) return false;
+    const cursorChanged = this.updateCursor(frame);
+    const blinkChanged =
+      this.hasBlinkingCells &&
+      this.lastTextBlinkVisible !== frame.textBlinkVisible;
+    if (
+      damage.kind === "none" &&
+      !cursorChanged &&
+      !blinkChanged &&
+      !this.forcePresent
+    )
+      return false;
     this.draw(frame.textBlinkVisible);
     this.forcePresent = false;
     this.lastTextBlinkVisible = frame.textBlinkVisible;
@@ -198,15 +319,24 @@ export class WebGlCellRenderer {
 
   resetModel(): void {
     if (this.fallback) return;
+    this.uploadedCursorCount = -1;
     this.forceFullRedraw = true;
-    resetWebGlSceneModel(this.scene);
+    resetGlyphGrid(this.glyphAttributes, this.cols, this.rows);
+    const cells = this.cols * this.rows;
+    this.backgrounds.fill(0, 0, cells);
+    this.foregrounds.fill(0, 0, cells);
+    this.underlineColors.fill(0, 0, cells);
+    this.flags.fill(0, 0, cells);
+    this.widths.fill(1, 0, cells);
+    this.decorations.fill(0, 0, cells);
+    this.blinkingRows.fill(0, 0, this.rows);
+    this.blinkingRowCount = 0;
     this.glyphInstanceCount = 0;
   }
 
   diagnostics(): WebGlCellRendererStats {
-    const s = this.scene;
     return {
-      cells: s.cols * s.rows,
+      cells: this.cols * this.rows,
       cellCapacity: this.cellCapacity,
       backingStoreResizes: this.backingStoreResizeCount,
       glyphs: this.atlas?.glyphCount ?? 0,
@@ -215,23 +345,35 @@ export class WebGlCellRenderer {
       atlasUploadedBytes: this.atlas?.uploadedBytes ?? 0,
       cpuBufferBytes:
         (this.atlas?.cpuByteSize ?? 0) +
-        s.blinkingRows.byteLength + s.glyphAttributes.byteLength + s.backgrounds.byteLength +
-        s.foregrounds.byteLength + s.underlineColors.byteLength + s.flags.byteLength +
-        s.widths.byteLength + s.decorations.byteLength + s.backgroundVertices.attributes.byteLength +
-        s.rectangleRows.byteLength + s.rectangleDirtyRows.byteLength + s.rectangleScratch.attributes.byteLength +
-        s.cursorVertices.attributes.byteLength + s.uploadedCursor.byteLength,
-      gpuBufferBytes: this.glyphGpuCapacity * GLYPH_FLOATS * 4 + s.backgroundGpuBytes,
-      canvasColorBytes: this.disposed ? 0 : this.canvas.width * this.canvas.height * 4,
+        this.blinkingRows.byteLength +
+        this.glyphAttributes.byteLength +
+        this.backgrounds.byteLength +
+        this.foregrounds.byteLength +
+        this.underlineColors.byteLength +
+        this.flags.byteLength +
+        this.widths.byteLength +
+        this.decorations.byteLength +
+        this.backgroundVertices.attributes.byteLength +
+        this.rectangleRows.byteLength +
+        this.rectangleDirtyRows.byteLength +
+        this.rectangleScratch.attributes.byteLength +
+        this.cursorVertices.attributes.byteLength +
+        this.uploadedCursor.byteLength,
+      gpuBufferBytes:
+        this.glyphGpuCapacity * GLYPH_FLOATS * 4 + this.backgroundGpuBytes,
+      canvasColorBytes: this.disposed
+        ? 0
+        : this.canvas.width * this.canvas.height * 4,
       frames: this.frameCount,
       uploads: this.uploadCount,
       uploadedGlyphBytes: this.uploadedGlyphBytes,
-      uploadedRectangleBytes: s.uploadedRectangleBytes,
+      uploadedRectangleBytes: this.uploadedRectangleBytes,
       contextRecoveries: this.contextRecoveryCount,
     };
   }
 
   get hasBlinkingCells(): boolean {
-    return this.scene.blinkingRowCount > 0;
+    return this.blinkingRowCount > 0;
   }
 
   dispose(): void {
@@ -239,7 +381,10 @@ export class WebGlCellRenderer {
     this.disposed = true;
     this.clearContextRestoreTimer();
     this.canvas.removeEventListener("webglcontextlost", this.handleContextLost);
-    this.canvas.removeEventListener("webglcontextrestored", this.handleContextRestored);
+    this.canvas.removeEventListener(
+      "webglcontextrestored",
+      this.handleContextRestored,
+    );
     this.canvas.remove();
     this.atlas?.dispose();
     this.atlas = null;
@@ -247,7 +392,20 @@ export class WebGlCellRenderer {
     this.context?.getExtension("WEBGL_lose_context")?.loseContext();
     this.canvas.width = 1;
     this.canvas.height = 1;
-    releaseWebGlSceneArrays(this.scene);
+    this.glyphAttributes = new Float32Array(0);
+    this.backgrounds = new Uint32Array(0);
+    this.foregrounds = new Uint32Array(0);
+    this.underlineColors = new Uint32Array(0);
+    this.flags = new Uint8Array(0);
+    this.widths = new Uint8Array(0);
+    this.decorations = new Uint8Array(0);
+    this.blinkingRows = new Uint8Array(0);
+    this.backgroundVertices.attributes = new Float32Array(0);
+    this.rectangleRows = new Uint32Array(0);
+    this.rectangleDirtyRows = new Uint8Array(0);
+    this.rectangleScratch.attributes = new Float32Array(0);
+    this.backgroundGpuBytes = 0;
+    this.cursorVertices.attributes = new Float32Array(0);
     this.glyphGpuCapacity = 0;
     this.cellCapacity = 0;
     this.onContextRestored = null;
@@ -260,7 +418,9 @@ export class WebGlCellRenderer {
     this.clearContextRestoreTimer();
     this.contextRestoreTimer = window.setTimeout(() => {
       this.contextRestoreTimer = null;
-      this.onContextFailure?.(new Error("WebGL context was not restored within 3 seconds"));
+      this.onContextFailure?.(
+        new Error("WebGL context was not restored within 3 seconds"),
+      );
     }, CONTEXT_RESTORE_TIMEOUT_MS);
   };
 
@@ -270,11 +430,15 @@ export class WebGlCellRenderer {
     this.contextLost = false;
     this.atlas = null;
     this.glyphGpuCapacity = 0;
-    this.scene.backgroundGpuBytes = 0;
-    this.resources = createRendererResources(this.gl);
-    this.scene.uploadedCursorCount = -1;
+    this.backgroundGpuBytes = 0;
+    this.resources = this.createResources();
+    this.uploadedCursorCount = -1;
     if (this.profile) {
-      this.atlas = new WebGlGlyphAtlas(this.gl, this.profile.metrics, this.profile.scale);
+      this.atlas = new WebGlGlyphAtlas(
+        this.gl,
+        this.profile.metrics,
+        this.profile.scale,
+      );
     }
     this.contextRecoveryCount += 1;
     this.viewportDirty = true;
@@ -284,60 +448,471 @@ export class WebGlCellRenderer {
 
   private updateModel(frame: WebGlRendererFrame, damage: TerminalDamage): void {
     const cells = frame.model.renderCells();
-    const expected = this.scene.cols * this.scene.rows;
+    const expected = this.cols * this.rows;
     if (cells.length !== expected) {
-      throw new Error(`Ghostty viewport mismatch: expected ${expected}, received ${cells.length}`);
+      throw new Error(
+        `Ghostty viewport mismatch: expected ${expected}, received ${cells.length}`,
+      );
     }
 
-    let ranges = damage.kind === "rows" ? damage.ranges : [{ start: 0, end: this.scene.rows - 1 }];
-    if (this.scene.rectangleDirtyRows.length !== this.scene.rows) {
-      this.scene.rectangleDirtyRows = new Uint8Array(this.scene.rows);
-      this.scene.rectangleRows = new Uint32Array(this.scene.rows + 1);
+    let ranges =
+      damage.kind === "rows"
+        ? damage.ranges
+        : [{ start: 0, end: this.rows - 1 }];
+    if (this.rectangleDirtyRows.length !== this.rows) {
+      this.rectangleDirtyRows = new Uint8Array(this.rows);
+      this.rectangleRows = new Uint32Array(this.rows + 1);
     }
     let stable = false;
     let rectanglesChanged = damage.kind === "full";
     for (let attempt = 0; attempt < 3 && !stable; attempt += 1) {
       const generation = this.atlas?.generation ?? 0;
       for (const range of ranges) {
-        if (this.profile && this.atlas) {
-          rectanglesChanged =
-            buildWebGlRows(this.scene, this.profile, this.atlas, frame, cells, range.start, range.end) ||
-            rectanglesChanged;
-        }
+        rectanglesChanged =
+          this.buildRows(frame, cells, range.start, range.end) ||
+          rectanglesChanged;
       }
       stable = generation === this.atlas?.generation;
-      if (!stable) ranges = [{ start: 0, end: this.scene.rows - 1 }];
+      if (!stable) ranges = [{ start: 0, end: this.rows - 1 }];
     }
     if (!stable) throw new Error("Visible glyphs exceed the atlas budget");
-    if (rectanglesChanged && this.profile) {
-      buildWebGlBackgrounds(this.scene, this.profile, this.gl, this.resources?.backgroundBuffer ?? null, damage.kind === "full");
-    }
+    if (rectanglesChanged) this.buildBackgrounds(damage.kind === "full");
     this.uploadGlyphs(ranges);
   }
 
-  private uploadGlyphs(ranges: readonly { readonly start: number; readonly end: number }[]): void {
+  private buildRows(
+    frame: WebGlRendererFrame,
+    cells: TerminalCellReader,
+    firstRow: number,
+    lastRow: number,
+  ): boolean {
+    if (!this.profile || !this.atlas) return false;
+    let rectanglesChanged = false;
+    const first = Math.max(0, firstRow);
+    const last = Math.min(this.rows - 1, lastRow);
+    const viewportOrigin = frame.model.viewportOriginLine();
+
+    for (let row = first; row <= last; row += 1) {
+      let rowHasBlinkingCell = false;
+      let rowRectanglesChanged = false;
+      let previousBackground = this.packRgb(this.profile.theme.background);
+      for (let column = 0; column < this.cols; column += 1) {
+        const cellIndex = row * this.cols + column;
+        const glyphIndex = cellIndex * GLYPH_FLOATS;
+        const width = cells.width(cellIndex);
+        this.widths[cellIndex] = width;
+        this.clearGlyph(glyphIndex);
+        if (width === 0) {
+          rowRectanglesChanged ||=
+            this.backgrounds[cellIndex] !== previousBackground ||
+            this.decorations[cellIndex] !== 0 ||
+            (this.flags[cellIndex] & CellFlags.STRIKETHROUGH) !== 0;
+          this.backgrounds[cellIndex] = previousBackground;
+          this.foregrounds[cellIndex] = 0;
+          this.underlineColors[cellIndex] = 0;
+          this.flags[cellIndex] = 0;
+          this.decorations[cellIndex] = 0;
+          continue;
+        }
+
+        const flags = cells.flags(cellIndex);
+        rowHasBlinkingCell ||= (flags & CellFlags.BLINK) !== 0;
+        let foreground = cells.foregroundPacked(cellIndex);
+        let background = cells.backgroundPacked(cellIndex);
+        if ((flags & CellFlags.INVERSE) !== 0) {
+          const originalForeground = foreground;
+          foreground = background;
+          background = originalForeground;
+        }
+        const searchMatch = frame.searchMatchAt(row, column);
+        if (searchMatch !== 0) {
+          background =
+            searchMatch === 2
+              ? SEARCH_ACTIVE_MATCH_BACKGROUND
+              : SEARCH_MATCH_BACKGROUND;
+        }
+        if (
+          frame.selection &&
+          selectionBoundsContain(frame.selection, viewportOrigin + row, column)
+        ) {
+          background = blendPackedRgb(
+            background,
+            this.packRgb(this.profile.theme.selection.color),
+            this.profile.theme.selection.alpha,
+          );
+        }
+        const underlineColor = cells.underlineColorPacked(cellIndex);
+        const decoration =
+          cells.underlineStyle(cellIndex) | (cells.overline(cellIndex) ? 8 : 0);
+        rowRectanglesChanged ||=
+          this.backgrounds[cellIndex] !== background ||
+          this.decorations[cellIndex] !== decoration ||
+          ((this.flags[cellIndex] ^ flags) & CellFlags.STRIKETHROUGH) !== 0 ||
+          ((decoration !== 0 || (flags & CellFlags.STRIKETHROUGH) !== 0) &&
+            this.foregrounds[cellIndex] !== foreground) ||
+          ((decoration & 7) !== 0 &&
+            this.underlineColors[cellIndex] !== underlineColor);
+        this.backgrounds[cellIndex] = background;
+        this.foregrounds[cellIndex] = foreground;
+        this.underlineColors[cellIndex] = underlineColor;
+        this.flags[cellIndex] = flags;
+        this.decorations[cellIndex] = decoration;
+
+        const codepoint = cells.codepoint(cellIndex);
+        if (
+          codepoint !== 0 &&
+          codepoint !== 32 &&
+          (flags & CellFlags.INVISIBLE) === 0
+        ) {
+          const grapheme =
+            cells.graphemeLength(cellIndex) > 0
+              ? frame.model.grapheme(row, column)
+              : null;
+          const glyph = this.atlas.glyph(
+            codepoint,
+            grapheme,
+            flags,
+            grapheme !== null ||
+              !isNeighbourAware(codepoint) ||
+              roomyAt(
+                column,
+                this.cols,
+                column + 1 < this.cols && cellIsBlank(cells, cellIndex + 1),
+                column > 0 && cellIsSymbol(cells, cellIndex - 1),
+              ),
+          );
+          this.writeGlyph(
+            glyphIndex,
+            glyph,
+            foreground,
+            ((flags & CellFlags.FAINT) !== 0 ? 0.5 : 1) *
+              ((flags & CellFlags.BLINK) !== 0 ? -1 : 1),
+            previousBackground !== background,
+          );
+        }
+        previousBackground = background;
+      }
+      if (rowRectanglesChanged) this.rectangleDirtyRows[row] = 1;
+      rectanglesChanged ||= rowRectanglesChanged;
+      const hadBlinkingCell = this.blinkingRows[row] !== 0;
+      if (hadBlinkingCell !== rowHasBlinkingCell) {
+        this.blinkingRowCount += rowHasBlinkingCell ? 1 : -1;
+        this.blinkingRows[row] = rowHasBlinkingCell ? 1 : 0;
+      }
+    }
+    return rectanglesChanged;
+  }
+
+  private writeGlyph(
+    index: number,
+    glyph: WebGlGlyphEntry,
+    foreground: number,
+    alpha: number,
+    clipLeft: boolean,
+  ): void {
+    let offsetX = glyph.originOffsetX;
+    let width = glyph.width;
+    let uvMinX = glyph.uvMinX;
+    const uvMaxX = glyph.uvMaxX;
+    const leftPadding = Math.max(
+      0,
+      Math.floor(
+        ((this.profile?.metrics.font.letterSpacing ?? 0) *
+          (this.profile?.scale ?? 1)) /
+          2,
+      ),
+    );
+    if (clipLeft && offsetX < -leftPadding) {
+      const clipped = Math.min(width, -leftPadding - offsetX);
+      offsetX += clipped;
+      width -= clipped;
+      const uvWidth = glyph.uvMaxX - glyph.uvMinX;
+      uvMinX += uvWidth * (clipped / glyph.width);
+    }
+
+    this.glyphAttributes[index] = offsetX;
+    this.glyphAttributes[index + 1] = glyph.originOffsetY;
+    this.glyphAttributes[index + 2] = width / this.gridWidth;
+    this.glyphAttributes[index + 3] = glyph.height / this.gridHeight;
+    this.glyphAttributes[index + 4] = uvMinX;
+    this.glyphAttributes[index + 5] = glyph.uvMinY;
+    this.glyphAttributes[index + 6] = uvMaxX - uvMinX;
+    this.glyphAttributes[index + 7] = glyph.uvMaxY - glyph.uvMinY;
+    writeNormalizedPackedColor(
+      this.glyphAttributes,
+      index + 8,
+      foreground,
+      alpha,
+    );
+    this.glyphAttributes[index + 12] = glyph.intrinsicColor
+      ? 1
+      : glyph.exact
+        ? 2
+        : 0;
+  }
+
+  private clearGlyph(index: number): void {
+    this.glyphAttributes.fill(0, index, index + GLYPH_POSITION_OFFSET);
+  }
+
+  private buildBackgrounds(full: boolean): void {
+    const vertices = this.backgroundVertices;
+    let first = vertices.count;
+    let last = 0;
+    if (full) {
+      let count = 0;
+      for (let row = 0; row < this.rows; row++) {
+        this.rectangleRows[row] = count;
+        count = this.buildBackgroundRow(row, vertices, count);
+      }
+      this.rectangleRows[this.rows] = count;
+      vertices.count = count;
+      first = 0;
+      last = count;
+    } else {
+      for (let row = 0; row < this.rows; row++) {
+        if (!this.rectangleDirtyRows[row]) continue;
+        const start = this.rectangleRows[row];
+        const end = this.rectangleRows[row + 1];
+        const count = this.buildBackgroundRow(row, this.rectangleScratch, 0);
+        if (count !== end - start) {
+          // Structural changes rebuild the compact stream; stable rows use range uploads.
+          this.buildBackgrounds(true);
+          return;
+        }
+        vertices.attributes.set(
+          this.rectangleScratch.attributes.subarray(
+            0,
+            count * RECTANGLE_FLOATS,
+          ),
+          start * RECTANGLE_FLOATS,
+        );
+        first = Math.min(first, start);
+        last = Math.max(last, end);
+      }
+    }
+    this.rectangleDirtyRows.fill(0);
+    const required = vertices.count * RECTANGLE_FLOATS * 4;
+    const buffer = this.resources?.backgroundBuffer;
+    if (!buffer || !required) return;
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    if (
+      required > this.backgroundGpuBytes ||
+      this.backgroundGpuBytes > Math.max(required * 4, 4096)
+    ) {
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        vertices.attributes.subarray(0, vertices.count * RECTANGLE_FLOATS),
+        gl.DYNAMIC_DRAW,
+      );
+      this.backgroundGpuBytes = required;
+      this.uploadedRectangleBytes += required;
+    } else if (last > first) {
+      const data = vertices.attributes.subarray(
+        first * RECTANGLE_FLOATS,
+        last * RECTANGLE_FLOATS,
+      );
+      gl.bufferSubData(gl.ARRAY_BUFFER, first * RECTANGLE_FLOATS * 4, data);
+      this.uploadedRectangleBytes += data.byteLength;
+    }
+  }
+
+  private buildBackgroundRow(
+    row: number,
+    vertices: RectangleVertices,
+    count: number,
+  ): number {
+    if (!this.profile) return count;
+    const defaultBackground = this.packRgb(this.profile.theme.background);
+    let runStart = -1;
+    let runColor = defaultBackground;
+    for (let column = 0; column <= this.cols; column += 1) {
+      const index = row * this.cols + column;
+      const color =
+        column < this.cols ? this.backgrounds[index] : defaultBackground;
+      if (color === runColor) continue;
+      if (runStart >= 0 && runColor !== defaultBackground) {
+        this.writeRectangle(
+          vertices,
+          count++,
+          runStart,
+          row,
+          column - runStart,
+          1,
+          runColor,
+          1,
+        );
+      }
+      runStart = column;
+      runColor = color;
+    }
+
+    for (let column = 0; column < this.cols; column += 1) {
+      const index = row * this.cols + column;
+      const flags = this.flags[index];
+      const decoration = this.decorations[index];
+      const underlineStyle = decoration & 7;
+      if (underlineStyle !== 0) {
+        const pixelLine = 1 / this.profile.metrics.deviceCellHeight;
+        const patterned = underlineStyle >= 2;
+        this.writeRectangle(
+          vertices,
+          count++,
+          column,
+          row + (patterned ? 0.78 : 0.88),
+          1,
+          Math.max(pixelLine, patterned ? 0.2 : 0.05),
+          this.underlineColors[index],
+          1,
+          underlineStyle,
+        );
+      }
+      if ((flags & CellFlags.STRIKETHROUGH) !== 0) {
+        this.writeRectangle(
+          vertices,
+          count++,
+          column,
+          row + 0.5,
+          1,
+          Math.max(1 / this.profile.metrics.deviceCellHeight, 0.05),
+          this.foregrounds[index],
+          1,
+        );
+      }
+      if ((decoration & 8) !== 0) {
+        this.writeRectangle(
+          vertices,
+          count++,
+          column,
+          row + 0.08,
+          1,
+          Math.max(1 / this.profile.metrics.deviceCellHeight, 0.05),
+          this.foregrounds[index],
+          1,
+        );
+      }
+    }
+    return count;
+  }
+
+  private updateCursor(frame: WebGlRendererFrame): boolean {
+    const vertices = this.cursorVertices;
+    vertices.count = 0;
+    this.blockCount = 0;
+    if (!this.profile || !frame.cursorVisible) {
+      return this.uploadCursor();
+    }
+    const cursor = frame.model.cursor();
+    if (
+      !cursor.visible ||
+      cursor.x < 0 ||
+      cursor.x >= this.cols ||
+      cursor.y < 0 ||
+      cursor.y >= this.rows
+    ) {
+      return this.uploadCursor();
+    }
+
+    const color = this.packRgb(this.profile.theme.cursor);
+    if (cursor.style === "bar") {
+      this.writeRectangle(vertices, 0, cursor.x, cursor.y, 0.12, 1, color, 1);
+    } else if (cursor.style === "underline") {
+      this.writeRectangle(
+        vertices,
+        0,
+        cursor.x,
+        cursor.y + 0.88,
+        1,
+        0.12,
+        color,
+        1,
+      );
+    } else {
+      const at = cursor.y * this.cols + cursor.x;
+      const span = blockCursorSpan(
+        cursor.x,
+        this.widths[at],
+        this.cols,
+        cursor.x > 0 ? this.widths[at - 1] : 1,
+      );
+      this.writeRectangle(
+        vertices,
+        0,
+        span.start,
+        cursor.y,
+        span.count,
+        1,
+        color,
+        1,
+      );
+      this.blockColumn = span.start;
+      this.blockRow = cursor.y;
+      this.blockCount = span.count;
+    }
+    vertices.count = 1;
+    return this.uploadCursor();
+  }
+
+  private uploadCursor(): boolean {
+    const vertices = this.cursorVertices;
+    const length = vertices.count * RECTANGLE_FLOATS;
+    let changed = this.uploadedCursorCount !== vertices.count;
+    for (let index = 0; index < length && !changed; index++)
+      changed = this.uploadedCursor[index] !== vertices.attributes[index];
+    if (!changed) return false;
+    this.uploadedCursorCount = vertices.count;
+    if (length) {
+      this.uploadedCursor.set(vertices.attributes.subarray(0, length));
+      this.uploadRectangles(vertices, this.resources?.cursorBuffer ?? null);
+    }
+    return true;
+  }
+
+  private uploadGlyphs(
+    ranges: readonly { readonly start: number; readonly end: number }[],
+  ): void {
     const resources = this.resources;
     if (!resources) return;
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, resources.glyphBuffer);
-    const full = ranges.length === 1 && ranges[0].start === 0 && ranges[0].end === this.scene.rows - 1;
+    const full =
+      ranges.length === 1 &&
+      ranges[0].start === 0 &&
+      ranges[0].end === this.rows - 1;
     if (full) {
-      const active = this.scene.glyphAttributes.subarray(0, this.scene.cols * this.scene.rows * GLYPH_FLOATS);
+      const active = this.glyphAttributes.subarray(
+        0,
+        this.cols * this.rows * GLYPH_FLOATS,
+      );
       this.ensureGlyphGpuCapacity();
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, active);
       this.uploadCount += 1;
       this.uploadedGlyphBytes += active.byteLength;
     } else {
       for (const range of ranges) {
-        const start = range.start * this.scene.cols * GLYPH_FLOATS;
-        const end = (range.end + 1) * this.scene.cols * GLYPH_FLOATS;
-        const bytes = this.scene.glyphAttributes.subarray(start, end);
+        const start = range.start * this.cols * GLYPH_FLOATS;
+        const end = (range.end + 1) * this.cols * GLYPH_FLOATS;
+        const bytes = this.glyphAttributes.subarray(start, end);
         gl.bufferSubData(gl.ARRAY_BUFFER, start * 4, bytes);
         this.uploadCount += 1;
         this.uploadedGlyphBytes += bytes.byteLength;
       }
     }
-    this.glyphInstanceCount = this.scene.cols * this.scene.rows;
+    this.glyphInstanceCount = this.cols * this.rows;
+  }
+
+  private uploadRectangles(
+    vertices: RectangleVertices,
+    buffer: WebGLBuffer | null,
+  ): void {
+    if (!buffer || vertices.count === 0) return;
+    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, buffer);
+    this.gl.bufferData(
+      this.gl.ARRAY_BUFFER,
+      vertices.attributes.subarray(0, vertices.count * RECTANGLE_FLOATS),
+      this.gl.DYNAMIC_DRAW,
+    );
   }
 
   private draw(textBlinkVisible: boolean): void {
@@ -349,44 +924,94 @@ export class WebGlCellRenderer {
     const background = profile.theme.background;
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.STENCIL_TEST);
-    gl.clearColor(background[0] / 255, background[1] / 255, background[2] / 255, 1);
+    gl.clearColor(
+      background[0] / 255,
+      background[1] / 255,
+      background[2] / 255,
+      1,
+    );
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     gl.disable(gl.BLEND);
-    this.drawRectangles(resources.colorProgram, resources.backgroundVao, this.scene.backgroundVertices.count);
-    this.drawRectangles(resources.colorProgram, resources.cursorVao, this.scene.cursorVertices.count);
+    this.drawRectangles(
+      resources.colorProgram,
+      resources.backgroundVao,
+      this.backgroundVertices.count,
+    );
+    this.drawRectangles(
+      resources.colorProgram,
+      resources.cursorVao,
+      this.cursorVertices.count,
+    );
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(resources.glyphProgram.value);
     gl.bindVertexArray(resources.glyphVao);
-    gl.uniformMatrix4fv(resources.glyphProgram.projection, false, PROJECTION_MATRIX);
-    gl.uniform2f(resources.glyphProgram.resolution, this.scene.gridWidth, this.scene.gridHeight);
+    gl.uniformMatrix4fv(
+      resources.glyphProgram.projection,
+      false,
+      PROJECTION_MATRIX,
+    );
+    gl.uniform2f(
+      resources.glyphProgram.resolution,
+      this.gridWidth,
+      this.gridHeight,
+    );
     atlas.bindAndUpload();
     gl.uniform1i(resources.glyphProgram.atlas, 0);
     gl.uniform1i(resources.glyphProgram.colorAtlas, 1);
-    gl.uniform1i(resources.glyphProgram.textBlinkVisible, textBlinkVisible ? 1 : 0);
-    gl.uniform4f(resources.glyphProgram.cursor, this.scene.blockColumn, this.scene.blockRow, this.scene.blockCount, this.scene.blockCount > 0 ? 1 : 0);
+    gl.uniform1i(
+      resources.glyphProgram.textBlinkVisible,
+      textBlinkVisible ? 1 : 0,
+    );
+    gl.uniform4f(
+      resources.glyphProgram.cursor,
+      this.blockColumn,
+      this.blockRow,
+      this.blockCount,
+      this.blockCount > 0 ? 1 : 0,
+    );
     const text = profile.theme.cursorText;
-    gl.uniform3f(resources.glyphProgram.cursorText, text[0] / 255, text[1] / 255, text[2] / 255);
-    const { deviceCellWidth: cellWidth, deviceCellHeight: cellHeight } = profile.metrics;
+    gl.uniform3f(
+      resources.glyphProgram.cursorText,
+      text[0] / 255,
+      text[1] / 255,
+      text[2] / 255,
+    );
+    const { deviceCellWidth: cellWidth, deviceCellHeight: cellHeight } =
+      profile.metrics;
     // gl_FragCoord includes the viewport's bottom offset, while the box uses
     // top-down coordinates after the shader flips Y against the grid height.
-    const viewportBottom = this.canvas.height - this.scene.gridHeight;
+    const viewportBottom = this.canvas.height - this.gridHeight;
     gl.uniform4f(
       resources.glyphProgram.cursorBox,
-      this.scene.blockColumn * cellWidth,
-      this.scene.blockRow * cellHeight - viewportBottom,
-      (this.scene.blockColumn + this.scene.blockCount) * cellWidth,
-      (this.scene.blockRow + 1) * cellHeight - viewportBottom,
+      this.blockColumn * cellWidth,
+      this.blockRow * cellHeight - viewportBottom,
+      (this.blockColumn + this.blockCount) * cellWidth,
+      (this.blockRow + 1) * cellHeight - viewportBottom,
     );
-    gl.uniform2f(resources.glyphProgram.cells, this.scene.cols, this.scene.rows);
-    gl.uniform2f(resources.glyphProgram.contrast, profile.contrast.enhancedContrast, profile.contrast.alphaCorrection);
+    gl.uniform2f(resources.glyphProgram.cells, this.cols, this.rows);
+    gl.uniform2f(
+      resources.glyphProgram.contrast,
+      profile.contrast.enhancedContrast,
+      profile.contrast.alphaCorrection,
+    );
     gl.uniform4fv(resources.glyphProgram.gamma, DWRITE_GAMMA_RATIOS);
-    gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, this.glyphInstanceCount);
+    gl.drawElementsInstanced(
+      gl.TRIANGLE_STRIP,
+      4,
+      gl.UNSIGNED_BYTE,
+      0,
+      this.glyphInstanceCount,
+    );
   }
 
-  private drawRectangles(program: Program, vao: WebGLVertexArrayObject, count: number): void {
+  private drawRectangles(
+    program: Program,
+    vao: WebGLVertexArrayObject,
+    count: number,
+  ): void {
     if (count === 0) return;
     const gl = this.gl;
     gl.useProgram(program.value);
@@ -395,49 +1020,223 @@ export class WebGlCellRenderer {
     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, count);
   }
 
+  private writeRectangle(
+    vertices: RectangleVertices,
+    rectangle: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    color: number,
+    alpha: number,
+    decorationStyle = 0,
+  ): void {
+    const offset = rectangle * RECTANGLE_FLOATS;
+    if (vertices.attributes.length < offset + RECTANGLE_FLOATS) {
+      const capacity = nextPowerOfTwo(rectangle + 1);
+      const expanded = new Float32Array(capacity * RECTANGLE_FLOATS);
+      expanded.set(vertices.attributes);
+      vertices.attributes = expanded;
+    }
+    vertices.attributes[offset] = x / this.cols;
+    vertices.attributes[offset + 1] = y / this.rows;
+    vertices.attributes[offset + 2] = width / this.cols;
+    vertices.attributes[offset + 3] = height / this.rows;
+    writeNormalizedPackedColor(vertices.attributes, offset + 4, color, alpha);
+    vertices.attributes[offset + 8] = decorationStyle;
+  }
+
   private resizeModel(cols: number, rows: number): void {
     const cells = cols * rows;
     if (cells > this.cellCapacity) {
       this.cellCapacity = nextWebGlCellCapacity(this.cellCapacity, cells);
-      allocateWebGlSceneCells(this.scene, this.cellCapacity);
+      this.glyphAttributes = new Float32Array(this.cellCapacity * GLYPH_FLOATS);
+      this.backgrounds = new Uint32Array(this.cellCapacity);
+      this.foregrounds = new Uint32Array(this.cellCapacity);
+      this.underlineColors = new Uint32Array(this.cellCapacity);
+      this.flags = new Uint8Array(this.cellCapacity);
+      this.widths = new Uint8Array(this.cellCapacity);
+      this.decorations = new Uint8Array(this.cellCapacity);
       this.ensureGlyphGpuCapacity();
     }
     if (rows > this.rowCapacity) {
       this.rowCapacity = nextPowerOfTwo(rows);
-      this.scene.blinkingRows = new Uint8Array(this.rowCapacity);
+      this.blinkingRows = new Uint8Array(this.rowCapacity);
     } else {
-      this.scene.blinkingRows.fill(0, 0, rows);
+      this.blinkingRows.fill(0, 0, rows);
     }
-    this.scene.blinkingRowCount = 0;
-    resetGlyphGrid(this.scene.glyphAttributes, cols, rows);
+    this.blinkingRowCount = 0;
+
+    resetGlyphGrid(this.glyphAttributes, cols, rows);
   }
 
   private compactModelIfNeeded(cells: number, rows: number): boolean {
     const targetCells = nextWebGlCellCapacity(0, cells);
-    const compactCells = this.cellCapacity >= targetCells * 2 && this.cellCapacity - targetCells >= 4_096;
+    const compactCells =
+      this.cellCapacity >= targetCells * 2 &&
+      this.cellCapacity - targetCells >= 4_096;
     const targetRows = nextPowerOfTwo(rows);
     const compactRows = this.rowCapacity >= targetRows * 2;
     if (!compactCells && !compactRows) return false;
+
     if (compactCells) {
       this.cellCapacity = targetCells;
-      allocateWebGlSceneCells(this.scene, this.cellCapacity);
+      this.glyphAttributes = new Float32Array(this.cellCapacity * GLYPH_FLOATS);
+      this.backgrounds = new Uint32Array(this.cellCapacity);
+      this.foregrounds = new Uint32Array(this.cellCapacity);
+      this.underlineColors = new Uint32Array(this.cellCapacity);
+      this.flags = new Uint8Array(this.cellCapacity);
+      this.widths = new Uint8Array(this.cellCapacity);
+      this.decorations = new Uint8Array(this.cellCapacity);
       this.ensureGlyphGpuCapacity(true);
     }
     if (compactRows) {
       this.rowCapacity = targetRows;
-      this.scene.blinkingRows = new Uint8Array(this.rowCapacity);
+      this.blinkingRows = new Uint8Array(this.rowCapacity);
     }
-    this.scene.blinkingRowCount = 0;
-    resetGlyphGrid(this.scene.glyphAttributes, this.scene.cols, this.scene.rows);
+    this.blinkingRowCount = 0;
+    resetGlyphGrid(this.glyphAttributes, this.cols, this.rows);
     return true;
   }
 
   private ensureGlyphGpuCapacity(force = false): void {
     const resources = this.resources;
-    if (!resources || (!force && this.glyphGpuCapacity >= this.cellCapacity)) return;
+    if (!resources || (!force && this.glyphGpuCapacity >= this.cellCapacity)) {
+      return;
+    }
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, resources.glyphBuffer);
-    this.gl.bufferData(this.gl.ARRAY_BUFFER, this.cellCapacity * GLYPH_FLOATS * 4, this.gl.DYNAMIC_DRAW);
+    this.gl.bufferData(
+      this.gl.ARRAY_BUFFER,
+      this.cellCapacity * GLYPH_FLOATS * 4,
+      this.gl.DYNAMIC_DRAW,
+    );
     this.glyphGpuCapacity = this.cellCapacity;
+  }
+
+  private createResources(): RendererResources {
+    const gl = this.gl;
+    const colorProgramValue = createProgram(
+      gl,
+      COLOR_VERTEX_SHADER,
+      COLOR_FRAGMENT_SHADER,
+    );
+    const glyphProgramValue = createProgram(
+      gl,
+      GLYPH_VERTEX_SHADER,
+      GLYPH_FRAGMENT_SHADER,
+    );
+    const colorProjection = requiredUniform(
+      gl,
+      colorProgramValue,
+      "u_projection",
+    );
+    const glyphProjection = requiredUniform(
+      gl,
+      glyphProgramValue,
+      "u_projection",
+    );
+    const glyphResolution = requiredUniform(
+      gl,
+      glyphProgramValue,
+      "u_resolution",
+    );
+    const glyphAtlas = requiredUniform(gl, glyphProgramValue, "u_atlas");
+    const glyphColorAtlas = requiredUniform(
+      gl,
+      glyphProgramValue,
+      "u_color_atlas",
+    );
+    const glyphTextBlinkVisible = requiredUniform(
+      gl,
+      glyphProgramValue,
+      "u_text_blink_visible",
+    );
+    const glyphCursor = requiredUniform(gl, glyphProgramValue, "u_cursor");
+    const glyphCursorText = requiredUniform(
+      gl,
+      glyphProgramValue,
+      "u_cursor_text",
+    );
+    const glyphCursorBox = requiredUniform(
+      gl,
+      glyphProgramValue,
+      "u_cursor_box",
+    );
+    const glyphCells = requiredUniform(gl, glyphProgramValue, "u_cells");
+    const glyphContrast = requiredUniform(gl, glyphProgramValue, "u_contrast");
+    const glyphGamma = requiredUniform(gl, glyphProgramValue, "u_gamma");
+
+    const backgroundBuffer = requiredBuffer(gl);
+    const cursorBuffer = requiredBuffer(gl);
+    const glyphBuffer = requiredBuffer(gl);
+    const unitQuadBuffer = requiredBuffer(gl);
+    gl.bindBuffer(gl.ARRAY_BUFFER, unitQuadBuffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
+      gl.STATIC_DRAW,
+    );
+    const elementBuffer = requiredBuffer(gl);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elementBuffer);
+    gl.bufferData(
+      gl.ELEMENT_ARRAY_BUFFER,
+      new Uint8Array([0, 1, 2, 3]),
+      gl.STATIC_DRAW,
+    );
+    const backgroundVao = createRectangleVao(
+      gl,
+      backgroundBuffer,
+      unitQuadBuffer,
+      elementBuffer,
+    );
+    const cursorVao = createRectangleVao(
+      gl,
+      cursorBuffer,
+      unitQuadBuffer,
+      elementBuffer,
+    );
+    const glyphVao = createGlyphVao(
+      gl,
+      glyphBuffer,
+      unitQuadBuffer,
+      elementBuffer,
+    );
+
+    return {
+      colorProgram: {
+        value: colorProgramValue,
+        projection: colorProjection,
+      },
+      glyphProgram: {
+        value: glyphProgramValue,
+        projection: glyphProjection,
+        resolution: glyphResolution,
+        atlas: glyphAtlas,
+        colorAtlas: glyphColorAtlas,
+        textBlinkVisible: glyphTextBlinkVisible,
+        cursor: glyphCursor,
+        cursorText: glyphCursorText,
+        cursorBox: glyphCursorBox,
+        cells: glyphCells,
+        contrast: glyphContrast,
+        gamma: glyphGamma,
+      },
+      backgroundVao,
+      cursorVao,
+      glyphVao,
+      backgroundBuffer,
+      cursorBuffer,
+      glyphBuffer,
+      buffers: [
+        backgroundBuffer,
+        cursorBuffer,
+        glyphBuffer,
+        unitQuadBuffer,
+        elementBuffer,
+      ],
+      vaos: [backgroundVao, cursorVao, glyphVao],
+      programs: [colorProgramValue, glyphProgramValue],
+    };
   }
 
   private deleteResources(): void {
@@ -451,8 +1250,14 @@ export class WebGlCellRenderer {
   }
 
   private clearContextRestoreTimer(): void {
-    if (this.contextRestoreTimer !== null) window.clearTimeout(this.contextRestoreTimer);
+    if (this.contextRestoreTimer !== null) {
+      window.clearTimeout(this.contextRestoreTimer);
+    }
     this.contextRestoreTimer = null;
+  }
+
+  private packRgb(color: Rgb): number {
+    return (color[0] << 16) | (color[1] << 8) | color[2];
   }
 
   private assertLive(): void {

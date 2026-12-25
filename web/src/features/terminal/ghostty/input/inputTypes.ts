@@ -51,8 +51,6 @@ export type GhosttyInputControllerOptions = {
   readonly agentActive?: () => boolean;
 };
 
-
-
 /** What an editing command that reaches the input element means to the PTY. */
 export const BEFORE_INPUT_BYTES: ReadonlyMap<string, string> = new Map([
   ["insertLineBreak", "\r"],

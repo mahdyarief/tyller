@@ -226,6 +226,8 @@ fn client_with_pending(
     })
 }
 
+/// Bounded stdout/stderr capture with a wait timeout and process-group kill,
+/// so a descendant holding a pipe cannot pin a drain thread or read forever.
 pub(super) fn run_command(
     path: &Path,
     dirs: &[PathBuf],

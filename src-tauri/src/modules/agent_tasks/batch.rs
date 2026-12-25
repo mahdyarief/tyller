@@ -1,6 +1,7 @@
 use super::validate::validate_request;
 use super::*;
 
+impl Registry {
     /// Atomically reserves up to four worker slots in one Space. The whole
     /// batch is rejected if any rule fails; ids and attempt ids are assigned
     /// before any host side effect and a retry with the same key and
@@ -473,3 +474,4 @@ use super::*;
             }
         }
     }
+}

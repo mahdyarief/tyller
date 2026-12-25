@@ -1,5 +1,6 @@
 use super::*;
 
+impl Registry {
     /// Records PTY exit for a run. The PTY instance id must match the binding
     /// captured at spawn; an exited run keeps its id and revision but frees
     /// its Space slot.

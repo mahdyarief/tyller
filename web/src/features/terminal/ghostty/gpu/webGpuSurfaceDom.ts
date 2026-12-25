@@ -1,13 +1,8 @@
 import type { TerminalLinkHit } from "../core/terminalLinks";
 import type { GhosttyTerminalModelApi } from "../GhosttyTerminalModel";
 import type { DeviceRect } from "./PaneRects";
-import type { ScreenUniformState } from "./ScreenUniform";
 import type { TerminalFitQueueDiagnostics } from "./TerminalFitQueue";
-import {
-  type TerminalFontMetrics,
-  type TerminalGpuTheme,
-  rgbToCss,
-} from "./terminalVisuals";
+import type { TerminalFontMetrics, TerminalGpuTheme } from "./terminalVisuals";
 
 export const GLYPH_HOLD_MS = 50;
 export const CURSOR_BLINK_MS = 600;
@@ -54,59 +49,6 @@ export type WebGpuTerminalSurfaceStats = {
   readonly pendingGlyphs: number;
   readonly fit: TerminalFitQueueDiagnostics;
 };
-
-
-export interface WebGpuSurfaceElements {
-  readonly input: HTMLTextAreaElement;
-  readonly root: HTMLDivElement;
-  readonly scrollbar: HTMLDivElement;
-  readonly scrollbarContent: HTMLDivElement;
-}
-
-export function createWebGpuSurfaceElements(theme: TerminalGpuTheme): WebGpuSurfaceElements {
-  const input = document.createElement("textarea");
-  const root = document.createElement("div");
-  const scrollbar = document.createElement("div");
-  const scrollbarContent = document.createElement("div");
-  root.className = "absolute inset-0 overflow-hidden";
-  root.style.userSelect = "none";
-  root.style.backgroundColor = rgbToCss(theme.background);
-  root.setAttribute("data-tyller-ghostty-surface", "webgpu");
-  root.setAttribute("data-tyller-terminal-surface", "");
-  input.setAttribute("aria-label", "Terminal input");
-  input.setAttribute("autocapitalize", "off");
-  input.setAttribute("autocomplete", "off");
-  input.setAttribute("spellcheck", "false");
-  input.style.cssText =
-    "position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;resize:none;pointer-events:none;";
-  scrollbar.setAttribute("aria-label", "Terminal scrollback");
-  scrollbar.setAttribute("role", "scrollbar");
-  scrollbar.style.cssText =
-    "position:absolute;inset:0 0 0 auto;z-index:10;width:11px;overflow-x:hidden;overflow-y:scroll;overscroll-behavior:contain;visibility:hidden;";
-  scrollbarContent.style.cssText = "width:1px;height:1px;";
-  scrollbar.append(scrollbarContent);
-  root.append(input, scrollbar);
-  return { input, root, scrollbar, scrollbarContent };
-}
-
-/**
- * While the grid is waiting for a resize gesture to end, a pane that became shorter than its
- * grid shows the grid moved up, just enough to keep the cursor row on screen (a prompt at the
- * bottom stays visible, as in a native terminal) and never past the grid's own height.
- * Narrower panes clip on the right, taller or wider ones are padded with the background.
- */
-export function computeGridShift(
-  state: ScreenUniformState,
-  cursor: ReturnType<GhosttyTerminalModelApi["cursor"]>,
-  waitingForGesture: boolean,
-): number {
-  if (!waitingForGesture) return 0;
-  const cell = state.cellHeight;
-  const deficit = state.rows * cell - state.viewport.height;
-  if (deficit <= 0) return 0;
-  const row = Math.min(state.rows - 1, Math.max(0, cursor.y));
-  return Math.min(deficit, Math.max(0, (row + 1) * cell - state.viewport.height));
-}
 
 /** Asks for the exact device-pixel box where the engine supports it. */
 export function observeHost(observer: ResizeObserver, host: HTMLElement): void {
