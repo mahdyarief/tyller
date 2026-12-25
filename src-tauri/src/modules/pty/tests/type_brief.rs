@@ -111,6 +111,11 @@ fn log_text(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
 
+/// The last part of a long log: a CI runner needs many minutes for one line of a megabyte.
+fn end_of(text: &str) -> &str {
+    text.get(text.len().saturating_sub(300)..).unwrap_or(text)
+}
+
 fn wait_log(path: &Path, needle: &str) {
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
@@ -118,7 +123,7 @@ fn wait_log(path: &Path, needle: &str) {
         if text.contains(needle) {
             return;
         }
-        assert!(Instant::now() < deadline, "log missing {needle:?}: {text:?}");
+        assert!(Instant::now() < deadline, "log missing {needle:?}: {:?}", end_of(&text));
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -146,14 +151,15 @@ fn stop(spawned: &Spawned) {
     let _ = spawned.reaped.recv_timeout(Duration::from_secs(5));
 }
 
-const ECHO_SCRIPT: &str = "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -v | tee {LOG}";
+// `-u`: the BSD cat of macOS otherwise holds its output until the end.
+const ECHO_SCRIPT: &str = "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -uv | tee {LOG}";
 const TEXT: &str = "hello task";
 
 fn block_writer(session: &Arc<Session>) {
     let session = session.clone();
     std::thread::spawn(move || {
         let _ = session.queue_native_blocking(
-            NativeInput::Paste { text: "a".repeat(1_000_000) },
+            NativeInput::Paste { text: "a".repeat(200_000) },
             || true,
             Duration::from_secs(5),
         );
@@ -180,7 +186,7 @@ fn paste_and_one_enter_when_the_text_appears() {
 #[test]
 fn without_mode_2004_it_is_not_ready_and_writes_nothing() {
     let spawned = spawn_script(
-        "stty raw -echo; printf READY; cat -v > {LOG}",
+        "stty raw -echo; printf READY; cat -uv > {LOG}",
         60,
         10,
     );
@@ -201,7 +207,7 @@ fn without_mode_2004_it_is_not_ready_and_writes_nothing() {
 fn a_question_before_the_paste_gets_no_byte() {
     let spawned = spawn_script(
         "stty raw -echo; printf '\\033[?2004h'; printf 'Trust this folder? (y/n) '; \
-         cat -v > {LOG}",
+         cat -uv > {LOG}",
         60,
         10,
     );
@@ -220,7 +226,7 @@ fn a_question_after_the_paste_gets_no_enter() {
         "stty raw -echo; printf '\\033[?2004h'; printf READY; \
          dd bs=1 count={n} of=pf 2>/dev/null; \
          printf '\\nLog in? (y/n) '; \
-         cat -v pf | tee {{LOG}}; cat -v | tee -a {{LOG}}"
+         cat -uv pf | tee {{LOG}}; cat -uv | tee -a {{LOG}}"
     );
     let spawned = spawn_script(&script, 60, 10);
     wait_screen(&spawned.session, "READY");
@@ -256,7 +262,7 @@ fn a_real_question_after_a_task_that_mentions_login_gets_no_enter() {
         "stty raw -echo; printf '\\033[?2004h'; printf READY; \
          dd bs=1 count={n} of=pf 2>/dev/null; \
          printf '\\nLog in? (y/n) '; \
-         cat -v pf | tee {{LOG}}; cat -v | tee -a {{LOG}}"
+         cat -uv pf | tee {{LOG}}; cat -uv | tee -a {{LOG}}"
     );
     let spawned = spawn_script(&script, 60, 10);
     wait_screen(&spawned.session, "READY");
@@ -273,7 +279,7 @@ fn a_real_question_after_a_task_that_mentions_login_gets_no_enter() {
 #[test]
 fn text_not_echoed_ends_pasted_without_enter() {
     let spawned = spawn_script(
-        "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -v > {LOG}",
+        "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -uv > {LOG}",
         60,
         10,
     );
@@ -309,7 +315,7 @@ fn a_key_between_paste_and_enter_stops_the_enter() {
     let script = format!(
         "stty raw -echo; printf '\\033[?2004h'; printf READY; \
          dd bs=1 count={n} of=pf 2>/dev/null; sleep 0.2; \
-         cat -v pf | tee {{LOG}}; cat -v | tee -a {{LOG}}"
+         cat -uv pf | tee {{LOG}}; cat -uv | tee -a {{LOG}}"
     );
     let spawned = spawn_script(&script, 60, 10);
     wait_screen(&spawned.session, "READY");
@@ -337,7 +343,7 @@ fn a_key_after_the_last_check_drops_the_enter_and_answers_pasted() {
         "stty raw -echo; printf '\\033[?2004h'; printf READY; \
          dd bs=1 count={n} of=pf 2>/dev/null; sleep 0.3; \
          printf 'hello task'; sleep 0.8; \
-         cat -v pf | tee {{LOG}}; cat -v | tee -a {{LOG}}"
+         cat -uv pf | tee {{LOG}}; cat -uv | tee -a {{LOG}}"
     );
     let spawned = spawn_script(&script, 60, 10);
     wait_screen(&spawned.session, "READY");
@@ -356,8 +362,8 @@ fn a_key_after_the_last_check_drops_the_enter_and_answers_pasted() {
     wait_log(&spawned.log, "^[[201~");
     thread::sleep(Duration::from_millis(100));
     let log = log_text(&spawned.log);
-    assert!(!log.contains("^M"), "no Enter after the key: {log:?}");
-    assert!(log.contains("^[[200~hello task^[[201~"), "{log:?}");
+    assert!(!log.contains("^M"), "no Enter after the key: {:?}", end_of(&log));
+    assert!(log.contains("^[[200~hello task^[[201~"), "{:?}", end_of(&log));
     stop(&spawned);
 }
 
@@ -365,7 +371,7 @@ fn a_key_after_the_last_check_drops_the_enter_and_answers_pasted() {
 fn the_mode_going_off_after_the_last_check_writes_no_own_paste() {
     let spawned = spawn_script(
         "stty raw -echo; printf '\\033[?2004h'; printf READY; sleep 0.8; \
-         printf '\\033[?2004l'; cat -v > {LOG}",
+         printf '\\033[?2004l'; cat -uv > {LOG}",
         60,
         10,
     );
@@ -376,7 +382,7 @@ fn the_mode_going_off_after_the_last_check_writes_no_own_paste() {
     wait_log(&spawned.log, "^[[201~");
     thread::sleep(Duration::from_millis(100));
     let log = log_text(&spawned.log);
-    assert!(!log.contains(TEXT), "Tyller wrote no byte of its own paste: {log:?}");
+    assert!(!log.contains(TEXT), "Tyller wrote no byte of its own paste: {:?}", end_of(&log));
     stop(&spawned);
 }
 
@@ -406,7 +412,7 @@ fn still_false_in_the_middle_stops_with_no_enter() {
     let script = format!(
         "stty raw -echo; printf '\\033[?2004h'; printf READY; \
          dd bs=1 count={n} of=pf 2>/dev/null; sleep 0.2; \
-         cat -v pf | tee {{LOG}}; cat -v | tee -a {{LOG}}"
+         cat -uv pf | tee {{LOG}}; cat -uv | tee -a {{LOG}}"
     );
     let spawned = spawn_script(&script, 60, 10);
     wait_screen(&spawned.session, "READY");
@@ -446,7 +452,7 @@ fn a_task_shown_as_a_paste_label_does_not_hide_a_question() {
             "stty raw -echo; printf '\\033[?2004h'; printf READY; \
              dd bs=1 count={n} of=pf 2>/dev/null; \
              printf '[Pasted text #1 +8 lines]\\n{question}'; \
-             cat -v pf | tee {{LOG}}; cat -v | tee -a {{LOG}}"
+             cat -uv pf | tee {{LOG}}; cat -uv | tee -a {{LOG}}"
         );
         let spawned = spawn_script(&script, 60, 10);
         wait_screen(&spawned.session, "READY");
@@ -465,7 +471,7 @@ fn a_task_shown_as_a_paste_label_does_not_hide_a_question() {
 fn a_program_that_reads_nothing_ends_the_wait_and_no_enter_follows() {
     let text: &'static str = Box::leak("a".repeat(16000).into_boxed_str());
     let spawned = spawn_script(
-        "stty raw -echo; printf '\\033[?2004h'; printf READY; sleep 0.7; cat -v > {LOG}",
+        "stty raw -echo; printf '\\033[?2004h'; printf READY; sleep 0.7; cat -uv > {LOG}",
         60,
         10,
     );
@@ -480,8 +486,8 @@ fn a_program_that_reads_nothing_ends_the_wait_and_no_enter_follows() {
     assert!(started.elapsed() < Duration::from_secs(1));
     thread::sleep(Duration::from_millis(900));
     let log = log_text(&spawned.log);
-    assert!(log.contains("a"), "the paste arrived after the program read: {log:?}");
-    assert!(!log.contains("^M"), "no Enter after the wait gave up: {log:?}");
+    assert!(log.contains("a"), "the paste arrived after the program read: {:?}", end_of(&log));
+    assert!(!log.contains("^M"), "no Enter after the wait gave up: {:?}", end_of(&log));
     stop(&spawned);
 }
 
@@ -489,7 +495,7 @@ fn a_program_that_reads_nothing_ends_the_wait_and_no_enter_follows() {
 fn still_false_during_a_blocked_write_stops_the_wait() {
     let text: &'static str = Box::leak("a".repeat(16000).into_boxed_str());
     let spawned = spawn_script(
-        "stty raw -echo; printf '\\033[?2004h'; printf READY; sleep 0.7; cat -v > {LOG}",
+        "stty raw -echo; printf '\\033[?2004h'; printf READY; sleep 0.7; cat -uv > {LOG}",
         60,
         10,
     );
@@ -516,7 +522,7 @@ fn still_false_during_a_blocked_write_stops_the_wait() {
 #[test]
 fn a_stopped_process_ends_the_thread() {
     let spawned = spawn_script(
-        "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -v > {LOG}",
+        "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -uv > {LOG}",
         60,
         10,
     );

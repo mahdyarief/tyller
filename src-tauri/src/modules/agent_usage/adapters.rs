@@ -1130,7 +1130,8 @@ mod tests {
     fn discover_claude_maps_symlinked_root_to_canonical_dir() {
         use std::os::unix::fs::symlink;
 
-        let home = temp_home("claudecanon");
+        // Canonical: the temporary folder of macOS is itself behind a symlink.
+        let home = fs::canonicalize(temp_home("claudecanon")).unwrap();
         let real = home.join("real").join("proj");
         fs::create_dir_all(&real).unwrap();
         let link_root = home.join("link-proj");

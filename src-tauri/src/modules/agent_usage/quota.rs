@@ -1471,6 +1471,8 @@ mod tests {
                 while !stop_flag.load(Ordering::Relaxed) {
                     match listener.accept() {
                         Ok((mut stream, _)) => {
+                            // On macOS an accepted socket inherits O_NONBLOCK from the listener.
+                            stream.set_nonblocking(false).unwrap();
                             use std::io::Read as _;
                             use std::time::Duration as StdDuration;
                             let _ = stream.set_read_timeout(Some(StdDuration::from_millis(500)));
