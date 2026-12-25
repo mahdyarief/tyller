@@ -373,7 +373,7 @@ async fn live_resize(window: &WebviewWindow, begin: bool) -> Result<Value, Strin
     rx.await.map_err(|error| format!("live resize: {error}"))
 }
 
-pub(super) async fn gc(window: &WebviewWindow) -> Result<Value, String> {
+async fn gc(window: &WebviewWindow) -> Result<Value, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     window
         .with_webview(move |platform| {
