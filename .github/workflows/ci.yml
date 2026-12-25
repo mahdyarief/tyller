@@ -205,7 +205,7 @@ jobs:
 
       - name: cargo nextest with native VT
         working-directory: src-tauri
-        run: cargo nextest run --locked --retries 2
+        run: cargo nextest run --locked --retries 2 --no-fail-fast
 
       - uses: pnpm/action-setup@v6
         if: runner.os == 'macOS'
