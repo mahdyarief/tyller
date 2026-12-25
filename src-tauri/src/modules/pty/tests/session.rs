@@ -673,6 +673,7 @@ fn a_folder_is_recorded_once_per_change_and_never_from_another_host() {
 /// A real bash with the shipped integration: typed names, repeats that history
 /// drops, private lines, plain commands and a wrapper all end up right.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "needs PS0 (bash 4.4); the /bin/bash of macOS is 3.2")]
 fn an_agent_typed_in_bash_starts_and_exits_and_plain_commands_do_not() {
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir().unwrap();
