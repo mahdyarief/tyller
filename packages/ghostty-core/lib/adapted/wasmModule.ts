@@ -1,4 +1,4 @@
-import type { TyllerGhosttyLoadOptions, TyllerGhosttyWasmExports } from "./types";
+import type { TyllerGhosttyLoadOptions } from "./types";
 import { textDecoder, validateRange } from "./wasmDecoders";
 
 export const ADAPTED_GHOSTTY_COMMIT =

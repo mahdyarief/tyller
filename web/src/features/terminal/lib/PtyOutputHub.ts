@@ -1,7 +1,7 @@
 import { PARSE_BUDGET_MS, type PtyOutputReceiver, type PtyTransportStatus } from "@/features/terminal/lib/PtyOutputReceiver";
 import { decodeFrames, encodeRequest, MAX_ACKS_PER_REQUEST, type PtyAck, type PtyFrame } from "@/features/terminal/lib/ptyWire";
 import {
-  ACK_ONLY_BYTES, type Entry, type Included, type PtyNativeOutput, type PtyStreamCursor,
+  ACK_ONLY_BYTES, type Entry, type Included, type PtyNativeOutput,
   type PtyStreamHandle, type PtyStreamResponse, type PtyStreamTransport,
   RETRY_BASE_MS, RETRY_MAX_MS, STALL_AFTER_FAILURES,
 } from "./ptyOutputHubTypes";
