@@ -19,9 +19,10 @@ builds, signs, publishes the GitHub release and then the npm package.
    - `build`, once per platform (macOS arm64 and x64, Linux x64 and arm64,
      Windows x64): builds the packages, signs the updater files with the
      updater key, and uploads them to a draft release with `latest.json`. It
-     also uploads `tyller-<target>.tar.gz` (the two programs alone) for npm. On Windows, when SignPath is set up, the installers
-     are signed there and their updater signatures are made again. A person
-     must approve the request in SignPath; the job waits up to an hour.
+     also uploads `tyller-<target>.tar.gz` (the two programs alone) for npm.
+     On Windows, when SignPath is set up, the installers are signed there and
+     their updater signatures are made again. A person must approve the
+     request in SignPath; the job waits up to an hour.
    - `finish-release`: writes `SHA256SUMS` for the five `tyller-*.tar.gz`,
      puts the final signatures and the release text into `latest.json`, deletes
      the `.sig` files (the updater reads `latest.json` only), publishes the
