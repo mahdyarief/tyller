@@ -141,6 +141,10 @@ pub fn run_unix(opts: HostOptions) -> io::Result<()> {
         }
         match listener.accept() {
             Ok((stream, _)) => {
+                // On macOS an accepted socket inherits O_NONBLOCK from the listener.
+                if stream.set_nonblocking(false).is_err() {
+                    continue;
+                }
                 *idle_since.lock().unwrap() = None;
                 match peer::peer_uid(&stream) {
                     Ok(uid) if peer::is_own_peer(uid, current_uid()) => {
