@@ -1,0 +1,3 @@
+[profile.default]
+# A test that hangs is stopped and named after 5 minutes. The slowest real one takes about 2.5 (Windows).
+slow-timeout = { period = "60s", terminate-after = 5 }
