@@ -1,5 +1,6 @@
 mod commands;
 pub(crate) mod extract;
+mod root;
 
 pub use commands::*;
 pub use extract::explorer_extract_zip;
@@ -618,7 +619,7 @@ impl Root {
                 continue;
             }
             let listing = self
-                .authorize_dir(app, &dir)
+                .authorize_dir(&app.state::<WorkspaceRegistry>(), &dir)
                 .and_then(|canonical| {
                     fs::tree::read_dir_unsorted(
                         &canonical,
@@ -643,12 +644,10 @@ impl Root {
         self.sync_watches(app, session);
     }
 
-    fn authorize_dir(&self, app: &AppHandle, dir: &str) -> Result<PathBuf, String> {
+    fn authorize_dir(&self, registry: &WorkspaceRegistry, dir: &str) -> Result<PathBuf, String> {
         let canonical = std::fs::canonicalize(resolve_path(dir, &self.workspace))
             .map_err(|error| error.to_string())?;
-        if canonical.starts_with(&self.canonical)
-            && app.state::<WorkspaceRegistry>().is_authorized(&canonical)
-        {
+        if canonical.starts_with(&self.canonical) && registry.is_authorized(&canonical) {
             Ok(canonical)
         } else {
             Err("directory is outside the authorized explorer root".into())

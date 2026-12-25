@@ -51,6 +51,18 @@ fn competing_editor_writes_commit_only_one_version() {
 }
 
 #[test]
+fn save_as_accepts_the_root_the_command_resolves() {
+    let workspace = tempfile::tempdir().unwrap();
+    let shown = crate::modules::fs::to_canon(fs::canonicalize(workspace.path()).unwrap());
+    let registry = WorkspaceRegistry::default();
+    registry.authorize(workspace.path()).unwrap();
+    let root = resolve_authorized_root_path(&shown, &WorkspaceEnv::Local, &registry).unwrap();
+    let copy = format!("{shown}/copy.txt");
+    write_new_file(Path::new(&copy), &root, b"draft").unwrap();
+    assert_eq!(fs::read(&copy).unwrap(), b"draft");
+}
+
+#[test]
 fn save_as_stays_in_the_workspace_and_never_replaces_existing_files() {
     let workspace = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(workspace.path()).unwrap();

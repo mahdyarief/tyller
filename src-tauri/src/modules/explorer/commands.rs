@@ -9,9 +9,9 @@ use crate::modules::fs::copy::{copy_to_directory, CopyFailure, CopyResult, MAX_C
 use crate::modules::fs::index::FileIndexState;
 use crate::modules::fs::mutate::{
     authorize_mutation_entry_path, create_dir_path, create_file_path, fs_move_impl_path,
-    note_changed, resolve_authorized_root, FsDeleteBatchResult, FsMoveResult,
+    note_changed, FsDeleteBatchResult, FsMoveResult,
 };
-use crate::modules::workspace::backend_for;
+use super::root::canonical_root;
 
 /// Returns this page's stable Explorer ID for a space and workspace root.
 #[tauri::command]
@@ -31,8 +31,6 @@ pub async fn explorer_open(
     let owner = webview.label().to_owned();
     fs::blocking(move || {
         let workspace = WorkspaceEnv::from_option(workspace);
-        // SSH roots go through backend_for (remote backend); local std::fs only for local/wsl.
-        let _is_ssh_root = workspace.is_ssh();
         let display = if cfg!(windows) && !workspace.is_wsl() {
             root.replace('\\', "/")
         } else {
@@ -51,16 +49,7 @@ pub async fn explorer_open(
         } else {
             display
         };
-        let ws = backend_for(&workspace);
-        let canonical_str =
-            resolve_authorized_root(&*ws, &display, &app.state::<WorkspaceRegistry>())?;
-        {
-            let meta = ws.symlink_metadata(&canonical_str).map_err(|e| e.to_string())?;
-            if meta.kind != tyller_workspace_core::workspace::EntryKind::Dir {
-                return Err("explorer root must be a directory".into());
-            }
-        }
-        let canonical = PathBuf::from(&canonical_str);
+        let canonical = canonical_root(&display, &workspace, &app.state::<WorkspaceRegistry>())?;
         let state = app.state::<ExplorerState>();
         let stream = app.state::<StateStream>();
         let root = stream
@@ -228,7 +217,7 @@ pub async fn explorer_create(
     fs::blocking(move || {
         check_current(&app, &root, &owner)?;
         root.check_path(&parent)?;
-        root.authorize_dir(&app, &parent)?;
+        root.authorize_dir(&app.state::<WorkspaceRegistry>(), &parent)?;
         let name = name.trim();
         if name.is_empty()
             || Path::new(name).is_absolute()
@@ -600,7 +589,7 @@ fn copy_into(
     rename_on_conflict: bool,
 ) -> Result<CopyResult, String> {
     root.check_path(&dest_dir)?;
-    let dest = root.authorize_dir(app, &dest_dir)?;
+    let dest = root.authorize_dir(&app.state::<WorkspaceRegistry>(), &dest_dir)?;
     let result = copy_to_directory(
         sources,
         &dest_dir,
@@ -696,6 +685,10 @@ impl Clipboard {
         (sources, failed)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/authorize.rs"]
+mod authorize_tests;
 
 #[cfg(test)]
 #[path = "tests/clipboard.rs"]
