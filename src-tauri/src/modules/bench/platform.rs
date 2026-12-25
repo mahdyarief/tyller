@@ -23,22 +23,8 @@ macro_rules! send_plain {
     };
 }
 
-/// A process-id getter that only exists as private WebKit API: 0 when unavailable.
-macro_rules! process_id {
-    ($web:expr, $selector:ident) => {{
-        let responds: bool =
-            unsafe { msg_send![$web, respondsToSelector: objc2::sel!($selector)] };
-        if responds {
-            let pid: i32 = unsafe { msg_send![$web, $selector] };
-            i64::from(pid)
-        } else {
-            0
-        }
-    }};
-}
-
 mod inspect;
-use inspect::{gc, layers, snapshot};
+use inspect::{layers, snapshot};
 
 /// `NSWindowOcclusionStateVisible`.
 const OCCLUSION_VISIBLE: usize = 1 << 1;
@@ -385,4 +371,23 @@ async fn live_resize(window: &WebviewWindow, begin: bool) -> Result<Value, Strin
         })
         .map_err(|error| format!("with_webview: {error}"))?;
     rx.await.map_err(|error| format!("live resize: {error}"))
+}
+
+pub(super) async fn gc(window: &WebviewWindow) -> Result<Value, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .with_webview(move |platform| {
+            let web = unsafe { &*platform.inner().cast::<AnyObject>() };
+            let configuration: Retained<AnyObject> = unsafe { msg_send![web, configuration] };
+            let pool: Retained<AnyObject> = unsafe { msg_send![&*configuration, processPool] };
+            let responds: bool = unsafe {
+                msg_send![&*pool, respondsToSelector: objc2::sel!(_garbageCollectJavaScriptObjectsForTesting)]
+            };
+            if responds {
+                send_plain!(&*pool, _garbageCollectJavaScriptObjectsForTesting);
+            }
+            let _ = tx.send(json!({"ok": responds}));
+        })
+        .map_err(|error| format!("with_webview: {error}"))?;
+    rx.await.map_err(|error| format!("gc: {error}"))
 }

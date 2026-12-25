@@ -1,5 +1,25 @@
-use super::*;
+use objc2::msg_send;
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2_foundation::NSRect;
+use serde_json::{json, Value};
+use tauri::{Manager, WebviewWindow};
 
+use super::{app_active, frame, is_key, is_occluded, ns_window};
+
+/// A process-id getter that only exists as private WebKit API: 0 when unavailable.
+macro_rules! process_id {
+    ($web:expr, $selector:ident) => {{
+        let responds: bool =
+            unsafe { msg_send![$web, respondsToSelector: objc2::sel!($selector)] };
+        if responds {
+            let pid: i32 = unsafe { msg_send![$web, $selector] };
+            i64::from(pid)
+        } else {
+            0
+        }
+    }};
+}
 
 pub(super) async fn snapshot(window: &WebviewWindow) -> Result<Value, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -138,23 +158,4 @@ pub(super) async fn layers(window: &WebviewWindow) -> Result<Value, String> {
         })
         .map_err(|error| format!("with_webview: {error}"))?;
     rx.await.map_err(|error| format!("layers: {error}"))
-}
-
-pub(super) async fn gc(window: &WebviewWindow) -> Result<Value, String> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    window
-        .with_webview(move |platform| {
-            let web = unsafe { &*platform.inner().cast::<AnyObject>() };
-            let configuration: Retained<AnyObject> = unsafe { msg_send![web, configuration] };
-            let pool: Retained<AnyObject> = unsafe { msg_send![&*configuration, processPool] };
-            let responds: bool = unsafe {
-                msg_send![&*pool, respondsToSelector: objc2::sel!(_garbageCollectJavaScriptObjectsForTesting)]
-            };
-            if responds {
-                send_plain!(&*pool, _garbageCollectJavaScriptObjectsForTesting);
-            }
-            let _ = tx.send(json!({"ok": responds}));
-        })
-        .map_err(|error| format!("with_webview: {error}"))?;
-    rx.await.map_err(|error| format!("gc: {error}"))
 }
