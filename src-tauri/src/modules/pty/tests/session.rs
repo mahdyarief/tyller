@@ -4,6 +4,10 @@ mod native_tests {
 }
 
 use super::*;
+use super::super::hub::Command;
+use portable_pty::CommandBuilder;
+use std::thread;
+use std::time::{Duration, Instant};
 use crate::modules::pty::hub::{Endpoint, Reply};
 use crate::modules::pty::wire::{decode_frames, Ack, Frame, StreamRequest};
 use std::sync::mpsc as std_mpsc;
