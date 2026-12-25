@@ -193,8 +193,7 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" linux-packages/*.AppImage linux-packages/*.AppImage.sig \
             --clobber --repo "$GITHUB_REPOSITORY"
 
-      # The npm package fetches this: the two programs alone, with a checksum
-      # that the npm job writes into the package.
+      # The npm package fetches this: the two programs alone.
       - name: Stage the programs for npm
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         shell: bash
@@ -217,9 +216,7 @@ jobs:
           esac
           FILE="tyller-$TARGET.tar.gz"
           tar -czf "$FILE" -C npm-programs .
-          if command -v sha256sum >/dev/null; then sha256sum "$FILE"; else shasum -a 256 "$FILE"; fi \
-            | awk -v file="$FILE" '{print $1 "  " file}' > "$FILE.sha256"
-          gh release upload "$GITHUB_REF_NAME" "$FILE" "$FILE.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$GITHUB_REF_NAME" "$FILE" --clobber --repo "$GITHUB_REPOSITORY"
 
       # SignPath Authenticode-signs the Windows installers. Their bytes change,
       # so the minisign updater signatures tauri-action produced over the
@@ -318,6 +315,18 @@ jobs:
       actions: write
       contents: write
     steps:
+      - name: Write SHA256SUMS for the npm programs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'tyller-*.tar.gz' --dir npm-programs
+          cd npm-programs
+          sha256sum tyller-*.tar.gz > SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" = 5
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+
       - name: Patch latest.json with re-signed AppImage and Windows signatures
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -374,18 +383,39 @@ jobs:
             mv latest.json.tmp latest.json
           done
 
-          jq --arg gen "$WIN_GEN" \
+          # The message of an annotated tag is the changelog; a plain tag keeps
+          # the text tauri-action wrote. Read from the API: actions/checkout
+          # turns an annotated tag into a plain one.
+          REF=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
+          if [ "${REF% *}" = tag ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/${REF#* }" --jq .message \
+              | sed '/^-----BEGIN [A-Z]* SIGNATURE-----$/,$d' > notes.md
+          else
+            jq -r .notes latest.json > notes.md
+          fi
+
+          jq --rawfile notes notes.md --arg gen "$WIN_GEN" \
              --arg msi "$MSI_SIG" --arg nsis "$EXE_SIG" \
              --arg genurl "$DL/$GEN_FILE" \
              --arg msiurl "$DL/$MSI_FILE" --arg exeurl "$DL/$EXE_FILE" '
-            .platforms["windows-x86_64"] += {signature: $gen, url: $genurl}
+            .notes = ($notes | rtrimstr("\n"))
+            | .platforms["windows-x86_64"] += {signature: $gen, url: $genurl}
             | .platforms["windows-x86_64-msi"] += {signature: $msi, url: $msiurl}
             | .platforms["windows-x86_64-nsis"] += {signature: $nsis, url: $exeurl}
           ' latest.json > latest.json.tmp
           mv latest.json.tmp latest.json
 
+          jq -e '.platforms | all(.[]; (.signature // "") != "")' latest.json >/dev/null \
+            || { echo "latest.json lacks a signature for a platform"; exit 1; }
+
           gh release upload "$TAG" latest.json --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          # The updater reads the signatures from latest.json, so nobody needs these.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name | select(endswith(".sig"))' \
+            | while read -r FILE; do
+              gh release delete-asset "$TAG" "$FILE" --yes --repo "$GITHUB_REPOSITORY"
+            done
+          gh release edit "$TAG" --draft=false --latest --notes-file notes.md --repo "$GITHUB_REPOSITORY"
           # A release published with this token starts no workflow by itself.
           gh workflow run update-nix-sources.yml -f tag="$TAG" --repo "$GITHUB_REPOSITORY"
 
@@ -414,9 +444,9 @@ jobs:
           # Trusted publishing needs npm 11.5.1 or later.
           npm install -g npm@^11.5.1
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --pattern 'tyller-*.tar.gz.sha256' --dir sums
-          test "$(ls sums | wc -l)" = 5
-          cat sums/* | jq -Rn '[inputs | split("  ") | {(.[1]): .[0]}] | add' > checksums.json
-          rm -r sums
+            --pattern SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" = 5
+          jq -Rn '[inputs | split("  ") | {(.[1]): .[0]}] | add' SHA256SUMS > checksums.json
+          rm SHA256SUMS
           npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
           npm publish --access public

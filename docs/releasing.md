@@ -7,19 +7,27 @@ builds, signs, publishes the GitHub release and then the npm package.
 
 1. Set the same version (first one: `1.0.0`) in `package.json`,
    `src-tauri/Cargo.toml` (twice) and `src-tauri/tauri.conf.json`; run
-   `cargo check` in `src-tauri` so `Cargo.lock` follows. Commit on `dydev`.
-2. Tag and push: `git tag v1.0.0 && git push origin v1.0.0`. The tag must be
-   `v` plus that version, or the release stops before it is published.
+   `cargo check` in `src-tauri` so `Cargo.lock` follows. Commit on `main`.
+2. Tag and push:
+   `git tag -a vX.Y.Z --cleanup=whitespace -F <changelog file> && git push origin vX.Y.Z`.
+   The tag's message becomes the text of the release and of the update notice.
+   Without `--cleanup=whitespace` git drops every line that starts with `#`,
+   so the Markdown headings are lost. A tag without a message (`git tag
+   vX.Y.Z`) gives a fixed line instead. The tag must be `v` plus that version,
+   or the release stops before it is published.
 3. Watch the `Release` run. It has three jobs:
    - `build`, once per platform (macOS arm64 and x64, Linux x64 and arm64,
      Windows x64): builds the packages, signs the updater files with the
      updater key, and uploads them to a draft release with `latest.json`. It
-     also uploads `tyller-<target>.tar.gz` (the two programs alone) and its
-     `.sha256` for npm. On Windows, when SignPath is set up, the installers
+     also uploads `tyller-<target>.tar.gz` (the two programs alone) for npm. On Windows, when SignPath is set up, the installers
      are signed there and their updater signatures are made again. A person
      must approve the request in SignPath; the job waits up to an hour.
-   - `finish-release`: puts the final signatures into `latest.json`, publishes
-     the release as the latest one, and starts `Update Nix sources`.
+   - `finish-release`: writes `SHA256SUMS` for the five `tyller-*.tar.gz`,
+     puts the final signatures and the release text into `latest.json`, deletes
+     the `.sig` files (the updater reads `latest.json` only), publishes the
+     release as the latest one, and starts `Update Nix sources`. If it stops
+     after it began to delete the `.sig` files, it cannot be run again alone:
+     run all jobs again.
    - `publish-npm`: writes the five checksums into `npm/checksums.json` and
      publishes `tyller@<version>` with npm trusted publishing.
 4. Check: the release has `latest.json`; an installed older Tyller offers the
@@ -66,7 +74,10 @@ copy outside GitHub.
   package that already exists, so the first `tyller` must be published by a
   person: after the `v1.0.0` release is published (the `publish-npm` job of
   that run fails; that is expected), run in `npm/`:
-  `gh release download v1.0.0 -p 'tyller-*.tar.gz.sha256' -D sums && cat sums/* | jq -Rn '[inputs | split("  ") | {(.[1]): .[0]}] | add' > checksums.json && rm -r sums && npm publish --access public`.
+  `jq -Rn '[inputs | split("  ") | {(.[1]): .[0]}] | add' SHA256SUMS > checksums.json && rm SHA256SUMS && npm publish --access public`.
+  Get `SHA256SUMS` first with `gh release download vX.Y.Z -p SHA256SUMS`.
+  `v1.0.0` alone still has five files in its place:
+  `gh release download v1.0.0 -p 'tyller-*.tar.gz.sha256' -D sums && cat sums/* > SHA256SUMS && rm -r sums`.
 - **npm trusted publisher**, right after: npmjs.com → package `tyller` →
   Settings → Trusted publishing → GitHub Actions: user `mahdyarief`,
   repository `tyller`, workflow `release.yml`, no environment, and allow
