@@ -199,7 +199,7 @@ pub(super) fn panic_fetch_once(provider: &str) {
     *PANIC_FETCH.lock().unwrap() = Some(provider.to_string());
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(super) fn panic_codex_once() {
     PANIC_CODEX.store(true, Ordering::SeqCst);
 }
@@ -1416,13 +1416,12 @@ mod tests {
         fs::write(path, contents).unwrap();
     }
 
+    /// Unix only: the fake programs are shell scripts.
+    #[cfg(unix)]
     fn write_script(path: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
         write_file(path, &format!("#!/bin/sh\n{body}\n"));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     fn credential(token: &str, expires_at: u64) -> String {
@@ -1782,6 +1781,7 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
     }
 
+    #[cfg(unix)]
     #[test]
     fn codex_probe_maps_windows_and_kills_child() {
         let home = temp_home("codex-ok");
@@ -1819,6 +1819,7 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
     }
 
+    #[cfg(unix)]
     #[test]
     fn codex_timeout_kills_child_and_maps_sentence() {
         let home = temp_home("codex-timeout");
@@ -1849,25 +1850,18 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
     }
 
+    #[cfg(unix)]
     fn wait_pid_gone(pid: i32) -> bool {
-        #[cfg(unix)]
-        {
-            let deadline = Instant::now() + Duration::from_secs(3);
-            loop {
-                let alive = unsafe { libc::kill(pid, 0) } == 0;
-                if !alive {
-                    return true;
-                }
-                if Instant::now() >= deadline {
-                    return false;
-                }
-                thread::sleep(Duration::from_millis(10));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let alive = unsafe { libc::kill(pid, 0) } == 0;
+            if !alive {
+                return true;
             }
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = pid;
-            true
+            if Instant::now() >= deadline {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(10));
         }
     }
 
@@ -1911,6 +1905,7 @@ mod tests {
         assert!(map_codex_usage(&null_value, at).is_empty());
     }
 
+    #[cfg(unix)]
     #[test]
     fn agy_old_version_is_not_called() {
         for version in ["1.1.10", "1.2.0", "1.5.21"] {
@@ -1934,6 +1929,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn agy_version_picks_exact_arguments_and_parses_buckets() {
         let envelope = json!({
@@ -2201,7 +2197,9 @@ mod tests {
             &credential("tpanic", 9_000_000_000_000),
         );
         let server = Server::start(vec![(200, vec![], body.clone(), 0)]);
-        let deps = config(&home, &server.url);
+        let mut deps = config(&home, &server.url);
+        // The first request of a process can be slow; this is not about timeouts.
+        deps.claude_timeout = Duration::from_secs(5);
         panic_fetch_once("claude");
         assert!(reading_with(&deps, "claude", false, now).pending);
         let recovered = wait_done(&deps, "claude", now);
@@ -2214,7 +2212,8 @@ mod tests {
             &credential("tspawn", 9_000_000_000_000),
         );
         let server2 = Server::start(vec![(200, vec![], body, 0)]);
-        let deps2 = config(&home2, &server2.url);
+        let mut deps2 = config(&home2, &server2.url);
+        deps2.claude_timeout = Duration::from_secs(5);
         fail_spawn_once();
         let failed = reading_with(&deps2, "claude", false, now);
         assert!(!failed.pending);
@@ -2260,6 +2259,7 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
     }
 
+    #[cfg(unix)]
     #[test]
     fn codex_signed_out_sentence_and_panic_kills_child() {
         let home = temp_home("codex-signed-out");
@@ -2297,6 +2297,7 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
     }
 
+    #[cfg(unix)]
     #[test]
     fn proxy_env_reaches_codex_and_agy() {
         let home = temp_home("proxy-codex");
@@ -2356,6 +2357,7 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
     }
 
+    #[cfg(unix)]
     #[test]
     fn codex_output_is_capped() {
         let home = temp_home("codex-output-cap");
@@ -2388,6 +2390,7 @@ mod tests {
         let _ = fs::remove_dir_all(&home);
     }
 
+    #[cfg(unix)]
     #[test]
     fn keychain_is_scoped_and_fresher_login_wins() {
         let now = 1_000_000u64;
@@ -2518,6 +2521,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn keychain_program_times_out_and_is_killed() {
         let home = temp_home("keychain-timeout");

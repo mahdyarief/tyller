@@ -560,8 +560,9 @@ mod tests {
         assert_eq!(paths(Some(&own), Some(&login), Some(&env)), [bin.clone(), own]);
         assert_eq!(paths(None, Some(&login), Some(&env)), [bin.clone(), login.clone()]);
         assert_eq!(paths(None, Some(&login), None), [login]);
-        let process = std::env::var_os("PATH").unwrap_or_default();
-        let process = std::env::split_paths(&process);
+        // What any new terminal gets; on Windows that is read from the registry.
+        let plain = CommandBuilder::new("claude");
+        let process = std::env::split_paths(plain.get_env("PATH").unwrap());
         assert_eq!(
             paths(None, None, Some(&env)),
             std::iter::once(bin).chain(process).collect::<Vec<_>>()

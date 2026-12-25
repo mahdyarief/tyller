@@ -1,1 +1,3 @@
 src-tauri/src/modules/ai/prompts/*.txt text eol=lf
+*.rs text eol=lf
+src-tauri/src/modules/updater/tests/fixtures/* -text

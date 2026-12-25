@@ -3366,8 +3366,10 @@ pub(super) mod tests {
     #[test]
     fn a_rename_after_the_proposal_starts_the_agent_that_was_asked_for() {
         let dir = tempfile::tempdir().unwrap();
-        let cmd = crate::modules::workspace_state::worker_request::tests::copy_program(dir.path(), "cmd");
-        let other = crate::modules::workspace_state::worker_request::tests::copy_program(dir.path(), "other");
+        let [cmd, other] = ["cmd", "other"].map(|name| {
+            crate::modules::workspace_state::worker_request::tests::copy_program(dir.path(), name)
+        });
+        let [cmd, other] = [cmd, other].map(|path| format!("'{path}'"));
         let team = role_less_team();
         let mut c = bound(&model_on());
         let ask = json!({"name":"a","provider":"command-code","brief":"b","requestId":"r"});

@@ -8,9 +8,10 @@ use std::process::Command;
 use tyller_workspace_core::env::WorkspaceEnv;
 
 use super::testing::connected;
-use crate::modules::git::types::DiscardEntry;
+#[cfg(unix)]
+use crate::modules::git::{branch, types::DiscardEntry};
 use crate::modules::git::{
-    branch, checkpoint, operations, project_config, task_worktree, worktree,
+    checkpoint, operations, project_config, task_worktree, worktree,
 };
 use crate::modules::workspace::WorkspaceRegistry;
 
@@ -75,6 +76,7 @@ fn repo(name: &str) -> Repo {
     }
 }
 
+#[cfg(unix)]
 impl Repo {
     fn write(&self, rel: &str, content: &str) {
         std::fs::write(format!("{}/{rel}", self.root), content).unwrap();
@@ -109,6 +111,9 @@ fn the_panel_finds_the_repository_on_the_server() {
     assert!(operations::resolve_repo(&r.registry, &outside, &r.env).is_err());
 }
 
+// `resolve_within_repo` asks this machine about the server's path; only on Unix do
+// both spell the shared folder of this test the same.
+#[cfg(unix)]
 #[test]
 fn changes_are_staged_committed_and_shown_in_the_history() {
     let r = repo("git-commit");
@@ -154,6 +159,9 @@ fn changes_are_staged_committed_and_shown_in_the_history() {
     assert!(shown.diff_text.contains("+new"));
 }
 
+// `resolve_within_repo` asks this machine about the server's path; only on Unix do
+// both spell the shared folder of this test the same.
+#[cfg(unix)]
 #[test]
 fn branches_and_discards_run_on_the_server() {
     let r = repo("git-branch");
@@ -266,6 +274,9 @@ fn worktrees_are_listed_and_host_only_features_refuse_by_name() {
     );
 }
 
+// `resolve_within_repo` asks this machine about the server's path; only on Unix do
+// both spell the shared folder of this test the same.
+#[cfg(unix)]
 #[test]
 fn reviews_and_remotes_run_on_the_server() {
     use crate::modules::git::review::{

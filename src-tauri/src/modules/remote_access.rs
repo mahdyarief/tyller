@@ -2928,17 +2928,18 @@ pub(crate) fn decide_local_folder_access(
     verify_local_space_root(root, canonical)
 }
 
+/// An absolute path on a server without `..`. Its rules are the server's, never
+/// those of the machine this app runs on.
+pub(crate) fn is_plain_server_path(path: &str) -> bool {
+    path.starts_with('/') && !path.split('/').any(|part| part == "..")
+}
+
 pub(crate) fn ssh_space_root_allows(
     target_host: &str,
     root: &str,
     granted: &[(String, String)],
 ) -> bool {
-    let p = std::path::Path::new(root);
-    if root.is_empty()
-        || !p.is_absolute()
-        || p.components()
-            .any(|c| c == std::path::Component::ParentDir)
-    {
+    if !is_plain_server_path(root) {
         return false;
     }
     for (granted_host, space_root) in granted {
@@ -3944,7 +3945,7 @@ mod tests {
     fn list_dirs_parent_null_at_root() {
         let root = tempfile::tempdir().unwrap();
         let canonical = std::fs::canonicalize(root.path()).unwrap();
-        let display = canonical.to_string_lossy().into_owned();
+        let display = crate::modules::fs::to_canon(&canonical);
         std::fs::create_dir(canonical.join("src")).unwrap();
         let value = list_scoped_dirs(&display, &canonical, None).unwrap();
         assert_eq!(value["parent"], serde_json::Value::Null);
@@ -4011,6 +4012,8 @@ mod tests {
         assert_eq!(value["dirs"].as_array().unwrap().len(), MAX_DIR_ENTRIES + 5);
     }
 
+    // `/` is the root of the whole machine only on Unix.
+    #[cfg(unix)]
     #[test]
     fn list_dirs_host_root_allows_absolute_path_and_walks_to_root() {
         let root = tempfile::tempdir().unwrap();
@@ -4026,6 +4029,8 @@ mod tests {
         assert_eq!(top["parent"], serde_json::Value::Null);
     }
 
+    // `/` is the root of the whole machine only on Unix.
+    #[cfg(unix)]
     #[test]
     fn list_dirs_host_rejects_file_missing_and_relative() {
         let root = tempfile::tempdir().unwrap();
@@ -4136,9 +4141,11 @@ mod tests {
     fn decide_local_folder_access_cases() {
         use tempfile::tempdir;
         let dir = tempdir().unwrap();
-        let space_root = dir.path().join("space");
+        // A page names folders as the host listed them, never through an alias.
+        let base = std::fs::canonicalize(dir.path()).unwrap();
+        let space_root = base.join("space");
         let inside = space_root.join("inner");
-        let outside = dir.path().join("outside");
+        let outside = base.join("outside");
         std::fs::create_dir_all(&inside).unwrap();
         std::fs::create_dir_all(&outside).unwrap();
         let space_canon = std::fs::canonicalize(&space_root).unwrap();

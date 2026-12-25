@@ -13,6 +13,7 @@ use std::time::Duration;
 use tauri::Manager as _;
 
 use super::super::access::{AccessError, AccessScope};
+use super::super::super::fs::to_canon;
 use super::super::super::workspace::WorkspaceEnv;
 use tyller_workspace_core::workspace::Workspace as WorkspaceTrait;
 
@@ -309,7 +310,9 @@ pub fn space_workspace(
 /// rejected, and canonical (symlink-resolved) result must stay inside the
 /// canonical root. Returns the display path to hand to native explorer.
 pub fn confine(root_display: &str, root_canonical: &Path, path: &str) -> Result<String, AccessError> {
-    let p = Path::new(path);
+    // On Windows a verbatim path hides `..` behind forward slashes.
+    let clean = to_canon(path);
+    let p = Path::new(&clean);
     if !p.is_absolute() {
         return Err(AccessError::invalid_request("path must be absolute"));
     }
@@ -317,6 +320,13 @@ pub fn confine(root_display: &str, root_canonical: &Path, path: &str) -> Result<
         return Err(AccessError::invalid_request("path escapes explorer root"));
     }
 
+    // Display-level confinement (covers not-yet-existing descendants), before
+    // anything on disk is asked about the path.
+    let root_norm = to_canon(root_display);
+    let root_norm = root_norm.trim_end_matches('/');
+    if clean != root_norm && !clean.starts_with(&format!("{root_norm}/")) {
+        return Err(AccessError::invalid_request("path escapes explorer root"));
+    }
     // Resolve the path component by component, following every symlink we
     // meet (including dangling ones) and capping the number of hops. The
     // final component may not exist yet (new file). Compare the resolved
@@ -346,7 +356,8 @@ pub fn confine(root_display: &str, root_canonical: &Path, path: &str) -> Result<
         idx += 1;
         match step {
             Step::Root => {
-                result = PathBuf::from("/");
+                // Keeps the drive on Windows.
+                result.push("/");
             }
             Step::Cur => {}
             Step::Parent => {
@@ -354,7 +365,8 @@ pub fn confine(root_display: &str, root_canonical: &Path, path: &str) -> Result<
             }
             Step::Normal(name) => {
                 result.push(&name);
-                if result.is_symlink() {
+                // A drive alone (`C:`) names the current folder, not an entry.
+                if result.has_root() && result.is_symlink() {
                     hops += 1;
                     if hops > 64 {
                         return Err(AccessError::invalid_request("path escapes explorer root"));
@@ -387,13 +399,10 @@ pub fn confine(root_display: &str, root_canonical: &Path, path: &str) -> Result<
             }
         }
     }
+    // The root is verbatim there, and case and short names do not matter.
+    #[cfg(windows)]
+    let result = crate::modules::workspace::canonical_or_resolved(&result);
     if !result.starts_with(root_canonical) {
-        return Err(AccessError::invalid_request("path escapes explorer root"));
-    }
-
-    // Display-level confinement (covers not-yet-existing descendants).
-    let root_norm = root_display.trim_end_matches('/');
-    if path != root_norm && !path.starts_with(&format!("{root_norm}/")) {
         return Err(AccessError::invalid_request("path escapes explorer root"));
     }
     Ok(path.to_string())
@@ -666,22 +675,28 @@ mod tests {
 
     #[test]
     fn confinement_rejects_escape_and_parent() {
-        let root = std::env::temp_dir();
+        let root = std::fs::canonicalize(std::env::temp_dir()).unwrap();
         let root_s = root.to_string_lossy().into_owned();
         let inside = root.join("sub");
         assert!(confine(&root_s, &root, inside.to_str().unwrap()).is_ok());
         assert!(confine(&root_s, &root, "/etc/passwd").is_err());
         assert!(confine(&root_s, &root, "../escape").is_err());
         assert!(confine(&root_s, &root, "relative").is_err());
+        assert!(confine(&root_s, &root, &format!("{root_s}/../escape")).is_err());
+        // The spelling the pages get, which on Windows is not the canonical one.
+        let shown = to_canon(&root);
+        assert!(confine(&shown, &root, &format!("{shown}/sub")).is_ok());
+        assert!(confine(&shown, &root, &format!("{shown}/a/../../b")).is_err());
+        assert!(confine(&shown, &root, &format!("{shown}-other")).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn confinement_rejects_dangling_symlink_escape() {
         let root = std::env::temp_dir().join(format!("tyller-confine-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&root);
         let link = root.join("escape-link");
         let _ = std::fs::remove_file(&link);
-        #[cfg(unix)]
         let _ = std::os::unix::fs::symlink("/etc/does-not-exist", &link);
         let root_s = root.to_string_lossy().into_owned();
         let root_canon = std::fs::canonicalize(&root).unwrap();
@@ -690,6 +705,7 @@ mod tests {
         let _ = std::fs::remove_dir(&root);
     }
 
+    #[cfg(unix)]
     #[test]
     fn confinement_accepts_valid_symlink_inside_root_opened_via_alias() {
         let base = std::env::temp_dir().join(format!("tyller-confine-alias-{}", std::process::id()));
@@ -699,11 +715,9 @@ mod tests {
         std::fs::write(real.join("a.txt"), b"x").unwrap();
         let ok = real.join("ok");
         let _ = std::fs::remove_file(&ok);
-        #[cfg(unix)]
         std::os::unix::fs::symlink(real.join("a.txt"), &ok).unwrap();
         let alias = base.join("alias");
         let _ = std::fs::remove_file(&alias);
-        #[cfg(unix)]
         std::os::unix::fs::symlink(&real, &alias).unwrap();
         let root_canon = std::fs::canonicalize(&real).unwrap();
         let root_display = alias.to_string_lossy().into_owned();
@@ -712,6 +726,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn confinement_rejects_dangling_symlink_through_symlinked_outside_folder() {
         let base = std::env::temp_dir().join(format!("tyller-confine-chain-{}", std::process::id()));
@@ -722,11 +737,9 @@ mod tests {
         std::fs::create_dir_all(&out).unwrap();
         let sub = real.join("sub");
         let _ = std::fs::remove_file(&sub);
-        #[cfg(unix)]
         std::os::unix::fs::symlink(base.join("out"), &sub).unwrap();
         let via = real.join("via");
         let _ = std::fs::remove_file(&via);
-        #[cfg(unix)]
         std::os::unix::fs::symlink("sub/missing", &via).unwrap();
         let root_canon = std::fs::canonicalize(&real).unwrap();
         let root_display = real.to_string_lossy().into_owned();
@@ -735,6 +748,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn confinement_accepts_valid_symlink() {
         let base = std::env::temp_dir().join(format!("tyller-confine-valid-{}", std::process::id()));
@@ -744,7 +758,6 @@ mod tests {
         std::fs::write(real.join("a.txt"), b"x").unwrap();
         let link = real.join("link");
         let _ = std::fs::remove_file(&link);
-        #[cfg(unix)]
         std::os::unix::fs::symlink(real.join("a.txt"), &link).unwrap();
         let root_canon = std::fs::canonicalize(&real).unwrap();
         let root_display = real.to_string_lossy().into_owned();

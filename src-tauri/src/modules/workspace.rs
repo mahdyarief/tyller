@@ -183,7 +183,7 @@ pub struct WorkspaceRegistry {
 /// `path` canonicalized when it exists, otherwise its deepest existing ancestor
 /// canonicalized with the missing tail re-attached: the form a grant on it was
 /// stored under, even though the directory itself is gone.
-fn canonical_or_resolved(path: &Path) -> PathBuf {
+pub(crate) fn canonical_or_resolved(path: &Path) -> PathBuf {
     let mut tail: Vec<&std::ffi::OsStr> = Vec::new();
     let mut cursor = path;
     loop {

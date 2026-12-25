@@ -491,12 +491,7 @@ pub(crate) fn check_invoke_permission(
                 }
                 let host_s = host.to_string();
                 for p in to_check {
-                    let pb = std::path::Path::new(&p);
-                    if !pb.is_absolute()
-                        || pb
-                            .components()
-                            .any(|c| c == std::path::Component::ParentDir)
-                    {
+                    if !crate::modules::remote_access::is_plain_server_path(&p) {
                         return Err(AccessError::denied("path outside granted space"));
                     }
                     let allowed = ssh_roots.iter().any(|(h, root)| {
