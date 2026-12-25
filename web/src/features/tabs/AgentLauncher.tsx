@@ -37,8 +37,9 @@ import {
 } from "solid-js";
 import { AgentGlyph } from "./tabPresentation";
 import { workspaceAction } from "./workspaceAction";
+import { PaneGlyph } from "./PaneGlyph";
 
-const counts = [1, 2, 3, 4] as const;
+export const counts = [1, 2, 3, 4] as const;
 
 function scopeKey(env: WorkspaceEnv | undefined) {
   if (!env || env.kind === "local") return "local";
@@ -484,29 +485,5 @@ export function AgentLauncher(props: {
         Manage agents…
       </button>
     </form>
-  );
-}
-
-function PaneGlyph(props: { count: AgentInstanceCount }) {
-  return (
-    <span
-      aria-hidden="true"
-      class={[
-        "grid size-3 gap-px rounded-[2px] border border-current/50 p-px",
-        props.count > 1 ? "grid-cols-2" : "grid-cols-1",
-        props.count > 2 && "grid-rows-2",
-      ]}
-    >
-      <For each={counts.slice(0, props.count)}>
-        {(cell) => (
-          <span
-            class={[
-              "rounded-[1px] bg-current opacity-75",
-              props.count === 3 && cell === 1 && "row-span-2",
-            ]}
-          />
-        )}
-      </For>
-    </span>
   );
 }
