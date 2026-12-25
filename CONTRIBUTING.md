@@ -172,6 +172,7 @@ Within a PR, individual commit messages can be free-form (they get squashed or g
 ## Code style
 
 - Follow existing patterns. Read 2-3 adjacent files before adding new ones.
+- File size, naming and where shared code goes: [code standards](docs/contributing/code-standards.md), checked by `pnpm check:standards`.
 - TypeScript: no `any` unless you really mean it. Strict mode is on.
 - Rust: `cargo fmt` + `clippy` clean.
 - Comments: only for *why*, not *what*. Code should explain itself. No multi-paragraph docstrings.

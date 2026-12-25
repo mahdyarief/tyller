@@ -35,6 +35,11 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Code standards (file size and naming)
+        run: |
+          pnpm test:standards
+          pnpm check:standards
+
       - name: Type-check
         run: pnpm check-types
 
