@@ -21,12 +21,83 @@ export type {
   WindowCanvasStats, WindowFrameResult, WindowFrameStart,
 };
 
-  encode(encoder: GPUCommandEncoder, resources: WebGpuSharedResources): WindowFrameResult {
-    const result = encodeWindowPass(this.#panes, this.#context, encoder, resources);
-    if (result.drawn === 0) return result;
-    this.#frames += 1;
-    this.#show();
-    return result;
+export class WebGpuWindowCanvas {
+  readonly #hooks: WindowCanvasHooks;
+  readonly canvas: HTMLCanvasElement;
+  readonly #context: GPUCanvasContext;
+  readonly #backing: CanvasBackingStore;
+  readonly #panes = new Map<WindowCanvasPane, PaneState>();
+  readonly #observer: ResizeObserver;
+  readonly #pixelRatioMonitor: DevicePixelRatioMonitor;
+  readonly #unsubscribeGesture: () => void;
+  #area: HTMLElement | null = null;
+  #areaCss: CssRect | null = null;
+  #areaDevice: { width: number; height: number } | null = null;
+  #scale = devicePixelScale();
+  #generation: number;
+  #textureLimit: number;
+  #gestureActive = terminalResizeInteractionActive();
+  #gestureStartInner: CssSize = windowInnerSize();
+  #layoutStale = true;
+  #dirty = true;
+  #shown = false;
+  #hideTimer: ReturnType<typeof setTimeout> | null = null;
+  #lastGeometryCheck = Number.NEGATIVE_INFINITY;
+  #reallocations = 0;
+  #frames = 0;
+  #geometryChecks = 0;
+  #geometryCorrections = 0;
+  #reconfigurations = 0;
+  #disposed = false;
+
+  constructor(
+    configuration: WindowCanvasConfiguration,
+    hooks: WindowCanvasHooks,
+  ) {
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.setAttribute("data-tyller-terminal-canvas", "");
+    canvas.style.cssText =
+      "position:absolute;left:0;top:0;display:block;pointer-events:none;visibility:hidden;";
+    const context = canvas.getContext("webgpu");
+    if (!context) throw new Error("WebGPU canvas context is unavailable");
+    try {
+      context.configure({
+        device: configuration.device,
+        format: configuration.format,
+        alphaMode: "opaque",
+      });
+    } catch (error) {
+      // Never presented, so nothing is retained by dropping it.
+      context.unconfigure();
+      canvas.width = 1;
+      canvas.height = 1;
+      throw error;
+    }
+    this.#hooks = hooks;
+    this.canvas = canvas;
+    this.#context = context;
+    this.#generation = configuration.generation;
+    this.#textureLimit = textureLimit(configuration.device);
+    this.#backing = new CanvasBackingStore(canvas);
+    this.#observer = new ResizeObserver(() => {
+      if (!this.#area) return;
+      noteTerminalHostResize(this);
+      this.#measureArea();
+    });
+    this.#pixelRatioMonitor = new DevicePixelRatioMonitor(() =>
+      this.#measureArea(),
+    );
+    this.#unsubscribeGesture = subscribeTerminalResizeInteraction((active) => {
+      this.#gestureActive = active;
+      if (active) {
+        this.#gestureStartInner = windowInnerSize();
+        return;
+      }
+      // The gesture is over: shrink the backing to the area, once.
+      this.#restage();
+      this.#requestFrame();
+    });
   }
 
   get hostArea(): HTMLElement | null {
@@ -209,49 +280,12 @@ export type {
    * Clears the canvas and draws every drawable pane into its rectangle. Call only after
    * `windowFrameNeeded`: it acquires the canvas texture.
    */
-  encode(
-    encoder: GPUCommandEncoder,
-    resources: WebGpuSharedResources,
-  ): WindowFrameResult {
-    let clear: GPUColor | null = null;
-    const drawable: Array<[WindowCanvasPane, PaneState]> = [];
-    for (const entry of this.#panes) {
-      if (!entry[1].rect || !entry[0].drawable()) continue;
-      drawable.push(entry);
-      clear ??= rgbClear(entry[0].background());
-    }
-    if (!clear) return { drawn: 0, revealed: [] };
-    const pass = encoder.beginRenderPass({
-      label: "Tyller terminal window pass",
-      colorAttachments: [
-        {
-          view: this.#context.getCurrentTexture().createView(),
-          clearValue: clear,
-          loadOp: "clear",
-          storeOp: "store",
-        },
-      ],
-    });
-    const revealed: WindowCanvasPane[] = [];
-    for (const [pane, state] of drawable) {
-      const rect = state.rect as DeviceRect;
-      pass.setViewport(rect.x, rect.y, rect.width, rect.height, 0, 1);
-      pass.setScissorRect(rect.x, rect.y, rect.width, rect.height);
-      pane.encode(pass, resources);
-      if (!state.drawn) {
-        state.drawn = true;
-        revealed.push(pane);
-      }
-    }
-    pass.end();
-    if (__TYLLER_BENCH__) {
-      const now = performance.now();
-      for (const [pane] of drawable)
-        if (pane.benchId !== undefined) smoothHooks()?.drawn(pane.benchId, now);
-    }
+  encode(encoder: GPUCommandEncoder, resources: WebGpuSharedResources): WindowFrameResult {
+    const result = encodeWindowPass(this.#panes, this.#context, encoder, resources);
+    if (result.drawn === 0) return result;
     this.#frames += 1;
     this.#show();
-    return { drawn: drawable.length, revealed };
+    return result;
   }
 
   /**
@@ -410,3 +444,4 @@ export type {
       this.canvas.style.visibility = "hidden";
     }, HIDE_DELAY_MS);
   }
+}

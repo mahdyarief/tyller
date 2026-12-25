@@ -6,16 +6,14 @@ export const DUPLICATE_INPUT_WINDOW_MS = 75;
 export const PASTE_READ_TIMEOUT_MS = 3000;
 export const MAX_QUEUED_PASTES = 32;
 
-export const MAX_QUEUED_PASTES = 32;
-
-type InputSource =
+export type InputSource =
   | "keydown"
   | "beforeinput"
   | "input"
   | "composition"
   | "paste";
 
-type QueuedPaste = {
+export type QueuedPaste = {
   readonly cancel: () => void;
   deliver?: () => void | Promise<void>;
 };
