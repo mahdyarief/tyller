@@ -1,6 +1,6 @@
 use super::session::{spawn_with, Host};
 use super::*;
-use portable_pty::CommandBuilder;
+use portable_pty::{CommandBuilder, PtySize};
 
 fn open(state: &Arc<PtyState>, id: u32, owner: &str) -> Arc<Session> {
     open_in_pane(state, id, owner, None)
