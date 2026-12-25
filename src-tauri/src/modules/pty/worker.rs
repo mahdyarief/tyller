@@ -691,8 +691,9 @@ mod tests {
         let wakes = Arc::new(AtomicUsize::new(0));
         let counter = wakes.clone();
         stop_with(&state, 7, move || {
-            counter.fetch_add(1, Ordering::SeqCst);
+            // Counted last: the test looks at the topic as soon as it sees the count.
             wake_state.notify_invalidated();
+            counter.fetch_add(1, Ordering::SeqCst);
         })
         .unwrap();
         let base = *invalidation.borrow_and_update();
