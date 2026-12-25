@@ -1,0 +1,284 @@
+//! What workers, coordinators and restarts change in a list.
+
+use super::*;
+
+/// Table C: what Tyller writes when a worker reports or ends. Tyller never
+/// reopens a closed task.
+pub fn worker_event(
+    list: &mut TaskList,
+    id: u32,
+    event: WorkerEvent,
+    coordinator_live: bool,
+    now: u64,
+) -> Result<Update, TaskError> {
+    let index = lookup(list, id)?;
+    let old = list.tasks[index].clone();
+    if old.status.is_closed() {
+        return Ok(Update { task: old, changed: false });
+    }
+    let mut task = old.clone();
+    let mut explicit_note: Option<String> = None;
+    let dropped: Vec<String>;
+    let unchanged = |task: Task| Ok(Update { task, changed: false });
+    match event {
+        WorkerEvent::Started { run } => {
+            dropped = start_run(&mut task, &run);
+            task.status = Status::InProgress;
+            if old.set_by == SetBy::Tyller {
+                explicit_note = Some(String::new());
+            }
+        }
+        WorkerEvent::Progress { run } => {
+            if !is_newest_run(&task, &run) {
+                return unchanged(old);
+            }
+            dropped = record_run(&mut task, &run);
+            task.reported_run = None;
+            task.status = Status::InProgress;
+            if old.set_by == SetBy::Tyller {
+                explicit_note = Some(String::new());
+            }
+        }
+        WorkerEvent::ReportedDone { run } => {
+            if !is_newest_run(&task, &run) {
+                return unchanged(old);
+            }
+            dropped = record_run(&mut task, &run);
+            task.reported_run = Some(run);
+            if coordinator_live {
+                task.status = Status::Waiting;
+                explicit_note = Some("Reported, coordinator checks it".to_owned());
+            } else {
+                task.status = Status::Done;
+            }
+        }
+        WorkerEvent::Failed { run, reason } => {
+            if !is_newest_run(&task, &run) {
+                return unchanged(old);
+            }
+            dropped = record_run(&mut task, &run);
+            let note = clean_note_or(reason.as_deref(), "Failed");
+            task.status = if coordinator_live { Status::Waiting } else { Status::NeedsYou };
+            explicit_note = Some(note);
+        }
+        WorkerEvent::Ended { run, reason } => {
+            if !is_newest_run(&task, &run)
+                || (task.reported_run.as_deref() == Some(run.as_str())
+                    && task.status != Status::InProgress)
+            {
+                return unchanged(old);
+            }
+            dropped = record_run(&mut task, &run);
+            let note = clean_note_or(reason.as_deref(), "Result unknown");
+            task.status = if coordinator_live { Status::Waiting } else { Status::NeedsYou };
+            explicit_note = Some(note);
+        }
+        WorkerEvent::Stopped { run, by_coordinator } => {
+            if !is_newest_run(&task, &run)
+                || (task.reported_run.as_deref() == Some(run.as_str())
+                    && task.status != Status::InProgress)
+            {
+                return unchanged(old);
+            }
+            dropped = record_run(&mut task, &run);
+            task.status = Status::Waiting;
+            let note = if by_coordinator { "Stopped by the coordinator" } else { "Stopped" };
+            explicit_note = Some(note.to_owned());
+        }
+    }
+    if let Some(note) = explicit_note {
+        task.note = note;
+    }
+    if task == old {
+        return Ok(Update { task: old, changed: false });
+    }
+    task.set_by = SetBy::Tyller;
+    task.revision = old.revision.saturating_add(1);
+    task.updated_at = now;
+    if !dropped.is_empty() {
+        remember_forgotten(list, &dropped);
+    }
+    list.tasks[index] = task.clone();
+    trim_closed(list);
+    Ok(Update { task, changed: true })
+}
+
+/// A run that failed before it started is linked to its task and fails it.
+pub fn link_failed(
+    list: &mut TaskList,
+    id: u32,
+    run: &str,
+    reason: Option<&str>,
+    coordinator_live: bool,
+    now: u64,
+) -> Result<Update, TaskError> {
+    let index = lookup(list, id)?;
+    let old = list.tasks[index].clone();
+    if old.status.is_closed() {
+        return Ok(Update { task: old, changed: false });
+    }
+    let mut task = old.clone();
+    let dropped = record_run(&mut task, run);
+    task.note = clean_note_or(reason, "Failed");
+    task.status = if coordinator_live { Status::Waiting } else { Status::NeedsYou };
+    if task == old {
+        return Ok(Update { task: old, changed: false });
+    }
+    task.set_by = SetBy::Tyller;
+    task.revision = old.revision.saturating_add(1);
+    task.updated_at = now;
+    if !dropped.is_empty() {
+        remember_forgotten(list, &dropped);
+    }
+    list.tasks[index] = task.clone();
+    trim_closed(list);
+    Ok(Update { task, changed: true })
+}
+
+/// Clears the closed tasks, keeping their run ids so import cannot bring
+/// them back. Returns the closed tasks removed.
+pub fn clear_closed(list: &mut TaskList) -> usize {
+    let mut forgotten = Vec::new();
+    let mut cleared = 0;
+    for task in &list.tasks {
+        if task.status.is_closed() {
+            cleared += 1;
+            forgotten.extend(task.runs.iter().cloned());
+        }
+    }
+    if cleared == 0 {
+        return 0;
+    }
+    list.tasks.retain(|task| !task.status.is_closed());
+    remember_forgotten(list, &forgotten);
+    cleared
+}
+
+/// The coordinator ended: its own tasks without a worker, and every
+/// In progress task without a live run, wait for the person.
+pub fn coordinator_ended(list: &mut TaskList, live_runs: &[String], now: u64) -> usize {
+    let mut changed = 0;
+    for task in &mut list.tasks {
+        if task.status.is_closed()
+            || (task.status == Status::Waiting && task.note == "Coordinator ended")
+        {
+            continue;
+        }
+        let own = task.set_by == SetBy::Agent && task.runs.is_empty();
+        let inactive = task.status == Status::InProgress
+            && !task.runs.iter().any(|run| live_runs.contains(run));
+        if own || inactive {
+            task.status = Status::Waiting;
+            task.note = "Coordinator ended".to_owned();
+            task.set_by = SetBy::Tyller;
+            task.revision = task.revision.saturating_add(1);
+            task.updated_at = now;
+            changed += 1;
+        }
+    }
+    changed
+}
+
+/// After a restart no worker without a live run is attached, so
+/// In progress becomes Waiting. Without a bound coordinator nobody waits for
+/// the answer to its Needs you either: that waits too, with its note, so the
+/// question stays readable. A lost proposal is left to `follow_proposals`.
+pub fn after_restart(
+    list: &mut TaskList,
+    live_runs: &[String],
+    coordinator_live: bool,
+    now: u64,
+) -> usize {
+    let mut changed = 0;
+    for task in &mut list.tasks {
+        if task.status == Status::NeedsYou
+            && task.set_by == SetBy::Agent
+            && !task.proposed
+            && !coordinator_live
+        {
+            task.status = Status::Waiting;
+            task.set_by = SetBy::Tyller;
+            task.revision = task.revision.saturating_add(1);
+            task.updated_at = now;
+            changed += 1;
+        } else if task.status == Status::InProgress
+            && !task.runs.iter().any(|run| live_runs.contains(run))
+        {
+            task.status = Status::Waiting;
+            task.note = "Tyller restarted, result unknown".to_owned();
+            task.set_by = SetBy::Tyller;
+            task.revision = task.revision.saturating_add(1);
+            task.updated_at = now;
+            changed += 1;
+        }
+    }
+    changed
+}
+
+/// Marks the tasks in `open`, which have a proposal waiting. A task whose
+/// proposal is gone while the coordinator's Needs you still stands was never
+/// answered, so it stops asking. Returns whether anything changed.
+pub fn follow_proposals(list: &mut TaskList, open: &[u32], now: u64) -> bool {
+    let mut changed = false;
+    for task in &mut list.tasks {
+        let proposed = open.contains(&task.id);
+        if task.proposed == proposed {
+            continue;
+        }
+        task.proposed = proposed;
+        changed = true;
+        if !proposed && task.status == Status::NeedsYou && task.set_by == SetBy::Agent {
+            task.status = Status::Waiting;
+            task.note = "Approval request expired".to_owned();
+            task.set_by = SetBy::Tyller;
+            task.revision = task.revision.saturating_add(1);
+            task.updated_at = now;
+        }
+    }
+    changed
+}
+
+/// Each run without a task gets one. Running twice adds nothing.
+pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usize {
+    let mut known: std::collections::HashSet<String> = list
+        .tasks
+        .iter()
+        .flat_map(|task| task.runs.iter().cloned())
+        .chain(list.forgotten.iter().cloned())
+        .collect();
+    let mut added = 0;
+    for record in records {
+        if record.run_id.is_empty() || !known.insert(record.run_id.clone()) {
+            continue;
+        }
+        let id = next_id(list);
+        let title = clean_title(&record.title).unwrap_or_else(|| "Worker run".to_owned());
+        let (status, note) = match record.state.as_str() {
+            "done" => (Status::Done, ""),
+            "stopped" => (Status::Canceled, ""),
+            "failed" => (Status::Canceled, "Failed"),
+            "running" => (Status::InProgress, ""),
+            _ => (Status::Canceled, "Result unknown"),
+        };
+        let at = if record.at == 0 { now } else { record.at };
+        list.tasks.push(Task {
+            id,
+            title,
+            status,
+            note: note.to_owned(),
+            runs: vec![record.run_id.clone()],
+            set_by: SetBy::Tyller,
+            revision: 1,
+            person_revision: 0,
+            created_at: at,
+            updated_at: at,
+            reported_run: None,
+            proposed: false,
+        });
+        added += 1;
+    }
+    if added > 0 {
+        trim_closed(list);
+    }
+    added
+}

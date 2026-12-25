@@ -1,0 +1,188 @@
+//! What a coordinator reads about its workers.
+
+use super::*;
+
+pub(in super::super) fn worker_op_supported(op: &str) -> bool {
+    matches!(op, "" | "task_inbox" | "task_report")
+}
+
+/// The worker run a terminal call belongs to, if any.
+pub(in super::super) fn matching_worker(
+    live: &mut HashMap<String, Live>,
+    pane: u32,
+    pty: u32,
+    current: impl Fn(&Live) -> bool,
+) -> Option<(String, &mut Live)> {
+    let key = live
+        .iter()
+        .find(|(_, run)| run.pty == pty && run.pane == pane && current(run))
+        .map(|(id, _)| id.clone())?;
+    live.get_mut(&key).map(|run| (key, run))
+}
+
+/// The bound coordinator a terminal call belongs to; an unbound terminal
+/// gets permission_denied.
+pub(in super::super) fn coordinator_for_caller<'a>(
+    coordinators: &'a mut HashMap<String, Coordinator>,
+    space: &str,
+    pane: u32,
+    pty: u32,
+) -> Result<&'a mut Coordinator, String> {
+    let c = coordinators.get_mut(space).ok_or("permission_denied")?;
+    if c.pane != pane || c.pty != pty {
+        return Err("permission_denied".into());
+    }
+    Ok(c)
+}
+
+/// The next task reuses what the owner approved for this run, role or not.
+pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: &str) -> Value {
+    let mut request = args.clone();
+    request["role"] = json!(run.role);
+    request["provider"] = json!(run.provider);
+    request["model"] = json!(run.model);
+    request["name"] = json!(name);
+    request["worker"] = json!(run.name);
+    request["operation"] = json!(op);
+    request["origin"] = json!(run.run);
+    request
+}
+
+/// The worker of this coordinator that can take a task for this agent: the one
+/// used last. In "always" mode only a worker Tyller started itself, because the
+/// next task of any other one waits for a person.
+pub(super) fn free_worker<'a>(
+    live: &'a HashMap<String, Live>,
+    c: &Coordinator,
+    space: &str,
+    epoch: u64,
+    root: &str,
+    agent: (&str, Option<&str>),
+    host_session: Option<&str>,
+) -> Option<&'a Live> {
+    let now = clock();
+    live.iter()
+        .filter(|(id, r)| {
+            r.is_free()
+                && r.space == space
+                && r.epoch == epoch
+                && r.coordinator == Some(c.pty)
+                && (r.provider.as_str(), r.model.as_deref()) == agent
+                && r.talk.ran_in(root)
+                && host_session.is_none_or(|host| r.owner_session == host)
+                && !c.follows(id, now)
+        })
+        .map(|(_, r)| r)
+        .max_by_key(|r| (r.updated_at, r.started_at))
+}
+
+/// The answer to a spawn while such a worker is free. It says all that is
+/// needed, also to a caller that does not know this status.
+pub(super) fn worker_free(run: &Live, cli: Option<&str>) -> Value {
+    let program = crate::modules::agent_adapters::reach::program(cli);
+    let name = &run.name;
+    let quoted = crate::modules::agent_adapters::reach::program(Some(name));
+    json!({
+        "status": "worker_free",
+        "name": name,
+        "advice": format!(
+            "No new worker was started: {name} has the same agent and is free. Give it this task \
+             with agent_assign, or run `{program} agent assign --tab {quoted} --brief <text> \
+             --request-id <id>`. Only if this must run at the same time or needs a clean start, \
+             call agent_spawn again with newWorker true, or --new-worker on the command line; if \
+             that is refused, end {name} with agent_stop first."
+        ),
+    })
+}
+
+/// The refusal of a next task for a name that no worker has, or without a name
+/// the answer to a list without workers. It holds the whole next command: a
+/// model that read only "not found", or `[]`, never proposed a worker.
+pub(super) fn no_worker(
+    args: &Value,
+    c: &Coordinator,
+    team: &Team,
+    settings: &Settings,
+    cli: Option<&str>,
+) -> String {
+    let word = |text: &str| {
+        let plain = |ch: char| ch.is_ascii_alphanumeric() || "/._-".contains(ch);
+        if !text.is_empty() && text.chars().all(plain) {
+            text.to_owned()
+        } else {
+            crate::modules::agent_adapters::reach::program(Some(text))
+        }
+    };
+    let name = args["name"].as_str();
+    if c.waiting(clock(), "").any(|m| name.is_none_or(|name| m.tab_name == name)) {
+        let name = name.unwrap_or("A worker");
+        return format!(
+            "{name} is proposed but not started. Do not propose it again: a person must \
+             approve it. Call agent_wait."
+        );
+    }
+    let known = name
+        .and_then(|name| settings.agent_id(name))
+        .filter(|id| settings.agent_launch(id, WORKER_SCOPE).is_some())
+        .map(|id| settings.agent_name(&id));
+    let agents = match known {
+        Some(_) => String::new(),
+        None => format!(" Agents turned on: {}.", coordinator::agents_line(settings)),
+    };
+    let task = args["task"].as_u64().map_or(String::new(), |n| format!(" --task {n}"));
+    let approves = match team.approval_mode() {
+        Approval::Ask => " A person approves it.",
+        Approval::Always => "",
+    };
+    format!(
+        "You have no worker{}. Start {} now with agent_spawn, or run `{} agent \
+         spawn --tab {} --provider {} --brief \"<text>\" --request-id {}{task}`.{approves}{agents}",
+        name.map_or(String::new(), |name| format!(" named {name}")),
+        if name.is_some() { "it" } else { "one" },
+        word(cli.unwrap_or("tyller")),
+        name.map_or("<name>".to_owned(), word),
+        known.as_deref().unwrap_or("<agent>"),
+        args["requestId"].as_str().map_or("<id>".to_owned(), word),
+    )
+}
+
+pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
+    let mut value = json!({"runId":id,"name":run.name,"title":run.title,
+        "provider":settings.agent_name(&run.provider),"revision":run.task_revision,"report":run.report,
+        "complete":run.complete,"status":run_status(run),"child":true,
+        "startedAt":run.started_at,"updatedAt":run.updated_at,
+        "conversation":conversation(run.continued)});
+    if run.is_free() {
+        value["free"] = json!(true);
+    }
+    if let Some(state) = &run.report_state {
+        value["reportState"] = json!(state);
+    }
+    if let Some(state) = run.paste_state {
+        value["pasteState"] = json!(state);
+    }
+    if run.paste.is_some()
+        && run.paste_state != Some("typing")
+        && run.is_freebuff()
+    {
+        value["note"] = json!("The person pastes the task into this Freebuff tab. No setting changes that.");
+    }
+    if let Some(model) = &run.model {
+        value["model"] = json!(model);
+    }
+    if let Some(result) = &run.artifact {
+        value["artifact"] = json!(result.path);
+    }
+    value
+}
+
+/// Whether the terminal prints, never what. `status` stays what the worker
+/// said, so a waiting coordinator does not wake for silence.
+pub(super) fn add_output(row: &mut Value, last: Option<u64>, quiet: bool) {
+    if let Some(at) = last {
+        row["lastOutputAt"] = json!(at);
+    }
+    if quiet {
+        row["quiet"] = json!(true);
+    }
+}

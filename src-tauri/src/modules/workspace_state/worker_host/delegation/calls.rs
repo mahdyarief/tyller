@@ -1,0 +1,271 @@
+//! A call from an agent, and the longer answers to one.
+
+use super::*;
+
+pub(crate) fn public_agent(
+    app: &AppHandle,
+    pane: u32,
+    pty: u32,
+    op: &str,
+    args: &Value,
+) -> Result<Value, String> {
+    // A proposal leads to a review: capture the login PATH before any lock.
+    if matches!(op, "agent_spawn" | "agent_assign" | "task_create") {
+        crate::modules::agent_command::find_freebuff_auth(app);
+    }
+    let mut pending: Option<PendingStart> = None;
+    let result = app
+        .state::<WorkspaceService>()
+        .with_session(|s| dispatch_scoped(s, app, pane, pty, op, args, &mut pending));
+    let mut result = result?;
+    if let Some(start) = pending {
+        match super::super::auto_start(app, start) {
+            super::super::AutoResult::Started => {
+                result["status"] = json!("starting");
+                if result.get("delivery").is_some() {
+                    result["delivery"] = json!("starting");
+                }
+            }
+            super::super::AutoResult::LimitReached(value) => return Ok(value),
+            super::super::AutoResult::Failed(reason) => {
+                let workers = app.state::<Mutex<Workers>>();
+                tasks::flush_tasks(workers.inner());
+                panel_topic::sync(app, None);
+                return Ok(super::super::AutoResult::failed_reply(&reason));
+            }
+            super::super::AutoResult::Asked => {}
+        }
+    }
+    let workers = app.state::<Mutex<Workers>>();
+    tasks::flush_tasks(workers.inner());
+    if !op.is_empty() {
+        panel_topic::sync(app, None);
+    }
+    Ok(result)
+}
+
+/// Answers a call from a worker's own terminal.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn worker_call(
+    op: &str,
+    args: &Value,
+    meta: &SpaceMeta,
+    run_id: String,
+    run: &mut Live,
+    tasks: &mut tasks::Tasks,
+    tasklists: &mut tasks::TaskLists,
+    report_seq: &mut u32,
+    coordinator_live: bool,
+) -> Result<Value, String> {
+    match op {
+        "" => Ok(json!(["task_report", "task_inbox"])),
+        "task_inbox" => {
+            let messages = run.inbox.list(&run_id).map_err(|e| e.code())?;
+            let mut page = Vec::new();
+            let mut size = 0;
+            for m in messages.into_iter().rev().filter(|m| !m.withdrawn) {
+                let value = json!({"requestId":m.request_id,"message":m.text,"artifact":m.result.and_then(|r|r.path)});
+                size += value.to_string().len();
+                if size > 24000 {
+                    break;
+                }
+                page.push(value);
+            }
+            page.reverse();
+            Ok(json!(page))
+        }
+        "task_report" => {
+            let message = args["message"].as_str().ok_or("invalid_params")?;
+            let root = meta.root.as_deref().ok_or("no_context")?;
+            let file = args["artifact"].as_str().map(|f| result_file(root, f)).transpose().map_err(file_refused)?;
+            let state = args["state"].as_str().unwrap_or("progress");
+            if !matches!(state, "progress" | "question" | "failed" | "done") {
+                return Err("invalid_params".into());
+            }
+            run.set_report_state(message, file, (state != "progress").then_some(state));
+            // A name can move to another tab after a report. The approval
+            // revision must not match a different worker's report.
+            *report_seq = report_seq.checked_add(1).ok_or("revision_overflow")?;
+            run.task_revision = *report_seq;
+            tasks.touch(&meta.id);
+            let now = clock();
+            let title = run.title.clone();
+            let event = match state {
+                "done" => Some(super::super::super::task_list::WorkerEvent::ReportedDone {
+                    run: run_id.clone(),
+                }),
+                "failed" => Some(super::super::super::task_list::WorkerEvent::Failed {
+                    run: run_id.clone(),
+                    reason: Some(message.to_owned()),
+                }),
+                "progress" => Some(super::super::super::task_list::WorkerEvent::Progress {
+                    run: run_id.clone(),
+                }),
+                _ => None,
+            };
+            match event {
+                Some(event) => {
+                    tasklists.run_event(
+                        &meta.id,
+                        &run_id,
+                        &title,
+                        event,
+                        coordinator_live,
+                        now,
+                    );
+                }
+                None => {
+                    tasklists.link_run(&meta.id, &run_id, &title, now);
+                }
+            }
+            Ok(json!({"status":run_status(run)}))
+        }
+        _ => Err("permission_denied".into()),
+    }
+}
+
+/// Gives a named worker its next task: in its own tab, or in a new one.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn next_task(
+    s: &super::super::super::Session,
+    app: &AppHandle,
+    meta: &SpaceMeta,
+    team: &Team,
+    settings: &Settings,
+    cli: Option<&str>,
+    state: &PtyState,
+    pty: u32,
+    op: &str,
+    args: &Value,
+    current: impl Fn(&Live) -> bool,
+    live: &HashMap<String, Live>,
+    exited: &[continuation::Past],
+    c: &mut Coordinator,
+    tasklists: &mut tasks::TaskLists,
+    auto_seq: &mut u64,
+    pending: &mut Option<PendingStart>,
+) -> Result<Value, String> {
+    let model = &s.model;
+    let pref = meta.orchestration.unwrap_or_default();
+    let named = |p: &continuation::Past| {
+        p.space == meta.id
+            && p.epoch == u64::from(pref.activation_epoch)
+            && p.coordinator == Some(pty)
+            && args["name"] == p.name
+    };
+    // A process that has just exited may not be recorded yet.
+    let gone = |r: &Live| state.pane_target(r.pane, Some(r.pty)).is_none();
+    let mut found: Vec<_> = live
+        .iter()
+        .filter(|(_, r)| current(r) || gone(r))
+        .filter_map(|(id, r)| continuation::Past::of(id, r))
+        .filter(|p| named(p))
+        .collect();
+    if found.is_empty() {
+        found.extend(exited.iter().filter(|p| named(p)).cloned());
+    }
+    let past = found.pop().ok_or_else(|| {
+        format!("not_found:{}", no_worker(args, c, team, settings, cli))
+    })?;
+    if !found.is_empty() {
+        return Err("ambiguous_name".into());
+    }
+    let root = meta.root.as_deref().unwrap_or_default();
+    let epoch = u64::from(pref.activation_epoch);
+    let mut args_with_task = args.clone();
+    let mut created = None;
+    if let Some((id, new_task)) = resolve_proposal_task(
+        tasklists,
+        &*c,
+        &meta.id,
+        op,
+        args,
+        Some(&past.run),
+        clock(),
+    )? {
+        args_with_task["task"] = json!(id);
+        if new_task {
+            created = Some(id);
+        }
+    }
+    // Two next tasks for one worker: the second gets its own tab.
+    let own_id = c.proposal_id(args)?;
+    let now = clock();
+    let same_tab = past.gives_tab(model)
+        && !c.waiting(now, &own_id).any(|m| m.origin.as_deref() == Some(&past.run))
+        && (!past.freebuff || live.contains_key(&past.run));
+    let open = live.contains_key(&past.run);
+    let name = continuation::free_name(&past.name, |name| {
+        !same_tab && live.values().any(|r| r.space == meta.id && r.name == name)
+            || c.waiting(now, &own_id).any(|m| m.tab_name == name)
+    });
+    let request = follow_up(&past, op, &args_with_task, &name);
+    let capacity = || {
+        if team.approval_mode() != Approval::Always
+            || same_tab && open
+            || !allow::at_capacity(live, &meta.id, epoch)
+        {
+            return None;
+        }
+        let finished = Caller::host_session(meta)
+            .is_ok_and(|host| allow::finished_own(live, pty, &meta.id, epoch, &host));
+        Some(allow::limit_reached(finished, cli))
+    };
+    let (mut result, fresh) = submit_agent_task(
+        c,
+        tasklists,
+        &meta.id,
+        &request,
+        created,
+        team,
+        settings,
+        capacity,
+    )?;
+    if result["status"] == "limit_reached" {
+        return Ok(result);
+    }
+    // A repeated request meets the run it started, not the old one.
+    if result["status"] != "pending_review" {
+        return Ok(result);
+    }
+    let why_new = past.why_new(settings, model, root);
+    let continues = why_new.is_none();
+    result["delivery"] = json!("new_run_requires_review");
+    result["conversation"] = json!(conversation(continues));
+    if let Some(reason) = why_new {
+        result["conversationReason"] = json!(reason);
+    }
+    result["name"] = json!(name);
+    result["sameTab"] = json!(same_tab);
+    if fresh {
+        if let Some(id) = result["proposalId"].as_str() {
+            let live_process = live
+                .get(&past.run)
+                .is_some_and(|r| state.pane_target(r.pane, Some(r.pty)).is_some());
+            let host_session = Caller::host_session(meta)?;
+            let followup_own = past.own_for(&host_session);
+            let verify =
+                |proof: &allow::CallerProof, meta: &SpaceMeta| proof.caller().context(app, meta);
+            *pending = admit_auto(
+                c,
+                id,
+                AdmitCtx {
+                    meta,
+                    team,
+                    settings,
+                    root,
+                    space_id: &meta.id,
+                    boot_id: s.stamp.boot_id.as_str(),
+                    epoch,
+                    followup_ends_live: live_process
+                        && (continues || same_tab && !past.freebuff),
+                    followup_own,
+                    verify: &verify,
+                    seq: auto_seq,
+                },
+                clock(),
+            );
+        }
+    }
+    Ok(result)
+}
