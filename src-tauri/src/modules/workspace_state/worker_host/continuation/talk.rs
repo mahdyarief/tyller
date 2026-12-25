@@ -1,0 +1,90 @@
+//! What is known of a worker's conversation and of a person in its tab.
+
+use super::*;
+
+/// Whether a person goes on in the terminal of a worker that has reported.
+/// Tyller ends that process for the next task, and text a person has not sent
+/// yet, or work they asked for, would be lost.
+#[derive(Clone, Copy, Default)]
+pub(in super::super) struct Hands {
+    pub(in super::super) typed_at: u64,
+    pub(in super::super) reported_at: u64,
+    /// The last prompt its hooks reported; 0 for an agent without them.
+    prompt_at: u64,
+    working: bool,
+}
+
+impl Hands {
+    pub(in super::super) fn in_use(&self) -> bool {
+        self.typed_at > self.reported_at && (self.typed_at > self.prompt_at || self.working)
+    }
+    pub(super) fn event(&mut self, kind: HookKind, now: u64) {
+        match kind {
+            HookKind::Prompt => {
+                self.prompt_at = now;
+                self.working = true;
+            }
+            HookKind::Stop | HookKind::StopFailure | HookKind::Interrupt
+            | HookKind::SessionEnd => self.working = false,
+            _ => {}
+        }
+    }
+}
+
+/// The agent conversation of one run, known only from the authenticated hook
+/// events of its own terminal. The id is never shown, logged or sent.
+#[derive(Clone, Default)]
+pub(in super::super) struct Talk {
+    pub(super) id: Option<String>,
+    /// Another session, a takeover or an earlier claim: never continue it.
+    lost: bool,
+    /// Agents find a session only from the folder it was made in.
+    pub(super) root: String,
+    pub(super) ended: Ended,
+    /// The name its hooks report under, when that is not the agent's id.
+    reports_as: Option<String>,
+}
+
+impl Talk {
+    pub(in super::super) fn new(root: &str, ended: Ended) -> Self {
+        Self { root: root.into(), ended, ..Self::default() }
+    }
+    /// A custom agent's hooks carry the name of the program it runs.
+    pub(in super::super) fn run_by(mut self, provider: &str, launch: &Launch) -> Self {
+        let name = launch.argv.first().map(|program| agent_resume::hook_name(provider, program));
+        self.reports_as = name.filter(|name| *name != provider).map(str::to_owned);
+        self
+    }
+    pub(in super::super) fn is_from(&self, provider: &str, agent: &str) -> bool {
+        self.reports_as.as_deref().unwrap_or(provider) == agent
+    }
+    pub(in super::super) fn seen(&mut self, id: &str) {
+        self.lost |= !agent_resume::valid_session_id(id)
+            || self.id.as_deref().is_some_and(|known| known != id);
+        self.id = Some(id.to_owned());
+    }
+    /// Also true while no desktop view has taken the terminal's last output.
+    pub(in super::super) fn ended(&self) -> bool {
+        self.ended.now()
+    }
+    pub(in super::super) fn process(&self) -> Ended {
+        self.ended.clone()
+    }
+    pub(in super::super) fn lose(&mut self) {
+        self.lost = true;
+    }
+    pub(in super::super) fn ran_in(&self, root: &str) -> bool {
+        self.root == root
+    }
+    pub(super) fn proven(&self) -> Option<&str> {
+        self.id.as_deref().filter(|_| !self.lost)
+    }
+    /// The session of this conversation, only from the same root and never
+    /// after it was lost or replaced.
+    pub(in super::super) fn session_for(&self, root: &str) -> Option<&str> {
+        (self.root == root).then(|| self.proven()).flatten()
+    }
+    pub(in super::super) fn has_session(&self) -> bool {
+        self.proven().is_some()
+    }
+}
