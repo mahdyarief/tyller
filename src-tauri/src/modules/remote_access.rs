@@ -3974,6 +3974,7 @@ mod tests {
         std::fs::create_dir(canonical.join("keep")).unwrap();
         std::fs::create_dir(canonical.join(".hidden")).unwrap();
         std::fs::write(canonical.join("file.txt"), b"x").unwrap();
+        #[cfg(unix)]
         let outside = tempfile::tempdir().unwrap();
         #[cfg(unix)]
         {

@@ -936,6 +936,7 @@ mod tests {
         assert_eq!(sync(&mut host, &model, &a).unwrap()["activationEpoch"], 3);
     }
 
+    #[cfg(unix)]
     fn sync_pty(
         host: &mut Workers,
         model: &Workspace,

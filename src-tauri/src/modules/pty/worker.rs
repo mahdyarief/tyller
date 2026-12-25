@@ -401,7 +401,7 @@ fn group_gone(_pid: u32) -> bool {
 
 /// Spawns a hidden worker-like session into `state`, wired exactly as
 /// `spawn_worker` wires it, for real-PTY tests without the app.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn spawn_probe(
     state: &PtyState,
     id: u32,

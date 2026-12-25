@@ -7,6 +7,7 @@
 //! explicit stop (`reap`) closes it.
 
 use std::collections::HashSet;
+#[cfg(unix)]
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,6 +37,7 @@ const IDLE_EXIT: Duration = Duration::from_secs(600);
 pub struct Config {
     pub spec: tyller_remote_protocol::host::start::StartSpec,
     pub version: String,
+    #[cfg(unix)]
     pub sha256: Option<String>,
 }
 
@@ -95,18 +97,20 @@ fn resolve(app: &AppHandle) -> Config {
     Config {
         spec,
         version,
+        #[cfg(unix)]
         sha256: copy.map(|copy| copy.sha256),
     }
 }
 
 /// The one connection to the host, started if nothing is listening.
 pub(super) fn connection() -> Result<Arc<RemoteWorkspace>, String> {
-    let mut slot = CONNECTION.lock().unwrap();
+    let slot = CONNECTION.lock().unwrap();
     if let Some(ws) = slot.as_ref().filter(|ws| !ws.is_closed()) {
         return Ok(ws.clone());
     }
     #[cfg(unix)]
     {
+        let mut slot = slot;
         use tyller_remote_protocol::host::find;
         let config = config()?;
         let (ws, launched) =
@@ -128,12 +132,13 @@ pub(super) fn connection() -> Result<Arc<RemoteWorkspace>, String> {
 /// Existing-host connection for reattach and detached controls. Unlike
 /// `connection`, this path never starts or replaces the host service.
 fn existing_connection() -> Result<Arc<RemoteWorkspace>, String> {
-    let mut slot = CONNECTION.lock().unwrap();
+    let slot = CONNECTION.lock().unwrap();
     if let Some(ws) = slot.as_ref().filter(|ws| !ws.is_closed()) {
         return Ok(ws.clone());
     }
     #[cfg(unix)]
     {
+        let mut slot = slot;
         let config = config()?;
         let ws = tyller_remote_protocol::host::find::connect_workspace_existing(
             &config.spec,
@@ -149,6 +154,7 @@ fn existing_connection() -> Result<Arc<RemoteWorkspace>, String> {
     }
 }
 
+#[cfg(unix)]
 fn record(config: &Config, launched: tyller_remote_protocol::host::start::Launched) {
     use tyller_remote_protocol::host::start::Launched;
     let Some(data) = APP.get().and_then(|app| app.path().app_data_dir().ok()) else {
@@ -1014,6 +1020,7 @@ mod tests {
                 app: None,
             },
             version: "test".into(),
+            #[cfg(unix)]
             sha256: None,
         };
         let _ = CONFIG.set(config);

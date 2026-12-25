@@ -1493,8 +1493,9 @@ fn remove_launcher_dir(bin_dir: &Path) {
 mod reach_contact_tests {
     use super::*;
     use crate::modules::agent_events::test_host::FakeHost;
-    use crate::modules::pty::worker::spawn_probe;
-    use crate::modules::pty::PtyState;
+    #[cfg(unix)]
+    use crate::modules::pty::{worker::spawn_probe, PtyState};
+    #[cfg(unix)]
     use portable_pty::CommandBuilder;
 
     fn state_with_runtime() -> ControlState {

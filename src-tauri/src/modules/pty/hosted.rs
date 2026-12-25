@@ -37,15 +37,16 @@ use std::sync::{mpsc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tyller_remote_protocol::client::{
-    Options as ClientOptions, RemoteWorkspace,
-};
+#[cfg(unix)]
+use tyller_remote_protocol::client::Options as ClientOptions;
+use tyller_remote_protocol::client::RemoteWorkspace;
 use tyller_remote_protocol::handshake::{
     CAP_HOST, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY, CAP_PTY, PROTOCOL_VERSION,
 };
 use tyller_remote_protocol::message::PtyInfo as WirePtyInfo;
 #[cfg(test)]
 use tyller_remote_protocol::{client::PtyEvent as ClientPtyEvent, message::{PtyEvent as SnapshotEvent, PtySnapshot}};
+#[cfg(any(unix, test))]
 use tyller_workspace_core::env::WorkspaceEnv;
 
 #[cfg(test)]

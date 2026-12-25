@@ -21,8 +21,10 @@
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+#[cfg(any(unix, test))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(any(unix, test))]
 use serde::{Deserialize, Serialize};
 
 use crate::modules::remote_agent;
@@ -30,9 +32,11 @@ use crate::modules::remote_agent;
 /// Under the data directory.
 const HOST_DIR: &str = "host";
 /// The JSON next to a copy: which host runs from it.
+#[cfg(any(unix, test))]
 const STARTED: &str = "started";
 
-/// Which host runs, from which version.
+/// Which host runs, from which version. Only Unix starts a host so far.
+#[cfg(any(unix, test))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartedHost {
@@ -142,6 +146,7 @@ pub fn ensure(data_dir: &Path, version: &str, source: &Path) -> io::Result<Copy>
     Ok(Copy { path: destination, sha256: wanted, copied: true })
 }
 
+#[cfg(any(unix, test))]
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -150,6 +155,7 @@ fn now_ms() -> u64 {
 }
 
 /// Records the host this copy runs, beside it, 0600.
+#[cfg(any(unix, test))]
 pub fn record_started(data_dir: &Path, version: &str, started: &StartedHost) -> io::Result<()> {
     let dir = version_dir(data_dir, version);
     fs::create_dir_all(&dir)?;
@@ -167,6 +173,7 @@ pub fn record_started(data_dir: &Path, version: &str, started: &StartedHost) -> 
 }
 
 /// The record for a host just started.
+#[cfg(any(unix, test))]
 pub fn started_for(socket: &Path, sha256: &str, pid: Option<u32>, unit: Option<String>) -> StartedHost {
     StartedHost {
         pid,
