@@ -8,10 +8,10 @@ use crate::modules::fs::clipboard::fs_clipboard_paths;
 use crate::modules::fs::copy::{copy_to_directory, CopyFailure, CopyResult, MAX_COPY_SOURCES};
 use crate::modules::fs::index::FileIndexState;
 use crate::modules::fs::mutate::{
-    authorize_mutation_entry_path, create_dir_path, create_file_path, fs_move_impl_path,
-    note_changed, FsDeleteBatchResult, FsMoveResult,
+    authorize_mutation_entry_path, create_dir_path, create_file_path, note_changed,
+    FsDeleteBatchResult, FsMoveResult,
 };
-use super::root::canonical_root;
+use super::root::{canonical_root, fs_move_impl_path};
 
 /// Returns this page's stable Explorer ID for a space and workspace root.
 #[tauri::command]
