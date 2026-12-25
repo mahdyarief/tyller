@@ -1,0 +1,340 @@
+import { MenuItem } from "@/ui/menu-items";
+import { DropdownMenu } from "@/ui/menu-popup";
+import { Icon } from "@/ui/Icon";
+import { toast } from "@/ui/toast";
+import {
+  ArrowDown01Icon,
+  ArrowUp01Icon,
+  Cancel01Icon,
+  ComputerTerminal02Icon,
+  Copy01Icon,
+  MoreHorizontalIcon,
+  Refresh01Icon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons";
+import type { BlockMatch, PositionedBlock } from "@/features/terminal/block/lib/blockTypes";
+import type { GhosttyBlockSession, WatermarkState } from "@/features/terminal/ghostty/ghosttyBlockSessions";
+import { writeTerminalClipboard } from "@/features/terminal/lib/terminalClipboard";
+import { type Accessor, createEffect, createSignal, For, onSettled, Show } from "solid-js";
+
+function formatDuration(ms: number): string | null {
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  if (ms < 1000) return `${ms}ms`;
+  const tenths = Math.round(ms / 100);
+  if (tenths < 100) return `${(tenths / 10).toFixed(1)}s`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    const rest = seconds % 60;
+    return rest ? `${minutes}m ${rest}s` : `${minutes}m`;
+  }
+  const totalMinutes = Math.round(ms / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const rest = totalMinutes % 60;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+}
+
+function copy(text: string | Promise<string>, message: string) {
+  void writeTerminalClipboard(text).then(
+    () => toast.success(message),
+    () => toast.error("Could not copy this block", { id: "terminal-copy" }),
+  );
+}
+
+export function Toolbar(props: {
+  block: Accessor<PositionedBlock>;
+  prompt: Accessor<boolean>;
+  state: GhosttyBlockSession;
+  onRunAgain: (command: string) => void;
+  onSearch: (id: string) => void;
+  onRestoreFocus: () => void;
+}) {
+  const duration = () => {
+    const block = props.block();
+    return block.running
+      ? null
+      : formatDuration(block.finishedAt - block.startedAt);
+  };
+  const canRunAgain = () => !props.block().running && props.block().canRerun;
+  const readOutput = async () => {
+    const output = await props.state.controller?.readOutputById(
+      props.block().id,
+    );
+    if (output == null) throw new Error("Block is no longer available");
+    return output;
+  };
+
+  return (
+    <div class="bt-tools">
+      <Show
+        when={
+          !props.block().running &&
+          !props.block().ok &&
+          props.block().exitCode !== null
+        }
+      >
+        <span class="bt-exit">exit {props.block().exitCode}</span>
+      </Show>
+      <Show when={duration()}>
+        {(text) => <span class="bt-dur">{text()}</span>}
+      </Show>
+      <Show when={canRunAgain()}>
+        <button
+          type="button"
+          title="Run again"
+          class="bt-btn"
+          disabled={!props.prompt()}
+          onClick={() => props.onRunAgain(props.block().command)}
+        >
+          <Icon icon={Refresh01Icon} size={12.5} strokeWidth={1.75} />
+        </button>
+      </Show>
+      <DropdownMenu
+        label="Block actions"
+        align="end"
+        class="[--menu-content-min-width:11rem]"
+        restoreFocus={props.onRestoreFocus}
+        trigger={(trigger) => (
+          <button
+            type="button"
+            title="Block actions"
+            class="bt-btn"
+            aria-haspopup="menu"
+            aria-expanded={trigger.open() ? "true" : "false"}
+            aria-controls={trigger.open() ? trigger.id : undefined}
+            id={trigger.triggerId}
+            onKeyDown={trigger.onKeyDown}
+            onClick={trigger.toggle}
+          >
+            <Icon icon={MoreHorizontalIcon} size={14} strokeWidth={1.75} />
+          </button>
+        )}
+      >
+        {() => (
+          <>
+            <BlockAction
+              icon={Refresh01Icon}
+              label="Run again"
+              disabled={!canRunAgain() || !props.prompt()}
+              onClick={() => props.onRunAgain(props.block().command)}
+            />
+            <BlockAction
+              icon={Copy01Icon}
+              label="Copy command"
+              disabled={!props.block().command}
+              onClick={() => copy(props.block().command, "Command copied")}
+            />
+            <BlockAction
+              icon={ComputerTerminal02Icon}
+              label="Copy output"
+              onClick={() => copy(readOutput(), "Output copied")}
+            />
+            <BlockAction
+              icon={Copy01Icon}
+              label="Copy command and output"
+              onClick={() => {
+                const command = props.block().command;
+                copy(
+                  readOutput().then((output) => `$ ${command}\n${output}`),
+                  "Block copied",
+                );
+              }}
+            />
+            <BlockAction
+              icon={Search01Icon}
+              label="Find in block"
+              onClick={() => props.onSearch(props.block().id)}
+            />
+          </>
+        )}
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function BlockAction(props: {
+  icon: typeof Copy01Icon;
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <MenuItem
+      class="gap-2 text-xs"
+      disabled={props.disabled}
+      onSelect={props.onClick}
+    >
+      <Icon icon={props.icon} size={13} strokeWidth={1.75} />
+      {props.label}
+    </MenuItem>
+  );
+}
+
+export function BlockSearch(props: {
+  clearSearch: () => void;
+  searchBlock(query: string, signal: AbortSignal): Promise<BlockMatch[]>;
+  revealMatch(match: BlockMatch): void;
+  onClose(): void;
+}) {
+  const [matches, setMatches] = createSignal<BlockMatch[]>([]);
+  const [index, setIndex] = createSignal(0);
+  const [pending, setPending] = createSignal(false);
+  let input!: HTMLInputElement;
+  let search: AbortController | undefined;
+
+  onSettled(() => {
+    input.focus();
+    return () => search?.abort();
+  });
+  const run = (query: string) => {
+    search?.abort();
+    props.clearSearch();
+    setMatches([]);
+    setIndex(0);
+    setPending(!!query);
+    if (!query) return;
+    const controller = new AbortController();
+    search = controller;
+    void props.searchBlock(query, controller.signal).then(
+      (found) => {
+        if (controller.signal.aborted) return;
+        setPending(false);
+        setMatches(found);
+        if (found[0]) props.revealMatch(found[0]);
+      },
+      () => {
+        if (controller.signal.aborted) return;
+        setPending(false);
+        toast.error("Could not search this block");
+      },
+    );
+  };
+  const navigate = (direction: -1 | 1) => {
+    const found = matches();
+    if (!found.length) return;
+    const next = (index() + direction + found.length) % found.length;
+    setIndex(next);
+    props.revealMatch(found[next]);
+  };
+
+  return (
+    <div class="bt-search pointer-events-auto">
+      <Icon icon={Search01Icon} size={12} strokeWidth={1.75} />
+      <input
+        ref={input}
+        class="bt-search-input"
+        aria-label="Find in block"
+        placeholder="Find in block"
+        onInput={(event) => run(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            navigate(event.shiftKey ? -1 : 1);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            props.onClose();
+          }
+        }}
+      />
+      <span class="bt-search-count">
+        {pending()
+          ? "Searching"
+          : matches().length
+            ? `${index() + 1}/${matches().length}`
+            : "0"}
+      </span>
+      <SearchButton
+        title="Previous"
+        icon={ArrowUp01Icon}
+        onClick={() => navigate(-1)}
+      />
+      <SearchButton
+        title="Next"
+        icon={ArrowDown01Icon}
+        onClick={() => navigate(1)}
+      />
+      <SearchButton title="Close" icon={Cancel01Icon} onClick={props.onClose} />
+    </div>
+  );
+}
+
+function SearchButton(props: {
+  title: string;
+  icon: typeof Copy01Icon;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      title={props.title}
+      onClick={props.onClick}
+      class="bt-btn"
+    >
+      <Icon icon={props.icon} size={13} strokeWidth={1.75} />
+    </button>
+  );
+}
+
+
+export function Watermark(props: { state: GhosttyBlockSession }) {
+  const [status, setStatus] = createSignal<WatermarkState>("hidden");
+  const [gone, setGone] = createSignal(false);
+  createEffect(gone, (removed) => {
+    if (removed) return;
+    const update = () => setStatus(props.state.watermark());
+    const unsubscribe = props.state.subscribeContent(update);
+    update();
+    return unsubscribe;
+  });
+  createEffect(status, (next) => {
+    if (next !== "dead") return;
+    const timeout = setTimeout(() => setGone(true), 600);
+    return () => clearTimeout(timeout);
+  });
+
+  return (
+    <Show when={!gone()}>
+      <div
+        aria-hidden="true"
+        class={[
+          "pointer-events-none absolute inset-0 z-[5] flex select-none flex-col items-center justify-center gap-8",
+          "transition-[opacity,transform] duration-500 ease-out",
+          status() === "visible"
+            ? "translate-y-0 opacity-100"
+            : "translate-y-2 opacity-0",
+        ]}
+      >
+        <img
+          src="/logo.png"
+          alt=""
+          draggable={false}
+          class="size-24 rounded-3xl shadow-lg shadow-black/25"
+        />
+        <div class="grid grid-cols-[auto_auto] items-center gap-x-12 gap-y-3 text-[13px]">
+          <Hint label="Browse your command history" keys="↑" />
+          <Hint label="Autocomplete paths and commands" keys="Tab" />
+        </div>
+      </div>
+    </Show>
+  );
+}
+
+function Hint(props: { label: string; keys: string }) {
+  return (
+    <>
+      <span class="justify-self-start text-muted-foreground/60">
+        {props.label}
+      </span>
+      <span class="flex items-center gap-1 justify-self-end">
+        <For each={props.keys.split(" ")}>
+          {(key) => (
+            <kbd class="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-md border border-border/45 bg-muted/30 px-1.5 font-sans text-[11px] font-medium text-muted-foreground/80">
+              {key}
+            </kbd>
+          )}
+        </For>
+      </span>
+    </>
+  );
+}
