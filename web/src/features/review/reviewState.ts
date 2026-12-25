@@ -13,7 +13,7 @@ import {
   onRepositoryChanged,
   requestFileRefresh,
 } from "@/core/gitChanges";
-import { type MenuAction } from "@/ui/menu-items";
+import type { MenuAction } from "@/ui/menu-items";
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, untrack } from "solid-js";
 import { clock, commentTarget, commentText, files as countFiles, type Draft, problemText, type ReviewAgent, refusalText } from "./model";
 

@@ -1,7 +1,7 @@
-export type { ResizablePanelHandle } from "./resizableContext";
+export type { ResizablePanelHandle } from "./resizable-context";
 
-export { ResizablePanelGroup } from "./ResizablePanelGroup";
+export { ResizablePanelGroup } from "./resizable-panel-group";
 
-export { ResizablePanel } from "./ResizablePanel";
+export { ResizablePanel } from "./resizable-panel";
 
-export { ResizableHandle } from "./ResizableHandle";
+export { ResizableHandle } from "./resizable-handle";

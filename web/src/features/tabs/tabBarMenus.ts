@@ -1,7 +1,7 @@
 import type { TabBarProps } from "./TabBar";
 import type { Tab_Serialize } from "@/core/commands";
 import { defaultShellPath } from "@/features/terminal/lib/shells";
-import { type MenuAction } from "@/ui/menu-items";
+import type { MenuAction } from "@/ui/menu-items";
 import { ArrowRight01Icon, BotIcon, Cancel01Icon, CancelCircleIcon, CombineIcon, ComputerTerminal02Icon, GitBranchIcon, LayoutTwoColumnIcon, LayoutTwoRowIcon, Globe02Icon, IncognitoIcon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { type MainTab, mainTabAgent } from "./groupStrip";
 import {
@@ -219,7 +219,7 @@ export function createTabBarMenus(props: TabBarProps, tabState: ReturnType<typeo
       submenu:
         props.spaceEnv?.kind !== "wsl" &&
         (props.shells?.length ?? 0) > (props.spaceEnv?.kind === "ssh" ? 0 : 1) &&
-        !!props.onPickShell
+        props.onPickShell
           ? props.shells!.map((shell) => ({
               label: shell.name,
               title: shell.path,

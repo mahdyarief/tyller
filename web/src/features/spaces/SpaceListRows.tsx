@@ -7,8 +7,8 @@ import type {
 import { useTopic } from "@/core/state";
 import { type TabAgents, TabIcon, tabLabel } from "@/features/tabs";
 import { Icon } from "@/ui/Icon";
-import { Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
-import { type JSX } from "@solidjs/web";
+import { Cancel01Icon, type Delete02Icon } from "@hugeicons/core-free-icons";
+import type { JSX } from "@solidjs/web";
 import { Show, untrack } from "solid-js";
 import { edgeFor } from "./spaceListState";
 import type { Source, Target } from "./spaceListState";

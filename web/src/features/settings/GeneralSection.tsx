@@ -1,4 +1,4 @@
-import { type ThemePref } from "@/core/commands";
+import type { ThemePref } from "@/core/commands";
 import { dyPrefs, setDyPref } from "@/core/dyPrefs";
 import { IS_MAC } from "@/core/platform";
 import { Button } from "@/ui/button";

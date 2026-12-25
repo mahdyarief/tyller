@@ -1,4 +1,4 @@
-import { type AgentInstanceCount } from "@/features/agents";
+import type { AgentInstanceCount } from "@/features/agents";
 import { For } from "solid-js";
 export const counts = [1, 2, 3, 4] as const;
 

@@ -2,7 +2,7 @@ import { type CopyResult, commands } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
 import { type ToastId, toast } from "@/ui/toast";
 import type { ExplorerProps } from "./ExplorerTree";
-import { createExplorerState } from "./explorerState";
+import type { createExplorerState } from "./explorerState";
 
 // Rust keeps one file clipboard per webview, shared across workspace changes.
 // Only pastes queued behind a failed copy should skip the old contents.

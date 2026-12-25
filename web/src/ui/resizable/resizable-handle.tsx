@@ -1,8 +1,8 @@
 import { cn } from "@/core/utils";
 import { createMemo, createSignal, omit, onCleanup, onSettled } from "solid-js";
 import { resizeDivider } from "./layout";
-import { useGroup } from "./resizableContext";
-import type { HandleProps } from "./resizableContext";
+import { useGroup } from "./resizable-context";
+import type { HandleProps } from "./resizable-context";
 
 export function ResizableHandle(props: HandleProps) {
   const rest = omit(

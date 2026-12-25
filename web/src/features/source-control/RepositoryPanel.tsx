@@ -1,4 +1,4 @@
-import { type WorkspaceEnv } from "@/core/commands";
+import type { WorkspaceEnv } from "@/core/commands";
 import { IS_MAC } from "@/core/platform";
 import { ScmTooltip } from "@/features/source-control/ScmTooltip";
 import { Button } from "@/ui/button";

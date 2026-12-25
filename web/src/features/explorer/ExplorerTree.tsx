@@ -1,4 +1,4 @@
-import { type SearchHit } from "@/core/commands";
+import type { SearchHit } from "@/core/commands";
 import { parentDir } from "@/core/pathParent";
 import { isWithinRoot } from "@/features/explorer/lib/cwdFollow";
 import { Button } from "@/ui/button";

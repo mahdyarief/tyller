@@ -1,6 +1,6 @@
-import { type Preferences, type WorkspaceEnv } from "@/core/commands";
-import { type MenuAnchor } from "@/ui/menu-popup";
-import { type ExplorerPathDropTarget } from "./drag";
+import type { Preferences, WorkspaceEnv } from "@/core/commands";
+import type { MenuAnchor } from "@/ui/menu-popup";
+import type { ExplorerPathDropTarget } from "./drag";
 import type { FileExplorerHandle } from "./FileExplorer";
 
 export type Props = {

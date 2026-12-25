@@ -81,7 +81,7 @@ describe("quick-key bar visibility (BC4)", () => {
     // The /app/ terminal passes typingBar={remoteGrant.input && narrow()}.
     // This guards the wiring so a coarse-pointer regression is caught.
     const src = await import("node:fs").then((fs) =>
-      fs.readFileSync("web/src/app/appViews.tsx", "utf8"),
+      fs.readFileSync("web/src/app/AppViews.tsx", "utf8"),
     );
     expect(src).toContain("typingBar={remoteGrant.input && narrow()}");
     expect(src).not.toContain("typingBar={remoteGrant.input && (drawerMode() || coarse())}");

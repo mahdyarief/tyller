@@ -27,8 +27,8 @@ import {
   INPUT_CAPACITY_ALIGNMENT,
   MAX_SCROLLBACK_BYTES,
   MAX_SCROLLBACK_LINES,
-} from "./TyllerGhosttyTerminal";
-import { REUSABLE_INPUT_LIMIT } from "./terminalOps";
+  REUSABLE_INPUT_LIMIT,
+} from "./terminalLimits";
 import {
   type RenderViewCache,
   clearRenderViewCache,

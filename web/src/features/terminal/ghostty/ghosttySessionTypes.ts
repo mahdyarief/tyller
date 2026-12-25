@@ -105,10 +105,6 @@ export type GhosttyStartupTimings = {
   firstPromptMs: number | null;
 };
 
-const sessions = new Map<number, GhosttySession>();
-const textEncoder = new TextEncoder();
-const oscClipboard = new LatestClipboardWrite(writeTerminalClipboard);
-
 export type GhosttySessionPreferences = {
   terminalCursorBlink: GhosttySurfaceBaseOptions["cursorBlink"];
   terminalCursorStyle: GhosttySurfaceBaseOptions["cursorStyle"];

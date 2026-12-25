@@ -1,6 +1,6 @@
-import { attemptGc } from "./workloadInstrumentation";
-import { sync } from "./workloadPanes";
-import { type GcKind, type Run, native, number, pause } from "./workloadTypes";
+import { attemptGc } from "./workload-instrumentation";
+import { sync } from "./workload-panes";
+import { type GcKind, type Run, native, number, pause } from "./workload-types";
 
 
 /**

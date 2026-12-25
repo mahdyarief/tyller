@@ -1,5 +1,6 @@
 import type { GhosttyTerminalEvent } from "./types";
 
+export const MAX_HYPERLINK_URI_BYTES = 32 * 1024;
 const TERMINAL_EVENT_HEADER_BYTES = 5;
 const MAX_TERMINAL_EVENT_PAYLOAD_BYTES = 1024 * 1024;
 export const terminalTextDecoder = new TextDecoder();

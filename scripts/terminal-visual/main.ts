@@ -6,9 +6,9 @@
  * See README.md for the query parameters and workflow.
  */
 import "@/app/styles/fonts.css";
-import { runBench } from "./harnessBench";
-import { captureFrame, installHarnessHooks, post, readback } from "./harnessHooks";
-import { PALETTE, pack, pattern, theme } from "./harnessPattern";
+import { runBench } from "./harness-bench";
+import { captureFrame, installHarnessHooks, post, readback } from "./harness-hooks";
+import { PALETTE, pack, pattern, theme } from "./harness-pattern";
 
 const params = new URLSearchParams(location.search);
 installHarnessHooks(params);

@@ -1,4 +1,4 @@
-import { type GcKind, macrotask, native } from "./workloadTypes";
+import { type GcKind, macrotask, native } from "./workload-types";
 
 // ---------------------------------------------------------------------------------------------
 // Optional canvas lifecycle instrumentation (lab-only; patches DOM/WebGPU prototypes)

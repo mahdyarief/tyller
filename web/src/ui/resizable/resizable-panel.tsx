@@ -1,6 +1,6 @@
 import { createEffect, createUniqueId, omit, onSettled, untrack } from "solid-js";
-import { useGroup } from "./resizableContext";
-import type { PanelProps } from "./resizableContext";
+import { useGroup } from "./resizable-context";
+import type { PanelProps } from "./resizable-context";
 
 export function ResizablePanel(props: PanelProps) {
   const rest = omit(

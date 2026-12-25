@@ -2,8 +2,8 @@ import { untrack } from "solid-js";
 import { errorText, newRequestId, withoutShown } from "./approveGroup";
 import { flights, mergeCatalog } from "./workerSessionModel";
 import type { WorkerSessionProps, Member, WorkerResult, TaskStatus } from "./workerSessionModel";
-import { createWorkerSessionState } from "./workerSessionState";
-import { createWorkerRequests } from "./workerRequests";
+import type { createWorkerSessionState } from "./workerSessionState";
+import type { createWorkerRequests } from "./workerRequests";
 
 export function createCoordinatorActions(props: WorkerSessionProps, state: ReturnType<typeof createWorkerSessionState>, requests: ReturnType<typeof createWorkerRequests>) {
   const { continuing, setContinuing, setConfirmStop, setBusy, setError, send, scope, applyResult, relist, key, confirmStop, runs, setRuns, catalog, setCatalog, group } = state;

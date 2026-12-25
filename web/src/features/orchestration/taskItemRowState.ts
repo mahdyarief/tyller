@@ -4,8 +4,8 @@ import { pasteHint } from "./PasteText";
 import type { Run, TaskStatus } from "./WorkerPanel";
 import { taskLiveRun } from "./TaskItemRow";
 import type { TaskItemRowProps } from "./TaskItemRow";
-import { finishedTask, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./taskRowModel";
-import type { TaskRowData } from "./taskRowModel";
+import { finishedTask, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./TaskRowModel";
+import type { TaskRowData } from "./TaskRowModel";
 
 export function createTaskItemRow(props: TaskItemRowProps) {
   const session = props.session;

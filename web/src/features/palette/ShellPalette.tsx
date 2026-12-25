@@ -5,7 +5,7 @@ import { AlertCircleIcon, CommandIcon, SearchIcon } from "@hugeicons/core-free-i
 import { For, Show } from "solid-js";
 import { createPaletteSearch } from "./paletteSearch";
 import type { Props } from "./paletteSearch";
-import { createPaletteRows } from "./paletteRows";
+import { createPaletteRows } from "./PaletteRows";
 import { PaletteIcon, KeyHint } from "./PaletteDecorations";
 
 const PLACEHOLDER = {
@@ -52,7 +52,7 @@ export function ShellPalette(props: Props) {
               strokeWidth={2}
               class="shrink-0 opacity-50"
             />
-            <paletteSearch.input
+            <input
               ref={paletteSearch.input}
               id="tyller-command-palette-input"
               type="text"

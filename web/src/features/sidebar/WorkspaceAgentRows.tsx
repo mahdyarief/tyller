@@ -1,4 +1,4 @@
-import { type AgentEntity_Serialize, type Tab_Serialize } from "@/core/commands";
+import type { AgentEntity_Serialize, Tab_Serialize } from "@/core/commands";
 import { displayAgent } from "@/features/agents";
 import { sessionStatus } from "@/features/agents/monitor/activity";
 import { StatusIcon } from "@/features/orchestration/TaskStatus";

@@ -4,8 +4,8 @@ import { places, rememberPlace } from "@/features/explorer/lib/places";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { createExplorerDrag } from "./drag";
 import type { ExplorerProps } from "./ExplorerTree";
-import { createExplorerState } from "./explorerState";
-import { createExplorerOperations } from "./explorerOperations";
+import type { createExplorerState } from "./explorerState";
+import type { createExplorerOperations } from "./explorerOperations";
 import { SLOW_MS } from "./explorerScope";
 
 export function createExplorerLifecycle(props: ExplorerProps, state: ReturnType<typeof createExplorerState>, operations: ReturnType<typeof createExplorerOperations>) {

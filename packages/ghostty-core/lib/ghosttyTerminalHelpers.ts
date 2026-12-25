@@ -1,2 +1,0 @@
-
-export const MAX_HYPERLINK_URI_BYTES = 32 * 1024;

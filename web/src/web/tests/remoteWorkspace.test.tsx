@@ -600,7 +600,7 @@ describe("remote readiness and app separation guards", () => {
       "App.tsx",
       "appBase.ts",
       "appPlaces.ts",
-      "appViews.tsx",
+      "AppViews.tsx",
     ]
       .map((file) => read(`web/src/app/${file}`))
       .join("\n");
@@ -732,7 +732,7 @@ describe("stage 4 QA fixes (B4)", () => {
     expect(tabBar).toContain('aria-selected={active() ? "true" : "false"}');
     const tabs = read("web/src/web/remoteTabActions.ts");
     expect(tabs).toContain("focusTab(tabId: number)");
-    const app = read("web/src/app/appViews.tsx");
+    const app = read("web/src/app/AppViews.tsx");
     expect(app).toContain("remoteTabs?.focusTab(tabId)");
   });
 

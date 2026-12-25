@@ -4,7 +4,7 @@ import type { WebGpuTerminalSurface } from "@/features/terminal/ghostty/gpu/WebG
 import type { getGhosttyCoreRuntime } from "@/features/terminal/ghostty/GhosttyCoreRuntime";
 import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
 import type { TerminalGpuTheme } from "@/features/terminal/ghostty/gpu/terminalVisuals";
-import type { InkAgent } from "./inkAgent";
+import type { InkAgent } from "./ink-agent";
 
 export type LabContext = {
   core: ReturnType<typeof getGhosttyCoreRuntime>;

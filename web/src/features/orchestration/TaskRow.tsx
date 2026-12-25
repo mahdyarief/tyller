@@ -5,8 +5,8 @@ import ContinueBox from "./ContinueBox";
 import { PasteText, pasteHint } from "./PasteText";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
 import type { WorkerSession } from "./WorkerPanel";
-import { DONE_STATES, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste, continueRow } from "./taskRowModel";
-import type { TaskRowData } from "./taskRowModel";
+import { DONE_STATES, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste, continueRow } from "./TaskRowModel";
+import type { TaskRowData } from "./TaskRowModel";
 import { handedBrief, copyBrief } from "./TaskItemRow";
 
 export default function TaskRow(props: {
@@ -405,35 +405,35 @@ export default function TaskRow(props: {
   );
 }
 
-export type { TaskRowData } from "./taskRowModel";
+export type { TaskRowData } from "./TaskRowModel";
 
-export { continueRow } from "./taskRowModel";
+export { continueRow } from "./TaskRowModel";
 
-export { runTask } from "./taskRowModel";
+export { runTask } from "./TaskRowModel";
 
-export { finishedTask } from "./taskRowModel";
+export { finishedTask } from "./TaskRowModel";
 
-export { TAKEN_OVER_NOTICE } from "./taskRowModel";
+export { TAKEN_OVER_NOTICE } from "./TaskRowModel";
 
-export { MISSING_NOTICE } from "./taskRowModel";
+export { MISSING_NOTICE } from "./TaskRowModel";
 
-export { TOOLS_NOTICE } from "./taskRowModel";
+export { TOOLS_NOTICE } from "./TaskRowModel";
 
-export { reachNotice } from "./taskRowModel";
+export { reachNotice } from "./TaskRowModel";
 
-export { coordinatorReachNotice } from "./taskRowModel";
+export { coordinatorReachNotice } from "./TaskRowModel";
 
-export { PASTE_STATE_TEXT } from "./taskRowModel";
+export { PASTE_STATE_TEXT } from "./TaskRowModel";
 
-export { pasteStateLine } from "./taskRowModel";
+export { pasteStateLine } from "./TaskRowModel";
 
-export { isTypingPaste } from "./taskRowModel";
+export { isTypingPaste } from "./TaskRowModel";
 
-export { createMinuteClock } from "./taskRowModel";
+export { createMinuteClock } from "./TaskRowModel";
 
-export { formatTaskTime } from "./taskRowModel";
+export { formatTaskTime } from "./TaskRowModel";
 
-export { AllowedNotice } from "./taskRowModel";
+export { AllowedNotice } from "./TaskRowModel";
 
 export type { TaskItemRowProps } from "./TaskItemRow";
 

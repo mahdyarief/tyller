@@ -18,7 +18,7 @@ import {
   type RenderStateCursor,
   type TerminalHandle,
 } from "./types";
-import { MAX_HYPERLINK_URI_BYTES } from "./ghosttyTerminalHelpers";
+import { MAX_HYPERLINK_URI_BYTES } from "./terminalEventDecoder";
 import { KeyEncoder } from "./keyEncoder";
 import {
   TerminalEventDecoder,

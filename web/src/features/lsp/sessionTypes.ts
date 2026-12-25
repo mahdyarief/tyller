@@ -1,7 +1,7 @@
 import type { LspCustomServer } from "@/core/commands";
 import type { Extension } from "@codemirror/state";
 import type { TyllerLspClient } from "@/features/lsp/lib/client";
-import { type LspPreset } from "@/core/lspPresets";
+import type { LspPreset } from "@/core/lspPresets";
 import type { Transport } from "codemirror-languageserver";
 
 export type LspSpawnConfig = {

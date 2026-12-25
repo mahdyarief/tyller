@@ -7,8 +7,8 @@ import { InlineName } from "./InlineName";
 import { FileRowHoverCard, GIT_TEXT } from "./FileRowHoverCard";
 import { isLoading, type Row } from "./tree";
 import type { ExplorerProps } from "./ExplorerTree";
-import { createExplorerState } from "./explorerState";
-import { createExplorerLifecycle } from "./explorerLifecycle";
+import type { createExplorerState } from "./explorerState";
+import type { createExplorerLifecycle } from "./explorerLifecycle";
 
 export function createExplorerRows(props: ExplorerProps, state: ReturnType<typeof createExplorerState>, lifecycle: ReturnType<typeof createExplorerLifecycle>) {
   const { root, explorer, names, isDirectory, expanded, edit, selected, node, shownMeta, rowId, held, focusTree, selectWithModifiers, expand, setEdit, finishEdit } = state;

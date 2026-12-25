@@ -7,11 +7,11 @@ import { IS_MAC, isPrimaryModifierPressed } from "@/core/platform";
 import { downloadMenuItem, isZipPath, showsUploadItems, uploadTargetDir } from "@/features/explorer/lib/transferMenu";
 import { isLiveServerPage } from "@/features/live-server/liveServer";
 import { invoke } from "@tauri-apps/api/core";
-import { type MenuAction } from "@/ui/menu-items";
+import type { MenuAction } from "@/ui/menu-items";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { ExplorerProps } from "./ExplorerTree";
-import { createExplorerState } from "./explorerState";
-import { createExplorerOperations } from "./explorerOperations";
+import type { createExplorerState } from "./explorerState";
+import type { createExplorerOperations } from "./explorerOperations";
 import type { Target, Context } from "./explorerScope";
 
 export function createExplorerMenu(props: ExplorerProps, state: ReturnType<typeof createExplorerState>, operations: ReturnType<typeof createExplorerOperations>) {

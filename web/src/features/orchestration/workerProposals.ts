@@ -4,23 +4,23 @@ import {
   newRequestId,
   withoutShown,
 } from "./approveGroup";
-import { createWorkerSessionState } from "./workerSessionState";
-import { createWorkerRequests } from "./workerRequests";
+import type { createWorkerSessionState } from "./workerSessionState";
+import type { createWorkerRequests } from "./workerRequests";
 import { flights } from "./workerSessionModel";
 import type { Member, GroupReview, Team } from "./workerSessionModel";
 
-export function createProposalActions(state: ReturnType<typeof createWorkerSessionState>, requests: ReturnType<typeof createWorkerRequests>) {
-  const { setConfirmStop, setBusy, setError, group, setGroup, send, scope, applyResult, setRuns, forgetShown, setCatalog, refreshShown, setShown, relist, key, catalog, setConfig } = state;
+export function createProposalActions(session: ReturnType<typeof createWorkerSessionState>, requests: ReturnType<typeof createWorkerRequests>) {
+  const { setConfirmStop, setBusy, setError, group, setGroup, send, scope, applyResult, setRuns, forgetShown, setCatalog, refreshShown, setShown, relist, key, catalog, setConfig } = session;
   const { withdraw } = requests;
   async function approveProposals(
     ids: string[],
     shown: Member[],
     allow: boolean,
   ) {
-    if (state.pending) return;
-    state.pending = "approveGroup";
+    if (session.pending) return;
+    session.pending = "approveGroup";
     setConfirmStop(undefined);
-    const current = ++state.generation;
+    const current = ++session.generation;
     setBusy(true);
     setError("");
     const existing = group();
@@ -51,13 +51,13 @@ export function createProposalActions(state: ReturnType<typeof createWorkerSessi
           approvalId: state.approvalId,
           claimed: state.claimed,
           allow: allow && !state.claimed && !state.approvalId,
-          isCurrent: () => current === state.generation,
+          isCurrent: () => current === session.generation,
           onDraft: (members) => {
             state = { ...state, claimed: members };
             setGroup(state);
           },
           onAllow: (result) => {
-            if (current === state.generation) applyResult(result);
+            if (current === session.generation) applyResult(result);
           },
           onReserved: (result, reqId, appId) => {
             state = {
@@ -67,7 +67,7 @@ export function createProposalActions(state: ReturnType<typeof createWorkerSessi
               failed: false,
               claimed: state.claimed ?? result.members?.map(withoutShown),
             };
-            if (current === state.generation) {
+            if (current === session.generation) {
               setGroup(state);
               if (result.runs) setRuns(result.runs);
             }
@@ -77,7 +77,7 @@ export function createProposalActions(state: ReturnType<typeof createWorkerSessi
         if (outcome.outcome === "approved") {
           forgetShown(ids);
           setGroup(undefined);
-          if (current !== state.generation) return;
+          if (current !== session.generation) return;
           setCatalog(
             (c) =>
               c && {
@@ -96,7 +96,7 @@ export function createProposalActions(state: ReturnType<typeof createWorkerSessi
         if (outcome.outcome === "stale_context") {
           refreshShown(ids);
           setGroup(undefined);
-          state.listNeeded = true;
+          session.listNeeded = true;
           return;
         }
         state = {
@@ -107,7 +107,7 @@ export function createProposalActions(state: ReturnType<typeof createWorkerSessi
           requestId: outcome.requestId,
           approvalId: outcome.approvalId,
         };
-        if (current !== state.generation) return;
+        if (current !== session.generation) return;
         setShown(ids, outcome.members);
         setGroup(state);
         if (outcome.result.runs) setRuns(outcome.result.runs);
@@ -120,17 +120,17 @@ export function createProposalActions(state: ReturnType<typeof createWorkerSessi
           // A partial launch may have escaped; read runs once, never retry it.
           state = { ...state, failed: true };
           setGroup(state);
-          state.listNeeded = true;
+          session.listNeeded = true;
         } else {
           // Nothing was claimed here, so the group may be gone.
           forgetShown(ids);
           setGroup(undefined);
-          state.listNeeded = true;
+          session.listNeeded = true;
         }
       } finally {
-        state.pending = undefined;
+        session.pending = undefined;
         setBusy(false);
-        if (state.alive) void relist();
+        if (session.alive) void relist();
       }
     })();
     flights.set(key, work);
@@ -148,8 +148,8 @@ export function createProposalActions(state: ReturnType<typeof createWorkerSessi
   }
   /** Reads the stored team first, so everything not patched goes back as is. */
   async function saveTeam(patch: (team: Team) => Team) {
-    if (state.pending) return;
-    state.pending = "saveSettings";
+    if (session.pending) return;
+    session.pending = "saveSettings";
     setBusy(true);
     setError("");
     try {
@@ -162,13 +162,13 @@ export function createProposalActions(state: ReturnType<typeof createWorkerSessi
       });
       setConfig(result.team);
       applyResult(result);
-      state.listNeeded = true;
+      session.listNeeded = true;
     } catch (e) {
       setError(errorText(e));
     } finally {
-      state.pending = undefined;
+      session.pending = undefined;
       setBusy(false);
-      if (state.alive) void relist();
+      if (session.alive) void relist();
     }
   }
   return {

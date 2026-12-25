@@ -1,4 +1,4 @@
-import type { AppPanes } from "@/app/appPanes";
+import type { AppPanes } from "@/app/AppPanes";
 import { runPaneAction } from "@/app/appParts";
 import { setWelcomeSeen } from "@/app/welcomeSeen";
 import { reportError } from "@/app/close";

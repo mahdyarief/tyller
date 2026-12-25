@@ -7,8 +7,8 @@
 //
 // Output is fed through the same GhosttyTerminalModelApi.write() the default workload uses; no
 // PTY, shell, Tauri IPC or React is involved.
-import { canvasProbe } from "./canvasProbe";
-import { attemptGc, installCanvasInstrumentation } from "./workloadInstrumentation";
+import { canvasProbe } from "./canvas-probe";
+import { attemptGc, installCanvasInstrumentation } from "./workload-instrumentation";
 import {
   buildAgents,
   buildMixedTabs,
@@ -17,7 +17,7 @@ import {
   startHeartbeat,
   stopAgents,
   sync,
-} from "./workloadPanes";
+} from "./workload-panes";
 import {
   type GcKind,
   type LabContext,
@@ -26,7 +26,7 @@ import {
   number,
   pause,
   windowPresentationDiagnostics,
-} from "./workloadTypes";
+} from "./workload-types";
 
 export type { LabContext };
 

@@ -22,8 +22,8 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { workspaceAgents, arrangeWorkspaceAgents, lookalikes, StateMark, rowKey, clockTime, formatAge } from "./workspaceAgentRows";
-import type { WorkersBoard, Row, Hooks } from "./workspaceAgentRows";
+import { workspaceAgents, arrangeWorkspaceAgents, lookalikes, StateMark, rowKey, clockTime, formatAge } from "./WorkspaceAgentRows";
+import type { WorkersBoard, Row, Hooks } from "./WorkspaceAgentRows";
 
 export default function WorkspaceAgents(props: {
   spaceId: string;
@@ -458,10 +458,10 @@ export default function WorkspaceAgents(props: {
   );
 }
 
-export type { WorkersBoard } from "./workspaceAgentRows";
+export type { WorkersBoard } from "./WorkspaceAgentRows";
 
-export { arrangeWorkspaceAgents } from "./workspaceAgentRows";
+export { arrangeWorkspaceAgents } from "./WorkspaceAgentRows";
 
-export { formatAge } from "./workspaceAgentRows";
+export { formatAge } from "./WorkspaceAgentRows";
 
-export { workspaceAgents } from "./workspaceAgentRows";
+export { workspaceAgents } from "./WorkspaceAgentRows";

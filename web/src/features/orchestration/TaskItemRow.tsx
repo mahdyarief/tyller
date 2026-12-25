@@ -11,8 +11,8 @@ import { PasteText } from "./PasteText";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-import { DONE_STATES, pasteStateLine, isTypingPaste } from "./taskRowModel";
-import type { TaskRowData } from "./taskRowModel";
+import { DONE_STATES, pasteStateLine, isTypingPaste } from "./TaskRowModel";
+import type { TaskRowData } from "./TaskRowModel";
 import { createTaskItemRow } from "./taskItemRowState";
 
 export type TaskItemRowProps = {

@@ -1,4 +1,4 @@
-import type { AppViews } from "@/app/appViews";
+import type { AppViews } from "@/app/AppViews";
 import { commands } from "@/core/commands";
 import { hasFullAccess } from "@/core/remoteWorkspace";
 import { displayAgent } from "@/features/agents";

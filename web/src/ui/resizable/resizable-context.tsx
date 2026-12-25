@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createContext, useContext } from "solid-js";
-import { type Limits, type PanelLength } from "./layout";
+import type { Limits, PanelLength } from "./layout";
 
 export type Orientation = "horizontal" | "vertical";
 

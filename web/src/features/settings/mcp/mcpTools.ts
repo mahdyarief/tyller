@@ -1,4 +1,4 @@
-import { type Preset, type ToolConfig, type ToolEntry, type ToolRow } from "./tools";
+import type { Preset, ToolConfig, ToolEntry, ToolRow } from "./tools";
 
 export type View =
   | { kind: "pick" }

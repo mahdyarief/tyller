@@ -1,6 +1,6 @@
 import { WebGpuTerminalSurface } from "@/features/terminal/ghostty/gpu/WebGpuTerminalSurface";
-import { InkAgent, driverStats } from "./inkAgent";
-import { canvasStats } from "./workloadInstrumentation";
+import { InkAgent, driverStats } from "./ink-agent";
+import { canvasStats } from "./workload-instrumentation";
 import {
   type LabContext,
   type Pane,
@@ -8,7 +8,7 @@ import {
   native,
   webGpuTerminalRuntimeDiagnostics,
   windowPresentationDiagnostics,
-} from "./workloadTypes";
+} from "./workload-types";
 
 // ---------------------------------------------------------------------------------------------
 // Pane construction
