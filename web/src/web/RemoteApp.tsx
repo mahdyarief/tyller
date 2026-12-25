@@ -1,5 +1,10 @@
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
-import { displayAgent } from "@/features/agents/lib/format";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Show,
+  untrack,
+} from "solid-js";
 import { isTabGone } from "@/core/errorMessage";
 import {
   fetchDevice,
@@ -13,393 +18,43 @@ import {
   activePane,
   panes,
   createTabsSnapshot,
-  type RemotePane,
   type RemoteTab,
   type TabsSnapshotController,
 } from "./tabs";
 import { RemoteTerminal } from "./terminal/RemoteTerminal";
+import { PanePicker, TabList } from "./MonitorTabList";
+import {
+  filterGroups,
+  groupBySpace,
+  newlyWaiting,
+  notificationsSupported,
+  pickCurrent,
+  readStorage,
+  saveFit,
+  saveSelection,
+  tabKey,
+  waitingTabs,
+} from "./monitorTabs";
+
+export {
+  SPACE_COLORS,
+  spaceInitial,
+  type Group,
+  groupAccent,
+  waitingTabs,
+  attentionCount,
+  newlyWaiting,
+  notificationsSupported,
+  filterGroups,
+  groupBySpace,
+  shortCwd,
+  needsCloseConfirm,
+  tabKey,
+  pickCurrent,
+} from "./monitorTabs";
 
 export const UNASSIGNED_MESSAGE =
   "No spaces assigned. Ask the desktop owner to grant access.";
-
-const STATE_LABEL: Record<string, string> = {
-  working: "running",
-  attention: "waiting",
-  finished: "done",
-  idle: "idle",
-  quiet: "quiet",
-};
-
-const STATE_COLOR: Record<string, string> = {
-  working: "bg-emerald-500",
-  attention: "bg-amber-500",
-  finished: "bg-sky-500",
-  idle: "bg-muted-foreground",
-};
-
-/** Decorative per-space accents (same palette the desktop uses). */
-export const SPACE_COLORS = [
-  "oklch(0.62 0.17 254)",
-  "oklch(0.60 0.18 296)",
-  "oklch(0.65 0.16 162)",
-  "oklch(0.74 0.16 78)",
-  "oklch(0.64 0.20 18)",
-  "oklch(0.68 0.13 212)",
-  "oklch(0.68 0.18 44)",
-  "oklch(0.66 0.19 350)",
-] as const;
-
-export function spaceInitial(name: string): string {
-  const ch = name.trim()[0];
-  return ch ? ch.toUpperCase() : "?";
-}
-
-export type Group = {
-  key: string;
-  label: string;
-  workspace: string;
-  host: "desktop" | "browser";
-  spaceId?: string;
-  color?: number;
-  tabs: RemoteTab[];
-};
-
-export function groupAccent(group: Pick<Group, "key" | "color">): string {
-  if (group.color != null && SPACE_COLORS[group.color]) {
-    return SPACE_COLORS[group.color]!;
-  }
-  let hash = 0;
-  for (const ch of group.key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return SPACE_COLORS[hash % SPACE_COLORS.length]!;
-}
-
-export function waitingTabs(tabs: readonly RemoteTab[]): RemoteTab[] {
-  return tabs.filter((tab) => tab.agent?.state === "attention");
-}
-
-export function attentionCount(tabs: readonly RemoteTab[]): number {
-  return waitingTabs(tabs).length;
-}
-
-export function newlyWaiting(
-  previous: readonly RemoteTab[],
-  next: readonly RemoteTab[],
-): RemoteTab[] {
-  const before = new Map(previous.map((tab) => [tabKey(tab), tab.agent?.state]));
-  return next.filter(
-    (tab) => tab.agent?.state === "attention" && before.get(tabKey(tab)) !== "attention",
-  );
-}
-
-export function notificationsSupported(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.isSecureContext &&
-    "Notification" in window
-  );
-}
-
-export function filterGroups(groups: readonly Group[], query: string): Group[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [...groups];
-  return groups
-    .map((group) => ({
-      ...group,
-      tabs: group.tabs.filter((tab) =>
-        [tab.title, group.label, tab.cwd ?? ""].some((text) =>
-          text.toLowerCase().includes(needle),
-        ),
-      ),
-    }))
-    .filter((group) => group.tabs.length > 0);
-}
-
-export function groupBySpace(tabs: readonly RemoteTab[]): Group[] {
-  const groups = new Map<string, Group>();
-  for (const tab of tabs) {
-    const workspace = tab.workspace?.label ?? "Local";
-    const key = tab.spaceId ?? `${tab.window}:${tab.workspace?.key ?? "local"}`;
-    const group = groups.get(key) ?? {
-      key,
-      label: tab.spaceName || workspace,
-      workspace,
-      host: tab.window.startsWith("remote-") ? "browser" : "desktop",
-      spaceId: tab.spaceId,
-      color: tab.spaceColor,
-      tabs: [] as RemoteTab[],
-    };
-    group.tabs.push(tab);
-    groups.set(key, group);
-  }
-  const waitingFirst = (group: Group) =>
-    group.tabs.some((tab) => tab.agent?.state === "attention") ? 0 : 1;
-  return [...groups.values()].sort(
-    (left, right) =>
-      waitingFirst(left) - waitingFirst(right) || left.label.localeCompare(right.label),
-  );
-}
-
-export function shortCwd(cwd: string | undefined): string | null {
-  if (!cwd) return null;
-  const parts = cwd.split(/[\\/]/).filter(Boolean);
-  if (parts.length <= 2) return cwd;
-  return `…/${parts.slice(-2).join("/")}`;
-}
-
-export function needsCloseConfirm(tab: RemoteTab): boolean {
-  return tab.agent?.state === "working" || tab.agent?.state === "attention";
-}
-
-export function tabKey(tab: RemoteTab): string {
-  return tab.spaceId ? `${tab.spaceId}:${tab.id}` : `${tab.window}:${tab.id}`;
-}
-
-export function pickCurrent(
-  tabs: readonly RemoteTab[],
-  selectedKey: string | null,
-): RemoteTab | null {
-  if (selectedKey) {
-    const exact = tabs.find((tab) => tabKey(tab) === selectedKey);
-    if (exact) return exact;
-    const separator = selectedKey.indexOf(":");
-    const space = separator === -1 ? "" : selectedKey.slice(0, separator);
-    const inSpace = tabs.find((tab) => tab.spaceId === space);
-    if (inSpace) return inSpace;
-  }
-  return tabs[0] ?? null;
-}
-
-const SELECTION_KEY = "tyller.monitor.selection";
-const COLLAPSED_KEY = "tyller.monitor.collapsed";
-const FIT_KEY = "tyller.monitor.fit";
-
-function readStorage(): { selection: string | null; collapsed: Set<string>; fit: boolean } {
-  let selection: string | null = null;
-  let collapsed = new Set<string>();
-  let fit = false;
-  try {
-    selection = localStorage.getItem(SELECTION_KEY);
-    const stored: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
-    if (Array.isArray(stored)) {
-      collapsed = new Set(stored.filter((k): k is string => typeof k === "string"));
-    }
-    fit = localStorage.getItem(FIT_KEY) === "1";
-  } catch {
-    // storage unavailable: defaults
-  }
-  return { selection, collapsed, fit };
-}
-
-function saveSelection(key: string): void {
-  try { localStorage.setItem(SELECTION_KEY, key); } catch { /* forgotten on reload */ }
-}
-function saveCollapsed(keys: Set<string>): void {
-  try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...keys])); } catch { /* forgotten */ }
-}
-function saveFit(on: boolean): void {
-  try { localStorage.setItem(FIT_KEY, on ? "1" : "0"); } catch { /* forgotten */ }
-}
-
-function AgentChip(props: { tab: RemoteTab }) {
-  const state = () => props.tab.agent?.state;
-  const kind = () => props.tab.agent?.kind ?? "agent";
-  return (
-    <Show when={state()}>
-      {(s) => (
-        <span class="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
-          <svg viewBox="0 0 16 16" aria-hidden="true" class="size-3">
-            <path d="M8 1l1.7 4.3L14 7l-4.3 1.7L8 13 6.3 8.7 2 7l4.3-1.7z" fill="currentColor" opacity="0.7" />
-          </svg>
-          <span class={`size-1.5 rounded-full ${STATE_COLOR[s()] ?? STATE_COLOR.idle}`} />
-          {kind().startsWith("custom-") ? displayAgent(kind()) : kind()}{" "}
-          {props.tab.agent?.silent && s() === "idle"
-            ? "running"
-            : (STATE_LABEL[s()] ?? "")}
-        </span>
-      )}
-    </Show>
-  );
-}
-
-function TabDetailsText(props: { tab: RemoteTab }): string {
-  const cwd = shortCwd(props.tab.cwd);
-  const count = panes(props.tab).length;
-  return [cwd, count > 1 ? `${count} panes` : null, props.tab.mode === "blocks" ? "blocks" : null]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function TabButton(props: {
-  tab: RemoteTab;
-  active: boolean;
-  onSelect: () => void;
-  onClose: (() => void) | null;
-}) {
-  const [confirming, setConfirming] = createSignal(false);
-  const details = () => TabDetailsText(props);
-  return (
-    <div class={`flex w-full items-stretch gap-2 rounded pr-1 text-xs ${props.active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50"}`}>
-      <button
-        type="button"
-        onClick={() => { setConfirming(false); props.onSelect(); }}
-        class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
-      >
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate">{props.tab.title}</span>
-          <Show when={details()}>
-            <span class="truncate text-[10px] text-muted-foreground" title={props.tab.cwd}>{details()}</span>
-          </Show>
-        </span>
-        <AgentChip tab={props.tab} />
-      </button>
-      <Show when={props.onClose}>
-        <Show
-          when={confirming()}
-          fallback={
-            <button
-              type="button"
-              onClick={() => {
-                if (needsCloseConfirm(props.tab)) setConfirming(true);
-                else props.onClose?.();
-              }}
-              aria-label={`Close ${props.tab.title}`}
-              data-remote-touch-target=""
-              class="rounded-md px-1.5 text-muted-foreground hover:bg-background hover:text-foreground"
-            >
-              ×
-            </button>
-          }
-        >
-          <span class="flex shrink-0 items-center gap-0.5 text-[10px]">
-            <span class="text-muted-foreground">Close?</span>
-            <button
-              type="button"
-              onClick={() => { props.onClose?.(); setConfirming(false); }}
-              aria-label={`Close ${props.tab.title}`}
-              data-remote-touch-target=""
-              class="rounded-md px-1.5 font-medium text-destructive hover:bg-background"
-            >
-              Close
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              data-remote-touch-target=""
-              class="rounded-md px-1.5 text-muted-foreground hover:bg-background hover:text-foreground"
-            >
-              Cancel
-            </button>
-          </span>
-        </Show>
-      </Show>
-    </div>
-  );
-}
-
-function TabList(props: {
-  groups: Group[];
-  currentKey: string | null;
-  onSelect: (tab: RemoteTab) => void;
-  onClose: ((tab: RemoteTab) => void) | null;
-  onNew: ((group: Group) => void) | null;
-}) {
-  const initial = readStorage();
-  const [collapsed, setCollapsed] = createSignal<Set<string>>(initial.collapsed);
-  const toggle = (key: string) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(key)) next.add(key);
-      saveCollapsed(next);
-      return next;
-    });
-  return (
-    <div class="flex flex-col gap-3 p-2">
-      <For each={props.groups}>
-        {(group) => {
-          const accent = () => groupAccent(group);
-          const open = () => !collapsed().has(group.key);
-          return (
-            <section>
-              <div class="flex items-start gap-1 px-1 pb-1">
-                <button
-                  type="button"
-                  onClick={() => toggle(group.key)}
-                  aria-expanded={open() ? "true" : "false"}
-                  class="flex min-w-0 flex-1 items-start gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-accent"
-                >
-                  <span aria-hidden="true" class={`mt-1 w-2 shrink-0 text-[9px] text-muted-foreground transition-transform ${open() ? "rotate-90" : ""}`}>▶</span>
-                  <span
-                    aria-hidden="true"
-                    class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[5px] text-[10px] font-semibold"
-                    style={{ color: accent(), "background-color": `color-mix(in oklch, ${accent()} 16%, transparent)`, "box-shadow": `inset 0 0 0 1px color-mix(in oklch, ${accent()} 35%, transparent)` }}
-                  >
-                    {spaceInitial(group.label)}
-                  </span>
-                  <span class="min-w-0 flex-1">
-                    <span class="flex items-center gap-1 text-xs font-semibold">
-                      <Show when={attentionCount(group.tabs) > 0}>
-                        <span aria-hidden="true" class="tyller-attention-pulse size-1.5 shrink-0 rounded-full bg-amber-500" />
-                      </Show>
-                      <span class="truncate">{group.label}</span>
-                    </span>
-                    <span class="block truncate text-[10px] text-muted-foreground">
-                      {[group.label === group.workspace ? null : group.workspace, group.host === "browser" ? "in a browser" : "on the desktop", `${group.tabs.length} ${group.tabs.length === 1 ? "tab" : "tabs"}`].filter(Boolean).join(" · ")}
-                    </span>
-                  </span>
-                </button>
-                <Show when={props.onNew}>
-                  <button
-                    type="button"
-                    onClick={() => props.onNew?.(group)}
-                    aria-label={`New terminal in ${group.label}`}
-                    class="rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  >
-                    +
-                  </button>
-                </Show>
-              </div>
-              <Show when={open()}>
-                <ul class="ml-3 flex flex-col gap-0.5 border-l-2 pl-1" style={{ "border-color": `color-mix(in oklch, ${accent()} 45%, transparent)` }}>
-                  <For each={group.tabs}>
-                    {(tab) => (
-                      <li>
-                        <TabButton tab={tab} active={tabKey(tab) === props.currentKey} onSelect={() => props.onSelect(tab)} onClose={props.onClose ? () => props.onClose?.(tab) : null} />
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </Show>
-            </section>
-          );
-        }}
-      </For>
-    </div>
-  );
-}
-
-function PanePicker(props: {
-  list: RemotePane[];
-  selected: number | null;
-  onSelect: (pane: RemotePane) => void;
-}) {
-  return (
-    <Show when={props.list.length >= 2}>
-      <div class="absolute inset-x-0 top-0 z-10 flex justify-center gap-1 p-1">
-        <For each={props.list}>
-          {(pane, index) => (
-            <button
-              type="button"
-              onClick={() => props.onSelect(pane)}
-              class={`rounded-md px-2 py-0.5 text-[10px] ${pane.leafId === props.selected ? "bg-primary text-primary-foreground" : "bg-black/60 text-white"}`}
-            >
-              pane {index() + 1}
-            </button>
-          )}
-        </For>
-      </div>
-    </Show>
-  );
-}
 
 export function MonitorAppSwitch(props: { grant: Grant }) {
   const [hint, setHint] = createSignal(false);

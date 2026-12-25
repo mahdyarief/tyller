@@ -1,3 +1,5 @@
+import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
+
 /**
  * How the monitor draws a host terminal on a small screen: pure decisions,
  * kept out of the component so they can be tested.
@@ -126,4 +128,22 @@ export function viewportCanScroll(
   if (dy > 0) return el.scrollTop + el.clientHeight < el.scrollHeight - 1;
   if (dy < 0) return el.scrollTop > 0;
   return false;
+}
+
+/** Whether the zoomed drawing is scrolled up from its newest lines. */
+export function isAwayFromBottom(el: {
+  scrollTop: number;
+  clientHeight: number;
+  scrollHeight: number;
+}): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight > 8;
+}
+
+export function cursorSpan(
+  model: AdaptedGhosttyTerminalModel,
+  cellWidth: number,
+  scale: number,
+): CursorSpan {
+  const left = model.cursor().x * cellWidth * scale;
+  return { left, right: left + cellWidth * scale };
 }

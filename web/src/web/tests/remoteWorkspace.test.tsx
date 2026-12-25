@@ -596,7 +596,14 @@ describe("remote readiness and app separation guards", () => {
     expect(runtimeMain).toContain("newDocumentNonce()");
     expect(runtimeMain).toContain('"X-Tyller-Document": documentNonce');
     expect(runtimeMain).not.toContain("isTauri");
-    const app = read("web/src/app/App.tsx");
+    const app = [
+      "App.tsx",
+      "appBase.ts",
+      "appPlaces.ts",
+      "appViews.tsx",
+    ]
+      .map((file) => read(`web/src/app/${file}`))
+      .join("\n");
     expect(app).toContain("const workspaceAvailable = native || remote;");
     expect(app).toContain("if (remote) return RemoteTerminalSurface;");
     expect(app).toContain("scopedTabs.snapshot()?.version ?? null");
@@ -723,9 +730,9 @@ describe("stage 4 QA fixes (B4)", () => {
     const tabBar = read("web/src/features/tabs/TabBar.tsx");
     expect(tabBar).toContain("onFocusTab?: (tabId: number) => void;");
     expect(tabBar).toContain('aria-selected={active() ? "true" : "false"}');
-    const tabs = read("web/src/web/tabs.ts");
+    const tabs = read("web/src/web/remoteTabActions.ts");
     expect(tabs).toContain("focusTab(tabId: number)");
-    const app = read("web/src/app/App.tsx");
+    const app = read("web/src/app/appViews.tsx");
     expect(app).toContain("remoteTabs?.focusTab(tabId)");
   });
 
