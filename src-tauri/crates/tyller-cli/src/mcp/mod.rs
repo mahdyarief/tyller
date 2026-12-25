@@ -782,7 +782,7 @@ mod tests {
         assert_eq!(op.as_str(), "open_file");
         let path = args["path"].as_str().expect("path");
         assert!(Path::new(path).is_absolute());
-        assert!(path.ends_with("src/lib.rs"));
+        assert!(Path::new(path).ends_with("src/lib.rs"));
         assert_eq!(args["line"], 9);
         assert_eq!(args["focus"], false);
         assert!(args.get("column").is_none());

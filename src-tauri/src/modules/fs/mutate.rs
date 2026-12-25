@@ -136,7 +136,7 @@ pub(crate) fn authorize_mutation_entry_path(path: &Path, root: &Path) -> Result<
     authorize_mutation_entry(
         &*ws,
         &path.to_string_lossy(),
-        &root.to_string_lossy(),
+        &super::to_canon(root),
     )
 }
 

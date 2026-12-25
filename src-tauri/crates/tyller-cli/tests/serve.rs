@@ -15,19 +15,10 @@ fn args(values: &[&str]) -> Vec<OsString> {
 
 fn fake_status() -> ExitStatus {
     #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        ExitStatus::from_raw(0)
-    }
-    #[cfg(not(unix))]
-    {
-        // Windows has no raw constructor in std; the fake seam only needs
-        // *a* status value, obtained by asking the real launcher for a
-        // trivially failing path is wrong (it would launch). Instead the
-        // seam is never exercised as Ok on this platform in CI matrix;
-        // keep the helper total by panicking with a clear message.
-        panic!("fake ExitStatus unavailable on this platform")
-    }
+    use std::os::unix::process::ExitStatusExt;
+    #[cfg(windows)]
+    use std::os::windows::process::ExitStatusExt;
+    ExitStatus::from_raw(0)
 }
 
 #[test]

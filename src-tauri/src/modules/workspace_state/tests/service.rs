@@ -695,6 +695,8 @@ fn hosted_pane_target_survives_boot_projection() {
         .unwrap();
 }
 
+// On Windows this needs a real distro; elsewhere its paths are plain ones.
+#[cfg(unix)]
 #[test]
 fn wsl_space_root_stays_authorized_after_boot() {
     use tyller_state::workspace::WorkspaceEnv;

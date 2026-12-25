@@ -6,6 +6,7 @@ use std::time::Duration;
 use tyller_workspace_core::env::WorkspaceEnv;
 
 use super::testing::connected;
+#[cfg(unix)]
 use crate::modules::shell::session::ShellSession;
 use crate::modules::shell::{authorize_server_cwd, run_command_in, spawn_background};
 use crate::modules::workspace::WorkspaceRegistry;
@@ -39,6 +40,8 @@ fn remote(name: &str) -> Remote {
     }
 }
 
+// The app runs `/bin/sh` on the server, which here is this machine.
+#[cfg(unix)]
 #[test]
 fn the_ai_runs_a_command_on_the_server_in_its_folder() {
     let r = remote("shell-run");
@@ -91,6 +94,8 @@ fn a_server_command_starts_only_in_an_authorized_folder() {
     );
 }
 
+// The app runs `/bin/sh` on the server, which here is this machine.
+#[cfg(unix)]
 #[test]
 fn a_shell_session_on_the_server_keeps_its_folder() {
     let r = remote("shell-session");
@@ -100,19 +105,12 @@ fn a_shell_session_on_the_server_keeps_its_folder() {
         .unwrap();
     assert_eq!(first.exit_code, Some(0));
     // The next command starts where `cd` left it: the folder `pwd` names,
-    // checked on the server. MSYS's `sh`, which runs these tests on
-    // Windows, names it its own way (`/c/...`), so only a Unix machine
-    // can follow it; the test on a real server does too.
-    #[cfg(unix)]
-    {
-        assert_eq!(first.cwd_after, format!("{}/src", r.root));
-        let second = session
-            .run("ls".into(), None, None, Duration::from_secs(30))
-            .unwrap();
-        assert_eq!(second.stdout.trim(), "lib.rs");
-    }
-    #[cfg(windows)]
-    assert_eq!(first.cwd_after, r.root);
+    // checked on the server.
+    assert_eq!(first.cwd_after, format!("{}/src", r.root));
+    let second = session
+        .run("ls".into(), None, None, Duration::from_secs(30))
+        .unwrap();
+    assert_eq!(second.stdout.trim(), "lib.rs");
 }
 
 /// A pause in `sh` itself: MSYS's `sh`, which runs the agent's commands in

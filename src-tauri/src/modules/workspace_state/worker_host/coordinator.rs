@@ -2317,7 +2317,9 @@ mod tests {
         }
         meta.root = dirs::home_dir().map(|home| home.to_str().unwrap().to_owned());
         let home = list_off(&settings, &meta, true, full());
-        assert_eq!(home["trustAsked"], json!(["claude", "antigravity"]));
+        // No agent is asked about trust on Windows (`asks_for_home`).
+        let asked = if cfg!(windows) { json!([]) } else { json!(["claude", "antigravity"]) };
+        assert_eq!(home["trustAsked"], asked);
         meta.env = WorkspaceEnv::Ssh { host: "h".to_owned().try_into().unwrap() };
         assert_eq!(list_off(&settings, &meta, true, full())["trustAsked"], json!([]));
     }

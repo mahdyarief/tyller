@@ -4762,6 +4762,8 @@ pub(super) mod tests {
         let other = dir.path().join("other");
         std::fs::create_dir_all(&root).unwrap();
         std::fs::create_dir_all(&other).unwrap();
+        // A worker's current root is canonical.
+        let [root, other] = [root, other].map(|dir| dunce::canonicalize(dir).unwrap());
         let root = root.to_str().unwrap();
         let other = other.to_str().unwrap();
 
