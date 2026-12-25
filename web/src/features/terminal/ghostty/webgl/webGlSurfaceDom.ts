@@ -49,8 +49,6 @@ export type WebGlTerminalSurfaceStats = {
   readonly fit: TerminalFitQueueDiagnostics;
 };
 
-export class WebGlTerminalSurface
-
 export interface WebGlSurfaceElements {
   readonly input: HTMLTextAreaElement;
   readonly root: HTMLDivElement;

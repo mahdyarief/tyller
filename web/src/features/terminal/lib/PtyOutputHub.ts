@@ -9,6 +9,7 @@ import {
 export { ACK_ONLY_BYTES };
 export type { PtyNativeOutput, PtyStreamHandle, PtyStreamResponse, PtyStreamTransport };
 
+/**
  * Owns the single long-poll loop that carries every terminal's output.
  *
  * Native holds one outstanding `poll` and answers when some terminal's output
