@@ -1,0 +1,285 @@
+//! What the runs of workers change in a task list.
+
+use super::*;
+
+impl TaskLists {
+    pub(in super::super) fn run_task(&self, space: &str, run_id: &str) -> Option<u32> {
+        self.spaces.get(space)?.list.run_task(run_id)
+    }
+
+    pub(in super::super) fn worker(
+        &self,
+        space: &str,
+        id: u32,
+        live: &HashMap<String, Live>,
+    ) -> WorkerView {
+        match self.spaces.get(space) {
+            Some(s) => worker_view(&s.list, id, live, space),
+            None => WorkerView::default(),
+        }
+    }
+
+    pub(in super::super) fn emit(
+        &mut self,
+        space: &str,
+        id: u32,
+        event: WorkerEvent,
+        coordinator_live: bool,
+        now: u64,
+    ) -> Result<Update, TaskError> {
+        if !self.spaces.contains_key(space) {
+            let _ = self.space_mut(space);
+        }
+        let s = self.space_mut(space);
+        let update = task_list::worker_event(&mut s.list, id, event, coordinator_live, now)?;
+        if update.changed {
+            s.dirty = true;
+        }
+        Ok(update)
+    }
+
+    fn create_for_run(&mut self, space: &str, title: &str, now: u64) -> Option<u32> {
+        let s = self.spaces.get_mut(space)?;
+        let clean = if task_list::validate_title(title).is_ok() {
+            title.to_owned()
+        } else {
+            "Worker run".to_owned()
+        };
+        let task = task_list::create(&mut s.list, &clean, "", now)
+            .or_else(|_| task_list::create(&mut s.list, "Worker run", "", now))
+            .ok()?;
+        s.dirty = true;
+        Some(task.id)
+    }
+
+    pub(in super::super) fn link_run(
+        &mut self,
+        space: &str,
+        run_id: &str,
+        title: &str,
+        now: u64,
+    ) -> Option<u32> {
+        if !self.spaces.contains_key(space) {
+            return None;
+        }
+        if let Some(id) = self.run_task(space, run_id) {
+            return Some(id);
+        }
+        let id = self.create_for_run(space, title, now)?;
+        let _ = self.emit(
+            space,
+            id,
+            WorkerEvent::Started { run: run_id.to_owned() },
+            true,
+            now,
+        );
+        Some(id)
+    }
+
+    pub(in super::super) fn run_event(
+        &mut self,
+        space: &str,
+        run_id: &str,
+        title: &str,
+        event: WorkerEvent,
+        coordinator_live: bool,
+        now: u64,
+    ) -> bool {
+        if !self.spaces.contains_key(space) {
+            return false;
+        }
+        let Some(id) = self.link_run(space, run_id, title, now) else {
+            return false;
+        };
+        self.emit(space, id, event, coordinator_live, now)
+            .is_ok_and(|update| update.changed)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(in super::super) fn run_exit(
+        &mut self,
+        space: &str,
+        run_id: &str,
+        title: &str,
+        report_state: Option<&str>,
+        report: Option<&str>,
+        state_arg: Option<&'static str>,
+        ended: Option<String>,
+        needs_person: bool,
+        coordinator_live: bool,
+        now: u64,
+    ) {
+        if !self.spaces.contains_key(space) {
+            return;
+        }
+        let event = if matches!(state_arg, Some("stopped" | STOPPED_BY_PERSON)) {
+            WorkerEvent::Stopped {
+                run: run_id.to_owned(),
+                by_coordinator: state_arg == Some("stopped"),
+            }
+        } else if report_state == Some("failed") {
+            return;
+        } else if state_arg == Some("failed") {
+            WorkerEvent::Failed {
+                run: run_id.to_owned(),
+                reason: report.map(str::to_owned),
+            }
+        } else {
+            WorkerEvent::Ended {
+                run: run_id.to_owned(),
+                reason: ended,
+            }
+        };
+        let to_coordinator = coordinator_live && !needs_person;
+        self.run_event(space, run_id, title, event, to_coordinator, now);
+    }
+
+    pub(in super::super) fn check_start_task(
+        &self,
+        space: &str,
+        hint: Option<u32>,
+        person: bool,
+        reviewed_closed: Option<&[u32]>,
+    ) -> Result<(), String> {
+        let Some(id) = hint else {
+            return Ok(());
+        };
+        let task = self.task(space, id).ok_or("not_found")?;
+        if task.status.is_closed() && task.set_by == SetBy::Person {
+            if let Some(reviewed) = reviewed_closed {
+                if !reviewed.contains(&id) {
+                    return Err("stale_context".into());
+                }
+            }
+            if !person {
+                return Err("task_closed".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub(in super::super) fn start_run(
+        &mut self,
+        space: &str,
+        hint: Option<u32>,
+        run_id: &str,
+        title: &str,
+        person: bool,
+        now: u64,
+    ) -> Result<u32, String> {
+        self.check_start_task(space, hint, person, None)?;
+        let id = match hint {
+            Some(id) => {
+                let s = self.space_mut(space);
+                let task = s.list.task(id).cloned().ok_or("not_found")?;
+                if task.status.is_closed() {
+                    let change = Change {
+                        status: Some(Status::Planned),
+                        ..Default::default()
+                    };
+                    let outcome = if person {
+                        task_list::person_update(&mut s.list, id, task.revision, change, now)
+                    } else {
+                        task_list::agent_update(
+                            &mut s.list,
+                            id,
+                            task.revision,
+                            change,
+                            WorkerView::default(),
+                            now,
+                        )
+                    };
+                    outcome.map_err(error_code)?;
+                    s.dirty = true;
+                }
+                id
+            }
+            None => {
+                let s = self.space_mut(space);
+                let clean = if task_list::validate_title(title).is_ok() {
+                    title.to_owned()
+                } else {
+                    "Worker run".to_owned()
+                };
+                let task = task_list::create(&mut s.list, &clean, "", now).map_err(error_code)?;
+                s.dirty = true;
+                task.id
+            }
+        };
+        let update = self.emit(
+            space,
+            id,
+            WorkerEvent::Started {
+                run: run_id.to_owned(),
+            },
+            true,
+            now,
+        )
+        .map_err(error_code)?;
+        if update.changed {
+            self.space_mut(space).dirty = true;
+        }
+        Ok(id)
+    }
+
+    pub(in super::super) fn complete_run(
+        &mut self,
+        space: &str,
+        run_id: &str,
+        live: &HashMap<String, Live>,
+        now: u64,
+    ) -> bool {
+        let Some(s) = self.spaces.get_mut(space) else {
+            return false;
+        };
+        let Some(id) = s.list.run_task(run_id) else {
+            return false;
+        };
+        let Some(task) = s.list.task(id).cloned() else {
+            return false;
+        };
+        if task.status.is_closed() {
+            return false;
+        }
+        let worker = worker_view(&s.list, id, live, space);
+        let change = Change {
+            status: Some(Status::Done),
+            note: (task.set_by == SetBy::Tyller).then(String::new),
+            ..Default::default()
+        };
+        let update = task_list::agent_update(&mut s.list, id, task.revision, change, worker, now);
+        match update {
+            Ok(update) if update.changed => {
+                s.dirty = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(in super::super) fn link_failed(
+        &mut self,
+        space: &str,
+        id: u32,
+        run: &str,
+        reason: Option<&str>,
+        coordinator_live: bool,
+        now: u64,
+    ) -> Result<Update, TaskError> {
+        let s = self.space_mut(space);
+        let update = task_list::link_failed(&mut s.list, id, run, reason, coordinator_live, now)?;
+        if update.changed {
+            s.dirty = true;
+        }
+        Ok(update)
+    }
+
+    pub(in super::super) fn remember_spawn(&mut self, space: &str, key: String, task: u32) {
+        let s = self.space_mut(space);
+        remember(&mut s.spawn_tasks, &mut s.spawn_order, key, task);
+    }
+
+    pub(in super::super) fn spawned_task(&self, space: &str, key: &str) -> Option<u32> {
+        self.spaces.get(space)?.spawn_tasks.get(key).copied()
+    }
+}

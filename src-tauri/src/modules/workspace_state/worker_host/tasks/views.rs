@@ -1,0 +1,158 @@
+//! Task lists as the panel and the agents read them.
+
+use super::*;
+
+pub(in super::super) fn worker_view(
+    list: &TaskList,
+    id: u32,
+    live: &HashMap<String, Live>,
+    space: &str,
+) -> WorkerView {
+    let Some(task) = list.task(id) else {
+        return WorkerView::default();
+    };
+    let mut running = false;
+    let mut reported_all = true;
+    let mut any_live = false;
+    for run_id in &task.runs {
+        let Some(run) = live.get(run_id) else {
+            continue;
+        };
+        if run.space != space || run.hidden {
+            continue;
+        }
+        any_live = true;
+        if !run.complete {
+            running = true;
+        }
+        let reported = task.reported_run.as_deref() == Some(run_id.as_str())
+            || matches!(run.report_state.as_deref(), Some("done") | Some("failed"));
+        if !reported {
+            reported_all = false;
+        }
+    }
+    WorkerView {
+        running,
+        reported_done: any_live && reported_all,
+    }
+}
+
+pub(in super::super) fn reasons(
+    task: &ListTask,
+    space: &str,
+    live: &HashMap<String, Live>,
+    viewer_session: Option<&str>,
+    coordinator: Option<&Coordinator>,
+    now: u64,
+) -> Vec<Reason> {
+    let mut found = Vec::new();
+    if task.status.is_closed() {
+        return found;
+    }
+    let c = coordinator.filter(|c| c.live);
+    let runs: Vec<(&String, &Live)> = task
+        .runs
+        .iter()
+        .filter_map(|id| {
+            let run = live.get(id)?;
+            (run.space == space && !run.hidden).then_some((id, run))
+        })
+        .collect();
+    if let Some(c) = c {
+        if c.proposals.values().any(|p| {
+            p.until > now
+                && p.member
+                    .as_ref()
+                    .and_then(|m| m.task)
+                    .is_some_and(|id| id == task.id)
+        }) {
+            found.push(Reason::Approval);
+        }
+    }
+    if runs
+        .iter()
+        .any(|(_, run)| run_status(run) == "question")
+    {
+        found.push(Reason::Question);
+    }
+    if let Some(c) = c {
+        if c.stops.values().any(|stop| {
+            stop.until > now
+                && runs.iter().any(|(id, run)| {
+                    let session = viewer_session.unwrap_or(&run.owner_session);
+                    **id == stop.run && stop.matches(run, session, c.pty)
+                })
+        }) {
+            found.push(Reason::Stop);
+        }
+    }
+    if runs
+        .iter()
+        // While Tyller types the brief, there is nothing for the person to do.
+        .any(|(_, run)| run_status(run) == "waiting_paste" && run.paste_state != Some("typing"))
+    {
+        found.push(Reason::Brief);
+    }
+    found
+}
+
+pub(in super::super) fn task_json(task: &ListTask, reason: Option<Reason>, person_revision: bool) -> Value {
+    let shown: Shown = task_list::shown_status(task, reason);
+    let set_by = serde_json::to_value(task.set_by).unwrap_or(Value::Null);
+    let mut value = json!({
+        "id": task.id,
+        "title": task.title,
+        "status": shown.status.as_str(),
+        "stored": task.status.as_str(),
+        "note": task.note,
+        "setBy": set_by,
+        "revision": task.revision,
+        "runs": task.runs,
+        "createdAt": task.created_at,
+        "updatedAt": task.updated_at,
+    });
+    if person_revision {
+        value["personRevision"] = json!(task.person_revision);
+    }
+    if let Some(reason) = shown.reason {
+        value["reason"] = json!(reason.as_str());
+    }
+    value
+}
+
+pub(in super::super) fn agent_list_json(
+    space: &str,
+    lists: &TaskLists,
+    live: &HashMap<String, Live>,
+    coordinator: Option<&Coordinator>,
+    now: u64,
+) -> Value {
+    let mut open: Vec<&ListTask> = lists
+        .tasks(space)
+        .iter()
+        .filter(|task| !task.status.is_closed())
+        .collect();
+    open.sort_by_key(|task| task.id);
+    let mut closed: Vec<&ListTask> = lists
+        .tasks(space)
+        .iter()
+        .filter(|task| task.status.is_closed())
+        .collect();
+    closed.sort_by_key(|task| (std::cmp::Reverse(task.updated_at), std::cmp::Reverse(task.id)));
+    closed.truncate(10);
+    let tasks: Vec<Value> = open
+        .into_iter()
+        .chain(closed)
+        .map(|task| {
+            let reason = reasons(task, space, live, None, coordinator, now)
+                .into_iter()
+                .next();
+            let mut value = task_json(task, reason, true);
+            if !task.status.is_closed() && coordinator.is_some_and(|c| c.proposes(task.id, now)) {
+                value["proposed"] = json!(true);
+            }
+            value
+        })
+        .collect();
+    json!({"tasks": tasks})
+}
