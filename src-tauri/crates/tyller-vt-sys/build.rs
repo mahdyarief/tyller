@@ -137,6 +137,9 @@ fn main() {
             "-Dcpu=baseline",
         ])
         .arg(format!("-Dtarget={target}"))
+        // Without this, Ghostty reads the tags of the git repository around its
+        // source, which is ours, and rejects our release tags.
+        .arg(format!("-Dversion-string={VERSION}"))
         .arg("--system")
         .arg(system)
         .arg("--prefix")
