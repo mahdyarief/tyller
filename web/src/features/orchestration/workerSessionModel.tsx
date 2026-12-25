@@ -1,0 +1,356 @@
+import { createSignal } from "solid-js";
+import type { RulesPlace } from "./rules";
+import type { StopRequest } from "./StopRequests";
+import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
+
+/** The stored team file. The panel changes only mcp and coordinator. */
+export type Team = {
+  revision: number;
+  instructions: string;
+  skills: { id: string; text: string }[];
+  shared: string[];
+  roles: {
+    id: string;
+    provider: string;
+    instructions: string;
+    skills: string[];
+  }[];
+  mcp: boolean;
+  models?: { provider: string; model: string }[];
+  coordinator?: {
+    provider?: string;
+    model?: string;
+    instructions?: string;
+  };
+  approval?: "ask" | "always";
+};
+
+export type Member = {
+  provider: string;
+  // Host to panel only: the resolved command, never sent back.
+  command?: string;
+  // Host to panel only: whether a follow-up continues the old conversation,
+  // and the name of the worker that had it.
+  conversation?: "continues" | "new";
+  previous?: string | null;
+  /** The next task goes on in the tab of `previous`. */
+  sameTab?: boolean;
+  // The run this task follows up, kept for the host.
+  origin?: string;
+  model?: string;
+  title?: string;
+  tabName: string;
+  brief: string;
+  role?: string;
+  skills?: string[];
+  taskSkills?: string[];
+  tools?: boolean;
+  task?: number;
+};
+
+export type Request =
+  | { kind: "reserve"; requestId: string; members: Member[] }
+  | {
+      kind: "approve";
+      members: Member[];
+      requestId: string;
+      approvalId: string;
+    }
+  | { kind: "cancel"; requestId: string; approvalId: string }
+  | { kind: "takeover"; runId: string; revision: number }
+  | { kind: "returnRun"; runId: string; revision: number }
+  | { kind: "stopRun"; runId: string; revision: number }
+  | {
+      kind: "sendMessage";
+      runId: string;
+      revision: number;
+      requestId: string;
+      message: string;
+    }
+  | {
+      kind: "resolveArtifact";
+      runId: string;
+      revision: number;
+      artifact: string;
+    }
+  | { kind: "settings" }
+  | { kind: "saveSettings"; team: Team }
+  | { kind: "bindCoordinator"; pane: number | null; enable?: boolean }
+  | { kind: "claimProposals"; ids: string[] }
+  | { kind: "decideStop"; id: string; allow: boolean }
+  | { kind: "list" }
+  | {
+      kind: "startCoordinator";
+      requestId: string;
+      provider: string;
+      command: string;
+      resume: boolean;
+    }
+  | { kind: "stopCoordinator"; tabId: number }
+  | { kind: "declineProposals"; ids: string[] }
+  | { kind: "clearTasks" }
+  | {
+      kind: "setTaskStatus";
+      task: number;
+      revision: number;
+      status: TaskStatus;
+      stopWorker?: boolean;
+    }
+  | {
+      kind: "allowSession";
+      ids: string[];
+      commands: string[];
+      atOnce: number;
+      total: number;
+    }
+  | { kind: "endAllow" }
+  | { kind: "setApproval"; mode: "ask" | "always" };
+
+export type Reach = "connected" | "waiting" | "missing" | "stopped_early";
+
+export type WorkerRequest = Request & {
+  spaceId: string;
+  activationEpoch: number;
+  bootId: string;
+};
+
+export type PasteState =
+  | "typing"
+  | "not_ready"
+  | "question"
+  | "typed"
+  | "pasted";
+
+export type Run = {
+  runId: string;
+  tabName: string;
+  status: string;
+  pasteState?: PasteState;
+  title?: string;
+  brief?: string;
+  revision: number;
+  canTakeover: boolean;
+  canReturn?: boolean;
+  tabId?: number;
+  report?: string;
+  artifact?: string;
+  provider?: string;
+  model?: string;
+  complete?: boolean;
+  /** Done, still open, and ready for its next task. */
+  free?: boolean;
+  canStop?: boolean;
+  role?: string | null;
+  canSend?: boolean;
+  /** Freebuff: only a person writes to it, in its own tab. */
+  byHand?: boolean;
+  startedAt?: number;
+  updatedAt?: number;
+  child?: boolean;
+  reach?: Reach;
+  messages?: WorkerMessage[];
+};
+
+export type TaskStatus =
+  | "planned"
+  | "in_progress"
+  | "waiting"
+  | "needs_you"
+  | "done"
+  | "canceled";
+
+export type TaskReason = "approval" | "question" | "stop" | "brief";
+
+export type TaskItem = {
+  id: number;
+  title: string;
+  status: TaskStatus;
+  stored?: TaskStatus;
+  note?: string;
+  setBy?: string;
+  revision: number;
+  runs?: string[];
+  reason?: TaskReason;
+  createdAt?: number;
+  updatedAt?: number;
+};
+
+export type WorkerMessage = {
+  sender: string;
+  text: string;
+  artifact?: string;
+};
+
+export type FinishedTask = {
+  taskId: string;
+  title?: string;
+  tabName?: string;
+  provider?: string;
+  model?: string;
+  role?: string;
+  state: string;
+  report?: string;
+  artifact?: string;
+  startedAt?: number;
+  endedAt?: number;
+  reach?: Reach;
+  /** Only told for a stop by the coordinator. */
+  stoppedBy?: "coordinator";
+};
+
+export type CoordinatorState = {
+  state: "running" | "ended";
+  tabId?: number;
+  pane?: number;
+  name?: string;
+  provider?: string;
+  model?: string;
+  startedAt?: number;
+  byHand?: boolean;
+  canStop?: boolean;
+  canResume?: boolean;
+  paste?: string;
+  pasteState?: PasteState;
+  reach?: Reach;
+};
+
+export type Allowed = {
+  atOnce: number;
+  total: number;
+  used: number;
+  providers: string[];
+};
+
+export type DetectedAgent = {
+  tabId: number;
+  pane: number;
+  title?: string;
+  name: string;
+  status?: string;
+  provider?: string;
+};
+
+export type WorkerResult = {
+  approvalId?: string;
+  runs?: Run[];
+  briefs?: string[];
+  team?: Team;
+  canManage?: boolean;
+  mcp?: boolean;
+  coordinator?: number;
+  coordinatorName?: string;
+  stops?: StopRequest[];
+  proposals?: { id: string; member: Member }[];
+  members?: Member[];
+  path?: string;
+  finished?: FinishedTask[];
+  ended?: WorkerEnd[];
+  tasks?: TaskItem[];
+  canSetStatus?: boolean;
+  canClear?: boolean;
+  canStart?: boolean;
+  lastProvider?: string;
+  /** Per agent id, the options Tyller adds to its command. */
+  added?: Record<string, string>;
+  /** The agent ids that will ask whether to trust this Space: it holds the home folder. */
+  trustAsked?: string[];
+  coordinatorState?: CoordinatorState;
+  approval?: "ask" | "always";
+  canSetApproval?: boolean;
+  allowed?: Allowed;
+  canAllow?: boolean;
+  tabId?: number;
+  startText?: string;
+};
+
+export type WorkerSessionProps = {
+  spaceId: string;
+  name?: string;
+  key?: string;
+  activationEpoch: number;
+  bootId: string;
+  enabled?: boolean;
+  send: (request: WorkerRequest) => Promise<WorkerResult>;
+  focus?: (tabId: number) => void;
+  close?: () => void;
+  activePane?: number;
+  worktreeRoot?: string;
+  onOpenWorktree?: (path: string) => void;
+  onOpenFile?: (path: string) => void;
+  /** Where the rules file of this Space lives. */
+  rules?: RulesPlace;
+  insert?: (tabId: number, text: string) => void;
+  agents?: DetectedAgent[];
+  start?: (provider: string, command: string) => void | Promise<void>;
+  adopt?: (tabId: number, pane: number) => void | Promise<void>;
+  setApprovalMode?: (mode: "ask" | "always") => void | Promise<void>;
+  /** A task to show opened, by its run; a new object asks again. */
+  openRun?: { runId: string };
+  /** The approval bar is at the foot of this panel, not below the terminal. */
+  barInPanel?: boolean;
+};
+
+export type WorkerPanelProps = WorkerSessionProps & {
+  name: string;
+  focus: (tabId: number) => void;
+  close: () => void;
+};
+
+export type GroupReview = {
+  ids: string[];
+  shown: Member[];
+  claimed?: Member[];
+  requestId?: string;
+  approvalId?: string;
+  changed?: boolean;
+  failed?: boolean;
+};
+
+/** The open "What should it do next?" box. */
+export type Continuing = {
+  /** The row that holds the box. */
+  row: string;
+  member: Member;
+  text: string;
+  error?: string;
+};
+
+export const sessionKey = (
+  p: Pick<WorkerSessionProps, "bootId" | "spaceId" | "activationEpoch">,
+) => JSON.stringify([p.bootId, p.spaceId, p.activationEpoch]);
+
+/** Text typed for a follow-up; it survives closing the panel. */
+export const continues = new Map<string, Continuing>();
+
+/** Starts that still run after their panel has closed. */
+export const flights = new Map<string, Promise<void>>();
+
+/** Shared review state; the bar and the panel see the same held group. */
+export const groupStore = new Map<string, GroupReview>();
+
+export const [groupVersion, setGroupVersion] = createSignal(0);
+
+/** The Spaces whose approval bar the app shows now. */
+export const [bars, setBars] = createSignal<string[]>([]);
+
+export { setBars };
+
+/** What each group was first shown as, so a later list cannot change it silently. */
+export const seenGroups = new Map<string, Member[]>();
+
+export const staleSeen = new Set<string>();
+
+function defined(result: WorkerResult): Partial<WorkerResult> {
+  const kept: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(result)) {
+    if (value !== undefined) kept[name] = value;
+  }
+  return kept as Partial<WorkerResult>;
+}
+
+export function mergeCatalog(
+  previous: WorkerResult | undefined,
+  result: WorkerResult,
+) {
+  return { ...(previous ?? {}), ...defined(result) } as WorkerResult;
+}
