@@ -1,3 +1,8 @@
+/**
+ * Adapted from xterm.js's GlyphRenderer, RectangleRenderer, and WebglRenderer.
+ * Copyright (c) 2018 The xterm.js authors. MIT licensed.
+ */
+
 import { GLYPH_FLOATS, RECTANGLE_FLOATS } from "./webGlRendererModel";
 
 export const PROJECTION_MATRIX = new Float32Array([

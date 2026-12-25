@@ -1,3 +1,8 @@
+/**
+ * Adapted from xterm.js's GlyphRenderer, RectangleRenderer, and WebglRenderer.
+ * Copyright (c) 2018 The xterm.js authors. MIT licensed.
+ */
+
 import type { TerminalDamage } from "@/features/terminal/backend/contracts";
 import { CellFlags } from "@tyller/ghostty-core/protocol";
 import type { TerminalCellReader } from "../core/packedCells";

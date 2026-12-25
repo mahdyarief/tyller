@@ -1,3 +1,8 @@
+/**
+ * Adapted from xterm.js's TextureAtlas.
+ * Copyright (c) 2017-2019 The xterm.js authors. MIT licensed.
+ */
+
 
 export const ATLAS_SIZE = 1_024;
 export const COLOR_ATLAS_SIZE = 512;
