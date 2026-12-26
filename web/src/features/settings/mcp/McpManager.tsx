@@ -16,6 +16,7 @@ import {
   type Undo,
   type ToolConfig,
   PRESETS,
+  fileLabel,
   toolRows,
   toolTargets,
 } from "./tools";
@@ -189,8 +190,11 @@ export function McpManager(props: { spaceId: string }) {
         </div>
       }
     >
-      {config().home &&
-        "This is your home folder. Codex settings affect all projects."}
+      {config().home && (
+        <p class="text-[11px] text-muted-foreground">
+          This is your home folder. Codex settings affect all projects.
+        </p>
+      )}
       <ul class={CARD} aria-label="Extra tools">
         <For
           each={rows()}
@@ -202,37 +206,48 @@ export function McpManager(props: { spaceId: string }) {
         >
           {(row) => {
             const different = row.variants.length > 1;
-            const details = summary(row.entry);
+            const sources = targets().filter((agent) =>
+              row.agents.includes(agent.id),
+            );
+            const showSources =
+              sources.length > 1 || sources[0]?.file?.scope === "global";
+            const description = summary(row.entry);
             return (
               <li class="flex min-h-11 flex-wrap items-center gap-2 p-3">
                 <div class="min-w-0 flex-1 text-xs">
                   <p class="break-words">{row.name}</p>
                   <ToolStatus warning={status.warning(row)} />
-                  {!different ? (
+                  {different ? (
+                    "Settings differ across agents"
+                  ) : showSources ? (
                     <details class="text-muted-foreground">
                       <summary
                         aria-label={`Details for ${row.name}`}
-                        class="cursor-pointer truncate font-mono pointer-coarse:py-2"
+                        class="cursor-pointer break-words font-mono pointer-coarse:py-2"
                       >
-                        {details}
+                        {description}
                       </summary>
-                      <code class="break-words">{details}</code>
+                      <For each={sources}>
+                        {(source) => (
+                          <p class="break-words">
+                            {source.label} · {fileLabel(source.file)}
+                          </p>
+                        )}
+                      </For>
                     </details>
                   ) : (
-                    "Settings differ across agents"
+                    <p class="break-words font-mono text-muted-foreground">
+                      {description}
+                    </p>
                   )}
                 </div>
                 <span class="flex flex-wrap gap-2 max-sm:order-last max-sm:w-full">
-                  <For each={row.agents}>
-                    {(id) => {
-                      const agent = target(id);
-                      const label = agent?.label ?? id;
+                  <For each={sources}>
+                    {(agent) => {
+                      const label = agent.label;
                       return (
                         <span role="img" aria-label={label} title={label}>
-                          <AgentGlyph
-                            agent={agent?.icon ?? "agent"}
-                            size={14}
-                          />
+                          <AgentGlyph agent={agent.icon} size={14} />
                         </span>
                       );
                     }}
