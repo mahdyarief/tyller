@@ -23,182 +23,21 @@ const SECRET_MAPS: [&str; 6] = [
     "env_http_headers",
 ];
 
-/// An agent with a known project file. The page and the file differ in key
-/// names. The normalized entry stays on the host.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Agent {
-    Claude,
-    Codex,
-    Antigravity,
-    Freebuff,
-    Opencode,
-}
-
-impl Agent {
-    const ALL: [Self; 5] = [
-        Self::Claude,
-        Self::Codex,
-        Self::Antigravity,
-        Self::Freebuff,
-        Self::Opencode,
-    ];
-
-    fn id(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-            Self::Antigravity => "antigravity",
-            Self::Freebuff => "freebuff",
-            Self::Opencode => "opencode",
-        }
-    }
-
-    fn file(self, root: &Path) -> &'static str {
-        match self {
-            Self::Claude => ".mcp.json",
-            Self::Codex => ".codex/config.toml",
-            Self::Antigravity => ".agents/mcp_config.json",
-            Self::Freebuff => ".agents/mcp.json",
-            // With both, OpenCode lets the .jsonc win.
-            Self::Opencode if std::fs::symlink_metadata(root.join("opencode.jsonc")).is_ok() => {
-                "opencode.jsonc"
-            }
-            Self::Opencode => "opencode.json",
-        }
-    }
-
-    fn servers_at(self) -> &'static [&'static str] {
-        match self {
-            Self::Codex => &["mcp_servers"],
-            Self::Opencode => &["mcp", "servers"],
-            _ => &["mcpServers"],
-        }
-    }
-
-    fn parse(self, file: &str, bytes: Option<&[u8]>) -> Result<Doc, String> {
-        let text = match bytes {
-            Some(bytes) => {
-                std::str::from_utf8(bytes).map_err(|e| format!("{file} cannot be read: {e}"))?
-            }
-            None if self == Self::Codex => "",
-            None => "{}\n",
-        };
-        match self {
-            Self::Codex => Doc::toml(text),
-            // Claude Code itself refuses comments.
-            _ => Doc::json(text, self != Self::Claude),
-        }
-        .map_err(|_| format!("{file} cannot be read"))
-    }
-
-    /// The servers as the file has them.
-    fn stored(self, doc: &Doc) -> Result<Map<String, Value>, String> {
-        let mut map = doc.value().map_err(|_| "Invalid configuration")?;
-        for key in self.servers_at() {
-            map = match map.remove(*key) {
-                None => return Ok(Map::new()),
-                Some(Value::Object(inner)) => inner,
-                Some(_) => return Err(format!("{key} must be a JSON object")),
-            };
-        }
-        Ok(map)
-    }
-
-    fn to_page(self, entry: &Value) -> Value {
-        let Value::Object(mut entry) = entry.clone() else {
-            return entry.clone();
-        };
-        match self {
-            Self::Codex => rename(&mut entry, "http_headers", "headers"),
-            Self::Antigravity => rename(&mut entry, "serverUrl", "url"),
-            Self::Opencode => {
-                rename(&mut entry, "environment", "env");
-                if let Some(Value::Array(words)) = entry.get("command") {
-                    let mut words = words.clone().into_iter();
-                    let command = words.next();
-                    let args = words.collect();
-                    entry.remove("command");
-                    entry.extend(command.map(|c| ("command".to_string(), c)));
-                    entry.insert("args".into(), Value::Array(args));
-                }
-            }
-            Self::Claude | Self::Freebuff => {}
-        }
-        if entry
-            .get("type")
-            .is_some_and(|t| Some(t) == self.kind(&entry).as_ref())
-        {
-            entry.remove("type");
-        }
-        for key in ["args", "env", "headers"] {
-            let empty = match entry.get(key) {
-                Some(Value::Array(items)) => items.is_empty(),
-                Some(Value::Object(items)) => items.is_empty(),
-                _ => false,
-            };
-            if empty {
-                entry.remove(key);
-            }
-        }
-        Value::Object(entry)
-    }
-
-    /// The `type` that follows from the other fields, so the page leaves it out.
-    fn kind(self, entry: &Map<String, Value>) -> Option<Value> {
-        let local = entry.contains_key("command");
-        if !local && !entry.contains_key("url") {
-            return None;
-        }
-        match self {
-            Self::Claude | Self::Freebuff => Some(json!(if local { "stdio" } else { "http" })),
-            Self::Opencode => Some(json!(if local { "local" } else { "remote" })),
-            Self::Codex | Self::Antigravity => None,
-        }
-    }
-
-    fn to_file(self, entry: &Value, stored: Option<&Value>) -> Value {
-        let Value::Object(mut entry) = entry.clone() else {
-            return entry.clone();
-        };
-        // Claude and Freebuff need no type for a local server: keep what is there.
-        let needed = self.kind(&entry).filter(|kind| {
-            *kind != "stdio" || stored.is_some_and(|stored| stored.get("type") == Some(kind))
-        });
-        if let Some(kind) = needed {
-            entry.entry("type").or_insert(kind);
-        }
-        match self {
-            Self::Codex => rename(&mut entry, "headers", "http_headers"),
-            Self::Antigravity => rename(&mut entry, "url", "serverUrl"),
-            Self::Opencode => {
-                rename(&mut entry, "env", "environment");
-                if let Some(command) = entry.remove("command") {
-                    let mut words = vec![command];
-                    if let Some(Value::Array(args)) = entry.remove("args") {
-                        words.extend(args);
-                    }
-                    entry.insert("command".into(), Value::Array(words));
-                }
-            }
-            Self::Claude | Self::Freebuff => {}
-        }
-        Value::Object(entry)
-    }
-}
-
-fn rename(map: &mut Map<String, Value>, from: &str, to: &str) {
-    if let Some(value) = map.remove(from) {
-        map.insert(to.into(), value);
-    }
-}
+mod adapters;
+use adapters::Agent;
 
 pub(crate) fn read(root: &Path) -> Result<Value, String> {
+    read_with_home(root, adapters::is_home(root, dirs::home_dir().as_deref()))
+}
+
+fn read_with_home(root: &Path, home: bool) -> Result<Value, String> {
     check_root(root)?;
     let mut groups = Vec::new();
     let files: Vec<Value> = Agent::ALL
         .into_iter()
         .map(|agent| {
             let file = agent.file(root);
+            let mut info = agent.metadata(file, home);
             match read_file(root, agent, file) {
                 Ok((revision, servers)) => {
                     let mut shown = Map::new();
@@ -213,30 +52,28 @@ pub(crate) fn read(root: &Path) -> Result<Value, String> {
                                 groups.push(entry.clone());
                                 groups.len() - 1
                             });
-                        shown.insert(name, projection::project(&entry, group));
+                        let mut projected = projection::project(&entry, group);
+                        if entry["type"] == "sse" {
+                            projected["transport"] = json!("sse");
+                        }
+                        shown.insert(name, projected);
                     }
-                    json!({
-                        "agent": agent.id(),
-                        "file": file,
-                        "revision": revision,
-                        "shared": file_io::is_shared(&root.join(file)),
-                        "servers": shown,
-                    })
+                    info["revision"] = json!(revision);
+                    info["shared"] = json!(file_io::is_shared(&root.join(file)));
+                    info["servers"] = Value::Object(shown);
                 }
-                // One bad file does not hide the others.
-                Err(error) => json!({
-                    "agent": agent.id(),
-                    "file": file,
-                    "error": format!("{file}: {error}"),
-                }),
+                Err(error) => info["error"] = json!(format!("{file}: {error}")),
             }
+            info
         })
         .collect();
-    let home = dirs::home_dir().is_some_and(|home| {
-        home == root
-            || (home.canonicalize().ok()).is_some_and(|h| root.canonicalize().ok() == Some(h))
-    });
-    Ok(json!({"v":2,"files": files, "home": home, "headless": headless()}))
+    Ok(
+        json!({"v":2,"files": files, "home": home, "headless": headless(),
+        "unsupported": [
+            {"agent":"pi","hint":"Check MCP support in the Pi terminal with pi --help."},
+            {"agent":"grok","hint":"Check MCP support in the Grok terminal with grok --help."}
+        ]}),
+    )
 }
 
 /// Whether programs started here have no screen to open a window on.
@@ -261,8 +98,8 @@ fn read_file(
 fn page_servers(agent: Agent, stored: &Map<String, Value>) -> Result<Map<String, Value>, String> {
     let servers = stored
         .iter()
-        .map(|(name, entry)| (name.clone(), agent.to_page(entry)))
-        .collect();
+        .map(|(name, entry)| Ok((name.clone(), agent.normalize(entry)?)))
+        .collect::<Result<Map<_, _>, String>>()?;
     validate_servers(&Value::Object(servers)).cloned()
 }
 

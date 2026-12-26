@@ -364,7 +364,11 @@ fn a_refused_change_writes_none_of_the_files() {
     };
     let good = set("claude", "docs", json!({"command": "npx"}));
     for bad in [
-        set("freebuff", "docs", json!({"url": "https://docs.test/mcp"})),
+        set(
+            "freebuff",
+            "docs",
+            json!({"url": "https://docs.test/mcp", "command":"node"}),
+        ),
         set("codex", "a.b", json!({"command": "npx"})),
         set(
             "codex",
