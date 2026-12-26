@@ -1,6 +1,7 @@
 // agents-tasks.mjs --case stopped: what a worker's tab shows after a stop by the
 // coordinator, a stop by the person and an own end, each with and without a report.
 
+import { closePanel } from "./lab-common.mjs";
 const LINE = "[data-ended-terminal]";
 const OLD = /pending or disconnected|has exited|disconnected/i;
 
@@ -8,13 +9,9 @@ export async function stoppedFlow(run, check) {
   const { wide, narrow } = run;
   const pages = [["wide", wide], ["narrow", narrow]];
   const tab = (page, name) => page.getByRole("tab", { name: new RegExp(name) });
-  const closePanel = async (page) => {
-    const panel = run.panel(page);
-    if (await panel.isVisible().catch(() => false)) await panel.getByRole("button", { name: "Close", exact: true }).click();
-  };
   const look = async (name) => {
     for (const [, page] of pages) {
-      await closePanel(page);
+      await closePanel(run, page);
       // A page just loaded may not have its main tabs yet: look again, as the other flows do.
       await run.wait(`${name}: its tab is in a main tab`, 15_000, () => run.showWorker(page, name));
       await tab(page, name).first().click();
@@ -92,7 +89,7 @@ export async function stoppedFlow(run, check) {
   await gone("person-reported");
   await look("person-silent");
   await stopInPanel(wide, "person-silent");
-  await closePanel(wide);
+  await closePanel(run, wide);
   await shows("person-silent", /Worker stopped by you at \d\d:\d\d/);
   await run.shot("stopped-5-person-silent");
 
