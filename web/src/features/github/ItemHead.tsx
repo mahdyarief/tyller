@@ -2,7 +2,7 @@ import type {
   GithubCheck_Serialize,
   GithubItem_Serialize,
 } from "@/core/commands";
-import { openExternalUrl } from "@/core/external-link";
+import { openExternalUrl } from "@/core/externalLink";
 import { Icon } from "@/ui/Icon";
 import {
   ArrowDown01Icon,

@@ -1,4 +1,4 @@
-import { openExternalUrl } from "@/core/external-link";
+import { openExternalUrl } from "@/core/externalLink";
 import { getRemoteContext, hasFullAccess } from "@/core/remoteWorkspace";
 import { Counts, FileDiff } from "@/features/review/FileDiff";
 import { Button } from "@/ui/button";

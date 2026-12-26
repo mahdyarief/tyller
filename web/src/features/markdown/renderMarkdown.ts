@@ -1,5 +1,5 @@
 import "./markdownPreview.css";
-import { openExternalUrl } from "@/core/external-link";
+import { openExternalUrl } from "@/core/externalLink";
 import { writeClipboardText } from "@/core/textClipboard";
 import { cn } from "@/core/utils";
 import type { HastNode } from "@/features/markdown/lib/assetPath";
