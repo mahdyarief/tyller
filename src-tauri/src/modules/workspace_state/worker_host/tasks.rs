@@ -145,7 +145,7 @@ impl Tasks {
                 "done" | "stopped" | "failed" | "ended" | "unknown"
             )
         });
-        entries.sort_by(|a, b| (b.ended_at, b.started_at).cmp(&(a.ended_at, a.started_at)));
+        entries.sort_by_key(|entry| std::cmp::Reverse((entry.ended_at, entry.started_at)));
         entries.truncate(MAX_FINISHED);
         self.finished.insert(space.to_owned(), entries);
     }

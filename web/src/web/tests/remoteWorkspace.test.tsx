@@ -598,9 +598,23 @@ describe("remote readiness and app separation guards", () => {
     expect(runtimeMain).not.toContain("isTauri");
     const app = [
       "App.tsx",
-      "appBase.ts",
-      "appPlaces.ts",
+      "AppClosePrompts.tsx",
+      "AppOverlays.tsx",
+      "AppPanes.tsx",
+      "AppStatusBar.tsx",
       "AppViews.tsx",
+      "appAgentActions.ts",
+      "appAgents.ts",
+      "appBase.ts",
+      "appCards.ts",
+      "appFiles.ts",
+      "appFolders.ts",
+      "appParts.ts",
+      "appPlaces.ts",
+      "appShortcuts.ts",
+      "appState.ts",
+      "appTabs.ts",
+      "appWorkers.ts",
     ]
       .map((file) => read(`web/src/app/${file}`))
       .join("\n");
@@ -721,7 +735,9 @@ describe("stage 4 QA fixes (B4)", () => {
   });
 
   it("SpaceList reorders spaces remotely and keeps tab drag native-only", () => {
-    const src = read("web/src/features/spaces/SpaceList.tsx");
+    const src = ["SpaceList.tsx", "SpaceListRows.tsx", "spaceListState.ts"]
+      .map((file) => read(`web/src/features/spaces/${file}`))
+      .join("\n");
     expect(src).toContain('kind: "reorderSpaces"');
     expect(src).not.toContain("remote ? activate?.() : undefined");
   });
@@ -758,7 +774,9 @@ describe("stage 4 QA fixes (B4)", () => {
   it("Monitor renders the unassigned message exactly once with one Retry", () => {
     const src = read("web/src/web/RemoteApp.tsx");
     expect(src.match(/UNASSIGNED_MESSAGE/g)?.length).toBe(2); // export + single render
-    expect(src).not.toContain("Access denied: this device has no authorized spaces");
+    for (const file of ["RemoteApp.tsx", "MonitorTabList.tsx", "monitorTabs.ts"]) {
+      expect(read(`web/src/web/${file}`)).not.toContain("Access denied: this device has no authorized spaces");
+    }
     expect(src.match(/>Retry</g)?.length ?? src.match(/Retry/g)?.length).toBeLessThanOrEqual(2);
   });
 });

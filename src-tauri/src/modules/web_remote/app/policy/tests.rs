@@ -30,13 +30,13 @@ fn rest_contract_uses_read_write_and_control_permissions() {
     assert_eq!(class("github_merge"), Some(CommandClass::Write));
 }
 
-fn extract_generate_handler_commands(lib_rs: &str) -> Vec<String> {
+fn extract_generate_handler_commands(app_run: &str) -> Vec<String> {
     let marker = "tauri::generate_handler![";
-    let start = lib_rs
+    let start = app_run
         .find(marker)
-        .expect("tauri::generate_handler![ not found in lib.rs")
+        .expect("tauri::generate_handler![ not found in app_run.rs")
         + marker.len();
-    let rest = &lib_rs[start..];
+    let rest = &app_run[start..];
     let end = rest
         .find("\n    ];")
         .expect("closing ]; not found for generate_handler!");
@@ -61,19 +61,19 @@ fn extract_generate_handler_commands(lib_rs: &str) -> Vec<String> {
 
 #[test]
 fn every_command_in_generate_handler_is_classified() {
-    let lib_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let source_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("src")
-        .join("lib.rs");
-    let lib_rs = std::fs::read_to_string(&lib_path).unwrap();
+        .join("app_run.rs");
+    let app_run = std::fs::read_to_string(&source_path).unwrap();
     // Solid registers commands via split specta bindings + a small raw
     // handler, not one >100-entry generate_handler!. Default-deny at
     // runtime (`class(cmd) == None` => refused) is the guard; I owns the
     // full registration list wiring. Only assert the raw-handler subset
     // when present.
-    if !lib_rs.contains("tauri::generate_handler![") {
+    if !app_run.contains("tauri::generate_handler![") {
         return;
     }
-    let commands = extract_generate_handler_commands(&lib_rs);
+    let commands = extract_generate_handler_commands(&app_run);
     let unclassified: Vec<String> = commands
         .into_iter()
         .filter(|cmd| class(cmd).is_none())
@@ -282,14 +282,14 @@ fn workspace_pick_folder_is_native_and_registered() {
     // handler (never the relay).
     assert_eq!(class("workspace_pick_folder"), Some(CommandClass::Native));
     assert!(!allowed("workspace_pick_folder", true, Transport::Loopback));
-    let lib_rs = std::fs::read_to_string(
+    let app_run = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("src")
-            .join("lib.rs"),
+            .join("app_run.rs"),
     )
     .unwrap();
-    assert!(lib_rs.contains("modules::workspace::workspace_pick_folder"));
-    assert!(lib_rs.contains("\"workspace_pick_folder\" =>"));
+    assert!(app_run.contains("modules::workspace::workspace_pick_folder"));
+    assert!(app_run.contains("\"workspace_pick_folder\" =>"));
 }
 
 #[test]

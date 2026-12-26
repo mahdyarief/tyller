@@ -22,7 +22,8 @@ const TOKENS: [&str; 5] = [
 /// (path under `src/modules`, exact count, why it stays on the host)
 const HOST_ONLY: &[(&str, usize, &str)] = &[
     ("fs/copy.rs", 16, "host copy staging and rename-no-replace fall back on this machine's file system by design"),
-    ("fs/file.rs", 12, "the host editor save and binary/head reads stay on this machine's file system; server workspaces use the backend branches"),
+    ("fs/file.rs", 5, "the host editor save and binary/head reads stay on this machine's file system; server workspaces use the backend branches"),
+    ("fs/file/read.rs", 7, "the host editor save and binary/head reads stay on this machine's file system; server workspaces use the backend branches"),
     ("fs/grep.rs", 1, "the host search walk runs in-process; server search goes through the workspace backend"),
     ("fs/index.rs", 1, "the file-list index runs on the host engine, keyed by host canonical paths"),
     ("fs/local_file.rs", 1, "opens files the user picked on this machine (dialogs, clipboard)"),
@@ -30,25 +31,40 @@ const HOST_ONLY: &[(&str, usize, &str)] = &[
     ("fs/project_memory.rs", 5, "host project-memory reads use this machine's file system; server reads go via the backend"),
     ("fs/read_policy.rs", 1, "this app's own credential directory, which is on this machine"),
     ("fs/tree.rs", 4, "host directory listing stays on this machine; server listings go through the backend"),
-    ("fs/watch.rs", 3, "the host watcher runs on the host engine; a remote one belongs to the agent"),
+    ("fs/watch.rs", 2, "the host watcher runs on the host engine; a remote one belongs to the agent"),
+    ("fs/watch/commands.rs", 1, "the host watcher runs on the host engine; a remote one belongs to the agent"),
     ("fs/watch/plan.rs", 5, "watch planning resolves host directories to decide what the host engine watches"),
-    ("git/checkpoint.rs", 34, "checkpoints are local-only (hard links, mtimes, the racy-git index copy)"),
+    ("git/checkpoint.rs", 22, "checkpoints are local-only (hard links, mtimes, the racy-git index copy)"),
+    ("git/checkpoint/create.rs", 1, "checkpoints are local-only (hard links, mtimes, the racy-git index copy)"),
+    ("git/checkpoint/listing.rs", 3, "checkpoints are local-only (hard links, mtimes, the racy-git index copy)"),
+    ("git/checkpoint/restore.rs", 8, "checkpoints are local-only (hard links, mtimes, the racy-git index copy)"),
     ("git/plumbing.rs", 1, "git_dir/common_dir: host paths for the local-only modules"),
     ("git/process.rs", 4, "building the host git command stays here; server git runs through the backend exec"),
     ("git/project_config.rs", 10, "worktree placement, which moves with worktree.rs"),
-    ("git/review.rs", 18, "host patch staging writes this machine's index copy, and host file reads; the diffs of a server project go through the backend"),
+    ("git/review.rs", 2, "host patch staging writes this machine's index copy, and host file reads; the diffs of a server project go through the backend"),
+    ("git/review/apply.rs", 1, "host patch staging writes this machine's index copy, and host file reads; the diffs of a server project go through the backend"),
+    ("git/review/file.rs", 1, "host patch staging writes this machine's index copy, and host file reads; the diffs of a server project go through the backend"),
+    ("git/review/summary.rs", 14, "host patch staging writes this machine's index copy, and host file reads; the diffs of a server project go through the backend"),
     ("git/task_state.rs", 7, "the task store is app state under ~/.tyller, with an OS file lock"),
-    ("git/task_worktree.rs", 20, "task worktrees are local-only"),
-    ("git/turn_marks.rs", 8, "turn snapshots are local-only: file sizes, the switch in the Git directory and worktree ids"),
-    ("git/turn_restore.rs", 2, "undo and going back are local-only, like the snapshots they come from"),
+    ("git/task_worktree.rs", 2, "task worktrees are local-only"),
+    ("git/task_worktree/archive.rs", 12, "task worktrees are local-only"),
+    ("git/task_worktree/materialize.rs", 6, "task worktrees are local-only"),
+    ("git/turn_marks.rs", 1, "turn snapshots are local-only: file sizes, the switch in the Git directory and worktree ids"),
+    ("git/turn_marks/followed.rs", 7, "turn snapshots are local-only: file sizes, the switch in the Git directory and worktree ids"),
+    ("git/turn_restore/transaction.rs", 2, "undo and going back are local-only, like the snapshots they come from"),
     ("git/utils.rs", 2, "host repo canonicalisation stays for local workspaces; servers canonicalise remotely"),
-    ("git/watch.rs", 7, "the host git state watcher is local-only; server watches go through the agent"),
-    ("git/worktree.rs", 33, "creating and removing worktrees is local-only"),
+    ("git/watch.rs", 1, "the host git state watcher is local-only; server watches go through the agent"),
+    ("git/watch/engine.rs", 1, "the host git state watcher is local-only; server watches go through the agent"),
+    ("git/watch/layout.rs", 5, "the host git state watcher is local-only; server watches go through the agent"),
+    ("git/worktree.rs", 6, "creating and removing worktrees is local-only"),
+    ("git/worktree/add.rs", 3, "creating and removing worktrees is local-only"),
+    ("git/worktree/ignored.rs", 9, "creating and removing worktrees is local-only"),
+    ("git/worktree/includes.rs", 13, "creating and removing worktrees is local-only"),
+    ("git/worktree/remove.rs", 2, "creating and removing worktrees is local-only"),
     ("github/gh.rs", 1, "starts the user's own gh on this machine; GitHub is refused for SSH and WSL projects"),
     ("github/repository.rs", 2, "resolves local folders to check them against a device's Spaces, after SSH and WSL are refused"),
     ("remote/ssh_config.rs", 1, "the user's ~/.ssh/config and its includes are on this machine, as is ssh"),
     ];
-
 
 fn modules_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src/modules")
@@ -69,6 +85,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 fn test_only(path: &Path) -> bool {
     let name = path.file_name().unwrap().to_string_lossy();
     name.ends_with("_tests.rs")
+        || name == "tests.rs"
         || name == "testutil.rs"
         || path.components().any(|c| c.as_os_str() == "tests")
 }
@@ -195,6 +212,7 @@ mod tests {
     assert_eq!(count(&production(source)), 3);
     assert!(
         test_only(Path::new("edge_tests.rs"))
+            && test_only(Path::new("fs/grep/tests.rs"))
             && test_only(Path::new("testutil.rs"))
             && test_only(Path::new("fs/tests/file.rs"))
     );

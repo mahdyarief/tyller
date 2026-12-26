@@ -14,7 +14,7 @@ def inject(path, marker, text):
     assert marker in src
     file.write_text(src.replace(marker, marker + text, 1), encoding="utf-8")
 
-inject("src-tauri/src/lib.rs", ".setup(move |_app| {", """
+inject("src-tauri/src/app_run.rs", ".setup(move |_app| {", """
             tauri::Listener::listen(_app, "desktop-smoke", |event| {
                 let path = std::env::var("TYLLER_SMOKE_RESULT").unwrap();
                 std::fs::write(path, event.payload()).unwrap();
