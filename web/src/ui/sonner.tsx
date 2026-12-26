@@ -13,7 +13,7 @@ export interface ToasterProps {
   style?: JSX.CSSProperties;
 }
 
-const ToastStack = lazy(() => import("./ToastStack"));
+const ToastStack = lazy(() => import("./toast-stack"));
 
 export function Toaster(props: ToasterProps) {
   const started = createMemo(
