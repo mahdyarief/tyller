@@ -3,7 +3,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
   type ResizablePanelHandle,
-} from "@/ui/resizable/Resizable";
+} from "@/ui/resizable/resizable";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onCleanup, Show } from "solid-js";
 

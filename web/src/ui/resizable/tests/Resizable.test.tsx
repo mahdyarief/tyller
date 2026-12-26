@@ -4,7 +4,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
   type ResizablePanelHandle,
-} from "@/ui/resizable/Resizable";
+} from "@/ui/resizable/resizable";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
