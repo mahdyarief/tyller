@@ -2,6 +2,7 @@
 //! reads a masked view and saves validated edits atomically, keeping secrets,
 //! foreign keys, comments and backups.
 
+pub(crate) mod diagnostics;
 mod text;
 
 use std::io::Write;

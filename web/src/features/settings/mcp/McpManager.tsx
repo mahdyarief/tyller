@@ -18,6 +18,7 @@ import { type ToolChange, type ToolConfig, PRESETS, toolRows, toolTargets } from
 import { EMPTY, summary } from "./mcpTools";
 import type { View } from "./mcpTools";
 import { ToolForm } from "./McpToolForm";
+import { createToolStatus, ToolStatus } from "./ToolStatus";
 
 /** The extra tools (MCP servers) of the agents in one project. */
 export function McpManager(props: { root: string }) {
@@ -27,6 +28,7 @@ export function McpManager(props: { root: string }) {
   const [error, setError] = createSignal("");
   const [steps, setSteps] = createSignal<string[]>([]);
   const [view, setView] = createSignal<View>();
+  const status = createToolStatus();
   let generation = 0;
 
   async function load(root: string) {
@@ -50,6 +52,7 @@ export function McpManager(props: { root: string }) {
       setSteps([]);
       setView(undefined);
       void load(root);
+      void status.refresh(root);
     },
   );
 
@@ -68,6 +71,7 @@ export function McpManager(props: { root: string }) {
   async function save(changes: ToolChange[], next: string[]) {
     const current = generation;
     const root = props.root;
+    status.clear();
     try {
       const saved = await invoke<ToolConfig>("mcp_config_save", {
         root,
@@ -100,18 +104,28 @@ export function McpManager(props: { root: string }) {
       note="Such as a browser or current library documentation. You choose which agents get a tool in this project. Tyller's own connection between agents needs nothing here."
       plain
       action={
-        <Button
-          type="button"
-          variant="outline"
-          disabled={loading() || !config().files.length}
-          onClick={() => {
-            setError("");
-            setView({ kind: "pick" });
-          }}
-        >
-          <Icon icon={Add01Icon} size={12} strokeWidth={1.75} />
-          Add tool
-        </Button>
+        <div class="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading() || status.checking()}
+            onClick={() => void status.refresh(props.root)}
+          >
+            Refresh checks
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading() || !config().files.length}
+            onClick={() => {
+              setError("");
+              setView({ kind: "pick" });
+            }}
+          >
+            <Icon icon={Add01Icon} size={12} strokeWidth={1.75} />
+            Add tool
+          </Button>
+        </div>
       }
     >
       <Show when={config().home}>
@@ -135,6 +149,7 @@ export function McpManager(props: { root: string }) {
             <li class="flex min-h-11 items-center gap-2 px-3 py-2">
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span class="truncate text-xs font-medium">{row.name}</span>
+                <ToolStatus warning={status.warning(row)} />
                 <code class="truncate font-mono text-[11px] text-muted-foreground">
                   {summary(row.entry)}
                 </code>

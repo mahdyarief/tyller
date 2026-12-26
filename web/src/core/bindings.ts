@@ -19,6 +19,7 @@ export const commands = {
 	 */
 	ptyStreamOpen: (options?: InvokeOptions) => __TAURI_INVOKE<string>("pty_stream_open", undefined, options),
 	settingsUpdate: (patch: SettingsPatch_Deserialize, durable: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("settings_update", { patch, durable }, options),
+	mcpConfigDiagnostics: (root: string, options?: InvokeOptions) => __TAURI_INVOKE<Value>("mcp_config_diagnostics", { root }, options),
 	mcpConfigRead: (root: string, options?: InvokeOptions) => __TAURI_INVOKE<Value>("mcp_config_read", { root }, options),
 	mcpConfigSave: (root: string, changes: Value, options?: InvokeOptions) => __TAURI_INVOKE<Value>("mcp_config_save", { root, changes }, options),
 	settingsReset: (keys: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("settings_reset", { keys }, options),

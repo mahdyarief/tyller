@@ -294,6 +294,7 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
             Some(CommandClass::Read)
         }
         "workspace_authorize" => Some(CommandClass::Control),
+        "mcp_config_diagnostics" => Some(CommandClass::Read),
         "mcp_config_read" => Some(CommandClass::Read),
         "mcp_config_save" => Some(CommandClass::Control),
         "workspace_pick_folder" => Some(CommandClass::Native),

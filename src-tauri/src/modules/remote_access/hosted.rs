@@ -54,6 +54,17 @@ impl SolidAccess {
         Ok(serde_json::json!(tab_id))
     }
 
+    pub(super) async fn mcp_config_diagnostics(
+        &self,
+        scope: &AccessScope,
+        args: &serde_json::Value,
+    ) -> Result<serde_json::Value, AccessError> {
+        let root = browser_mcp_root(&self.app, scope, args)?;
+        super::super::mcp_config::diagnostics::body(root)
+            .await
+            .map_err(|error| AccessError::invalid_request(&error))
+    }
+
     pub(super) async fn mcp_config_read(
         &self,
         scope: &AccessScope,
@@ -180,11 +191,11 @@ fn browser_mcp_root_allowed<R: tauri::Runtime>(
     })
 }
 
-pub(super) async fn browser_mcp_config_read<R: tauri::Runtime>(
+fn browser_mcp_root<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     scope: &AccessScope,
     args: &serde_json::Value,
-) -> Result<serde_json::Value, AccessError> {
+) -> Result<String, AccessError> {
     browser_full_access(app, scope)?;
     let root = args
         .get("root")
@@ -193,7 +204,15 @@ pub(super) async fn browser_mcp_config_read<R: tauri::Runtime>(
     if !browser_mcp_root_allowed(app, scope, root) {
         return Err(AccessError::denied("root is not a granted local space"));
     }
-    super::super::mcp_config::read_body(root.to_string())
+    Ok(root.to_string())
+}
+
+pub(super) async fn browser_mcp_config_read<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    scope: &AccessScope,
+    args: &serde_json::Value,
+) -> Result<serde_json::Value, AccessError> {
+    super::super::mcp_config::read_body(browser_mcp_root(app, scope, args)?)
         .await
         .map_err(|error| AccessError::invalid_request(&error))
 }
