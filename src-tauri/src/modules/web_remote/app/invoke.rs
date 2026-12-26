@@ -182,6 +182,19 @@ pub(crate) async fn handle_invoke(deps: &Deps, mut request: Request<ReqBody>) ->
         );
     }
 
+    if matches!(
+        cmd.as_str(),
+        "task_worktree_action"
+            | "git_worktree_remove"
+            | "task_worktree_archive"
+            | "task_worktree_create"
+    ) && caller.grant != Grant::ALL
+    {
+        return secure(text(
+            StatusCode::FORBIDDEN,
+            "Worktree changes require full access.",
+        ));
+    }
     if changes_agent_commands(&cmd, &body) && caller.grant != Grant::ALL {
         return super::super::server::access_error_response(
             crate::modules::web_remote::access::AccessError::denied(

@@ -174,6 +174,30 @@ impl SolidAccess {
             "fs_read_file_scoped" => self.fs_read_file_scoped(scope, args),
             "scm_open_scoped" => self.scm_open_scoped(scope, args),
             "git_diff_scoped" => self.git_diff_scoped(scope, args).await,
+            "task_worktree_view" | "task_worktree_action" => {
+                use crate::modules::git::task_worktree::view;
+                let space = args["spaceId"]
+                    .as_str()
+                    .ok_or_else(|| AccessError::invalid_request("Missing Space"))?;
+                let (root, _) = self.granted_local_root(scope, space)?;
+                if args["repoRoot"].as_str() != Some(root.as_str()) {
+                    return Err(AccessError::denied("Worktree Space changed"));
+                }
+                let result = if cmd == "task_worktree_view" {
+                    view::task_worktree_view(root, space.into(), self.app.clone())
+                        .await
+                        .map(|v| serde_json::json!(v))
+                } else {
+                    browser_full_access(&self.app, scope)?;
+                    let request = serde_json::from_value(args["request"].clone())
+                        .map_err(|_| AccessError::invalid_request("Invalid worktree request"))?;
+                    view::task_worktree_action(root, space.into(), request, self.app.clone())
+                        .await
+                        .map(|v| serde_json::json!(v))
+                };
+                self.check_scope(scope)?;
+                result.map_err(|e| AccessError::invalid_request(&e))
+            }
             "fs_list_dirs_scoped" => self.fs_list_dirs_scoped(scope, args),
             _ => Err(AccessError::invalid_request("unknown scoped command")),
         }

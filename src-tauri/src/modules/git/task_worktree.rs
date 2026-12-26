@@ -311,3 +311,4 @@ pub mod inventory;
 pub use super::task_state::{AssignmentStage, Publication, WorktreeAssignment};
 pub use assignment::{bind_assignment, reserve_assignment, AssignmentRequest};
 pub use inventory::{reconcile, AssignmentRow, InventoryReason};
+pub mod view;

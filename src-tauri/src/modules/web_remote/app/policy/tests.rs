@@ -362,3 +362,16 @@ fn a_browser_without_app_access_never_reaches_the_terminal_host() {
         }
     }
 }
+
+#[test]
+fn worktree_inspection_and_confirmation_are_scoped_and_require_app_access() {
+    for (name, kind) in [
+        ("task_worktree_view", CommandClass::Read),
+        ("task_worktree_action", CommandClass::Control),
+    ] {
+        assert_eq!(class(name), Some(kind));
+        assert!(!allowed(name, false, Transport::Https));
+        assert!(super::super::scoped::SCOPED_COMMANDS.contains(&name));
+        assert!(!super::super::invoke::RELAY_ALLOWLIST.contains(&name));
+    }
+}

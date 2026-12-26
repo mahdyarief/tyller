@@ -1,12 +1,11 @@
 import { Button } from "@/ui/button";
-import { For, Loading, lazy, Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 import TaskRow, { TaskItemRow } from "./TaskRow";
 import { createTaskListState, rowKey } from "./taskListState";
 import type { TasksPageProps } from "./taskListState";
 import { maintainTaskOrder } from "./taskOrder";
 import { createTaskEntries } from "./taskEntries";
-
-const WorkerWorktrees = lazy(() => import("./WorkerWorktrees"));
+import WorkerWorktrees from "./WorkerWorktrees";
 
 export default function TasksPage(props: TasksPageProps) {
   const taskState: ReturnType<typeof createTaskListState> = createTaskListState(props);
@@ -192,12 +191,11 @@ export default function TasksPage(props: TasksPageProps) {
           <details onToggle={(e) => setShowTrees(e.currentTarget.open)}>
             <summary>Isolated Git worktrees</summary>
             <Show when={showTrees()}>
-              <Loading>
-                <WorkerWorktrees
-                  root={folder}
-                  onOpen={(path) => session.onOpenWorktree?.(path)}
-                />
-              </Loading>
+              <WorkerWorktrees
+                root={folder}
+                spaceId={session.scope.spaceId}
+                onOpen={(path) => session.onOpenWorktree?.(path)}
+              />
             </Show>
           </details>
         )}
