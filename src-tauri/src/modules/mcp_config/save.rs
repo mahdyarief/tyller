@@ -150,11 +150,7 @@ fn apply<'a>(
 
 fn write_file(root: &Path, backup: &Path, write: &FileWrite) -> Result<(), String> {
     if let Some(old) = write.old.as_deref() {
-        std::fs::create_dir_all(backup).map_err(|e| format!("prepare private backup: {e}"))?;
         write_backup(backup, write.file, old)?;
-    }
-    if let Some(dir) = write.path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
     // Again right before writing: neither the file nor its folder was swapped.
     if read_bytes(&config_path(root, write.file)?, write.file)? != write.old {

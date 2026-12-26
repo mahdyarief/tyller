@@ -6,7 +6,6 @@ mod text;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -251,63 +250,9 @@ fn page_servers(agent: Agent, stored: &Map<String, Value>) -> Result<Map<String,
 mod save;
 use save::save_with_backup;
 
-fn check_root(root: &Path) -> Result<(), String> {
-    let meta =
-        std::fs::symlink_metadata(root).map_err(|e| format!("inspect {}: {e}", root.display()))?;
-    check_dir(root, &meta)
-}
-
-fn check_dir(path: &Path, meta: &std::fs::Metadata) -> Result<(), String> {
-    if meta.file_type().is_symlink() {
-        return Err(format!(
-            "{} is a symlink; refusing to touch MCP config",
-            path.display()
-        ));
-    }
-    if !meta.is_dir() {
-        return Err(format!("{} is not a directory", path.display()));
-    }
-    Ok(())
-}
-
-/// The path of `file` under `root`, with no symlink on the way.
-fn config_path(root: &Path, file: &str) -> Result<PathBuf, String> {
-    check_root(root)?;
-    let path = root.join(file);
-    if let Some(dir) = path.parent().filter(|dir| *dir != root) {
-        match std::fs::symlink_metadata(dir) {
-            Ok(meta) => check_dir(dir, &meta)?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("inspect {}: {e}", dir.display())),
-        }
-    }
-    Ok(path)
-}
-
-fn read_bytes(path: &Path, file: &str) -> Result<Option<Vec<u8>>, String> {
-    let meta = match std::fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("inspect {}: {e}", path.display())),
-    };
-    if meta.file_type().is_symlink() {
-        return Err(format!(
-            "{} is a symlink; refusing to touch MCP config",
-            path.display()
-        ));
-    }
-    if !meta.is_file() {
-        return Err(format!("{} is not a regular file", path.display()));
-    }
-    if meta.len() as usize > MAX_BYTES {
-        return Err(format!("{file} exceeds the {MAX_BYTES} byte limit"));
-    }
-    let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    if bytes.len() > MAX_BYTES {
-        return Err(format!("{file} exceeds the {MAX_BYTES} byte limit"));
-    }
-    Ok(Some(bytes))
-}
+mod file_io;
+pub(crate) use file_io::write_atomic;
+use file_io::{check_root, config_path, read_bytes, write_backup};
 
 fn revision_of(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -321,63 +266,6 @@ use merge::ensure_address_not_swapped;
 use merge::mask_servers;
 use merge::merge_object;
 use merge::validate_servers;
-
-fn write_backup(dir: &Path, file: &str, bytes: &[u8]) -> Result<(), String> {
-    let path = dir.join(format!("{}.tyller-backup", file.replace('/', "_")));
-    if let Ok(meta) = std::fs::symlink_metadata(&path) {
-        if meta.file_type().is_symlink() {
-            return Err(format!(
-                "{} is a symlink; refusing to write backup",
-                path.display()
-            ));
-        }
-        if !meta.is_file() {
-            return Err(format!("{} is not a regular file", path.display()));
-        }
-    }
-    write_atomic(&path, bytes)
-}
-
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let dir = path
-        .parent()
-        .ok_or_else(|| format!("{} has no parent directory", path.display()))?;
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let (mut file, tmp) = create_temp(dir, &name)?;
-    let written = file.write_all(bytes).and_then(|()| file.sync_all());
-    drop(file);
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("write {}: {e}", tmp.display()));
-    }
-    if let Ok(meta) = std::fs::metadata(path) {
-        let _ = std::fs::set_permissions(&tmp, meta.permissions());
-    }
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("rename into {}: {e}", path.display())
-    })
-}
-
-fn create_temp(dir: &Path, name: &str) -> Result<(std::fs::File, PathBuf), String> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let tmp = dir.join(format!(
-        ".{name}.tyller-tmp-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let file = options
-        .open(&tmp)
-        .map_err(|e| format!("create {}: {e}", tmp.display()))?;
-    Ok((file, tmp))
-}
 
 /// Folder with the backups for `root`, under the app's local data dir.
 pub(crate) fn backup_path(data_dir: &Path, root: &str) -> PathBuf {

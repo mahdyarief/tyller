@@ -732,3 +732,38 @@ fn json_edits_survive_odd_layouts() {
     }
     assert!(Doc::json("{} // no", false).is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn refuses_linked_ancestors_and_hard_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    std::fs::create_dir(&root).unwrap();
+    let link = dir.path().join("alias");
+    std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+    assert!(read(&link.join("project")).unwrap_err().contains("symlink"));
+    std::fs::write(root.join(CONFIG_FILE), "{}").unwrap();
+    std::fs::hard_link(root.join(CONFIG_FILE), root.join("other")).unwrap();
+    assert!(read(&root).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn private_backups_reject_shared_targets_and_swapped_directories() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let private = root.join("private");
+    write_backup(&private, CONFIG_FILE, b"fixture").unwrap();
+    let file = private.join(BACKUP_FILE);
+    assert_eq!(file.metadata().unwrap().mode() & 0o777, 0o600);
+    assert_eq!(private.metadata().unwrap().mode() & 0o777, 0o700);
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(write_backup(&private, CONFIG_FILE, b"changed").is_err());
+    let stage = file_io::stage(&private.join("next"), b"fixture", true).unwrap();
+    std::fs::rename(&private, root.join("moved")).unwrap();
+    std::fs::create_dir(&private).unwrap();
+    assert!(stage.publish().is_err());
+    assert!(!root.join("moved/next").exists());
+    assert!(read(&root.join(".git")).is_err());
+}
