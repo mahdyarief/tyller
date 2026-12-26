@@ -155,6 +155,7 @@ impl Workers {
                 "messages":run.inbox.list(id).map(|m| m.into_iter().map(|e| json!({"sender":e.sender,
                     "text":e.text,"artifact":e.result.and_then(|r|r.path)})).collect::<Vec<_>>())
                     .unwrap_or_default()});
+            row["conversation"] = json!(conversation(run.continued));
             if run.is_free() {
                 row["free"] = json!(true);
             }
@@ -229,4 +230,25 @@ impl Workers {
             "canSetStatus":view.permissions.allows(Permission::Assign),
             "canClear":view.permissions.allows(Permission::Assign)})
     }
+}
+
+#[cfg(test)]
+#[test]
+fn conversation_is_per_run_and_scoped_to_the_space() {
+    use super::tests::{host_view, start_run};
+    let mut workers = Workers::default();
+    start_run(&mut workers, "space", "here", 1);
+    start_run(&mut workers, "other", "there", 2);
+    let scope = SpaceScope::new("boot", "space", "s").unwrap();
+    let view = host_view(&scope);
+    let snapshot = workers.snapshot(&view);
+    let rows = snapshot["runs"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["runId"], "here");
+    assert_eq!(rows[0]["conversation"], "new");
+    workers.live.get_mut("here").unwrap().continued = true;
+    assert_eq!(
+        workers.snapshot(&view)["runs"][0]["conversation"],
+        "continues"
+    );
 }
