@@ -24,7 +24,6 @@ const HOST_ONLY: &[(&str, usize, &str)] = &[
     ("fs/copy.rs", 16, "host copy staging and rename-no-replace fall back on this machine's file system by design"),
     ("fs/file.rs", 5, "the host editor save and binary/head reads stay on this machine's file system; server workspaces use the backend branches"),
     ("fs/file/read.rs", 7, "the host editor save and binary/head reads stay on this machine's file system; server workspaces use the backend branches"),
-    ("fs/grep.rs", 1, "the host search walk runs in-process; server search goes through the workspace backend"),
     ("fs/index.rs", 1, "the file-list index runs on the host engine, keyed by host canonical paths"),
     ("fs/local_file.rs", 1, "opens files the user picked on this machine (dialogs, clipboard)"),
     ("fs/mutate.rs", 2, "host rename-no-replace and change reporting stay on this machine's file system"),

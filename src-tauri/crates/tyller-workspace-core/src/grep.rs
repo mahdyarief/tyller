@@ -26,6 +26,7 @@ pub const HARD_MAX_RESULTS: usize = 2000;
 const WALK_THREADS: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GrepHit {
     pub path: String,
     pub rel: String,
@@ -34,6 +35,7 @@ pub struct GrepHit {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GrepResponse {
     pub hits: Vec<GrepHit>,
     pub truncated: bool,
@@ -260,12 +262,14 @@ fn not_a_dir(root_path: &Path, root: &str) -> Result<(), String> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GlobHit {
     pub path: String,
     pub rel: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GlobResponse {
     pub hits: Vec<GlobHit>,
     pub truncated: bool,
