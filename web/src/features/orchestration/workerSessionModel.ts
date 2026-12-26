@@ -32,6 +32,9 @@ export type CheckoutSummary = {
   base: string | null;
   integrationRef: string | null;
   dirty: boolean;
+  lowDisk?: boolean;
+  pin?: { id: string; runId: string; pinned: boolean };
+  history?: { reason: string; removed: boolean; branchKept: boolean; tip: string; at: number }[];
   state: string;
 };
 
@@ -105,6 +108,7 @@ export type Request =
   | { kind: "stopCoordinator"; tabId: number }
   | { kind: "declineProposals"; ids: string[] }
   | { kind: "clearTasks" }
+  | { kind: "pinWorktree"; id: string; runId: string; pinned: boolean }
   | {
       kind: "setTaskStatus";
       task: number;

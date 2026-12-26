@@ -103,6 +103,7 @@ const ERROR_TEXT: Record<string, string> = {
   poll_replaced: "The connection was lost. Try again in a moment.",
   invalid_topic: "That request was not understood. Try again.",
   "permission denied": "You do not have permission to do that here.",
+  "missing home": "The host could not find its home folder.",
   "not granted": "This device may not use this Space.",
   "manage permission required":
     "This device may not change the team here. Allow it in Settings on the computer running Tyller.",

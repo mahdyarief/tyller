@@ -13,6 +13,7 @@ mod approve;
 mod auto_start;
 mod caller;
 mod changes;
+pub(crate) mod cleanup;
 mod execute;
 mod files;
 mod live;

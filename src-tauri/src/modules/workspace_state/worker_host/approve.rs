@@ -185,7 +185,13 @@ pub(super) fn approve_member(
             &members[i..],
             &host.tasklists,
         )?;
-        if current != ticket.placements[i..] {
+        let prior = &ticket.placements[i..];
+        if current.len() != prior.len()
+            || !current
+                .into_iter()
+                .zip(prior)
+                .all(|(a, b)| a.matches_review(b))
+        {
             return Err("stale_context".into());
         }
     }

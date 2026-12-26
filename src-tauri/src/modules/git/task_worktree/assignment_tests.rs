@@ -153,7 +153,10 @@ fn collisions_never_pick_an_alternate_path_or_branch() {
     repo.git(&["branch", "-m", &task.branch, "parked"]);
     std::fs::create_dir_all(&task.path).unwrap();
     assert!(tasks::reserve_assignment(&repo.registry, &repo.path(), &home, &req).is_err());
-    assert!(inventory(&repo, &home).is_empty());
+    let rows = inventory(&repo, &home);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].orphan_path.as_ref(), Some(&task.path));
+    assert!(rows[0].task.is_none());
 }
 
 #[test]

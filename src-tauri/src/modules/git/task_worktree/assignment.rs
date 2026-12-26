@@ -167,6 +167,7 @@ pub fn reserve_assignment(
             common_dir: common,
             created_by_tyller: false,
             stage: AssignmentStage::Reserved,
+            cleanup: None,
         }),
     };
     store.put(task.clone())?;
@@ -194,6 +195,11 @@ pub fn reserve_assignment(
     let a = task.assignment.as_mut().ok_or_else(conflict)?;
     a.stage = AssignmentStage::Ready;
     a.created_by_tyller = true;
+    a.cleanup = Some(Cleanup {
+        registration: cleanup::registration(&path)?,
+        remote_identity: cleanup::remote_identity(&repo, &a.publication),
+        ..Default::default()
+    });
     if let Err(e) = verify(registry, &repo, &task) {
         registry.revoke_derived(&path);
         return Err(e);
@@ -228,11 +234,7 @@ pub fn bind_assignment(
     Ok(task)
 }
 
-pub(super) fn names(
-    repo: &ResolvedGitDirectory,
-    common: &str,
-    req: &AssignmentRequest,
-) -> Result<(String, String, String)> {
+pub(super) fn project_dir(repo: &ResolvedGitDirectory, common: &str) -> PathBuf {
     let project = slugify(
         &repo
             .local_path
@@ -242,6 +244,14 @@ pub(super) fn names(
         32,
     );
     let project = format!("{project}-{}", suffix(common));
+    Path::new(".tyller/worktrees").join(project)
+}
+
+pub(super) fn names(
+    repo: &ResolvedGitDirectory,
+    common: &str,
+    req: &AssignmentRequest,
+) -> Result<(String, String, String)> {
     let name = format!(
         "t{}-{}-{}-{}",
         req.task_id,
@@ -251,7 +261,13 @@ pub(super) fn names(
     );
     let branch = format!("tyller/{name}");
     check_branch_name(repo, &branch)?;
-    let relative = format!(".tyller/worktrees/{project}/{name}");
+    let relative = format!(
+        "{}/{}",
+        project_dir(repo, common)
+            .to_string_lossy()
+            .replace('\\', "/"),
+        name
+    );
     Ok((name, branch, relative))
 }
 

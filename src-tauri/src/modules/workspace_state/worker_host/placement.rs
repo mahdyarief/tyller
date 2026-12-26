@@ -19,7 +19,23 @@ pub(super) struct Summary {
     pub base: Option<String>,
     pub integration_ref: Option<String>,
     pub dirty: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub low_disk: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exited: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<task_worktree::CleanupReceipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<Pin>,
     pub state: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Pin {
+    pub id: String,
+    pub run_id: String,
+    pub pinned: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -93,6 +109,14 @@ pub(super) fn review(
 }
 
 impl ReviewPlacement {
+    pub fn matches_review(mut self, previous: &Self) -> bool {
+        // Free space is advisory, never a condition of the approval grant.
+        if let (Some(now), Some(then)) = (&mut self.plan, &previous.plan) {
+            now.low_disk = then.low_disk;
+        }
+        self == *previous
+    }
+
     pub fn summary(&self, state: &str) -> Summary {
         let plan = self.plan.as_ref();
         Summary {
@@ -102,6 +126,10 @@ impl ReviewPlacement {
             branch: plan.map(|p| p.branch.clone()),
             base: plan.map(|p| p.request.base_commit.clone()),
             integration_ref: plan.map(|p| p.request.integration_ref.clone()),
+            low_disk: plan.is_some_and(|p| p.low_disk),
+            exited: false,
+            history: Vec::new(),
+            pin: None,
             dirty: plan.is_some_and(|p| p.dirty),
             state: state.into(),
         }
@@ -384,7 +412,7 @@ mod tests {
         let mut members = Vec::new();
         for (number, id) in ["fake-one", "fake-two"].into_iter().enumerate() {
             let script = home.join(id);
-            std::fs::write(&script,format!("#!/bin/sh\nset -eu\nprintf '%s' '{id}' > README.md\ngit add README.md\npwd -P > cwd\ngit rev-parse --git-path index > index-path\ngit branch --show-current > branch\n")).unwrap();
+            std::fs::write(&script,format!("#!/bin/sh\nset -eu\ntest -z \"${{CARGO_TARGET_DIR:-}}\"\nmkdir target\nprintf '%s' '{id}' > target/output\nprintf '%s' '{id}' > README.md\ngit add README.md\npwd -P > cwd\ngit rev-parse --git-path index > index-path\ngit branch --show-current > branch\n")).unwrap();
             std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
             custom.push(json!({"id":id,"label":id,"command":script}));
             members.push(Member {
@@ -454,6 +482,7 @@ mod tests {
             assert!(branches.insert(read("branch")));
             assert!(directories.insert(read("cwd")));
             assert_eq!(read("cwd"), task.path);
+            assert_eq!(read("target/output"), id);
             assert_eq!(read("branch"), task.branch);
             assert!(indexes.insert(read("index-path")));
             assert_eq!(git_in(path, &["show", ":README.md"]).trim(), id);

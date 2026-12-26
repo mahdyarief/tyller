@@ -196,7 +196,7 @@ pub enum AssignmentStage {
     Bound,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, specta::Type)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeAssignment {
     pub version: u8,
@@ -212,4 +212,29 @@ pub struct WorktreeAssignment {
     pub created_by_tyller: bool,
     pub run_id: String,
     pub stage: AssignmentStage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleanup: Option<Cleanup>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Cleanup {
+    pub pinned: bool,
+    pub removing: bool,
+    pub reviewed_tip: Option<String>,
+    pub registration: String,
+    #[serde(default)]
+    pub remote_identity: Option<String>,
+    pub history: Vec<CleanupReceipt>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupReceipt {
+    pub at: u64,
+    pub run_id: String,
+    pub reason: String,
+    pub tip: String,
+    pub removed: bool,
+    pub branch_kept: bool,
 }

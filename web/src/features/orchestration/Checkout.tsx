@@ -1,7 +1,9 @@
+import { Button } from "@/ui/button";
+import type { WorkerSession } from "./workerSession";
 import { Show } from "solid-js";
 import type { CheckoutSummary } from "./workerSessionModel";
 
-export default function Checkout(props: { value?: CheckoutSummary }) {
+export default function Checkout(props: { value?: CheckoutSummary; session?: WorkerSession }) {
   return (
     <Show when={props.value}>
       {(value) => (
@@ -18,6 +20,25 @@ export default function Checkout(props: { value?: CheckoutSummary }) {
             </Show>
           </div>
           <code class="select-text break-all text-koma-dim">{value().path}</code>
+          <Show when={value().lowDisk && value().state === "review"}>
+            <span role="alert" class="text-amber-600 dark:text-amber-400">Less than 1 GiB free on the worktree drive.</span>
+          </Show>
+          <Show when={value().history?.at(-1)}>
+            {(receipt) => <span role="status">{receipt().reason}</span>}
+          </Show>
+          <Show when={props.session?.catalog()?.canManage && value().pin}>
+            {(pin) => (
+              <Button
+                size="sm"
+                variant="outline"
+                class="self-start"
+                disabled={props.session?.busy()}
+                onClick={() => props.session?.act({ kind: "pinWorktree", ...pin(), pinned: !pin().pinned })}
+              >
+                {pin().pinned ? "Unpin worktree" : "Pin worktree"}
+              </Button>
+            )}
+          </Show>
           <Show when={value().dirty}>
             <span class="text-amber-600 dark:text-amber-400">Uncommitted changes stay in the Space folder.</span>
           </Show>

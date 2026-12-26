@@ -443,26 +443,6 @@ pub struct PruneReport {
     pub pruned: Vec<String>,
 }
 
-pub fn prune(
-    registry: &WorkspaceRegistry,
-    repo_root: &str,
-    workspace: &WorkspaceEnv,
-) -> Result<PruneReport> {
-    let repo = open_worktree(registry, repo_root, workspace)?;
-    let before: Vec<String> = list_entries(&repo)?
-        .into_iter()
-        .filter(|e| e.prunable)
-        .map(|e| e.path)
-        .collect();
-    let output = run(&repo, os_args(["worktree", "prune"]))?;
-    if output.timed_out {
-        return Err(GitError::TimedOut("git worktree prune"));
-    }
-    ensure_success(&output, "git worktree prune failed")?;
-    let after: HashSet<String> = list_entries(&repo)?.into_iter().map(|e| e.path).collect();
-    let pruned: Vec<String> = before.into_iter().filter(|p| !after.contains(p)).collect();
-    for path in &pruned {
-        registry.revoke_derived(Path::new(path));
-    }
-    Ok(PruneReport { pruned })
-}
+#[path = "prune.rs"]
+mod prune;
+pub use prune::prune;

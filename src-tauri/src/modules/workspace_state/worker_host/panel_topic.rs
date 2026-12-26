@@ -358,6 +358,9 @@ fn publish(app: &AppHandle, opened: Option<&str>, watcher: bool) -> bool {
         return false;
     };
     let stream = app.state::<StateStream>();
+    if !updates.is_empty() {
+        cleanup::schedule(app);
+    }
     for (topic, value) in updates {
         if stream.replace_topics([(topic.clone(), value)]) {
             stream.touch_remote_topic(&topic);

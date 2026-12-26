@@ -24,6 +24,12 @@ pub struct AssignmentRow {
     pub checkout: Option<worktree::WorktreeEntry>,
     pub reason: InventoryReason,
     pub live_pty: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orphan_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<DiskUsage>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cache_stores: Vec<String>,
 }
 
 // Unlike worktree::list, this must not grant access. Preserve literal paths
@@ -144,7 +150,9 @@ pub fn reconcile(
     let tasks = Store::open(home)?
         .tasks()
         .iter()
-        .filter(|t| t.root == canonical && t.assignment.is_some())
+        .filter(|t| {
+            t.root == canonical && t.assignment.is_some() && t.status != TaskStatus::Archived
+        })
         .cloned()
         .collect::<Vec<_>>();
     let mut git: BTreeMap<PathBuf, _> = entries(&repo)?
@@ -172,6 +180,9 @@ pub fn reconcile(
             checkout,
             reason,
             live_pty,
+            orphan_path: None,
+            size: None,
+            cache_stores: Vec::new(),
         });
     }
     rows.extend(git.into_values().map(|entry| AssignmentRow {
@@ -179,7 +190,41 @@ pub fn reconcile(
         checkout: Some(entry),
         reason: InventoryReason::Unclaimed,
         live_pty: None,
+        orphan_path: None,
+        size: None,
+        cache_stores: Vec::new(),
     }));
+    // A crash can also leave a directory with neither a registration nor
+    // a record. Enumerate only the host-owned project directory, never grant
+    // access and never infer ownership from a filename.
+    let project = home.join(assignment::project_dir(&repo, &to_canon(&common)));
+    if project.canonicalize().ok().as_ref() == Some(&project) {
+        if let Ok(dirs) = project.read_dir() {
+            let known: std::collections::HashSet<String> = rows
+                .iter()
+                .filter_map(|r| {
+                    r.task
+                        .as_ref()
+                        .map(|t| t.path.clone())
+                        .or_else(|| r.checkout.as_ref().map(|e| e.path.clone()))
+                })
+                .collect();
+            for dir in dirs.take(1024).flatten() {
+                let path = to_canon(dir.path());
+                if dir.file_type().is_ok_and(|kind| kind.is_dir()) && !known.contains(&path) {
+                    rows.push(AssignmentRow {
+                        task: None,
+                        checkout: None,
+                        reason: InventoryReason::Unclaimed,
+                        live_pty: None,
+                        orphan_path: Some(path),
+                        size: None,
+                        cache_stores: Vec::new(),
+                    });
+                }
+            }
+        }
+    }
     if !registry.is_authorized(&repo.local_path) {
         return Err(GitError::PathOutsideWorkspace(repo.local_path));
     }
@@ -197,10 +242,31 @@ pub async fn task_worktree_inventory(
         let home = dirs::home_dir().ok_or("missing home directory")?;
         let workers = app.state::<Mutex<Workers>>();
         let ptys = app.state::<PtyState>();
-        reconcile(&registry, &repo_root, &home, |a, path| {
+        let mut rows = reconcile(&registry, &repo_root, &home, |a, path| {
             workers.lock().ok()?.assignment_pty(&ptys, a, path)
         })
-        .map_err(String::from)
+        .map_err(String::from)?;
+        let started = Instant::now();
+        for row in &mut rows {
+            let Some(entry) = &row.checkout else { continue };
+            let path = Path::new(&entry.path);
+            if !entry.exists
+                || !registry.is_authorized(path)
+                || !path.symlink_metadata().is_ok_and(|m| m.is_dir())
+                || !path.canonicalize().is_ok_and(|p| to_canon(p) == entry.path)
+            {
+                continue;
+            }
+            let budget = Duration::from_millis(750).saturating_sub(started.elapsed());
+            row.size = Some(measure(
+                path,
+                100_000,
+                budget.min(Duration::from_millis(250)),
+            ));
+            row.cache_stores = storage::cache_stores(path);
+        }
+        crate::modules::workspace_state::worker_host::cleanup::schedule(&app);
+        Ok::<_, String>(rows)
     })
     .await
     .map_err(|e| e.to_string())?

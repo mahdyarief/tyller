@@ -699,6 +699,9 @@ export type AssignmentRow_Deserialize = {
 	checkout?: WorktreeEntry_Deserialize | null,
 	reason: InventoryReason,
 	livePty?: number | null,
+	orphanPath?: string | null,
+	size?: DiskUsage | null,
+	cacheStores: string[],
 };
 
 export type AssignmentRow_Serialize = {
@@ -706,6 +709,9 @@ export type AssignmentRow_Serialize = {
 	checkout: WorktreeEntry_Serialize | null,
 	reason: InventoryReason,
 	livePty: number | null,
+	orphanPath?: string,
+	size?: DiskUsage,
+	cacheStores?: string[],
 };
 
 export type AssignmentStage = "reserved" | "ready" | "failed" | "bound";
@@ -916,6 +922,35 @@ export type CheckpointLimits = {
 	capturesSubmoduleContents: boolean,
 	/**  Restoring puts files back; what was staged is not recorded. */
 	capturesIndexState: boolean,
+};
+
+export type Cleanup = Cleanup_Serialize | Cleanup_Deserialize;
+
+export type CleanupReceipt = {
+	at: number,
+	runId: string,
+	reason: string,
+	tip: string,
+	removed: boolean,
+	branchKept: boolean,
+};
+
+export type Cleanup_Deserialize = {
+	pinned: boolean,
+	removing: boolean,
+	reviewedTip?: string | null,
+	registration: string,
+	remoteIdentity?: string | null,
+	history: CleanupReceipt[],
+};
+
+export type Cleanup_Serialize = {
+	pinned: boolean,
+	removing: boolean,
+	reviewedTip: string | null,
+	registration: string,
+	remoteIdentity: string | null,
+	history: CleanupReceipt[],
 };
 
 /**
@@ -3335,6 +3370,7 @@ export type SettingsPatchFields_Deserialize = {
 	terminalScrollback?: number,
 	terminalScrollSpeed?: number,
 	terminalMacOptionAsAlt?: MacOptionAsAlt,
+	autoRemoveWorkerWorktrees?: boolean,
 	confirmCloseRunningTerminal?: boolean,
 	terminalResumeAgents?: boolean,
 	terminalHost?: boolean,
@@ -3388,6 +3424,7 @@ export type SettingsPatchFields_Serialize = {
 	terminalScrollback?: number,
 	terminalScrollSpeed?: number,
 	terminalMacOptionAsAlt?: MacOptionAsAlt,
+	autoRemoveWorkerWorktrees?: boolean,
 	confirmCloseRunningTerminal?: boolean,
 	terminalResumeAgents?: boolean,
 	terminalHost?: boolean,
@@ -3464,6 +3501,7 @@ export type Settings_Deserialize = {
 	terminalScrollback: number,
 	terminalScrollSpeed: number | null,
 	terminalMacOptionAsAlt: MacOptionAsAlt,
+	autoRemoveWorkerWorktrees: boolean,
 	confirmCloseRunningTerminal: boolean,
 	terminalResumeAgents: boolean,
 	terminalHost: boolean,
@@ -3518,6 +3556,7 @@ export type Settings_Serialize = {
 	terminalScrollback: number,
 	terminalScrollSpeed: number | null,
 	terminalMacOptionAsAlt: MacOptionAsAlt,
+	autoRemoveWorkerWorktrees: boolean,
 	confirmCloseRunningTerminal: boolean,
 	terminalResumeAgents: boolean,
 	terminalHost: boolean,
@@ -3834,7 +3873,7 @@ export type TaskRecord_Deserialize = {
 	include: string[],
 	shared: string[],
 	sharedLinks?: { [key in string]: string },
-	assignment?: WorktreeAssignment | null,
+	assignment?: WorktreeAssignment_Deserialize | null,
 };
 
 export type TaskRecord_Serialize = {
@@ -3851,7 +3890,7 @@ export type TaskRecord_Serialize = {
 	include: string[],
 	shared: string[],
 	sharedLinks: { [key in string]: string },
-	assignment?: WorktreeAssignment,
+	assignment?: WorktreeAssignment_Serialize,
 };
 
 export type TaskSnapshot = {
@@ -4318,7 +4357,9 @@ export type WorktreeAdded_Serialize = {
 	includeTruncated: boolean,
 };
 
-export type WorktreeAssignment = {
+export type WorktreeAssignment = WorktreeAssignment_Serialize | WorktreeAssignment_Deserialize;
+
+export type WorktreeAssignment_Deserialize = {
 	version: number,
 	spaceId: string,
 	taskId: number,
@@ -4332,6 +4373,24 @@ export type WorktreeAssignment = {
 	createdByTyller: boolean,
 	runId: string,
 	stage: AssignmentStage,
+	cleanup?: Cleanup_Deserialize | null,
+};
+
+export type WorktreeAssignment_Serialize = {
+	version: number,
+	spaceId: string,
+	taskId: number,
+	owner: string,
+	initialAgent: string,
+	commonDir: string,
+	baseCommit: string,
+	expectedTip: string,
+	integrationRef: string,
+	publication: Publication,
+	createdByTyller: boolean,
+	runId: string,
+	stage: AssignmentStage,
+	cleanup?: Cleanup_Serialize,
 };
 
 export type WorktreeBranch = { mode: "newBranch"; name: string } | { mode: "existingBranch"; name: string } | { mode: "detach" };

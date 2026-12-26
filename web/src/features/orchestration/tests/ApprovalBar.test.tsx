@@ -1134,7 +1134,7 @@ it("says before approving which of the workers ask about the home folder", async
 it("shows the reviewed branch, base, path and dirty warning without sending paths back", async () => {
   const checkout = {
     task: 42, path: "/projects/atlas-61d9/t42", branch: "tyller/t42",
-    base: "abc123456789", integrationRef: "refs/heads/main", dirty: true, state: "review",
+    base: "abc123456789", integrationRef: "refs/heads/main", dirty: true, lowDisk: true, state: "review",
   };
   const item = { ...member(1), checkout, task: 42 };
   const { view } = await mountBar({
@@ -1144,5 +1144,6 @@ it("shows the reviewed branch, base, path and dirty warning without sending path
   expect(view.getByText(/Base abc1234567/)).toBeTruthy();
   expect(view.getByText(checkout.path)).toBeTruthy();
   expect(view.getByText(/Uncommitted changes/)).toBeTruthy();
+  expect(view.getByText(/Less than 1 GiB/)).toBeTruthy();
   expect(SENT_KEYS).not.toContain("checkout");
 });

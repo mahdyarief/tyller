@@ -99,6 +99,11 @@ pub(crate) enum Action {
         ids: Vec<String>,
     },
     ClearTasks,
+    PinWorktree {
+        id: String,
+        run_id: String,
+        pinned: bool,
+    },
     SetTaskStatus {
         task: u32,
         revision: u64,

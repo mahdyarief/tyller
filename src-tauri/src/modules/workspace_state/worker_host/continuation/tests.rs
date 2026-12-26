@@ -1185,6 +1185,10 @@ fn reuse_keeps_the_tab_but_only_the_same_task_keeps_the_session() {
         branch: Some("tyller/a".into()),
         base: None,
         integration_ref: None,
+        low_disk: false,
+        exited: false,
+        history: Vec::new(),
+        pin: None,
         dirty: false,
         state: "bound".into(),
     });

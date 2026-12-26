@@ -1,7 +1,7 @@
 #[cfg(any(windows, test))]
 pub(crate) mod window;
 
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tyller_state::settings::{FieldErrors, LspActivation, SettingsPatch};
 use tyller_state::settings_store::SettingsStore;
 use tyller_state::themes::Theme;
@@ -15,7 +15,11 @@ pub async fn settings_update<R: tauri::Runtime>(
     patch: SettingsPatch,
     durable: Option<bool>,
 ) -> Result<u64, FieldErrors> {
-    if durable == Some(true) {
+    let notify = patch
+        .0
+        .contains_key("autoRemoveWorkerWorktrees")
+        .then(|| app.clone());
+    let result = if durable == Some(true) {
         tauri::async_runtime::spawn_blocking(move || {
             app.state::<SettingsStore>().update_durable(patch.0)
         })
@@ -23,7 +27,11 @@ pub async fn settings_update<R: tauri::Runtime>(
         .map_err(|error| FieldErrors::from([("store".into(), error.to_string())]))?
     } else {
         app.state::<SettingsStore>().update(patch.0)
+    };
+    if let (Some(app), Ok(_)) = (notify, &result) {
+        let _ = app.emit("tyller:worktree-setting", ());
     }
+    result
 }
 
 #[tauri::command]

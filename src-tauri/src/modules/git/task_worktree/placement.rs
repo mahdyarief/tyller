@@ -13,6 +13,8 @@ pub(crate) struct Plan {
     pub branch: String,
     pub common: String,
     pub dirty: bool,
+    #[serde(skip)]
+    pub low_disk: bool,
     pub request: AssignmentRequest,
     pub previous: Option<(String, String, AssignmentStage)>,
     pub tip: String,
@@ -27,6 +29,7 @@ pub(crate) struct Batch {
     records: Vec<TaskRecord>,
     home: PathBuf,
     remotes: bool,
+    low_disk: bool,
 }
 
 impl Batch {
@@ -84,6 +87,7 @@ impl Batch {
             records,
             home: home.canonicalize()?,
             remotes,
+            low_disk: storage::low_disk(home),
         }))
     }
 
@@ -187,6 +191,7 @@ impl Batch {
             branch,
             common: self.common.clone(),
             dirty: self.dirty,
+            low_disk: previous.is_none() && self.low_disk,
             request,
             previous,
             tip,
@@ -233,6 +238,13 @@ impl Plan {
             || resolve_commit(&repo, &format!("refs/heads/{}", task.branch))? != self.tip
         {
             return Err(stale());
+        }
+        if let Some(state) = &mut a.cleanup {
+            if state.removing || state.registration != cleanup::registration(Path::new(&task.path))?
+            {
+                return Err(stale());
+            }
+            state.reviewed_tip = None;
         }
         a.owner.clone_from(&self.request.owner);
         a.run_id = run_id.into();

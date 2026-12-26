@@ -253,7 +253,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           )}
         </Show>
       </div>
-      <Checkout value={task().checkout ?? newest()?.checkout} />
+      <Checkout session={session} value={task().checkout ?? newest()?.checkout} />
       <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
         <Button size="sm" variant="outline" onClick={() => {
           const tab = newest()?.tabId;

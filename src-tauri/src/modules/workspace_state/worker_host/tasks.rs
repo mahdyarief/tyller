@@ -69,7 +69,10 @@ impl Task {
     pub(super) fn finished(id: &str, run: &Live, state: &str, now: u64) -> Self {
         Self {
             task_id: id.to_owned(),
-            checkout: run.talk.checkout.clone(),
+            checkout: run.talk.checkout.clone().map(|mut c| {
+                c.exited = run.talk.ended();
+                c
+            }),
             retry_of: run.retry_of.clone(),
             title: run.title.clone(),
             tab_name: run.name.clone(),
@@ -122,7 +125,7 @@ pub(super) struct Tasks {
     ended: Vec<EndedTab>,
     /// Finished runs the coordinator stopped.
     by_coordinator: HashSet<String>,
-    finished: HashMap<String, Vec<Task>>,
+    pub(super) finished: HashMap<String, Vec<Task>>,
     paths: HashMap<String, PathBuf>,
     loaded: HashSet<String>,
     dirty: HashSet<String>,
