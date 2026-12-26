@@ -2,20 +2,14 @@
 // (localStorage, per origin). Each host is its own install and its own
 // pairing; the list just saves typing the address.
 
+import { defaultStorage } from "@/core/defaultStorage";
+
 const KEY = "tyller.otherHosts";
 export const MAX_OTHER_HOSTS = 10;
 
 export type OtherHost = { origin: string; label?: string };
 
 type HostStorage = Pick<Storage, "getItem" | "setItem">;
-
-function defaultStorage(): HostStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** An `https://` origin with nothing after it, or null. */
 export function normalizeHostOrigin(input: string): string | null {
@@ -61,7 +55,9 @@ export function removeOtherHost(
   return hosts.filter((h) => h.origin !== origin);
 }
 
-export function readOtherHosts(storage = defaultStorage()): OtherHost[] {
+export function readOtherHosts(
+  storage: HostStorage | null = defaultStorage(),
+): OtherHost[] {
   let raw: unknown;
   try {
     raw = JSON.parse(storage?.getItem(KEY) ?? "[]");
@@ -88,7 +84,7 @@ export function readOtherHosts(storage = defaultStorage()): OtherHost[] {
 
 export function writeOtherHosts(
   hosts: OtherHost[],
-  storage = defaultStorage(),
+  storage: HostStorage | null = defaultStorage(),
 ): void {
   try {
     storage?.setItem(KEY, JSON.stringify(hosts));

@@ -15,8 +15,6 @@ import type {
   TerminalBufferSelection,
 } from "./ghosttyTerminalModel";
 
-const MAX_DIMENSION = 4_096;
-const MAX_CELLS = 1_048_576;
 export const NO_DAMAGE: TerminalDamage = { kind: "none" };
 export const FULL_DAMAGE: TerminalDamage = { kind: "full" };
 export const NO_GLYPHS: readonly GhosttyGpuGlyph[] = Object.freeze([]);
@@ -235,20 +233,6 @@ export function scrollPositionFromScrollbar(scrollbar: {
     offset: Math.max(0, history - Math.min(history, scrollbar.offset)),
     history,
   };
-}
-
-export function validateDimensions(cols: number, rows: number): void {
-  if (
-    !Number.isSafeInteger(cols) ||
-    !Number.isSafeInteger(rows) ||
-    cols <= 0 ||
-    rows <= 0 ||
-    cols > MAX_DIMENSION ||
-    rows > MAX_DIMENSION ||
-    cols * rows > MAX_CELLS
-  ) {
-    throw new RangeError(`Invalid terminal dimensions: ${cols}x${rows}`);
-  }
 }
 
 export function normalizeBufferSelection(selection: TerminalBufferSelection): {

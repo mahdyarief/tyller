@@ -1,4 +1,5 @@
 import type { AgentEntity_Serialize, Tab_Serialize } from "@/core/commands";
+import { closeThen } from "./lib/closeThen";
 import {
   type ActiveResumeRow,
   flattenGroups,
@@ -181,16 +182,13 @@ export default function ResumePalette(props: Props) {
   const optionId = (key: string) =>
     `${listId}-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
-  function closeThen(fn: () => void) {
-    props.onDismiss();
-    setTimeout(fn, 0);
-  }
-
   function activate(row: ResumeRow) {
     if (inFlight) return;
     setActionError(null);
     if (row.kind === "active") {
-      closeThen(() => props.onOpenActive(row.row.tabId, row.row.leafId));
+      closeThen(props.onDismiss, () =>
+        props.onOpenActive(row.row.tabId, row.row.leafId),
+      );
     } else if (row.kind === "detached") {
       void reattach(row.shell);
     } else {

@@ -1,17 +1,11 @@
 // Whether the reader hid the document outline. One setting for every preview,
 // remembered across tabs and restarts.
 
+import { defaultStorage } from "@/core/defaultStorage";
+
 const KEY = "tyller.markdown.outlineHidden";
 
 type OutlineStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-
-function defaultStorage(): OutlineStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 export function readOutlineHidden(
   storage: OutlineStorage | null = defaultStorage(),

@@ -3,6 +3,13 @@ const MAX_OFFICE_EXPANDED_BYTES = 64 * 1024 * 1024;
 
 export const MAX_OFFICE_PREVIEW_BYTES = 20 * 1024 * 1024;
 
+export function base64ToArrayBuffer(b64: string): ArrayBuffer {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
 /** Reject malformed or excessively expanded OOXML ZIP archives before parsing. */
 export function validateOfficeArchive(
   bytes: ArrayBuffer,

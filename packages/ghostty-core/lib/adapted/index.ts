@@ -24,6 +24,7 @@ export {
 } from "./gpuCells";
 export type { TyllerGhosttyGpuCell } from "./gpuCells";
 export { GpuGlyphBatch } from "./gpuGlyphs";
+export { validateDimensions } from "./wasmDecoders";
 export type {
   TyllerGhosttyCursor,
   TyllerGhosttyGpuGlyph,

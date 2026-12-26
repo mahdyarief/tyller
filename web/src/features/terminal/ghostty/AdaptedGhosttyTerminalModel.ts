@@ -6,12 +6,13 @@ import type {
   TerminalModelDiagnostics,
   TerminalModes,
 } from "@/features/terminal/backend/contracts";
-import type {
-  TyllerGhostty,
-  TyllerGhosttyGpuRenderState,
-  TyllerGhosttyRenderBase,
-  TyllerGhosttyRenderState,
-  TyllerGhosttyTerminal,
+import {
+  validateDimensions,
+  type TyllerGhostty,
+  type TyllerGhosttyGpuRenderState,
+  type TyllerGhosttyRenderBase,
+  type TyllerGhosttyRenderState,
+  type TyllerGhosttyTerminal,
 } from "@tyller/ghostty-core/adapted";
 import type {
   GhosttyTerminalConfig,
@@ -59,7 +60,6 @@ import {
   rendererWidth,
   scrollPositionFromScrollbar,
   selectionDamage,
-  validateDimensions,
   wordCategory,
 } from "./adaptedModelHelpers";
 
