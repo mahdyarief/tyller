@@ -39,6 +39,15 @@ it("renders a modal dialog with view buttons", () => {
   expect(view.getByText("Explorer contents")).toBeTruthy();
 });
 
+it("keeps the drawer open when selecting Mind maps", () => {
+  const { view, onClose, onView } = harness();
+  fireEvent.click(view.getByRole("button", { name: "Mind maps" }));
+  flush();
+  expect(onView).toHaveBeenCalledWith("mind-maps");
+  expect(onClose).not.toHaveBeenCalled();
+  expect(view.getByRole("dialog")).toBeTruthy();
+});
+
 it("closes on a backdrop click", () => {
   const { view, onClose } = harness();
   fireEvent.click(view.getByTestId("remote-drawer-backdrop"));

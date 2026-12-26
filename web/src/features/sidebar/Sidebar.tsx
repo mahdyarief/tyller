@@ -10,8 +10,8 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { SidebarRail } from "./SidebarRail";
 import { read, write } from "./storage";
 
-export type SidebarView = "explorer" | "source-control" | "problems" | "desktop" | "agents" | "diagrams";
-const VIEWS: readonly SidebarView[] = ["explorer", "source-control", "problems", "agents", "diagrams", "desktop"];
+export type SidebarView = "explorer" | "source-control" | "problems" | "desktop" | "agents" | "diagrams" | "mind-maps";
+const VIEWS: readonly SidebarView[] = ["explorer", "source-control", "problems", "agents", "diagrams", "mind-maps", "desktop"];
 type Explorer = { focus(): void; isFocused(): boolean };
 
 const widthKey = "tyller.sidebar.width";

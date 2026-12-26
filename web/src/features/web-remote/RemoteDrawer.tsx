@@ -89,7 +89,8 @@ export function RemoteDrawer(props: {
             view={props.view}
             onSelect={(view) => {
               props.onView(view);
-              if (view !== "agents" && view !== "diagrams") props.onClose();
+              if (view !== "agents" && view !== "diagrams" && view !== "mind-maps")
+                props.onClose();
             }}
             changedCount={props.changedCount}
             problemCount={props.problemCount}
