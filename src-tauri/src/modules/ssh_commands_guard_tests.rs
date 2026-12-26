@@ -117,7 +117,7 @@ const COMMANDS: &[(&str, &str, Ssh)] = &[
     ("lsp/mod.rs", "lsp_spawn", Refused("remote LSP is a non-goal of v1: \"lsp: SSH workspaces are not supported\"")),
     ("palette/mod.rs", "palette_record_recent_file", Refused("recent-file history is stored on this machine; an SSH path is recorded only as a server-spelled string and read back by its owner")),
     ("pty/open.rs", "pty_open", Refused("a server terminal runs through the pty worker remote path; its proving test lives with that worker (pty)" )),
-    ("scm/mod.rs", "scm_open", Refused("the source-control view opens a directory on this machine; an SSH folder goes through the git commands below")),
+    ("scm/commands.rs", "scm_open", Refused("the source-control view opens a directory on this machine; an SSH folder goes through the git commands below")),
     ("shell/mod.rs", "shell_bg_spawn", Works("a_background_process_on_the_server_streams_its_output")),
     ("shell/mod.rs", "shell_run_command", Works("the_ai_runs_a_command_on_the_server_in_its_folder")),
     ("shell/mod.rs", "shell_session_open", Works("a_shell_session_on_the_server_keeps_its_folder")),
