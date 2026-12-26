@@ -1,23 +1,13 @@
 import { createSignal, createEffect, Switch, Match } from "solid-js";
 import { commands, type WorkspaceEnv } from "@/core/commands";
-import { validateOfficeArchive, MAX_OFFICE_PREVIEW_BYTES } from "@/features/editor/lib/officeArchive";
+import {
+  base64ToArrayBuffer,
+  validateOfficeArchive,
+  MAX_OFFICE_PREVIEW_BYTES,
+} from "@/features/editor/lib/officeArchive";
 import { buildPreviewSheets, type PreviewSheet } from "@/features/editor/lib/spreadsheetPreview";
+import { PreviewMessage } from "@/features/editor/PreviewMessage";
 import { Select } from "@/ui/select";
-
-function PreviewMessage(props: { children: any }) {
-  return (
-    <div class="flex h-full items-center justify-center px-6 text-center text-xs text-muted-foreground">
-      {props.children}
-    </div>
-  );
-}
-
-function base64ToArrayBuffer(b64: string): ArrayBuffer {
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
 
 export function SpreadsheetPreview(props: { path: string; size: number; workspace?: WorkspaceEnv | null }) {
   const [sheets, setSheets] = createSignal<PreviewSheet[] | null>(null);

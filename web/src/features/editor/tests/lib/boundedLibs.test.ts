@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseDelimitedPreview } from "@/features/editor/lib/csvPreview";
 import { saveFailure } from "@/features/editor/lib/saveFailure";
-import { validateOfficeArchive } from "@/features/editor/lib/officeArchive";
+import {
+  base64ToArrayBuffer,
+  validateOfficeArchive,
+} from "@/features/editor/lib/officeArchive";
 import { buildPreviewSheets, MAX_SHEETS } from "@/features/editor/lib/spreadsheetPreview";
 
 describe("csvPreview bounds", () => {
@@ -29,6 +32,11 @@ describe("saveFailure", () => {
 describe("officeArchive guard", () => {
   it("rejects non-ZIP bytes", () => {
     expect(() => validateOfficeArchive(new ArrayBuffer(4), "DOCX")).toThrow();
+  });
+
+  it("decodes base64 strings into raw bytes", () => {
+    const bytes = new Uint8Array(base64ToArrayBuffer("AQID"));
+    expect(Array.from(bytes)).toEqual([1, 2, 3]);
   });
 });
 
