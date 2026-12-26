@@ -72,6 +72,7 @@ export function previewRegistry(options: {
     markdown: (props) => (
       <Loading>
         <Markdown
+          tabId={props.tab.id}
           path={props.tab.path}
           workspace={options.workspace()}
           workspaceRoot={options.root()}

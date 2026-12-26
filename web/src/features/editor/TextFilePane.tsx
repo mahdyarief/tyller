@@ -33,6 +33,10 @@ const LazyImagePreview = lazy(() => import("./ImagePreview"), {
   export: "ImagePreview",
 });
 
+const LazyMarkmapPreview = lazy(() => import("@/features/markdown/MarkmapPreview"), {
+  export: "MarkmapPreview",
+});
+
 const LazyMermaidPreview = lazy(
   () => import("@/features/markdown/MermaidPreview"),
   {
@@ -42,16 +46,18 @@ const LazyMermaidPreview = lazy(
 
 export function TextFilePane(props: TextFileProps) {
   const editorState: ReturnType<typeof createTextFilePane> = createTextFilePane(props);
-  const { path, split, reportError, syncFromEditor, setSplit, mermaidMode, selectMermaidMode, htmlRaw, setHtmlRaw, svgRaw, setSvgRaw, conflict, dirty, save, csvRaw, buffer, diagram, mermaidSplit, visual, diagramRaw, setDiagramRaw, preferences, editorExtension, setBuffer, setLangId, viewChanged, syncLine, setSyncLine, name, setCsvRaw, savingAs, setSavingAs, saveCopy, setCopyError, copyError } = editorState;
+  const { mindMap, selectMindMap, path, split, reportError, syncFromEditor, setSplit, mermaidMode, selectMermaidMode, htmlRaw, setHtmlRaw, svgRaw, setSvgRaw, conflict, dirty, save, csvRaw, buffer, diagram, mermaidSplit, visual, diagramRaw, setDiagramRaw, preferences, editorExtension, setBuffer, setLangId, viewChanged, syncLine, setSyncLine, name, setCsvRaw, savingAs, setSavingAs, saveCopy, setCopyError, copyError } = editorState;
 
   return (
     <div class="relative flex h-full min-h-0 flex-col zoom-exempt @container/file">
       <Show when={isMarkdownPath(path())}>
         <div class="flex items-center">
           <MarkdownViewToggle
-            mode={split() ? "split" : "raw"}
+            mode={mindMap() ? "markmap" : split() ? "split" : "raw"}
+            mindMap
             split
             onChange={(mode) => {
+              selectMindMap(mode === "markmap");
               if (mode === "rendered") {
                 pendingSplitTabs.delete(props.tab.id);
                 splitTabs.delete(props.tab.id);
@@ -64,7 +70,7 @@ export function TextFilePane(props: TextFileProps) {
                   .catch(reportError);
                 return;
               }
-              if (mode === "raw") {
+              if (mode === "raw" || mode === "markmap") {
                 pendingSplitTabs.delete(props.tab.id);
                 splitTabs.delete(props.tab.id);
               }
@@ -188,6 +194,7 @@ export function TextFilePane(props: TextFileProps) {
                     </Show>
                     <div
                       class={
+                        mindMap() ? "hidden" :
                         diagram() ? (diagramRaw() ? "min-h-0 flex-1" : "hidden") :
                         visual() && isMermaidPath(path()) ? "hidden" :
                         mermaidSplit()
@@ -216,6 +223,12 @@ export function TextFilePane(props: TextFileProps) {
                         onViewChange={viewChanged}
                       />
                     </div>
+                    <Show when={mindMap()}>
+                      <div class="min-h-0 min-w-0 flex-1">
+                        <LazyMarkmapPreview code={buffer()} path={path()}
+                          openFile={(target) => void props.onOpenFile?.(target)} />
+                      </div>
+                    </Show>
                     <Show when={split() && isMarkdownPath(path())}>
                       <div class="min-w-0 flex-1">
                         <LiveMarkdownPreview

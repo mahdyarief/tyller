@@ -15,6 +15,7 @@ overrides:
   'd3-sankey>d3-array': '3.2.5'
   'd3-sankey>d3-shape': '3.2.1'
   'mermaid>katex': '0.19.1'
+  'markdown-it>entities': '6.0.1'
   'mermaid>marked': '17.0.6'
   'cytoscape-cose-bilkent>cose-base': '2.2.0'
   # Parsers and themes must share Lezer's highlighting metadata identity.

@@ -5,8 +5,9 @@ import { splitFrontmatter } from "@/features/markdown/lib/frontmatter";
 import { findMarkdownFragment } from "@/features/markdown/lib/headingAnchors";
 import { stampHeadingIds } from "@/features/markdown/lib/stampHeadingIds";
 import { buildAnchors, lineForOffset } from "@/features/markdown/lib/sourceMap";
+import { markdownMindMap, rememberMarkdownView } from "@/features/markdown/lib/markmapView";
 import type { MarkdownViewMode as MarkdownView } from "@/ui/markdown-view-toggle";
-import { createEffect, createMemo, createSignal, onCleanup, createRenderEffect, Show } from "solid-js";
+import { createEffect, lazy, untrack, createMemo, createSignal, onCleanup, createRenderEffect, Show } from "solid-js";
 import { MARKDOWN_FIND_EVENT } from "./lib/findEvent";
 import { MarkdownFindBar } from "./MarkdownFindBar";
 import { parseMarkdown, parseMarkdownForPreview } from "./markdownContent";
@@ -22,6 +23,7 @@ import { parseHeadings, type TocHeading } from "./useMarkdownHeadings";
 let lastTouched: HTMLElement | null = null;
 
 export type MarkdownPreviewProps = {
+  tabId?: number;
   path: string;
   workspace?: WorkspaceEnv | null;
   workspaceRoot?: string | null;
@@ -53,12 +55,15 @@ function documentMessage(status: MarkdownStatus) {
   }
 }
 
+const MarkmapPreview = lazy(() => import("./MarkmapPreview"), { export: "MarkmapPreview" });
+
 export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
   const workspace = () => props.workspace ?? null;
   const status = createMarkdownDocument(
     () => props.path,
     () => props.visible,
     workspace,
+    () => props.source != null,
   );
   const [outlineHidden, setOutlineHidden] = createSignal(
     (() => {
@@ -98,14 +103,26 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
     const current = status();
     return current.kind === "ready" ? current.content : null;
   });
+  const [mindMap, setMindMap] = createSignal(false);
+  const loaded = createMemo(() => content() !== null);
+  createEffect(
+    () => [props.path, loaded()] as const,
+    ([path, ready]) => {
+      setMindMap(ready && markdownMindMap(props.tabId ?? -1, path, untrack(content) ?? ""));
+    },
+  );
+  function selectMap(enabled: boolean) {
+    if (props.tabId !== undefined) rememberMarkdownView(props.tabId, props.path, enabled);
+    setMindMap(enabled);
+  }
   const headings = createMemo<TocHeading[]>(() => {
     const text = content();
-    if (text === null) return [];
+    if (text === null || mindMap()) return [];
     return parseHeadings(splitFrontmatter(text).body);
   });
   const frontmatter = createMemo(() => {
     const text = content();
-    return text === null ? null : splitFrontmatter(text).frontmatter;
+    return text === null || mindMap() ? null : splitFrontmatter(text).frontmatter;
   });
   const lineOffset = createMemo(() => {
     const text = content();
@@ -115,7 +132,7 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
   const totalLines = createMemo(() => (content() ?? "").split("\n").length);
   const tree = createMemo(() => {
     const text = content();
-    if (text === null) return null;
+    if (text === null || mindMap()) return null;
     const body = splitFrontmatter(text).body;
     try {
       return parseMarkdownForPreview(body);
@@ -127,7 +144,7 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
     previewBoundary(props.path, props.workspaceRoot ?? null),
   );
   const grant = createAssetGrant(
-    () => (content() === null ? null : boundary()),
+    () => (content() === null || mindMap() ? null : boundary()),
     workspace,
   );
   let scroll!: HTMLDivElement;
@@ -248,6 +265,7 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
     if (!visible) return;
     const open = () => setFinding(true);
     const onKeyDown = (event: KeyboardEvent) => {
+      if (mindMap()) return;
       if (event.key.toLowerCase() !== "f") return;
       if (!(event.ctrlKey || event.metaKey)) return;
       if (event.shiftKey || event.altKey) return;
@@ -309,7 +327,27 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
         .join(" ")}
       tabindex={-1}
     >
-      <Show when={finding()}>
+      <Show when={mindMap()}>
+        <div class="flex min-w-0 flex-1 flex-col">
+          <div class="flex justify-end gap-1 p-2 text-xs">
+            <button type="button" class="rounded-md border border-border px-2 py-1" onClick={() => selectMap(false)}>Preview</button>
+            <Show when={props.onSetView}>
+              <button type="button" onClick={() => selectMap(true)}
+                class="rounded-md border border-border bg-popover/90 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
+                Mind map
+              </button>
+              <button type="button" class="rounded-md border border-border px-2 py-1" onClick={() => {
+                selectMap(false);
+                props.onSetView?.("raw", 1);
+              }}>Source</button>
+            </Show>
+          </div>
+          <div class="min-h-0 flex-1">
+            <MarkmapPreview code={content() ?? ""} path={props.path} openFile={props.onOpenFile} />
+          </div>
+        </div>
+      </Show>
+      <Show when={finding() && !mindMap()}>
         <MarkdownFindBar
           root={() => body}
           revision={revision()}
@@ -358,7 +396,7 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
           setActiveHeadingId(current);
         }}
         class={[
-          "order-1 min-w-0 flex-1 overflow-auto px-8 py-6 [scroll-padding-top:3rem]",
+          mindMap() ? "hidden" : "order-1 min-w-0 flex-1 overflow-auto px-8 py-6 [scroll-padding-top:3rem]",
           props.reserveCorner && !showOutlinePanel() ? "pt-11" : "",
         ]
           .filter(Boolean)
@@ -377,6 +415,10 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
               </button>
             </Show>
             <Show when={props.onSetView}>
+              <button type="button" onClick={() => selectMap(true)}
+                class="rounded-md border border-border bg-popover/90 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground">
+                Mind map
+              </button>
               <button
                 type="button"
                 onClick={() => props.onSetView?.("split", sourceLineAtTop())}
@@ -387,7 +429,7 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
               </button>
               <button
                 type="button"
-                onClick={() => props.onSetView?.("raw", sourceLineAtTop())}
+                onClick={() => { selectMap(false); props.onSetView?.("raw", sourceLineAtTop()); }}
                 class="rounded-md border border-border bg-popover/90 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
                 title="Switch to raw markdown"
               >
@@ -396,7 +438,7 @@ export function MarkdownPreviewPane(props: MarkdownPreviewProps) {
             </Show>
           </div>
         </Show>
-        <Show when={documentMessage(status())}>
+        <Show when={props.source == null && documentMessage(status())}>
           {(message) => (
             <p
               class={[

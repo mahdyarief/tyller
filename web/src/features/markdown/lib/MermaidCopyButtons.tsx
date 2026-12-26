@@ -32,11 +32,17 @@ const errorText = (error: unknown) =>
  * Rasterizes the diagram at twice its natural size. Mermaid's default HTML
  * labels taint a canvas, so the PNG needs a second render with SVG labels.
  */
-async function diagramPng(code: string): Promise<Blob> {
-  const svg = await renderMermaid(code, mermaidTheme(), {
-    htmlLabels: false,
-    flowchart: { htmlLabels: false },
-  });
+async function diagramPng(
+  code: string,
+  displaySvg?: () => string | null,
+): Promise<Blob> {
+  const svg = displaySvg
+    ? displaySvg()
+    : await renderMermaid(code, mermaidTheme(), {
+        htmlLabels: false,
+        flowchart: { htmlLabels: false },
+      });
+  if (!svg) throw new Error("Diagram is not rendered yet");
   const size = pngSize(svgNaturalSize(svg));
   if (!size.ok) throw new Error(DIAGRAM_TOO_LARGE_MESSAGE);
   const url = URL.createObjectURL(
@@ -68,6 +74,7 @@ async function diagramPng(code: string): Promise<Blob> {
 export function createMermaidCopy(
   code: () => string,
   displaySvg: () => string | null,
+  pngSvg?: () => string | null,
 ) {
   const [busy, setBusy] = createSignal(false);
   let running = false;
@@ -113,7 +120,10 @@ export function createMermaidCopy(
       }),
     copyPng: () =>
       void run(async () => {
-        const blob = await diagramPng(code());
+        const blob = await diagramPng(
+          code(),
+          pngSvg,
+        );
         try {
           await writePngClipboard(blob);
           toast.success("Copied as PNG");
@@ -130,7 +140,10 @@ export function createMermaidCopy(
       }),
     downloadPng: () =>
       void run(async () => {
-        downloadBlob(await diagramPng(code()), "diagram.png");
+        downloadBlob(
+          await diagramPng(code(), pngSvg),
+          "diagram.png",
+        );
         toast.success("Downloaded diagram.png");
       }),
   };
