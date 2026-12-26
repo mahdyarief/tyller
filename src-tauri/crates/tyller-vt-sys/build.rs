@@ -35,7 +35,7 @@ fn main() {
     let source = path::absolute(source).expect("resolve Ghostty source directory");
     let version = fs::read_to_string(source.join("LIB_VERSION")).unwrap_or_else(|err| {
         panic!(
-            "read Ghostty LIB_VERSION at {}: {err}; run scripts/provision-native-vt.py or set TYLLER_VT_TOOLS",
+            "read Ghostty LIB_VERSION at {}: {err}; run scripts/provision_native_vt.py or set TYLLER_VT_TOOLS",
             source.display()
         )
     });
@@ -114,7 +114,7 @@ fn main() {
     let zig_version = Command::new(&zig)
         .arg("version")
         .output()
-        .expect("run zig version; use scripts/provision-native-vt.py to install Zig");
+        .expect("run zig version; use scripts/provision_native_vt.py to install Zig");
     assert!(zig_version.status.success(), "zig version failed");
     assert_eq!(
         String::from_utf8_lossy(&zig_version.stdout).trim(),
