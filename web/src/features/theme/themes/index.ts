@@ -11,7 +11,7 @@ import { nord } from "./nord";
 import { rosePine } from "./rosePine";
 import { sage } from "./sage";
 import { solarized } from "./solarized";
-import { tyllerDefault } from "./tyller-default";
+import { tyllerDefault } from "./tyllerDefault";
 import { tide } from "./tide";
 import { tokyoNight } from "./tokyoNight";
 import { xcode } from "./xcode";
