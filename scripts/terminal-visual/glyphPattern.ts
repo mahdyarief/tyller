@@ -1,6 +1,6 @@
 /*
  * Patterns for `pattern=colors`, `pattern=icons` and `pattern=cursor`, and the cell
- * positions their pixel checks (`glyphCheck.ts`) look at. Every pattern starts on row
+ * positions their pixel checks (`glyph-check.ts`) look at. Every pattern starts on row
  * 0 after a screen clear, so a case's `row` and `col` are cell coordinates in the
  * capture. The patterns are plain ANSI, so both renderers draw them from the same model.
  */

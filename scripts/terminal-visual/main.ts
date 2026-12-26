@@ -268,7 +268,7 @@ const api = {
    */
   async glyphCheck(name: string) {
     await settle();
-    const [check, frame] = await Promise.all([import("./glyphCheck"), captureFrame()]);
+    const [check, frame] = await Promise.all([import("./glyph-check"), captureFrame()]);
     const geometry = {
       cellWidth: metrics.deviceCellWidth,
       cellHeight: metrics.deviceCellHeight,

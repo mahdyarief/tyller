@@ -17,7 +17,6 @@
     "web/src/features/terminal/ghostty/webgl/WebGlTerminalSurface.ts": 806
   },
   "naming": [
-    "scripts/terminal-visual/glyphCheck.ts",
     "scripts/terminal-visual/glyphPattern.ts",
     "scripts/terminal-visual/spriteCheck.ts",
     "scripts/terminal-visual/spritePattern.ts",
