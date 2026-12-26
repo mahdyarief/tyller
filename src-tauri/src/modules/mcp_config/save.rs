@@ -46,6 +46,7 @@ struct FileWrite {
     old: Option<Vec<u8>>,
     new: Vec<u8>,
     removal: bool,
+    sources: Vec<Reference>,
 }
 
 #[cfg(test)]
@@ -128,7 +129,7 @@ pub(super) fn save_at_scope(
         }
     }
     for ((index, write), stage) in writes.iter().zip(stages) {
-        match authorize().and_then(|_| publish(write, stage, authorize)) {
+        match authorize().and_then(|_| publish(root, write, stage, authorize)) {
             Ok(undo) => {
                 statuses[*index]["status"] = json!("saved");
                 if let Some(undo) = undo {
@@ -170,6 +171,7 @@ fn prepare(root: &Path, agent: Agent, change: &Change) -> Result<Option<FileWrit
     }
     let place = |name| [agent.servers_at(), &[name]].concat();
     let mut removed = std::collections::HashSet::new();
+    let mut sources = Vec::new();
     for name in &change.remove {
         if !merge::valid_name(name)
             || !removed.insert(name)
@@ -186,26 +188,36 @@ fn prepare(root: &Path, agent: Agent, change: &Change) -> Result<Option<FileWrit
             return Err("Invalid tool name".into());
         }
         let previous = existing.get(name);
-        let mut copied = edit
-            .source
-            .as_ref()
+        let reference = edit.reference()?;
+        let copied = reference
             .map(|reference| source(root, reference, name))
             .transpose()?;
-        if previous.is_some() && copied.is_some() {
-            return Err("Target already has this tool".into());
+        if let Some(reference) = reference {
+            if reference.agent == agent.id() {
+                return Err("Choose a different source agent.".into());
+            }
+            sources.push(reference.clone());
         }
-        if let Some(source) = &mut copied {
-            agent.prepare_copy(source)?;
-        }
-        let entry = edit.apply(previous.or(copied.as_ref()))?;
+        let entry = if let Some(mut candidate) = copied {
+            if edit.replace_variant.is_some() {
+                let destination = previous.ok_or("No existing tool to replace.")?;
+                agent.replace_variant(candidate, destination)?
+            } else {
+                if previous.is_some() {
+                    return Err("Target already has this tool".into());
+                }
+                agent.prepare_copy(&mut candidate)?;
+                edit.apply(Some(&candidate))?
+            }
+        } else {
+            edit.apply(previous)?
+        };
         if previous == Some(&entry) {
             continue;
         }
         if agent == Agent::Freebuff
             && entry.get("params").is_some()
-            && previous
-                .or(copied.as_ref())
-                .is_some_and(|old| old["url"] != entry["url"])
+            && previous.is_some_and(|old| old["url"] != entry["url"])
         {
             return Err(
                 "Edit the remote parameters in the Freebuff terminal before changing the endpoint."
@@ -250,6 +262,7 @@ fn prepare(root: &Path, agent: Agent, change: &Change) -> Result<Option<FileWrit
         old,
         new,
         removal: !change.remove.is_empty(),
+        sources,
     }))
 }
 
@@ -317,11 +330,15 @@ fn stage_write(backup: &Path, write: &FileWrite) -> Result<Staged, String> {
 }
 
 fn publish(
+    root: &Path,
     write: &FileWrite,
     stage: Staged,
     authorize: &impl Fn() -> Result<(), String>,
 ) -> Result<Option<Value>, String> {
     let check = || {
+        for reference in &write.sources {
+            source(root, reference, &reference.name)?;
+        }
         if read_bytes(&write.path, write.file)? != write.old {
             return Err("stale revision: file changed on disk".to_owned());
         }

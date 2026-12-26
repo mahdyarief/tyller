@@ -228,6 +228,12 @@ pub(super) fn stage(path: &Path, bytes: &[u8], private: bool) -> Result<Stage, S
         .map(|file| file.metadata())
         .transpose()
         .map_err(|_| IO)?;
+    if original
+        .as_ref()
+        .is_some_and(|meta| meta.permissions().readonly())
+    {
+        return Err("MCP file is read-only.".into());
+    }
     let mut random = [0; 16];
     getrandom::fill(&mut random).map_err(|_| IO)?;
     let tmp =

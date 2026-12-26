@@ -231,6 +231,11 @@ impl Agent {
         fields.retain(|key, value| {
             !(key == "enabled" && value == true || key == "disabled" && value == false)
         });
+        if fields.get("type") == Some(&json!("sse"))
+            && !matches!(self, Self::Claude | Self::Freebuff)
+        {
+            return Err("This agent does not support SSE.".into());
+        }
         for key in fields.keys() {
             match key.as_str() {
                 "command" | "args" | "env" | "url" | "headers" | "type" => {}
@@ -244,6 +249,42 @@ impl Agent {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn replace_variant(
+        self,
+        mut source: Value,
+        destination: &Value,
+    ) -> Result<Value, String> {
+        let fields = source.as_object_mut().ok_or(UNSUPPORTED)?;
+        fields.remove("enabled");
+        fields.remove("disabled");
+        fields.remove("timeout");
+        fields.remove("startup_timeout_sec");
+        fields.remove("tool_timeout_sec");
+        self.prepare_copy(&mut source)?;
+        let fields = source.as_object_mut().ok_or(UNSUPPORTED)?;
+        let destination = destination.as_object().ok_or(UNSUPPORTED)?;
+        for (key, value) in destination {
+            match key.as_str() {
+                "command" | "args" | "url" | "type" | "env" | "headers" | "cwd" => {}
+                "params"
+                | "bearer_token_env_var"
+                | "env_http_headers"
+                | "httpHeaders"
+                | "http_headers"
+                | "environment" => return Err(
+                    "This agent uses private authentication options. Configure it in the terminal."
+                        .into(),
+                ),
+                _ => {
+                    fields.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        self.validate(&source)
+            .map_err(|_| "This agent cannot use the source transport with its current options.")?;
+        Ok(source)
     }
 
     pub(super) fn encode(self, value: &Value, stored: Option<&Value>) -> Result<Value, String> {

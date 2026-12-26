@@ -208,7 +208,13 @@ impl Stage {
 pub(in super::super) fn stage(path: &Path, bytes: &[u8], private: bool) -> Result<Stage, String> {
     let parent = path.parent().ok_or(IO)?;
     let dirs = directory(parent, true, private)?;
-    let original = target(path, private)?.as_ref().map(identity).transpose()?;
+    let existing = target(path, private)?;
+    if let Some(file) = &existing {
+        if file.metadata().map_err(|_| IO)?.permissions().readonly() {
+            return Err("MCP file is read-only.".into());
+        }
+    }
+    let original = existing.as_ref().map(identity).transpose()?;
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|_| IO)?;
     if private {
         let acl = std::fs::OpenOptions::new()

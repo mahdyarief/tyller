@@ -33,7 +33,7 @@ pub(crate) fn read(root: &Path) -> Result<Value, String> {
 fn read_with_home(root: &Path, home: bool) -> Result<Value, String> {
     check_root(root)?;
     let mut groups = Vec::new();
-    let files: Vec<Value> = Agent::ALL
+    let mut files: Vec<Value> = Agent::ALL
         .into_iter()
         .map(|agent| {
             let file = agent.file(root);
@@ -52,11 +52,7 @@ fn read_with_home(root: &Path, home: bool) -> Result<Value, String> {
                                 groups.push(entry.clone());
                                 groups.len() - 1
                             });
-                        let mut projected = projection::project(&entry, group);
-                        if entry["type"] == "sse" {
-                            projected["transport"] = json!("sse");
-                        }
-                        shown.insert(name, projected);
+                        shown.insert(name, projection::project(&entry, group));
                     }
                     info["revision"] = json!(revision);
                     info["shared"] = json!(file_io::is_shared(&root.join(file)));
@@ -67,6 +63,7 @@ fn read_with_home(root: &Path, home: bool) -> Result<Value, String> {
             info
         })
         .collect();
+    projection::compare(&mut files, &groups);
     Ok(
         json!({"v":2,"files": files, "home": home, "headless": headless(),
         "unsupported": [

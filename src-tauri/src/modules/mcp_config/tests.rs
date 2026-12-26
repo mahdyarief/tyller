@@ -763,3 +763,171 @@ fn rejects_changes_on_disk_during_publication() {
     assert_eq!(result["results"][0]["status"], "failed");
     assert_eq!(std::fs::read_to_string(path).unwrap(), "{}");
 }
+
+#[test]
+fn replacing_an_existing_variant_copies_host_credentials_and_preserves_target_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        CONFIG_FILE,
+        r#"{"mcpServers":{"api":{"url":"https://example.test/mcp?token=FAKE","headers":{"Authorization":"FAKE"}}}}"#,
+    );
+    write(root,".codex/config.toml","[mcp_servers.api]\nurl='https://old.test'\nenabled=false\nstartup_timeout_sec=9\nhttp_headers={Authorization='OLD',X_OLD='OLD'}\n");
+    let source = read(root).unwrap();
+    let action =
+        json!({"replaceVariant":{"agent":"claude","name":"api","revision":source["revision"]}});
+    let request = change(root, "codex", json!({"api":action}), json!([]));
+    let save = |request: &Value| save_with_backup(root, &root.join("private"), &json!([request]));
+    let mut unguarded = request.clone();
+    unguarded["set"]["api"] = json!({"source":action["replaceVariant"]});
+    assert!(save(&unguarded).is_err());
+    let mut mixed = request.clone();
+    mixed["set"]["api"]["fields"] = json!({"url":{"op":"clear"}});
+    assert!(save(&mixed).is_err());
+    let mut absent = change(root, "opencode", json!({"api":action}), json!([]));
+    assert!(save(&absent).is_err());
+    absent["set"]["api"]["replaceVariant"]["agent"] = json!("opencode");
+    assert!(save(&absent).is_err());
+    let mut stale = request.clone();
+    stale["revision"] = json!("FAKE");
+    assert!(save(&stale).unwrap_err().contains("stale revision"));
+    stale = request.clone();
+    stale["set"]["api"]["replaceVariant"]["revision"] = json!("FAKE");
+    assert!(save(&stale).unwrap_err().contains("stale revision"));
+    let result = save(&request).unwrap();
+    assert!(!result.to_string().contains("FAKE"));
+    let raw = std::fs::read_to_string(root.join(".codex/config.toml")).unwrap();
+    let stored: Value = toml::from_str(&raw).unwrap();
+    assert_eq!(stored["mcp_servers"]["api"]["enabled"], false);
+    assert_eq!(stored["mcp_servers"]["api"]["startup_timeout_sec"], 9);
+    assert_eq!(
+        stored["mcp_servers"]["api"]["http_headers"],
+        json!({"Authorization":"FAKE"})
+    );
+    assert_eq!(
+        stored["mcp_servers"]["api"]["url"],
+        "https://example.test/mcp?token=FAKE"
+    );
+    assert!(save(&request).is_err());
+}
+
+#[test]
+fn replacement_rechecks_the_source_while_publishing_and_refuses_unsupported_transport() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let original = "[mcp_servers.api]\ncommand='node'\n";
+    write(root, ".codex/config.toml", original);
+    write(
+        root,
+        CONFIG_FILE,
+        r#"{"mcpServers":{"api":{"type":"sse","url":"https://example.test/mcp?token=FAKE"}}}"#,
+    );
+    let request = || {
+        change(
+            root,
+            "codex",
+            json!({"api":{"replaceVariant":{"agent":"claude","name":"api","revision":read(root).unwrap()["revision"]}}}),
+            json!([]),
+        )
+    };
+    let error = save_with_backup(root, &root.join("private"), &json!([request()])).unwrap_err();
+    assert!(error.contains("SSE"));
+    assert!(!error.contains("FAKE"));
+    write(
+        root,
+        CONFIG_FILE,
+        r#"{"mcpServers":{"api":{"command":"deno","args":["--key=FAKE"]}}}"#,
+    );
+    let outcome = save::save_authorized(root, &root.join("private"), &json!([request()]), &|| {
+        write(root, CONFIG_FILE, "{}");
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(outcome["results"][0]["status"], "failed");
+    assert_eq!(
+        std::fs::read_to_string(root.join(".codex/config.toml")).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn compared_fields_identify_hidden_changes_without_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        CONFIG_FILE,
+        r#"{"mcpServers":{"local":{"command":"node","args":["FAKE1"],"env":{"TOKEN":"FAKE1","SAME":"FAKE"},"extra":"FAKE1"},"remote":{"url":"https://example.test/mcp?token=FAKE","headers":{"Authorization":"FAKE1"}}}}"#,
+    );
+    write(
+        root,
+        ".agents/mcp_config.json",
+        r#"{"mcpServers":{"local":{"command":"node","args":["FAKE2"],"env":{"TOKEN":"FAKE2","SAME":"FAKE"},"extra":"FAKE2"},"remote":{"serverUrl":"https://example.test/mcp?token=FAKE","headers":{"Authorization":"FAKE2"}}}}"#,
+    );
+    write(
+        root,
+        ".agents/mcp.json",
+        r#"{"mcpServers":{"remote":{"url":"https://example.test/other?token=FAKE","type":"sse","headers":{"Authorization":"FAKE1"}}}}"#,
+    );
+    let page = super::read(root).unwrap();
+    assert!(!page.to_string().contains("FAKE"));
+    let first = &page["files"][0]["servers"];
+    let second = &page["files"][2]["servers"];
+    let third = &page["files"][3]["servers"];
+    let compare = |left: &Value, right: &Value| {
+        left["differences"][right["group"].as_u64().unwrap().to_string()].clone()
+    };
+    assert_eq!(
+        compare(&first["local"], &second["local"]),
+        json!(["args", "env.TOKEN", "other"])
+    );
+    assert_eq!(
+        compare(&first["remote"], &second["remote"]),
+        json!(["headers.Authorization"])
+    );
+    assert_eq!(
+        compare(&first["remote"], &third["remote"]),
+        json!(["transport", "url"])
+    );
+    assert_eq!(
+        compare(&second["remote"], &first["remote"]),
+        json!(["headers.Authorization"])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn read_only_second_file_leaves_first_untouched() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, CONFIG_FILE, "{}");
+    write(root, ".codex/config.toml", "# original\n");
+    let codex = root.join(".codex/config.toml");
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o444)).unwrap();
+    let make = |agent| {
+        change(
+            root,
+            agent,
+            json!({"demo":edit(json!({"command":"node"}))}),
+            json!([]),
+        )
+    };
+    let mut second = make("codex");
+    second["allowShared"] = json!(true);
+    let page = save_with_backup(
+        root,
+        &root.join("private"),
+        &json!([make("claude"), second]),
+    )
+    .unwrap();
+    assert_eq!(page["results"][0]["status"], "pending");
+    assert_eq!(page["results"][1]["status"], "failed");
+    assert_eq!(page["results"][1]["error"], "MCP file is read-only.");
+    assert_eq!(
+        std::fs::read_to_string(root.join(CONFIG_FILE)).unwrap(),
+        "{}"
+    );
+    assert_eq!(std::fs::read_to_string(codex).unwrap(), "# original\n");
+}

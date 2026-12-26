@@ -50,12 +50,13 @@ pub(super) fn valid_name(name: &str) -> bool {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Edit {
     pub source: Option<Reference>,
+    pub replace_variant: Option<Reference>,
     #[serde(default)]
     fields: std::collections::BTreeMap<String, Operation>,
     #[serde(default)]
     keep_authorization: bool,
 }
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Reference {
     pub agent: String,
@@ -71,6 +72,15 @@ enum Operation {
 }
 
 impl Edit {
+    pub(super) fn reference(&self) -> Result<Option<&Reference>, String> {
+        if self.replace_variant.is_some()
+            && (self.source.is_some() || !self.fields.is_empty() || self.keep_authorization)
+        {
+            return Err("Choose a single variant replacement.".into());
+        }
+        Ok(self.replace_variant.as_ref().or(self.source.as_ref()))
+    }
+
     pub(super) fn apply(&self, base: Option<&Value>) -> Result<Value, String> {
         let mut next = base.and_then(Value::as_object).cloned().unwrap_or_default();
         if base.is_none() && self.fields.is_empty() {
