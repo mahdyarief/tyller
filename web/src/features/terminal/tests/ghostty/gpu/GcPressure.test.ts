@@ -7,7 +7,7 @@ import {
   GcPressureMirror,
   gcPressureOptionsFromStorage,
   NATIVE_BYTES_PER_FRAME,
-} from "../../../ghostty/gpu/GcPressure";
+} from "../../../ghostty/gpu/GcPressureMirror";
 
 afterEach(() => vi.unstubAllGlobals());
 

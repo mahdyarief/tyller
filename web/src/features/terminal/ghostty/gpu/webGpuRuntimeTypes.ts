@@ -1,7 +1,7 @@
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import type { GlyphAtlas } from "./GlyphAtlas";
 import type { RasterBudget } from "./GlyphMap";
-import type { GcPressureStats } from "./GcPressure";
+import type { GcPressureStats } from "./GcPressureMirror";
 import type { TerminalFontMetrics } from "./terminalVisuals";
 import type { WindowCanvasPane, WindowCanvasStats } from "./WebGpuWindowCanvas";
 

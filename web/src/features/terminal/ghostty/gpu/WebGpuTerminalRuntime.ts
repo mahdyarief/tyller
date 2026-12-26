@@ -14,7 +14,7 @@ import {
   terminalWindowFocused,
 } from "../../../../core/renderScheduling";
 import { GlyphAtlas } from "./GlyphAtlas";
-import { GcPressureMirror, gcPressureOptionsFromStorage } from "./GcPressure";
+import { GcPressureMirror, gcPressureOptionsFromStorage } from "./GcPressureMirror";
 import { BACKGROUND_SHADER, GLYPH_SHADER } from "./shaders";
 import type { TerminalFontMetrics } from "./terminalVisuals";
 import {
