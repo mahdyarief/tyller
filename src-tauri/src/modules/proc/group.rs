@@ -27,7 +27,7 @@ impl ProcessGroup {
         }
         #[cfg(windows)]
         {
-            let (child, job) = super::job::ProcessJob::spawn(cmd)?;
+            let (child, job) = super::job::spawn(cmd)?;
             Ok(Self {
                 child: Arc::new(child),
                 job,

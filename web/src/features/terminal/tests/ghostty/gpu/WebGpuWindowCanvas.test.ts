@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetTerminalResizeGestureForTest } from "@/core/terminalResizeGesture";
-import type { CssRect } from "../../../ghostty/gpu/PaneRects";
+import type { CssRect } from "../../../ghostty/gpu/paneRects";
 import {
   findTerminalArea,
   GEOMETRY_CHECK_INTERVAL_MS,

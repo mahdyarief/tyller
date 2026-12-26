@@ -44,4 +44,4 @@ jobs:
           pnpm build
           pnpm build:cli:dev
       - name: Build and exercise native WebView
-        run: python scripts/ci-desktop-parity.py
+        run: python scripts/ci_desktop_parity.py

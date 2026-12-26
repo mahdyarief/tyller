@@ -1,0 +1,186 @@
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'JetBrains Mono', ui-monospace, monospace;
+    --color-koma-bg: var(--background);
+    --color-koma-fg: var(--foreground);
+    --color-koma-panel: var(--sidebar);
+    --color-koma-dim: var(--muted-foreground);
+    --color-koma-border: var(--sidebar-border);
+    --color-koma-hover: color-mix(in srgb, var(--foreground) 7%, transparent);
+    --color-koma-active: var(--sidebar-accent);
+    --color-koma-accent: var(--sidebar-ring);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --color-frame: var(--frame);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Baseline tokens mirror the built-in default theme, so the first paint already
+ * matches what `applyTheme` writes a frame later. */
+:root {
+    --background: #ffffff;
+    --foreground: #111111;
+    --card: #f5f6f7;
+    --card-foreground: #111111;
+    --popover: #ffffff;
+    --popover-foreground: #111111;
+    --primary: #111111;
+    --primary-foreground: #ffffff;
+    --secondary: #ededed;
+    --secondary-foreground: #111111;
+    --muted: #ededed;
+    --muted-foreground: #656565;
+    --accent: #e5e5e5;
+    --accent-foreground: #111111;
+    --destructive: #c0392f;
+    --border: rgba(0, 0, 0, 0.09);
+    --input: rgba(0, 0, 0, 0.13);
+    --ring: #8a8a8a;
+    --chart-1: #111111;
+    --chart-2: #4a4a4a;
+    --chart-3: #656565;
+    --chart-4: #8a8a8a;
+    --chart-5: #b4b4b4;
+    --radius: 0.3rem;
+    --sidebar: #f5f6f7;
+    --sidebar-foreground: #111111;
+    --sidebar-primary: #111111;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e5e5e5;
+    --sidebar-accent-foreground: #111111;
+    --sidebar-border: rgba(0, 0, 0, 0.09);
+    --sidebar-ring: #147442;
+}
+
+.dark {
+    --background: #1e1e1e;
+    --foreground: #e2e2e2;
+    --card: #272727;
+    --card-foreground: #e2e2e2;
+    --popover: #272727;
+    --popover-foreground: #e2e2e2;
+    --primary: #e2e2e2;
+    --primary-foreground: #1e1e1e;
+    --secondary: #343434;
+    --secondary-foreground: #e2e2e2;
+    --muted: #272727;
+    --muted-foreground: #ababab;
+    --accent: #343434;
+    --accent-foreground: #e2e2e2;
+    --destructive: #e35d5d;
+    --border: rgba(255, 255, 255, 0.09);
+    --input: rgba(255, 255, 255, 0.13);
+    --ring: #8a8a8a;
+    --chart-1: #e2e2e2;
+    --chart-2: #b4b4b4;
+    --chart-3: #8a8a8a;
+    --chart-4: #656565;
+    --chart-5: #4a4a4a;
+    --sidebar: #272727;
+    --sidebar-foreground: #e2e2e2;
+    --sidebar-primary: #e2e2e2;
+    --sidebar-primary-foreground: #1e1e1e;
+    --sidebar-accent: #343434;
+    --sidebar-accent-foreground: #e2e2e2;
+    --sidebar-border: rgba(255, 255, 255, 0.09);
+    --sidebar-ring: #8bdba1;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    overflow: hidden;
+    }
+  html, body, #root {
+    height: 100%;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+
+:root {
+  --terminal-background: var(--background);
+  --terminal-foreground: var(--foreground);
+  --terminal-cursor: var(--foreground);
+  --terminal-cursor-accent: var(--background);
+  --terminal-selection: var(--accent);
+  --terminal-ansi-black: #111111;
+  --terminal-ansi-red: #c0392f;
+  --terminal-ansi-green: #2f7d4f;
+  --terminal-ansi-yellow: #a37413;
+  --terminal-ansi-blue: #2f6bb5;
+  --terminal-ansi-magenta: #8a4fb5;
+  --terminal-ansi-cyan: #227d85;
+  --terminal-ansi-white: #cfcfcf;
+  --terminal-ansi-bright-black: #656565;
+  --terminal-ansi-bright-red: #d94f42;
+  --terminal-ansi-bright-green: #3d9c64;
+  --terminal-ansi-bright-yellow: #bf8a1f;
+  --terminal-ansi-bright-blue: #3f82d4;
+  --terminal-ansi-bright-magenta: #a065cf;
+  --terminal-ansi-bright-cyan: #2b98a2;
+  --terminal-ansi-bright-white: #111111;
+}
+
+/* The default theme short-circuits `applyTheme` (ThemeProvider calls
+ * clearTheme instead), so these vars are the whole palette, not a pre-paint
+ * placeholder. An unscoped ANSI block would put dark colours on a white
+ * terminal for every light-mode user. */
+.dark {
+  --terminal-ansi-black: #3f3f3f;
+  --terminal-ansi-red: #e35d5d;
+  --terminal-ansi-green: #6ec48f;
+  --terminal-ansi-yellow: #e0b34d;
+  --terminal-ansi-blue: #6ea8e8;
+  --terminal-ansi-magenta: #b98ce0;
+  --terminal-ansi-cyan: #5fc6cc;
+  --terminal-ansi-white: #d8d8d8;
+  --terminal-ansi-bright-black: #6e6e6e;
+  --terminal-ansi-bright-red: #f27f7f;
+  --terminal-ansi-bright-green: #85d9a4;
+  --terminal-ansi-bright-yellow: #eec469;
+  --terminal-ansi-bright-blue: #8dbcf2;
+  --terminal-ansi-bright-magenta: #cba5ee;
+  --terminal-ansi-bright-cyan: #7bdbe0;
+  --terminal-ansi-bright-white: #f7f7f7;
+}

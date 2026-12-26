@@ -7,24 +7,31 @@
  */
 
 import {
-  CellFlags,
   DirtyState,
   GHOSTTY_CONFIG_SIZE,
   type GhosttyCell,
   type GhosttyTerminalConfig,
   type GhosttyTerminalEvent,
   type GhosttyWasmExports,
-  KeyEncoderOption,
-  type KeyEvent,
-  type KittyKeyFlags,
   type PackedViewport,
   type RenderStateColors,
   type RenderStateCursor,
   type TerminalHandle,
-} from './types';
+} from "./types";
+import { MAX_HYPERLINK_URI_BYTES } from "./terminalEventDecoder";
+import { KeyEncoder } from "./keyEncoder";
+import {
+  TerminalEventDecoder,
+  decodeCursorStyle,
+  encodeCursorStyle,
+  nextPowerOfTwo,
+  terminalTextDecoder,
+} from "./terminalEventDecoder";
+
+export { KeyEncoder } from "./keyEncoder";
 
 // Re-export types for convenience
-export { CellFlags, DirtyState, KeyEncoderOption };
+export { CellFlags, DirtyState, KeyEncoderOption } from "./types";
 
 /**
  * Main Ghostty WASM wrapper class
@@ -97,168 +104,6 @@ export class Ghostty {
         },
       },
     };
-  }
-}
-
-/**
- * Key Encoder - converts keyboard events into terminal escape sequences
- */
-export class KeyEncoder {
-  private exports: GhosttyWasmExports;
-  private encoder: number = 0;
-  private event: number = 0;
-  private outputBufferPtr: number = 0;
-  private readonly outputBufferSize = 64;
-  private writtenPtr: number = 0;
-  private optionPtr: number = 0;
-  private utf8BufferPtr: number = 0;
-  private utf8BufferSize: number = 0;
-  private readonly textEncoder = new TextEncoder();
-
-  constructor(exports: GhosttyWasmExports) {
-    this.exports = exports;
-    const encoderPtrPtr = this.exports.ghostty_wasm_alloc_opaque();
-    try {
-      const result = this.exports.ghostty_key_encoder_new(0, encoderPtrPtr);
-      if (result !== 0) throw new Error(`Failed to create key encoder: ${result}`);
-      this.encoder = new DataView(this.exports.memory.buffer).getUint32(
-        encoderPtrPtr,
-        true
-      );
-    } finally {
-      this.exports.ghostty_wasm_free_opaque(encoderPtrPtr);
-    }
-
-    try {
-      const eventPtrPtr = this.exports.ghostty_wasm_alloc_opaque();
-      try {
-        const result = this.exports.ghostty_key_event_new(0, eventPtrPtr);
-        if (result !== 0) throw new Error(`Failed to create key event: ${result}`);
-        this.event = new DataView(this.exports.memory.buffer).getUint32(
-          eventPtrPtr,
-          true
-        );
-      } finally {
-        this.exports.ghostty_wasm_free_opaque(eventPtrPtr);
-      }
-      this.outputBufferPtr = this.exports.ghostty_wasm_alloc_u8_array(
-        this.outputBufferSize
-      );
-      this.writtenPtr = this.exports.ghostty_wasm_alloc_usize();
-      this.optionPtr = this.exports.ghostty_wasm_alloc_u8();
-      if (!this.outputBufferPtr || !this.writtenPtr || !this.optionPtr) {
-        throw new Error('Failed to allocate key encoder buffers');
-      }
-    } catch (error) {
-      this.dispose();
-      throw error;
-    }
-  }
-
-  setOption(option: KeyEncoderOption, value: boolean | number): void {
-    const view = new DataView(this.exports.memory.buffer);
-    view.setUint8(
-      this.optionPtr,
-      typeof value === 'boolean' ? (value ? 1 : 0) : value
-    );
-    this.exports.ghostty_key_encoder_setopt(this.encoder, option, this.optionPtr);
-  }
-
-  setKittyFlags(flags: KittyKeyFlags): void {
-    this.setOption(KeyEncoderOption.KITTY_KEYBOARD_FLAGS, flags);
-  }
-
-  encode(event: KeyEvent): Uint8Array {
-    if (!this.encoder || !this.event) throw new Error('Key encoder has been disposed');
-    this.exports.ghostty_key_event_set_action(this.event, event.action);
-    this.exports.ghostty_key_event_set_key(this.event, event.key);
-    this.exports.ghostty_key_event_set_mods(this.event, event.mods);
-
-    if (event.utf8) {
-      const utf8Bytes = this.textEncoder.encode(event.utf8);
-      this.ensureUtf8Buffer(utf8Bytes.length);
-      new Uint8Array(this.exports.memory.buffer, this.utf8BufferPtr, utf8Bytes.length).set(
-        utf8Bytes
-      );
-      this.exports.ghostty_key_event_set_utf8(
-        this.event,
-        this.utf8BufferPtr,
-        utf8Bytes.length
-      );
-    } else {
-      this.exports.ghostty_key_event_set_utf8(this.event, 0, 0);
-    }
-
-    const encodeResult = this.exports.ghostty_key_encoder_encode(
-      this.encoder,
-      this.event,
-      this.outputBufferPtr,
-      this.outputBufferSize,
-      this.writtenPtr
-    );
-
-    if (encodeResult !== 0) {
-      throw new Error(`Failed to encode key: ${encodeResult}`);
-    }
-
-    const bytesWritten = new DataView(this.exports.memory.buffer).getUint32(
-      this.writtenPtr,
-      true
-    );
-    return new Uint8Array(
-      this.exports.memory.buffer,
-      this.outputBufferPtr,
-      bytesWritten
-    ).slice();
-  }
-
-  dispose(): void {
-    if (this.utf8BufferPtr) {
-      this.exports.ghostty_wasm_free_u8_array(
-        this.utf8BufferPtr,
-        this.utf8BufferSize
-      );
-      this.utf8BufferPtr = 0;
-      this.utf8BufferSize = 0;
-    }
-    if (this.optionPtr) {
-      this.exports.ghostty_wasm_free_u8(this.optionPtr);
-      this.optionPtr = 0;
-    }
-    if (this.writtenPtr) {
-      this.exports.ghostty_wasm_free_usize(this.writtenPtr);
-      this.writtenPtr = 0;
-    }
-    if (this.outputBufferPtr) {
-      this.exports.ghostty_wasm_free_u8_array(
-        this.outputBufferPtr,
-        this.outputBufferSize
-      );
-      this.outputBufferPtr = 0;
-    }
-    if (this.event) {
-      this.exports.ghostty_key_event_free(this.event);
-      this.event = 0;
-    }
-    if (this.encoder) {
-      this.exports.ghostty_key_encoder_free(this.encoder);
-      this.encoder = 0;
-    }
-  }
-
-  private ensureUtf8Buffer(bytes: number): void {
-    if (bytes <= this.utf8BufferSize) return;
-    if (this.utf8BufferPtr) {
-      this.exports.ghostty_wasm_free_u8_array(
-        this.utf8BufferPtr,
-        this.utf8BufferSize
-      );
-    }
-    this.utf8BufferSize = nextPowerOfTwo(bytes);
-    this.utf8BufferPtr = this.exports.ghostty_wasm_alloc_u8_array(
-      this.utf8BufferSize
-    );
-    if (!this.utf8BufferPtr) throw new Error('Failed to allocate key input buffer');
   }
 }
 
@@ -1114,149 +959,4 @@ export class GhosttyTerminal {
     }
     this.graphemeBuffer = null;
   }
-}
-
-const TERMINAL_EVENT_HEADER_BYTES = 5;
-const MAX_TERMINAL_EVENT_PAYLOAD_BYTES = 1024 * 1024;
-const MAX_HYPERLINK_URI_BYTES = 32 * 1024;
-const terminalTextDecoder = new TextDecoder();
-
-class TerminalEventDecoder {
-  private readonly header = new Uint8Array(TERMINAL_EVENT_HEADER_BYTES);
-  private headerOffset = 0;
-  private eventType = 0;
-  private skippedBytes = 0;
-  private payload = new Uint8Array(0);
-  private payloadOffset = 0;
-
-  push(bytes: Uint8Array, target: GhosttyTerminalEvent[]): void {
-    let offset = 0;
-    while (offset < bytes.byteLength) {
-      if (this.skippedBytes > 0) {
-        const count = Math.min(this.skippedBytes, bytes.byteLength - offset);
-        this.skippedBytes -= count;
-        offset += count;
-        continue;
-      }
-      if (this.headerOffset < TERMINAL_EVENT_HEADER_BYTES) {
-        const count = Math.min(
-          TERMINAL_EVENT_HEADER_BYTES - this.headerOffset,
-          bytes.byteLength - offset
-        );
-        this.header.set(bytes.subarray(offset, offset + count), this.headerOffset);
-        this.headerOffset += count;
-        offset += count;
-        if (this.headerOffset < TERMINAL_EVENT_HEADER_BYTES) continue;
-
-        const payloadBytes = new DataView(this.header.buffer).getUint32(1, true);
-        if (payloadBytes > MAX_TERMINAL_EVENT_PAYLOAD_BYTES) {
-          this.reset();
-          this.skippedBytes = payloadBytes;
-          target.push({ type: 'overflow', dropped: 1 });
-          continue;
-        }
-        this.eventType = this.header[0];
-        this.payload = new Uint8Array(payloadBytes);
-        this.payloadOffset = 0;
-        if (payloadBytes === 0) {
-          const event = decodeTerminalEvent(this.eventType, this.payload);
-          if (event) target.push(event);
-          this.reset();
-        }
-        continue;
-      }
-
-      const count = Math.min(
-        this.payload.byteLength - this.payloadOffset,
-        bytes.byteLength - offset
-      );
-      this.payload.set(bytes.subarray(offset, offset + count), this.payloadOffset);
-      this.payloadOffset += count;
-      offset += count;
-      if (this.payloadOffset === this.payload.byteLength) {
-        const event = decodeTerminalEvent(this.eventType, this.payload);
-        if (event) target.push(event);
-        this.reset();
-      }
-    }
-  }
-
-  private reset(): void {
-    this.headerOffset = 0;
-    this.eventType = 0;
-    this.payload = new Uint8Array(0);
-    this.payloadOffset = 0;
-  }
-}
-
-function decodeTerminalEvent(
-  type: number,
-  payload: Uint8Array
-): GhosttyTerminalEvent | null {
-  switch (type) {
-    case 1:
-      return { type: 'bell' };
-    case 2:
-      return { type: 'title', title: decodeEventText(payload) };
-    case 3:
-      return { type: 'pwd', uri: decodeEventText(payload) };
-    case 4:
-      if (payload.byteLength < 1) return null;
-      return {
-        type: 'clipboard',
-        selection: String.fromCharCode(payload[0]),
-        data: decodeEventText(payload.subarray(1)),
-      };
-    case 5: {
-      if (payload.byteLength < 4) return null;
-      const titleLength = new DataView(
-        payload.buffer,
-        payload.byteOffset,
-        payload.byteLength
-      ).getUint32(0, true);
-      if (titleLength > payload.byteLength - 4) return null;
-      return {
-        type: 'notification',
-        title: decodeEventText(payload.subarray(4, 4 + titleLength)),
-        body: decodeEventText(payload.subarray(4 + titleLength)),
-      };
-    }
-    case 6:
-      return { type: 'prompt-start' };
-    case 7:
-      return { type: 'prompt-continuation' };
-    case 8:
-      return { type: 'prompt-end' };
-    case 9:
-      return { type: 'end-of-input' };
-    case 10:
-      return {
-        type: 'end-of-command',
-        exitCode: payload[0] === undefined || payload[0] === 255 ? null : payload[0],
-      };
-    default:
-      return null;
-  }
-}
-
-function decodeEventText(bytes: Uint8Array): string {
-  return terminalTextDecoder.decode(bytes);
-}
-
-function nextPowerOfTwo(value: number): number {
-  let result = 256;
-  while (result < value) result *= 2;
-  return result;
-}
-
-function encodeCursorStyle(style: 'block' | 'underline' | 'bar'): number {
-  if (style === 'underline') return 1;
-  if (style === 'bar') return 2;
-  return 0;
-}
-
-function decodeCursorStyle(value: number): 'block' | 'underline' | 'bar' {
-  if (value === 1) return 'underline';
-  if (value === 2) return 'bar';
-  return 'block';
 }

@@ -127,8 +127,8 @@ geometry (for example `fs=15` at ratio 2) for the comparison to be fair.
 computing characters (nested boxes, a table with every junction, a Claude-Code
 style input box, progress bars with eighth blocks, braille spinner frames, a
 powerline prompt, bold and italic copies of the same borders, a few text labels)
-as colour runs from `spritePattern.ts`. With `capture=name` the page also writes `name.check.json`
-from `spriteCheck.ts`:
+as colour runs from `sprite-pattern.ts`. With `capture=name` the page also writes `name.check.json`
+from `sprite-check.ts`:
 
 - `seams`: for every cell boundary where two line characters point at each other,
   the last pixel column (row) of one cell is compared with the first of the next.
@@ -136,7 +136,7 @@ from `spriteCheck.ts`:
   also measures a revision that draws these characters from the font.
 - `expected`: every cell holding a procedural glyph or a space is compared with
   the frame the generator predicts (`background + (foreground - background) *
-  coverage`). Present only where `gpu/BuiltinGlyphs.ts` exists.
+  coverage`). Present only where `gpu/builtinGlyphs.ts` exists.
 
 ```sh
 open "http://localhost:5199/?pattern=sprites&w=1000&h=780&fs=15&dpr=1.25&capture=sprites-dpr1.25"
@@ -152,7 +152,7 @@ that draws these characters from the font by serving it with
 draws private-use icons (Powerline, Devicons, Codicons, Font Awesome, Material Design), CJK, Hangul,
 emoji, ZWJ sequences, flags and skin tones, each followed by blank cells, and `pattern=cursor` parks the
 cursor on a letter (`cursorAt=letter`), a wide character (`wide`) or coloured text (`colored`) in the
-`cursor` style. The page checks its own capture (`glyphCheck.ts`) and writes `<name>.check.json`; the
+`cursor` style. The page checks its own capture (`glyph-check.ts`) and writes `<name>.check.json`; the
 check reads pixels only, so it runs on both renderers:
 
 - colors: every sample leans toward its expected colour and none collapsed to the default foreground

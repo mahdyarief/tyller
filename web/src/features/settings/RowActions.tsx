@@ -1,6 +1,6 @@
 import { useNarrowViewport } from "@/core/useNarrowViewport";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { type MenuAction, MenuActions } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";

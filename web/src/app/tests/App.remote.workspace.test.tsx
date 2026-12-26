@@ -40,8 +40,8 @@ const explorer = vi.hoisted(() => ({
     | ((path: string, env: unknown) => Promise<boolean>)
     | undefined,
 }));
-vi.mock("@/app/repositoryViews", async (original) => {
-  const actual = await original<typeof import("@/app/repositoryViews")>();
+vi.mock("@/app/RepositoryViews", async (original) => {
+  const actual = await original<typeof import("@/app/RepositoryViews")>();
   return {
     ...actual,
     FileExplorer: (props: {

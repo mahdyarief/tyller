@@ -1,7 +1,7 @@
 import { commands } from "@/core/commands";
 import { writeClipboardText } from "@/core/textClipboard";
-import { Popover } from "@/ui/Popover";
-import { Icon } from "@/ui/Icon";
+import { Popover } from "@/ui/popover";
+import { Icon } from "@/ui/icon";
 import { toast } from "@/ui/toast";
 import {
   Cancel01Icon,
@@ -24,7 +24,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { useLspRuntime } from "./editorLsp";
+import { useLspRuntime } from "./LspProvider";
 import catalogue from "virtual:tyller-editor-language-catalog";
 
 const PILL_CLASS =

@@ -4,6 +4,7 @@ import {
   type UpdaterSnapshot_Serialize,
 } from "@/core/commands";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
+import { formatBytes } from "@/core/formatBytes";
 import { useTopic } from "@/core/state";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
@@ -19,12 +20,6 @@ import {
   Show,
   Switch,
 } from "solid-js";
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 export function UpdaterNotice() {
   const topic = useTopic("updater") as { value?: UpdaterSnapshot_Serialize };

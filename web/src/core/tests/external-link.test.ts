@@ -6,7 +6,7 @@ const opener = vi.hoisted(() => ({
 
 vi.mock("@tauri-apps/plugin-opener", () => opener);
 
-import { isExternalUrl, openExternalUrl } from "../external-link";
+import { isExternalUrl, openExternalUrl } from "../externalLink";
 
 describe("isExternalUrl", () => {
   it("accepts web, mail, and phone schemes", () => {

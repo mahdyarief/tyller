@@ -18,8 +18,8 @@ const READ_CHUNK: usize = 16 * 1024;
 /// How long output may keep arriving after a child exited normally. A
 /// backgrounded grandchild (`cmd &`) inherits the pipes and would otherwise
 /// pin the caller until it exits.
-const EXITED_DRAIN_GRACE: Duration = Duration::from_millis(750);
-const KILLED_DRAIN_GRACE: Duration = Duration::from_millis(500);
+pub const EXITED_DRAIN_GRACE: Duration = Duration::from_millis(750);
+pub const KILLED_DRAIN_GRACE: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Limits {
@@ -42,20 +42,28 @@ pub struct Captured {
     pub timed_out: bool,
 }
 
+/// What a reader has kept of its stream so far.
 #[derive(Default)]
-struct Drained {
-    bytes: Vec<u8>,
-    truncated: bool,
+pub struct Drained {
+    pub bytes: Vec<u8>,
+    pub truncated: bool,
 }
 
-struct Reader {
+/// A stream being read on its own thread.
+pub struct Reader {
     shared: Arc<Mutex<Drained>>,
-    done: mpsc::Receiver<()>,
+    /// Gets one message when the stream ends.
+    pub done: mpsc::Receiver<()>,
 }
 
 /// Keeps reading past the cap so the child never blocks on a full pipe, unless
 /// `on_cap` is given, which is called once when the cap is first exceeded.
-fn drain<R: Read>(mut reader: R, cap: usize, shared: &Mutex<Drained>, on_cap: Option<&dyn Fn()>) {
+fn drain<R: Read>(
+    mut reader: R,
+    cap: usize,
+    shared: &Mutex<Drained>,
+    mut on_cap: Option<Box<dyn FnOnce() + Send>>,
+) {
     let mut buf = [0u8; READ_CHUNK];
     loop {
         match reader.read(&mut buf) {
@@ -68,7 +76,7 @@ fn drain<R: Read>(mut reader: R, cap: usize, shared: &Mutex<Drained>, on_cap: Op
                     let first = !out.truncated;
                     out.truncated = true;
                     drop(out);
-                    if let (true, Some(stop)) = (first, on_cap) {
+                    if let (true, Some(stop)) = (first, on_cap.take()) {
                         stop();
                     }
                 }
@@ -77,11 +85,13 @@ fn drain<R: Read>(mut reader: R, cap: usize, shared: &Mutex<Drained>, on_cap: Op
     }
 }
 
-fn spawn_reader<R: Read + Send + 'static>(
+/// Reads `reader` to its end on a thread called `name`, keeping `cap` bytes.
+/// `on_cap` is called once when there was more than that.
+pub fn spawn_reader<R: Read + Send + 'static>(
     name: &'static str,
     reader: R,
     cap: usize,
-    on_cap: Option<Arc<SharedChild>>,
+    on_cap: Option<Box<dyn FnOnce() + Send>>,
 ) -> io::Result<Reader> {
     let shared = Arc::new(Mutex::new(Drained::default()));
     let (tx, done) = mpsc::channel();
@@ -90,12 +100,7 @@ fn spawn_reader<R: Read + Send + 'static>(
         .name(name.into())
         .stack_size(READER_STACK)
         .spawn(move || {
-            let stop = on_cap.map(|child| {
-                move || {
-                    let _ = child.kill();
-                }
-            });
-            drain(reader, cap, &writer, stop.as_ref().map(|f| f as &dyn Fn()));
+            drain(reader, cap, &writer, on_cap);
             let _ = tx.send(());
         })?;
     Ok(Reader { shared, done })
@@ -103,7 +108,7 @@ fn spawn_reader<R: Read + Send + 'static>(
 
 /// Waits for EOF up to `grace`, then returns whatever has arrived. The reader
 /// stays bounded by `cap` and exits on its own when the pipe finally closes.
-fn collect(reader: &Reader, grace: Duration) -> Drained {
+pub fn collect(reader: &Reader, grace: Duration) -> Drained {
     let _ = reader.done.recv_timeout(grace);
     std::mem::take(&mut *reader.shared.lock().unwrap_or_else(|e| e.into_inner()))
 }
@@ -116,7 +121,7 @@ pub fn run(cmd: &mut Command, timeout: Duration, limits: Limits) -> io::Result<C
 
 /// Writes `input` to the child's stdin from a short thread, so the caller never
 /// blocks on a child that reads none of it, then closes the pipe.
-fn feed_stdin(child: &SharedChild, input: Vec<u8>) -> io::Result<()> {
+pub fn feed_stdin(child: &SharedChild, input: Vec<u8>) -> io::Result<()> {
     use std::io::Write;
     let Some(mut stdin) = child.take_stdin() else {
         return Err(io::Error::other("no stdin pipe"));
@@ -150,13 +155,14 @@ pub fn run_with_input(
     let stderr = child
         .take_stderr()
         .ok_or_else(|| fail(io::Error::other("no stderr pipe")))?;
-    let stdout_reader = spawn_reader(
-        "tyller-cap-out",
-        stdout,
-        limits.stdout,
-        limits.stop_on_stdout_cap.then(|| child.clone()),
-    )
-    .map_err(fail)?;
+    let on_cap = limits.stop_on_stdout_cap.then(|| {
+        let child = child.clone();
+        Box::new(move || {
+            let _ = child.kill();
+        }) as Box<dyn FnOnce() + Send>
+    });
+    let stdout_reader =
+        spawn_reader("tyller-cap-out", stdout, limits.stdout, on_cap).map_err(fail)?;
     let stderr_reader = spawn_reader("tyller-cap-err", stderr, limits.stderr, None).map_err(fail)?;
     if let Some(input) = input {
         feed_stdin(&child, input).map_err(fail)?;

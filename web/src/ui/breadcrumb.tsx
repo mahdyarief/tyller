@@ -1,4 +1,4 @@
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   ArrowRight01Icon,
 } from "@hugeicons/core-free-icons";

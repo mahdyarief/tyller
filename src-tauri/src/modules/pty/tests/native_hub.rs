@@ -91,9 +91,7 @@ fn a_lost_final_native_response_recovers_at_a_reset_boundary_without_new_shell_o
 
 #[test]
 fn native_output_coalesces_on_the_same_deadlines_as_adapted_output() {
-    use crate::modules::pty::presentation::{
-        INTERACTIVE_COALESCE, SUSTAINED_COALESCE, VISIBLE_COALESCE,
-    };
+    use tyller_pty_core::presentation::{INTERACTIVE_COALESCE, SUSTAINED_COALESCE, VISIBLE_COALESCE};
 
     for (class, first, steady) in [
         (

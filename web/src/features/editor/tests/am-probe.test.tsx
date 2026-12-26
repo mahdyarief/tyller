@@ -12,10 +12,10 @@ vi.mock("@/core/commands", () => ({ commands: {
 } }));
 vi.mock("@/core/state", () => ({ useTopic: () => ({}) }));
 vi.mock("@/features/editor/editorPreferences", () => ({ useEditorPreferences: () => () => ({}) }));
-vi.mock("@/features/lsp/editorLsp", () => ({ createEditorLsp: () => ({ extension: () => null, saved() {} }) }));
+vi.mock("@/features/lsp/LspProvider", () => ({ createEditorLsp: () => ({ extension: () => null, saved() {} }) }));
 vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (p: string) => p, invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => ({ listen: async () => () => {} }) }));
-vi.mock("@/features/editor/lib/officeArchive", () => ({ MAX_OFFICE_PREVIEW_BYTES: 1e7, validateOfficeArchive: () => {} }));
+vi.mock("@/features/editor/lib/officeArchive", async (importOriginal) => ({ ...(await importOriginal<object>()), MAX_OFFICE_PREVIEW_BYTES: 1e7, validateOfficeArchive: () => {} }));
 vi.mock("mammoth", () => ({ default: { convertToHtml: async () => ({ value: '<p>hello doc</p><a href="javascript:alert(1)">bad</a>' }) } }));
 vi.mock("read-excel-file/browser", () => ({ default: async () => [{ sheet: "S", data: [["cell-a"]] }] }));
 vi.mock("@/features/editor/CodeEditor", () => ({ SYNTAX_MAX_BYTES: Infinity,

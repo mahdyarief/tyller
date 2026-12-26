@@ -12,7 +12,7 @@ import {
   awayDuration,
   relativeNotificationTime,
 } from "@/features/agents/lib/notify";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   Cancel01Icon,
   CheckmarkCircle02Icon,

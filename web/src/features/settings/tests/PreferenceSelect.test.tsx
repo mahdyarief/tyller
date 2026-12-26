@@ -1,4 +1,4 @@
-import { PreferenceSelect } from "@/features/settings/preferences/controls";
+import { PreferenceSelect } from "@/features/settings/preferences/PreferenceControls";
 import { quietSolid } from "@/ui/tests/quietSolid";
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";

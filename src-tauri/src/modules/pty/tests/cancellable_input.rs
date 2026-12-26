@@ -1,4 +1,7 @@
+use super::input::MAX_WRITE_BYTES;
 use super::*;
+use std::io::Write;
+use tokio::sync::oneshot;
 
 #[test]
 fn stop_skips_input_that_is_still_queued() {

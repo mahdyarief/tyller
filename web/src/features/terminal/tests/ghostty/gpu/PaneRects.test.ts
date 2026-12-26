@@ -5,7 +5,7 @@ import {
   cssRectsEqual,
   deviceRectsEqual,
   snapPaneRect,
-} from "../../../ghostty/gpu/PaneRects";
+} from "../../../ghostty/gpu/paneRects";
 
 const AREA = { left: 250.5, top: 40.25, width: 900, height: 600 };
 

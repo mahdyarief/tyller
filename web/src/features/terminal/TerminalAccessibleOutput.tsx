@@ -1,5 +1,5 @@
 import { changedTerminalText } from "@/features/terminal/ghostty/core/accessibleTerminalText";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import { subscribeWindowPresentation } from "@/core/windowPresentation";
 import { createEffect, createSignal } from "solid-js";
 

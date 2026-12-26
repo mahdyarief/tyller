@@ -1,5 +1,5 @@
 import { writeClipboardText } from "@/core/textClipboard";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { CloudIcon } from "@hugeicons/core-free-icons";
 import { createSignal, Show } from "solid-js";
 

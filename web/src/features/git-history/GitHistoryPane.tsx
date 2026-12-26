@@ -10,7 +10,7 @@ import {
 import type { PaneCapabilities } from "@/features/panes";
 import { Button } from "@/ui/button";
 import { Spinner } from "@/ui/spinner";
-import { VirtualList } from "@/ui/virtual-list/VirtualList";
+import { VirtualList } from "@/ui/virtual-list/virtual-list";
 import { listen } from "@tauri-apps/api/event";
 import {
   createEffect,
@@ -23,7 +23,7 @@ import {
 } from "solid-js";
 import { CommitDetail, type CommitFilesState } from "./CommitDetail";
 import { CommitRow } from "./CommitRow";
-import { normalizeError } from "./presentation";
+import { normalizeError } from "./GitHistoryPresentation";
 
 const PAGE_SIZE = 30;
 const ROW_HEIGHT = 32;

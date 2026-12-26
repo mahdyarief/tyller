@@ -1,7 +1,7 @@
 import { getGhosttyCoreRuntime } from "@/features/terminal/ghostty/GhosttyCoreRuntime";
 import { WebGpuTerminalSurface } from "@/features/terminal/ghostty/gpu/WebGpuTerminalSurface";
 import { webGpuTerminalRuntimeDiagnostics } from "@/features/terminal/ghostty/gpu/WebGpuTerminalRuntime";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { TerminalGpuTheme } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { setNativeLiveResize } from "@/core/terminalResizeGesture";
 import { runNamedWorkload } from "./workloads";

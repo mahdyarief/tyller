@@ -3,10 +3,14 @@ mod native_tests {
     include!("native_session.rs");
 }
 
+use super::super::hub::Command;
 use super::*;
 use crate::modules::pty::hub::{Endpoint, Reply};
 use crate::modules::pty::wire::{decode_frames, Ack, Frame, StreamRequest};
+use portable_pty::CommandBuilder;
 use std::sync::mpsc as std_mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 struct ChannelReply(std_mpsc::Sender<(u16, Vec<u8>)>);
 
@@ -198,7 +202,7 @@ fn a_four_mebibyte_flood_is_flow_controlled_and_complete() {
     assert_eq!(frontend.received.len(), 4 * 1024 * 1024);
     assert!(frontend.received.iter().all(|byte| *byte == 0));
     assert!(
-        frontend.max_in_flight <= super::super::output::MAX_IN_FLIGHT_BYTES as u64,
+        frontend.max_in_flight <= tyller_pty_core::output::MAX_IN_FLIGHT_BYTES as u64,
         "in flight {}",
         frontend.max_in_flight
     );
@@ -230,7 +234,7 @@ fn a_stalled_parser_cannot_pin_a_flood_forever_when_the_session_is_closed() {
     assert!(diagnostics.in_flight_bytes > 0);
     assert!(
         diagnostics.in_flight_bytes + diagnostics.pending_bytes
-            <= super::super::output::MAX_BUFFERED_BYTES,
+            <= tyller_pty_core::output::MAX_BUFFERED_BYTES,
         "backpressure bounds the queue: {} + {}",
         diagnostics.in_flight_bytes,
         diagnostics.pending_bytes
@@ -376,7 +380,7 @@ fn a_shell_that_exits_instantly_is_reaped_after_delivery() {
 
 /// A reader parked in `push` because the frontend has not caught up.
 fn blocked_reader(output: &Arc<OutputQueue>) -> (thread::JoinHandle<()>, std_mpsc::Receiver<bool>) {
-    use crate::modules::pty::output::MAX_IN_FLIGHT_BYTES;
+    use tyller_pty_core::output::MAX_IN_FLIGHT_BYTES;
     assert!(output.push(&vec![0; MAX_IN_FLIGHT_BYTES]));
     let mut sent = Vec::new();
     output
@@ -447,7 +451,6 @@ fn the_reader_is_released_before_the_lifecycle_lock_is_taken() {
     reader.join().unwrap();
 }
 
-
 fn host_that_reports_exits(
     id: u32,
     hub: &Hub,
@@ -487,7 +490,6 @@ fn host_that_reports_exits(
     )
 }
 
-
 #[test]
 fn a_restored_pane_types_its_resume_line_once_the_shell_draws_a_prompt() {
     let hub = Hub::new();
@@ -518,7 +520,13 @@ fn a_restored_pane_types_its_resume_line_once_the_shell_draws_a_prompt() {
     while !String::from_utf8_lossy(&frontend.received).contains("GOT:echo resumed-ok")
         && Instant::now() < deadline
     {
-        frontend.poll_once(2, vec![Ack { id: 2, bytes: frontend.received.len() as u64 }]);
+        frontend.poll_once(
+            2,
+            vec![Ack {
+                id: 2,
+                bytes: frontend.received.len() as u64,
+            }],
+        );
     }
     assert!(
         String::from_utf8_lossy(&frontend.received).contains("GOT:echo resumed-ok"),
@@ -552,7 +560,13 @@ fn a_resume_line_armed_after_the_first_prompt_is_still_typed() {
         let deadline = Instant::now() + Duration::from_secs(5);
         while !String::from_utf8_lossy(&frontend.received).contains(text) {
             assert!(Instant::now() < deadline, "no {text}");
-            frontend.poll_once(5, vec![Ack { id: 5, bytes: frontend.received.len() as u64 }]);
+            frontend.poll_once(
+                5,
+                vec![Ack {
+                    id: 5,
+                    bytes: frontend.received.len() as u64,
+                }],
+            );
         }
     };
     wait_for("READY");
@@ -575,9 +589,17 @@ fn a_resume_line_that_never_reached_the_shell_keeps_its_session() {
         flag.fetch_add(1, Ordering::SeqCst);
     });
     forget_after_send(false, &*forget);
-    assert_eq!(written.load(Ordering::SeqCst), 0, "a dropped line forgets nothing");
+    assert_eq!(
+        written.load(Ordering::SeqCst),
+        0,
+        "a dropped line forgets nothing"
+    );
     forget_after_send(true, &*forget);
-    assert_eq!(written.load(Ordering::SeqCst), 1, "a sent line forgets once");
+    assert_eq!(
+        written.load(Ordering::SeqCst),
+        1,
+        "a sent line forgets once"
+    );
 }
 
 #[test]
@@ -673,7 +695,10 @@ fn a_folder_is_recorded_once_per_change_and_never_from_another_host() {
 /// A real bash with the shipped integration: typed names, repeats that history
 /// drops, private lines, plain commands and a wrapper all end up right.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "needs PS0 (bash 4.4); the /bin/bash of macOS is 3.2")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "needs PS0 (bash 4.4); the /bin/bash of macOS is 3.2"
+)]
 fn an_agent_typed_in_bash_starts_and_exits_and_plain_commands_do_not() {
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir().unwrap();
@@ -686,9 +711,17 @@ fn an_agent_typed_in_bash_starts_and_exits_and_plain_commands_do_not() {
         std::fs::write(bin.join(name), body).unwrap();
         std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    std::fs::write(home.path().join(".bashrc"), "HISTCONTROL=ignoreboth\nalias cx=codex\n").unwrap();
+    std::fs::write(
+        home.path().join(".bashrc"),
+        "HISTCONTROL=ignoreboth\nalias cx=codex\n",
+    )
+    .unwrap();
     let rc = home.path().join("rc");
-    std::fs::write(&rc, include_str!("../scripts/bashrc.bash")).unwrap();
+    std::fs::write(
+        &rc,
+        include_str!("../../../../crates/tyller-pty-core/src/scripts/bashrc.bash"),
+    )
+    .unwrap();
 
     let hub = Hub::new();
     let (mut host, _reaped) = host(1, &hub);
@@ -703,13 +736,24 @@ fn an_agent_typed_in_bash_starts_and_exits_and_plain_commands_do_not() {
         Ok(command)
     })
     .unwrap();
-    let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
     let run = |line: &str, seconds: f32| {
-        runtime.block_on(session.write(format!("{line}\r").into_bytes())).unwrap();
+        runtime
+            .block_on(session.write(format!("{line}\r").into_bytes()))
+            .unwrap();
         thread::sleep(Duration::from_secs_f32(seconds));
         transitions.try_iter().collect::<Vec<_>>()
     };
-    let codex = || vec![Transition::Started { agent: "codex".into() }, Transition::Exited];
+    let codex = || {
+        vec![
+            Transition::Started {
+                agent: "codex".into(),
+            },
+            Transition::Exited,
+        ]
+    };
     assert_eq!(run("true", 0.5), []);
     assert_eq!(run("codex", 2.0), codex(), "named by the shell");
     assert_eq!(run("codex", 2.0), codex(), "a repeat history dropped");
@@ -717,13 +761,26 @@ fn an_agent_typed_in_bash_starts_and_exits_and_plain_commands_do_not() {
     assert_eq!(run(" wrap", 2.0), codex(), "a wrapper's child");
     assert_eq!(run("wrap", 2.0), codex(), "a wrapper's entry");
     assert_eq!(run("cx", 2.0), codex(), "an alias");
-    assert_eq!(run("cat codex; sleep 0.9", 1.4), [], "a plain command naming an agent");
+    assert_eq!(
+        run("cat codex; sleep 0.9", 1.4),
+        [],
+        "a plain command naming an agent"
+    );
     assert_eq!(run("echo codex; false", 0.5), []);
     run("echo status=$?", 0.5);
     let shown = String::from_utf8_lossy(&session.replay_snapshot().2).into_owned();
-    assert!(shown.contains("status=1"), "the marker keeps the exit status: {shown:?}");
-    assert!(shown.contains("\u{1b}]133;C;echo codex; false\u{7}"), "{shown:?}");
-    assert!(!shown.contains("133;C;ls") && !shown.contains("133;C; ls"), "{shown:?}");
+    assert!(
+        shown.contains("status=1"),
+        "the marker keeps the exit status: {shown:?}"
+    );
+    assert!(
+        shown.contains("\u{1b}]133;C;echo codex; false\u{7}"),
+        "{shown:?}"
+    );
+    assert!(
+        !shown.contains("133;C;ls") && !shown.contains("133;C; ls"),
+        "{shown:?}"
+    );
     session.close_output();
     let _ = session.killer.lock().unwrap().kill();
 }
@@ -808,7 +865,11 @@ fn an_enter_is_told_apart_from_a_paste_and_from_keys_that_submit_nothing() {
     let bytes = |text: &str| entered(&InputPayload::Bytes(text.as_bytes().to_vec()));
     assert_eq!(bytes("\r"), (1, true));
     assert_eq!(bytes("\x1b[13u"), (0, true));
-    assert_eq!(bytes("\x1b[200~a\rb\x1b[201~"), (15, false), "a paste alone sends nothing");
+    assert_eq!(
+        bytes("\x1b[200~a\rb\x1b[201~"),
+        (15, false),
+        "a paste alone sends nothing"
+    );
     assert_eq!(bytes("\x1b[200~a\x1b[201~\r"), (14, true));
     for quiet in ["\x1b\r", "\x1b[13;2u", "\x1b[C", "\x1b[3~"] {
         assert_eq!(bytes(quiet), (0, false), "{quiet:?}");
@@ -832,8 +893,14 @@ fn an_enter_is_told_apart_from_a_paste_and_from_keys_that_submit_nothing() {
         assert_eq!(key(58, 0, 0, ""), (0, false), "released");
         assert_eq!(key(20, 1, 0, "é"), (2, false));
         let text = || "do it".to_owned();
-        assert_eq!(entered(&InputPayload::Native(Input::Paste { text: text() })), (5, false));
-        assert_eq!(entered(&InputPayload::Native(Input::Submit { text: text() })), (5, true));
+        assert_eq!(
+            entered(&InputPayload::Native(Input::Paste { text: text() })),
+            (5, false)
+        );
+        assert_eq!(
+            entered(&InputPayload::Native(Input::Submit { text: text() })),
+            (5, true)
+        );
     }
 }
 

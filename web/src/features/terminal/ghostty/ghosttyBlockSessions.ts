@@ -1,6 +1,6 @@
 import { blockSessions } from "./blockSessionRegistry";
 import { subscribeWindowPresentation } from "@/core/windowPresentation";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
 import type { BlockMode } from "@/features/terminal/block/lib/modeMachine";
 import type { PasteSnapshot } from "@/features/terminal/lib/terminalClipboard";

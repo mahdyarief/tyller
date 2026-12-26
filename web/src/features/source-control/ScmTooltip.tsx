@@ -1,6 +1,6 @@
 import { cn } from "@/core/utils";
 import { Button } from "@/ui/button";
-import { Tooltip } from "@/ui/Tooltip";
+import { Tooltip } from "@/ui/tooltip";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { omit } from "solid-js";
 

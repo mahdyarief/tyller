@@ -19,7 +19,7 @@ import {
   SettingGroup,
   SettingRow,
   SettingsError,
-} from "./form";
+} from "./SettingsForm";
 
 const McpManager = lazy(() => import("./mcp/McpManager"));
 type Target = {

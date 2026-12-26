@@ -2,7 +2,7 @@ import type { BeginEditorNavigation } from "@/features/panes";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { ghosttyBlockGeometry } from "@/features/terminal/ghostty/ghosttySession";
 import type { TerminalSearchController } from "@/features/terminal/search/TerminalSearchController";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,

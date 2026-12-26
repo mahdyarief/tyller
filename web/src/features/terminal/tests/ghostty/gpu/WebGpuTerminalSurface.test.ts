@@ -7,13 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   GhosttyGpuFrame,
   GhosttyTerminalModelApi,
-} from "@/features/terminal/ghostty/GhosttyTerminalModel";
-import type { DeviceRect } from "@/features/terminal/ghostty/gpu/PaneRects";
+} from "@/features/terminal/ghostty/ghosttyTerminalModel";
+import type { DeviceRect } from "@/features/terminal/ghostty/gpu/paneRects";
 import {
   SCREEN_OFFSET,
   SCREEN_UNIFORM_BYTES,
 } from "@/features/terminal/ghostty/gpu/shaders";
-import { TERMINAL_RIGHT_GUTTER_CSS_PX } from "@/features/terminal/ghostty/gpu/TerminalFit";
+import { TERMINAL_RIGHT_GUTTER_CSS_PX } from "@/features/terminal/ghostty/gpu/terminalFit";
 import { WebGpuTerminalSurface } from "@/features/terminal/ghostty/gpu/WebGpuTerminalSurface";
 import {
   WebGpuWindowCanvas,

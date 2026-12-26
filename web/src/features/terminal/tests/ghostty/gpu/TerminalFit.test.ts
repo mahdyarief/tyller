@@ -3,7 +3,7 @@ import {
   fitTerminalViewport,
   snapOffsetCss,
   TERMINAL_RIGHT_GUTTER_CSS_PX,
-} from "../../../ghostty/gpu/TerminalFit";
+} from "../../../ghostty/gpu/terminalFit";
 import { deriveFontMetrics, type TerminalFontMetrics } from "../../../ghostty/gpu/terminalVisuals";
 
 const FONT = {

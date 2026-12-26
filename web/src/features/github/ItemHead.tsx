@@ -2,8 +2,8 @@ import type {
   GithubCheck_Serialize,
   GithubItem_Serialize,
 } from "@/core/commands";
-import { openExternalUrl } from "@/core/external-link";
-import { Icon } from "@/ui/Icon";
+import { openExternalUrl } from "@/core/externalLink";
+import { Icon } from "@/ui/icon";
 import {
   ArrowDown01Icon,
   ArrowRight01Icon,
@@ -12,7 +12,7 @@ import {
   GitMergeIcon,
 } from "@hugeicons/core-free-icons";
 import { createSignal, For, Show } from "solid-js";
-import { CheckIcon } from "./icons";
+import { CheckIcon } from "./GitHubIcons";
 import { ago, checksText, mergeText } from "./lib/words";
 import { Text } from "./Text";
 

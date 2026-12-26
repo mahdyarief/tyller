@@ -1,1 +1,1 @@
-export { previewRegistry } from "./registry";
+export { previewRegistry } from "./PreviewRegistry";

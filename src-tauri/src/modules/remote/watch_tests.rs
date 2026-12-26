@@ -95,9 +95,9 @@ fn a_watched_server_folder_reports_changes_and_is_watched_again_after_a_reconnec
 /// without a watch.
 #[test]
 fn the_app_registers_both_remote_watch_states() {
-    let lib = include_str!("../../lib.rs");
+    let app = include_str!("../../app_run.rs");
     for state in ["watch::RemoteWatches", "git_watch::RemoteGitWatches"] {
         let line = format!("\n        .manage(modules::remote::{state}::default())\n");
-        assert_eq!(lib.matches(&line).count(), 1, "{state}");
+        assert_eq!(app.matches(&line).count(), 1, "{state}");
     }
 }

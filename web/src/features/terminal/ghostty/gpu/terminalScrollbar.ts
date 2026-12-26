@@ -1,4 +1,4 @@
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 
 /** Pinned-to-bottom growth moves the thumb at most this often. */
 const PINNED_WRITE_INTERVAL_MS = 100;

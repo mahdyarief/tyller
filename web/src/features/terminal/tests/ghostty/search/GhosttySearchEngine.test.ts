@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   GhosttySearchStatus,
   GhosttyTerminalModelApi,
-} from "../../../ghostty/GhosttyTerminalModel";
+} from "../../../ghostty/ghosttyTerminalModel";
 import { GhosttySearchEngine } from "../../../ghostty/search/GhosttySearchEngine";
 
 const pendingStatus: GhosttySearchStatus = {

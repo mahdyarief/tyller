@@ -2,16 +2,16 @@ import type { EditorFormatter } from "@/core/commands";
 import { shortcutLabel } from "@/features/shortcuts";
 import { EXPOSED_LANGUAGES } from "@/features/tabs";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
-import { SectionHeader, SettingGroup, SettingRow, useSettings } from "./form";
+import { SectionHeader, SettingGroup, SettingRow, useSettings } from "./SettingsForm";
 import {
   NUMBER_INPUT,
   PreferenceInput,
   PreferenceSelect,
   ToggleRow,
-} from "./preferences/controls";
+} from "./preferences/PreferenceControls";
 import { LspServersGroup } from "./preferences/LspServersGroup";
 
 const FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24].map(

@@ -1,4 +1,4 @@
-import { InlineRename } from "@/ui/InlineRename";
+import { InlineRename } from "@/ui/inline-rename";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 

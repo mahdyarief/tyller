@@ -1,5 +1,5 @@
 import { agentIcon } from "@/features/agents/lib/format";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   BotIcon,
   ChatGptIcon,

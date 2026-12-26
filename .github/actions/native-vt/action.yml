@@ -35,10 +35,10 @@ runs:
     - name: Provision verified Ghostty VT and Zig inputs
       shell: bash
       run: |
-        python scripts/provision-native-vt.py
+        python scripts/provision_native_vt.py
         printf 'TYLLER_VT_ARCHIVE_DIR=%s/.tools/vt-archives\n' "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
 
     - uses: actions/cache@v6
       with:
         path: .tools/vt-archives/libghostty-vt-1.1.0/${{ inputs.target }}
-        key: ghostty-vt-1.1.0-${{ inputs.platform }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles('scripts/provision-native-vt.py', 'src-tauri/crates/tyller-vt-sys/build.rs') }}
+        key: ghostty-vt-1.1.0-${{ inputs.platform }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles('scripts/provision_native_vt.py', 'src-tauri/crates/tyller-vt-sys/build.rs') }}

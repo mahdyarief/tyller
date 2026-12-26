@@ -21,8 +21,8 @@ vi.mock("@tauri-apps/api/path", () => ({
 vi.mock("@/features/settings/appearance/themeEditBridge", () => ({
   installThemeEditing: vi.fn(),
 }));
-vi.mock("@/app/repositoryViews", async (original) => {
-  const actual = await original<typeof import("@/app/repositoryViews")>();
+vi.mock("@/app/RepositoryViews", async (original) => {
+  const actual = await original<typeof import("@/app/RepositoryViews")>();
   return {
     ...actual,
     FileExplorer: (p: any) => (

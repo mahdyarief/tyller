@@ -6,9 +6,9 @@ import {
 } from "@/core/commands";
 import { AgentAlerts } from "@/features/header/AgentAlerts";
 import type { BellDecision } from "@/features/header/BellCard";
-import { Popover } from "@/ui/Popover";
+import { Popover } from "@/ui/popover";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Notification01Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,

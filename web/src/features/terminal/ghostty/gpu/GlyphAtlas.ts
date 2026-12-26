@@ -1,44 +1,34 @@
-import { isBuiltinGlyph } from "./BuiltinGlyphs";
+import { isBuiltinGlyph } from "./builtinGlyphs";
 import { isNeighbourAware, isNonGraphicsSymbol } from "./GlyphPlacement";
 import { GlyphRasterizer, type RasterizedGlyph } from "./GlyphRasterizer";
-import { SkylineAtlasAllocator } from "./SkylineAtlasAllocator";
 import type { TerminalFontMetrics } from "./terminalVisuals";
+import {
+  ATLAS_FULL,
+  COLOR_SIZES,
+  COVERAGE_SIZES,
+  GLYPH_ENTRY_FLAG_COLOR,
+  GLYPH_ENTRY_FLAG_EXACT,
+  GLYPH_ENTRY_FLAG_NEIGHBOUR,
+  GLYPH_ENTRY_FLAG_SYMBOL,
+  GLYPH_ENTRY_WORDS,
+  MAX_TABLE_ENTRIES,
+  MIN_TABLE_ENTRIES,
+  type Plane,
+  type Retired,
+  bytesPerTexel,
+  createGlyphTable,
+  createPlane,
+  createPlaneTexture,
+} from "./glyphAtlasPlane";
 
-/** Words per `glyph_table` entry: rect xy, size wh, bearing xy, flags. */
-export const GLYPH_ENTRY_WORDS = 4;
-const GLYPH_ENTRY_BYTES = GLYPH_ENTRY_WORDS * 4;
-export const GLYPH_ENTRY_FLAG_COLOR = 1;
-/** Coverage is final (cell-exact shapes): the shader applies no contrast. */
-export const GLYPH_ENTRY_FLAG_EXACT = 2;
-/**
- * The glyph may take two cells: this entry is the constrained form and the next entry the
- * roomy one. The shader picks the roomy one when the next cell is blank, the cell is not the
- * last column and the cell before is not a symbol (`GlyphPlacement.ts`).
- */
-export const GLYPH_ENTRY_FLAG_NEIGHBOUR = 4;
-/** A private-use symbol that is not a Powerline separator (see `isNonGraphicsSymbol`). */
-export const GLYPH_ENTRY_FLAG_SYMBOL = 8;
-/** `resolve()` result when nothing more fits even at the largest atlas. */
-export const ATLAS_FULL = -1;
-
-const COVERAGE_SIZES = [1_024, 2_048, 4_096] as const;
-const COLOR_SIZES = [512, 1_024, 2_048] as const;
-const MIN_TABLE_ENTRIES = 1_024;
-const MAX_TABLE_ENTRIES = 65_536;
-
-type Retired = {
-  readonly resource: { destroy(): void };
-  readonly bytes: number;
-};
-
-type Plane = {
-  readonly format: "r8unorm" | "rgba8unorm";
-  readonly sizes: readonly number[];
-  step: number;
-  texture: GPUTexture;
-  view: GPUTextureView;
-  readonly allocator: SkylineAtlasAllocator;
-};
+export {
+  GLYPH_ENTRY_WORDS,
+  GLYPH_ENTRY_FLAG_COLOR,
+  GLYPH_ENTRY_FLAG_EXACT,
+  GLYPH_ENTRY_FLAG_NEIGHBOUR,
+  GLYPH_ENTRY_FLAG_SYMBOL,
+  ATLAS_FULL,
+} from "./glyphAtlasPlane";
 
 /**
  * A glyph atlas shared by every surface that uses one font at one device pixel
@@ -360,7 +350,11 @@ export class GlyphAtlas {
   }
 
   private activate(): void {
-    const coverage = this.createPlane("r8unorm", COVERAGE_SIZES, "coverage");
+    const coverage = createPlane(
+      this.device,
+      "r8unorm",
+      COVERAGE_SIZES,
+    );
     this.coverage = coverage;
     try {
       this.placeholder = this.device.createTexture({
@@ -371,7 +365,7 @@ export class GlyphAtlas {
       });
       this.placeholderView = this.placeholder.createView();
       this.tableData = new Uint32Array(MIN_TABLE_ENTRIES * GLYPH_ENTRY_WORDS);
-      this.table = this.createTable(MIN_TABLE_ENTRIES);
+      this.table = createGlyphTable(this.device, MIN_TABLE_ENTRIES);
     } catch (error) {
       this.destroyGpu();
       throw error;
@@ -397,40 +391,8 @@ export class GlyphAtlas {
     this.table = null;
   }
 
-  private createPlane(
-    format: Plane["format"],
-    allSizes: readonly number[],
-    label: string,
-  ): Plane {
-    const limit = this.device.limits?.maxTextureDimension2D ?? 8_192;
-    const sizes = allSizes.filter((size) => size <= limit);
-    const size = sizes[0] ?? allSizes[0];
-    const texture = this.device.createTexture({
-      label: `Tyller terminal glyph ${label} atlas`,
-      size: [size, size],
-      format,
-      usage:
-        GPUTextureUsage.COPY_DST |
-        GPUTextureUsage.COPY_SRC |
-        GPUTextureUsage.TEXTURE_BINDING,
-    });
-    try {
-      return {
-        format,
-        sizes: sizes.length > 0 ? sizes : [size],
-        step: 0,
-        texture,
-        view: texture.createView(),
-        allocator: new SkylineAtlasAllocator(size, size),
-      };
-    } catch (error) {
-      texture.destroy();
-      throw error;
-    }
-  }
-
   private createColorPlane(): Plane {
-    const plane = this.createPlane("rgba8unorm", COLOR_SIZES, "color");
+    const plane = createPlane(this.device, "rgba8unorm", COLOR_SIZES);
     this.color = plane;
     this.generationValue += 1;
     return plane;
@@ -440,15 +402,7 @@ export class GlyphAtlas {
     if (plane.step + 1 >= plane.sizes.length) return false;
     const previousSize = plane.allocator.width;
     const size = plane.sizes[plane.step + 1];
-    const texture = this.device.createTexture({
-      label: `Tyller terminal glyph ${plane.format === "r8unorm" ? "coverage" : "color"} atlas`,
-      size: [size, size],
-      format: plane.format,
-      usage:
-        GPUTextureUsage.COPY_DST |
-        GPUTextureUsage.COPY_SRC |
-        GPUTextureUsage.TEXTURE_BINDING,
-    });
+    const texture = createPlaneTexture(this.device, plane.format, size);
     let view: GPUTextureView;
     try {
       view = texture.createView();
@@ -480,14 +434,6 @@ export class GlyphAtlas {
     return true;
   }
 
-  private createTable(entries: number): GPUBuffer {
-    return this.device.createBuffer({
-      label: "Tyller terminal glyph table",
-      size: entries * GLYPH_ENTRY_BYTES,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-  }
-
   private ensureTableCapacity(entries: number): void {
     const capacity = this.tableData.length / GLYPH_ENTRY_WORDS;
     if (entries <= capacity) return;
@@ -495,7 +441,7 @@ export class GlyphAtlas {
     while (next < entries) next *= 2;
     const data = new Uint32Array(next * GLYPH_ENTRY_WORDS);
     data.set(this.tableData);
-    const table = this.createTable(next);
+    const table = createGlyphTable(this.device, next);
     if (this.table) this.retire(this.table, this.table.size);
     this.table = table;
     this.tableData = data;
@@ -523,8 +469,4 @@ export class GlyphAtlas {
   private assertLive(): void {
     if (this.disposed) throw new Error("Glyph atlas is disposed");
   }
-}
-
-function bytesPerTexel(plane: Plane): number {
-  return plane.format === "r8unorm" ? 1 : 4;
 }

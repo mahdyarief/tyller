@@ -7,7 +7,7 @@ import {
 } from "@/features/theme";
 import { listBuiltinThemes } from "@/features/theme/themes";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Switch } from "@/ui/switch";
 import {
   Delete02Icon,
@@ -36,8 +36,8 @@ import {
   SettingRow,
   SettingsError,
   useSettings,
-} from "./form";
-import { PreferenceSelect } from "./preferences/controls";
+} from "./SettingsForm";
+import { PreferenceSelect } from "./preferences/PreferenceControls";
 
 const builtins = listBuiltinThemes();
 const swatch = (theme: Theme, mode: "light" | "dark") =>

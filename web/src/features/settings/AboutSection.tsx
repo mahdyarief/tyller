@@ -2,14 +2,14 @@ import { commands, type UpdaterSnapshot_Serialize } from "@/core/commands";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { GithubIcon, Globe02Icon } from "@hugeicons/core-free-icons";
 import { getName, getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { arch, platform } from "@tauri-apps/plugin-os";
 import { createSignal, type Element, onSettled, Show } from "solid-js";
 import { version as pageVersion } from "../../../../package.json";
-import { CARD, ROW, SectionHeader, SettingGroup, useSettings } from "./form";
+import { CARD, ROW, SectionHeader, SettingGroup, useSettings } from "./SettingsForm";
 
 const REPO_URL = "https://github.com/mahdyarief/tyller";
 const WEBSITE = "https://github.com/mahdyarief/tyller";

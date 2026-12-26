@@ -5,7 +5,7 @@ import { splitFrontmatter } from "@/features/markdown/lib/frontmatter";
 import { findMarkdownFragment } from "@/features/markdown/lib/headingAnchors";
 import { stampHeadingIds } from "@/features/markdown/lib/stampHeadingIds";
 import { buildAnchors, lineForOffset } from "@/features/markdown/lib/sourceMap";
-import type { MarkdownViewMode as MarkdownView } from "@/ui/MarkdownViewToggle";
+import type { MarkdownViewMode as MarkdownView } from "@/ui/markdown-view-toggle";
 import { createEffect, createMemo, createSignal, onCleanup, createRenderEffect, Show } from "solid-js";
 import { MARKDOWN_FIND_EVENT } from "./lib/findEvent";
 import { MarkdownFindBar } from "./MarkdownFindBar";

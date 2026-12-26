@@ -1,6 +1,6 @@
 import { commands, type SearchHit, type WorkspaceEnv } from "@/core/commands";
-import { FileIcon } from "@/ui/FileIcon";
-import { Icon } from "@/ui/Icon";
+import { FileIcon } from "@/ui/file-icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { ScrollArea } from "@/ui/scroll-area";
 import {

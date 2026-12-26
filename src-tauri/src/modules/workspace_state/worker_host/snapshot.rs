@@ -1,0 +1,232 @@
+//! Reading the terminals, and what the panel shows of them.
+
+use super::*;
+
+impl Workers {
+    pub(super) fn refresh(&mut self, app: &AppHandle, view: &HostView, model: &Workspace) {
+        if let Some(state) = app.try_state::<crate::modules::control::ControlState>() {
+            self.contacts = state.contacts();
+        }
+        let ended = match self.coordinators.get_mut(&view.scope.space_id) {
+            Some(c) => {
+                let was_live = c.live;
+                c.refresh(app, model, view);
+                was_live && !c.live
+            }
+            None => false,
+        };
+        self.refresh_runs(&app.state::<PtyState>(), view, model);
+        self.watch_pastes(app);
+        if ended {
+            if let Some(c) = self.coordinators.get_mut(&view.scope.space_id) {
+                c.cancel_proposals();
+            }
+            self.coordinator_ended(&view.scope.space_id, clock());
+        }
+        self.follow_proposals(&view.scope.space_id, clock());
+        self.forget_exited(&view.scope.space_id, view.activation_epoch);
+    }
+
+    pub(super) fn keeps_exited(&self, model: &Workspace, pane: u32) -> bool {
+        let shown = |tab, pty| {
+            terminal_leaf(model, tab, pane)
+                .is_some_and(|(t, _)| continuation::shows(&t.tree, pane, pty))
+        };
+        self.live
+            .values()
+            .any(|r| r.pane == pane && shown(r.tab, r.pty))
+            || self
+                .tasks
+                .ended_tabs()
+                .iter()
+                .any(|e| e.pane == pane && shown(e.tab, e.pty))
+    }
+
+    pub(super) fn refresh_runs(&mut self, state: &PtyState, view: &HostView, model: &Workspace) {
+        let mut gone = Vec::new();
+        for (id, run) in &mut self.live {
+            if run.space != view.scope.space_id {
+                continue;
+            }
+            let target = state.pane_target(run.pane, Some(run.pty));
+            run.seen_freebuff |= target.as_ref().is_some_and(|t| t.link.is_freebuff());
+            if run.talk.ended() || target.is_none() {
+                let _ = self.registry.record_exit(view, id, &run.pty.to_string());
+                gone.push(id.clone());
+            } else {
+                run.look(state);
+                run.follow_tab(model, view.activation_epoch);
+            }
+        }
+        for id in gone {
+            self.retire(&id);
+        }
+        self.tickets.retain(|_, v| v.deadline >= view.now_ms);
+    }
+
+    /// Decisions that wait in one Space: all of them, or only what the given
+    /// session may decide.
+    pub(super) fn waiting(&self, space: &str, viewer: Option<(&str, Permissions)>) -> usize {
+        let now = clock();
+        let may = |p| viewer.is_none_or(|(_, permissions)| permissions.allows(p));
+        let (may_assign, may_approve, may_stop) = (
+            may(Permission::Assign),
+            may(Permission::Approve),
+            may(Permission::Stop),
+        );
+        let c = self.coordinators.get(space).filter(|c| c.live);
+        let session = viewer.map(|(session, _)| session);
+        let mut counted = std::collections::HashSet::new();
+        for task in self
+            .tasklists
+            .tasks(space)
+            .iter()
+            .filter(|task| !task.status.is_closed())
+        {
+            let needs = task.status == task_list::Status::NeedsYou && may_assign
+                || tasks::reasons(task, space, &self.live, session, c, now)
+                    .iter()
+                    .any(|reason| match reason {
+                        task_list::Reason::Approval => may_assign && may_approve,
+                        task_list::Reason::Question | task_list::Reason::Brief => may_assign,
+                        task_list::Reason::Stop => may_stop,
+                    });
+            if needs {
+                counted.insert(task.id);
+            }
+        }
+        // A finished worker keeps its terminal while its task is closed, and the
+        // coordinator can still ask to stop it.
+        let finished: std::collections::HashSet<_> = c
+            .filter(|_| may_stop)
+            .into_iter()
+            .flat_map(|c| c.stops.values().map(move |stop| (c, stop)))
+            .filter(|(c, stop)| {
+                stop.until > now
+                    && self.live.get(&stop.run).is_some_and(|run| {
+                        run.space == space
+                            && stop.matches(run, session.unwrap_or(&run.owner_session), c.pty)
+                    })
+                    && !self
+                        .tasklists
+                        .tasks(space)
+                        .iter()
+                        .any(|task| !task.status.is_closed() && task.runs.contains(&stop.run))
+            })
+            .map(|(_, stop)| &stop.run)
+            .collect();
+        counted.len() + finished.len()
+    }
+
+    /// Only an explicit takeover can be returned, and only to the coordinator
+    /// that owned the run, still bound under the same activation.
+    pub(super) fn returnable(&self, run_id: &str, run: &Live, epoch: u64) -> bool {
+        run.manual
+            && !run.hidden
+            && run.epoch == epoch
+            && self.registry.human_controlled(run_id)
+            && self
+                .coordinators
+                .get(&run.space)
+                .is_some_and(|c| c.live && run.coordinator == Some(c.pty))
+    }
+
+    pub(super) fn snapshot(&self, view: &HostView) -> Value {
+        let now = clock();
+        let mut runs = Vec::new();
+        for (id, run) in &self.live {
+            if run.hidden || run.space != view.scope.space_id {
+                continue;
+            }
+            let child = run.coordinator.is_some()
+                && self
+                    .coordinators
+                    .get(&run.space)
+                    .is_some_and(|c| c.live && Some(c.pty) == run.coordinator);
+            let mut row = json!({"runId":id,"tabId":run.tab,"tabName":run.name,"revision":run.revision,
+                "title":run.title,"startedAt":run.started_at,"updatedAt":run.updated_at,
+                "provider":run.provider,"report":run.report,"complete":run.complete,
+                "role":run.role,"status":run_status(run),"child":child,
+                "canTakeover":!run.manual && view.permissions.allows(Permission::Takeover),
+                "canReturn":view.permissions.allows(Permission::Takeover)
+                    && self.returnable(id, run, view.activation_epoch),
+                "canStop":!run.manual && view.permissions.allows(Permission::Stop),
+                "canSend":!run.manual && !run.complete && view.permissions.allows(Permission::Assign),
+                "messages":run.inbox.list(id).map(|m| m.into_iter().map(|e| json!({"sender":e.sender,
+                    "text":e.text,"artifact":e.result.and_then(|r|r.path)})).collect::<Vec<_>>())
+                    .unwrap_or_default()});
+            if run.is_free() {
+                row["free"] = json!(true);
+            }
+            // Only a person writes to Freebuff, in its own tab.
+            if run.is_freebuff() {
+                row["byHand"] = json!(true);
+            }
+            if let Some(reach) = run.reach(&self.contacts, now) {
+                row["reach"] = json!(reach);
+            }
+            if let Some(model) = &run.model {
+                row["model"] = json!(model);
+            }
+            if let Some(result) = &run.artifact {
+                row["artifact"] = json!(result.path);
+            }
+            // The brief can hold team instructions; only who may assign reads it.
+            if matches!(run_status(run), "waiting_paste" | "running")
+                && view.permissions.allows(Permission::Assign)
+            {
+                if let Some(brief) = run.paste.as_ref().or(run.handed.as_ref()) {
+                    row["brief"] = json!(brief);
+                }
+                if let Some(state) = run.paste_state {
+                    row["pasteState"] = json!(state);
+                }
+            }
+            runs.push(row);
+        }
+        runs.sort_by_key(|r| r["tabId"].as_u64());
+        let finished: Vec<_> = self
+            .tasks
+            .finished(&view.scope.space_id)
+            .iter()
+            .map(|task| {
+                let mut value = task.json();
+                if let Some(reach) = self.finished_reach.get(&task.task_id) {
+                    value["reach"] = json!(reach);
+                }
+                if self.tasks.stopped_by_coordinator(&task.task_id) {
+                    value["stoppedBy"] = json!("coordinator");
+                }
+                value
+            })
+            .collect();
+        let tasks: Vec<Value> = self
+            .tasklists
+            .tasks(&view.scope.space_id)
+            .iter()
+            .map(|task| {
+                let reason = tasks::reasons(
+                    task,
+                    &view.scope.space_id,
+                    &self.live,
+                    Some(&view.scope.session_id),
+                    self.coordinators.get(&view.scope.space_id),
+                    now,
+                )
+                .into_iter()
+                .next();
+                tasks::task_json(task, reason, false)
+            })
+            .collect();
+        let ended: Vec<_> = self
+            .tasks
+            .ended_tabs()
+            .iter()
+            .filter(|e| e.space == view.scope.space_id)
+            .map(tasks::EndedTab::json)
+            .collect();
+        json!({"runs":runs,"finished":finished,"tasks":tasks,"ended":ended,
+            "canSetStatus":view.permissions.allows(Permission::Assign),
+            "canClear":view.permissions.allows(Permission::Assign)})
+    }
+}

@@ -1,5 +1,5 @@
 import { commands, type WorkspaceEnv } from "@/core/commands";
-import { openExternalUrl } from "@/core/external-link";
+import { openExternalUrl } from "@/core/externalLink";
 import { liveServerUrl, useLiveServerStore } from "@/features/live-server/liveServer";
 import { openUrlInPreview } from "@/features/preview/lib/navigator";
 import { toast } from "@/ui/toast";

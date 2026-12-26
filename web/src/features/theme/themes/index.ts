@@ -6,14 +6,14 @@ import { dracula } from "./dracula";
 import { everforest } from "./everforest";
 import { gruvbox } from "./gruvbox";
 import { kanagawa } from "./kanagawa";
-import { kanagawaDragon } from "./kanagawa-dragon";
+import { kanagawaDragon } from "./kanagawaDragon";
 import { nord } from "./nord";
-import { rosePine } from "./rose-pine";
+import { rosePine } from "./rosePine";
 import { sage } from "./sage";
 import { solarized } from "./solarized";
-import { tyllerDefault } from "./tyller-default";
+import { tyllerDefault } from "./tyllerDefault";
 import { tide } from "./tide";
-import { tokyoNight } from "./tokyo-night";
+import { tokyoNight } from "./tokyoNight";
 import { xcode } from "./xcode";
 
 const BUILTIN: Theme[] = [

@@ -16,7 +16,9 @@ use tauri::Manager;
 use crate::modules::proc::capture::{self, Limits};
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
-use crate::modules::workspace::{authorize_spawn_cwd, backend_for, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::workspace::{
+    authorize_spawn_cwd, backend_for, WorkspaceEnv, WorkspaceRegistry,
+};
 use tyller_workspace_core::exec::{capture::Limits as WsLimits, ExecSpec};
 use tyller_workspace_core::workspace::EntryKind;
 
@@ -141,9 +143,7 @@ pub(crate) fn spawn_background(
         let cwd = authorize_server_cwd(registry, cwd.as_deref(), &workspace)?;
         let ws = crate::modules::remote::registry::global()
             .and_then(|r| r.workspace(host))
-            .ok_or_else(|| {
-                crate::modules::remote::registry::not_connected(host).to_string()
-            })?;
+            .ok_or_else(|| crate::modules::remote::registry::not_connected(host).to_string())?;
         return background::spawn_on_server(command, cwd, ws);
     }
     authorize_spawn_cwd(registry, cwd.as_deref(), &workspace)?;
@@ -166,11 +166,41 @@ pub(crate) fn run_blocking_inner(
     cancelled: Option<&dyn Fn() -> bool>,
 ) -> Result<CommandOutput, String> {
     if workspace.is_ssh() {
-        if cancelled.is_some_and(|check| check()) { return Err("turn cancelled".into()); }
+        if cancelled.is_some_and(|check| check()) {
+            return Err("turn cancelled".into());
+        }
         let ws = backend_for(&workspace);
-        let spec = ExecSpec { program: "/bin/sh".into(), args: vec![std::ffi::OsString::from("-c"), std::ffi::OsString::from(command.clone())], cwd: cwd.clone().filter(|s| !s.is_empty()), env: vec![(std::ffi::OsString::from("GIT_TERMINAL_PROMPT"), std::ffi::OsString::from("0"))], env_remove: Vec::new(), stdin: None, timeout: dur, limits: WsLimits { stdout: MAX_OUTPUT_BYTES, stderr: MAX_OUTPUT_BYTES, stop_on_stdout_cap: false } };
-        let out = ws.exec(spec).map_err(|e| { log::warn!("shell_run_command ssh failed: {e}"); e.to_string() })?;
-        return Ok(CommandOutput { stdout: String::from_utf8_lossy(&out.stdout).into_owned(), stderr: String::from_utf8_lossy(&out.stderr).into_owned(), exit_code: out.exit_code, timed_out: out.timed_out, truncated: out.stdout_truncated || out.stderr_truncated });
+        let spec = ExecSpec {
+            program: "/bin/sh".into(),
+            args: vec![
+                std::ffi::OsString::from("-c"),
+                std::ffi::OsString::from(command.clone()),
+            ],
+            cwd: cwd.clone().filter(|s| !s.is_empty()),
+            env: vec![(
+                std::ffi::OsString::from("GIT_TERMINAL_PROMPT"),
+                std::ffi::OsString::from("0"),
+            )],
+            env_remove: Vec::new(),
+            stdin: None,
+            timeout: dur,
+            limits: WsLimits {
+                stdout: MAX_OUTPUT_BYTES,
+                stderr: MAX_OUTPUT_BYTES,
+                stop_on_stdout_cap: false,
+            },
+        };
+        let out = ws.exec(spec).map_err(|e| {
+            log::warn!("shell_run_command ssh failed: {e}");
+            e.to_string()
+        })?;
+        return Ok(CommandOutput {
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            exit_code: out.exit_code,
+            timed_out: out.timed_out,
+            truncated: out.stdout_truncated || out.stderr_truncated,
+        });
     }
     let mut cmd = build_oneshot_command(&command, &workspace, cwd.as_deref())?;
     if let (WorkspaceEnv::Local, Some(dir)) = (&workspace, cwd) {
@@ -457,56 +487,5 @@ pub(crate) fn build_oneshot_command(
 mod stop_status_tests;
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-
-    fn run(cmd: &str, timeout_secs: u64) -> CommandOutput {
-        run_blocking_inner(
-            cmd.into(),
-            None,
-            WorkspaceEnv::Local,
-            Duration::from_secs(timeout_secs),
-            None,
-        )
-        .expect("run")
-    }
-
-    #[test]
-    fn run_blocking_captures_stdout_and_zero_exit() {
-        let out = run("printf 'hello\\n'", 5);
-        assert_eq!(out.stdout, "hello\n");
-        assert_eq!(out.exit_code, Some(0));
-        assert!(!out.timed_out);
-        assert!(!out.truncated);
-    }
-
-    #[test]
-    fn run_blocking_captures_stderr_and_nonzero_exit() {
-        let out = run("printf 'oops\\n' >&2; exit 3", 5);
-        assert!(out.stderr.contains("oops"));
-        assert_eq!(out.exit_code, Some(3));
-    }
-
-    #[test]
-    fn run_blocking_times_out_long_running_command() {
-        let out = run("sleep 10", 1);
-        assert!(out.timed_out);
-        assert_eq!(out.exit_code, None);
-    }
-
-    #[test]
-    fn run_blocking_truncates_huge_output() {
-        let big = MAX_OUTPUT_BYTES + 4096;
-        let out = run(&format!("head -c {big} /dev/zero"), 10);
-        assert!(out.truncated);
-        assert!(out.stdout.len() <= MAX_OUTPUT_BYTES);
-    }
-
-    #[test]
-    fn build_oneshot_command_uses_sh_minus_c_on_unix() {
-        let cmd = build_oneshot_command("echo hi", &WorkspaceEnv::Local, None).unwrap();
-        assert_eq!(cmd.get_program(), "/bin/sh");
-        let args: Vec<_> = cmd.get_args().collect();
-        assert_eq!(args, vec!["-c", "echo hi"]);
-    }
-}
+#[path = "tests/run_blocking.rs"]
+mod run_blocking_tests;

@@ -1,7 +1,7 @@
 import { useCoarsePointer } from "@/core/useNarrowViewport";
 import { cn } from "@/core/utils";
 import { isRemoteRuntime } from "@/lib/remoteRuntime";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   ComputerTerminal01Icon,
   CpuIcon,

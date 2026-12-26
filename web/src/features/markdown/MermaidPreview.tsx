@@ -1,5 +1,5 @@
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
-import { createMermaidCopy, MermaidCopyButtons } from "./lib/mermaidCopy";
+import { createMermaidCopy, MermaidCopyButtons } from "./lib/MermaidCopyButtons";
 import {
   applyMermaidResult,
   initialMermaidPreview,

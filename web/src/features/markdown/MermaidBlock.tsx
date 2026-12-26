@@ -1,10 +1,10 @@
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { ArrowExpandDiagonal01Icon } from "@hugeicons/core-free-icons";
 import { render } from "@solidjs/web";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
-import { createMermaidCopy, MermaidCopyButtons } from "./lib/mermaidCopy";
+import { createMermaidCopy, MermaidCopyButtons } from "./lib/MermaidCopyButtons";
 import { mermaidTheme, renderMermaid, watchMermaidTheme } from "./loadMermaid";
 import { MermaidCanvas } from "./MermaidCanvas";
 

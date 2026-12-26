@@ -4,7 +4,7 @@ import {
   parseOsc52Clipboard,
   parseOsc94,
   selectTabProgress,
-} from "../../lib/osc-handlers";
+} from "../../lib/oscHandlers";
 import { GhosttySemanticEventRouter } from "@/features/terminal/ghostty/core/GhosttySemanticEventRouter";
 vi.mock("@/core/platform", () => ({ IS_WINDOWS: true }));
 

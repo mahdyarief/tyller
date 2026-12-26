@@ -2,6 +2,7 @@
 // another tab of the wide page all the time; the phone page approves.
 import fs from "node:fs";
 import path from "node:path";
+import { closePanel } from "./lab-common.mjs";
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export async function groupsFlow(run, check) {
@@ -20,10 +21,6 @@ export async function groupsFlow(run, check) {
   }).then(() => check(what, true, want.join(" · ")));
   const answer = async (label) => (await run.waitEvent(`answer ${label}`, (e) => e.event === "answer" && e.label === label, 40_000)).answer;
   const task = (head) => run.waitEvent(`${head} runs`, (e) => e.event === "task" && e.head === head, 40_000);
-  const closePanel = async (page) => {
-    const panel = run.panel(page);
-    if (await panel.isVisible().catch(() => false)) await panel.getByRole("button", { name: "Close", exact: true }).click();
-  };
   const bar = (page) => page.getByRole("region", { name: "Approval", exact: true });
   const mainTab = (page, name) => page.getByRole("tablist", { name: "Main tabs" }).getByRole("tab", { name, exact: true });
   const rowTab = (page, name) => page.getByRole("tablist", { name: "Workspace tabs" }).getByRole("tab", { name, exact: true }).filter({ visible: true });
@@ -35,7 +32,7 @@ export async function groupsFlow(run, check) {
   await panel.getByRole("button", { name: "Start", exact: true }).click();
   await run.waitEvent("the coordinator runs", (e) => e.event === "mcp-tools" && e.role === "coordinator", 40_000);
   await strip(wide, [...own, "coordinator"], "the coordinator has a main tab of its own");
-  await closePanel(wide);
+  await closePanel(run, wide);
 
   // The person's own terminal, with a program that keeps what is typed.
   await mainTab(wide, own[0]).click();
@@ -102,7 +99,7 @@ export async function groupsFlow(run, check) {
       throw new Error(JSON.stringify(now));
     });
     check(`${where}: go to tab reaches ${main} / ${sub}`, front(before.row) !== sub, `from ${front(before.main)} / ${front(before.row)}`);
-    await closePanel(page);
+    await closePanel(run, page);
   };
   for (const [where, page] of [["1440", wide], ["390", narrow]]) {
     await goTo(page, where, "g two", "OpenCode", "two");

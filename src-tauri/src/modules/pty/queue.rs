@@ -13,9 +13,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::output::{InvalidBoundary, OutputCredit, MAX_BUFFERED_BYTES};
-use super::presentation::{coalesce_delay, PresentationClass, IMMEDIATE_BYTES};
-use super::wake::Wake;
+use tyller_pty_core::output::{InvalidBoundary, OutputCredit, MAX_BUFFERED_BYTES};
+use tyller_pty_core::presentation::{coalesce_delay, IMMEDIATE_BYTES};
+pub(super) use tyller_pty_core::queue::Deadline;
+use tyller_pty_core::wake::Wake;
+
+use super::presentation::PresentationClass;
 
 /// Capacity above which an emptied pending buffer is released instead of kept.
 const RETAINED_CAPACITY: usize = 64 * 1024;
@@ -165,13 +168,6 @@ impl Summary {
     }
 }
 
-pub(super) enum Deadline {
-    /// No exit drain is pending.
-    None,
-    Armed(Instant),
-    Expired,
-}
-
 pub(super) struct OutputQueue {
     /// Bounded replay tap for web-remote viewers (integrator wiring).
     pub(super) replay: Mutex<ReplayTap>,
@@ -190,105 +186,17 @@ pub(super) struct OutputQueue {
     wake: Option<Arc<Wake>>,
 }
 
-#[derive(Default)]
-pub(super) struct ReplayTap {
-    pub seq: u64,
-    pub base_seq: u64,
-    pub bytes: VecDeque<u8>,
-    /// Each grid (columns, rows) and the sequence its output starts after.
-    pub sizes: VecDeque<(u64, u16, u16)>,
-    /// A grid was forgotten although its output is still here.
-    sizes_cut: bool,
-}
-
-/// Raw output kept for viewers that open or come back.
-const REPLAY_BYTES: usize = 2 * 1024 * 1024;
-
-impl ReplayTap {
-    fn append(&mut self, bytes: &[u8]) {
-        self.seq += bytes.len() as u64;
-        let kept = &bytes[bytes.len().saturating_sub(REPLAY_BYTES)..];
-        let over = (self.bytes.len() + kept.len()).saturating_sub(REPLAY_BYTES);
-        self.bytes.drain(..over);
-        self.bytes.extend(kept);
-        self.base_seq = self.seq - self.bytes.len() as u64;
-    }
-
-    fn after(&self, at: usize) -> Vec<u8> {
-        let (first, second) = self.bytes.as_slices();
-        let second_at = at.saturating_sub(first.len());
-        [first.get(at..).unwrap_or(&[]), &second[second_at..]].concat()
-    }
-}
-
-/// The replay log as a viewer gets it.
-pub(crate) struct ReplayLog {
-    pub seq: u64,
-    pub bytes: Vec<u8>,
-    /// The grids its bytes were written for, by offset.
-    pub sizes: Vec<(usize, u16, u16)>,
-    /// The log no longer holds the whole terminal.
-    pub cut: bool,
-}
-
-pub(crate) enum ReplaySince {
-    Bytes(Vec<u8>),
-    /// Older than the log.
-    Cut,
-    /// Not written yet.
-    Ahead,
-}
-
-/// Where a log that lost its front can start: a line or a sequence of its
-/// own, never the rest of a sequence or a character.
-pub(super) fn safe_start(bytes: &[u8]) -> usize {
-    for (at, byte) in bytes.iter().enumerate() {
-        match byte {
-            b'\n' => return at + 1,
-            // `ESC \` ends the sequence that was cut.
-            0x1b if bytes.get(at + 1) != Some(&b'\\') => return at,
-            _ => {}
-        }
-    }
-    bytes.len()
-}
-
-/// The shell waits at a prompt its log shows whole: the last prompt mark is no
-/// command, and no program entered its own screen before the log starts.
+mod replay;
 #[cfg(any(feature = "native-vt", test))]
-pub(super) fn idle_shell(bytes: &[u8]) -> bool {
-    let mut prompt = false;
-    let mut inside = false;
-    for at in memchr::memchr_iter(0x1b, bytes) {
-        let rest = &bytes[at + 1..];
-        if let Some(mark) = rest.strip_prefix(b"]133;") {
-            match mark.first() {
-                Some(b'A') => prompt = true,
-                Some(b'C') => prompt = false,
-                _ => {}
-            }
-        } else if let Some(modes) = rest.strip_prefix(b"[?") {
-            let end = modes
-                .iter()
-                .position(|b| !b.is_ascii_digit() && *b != b';')
-                .unwrap_or(modes.len());
-            let screen = modes[..end]
-                .split(|b| *b == b';')
-                .any(|mode| matches!(mode, b"47" | b"1047" | b"1049"));
-            match modes.get(end) {
-                Some(b'h') if screen => inside = true,
-                Some(b'l') if screen && !inside => return false,
-                Some(b'l') if screen => inside = false,
-                _ => {}
-            }
-        }
-    }
-    prompt && !inside
-}
+pub(super) use replay::idle_shell;
+#[cfg(test)]
+use replay::REPLAY_BYTES;
+pub(super) use replay::{safe_start, ReplayTap};
+pub(crate) use replay::{ReplayLog, ReplaySince};
 
-/// shortcut: output older than this many size changes replays at the oldest
-/// one kept; raise it when a long log is seen to wrap wrongly.
-const MAX_REPLAY_SIZES: usize = 64;
+mod diagnostics;
+mod native;
+pub(super) use diagnostics::QueueDiagnostics;
 
 impl OutputQueue {
     pub fn new(wake: Option<Arc<Wake>>) -> Self {
@@ -358,267 +266,6 @@ impl OutputQueue {
         }
     }
 
-    #[cfg(feature = "native-vt")]
-    pub fn enable_native(&self) {
-        self.lock().native = Some(NativeOutput::default());
-    }
-
-    pub fn set_native_visible(&self, visible: bool, now: Instant) {
-        let mut state = self.lock();
-        if !self.is_closed() && state.native.as_ref().is_some_and(|n| n.visible != visible) {
-            state.reset_native(visible, now);
-            self.changed.notify_all();
-        }
-    }
-
-    pub fn restart_native(&self, now: Instant) {
-        let mut state = self.lock();
-        if self.is_closed() {
-            return;
-        }
-        if let Some(visible) = state.native.as_ref().map(|native| native.visible) {
-            state.reset_native(visible, now);
-        }
-    }
-
-    #[cfg(feature = "native-vt")]
-    pub fn native_acknowledged(&self) -> u64 {
-        self.lock()
-            .native
-            .as_ref()
-            .expect("native output")
-            .actual_ack
-    }
-
-    #[cfg(feature = "native-vt")]
-    pub fn dirty_native(&self, at: Instant) {
-        self.schedule_native(at, 0);
-    }
-
-    #[cfg(feature = "native-vt")]
-    pub fn dirty_native_output(&self, at: Instant, bytes: usize) {
-        self.schedule_native(at, bytes);
-    }
-
-    #[cfg(feature = "native-vt")]
-    fn schedule_native(&self, at: Instant, bytes: usize) {
-        let mut state = self.lock();
-        let native = state.native.as_mut().expect("native output");
-        if !native.visible {
-            return;
-        }
-        if native.dirty_at.is_none_or(|old| at < old) || (native.coalesce_bytes != 0 && bytes == 0)
-        {
-            native.dirty_at = Some(at);
-            native.coalesce_bytes = bytes;
-        } else if native.coalesce_bytes != 0 {
-            let was_due = native.coalesce_bytes >= IMMEDIATE_BYTES;
-            native.coalesce_bytes = native.coalesce_bytes.saturating_add(bytes);
-            if was_due || native.coalesce_bytes < IMMEDIATE_BYTES {
-                return;
-            }
-        } else {
-            return;
-        }
-        drop(state);
-        self.poke();
-    }
-
-    #[cfg(feature = "native-vt")]
-    pub fn defer_native(&self, at: Instant) {
-        let mut state = self.lock();
-        let native = state.native.as_mut().expect("native output");
-        if native.visible {
-            native.dirty_at = Some(at);
-            native.coalesce_bytes = 0;
-            native.signaled = false;
-        }
-        drop(state);
-        self.poke();
-    }
-
-    #[cfg(feature = "native-vt")]
-    pub fn fail_native(&self) {
-        let mut state = self.lock();
-        state.reset_native(false, Instant::now());
-        state.failure = Some("Native terminal failed");
-        self.closed.store(true, Ordering::Release);
-        drop(state);
-        self.changed.notify_all();
-        self.poke();
-    }
-
-    pub fn native_control(
-        &self,
-        now: Instant,
-        class: PresentationClass,
-        mut push: impl FnMut(NativeControl) -> bool,
-    ) -> Option<Instant> {
-        let mut state = self.lock();
-        let pending = state.pending.len();
-        let last_sent_at = state.last_sent_at;
-        let native = state.native.as_mut()?;
-        if self.is_closed() || !native.visible {
-            return None;
-        }
-        if let Some(offset) = native.reset {
-            if !push(NativeControl::Reset(offset)) {
-                return Some(now);
-            }
-            native.reset = None;
-        }
-        let mut due = native.dirty_at?;
-        if native.coalesce_bytes != 0 {
-            let gap = last_sent_at.map(|sent| due.saturating_duration_since(sent));
-            due += coalesce_delay(class, gap, native.coalesce_bytes);
-        }
-        if native.signaled || pending != 0 {
-            return None;
-        }
-        if due <= now && push(NativeControl::Dirty) {
-            native.signaled = true;
-            None
-        } else {
-            Some(due)
-        }
-    }
-
-    #[cfg(feature = "native-vt")]
-    pub fn begin_native_capture(&self, refresh: bool, now: Instant) -> Option<NativeCapture> {
-        let mut state = self.lock();
-        if self.is_closed() || !state.native.as_ref()?.visible {
-            return None;
-        }
-        if refresh {
-            state.reset_native(true, now);
-        }
-        let pending = state.pending.len();
-        let native = state.native.as_mut()?;
-        if pending != 0 || native.dirty_at.is_none_or(|due| due > now) {
-            native.signaled = false;
-            drop(state);
-            self.poke();
-            return None;
-        }
-        // A concurrent poll can deliver the reset while this frame is being
-        // encoded. The capture already services its dirty notification.
-        native.signaled = true;
-        Some(NativeCapture {
-            generation: native.generation,
-            full: native.full,
-        })
-    }
-
-    #[cfg(feature = "native-vt")]
-    pub fn take_native_buffer(&self, capture: &NativeCapture) -> Vec<u8> {
-        let mut state = self.lock();
-        if state.pending.is_empty()
-            && state
-                .native
-                .as_ref()
-                .is_some_and(|native| native.generation == capture.generation)
-        {
-            return std::mem::take(&mut state.pending).into();
-        }
-        Vec::new()
-    }
-
-    #[cfg(feature = "native-vt")]
-    pub fn commit_native(
-        &self,
-        capture: NativeCapture,
-        bytes: Vec<u8>,
-        now: Instant,
-    ) -> Option<u64> {
-        let mut state = self.lock();
-        let native = state.native.as_mut().expect("native output");
-        if self.is_closed() || native.generation != capture.generation {
-            return None;
-        }
-        native.dirty_at = None;
-        native.coalesce_bytes = 0;
-        native.signaled = false;
-        native.full = false;
-        let end = state.credit.sent_bytes() + bytes.len() as u64;
-        // Presentation frames are delivery payloads, never replay content: web
-        // viewers consume the replay log as raw PTY output.
-        if !bytes.is_empty() {
-            state.pending = bytes.into();
-            state.pending_since = Some(now);
-        }
-        drop(state);
-        self.poke();
-        Some(end)
-    }
-
-    /// Raw PTY bytes for replay. Kept separate from `state.pending`, which in
-    /// native mode carries TVT presentation frames.
-    pub fn record_raw(&self, bytes: &[u8]) {
-        if self.is_closed() || bytes.is_empty() {
-            return;
-        }
-        let mut r = self.replay.lock().unwrap_or_else(|e| e.into_inner());
-        r.append(bytes);
-        let _ = self.replay_watch.send(r.seq);
-    }
-
-    #[cfg(test)]
-    pub fn replay_snapshot(&self) -> (u64, u64, Vec<u8>) {
-        let r = self.replay.lock().unwrap_or_else(|e| e.into_inner());
-        (r.base_seq, r.seq, r.after(0))
-    }
-    #[cfg(any(feature = "native-vt", test))]
-    pub fn replay_seq(&self) -> u64 {
-        self.replay.lock().unwrap_or_else(|e| e.into_inner()).seq
-    }
-    pub fn replay_since(&self, seq: u64) -> ReplaySince {
-        let r = self.replay.lock().unwrap_or_else(|e| e.into_inner());
-        if seq < r.base_seq {
-            ReplaySince::Cut
-        } else if seq > r.seq {
-            ReplaySince::Ahead
-        } else {
-            ReplaySince::Bytes(r.after((seq - r.base_seq) as usize))
-        }
-    }
-    /// The log, from a safe start once its front was dropped.
-    pub fn replay_log(&self) -> ReplayLog {
-        let (seq, base, mut bytes, sizes, sizes_cut) = {
-            let r = self.replay.lock().unwrap_or_else(|e| e.into_inner());
-            (r.seq, r.base_seq, r.after(0), r.sizes.clone(), r.sizes_cut)
-        };
-        let skipped = if base == 0 { 0 } else { safe_start(&bytes) };
-        bytes.drain(..skipped);
-        let base_now = base + skipped as u64;
-        let first = sizes.iter().rposition(|size| size.0 <= base_now).unwrap_or(0);
-        let sizes = sizes
-            .iter()
-            .skip(first)
-            .map(|&(at, cols, rows)| (at.saturating_sub(base_now) as usize, cols, rows))
-            .collect();
-        ReplayLog { seq, bytes, sizes, cut: base > 0 || sizes_cut }
-    }
-    /// The output from here on is written for this grid; `before` is the one
-    /// it replaces, for the first change.
-    pub fn record_size(&self, before: (u16, u16), now: (u16, u16)) {
-        let mut r = self.replay.lock().unwrap_or_else(|e| e.into_inner());
-        let (seq, base) = (r.seq, r.base_seq);
-        if r.sizes.is_empty() {
-            r.sizes.push_back((base, before.0, before.1));
-        }
-        // No output came for the last one.
-        if r.sizes.back().is_some_and(|last| last.0 == seq) {
-            r.sizes.pop_back();
-        }
-        r.sizes.push_back((seq, now.0, now.1));
-        while r.sizes.get(1).is_some_and(|next| next.0 <= base) {
-            r.sizes.pop_front();
-        }
-        while r.sizes.len() > MAX_REPLAY_SIZES {
-            r.sizes.pop_front();
-            r.sizes_cut = true;
-        }
-    }
     pub fn set_shown(&self, shown: bool) {
         self.shown.store(shown, Ordering::Release);
     }
@@ -628,11 +275,6 @@ impl OutputQueue {
     pub fn attached(&self) -> bool {
         self.attached.load(Ordering::Acquire)
     }
-    /// No window has it on screen and no browser streams it.
-    pub fn unwatched(&self) -> bool {
-        !self.shown.load(Ordering::Acquire) && self.replay_watch.receiver_count() == 0
-    }
-    pub fn replay_subscribe(&self) -> tokio::sync::watch::Receiver<u64> { self.replay_watch.subscribe() }
 
     /// Reader side. Blocks while the 2 MiB pending plus in-flight bound (and
     /// any overdraft) is full; returns `false` once the queue is closed.
@@ -837,22 +479,6 @@ impl OutputQueue {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn diagnostics(&self) -> QueueDiagnostics {
-        let state = self.lock();
-        QueueDiagnostics {
-            sent_bytes: state.credit.sent_bytes(),
-            acknowledged_bytes: state.credit.acknowledged_bytes(),
-            pending_bytes: state.pending.len(),
-            pending_capacity: state.pending.capacity(),
-            in_flight_bytes: state.credit.in_flight_bytes(),
-            in_flight_chunks: state.credit.in_flight_chunks(),
-            reader_done: state.reader_done,
-            closed: self.is_closed(),
-            drain_timed_out: state.drain_timed_out,
-            reader_failed: state.failure.is_some(),
-        }
-    }
-
     #[cfg(test)]
     pub(super) fn arm_exit_deadline_at(&self, deadline: Instant, timeout: Duration) {
         self.lock().exit_ack_deadline = Some((deadline, timeout));
@@ -862,21 +488,6 @@ impl OutputQueue {
     pub(super) fn exit_deadline(&self) -> Option<Instant> {
         self.lock().exit_ack_deadline.map(|(deadline, _)| deadline)
     }
-}
-
-#[derive(serde::Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct QueueDiagnostics {
-    pub sent_bytes: u64,
-    pub acknowledged_bytes: u64,
-    pub pending_bytes: usize,
-    pub pending_capacity: usize,
-    pub in_flight_bytes: usize,
-    pub in_flight_chunks: usize,
-    pub reader_done: bool,
-    pub closed: bool,
-    pub drain_timed_out: bool,
-    pub reader_failed: bool,
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <!-- Tyller mark, "prompt tiller": the prompt ">" as a tiller on its pivot, then a cursor.
-       The only master: every shipped picture is made from this file by docs/brand/make-icons.py. -->
+       The only master: every shipped picture is made from this file by docs/brand/make_icons.py. -->
   <rect id="tile" width="1024" height="1024" rx="230" fill="#1e1e1e"/>
   <g id="mark" fill="none" stroke="#e2e2e2" stroke-width="92" stroke-linecap="round">
     <path id="faint" d="M227 724 527 524" opacity=".4"/>

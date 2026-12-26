@@ -25,7 +25,8 @@ const HOST_ONLY_GIT: Ssh =
 /// machine (`~/.tyller`, an OS file lock).
 const TASKS: Ssh = Refused("task worktrees are local: \"only supported in local workspaces\"");
 /// Turn snapshots copy this machine's Git index and files.
-const TURNS: Ssh = Refused("turns are kept on this machine: \"only supported in local workspaces\"");
+const TURNS: Ssh =
+    Refused("turns are kept on this machine: \"only supported in local workspaces\"");
 
 /// (file under `src/modules`, command, what it does on a server)
 const COMMANDS: &[(&str, &str, Ssh)] = &[
@@ -39,24 +40,24 @@ const COMMANDS: &[(&str, &str, Ssh)] = &[
     ("fs/assets.rs", "asset_grant", Works("an_image_and_a_pdf_on_the_server_are_served_to_their_view")),
     ("fs/copy.rs", "fs_copy", Works("files_from_this_machine_are_uploaded_into_the_folder")),
     ("fs/file.rs", "fs_canonicalize", Works("previews_canonical_paths_and_project_memory_come_from_the_server")),
-    ("fs/file.rs", "fs_read_binary", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
-    ("fs/file.rs", "fs_read_bytes", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
-    ("fs/file.rs", "fs_read_editor_file", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
-    ("fs/file.rs", "fs_read_file", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
-    ("fs/file.rs", "fs_read_head", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
-    ("fs/file.rs", "fs_save_editor_file", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
-    ("fs/file.rs", "fs_save_file_as", Works("an_export_is_saved_beside_a_document_on_the_server")),
+    ("fs/file/read.rs", "fs_read_binary", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
+    ("fs/file/read.rs", "fs_read_bytes", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
+    ("fs/file/editor_read.rs", "fs_read_editor_file", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
+    ("fs/file/read.rs", "fs_read_file", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
+    ("fs/file/read.rs", "fs_read_head", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
+    ("fs/file/editor_save.rs", "fs_save_editor_file", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
+    ("fs/file/save_as.rs", "fs_save_file_as", Works("an_export_is_saved_beside_a_document_on_the_server")),
     ("fs/file.rs", "fs_stat", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
-    ("fs/file.rs", "fs_write_file", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
+    ("fs/file/write.rs", "fs_write_file", Works("the_editor_opens_saves_and_sees_a_change_made_on_the_server")),
     ("fs/grep.rs", "fs_glob", Works("grep_and_glob_run_on_the_server")),
     ("fs/grep.rs", "fs_grep", Works("grep_and_glob_run_on_the_server")),
     ("fs/grep.rs", "fs_grep_interactive", Works("previews_canonical_paths_and_project_memory_come_from_the_server")),
     ("fs/mutate.rs", "fs_create_dir", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
     ("fs/mutate.rs", "fs_create_file", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
-    ("fs/mutate.rs", "fs_delete", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
-    ("fs/mutate.rs", "fs_delete_batch", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
-    ("fs/mutate.rs", "fs_move", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
-    ("fs/mutate.rs", "fs_rename", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
+    ("fs/mutate/relocate.rs", "fs_delete", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
+    ("fs/mutate/relocate.rs", "fs_delete_batch", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
+    ("fs/mutate/relocate.rs", "fs_move", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
+    ("fs/mutate/relocate.rs", "fs_rename", Works("files_are_created_renamed_moved_and_deleted_on_the_server")),
     ("fs/mutate.rs", "fs_save_export", Works("an_export_is_saved_beside_a_document_on_the_server")),
     ("fs/mutate.rs", "fs_upload_file", Works("files_from_this_machine_are_uploaded_into_the_folder")),
     ("fs/project_memory.rs", "fs_read_project_memory", Works("previews_canonical_paths_and_project_memory_come_from_the_server")),
@@ -65,8 +66,8 @@ const COMMANDS: &[(&str, &str, Ssh)] = &[
     ("fs/search.rs", "fs_warm_index", Works("the_index_sees_our_own_changes_and_rebuilds_after_a_reconnect")),
     ("fs/tree.rs", "fs_read_dir", Works("the_explorer_lists_a_server_folder")),
     ("fs/tree.rs", "list_subdirs", Works("the_explorer_lists_a_server_folder")),
-    ("fs/watch.rs", "fs_watch_add", Works("a_watched_server_folder_reports_changes_and_is_watched_again_after_a_reconnect")),
-    ("fs/watch.rs", "fs_watch_remove", Works("a_watched_server_folder_reports_changes_and_is_watched_again_after_a_reconnect")),
+    ("fs/watch/commands.rs", "fs_watch_add", Works("a_watched_server_folder_reports_changes_and_is_watched_again_after_a_reconnect")),
+    ("fs/watch/commands.rs", "fs_watch_remove", Works("a_watched_server_folder_reports_changes_and_is_watched_again_after_a_reconnect")),
     ("git/commands.rs", "git_checkout_branch", Works("branches_and_discards_run_on_the_server")),
     ("git/commands.rs", "git_commit", Works("changes_are_staged_committed_and_shown_in_the_history")),
     ("git/commands.rs", "git_commit_file_diff", Works("reviews_and_remotes_run_on_the_server")),
@@ -115,8 +116,8 @@ const COMMANDS: &[(&str, &str, Ssh)] = &[
     ("live_server/mod.rs", "live_server_start", Works("a_folder_on_the_server_is_served_from_this_machine")),
     ("lsp/mod.rs", "lsp_spawn", Refused("remote LSP is a non-goal of v1: \"lsp: SSH workspaces are not supported\"")),
     ("palette/mod.rs", "palette_record_recent_file", Refused("recent-file history is stored on this machine; an SSH path is recorded only as a server-spelled string and read back by its owner")),
-    ("pty/mod.rs", "pty_open", Refused("a server terminal runs through the pty worker remote path; its proving test lives with that worker (pty)" )),
-    ("scm/mod.rs", "scm_open", Refused("the source-control view opens a directory on this machine; an SSH folder goes through the git commands below")),
+    ("pty/open.rs", "pty_open", Refused("a server terminal runs through the pty worker remote path; its proving test lives with that worker (pty)" )),
+    ("scm/commands.rs", "scm_open", Refused("the source-control view opens a directory on this machine; an SSH folder goes through the git commands below")),
     ("shell/mod.rs", "shell_bg_spawn", Works("a_background_process_on_the_server_streams_its_output")),
     ("shell/mod.rs", "shell_run_command", Works("the_ai_runs_a_command_on_the_server_in_its_folder")),
     ("shell/mod.rs", "shell_session_open", Works("a_shell_session_on_the_server_keeps_its_folder")),
@@ -129,7 +130,7 @@ const COMMANDS: &[(&str, &str, Ssh)] = &[
     ("turns/commands.rs", "review_restore_preview", TURNS),
     ("turns/commands.rs", "review_undo", TURNS),
     ("web_remote/app/download.rs", "fs_download_grant", Works("a_typescript_file_and_a_folder_download_from_the_server")),
-    ("workspace.rs", "workspace_authorize", Works("a_remote_folder_is_resolved_on_the_server_and_confines_the_agent")),
+    ("workspace/launch.rs", "workspace_authorize", Works("a_remote_folder_is_resolved_on_the_server_and_confines_the_agent")),
     ("workspace_state/mod.rs", "workspace_switch_environment", Refused("switching the workspace environment is app state on this machine; an SSH environment is validated by that state, not contacted here")),
 ];
 

@@ -2,7 +2,7 @@ import {
   mermaidConfig,
   watchMermaidTheme,
 } from "@/features/markdown/loadMermaid";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   FloppyDiskIcon,
   Link01Icon,

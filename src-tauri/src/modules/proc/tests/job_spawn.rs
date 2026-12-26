@@ -13,14 +13,14 @@ fn spawned_shell_enrolls_its_immediate_worker_in_the_job() {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let (child, job) = ProcessJob::spawn(&mut cmd).unwrap();
+    let (child, job) = spawn(&mut cmd).unwrap();
 
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
         let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { zeroed() };
         let ok = unsafe {
             QueryInformationJobObject(
-                job.handle,
+                job.as_raw_handle(),
                 JobObjectBasicAccountingInformation,
                 (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
                 size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,

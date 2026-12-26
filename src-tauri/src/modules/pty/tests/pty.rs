@@ -1,6 +1,6 @@
 use super::session::{spawn_with, Host};
 use super::*;
-use portable_pty::CommandBuilder;
+use portable_pty::{CommandBuilder, PtySize};
 
 fn open(state: &Arc<PtyState>, id: u32, owner: &str) -> Arc<Session> {
     open_in_pane(state, id, owner, None)
@@ -89,12 +89,8 @@ fn reloading_a_page_invalidates_its_pending_opens_before_publication() {
     // pending opens owned by other pages survive.
     let state = Arc::new(PtyState::default());
     let session = open(&state, 1, "survivor");
-    state
-        .begin_open(2, Arc::from("main"), || true)
-        .unwrap();
-    state
-        .begin_open(3, Arc::from("survivor"), || true)
-        .unwrap();
+    state.begin_open(2, Arc::from("main"), || true).unwrap();
+    state.begin_open(3, Arc::from("survivor"), || true).unwrap();
 
     state.reset_webview("main");
     assert!(state
@@ -147,20 +143,14 @@ fn a_pane_resolves_to_its_newest_live_terminal_only() {
 fn destroying_a_webview_invalidates_its_pending_opens_before_publication() {
     let state = Arc::new(PtyState::default());
     let session = open(&state, 1, "survivor");
-    state
-        .begin_open(2, Arc::from("main"), || true)
-        .unwrap();
-    state
-        .begin_open(3, Arc::from("survivor"), || true)
-        .unwrap();
+    state.begin_open(2, Arc::from("main"), || true).unwrap();
+    state.begin_open(3, Arc::from("survivor"), || true).unwrap();
 
     state.destroy_webview("main");
     assert!(state
         .finish_open(2, &session, || panic!("published after destruction"))
         .is_err());
-    assert!(state
-        .begin_open(4, Arc::from("main"), || false)
-        .is_err());
+    assert!(state.begin_open(4, Arc::from("main"), || false).is_err());
     assert!(state.pending_opens.lock().unwrap().contains_key(&3));
     assert!(!state.sessions.read().unwrap().contains_key(&2));
 

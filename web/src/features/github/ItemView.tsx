@@ -1,10 +1,10 @@
-import { openExternalUrl } from "@/core/external-link";
+import { openExternalUrl } from "@/core/externalLink";
 import { getRemoteContext, hasFullAccess } from "@/core/remoteWorkspace";
 import { Counts, FileDiff } from "@/features/review/FileDiff";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Spinner } from "@/ui/spinner";
-import { VirtualList } from "@/ui/virtual-list/VirtualList";
+import { VirtualList } from "@/ui/virtual-list/virtual-list";
 import {
   ArrowLeft01Icon,
   ArrowUpRight01Icon,
@@ -13,7 +13,7 @@ import {
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { createItem } from "./createItem";
 import { ItemHead } from "./ItemHead";
-import { StateIcon } from "./icons";
+import { StateIcon } from "./GitHubIcons";
 import type { ItemRef } from "./lib/links";
 import { ago, canMerge, problemText } from "./lib/words";
 import { MergeDialog } from "./MergeDialog";

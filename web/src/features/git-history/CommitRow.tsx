@@ -1,5 +1,5 @@
 import type { GitLogEntry, GraphRow } from "@/core/commands";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { File02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/core/utils";
 import { GraphRail } from "./GraphRail";
@@ -8,7 +8,7 @@ import {
   authorTint,
   compactDate,
   highlight,
-} from "./presentation";
+} from "./GitHistoryPresentation";
 
 type CommitRowProps = {
   commit: GitLogEntry;

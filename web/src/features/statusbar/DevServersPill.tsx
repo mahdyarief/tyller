@@ -5,7 +5,7 @@ import { portPresetLabel } from "@/features/preview/lib/portPresets";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { remoteProxyUrl } from "@/features/preview/lib/previewUrl";
 import { useLiveServerStore, liveServerName } from "@/features/live-server/liveServer";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { MenuItem, MenuLabel, MenuSeparator, statusMenuClass } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { toast } from "@/ui/toast";

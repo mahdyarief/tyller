@@ -8,7 +8,7 @@ import { writeClipboardText } from "@/core/textClipboard";
 import { resolveLspSwitchState } from "@/features/settings/components/lspSwitchState";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { Switch } from "@/ui/switch";
 import {
@@ -34,7 +34,7 @@ import {
   SettingRow,
   SettingsError,
   useSettings,
-} from "../form";
+} from "../SettingsForm";
 import { RowActions } from "../RowActions";
 
 const [detected, setDetected] = createSignal<

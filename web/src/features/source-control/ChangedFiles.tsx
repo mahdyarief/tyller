@@ -5,14 +5,14 @@ import { writeClipboardText } from "@/core/textClipboard";
 import { ScmTooltip } from "@/features/source-control/ScmTooltip";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
-import { FileIcon } from "@/ui/FileIcon";
-import { Icon } from "@/ui/Icon";
+import { FileIcon } from "@/ui/file-icon";
+import { Icon } from "@/ui/icon";
 import { type MenuAction, MenuActions } from "@/ui/menu-items";
 import { type MenuAnchor, MenuPopup } from "@/ui/menu-popup";
 import {
   VirtualList,
   type VirtualListHandle,
-} from "@/ui/virtual-list/VirtualList";
+} from "@/ui/virtual-list/virtual-list";
 import {
   MoreHorizontalIcon,
   RemoveSquareIcon,

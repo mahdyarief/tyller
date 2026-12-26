@@ -4,7 +4,7 @@ import { Button } from "@/ui/button";
 import { CommandInput, commandHeadingClass, commandItemClass } from "@/ui/command";
 import { CopyButton } from "@/ui/copy-button";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { toast } from "@/ui/toast";
 import {

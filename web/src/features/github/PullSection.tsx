@@ -1,7 +1,7 @@
 import type { GithubFound_Serialize, WorkspaceEnv } from "@/core/commands";
 import { writeClipboardText } from "@/core/textClipboard";
 import { requestPullReview } from "@/features/review/pullSelection";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { toast } from "@/ui/toast";
 import {
   ArrowDown01Icon,
@@ -11,7 +11,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { createFound } from "./createFound";
-import { CheckIcon, StateIcon } from "./icons";
+import { CheckIcon, StateIcon } from "./GitHubIcons";
 import { createMine } from "./mine";
 import "./github.css";
 

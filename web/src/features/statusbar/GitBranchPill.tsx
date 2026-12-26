@@ -1,6 +1,6 @@
 import type { ScmSummary_Serialize, WorkspaceEnv } from "@/core/commands";
 import { notifyRepositoryChanged } from "@/core/gitChanges";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   gitBranchTitle,
   gitBranchView,

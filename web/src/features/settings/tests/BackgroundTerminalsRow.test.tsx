@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import defaults from "../../../../../src-tauri/crates/tyller-state/src/settings/tests/fixtures/defaults.json";
 import { BackgroundTerminalsRow } from "../BackgroundTerminalsRow";
-import { SettingsProvider } from "../form";
+import { SettingsProvider } from "../SettingsForm";
 
 const host = vi.hoisted(() => ({
   status: vi.fn(),

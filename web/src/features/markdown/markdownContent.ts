@@ -1,4 +1,4 @@
-import { isExternalUrl } from "@/core/external-link";
+import { isExternalUrl } from "@/core/externalLink";
 import { checkReadable } from "@/core/pathReadPolicy";
 import {
   type HastNode,

@@ -6,7 +6,7 @@ import {
 } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
 import type { TabAgents } from "@/features/tabs";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { toast } from "@/ui/toast";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import {

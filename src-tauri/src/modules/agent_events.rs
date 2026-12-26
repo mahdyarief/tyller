@@ -2,12 +2,12 @@
 //! socket, turns it into a `tyller:agent-event`, keeps the legacy
 //! `tyller:agent-signal` stream in step, and brokers permission decisions.
 
-use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::net::TcpStream;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+#[cfg(test)]
+use std::sync::mpsc::{self};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tauri::{Emitter, Manager};
@@ -18,6 +18,7 @@ use tyller_control_protocol::hook::{
 use tyller_control_protocol::{ControlRequest, ControlResponse};
 
 use crate::modules::agent_state;
+use crate::modules::agent_state::now_ms;
 use crate::modules::pty::agent_detect::{AgentLink, AgentSignal, HookIntent};
 use crate::modules::pty::PaneTarget;
 
@@ -59,272 +60,11 @@ impl AgentHost for TauriAgentHost<'_> {
         let _ = self.0.emit(SIGNAL_EVENT, signal);
     }
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cancel {
-    UiGone,
-    PaneClosed,
-    AgentGone,
-    Timeout,
-}
-
-impl Cancel {
-    fn outcome(self) -> &'static str {
-        match self {
-            Cancel::UiGone => "ui-gone",
-            Cancel::PaneClosed => "pane-closed",
-            Cancel::AgentGone => "agent-gone",
-            Cancel::Timeout => "timeout",
-        }
-    }
-}
-
-#[derive(Debug, PartialEq)]
-pub enum Verdict {
-    Decided(HookDecision),
-    Cancelled(Cancel),
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Busy {
-    UiUnavailable,
-    Global,
-    Pane,
-}
-
-struct Pending {
-    pty_id: u32,
-    window: String,
-    sender: SyncSender<HookDecision>,
-}
-
-/// Pending permission requests awaiting an answer from the Tyller UI.
-#[derive(Default)]
-pub struct DecisionBroker {
-    ready_windows: Mutex<HashSet<String>>,
-    pending: Mutex<HashMap<String, Pending>>,
-}
-
-impl DecisionBroker {
-    #[cfg(test)]
-    pub(crate) fn pending_count(&self) -> usize {
-        self.pending.lock().unwrap().len()
-    }
-
-    /// Whether `window` shows decisions; only that window receives the events.
-    pub fn ui_ready(&self, window: &str) -> bool {
-        self.ready_windows
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .contains(window)
-    }
-
-    /// A window announces (or withdraws) that it shows decisions. Withdrawing,
-    /// or the window's page reloading, releases the agents waiting on it to
-    /// their own prompt.
-    pub fn set_window_ready(&self, window: &str, ready: bool) {
-        let mut windows = self
-            .ready_windows
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if ready {
-            windows.insert(window.to_string());
-            return;
-        }
-        windows.remove(window);
-        self.pending
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .retain(|_, entry| entry.window != window);
-    }
-
-    pub fn reset_all(&self) {
-        let mut windows = self
-            .ready_windows
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        windows.clear();
-        self.pending
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .clear();
-    }
-
-    pub fn register(
-        &self,
-        pty_id: u32,
-        window: &str,
-    ) -> Result<(String, Receiver<HookDecision>), Busy> {
-        let windows = self
-            .ready_windows
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if !windows.contains(window) {
-            return Err(Busy::UiUnavailable);
-        }
-        let mut pending = self
-            .pending
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if pending.len() >= MAX_PENDING_DECISIONS {
-            return Err(Busy::Global);
-        }
-        if pending
-            .values()
-            .filter(|entry| entry.pty_id == pty_id)
-            .count()
-            >= MAX_PENDING_PER_PANE
-        {
-            return Err(Busy::Pane);
-        }
-        let id = random_id();
-        let (sender, receiver) = mpsc::sync_channel(1);
-        pending.insert(
-            id.clone(),
-            Pending {
-                pty_id,
-                window: window.to_string(),
-                sender,
-            },
-        );
-        Ok((id, receiver))
-    }
-
-    /// Delivers the owning window's answer while the request is pending.
-    pub fn resolve(&self, window: &str, id: &str, decision: HookDecision) -> bool {
-        self.resolve_if(id, decision, |entry| entry.window == window)
-    }
-
-    /// Pane of a pending decision owned by the main window.
-    pub(crate) fn pending_pty(&self, id: &str) -> Option<u32> {
-        let pending = self
-            .pending
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        pending
-            .get(id)
-            .filter(|entry| entry.window == "main")
-            .map(|entry| entry.pty_id)
-    }
-
-    /// Delivers the main window's answer only for the exact pending pane.
-    pub(crate) fn respond_for_pty(&self, id: &str, pty_id: u32, decision: HookDecision) -> bool {
-        self.resolve_if(id, decision, |entry| {
-            entry.window == "main" && entry.pty_id == pty_id
-        })
-    }
-
-    fn resolve_if(
-        &self,
-        id: &str,
-        decision: HookDecision,
-        owns: impl Fn(&Pending) -> bool,
-    ) -> bool {
-        let mut pending = self
-            .pending
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if pending.get(id).is_none_or(|entry| !owns(entry)) {
-            return false;
-        }
-        let entry = pending.remove(id);
-        drop(pending);
-        entry.is_some_and(|entry| entry.sender.send(decision).is_ok())
-    }
-
-    pub fn discard(&self, id: &str) {
-        self.pending
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .remove(id);
-    }
-
-    #[cfg(test)]
-    fn len(&self) -> usize {
-        self.pending.lock().unwrap().len()
-    }
-}
-
-fn random_id() -> String {
-    let mut bytes = [0_u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos());
-        bytes = nanos.to_le_bytes();
-    }
-    let mut id = String::with_capacity(34);
-    id.push_str("d-");
-    for byte in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(id, "{byte:02x}");
-    }
-    id
-}
-
-/// Waits for the UI's answer, checking for cancellation every `tick`.
-pub fn await_decision(
-    receiver: &Receiver<HookDecision>,
-    timeout: Duration,
-    tick: Duration,
-    mut check: impl FnMut() -> Option<Cancel>,
-) -> Verdict {
-    let deadline = Instant::now() + timeout;
-    loop {
-        let now = Instant::now();
-        if now >= deadline {
-            return Verdict::Cancelled(Cancel::Timeout);
-        }
-        match receiver.recv_timeout(tick.min(deadline - now)) {
-            Ok(decision) => return Verdict::Decided(decision),
-            Err(RecvTimeoutError::Disconnected) => return Verdict::Cancelled(Cancel::UiGone),
-            Err(RecvTimeoutError::Timeout) => {
-                if let Some(cancel) = check() {
-                    return Verdict::Cancelled(cancel);
-                }
-            }
-        }
-    }
-}
-
-struct Bucket {
-    tokens: f64,
-    at: Instant,
-}
-
-/// Per-pane token bucket for high-frequency hook kinds.
-#[derive(Default)]
-pub struct HookLimiter {
-    buckets: HashMap<u32, Bucket>,
-}
-
-impl HookLimiter {
-    pub fn allow(&mut self, pane_id: u32, now: Instant) -> bool {
-        if self.buckets.len() > 64 {
-            self.buckets
-                .retain(|_, bucket| now.saturating_duration_since(bucket.at) < BUCKET_IDLE);
-        }
-        let bucket = self.buckets.entry(pane_id).or_insert(Bucket {
-            tokens: BUCKET_CAPACITY,
-            at: now,
-        });
-        let elapsed = now.saturating_duration_since(bucket.at).as_secs_f64();
-        bucket.tokens = (bucket.tokens + elapsed * BUCKET_REFILL_PER_SEC).min(BUCKET_CAPACITY);
-        bucket.at = now;
-        if bucket.tokens < 1.0 {
-            return false;
-        }
-        bucket.tokens -= 1.0;
-        true
-    }
-}
-
 #[derive(Default)]
 pub struct HookState {
     pub broker: DecisionBroker,
     limiter: Mutex<HookLimiter>,
 }
-
 fn droppable(kind: HookKind) -> bool {
     matches!(
         kind,
@@ -371,12 +111,6 @@ pub fn intent_for(facts: &HookFacts) -> HookIntent {
         HookKind::Stop | HookKind::Interrupt => HookIntent::Finished,
         HookKind::SessionEnd | HookKind::PermissionResolved => HookIntent::Quiet,
     }
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
 fn peer_closed(stream: &TcpStream) -> bool {
@@ -619,202 +353,15 @@ pub fn agent_decision_respond(
     resolved
 }
 
+mod broker;
+mod hosted;
+
+pub use broker::{await_decision, Busy, Cancel, DecisionBroker, HookLimiter, Verdict};
+pub use hosted::handle_hosted;
+
 #[cfg(test)]
-pub(crate) mod test_host {
-    use super::*;
-    use crate::modules::pty::agent_detect::AgentLink;
-    use std::sync::Arc;
-
-    pub(crate) struct FakeHost {
-        pub(crate) live: Mutex<Option<PaneTarget>>,
-        pub(crate) events: Mutex<Vec<AgentEvent>>,
-        pub(crate) signals: Mutex<Vec<String>>,
-    }
-
-    impl FakeHost {
-        pub(crate) fn new(pane_open: bool) -> Arc<Self> {
-            Arc::new(Self {
-                live: Mutex::new(pane_open.then(|| PaneTarget {
-                    pty_id: 9,
-                    owner: Arc::from("main"),
-                    link: AgentLink::new(),
-                })),
-                events: Mutex::new(Vec::new()),
-                signals: Mutex::new(Vec::new()),
-            })
-        }
-
-        pub(crate) fn kinds(&self) -> Vec<HookKind> {
-            self.events
-                .lock()
-                .unwrap()
-                .iter()
-                .map(|e| e.facts.kind)
-                .collect()
-        }
-    }
-
-    impl AgentHost for FakeHost {
-        fn pane(&self, pane_id: u32, expected_pty: Option<u32>) -> Option<PaneTarget> {
-            (pane_id == 3)
-                .then(|| self.live.lock().unwrap().clone())
-                .flatten()
-                .filter(|target| expected_pty.is_none_or(|id| id == target.pty_id))
-        }
-
-        fn emit_event(&self, _: &str, event: &AgentEvent, _: &AgentLink, _: Option<u64>) {
-            self.events.lock().unwrap().push(event.clone());
-        }
-
-        fn emit_signal(&self, signal: AgentSignal) {
-            self.signals.lock().unwrap().push(format!(
-                "{}:{}",
-                signal.kind,
-                signal.agent.unwrap_or_default()
-            ));
-        }
-    }
-}
+pub(crate) mod test_host;
 
 #[cfg(test)]
 #[path = "tests/agent_events.rs"]
 mod tests;
-
-/// Processes one hook event forwarded by the terminal host's control socket,
-/// so a hosted shell's agent event is displayed while the app is running.
-/// When the host held the request for a decision, this brokers it like the
-/// in-process path and sends the result back to the host.
-pub fn handle_hosted(
-    app: &tauri::AppHandle,
-    pty_app: u32,
-    params_value: serde_json::Value,
-    decision_id: Option<String>,
-) {
-    use crate::modules::control::ControlState;
-    use crate::modules::pty::hosted_client;
-
-    let params: tyller_control_protocol::hook::HookParams = match serde_json::from_value(params_value) {
-        Ok(params) => params,
-        Err(_) => return,
-    };
-    let Some(agent) = tyller_control_protocol::hook::AgentName::parse(&params.agent) else {
-        return;
-    };
-    let state = app.state::<crate::modules::pty::PtyState>();
-    let session = match state.session_handle(pty_app) {
-        Some(session) => session,
-        None => return,
-    };
-    let Some(pane_id) = session.pane_id else {
-        return;
-    };
-    let owner = session.owner.clone();
-    let link = session.link.clone();
-
-    let mut facts = match normalize(agent, &params.event, &params.payload) {
-        Ok(facts) => facts,
-        Err(_) => return,
-    };
-
-    let control = app.state::<ControlState>();
-    let hook_state = control.hooks();
-    if droppable(facts.kind) {
-        let allowed = hook_state
-            .limiter
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .allow(pty_app, Instant::now());
-        if !allowed {
-            return;
-        }
-    }
-
-    let intent = intent_for(&facts);
-    let (transitions, run) = link.apply_hook(agent.as_str(), intent);
-
-    // Decision brokering, mirroring the in-process path when the host held
-    // the request and a UI window is ready.
-    let pending = if facts.decision_capable
-        && params.wait_secs.is_some()
-        && decision_id.is_some()
-    {
-        hook_state.broker.register(pty_app, &owner).ok()
-    } else {
-        None
-    };
-    if let Some((id, _)) = &pending {
-        if let Some(permission) = facts.permission.as_mut() {
-            permission.request_id = Some(id.clone());
-        }
-        if let Some(host_id) = &decision_id {
-            hosted_client::remember_host_decision(id.clone(), host_id.clone());
-        }
-    }
-
-    let event = AgentEvent {
-        pane_id,
-        pty_id: pty_app,
-        agent,
-        facts,
-        at: now_ms(),
-    };
-    let host = TauriAgentHost(app);
-    host.emit_event(&owner, &event, &link, run);
-    for transition in transitions {
-        host.emit_signal(transition.into_signal(pty_app));
-    }
-
-    let Some((wait, id, receiver)) = pending.map(|(id, rx)| {
-        (
-            Duration::from_secs(u64::from(params.wait_secs.unwrap_or(0).min(600))),
-            id,
-            rx,
-        )
-    }) else {
-        return;
-    };
-
-    let verdict = await_decision(&receiver, wait, DECISION_POLL, || {
-        if !hook_state.broker.ui_ready(&owner) {
-            Some(Cancel::UiGone)
-        } else if state
-            .session_handle(pty_app)
-            .is_none()
-        {
-            Some(Cancel::PaneClosed)
-        } else {
-            None
-        }
-    });
-    hook_state.broker.discard(&id);
-
-    let decision = match verdict {
-        Verdict::Decided(decision) => decision,
-        Verdict::Cancelled(_) => tyller_control_protocol::hook::HookDecision::Ask,
-    };
-    if let Some(host_id) = &decision_id {
-        hosted_client::send_host_decision(host_id, &decision);
-    }
-
-    // Emit the resolved permission event for the UI, mirroring in-process.
-    let mut resolved = HookFacts::new(HookKind::PermissionResolved);
-    resolved.session_id = None;
-    resolved.permission = event.facts.permission.clone().map(|mut permission| {
-        permission.request_id = Some(id);
-        permission.suggestions.clear();
-        permission.outcome = Some(match &decision {
-            tyller_control_protocol::hook::HookDecision::Allow { .. } => "allow".to_string(),
-            tyller_control_protocol::hook::HookDecision::Deny { .. } => "deny".to_string(),
-            tyller_control_protocol::hook::HookDecision::Ask => "ask".to_string(),
-        });
-        permission
-    });
-    let resolved_event = AgentEvent {
-        pane_id,
-        pty_id: pty_app,
-        agent,
-        facts: resolved,
-        at: now_ms(),
-    };
-    host.emit_event(&owner, &resolved_event, &link, run);
-}

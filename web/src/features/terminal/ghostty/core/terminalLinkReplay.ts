@@ -1,4 +1,4 @@
-import type { GhosttyTerminalModelApi } from "../GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "../ghosttyTerminalModel";
 import type { LinkUnderlineGeometry } from "./LinkUnderlineOverlay";
 import type { TerminalLinkHit } from "./terminalLinks";
 

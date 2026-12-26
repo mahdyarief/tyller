@@ -79,7 +79,10 @@ fn an_opened_root_refuses_everything_outside_it() {
         format!("{shown}/project-other"),
         format!("{}/../project-other", root.display),
     ] {
-        assert!(root.authorize_dir(&registry, &outside).is_err(), "{outside}");
+        assert!(
+            root.authorize_dir(&registry, &outside).is_err(),
+            "{outside}"
+        );
     }
     assert!(root
         .authorize_dir(&WorkspaceRegistry::default(), &root.display)

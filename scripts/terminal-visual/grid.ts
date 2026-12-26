@@ -73,7 +73,7 @@ const [{ getGhosttyCoreRuntime }, { WebGpuTerminalSurface }, terminalVisuals, fo
     import("@/features/terminal/ghostty/gpu/terminalVisuals"),
     import("@/core/fonts"),
     import("@/features/terminal/ghostty/gpu/WebGpuTerminalRuntime"),
-    import("@/features/terminal/ghostty/gpu/TerminalFit"),
+    import("@/features/terminal/ghostty/gpu/terminalFit"),
   ]);
 
 const number = (key: string, fallback: number) => {

@@ -19,197 +19,65 @@ import type {
 } from "./types";
 import { GPU_CELL_BYTES, GPU_CELL_WORDS } from "./gpuCells";
 import { GpuGlyphBatch } from "./gpuGlyphs";
-import { createViewCacheEntry, getCachedView } from "./viewCache";
+import { getCachedView } from "./viewCache";
 import type { GhosttyTerminalEvent } from "../types";
+import {
+  DEFAULT_SCROLLBACK_BYTES,
+  DEFAULT_SCROLLBACK_LINES,
+  INPUT_CAPACITY_ALIGNMENT,
+  MAX_SCROLLBACK_BYTES,
+  MAX_SCROLLBACK_LINES,
+  REUSABLE_INPUT_LIMIT,
+} from "./terminalLimits";
+import {
+  type RenderViewCache,
+  clearRenderViewCache,
+  createRenderViewCache,
+} from "./terminalRenderState";
+import {
+  CURSOR_BYTES,
+  EVENT_HEADER_BYTES,
+  LINE_CHUNK_LINES,
+  MAX_EVENT_PAYLOAD_BYTES,
+  MAX_SEARCH_QUERY_BYTES,
+  SEARCH_STATUS_BYTES,
+  SEARCH_VIEWPORT_SPAN_BYTES,
+  alignCapacity,
+  checkResult,
+  clampInteger,
+  decodeCursorStyle,
+  decodeLines,
+  decodeTerminalEvent,
+  emptyBytes,
+  emptyEvents,
+  emptyGlyphs,
+  emptyUint32,
+  normalizeLimit,
+  textDecoder,
+  validateCellIndex,
+  validateDimensions,
+  validateRange,
+} from "./wasmDecoders";
+import {
+  type MemoryHolder,
+  RECLAIM_DELAY_MS,
+  compileBytes,
+  createImports,
+  defaultInstantiate,
+  detachMemoryViews,
+  hintGarbageCollection,
+  requiredExports,
+  supportsWasmSimd,
+  unrefTimer,
+} from "./wasmModule";
 
-export const ADAPTED_GHOSTTY_COMMIT =
-  "58deb5fb92503433c9da25047f9e7932b0ef1a2c";
-export const ADAPTED_RESTTY_COMMIT =
-  "7700b14a7643ba9240818209ef1e0aa90d83ad77";
-export const ADAPTED_GHOSTTY_WASM_SHA256 =
-  "97c8f427e5b63e5ba1b4980e124a488be9ee29ccf8ccf2ca1475369ac317698a";
-
-export const ADAPTED_GHOSTTY_SCALAR_WASM_SHA256 =
-  "2baedf2001145f4fd952a21702a42cf8b364247d8bce0ff34c3b2af9b03d01cc";
-
-let wasmSimdAvailable: boolean | undefined;
-
-export function supportsWasmSimd(): boolean {
-  if (wasmSimdAvailable !== undefined) return wasmSimdAvailable;
-  try {
-    wasmSimdAvailable = WebAssembly.validate(Uint8Array.from([
-      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60,
-      0x00, 0x01, 0x7b, 0x03, 0x02, 0x01, 0x00, 0x0a, 0x08, 0x01, 0x06, 0x00,
-      0x41, 0x00, 0xfd, 0x0f, 0x0b,
-    ]));
-  } catch {
-    wasmSimdAvailable = false;
-  }
-  return wasmSimdAvailable;
-}
-
-const DEFAULT_SCROLLBACK_BYTES = 8 * 1024 * 1024;
-const MAX_SCROLLBACK_BYTES = 64 * 1024 * 1024;
-const DEFAULT_SCROLLBACK_LINES = 10_000;
-const MAX_SCROLLBACK_LINES = 100_000;
-const REUSABLE_INPUT_LIMIT = 64 * 1024;
-const INPUT_CAPACITY_ALIGNMENT = 4 * 1024;
-const MAX_SEARCH_QUERY_BYTES = 4 * 1024;
-const MAX_DIMENSION = 4_096;
-const MAX_CELLS = 1_048_576;
-const CURSOR_BYTES = 16;
-const EVENT_HEADER_BYTES = 5;
-const SEARCH_STATUS_BYTES = 16;
-const SEARCH_VIEWPORT_SPAN_BYTES = 8;
-const MAX_EVENT_PAYLOAD_BYTES = 256 * 1024;
-const LINE_CHUNK_LINES = 64;
-const RECLAIM_DELAY_MS = 250;
-
-const requiredExports = [
-  "memory",
-  "restty_create_with_limits",
-  "restty_destroy",
-  "restty_set_scrollback_limits",
-  "restty_scrollback_page_bytes",
-  "restty_write",
-  "restty_resize",
-  "restty_set_pixel_size",
-  "restty_render_update",
-  "restty_render_release",
-  "restty_render_compact",
-  "restty_cell_capacity",
-  "restty_row_capacity",
-  "restty_render_reset_count",
-  "restty_alloc",
-  "restty_free",
-  "restty_output_ptr",
-  "restty_output_len",
-  "restty_output_consume",
-  "restty_events_ptr",
-  "restty_events_len",
-  "restty_events_consume",
-  "restty_take_dropped_events",
-  "restty_scroll_viewport",
-  "restty_scroll_viewport_to",
-  "restty_scrollbar_total",
-  "restty_scrollbar_offset",
-  "restty_scrollbar_len",
-  "restty_active_cursor_x",
-  "restty_active_cursor_y",
-  "restty_selection_set",
-  "restty_semantic_markers_enable",
-  "restty_semantic_marker_line",
-  "restty_semantic_marker_column",
-  "restty_semantic_marker_count",
-  "restty_text_range_prepare",
-  "restty_selection_clear",
-  "restty_selection_active",
-  "restty_selection_start_line",
-  "restty_selection_start_col",
-  "restty_selection_end_line",
-  "restty_selection_end_col",
-  "restty_selection_rectangular",
-  "restty_selection_text_prepare",
-  "restty_selection_text_ptr",
-  "restty_selection_text_len",
-  "restty_set_default_colors",
-  "restty_set_palette",
-  "restty_reset_palette",
-  "restty_mode",
-  "restty_mode_bits",
-  "restty_kitty_keyboard_flags",
-  "restty_set_cursor_options",
-  "restty_encode_key",
-  "restty_key_output_ptr",
-  "restty_key_output_len",
-  "restty_search_set_query",
-  "restty_search_clear",
-  "restty_search_step",
-  "restty_search_status_ptr",
-  "restty_search_viewport_match_count",
-  "restty_search_viewport_matches_ptr",
-  "restty_search_select_next",
-  "restty_search_select_prev",
-  "restty_rows",
-  "restty_cols",
-  "restty_cell_codepoints_ptr",
-  "restty_cell_content_tags_ptr",
-  "restty_cell_wide_ptr",
-  "restty_cell_flags_ptr",
-  "restty_cell_style_flags_ptr",
-  "restty_cell_underline_styles_ptr",
-  "restty_cell_link_ids_ptr",
-  "restty_cell_fg_rgba_ptr",
-  "restty_cell_bg_rgba_ptr",
-  "restty_cell_ul_rgba_ptr",
-  "restty_cell_grapheme_offsets_ptr",
-  "restty_cell_grapheme_lengths_ptr",
-  "restty_grapheme_buffer_ptr",
-  "restty_grapheme_buffer_len",
-  "restty_row_selection_start_ptr",
-  "restty_row_selection_end_ptr",
-  "restty_row_wrapped_ptr",
-  "restty_row_dirty_ptr",
-  "restty_damage_full",
-  "restty_cursor_info_ptr",
-  "restty_link_offsets_ptr",
-  "restty_link_lengths_ptr",
-  "restty_link_buffer_ptr",
-  "restty_link_count",
-  "restty_link_buffer_len",
-  "restty_set_render_format",
-  "restty_render_format",
-  "restty_gpu_cell_stride",
-  "restty_gpu_cells_ptr",
-  "restty_gpu_any_dirty",
-  "restty_gpu_epoch",
-  "restty_gpu_blinking_cells",
-  "restty_gpu_glyph_count",
-  "restty_gpu_glyph_overflow",
-  "restty_gpu_new_glyphs_ptr",
-  "restty_gpu_new_glyphs_len",
-  "restty_gpu_glyphs_ack",
-  "restty_gpu_glyphs_ptr",
-  "restty_gpu_glyphs_len",
-  "restty_line_cells_prepare",
-  "restty_line_cells_ptr",
-  "restty_line_cells_len",
-  "restty_line_cells_release",
-] as const;
-
-const textDecoder = new TextDecoder();
-const emptyBytes = new Uint8Array(0);
-const emptyUint32 = new Uint32Array(0);
-// Empty batches own no WASM memory and remain valid across instances and growth.
-const emptyGlyphs = Object.freeze(new GpuGlyphBatch(emptyUint32));
-const emptyEvents: GhosttyTerminalEvent[] = [];
-
-type RenderViewCache = {
-  readonly codepoints: ViewCacheEntry<Uint32Array>;
-  readonly contentTags: ViewCacheEntry<Uint8Array>;
-  readonly widths: ViewCacheEntry<Uint8Array>;
-  readonly cellFlags: ViewCacheEntry<Uint16Array>;
-  readonly styleFlags: ViewCacheEntry<Uint16Array>;
-  readonly underlineStyles: ViewCacheEntry<Uint8Array>;
-  readonly linkIds: ViewCacheEntry<Uint32Array>;
-  readonly foregroundRgba: ViewCacheEntry<Uint8Array>;
-  readonly backgroundRgba: ViewCacheEntry<Uint8Array>;
-  readonly underlineRgba: ViewCacheEntry<Uint8Array>;
-  readonly graphemeOffsets: ViewCacheEntry<Uint32Array>;
-  readonly graphemeLengths: ViewCacheEntry<Uint32Array>;
-  readonly graphemeCodepoints: ViewCacheEntry<Uint32Array>;
-  readonly selectionStarts: ViewCacheEntry<Int16Array>;
-  readonly selectionEnds: ViewCacheEntry<Int16Array>;
-  readonly rowWrapped: ViewCacheEntry<Uint8Array>;
-  readonly dirtyRows: ViewCacheEntry<Uint8Array>;
-  readonly linkOffsets: ViewCacheEntry<Uint32Array>;
-  readonly linkLengths: ViewCacheEntry<Uint32Array>;
-  readonly linkBytes: ViewCacheEntry<Uint8Array>;
-  readonly gpuCells: ViewCacheEntry<Uint8Array>;
-  readonly gpuCellWords: ViewCacheEntry<Uint32Array>;
-  readonly gpuNewGlyphs: ViewCacheEntry<Uint32Array>;
-  readonly gpuAllGlyphs: ViewCacheEntry<Uint32Array>;
-};
+export {
+  ADAPTED_GHOSTTY_COMMIT,
+  ADAPTED_RESTTY_COMMIT,
+  ADAPTED_GHOSTTY_WASM_SHA256,
+  ADAPTED_GHOSTTY_SCALAR_WASM_SHA256,
+  supportsWasmSimd,
+} from "./wasmModule";
 
 /**
  * A compiled Ghostty module. The module is compiled once and every terminal
@@ -365,8 +233,6 @@ export class TyllerGhostty {
     unrefTimer(this.reclaimTimer);
   }
 }
-
-type MemoryHolder = { current: WebAssembly.Memory | null };
 
 /**
  * One WebAssembly instance and its linear memory. Dropping every reference to
@@ -1555,288 +1421,5 @@ export class TyllerGhosttyTerminal {
     if (this.disposed) {
       throw new Error("Adapted Ghostty terminal has been disposed");
     }
-  }
-}
-
-/**
- * A page that drops a large WebAssembly memory may not collect it for a long
- * time: in WKWebView the memory stayed resident for over ten seconds on an
- * idle page. Creating even a one-page memory makes WebKit and V8 run a
- * collection, which frees every dropped instance.
- */
-function hintGarbageCollection(): void {
-  try {
-    new WebAssembly.Memory({ initial: 1 });
-  } catch {
-    // Best effort: the dropped memory is still freed by the next collection.
-  }
-}
-
-function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
-  if (typeof timer === "object" && timer !== null && "unref" in timer) {
-    (timer as { unref(): void }).unref();
-  }
-}
-
-function defaultInstantiate(
-  module: WebAssembly.Module,
-  imports: WebAssembly.Imports,
-): WebAssembly.Instance {
-  return new WebAssembly.Instance(module, imports);
-}
-
-async function compileBytes(bytes: ArrayBuffer): Promise<WebAssembly.Module> {
-  if (bytes.byteLength === 0) {
-    throw new Error("Adapted Ghostty WASM is empty");
-  }
-  return WebAssembly.compile(bytes);
-}
-
-/**
- * Growing by zero pages detaches the current `ArrayBuffer`, so a view retained
- * past disposal reads as empty instead of exposing a dead terminal's cells, and
- * JavaScriptCore no longer lets it pin the memory.
- */
-function detachMemoryViews(memory: WebAssembly.Memory): void {
-  try {
-    memory.grow(0);
-  } catch {
-    // Best effort: the memory is unreachable once the instance is dropped.
-  }
-}
-
-function createImports(
-  holder: MemoryHolder,
-  options: TyllerGhosttyLoadOptions,
-): WebAssembly.Imports {
-  return {
-    env: {
-      log: (pointer: number, length: number) => {
-        const memory = holder.current;
-        if (!memory || pointer <= 0 || length <= 0) return;
-        validateRange(memory.buffer, pointer, length);
-        options.log?.(
-          textDecoder.decode(new Uint8Array(memory.buffer, pointer, length)),
-        );
-      },
-    },
-  };
-}
-
-function clearRenderViewCache(cache: RenderViewCache): void {
-  for (const entry of Object.values(cache) as ViewCacheEntry<TypedArray>[]) {
-    entry.buffer = null;
-    entry.view = null;
-    entry.pointer = 0;
-    entry.length = 0;
-  }
-}
-
-function createRenderViewCache(): RenderViewCache {
-  return {
-    codepoints: createViewCacheEntry(),
-    contentTags: createViewCacheEntry(),
-    widths: createViewCacheEntry(),
-    cellFlags: createViewCacheEntry(),
-    styleFlags: createViewCacheEntry(),
-    underlineStyles: createViewCacheEntry(),
-    linkIds: createViewCacheEntry(),
-    foregroundRgba: createViewCacheEntry(),
-    backgroundRgba: createViewCacheEntry(),
-    underlineRgba: createViewCacheEntry(),
-    graphemeOffsets: createViewCacheEntry(),
-    graphemeLengths: createViewCacheEntry(),
-    graphemeCodepoints: createViewCacheEntry(),
-    selectionStarts: createViewCacheEntry(),
-    selectionEnds: createViewCacheEntry(),
-    rowWrapped: createViewCacheEntry(),
-    dirtyRows: createViewCacheEntry(),
-    linkOffsets: createViewCacheEntry(),
-    linkLengths: createViewCacheEntry(),
-    linkBytes: createViewCacheEntry(),
-    gpuCells: createViewCacheEntry(),
-    gpuCellWords: createViewCacheEntry(),
-    gpuNewGlyphs: createViewCacheEntry(),
-    gpuAllGlyphs: createViewCacheEntry(),
-  };
-}
-
-function validateDimensions(cols: number, rows: number): void {
-  if (
-    !Number.isSafeInteger(cols) ||
-    !Number.isSafeInteger(rows) ||
-    cols <= 0 ||
-    rows <= 0 ||
-    cols > MAX_DIMENSION ||
-    rows > MAX_DIMENSION ||
-    cols * rows > MAX_CELLS
-  ) {
-    throw new RangeError(`Invalid terminal dimensions: ${cols}x${rows}`);
-  }
-}
-
-function validateRange(
-  buffer: ArrayBuffer,
-  pointer: number,
-  byteLength: number,
-): void {
-  if (
-    !Number.isSafeInteger(pointer) ||
-    !Number.isSafeInteger(byteLength) ||
-    pointer <= 0 ||
-    byteLength < 0 ||
-    pointer + byteLength > buffer.byteLength
-  ) {
-    throw new RangeError(
-      `Invalid Ghostty WASM range: ptr=${pointer}, bytes=${byteLength}`,
-    );
-  }
-}
-
-function normalizeLimit(
-  value: number | undefined,
-  fallback: number,
-  maximum: number,
-): number {
-  if (value === undefined) return fallback;
-  if (!Number.isFinite(value)) return fallback;
-  return clampInteger(value, 0, maximum);
-}
-
-function clampInteger(value: number, minimum: number, maximum: number): number {
-  return Math.max(minimum, Math.min(maximum, Math.trunc(value)));
-}
-
-function alignCapacity(value: number, alignment: number): number {
-  return Math.ceil(value / alignment) * alignment;
-}
-
-function checkResult(code: number, operation: string): void {
-  if (code === 0) return;
-  const reason =
-    code === 1
-      ? "invalid handle"
-      : code === 2
-        ? "out of memory"
-        : code === 3
-          ? "invalid argument"
-          : "internal error";
-  throw new Error(`Adapted Ghostty ${operation} failed: ${reason} (${code})`);
-}
-
-function decodeCursorStyle(value: number): "block" | "underline" | "bar" {
-  // Render-state ABI (cursorStyleToAbi), distinct from setCursorOptions input.
-  if (value === 1) return "bar";
-  if (value === 2) return "underline";
-  return "block";
-}
-
-function validateCellIndex(
-  state: TyllerGhosttyRenderBase,
-  cellIndex: number,
-): number {
-  if (
-    !Number.isSafeInteger(cellIndex) ||
-    cellIndex < 0 ||
-    cellIndex >= state.cellCount
-  ) {
-    throw new RangeError(`Invalid Ghostty cell index: ${cellIndex}`);
-  }
-  return cellIndex;
-}
-
-function decodeLines(
-  words: Uint32Array,
-  cols: number,
-  into: TyllerGhosttyLine[],
-): void {
-  let index = 0;
-  while (index < words.length) {
-    const wrapped = words[index++] !== 0;
-    const cells = new Array<string>(cols);
-    for (let column = 0; column < cols; column += 1) {
-      if (index >= words.length) {
-        throw new RangeError("Truncated Ghostty line cell data");
-      }
-      const count = words[index++];
-      if (index + count > words.length) {
-        throw new RangeError("Invalid Ghostty line cell data");
-      }
-      if (count === 0) {
-        cells[column] = "";
-      } else if (count === 1) {
-        cells[column] = String.fromCodePoint(words[index]);
-      } else {
-        cells[column] = String.fromCodePoint(
-          ...words.subarray(index, index + count),
-        );
-      }
-      index += count;
-    }
-    into.push({ cells, wrapped });
-  }
-}
-
-function decodeTerminalEvent(
-  type: number,
-  payload: Uint8Array,
-  view: DataView,
-): GhosttyTerminalEvent | null {
-  const offset = payload.byteOffset;
-  switch (type) {
-    case 1:
-      return { type: "bell" };
-    case 2:
-      return { type: "title", title: textDecoder.decode(payload) };
-    case 3:
-      return { type: "pwd", uri: textDecoder.decode(payload) };
-    case 4:
-      if (payload.byteLength < 1) return null;
-      return {
-        type: "clipboard",
-        selection: String.fromCharCode(payload[0]),
-        data: textDecoder.decode(payload.subarray(1)),
-      };
-    case 5: {
-      if (payload.byteLength < 4) return null;
-      const titleLength = view.getUint32(offset, true);
-      if (titleLength > payload.byteLength - 4) return null;
-      return {
-        type: "notification",
-        title: textDecoder.decode(payload.subarray(4, 4 + titleLength)),
-        body: textDecoder.decode(payload.subarray(4 + titleLength)),
-      };
-    }
-    case 6: {
-      if (payload.byteLength < 4) return { type: "prompt-start" };
-      const marker = view.getUint32(offset, true);
-      return marker ? { type: "prompt-start", marker } : { type: "prompt-start" };
-    }
-    case 7:
-      return { type: "prompt-continuation" };
-    case 8:
-      return payload.byteLength > 0 && payload[0] === 0
-        ? { type: "prompt-end", blockInput: false }
-        : { type: "prompt-end" };
-    case 9: {
-      if (payload.byteLength < 4) return null;
-      const marker = view.getUint32(offset, true);
-      return marker ? { type: "end-of-input", marker, command: textDecoder.decode(payload.subarray(4)) } : { type: "end-of-input" };
-    }
-    case 10: {
-      if (payload.byteLength < 9) return null;
-      const marker = view.getUint32(offset, true);
-      return {
-        type: "end-of-command",
-        exitCode: payload[4] ? view.getInt32(offset + 5, true) : null,
-        ...(marker ? { marker } : {}),
-      };
-    }
-    case 11:
-      return { type: "screen-cleared" };
-    case 12:
-      return { type: "synchronized-output-reset" };
-    default:
-      return null;
   }
 }

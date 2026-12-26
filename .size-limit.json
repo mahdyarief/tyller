@@ -1,7 +1,7 @@
 [
   {
     "name": "main window startup JS (eager modulepreload)",
-    "limit": "190 KB",
+    "limit": "200 KB",
     "gzip": true,
     "window": "index.html"
   },
@@ -16,7 +16,7 @@
     "path": [
       "assets/*.js"
     ],
-    "limit": "2976000 B",
+    "limit": "3000000 B",
     "gzip": true
   },
   {

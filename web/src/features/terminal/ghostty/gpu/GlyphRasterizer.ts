@@ -4,7 +4,7 @@ import {
   builtinGlyphPending,
   builtinGlyphSpec,
   isBuiltinGlyph,
-} from "./BuiltinGlyphs";
+} from "./builtinGlyphs";
 import { hasIntrinsicColor } from "./glyphColor";
 import {
   drawGlyph,
@@ -58,7 +58,7 @@ export type RasterizedGlyph = {
  * and `context.font` is assigned only when the style changes.
  *
  * Box drawing, blocks, braille and powerline separators skip the font: they are
- * drawn at exactly the cell size with no bearing (see `BuiltinGlyphs.ts`), so
+ * drawn at exactly the cell size with no bearing (see `builtinGlyphs.ts`), so
  * neighbouring cells join without gaps, and bold or italic never alters them.
  */
 export class GlyphRasterizer {

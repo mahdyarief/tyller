@@ -6,7 +6,7 @@ import type {
   GhosttySearchStatus,
   GhosttySearchViewportSpan,
   TerminalBufferSelection,
-} from "@/features/terminal/ghostty/GhosttyTerminalModel";
+} from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { GhosttyTerminalEvent } from "@tyller/ghostty-core/protocol";
 
 const HEADER_BYTES = 42;

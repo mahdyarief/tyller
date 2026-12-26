@@ -10,7 +10,7 @@ import { cleanup, render } from "@solidjs/testing-library";
 import { type ComponentProps, createSignal, flush, onSettled } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { TerminalPane } from "../TerminalPane";
-import { createTerminalFeature } from "../terminalFeature";
+import { createTerminalFeature } from "../TerminalFeature";
 
 const { handle, search, drop, shell, blocks, paste, ready } = vi.hoisted(() => ({
   handle: {

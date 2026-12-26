@@ -1,7 +1,7 @@
 import { MenuItem, MenuSeparator, statusMenuClass } from "@/ui/menu-items";
 import { commands, type WorkspaceEnv, type WslDistro } from "@/core/commands";
 import { DropdownMenu } from "@/ui/menu-popup";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Refresh01Icon, ServerStack03Icon } from "@hugeicons/core-free-icons";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 

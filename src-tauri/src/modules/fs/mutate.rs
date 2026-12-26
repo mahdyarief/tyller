@@ -131,17 +131,16 @@ pub(crate) fn resolve_authorized_root_path(
     if registry.is_authorized(&root) {
         Ok(root)
     } else {
-        Err(format!("workspace root is not authorized: {}", super::to_canon(root)))
+        Err(format!(
+            "workspace root is not authorized: {}",
+            super::to_canon(root)
+        ))
     }
 }
 
 pub(crate) fn authorize_mutation_entry_path(path: &Path, root: &Path) -> Result<(), String> {
     let ws = backend_for(&WorkspaceEnv::Local);
-    authorize_mutation_entry(
-        &*ws,
-        &path.to_string_lossy(),
-        &super::to_canon(root),
-    )
+    authorize_mutation_entry(&*ws, &path.to_string_lossy(), &super::to_canon(root))
 }
 
 fn move_conflict(metadata: &Meta, replaceable: bool) -> FsMoveResult {
@@ -342,270 +341,15 @@ pub(crate) fn create_dir(ws: &dyn Workspace, path: &str) -> Result<(), String> {
     })
 }
 
-/// Renames (or moves) a path. Refuses to overwrite an existing target.
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_rename(
-    index: State<'_, FileIndexState>,
-    from: String,
-    to: String,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<(), String> {
-    let index = index.inner().clone();
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        rename(&*backend_for(&workspace), &from, &to)?;
-        note_changed_in(&index, &workspace, &from);
-        note_changed_in(&index, &workspace, &to);
-        Ok(())
-    })
-    .await
-}
-
-pub(crate) fn rename(ws: &dyn Workspace, from: &str, to: &str) -> Result<(), String> {
-    if !exists(ws, from) {
-        return Err(format!("not found: {from}"));
-    }
-    if exists(ws, to) {
-        return Err(format!("already exists: {to}"));
-    }
-    // The backend's rename never replaces, so a target created after the
-    // check above is refused rather than overwritten.
-    ws.rename(from, to).map_err(|e| {
-        log::debug!("fs_rename({from} -> {to}) failed: {e}");
-        e.to_string()
-    })
-}
-
-/// Moves a path without clobbering unless replacement was explicitly approved.
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_move(
-    app: AppHandle,
-    from: String,
-    to: String,
-    root: String,
-    expected_conflict: Option<String>,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<FsMoveResult, String> {
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let ws = backend_for(&workspace);
-        let root = resolve_authorized_root(&*ws, &root, &app.state::<WorkspaceRegistry>())?;
-        let moved = fs_move_impl(&*ws, &from, &to, &root, expected_conflict.as_deref())?;
-        if moved == FsMoveResult::Moved {
-            let index = app.state::<FileIndexState>();
-            note_changed_in(&index, &workspace, &from);
-            note_changed_in(&index, &workspace, &to);
-        }
-        Ok(moved)
-    })
-    .await
-}
-
-pub(crate) fn fs_move_impl(
-    ws: &dyn Workspace,
-    from: &str,
-    to: &str,
-    root: &str,
-    expected_conflict: Option<&str>,
-) -> Result<FsMoveResult, String> {
-    authorize_mutation_entry(ws, from, root)?;
-    authorize_mutation_entry(ws, to, root)?;
-    if same_spelling(ws.env(), from, to) {
-        return Ok(FsMoveResult::Moved);
-    }
-    let from_meta = metadata_if_exists(ws, from)
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| format!("not found: {from}"))?;
-    let to_meta = metadata_if_exists(ws, to).map_err(|error| error.to_string())?;
-    let replaceable =
-        |to_meta: &Meta| from_meta.kind != EntryKind::Dir && to_meta.kind != EntryKind::Dir;
-
-    if let Some(to_meta) = to_meta {
-        let replaceable = replaceable(&to_meta);
-        if !replaceable || expected_conflict != Some(to_meta.token.as_str()) {
-            return Ok(move_conflict(&to_meta, replaceable));
-        }
-        ws.replace_file(from, to).map_err(|error| {
-            log::warn!("fs_move replace({from} -> {to}) failed: {error}");
-            error.to_string()
-        })?;
-        return Ok(FsMoveResult::Moved);
-    }
-
-    match ws.rename(from, to) {
-        Ok(()) => Ok(FsMoveResult::Moved),
-        Err(error) if is_conflict(&error) => {
-            let to_meta = metadata_if_exists(ws, to)
-                .map_err(|metadata_error| metadata_error.to_string())?
-                .ok_or_else(|| "destination changed while moving".to_string())?;
-            Ok(move_conflict(&to_meta, replaceable(&to_meta)))
-        }
-        Err(error) => {
-            log::warn!("fs_move({from} -> {to}) failed: {error}");
-            Err(error.to_string())
-        }
-    }
-}
-
-/// Deletes a file or directory (recursively for dirs). Callers are
-/// responsible for confirming destructive operations with the user.
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_delete(
-    index: State<'_, FileIndexState>,
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<(), String> {
-    let index = index.inner().clone();
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        delete_path(&*backend_for(&workspace), &path)?;
-        note_changed_in(&index, &workspace, &path);
-        Ok(())
-    })
-    .await
-}
-
-pub(crate) fn delete_path(ws: &dyn Workspace, path: &str) -> Result<(), String> {
-    remove_path(ws, path).map_err(|e| {
-        log::warn!("fs_delete({path}) failed: {e}");
-        e.to_string()
-    })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_delete_batch(
-    app: AppHandle,
-    paths: Vec<String>,
-    root: String,
-    workspace: Option<WorkspaceEnv>,
-) -> FsDeleteBatchResult {
-    let count = paths.len();
-    tauri::async_runtime::spawn_blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let ws = backend_for(&workspace);
-        let Ok(root) = resolve_authorized_root(&*ws, &root, &app.state::<WorkspaceRegistry>())
-        else {
-            return FsDeleteBatchResult {
-                deleted: Vec::new(),
-                failed: paths.len(),
-            };
-        };
-        let result = fs_delete_batch_impl(&*ws, paths, &root);
-        let index = app.state::<FileIndexState>();
-        for deleted in &result.deleted {
-            note_changed_in(&index, &workspace, deleted);
-        }
-        result
-    })
-    .await
-    .unwrap_or(FsDeleteBatchResult {
-        deleted: Vec::new(),
-        failed: count,
-    })
-}
-
-pub(crate) fn fs_delete_batch_impl(
-    ws: &dyn Workspace,
-    paths: Vec<String>,
-    root: &str,
-) -> FsDeleteBatchResult {
-    let mut deleted = Vec::with_capacity(paths.len());
-    let mut failed = 0;
-    for path in paths {
-        let result = authorize_mutation_entry(ws, &path, root)
-            .and_then(|()| remove_path(ws, &path).map_err(|error| error.to_string()));
-        match result {
-            Ok(()) => deleted.push(path),
-            Err(error) => {
-                failed += 1;
-                log::warn!("fs_delete_batch({path}) failed: {error}");
-            }
-        }
-    }
-    FsDeleteBatchResult { deleted, failed }
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn c_path(path: &Path) -> io::Result<std::ffi::CString> {
-    use std::os::unix::ffi::OsStrExt;
-    std::ffi::CString::new(path.as_os_str().as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains a NUL byte"))
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
-    let from = c_path(from)?;
-    let to = c_path(to)?;
-    let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-#[cfg(target_os = "linux")]
-pub(crate) fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
-    let from = c_path(from)?;
-    let to = c_path(to)?;
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            from.as_ptr(),
-            libc::AT_FDCWD,
-            to.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn move_file_windows(from: &Path, to: &Path, replace: bool) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{
-        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-    };
-
-    let from: Vec<u16> = from.as_os_str().encode_wide().chain(Some(0)).collect();
-    let to: Vec<u16> = to.as_os_str().encode_wide().chain(Some(0)).collect();
-    let flags = MOVEFILE_WRITE_THROUGH
-        | if replace {
-            MOVEFILE_REPLACE_EXISTING
-        } else {
-            0
-        };
-    let result = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), flags) };
-    if result != 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
-    move_file_windows(from, to, false)
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-pub(crate) fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
-    if metadata_if_exists(to)?.is_some() {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "destination already exists",
-        ));
-    }
-    std::fs::rename(from, to)
-}
+mod relocate;
+#[cfg(test)]
+pub(crate) use relocate::delete_path;
+#[cfg(test)]
+pub(crate) use relocate::fs_delete_batch_impl;
+pub(crate) use relocate::fs_move_impl;
+#[cfg(test)]
+pub(crate) use relocate::rename;
+pub use relocate::*;
 
 pub(crate) fn create_file_path(pth: &Path) -> Result<(), String> {
     let ws = backend_for(&WorkspaceEnv::Local);
@@ -614,6 +358,24 @@ pub(crate) fn create_file_path(pth: &Path) -> Result<(), String> {
 pub(crate) fn create_dir_path(pth: &Path) -> Result<(), String> {
     let ws = backend_for(&WorkspaceEnv::Local);
     create_dir(&*ws, &pth.to_string_lossy())
+}
+pub(crate) fn fs_move_impl_path(
+    from: &Path,
+    to: &Path,
+    root: &Path,
+    expected: Option<&str>,
+    workspace: &WorkspaceEnv,
+) -> Result<FsMoveResult, String> {
+    // Host spelling only; SSH callers use fs_move_impl with the backend.
+    let _ = workspace;
+    let ws = backend_for(&WorkspaceEnv::Local);
+    fs_move_impl(
+        &*ws,
+        &from.to_string_lossy(),
+        &to.to_string_lossy(),
+        &super::to_canon(root),
+        expected,
+    )
 }
 
 #[cfg(test)]

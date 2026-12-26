@@ -1,4 +1,4 @@
-import { editorRegistry } from "@/features/editor/registry";
+import { editorRegistry } from "@/features/editor/EditorRegistry";
 import type { FilePane } from "@/features/editor/FilePane";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import type { ComponentProps } from "solid-js";

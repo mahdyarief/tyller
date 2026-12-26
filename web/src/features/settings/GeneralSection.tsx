@@ -1,16 +1,8 @@
-import {
-  commands,
-  type SettingsPatch_Deserialize,
-  type ShellInfo,
-  type ThemePref,
-  type WslDistro,
-} from "@/core/commands";
+import type { ThemePref } from "@/core/commands";
 import { dyPrefs, setDyPref } from "@/core/dyPrefs";
 import { IS_MAC } from "@/core/platform";
-import { isRemoteWorkspace } from "@/core/remoteWorkspace";
-import type { OsNotificationResult } from "@/features/agents";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { Switch } from "@/ui/switch";
 import {
@@ -18,24 +10,19 @@ import {
   Moon02Icon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
-import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { createSignal, For, lazy, onSettled, Show } from "solid-js";
-import {
-  OnOff,
-  SectionHeader,
-  SettingGroup,
-  SettingRow,
-  SLIDERS,
-  useSettings,
-} from "./form";
+import { disable, enable } from "@tauri-apps/plugin-autostart";
+import { For, lazy, Show } from "solid-js";
+import { OnOff, SectionHeader, SettingGroup, SettingRow, SLIDERS } from "./SettingsForm";
 import {
   NUMBER_INPUT,
   PreferenceInput,
   PreferenceSelect,
   ToggleRow,
-} from "./preferences/controls";
+} from "./preferences/PreferenceControls";
+import { createGeneralSettings } from "./generalSettings";
+import type { NotificationTestState } from "./generalSettings";
 
-const Slider = lazy(() => import("@/ui/Slider"), { export: "Slider" });
+const Slider = lazy(() => import("@/ui/slider"), { export: "Slider" });
 const ResumeAgents = lazy(() =>
   import("./ResumeAgents").then((m) => ({ default: m.ResumeAgents })),
 );
@@ -59,11 +46,6 @@ const SCROLLBACK = [500, 1000, 2000, 5000, 10000, 25000];
 const LETTER_SPACINGS = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
 const SCROLL_SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 
-type NotificationTestState =
-  | OsNotificationResult
-  | "idle"
-  | "waiting"
-  | "sending";
 const notificationTestInfo: Record<NotificationTestState, [string, string]> = {
   idle: ["Test in 2s", "Send a native test notification after two seconds"],
   waiting: [
@@ -77,80 +59,8 @@ const notificationTestInfo: Record<NotificationTestState, [string, string]> = {
 };
 
 export function GeneralSection() {
-  const settings = useSettings();
-  const remote = isRemoteWorkspace();
-  const prefs = () => settings.prefs;
-  const update = (patch: SettingsPatch_Deserialize) => settings.update(patch);
-  const [shells, setShells] = createSignal<ShellInfo[]>([]);
-  const [wslDistros, setWslDistros] = createSignal<WslDistro[]>([]);
-  const [notificationTest, setNotificationTest] =
-    createSignal<NotificationTestState>("idle");
-  const [autostartBusy, setAutostartBusy] = createSignal(false);
-  const notificationPending = () =>
-    notificationTest() === "waiting" || notificationTest() === "sending";
-  const zoomValue = () => prefs().zoomLevel ?? 1;
-  let autostartChanged = false;
-
-  onSettled(() => {
-    let active = true;
-    if (!remote) {
-      void isEnabled()
-        .then((enabled) => {
-          if (active && !autostartChanged && enabled !== prefs().autostart) {
-            void update({ autostart: enabled }).catch(() => {});
-          }
-        })
-        .catch(() => {});
-    }
-    void commands
-      .ptyListShells()
-      .then((value) => {
-        if (active) setShells(value);
-      })
-      .catch(() => {});
-    void commands
-      .wslListDistros()
-      .then((value) => {
-        if (active) setWslDistros(value);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  });
-
-  const workspaceChoices = () => {
-    const configured = prefs().defaultWorkspaceEnv;
-    const choices: [string, string][] = [
-      ["local", "Windows"],
-      ...wslDistros().map(({ name }): [string, string] => [
-        `wsl:${name}`,
-        `WSL: ${name}`,
-      ]),
-    ];
-    if (
-      configured.startsWith("wsl:") &&
-      !choices.some(([id]) => id === configured)
-    ) {
-      choices.push([configured, `${configured.slice(4)} (unavailable)`]);
-    }
-    return choices;
-  };
-
-  const testNotification = async () => {
-    const sound = prefs().agentNotificationSound;
-    setNotificationTest("waiting");
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    setNotificationTest("sending");
-    try {
-      const { testAgentOsNotification } = await import(
-        "@/features/agents/lib/notify"
-      );
-      setNotificationTest(await testAgentOsNotification(sound));
-    } catch {
-      setNotificationTest("failed");
-    }
-  };
+  const generalState: ReturnType<typeof createGeneralSettings> = createGeneralSettings();
+  const { prefs, update, zoomValue, settings, shells, wslDistros, workspaceChoices, notificationPending, notificationTest, testNotification, setNotificationTest, remote, autostartBusy, setAutostartBusy } = generalState;
 
   return (
     <div class="flex flex-col gap-5">
@@ -515,7 +425,7 @@ export function GeneralSection() {
               checked={prefs().autostart}
               disabled={autostartBusy()}
               onCheckedChange={(autostart) => {
-                autostartChanged = true;
+                generalState.autostartChanged = true;
                 setAutostartBusy(true);
                 settings.submit(async () => {
                   try {

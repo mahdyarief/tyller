@@ -2,6 +2,7 @@
 // opencode and claude stand-ins get several tasks; the person sees one tab per
 // worker, clicks in one, and later types in it.
 
+import { closePanel } from "./lab-common.mjs";
 export async function reuseFlow(run, check) {
   const { wide, narrow } = run;
   const pages = [["wide", wide], ["narrow", narrow]];
@@ -15,10 +16,6 @@ export async function reuseFlow(run, check) {
     run.open(`complete-${slug}`);
     return run.waitEvent(`${head} is complete`, (e) => e.event === "completed" && e.label === head, 40_000);
   };
-  const closePanel = async (page) => {
-    const panel = run.panel(page);
-    if (await panel.isVisible().catch(() => false)) await panel.getByRole("button", { name: "Close", exact: true }).click();
-  };
   const list = (page) => page.getByRole("region", { name: "Workspace agents", exact: true });
   const toggle = (page) => page.getByRole("button", { name: "Toggle sidebar", exact: true }).first().click();
   const openList = async (page) => {
@@ -31,7 +28,7 @@ export async function reuseFlow(run, check) {
   /** One row per worker in the Agents list: its present task and state. */
   const rows = async (what, want) => {
     for (const [name, page] of pages) {
-      await closePanel(page);
+      await closePanel(run, page);
       await openList(page);
       await run.wait(`${what} in ${name}`, 15_000, async () => {
         const seen = await list(page).locator('button[data-child="true"]').evaluateAll((all) => all.map((row) => row.getAttribute("aria-label")));
@@ -78,7 +75,7 @@ export async function reuseFlow(run, check) {
   check("the next task goes on in the same tab and conversation", follow.name === "builder" && follow.sameTab === true && follow.conversation === "continues", JSON.stringify(follow));
   check("opencode resumed the same session after the old process ended", two.resumed && two.session === one.session && !two.oldAlive);
   for (const [name, page] of pages) {
-    await closePanel(page);
+    await closePanel(run, page);
     await run.showWorker(page, "builder");
     await run.wait(`one tab in ${name}`, 8000, async () => (await count(page, "builder")) === 1);
     check(`${name} has the same tabs as before`, JSON.stringify(await tabs(page)) === JSON.stringify(before) || page === narrow, JSON.stringify(await tabs(page)));

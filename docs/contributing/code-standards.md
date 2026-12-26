@@ -53,7 +53,7 @@ Checked in review.
 Checked in review.
 
 - Import another feature from its `index.ts` (`@/features/tabs`), and add what is missing there. Today 50 of 129 imports between features do; the rest reach for a file inside, so do not add to those. One exception: a deep dynamic `import()` that keeps code out of the startup graph.
-- `core/` and `ui/` do not import from `features/`. Two files still do: `core/ptyLifecycle.ts` and `ui/ToastStack.tsx`.
+- `core/` and `ui/` do not import from `features/`. Two files still do: `core/ptyLifecycle.ts` and `ui/toast-stack.tsx`.
 
 ## What the tools enforce
 

@@ -7,7 +7,7 @@ import {
 } from "@/features/shortcuts";
 import { Button } from "@/ui/button";
 import { AlertDialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { Kbd, KbdGroup } from "@/ui/kbd";
 import {
@@ -16,7 +16,7 @@ import {
   Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { ROW, SectionHeader, SettingGroup, useSettings } from "./form";
+import { ROW, SectionHeader, SettingGroup, useSettings } from "./SettingsForm";
 
 const capture = (event: KeyboardEvent): KeyBinding | undefined => {
   if (

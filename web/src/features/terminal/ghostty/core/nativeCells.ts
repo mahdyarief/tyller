@@ -1,4 +1,4 @@
-import type { GhosttyGpuGlyph } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyGpuGlyph } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type {
   Rgb,
   TerminalCellReader,

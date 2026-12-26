@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GhosttyTerminalModelApi } from "../../ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "../../ghostty/ghosttyTerminalModel";
 import { GhosttyBlockSession } from "../../ghostty/ghosttyBlockSessions";
 
 const presentation = vi.hoisted(() => ({

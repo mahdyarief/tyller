@@ -1,4 +1,4 @@
-import "./FileMedia.css";
+import "./file-media.css";
 import { lazy } from "solid-js";
 
 const LazyImagePreview = lazy(() => import("./ImagePreview"), {
@@ -7,6 +7,7 @@ const LazyImagePreview = lazy(() => import("./ImagePreview"), {
 
 import { createAssetGrant } from "@/core/assetGrant";
 import type { WorkspaceEnv } from "@/core/commands";
+import { formatBytes } from "@/core/formatBytes";
 import {
   bindMediaPlayback,
   type MediaPreviewKind,
@@ -89,11 +90,6 @@ export function FileMedia(props: {
   });
   const grant = createAssetGrant(() => props.path, workspace);
   const name = () => props.path.split(/[\\/]/).pop();
-  const formatBytes = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  };
   return (
     <Show
       when={grant.urlFor(props.path)}

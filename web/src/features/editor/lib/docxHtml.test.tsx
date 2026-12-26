@@ -1,6 +1,6 @@
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
-import { type DocNode, renderDocxNodes } from "./docxHtml";
+import { type DocNode, renderDocxNodes } from "./RenderDocxNodes";
 
 const text = (value: string): DocNode => ({
   nodeType: 3,

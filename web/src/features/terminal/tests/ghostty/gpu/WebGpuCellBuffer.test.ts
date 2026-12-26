@@ -4,7 +4,7 @@ import {
   MAX_WEBGPU_SURFACE_CELLS,
   nextWebGpuCellCapacity,
   packSearchMask,
-} from "../../../ghostty/gpu/WebGpuCellBuffer";
+} from "../../../ghostty/gpu/webGpuCellBuffer";
 
 describe("WebGPU cell buffer capacity", () => {
   it("uses bounded growth without power-of-two over-allocation", () => {

@@ -12,11 +12,14 @@ use tauri::{Emitter, Manager};
 use tempfile::NamedTempFile;
 
 use super::blocking;
+use super::FILE_MUTATIONS;
 use super::index::FileIndexState;
 use super::mutate::{note_changed, note_changed_in, resolve_authorized_root_path};
 use crate::modules::workspace::backend_for;
 use super::read_policy::readable;
 use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
+#[cfg(windows)]
+use tyller_workspace_core::paths::canonical_wsl_path;
 
 const MAX_READ_BYTES: u64 = 10 * 1024 * 1024; // 10 MB
 /// Binary previews (DOCX/XLSX) carry base64 over IPC, so this matches
@@ -93,222 +96,8 @@ fn mtime_millis(meta: &fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_read_file(
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-    force: Option<bool>,
-) -> Result<ReadResult, String> {
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        if workspace.is_ssh() {
-            return read_file_backend(&workspace, &path, force.unwrap_or(false));
-        }
-        read_file_sync(&resolve_path(&path, &workspace), force.unwrap_or(false))
-    })
-    .await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_read_binary(
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<ReadResultWithBytes, String> {
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        if workspace.is_ssh() {
-            use tyller_workspace_core::workspace::EntryKind;
-            let ws = backend_for(&workspace);
-            let meta = ws.metadata(&path).map_err(|e| e.to_string())?;
-            if meta.kind != EntryKind::File {
-                return Err("only regular files can be read".into());
-            }
-            let size = meta.len;
-            if size > MAX_BINARY_BYTES {
-                return Ok(ReadResultWithBytes::TooLarge {
-                    size,
-                    limit: MAX_BINARY_BYTES,
-                });
-            }
-            let read = ws
-                .read(&path, tyller_workspace_core::workspace::ReadRequest {
-                    offset: 0,
-                    limit: MAX_BINARY_BYTES,
-                })
-                .map_err(|e| e.to_string())?;
-            let bytes = read.bytes;
-            if bytes.len() > MAX_BINARY_BYTES as usize {
-                return Ok(ReadResultWithBytes::TooLarge {
-                    size,
-                    limit: MAX_BINARY_BYTES,
-                });
-            }
-            return Ok(ReadResultWithBytes::Binary {
-                content: base64::engine::general_purpose::STANDARD.encode(&bytes),
-                size,
-            });
-        }
-        let p = resolve_path(&path, &workspace);
-        let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
-        if !meta.is_file() {
-            return Err("only regular files can be read".into());
-        }
-        let size = meta.len();
-        if size > MAX_BINARY_BYTES {
-            return Ok(ReadResultWithBytes::TooLarge {
-                size,
-                limit: MAX_BINARY_BYTES,
-            });
-        }
-        let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
-        if bytes.len() > MAX_BINARY_BYTES as usize {
-            return Ok(ReadResultWithBytes::TooLarge {
-                size,
-                limit: MAX_BINARY_BYTES,
-            });
-        }
-        Ok(ReadResultWithBytes::Binary {
-            content: base64::engine::general_purpose::STANDARD.encode(&bytes),
-            size,
-        })
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn fs_read_bytes(
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<tauri::ipc::Response, String> {
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        if workspace.is_ssh() {
-            use tyller_workspace_core::workspace::EntryKind;
-            let ws = backend_for(&workspace);
-            let meta = ws.metadata(&path).map_err(|e| e.to_string())?;
-            if meta.kind != EntryKind::File {
-                return Err("only regular files can be read".into());
-            }
-            if meta.len > MAX_BINARY_BYTES {
-                return Err(format!("file is larger than {} MB", MAX_BINARY_BYTES / 1024 / 1024));
-            }
-            let bytes = ws
-                .read(&path, tyller_workspace_core::workspace::ReadRequest {
-                    offset: 0,
-                    limit: MAX_BINARY_BYTES,
-                })
-                .map_err(|e| e.to_string())?
-                .bytes;
-            if bytes.len() > MAX_BINARY_BYTES as usize {
-                return Err(format!("file is larger than {} MB", MAX_BINARY_BYTES / 1024 / 1024));
-            }
-            return Ok(tauri::ipc::Response::new(bytes));
-        }
-        let p = resolve_path(&path, &workspace);
-        let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
-        if !meta.is_file() {
-            return Err("only regular files can be read".into());
-        }
-        if meta.len() > MAX_BINARY_BYTES {
-            return Err(format!("file is larger than {} MB", MAX_BINARY_BYTES / 1024 / 1024));
-        }
-        let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
-        if bytes.len() > MAX_BINARY_BYTES as usize {
-            return Err(format!("file is larger than {} MB", MAX_BINARY_BYTES / 1024 / 1024));
-        }
-        Ok(tauri::ipc::Response::new(bytes))
-    })
-    .await
-}
-
-fn head_of(
-    mut bytes: Vec<u8>,
-    limit: u64,
-    size: u64,
-    partial_line: bool,
-    offset: u64,
-) -> Result<HeadResult, String> {
-    let truncated = bytes.len() as u64 > limit;
-    if bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) {
-        return Err("binary file".into());
-    }
-    if truncated {
-        bytes.truncate(limit as usize);
-        match bytes.iter().rposition(|byte| *byte == b'\n') {
-            Some(end) if !partial_line || end + 1 >= bytes.len() / 2 => bytes.truncate(end + 1),
-            _ if partial_line => {
-                if let Err(error) = std::str::from_utf8(&bytes) {
-                    if error.error_len().is_none() {
-                        bytes.truncate(error.valid_up_to());
-                    }
-                }
-            }
-            _ => return Err("the first line is too long to preview".into()),
-        }
-        if bytes.is_empty() {
-            return Err("the first line is too long to preview".into());
-        }
-    }
-    let consumed = bytes.len() as u64;
-    let content = String::from_utf8(bytes).map_err(|_| "binary file".to_string())?;
-    Ok(HeadResult {
-        content,
-        truncated,
-        size,
-        next_offset: if truncated { Some(offset.saturating_add(consumed)) } else { None },
-    })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_read_head(
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-    max_bytes: Option<u64>,
-    partial_line: Option<bool>,
-    offset: Option<u64>,
-) -> Result<HeadResult, String> {
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        if workspace.is_ssh() {
-            use tyller_workspace_core::workspace::EntryKind;
-            let ws = backend_for(&workspace);
-            let meta = ws.metadata(&path).map_err(|e| e.to_string())?;
-            if meta.kind != EntryKind::File {
-                return Err("only regular files can be read".into());
-            }
-            let limit = max_bytes.unwrap_or(MAX_HEAD_BYTES).clamp(1, MAX_HEAD_BYTES);
-            let start = offset.unwrap_or(0).min(meta.len);
-            let bytes = ws
-                .read(&path, tyller_workspace_core::workspace::ReadRequest {
-                    offset: start,
-                    limit,
-                })
-                .map_err(|e| e.to_string())?
-                .bytes;
-            return head_of(bytes, limit, meta.len, partial_line.unwrap_or(false), start);
-        }
-        let p = resolve_path(&path, &workspace);
-        let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
-        if !meta.is_file() {
-            return Err("only regular files can be read".into());
-        }
-        let limit = max_bytes.unwrap_or(MAX_HEAD_BYTES).clamp(1, MAX_HEAD_BYTES);
-        let size = meta.len();
-        let start = offset.unwrap_or(0).min(size);
-        // read up to limit+1 to detect truncation
-        let mut file = std::fs::File::open(&p).map_err(|e| e.to_string())?;
-        use std::io::{Read, Seek};
-        file.seek(std::io::SeekFrom::Start(start)).map_err(|e| e.to_string())?;
-        let mut buf = vec![0u8; (limit as usize) + 1];
-        let n = file.read(&mut buf).map_err(|e| e.to_string())?;
-        buf.truncate(n);
-        head_of(buf, limit, size, partial_line.unwrap_or(false), start)
-    })
-    .await
-}
+mod read;
+pub use read::*;
 
 fn read_file_sync(p: &Path, force: bool) -> Result<ReadResult, String> {
     let before = std::fs::metadata(p).map_err(|e| {
@@ -412,142 +201,15 @@ pub(super) struct FileWrittenEvent {
     pub(super) source: Option<String>,
 }
 
-fn stage_write(target: &Path, content: &[u8]) -> io::Result<NamedTempFile> {
-    let parent = target
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
-    let mut tmp = NamedTempFile::new_in(parent)?;
-    tmp.as_file_mut().write_all(content)?;
-    tmp.as_file_mut().sync_all()?;
-    Ok(tmp)
-}
+mod write;
+pub use write::*;
+pub(crate) use write::write_atomic;
+use write::publish_write;
+use write::stage_write;
 
-/// Atomic write via O_EXCL tempfile in the target's parent, then rename.
-pub(crate) fn write_atomic(target: &Path, content: &[u8]) -> io::Result<()> {
-    stage_write(target, content)?
-        .persist(target)
-        .map_err(|e| e.error)?;
-    Ok(())
-}
-
-fn publish_write(
-    tmp: NamedTempFile,
-    target: &Path,
-    original: Option<fs::Metadata>,
-) -> io::Result<(u64, bool)> {
-    let written = tmp.persist(target).map_err(|error| error.error)?;
-    if let Some(original) = &original {
-        let _ = written.set_permissions(original.permissions());
-    }
-    let mtime = written
-        .metadata()
-        .map(|meta| mtime_millis(&meta))
-        .unwrap_or(0);
-    Ok((mtime, original.is_none()))
-}
-
-/// Returns the new mtime without a follow-up stat.
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_write_file(
-    path: String,
-    content: String,
-    workspace: Option<WorkspaceEnv>,
-    source: Option<String>,
-    app: tauri::AppHandle,
-    index: tauri::State<'_, FileIndexState>,
-) -> Result<u64, String> {
-    let index = index.inner().clone();
-    let written_in = WorkspaceEnv::from_option(workspace.clone());
-    let (path, mtime) = blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        if workspace.is_ssh() {
-            let ws = backend_for(&workspace);
-            let written = ws.write_atomic(&path, content.as_bytes()).map_err(|e| e.to_string())?;
-            if written.created { note_changed_in(&index, &workspace, &path); }
-            return Ok((path, written.mtime_ms));
-        }
-        let target = resolve_path(&path, &workspace);
-        let write = || {
-            let tmp = stage_write(&target, content.as_bytes())?;
-            let _commit = super::FILE_MUTATIONS
-                .lock()
-                .map_err(|_| io::Error::other("file mutation lock poisoned"))?;
-            publish_write(tmp, &target, fs::metadata(&target).ok())
-        };
-        let (mtime, created) = write().map_err(|error| {
-            log::warn!("fs_write_file({}) failed: {error}", target.display());
-            error.to_string()
-        })?;
-        if created {
-            note_changed(&index, &target);
-        }
-        Ok((path, mtime))
-    })
-    .await?;
-    // A live server of the folder reloads its pages, also on a server where
-    // nothing else watches the folder.
-    app.state::<crate::modules::live_server::LiveServers>()
-        .note_written(&path, &written_in);
-    let _ = app.emit("fs:file-written", FileWrittenEvent { path, source });
-
-    Ok(mtime)
-}
-
-#[derive(Deserialize, Serialize, specta::Type, PartialEq, Eq)]
-pub struct EditorFileVersion {
-    hash: String,
-    size: u64,
-}
-
-#[derive(Serialize, specta::Type)]
-pub struct EditorFileRead {
-    file: ReadResult,
-    version: Option<EditorFileVersion>,
-}
-
-#[derive(Serialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum EditorSaveResult {
-    Saved {
-        version: EditorFileVersion,
-        mtime: u64,
-    },
-    Changed,
-    Unavailable,
-}
-
-fn content_version(content: &[u8]) -> EditorFileVersion {
-    EditorFileVersion {
-        hash: format!("{:x}", Sha256::digest(content)),
-        size: content.len() as u64,
-    }
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_read_editor_file(
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-    force: bool,
-) -> Result<EditorFileRead, String> {
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        if workspace.is_ssh() {
-            let file = read_file_backend(&workspace, &path, force)?;
-            let version = match &file { ReadResult::Text { content, .. } => Some(content_version(content.as_bytes())), _ => None };
-            return Ok(EditorFileRead { file, version });
-        }
-        let target = resolve_path(&path, &workspace);
-        let file = read_file_sync(&target, force)?;
-        let version = match &file {
-            ReadResult::Text { content, .. } => Some(content_version(content.as_bytes())),
-            _ => None,
-        };
-        Ok(EditorFileRead { file, version })
-    })
-    .await
-}
+mod editor_read;
+pub use editor_read::*;
+use editor_read::content_version;
 
 fn version_matches(file: fs::File, expected: &EditorFileVersion) -> io::Result<bool> {
     // Bound the read even if the file grows after checking its metadata.
@@ -619,93 +281,11 @@ fn save_editor_file(
     Ok((EditorSaveResult::Saved { version, mtime }, created))
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_save_editor_file(
-    path: String,
-    content: String,
-    expected: Option<EditorFileVersion>,
-    workspace: Option<WorkspaceEnv>,
-    app: tauri::AppHandle,
-) -> Result<EditorSaveResult, String> {
-    let written_in = WorkspaceEnv::from_option(workspace.clone());
-    let handle = app.clone();
-    let (path, result) = blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        if workspace.is_ssh() {
-            let ws = backend_for(&workspace);
-            if let Some(expected) = expected.as_ref() {
-                let cur = read_file_backend(&workspace, &path, false);
-                let matches = matches!(cur, Ok(ReadResult::Text { content, .. }) if content.len() as u64 == expected.size && content_version(content.as_bytes()).hash == expected.hash);
-                if !matches { return Ok((path.clone(), EditorSaveResult::Changed)); }
-            }
-            let written = ws.write_atomic(&path, content.as_bytes()).map_err(|e| e.to_string())?;
-            if written.created { note_changed_in(&handle.state::<FileIndexState>(), &workspace, &path); }
-            let result = EditorSaveResult::Saved { version: content_version(content.as_bytes()), mtime: written.mtime_ms };
-            return Ok((path, result));
-        }
-        let target = resolve_path(&path, &workspace);
-        let (result, created) = save_editor_file(&target, content.as_bytes(), expected.as_ref())
-            .map_err(|error| error.to_string())?;
-        if created {
-            note_changed(&handle.state::<FileIndexState>(), &target);
-        }
-        Ok((path, result))
-    })
-    .await?;
-    if matches!(&result, EditorSaveResult::Saved { .. }) {
-        // A live server of the folder reloads its pages on save.
-        app.state::<crate::modules::live_server::LiveServers>()
-            .note_written(&path, &written_in);
-        let _ = app.emit(
-            "fs:file-written",
-            FileWrittenEvent {
-                path,
-                source: Some("editor".to_owned()),
-            },
-        );
-    }
-    Ok(result)
-}
+mod editor_save;
+pub use editor_save::*;
 
-#[tauri::command]
-#[specta::specta]
-pub async fn fs_save_file_as(
-    path: String,
-    root: String,
-    content: String,
-    workspace: Option<WorkspaceEnv>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    let written_in = WorkspaceEnv::from_option(workspace.clone());
-    let app_for_live = app.clone();
-    let path_for_live = path.clone();
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let registry = app.state::<WorkspaceRegistry>();
-        if workspace.is_ssh() {
-            let ws = backend_for(&workspace);
-            use crate::modules::fs::mutate::{authorize_mutation_entry, resolve_authorized_root};
-            let root_c = resolve_authorized_root(&*ws, &root, &registry)?;
-            authorize_mutation_entry(&*ws, &path, &root_c)?;
-            if ws.metadata(&path).is_ok() { return Err(format!("already exists: {path}")); }
-            ws.create_file(&path).map_err(|e| e.to_string())?;
-            ws.write_atomic(&path, content.as_bytes()).map_err(|e| e.to_string())?;
-            note_changed_in(&app.state::<FileIndexState>(), &workspace, &path);
-            return Ok(());
-        }
-        let root = resolve_authorized_root_path(&root, &workspace, &registry)?;
-        let target = resolve_path(&path, &workspace);
-        let target = write_new_file(&target, &root, content.as_bytes())?;
-        note_changed(&app.state::<FileIndexState>(), &target);
-        Ok(())
-    })
-    .await?;
-    app_for_live
-        .state::<crate::modules::live_server::LiveServers>()
-        .note_written(&path_for_live, &written_in);
-    Ok(())
-}
+mod save_as;
+pub use save_as::*;
 
 fn write_new_file(
     target: &Path,
@@ -809,34 +389,6 @@ pub async fn fs_stat(
         stat_path(path, workspace)
     })
     .await
-}
-
-#[cfg(any(windows, test))]
-pub(crate) fn canonical_wsl_path(path: &str, distro: &str) -> Result<String, String> {
-    for host in ["wsl.localhost", "wsl$"] {
-        let prefix = format!("//{host}/{distro}");
-        if path
-            .get(..prefix.len())
-            .is_some_and(|p| p.eq_ignore_ascii_case(&prefix))
-        {
-            let tail = &path[prefix.len()..];
-            if tail.is_empty() {
-                return Ok("/".into());
-            }
-            if tail.starts_with('/') {
-                return Ok(tail.into());
-            }
-        }
-    }
-    let bytes = path.as_bytes();
-    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":/" {
-        return Ok(format!(
-            "/mnt/{}/{}",
-            (bytes[0] as char).to_ascii_lowercase(),
-            &path[3..]
-        ));
-    }
-    Err("canonical path is outside the workspace's WSL namespace".into())
 }
 
 fn validate_link_path(path: &str, local_only: Option<bool>) -> Result<(), String> {

@@ -1,5 +1,5 @@
-import { Tooltip } from "@/ui/Tooltip";
-import { Icon } from "@/ui/Icon";
+import { Tooltip } from "@/ui/tooltip";
+import { Icon } from "@/ui/icon";
 import { IncognitoIcon } from "@hugeicons/core-free-icons";
 
 export default function PrivateBadge() {

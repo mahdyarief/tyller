@@ -1,0 +1,202 @@
+//! Starting a proposal without a click.
+
+use super::*;
+
+/// The result of one automatic start, so the agent call can answer without
+/// leaking raw errors.
+pub(super) enum AutoResult {
+    Started,
+    LimitReached(Value),
+    Failed(String),
+    Asked,
+}
+
+pub(super) const START_FAILED: &str = "start_failed";
+
+impl AutoResult {
+    pub(super) fn failed_reply(reason: &str) -> Value {
+        json!({"status":"failed","reason":reason})
+    }
+}
+
+/// Runs the automatic start outside the locks: Reserve then Approve, with the
+/// compensation the start needs when either refuses. The calls are passed in
+/// so tests can run the real decision path without the app.
+pub(super) fn auto_start_with(
+    workers: &Mutex<Workers>,
+    start: &delegation::PendingStart,
+    cli: Option<&str>,
+    reserve: impl FnOnce(&delegation::PendingStart) -> Result<Value, String>,
+    approve: impl FnOnce(&delegation::PendingStart, &str) -> Result<Value, String>,
+) -> AutoResult {
+    let mut reserved: Option<String> = None;
+    let outcome = match reserve(start) {
+        Ok(reply) => match reply["approvalId"].as_str() {
+            Some(approval_id) => {
+                reserved = Some(approval_id.to_owned());
+                approve(start, approval_id).map(|_| ())
+            }
+            None => Err("stale_context".to_owned()),
+        },
+        Err(error) => Err(error),
+    };
+    if outcome.is_ok() {
+        if let Ok(mut host) = workers.lock() {
+            if let Some(c) = host
+                .coordinators
+                .get_mut(&start.space_id)
+                .filter(|c| c.pty == start.coordinator_pty && c.live)
+            {
+                c.remember_started(&start.proposal_id, &start.digest);
+            }
+        }
+        allow::log_auto_start(&start.space_id, &start.member.provider, start.allow_id);
+        return AutoResult::Started;
+    }
+    let error = outcome.err().unwrap_or_default();
+    let always = start.allow_id.is_none();
+    let result = if always && error == "limit_reached" {
+        let advice = match workers.lock() {
+            Ok(host) => allow::finished_own(
+                &host.live,
+                start.coordinator_pty,
+                &start.space_id,
+                start.activation_epoch,
+                &start.host_session,
+            ),
+            Err(_) => false,
+        };
+        AutoResult::LimitReached(allow::limit_reached(advice, cli))
+    } else if always {
+        AutoResult::Failed(START_FAILED.to_owned())
+    } else {
+        AutoResult::Asked
+    };
+    if let Ok(mut host) = workers.lock() {
+        // Never leave the reservation of this attempt behind (point 3).
+        let (batch, pending, run_id) = match &reserved {
+            Some(approval_id) => match host.tickets.get(approval_id) {
+                Some(t) => (
+                    Some(t.batch.batch_id.clone()),
+                    t.is_pending(),
+                    t.batch.members.first().map(|m| m.run_id.clone()),
+                ),
+                None => (None, false, None),
+            },
+            None => (None, false, None),
+        };
+        if let Some(batch) = batch {
+            host.registry.abandon_batch(&batch);
+        }
+        if let (Some(approval_id), true) = (&reserved, pending) {
+            host.tickets.remove(approval_id);
+        }
+        if always {
+            if matches!(result, AutoResult::Failed(_)) {
+                let now = clock();
+                let run_id = run_id.unwrap_or_else(|| start.proposal_id.clone());
+                let task = tasks::Task {
+                    task_id: run_id.clone(),
+                    title: start
+                        .member
+                        .title
+                        .clone()
+                        .unwrap_or_else(|| start.member.tab_name.clone()),
+                    tab_name: start.member.tab_name.clone(),
+                    provider: start.member.provider.clone(),
+                    model: start.member.model.clone(),
+                    role: start.member.role.clone(),
+                    state: "failed".into(),
+                    report: None,
+                    artifact: None,
+                    started_at: now,
+                    ended_at: now,
+                };
+                host.tasks.finish(&start.space_id, task);
+                host.prune_finished_reach();
+                if let Some(task_id) = start.member.task {
+                    let coordinator_live = host
+                        .coordinators
+                        .get(&start.space_id)
+                        .is_some_and(|c| c.live);
+                    let _ = host.tasklists.link_failed(
+                        &start.space_id,
+                        task_id,
+                        &run_id,
+                        None,
+                        coordinator_live,
+                        now,
+                    );
+                }
+            }
+            if let Some(c) = host.coordinators.get_mut(&start.space_id) {
+                c.proposals.remove(&start.proposal_id);
+            }
+        } else {
+            let same = host
+                .coordinators
+                .get(&start.space_id)
+                .is_some_and(|c| c.pty == start.coordinator_pty && c.live);
+            if let Some(c) = host.coordinators.get_mut(&start.space_id) {
+                if c.pty == start.coordinator_pty {
+                    if let Some(allow) = c.allow.take() {
+                        if Some(allow.id) == start.allow_id {
+                            allow::log_allow_end(&start.space_id, allow.id, "start_failed");
+                        } else {
+                            c.allow = Some(allow);
+                        }
+                    }
+                }
+                if same {
+                    if let Some(p) = c.proposals.get_mut(&start.proposal_id) {
+                        if p.member.is_none() {
+                            p.member = Some(start.member.clone());
+                        }
+                    }
+                } else {
+                    c.proposals.remove(&start.proposal_id);
+                }
+            }
+        }
+    }
+    result
+}
+
+/// Starts one proposal without a click through the existing reserve and approve
+/// path, outside the control request and the workers lock.
+pub(super) fn auto_start(app: &AppHandle, start: delegation::PendingStart) -> AutoResult {
+    let state = app.state::<Mutex<Workers>>();
+    let cli = app
+        .try_state::<crate::modules::control::ControlState>()
+        .and_then(|state| state.cli_path());
+    auto_start_with(
+        state.inner(),
+        &start,
+        cli.as_deref(),
+        |start| {
+            let reserve = Request {
+                space_id: start.space_id.clone(),
+                activation_epoch: start.activation_epoch,
+                boot_id: start.boot_id.clone(),
+                action: Action::Reserve {
+                    request_id: start.request_id.clone(),
+                    members: vec![start.member.clone()],
+                },
+            };
+            execute_inner(app, &start.caller, &reserve, Some(start))
+        },
+        |start, approval_id| {
+            let approve = Request {
+                space_id: start.space_id.clone(),
+                activation_epoch: start.activation_epoch,
+                boot_id: start.boot_id.clone(),
+                action: Action::Approve {
+                    request_id: start.request_id.clone(),
+                    approval_id: approval_id.to_owned(),
+                    members: vec![start.member.clone()],
+                },
+            };
+            execute_inner(app, &start.caller, &approve, Some(start))
+        },
+    )
+}

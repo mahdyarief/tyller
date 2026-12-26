@@ -596,7 +596,28 @@ describe("remote readiness and app separation guards", () => {
     expect(runtimeMain).toContain("newDocumentNonce()");
     expect(runtimeMain).toContain('"X-Tyller-Document": documentNonce');
     expect(runtimeMain).not.toContain("isTauri");
-    const app = read("web/src/app/App.tsx");
+    const app = [
+      "App.tsx",
+      "AppClosePrompts.tsx",
+      "AppOverlays.tsx",
+      "AppPanes.tsx",
+      "AppStatusBar.tsx",
+      "AppViews.tsx",
+      "appAgentActions.ts",
+      "appAgents.ts",
+      "appBase.ts",
+      "appCards.ts",
+      "appFiles.ts",
+      "appFolders.ts",
+      "appParts.ts",
+      "appPlaces.ts",
+      "appShortcuts.ts",
+      "appState.ts",
+      "appTabs.ts",
+      "appWorkers.ts",
+    ]
+      .map((file) => read(`web/src/app/${file}`))
+      .join("\n");
     expect(app).toContain("const workspaceAvailable = native || remote;");
     expect(app).toContain("if (remote) return RemoteTerminalSurface;");
     expect(app).toContain("scopedTabs.snapshot()?.version ?? null");
@@ -714,7 +735,9 @@ describe("stage 4 QA fixes (B4)", () => {
   });
 
   it("SpaceList reorders spaces remotely and keeps tab drag native-only", () => {
-    const src = read("web/src/features/spaces/SpaceList.tsx");
+    const src = ["SpaceList.tsx", "SpaceListRows.tsx", "spaceListState.ts"]
+      .map((file) => read(`web/src/features/spaces/${file}`))
+      .join("\n");
     expect(src).toContain('kind: "reorderSpaces"');
     expect(src).not.toContain("remote ? activate?.() : undefined");
   });
@@ -723,9 +746,9 @@ describe("stage 4 QA fixes (B4)", () => {
     const tabBar = read("web/src/features/tabs/TabBar.tsx");
     expect(tabBar).toContain("onFocusTab?: (tabId: number) => void;");
     expect(tabBar).toContain('aria-selected={active() ? "true" : "false"}');
-    const tabs = read("web/src/web/tabs.ts");
+    const tabs = read("web/src/web/remoteTabActions.ts");
     expect(tabs).toContain("focusTab(tabId: number)");
-    const app = read("web/src/app/App.tsx");
+    const app = read("web/src/app/AppViews.tsx");
     expect(app).toContain("remoteTabs?.focusTab(tabId)");
   });
 
@@ -751,7 +774,9 @@ describe("stage 4 QA fixes (B4)", () => {
   it("Monitor renders the unassigned message exactly once with one Retry", () => {
     const src = read("web/src/web/RemoteApp.tsx");
     expect(src.match(/UNASSIGNED_MESSAGE/g)?.length).toBe(2); // export + single render
-    expect(src).not.toContain("Access denied: this device has no authorized spaces");
+    for (const file of ["RemoteApp.tsx", "MonitorTabList.tsx", "monitorTabs.ts"]) {
+      expect(read(`web/src/web/${file}`)).not.toContain("Access denied: this device has no authorized spaces");
+    }
     expect(src.match(/>Retry</g)?.length ?? src.match(/Retry/g)?.length).toBeLessThanOrEqual(2);
   });
 });

@@ -1,108 +1,18 @@
-import type { LspCustomServer } from "@/core/commands";
 import { drivePathKey } from "@/core/desktopPaths";
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { TyllerLspClient } from "@/features/lsp/lib/client";
 import { type LspPreset, serverForLanguage } from "@/core/lspPresets";
 import { pathToFileUri } from "@/features/lsp/lib/uri";
-import type { Transport } from "codemirror-languageserver";
-
-export type LspSpawnConfig = {
-  command: string;
-  args: string[];
-  root: string;
-  presetId?: string;
-  sessionSlot?: number;
-  env?: Record<string, string>;
-  maxMemoryMb?: number;
-};
-
-export type LspExitInfo = {
-  code: number | null;
-  stderrTail: string;
-  reason: string | null;
-};
-
-export interface LspTransport extends Transport {
-  exitInfo: LspExitInfo | null;
-  start(config: LspSpawnConfig): Promise<void>;
-  stop(): Promise<void>;
-}
-
-type LspSessionStatus = "starting" | "running" | "error";
-export type LspRuntimeSession = {
-  key: string;
-  presetId: string;
-  root: string;
-  status: LspSessionStatus;
-};
-
-type Platform = {
-  isLocal(): boolean;
-  preferences(): {
-    lspActivation: Record<string, "enabled" | "dismissed">;
-    lspCustomServers: LspCustomServer[];
-  };
-  detectBinary(command: string): Promise<string | null>;
-  resolveRoot(path: string, markers: string[]): Promise<string | null>;
-  hostPid(): Promise<number>;
-  transport(): Promise<LspTransport>;
-  reportError(title: string, options: { description: string }): void;
-  runtime: {
-    upsertSession(session: LspRuntimeSession): void;
-    removeSession(key: string, presetId: string): void;
-    removeSessionQuiet(key: string): void;
-    bumpGeneration(presetId: string): void;
-    setFailed(presetId: string, reason: string): void;
-    clearFailed(presetId: string): void;
-  };
-};
-
-export type LspDocHandle = {
-  extension: Extension;
-  saved: () => void;
-  release: () => void;
-};
-
-const IDLE_SHUTDOWN_MS = 3 * 60 * 1000;
-const CRASH_WINDOW_MS = 5 * 60 * 1000;
-const MAX_CRASHES = 3;
-const SHUTDOWN_TIMEOUT_MS = 2000;
-const MAX_SESSIONS_PER_PRESET = 4;
-const CRASH_COOLDOWN_MS = [2_000, 10_000, 30_000];
-const EVICTION_MIN_AGE_MS = 10_000;
+import { CRASH_WINDOW_MS, MAX_CRASHES, MAX_SESSIONS_PER_PRESET, basename, EVICTION_MIN_AGE_MS, CRASH_COOLDOWN_MS, IDLE_SHUTDOWN_MS, SHUTDOWN_TIMEOUT_MS } from "./sessionTypes";
+import type { Platform, Managed, Starting, LspDocHandle, LspTransport } from "./sessionTypes";
 
 export function createLspSessionController(platform: Platform) {
-  type Managed = {
-    key: string;
-    slot: number;
-    preset: LspPreset;
-    root: string;
-    client: TyllerLspClient;
-    transport: LspTransport;
-    refs: Map<string, { tabId: number; count: number }>;
-    idleTimer: ReturnType<typeof setTimeout> | null;
-    closing: boolean;
-    suppressRetry?: boolean;
-    closePromise?: Promise<void>;
-    bornAt: number;
-  };
 
   const sessions = new Map<string, Managed>();
-  type Starting = {
-    presetId: string;
-    slot: number;
-    cancelled: boolean;
-    promise: Promise<Managed | null>;
-  };
   const creating = new Map<string, Starting>();
   const stopping = new Map<string, Promise<void>>();
   const crashTimes = new Map<string, number[]>();
   const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-  function basename(path: string): string {
-    return path.split(/[\\/]/).pop() ?? path;
-  }
 
   function crashedOut(key: string): boolean {
     const now = Date.now();
@@ -560,3 +470,13 @@ export function createLspSessionController(platform: Platform) {
     reportStopFailure,
   };
 }
+
+export type { LspSpawnConfig } from "./sessionTypes";
+
+export type { LspExitInfo } from "./sessionTypes";
+
+export type { LspTransport } from "./sessionTypes";
+
+export type { LspRuntimeSession } from "./sessionTypes";
+
+export type { LspDocHandle } from "./sessionTypes";

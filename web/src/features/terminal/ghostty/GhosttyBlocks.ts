@@ -5,7 +5,7 @@ import type {
   VisibleBlocks,
 } from "@/features/terminal/block/lib/blockTypes";
 import type { BlockMode } from "@/features/terminal/block/lib/modeMachine";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { GhosttyTerminalEvent } from "@tyller/ghostty-core/protocol";
 
 const MAX_BLOCKS = 1000;

@@ -1,5 +1,5 @@
 import { cn } from "@/core/utils";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import type { JSX } from "@solidjs/web";
 import { SearchIcon } from "@hugeicons/core-free-icons";
 import { omit } from "solid-js";

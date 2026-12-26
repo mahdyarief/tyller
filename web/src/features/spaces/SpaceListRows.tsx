@@ -1,0 +1,183 @@
+import type {
+  SpaceMeta_Serialize,
+  SpaceView_Serialize,
+  Tab_Serialize,
+  TabEdge,
+} from "@/core/commands";
+import { useTopic } from "@/core/state";
+import { type TabAgents, TabIcon, tabLabel } from "@/features/tabs";
+import { Icon } from "@/ui/icon";
+import { Cancel01Icon, type Delete02Icon } from "@hugeicons/core-free-icons";
+import type { JSX } from "@solidjs/web";
+import { Show, untrack } from "solid-js";
+import { edgeFor } from "./spaceListState";
+import type { Source, Target } from "./spaceListState";
+
+const colors = [
+  "oklch(0.62 0.17 254)",
+  "oklch(0.60 0.18 296)",
+  "oklch(0.65 0.16 162)",
+  "oklch(0.74 0.16 78)",
+  "oklch(0.64 0.20 18)",
+  "oklch(0.68 0.13 212)",
+  "oklch(0.68 0.18 44)",
+  "oklch(0.66 0.19 350)",
+];
+
+function accent(space: SpaceMeta_Serialize) {
+  return colors[space.color ?? -1] ?? "var(--primary)";
+}
+
+export function SpaceAvatar(props: { space: SpaceMeta_Serialize; active: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      class={[
+        "flex size-5 shrink-0 items-center justify-center rounded-[5px] text-[10px] font-semibold leading-none ring-1 ring-inset",
+        props.active
+          ? "ring-transparent"
+          : "ring-border/50 text-muted-foreground",
+      ]}
+      style={
+        props.active
+          ? {
+              color: accent(props.space),
+              "background-color": `color-mix(in oklch, ${accent(props.space)} 16%, transparent)`,
+              "box-shadow": `inset 0 0 0 1px color-mix(in oklch, ${accent(props.space)} 35%, transparent)`,
+            }
+          : undefined
+      }
+    >
+      {props.space.name.trim()[0]?.toUpperCase() || "?"}
+    </span>
+  );
+}
+
+export function ConnectedSpace(props: {
+  id: string;
+  here: boolean;
+  view: SpaceView_Serialize | undefined;
+  /** `tabs` is undefined until the host has answered. */
+  children: (
+    tabs: () => readonly Tab_Serialize[] | undefined,
+  ) => JSX.Element;
+}) {
+  const topic = useTopic(`space:${untrack(() => props.id)}`);
+  const tabs = () =>
+    !props.here
+      ? []
+      : (props.view ?? (topic.value as SpaceView_Serialize | null | undefined))
+          ?.tabs;
+  return props.children(tabs);
+}
+
+function subtitle(tab: Tab_Serialize) {
+  if (tab.kind === "terminal")
+    return (
+      tab.cwd?.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || tab.cwd
+    );
+  if (tab.kind === "editor" || tab.kind === "markdown")
+    return tab.path.split(/[\\/]/).filter(Boolean).at(-2);
+}
+
+export function TabRow(props: {
+  tab: Tab_Serialize;
+  agents?: TabAgents;
+  dragging: Source | undefined;
+  drop: Target | undefined;
+  onStart(event: PointerEvent): void;
+  onMove(event: PointerEvent): void;
+  onEnd(event: PointerEvent, activate?: () => void): void;
+  onJump(): void;
+  onClose(): void;
+}) {
+  return (
+    <div
+      data-drop="tab"
+      data-tab-id={props.tab.id}
+      class={[
+        "group/tab relative flex select-none items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-accent/50",
+        props.dragging?.kind === "tab" &&
+          props.dragging.id === props.tab.id &&
+          "opacity-50",
+      ]}
+    >
+      <Show when={edgeFor(props.drop, "tab", props.tab.id)}>
+        {(edge) => <DropLine edge={edge()} />}
+      </Show>
+      <TabIcon tab={props.tab} agents={props.agents} />
+      <button
+        type="button"
+        class="flex min-w-0 flex-1 cursor-pointer flex-col rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        onPointerDown={props.onStart}
+        onPointerMove={props.onMove}
+        onPointerUp={(event) => props.onEnd(event, props.onJump)}
+        onPointerCancel={props.onEnd}
+        onLostPointerCapture={props.onEnd}
+        onClick={(event) => {
+          if (event.detail === 0) props.onJump();
+        }}
+      >
+        <span
+          data-tab-label
+          class="w-full truncate text-[11.5px] leading-tight"
+        >
+          {tabLabel(props.tab)}
+        </span>
+        <Show when={subtitle(props.tab)}>
+          <span class="w-full truncate text-[9.5px] leading-tight text-muted-foreground/55">
+            {subtitle(props.tab)}
+          </span>
+        </Show>
+      </button>
+      <button
+        type="button"
+        aria-label="Close tab"
+        class="flex size-4 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-focus-within/tab:opacity-70 group-hover/tab:opacity-70 hover:opacity-100"
+        onClick={props.onClose}
+      >
+        <Icon icon={Cancel01Icon} size={11} strokeWidth={2} />
+      </button>
+    </div>
+  );
+}
+
+export function DropLine(props: { edge: TabEdge }) {
+  return (
+    <span
+      aria-hidden="true"
+      class={[
+        "pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-primary",
+        props.edge === "before"
+          ? "top-0 -translate-y-1/2"
+          : "bottom-0 translate-y-1/2",
+      ]}
+    />
+  );
+}
+
+export function RowAction(props: {
+  icon: typeof Delete02Icon;
+  label: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  onClick(): void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={props.label}
+      title={props.label}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      class={[
+        "flex size-5 items-center justify-center rounded-md text-muted-foreground/70 transition-colors disabled:pointer-events-none disabled:opacity-50",
+        props.destructive
+          ? "hover:bg-destructive/10 hover:text-destructive"
+          : "hover:bg-accent hover:text-foreground",
+      ]}
+    >
+      <Icon icon={props.icon} size={13} strokeWidth={1.75} />
+    </button>
+  );
+}

@@ -15,7 +15,7 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
-} from "@/ui/resizable/Resizable";
+} from "@/ui/resizable/resizable";
 import {
   createEffect,
   createMemo,

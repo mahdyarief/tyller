@@ -3,7 +3,7 @@ import { ThemeProvider, useTheme } from "@/features/theme/ThemeProvider";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SettingsProvider } from "../form";
+import { SettingsProvider } from "../SettingsForm";
 import { ThemesSection } from "../ThemesSection";
 
 const ipc = vi.hoisted(() => ({
