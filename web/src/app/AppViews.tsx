@@ -7,7 +7,7 @@ import {
   GitHistoryPane,
   ReviewPane,
   SourceControlPanel,
-} from "@/app/repositoryViews";
+} from "@/app/RepositoryViews";
 import type { PaneContentData, PaneContentRegistry } from "@/features/panes";
 import { createMemo, Loading, lazy, Show } from "solid-js";
 
