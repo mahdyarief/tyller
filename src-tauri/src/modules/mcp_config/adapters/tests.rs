@@ -51,7 +51,7 @@ fn aliases_share_one_revision_and_unverified_agents_have_terminal_hints() {
 #[test]
 fn home_confirmation_is_per_file_and_applies_to_undo() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
+    let root = &check_root(dir.path()).unwrap();
     assert!(is_home(root, Some(&root.join("."))));
     assert!(!is_home(root, Some(&root.join("other"))));
     assert!(!is_home(root, None));
@@ -74,7 +74,7 @@ fn home_confirmation_is_per_file_and_applies_to_undo() {
         };
         std::fs::write(&path, original).unwrap();
         let apply = |changes: &Value| {
-            save::save_at_scope(root, &root.join("private"), changes, &|| Ok(()), true)
+            save::save_at_scope(root, &root.join("private"), changes, &|| Ok(()), Some(root))
         };
         let mut request = change(
             root,

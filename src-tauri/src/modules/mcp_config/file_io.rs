@@ -23,9 +23,30 @@ fn check_policy(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn check_root(root: &Path) -> Result<(), String> {
+pub(super) fn check_root(root: &Path) -> Result<PathBuf, String> {
     check_policy(root)?;
-    directory(root, false, false).map(|_| ())
+    #[cfg(unix)]
+    let root = {
+        if !root.is_absolute()
+            || root
+                .components()
+                .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(IO.into());
+        }
+        // Resolve system aliases such as /var before the trusted project boundary.
+        // The root itself and every component below it still require O_NOFOLLOW.
+        let physical = match (root.parent(), root.file_name()) {
+            (Some(parent), Some(name)) => parent.canonicalize().map_err(|_| IO)?.join(name),
+            _ => root.to_owned(),
+        };
+        check_policy(&physical)?;
+        physical
+    };
+    #[cfg(windows)]
+    let root = root.to_owned();
+    directory(&root, false, false)?;
+    Ok(root)
 }
 
 pub(super) fn config_path(root: &Path, file: &str) -> Result<PathBuf, String> {

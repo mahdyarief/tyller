@@ -37,10 +37,15 @@ fn rename(entry: &mut Fields, from: &str, to: &str) -> Result<(), String> {
 
 pub(super) fn is_home(root: &Path, home: Option<&Path>) -> bool {
     home.is_some_and(|home| {
-        home == root
-            || home
-                .canonicalize()
-                .is_ok_and(|h| root.canonicalize().is_ok_and(|r| r == h))
+        if home == root {
+            return true;
+        }
+        // Unix callers already checked the physical project path.
+        #[cfg(windows)]
+        let Ok(root) = root.canonicalize() else {
+            return false;
+        };
+        home.canonicalize().is_ok_and(|h| h == root)
     })
 }
 

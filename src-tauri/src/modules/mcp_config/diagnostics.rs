@@ -49,7 +49,7 @@ impl Status {
 }
 
 fn inspect(root: &Path, path: Option<&OsStr>) -> Result<Value, String> {
-    check_root(root).map_err(|_| "Project unavailable")?;
+    let root = &check_root(root).map_err(|_| "Project unavailable")?;
     let mut checks = Checks::new(root, path);
     let mut results = Vec::new();
     for agent in Agent::ALL {

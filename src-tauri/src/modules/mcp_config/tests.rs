@@ -479,16 +479,94 @@ fn json_edits_survive_odd_layouts() {
 
 #[cfg(unix)]
 #[test]
-fn refuses_linked_ancestors_and_hard_links() {
+fn saves_and_reads_through_a_symlinked_ancestor() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("project");
     std::fs::create_dir(&root).unwrap();
     let link = dir.path().join("alias");
     std::os::unix::fs::symlink(dir.path(), &link).unwrap();
-    assert!(read(&link.join("project")).unwrap_err().contains("symlink"));
+    let project = link.join("project");
+    let empty = read(&project).unwrap();
+    let saved = save(
+        &project,
+        empty["revision"].as_str().unwrap(),
+        json!({"s": {"command": "node"}}),
+    )
+    .unwrap();
+    assert_eq!(saved["servers"]["s"]["present"], json!(["command"]));
+    assert_eq!(read(&root).unwrap(), saved);
+    assert_eq!(read(&project).unwrap(), saved);
+    let updated = save(
+        &project,
+        saved["revision"].as_str().unwrap(),
+        json!({"s": {"command": "python"}}),
+    )
+    .unwrap();
+    assert_ne!(updated["revision"], saved["revision"]);
+    assert!(root.join("private").join(BACKUP_FILE).is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_symlinks_below_a_root_with_a_symlinked_ancestor() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    let outside = dir.path().join("outside");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::create_dir(&outside).unwrap();
+    let alias = dir.path().join("alias");
+    symlink(dir.path(), &alias).unwrap();
+    let project = alias.join("project");
+    let revision = view(&project, "codex").unwrap()["revision"].clone();
+    symlink(&outside, root.join(".codex")).unwrap();
+    assert!(view(&project, "codex").unwrap_err().contains("symlink"));
+    let error = save_as(
+        &project,
+        "codex",
+        revision.as_str().unwrap(),
+        json!({"s": {"command": "node"}}),
+    )
+    .unwrap_err();
+    assert!(error.contains("symlink"));
+    assert!(!outside.join("config.toml").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn rejects_retargeted_ancestors_and_protected_physical_paths() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let alias = dir.path().join("alias");
+    let project = alias.join("project");
+    for parent in ["one", "two", ".git"] {
+        std::fs::create_dir_all(dir.path().join(parent).join("project")).unwrap();
+    }
+    symlink(dir.path().join("one"), &alias).unwrap();
+    let empty = read(&project).unwrap();
+    std::fs::remove_file(&alias).unwrap();
+    symlink(dir.path().join("two"), &alias).unwrap();
+    let error = save(
+        &project,
+        empty["revision"].as_str().unwrap(),
+        json!({"s": {"command": "node"}}),
+    )
+    .unwrap_err();
+    assert!(error.contains("stale"));
+    assert!(!project.join(CONFIG_FILE).exists());
+    std::fs::remove_file(&alias).unwrap();
+    symlink(dir.path().join(".git"), &alias).unwrap();
+    assert!(read(&project).unwrap_err().contains("protected folder"));
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_hard_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     std::fs::write(root.join(CONFIG_FILE), "{}").unwrap();
     std::fs::hard_link(root.join(CONFIG_FILE), root.join("other")).unwrap();
-    assert!(read(&root).is_err());
+    assert!(read(root).is_err());
 }
 
 #[cfg(unix)]
@@ -496,7 +574,7 @@ fn refuses_linked_ancestors_and_hard_links() {
 fn private_backups_reject_shared_targets_and_swapped_directories() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
+    let root = check_root(dir.path()).unwrap();
     let private = root.join("private");
     write_backup(&private, CONFIG_FILE, b"fixture").unwrap();
     let file = private.join(BACKUP_FILE);
@@ -654,7 +732,7 @@ fn second_backup_failure_prevents_first_removal() {
         let dir = seeded();
         let root = dir.path();
         write(root, added_file, "{}");
-        let backup = root.join("private");
+        let backup = check_root(root).unwrap().join("private");
         // Use the platform's private backup permissions before blocking one path.
         write_backup(&backup, intact, b"previous").unwrap();
         std::fs::create_dir(file_io::backup_file(&backup, blocked)).unwrap();
