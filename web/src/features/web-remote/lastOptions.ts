@@ -1,6 +1,8 @@
 // How remote access was last turned on, so the status bar can turn it back
 // on in one click with the same bind, port and HTTPS choice as Settings.
 
+import { defaultStorage } from "@/core/defaultStorage";
+
 const KEY = "tyller.remoteAccess.last";
 
 export type RemoteBindChoice = "loopback" | "tailscale" | "all";
@@ -21,14 +23,6 @@ export const DEFAULT_REMOTE_OPTIONS: RemoteStartOptions = {
 };
 
 type OptionStorage = Pick<Storage, "getItem" | "setItem">;
-
-function defaultStorage(): OptionStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 const BINDS: readonly RemoteBindChoice[] = ["loopback", "tailscale", "all"];
 
