@@ -36,14 +36,8 @@ import {
 } from "./SettingsForm";
 import { NUMBER_INPUT } from "./preferences/PreferenceControls";
 import { OtherHostsInBrowser } from "./OtherHostsInBrowser";
-
-type AuditEntry = {
-  timestampMs: number;
-  deviceId: string;
-  deviceName: string;
-  cmd: string;
-  class: string;
-};
+import { RemoteActivity } from "@/features/settings/RemoteActivity";
+import type { AuditEntry } from "@/features/settings/remoteActivityModel";
 
 const BIND_LABEL: Record<RemoteBindChoice, string> = {
   loopback: "This computer only",
@@ -88,7 +82,7 @@ function CopyButton(props: { text: string; label: string; of?: string }) {
  */
 export function RemoteSection() {
   const [info, setInfo] = createSignal<RemoteAccessInfo_Serialize | null>(null);
-  const [audit, setAudit] = createSignal<AuditEntry[]>([]);
+  const [audit, setAudit] = createSignal<AuditEntry[] | null>();
   const [pairing, setPairing] = createSignal<PairingInfo | null>(null);
   // The last start, so the form matches what the status bar would turn on.
   const last = readRemoteOptions();
@@ -103,7 +97,7 @@ export function RemoteSection() {
     try {
       const [status, entries] = await Promise.all([
         commands.remoteAccessStatus(),
-        invoke<AuditEntry[]>("remote_audit_log").catch(() => []),
+        invoke<AuditEntry[]>("remote_audit_log").catch(() => null),
       ]);
       setInfo(status);
       setAudit(entries);
@@ -371,25 +365,7 @@ export function RemoteSection() {
         <OtherHostsInBrowser />
       </Show>
 
-      <Show when={audit().length > 0}>
-        <SettingGroup title="Recent remote commands">
-          <div class="max-h-44 overflow-y-auto px-3 py-2 text-[11px]">
-            <For each={audit().slice(0, 50)}>
-              {(entry) => (
-                <div class="flex flex-wrap items-baseline justify-between gap-x-3 py-0.5 text-muted-foreground">
-                  <span class="font-mono break-all text-foreground">
-                    {entry.cmd}
-                  </span>
-                  <span>
-                    {entry.deviceName} · {entry.class} ·{" "}
-                    {new Date(entry.timestampMs).toLocaleString()}
-                  </span>
-                </div>
-              )}
-            </For>
-          </div>
-        </SettingGroup>
-      </Show>
+      <RemoteActivity entries={audit()} />
     </div>
   );
 }
