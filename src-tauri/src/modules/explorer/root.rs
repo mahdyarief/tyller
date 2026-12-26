@@ -1,4 +1,25 @@
 use super::*;
+use crate::modules::fs::mutate::{resolve_authorized_root, resolve_authorized_root_path};
+use crate::modules::workspace::backend_for;
+
+/// The authorized folder every path of the explorer root must stay in.
+pub(super) fn canonical_root(
+    display: &str,
+    workspace: &WorkspaceEnv,
+    registry: &WorkspaceRegistry,
+) -> Result<PathBuf, String> {
+    let ws = backend_for(workspace);
+    let canonical = if workspace.is_ssh() {
+        PathBuf::from(resolve_authorized_root(&*ws, display, registry)?)
+    } else {
+        resolve_authorized_root_path(display, workspace, registry)?
+    };
+    let meta = ws.metadata(display).map_err(|e| e.to_string())?;
+    if meta.kind != tyller_workspace_core::workspace::EntryKind::Dir {
+        return Err("explorer root must be a directory".into());
+    }
+    Ok(canonical)
+}
 
 impl Root {
     pub(super) fn new(
@@ -258,7 +279,7 @@ impl Root {
                 continue;
             }
             let listing = self
-                .authorize_dir(app, &dir)
+                .authorize_dir(&app.state::<WorkspaceRegistry>(), &dir)
                 .and_then(|canonical| {
                     fs::tree::read_dir_unsorted(
                         &canonical,
@@ -283,12 +304,14 @@ impl Root {
         self.sync_watches(app, session);
     }
 
-    pub(super) fn authorize_dir(&self, app: &AppHandle, dir: &str) -> Result<PathBuf, String> {
+    pub(super) fn authorize_dir(
+        &self,
+        registry: &WorkspaceRegistry,
+        dir: &str,
+    ) -> Result<PathBuf, String> {
         let canonical = std::fs::canonicalize(resolve_path(dir, &self.workspace))
             .map_err(|error| error.to_string())?;
-        if canonical.starts_with(&self.canonical)
-            && app.state::<WorkspaceRegistry>().is_authorized(&canonical)
-        {
+        if canonical.starts_with(&self.canonical) && registry.is_authorized(&canonical) {
             Ok(canonical)
         } else {
             Err("directory is outside the authorized explorer root".into())

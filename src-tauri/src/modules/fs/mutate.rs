@@ -118,17 +118,24 @@ pub(crate) fn authorize_mutation_entry(
     }
 }
 
-// Legacy host-spelling wrappers, kept for the explorer and host tests that
-// already hold canonical `PathBuf`s. New callers use the backend forms above.
+/// The root as `std::fs::canonicalize` spells it, which on Windows is not the
+/// form we show: compare it only with paths from that same call.
 pub(crate) fn resolve_authorized_root_path(
     root: &str,
     workspace: &WorkspaceEnv,
     registry: &WorkspaceRegistry,
 ) -> Result<std::path::PathBuf, String> {
-    let ws = backend_for(workspace);
-    Ok(std::path::PathBuf::from(resolve_authorized_root(
-        &*ws, root, registry,
-    )?))
+    let root = registry
+        .canonicalize_cached(resolve_path(root, workspace))
+        .map_err(|error| format!("workspace root is not accessible: {error}"))?;
+    if registry.is_authorized(&root) {
+        Ok(root)
+    } else {
+        Err(format!(
+            "workspace root is not authorized: {}",
+            super::to_canon(root)
+        ))
+    }
 }
 
 pub(crate) fn authorize_mutation_entry_path(path: &Path, root: &Path) -> Result<(), String> {
@@ -444,7 +451,7 @@ pub(crate) fn fs_move_impl_path(
         &*ws,
         &from.to_string_lossy(),
         &to.to_string_lossy(),
-        &root.to_string_lossy(),
+        &super::to_canon(root),
         expected,
     )
 }

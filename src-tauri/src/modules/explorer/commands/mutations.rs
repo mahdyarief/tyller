@@ -15,7 +15,7 @@ pub async fn explorer_create(
     fs::blocking(move || {
         check_current(&app, &root, &owner)?;
         root.check_path(&parent)?;
-        root.authorize_dir(&app, &parent)?;
+        root.authorize_dir(&app.state::<WorkspaceRegistry>(), &parent)?;
         let name = name.trim();
         if name.is_empty()
             || Path::new(name).is_absolute()
