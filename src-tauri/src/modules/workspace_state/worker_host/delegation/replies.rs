@@ -156,6 +156,7 @@ pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
         "complete":run.complete,"status":run_status(run),"child":true,
         "startedAt":run.started_at,"updatedAt":run.updated_at,
         "conversation":conversation(run.continued)});
+    run.add_wait(&mut value);
     if run.is_free() {
         value["free"] = json!(true);
     }
@@ -186,5 +187,39 @@ pub(super) fn add_output(row: &mut Value, last: Option<u64>, quiet: bool) {
     }
     if quiet {
         row["quiet"] = json!(true);
+    }
+}
+
+#[cfg(test)]
+mod wait_tests {
+    use super::*;
+
+    #[test]
+    fn coordinator_sees_only_current_wait_evidence() {
+        let mut run = super::super::super::tests::live("space");
+        let read = |run: &Live| public_run("r", run, &Settings::default());
+        assert!(read(&run).get("wait").is_none());
+        for (result, reason) in [
+            (TypeBrief::Trust, "trust"),
+            (TypeBrief::AfterPrompt("sign_in"), "sign_in"),
+            (TypeBrief::Question, "input"),
+            (TypeBrief::Timeout, "timeout"),
+            (TypeBrief::NotReady, "unknown"),
+            (TypeBrief::Sent, "clear"),
+        ] {
+            run.type_result(result);
+            let seen = read(&run);
+            assert_eq!(seen["wait"]["reason"], reason);
+            assert_eq!(seen["wait"]["observedAt"], run.updated_at);
+            assert_eq!(seen["wait"].as_object().unwrap().len(), 3);
+        }
+        run.set_report_state("help", None, Some("question"));
+        assert_eq!(read(&run)["wait"]["source"], "report");
+        assert_eq!(read(&run)["wait"]["reason"], "input");
+        assert!(run.answered());
+        assert!(read(&run).get("wait").is_none());
+        run.type_result(TypeBrief::Trust);
+        run.manual = true;
+        assert!(read(&run).get("wait").is_none());
     }
 }

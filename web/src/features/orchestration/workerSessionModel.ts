@@ -123,6 +123,11 @@ export type PasteState =
 
 export type Run = {
   conversation?: "new" | "continues";
+  wait?: {
+    reason: "input" | "trust" | "sign_in" | "timeout" | "clear" | "unknown";
+    source: "report" | "prompt" | "readiness";
+    observedAt: number;
+  };
   runId: string;
   tabName: string;
   status: string;

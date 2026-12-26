@@ -590,6 +590,7 @@ pub(super) fn live(space: &str) -> Live {
         handed: None,
         watched: false,
         paste_state: None,
+        wait: None,
         task_revision: 0,
         complete: false,
         talk: Default::default(),
@@ -1289,6 +1290,7 @@ fn each_typing_result_is_listed_for_a_reader_who_may_assign() {
         (TypeBrief::Typed, "typed"),
         (TypeBrief::Pasted, "pasted"),
     ] {
+        workers.live.get_mut("r").unwrap().paste_state = Some("typing");
         workers.worker_typed("space", "r", 3, result);
         let shown = row(&workers, assign);
         assert_eq!(shown["status"], "waiting_paste");
@@ -1309,6 +1311,7 @@ fn each_typing_result_is_listed_for_a_reader_who_may_assign() {
     sent.as_mut().unwrap().submitted((101, 0));
     assert!(sent.unwrap().paste.is_none());
 
+    workers.live.get_mut("r").unwrap().paste_state = Some("typing");
     workers.worker_typed("space", "r", 3, TypeBrief::Stopped);
     let stopped = row(&workers, assign);
     assert_eq!(stopped["status"], "waiting_paste");
@@ -1317,6 +1320,7 @@ fn each_typing_result_is_listed_for_a_reader_who_may_assign() {
         stopped.get("pasteState").is_none(),
         "typing ends on Stopped"
     );
+    workers.live.get_mut("r").unwrap().paste_state = Some("typing");
     workers.worker_typed("space", "r", 3, TypeBrief::Sent);
     let sent = row(&workers, assign);
     assert_eq!(sent["status"], "running");

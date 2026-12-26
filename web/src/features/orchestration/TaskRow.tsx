@@ -1,3 +1,4 @@
+import StartWait, { startReason } from "./StartWait";
 import { Button } from "@/ui/button";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
@@ -200,13 +201,14 @@ export default function TaskRow(props: {
       >
         <p class="break-words text-koma-dim">{item().report}</p>
       </Show>
+      <StartWait run={item().run} focus={session.focus} showButton={!!item().brief} />
       <Show
         when={item().state === "waiting_paste" && (pasteLine() || item().brief)}
       >
         <div class="flex min-w-0 flex-col items-start gap-1">
           <Show
-            when={pasteLine()}
-            fallback={
+            when={!startReason(item().run) && pasteLine()}
+            fallback={!startReason(item().run) &&
               <p class="break-words text-koma-dim">
                 {pasteHint(item().tabName)}
               </p>

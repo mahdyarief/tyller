@@ -20,6 +20,10 @@ pub(crate) enum TypeBrief {
     Stopped,
     NotReady,
     Question,
+    Trust,
+    SignIn,
+    Timeout,
+    AfterPrompt(&'static str),
     Typed,
     Pasted,
 }
@@ -29,10 +33,10 @@ impl TypeBrief {
     pub(crate) fn paste_state(self) -> Option<&'static str> {
         match self {
             Self::Sent | Self::Stopped => None,
-            Self::NotReady => Some("not_ready"),
-            Self::Question => Some("question"),
+            Self::NotReady | Self::Timeout => Some("not_ready"),
+            Self::Question | Self::Trust | Self::SignIn => Some("question"),
             Self::Typed => Some("typed"),
-            Self::Pasted => Some("pasted"),
+            Self::Pasted | Self::AfterPrompt(_) => Some("pasted"),
         }
     }
 }
@@ -56,28 +60,43 @@ const TIMING: Timing = Timing {
     queue_limit: QUEUE_LIMIT,
 };
 
-const PHRASES: [&str; 9] = [
-    "trust",
-    "(y/n)",
-    "[y/n]",
-    "log in",
-    "login",
-    "sign in",
-    "api key",
-    "enter to",
-    "to select",
-];
+fn prompt(matches: impl Fn(&str) -> bool) -> Option<TypeBrief> {
+    if matches("trust") {
+        Some(TypeBrief::Trust)
+    } else if ["log in", "login", "sign in", "api key"]
+        .into_iter()
+        .any(&matches)
+    {
+        Some(TypeBrief::SignIn)
+    } else if ["(y/n)", "[y/n]", "enter to", "to select"]
+        .into_iter()
+        .any(matches)
+    {
+        Some(TypeBrief::Question)
+    } else {
+        None
+    }
+}
 
-/// A short word list; a false alarm only means the person pastes by hand.
-pub(crate) fn asks(screen: &str) -> bool {
+fn before_prompt(screen: &str) -> Option<TypeBrief> {
     let screen = screen.to_lowercase();
-    PHRASES.iter().any(|phrase| screen.contains(phrase))
+    prompt(|phrase| screen.contains(phrase))
+}
+
+#[cfg(test)]
+fn asks(screen: &str) -> bool {
+    before_prompt(screen).is_some()
+}
+
+#[cfg(test)]
+fn asks_after(screen: &str, before: &str, text: &str) -> bool {
+    after_prompt(screen, before, text).is_some()
 }
 
 /// After the paste the screen also shows the task, so a phrase in it is not a
 /// question unless it appears more often than in the screen before. Only the
 /// longest end of the task that is on the screen is discounted once.
-pub(crate) fn asks_after(screen: &str, before: &str, text: &str) -> bool {
+fn after_prompt(screen: &str, before: &str, text: &str) -> Option<TypeBrief> {
     let screen = cleaned(screen).to_lowercase();
     let before = cleaned(before).to_lowercase();
     let text = cleaned(text).to_lowercase();
@@ -93,9 +112,16 @@ pub(crate) fn asks_after(screen: &str, before: &str, text: &str) -> bool {
     } else {
         screen.replacen(end, "\n", 1)
     };
-    PHRASES.iter().any(|phrase| {
+    prompt(|phrase| {
         let phrase = cleaned(phrase);
         count(&rest, &phrase) > count(&before, &phrase)
+    })
+    .map(|kind| {
+        TypeBrief::AfterPrompt(match kind {
+            TypeBrief::Trust => "trust",
+            TypeBrief::SignIn => "sign_in",
+            _ => "input",
+        })
     })
 }
 
@@ -174,7 +200,7 @@ impl Session {
                 break screen;
             }
             if started.elapsed() >= timing.ready_limit {
-                return TypeBrief::NotReady;
+                return before_prompt(&screen).unwrap_or(TypeBrief::Timeout);
             }
             thread::sleep(timing.poll);
         };
@@ -185,8 +211,8 @@ impl Session {
         if self.typed() {
             return TypeBrief::Typed;
         }
-        if asks(&before) {
-            return TypeBrief::Question;
+        if let Some(reason) = before_prompt(&before) {
+            return reason;
         }
         // A script can hide the name from the check at launch.
         if self.runs_freebuff() {
@@ -219,8 +245,8 @@ impl Session {
                 Ok(screen) => screen,
                 Err(_) => return TypeBrief::Pasted,
             };
-            if asks_after(&screen, &before, text) {
-                return TypeBrief::Pasted;
+            if let Some(reason) = after_prompt(&screen, &before, text) {
+                return reason;
             }
             if shown(&before, &screen, text) {
                 break true;
@@ -244,8 +270,8 @@ impl Session {
             Ok(screen) => screen,
             Err(_) => return TypeBrief::Pasted,
         };
-        if asks_after(&screen, &before, text) {
-            return TypeBrief::Pasted;
+        if let Some(reason) = after_prompt(&screen, &before, text) {
+            return reason;
         }
         if !still() {
             return TypeBrief::Stopped;

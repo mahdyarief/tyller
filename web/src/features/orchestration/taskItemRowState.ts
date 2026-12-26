@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { agentName } from "./AgentSelect";
+import { startReason } from "./StartWait";
 import { pasteHint } from "./PasteText";
 import type { Run, TaskStatus } from "./WorkerPanel";
 import { taskNextAction } from "./taskListState";
@@ -118,6 +119,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       }
       if (reason === "brief") {
         const run = newest();
+        if (startReason(run, task())) return "";
         return (
           (run ? pasteStateLine(run.pasteState) : undefined) ??
           pasteHint(run?.tabName)
