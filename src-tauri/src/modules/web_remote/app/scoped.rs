@@ -281,6 +281,7 @@ pub const SCOPED_COMMANDS: &[&str] = &[
     "host_stop_detached",
     "host_stop_all_detached",
     "host_reattach_detached",
+    "mcp_config_diagnostics",
     "mcp_config_read",
     "mcp_config_save",
     "agent_install",

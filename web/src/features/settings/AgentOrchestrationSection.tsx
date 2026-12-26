@@ -23,7 +23,7 @@ import {
 
 const McpManager = lazy(() => import("./mcp/McpManager"));
 type Target = {
-  mcpRoot?: string;
+  mcpAvailable?: boolean;
   root?: string | null;
   env?: WorkspaceEnv;
   id: string;
@@ -49,12 +49,12 @@ export function AgentOrchestrationSection() {
   const snapshot = () => (topic ? topic.value : local());
   const target = () =>
     snapshot()?.spaces.find((space) => space.id === selected());
-  const mcpRoot = () => {
+  const mcpSpace = () => {
     const space = target();
     if (!space) return undefined;
-    if (!remote) return space.mcpRoot;
+    if (!remote) return space.mcpAvailable ? space.id : undefined;
     if (!hasFullAccess() || space.env?.kind !== "local") return undefined;
-    return space.root ?? undefined;
+    return space.root ? space.id : undefined;
   };
   const note = () =>
     target() && !target()?.orchestrationManage
@@ -174,10 +174,10 @@ export function AgentOrchestrationSection() {
         </Show>
       </SettingGroup>
       <SettingsError message={error()} />
-      <Show when={mcpRoot()} keyed>
-        {(root) => (
+      <Show when={mcpSpace()} keyed>
+        {(spaceId) => (
           <Loading>
-            <McpManager root={root} />
+            <McpManager spaceId={spaceId} />
           </Loading>
         )}
       </Show>

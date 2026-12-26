@@ -1,87 +1,243 @@
 use super::*;
+use merge::{Edit, Reference};
+use std::collections::BTreeMap;
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Change {
+    v: u8,
+    agent: String,
+    revision: String,
+    #[serde(default)]
+    set: BTreeMap<String, Edit>,
+    #[serde(default)]
+    remove: Vec<String>,
+    #[serde(default)]
+    allow_shared: bool,
+    #[serde(default)]
+    allow_global: bool,
+}
+
+fn agent_by_id(id: &str) -> Result<Agent, String> {
+    Agent::ALL
+        .into_iter()
+        .find(|a| a.id() == id)
+        .ok_or_else(|| "Unknown agent".into())
+}
+
+fn source(root: &Path, reference: &Reference, name: &str) -> Result<Value, String> {
+    if reference.name != name {
+        return Err("Invalid source name".into());
+    }
+    let agent = agent_by_id(&reference.agent)?;
+    let (revision, servers) = read_file(root, agent, agent.file(root))?;
+    if reference.revision != revision {
+        return Err("stale revision: source changed on disk".into());
+    }
+    servers
+        .get(name)
+        .cloned()
+        .ok_or_else(|| "Missing source tool".into())
+}
 
 struct FileWrite {
     file: &'static str,
     path: PathBuf,
     old: Option<Vec<u8>>,
     new: Vec<u8>,
+    removal: bool,
+    sources: Vec<Reference>,
 }
 
-/// `changes` is a list of `{agent, revision, set: {name: entry}, remove: [name]}`.
-/// Every file is prepared and checked before the first one is written.
+#[cfg(test)]
 pub(super) fn save_with_backup(
     root: &Path,
     backup: &Path,
     changes: &Value,
 ) -> Result<Value, String> {
-    check_root(root)?;
-    let changes = changes.as_array().ok_or("changes must be a list")?;
-    let mut writes: Vec<FileWrite> = Vec::new();
-    let mut seen = Vec::new();
-    for change in changes {
-        let agent = Agent::ALL
-            .into_iter()
-            .find(|agent| change["agent"].as_str() == Some(agent.id()))
-            .ok_or("unknown agent")?;
-        if seen.contains(&agent) {
-            return Err(format!("{} is listed twice", agent.id()));
-        }
-        seen.push(agent);
-        writes.extend(prepare(root, agent, change)?);
-    }
-    let mut written = Vec::new();
-    for write in &writes {
-        write_file(root, backup, write).map_err(|error| {
-            if written.is_empty() {
-                error
-            } else {
-                format!("{error}. Already saved: {}", written.join(", "))
-            }
-        })?;
-        written.push(write.file);
-    }
-    read(root)
+    save_authorized(root, backup, changes, &|| Ok(()))
 }
 
-fn prepare(root: &Path, agent: Agent, change: &Value) -> Result<Option<FileWrite>, String> {
+pub(super) fn save_authorized(
+    root: &Path,
+    backup: &Path,
+    changes: &Value,
+    authorize: &impl Fn() -> Result<(), String>,
+) -> Result<Value, String> {
+    save_at_scope(
+        root,
+        backup,
+        changes,
+        authorize,
+        adapters::is_home(root, dirs::home_dir().as_deref()),
+    )
+}
+
+pub(super) fn save_at_scope(
+    root: &Path,
+    backup: &Path,
+    changes: &Value,
+    authorize: &impl Fn() -> Result<(), String>,
+    home: bool,
+) -> Result<Value, String> {
+    check_root(root)?;
+    if changes.get("undo").is_some() {
+        return restore(root, backup, changes, authorize, home);
+    }
+    let changes: Vec<Change> =
+        serde_json::from_value(changes.clone()).map_err(|_| "Invalid MCP changes")?;
+    if changes.is_empty() {
+        return Err("No MCP changes".into());
+    }
+    let mut writes = Vec::new();
+    let mut seen = Vec::new();
+    let mut statuses = Vec::new();
+    for change in &changes {
+        let agent = agent_by_id(&change.agent)?;
+        if change.v != 2
+            || seen.contains(&agent)
+            || change.set.is_empty() && change.remove.is_empty()
+            || !change.set.is_empty() && !change.remove.is_empty()
+        {
+            return Err("Invalid MCP changes".into());
+        }
+        agent.require_confirmation(home, change.allow_global)?;
+        seen.push(agent);
+        let file = agent.file(root);
+        let write = prepare(root, agent, change)?;
+        let status = if write.is_some() {
+            "pending"
+        } else {
+            "unchanged"
+        };
+        statuses.push(json!({"agent":agent.id(),"file":file,"status":status}));
+        if let Some(write) = write {
+            writes.push((statuses.len() - 1, write))
+        }
+    }
+    writes.sort_by_key(|(_, write)| write.removal);
+    let mut stages = Vec::new();
+    for (index, write) in &writes {
+        let staged = stage_write(backup, write);
+        match staged {
+            Ok(stage) => stages.push(stage),
+            Err(error) => {
+                statuses[*index]["status"] = json!("failed");
+                statuses[*index]["error"] = json!(error);
+                return Ok(result(root, statuses));
+            }
+        }
+    }
+    for ((index, write), stage) in writes.iter().zip(stages) {
+        match authorize().and_then(|_| publish(root, write, stage, authorize)) {
+            Ok(undo) => {
+                statuses[*index]["status"] = json!("saved");
+                if let Some(undo) = undo {
+                    statuses[*index]["undo"] = undo;
+                }
+            }
+            Err(error) => {
+                statuses[*index]["status"] = json!("failed");
+                statuses[*index]["error"] = json!(error);
+                break;
+            }
+        }
+    }
+    Ok(result(root, statuses))
+}
+
+fn result(root: &Path, statuses: Vec<Value>) -> Value {
+    let mut page = read(root).unwrap_or_else(|_| json!({"v":2,"files":[],"reloadFailed":true}));
+    page["results"] = Value::Array(statuses);
+    page
+}
+
+fn prepare(root: &Path, agent: Agent, change: &Change) -> Result<Option<FileWrite>, String> {
     let file = agent.file(root);
     let path = config_path(root, file)?;
     let old = read_bytes(&path, file)?;
-    let current = revision_of(old.as_deref().unwrap_or(&[]));
-    if change["revision"].as_str() != Some(&current) {
+    let current = projection::revision(root, file, old.as_deref())?;
+    if change.revision != current {
         return Err(format!("stale revision: {file} changed on disk"));
     }
     let mut doc = agent.parse(file, old.as_deref())?;
     let stored = agent.stored(&doc)?;
     let existing = page_servers(agent, &stored)?;
-    let empty = json!({});
-    let set = validate_servers(change.get("set").unwrap_or(&empty), "servers")?;
-    let place = |name| [agent.servers_at(), &[name]].concat();
-    for name in change["remove"].as_array().into_iter().flatten() {
-        let name = name.as_str().ok_or("server names must be strings")?;
-        if set.contains_key(name) {
-            return Err(format!("{name} is both set and removed"));
-        }
-        if stored.contains_key(name) {
-            doc.remove(&place(name))?;
-        }
+    let mut intended = doc.value()?;
+    let mut expected = &mut intended;
+    for key in agent.servers_at() {
+        let value = expected.entry(*key).or_insert_with(|| json!({}));
+        expected = value.as_object_mut().ok_or("Invalid server map")?;
     }
-    for (name, entry) in set {
-        if !stored.contains_key(name) {
-            check_new(agent, name, entry)?;
-        }
-        ensure_address_not_swapped(name, entry, &existing)?;
-        let entry = merge_object(existing.get(name).and_then(Value::as_object), entry, name)?;
-        let next = agent.to_file(&entry, stored.get(name));
-        // What the page leaves out of a plain entry is no change.
-        if stored
-            .get(name)
-            .is_some_and(|old| agent.to_page(old) == entry)
+    let place = |name| [agent.servers_at(), &[name]].concat();
+    let mut removed = std::collections::HashSet::new();
+    let mut sources = Vec::new();
+    for name in &change.remove {
+        if !merge::valid_name(name)
+            || !removed.insert(name)
+            || change.set.contains_key(name)
+            || !stored.contains_key(name)
         {
+            return Err("Invalid removal".into());
+        }
+        expected.remove(name);
+        doc.remove(&place(name)).map_err(|_| "Cannot remove tool")?;
+    }
+    for (name, edit) in &change.set {
+        if !merge::valid_name(name) {
+            return Err("Invalid tool name".into());
+        }
+        let previous = existing.get(name);
+        let reference = edit.reference()?;
+        let copied = reference
+            .map(|reference| source(root, reference, name))
+            .transpose()?;
+        if let Some(reference) = reference {
+            if reference.agent == agent.id() {
+                return Err("Choose a different source agent.".into());
+            }
+            sources.push(reference.clone());
+        }
+        let entry = if let Some(mut candidate) = copied {
+            if edit.replace_variant.is_some() {
+                let destination = previous.ok_or("No existing tool to replace.")?;
+                agent.replace_variant(candidate, destination)?
+            } else {
+                if previous.is_some() {
+                    return Err("Target already has this tool".into());
+                }
+                agent.prepare_copy(&mut candidate)?;
+                edit.apply(Some(&candidate))?
+            }
+        } else {
+            edit.apply(previous)?
+        };
+        if previous == Some(&entry) {
             continue;
         }
+        if agent == Agent::Freebuff
+            && entry.get("params").is_some()
+            && previous.is_some_and(|old| old["url"] != entry["url"])
+        {
+            return Err(
+                "Edit the remote parameters in the Freebuff terminal before changing the endpoint."
+                    .into(),
+            );
+        }
+        let next = agent.encode(&entry, stored.get(name))?;
+        expected.insert(name.clone(), next.clone());
         apply(&mut doc, &mut place(name), stored.get(name), &next)
-            .map_err(|e| format!("{file}: {e}"))?;
+            .map_err(|_| format!("{file} cannot be edited"))?;
+    }
+    #[cfg(unix)]
+    if !change.allow_shared
+        && old.is_some()
+        && file_io::shared(&path)?
+        && doc.text().as_bytes() != old.as_deref().unwrap_or_default()
+    {
+        return Err(format!(
+            "{file} is shared. Confirm that other users can read its contents before saving."
+        ));
     }
     let new = doc.text().into_bytes();
     if new.len() > MAX_BYTES {
@@ -90,12 +246,23 @@ fn prepare(root: &Path, agent: Agent, change: &Value) -> Result<Option<FileWrite
     if new == doc_bytes(agent, old.as_deref()) {
         return Ok(None);
     }
-    agent.parse(file, Some(&new))?;
+    let result = agent
+        .parse(file, Some(&new))?
+        .value()
+        .map_err(|_| "Invalid result")?;
+    if agent == Agent::Codex && expected.is_empty() && !result.contains_key("mcp_servers") {
+        intended.remove("mcp_servers");
+    }
+    if intended != result {
+        return Err(format!("{file} would lose configuration data"));
+    }
     Ok(Some(FileWrite {
         file,
         path,
         old,
         new,
+        removal: !change.remove.is_empty(),
+        sources,
     }))
 }
 
@@ -106,19 +273,6 @@ fn doc_bytes(agent: Agent, old: Option<&[u8]>) -> Vec<u8> {
         None if agent == Agent::Codex => Vec::new(),
         None => b"{}\n".to_vec(),
     }
-}
-
-fn check_new(agent: Agent, name: &str, entry: &Value) -> Result<(), String> {
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
-    if name.len() > 64 || !name.chars().all(plain) {
-        return Err(format!(
-            "{name}: use letters, digits, - and _ in a name, at most 64"
-        ));
-    }
-    if agent == Agent::Freebuff && entry.get("url").is_some_and(|url| !url.is_null()) {
-        return Err("Freebuff takes only tools that start with a command".into());
-    }
-    Ok(())
 }
 
 /// Writes only what differs, so comments beside the rest stay.
@@ -148,17 +302,105 @@ fn apply<'a>(
     Ok(())
 }
 
-fn write_file(root: &Path, backup: &Path, write: &FileWrite) -> Result<(), String> {
-    if let Some(old) = write.old.as_deref() {
-        std::fs::create_dir_all(backup).map_err(|e| format!("prepare private backup: {e}"))?;
-        write_backup(backup, write.file, old)?;
+struct Staged {
+    backup: Option<file_io::Stage>,
+    replacement: file_io::Stage,
+    undo: Option<Value>,
+}
+
+fn stage_write(backup: &Path, write: &FileWrite) -> Result<Staged, String> {
+    let replacement = file_io::stage(&write.path, &write.new, false)?;
+    let backup = write
+        .old
+        .as_ref()
+        .map(|old| file_io::stage(&file_io::backup_file(backup, write.file), old, true))
+        .transpose()?;
+    let undo = if let Some(old) = &write.old {
+        let backup = projection::revision(&write.path, write.file, Some(old))?;
+        let published = projection::revision(&write.path, write.file, Some(&write.new))?;
+        Some(json!({"backup":backup,"published":published}))
+    } else {
+        None
+    };
+    Ok(Staged {
+        backup,
+        replacement,
+        undo,
+    })
+}
+
+fn publish(
+    root: &Path,
+    write: &FileWrite,
+    stage: Staged,
+    authorize: &impl Fn() -> Result<(), String>,
+) -> Result<Option<Value>, String> {
+    let check = || {
+        for reference in &write.sources {
+            source(root, reference, &reference.name)?;
+        }
+        if read_bytes(&write.path, write.file)? != write.old {
+            return Err("stale revision: file changed on disk".to_owned());
+        }
+        Ok(())
+    };
+    check()?;
+    if let Some(backup) = stage.backup {
+        backup.publish()?;
     }
-    if let Some(dir) = write.path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+    authorize()?;
+    check()?;
+    stage.replacement.publish()?;
+    Ok(stage.undo)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Restore {
+    v: u8,
+    agent: String,
+    undo: Undo,
+    #[serde(default, rename = "allowGlobal")]
+    allow_global: bool,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Undo {
+    backup: String,
+    published: String,
+}
+
+fn restore(
+    root: &Path,
+    backup: &Path,
+    changes: &Value,
+    authorize: &impl Fn() -> Result<(), String>,
+    home: bool,
+) -> Result<Value, String> {
+    let request: Restore = serde_json::from_value(changes.clone()).map_err(|_| "Invalid undo")?;
+    if request.v != 2 {
+        return Err("Invalid undo".into());
     }
-    // Again right before writing: neither the file nor its folder was swapped.
-    if read_bytes(&config_path(root, write.file)?, write.file)? != write.old {
-        return Err(format!("stale revision: {} changed on disk", write.file));
+    let agent = agent_by_id(&request.agent)?;
+    agent.require_confirmation(home, request.allow_global)?;
+    let file = agent.file(root);
+    let path = config_path(root, file)?;
+    let old = file_io::read_private(&file_io::backup_file(backup, file), file)?;
+    let live = read_bytes(&path, file)?.ok_or("Missing file")?;
+    if projection::revision(&path, file, Some(&old))? != request.undo.backup
+        || projection::revision(&path, file, Some(&live))? != request.undo.published
+    {
+        return Err("stale revision: file or backup changed on disk".into());
     }
-    write_atomic(&write.path, &write.new)
+    agent.parse(file, Some(&old))?;
+    let staged = file_io::stage(&path, &old, false)?;
+    authorize()?;
+    if read_bytes(&path, file)?.as_ref() != Some(&live) {
+        return Err("stale revision: file changed on disk".into());
+    }
+    staged.publish()?;
+    Ok(result(
+        root,
+        vec![json!({"agent":agent.id(),"file":file,"status":"saved"})],
+    ))
 }

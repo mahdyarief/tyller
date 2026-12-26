@@ -375,3 +375,31 @@ fn worktree_inspection_and_confirmation_are_scoped_and_require_app_access() {
         assert!(!super::super::invoke::RELAY_ALLOWLIST.contains(&name));
     }
 }
+
+#[test]
+fn mcp_requires_app_grant_on_each_transport() {
+    for transport in [
+        Transport::PlainRemote,
+        Transport::Loopback,
+        Transport::Https,
+    ] {
+        for cmd in [
+            "mcp_config_diagnostics",
+            "mcp_config_read",
+            "mcp_config_save",
+        ] {
+            assert!(allowed(cmd, true, transport));
+            assert!(!allowed(cmd, false, transport));
+        }
+    }
+    let audit = super::super::audit::AuditLog::default();
+    audit.record(
+        "device",
+        "browser",
+        "mcp_config_save",
+        CommandClass::Control,
+    );
+    let logged = serde_json::to_string(&audit.list()).unwrap();
+    assert!(logged.contains("mcp_config_save"));
+    assert!(!logged.contains("FAKE"));
+}
