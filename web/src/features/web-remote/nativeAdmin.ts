@@ -20,6 +20,7 @@ export type DeviceInventoryEntry = {
   grant: { input: boolean; tabs: boolean; app: boolean };
   grantEpoch: number;
   spaceIds: string[];
+  restrictedSpaces?: boolean;
   /** Effective permissions per Space, automatic ones included; absent means none. */
   orchestration?: Record<string, OrchestrationGrant>;
 };
@@ -34,11 +35,13 @@ export const remoteDeviceSetSpaces = (
   id: string,
   expectedEpoch: number,
   spaceIds: string[],
+  allSpaces = false,
 ) =>
   invoke<Assignment>("remote_device_set_spaces", {
     id,
     expectedEpoch,
     spaceIds,
+    ...(allSpaces && { allSpaces }),
   });
 
 /** Raw, native-only folder picker (§9.1); not in bindings.ts. */

@@ -178,15 +178,25 @@ export function DeviceList(props: {
 
   const setSpaces = async (
     device: DeviceInventoryEntry,
-    spaceId: string,
+    spaceId: string | null,
     checked: boolean,
   ) => {
     setDeviceError(null);
-    const next = checked
-      ? [...new Set([...device.spaceIds, spaceId])]
-      : device.spaceIds.filter((id) => id !== spaceId);
+    const available = (props.spaces ?? []).map((space) => space.id);
+    const current = device.restrictedSpaces === false ? available : device.spaceIds;
+    const next =
+      spaceId === null
+        ? available
+        : checked
+          ? [...new Set([...current, spaceId])]
+          : current.filter((id) => id !== spaceId);
     try {
-      await remoteDeviceSetSpaces(device.id, device.grantEpoch, next);
+      await remoteDeviceSetSpaces(
+        device.id,
+        device.grantEpoch,
+        next,
+        spaceId === null && checked,
+      );
       await refreshDevices();
     } catch (err) {
       const message = errorMessage(err);
@@ -338,6 +348,22 @@ export function DeviceList(props: {
                         <div class="text-[11px] font-medium text-muted-foreground">
                           Spaces
                         </div>
+                        <Show when={device().restrictedSpaces !== undefined}>
+                          <label class={CHECK}>
+                            <input
+                              type="checkbox"
+                              aria-label={`${name()} all current and future Spaces`}
+                              checked={!device().restrictedSpaces}
+                              disabled={devices().some(
+                                (row) => ownDevice(row) && row.restrictedSpaces,
+                              )}
+                              onChange={(event) =>
+                                void setSpaces(device(), null, event.currentTarget.checked)
+                              }
+                            />
+                            All current and future Spaces
+                          </label>
+                        </Show>
                         <ul class="flex flex-col">
                           <For
                             each={props.spaces ?? []}
@@ -345,6 +371,7 @@ export function DeviceList(props: {
                           >
                             {(space) => {
                               const assigned = () =>
+                                device().restrictedSpaces === false ||
                                 device().spaceIds.includes(space().id);
                               const permissions = () =>
                                 grantTarget()?.device === device().id &&
