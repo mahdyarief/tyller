@@ -8,7 +8,7 @@ import { gruvbox } from "./gruvbox";
 import { kanagawa } from "./kanagawa";
 import { kanagawaDragon } from "./kanagawaDragon";
 import { nord } from "./nord";
-import { rosePine } from "./rose-pine";
+import { rosePine } from "./rosePine";
 import { sage } from "./sage";
 import { solarized } from "./solarized";
 import { tyllerDefault } from "./tyller-default";
