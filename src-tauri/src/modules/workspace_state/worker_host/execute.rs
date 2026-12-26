@@ -1,6 +1,7 @@
 //! One request, under the workspace and the registry lock.
 
 use super::*;
+mod review;
 
 pub(super) fn execute_inner(
     app: &AppHandle,
@@ -88,8 +89,6 @@ pub(super) fn execute_inner(
                 );
                 host.registry.observe_control(&view).map_err(failure)?;
                 host.refresh(app, &view, &s.model);
-                let key =
-                    |id: &str| fingerprint((&session, &req.space_id, req.activation_epoch, id));
                 let mut response = host.snapshot(&view);
                 let manage = match caller {
                     Caller::Desktop(_) => true,
@@ -114,60 +113,27 @@ pub(super) fn execute_inner(
                 {
                     return Err("local workspace root required".into());
                 }
+                let admission = Admission {
+                    app,
+                    caller,
+                    req,
+                    meta,
+                    root,
+                    session,
+                    permissions,
+                    manage,
+                    view,
+                    team_path,
+                    cli,
+                };
+                let key = |id: &str| {
+                    fingerprint((&admission.session, &req.space_id, req.activation_epoch, id))
+                };
                 match &req.action {
                     Action::DecideStop { id, allow } => {
-                        if !permissions.allows(Permission::Stop) {
-                            return Err("permission denied".into());
-                        }
-                        let team = super::super::team_store::load(&team_path)?;
-                        let (run_id, pty, pane) = {
-                            let c = host
-                                .coordinators
-                                .get(&req.space_id)
-                                .filter(|c| c.valid(app, &s.model, meta, &team))
-                                .ok_or("stale_context")?;
-                            let stop = c
-                                .stops
-                                .get(id)
-                                .filter(|p| p.until > clock())
-                                .ok_or("expired")?;
-                            let run = host
-                                .live
-                                .get(&stop.run)
-                                .filter(|r| stop.matches(r, &session, c.pty))
-                                .ok_or("stale_context")?;
-                            (stop.run.clone(), run.pty, run.pane)
-                        };
-                        let target = app.state::<PtyState>();
-                        if target.pane_target(pane, Some(pty)).is_none() {
-                            return Err("stale_context".into());
-                        }
-                        if *allow {
-                            crate::modules::pty::worker::stop(app, &target, pty)?;
-                            let _ = host.registry.record_exit(&view, &run_id, &pty.to_string());
-                            host.leave(&run_id, Some("stopped"));
-                        }
-                        host.coordinators
-                            .get_mut(&req.space_id)
-                            .ok_or("stale_context")?
-                            .stops
-                            .remove(id);
-                        response = host.snapshot(&view);
+                        response = review::decide_stop(admission, s, &mut host, id, *allow)?;
                     }
                     Action::BindCoordinator { pane, enable } => {
-                        let admission = Admission {
-                            app,
-                            caller,
-                            req,
-                            meta,
-                            root,
-                            session,
-                            permissions,
-                            manage,
-                            view,
-                            team_path,
-                            cli,
-                        };
                         response = bind_coordinator(admission, s, &mut host, *pane, *enable)?;
                     }
                     Action::StartCoordinator {
@@ -176,19 +142,6 @@ pub(super) fn execute_inner(
                         command,
                         resume,
                     } => {
-                        let admission = Admission {
-                            app,
-                            caller,
-                            req,
-                            meta,
-                            root,
-                            session,
-                            permissions,
-                            manage,
-                            view,
-                            team_path,
-                            cli,
-                        };
                         response = start_coordinator(
                             admission,
                             s,
@@ -218,40 +171,10 @@ pub(super) fn execute_inner(
                         response = host.snapshot(&view);
                     }
                     Action::ClaimProposals { ids } => {
-                        if !permissions.allows(Permission::Assign)
-                            || !permissions.allows(Permission::Approve)
-                        {
-                            return Err("permission denied".into());
-                        }
-                        let team = super::super::team_store::load(&team_path)?;
-                        let c = host
-                            .coordinators
-                            .get_mut(&req.space_id)
-                            .filter(|c| c.valid(app, &s.model, meta, &team))
-                            .ok_or("stale_context")?;
-                        let settings = agent_settings(app);
-                        response["members"] = json!(c
-                            .claim(ids, &team, clock())?
-                            .iter()
-                            .map(|m| delegation::with_command(m, &settings))
-                            .collect::<Vec<_>>());
+                        response = review::claim_proposals(admission, s, &mut host, ids, response)?;
                     }
                     Action::DeclineProposals { ids } => {
-                        if !permissions.allows(Permission::Assign)
-                            || !permissions.allows(Permission::Approve)
-                        {
-                            return Err("permission denied".into());
-                        }
-                        let team = super::super::team_store::load(&team_path)?;
-                        let c = host
-                            .coordinators
-                            .get_mut(&req.space_id)
-                            .filter(|c| c.valid(app, &s.model, meta, &team))
-                            .ok_or("stale_context")?;
-                        let declined = c.decline(ids, &team, clock(), permissions)?;
-                        let now = clock();
-                        host.tasklists.mark_declined(&req.space_id, &declined, now);
-                        response = host.snapshot(&view);
+                        response = review::decline_proposals(admission, s, &mut host, ids)?;
                     }
                     Action::ClearTasks => {
                         host.clear_tasks(&req.space_id, permissions)?;
@@ -289,19 +212,6 @@ pub(super) fn execute_inner(
                         at_once,
                         total,
                     } => {
-                        let admission = Admission {
-                            app,
-                            caller,
-                            req,
-                            meta,
-                            root,
-                            session,
-                            permissions,
-                            manage,
-                            view,
-                            team_path,
-                            cli,
-                        };
                         response = allow_session(
                             admission,
                             s,
@@ -324,7 +234,7 @@ pub(super) fn execute_inner(
                                 allow::log_allow_end(&req.space_id, allow.id, "approval_changed");
                             }
                         }
-                        super::super::team_store::set_approval(&team_path, approval)?;
+                        super::super::team_store::set_approval(&admission.team_path, approval)?;
                         response = host.snapshot(&view);
                         response["approval"] = json!(approval.as_str());
                         if allow::may_set_approval(manage, permissions) {
@@ -332,23 +242,10 @@ pub(super) fn execute_inner(
                         }
                     }
                     Action::Waiting => {
-                        let viewer = Some((session.as_str(), permissions));
+                        let viewer = Some((admission.session.as_str(), permissions));
                         response = json!({"waiting":host.waiting(&req.space_id, viewer)});
                     }
                     Action::List => {
-                        let admission = Admission {
-                            app,
-                            caller,
-                            req,
-                            meta,
-                            root,
-                            session,
-                            permissions,
-                            manage,
-                            view,
-                            team_path,
-                            cli,
-                        };
                         response = list_response(admission, s, &mut host, response)?;
                     }
                     Action::DiscoverSkills => {
@@ -365,42 +262,19 @@ pub(super) fn execute_inner(
                         }
                         let team = if let Action::SaveSettings { team } = &req.action {
                             // Only setApproval writes the approval mode.
-                            let saved =
-                                super::super::team_store::save_settings(&team_path, team.clone())?;
+                            let saved = super::super::team_store::save_settings(
+                                &admission.team_path,
+                                team.clone(),
+                            )?;
                             host.settings_saved(&req.space_id, saved.mcp);
                             saved
                         } else {
-                            super::super::team_store::load(&team_path)?
+                            super::super::team_store::load(&admission.team_path)?
                         };
                         response["team"] = json!(team);
                     }
                     Action::StopRun { run_id, revision } => {
-                        if !permissions.allows(Permission::Stop) {
-                            return Err("permission denied".into());
-                        }
-                        let (pty, pane, tab) = {
-                            let live = host
-                                .live
-                                .get(run_id)
-                                .filter(|r| {
-                                    stoppable(r, &req.space_id, req.activation_epoch, *revision)
-                                })
-                                .ok_or("stale_context")?;
-                            (live.pty, live.pane, live.tab)
-                        };
-                        let (terminal, meta) =
-                            terminal_leaf(&s.model, tab, pane).ok_or("stale_context")?;
-                        if terminal.private || meta.id != req.space_id {
-                            return Err("stale_context".into());
-                        }
-                        let target = app.state::<PtyState>();
-                        if target.pane_target(pane, Some(pty)).is_none() {
-                            return Err("stale_context".into());
-                        }
-                        crate::modules::pty::worker::stop(app, &target, pty)?;
-                        let _ = host.registry.record_exit(&view, run_id, &pty.to_string());
-                        host.leave(run_id, Some(tasks::STOPPED_BY_PERSON));
-                        response = host.snapshot(&view);
+                        response = review::stop_run(admission, s, &mut host, run_id, *revision)?;
                     }
                     Action::DismissBrief { run_id, revision } => {
                         if !permissions.allows(Permission::Assign) {
@@ -416,19 +290,6 @@ pub(super) fn execute_inner(
                         message,
                         artifact,
                     } => {
-                        let admission = Admission {
-                            app,
-                            caller,
-                            req,
-                            meta,
-                            root,
-                            session,
-                            permissions,
-                            manage,
-                            view,
-                            team_path,
-                            cli,
-                        };
                         let run = (run_id.as_str(), *revision);
                         response = send_message(
                             admission,
@@ -482,9 +343,9 @@ pub(super) fn execute_inner(
                             request_id,
                             members,
                             caller,
-                            session: &session,
+                            session: &admission.session,
                             root,
-                            team_path: &team_path,
+                            team_path: &admission.team_path,
                             settings: &settings,
                             model: &s.model,
                             valid_coordinator: &|c, team| c.valid(app, &s.model, meta, team),
@@ -523,19 +384,6 @@ pub(super) fn execute_inner(
                         approval_id,
                         members,
                     } => {
-                        let admission = Admission {
-                            app,
-                            caller,
-                            req,
-                            meta,
-                            root,
-                            session,
-                            permissions,
-                            manage,
-                            view,
-                            team_path,
-                            cli,
-                        };
                         let step = ApproveStep {
                             request_id,
                             approval_id,

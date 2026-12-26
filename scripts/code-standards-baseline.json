@@ -2,8 +2,7 @@
   "size": {
     "packages/ghostty-core/adapted/wasm/src/tyller.zig": 3388,
     "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 1425,
-    "packages/ghostty-core/lib/ghostty.ts": 962,
-    "src-tauri/examples/export_legacy.rs": 1312
+    "packages/ghostty-core/lib/ghostty.ts": 962
   },
   "naming": []
 }

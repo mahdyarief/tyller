@@ -2,6 +2,7 @@ use super::*;
 use crate::modules::web_remote::access::AccessScope;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tyller_state::workspace::pane::SplitDir;
+use tyller_state::workspace::PaneNode;
 use tyller_state::workspace::{HostId, PaneId, WorkspaceCommand, WorkspaceEnv};
 
 #[test]
