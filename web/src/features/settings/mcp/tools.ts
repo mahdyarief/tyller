@@ -10,12 +10,19 @@ export type ToolFile = {
   servers?: Record<string, ToolEntry>;
   error?: string;
   shared?: boolean;
+  readers?: string[];
+  scope?: "project" | "global";
+  capabilities?: {
+    readOnly?: boolean;
+    transports?: string[];
+  };
 };
 export type ToolConfig = {
   v: 2;
   files: ToolFile[];
   home: boolean;
   headless: boolean;
+  unsupported?: { agent: string; hint: string }[];
   results?: SaveResult[];
   reloadFailed?: boolean;
 };
@@ -37,6 +44,7 @@ export type ToolEdit = {
 export type ToolChange = {
   v: 2;
   allowShared?: boolean;
+  allowGlobal?: boolean;
   agent: string;
   revision?: string;
   set?: Record<string, ToolEdit>;
@@ -44,6 +52,8 @@ export type ToolChange = {
 };
 /** One line of the list: the same tool in one or more agents. */
 export type ToolRow = { name: string; entry: ToolEntry; agents: string[] };
+
+export type ToolGroup = ToolRow & { variants: ToolRow[] };
 
 export type Preset = {
   name: string;
@@ -64,7 +74,7 @@ export const PRESETS: readonly Preset[] = [
   {
     name: "context7",
     label: "Library docs (Context7)",
-    about: "Current documentation of the libraries your code uses.",
+    about: "Library documentation.",
     needs: "No key needed to begin. Freebuff also needs Node 20.18.1 or later.",
     entry: (agent) =>
       agent === "freebuff"
@@ -74,7 +84,7 @@ export const PRESETS: readonly Preset[] = [
   {
     name: "playwright",
     label: "Browser (Playwright)",
-    about: "Opens web pages, clicks, types and takes pictures.",
+    about: "Browse and take screenshots.",
     needs: "Needs Node 20 or later.",
     window: true,
     entry: () => npx("@playwright/mcp@latest"),
@@ -82,7 +92,7 @@ export const PRESETS: readonly Preset[] = [
   {
     name: "chrome-devtools",
     label: "Chrome DevTools",
-    about: "Finds errors, slow parts and network trouble in a web page.",
+    about: "Debug web pages.",
     needs: "Needs Chrome and Node 20.19, 22.12 or later.",
     window: true,
     entry: () => npx("chrome-devtools-mcp@latest"),
@@ -107,43 +117,79 @@ export function replaceFields(
   );
 }
 
-function sorted(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sorted);
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : 1))
-        .map(([key, item]) => [key, sorted(item)]),
-    );
-  return value;
-}
-
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-
 /** Group only entries the host compared before projection. */
-export function toolRows(files: readonly ToolFile[]): ToolRow[] {
-  const rows: ToolRow[] = [];
-  for (const file of files)
+export function toolRows(files: readonly ToolFile[]): ToolGroup[] {
+  const rows: ToolGroup[] = [];
+  for (const file of files) {
     for (const [name, entry] of Object.entries(file.servers ?? {})) {
-      const row = rows.find(
-        (r) => r.name === name && r.entry.group === entry.group,
+      let group = rows.find((row) => row.name === name);
+      if (!group) {
+        group = { name, entry, agents: [], variants: [] };
+        rows.push(group);
+      }
+      group.agents.push(file.agent);
+      const variant = group.variants.find(
+        (row) => entry.group != null && row.entry.group === entry.group,
       );
-      if (row) row.agents.push(file.agent);
-      else rows.push({ name, entry, agents: [file.agent] });
+      if (variant) variant.agents.push(file.agent);
+      else group.variants.push({ name, entry, agents: [file.agent] });
     }
+  }
   return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function changedFields(before: ToolEntry, after: ToolEntry): string[] {
-  const names: Record<string, string> = {
+export function present(entry: ToolEntry): string[] {
+  return Array.isArray(entry.present) ? entry.present : [];
+}
+
+/** Only compare fields projected by the host. A different group can also
+ * reflect a change within an opaque field, even with identical projections. */
+export function differences(variants: ToolRow[]): string[] {
+  const fields = ["transport", ...SHARED, "cwd", "other"];
+  return fields
+    .filter((key) => {
+      const values = variants.map(
+        ({ entry }) => entry[key] ?? present(entry).includes(key),
+      );
+      return values.some((value) => value !== values[0]);
+    })
+    .map(fieldLabel);
+}
+
+function fieldLabel(key: string) {
+  const labels: Record<string, string> = {
+    url: "endpoint",
     args: "arguments",
+    cwd: "working directory",
     env: "environment",
-    url: "address",
+    other: "other options",
   };
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((key) => !same(before[key], after[key]))
-    .map((key) => names[key] ?? key);
+  return labels[key] ?? key;
+}
+
+export function fileLabel(file?: ToolFile): string {
+  if (!file) return "";
+  return file.scope ? `${file.file} · ${file.scope}` : file.file;
+}
+
+export function incompatibility(target: ToolTarget, entry: ToolEntry): string {
+  const file = target.file;
+  if (!file) return target.hint || "Tyller knows no project file for its tools";
+  if (file.error || !file.revision) return "Its file cannot be read";
+  if (file.capabilities?.readOnly) return "Read-only";
+  if (!entry.transport && !entry.url && !entry.command) return "";
+  const transport = entry.transport ?? (entry.url ? "http" : "stdio");
+  const allowed = file.capabilities?.transports;
+  if (Array.isArray(allowed) && !allowed.includes(String(transport)))
+    return `Does not support ${transport}`;
+  if (!allowed && target.id === "freebuff" && transport !== "stdio")
+    return "Takes only tools that start with a command";
+  if (entry.other) return "Edit agent options in terminal";
+  return "";
+}
+
+export function changedFields(entry: ToolEntry): string[] {
+  return Object.keys(entry).map(fieldLabel);
 }
 
 const PROGRAMS: Record<string, string> = {
@@ -163,8 +209,7 @@ export function toolAgent(agent: AgentProfile): string | undefined {
   if (startsFreebuff(agent)) return "freebuff";
   if (agent.builtin)
     return (
-      PROGRAMS[agent.id] ??
-      Object.values(PROGRAMS).find((id) => id === agent.id)
+      PROGRAMS[agent.id] ?? (agent.id === "antigravity" ? agent.id : undefined)
     );
   const program = agent.command.trim().split(/\s+/)[0]?.split("/").pop() ?? "";
   return PROGRAMS[agent.integration ?? program];
@@ -177,19 +222,28 @@ export type ToolTarget = {
   file?: ToolFile;
   /** The start commands of the switched-on agents that read the file. */
   commands: string[];
+  hint?: string;
 };
 
 /** One line per file, with the agents that share it; then those without one. */
 export function toolTargets(
   files: readonly ToolFile[],
   agents: readonly AgentProfile[],
+  unsupported: ToolConfig["unsupported"] = [],
 ): ToolTarget[] {
+  const reads = (file: ToolFile, agent: AgentProfile) =>
+    Array.isArray(file.readers)
+      ? file.readers.includes(agent.id)
+      : toolAgent(agent) === file.agent;
   const known = files.map((file): ToolTarget => {
-    const users = agents.filter((agent) => toolAgent(agent) === file.agent);
+    const users = agents.filter((agent) => reads(file, agent));
     const own = users.find((agent) => agent.id === file.agent);
     return {
       id: file.agent,
-      label: users.map((agent) => agent.label).join(", ") || file.agent,
+      label:
+        users.map((user) => user.label).join(", ") ||
+        file.readers?.join(", ") ||
+        file.agent,
       icon: own?.icon ?? "agent",
       file,
       commands: users
@@ -198,26 +252,33 @@ export function toolTargets(
     };
   });
   const others = agents
-    .filter((agent) => !files.some((file) => file.agent === toolAgent(agent)))
-    .map(({ id, label, icon }) => ({ id, label, icon, commands: [] }));
+    .filter((agent) => !files.some((file) => reads(file, agent)))
+    .map(({ id, label, icon }) => ({
+      id,
+      label,
+      icon,
+      commands: [],
+      hint: unsupported.find((item) => item.agent === id)?.hint,
+    }));
   return [...known, ...others];
 }
 
 /** What to do after a tool was written, one line per agent. */
-export function nextSteps(
+export function nextStep(
   name: string,
   entry: ToolEntry,
-  targets: readonly ToolTarget[],
-  signIn: boolean,
-): string[] {
-  const remote = signIn && !!entry.url && !entry.headers;
-  return targets.map(({ id, label }) => {
-    if (id === "claude")
-      return `${label}: start a new session. Claude asks once to approve the tool.${remote ? " If it needs sign-in, type /mcp there." : ""}`;
-    if (id === "codex")
-      return `${label}: start a new session. Codex reads this only in a project you trust.${remote ? ` If it needs sign-in, run codex mcp login ${name}.` : ""}`;
-    return `${label}: start a new session.`;
-  });
+  target: ToolTarget,
+): string {
+  const { id, label } = target;
+  const remote =
+    (entry.url || entry.transport === "http") &&
+    !entry.headers &&
+    !present(entry).includes("headers");
+  if (id === "claude")
+    return `${label}: restart. Claude asks once to approve.${remote ? " Sign in via /mcp." : ""}`;
+  if (id === "codex")
+    return `${label}: restart in a project you trust.${remote ? ` Run codex mcp login ${name} if needed.` : ""}`;
+  return `${label}: restart in a trusted project.${remote ? " Sign in if prompted." : ""}`;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
