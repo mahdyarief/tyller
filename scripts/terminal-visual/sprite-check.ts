@@ -1,5 +1,5 @@
 /*
- * Pixel checks for the `pattern=sprites` capture (see `spritePattern.ts`).
+ * Pixel checks for the `pattern=sprites` capture (see `sprite-pattern.ts`).
  *
  * `checkSeams` needs only the captured image: it compares the pixel lines on
  * either side of every cell boundary that two line characters share, so it works
@@ -14,7 +14,7 @@ import {
   DEFAULT_FOREGROUND,
   type Rgb,
   type SpriteRow,
-} from "./spritePattern";
+} from "./sprite-pattern";
 
 export type Capture = {
   readonly width: number;

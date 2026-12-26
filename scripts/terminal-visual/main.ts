@@ -141,7 +141,7 @@ const glyphPatterns = ["colors", "icons", "cursor"];
 const glyphPattern = glyphPatterns.includes(patternName) ? await import("./glyph-pattern") : null;
 let glyphCases: unknown = null;
 if (patternName === "sprites") {
-  const sprites = await import("./spritePattern");
+  const sprites = await import("./sprite-pattern");
   write(sprites.spriteAnsi());
 } else if (glyphPattern) {
   if (patternName === "colors") {
@@ -340,7 +340,7 @@ const api = {
   async spriteCheck(name: string) {
     await settle();
     const [sprites, check, frame] = await Promise.all([
-      import("./spritePattern"),
+      import("./sprite-pattern"),
       import("./sprite-check"),
       captureFrame(),
     ]);
