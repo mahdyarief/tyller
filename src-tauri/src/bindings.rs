@@ -23,6 +23,7 @@ pub(super) fn command_bindings() -> tauri_specta::Builder<tauri::Wry> {
         pty::pty_native_input,
         pty::pty_stream_open,
         modules::settings::settings_update::<tauri::Wry>,
+        modules::mcp_config::diagnostics::mcp_config_diagnostics,
         modules::mcp_config::mcp_config_read,
         modules::mcp_config::mcp_config_save,
         modules::settings::settings_reset,

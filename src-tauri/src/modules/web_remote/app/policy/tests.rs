@@ -362,3 +362,31 @@ fn a_browser_without_app_access_never_reaches_the_terminal_host() {
         }
     }
 }
+
+#[test]
+fn mcp_requires_app_grant_on_each_transport() {
+    for transport in [
+        Transport::PlainRemote,
+        Transport::Loopback,
+        Transport::Https,
+    ] {
+        for cmd in [
+            "mcp_config_diagnostics",
+            "mcp_config_read",
+            "mcp_config_save",
+        ] {
+            assert!(allowed(cmd, true, transport));
+            assert!(!allowed(cmd, false, transport));
+        }
+    }
+    let audit = super::super::audit::AuditLog::default();
+    audit.record(
+        "device",
+        "browser",
+        "mcp_config_save",
+        CommandClass::Control,
+    );
+    let logged = serde_json::to_string(&audit.list()).unwrap();
+    assert!(logged.contains("mcp_config_save"));
+    assert!(!logged.contains("FAKE"));
+}

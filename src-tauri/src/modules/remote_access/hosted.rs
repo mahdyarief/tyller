@@ -54,6 +54,14 @@ impl SolidAccess {
         Ok(serde_json::json!(tab_id))
     }
 
+    pub(super) async fn mcp_config_diagnostics(
+        &self,
+        scope: &AccessScope,
+        args: &serde_json::Value,
+    ) -> Result<serde_json::Value, AccessError> {
+        browser_mcp_config_diagnostics(&self.app, scope, args).await
+    }
+
     pub(super) async fn mcp_config_read(
         &self,
         scope: &AccessScope,
@@ -165,19 +173,48 @@ pub(super) fn browser_reattach_args<R: tauri::Runtime>(
     Ok((space_id, id, started_ms, instance))
 }
 
-fn browser_mcp_root_allowed<R: tauri::Runtime>(
+fn browser_mcp_root<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     scope: &AccessScope,
-    root: &str,
-) -> bool {
-    let service = app.state::<WorkspaceService>();
-    scope.space_ids.iter().any(|space_id| {
-        service
-            .remote_space_meta(space_id)
-            .ok()
-            .flatten()
-            .is_some_and(|meta| meta.env.is_local() && meta.root.as_deref() == Some(root))
-    })
+    space_id: &str,
+) -> Result<String, AccessError> {
+    browser_full_access(app, scope)?;
+    let devices = app.state::<WebRemoteState>().devices();
+    if !scope.space_ids.contains(space_id)
+        || devices
+            .scope_error(&scope.device_id, scope.grant_epoch, &scope.space_ids)
+            .is_some()
+        || !devices.inventory().iter().any(|device| {
+            device.id == scope.device_id
+                && device.grant_epoch == scope.grant_epoch
+                && device.space_ids.contains(space_id)
+        })
+    {
+        return Err(AccessError::denied("Space is not granted"));
+    }
+    app.state::<WorkspaceService>()
+        .mcp_root(space_id)
+        .map_err(|_| AccessError::denied("Requires a local Space"))
+}
+
+fn mcp_space_id(args: &serde_json::Value) -> Result<&str, AccessError> {
+    if args.get("root").is_some() {
+        return Err(AccessError::invalid_request("Use a Space ID"));
+    }
+    args.get("spaceId")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| AccessError::invalid_request("Missing Space ID"))
+}
+
+pub(super) async fn browser_mcp_config_diagnostics<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    scope: &AccessScope,
+    args: &serde_json::Value,
+) -> Result<serde_json::Value, AccessError> {
+    let root = browser_mcp_root(app, scope, mcp_space_id(args)?)?;
+    super::super::mcp_config::diagnostics::body(root)
+        .await
+        .map_err(|error| AccessError::invalid_request(&error))
 }
 
 pub(super) async fn browser_mcp_config_read<R: tauri::Runtime>(
@@ -185,15 +222,8 @@ pub(super) async fn browser_mcp_config_read<R: tauri::Runtime>(
     scope: &AccessScope,
     args: &serde_json::Value,
 ) -> Result<serde_json::Value, AccessError> {
-    browser_full_access(app, scope)?;
-    let root = args
-        .get("root")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| AccessError::invalid_request("missing root"))?;
-    if !browser_mcp_root_allowed(app, scope, root) {
-        return Err(AccessError::denied("root is not a granted local space"));
-    }
-    super::super::mcp_config::read_body(root.to_string())
+    let root = browser_mcp_root(app, scope, mcp_space_id(args)?)?;
+    super::super::mcp_config::read_body(root)
         .await
         .map_err(|error| AccessError::invalid_request(&error))
 }
@@ -203,25 +233,27 @@ pub(super) async fn browser_mcp_config_save<R: tauri::Runtime>(
     scope: &AccessScope,
     args: &serde_json::Value,
 ) -> Result<serde_json::Value, AccessError> {
-    browser_full_access(app, scope)?;
-    let root = args
-        .get("root")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| AccessError::invalid_request("missing root"))?
-        .to_string();
-    if !browser_mcp_root_allowed(app, scope, &root) {
-        return Err(AccessError::denied("root is not a granted local space"));
-    }
+    let id = mcp_space_id(args)?.to_owned();
+    let root = browser_mcp_root(app, scope, &id)?;
     let changes = args
         .get("changes")
         .cloned()
-        .ok_or_else(|| AccessError::invalid_request("missing changes"))?;
+        .ok_or_else(|| AccessError::invalid_request("Missing changes"))?;
     let data_dir = app
         .path()
         .app_local_data_dir()
-        .map_err(|_| AccessError::new("workspace_unavailable", "app data directory unavailable"))?;
+        .map_err(|_| AccessError::new("workspace_unavailable", "App data directory unavailable"))?;
     let backup = super::super::mcp_config::backup_path(&data_dir, &root);
-    super::super::mcp_config::save_body(root, backup, changes)
-        .await
-        .map_err(|error| AccessError::invalid_request(&error))
+    let app = app.clone();
+    let scope = scope.clone();
+    let expected = root.clone();
+    super::super::mcp_config::save_body(root, backup, changes, move || {
+        if browser_mcp_root(&app, &scope, &id).is_ok_and(|root| root == expected) {
+            Ok(())
+        } else {
+            Err("Space access changed".into())
+        }
+    })
+    .await
+    .map_err(|error| AccessError::invalid_request(&error))
 }

@@ -19,8 +19,9 @@ export const commands = {
 	 */
 	ptyStreamOpen: (options?: InvokeOptions) => __TAURI_INVOKE<string>("pty_stream_open", undefined, options),
 	settingsUpdate: (patch: SettingsPatch_Deserialize, durable: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("settings_update", { patch, durable }, options),
-	mcpConfigRead: (root: string, options?: InvokeOptions) => __TAURI_INVOKE<Value>("mcp_config_read", { root }, options),
-	mcpConfigSave: (root: string, changes: Value, options?: InvokeOptions) => __TAURI_INVOKE<Value>("mcp_config_save", { root, changes }, options),
+	mcpConfigDiagnostics: (spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<Value>("mcp_config_diagnostics", { spaceId }, options),
+	mcpConfigRead: (spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<Value>("mcp_config_read", { spaceId }, options),
+	mcpConfigSave: (spaceId: string, changes: Value, options?: InvokeOptions) => __TAURI_INVOKE<Value>("mcp_config_save", { spaceId, changes }, options),
 	settingsReset: (keys: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("settings_reset", { keys }, options),
 	settingsSetLspActivation: (id: string, value: LspActivation | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("settings_set_lsp_activation", { id, value }, options),
 	themesCustomSave: (theme: Theme_Deserialize, durable: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("themes_custom_save", { theme, durable }, options),

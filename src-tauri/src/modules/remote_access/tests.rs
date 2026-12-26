@@ -33,6 +33,7 @@ fn only_the_granted_app_document_can_move_a_space_to_itself_or_main() {
         "host_stop_detached",
         "host_stop_all_detached",
         "host_reattach_detached",
+        "mcp_config_diagnostics",
         "mcp_config_read",
         "mcp_config_save",
         "agent_usage_snapshot",
@@ -925,6 +926,61 @@ fn scoped_host_fixture(grant: crate::modules::web_remote::Grant) -> ScopedHostFi
 }
 
 #[tokio::test]
+async fn browser_mcp_diagnostics_requires_the_same_granted_space_as_read() {
+    use crate::modules::web_remote::Grant;
+    let fixture = scoped_host_fixture(Grant::ALL);
+    let app = fixture.app.handle();
+    let args = serde_json::json!({"spaceId":fixture.space_a});
+    std::fs::write(
+        std::path::Path::new(&fixture.root).join(".mcp.json"),
+        r#"{"mcpServers":{"docs":{"command":"./FAKE"}}}"#,
+    )
+    .unwrap();
+    let result = browser_mcp_config_diagnostics(app, &fixture.scope, &args)
+        .await
+        .unwrap();
+    assert_eq!(result[0]["agent"], "claude");
+    assert_eq!(result[0]["name"], "docs");
+    assert_eq!(result[0]["status"], "Missing");
+    assert!(!result.to_string().contains("FAKE"));
+    let other = serde_json::json!({"spaceId":fixture.space_b});
+    assert_eq!(
+        browser_mcp_config_diagnostics(app, &fixture.scope, &other)
+            .await
+            .unwrap(),
+        serde_json::json!([])
+    );
+    let legacy = serde_json::json!({"root":fixture.root});
+    assert!(browser_mcp_config_diagnostics(app, &fixture.scope, &legacy)
+        .await
+        .is_err());
+    for scope in [
+        AccessScope {
+            space_ids: [fixture.space_b.clone()].into(),
+            ..fixture.scope.clone()
+        },
+        AccessScope {
+            grant_epoch: fixture.scope.grant_epoch + 1,
+            ..fixture.scope.clone()
+        },
+    ] {
+        assert!(browser_mcp_config_diagnostics(app, &scope, &args)
+            .await
+            .is_err());
+    }
+    let denied = scoped_host_fixture(Grant {
+        app: false,
+        ..Grant::ALL
+    });
+    let args = serde_json::json!({"spaceId":denied.space_a});
+    assert!(
+        browser_mcp_config_diagnostics(denied.app.handle(), &denied.scope, &args)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     use crate::modules::web_remote::Grant;
     let fixture = scoped_host_fixture(Grant::ALL);
@@ -932,10 +988,11 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
         "mcpServers": {
             "local": {
                 "command": "node",
+                "args":["--token","FAKE"],
                 "env": {"API_KEY": "sk-real"}
             },
             "remote": {
-                "url": "https://example.test/mcp",
+                "url": "https://FAKE@example.test/mcp?key=FAKE",
                 "headers": {"Authorization": "Bearer real"}
             }
         }
@@ -947,7 +1004,7 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     let view = browser_mcp_config_read(
         fixture.app.handle(),
         &fixture.scope,
-        &serde_json::json!({"root": fixture.root}),
+        &serde_json::json!({"spaceId": fixture.space_a}),
     )
     .await
     .unwrap();
@@ -955,46 +1012,63 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     assert!(!shown.contains("sk-real"), "{shown}");
     assert!(!shown.contains("Bearer real"), "{shown}");
     assert_eq!(
-        view["files"][0]["servers"]["local"]["env"]["API_KEY"],
-        "********"
+        view["files"][0]["servers"]["remote"]["url"],
+        "https://example.test"
     );
-    assert_eq!(
-        view["files"][0]["servers"]["remote"]["headers"]["Authorization"],
-        "********"
-    );
-
+    assert!(view["files"][0]["servers"]["local"].get("env").is_none());
+    assert!(!shown.contains("FAKE"));
     let saved = browser_mcp_config_save(
         fixture.app.handle(),
         &fixture.scope,
         &serde_json::json!({
-            "root": fixture.root,
+            "spaceId": fixture.space_a,
             "changes": [{
+                "v":2,
                 "agent": "claude",
                 "revision": view["files"][0]["revision"],
-                "set": view["files"][0]["servers"],
+                "set": {"local":{"fields":{"env":{"op":"keep"}}}},
             }],
         }),
     )
     .await
     .unwrap();
-    assert_eq!(
-        saved["files"][0]["servers"]["local"]["env"]["API_KEY"],
-        "********"
-    );
-    assert_eq!(
-        saved["files"][0]["servers"]["remote"]["headers"]["Authorization"],
-        "********"
-    );
+    assert!(!saved.to_string().contains("sk-real"));
+    assert!(!saved.to_string().contains("FAKE"));
     let raw =
         std::fs::read_to_string(std::path::Path::new(&fixture.root).join(".mcp.json")).unwrap();
     assert!(raw.contains("sk-real"));
     assert!(raw.contains("Bearer real"));
 
-    // Wrong root and ungranted Space are refused.
+    let legacy = browser_mcp_config_read(
+        fixture.app.handle(),
+        &fixture.scope,
+        &serde_json::json!({"root":fixture.root}),
+    )
+    .await;
+    assert!(legacy.is_err());
+    for scope in [
+        AccessScope {
+            grant_epoch: fixture.scope.grant_epoch + 1,
+            ..fixture.scope.clone()
+        },
+        AccessScope {
+            device_id: "unpaired".into(),
+            ..fixture.scope.clone()
+        },
+    ] {
+        let args = serde_json::json!({"spaceId":fixture.space_a});
+        assert!(browser_mcp_config_read(fixture.app.handle(), &scope, &args)
+            .await
+            .is_err());
+        assert!(browser_mcp_config_save(fixture.app.handle(), &scope, &args)
+            .await
+            .is_err());
+    }
+    // Wrong and ungranted Spaces are refused.
     let wrong = browser_mcp_config_read(
         fixture.app.handle(),
         &fixture.scope,
-        &serde_json::json!({"root": "/not/a/space"}),
+        &serde_json::json!({"spaceId": "missing"}),
     )
     .await
     .unwrap_err();
@@ -1006,7 +1080,7 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     let err = browser_mcp_config_read(
         fixture.app.handle(),
         &narrowed,
-        &serde_json::json!({"root": fixture.root}),
+        &serde_json::json!({"spaceId": fixture.space_a}),
     )
     .await
     .unwrap_err();
@@ -1022,7 +1096,7 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     let read = browser_mcp_config_read(
         old_page.app.handle(),
         &old_page.scope,
-        &serde_json::json!({"root": old_page.root}),
+        &serde_json::json!({"spaceId": old_page.space_a}),
     )
     .await
     .unwrap();
@@ -1033,14 +1107,14 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     });
     for cmd in ["read", "save"] {
         let args = if cmd == "read" {
-            serde_json::json!({"root": refused.root})
+            serde_json::json!({"spaceId": refused.space_a})
         } else {
             serde_json::json!({
-                "root": refused.root,
+                "spaceId": refused.space_a,
                 "changes": [{
                     "agent": "claude",
                     "revision": view["files"][0]["revision"],
-                    "set": view["files"][0]["servers"],
+                    "set": {"local":{"fields":{"env":{"op":"keep"}}}},
                 }],
             })
         };

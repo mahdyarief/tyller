@@ -1,8 +1,10 @@
-import { AgentGlyph } from "@/features/tabs/TabPresentation";
+import { Input } from "@/ui/input";
+import { Textarea } from "@/ui/textarea";
+import { text, lines, envText, parseEnv, summary } from "./mcpTools";
 import { Checkbox } from "@/ui/checkbox";
-import { type Element, For, Show } from "solid-js";
-import { CARD, FieldLabel } from "../SettingsForm";
-import type { ToolTarget } from "./tools";
+import { type Element, For, Show, createSignal } from "solid-js";
+import { Field } from "../SettingsForm";
+import type { ToolEntry } from "./tools";
 
 export function CheckRow(props: {
   checked: boolean;
@@ -11,11 +13,10 @@ export function CheckRow(props: {
   icon?: Element;
   label: string;
   detail?: string;
-  mono?: boolean;
 }) {
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: Checkbox is the control.
-    <label class="flex min-h-11 items-center gap-2.5 px-3 py-1.5">
+    <label class="flex min-h-11 items-center gap-2 px-3 py-1">
       <Checkbox
         checked={props.checked}
         disabled={props.disabled}
@@ -23,56 +24,101 @@ export function CheckRow(props: {
         aria-label={props.label}
       />
       {props.icon}
-      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span
-          class={[
-            "text-xs font-medium break-words",
-            props.disabled && "text-muted-foreground",
-          ]}
-        >
-          {props.label}
-        </span>
-        <Show when={props.detail}>
-          <span
-            class={[
-              "text-[11px] break-words text-muted-foreground",
-              props.mono && "font-mono",
-            ]}
-          >
-            {props.detail}
-          </span>
-        </Show>
+      <span class="min-w-0 break-words">
+        {props.label}
+        <span class="block text-xs text-muted-foreground">{props.detail}</span>
       </span>
     </label>
   );
 }
 
-export function AgentList(props: {
-  targets: ToolTarget[];
-  reason: (target: ToolTarget) => string;
-  ticked: (target: ToolTarget) => boolean;
-  onTick: (id: string, on: boolean) => void;
+export function preview(entry: ToolEntry) {
+  if (entry.group != null) return summary(entry);
+  if (entry.url) return text(entry.url);
+  const args = Array.isArray(entry.args) ? entry.args : [];
+  const command = [
+    entry.command,
+    ...args.map((arg) => JSON.stringify(arg)),
+  ].join(" ");
+  return entry.command === "npx"
+    ? `${command}\nnpm may download and run this package.`
+    : command;
+}
+
+export function ToolFields(props: {
+  entry: ToolEntry;
+  original?: ToolEntry;
+  onSwitch: () => void;
+  patch: (key: string, value: unknown) => void;
 }) {
+  const [mode, setMode] = createSignal(
+    !!props.original && props.original.transport !== "stdio",
+  );
+  const remote = () => !!props.entry.url || (!props.entry.command && mode());
+  const main = () => (remote() ? "url" : "command");
+  const map = () => (remote() ? "headers" : "env");
   return (
-    <fieldset class="flex min-w-0 flex-col gap-1">
-      <legend class="mb-1">
-        <FieldLabel>Agents that get it</FieldLabel>
-      </legend>
-      <div class={CARD}>
-        <For each={props.targets} keyed={(target) => target.id}>
-          {(target) => (
-            <CheckRow
-              checked={props.ticked(target())}
-              disabled={!!props.reason(target())}
-              onChange={(on) => props.onTick(target().id, on)}
-              icon={<AgentGlyph agent={target().icon} size={14} />}
-              label={target().label}
-              detail={props.reason(target()) || target().file?.file}
-              mono={!props.reason(target())}
+    <>
+      {!props.original && (
+        <fieldset class="flex gap-4" aria-label="Transport">
+          <For each={["Command", "URL"]}>
+            {(label) => (
+              <label class="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="transport"
+                  checked={remote() === (label === "URL")}
+                  onChange={() => {
+                    props.onSwitch();
+                    setMode(label === "URL");
+                  }}
+                />
+                {label} mode
+              </label>
+            )}
+          </For>
+        </fieldset>
+      )}
+      <Field label={remote() ? "Or its address (URL)" : "Command"}>
+        <Input
+          class="font-mono"
+          placeholder={remote() ? "https://" : "npx"}
+          value={text(props.entry[main()])}
+          onInput={(event) => props.patch(main(), event.currentTarget.value)}
+        />
+      </Field>
+      <details class="space-y-2">
+        <summary class="cursor-pointer">Advanced</summary>
+        <Show when={!remote()}>
+          <Field label="Arguments (one per line)">
+            <Textarea
+              class="font-mono"
+              value={
+                Array.isArray(props.entry.args)
+                  ? props.entry.args.join("\n")
+                  : ""
+              }
+              onChange={(event) =>
+                props.patch("args", lines(event.currentTarget.value))
+              }
             />
-          )}
-        </For>
-      </div>
-    </fieldset>
+          </Field>
+        </Show>
+        <Field
+          label={`${remote() ? "Headers" : "Environment"} (KEY=VALUE per line)`}
+        >
+          <Textarea
+            class="font-mono"
+            value={envText(props.entry[map()])}
+            onChange={(event) =>
+              props.patch(map(), parseEnv(event.currentTarget.value))
+            }
+          />
+        </Field>
+        <p>
+          Claude $&#123;KEY&#125;, Freebuff $KEY, OpenCode &#123;env:KEY&#125;.
+        </p>
+      </details>
+    </>
   );
 }
