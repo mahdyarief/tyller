@@ -25,7 +25,7 @@ import {
   gestureBackingBound,
   measureGestureBackingEnvironment,
   windowInnerSize,
-} from "../gpu/GestureBacking";
+} from "../gpu/gestureBacking";
 import {
   fitTerminalViewport,
   TERMINAL_RIGHT_GUTTER_CSS_PX,

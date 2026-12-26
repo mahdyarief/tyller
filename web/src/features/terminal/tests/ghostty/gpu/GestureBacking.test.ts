@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   gestureBackingBound,
   type GestureBackingEnvironment,
-} from "../../../ghostty/gpu/GestureBacking";
+} from "../../../ghostty/gpu/gestureBacking";
 
 function environment(
   overrides: Partial<GestureBackingEnvironment> = {},

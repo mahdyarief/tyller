@@ -11,7 +11,7 @@ import {
   gestureBackingBound,
   measureGestureBackingEnvironment,
   windowInnerSize,
-} from "./GestureBacking";
+} from "./gestureBacking";
 import {
   clampToCanvas,
   type CssRect,
