@@ -2,6 +2,7 @@ import type {
   TerminalBufferPoint,
   TerminalBufferSelection,
 } from "../ghosttyTerminalModel";
+import { SelectionAutoScroll } from "./SelectionAutoScroll";
 import {
   MOUSE_DRAG_THRESHOLD_PX,
   type SelectionMode,
@@ -10,11 +11,12 @@ import {
   type TerminalSelectionBounds,
   type TerminalSelectionControllerOptions,
   type TouchPress,
-  clampInteger,
   normalizeSelectionBounds,
   selectionBoundsContain,
   selectionChangedByPointer,
   selectionForRanges,
+  selectionPointFromClient,
+  selectionRangeForPoint,
   selectionsEqual,
   shouldStartTerminalSelection,
 } from "./selectionGeometry";
@@ -40,14 +42,18 @@ export class TerminalSelectionController {
   private meaningful = false;
   private lastClientX = 0;
   private lastClientY = 0;
-  private autoScrollFrame: number | null = null;
+  private readonly autoScroll: SelectionAutoScroll;
   private touchPress: TouchPress | null = null;
   private touchActive = false;
   private suppressTouchMenu = false;
-  private pausedDirection = 0;
   private disposed = false;
 
   constructor(private readonly options: TerminalSelectionControllerOptions) {
+    this.autoScroll = new SelectionAutoScroll(options, {
+      active: () => this.pointerId !== null,
+      clientY: () => this.lastClientY,
+      updateFocus: () => this.updateFocusAtLastPointer(),
+    });
     this.selection = options.model.trackedSelection?.() ?? null;
     this.meaningful = this.selection !== null;
     options.target.addEventListener("pointerdown", this.handlePointerDown);
@@ -94,13 +100,8 @@ export class TerminalSelectionController {
   reconcile(): boolean {
     const tracked = this.options.model.trackedSelection?.();
     // A native scroll sent before a reversal can move a stationary drag off the edge.
-    if (
-      this.pausedDirection &&
-      tracked !== null &&
-      !this.atScrollBoundary(this.pausedDirection)
-    ) {
-      this.updateAutoScroll();
-    }
+    if (tracked !== null && this.autoScroll.canResume())
+      this.autoScroll.update();
     if (tracked === undefined || selectionsEqual(this.selection, tracked)) {
       return false;
     }
@@ -108,11 +109,15 @@ export class TerminalSelectionController {
     this.meaningful =
       tracked !== null && (this.meaningful || this.pointerId === null);
     if (tracked && this.pointerId !== null) {
-      this.anchorRange = this.rangeForPoint(tracked.anchor, this.mode);
+      this.anchorRange = selectionRangeForPoint(
+        this.options.model,
+        tracked.anchor,
+        this.mode,
+      );
     }
     if (!tracked) {
       this.anchorRange = null;
-      if (this.pointerId === null) this.stopAutoScroll();
+      if (this.pointerId === null) this.autoScroll.stop();
       else this.suspend();
     }
     this.options.onChange();
@@ -126,7 +131,7 @@ export class TerminalSelectionController {
     this.selection = null;
     this.anchorRange = null;
     this.meaningful = false;
-    this.stopAutoScroll();
+    this.autoScroll.stop();
     this.options.model.setSelection?.(null);
     this.options.onChange();
     return true;
@@ -154,7 +159,7 @@ export class TerminalSelectionController {
     window.removeEventListener("blur", this.suspend);
     this.cancelTouchPress();
     this.touchActive = false;
-    this.stopAutoScroll();
+    this.autoScroll.stop();
     const { target } = this.options;
     const pointerId = this.pointerId;
     this.pointerId = null;
@@ -231,7 +236,11 @@ export class TerminalSelectionController {
     const point = this.pointFromClient(press.x, press.y, true);
     if (!point) return;
     this.mode = "word";
-    const anchorRange = this.rangeForPoint(point, "word");
+    const anchorRange = selectionRangeForPoint(
+      this.options.model,
+      point,
+      "word",
+    );
     const selection = selectionForRanges(
       point,
       point,
@@ -290,7 +299,7 @@ export class TerminalSelectionController {
       return;
     }
 
-    const point = this.pointFromEvent(event);
+    const point = this.pointFromClient(event.clientX, event.clientY, false);
     if (!point) return;
     // Canceling mouse pointerdown would suppress the native click count.
     if (event.pointerType !== "mouse") event.preventDefault();
@@ -311,8 +320,16 @@ export class TerminalSelectionController {
     this.mode =
       event.detail >= 3 ? "line" : event.detail === 2 ? "word" : "character";
     const anchor = existingAnchor ?? point;
-    this.anchorRange = this.rangeForPoint(anchor, this.mode);
-    const focusRange = this.rangeForPoint(point, this.mode);
+    this.anchorRange = selectionRangeForPoint(
+      this.options.model,
+      anchor,
+      this.mode,
+    );
+    const focusRange = selectionRangeForPoint(
+      this.options.model,
+      point,
+      this.mode,
+    );
     this.selection = selectionForRanges(
       anchor,
       point,
@@ -336,12 +353,16 @@ export class TerminalSelectionController {
 
     this.mode = event.detail === 2 ? "word" : "line";
     const { anchor, rectangular } = this.selection;
-    this.anchorRange = this.rangeForPoint(anchor, this.mode);
+    this.anchorRange = selectionRangeForPoint(
+      this.options.model,
+      anchor,
+      this.mode,
+    );
     this.selection = selectionForRanges(
       anchor,
       point,
       this.anchorRange,
-      this.rangeForPoint(point, this.mode),
+      selectionRangeForPoint(this.options.model, point, this.mode),
       rectangular,
     );
     this.meaningful = true;
@@ -369,7 +390,7 @@ export class TerminalSelectionController {
       this.lastClientX = event.clientX;
       this.lastClientY = event.clientY;
       this.updateFocus(event);
-      if (this.touchActive) this.updateAutoScroll();
+      if (this.touchActive) this.autoScroll.update();
       return;
     }
     if (event.pointerId !== this.pointerId || !this.selection) return;
@@ -384,7 +405,7 @@ export class TerminalSelectionController {
     this.lastClientX = event.clientX;
     this.lastClientY = event.clientY;
     this.updateFocus(event);
-    if (this.pointerId !== null) this.updateAutoScroll();
+    if (this.pointerId !== null) this.autoScroll.update();
   };
 
   private readonly handlePointerUp = (event: PointerEvent): void => {
@@ -405,7 +426,7 @@ export class TerminalSelectionController {
       this.pointerId = null;
       this.mousePress = null;
       this.touchActive = false;
-      this.stopAutoScroll();
+      this.autoScroll.stop();
       return;
     }
     if (event.pointerId !== this.pointerId) return;
@@ -429,7 +450,11 @@ export class TerminalSelectionController {
     this.reconcile();
     const point = this.pointFromClient(event.clientX, event.clientY, true);
     if (!point || !this.selection || !this.anchorRange) return;
-    const focusRange = this.rangeForPoint(point, this.mode);
+    const focusRange = selectionRangeForPoint(
+      this.options.model,
+      point,
+      this.mode,
+    );
     const selection = selectionForRanges(
       this.selection.anchor,
       point,
@@ -445,138 +470,21 @@ export class TerminalSelectionController {
     this.options.onChange();
   }
 
-  private rangeForPoint(
-    point: TerminalBufferPoint,
-    mode: SelectionMode,
-  ): { readonly start: number; readonly end: number } {
-    if (mode === "word") return this.options.model.wordRangeAt(point);
-    if (mode === "line") {
-      return {
-        start: 0,
-        end: this.options.model.lineEndColumn(point.line),
-      };
-    }
-    return { start: point.column, end: point.column };
-  }
-
-  private pointFromEvent(event: PointerEvent): TerminalBufferPoint | null {
-    return this.pointFromClient(event.clientX, event.clientY, false);
-  }
-
   private pointFromClient(
     clientX: number,
     clientY: number,
     clamp: boolean,
   ): TerminalBufferPoint | null {
-    const rect = this.options.target.getBoundingClientRect();
-    const cell = this.options.cellSize();
-    if (cell.width <= 0 || cell.height <= 0) return null;
-    if (
-      !clamp &&
-      (clientX < rect.left ||
-        clientX >= rect.right ||
-        clientY < rect.top ||
-        clientY >= rect.bottom)
-    ) {
-      return null;
-    }
-    const column = clampInteger(
-      Math.floor((clientX - rect.left) / cell.width),
-      0,
-      this.options.model.cols - 1,
-    );
-    const row = clampInteger(
-      Math.floor(
-        (clientY - rect.top + (this.options.gridShiftY?.() ?? 0)) / cell.height,
-      ),
-      0,
-      this.options.model.rows - 1,
-    );
-    return {
-      line: this.options.model.bufferLineAtViewportRow(row),
-      column,
-    };
+    return selectionPointFromClient(this.options, clientX, clientY, clamp);
   }
 
-  private atScrollBoundary(direction: number): boolean {
-    const { offset, history } = this.options.model.scrollPosition();
-    return direction < 0 ? offset >= history : offset <= 0;
-  }
-
-  private updateAutoScroll(): void {
-    this.pausedDirection = 0;
-    const rect = this.options.target.getBoundingClientRect();
-    if (this.lastClientY >= rect.top && this.lastClientY <= rect.bottom) {
-      this.stopAutoScroll();
-      return;
-    }
-    if (this.autoScrollFrame !== null) return;
-    let lastFrame: number | null = null;
-    let pendingRows = 0;
-    const tick = (now: number) => {
-      this.autoScrollFrame = null;
-      if (this.pointerId === null) return;
-      const currentRect = this.options.target.getBoundingClientRect();
-      // Layout can move the pane back under a stationary pointer between frames.
-      if (
-        this.lastClientY >= currentRect.top &&
-        this.lastClientY <= currentRect.bottom
-      ) {
-        return;
-      }
-      const overflow =
-        this.lastClientY < currentRect.top
-          ? this.lastClientY - currentRect.top
-          : this.lastClientY - currentRect.bottom;
-      const cellHeight = Math.max(1, this.options.cellSize().height);
-      const direction = Math.sign(overflow);
-      // Native scroll requests are asynchronous. Finish the drag focus on
-      // the last visible row once the viewport reports the requested edge.
-      if (this.atScrollBoundary(direction)) {
-        this.pausedDirection = direction;
-        this.updateFocus({
-          clientX: this.lastClientX,
-          clientY: this.lastClientY,
-          altKey: this.selection?.rectangular ?? false,
-        });
-        return;
-      }
-      if (pendingRows !== 0 && Math.sign(pendingRows) !== direction)
-        pendingRows = 0;
-      if (lastFrame === null) {
-        pendingRows = direction;
-      } else {
-        // Scroll in rows per second and drop elapsed time after a stalled frame.
-        const elapsed = Math.max(0, Math.min(50, now - lastFrame));
-        const speed = Math.min(
-          120,
-          Math.max(15, (Math.abs(overflow) / cellHeight) * 30),
-        );
-        pendingRows += (direction * speed * elapsed) / 1000;
-      }
-      lastFrame = now;
-      const rows = Math.trunc(pendingRows);
-      pendingRows -= rows;
-      if (rows !== 0) {
-        if (!this.options.model.scrollBy(rows)) return;
-        this.updateFocus({
-          clientX: this.lastClientX,
-          clientY: this.lastClientY,
-          altKey: this.selection?.rectangular ?? false,
-        });
-        // Scrolling can prune the selection and end the drag.
-        if (this.pointerId === null) return;
-      }
-      this.autoScrollFrame = requestAnimationFrame(tick);
-    };
-    this.autoScrollFrame = requestAnimationFrame(tick);
-  }
-
-  private stopAutoScroll(): void {
-    this.pausedDirection = 0;
-    if (this.autoScrollFrame !== null)
-      cancelAnimationFrame(this.autoScrollFrame);
-    this.autoScrollFrame = null;
+  /** Scrolling under a still pointer moves the focus to the cell now below it. */
+  private updateFocusAtLastPointer(): void {
+    this.updateFocus({
+      clientX: this.lastClientX,
+      clientY: this.lastClientY,
+      altKey: this.selection?.rectangular ?? false,
+    });
   }
 
   private commitSelection(): void {

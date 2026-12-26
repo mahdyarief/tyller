@@ -36,7 +36,7 @@ export const EMPTY_SEARCH: GhosttySearchStatus = {
   selectedIndex: -1,
 };
 
-class NativeGrid {
+export class NativeGrid {
   readonly cells: Uint8Array<ArrayBuffer>;
   readonly cellData: DataView<ArrayBuffer>;
   readonly cellWords: Uint32Array<ArrayBuffer>;

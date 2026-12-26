@@ -1,4 +1,4 @@
-import type { SkylineAtlasAllocator } from "./SkylineAtlasAllocator";
+import { SkylineAtlasAllocator } from "./SkylineAtlasAllocator";
 
 /** Words per `glyph_table` entry: rect xy, size wh, bearing xy, flags. */
 export const GLYPH_ENTRY_WORDS = 4;
@@ -38,4 +38,56 @@ export type Plane = {
 
 export function bytesPerTexel(plane: Plane): number {
   return plane.format === "r8unorm" ? 1 : 4;
+}
+
+export function createPlaneTexture(
+  device: GPUDevice,
+  format: Plane["format"],
+  size: number,
+): GPUTexture {
+  return device.createTexture({
+    label: `Tyller terminal glyph ${format === "r8unorm" ? "coverage" : "color"} atlas`,
+    size: [size, size],
+    format,
+    usage:
+      GPUTextureUsage.COPY_DST |
+      GPUTextureUsage.COPY_SRC |
+      GPUTextureUsage.TEXTURE_BINDING,
+  });
+}
+
+/** An empty plane at the smallest size, able to grow to what the device allows. */
+export function createPlane(
+  device: GPUDevice,
+  format: Plane["format"],
+  allSizes: readonly number[],
+): Plane {
+  const limit = device.limits?.maxTextureDimension2D ?? 8_192;
+  const sizes = allSizes.filter((size) => size <= limit);
+  const size = sizes[0] ?? allSizes[0];
+  const texture = createPlaneTexture(device, format, size);
+  try {
+    return {
+      format,
+      sizes: sizes.length > 0 ? sizes : [size],
+      step: 0,
+      texture,
+      view: texture.createView(),
+      allocator: new SkylineAtlasAllocator(size, size),
+    };
+  } catch (error) {
+    texture.destroy();
+    throw error;
+  }
+}
+
+export function createGlyphTable(
+  device: GPUDevice,
+  entries: number,
+): GPUBuffer {
+  return device.createBuffer({
+    label: "Tyller terminal glyph table",
+    size: entries * GLYPH_ENTRY_BYTES,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  });
 }

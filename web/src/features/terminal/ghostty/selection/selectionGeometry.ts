@@ -189,3 +189,52 @@ export function clampInteger(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, Math.trunc(value)));
 }
+
+export function selectionRangeForPoint(
+  model: GhosttyTerminalModelApi,
+  point: TerminalBufferPoint,
+  mode: SelectionMode,
+): { readonly start: number; readonly end: number } {
+  if (mode === "word") return model.wordRangeAt(point);
+  if (mode === "line") {
+    return { start: 0, end: model.lineEndColumn(point.line) };
+  }
+  return { start: point.column, end: point.column };
+}
+
+/** The buffer cell under a pointer; null outside the pane unless `clamp` is set. */
+export function selectionPointFromClient(
+  options: Pick<
+    TerminalSelectionControllerOptions,
+    "model" | "target" | "cellSize" | "gridShiftY"
+  >,
+  clientX: number,
+  clientY: number,
+  clamp: boolean,
+): TerminalBufferPoint | null {
+  const rect = options.target.getBoundingClientRect();
+  const cell = options.cellSize();
+  if (cell.width <= 0 || cell.height <= 0) return null;
+  if (
+    !clamp &&
+    (clientX < rect.left ||
+      clientX >= rect.right ||
+      clientY < rect.top ||
+      clientY >= rect.bottom)
+  ) {
+    return null;
+  }
+  const column = clampInteger(
+    Math.floor((clientX - rect.left) / cell.width),
+    0,
+    options.model.cols - 1,
+  );
+  const row = clampInteger(
+    Math.floor(
+      (clientY - rect.top + (options.gridShiftY?.() ?? 0)) / cell.height,
+    ),
+    0,
+    options.model.rows - 1,
+  );
+  return { line: options.model.bufferLineAtViewportRow(row), column };
+}

@@ -7,8 +7,6 @@ import type {
 } from "../gpu/terminalVisuals";
 import type { WebGlCellRendererStats } from "./WebGlCellRenderer";
 
-export const CURSOR_BLINK_MS = 600;
-export const TEXT_BLINK_MS = 600;
 export const MAX_SURFACE_CELLS = 262_144;
 /** Safe on every WebGL2 implementation Tyller runs on (MAX_TEXTURE_SIZE is at least 8192 there). */
 export const WEBGL_MAX_BACKING_DIMENSION = 8192;

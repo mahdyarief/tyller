@@ -1,75 +1,33 @@
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
-import { terminalWindowFocused } from "@/core/renderScheduling";
-import { bindTerminalInteraction } from "@/features/terminal/ghostty/input/terminalInteraction";
-import { TerminalScrollbarSync } from "@/features/terminal/ghostty/gpu/terminalScrollbar";
-import { terminalWindowPresentation } from "@/core/windowPresentation";
 import type { TerminalSurface } from "@/features/terminal/backend/contracts";
-import { smoothHooks } from "@/core/smoothHooks";
-import { isPrimaryModifierPressed } from "@/core/platform";
 import { noteTerminalHostResize } from "@/core/terminalResizeGesture";
-import {
-  subscribeTerminalResizeInteraction,
-  terminalResizeInteractionActive,
-} from "@/core/terminalResizeInteraction";
-import { TerminalResizeSync } from "@/features/terminal/lib/terminalResizeSync";
-import {
-  type DeferredTerminalLinks,
-  deferTerminalLinks,
-} from "../core/terminalLinksLoader";
+import { subscribeTerminalResizeInteraction } from "@/core/terminalResizeInteraction";
 import type { Rgb } from "../core/packedCells";
-import type {
-  GhosttyGpuFrame,
-  GhosttyTerminalModelApi,
-} from "../ghosttyTerminalModel";
-import { GhosttySearchController } from "../search/GhosttySearchController";
-import { TerminalSelectionController } from "../selection/TerminalSelectionController";
+import type { GhosttySearchController } from "../search/GhosttySearchController";
 import { DevicePixelRatioMonitor } from "./DevicePixelRatioMonitor";
-import { TerminalGlyphMap, type RasterBudget } from "./TerminalGlyphMap";
-import { deviceRectsEqual } from "./paneRects";
-import { ScreenUniform, type ScreenUniformState } from "./ScreenUniform";
-import { SCREEN_UNIFORM_BYTES } from "./shaders";
-import {
-  fitTerminalViewport,
-  TERMINAL_RIGHT_GUTTER_CSS_PX,
-} from "./terminalFit";
-import { TerminalFitQueue, type TerminalFitBounds } from "./TerminalFitQueue";
-import {
-  cursorRect,
-  decorationMetrics,
-  leftOverhangPadding,
-  NO_SELECTION,
-  selectionUniform,
-} from "./terminalGeometry";
+import { PaneRenderer } from "./PaneRenderer";
+import { PaneWindow } from "./PaneWindow";
+import { SurfaceBlink } from "./SurfaceBlink";
+import { SurfaceFit } from "./SurfaceFit";
+import { SurfaceState } from "./SurfaceState";
+import { SurfaceView } from "./SurfaceView";
+import type { RasterBudget } from "./TerminalGlyphMap";
+import type { TerminalFitBounds } from "./TerminalFitQueue";
 import {
   devicePixelScale,
   metricsEqual,
   metricsForScale,
-  rgbToCss,
   type TerminalFontMetrics,
   type TerminalGpuTheme,
 } from "./terminalVisuals";
-import { currentTextContrast, type TextContrast } from "./textContrast";
-import {
-  CELL_RECORD_BYTES,
-  compactWebGpuCellCapacity,
-  MAX_WEBGPU_SURFACE_CELLS,
-  nextWebGpuCellCapacity,
-  packSearchMask,
-} from "./webGpuCellBuffer";
 import {
   createRasterBudget,
-  FIRST_FRAME_RASTER_BUDGET_MS,
-  type GlyphAtlasLease,
   getWebGpuTerminalRuntime,
   RASTER_BUDGET_MS,
   type WebGpuRuntimeSurface,
   type WebGpuTerminalRuntime,
 } from "./WebGpuTerminalRuntime";
-import type { PaneBinding } from "./WebGpuWindowCanvas";
 import {
-  CURSOR_BLINK_MS,
-  GLYPH_HOLD_MS,
-  TEXT_BLINK_MS,
   type WebGpuTerminalSurfaceOptions,
   type WebGpuTerminalSurfaceStats,
   observeHost,
@@ -91,198 +49,87 @@ export class WebGpuTerminalSurface
   /** App lab: id of this surface in the smoothness probe. */
   readonly benchId = ++benchSurfaceSeq;
 
-  #binding: PaneBinding | null = null;
-  readonly #input = document.createElement("textarea");
-  readonly #root = document.createElement("div");
-  readonly #scrollbar = document.createElement("div");
-  readonly #scrollbarContent = document.createElement("div");
+  readonly #state: SurfaceState;
+  readonly #view: SurfaceView;
+  readonly #blink: SurfaceBlink;
+  readonly #window: PaneWindow;
+  readonly #renderer: PaneRenderer;
+  readonly #fit: SurfaceFit;
   readonly #resizeObserver: ResizeObserver;
+  readonly #pixelRatioMonitor: DevicePixelRatioMonitor;
   readonly #unsubscribeDamage: () => void;
   readonly #unsubscribeResizeInteraction: () => void;
-  readonly #unsubscribeInteraction: () => void;
-  readonly #selection: TerminalSelectionController;
-  readonly #search: GhosttySearchController;
-  readonly #pixelRatioMonitor: DevicePixelRatioMonitor;
-  readonly #fitQueue = new TerminalFitQueue();
-  readonly #resizeSync: TerminalResizeSync;
-  /** Newest host measurement the grid has not followed yet (a resize gesture is live). */
-  #heldBounds: TerminalFitBounds | null = null;
-  #gridResizeCount = 0;
-  #deferredGridResizeCount = 0;
-  #atlasLease: GlyphAtlasLease | null = null;
-  #glyphMap = new TerminalGlyphMap();
-  #heldRows: { start: number; end: number; until: number } | null = null;
-  #uniformBuffer: GPUBuffer | null = null;
-  #cellsBuffer: GPUBuffer | null = null;
-  #glyphMapBuffer: GPUBuffer | null = null;
-  #searchBuffer: GPUBuffer | null = null;
-  #bindGroup: GPUBindGroup | null = null;
-  #bindGroupDirty = true;
-  readonly #screen = new ScreenUniform();
-  #searchScratch = new Uint8Array(0);
-  #searchRevision = -1;
-  #forcePresent = true;
-  #needsResync = true;
-  #blinkingCells = 0;
-  #theme: TerminalGpuTheme;
-  #metrics: TerminalFontMetrics;
-  #contrast: TextContrast;
-  #cellCapacity = 0;
-  #host: HTMLElement | null = null;
-  #visible = true;
-  readonly #scrollbarSync = new TerminalScrollbarSync();
-  #scrollbarViewportHeight = 0;
-  #focused = false;
-  #documentSuspended = !terminalWindowPresentation().visible;
-  #runtimeRegistered = false;
-  #resizeInteractionActive = terminalResizeInteractionActive();
-  #compactAfterResize = false;
-  #compactCells = false;
-  #nativeCursorVisible = false;
-  #windowFocused = terminalWindowFocused();
-  #cursorVisible = true;
-  #cursorEnabled = true;
-  #cursorBlinking: boolean;
-  #cursorTimer: number | null = null;
-  #textBlinkVisible = true;
-  #textBlinkTimer: number | null = null;
-  #forceFullRedraw = true;
-  #runtimeGeneration = 0;
-  #frameCount = 0;
-  #cellCompactionCount = 0;
-  #uploadCount = 0;
-  #uploadedBytes = 0;
-  #contentRevision: number;
-  readonly #links: DeferredTerminalLinks;
-  #applyingFit = false;
   #disposed = false;
-  /** The window canvas has shown this pane's first frame; until then its DOM covers the canvas. */
-  #revealed = false;
-  /** A frame was prepared and its bind group is ready, so the window canvas can draw the pane. */
-  #hasFrame = false;
-  /** Glyph instances of the last prepared frame. */
-  #drawCells = 0;
-  /** What the uniform last held, kept to repack it when only the pane's rectangle moves. */
-  #lastScreenState: ScreenUniformState | null = null;
 
   private constructor(
     private readonly runtime: WebGpuTerminalRuntime,
     private readonly options: WebGpuTerminalSurfaceOptions,
   ) {
-    this.#metrics = metricsForScale(options.metrics, devicePixelScale());
-    this.#contrast = currentTextContrast();
+    const state = new SurfaceState(
+      metricsForScale(options.metrics, devicePixelScale()),
+      options.theme,
+    );
+    const schedule = () => this.runtime.schedule(this);
+    const scheduleUnlessFitting = () => {
+      if (!this.#fit.resizeSync.applying) schedule();
+    };
+    this.#state = state;
     this.#pixelRatioMonitor = new DevicePixelRatioMonitor(() =>
-      this.#resizeToHost(),
+      this.#fit.fitNow(),
     );
-    this.#resizeSync = new TerminalResizeSync({
-      model: {
-        get cols() {
-          return options.model.cols;
-        },
-        get rows() {
-          return options.model.rows;
-        },
-        resize: (cols, rows) => {
-          this.#applyingFit = true;
-          try {
-            options.model.resize(cols, rows);
-          } finally {
-            this.#applyingFit = false;
-          }
-        },
-      },
-      notify: options.onResize,
-    });
-    this.#cursorBlinking = options.cursorBlink;
-    this.#theme = options.theme;
     options.model.setCursorOptions(options.cursorStyle, options.cursorBlink);
-    this.#contentRevision = options.model.revision();
-    this.#root.className = "absolute inset-0 overflow-hidden";
-    this.#root.style.userSelect = "none";
-    this.#updateRootBackground();
-    this.#root.setAttribute("data-tyller-ghostty-surface", "webgpu");
-    this.#root.setAttribute("data-tyller-terminal-surface", "");
-    this.#input.setAttribute("aria-label", "Terminal input");
-    this.#input.setAttribute("autocapitalize", "off");
-    this.#input.setAttribute("autocomplete", "off");
-    this.#input.setAttribute("spellcheck", "false");
-    this.#input.style.cssText =
-      "position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;resize:none;pointer-events:none;";
-    this.#scrollbar.setAttribute("aria-label", "Terminal scrollback");
-    this.#scrollbar.setAttribute("role", "scrollbar");
-    this.#scrollbar.style.cssText =
-      "position:absolute;inset:0 0 0 auto;z-index:10;width:11px;overflow-x:hidden;overflow-y:scroll;overscroll-behavior:contain;visibility:hidden;";
-    this.#scrollbarContent.style.cssText = "width:1px;height:1px;";
-    this.#scrollbar.append(this.#scrollbarContent);
-    this.#root.append(this.#input, this.#scrollbar);
-
-    this.#unsubscribeInteraction = bindTerminalInteraction(
-      this.#root,
-      this.#handleInteraction,
-    );
-    this.#selection = new TerminalSelectionController({
-      model: options.model,
-      target: this.#root,
-      cellSize: () => this.cellSize(),
+    this.#view = new SurfaceView("webgpu", state, options, {
       gridShiftY: () => this.gridShiftY(),
-      shouldIgnoreTarget: (target) =>
-        target instanceof Node && this.#scrollbar.contains(target),
-      onChange: () => {
-        if (this.#applyingFit) return;
-        this.runtime.schedule(this);
+      onSelectionChange: scheduleUnlessFitting,
+      onSearchChange: scheduleUnlessFitting,
+      onInteraction: () => this.runtime.interact(this),
+    });
+    this.#blink = new SurfaceBlink(state, options.cursorBlink, true, schedule);
+    this.#window = new PaneWindow(runtime, this, state, this.#view.dom.root);
+    this.#renderer = new PaneRenderer(
+      runtime,
+      this,
+      state,
+      this.#view,
+      this.#blink,
+      this.#window,
+      options,
+    );
+    this.#fit = new SurfaceFit(
+      this.benchId,
+      state,
+      this.#view,
+      this.#window,
+      options,
+      {
+        initialized: () => this.#renderer.initialized,
+        resetGpu: () => this.handleRuntimeReset(this.runtime.resources()),
+        redraw: () => this.#renderer.requestRedraw(),
+        compact: () => this.#renderer.requestCompaction(),
+        schedule,
       },
-    });
-    this.#root.style.cursor = "text";
-    this.#links = deferTerminalLinks({
-      target: this.#root,
-      keyTarget: window,
-      isModifier: isPrimaryModifierPressed,
-      model: options.model,
-      scrollbar: this.#scrollbar,
-      geometry: () => ({
-        cellWidth: this.#metrics.cellWidth,
-        cellHeight: this.#metrics.cellHeight,
-        shiftY: this.gridShiftY(),
-        color: rgbToCss(this.#theme.foreground),
-      }),
-      onActivate: (hit) => options.onOpenLink?.(hit),
-    });
-    this.#search = new GhosttySearchController(options.model, () => {
-      if (this.#applyingFit) return;
-      this.runtime.schedule(this);
-    });
+    );
 
     this.#resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[entries.length - 1];
       if (!entry) return;
       noteTerminalHostResize(this);
-      const bounds = this.#boundsFromEntry(entry);
-      if (__TYLLER_BENCH__) this.#benchWant(bounds);
-      this.#queueFit(bounds);
+      this.#fit.observed(entry);
     });
     this.#unsubscribeDamage = options.model.subscribeDamage(() => {
-      if (!this.#visible || this.#documentSuspended || !this.#host) return;
-      this.#cursorVisible = true;
-      this.#textBlinkVisible = true;
-      this.#links.invalidate();
-      this.#search.invalidate();
-      if (!this.#applyingFit) this.runtime.schedule(this);
-      this.#armCursorBlink();
+      if (!state.showing) return;
+      this.#blink.cursorVisible = true;
+      this.#blink.textVisible = true;
+      this.#view.invalidate();
+      scheduleUnlessFitting();
+      this.#blink.armCursor();
     });
     this.#unsubscribeResizeInteraction = subscribeTerminalResizeInteraction(
       (active) => {
-        this.#resizeInteractionActive = active;
-        if (active) return;
-        // The gesture is over: the grid follows the final size once (one reflow, one SIGWINCH)
-        // and what the drag grew is compacted. The host is measured when the fit runs, in the
-        // next frame, not now: the last pointer move may not have been laid out yet.
-        this.#compactAfterResize = true;
-        this.#fitQueue.request();
-        this.runtime.schedule(this);
+        state.resizeInteractionActive = active;
+        if (!active) this.#fit.gestureEnded();
       },
     );
-    this.#root.addEventListener("pointerdown", this.#handlePointerDown);
-    this.#scrollbar.addEventListener("scroll", this.#handleScroll);
   }
 
   static async create(
@@ -294,88 +141,75 @@ export class WebGpuTerminalSurface
 
   attach(container: HTMLElement): void {
     this.#assertLive();
-    if (this.#host === container) return;
-    if (this.#host) this.detach();
+    const state = this.#state;
+    if (state.host === container) return;
+    if (state.host) this.detach();
 
-    this.#host = container;
-    container.appendChild(this.#root);
+    state.host = container;
+    container.appendChild(this.#view.dom.root);
     observeHost(this.#resizeObserver, container);
     window.addEventListener?.("resize", this.#handleWindowResize);
     this.#pixelRatioMonitor.start();
-    this.#scrollbarSync.forget();
-    if (this.#visible) {
+    this.#view.scrollbarSync.forget();
+    if (state.visible) {
       this.#activateGpuResources();
-      if (!this.#documentSuspended) this.#resizeToHost();
+      if (!state.documentSuspended) this.#fit.fitNow();
     }
-    this.#updateScrollbar();
-    this.#forceFullRedraw = true;
-    if (this.#visible) this.runtime.schedule(this);
+    this.#view.updateScrollbar();
+    this.#renderer.requestRedraw();
+    if (state.visible) this.runtime.schedule(this);
   }
 
   detach(): void {
-    if (!this.#host) return;
+    if (!this.#state.host) return;
     this.#resizeObserver.disconnect();
     window.removeEventListener?.("resize", this.#handleWindowResize);
-    this.#fitQueue.clear();
-    this.#heldBounds = null;
+    this.#fit.clear();
     this.#pixelRatioMonitor.stop();
-    this.#clearCursorTimer();
-    this.#clearTextBlinkTimer();
+    this.#blink.clear();
     this.#deactivateGpuResources();
-    this.#root.remove();
-    this.#host = null;
+    this.#view.dom.root.remove();
+    this.#state.host = null;
   }
 
   focus(): void {
-    if (!this.#host || !this.#visible) return;
-    this.#input.focus({ preventScroll: true });
+    this.#view.focus();
   }
 
   handleWindowFocus(focused: boolean): void {
-    this.#windowFocused = focused;
-    const wasVisible = this.#cursorVisible;
-    const textWasVisible = this.#textBlinkVisible;
-    this.#cursorVisible = true;
-    this.#armCursorBlink();
-    this.#syncTextBlink();
-    if ((!wasVisible && this.#nativeCursorVisible) || !textWasVisible)
-      this.runtime.schedule(this);
+    this.#blink.handleWindowFocus(focused);
   }
 
   setFocused(focused: boolean): void {
-    if (this.#focused === focused) return;
-    this.#focused = focused;
-    this.#cursorVisible = true;
-    if (focused) this.#armCursorBlink();
-    else this.#clearCursorTimer();
-    this.runtime.schedule(this);
+    if (this.#state.focused === focused) return;
+    this.#state.focused = focused;
+    this.#blink.showCursor();
   }
 
   setVisible(visible: boolean): void {
-    if (this.#visible === visible) return;
-    this.#visible = visible;
-    this.#scrollbarSync.invalidate();
-    this.#root.style.visibility = visible ? "visible" : "hidden";
+    const state = this.#state;
+    if (state.visible === visible) return;
+    state.visible = visible;
+    this.#view.scrollbarSync.invalidate();
+    this.#view.dom.root.style.visibility = visible ? "visible" : "hidden";
     if (visible) {
-      if (!this.#documentSuspended) this.#search.resume();
+      if (!state.documentSuspended) this.#view.search.resume();
       try {
-        if (this.#host && !this.#uniformBuffer) {
+        if (state.host && !this.#renderer.initialized) {
           this.#activateGpuResources();
-          if (!this.#documentSuspended) this.#resizeToHost();
+          if (!state.documentSuspended) this.#fit.fitNow();
         }
       } catch (error) {
         this.options.onError(toError(error));
         return;
       }
-      this.#forceFullRedraw = true;
+      this.#renderer.requestRedraw();
       this.runtime.schedule(this);
-      this.#armCursorBlink();
+      this.#blink.armCursor();
     } else {
-      this.#clearCursorTimer();
-      this.#clearTextBlinkTimer();
-      this.#textBlinkVisible = true;
-      this.#search.suspend();
-      this.#selection.suspend();
+      this.#blink.clear();
+      this.#blink.textVisible = true;
+      this.#view.suspend();
       this.#deactivateGpuResources();
       this.options.model.releasePresentationResources();
     }
@@ -383,80 +217,75 @@ export class WebGpuTerminalSurface
 
   setCursorOptions(blink: boolean, style: "block" | "underline" | "bar"): void {
     this.options.model.setCursorOptions(style, blink);
-    this.#cursorBlinking = blink;
-    this.#cursorVisible = true;
-    this.#armCursorBlink();
-    this.runtime.schedule(this);
+    this.#blink.cursorBlinking = blink;
+    this.#blink.showCursor();
   }
 
   setTheme(theme: TerminalGpuTheme): void {
-    this.#theme = theme;
-    this.#updateRootBackground();
-    this.#forceFullRedraw = true;
+    this.#state.theme = theme;
+    this.#window.paintBackground();
+    this.#renderer.requestRedraw();
     this.runtime.schedule(this);
   }
 
   setFontMetrics(metrics: TerminalFontMetrics): void {
+    const state = this.#state;
     const next = metricsForScale(metrics, devicePixelScale());
-    if (metricsEqual(this.#metrics, next)) return;
-    this.#metrics = next;
-    if (this.#documentSuspended) {
+    if (metricsEqual(state.metrics, next)) return;
+    state.metrics = next;
+    if (state.documentSuspended) {
       // Paused: the canvas stays configured and sized. The buffers and the atlas lease are tied to
       // the old metrics, so they are rebuilt when presentation resumes.
-      this.#releaseGpuResources();
+      this.#renderer.release();
       return;
     }
-    if (this.#host && this.#uniformBuffer) {
+    if (state.host && this.#renderer.initialized) {
       this.handleRuntimeReset(this.runtime.resources());
-      this.#resizeToHost();
-      this.#forceFullRedraw = true;
+      this.#fit.fitNow();
+      this.#renderer.requestRedraw();
       this.runtime.schedule(this);
     }
-    this.#updateScrollbar();
+    this.#view.updateScrollbar();
   }
 
   /** CSS-pixel cell size (device cell / ratio); hit-testing and overlays use it. */
   cellSize(): { readonly width: number; readonly height: number } {
-    return { width: this.#metrics.cellWidth, height: this.#metrics.cellHeight };
+    return this.#view.cellSize();
   }
 
   /**
    * CSS pixels the drawn grid is moved up inside the pane while it waits for a resize gesture to
-   * end (see `gridShift`). Hit-testing adds it to the pointer's offset, so a click lands on the
-   * cell that is drawn under it.
+   * end (see `PaneRenderer.gridShift`). Hit-testing adds it to the pointer's offset, so a click
+   * lands on the cell that is drawn under it.
    */
   gridShiftY(): number {
-    return (this.#lastScreenState?.shiftY ?? 0) / this.#metrics.scale;
+    return this.#renderer.shiftY / this.#state.metrics.scale;
   }
 
   setCursorEnabled(enabled: boolean): void {
-    if (this.#cursorEnabled === enabled) return;
-    this.#cursorEnabled = enabled;
-    this.#cursorVisible = true;
-    this.#armCursorBlink();
-    this.runtime.schedule(this);
+    if (this.#blink.cursorEnabled === enabled) return;
+    this.#blink.cursorEnabled = enabled;
+    this.#blink.showCursor();
   }
 
   getSelection(): string | null {
-    this.#selection.reconcile();
-    return this.#selection.text();
+    return this.#view.selectionText();
   }
 
   getSelectionAsync(): Promise<string> | null {
-    this.#selection.reconcile();
-    return this.#selection.textAsync();
+    return this.#view.selectionTextAsync();
   }
 
   searchController(): GhosttySearchController {
-    return this.#search;
+    return this.#view.search;
   }
 
   inputElement(): HTMLTextAreaElement {
-    return this.#input;
+    return this.#view.dom.input;
   }
 
   eventTarget(): HTMLElement {
-    return this.#root;
+    return this.#view.dom.root;
   }
 
   requestFrame(): void {
@@ -464,67 +293,34 @@ export class WebGpuTerminalSurface
   }
 
   isFocused(): boolean {
-    return this.#focused;
+    return this.#state.focused;
   }
 
   /** The window canvas can draw this pane: it prepared a frame and its bindings exist. */
   drawable(): boolean {
     return (
       !this.#disposed &&
-      this.#visible &&
-      this.#hasFrame &&
-      // A replaced buffer leaves the old bind group naming a destroyed one until the next
-      // prepared frame rebinds it; so does an atlas another pane grew (see `rebindAtlas`).
-      !this.#bindGroupDirty &&
-      this.#bindGroup !== null &&
-      !this.#atlasBindingStale() &&
-      this.#binding !== null
+      this.#state.visible &&
+      this.#renderer.drawable &&
+      this.#window.joined
     );
   }
 
-  /**
-   * The shared atlas replaced a texture or its glyph table since this pane's bind group was
-   * made. Another pane grows the atlas while this one may not prepare at all in that frame,
-   * and the old resources are destroyed once the frame completes. Rebinding needs no upload:
-   * the new table holds every glyph written so far. A pane whose own buffers are being
-   * replaced rebinds in its next prepared frame.
-   */
   rebindAtlas(resources: WebGpuSharedResources): void {
-    if (
-      this.#disposed ||
-      this.#bindGroupDirty ||
-      this.#bindGroup === null ||
-      !this.#atlasBindingStale()
-    )
-      return;
-    this.#updateBindGroup(resources);
-  }
-
-  #atlasBindingStale(): boolean {
-    const lease = this.#atlasLease;
-    return (
-      lease !== null && lease.atlas.generation !== this.#boundAtlasGeneration
-    );
+    if (!this.#disposed) this.#renderer.rebindAtlas(resources);
   }
 
   background(): Rgb {
-    return this.#theme.background;
+    return this.#state.theme.background;
   }
 
   /** Called inside the window pass; viewport and scissor already cover the pane's rectangle. */
   encode(pass: GPURenderPassEncoder, resources: WebGpuSharedResources): void {
-    if (!this.#bindGroup) return;
-    pass.setBindGroup(0, this.#bindGroup);
-    pass.setPipeline(resources.backgroundPipeline);
-    pass.draw(3);
-    pass.setPipeline(resources.glyphPipeline);
-    pass.draw(6, this.#drawCells);
+    this.#renderer.encode(pass, resources);
   }
 
   handleCanvasRevealed(): void {
-    if (this.#revealed) return;
-    this.#revealed = true;
-    this.#updateRootBackground();
+    this.#window.reveal();
   }
 
   /**
@@ -538,132 +334,39 @@ export class WebGpuTerminalSurface
   ): boolean {
     if (
       this.#disposed ||
-      !this.#visible ||
-      this.#documentSuspended ||
-      !this.#binding ||
-      !this.#cellsBuffer ||
-      !this.#uniformBuffer ||
-      !this.#atlasLease
+      !this.#state.visible ||
+      this.#state.documentSuspended ||
+      !this.#window.joined ||
+      !this.#renderer.ready
     ) {
       return false;
     }
-    if (resources.generation !== this.#runtimeGeneration) {
+    if (resources.generation !== this.#renderer.runtimeGeneration) {
       this.handleRuntimeReset(resources);
       // The replacement buffers have no fitted size yet.
-      this.#resizeToHost(undefined, false);
+      this.#fit.fitNow(undefined, false);
     }
-    this.#applyQueuedFit();
-    const model = this.options.model;
-    if (model.deferPresentation()) {
+    this.#fit.applyQueued();
+    if (this.options.model.deferPresentation()) {
       // The previous frame stays on screen (a synchronized update, or a prompt being redrawn
       // after a resize); only the pane's rectangle may still have moved under it.
-      return this.#refreshHeldViewport(resources.device);
+      return this.#renderer.refreshHeldViewport(resources.device);
     }
-    const revision = model.revision();
-    if (revision !== this.#contentRevision) {
-      this.#contentRevision = revision;
-      this.#links.invalidate();
-    }
-    this.#selection.reconcile();
-    this.#search.refreshOverlay();
-    this.#updateScrollbar();
-    const lease = this.#atlasLease;
-    const device = resources.device;
-    if (!lease || !this.#cellsBuffer) return false;
-    // The frame's cell view borrows WASM memory: upload it and scan it before
-    // any other call into the model.
-    const atlasStale = lease.atlas.epoch !== this.#glyphMap.atlasEpoch;
-    const resync = this.#needsResync || atlasStale;
-    const frame = model.consumeGpuFrame({ resync });
-    this.#needsResync = false;
-    const expectedCells = frame.rows * frame.cols;
-    if (expectedCells > MAX_WEBGPU_SURFACE_CELLS) {
-      throw new Error(
-        `Terminal surface exceeds ${MAX_WEBGPU_SURFACE_CELLS} visible cells`,
-      );
-    }
-    if (this.#prepareGlyphs(frame, atlasStale, resync, budget)) {
-      return this.#refreshHeldViewport(device);
-    }
-    const bufferReplaced = this.#ensureCellCapacity(expectedCells, device);
-    const cellsUploaded = this.#uploadCells(
-      frame,
-      bufferReplaced || resync,
-      device,
-    );
-    this.#blinkingCells = frame.blinkingCells;
-    const glyphsChanged = this.#uploadGlyphs(device);
-
-    const cursor = model.cursor();
-    const viewportOrigin = model.viewportOriginLine();
-    this.#syncTextBlink();
-    const searchChanged = this.#updateSearchMask(device);
-    const uniformChanged = this.#updateScreenUniform(
-      frame,
-      cursor,
-      viewportOrigin,
-      device,
-    );
-    const bindingsChanged = this.#updateBindGroup(resources);
-
-    const redraw =
-      frame.damage.kind !== "none" ||
-      cellsUploaded ||
-      glyphsChanged ||
-      searchChanged ||
-      uniformChanged ||
-      bindingsChanged ||
-      this.#forcePresent ||
-      this.#forceFullRedraw;
-    if (!redraw || !this.#bindGroup) {
-      this.options.onFrame?.();
-      return false;
-    }
-
-    if (__TYLLER_BENCH__) {
-      const now = performance.now();
-      if (model.promptErased?.()) smoothHooks()?.blank(this.benchId, now);
-      smoothHooks()?.shown(this.benchId, now, frame.cols, frame.rows);
-    }
-    this.#drawCells = expectedCells;
-    this.#hasFrame = true;
-    this.#forceFullRedraw = false;
-    this.#forcePresent = false;
-    this.#frameCount += 1;
-    if (this.#frameCount === 1) this.options.onFirstFrame?.();
-    this.options.onFrame?.();
-    return true;
-  }
-
-  /**
-   * While presentation is held the cells, glyph map and grid of the last frame stay as they
-   * are, but the window canvas may still have moved or resized the pane's rectangle, and the
-   * shader maps the grid onto that rectangle. Repacks the uniform for it.
-   */
-  #refreshHeldViewport(device: GPUDevice): boolean {
-    const state = this.#lastScreenState;
-    const rect = this.#binding?.rect();
-    if (!state || !rect || !this.#uniformBuffer) return false;
-    if (deviceRectsEqual(state.viewport, rect)) return false;
-    // The held frame is the grid of the previous size: keep its shift (the cursor row stays on
-    // screen, as during the gesture) but never past what the new rectangle leaves out.
-    const deficit = Math.max(0, state.rows * state.cellHeight - rect.height);
-    const shiftY = Math.min(state.shiftY, deficit);
-    this.#packAndUpload({ ...state, viewport: rect, shiftY }, device);
-    return this.#hasFrame;
+    this.#view.sync();
+    return this.#renderer.prepare(resources, budget, this.#fit.gridHeld);
   }
 
   handleRuntimeReset(resources: WebGpuSharedResources): void {
-    if (!this.#host || this.#disposed || this.#documentSuspended) return;
-    this.#releaseGpuResources();
-    this.#initializeGpuResources(resources);
-    this.#forceFullRedraw = true;
+    if (!this.#state.host || this.#disposed || this.#state.documentSuspended)
+      return;
+    this.#renderer.release();
+    this.#renderer.initialize(resources);
   }
 
   handleRuntimeError(error: Error): void {
     // The window canvas may be gone before the fallback renderer exists: cover it with the
     // theme colour instead of leaving a transparent pane over nothing.
-    this.#coverCanvas();
+    this.#window.cover();
     this.options.onError(error);
   }
 
@@ -673,33 +376,32 @@ export class WebGpuTerminalSurface
    * destroying or shrinking a presented WebGPU canvas makes WebKit retain its swapchain.
    */
   handleVisibilityChange(visible: boolean): void {
+    const state = this.#state;
     if (!visible) {
-      this.#documentSuspended = true;
-      this.#clearCursorTimer();
-      this.#clearTextBlinkTimer();
-      this.#search.suspend();
-      this.#selection.suspend();
+      state.documentSuspended = true;
+      this.#blink.clear();
+      this.#view.suspend();
       return;
     }
-    if (!this.#documentSuspended) return;
-    this.#documentSuspended = false;
-    this.#cursorVisible = true;
-    this.#textBlinkVisible = true;
-    if (this.#visible && this.#host) {
+    if (!state.documentSuspended) return;
+    state.documentSuspended = false;
+    this.#blink.cursorVisible = true;
+    this.#blink.textVisible = true;
+    if (state.visible && state.host) {
       try {
-        if (!this.#uniformBuffer)
-          this.#initializeGpuResources(this.runtime.resources());
-        this.#resizeToHost();
+        if (!this.#renderer.initialized)
+          this.#renderer.initialize(this.runtime.resources());
+        this.#fit.fitNow();
       } catch (error) {
         this.options.onError(toError(error));
         return;
       }
     }
-    this.#forcePresent = true;
-    this.#binding?.invalidate();
-    if (this.#visible) this.#search.resume();
-    this.#armCursorBlink();
-    this.#syncTextBlink();
+    this.#renderer.requestPresentation();
+    this.#window.invalidate();
+    if (state.visible) this.#view.search.resume();
+    this.#blink.armCursor();
+    this.#blink.syncText();
     this.runtime.schedule(this);
   }
 
@@ -709,53 +411,40 @@ export class WebGpuTerminalSurface
    */
   handleDeviceLoss(): void {
     this.handleVisibilityChange(false);
-    this.#releaseGpuResources();
+    this.#renderer.release();
     // Reconfiguring the canvas for the replacement device clears it; the pane covers that
     // until the window canvas shows its first frame again (`WebGpuWindowCanvas.reconfigure`).
-    this.#coverCanvas();
+    this.#window.cover();
   }
 
-  /** The pane paints its own background again until the window canvas re-reveals it. */
-  #coverCanvas(): void {
-    if (!this.#revealed) return;
-    this.#revealed = false;
-    this.#updateRootBackground();
+  recoverFit(
+    bounds: TerminalFitBounds,
+    scale: number,
+    missedResize: boolean,
+  ): boolean {
+    return this.#fit.recover(bounds, scale, missedResize);
   }
 
   diagnostics(): WebGpuTerminalSurfaceStats {
-    const retainedBufferBytes =
-      (this.#cellsBuffer?.size ?? 0) +
-      (this.#uniformBuffer?.size ?? 0) +
-      (this.#glyphMapBuffer?.size ?? 0) +
-      (this.#searchBuffer?.size ?? 0);
+    const { metrics, visible, documentSuspended, focused } = this.#state;
     return {
-      frames: this.#frameCount,
-      viewport: this.#binding?.rect() ?? null,
-      gridResizes: this.#gridResizeCount,
-      deferredGridResizes: this.#deferredGridResizeCount,
-      cellCompactions: this.#cellCompactionCount,
-      cellCapacity: this.#cellCapacity,
-      bufferBytes: retainedBufferBytes,
-      cpuBufferBytes:
-        this.#screen.data.byteLength +
-        this.#glyphMap.byteSize +
-        this.#searchScratch.byteLength,
-      gpuBufferBytes: retainedBufferBytes,
+      ...this.#renderer.diagnostics(),
+      frames: this.#renderer.frameCount,
+      viewport: this.#window.rect(),
+      gridResizes: this.#fit.gridResizes,
+      deferredGridResizes: this.#fit.deferredGridResizes,
       // The swapchain belongs to the window canvas; see the runtime's `canvases`.
       canvasColorBytes: 0,
       estimatedSwapchainBytes: 0,
       cols: this.options.model.cols,
       rows: this.options.model.rows,
-      scale: this.#metrics.scale,
-      deviceCellWidth: this.#metrics.deviceCellWidth,
-      deviceCellHeight: this.#metrics.deviceCellHeight,
-      visible: this.#visible,
-      documentSuspended: this.#documentSuspended,
-      focused: this.#focused,
-      uploads: this.#uploadCount,
-      uploadedBytes: this.#uploadedBytes,
-      pendingGlyphs: this.#glyphMap.pending,
-      fit: this.#fitQueue.diagnostics(),
+      scale: metrics.scale,
+      deviceCellWidth: metrics.deviceCellWidth,
+      deviceCellHeight: metrics.deviceCellHeight,
+      visible,
+      documentSuspended,
+      focused,
+      fit: this.#fit.queue.diagnostics(),
     };
   }
 
@@ -765,704 +454,29 @@ export class WebGpuTerminalSurface
     this.#disposed = true;
     this.#unsubscribeDamage();
     this.#unsubscribeResizeInteraction();
-    this.#search.dispose();
-    this.#selection.dispose();
-    this.#scrollbarSync.dispose();
-    this.#unsubscribeInteraction();
-    this.#root.removeEventListener("pointerdown", this.#handlePointerDown);
-    this.#links.dispose();
-    this.#scrollbar.removeEventListener("scroll", this.#handleScroll);
+    this.#view.dispose();
   }
-
-  readonly #handlePointerDown = (): void => {
-    if (this.options.onRequestFocus) this.options.onRequestFocus();
-    else this.focus();
-  };
-
-  readonly #handleInteraction = (): void => {
-    if (!this.#host || !this.#visible || this.#documentSuspended) return;
-    this.runtime.interact(this);
-  };
 
   readonly #handleWindowResize = (): void => {
-    this.#queueFit();
+    this.#fit.request();
   };
-
-  // Only an actual change of row should take the viewport off the bottom.
-  readonly #handleScroll = (): void => {
-    if (!this.#host || !this.#visible || this.#documentSuspended) return;
-    const offset = this.#scrollbarSync.readScrollOffset();
-    if (offset === null) return;
-    this.#handleInteraction();
-    this.options.model.scrollTo(offset);
-  };
-
-  #initializeGpuResources(resources: WebGpuSharedResources): void {
-    if (!this.#host) return;
-    try {
-      this.#metrics = metricsForScale(this.#metrics, devicePixelScale());
-      this.#contrast = currentTextContrast();
-      this.#atlasLease = this.runtime.acquireGlyphAtlas(this.#metrics, this);
-      this.#glyphMap = new TerminalGlyphMap();
-      this.#heldRows = null;
-      this.#needsResync = true;
-      this.#forceFullRedraw = true;
-      this.#screen.invalidate();
-      this.#uniformBuffer = resources.device.createBuffer({
-        label: "Tyller terminal surface uniform",
-        size: SCREEN_UNIFORM_BYTES,
-        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-      });
-      this.#glyphMapBuffer = this.#createGlyphMapBuffer(
-        resources.device,
-        this.#glyphMap.capacity,
-      );
-      this.#ensureCellCapacity(
-        this.options.model.cols * this.options.model.rows,
-        resources.device,
-      );
-      this.#bindGroupDirty = true;
-      this.#runtimeGeneration = resources.generation;
-    } catch (error) {
-      this.#releaseGpuResources();
-      throw error;
-    }
-  }
 
   #activateGpuResources(): void {
-    if (!this.#host) return;
-    if (!this.#runtimeRegistered) {
-      this.#binding = this.runtime.register(this, this.#host);
-      this.#runtimeRegistered = true;
-    }
-    if (this.#documentSuspended || this.#uniformBuffer) return;
+    const { host, documentSuspended } = this.#state;
+    if (!host) return;
+    this.#window.join(host);
+    if (documentSuspended || this.#renderer.initialized) return;
     try {
-      this.#initializeGpuResources(this.runtime.resources());
+      this.#renderer.initialize(this.runtime.resources());
     } catch (error) {
-      this.#leaveWindow();
-      this.#releaseGpuResources();
+      this.#deactivateGpuResources();
       throw error;
     }
   }
 
   #deactivateGpuResources(): void {
-    this.#leaveWindow();
-    this.#releaseGpuResources();
-  }
-
-  /** Leaves the window canvas; the canvas itself stays configured and sized for the next pane. */
-  #leaveWindow(): void {
-    if (this.#runtimeRegistered) {
-      this.runtime.unregister(this);
-      this.#runtimeRegistered = false;
-    }
-    this.#binding = null;
-    this.#revealed = false;
-    this.#hasFrame = false;
-    this.#updateRootBackground();
-  }
-
-  #releaseGpuResources(): void {
-    this.#cellsBuffer?.destroy();
-    this.#uniformBuffer?.destroy();
-    this.#glyphMapBuffer?.destroy();
-    this.#searchBuffer?.destroy();
-    this.#cellsBuffer = null;
-    this.#uniformBuffer = null;
-    this.#glyphMapBuffer = null;
-    this.#searchBuffer = null;
-    this.#bindGroup = null;
-    this.#bindGroupDirty = true;
-    this.#searchRevision = -1;
-    this.#searchScratch = new Uint8Array(0);
-    this.#atlasLease?.release();
-    this.#atlasLease = null;
-    this.#glyphMap = new TerminalGlyphMap();
-    this.#hasFrame = false;
-    this.#lastScreenState = null;
-    this.#cellCapacity = 0;
-    this.#blinkingCells = 0;
-    this.#forceFullRedraw = true;
-    this.#needsResync = true;
-  }
-
-  recoverFit(
-    bounds: TerminalFitBounds,
-    scale: number,
-    missedResize: boolean,
-  ): boolean {
-    if (!missedResize && this.#metrics.scale === scale) return false;
-    // Keep an observer's exact device bounds unless its host has changed since.
-    // prepareFrame applies the fit and refreshes the atlas before uploading cells.
-    if (missedResize || !this.#fitQueue.pending) this.#fitQueue.request(bounds);
-    return true;
-  }
-
-  #queueFit(bounds?: TerminalFitBounds): void {
-    if (!this.#host) return;
-    // The pane's rectangle in the window canvas follows the layout at once; the grid follows
-    // when the resize gesture ends.
-    const measured = bounds ?? this.#measureHost();
-    this.#reportBounds(measured);
-    this.#fitQueue.request(measured);
-    this.runtime.schedule(this);
-  }
-
-  /** Tells the window canvas where the host is; the canvas turns it into device pixels. */
-  #reportBounds(bounds: TerminalFitBounds): void {
-    if (bounds.left === undefined || bounds.top === undefined) return;
-    this.#binding?.setBounds({
-      left: bounds.left,
-      top: bounds.top,
-      width: bounds.width,
-      height: bounds.height,
-    });
-  }
-
-  /** App lab only: the grid this host size asks for, for the smoothness probe. */
-  #benchWant(bounds: TerminalFitBounds): void {
-    if (!__TYLLER_BENCH__) return;
-    const fit = fitTerminalViewport(
-      bounds.width,
-      bounds.height,
-      this.#metrics,
-      bounds.device,
-      TERMINAL_RIGHT_GUTTER_CSS_PX,
-    );
-    if (fit)
-      smoothHooks()?.want(this.benchId, performance.now(), fit.cols, fit.rows);
-  }
-
-  #boundsFromEntry(entry: ResizeObserverEntry): TerminalFitBounds {
-    const device = entry.devicePixelContentBoxSize?.[0];
-    // Layout is clean inside a ResizeObserver callback, so this read is free.
-    const origin = this.#root.getBoundingClientRect();
-    return {
-      width: entry.contentRect.width,
-      height: entry.contentRect.height,
-      device: device
-        ? { width: device.inlineSize, height: device.blockSize }
-        : undefined,
-      left: origin.left,
-      top: origin.top,
-    };
-  }
-
-  #measureHost(): TerminalFitBounds {
-    const rect = this.#host?.getBoundingClientRect() ?? {
-      width: 0,
-      height: 0,
-    };
-    const origin = this.#root.getBoundingClientRect();
-    return {
-      width: rect.width,
-      height: rect.height,
-      left: origin.left,
-      top: origin.top,
-    };
-  }
-
-  #applyQueuedFit(): void {
-    if (!this.#host) return;
-    const bounds = this.#fitQueue.take(() => this.#measureHost());
-    if (bounds) {
-      this.#resizeToHost(bounds, false, true);
-    }
-    // Compact the model before borrowing its cell view. Keep the GPU buffer
-    // drawable until both the prompt and the new glyphs are ready to upload.
-    if (
-      this.#compactAfterResize &&
-      !this.#resizeInteractionActive &&
-      !this.options.model.presentationSuppressed()
-    ) {
-      this.#compactAfterResize = false;
-      this.options.model.compactPresentationResources();
-      this.#compactCells = true;
-      this.#forceFullRedraw = true;
-    }
-  }
-
-  /**
-   * Fits the grid to the host. `observed` fits come from the host changing size (observer,
-   * window resize): while a resize gesture is live they leave the grid and the PTY alone (the
-   * pane's rectangle follows the pointer, the existing grid is drawn in it, see
-   * `gridShift`) and the final size is applied once when the gesture ends. Every other caller
-   * applies at once.
-   */
-  #resizeToHost(
-    measuredBounds?: TerminalFitBounds,
-    scheduleRender = true,
-    observed = false,
-  ): void {
-    if (
-      !this.#host ||
-      !this.#binding ||
-      !this.#visible ||
-      this.#documentSuspended ||
-      !this.#uniformBuffer
-    )
-      return;
-    this.#fitQueue.clear();
-    const bounds = measuredBounds ?? this.#measureHost();
-    this.#reportBounds(bounds);
-    const scale = devicePixelScale();
-    this.#scrollbarSync.invalidate();
-    this.#scrollbarViewportHeight = Math.round(bounds.height);
-    if (scale !== this.#metrics.scale) {
-      // New ratio: re-measure the font, then rebuild atlas and buffers.
-      this.#metrics = metricsForScale(this.#metrics, scale);
-      this.handleRuntimeReset(this.runtime.resources());
-    }
-    const fit = fitTerminalViewport(
-      bounds.width,
-      bounds.height,
-      this.#metrics,
-      bounds.device,
-      TERMINAL_RIGHT_GUTTER_CSS_PX,
-    );
-    if (!fit || !this.#binding) return;
-    const { cols, rows, pixelWidth, pixelHeight } = fit;
-    if (cols * rows > MAX_WEBGPU_SURFACE_CELLS) {
-      this.options.onError(
-        new Error(
-          `Terminal surface exceeds ${MAX_WEBGPU_SURFACE_CELLS} visible cells`,
-        ),
-      );
-      return;
-    }
-
-    if (observed && this.#resizeInteractionActive) {
-      this.#heldBounds = bounds;
-      this.#deferredGridResizeCount += 1;
-      return;
-    }
-    const benchStart = __TYLLER_BENCH__ ? performance.now() : 0;
-    const outcome = this.#resizeSync.request(cols, rows);
-    if (__TYLLER_BENCH__) {
-      const now = performance.now();
-      smoothHooks()?.have(
-        this.benchId,
-        now,
-        this.options.model.cols,
-        this.options.model.rows,
-        outcome === "applied",
-        now - benchStart,
-      );
-    }
-    this.#heldBounds = null;
-    const changed = outcome === "applied";
-    if (changed) {
-      this.#gridResizeCount += 1;
-      this.#selection.reconcile();
-    }
-    if (changed || this.options.model.nativeInput)
-      this.options.model.setPixelSize(pixelWidth, pixelHeight);
-    if (changed) this.#forceFullRedraw = true;
-    this.#updateScrollbar();
-    if (scheduleRender && changed) this.runtime.schedule(this);
-  }
-
-  #updateScrollbar(): void {
-    if (!this.#host || !this.#visible || this.#documentSuspended) return;
-    this.#scrollbarSync.sync(
-      this.#scrollbarViewportHeight,
-      this.#scrollbar,
-      this.#scrollbarContent,
-      this.options.model,
-      this.#metrics.cellHeight,
-    );
-  }
-
-  /** A replacement needs every row uploaded in the same frame. */
-  #ensureCellCapacity(cellCount: number, device: GPUDevice): boolean {
-    const compact = this.#compactCells;
-    this.#compactCells = false;
-    if (cellCount <= this.#cellCapacity && this.#cellsBuffer) {
-      if (!compact || this.#resizeInteractionActive) return false;
-      const capacity = compactWebGpuCellCapacity(this.#cellCapacity, cellCount);
-      if (capacity === null) return false;
-      this.#replaceCellBuffer(capacity, device);
-      this.#cellCompactionCount += 1;
-    } else {
-      const capacity = nextWebGpuCellCapacity(this.#cellCapacity, cellCount);
-      this.#replaceCellBuffer(capacity, device);
-    }
-    return true;
-  }
-
-  #replaceCellBuffer(capacity: number, device: GPUDevice): void {
-    this.#cellsBuffer?.destroy();
-    this.#cellCapacity = capacity;
-    this.#cellsBuffer = device.createBuffer({
-      label: "Tyller terminal cell records",
-      size: capacity * CELL_RECORD_BYTES,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    this.#bindGroupDirty = true;
-  }
-
-  #createGlyphMapBuffer(device: GPUDevice, entries: number): GPUBuffer {
-    return device.createBuffer({
-      label: "Tyller terminal glyph map",
-      size: entries * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-  }
-
-  #uploadCells(
-    frame: GhosttyGpuFrame,
-    everything: boolean,
-    device: GPUDevice,
-  ): boolean {
-    const buffer = this.#cellsBuffer;
-    if (!buffer) return false;
-    const rowBytes = frame.cols * CELL_RECORD_BYTES;
-    const held = this.#heldRows;
-    this.#heldRows = null;
-    const ranges = everything
-      ? [{ start: 0, end: frame.rows - 1 }]
-      : held && held.start <= held.end
-        ? [held]
-        : frame.dirtyRanges;
-    for (const range of ranges) {
-      const offset = range.start * rowBytes;
-      const length = (range.end - range.start + 1) * rowBytes;
-      device.queue.writeBuffer(buffer, offset, frame.cells, offset, length);
-      this.#uploadCount += 1;
-      this.#uploadedBytes += length;
-    }
-    return ranges.length > 0;
-  }
-
-  /** Keep the previous GPU buffers intact until a burst is ready, even if a neighbour redraws. */
-  #prepareGlyphs(
-    frame: GhosttyGpuFrame,
-    atlasStale: boolean,
-    resync: boolean,
-    budget: RasterBudget,
-  ): boolean {
-    const lease = this.#atlasLease;
-    if (!lease) return false;
-    const atlas = lease.atlas;
-    const map = this.#glyphMap;
-    map.ensureCapacity(frame.glyphCount);
-    if (frame.epoch !== map.zigEpoch) {
-      map.resetForEpoch(frame.epoch);
-      map.adoptAtlasEpoch(atlas.epoch);
-    } else if (atlasStale) {
-      map.invalidateAtlas(atlas.epoch);
-    }
-    map.add(frame.newGlyphs);
-    if (map.recovering) {
-      map.scanCells(
-        frame.cells,
-        frame.cols,
-        resync ? [{ start: 0, end: frame.rows - 1 }] : frame.dirtyRanges,
-      );
-    }
-
-    map.shedBacklog(frame.cells, frame.cols, frame.rows);
-    const { full } = map.process(
-      atlas,
-      budget,
-      resync ? FIRST_FRAME_RASTER_BUDGET_MS : undefined,
-    );
-    atlas.commit();
-    if (full) lease.requestFlush();
-    else if (map.pending) this.runtime.schedule(this);
-
-    // Old indices no longer address the same glyphs after an atlas flush.
-    if (atlasStale && this.#hasFrame) {
-      this.#heldRows = null;
-      return false;
-    }
-    const pending = !full && map.pending > 0;
-    if (pending) {
-      this.#heldRows ??= {
-        start: frame.rows,
-        end: -1,
-        until: performance.now() + GLYPH_HOLD_MS,
-      };
-    }
-    const held = this.#heldRows;
-    if (!held) return false;
-    // A resize replaces the grid. Never retain the borrowed cell view across frames.
-    if (frame.fullDamage) {
-      held.start = 0;
-      held.end = frame.rows - 1;
-    } else {
-      for (const range of frame.dirtyRanges) {
-        held.start = Math.min(held.start, range.start);
-        held.end = Math.max(held.end, range.end);
-      }
-    }
-    return pending && performance.now() < held.until;
-  }
-
-  #uploadGlyphs(device: GPUDevice): boolean {
-    const map = this.#glyphMap;
-    if (this.#glyphMapBuffer?.size !== map.capacity * 4) {
-      this.#glyphMapBuffer?.destroy();
-      this.#glyphMapBuffer = this.#createGlyphMapBuffer(device, map.capacity);
-      map.markAllDirty();
-      this.#bindGroupDirty = true;
-    }
-    const dirty = map.takeDirty();
-    if (dirty && this.#glyphMapBuffer) {
-      const count = Math.min(dirty.end, map.capacity - 1) - dirty.start + 1;
-      device.queue.writeBuffer(
-        this.#glyphMapBuffer,
-        dirty.start * 4,
-        map.entries,
-        dirty.start,
-        count,
-      );
-      this.#uploadCount += 1;
-      this.#uploadedBytes += count * 4;
-    }
-    return dirty !== null;
-  }
-
-  /** Uploads the highlight mask only when it changes; frees it when empty. */
-  #updateSearchMask(device: GPUDevice): boolean {
-    const revision = this.#search.maskRevision;
-    if (revision === this.#searchRevision) return false;
-    this.#searchRevision = revision;
-    const mask = this.#search.viewportMaskBytes();
-    if (!mask) {
-      if (!this.#searchBuffer) return false;
-      this.#searchBuffer.destroy();
-      this.#searchBuffer = null;
-      this.#searchScratch = new Uint8Array(0);
-      this.#bindGroupDirty = true;
-      return true;
-    }
-    const packed = packSearchMask(mask, this.#searchScratch);
-    if (packed.buffer !== this.#searchScratch.buffer) {
-      this.#searchScratch = new Uint8Array(packed.buffer as ArrayBuffer);
-    }
-    if (!this.#searchBuffer || this.#searchBuffer.size !== packed.byteLength) {
-      this.#searchBuffer?.destroy();
-      this.#searchBuffer = device.createBuffer({
-        label: "Tyller terminal search mask",
-        size: packed.byteLength,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-      });
-      this.#bindGroupDirty = true;
-    }
-    device.queue.writeBuffer(this.#searchBuffer, 0, packed);
-    this.#uploadCount += 1;
-    this.#uploadedBytes += packed.byteLength;
-    return true;
-  }
-
-  #updateBindGroup(resources: WebGpuSharedResources): boolean {
-    const lease = this.#atlasLease;
-    if (
-      !lease ||
-      !this.#uniformBuffer ||
-      !this.#cellsBuffer ||
-      !this.#glyphMapBuffer
-    )
-      return false;
-    const atlas = lease.atlas;
-    if (
-      !this.#bindGroupDirty &&
-      this.#bindGroup &&
-      atlas.generation === this.#boundAtlasGeneration
-    )
-      return false;
-    this.#bindGroup = resources.device.createBindGroup({
-      label: "Tyller terminal surface bindings",
-      layout: resources.bindGroupLayout,
-      entries: [
-        { binding: 0, resource: { buffer: this.#uniformBuffer } },
-        { binding: 1, resource: { buffer: this.#cellsBuffer } },
-        { binding: 2, resource: { buffer: this.#glyphMapBuffer } },
-        { binding: 3, resource: { buffer: atlas.tableBuffer } },
-        {
-          binding: 4,
-          resource: { buffer: this.#searchBuffer ?? resources.emptyStorage },
-        },
-        { binding: 5, resource: atlas.coverageTextureView },
-        { binding: 6, resource: atlas.colorTextureView },
-      ],
-    });
-    this.#boundAtlasGeneration = atlas.generation;
-    this.#bindGroupDirty = false;
-    return true;
-  }
-
-  #boundAtlasGeneration = 0;
-
-  #updateScreenUniform(
-    frame: GhosttyGpuFrame,
-    cursor: ReturnType<GhosttyTerminalModelApi["cursor"]>,
-    viewportOriginLine: number,
-    device: GPUDevice,
-  ): boolean {
-    if (!this.#uniformBuffer) return false;
-    this.#nativeCursorVisible =
-      cursor.visible &&
-      cursor.x >= 0 &&
-      cursor.x < frame.cols &&
-      cursor.y >= 0 &&
-      cursor.y < frame.rows;
-    if (cursor.blinking !== this.#cursorBlinking) {
-      this.#cursorBlinking = cursor.blinking;
-      this.#cursorVisible = true;
-    }
-    this.#armCursorBlink();
-    const showCursor =
-      this.#cursorEnabled && this.#cursorVisible && this.#nativeCursorVisible;
-    const bounds = this.#selection.normalizedBounds();
-    const theme = this.#theme;
-    const state: ScreenUniformState = {
-      cols: frame.cols,
-      rows: frame.rows,
-      cellWidth: this.#metrics.deviceCellWidth,
-      cellHeight: this.#metrics.deviceCellHeight,
-      viewport: this.#binding?.rect() ?? {
-        x: 0,
-        y: 0,
-        width: frame.cols * this.#metrics.deviceCellWidth,
-        height: frame.rows * this.#metrics.deviceCellHeight,
-      },
-      shiftY: 0,
-      textBlinkVisible: this.#textBlinkVisible,
-      searchActive: this.#searchBuffer !== null,
-      cursor: showCursor
-        ? cursorRect(cursor, cursor.style, this.#metrics)
-        : null,
-      cursorColor: theme.cursor,
-      cursorBlock: cursor.style === "block",
-      cursorText: theme.cursorText,
-      background: theme.background,
-      selection: bounds
-        ? selectionUniform(bounds, viewportOriginLine, frame.rows)
-        : NO_SELECTION,
-      selectionColor: theme.selection.color,
-      selectionAlpha: theme.selection.alpha,
-      decoration: decorationMetrics(this.#metrics),
-      leftOverhangPadding: leftOverhangPadding(
-        this.#metrics.font.letterSpacing,
-        this.#metrics.scale,
-      ),
-      contrast: this.#contrast,
-    };
-    const shiftY = this.#gridShift(state, cursor);
-    if (__TYLLER_BENCH__ && this.#nativeCursorVisible) {
-      // The cursor the application asked for, whatever phase its blink is in.
-      const rect = cursorRect(cursor, cursor.style, this.#metrics);
-      const bottom = rect.y + rect.height - shiftY;
-      smoothHooks()?.cursor(
-        this.benchId,
-        bottom > 0 && bottom <= state.viewport.height + 1,
-      );
-    }
-    return this.#packAndUpload({ ...state, shiftY }, device);
-  }
-
-  /**
-   * While the grid is waiting for a resize gesture to end, a pane that became shorter than its
-   * grid shows the grid moved up, just enough to keep the cursor row on screen (a prompt at the
-   * bottom stays visible, as in a native terminal) and never past the grid's own height.
-   * Narrower panes clip on the right, taller or wider ones are padded with the background.
-   */
-  #gridShift(
-    state: ScreenUniformState,
-    cursor: ReturnType<GhosttyTerminalModelApi["cursor"]>,
-  ): number {
-    if (!this.#resizeInteractionActive && this.#heldBounds === null) return 0;
-    const cell = state.cellHeight;
-    const deficit = state.rows * cell - state.viewport.height;
-    if (deficit <= 0) return 0;
-    const row = Math.min(state.rows - 1, Math.max(0, cursor.y));
-    return Math.min(
-      deficit,
-      Math.max(0, (row + 1) * cell - state.viewport.height),
-    );
-  }
-
-  /** Packs the uniform and uploads it when it differs from what the GPU holds. */
-  #packAndUpload(state: ScreenUniformState, device: GPUDevice): boolean {
-    const buffer = this.#uniformBuffer;
-    if (!buffer) return false;
-    this.#lastScreenState = state;
-    this.#screen.pack(state);
-    if (!this.#screen.changed()) return false;
-    device.queue.writeBuffer(buffer, 0, this.#screen.data);
-    this.#screen.markUploaded();
-    this.#uploadCount += 1;
-    this.#uploadedBytes += SCREEN_UNIFORM_BYTES;
-    return true;
-  }
-
-  #armCursorBlink(): void {
-    if (
-      !this.#cursorEnabled ||
-      !this.#nativeCursorVisible ||
-      !this.#windowFocused ||
-      this.#documentSuspended ||
-      !this.#cursorBlinking ||
-      !this.#focused ||
-      !this.#visible ||
-      !this.#host ||
-      !terminalWindowPresentation().visible
-    ) {
-      this.#clearCursorTimer();
-      return;
-    }
-    if (this.#cursorTimer !== null) return;
-    this.#cursorTimer = window.setTimeout(() => {
-      this.#cursorTimer = null;
-      this.#cursorVisible = !this.#cursorVisible;
-      this.runtime.schedule(this);
-      this.#armCursorBlink();
-    }, CURSOR_BLINK_MS);
-  }
-
-  #clearCursorTimer(): void {
-    if (this.#cursorTimer !== null) window.clearTimeout(this.#cursorTimer);
-    this.#cursorTimer = null;
-  }
-
-  #syncTextBlink(): void {
-    if (
-      this.#blinkingCells === 0 ||
-      !this.#windowFocused ||
-      this.#documentSuspended ||
-      !this.#visible ||
-      !this.#host ||
-      !terminalWindowPresentation().visible
-    ) {
-      this.#clearTextBlinkTimer();
-      this.#textBlinkVisible = true;
-      return;
-    }
-    if (this.#textBlinkTimer !== null) return;
-    this.#textBlinkTimer = window.setTimeout(() => {
-      this.#textBlinkTimer = null;
-      this.#textBlinkVisible = !this.#textBlinkVisible;
-      this.runtime.schedule(this);
-      this.#syncTextBlink();
-    }, TEXT_BLINK_MS);
-  }
-
-  #clearTextBlinkTimer(): void {
-    if (this.#textBlinkTimer !== null)
-      window.clearTimeout(this.#textBlinkTimer);
-    this.#textBlinkTimer = null;
-  }
-
-  /**
-   * The window canvas draws the terminal background. Until it has shown this pane's first
-   * frame the pane's own DOM covers whatever the canvas still holds from another tab.
-   */
-  #updateRootBackground(): void {
-    this.#root.style.backgroundColor = this.#revealed
-      ? "transparent"
-      : rgbToCss(this.#theme.background);
+    this.#window.leave();
+    this.#renderer.release();
   }
 
   #assertLive(): void {
