@@ -1,5 +1,5 @@
 import { cn } from "@/core/utils";
-import { Placement, floatingSurface } from "@/ui/popoverStyles";
+import { Placement, floatingSurface } from "@/ui/popover-styles";
 import { Root, Portal, Content } from "@kobalte/core/popover";
 import { onSettled, untrack, type Element } from "solid-js";
 

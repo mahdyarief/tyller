@@ -1,4 +1,4 @@
-import { Placement } from "@/ui/popoverStyles";
+import { Placement } from "@/ui/popover-styles";
 import { cn } from "@/core/utils";
 import { Root, Trigger, Portal, Content } from "@kobalte/core/tooltip";
 import type { Element } from "solid-js";

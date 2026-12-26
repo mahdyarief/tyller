@@ -1,5 +1,5 @@
 import { cn } from "@/core/utils";
-import { Placement, floatingSurface } from "@/ui/popoverStyles";
+import { Placement, floatingSurface } from "@/ui/popover-styles";
 import { Anchor, Content, Portal, Root } from "@kobalte/core/popover";
 import {
   createSignal,
