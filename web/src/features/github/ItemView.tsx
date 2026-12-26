@@ -13,7 +13,7 @@ import {
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { createItem } from "./createItem";
 import { ItemHead } from "./ItemHead";
-import { StateIcon } from "./icons";
+import { StateIcon } from "./GitHubIcons";
 import type { ItemRef } from "./lib/links";
 import { ago, canMerge, problemText } from "./lib/words";
 import { MergeDialog } from "./MergeDialog";

@@ -11,7 +11,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { createFound } from "./createFound";
-import { CheckIcon, StateIcon } from "./icons";
+import { CheckIcon, StateIcon } from "./GitHubIcons";
 import { createMine } from "./mine";
 import "./github.css";
 

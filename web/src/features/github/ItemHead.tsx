@@ -12,7 +12,7 @@ import {
   GitMergeIcon,
 } from "@hugeicons/core-free-icons";
 import { createSignal, For, Show } from "solid-js";
-import { CheckIcon } from "./icons";
+import { CheckIcon } from "./GitHubIcons";
 import { ago, checksText, mergeText } from "./lib/words";
 import { Text } from "./Text";
 
