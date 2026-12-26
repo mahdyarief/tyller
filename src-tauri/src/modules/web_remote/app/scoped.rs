@@ -297,6 +297,8 @@ pub const SCOPED_COMMANDS: &[&str] = &[
     "git_diff_scoped",
     // Local-only until scoped Space resolution is wired. Never relay a caller-supplied root.
     "task_worktree_inventory",
+    "task_worktree_view",
+    "task_worktree_action",
     "fs_list_dirs_scoped",
 ];
 

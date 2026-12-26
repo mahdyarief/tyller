@@ -63,7 +63,7 @@ pub(super) fn entries(repo: &ResolvedGitDirectory) -> Result<Vec<worktree::Workt
     Ok(rows)
 }
 
-fn backlink(path: &Path, common: &Path) -> std::io::Result<bool> {
+pub(super) fn backlink(path: &Path, common: &Path) -> std::io::Result<bool> {
     use std::io::{Error, ErrorKind};
     use tyller_workspace_core::workspace::ReadRequest;
 

@@ -273,6 +273,8 @@ export const commands = {
 	taskProjectConfig: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectConfig_Serialize>("task_project_config", { repoRoot, workspace }, options),
 	taskWorktreeList: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskRecord_Serialize[]>("task_worktree_list", { repoRoot, workspace }, options),
 	taskWorktreeInventory: (repoRoot: string, options?: InvokeOptions) => __TAURI_INVOKE<AssignmentRow_Serialize[]>("task_worktree_inventory", { repoRoot }, options),
+	taskWorktreeView: (repoRoot: string, spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeCard_Serialize[]>("task_worktree_view", { repoRoot, spaceId }, options),
+	taskWorktreeAction: (repoRoot: string, spaceId: string, request: TreeRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize | null>("task_worktree_action", { repoRoot, spaceId, request }, options),
 	taskWorktreeCreate: (repoRoot: string, request: TaskCreateRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_create", { repoRoot, request, workspace }, options),
 	taskWorktreePrepareArchive: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_prepare_archive", { repoRoot, taskId, workspace }, options),
 	taskWorktreeArchive: (repoRoot: string, taskId: string, force: boolean | null, workspace: WorkspaceEnv | null, request: ManualRemoval | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_archive", { repoRoot, taskId, force, workspace, request }, options),
@@ -4077,6 +4079,30 @@ export type Theme_Serialize = {
 	editorTheme?: ThemeEditorVariants_Serialize,
 };
 
+export type TreeOperation = "open" | "remove" | "forget";
+
+export type TreeRequest = TreeRequest_Serialize | TreeRequest_Deserialize;
+
+export type TreeRequest_Deserialize = {
+	operation: TreeOperation,
+	id?: string | null,
+	path: string,
+	branch?: string | null,
+	tip?: string | null,
+	revision?: string | null,
+	destination?: string | null,
+};
+
+export type TreeRequest_Serialize = {
+	operation: TreeOperation,
+	id: string | null,
+	path: string,
+	branch: string | null,
+	tip: string | null,
+	revision: string | null,
+	destination: string | null,
+};
+
 export type TurnView = TurnView_Serialize | TurnView_Deserialize;
 
 export type TurnView_Deserialize = {
@@ -4394,6 +4420,44 @@ export type WorktreeAssignment_Serialize = {
 };
 
 export type WorktreeBranch = { mode: "newBranch"; name: string } | { mode: "existingBranch"; name: string } | { mode: "detach" };
+
+export type WorktreeCard = WorktreeCard_Serialize | WorktreeCard_Deserialize;
+
+export type WorktreeCard_Deserialize = {
+	id?: string | null,
+	name?: string | null,
+	path: string,
+	branch?: string | null,
+	checkout?: WorktreeEntry_Deserialize | null,
+	agent?: string | null,
+	taskId?: number | null,
+	base?: string | null,
+	destination?: string | null,
+	revision?: string | null,
+	reason: InventoryReason,
+	inUse: boolean,
+	canOpen: boolean,
+	canForget: boolean,
+	review?: WorktreeRemoveReport_Deserialize | null,
+};
+
+export type WorktreeCard_Serialize = {
+	id: string | null,
+	name: string | null,
+	path: string,
+	branch: string | null,
+	checkout: WorktreeEntry_Serialize | null,
+	agent: string | null,
+	taskId: number | null,
+	base: string | null,
+	destination: string | null,
+	revision: string | null,
+	reason: InventoryReason,
+	inUse: boolean,
+	canOpen: boolean,
+	canForget: boolean,
+	review: WorktreeRemoveReport_Serialize | null,
+};
 
 export type WorktreeConfig = WorktreeConfig_Serialize | WorktreeConfig_Deserialize;
 

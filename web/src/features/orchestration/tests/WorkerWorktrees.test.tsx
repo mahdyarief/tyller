@@ -2,6 +2,8 @@ import {
   commands,
   type TaskCreated_Serialize,
   type TaskRecord_Serialize,
+  type WorktreeCard_Serialize as Card,
+  type WorktreeRemoveReport_Serialize as Review,
 } from "@/core/commands";
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
@@ -9,14 +11,27 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import WorkerWorktrees from "../WorkerWorktrees";
 
 vi.mock("@/core/commands", () => ({
-  commands: { taskWorktreeList: vi.fn(), taskWorktreeCreate: vi.fn() },
+  commands: {
+    taskWorktreeView: vi.fn(),
+    taskWorktreeAction: vi.fn(),
+    gitListBranches: vi.fn(),
+    taskWorktreeCreate: vi.fn(),
+  },
 }));
 
-const list = vi.mocked(commands.taskWorktreeList);
+const list = vi.mocked(commands.taskWorktreeView);
+const action = vi.mocked(commands.taskWorktreeAction);
+vi.mock("@/core/remoteWorkspace", () => ({
+  hasFullAccess: () => false,
+  isRemoteWorkspace: () => readOnly,
+}));
+let readOnly = false;
 const create = vi.mocked(commands.taskWorktreeCreate);
 
 afterEach(cleanup);
 beforeEach(() => {
+  action.mockReset().mockResolvedValue(null);
+  readOnly = false;
   list.mockReset();
   create.mockReset();
 });
@@ -52,9 +67,64 @@ const createdResult = (
   ...patch,
 });
 
+function card(t: TaskRecord_Serialize, patch: Partial<Card> = {}): Card {
+  return {
+    id: t.id,
+    name: t.name,
+    branch: t.branch,
+    path: t.path,
+    checkout: {
+      path: t.path,
+      branch: t.branch,
+      head: "abc",
+      exists: true,
+      bare: false,
+      locked: false,
+      prunable: false,
+      detached: false,
+      lockReason: null,
+      prunableReason: null,
+      isMain: false,
+    },
+    agent: null,
+    taskId: null,
+    base: null,
+    revision: null,
+    destination: null,
+    reason: "unclaimed",
+    inUse: false,
+    canOpen: true,
+    canForget: false,
+    review: review(),
+    ...patch,
+  };
+}
+
+function review(patch: Partial<Review> = {}): Review {
+  return {
+    removed: false,
+    branch: "task/feature",
+    path: "/checkout",
+    blockers: [],
+    dirtyFiles: [],
+    dirtyTotal: 0,
+    untrackedCount: 0,
+    ignoredTotal: 0,
+    ignoredRegenerable: 0,
+    ignoredIdentical: 0,
+    ignoredFiles: [],
+    lockReason: null,
+    inconclusive: [],
+    unmergedCommits: 0,
+    ...patch,
+  };
+}
+
 function setup(records: TaskRecord_Serialize[], onOpen = vi.fn()) {
-  list.mockResolvedValueOnce(records);
-  const view = render(() => <WorkerWorktrees root="/repo" onOpen={onOpen} />);
+  list.mockResolvedValueOnce(records.map((t) => card(t)));
+  const view = render(() => (
+    <WorkerWorktrees spaceId="s" root="/repo" onOpen={onOpen} />
+  ));
   flush();
   return { view, onOpen };
 }
@@ -68,11 +138,13 @@ it("lists isolated worktrees and opens one only on explicit click", async () => 
   });
   const { view, onOpen } = setup([dirty]);
   await view.findByText("task/dirty");
-  expect(list).toHaveBeenCalledWith("/repo", null);
+  expect(list).toHaveBeenCalledWith("/repo", "s");
   expect(onOpen).not.toHaveBeenCalled();
   expect(view.getByText("dirty")).toBeTruthy();
   fireEvent.click(view.getByText("Open workspace"));
-  expect(onOpen).toHaveBeenCalledWith("/repo/.tyller/worktrees/dirty");
+  await waitFor(() =>
+    expect(onOpen).toHaveBeenCalledWith("/repo/.tyller/worktrees/dirty"),
+  );
 });
 
 it("creates from current HEAD without running the setup script and reports conflicts", async () => {
@@ -83,7 +155,7 @@ it("creates from current HEAD without running the setup script and reports confl
   });
   const { view, onOpen } = setup([]);
   await view.findByText("No worktrees yet.");
-  list.mockResolvedValueOnce([record]);
+  list.mockResolvedValueOnce([card(record)]);
   create.mockResolvedValueOnce(
     createdResult(record, {
       setupScript: "pnpm install",
@@ -130,7 +202,7 @@ it("keeps dirty worktrees, shows a branch conflict and reloads", async () => {
   expect(view.getByText("/repo/.tyller/worktrees/dirty")).toBeTruthy();
 
   const second = task({ id: "second", name: "second", branch: "task/second" });
-  list.mockResolvedValueOnce([dirty, second]);
+  list.mockResolvedValueOnce([card(dirty), card(second)]);
   fireEvent.click(view.getByText("Reload"));
   await view.findByText("task/second");
   expect(view.getByText("task/dirty")).toBeTruthy();
@@ -149,15 +221,168 @@ it("keeps listed worktrees when a reload fails", async () => {
 
 it("reloads the list when the workspace root changes", async () => {
   const [root, setRoot] = createSignal("/repo");
-  list.mockResolvedValueOnce([task({ branch: "task/one" })]);
-  const view = render(() => <WorkerWorktrees root={root()} onOpen={vi.fn()} />);
+  list.mockResolvedValueOnce([card(task({ branch: "task/one" }))]);
+  const view = render(() => (
+    <WorkerWorktrees spaceId="s" root={root()} onOpen={vi.fn()} />
+  ));
   flush();
   await view.findByText("task/one");
   list.mockResolvedValueOnce([
-    task({ id: "two", name: "two", branch: "task/two" }),
+    card(task({ id: "two", name: "two", branch: "task/two" })),
   ]);
   setRoot("/other");
   flush();
   await view.findByText("task/two");
-  expect(list).toHaveBeenLastCalledWith("/other", null);
+  expect(list).toHaveBeenLastCalledWith("/other", "s");
+});
+
+const managed: Partial<Card> = {
+  agent: "Codex",
+  taskId: 42,
+  base: "a0b1c2d3e4",
+  revision: "run:5",
+  reason: "unknownProcess",
+  destination: "refs/heads/main",
+};
+
+function cards(...items: Card[]) {
+  list.mockResolvedValueOnce(items);
+  const view = render(() => (
+    <WorkerWorktrees spaceId="s" root="/repo" onOpen={vi.fn()} />
+  ));
+  flush();
+  return view;
+}
+
+it.each([
+  [{ inUse: true, reason: "exactMatch" }, "In use", /terminal/],
+  [{ revision: null }, "Blocked", /worker exit/],
+  [{ reason: "mismatchedBranch" }, "Blocked", /differs/],
+  [{ reason: "interruptedCreation" }, "Orphaned", /interrupted/],
+  [
+    { review: review({ blockers: ["dirty"], dirtyTotal: 1 }) },
+    "Blocked",
+    /1 changed file/,
+  ],
+  [
+    { review: review({ blockers: ["unmerged"], unmergedCommits: 2 }) },
+    "Blocked",
+    /2 commit/,
+  ],
+  [
+    {
+      review: review({
+        blockers: ["inconclusive"],
+        inconclusive: ["publication"],
+      }),
+    },
+    "Blocked",
+    /publication/,
+  ],
+] as const)("holds %o", async (patch, state, why) => {
+  const view = cards(card(task({}), { ...managed, ...patch }));
+  await view.findByText(state);
+  expect(view.getByText(why)).toBeTruthy();
+  expect(view.queryByText("Remove")).toBeNull();
+});
+
+it("confirms the exact checkout once, then invalidates a stale review", async () => {
+  const view = cards(card(task({}), managed));
+  await view.findByText("Settled");
+  expect(view.getByText("#42 · feature")).toBeTruthy();
+  expect(view.getByText("Codex")).toBeTruthy();
+  expect(view.getByText("a0b1c2d3e4")).toBeTruthy();
+  fireEvent.click(view.getByText("Remove"));
+  const button = await view.findByText("Confirm removal");
+  expect(action).not.toHaveBeenCalled();
+  action.mockRejectedValueOnce("Task changed");
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await view.findByText("Task changed");
+  expect(action).toHaveBeenCalledTimes(1);
+  expect(action).toHaveBeenCalledWith("/repo", "s", {
+    operation: "remove",
+    path: task({}).path,
+    id: "task-1",
+    tip: "abc",
+    branch: "task/feature",
+    revision: "run:5",
+    destination: "refs/heads/main",
+  });
+  expect((view.getByText("Remove") as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("forgets only a missing record and reloads", async () => {
+  const view = cards(
+    card(task({}), {
+      checkout: null,
+      canOpen: false,
+      reason: "missingFolder",
+      canForget: true,
+    }),
+  );
+  list.mockResolvedValueOnce([]);
+  fireEvent.click(await view.findByText("Forget record"));
+  expect(view.queryByText("Remove")).toBeNull();
+  fireEvent.click(await view.findByText("Confirm forget"));
+  await view.findByText("No worktrees yet.");
+  expect(action).toHaveBeenCalledWith(
+    "/repo",
+    "s",
+    expect.objectContaining({ operation: "forget", id: "task-1" }),
+  );
+});
+
+it("shows unmanaged trees with the manual branch picker and no implicit confirmation", async () => {
+  vi.mocked(commands.gitListBranches).mockResolvedValueOnce({
+    branches: [],
+  } as Awaited<ReturnType<typeof commands.gitListBranches>>);
+  const view = cards(
+    card(task({}), {
+      id: null,
+      name: null,
+      review: review({
+        blockers: ["inconclusive"],
+        inconclusive: ["integration-ref"],
+      }),
+    }),
+  );
+  await view.findByText("Not managed by Tyller");
+  fireEvent.click(view.getByText("Remove"));
+  const button = await view.findByText("Confirm removal");
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(action).not.toHaveBeenCalled();
+});
+
+it("permits inspection only for a viewer", async () => {
+  readOnly = true;
+  const view = cards(card(task({}), managed));
+  await view.findByText("Settled");
+  expect(view.queryByText("Remove")).toBeNull();
+  expect(view.queryByText("Create worktree")).toBeNull();
+  expect(view.queryByText("Open workspace")).toBeNull();
+});
+
+it("distinguishes a failed inspection from an empty list", async () => {
+  list.mockRejectedValueOnce("Space access revoked");
+  const view = render(() => (
+    <WorkerWorktrees spaceId="s" root="/repo" onOpen={vi.fn()} />
+  ));
+  flush();
+  expect(view.getByText("Checking worktrees…")).toBeTruthy();
+  await view.findByText("Space access revoked");
+  expect(view.queryByText("No worktrees yet.")).toBeNull();
+  expect(view.queryByText("Remove")).toBeNull();
+});
+
+it("shows the host's final refusal even when the previous check was clean", async () => {
+  const row = card(task({}), managed);
+  const view = cards(row);
+  list.mockResolvedValueOnce([row]);
+  action.mockResolvedValueOnce(review({ blockers: ["openTab"] }));
+  fireEvent.click(await view.findByText("Remove"));
+  fireEvent.click(await view.findByText("Confirm removal"));
+  await view.findByText(/close the tab or Space/);
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(view.getByText("task/feature")).toBeTruthy();
 });
