@@ -172,7 +172,7 @@ pub(super) fn run_filtered(
     });
     let (input, mut input_rx) = mpsc::channel::<InputMessage>(INPUT_QUEUE);
     let (touched, _) = watch::channel(false);
-    let color_state = Arc::new(ColorState::new(colors));
+    let color_state = Arc::new(ColorState::new(colors.map(Into::into)));
 
     hub.submit(Command::Register {
         id,

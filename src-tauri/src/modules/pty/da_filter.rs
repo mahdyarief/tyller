@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use memchr::{memchr, memchr2};
 
-use super::terminal_colors::{diverged, ColorState, Terminator};
+use tyller_pty_core::terminal_colors::{diverged, ColorState, Terminator};
 
 const ESC: u8 = 0x1b;
 const BEL: u8 = 0x07;

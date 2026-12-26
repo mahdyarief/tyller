@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use portable_pty::{ChildKiller, MasterPty, PtySize};
 use tokio::sync::{mpsc, watch};
+use tyller_pty_core::terminal_colors::{self, ColorState};
 
 use super::agent_detect::{AgentLink, TerminalNotificationEvent, Transition};
 use super::hub::Hub;
@@ -12,7 +13,7 @@ use super::hub::Hub;
 use super::native::{NativeFailure, NativeModel};
 use super::presentation::PresentationClass;
 use super::queue::{OutputQueue, QueueDiagnostics};
-use super::terminal_colors::{ColorState, TerminalColors};
+use super::terminal_colors::TerminalColors;
 
 mod app_host;
 mod input;
@@ -282,7 +283,7 @@ impl Session {
     pub(crate) fn replay_subscribe(&self) -> watch::Receiver<u64> {
         self.output.replay_subscribe()
     }
-    pub(crate) fn colors_now(&self) -> Option<TerminalColors> {
+    pub(crate) fn colors_now(&self) -> Option<terminal_colors::TerminalColors> {
         self.colors.snapshot()
     }
     /// The shell's grid as the kernel has it, whoever resized it last.
@@ -337,14 +338,14 @@ impl Session {
                         .mode(2031, false)
                         .map_err(NativeFailure::fault)?,
                 );
-                if let Some(scheme) = self.colors.update(colors) {
+                if let Some(scheme) = self.colors.update(colors.into()) {
                     queue_reply(&self.input, scheme.report().to_vec());
                 }
                 queue_reply(&self.input, model.collect_effects(&self.output));
                 Ok(())
             });
         }
-        if let Some(scheme) = self.colors.update(colors) {
+        if let Some(scheme) = self.colors.update(colors.into()) {
             let queued = self.input.try_send(InputMessage {
                 payload: InputPayload::Bytes(scheme.report().to_vec()),
                 cancel: None,

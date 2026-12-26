@@ -1,5 +1,5 @@
-use super::super::terminal_colors::{ColorScheme, TerminalColors};
 use super::*;
+use tyller_pty_core::terminal_colors::{ColorScheme, TerminalColors};
 
 fn run(filter: &mut DaFilter, input: &[u8]) -> (Vec<u8>, Vec<Vec<u8>>) {
     let mut out = Vec::new();

@@ -1,6 +1,6 @@
 use memchr::memchr;
 
-use super::super::terminal_colors::{diverged, push_color_reply, ColorState, Terminator};
+use tyller_pty_core::terminal_colors::{diverged, push_color_reply, ColorState, Terminator};
 
 pub(super) fn is_colour_osc(number: &[u8]) -> bool {
     matches!(
