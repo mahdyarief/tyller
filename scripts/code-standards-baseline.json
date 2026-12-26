@@ -17,7 +17,6 @@
     "web/src/features/terminal/ghostty/webgl/WebGlTerminalSurface.ts": 806
   },
   "naming": [
-    "web/src/core/workspace.tsx",
     "web/src/features/editor/FileMedia.css",
     "web/src/features/editor/lib/docxHtml.tsx",
     "web/src/features/editor/registry.tsx",
