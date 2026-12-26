@@ -167,7 +167,7 @@ it("says what it is and shows equal tools of several agents as one row", async (
   const rows = within(screen.getByLabelText("Extra tools")).getAllByRole(
     "listitem",
   );
-  expect(rows).toHaveLength(3);
+  expect(rows).toHaveLength(2);
   const shared = rows.find((row) => row.textContent?.includes("files"));
   expect(
     within(shared as HTMLElement)
@@ -193,7 +193,8 @@ it("adds a preset to the agents that are on this computer", async () => {
   ).toBeTruthy();
   fireEvent.click(box("Codex"));
   fireEvent.click(button("Add"));
-  await screen.findByText(/Claude asks once to approve/);
+  await screen.findByText("Saved. Next:");
+  expect(screen.getByText(/Claude asks once to approve/)).toBeTruthy();
   expect(saves()).toEqual([
     [
       {
@@ -231,7 +232,8 @@ it("starts a browser without a window where there is no screen", async () => {
   await pick(/Browser/);
   expect(box("Work without a window").checked).toBe(true);
   fireEvent.click(button("Add"));
-  await screen.findByText(/project you trust/);
+  await screen.findByText("Saved. Next:");
+  expect(screen.getByText(/project you trust/)).toBeTruthy();
   expect(saves()[0][0].set.playwright.fields.args.value).toEqual([
     "-y",
     "@playwright/mcp@latest",
@@ -249,7 +251,7 @@ it("never replaces a tool of the same name when adding", async () => {
   await open();
   await pick(/Browser/);
   expect(box("Claude, Work Claude").disabled).toBe(true);
-  expect(screen.getByText("Already has it")).toBeTruthy();
+  expect(screen.getByText(/Already has it/)).toBeTruthy();
   fireEvent.click(button("Add"));
   await vi.waitFor(() => expect(saves()).toHaveLength(1));
   expect(saves()[0].map((c: { agent: string }) => c.agent)).toEqual([
@@ -265,6 +267,7 @@ it("adds a custom tool from the fields or from pasted JSON", async () => {
   type("Name", "my tool");
   expect(screen.getByRole("alert").textContent).toContain("letters");
   type("Name", "search");
+  fireEvent.click(screen.getByRole("radio", { name: "URL mode" }));
   type("Or its address (URL)", "https://s.test/mcp");
   expect(box("Freebuff").disabled).toBe(true);
   type(
@@ -381,7 +384,7 @@ it("names a file it cannot read and leaves that agent out", async () => {
   expect(screen.getByText("files")).toBeTruthy();
   fireEvent.click(button("Add tool"));
   fireEvent.click(await screen.findByRole("button", { name: /Browser/ }));
-  expect((await screen.findByText("Its file cannot be read")) != null).toBe(
+  expect((await screen.findByText(/Its file cannot be read/)) != null).toBe(
     true,
   );
   expect(box("Codex").disabled).toBe(true);
@@ -541,4 +544,119 @@ it("blocks a retry after a failed reload without echoing errors", async () => {
   );
   expect(document.body.textContent).not.toContain("FAKE");
   expect(button("Review updated files").hasAttribute("disabled")).toBe(true);
+});
+
+it("compares hidden differences, cancels and copies only a revision-bound source", async () => {
+  onDisk = config({
+    claude: { files },
+    codex: { files: { ...files, group: 2 } },
+  });
+  onDisk.files[4].scope = "global";
+  await open();
+  fireEvent.click(button("Compare files"));
+  await screen.findByText(/Hidden settings differ/);
+  expect(screen.getAllByText(/Credentials set separately/)).toHaveLength(2);
+  const apply = "Apply to selected agents from Claude, Work Claude";
+  fireEvent.click(button(apply));
+  expect(box("Codex").disabled).toBe(true);
+  expect(screen.getByText(/Has another files/)).toBeTruthy();
+  fireEvent.click(box("OpenCode"));
+  expect(button("Apply").hasAttribute("disabled")).toBe(true);
+  fireEvent.click(box("Confirm global changes"));
+  fireEvent.click(button("Cancel"));
+  expect(saves()).toEqual([]);
+  fireEvent.click(button("Compare files"));
+  fireEvent.click(await screen.findByRole("button", { name: apply }));
+  fireEvent.click(box("OpenCode"));
+  fireEvent.click(box("Confirm global changes"));
+  fireEvent.click(button("Apply"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toEqual([
+    {
+      v: 2,
+      agent: "opencode",
+      revision: "opencode-1",
+      allowGlobal: true,
+      set: {
+        files: {
+          source: { agent: "claude", revision: "claude-1", name: "files" },
+        },
+      },
+    },
+  ]);
+});
+
+it("shows endpoint differences and blocks a command-only destination", async () => {
+  const docs = {
+    transport: "http",
+    url: "https://a.test",
+    group: 1,
+    present: ["url"],
+  };
+  onDisk = config({
+    claude: { docs },
+    codex: { docs: { ...docs, url: "https://b.test", group: 2 } },
+  });
+  await open();
+  fireEvent.click(button("Compare docs"));
+  await screen.findByText(/Different settings · endpoint/);
+  fireEvent.click(button("Apply to selected agents from Codex"));
+  expect(box("Freebuff").disabled).toBe(true);
+  expect(screen.getByText(/Takes only tools/)).toBeTruthy();
+  expect(button("Apply").hasAttribute("disabled")).toBe(true);
+});
+
+it("retries a failed read without displaying the error payload", async () => {
+  bridge.invoke.mockRejectedValueOnce(new Error("FAKE"));
+  render(() => <McpManager spaceId="space-a" />);
+  await screen.findByRole("alert");
+  fireEvent.click(button("Retry"));
+  await screen.findByText(/No tools yet/);
+  expect(document.body.textContent).not.toContain("FAKE");
+});
+
+it("previews long arguments and rejects invalid URLs", async () => {
+  await open();
+  await pick(/Custom/);
+  type("Name", "search");
+  type("Command", "node");
+  const long = "a".repeat(512);
+  type("Arguments (one per line)", `  arg  \n\n${long}`);
+  expect(screen.getByText(new RegExp(long))).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "URL mode" }));
+  type("Or its address (URL)", "https://user:FAKE@example.test");
+  expect(button("Add").hasAttribute("disabled")).toBe(true);
+  type("Or its address (URL)", "http://192.168.1.2/mcp");
+  expect(button("Add").hasAttribute("disabled")).toBe(false);
+});
+
+it("requires separate confirmation before restoring a global file", async () => {
+  onDisk = config(
+    {},
+    {
+      results: [
+        {
+          agent: "codex",
+          file: ".codex/config.toml",
+          status: "saved",
+          undo: { backup: "old", published: "new" },
+        },
+      ],
+    },
+  );
+  onDisk.files[1].scope = "global";
+  await open();
+  await pick(/Browser/);
+  fireEvent.click(box("Confirm global changes"));
+  fireEvent.click(button("Add"));
+  const confirm = vi
+    .spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValue(true);
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  expect(saves()).toHaveLength(1);
+  fireEvent.click(button("Undo"));
+  confirm.mockRestore();
+  await vi.waitFor(() => expect(saves()).toHaveLength(2));
+  expect(saves()[1]).toMatchObject({ agent: "codex", allowGlobal: true });
 });
