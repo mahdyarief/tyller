@@ -143,3 +143,13 @@ export function rgbClear(color: Rgb): GPUColor {
     a: 1,
   };
 }
+
+export function measureCssRect(element: HTMLElement): CssRect {
+  const rect = element.getBoundingClientRect();
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+  };
+}

@@ -23,9 +23,10 @@ import {
 import { snapOffsetCss } from "./terminalFit";
 import { devicePixelScale } from "./terminalVisuals";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
+import { createWindowCanvas } from "./createWindowCanvas";
+import { WindowCanvasVisibility } from "./WindowCanvasVisibility";
 import {
   GEOMETRY_CHECK_INTERVAL_MS,
-  HIDE_DELAY_MS,
   type PaneBinding,
   type PaneState,
   type WindowCanvasConfiguration,
@@ -34,6 +35,7 @@ import {
   type WindowCanvasStats,
   type WindowFrameResult,
   type WindowFrameStart,
+  measureCssRect,
   rgbClear,
   textureLimit,
 } from "./windowCanvasTypes";
@@ -70,8 +72,7 @@ export class WebGpuWindowCanvas {
   #gestureStartInner: CssSize = windowInnerSize();
   #layoutStale = true;
   #dirty = true;
-  #shown = false;
-  #hideTimer: ReturnType<typeof setTimeout> | null = null;
+  readonly #visibility: WindowCanvasVisibility;
   #lastGeometryCheck = Number.NEGATIVE_INFINITY;
   #reallocations = 0;
   #frames = 0;
@@ -84,28 +85,13 @@ export class WebGpuWindowCanvas {
     configuration: WindowCanvasConfiguration,
     hooks: WindowCanvasHooks,
   ) {
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
-    canvas.setAttribute("data-tyller-terminal-canvas", "");
-    canvas.style.cssText =
-      "position:absolute;left:0;top:0;display:block;pointer-events:none;visibility:hidden;";
-    const context = canvas.getContext("webgpu");
-    if (!context) throw new Error("WebGPU canvas context is unavailable");
-    try {
-      context.configure({
-        device: configuration.device,
-        format: configuration.format,
-        alphaMode: "opaque",
-      });
-    } catch (error) {
-      // Never presented, so nothing is retained by dropping it.
-      context.unconfigure();
-      canvas.width = 1;
-      canvas.height = 1;
-      throw error;
-    }
+    const { canvas, context } = createWindowCanvas(configuration);
     this.#hooks = hooks;
     this.canvas = canvas;
+    this.#visibility = new WindowCanvasVisibility(
+      canvas,
+      () => this.#panes.size === 0,
+    );
     this.#context = context;
     this.#generation = configuration.generation;
     this.#textureLimit = textureLimit(configuration.device);
@@ -194,7 +180,7 @@ export class WebGpuWindowCanvas {
     if (!this.#panes.delete(pane)) return;
     this.#layoutStale = true;
     this.#dirty = true;
-    if (this.#panes.size === 0) this.#hide();
+    if (this.#panes.size === 0) this.#visibility.hideSoon();
   }
 
   hasPane(pane: WindowCanvasPane): boolean {
@@ -351,7 +337,7 @@ export class WebGpuWindowCanvas {
         if (pane.benchId !== undefined) smoothHooks()?.drawn(pane.benchId, now);
     }
     this.#frames += 1;
-    this.#show();
+    this.#visibility.show();
     return { drawn: drawable.length, revealed };
   }
 
@@ -369,13 +355,7 @@ export class WebGpuWindowCanvas {
     this.#geometryChecks += 1;
     if (this.#readAreaRect()) this.#geometryCorrections += 1;
     for (const state of this.#panes.values()) {
-      const rect = state.host.getBoundingClientRect();
-      const next: CssRect = {
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      };
+      const next = measureCssRect(state.host);
       if (cssRectsEqual(state.css, next)) continue;
       // Count corrections only after the pane has its first measurement.
       if (state.css) {
@@ -416,7 +396,7 @@ export class WebGpuWindowCanvas {
     this.#observer.disconnect();
     this.#pixelRatioMonitor.stop();
     this.#unsubscribeGesture();
-    if (this.#hideTimer !== null) clearTimeout(this.#hideTimer);
+    this.#visibility.dispose();
     window.removeEventListener?.("resize", this.#handleWindowResize);
     this.#panes.clear();
     this.#context.unconfigure();
@@ -442,13 +422,7 @@ export class WebGpuWindowCanvas {
   #readAreaRect(): boolean {
     const area = this.#area;
     if (!area) return false;
-    const rect = area.getBoundingClientRect();
-    const next: CssRect = {
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: rect.height,
-    };
+    const next = measureCssRect(area);
     const scale = devicePixelScale();
     if (scale === this.#scale && cssRectsEqual(this.#areaCss, next))
       return false;
@@ -506,28 +480,5 @@ export class WebGpuWindowCanvas {
   #requestFrame(): void {
     this.#dirty = true;
     this.#hooks.requestFrame();
-  }
-
-  #show(): void {
-    if (this.#hideTimer !== null) clearTimeout(this.#hideTimer);
-    this.#hideTimer = null;
-    if (this.#shown) return;
-    this.#shown = true;
-    this.canvas.style.visibility = "visible";
-  }
-
-  /**
-   * Hides the canvas once no pane has used it for a moment. A tab switch removes the old panes
-   * just before the new ones join, and toggling the visibility of a presented WebGPU canvas
-   * makes the engine rebuild its layer, so a switch must not toggle it.
-   */
-  #hide(): void {
-    if (!this.#shown || this.#hideTimer !== null) return;
-    this.#hideTimer = setTimeout(() => {
-      this.#hideTimer = null;
-      if (this.#panes.size > 0) return;
-      this.#shown = false;
-      this.canvas.style.visibility = "hidden";
-    }, HIDE_DELAY_MS);
   }
 }
