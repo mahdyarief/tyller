@@ -55,7 +55,7 @@ import {
   MAX_WEBGPU_SURFACE_CELLS,
   nextWebGpuCellCapacity,
   packSearchMask,
-} from "./WebGpuCellBuffer";
+} from "./webGpuCellBuffer";
 import {
   createRasterBudget,
   FIRST_FRAME_RASTER_BUDGET_MS,
