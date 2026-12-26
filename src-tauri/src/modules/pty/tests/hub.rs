@@ -6,7 +6,6 @@ mod native_tests {
 use super::super::presentation::{INTERACTIVE_COALESCE, SUSTAINED_COALESCE, SUSTAINED_WINDOW};
 use super::super::wire::{decode_frames, Frame, RESPONSE_CAP};
 use super::*;
-use crate::modules::pty::output::MAX_IN_FLIGHT_BYTES;
 use std::sync::mpsc;
 
 type Captured = Arc<Mutex<Vec<(u16, Vec<u8>)>>>;
@@ -1368,7 +1367,7 @@ fn run_to_exit(
     produce_per_ms: u64,
     parse_per_ms: u64,
 ) -> (u64, u64) {
-    use super::super::output::MAX_BUFFERED_BYTES;
+    use tyller_pty_core::output::MAX_BUFFERED_BYTES;
     let mut h = Harness::new();
     let token = h.open();
     let queue = h.register(1, class);

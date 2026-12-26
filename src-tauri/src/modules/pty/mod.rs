@@ -13,7 +13,6 @@ mod native;
 mod native_input;
 #[cfg(feature = "native-vt")]
 pub(crate) use native::stop_clipboard_writes;
-mod output;
 pub(crate) mod paste_image;
 mod presentation;
 mod protocol;

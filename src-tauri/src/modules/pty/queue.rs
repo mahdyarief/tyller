@@ -13,9 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use tyller_pty_core::output::{InvalidBoundary, OutputCredit, MAX_BUFFERED_BYTES};
 use tyller_pty_core::wake::Wake;
 
-use super::output::{InvalidBoundary, OutputCredit, MAX_BUFFERED_BYTES};
 use super::presentation::{coalesce_delay, PresentationClass, IMMEDIATE_BYTES};
 
 /// Capacity above which an emptied pending buffer is released instead of kept.

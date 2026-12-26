@@ -1,8 +1,8 @@
-use super::super::output::{MAX_IN_FLIGHT_BYTES, MAX_IN_FLIGHT_CHUNKS};
 use super::super::wire::MAX_FRAME_PAYLOAD;
 use super::*;
 use std::sync::mpsc;
 use std::thread;
+use tyller_pty_core::output::{MAX_IN_FLIGHT_BYTES, MAX_IN_FLIGHT_CHUNKS};
 
 fn take(queue: &OutputQueue) -> Option<Vec<u8>> {
     take_up_to(queue, usize::MAX)

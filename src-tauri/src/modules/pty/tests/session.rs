@@ -202,7 +202,7 @@ fn a_four_mebibyte_flood_is_flow_controlled_and_complete() {
     assert_eq!(frontend.received.len(), 4 * 1024 * 1024);
     assert!(frontend.received.iter().all(|byte| *byte == 0));
     assert!(
-        frontend.max_in_flight <= super::super::output::MAX_IN_FLIGHT_BYTES as u64,
+        frontend.max_in_flight <= tyller_pty_core::output::MAX_IN_FLIGHT_BYTES as u64,
         "in flight {}",
         frontend.max_in_flight
     );
@@ -234,7 +234,7 @@ fn a_stalled_parser_cannot_pin_a_flood_forever_when_the_session_is_closed() {
     assert!(diagnostics.in_flight_bytes > 0);
     assert!(
         diagnostics.in_flight_bytes + diagnostics.pending_bytes
-            <= super::super::output::MAX_BUFFERED_BYTES,
+            <= tyller_pty_core::output::MAX_BUFFERED_BYTES,
         "backpressure bounds the queue: {} + {}",
         diagnostics.in_flight_bytes,
         diagnostics.pending_bytes
@@ -380,7 +380,7 @@ fn a_shell_that_exits_instantly_is_reaped_after_delivery() {
 
 /// A reader parked in `push` because the frontend has not caught up.
 fn blocked_reader(output: &Arc<OutputQueue>) -> (thread::JoinHandle<()>, std_mpsc::Receiver<bool>) {
-    use crate::modules::pty::output::MAX_IN_FLIGHT_BYTES;
+    use tyller_pty_core::output::MAX_IN_FLIGHT_BYTES;
     assert!(output.push(&vec![0; MAX_IN_FLIGHT_BYTES]));
     let mut sent = Vec::new();
     output
