@@ -28,8 +28,9 @@ export function createMarkdownDocument(
   path: Accessor<string>,
   visible: Accessor<boolean>,
   workspace: Accessor<WorkspaceEnv | null>,
+  hasSource: Accessor<boolean> = () => false,
 ): Accessor<MarkdownStatus> {
-  const source = createMemo(() => ({ path: path(), workspace: workspace() }));
+  const source = createMemo(() => ({ path: path(), workspace: workspace(), hasSource: hasSource() }));
   const [snapshot, setSnapshot] = createSignal<{
     source: ReturnType<typeof source>;
     status: MarkdownStatus;
@@ -37,6 +38,7 @@ export function createMarkdownDocument(
   let refreshIfStale: (() => void) | undefined;
 
   createEffect(source, (current) => {
+    if (current.hasSource) return;
     const { path, workspace } = current;
     let disposed = false;
     let stale = false;

@@ -98,6 +98,8 @@
     "diff": "8.0.4",
     "katex": "^0.19.1",
     "mammoth": "^1.13.1",
+    "markmap-lib": "0.18.13",
+    "markmap-view": "0.18.13",
     "mermaid": "^12.4.1",
     "read-excel-file": "9.3.14",
     "rehype-raw": "7.0.0",
