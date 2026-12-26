@@ -9,7 +9,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use tauri::Manager;
 use tokio::sync::watch;
@@ -194,13 +194,6 @@ impl SolidAccess {
 /// Cap on one directory listing; `truncated` says the rest was dropped.
 #[cfg(test)]
 const MAX_DIR_ENTRIES: usize = 500;
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
 
 impl AccessProvider for SolidAccess {
     fn current(&self, scope: &AccessScope) -> bool {

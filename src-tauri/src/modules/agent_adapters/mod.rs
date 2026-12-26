@@ -12,6 +12,7 @@ use std::path::Path;
 use serde::Serialize;
 pub(crate) use tyller_state::settings::names_freebuff;
 use tyller_state::settings::AgentBrief;
+pub use tyller_state::settings::valid_agent_id;
 
 use crate::modules::agent_command::{is_env_name, ResolvedAgent};
 use crate::modules::lsp;
@@ -244,15 +245,6 @@ pub fn valid_model(model: &str) -> bool {
         && model
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._:/[]-".contains(&b))
-}
-
-/// Shape only; the owner's settings decide which ids exist.
-pub fn valid_agent_id(id: &str) -> bool {
-    id.len() <= 64
-        && id.starts_with(|c: char| c.is_ascii_lowercase())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// The absolute program to start. A relative path would depend on where Tyller

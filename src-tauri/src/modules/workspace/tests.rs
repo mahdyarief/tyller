@@ -37,3 +37,14 @@ fn normalize_wsl_value_uses_last_nonempty_line() {
 fn normalize_wsl_value_falls_back_when_empty() {
     assert_eq!(normalize_wsl_value(" \n".into(), "/bin/sh"), "/bin/sh");
 }
+
+#[test]
+fn recent_file_scope_matches_the_legacy_workspace_keys() {
+    assert_eq!(workspace_key(&WorkspaceEnv::Local), "local");
+    assert_eq!(
+        workspace_key(&WorkspaceEnv::Wsl {
+            distro: "Ubuntu".into()
+        }),
+        "wsl:Ubuntu"
+    );
+}

@@ -17,17 +17,6 @@ fn late_requests_do_not_cancel_newer_work_and_windows_are_independent() {
 }
 
 #[test]
-fn recent_file_scope_matches_the_legacy_workspace_keys() {
-    assert_eq!(workspace_key(&WorkspaceEnv::Local), "local");
-    assert_eq!(
-        workspace_key(&WorkspaceEnv::Wsl {
-            distro: "Ubuntu".into()
-        }),
-        "wsl:Ubuntu"
-    );
-}
-
-#[test]
 fn file_and_content_queries_read_only_the_requested_search_scope() {
     use tyller_state::palette::PaletteBase;
     let included = tempfile::tempdir().unwrap();

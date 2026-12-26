@@ -427,6 +427,8 @@ impl WorkspaceRegistry {
 
 mod launch;
 pub use launch::*;
+mod keys;
+pub(super) use keys::workspace_key;
 
 // The AppImage environment is undone where the shell command is built.
 pub use tyller_pty_core::appimage::appimage_env_overrides;

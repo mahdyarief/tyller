@@ -1,12 +1,5 @@
 use super::*;
-
-fn now_millis() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
-
+use crate::modules::agent_state::now_ms as now_millis;
 /// Records `snapshot` (the working tree about to be overwritten) under a fresh
 /// `refs/tyller/checkpoints/<task>/prerestore-<millis>` ref. An existing ref is
 /// never replaced.

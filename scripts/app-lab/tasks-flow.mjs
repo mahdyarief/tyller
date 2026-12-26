@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { BASE_ID, TMP, check, fail, firstLine, note } from "./agents-tasks-helpers.mjs";
+import { check, fail, firstLine, note } from "./lab-common.mjs";
+import { BASE_ID, TMP } from "./agents-tasks-helpers.mjs";
 
 export async function flow(run) {
   const { wide, narrow } = run;

@@ -1,4 +1,4 @@
-import { check, fail } from "./agents-tasks-helpers.mjs";
+import { check, fail } from "./lab-common.mjs";
 
 export async function namesFlow(run) {
   const { wide, narrow } = run;

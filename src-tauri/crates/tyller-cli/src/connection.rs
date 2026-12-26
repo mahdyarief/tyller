@@ -3,8 +3,7 @@
 use std::env;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use tyller_control_protocol::{
     ControlDescriptor, ControlRequest, ControlResponse, MAX_MESSAGE_BYTES, PROTOCOL_VERSION,
@@ -13,7 +12,6 @@ use tyller_control_protocol::{
 
 use super::{io_error, CliError, Timeouts, EXIT_PROTOCOL, EXIT_UNAVAILABLE};
 
-static REQUEST_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 pub(super) enum ControlConnection {
     Tcp(TcpStream),
@@ -189,7 +187,7 @@ pub(super) fn validate_endpoint(
 }
 
 #[cfg(unix)]
-pub(super) fn process_is_alive(pid: u32) -> bool {
+pub fn process_is_alive(pid: u32) -> bool {
     let Ok(pid) = libc::pid_t::try_from(pid) else {
         return false;
     };
@@ -201,7 +199,7 @@ pub(super) fn process_is_alive(pid: u32) -> bool {
 }
 
 #[cfg(windows)]
-pub(super) fn process_is_alive(pid: u32) -> bool {
+pub fn process_is_alive(pid: u32) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED};
     use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
@@ -328,13 +326,4 @@ pub(super) fn read_response(
         ));
     }
     Ok(response)
-}
-
-pub(super) fn request_id() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let sequence = REQUEST_COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("{}-{nanos}-{sequence}", std::process::id())
 }

@@ -3,7 +3,7 @@
 
 use tauri::{AppHandle, Manager};
 
-use super::commands::mutation;
+use super::commands::{blocking, mutation};
 
 use crate::modules::git::branch::{self, BranchCreated, UpstreamInfo};
 use crate::modules::git::checkpoint::{self, CheckpointCreated, CheckpointInfo, RestoreReport};
@@ -14,20 +14,7 @@ use crate::modules::git::watch::{GitWatchInfo, GitWatchState};
 use crate::modules::git::worktree::{
     self, PruneReport, WorktreeAddRequest, WorktreeAdded, WorktreeEntry, WorktreeRemoveReport,
 };
-use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
-
-async fn blocking<F, T>(app: AppHandle, f: F) -> Result<T, String>
-where
-    F: FnOnce(&WorkspaceRegistry) -> Result<T, String> + Send + 'static,
-    T: Send + 'static,
-{
-    tauri::async_runtime::spawn_blocking(move || {
-        let registry = app.state::<WorkspaceRegistry>();
-        f(&registry)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
+use crate::modules::workspace::WorkspaceEnv;
 
 #[tauri::command]
 #[specta::specta]

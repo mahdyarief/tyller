@@ -255,3 +255,9 @@ fn framing_bounds_messages_at_65536_bytes_including_newline() {
     let error = encode_request(&request).expect_err("oversized request");
     assert_eq!(error.code, "message_too_large");
 }
+
+#[test]
+fn request_ids_are_safe_ascii() {
+    let id = request_id();
+    assert!(id.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-'));
+}

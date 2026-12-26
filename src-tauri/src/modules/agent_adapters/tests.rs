@@ -448,26 +448,6 @@ fn invalid_briefs_are_rejected() {
     }
 }
 
-#[test]
-fn agent_ids_are_a_shape_only() {
-    for id in ["claude", "commandcode", "my-agent-2"] {
-        assert!(valid_agent_id(id), "{id}");
-    }
-    let long = "a".repeat(65);
-    for id in [
-        "",
-        "Claude",
-        "2a",
-        "-a",
-        "a b",
-        "/bin/sh",
-        "a_b",
-        long.as_str(),
-    ] {
-        assert!(!valid_agent_id(id), "{id}");
-    }
-}
-
 #[cfg(unix)]
 #[test]
 fn a_program_only_on_the_login_path_is_found() {

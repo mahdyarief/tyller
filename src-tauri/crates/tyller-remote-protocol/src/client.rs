@@ -437,7 +437,7 @@ fn send_on(writer: &mut Box<dyn Write + Send>, envelope: &Envelope) -> io::Resul
     write_frame(writer, &body, MAX_FRAME).map_err(frame_error)
 }
 
-fn frame_error(error: FrameError) -> io::Error {
+pub fn frame_error(error: FrameError) -> io::Error {
     match error {
         FrameError::Io(error) => error,
         other => io::Error::new(io::ErrorKind::InvalidData, other.to_string()),

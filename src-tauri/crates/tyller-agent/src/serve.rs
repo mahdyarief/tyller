@@ -19,7 +19,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, RwLock};
 use std::thread;
 
-use tyller_remote_protocol::frame::{read_frame, write_frame, FrameError, MAX_FRAME};
+use tyller_remote_protocol::client::frame_error;
+use tyller_remote_protocol::frame::{read_frame, write_frame, MAX_FRAME};
 use tyller_remote_protocol::handshake::{
     negotiate, Hello, CAP_HOST, CAP_HOST_DETACHED, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY, CAP_PTY,
     CAP_WORKSPACE,
@@ -456,13 +457,6 @@ fn read_envelope(input: &mut impl Read) -> io::Result<Option<Envelope>> {
     match read_frame(input, MAX_FRAME).map_err(frame_error)? {
         Some(body) => decode(&body).map(Some).map_err(|e| invalid(e.to_string())),
         None => Ok(None),
-    }
-}
-
-fn frame_error(error: FrameError) -> io::Error {
-    match error {
-        FrameError::Io(error) => error,
-        other => invalid(other.to_string()),
     }
 }
 

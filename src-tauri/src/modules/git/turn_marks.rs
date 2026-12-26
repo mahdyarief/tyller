@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::Path;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -35,12 +35,7 @@ const MAX_SAFETY: usize = 10;
 const MAX_AGE_MS: u64 = 14 * 24 * 60 * 60 * 1000;
 const MAX_KEPT_BYTES: u64 = 512 * 1024 * 1024;
 
-pub fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
+pub(in crate::modules) use crate::modules::agent_state::now_ms;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {

@@ -24,14 +24,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { holdPort1420 } from "./dev-page.mjs";
 import { Case } from "./agents-reach-case.mjs";
-import {
-  check,
-  detectNewHost,
-  fail,
-  note,
-  parseArgs,
-  sleep,
-} from "./agents-reach-helpers.mjs";
+import { check, fail, note } from "./lab-common.mjs";
+import { detectNewHost, parseArgs, sleep } from "./agents-reach-helpers.mjs";
 
 function expectedNames(scenario) {
   return scenario === "one" ? ["helper"] : ["backend", "tests"];

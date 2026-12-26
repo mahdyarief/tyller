@@ -1,5 +1,6 @@
 //! The resource use a page may read.
 
+use super::super::agent_state::now_ms;
 use super::*;
 
 impl SolidAccess {
