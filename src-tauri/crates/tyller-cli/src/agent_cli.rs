@@ -13,6 +13,10 @@ const FLAGS: &[(&str, &str)] = &[
     ("--message", "message"),
     ("--title", "title"),
     ("--state", "state"),
+    ("--recipient", "recipient"),
+    ("--choices", "choices"),
+    ("--suggested-index", "suggestedIndex"),
+    ("--question-revision", "questionRevision"),
     ("--task", "task"),
     ("--note", "note"),
     ("--done-means", "doneMeans"),
@@ -101,7 +105,12 @@ fn call_args(op: &str, rest: &[String]) -> Result<Option<Value>, Vec<String>> {
                 wrong.push(key);
                 continue;
             };
-            if matches!(key, "revision" | "task") {
+            if key == "choices" {
+                serde_json::from_str(value).unwrap_or(Value::Null)
+            } else if matches!(
+                key,
+                "revision" | "task" | "suggestedIndex" | "questionRevision"
+            ) {
                 let Ok(number) = value.parse::<u32>() else {
                     problems.push(format!("{typed} must be a u32"));
                     wrong.push(key);

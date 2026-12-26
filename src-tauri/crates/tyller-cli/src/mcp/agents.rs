@@ -41,17 +41,8 @@ fn new_worker() -> Value {
     })
 }
 
-fn report_state() -> Value {
-    json!({
-        "type": "string",
-        "enum": ["progress", "question", "done", "failed"],
-        "description": "progress (default), question when you need an answer, done when you finished, or failed when you cannot go on.",
-    })
-}
-
-fn revision() -> Value {
-    json!({ "type": "integer", "minimum": 0, "maximum": 4294967295u32 })
-}
+mod questions;
+use questions::*;
 
 fn task_number() -> Value {
     json!({
@@ -195,8 +186,8 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!([]),
         ),
         "task_send" => (
-            "Send a message to a worker by run ID without writing to its PTY.",
-            json!({"id":text(128),"requestId":text(128),"message":text(2048)}),
+            "Send inbox text to a run. For a directed question include questionRevision from the run. Escalate human decisions via task_update needs_you.",
+            json!({"id":text(128),"requestId":text(128),"message":text(2048),"questionRevision":revision()}),
             json!(["id", "requestId", "message"]),
         ),
         "task_artifact" => (
@@ -205,8 +196,8 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["id", "requestId", "message", "artifact"]),
         ),
         "task_report" => (
-            "Report progress, a question, done when you finished, or failed when you cannot go on, optionally with a result file, which must be in the workspace folder. Use done when the work is complete; the coordinator checks it.",
-            json!({ "message": text(2048), "artifact": text(1024), "state": report_state() }),
+            "Report progress, a question, done when you finished, or failed when you cannot go on, optionally with a result file, which must be in the workspace folder. Use done when the work is complete; the coordinator checks it. For questions use recipient coordinator (falls back to person), or person for human decisions. Optional choices up to 80 bytes each and zero-based suggestedIndex never grant permissions.",
+            json!({ "message": text(2048), "artifact": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} }),
             json!(["message"]),
         ),
         "task_complete" => (
@@ -277,7 +268,10 @@ mod tests {
             "task_update" => json!({
                 "status": task_status(), "doneMeans": note(), "note": note(), "title": title()
             }),
-            "task_report" => json!({ "artifact": text(1024), "state": report_state() }),
+            "task_send" => json!({"questionRevision":revision()}),
+            "task_report" => {
+                json!({ "artifact": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} })
+            }
             _ => json!({}),
         }
     }

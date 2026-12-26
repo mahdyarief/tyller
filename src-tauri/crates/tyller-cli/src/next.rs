@@ -17,11 +17,12 @@ const STILL_OPEN: &str = "Workers still run.";
 const APPROVE: &str = "A person must approve a worker: tell them once to press Approve in the bar at the bottom of the Tyller window; nothing starts before that.";
 const PASTE: &str = "A worker waits until the person copies its task from the Agents panel and pastes it into that worker's tab: tell them once; you cannot do it for them, and for Freebuff no setting changes that.";
 const DONE: &str = "A worker reported done: check its result, then call task_complete with its name and revision from agent_list. That worker is then free: give it the next task for its agent with agent_assign.";
-const QUESTION: &str = "A worker asks something: answer with task_send to its runId, or set its task to needs_you with a note when the person must decide.";
+const QUESTION: &str = "A worker asks something: answer with task_send to its runId with questionRevision when supplied, or set its task to needs_you with a note when the person must decide.";
 const FAILED: &str = "A worker reported failed: read why, then call agent_assign with a new brief, or close its task with task_update.";
 const IDLE: &str = "No worker runs or waits for approval, but a task is still open: if it is yours, go on with it, first with a free worker and agent_assign, or close it with task_update.";
 const SENT: &str = "Call agent_wait with the latest cursor until the worker reports.";
-const ASKED: &str = "The coordinator's answer arrives only in task_inbox: read it again every 30 seconds until it is there.";
+const ASKED: &str =
+    "The answer arrives only in task_inbox: read it again every 30 seconds until it is there.";
 
 /// Adds `next` to an answer when something is left to do.
 pub(crate) fn add(way: Way, answer: &mut Value, next: Option<String>) {
@@ -30,7 +31,10 @@ pub(crate) fn add(way: Way, answer: &mut Value, next: Option<String>) {
     };
     let next = match way {
         Way::Tools => next,
-        Way::Cli => next.replace("agent_", "agent ").replace("task_", "task "),
+        Way::Cli => next
+            .replace("agent_", "agent ")
+            .replace("task_", "task ")
+            .replace("with questionRevision", "with --question-revision"),
     };
     object.insert("next".into(), json!(next));
 }
@@ -63,7 +67,10 @@ pub(crate) fn after_call(
     }
     match (op, status) {
         ("task_send" | "task_artifact", "delivered") => Some(SENT.into()),
-        ("task_report", "question") => Some(ASKED.into()),
+        ("task_report", "question") => Some(match answer["questionRevision"].as_u64() {
+            Some(rev) => format!("{ASKED} Match questionRevision {rev} in the inbox."),
+            None => ASKED.into(),
+        }),
         ("task_complete", "complete") => after_wait(&state()?),
         _ => None,
     }
@@ -132,7 +139,10 @@ impl Look {
             let answered = task.is_some_and(|task| task["proposed"] == true);
             match run["status"].as_str() {
                 // The coordinator already passed the question on to the person.
-                Some("question") if task.is_some_and(|task| task["stored"] == "needs_you") => {
+                Some("question")
+                    if run["recipient"] == "person"
+                        || task.is_some_and(|task| task["stored"] == "needs_you") =>
+                {
                     look.busy = true;
                 }
                 Some("question") => look.question = true,
@@ -368,6 +378,12 @@ mod tests {
         }
         let text = call("task_report", json!({"status":"question"})).unwrap();
         assert!(text.contains("task_inbox"), "{text}");
+        let directed = call(
+            "task_report",
+            json!({"status":"question","questionRevision":7}),
+        )
+        .unwrap();
+        assert!(directed.contains("questionRevision 7"));
     }
 
     #[test]

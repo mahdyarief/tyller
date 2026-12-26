@@ -14,7 +14,7 @@ const FORMS: &[&str] = &[
     "task complete --tab <name> --revision <n>",
     "task report --message \"<text>\" [--artifact <file>] [--state progress|question|done|failed]",
     "task inbox",
-    "task send --id <run> --message \"<text>\" --request-id <id>",
+    "task send --id <run> [--question-revision <n>] --message \"<text>\" --request-id <id>",
     "task artifact --id <run> --message \"<text>\" --request-id <id> --artifact <file>",
     "context [--json]",
     "terminals [--json]",
@@ -39,7 +39,7 @@ const FORMS: &[&str] = &[
 const NOTES: &[(&str, &str)] = &[
     ("agent spawn", "Answers worker_free while a worker of that agent is free; --new-worker starts another one."),
     ("task update", "For waiting, add a short note about what the coordinator should do. Empty --done-means clears the criteria."),
-    ("task report", "The file must be in the workspace folder."),
+    ("task report", "The file must be in the workspace folder. Questions take --recipient coordinator|person, --choices <JSON-array> and --suggested-index <zero-based>."),
     ("mcp", "An MCP server on standard input and output."),
     ("hook", "For agent hooks; reads JSON on standard input."),
 ];
