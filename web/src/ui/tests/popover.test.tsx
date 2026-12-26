@@ -1,5 +1,5 @@
 import { HoverAnchor, HoverPopover } from "@/ui/hover-popover";
-import { Popover } from "@/ui/Popover";
+import { Popover } from "@/ui/popover";
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { expect, it } from "vitest";
 import { quietSolid } from "./quietSolid";

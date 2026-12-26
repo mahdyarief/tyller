@@ -7,7 +7,7 @@ import {
 } from "@/core/commands";
 import { notifyRepositoryChanged, worktreePathKey } from "@/core/gitChanges";
 import { Icon } from "@/ui/icon";
-import { Popover } from "@/ui/Popover";
+import { Popover } from "@/ui/popover";
 import { Spinner } from "@/ui/spinner";
 import {
   Add01Icon,

@@ -11,7 +11,7 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
-import { Popover } from "@/ui/Popover";
+import { Popover } from "@/ui/popover";
 import type { RemoteTab } from "@/web/tabs";
 import { HierarchyIcon, InformationCircleIcon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import {
