@@ -56,7 +56,7 @@ it("shows an agent without its own logo as a robot everywhere", () => {
       <i data-testid="notice">
         <AgentMark agent="mine" size={14} />
       </i>
-      <SidebarRail view="agents" onSelect={() => {}} />
+      <SidebarRail agentsEnabled view="agents" onSelect={() => {}} />
     </>
   ));
   for (const place of [

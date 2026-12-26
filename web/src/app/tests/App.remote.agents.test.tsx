@@ -85,6 +85,7 @@ vi.mock("@/core/commands", () => ({
     settingsUpdate: vi.fn(async () => null),
     hostSetEnabled: vi.fn(async () => null),
     hostDetached: vi.fn(async () => []),
+    agentFocus: vi.fn(async () => null),
     agentDecisionsReady: vi.fn(async () => null),
   },
   setRenderedWorkspaceStamp: vi.fn(),
@@ -221,82 +222,53 @@ async function mount() {
   return view;
 }
 
-it("starts a coordinator from off in /app, waiting for the new epoch and focusing the tab", async () => {
-  publish({
-    workspace: {
-      activeId: "a",
-      stamp,
-      spaces: [
-        space("a", "Project", {
-          enabled: false,
-          revision: 2,
-          activationEpoch: 1,
-        }),
-      ],
-    },
-    "space:a": { activeTabId: null, tabMru: [], tabs: [] },
-  });
-  let enabled = false;
-  vi.mocked(commands.workspaceCommand).mockImplementation((async (cmd: any) => {
-    if (cmd?.kind === "setOrchestration" && !enabled) {
-      enabled = true;
-      publish({
-        ...store,
-        workspace: {
-          activeId: "a",
-          stamp,
-          spaces: [
-            space("a", "Project", {
-              enabled: true,
-              revision: 3,
-              activationEpoch: 2,
-            }),
-          ],
-        },
-      });
-    }
-    return null;
-  }) as never);
-  const requested: any[] = [];
-  helpers.worker = (request) => {
-    const action = request.action;
-    if (action.kind === "list") {
-      return { runs: [], canStart: true, canManage: true };
-    }
-    if (action.kind === "startCoordinator") {
-      requested.push(request);
-      return { runs: [], tabId: 7 };
-    }
-    return { runs: [] };
-  };
+it("updates the Agents entries and closes the phone panel live in /app", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const update = (enabled: boolean, revision: number) =>
+    publish({
+      workspace: {
+        activeId: "a",
+        stamp,
+        spaces: [
+          space("a", "Project", { enabled, revision, activationEpoch: 1 }),
+          space("b", "Other", { enabled: true, revision: 1, activationEpoch: 1 }),
+        ],
+      },
+      "space:a": { activeTabId: null, tabMru: [], tabs: [] },
+      "workers:a": { activationEpoch: 1, revision: 1, waiting: 1 },
+    });
+  helpers.worker = (request) =>
+    request.action.kind === "waiting" ? { waiting: 1 } : { runs: [] };
+  update(false, 1);
   const view = await mount();
-  // The Agents button is there while orchestration is off.
-  const agents = headerAgents(view);
-  fireEvent.click(agents);
-  const start = await view.findByRole("button", { name: "Start" });
-  fireEvent.click(start);
-  fireEvent.click(start);
-  await vi.waitFor(() => expect(requested).toHaveLength(1));
-  expect(commands.workspaceCommand).toHaveBeenCalledWith({
-    kind: "setOrchestration",
-    spaceId: "a",
-    enabled: true,
-    expectedRevision: 2,
-    activationEpoch: 1,
-  });
-  expect(requested[0]).toMatchObject({
-    spaceId: "a",
-    bootId: "boot",
-    activationEpoch: 2,
-    action: {
-      kind: "startCoordinator",
-      provider: "claude",
-      command: "claude",
-      resume: false,
-    },
-  });
-  expect(requested[0].action.requestId).toEqual(expect.any(String));
-  await vi.waitFor(() => expect(helpers.focusTab).toHaveBeenCalledWith(7));
+  const header = () =>
+    view.container.querySelector('button[title="Agents"][aria-expanded]');
+  const rail = () =>
+    view.container.querySelector('button[title="Agents"][aria-pressed]');
+  expect(header()).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Toggle sidebar" }));
+  await view.findByRole("dialog", { name: "Sidebar" });
+  expect(rail()).toBeNull();
+  update(true, 2);
+  expect(rail()).toBeTruthy();
+  update(false, 3);
+  expect(rail()).toBeNull();
+  fireEvent.keyDown(window, { key: "Escape" });
+  flush();
+
+  update(true, 4);
+  const button = await view.findByRole("button", { name: /Agents.*1 waiting/ });
+  await vi.dynamicImportSettled();
+  fireEvent.click(button);
+  await view.findByRole("complementary", { name: "Agents" });
+  update(false, 5);
+  expect(header()).toBeNull();
+  expect(view.queryByRole("complementary", { name: "Agents" })).toBeNull();
 });
 
 it("starts a coordinator from the launcher in /app while orchestration is off", async () => {
@@ -974,7 +946,6 @@ it.each([
   },
 );
 
-// As `list_off` of the host answers while agents are off, and as it refuses without the right to view.
 it.each([
   [
     "answers",
@@ -984,7 +955,7 @@ it.each([
     "refuses",
     () => Promise.reject(new Error("View permission is missing")),
   ],
-])("a device without manage sees the reason and cannot start when the host %s", async (_name, list) => {
+])("a device without manage sees the reason and cannot start when the host %s", async (name, list) => {
   helpers.worker = list;
   publish({
     workspace: {
@@ -994,7 +965,7 @@ it.each([
         space(
           "a",
           "Project",
-          { enabled: false, revision: 0, activationEpoch: 0 },
+          { enabled: true, revision: 1, activationEpoch: 1 },
           false,
         ),
       ],
@@ -1005,7 +976,9 @@ it.each([
   fireEvent.click(headerAgents(view));
   expect(
     await view.findByText(
-      "You need permission to manage this Space to start a coordinator.",
+      name === "refuses"
+        ? "That did not work. Try again."
+        : "You need permission to manage this Space to start a coordinator.",
     ),
   ).toBeTruthy();
   expect(view.queryByRole("button", { name: "Start" })).toBeNull();
@@ -1024,9 +997,9 @@ it("puts the panel in a 360 px column from 1100 px, one panel at a time, and res
       stamp,
       spaces: [
         space("a", "Project", {
-          enabled: false,
-          revision: 0,
-          activationEpoch: 0,
+          enabled: true,
+          revision: 1,
+          activationEpoch: 1,
         }),
       ],
     },
@@ -1064,46 +1037,6 @@ it("puts the panel in a 360 px column from 1100 px, one panel at a time, and res
   expect(document.activeElement).toBe(headerAgents(view));
 });
 
-it("shows the error when switching on fails and leaves the Space as it is", async () => {
-  publish({
-    workspace: {
-      activeId: "a",
-      stamp,
-      spaces: [
-        space("a", "Project", {
-          enabled: false,
-          revision: 2,
-          activationEpoch: 1,
-        }),
-      ],
-    },
-    "space:a": { activeTabId: null, tabMru: [], tabs: [] },
-  });
-  vi.mocked(commands.workspaceCommand).mockRejectedValueOnce(
-    "stale_context" as never,
-  );
-  helpers.worker = (request) => {
-    if (request.action.kind === "list")
-      return { runs: [], canStart: true, canManage: true };
-    return { runs: [] };
-  };
-  const view = await mount();
-  fireEvent.click(headerAgents(view));
-  const start = await view.findByRole("button", { name: "Start" });
-  fireEvent.click(start);
-  expect((await view.findByRole("alert")).textContent).toContain(
-    "This task changed meanwhile.",
-  );
-  expect(commands.workspaceCommand).toHaveBeenCalledTimes(1);
-  expect(commands.workspaceCommand).toHaveBeenCalledWith({
-    kind: "setOrchestration",
-    spaceId: "a",
-    enabled: true,
-    expectedRevision: 2,
-    activationEpoch: 1,
-  });
-});
-
 it("shows the panel full width in drawer mode below 1100 px", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query.includes("max-width"),
@@ -1117,9 +1050,9 @@ it("shows the panel full width in drawer mode below 1100 px", async () => {
       stamp,
       spaces: [
         space("a", "Project", {
-          enabled: false,
-          revision: 0,
-          activationEpoch: 0,
+          enabled: true,
+          revision: 1,
+          activationEpoch: 1,
         }),
       ],
     },
@@ -1237,14 +1170,14 @@ it("keeps an approval error readable when waiting is 0 in /app", async () => {
   expect(view.getByText("coordinator wants 1 worker")).toBeTruthy();
 });
 
-const offSpace = () =>
+const enabledSpace = () =>
   publish({
     workspace: {
       activeId: "a",
       stamp,
       spaces: [
         space("a", "Project", {
-          enabled: false,
+          enabled: true,
           revision: 2,
           activationEpoch: 1,
         }),
@@ -1253,8 +1186,8 @@ const offSpace = () =>
     "space:a": { activeTabId: null, tabMru: [], tabs: [] },
   });
 
-it("shows the options the host adds before agents are on", async () => {
-  offSpace();
+it("shows the options the host adds when agents are on", async () => {
+  enabledSpace();
   helpers.worker = (request) =>
     request.action.kind === "list"
       ? {
@@ -1272,11 +1205,11 @@ it("shows the options the host adds before agents are on", async () => {
 });
 
 it("names no command when the host may not tell its options", async () => {
-  offSpace();
+  enabledSpace();
   helpers.worker = () => Promise.reject(new Error("View permission is missing"));
   const view = await mount();
   fireEvent.click(headerAgents(view));
-  await view.findByRole("button", { name: "Start" });
+  await view.findByRole("alert");
   expect(view.queryByText(/Runs:/)).toBeNull();
 });
 
@@ -1286,7 +1219,7 @@ it("keeps the open panel when the host sends the same Space again", async () => 
       workspace: {
         activeId: "a",
         stamp: { ...stamp },
-        spaces: [space("a", "Project")],
+        spaces: [space("a", "Project", { enabled: true, revision: 1, activationEpoch: 1 })],
       },
       "space:a": { activeTabId: null, tabMru: [], tabs: [] },
     });
@@ -1300,10 +1233,11 @@ it("keeps the open panel when the host sends the same Space again", async () => 
   fireEvent.click(headerAgents(view));
   await view.findByRole("button", { name: "Start" });
   const panel = view.getByRole("complementary", { name: "Agents" });
+  const initialLists = lists;
   // Every topic a panel subscribes to makes the host send all topics again.
   for (let n = 0; n < 3; n += 1) again();
   await vi.dynamicImportSettled();
   flush();
   expect(view.getByRole("complementary", { name: "Agents" })).toBe(panel);
-  expect(lists).toBe(1);
+  expect(lists).toBe(initialLists);
 });

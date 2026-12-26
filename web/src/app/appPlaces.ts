@@ -45,13 +45,16 @@ export function createAppPlaces(app: AppState) {
     later,
   } = app;
   later.open = open;
-  const sidebar = createSidebar(() => ({
-    isFocused: () => refs.explorer?.isFocused() ?? false,
-    focus: () => {
-      if (refs.explorer) refs.explorer.focus();
-      else refs.pendingFocus = true;
-    },
-  }));
+  const sidebar = createSidebar(
+    () => ({
+      isFocused: () => refs.explorer?.isFocused() ?? false,
+      focus: () => {
+        if (refs.explorer) refs.explorer.focus();
+        else refs.pendingFocus = true;
+      },
+    }),
+    () => !!app.agentsContext(),
+  );
   const lastTerminal = createMemo(() => {
     const view = space();
     if (!view) return null;

@@ -10,8 +10,12 @@ export default function RailSettings(props: {
 }) {
   let dialog!: HTMLDialogElement;
   const [order, setOrder] = createSignal(untrack(() => props.order));
-  const all = props.items.map((v) => v.id);
-  const rows = () => [...order(), ...all.filter((id) => !order().includes(id))];
+  const available = () => props.items.map((v) => v.id);
+  const rows = () => {
+    const all = available();
+    const selected = order().filter((id) => all.includes(id));
+    return [...selected, ...all.filter((id) => !selected.includes(id))];
+  };
   function move(id: SidebarView, by: number) {
     const next = [...order()];
     const i = next.indexOf(id);
@@ -79,7 +83,7 @@ export default function RailSettings(props: {
           type="button"
           variant="ghost"
           class="mr-auto text-koma-dim"
-          onClick={() => setOrder(all)}
+          onClick={() => setOrder(available())}
         >
           Reset
         </Button>

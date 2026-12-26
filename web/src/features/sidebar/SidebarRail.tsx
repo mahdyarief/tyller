@@ -33,9 +33,12 @@ export function SidebarRail(props: {
   changedCount?: number;
   problemCount?: number;
   desktop?: boolean;
+  agentsEnabled?: boolean;
 }) {
   const known = views.filter((item) => item.id !== "desktop" || props.desktop);
-  const available = createMemo(() => known);
+  const available = createMemo(() =>
+    known.filter((item) => item.id !== "agents" || props.agentsEnabled),
+  );
   const key = orderKey(props.desktop);
   const defaults = known.map((item) => item.id);
   const stored = read(key)?.split(",") ?? [];
@@ -129,8 +132,12 @@ export function SidebarRail(props: {
             onSave={(ids) => {
               const first = ids[0];
               if (!first) return;
-              setOrder(ids);
-              write(key, ids.join(","));
+              const saved = [...ids];
+              const agentsIndex = order().indexOf("agents");
+              if (!props.agentsEnabled && agentsIndex >= 0 && !saved.includes("agents"))
+                saved.splice(agentsIndex, 0, "agents");
+              setOrder(saved);
+              write(key, saved.join(","));
               if (!ids.includes(props.view)) props.onSelect(first);
               edit(false);
             }}
