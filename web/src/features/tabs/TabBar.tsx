@@ -12,7 +12,7 @@ import { MenuActions } from "@/ui/menu-items";
 import { MenuPopup } from "@/ui/menu-popup";
 import { Cancel01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
-import { InlineRename } from "../../ui/InlineRename";
+import { InlineRename } from "../../ui/inline-rename";
 import { TabIcon } from "./TabPresentation";
 import { workspaceAction } from "./workspaceAction";
 import { createTabBarState } from "./tabBarState";
