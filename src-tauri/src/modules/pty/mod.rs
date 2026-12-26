@@ -1,5 +1,4 @@
 pub(crate) mod agent_detect;
-mod da_filter;
 mod foreground;
 mod gate;
 mod host_install;
