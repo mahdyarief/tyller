@@ -17,7 +17,6 @@
     "web/src/features/terminal/ghostty/webgl/WebGlTerminalSurface.ts": 806
   },
   "naming": [
-    "web/src/features/terminal/lib/osc-handlers.ts",
     "web/src/features/terminal/terminalFeature.tsx",
     "web/src/features/theme/themes/kanagawa-dragon.ts",
     "web/src/features/theme/themes/rose-pine.ts",

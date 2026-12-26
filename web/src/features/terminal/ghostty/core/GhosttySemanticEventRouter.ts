@@ -1,5 +1,5 @@
 import type { GhosttyTerminalEvent } from "@tyller/ghostty-core/protocol";
-import { parseOsc7, parseOsc52Clipboard } from "../../lib/osc-handlers";
+import { parseOsc7, parseOsc52Clipboard } from "../../lib/oscHandlers";
 
 export type GhosttySemanticEventCallbacks = {
   readonly onBell?: () => void;
