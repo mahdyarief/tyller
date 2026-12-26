@@ -2,14 +2,7 @@
 
 use super::*;
 
-pub(super) fn forbidden(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c as u32,
-            0x200E..=0x200F | 0x202A..=0x202E | 0x2066..=0x2069
-        )
-}
-
+pub(super) use tyller_control_protocol::public::agents::forbidden;
 pub fn validate_title(title: &str) -> Result<(), TaskError> {
     let count = title.chars().count();
     if count == 0 {

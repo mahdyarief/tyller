@@ -227,7 +227,7 @@ fn check_spawn(
     }
 }
 
-fn forbidden(c: char) -> bool {
+pub fn forbidden(c: char) -> bool {
     c.is_control()
         || matches!(
             c as u32,
