@@ -7,9 +7,33 @@ function ReconnectModal(props: { reload: () => void; previous: Element | null })
   return (
     <DialogSurface
       alert
-      title="Reconnecting to Tyller..."
-      titleClass="text-center"
-      class="max-w-[calc(100%-2rem)] justify-items-center sm:max-w-xs"
+      title={
+        <>
+          <span aria-hidden="true" class="mb-5 flex flex-col items-center gap-4">
+            {/* The boot logo's original paths from docs/brand/tyller.svg. */}
+            <svg class="reconnect-mark size-11" viewBox="0 0 1024 1024" aria-hidden="true">
+              <rect width="1024" height="1024" rx="230" fill="#1e1e1e" />
+              <g fill="none" stroke="#e2e2e2" stroke-width="92" stroke-linecap="round">
+                <path d="M227 724 527 524" opacity=".4" />
+                <path d="M227 324 527 524" />
+                <path d="M647 724H797" />
+                <circle cx="527" cy="524" r="38" fill="#e2e2e2" />
+              </g>
+            </svg>
+            <span class="reconnect-bar text-muted-foreground" />
+          </span>
+          Reconnecting to Tyller...
+        </>
+      }
+      titleClass="w-full text-center font-[family-name:'Inter_Variable',sans-serif] text-base font-semibold tracking-tight"
+      description={
+        <span class="block text-center text-sm leading-5 text-balance">
+          Your terminals keep running. This closes by itself when the connection
+          is back.
+        </span>
+      }
+      overlayClass="bg-black/50 duration-180 ease-out supports-backdrop-filter:backdrop-blur-[10px]"
+      class="max-w-[calc(100%-2rem)] justify-items-center rounded-[max(1.25rem,calc(var(--radius)*2.6))] border border-border p-7 font-[family-name:'Inter_Variable',sans-serif] shadow-xl shadow-black/25 ring-0 duration-180 ease-out sm:max-w-[384px] sm:p-8 motion-safe:data-expanded:zoom-in-96"
       restoreFocus={props.previous}
       onDismiss={() => undefined}
       onEscapeKeyDown={(event) => event.preventDefault()}
@@ -17,7 +41,7 @@ function ReconnectModal(props: { reload: () => void; previous: Element | null })
       <Button
         type="button"
         data-dialog-initial-focus
-        class="min-h-[44px] px-4"
+        class="min-h-[44px] rounded-xl px-6 text-sm"
         onClick={props.reload}
       >
         Reload now

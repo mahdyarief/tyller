@@ -41,7 +41,12 @@ it("cancels a brief drop and measures a new delay from the next drop", () => {
   advance(500);
   setVisible(true);
   advance(500);
-  expect(modal()).toBeTruthy();
+  expect(
+    screen.getByRole("alertdialog", {
+      name: title,
+      description: "Your terminals keep running. This closes by itself when the connection is back.",
+    }),
+  ).toBeTruthy();
 });
 
 it("blocks the page, focuses Reload now and restores the terminal on reconnect", async () => {

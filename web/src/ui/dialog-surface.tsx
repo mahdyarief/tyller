@@ -114,6 +114,7 @@ export function DialogSurface(
           class={cn(
             "fixed inset-0 z-50 bg-black/30 duration-100 supports-backdrop-filter:backdrop-blur-sm motion-safe:data-expanded:animate-in motion-safe:data-expanded:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
             !props.alert && "isolate",
+            props.overlayClass,
           )}
         />
         <Surface
