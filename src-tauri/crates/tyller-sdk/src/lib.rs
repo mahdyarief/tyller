@@ -359,7 +359,7 @@ fn io_failure(error: io::Error, after_send: bool) -> Error {
     }
 }
 
-fn request_id() -> String {
+pub fn request_id() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
