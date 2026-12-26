@@ -4,7 +4,16 @@ import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { DIALOG_ACTIONS, Field, SettingsError } from "../SettingsForm";
-import { changedFields, hasHidden, nextSteps, parseTool, sharedPart, type ToolChange, type ToolEntry, type ToolTarget, withoutWindow } from "./tools";
+import {
+  changedFields,
+  nextSteps,
+  parseTool,
+  replaceFields,
+  type ToolChange,
+  type ToolEntry,
+  type ToolTarget,
+  withoutWindow,
+} from "./tools";
 import { NAME, text, pretty, lines, envText, parseEnv } from "./mcpTools";
 import type { View } from "./mcpTools";
 import { AgentList, CheckRow } from "./McpToolLists";
@@ -25,7 +34,10 @@ export function ToolForm(props: {
   const preset = view.kind === "preset" ? view.preset : undefined;
   const adding = view.kind === "preset" || view.kind === "custom";
   const [name, setName] = createSignal(row?.name ?? preset?.name ?? "");
-  const [entry, setEntry] = createSignal<ToolEntry>(row?.entry ?? {});
+  const [entry, setEntry] = createSignal<ToolEntry>({});
+  const [cleared, setCleared] = createSignal<string[]>([]);
+  const [keepAuthorization, setKeepAuthorization] = createSignal(false);
+  const [allowShared, setAllowShared] = createSignal(false);
   const [jsonError, setJsonError] = createSignal("");
   const [noWindow, setNoWindow] = createSignal(props.headless);
   const [found, setFound] = createSignal<string[]>([]);
@@ -47,7 +59,7 @@ export function ToolForm(props: {
     );
 
   const entryFor = (id: string) => {
-    if (!preset) return row ? sharedPart(entry()) : entry();
+    if (!preset) return entry();
     const made = preset.entry(id);
     return preset.window && props.headless && noWindow()
       ? withoutWindow(made)
@@ -61,10 +73,11 @@ export function ToolForm(props: {
     if (has(target.id)) return "";
     if (target.file.servers?.[name().trim()])
       return row ? `Has another ${name()}` : "Already has it";
-    if (target.id === "freebuff" && entryFor(target.id).url)
+    if (
+      target.id === "freebuff" &&
+      (entryFor(target.id).url || row?.entry.transport === "http")
+    )
       return "Takes only tools that start with a command";
-    if (row && hasHidden(sharedPart(row.entry)))
-      return "Has hidden values: add it to this agent with Add tool";
     return "";
   };
   const ticked = (target: ToolTarget) =>
@@ -75,14 +88,38 @@ export function ToolForm(props: {
   const changes = (): ToolChange[] => {
     const key = name().trim();
     return props.targets.flatMap((target): ToolChange[] => {
-      const base = { agent: target.id, revision: target.file?.revision };
-      const set = { ...base, set: { [key]: entryFor(target.id) } };
+      const base = {
+        v: 2 as const,
+        agent: target.id,
+        revision: target.file?.revision,
+        ...(allowShared() ? { allowShared: true } : {}),
+      };
       const remove = { ...base, remove: [key] };
       if (view.kind === "remove") return has(target.id) ? [remove] : [];
-      if (view.kind === "edit")
-        return has(target.id) && changedFields(view.row.entry, entry()).length
-          ? [{ ...base, set: { [key]: entry() } }]
-          : [];
+      if (view.kind === "edit") {
+        const fields = replaceFields(entry());
+        for (const field of cleared()) fields[field] = { op: "clear" };
+        if (!has(target.id) || !Object.keys(fields).length) return [];
+        return [
+          {
+            ...base,
+            set: {
+              [key]: {
+                fields,
+                ...(keepAuthorization() ? { keepAuthorization: true } : {}),
+              },
+            },
+          },
+        ];
+      }
+      const source = props.targets.find((t) => t.id === row?.agents[0]);
+      const revision = source?.file?.revision;
+      if (row && (!source || !revision)) return [];
+      const edit =
+        row && source && revision
+          ? { source: { agent: source.id, revision, name: key } }
+          : { fields: replaceFields(entryFor(target.id)) };
+      const set = { ...base, set: { [key]: edit } };
       if (ticked(target) === has(target.id)) return [];
       return [has(target.id) ? remove : set];
     });
@@ -99,7 +136,7 @@ export function ToolForm(props: {
     const out: string[] = [];
     if (set.length && view.kind === "edit")
       out.push(
-        `Changes ${changedFields(view.row.entry, entry()).join(", ")} in ${fileNames(set)}.`,
+        `Changes ${[...changedFields({}, entry()), ...cleared()].join(", ")} in ${fileNames(set)}.`,
       );
     else if (set.length)
       out.push(`Adds ${name().trim()} to ${fileNames(set)}.`);
@@ -110,14 +147,21 @@ export function ToolForm(props: {
     view.kind === "custom" && name().trim() && !NAME.test(name().trim())
       ? "Use letters, digits, - and _ in the name."
       : "";
+  const shared = () =>
+    changes().some(
+      (change) =>
+        props.targets.find((t) => t.id === change.agent)?.file?.shared,
+    );
   const ready = () =>
     !saving() &&
+    (!shared() || allowShared()) &&
     !jsonError() &&
     !nameError() &&
     changes().length > 0 &&
     !!name().trim() &&
     (view.kind === "remove" ||
       view.kind === "agents" ||
+      view.kind === "edit" ||
       !!preset ||
       !!text(entry().command).trim() ||
       !!text(entry().url).trim());
@@ -148,6 +192,7 @@ export function ToolForm(props: {
     if (empty) delete next[key];
     else next[key] = value;
     setEntry(next);
+    setCleared((fields) => fields.filter((field) => field !== key));
     setJsonError("");
   }
 
@@ -159,6 +204,7 @@ export function ToolForm(props: {
     }
     setJsonError("");
     setEntry(parsed.entry);
+    setCleared([]);
     if (parsed.name && view.kind === "custom") setName(parsed.name);
   }
 
@@ -189,19 +235,66 @@ export function ToolForm(props: {
         <SettingsError message={nameError()} />
       </Show>
       <Show when={view.kind === "custom" || view.kind === "edit"}>
+        <Show when={view.kind === "edit"}>
+          <p>
+            Leave fields blank to keep existing values. Replace hidden arguments
+            here or edit them in a local terminal.
+          </p>
+          <For
+            each={
+              Array.isArray(row?.entry.present)
+                ? (row.entry.present as string[])
+                : []
+            }
+          >
+            {(field) => (
+              <CheckRow
+                label={`Clear ${field}`}
+                checked={cleared().includes(field)}
+                onChange={(on) => {
+                  patch(field, undefined);
+                  if (on) setCleared((fields) => [...fields, field]);
+                }}
+              />
+            )}
+          </For>
+          <Show when={entry().url && row?.entry.transport === "http"}>
+            <CheckRow
+              checked={keepAuthorization()}
+              onChange={setKeepAuthorization}
+              label="Keep Authorization if the host changes"
+              detail="This sends the existing credential to the new host."
+            />
+          </Show>
+        </Show>
         <ToolFields entry={entry()} patch={patch} />
-        <details>
-          <summary class="cursor-pointer text-[11px] text-muted-foreground select-none">
-            JSON
-          </summary>
-          <Textarea
-            class="mt-1 max-h-60 font-mono"
-            aria-label="Tool as JSON"
-            value={pretty(entry())}
-            onChange={(event) => onJson(event.currentTarget.value)}
-          />
-        </details>
+        <Show when={view.kind === "custom"}>
+          <details>
+            <summary class="cursor-pointer text-[11px] text-muted-foreground select-none">
+              JSON
+            </summary>
+            <Textarea
+              class="mt-1 max-h-60 font-mono"
+              aria-label="Tool as JSON"
+              value={pretty(entry())}
+              onChange={(event) => onJson(event.currentTarget.value)}
+            />
+          </details>
+        </Show>
         <SettingsError message={jsonError()} />
+      </Show>
+      <Show when={view.kind === "agents"}>
+        <p>
+          Adding an agent copies the tool and its credentials on this computer.
+        </p>
+      </Show>
+      <Show when={shared()}>
+        <CheckRow
+          checked={allowShared()}
+          onChange={setAllowShared}
+          label="Save to a shared file"
+          detail="Other users may be able to read credentials in this file."
+        />
       </Show>
       <Show when={adding || view.kind === "agents"}>
         <AgentList
@@ -302,8 +395,17 @@ function ToolFields(props: {
           }
         />
       </Field>
+      <Field label="Headers (KEY=VALUE per line)">
+        <Textarea
+          class="font-mono"
+          value={envText(props.entry.headers)}
+          onChange={(event) =>
+            props.patch("headers", parseEnv(event.currentTarget.value))
+          }
+        />
+      </Field>
       <p class="text-[11px] text-muted-foreground">
-        Values are saved as plain text in the project. For a key, name a
+        Prefer native sign-in or a variable reference. For a key, name a
         variable instead: <code class="font-mono">$&#123;KEY&#125;</code> for
         Claude, <code class="font-mono">$KEY</code> for Freebuff,{" "}
         <code class="font-mono">&#123;env:KEY&#125;</code> for OpenCode.

@@ -10,16 +10,28 @@ export type ToolFile = {
   revision?: string;
   servers?: Record<string, ToolEntry>;
   error?: string;
+  shared?: boolean;
 };
 export type ToolConfig = {
+  v: 2;
   files: ToolFile[];
   home: boolean;
   headless: boolean;
 };
+export type FieldOperation =
+  | { op: "replace"; value: unknown }
+  | { op: "keep" | "clear" };
+export type ToolEdit = {
+  source?: { agent: string; revision: string; name: string };
+  fields?: Record<string, FieldOperation>;
+  keepAuthorization?: boolean;
+};
 export type ToolChange = {
+  v: 2;
+  allowShared?: boolean;
   agent: string;
   revision?: string;
-  set?: Record<string, ToolEntry>;
+  set?: Record<string, ToolEdit>;
   remove?: string[];
 };
 /** One line of the list: the same tool in one or more agents. */
@@ -76,16 +88,16 @@ export const withoutWindow = (entry: ToolEntry): ToolEntry => ({
 
 const SHARED = ["command", "args", "env", "url", "headers"];
 
-/** The part of an entry that every agent understands. */
-export function sharedPart(entry: ToolEntry): ToolEntry {
+export function replaceFields(
+  entry: ToolEntry,
+): Record<string, FieldOperation> {
   return Object.fromEntries(
-    Object.entries(entry).filter(([key]) => SHARED.includes(key)),
+    Object.entries(entry).map(([key, value]) => [
+      key,
+      { op: "replace", value },
+    ]),
   );
 }
-
-export const HIDDEN = "********";
-export const hasHidden = (entry: ToolEntry) =>
-  JSON.stringify(entry).includes(`"${HIDDEN}"`);
 
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted);
@@ -101,12 +113,14 @@ function sorted(value: unknown): unknown {
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
-/** Equal tools of several agents are one row; hidden values count as equal. */
+/** Group only entries the host compared before projection. */
 export function toolRows(files: readonly ToolFile[]): ToolRow[] {
   const rows: ToolRow[] = [];
   for (const file of files)
     for (const [name, entry] of Object.entries(file.servers ?? {})) {
-      const row = rows.find((r) => r.name === name && same(r.entry, entry));
+      const row = rows.find(
+        (r) => r.name === name && r.entry.group === entry.group,
+      );
       if (row) row.agents.push(file.agent);
       else rows.push({ name, entry, agents: [file.agent] });
     }
@@ -209,8 +223,8 @@ export function parseTool(
   let value: unknown;
   try {
     value = JSON.parse(text);
-  } catch (error) {
-    return `Invalid JSON: ${(error as Error).message}`;
+  } catch {
+    return "Invalid JSON.";
   }
   if (isObject(value) && isObject(value.mcpServers)) value = value.mcpServers;
   if (!isObject(value)) return "Write one tool as a JSON object.";

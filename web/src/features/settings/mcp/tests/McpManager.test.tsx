@@ -9,7 +9,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { McpManager } from "../McpManager";
-import { parseTool, type ToolConfig, toolRows } from "../tools";
+import { parseTool, type ToolConfig, toolRows, replaceFields } from "../tools";
 
 const flushHandler = <T extends (...args: never[]) => unknown>(fn: T) =>
   ((...args: Parameters<T>) => {
@@ -80,6 +80,7 @@ function config(
   more: Partial<ToolConfig> = {},
 ): ToolConfig {
   return {
+    v: 2,
     files: FILES.map(([agent, file]) => ({
       agent,
       file,
@@ -92,7 +93,12 @@ function config(
   };
 }
 
-const files = { command: "node", args: ["files.js"], env: { KEY: "********" } };
+const files = {
+  command: "node",
+  group: 1,
+  present: ["command", "args", "env"],
+  transport: "stdio",
+};
 let onDisk: ToolConfig;
 let refuse: string[];
 beforeEach(() => {
@@ -150,9 +156,9 @@ const type = (label: string, value: string) => {
 
 it("says what it is and shows equal tools of several agents as one row", async () => {
   onDisk = config({
-    claude: { files, docs: { url: "https://a.test" } },
-    codex: { files: { env: files.env, args: files.args, command: "node" } },
-    opencode: { docs: { url: "https://b.test" } },
+    claude: { files, docs: { url: "https://a.test", group: 2 } },
+    codex: { files },
+    opencode: { docs: { url: "https://b.test", group: 3 } },
   });
   await open();
   expect(screen.getByText(/library documentation/)).toBeTruthy();
@@ -161,7 +167,7 @@ it("says what it is and shows equal tools of several agents as one row", async (
     "listitem",
   );
   expect(rows).toHaveLength(3);
-  const shared = rows.find((row) => row.textContent?.includes("files.js"));
+  const shared = rows.find((row) => row.textContent?.includes("files"));
   expect(
     within(shared as HTMLElement)
       .getAllByRole("img")
@@ -190,15 +196,26 @@ it("adds a preset to the agents that are on this computer", async () => {
   expect(saves()).toEqual([
     [
       {
+        v: 2,
         agent: "claude",
         revision: "claude-1",
-        set: { context7: { url: "https://mcp.context7.com/mcp" } },
+        set: {
+          context7: {
+            fields: replaceFields({ url: "https://mcp.context7.com/mcp" }),
+          },
+        },
       },
       {
+        v: 2,
         agent: "freebuff",
         revision: "freebuff-1",
         set: {
-          context7: { command: "npx", args: ["-y", "@upstash/context7-mcp"] },
+          context7: {
+            fields: replaceFields({
+              command: "npx",
+              args: ["-y", "@upstash/context7-mcp"],
+            }),
+          },
         },
       },
     ],
@@ -214,7 +231,7 @@ it("starts a browser without a window where there is no screen", async () => {
   expect(box("Work without a window").checked).toBe(true);
   fireEvent.click(button("Add"));
   await screen.findByText(/project you trust/);
-  expect(saves()[0][0].set.playwright.args).toEqual([
+  expect(saves()[0][0].set.playwright.fields.args.value).toEqual([
     "-y",
     "@playwright/mcp@latest",
     "--headless",
@@ -262,9 +279,11 @@ it("adds a custom tool from the fields or from pasted JSON", async () => {
   await vi.waitFor(() => expect(saves()).toHaveLength(1));
   expect(saves()[0][0].set).toEqual({
     find: {
-      command: "node",
-      args: ["a b", "c"],
-      env: { KEY: "$KEY", MODE: "a=b" },
+      fields: replaceFields({
+        command: "node",
+        args: ["a b", "c"],
+        env: { KEY: "$KEY", MODE: "a=b" },
+      }),
     },
   });
 });
@@ -280,11 +299,11 @@ it("edits a shared row in every file and says what changes", async () => {
   ).toBeTruthy();
   fireEvent.click(button("Save"));
   await screen.findByText("Saved. Next:");
-  const set = { files: { ...files, command: "deno" } };
+  const set = { files: { fields: replaceFields({ command: "deno" }) } };
   expect(saves()).toEqual([
     [
-      { agent: "claude", revision: "claude-1", set },
-      { agent: "codex", revision: "codex-1", set },
+      { v: 2, agent: "claude", revision: "claude-1", set },
+      { v: 2, agent: "codex", revision: "codex-1", set },
     ],
   ]);
 });
@@ -301,18 +320,23 @@ it("moves a tool between agents and removes it", async () => {
   fireEvent.click(button("Save"));
   await vi.waitFor(() => expect(saves()).toHaveLength(1));
   expect(saves()[0]).toEqual([
-    { agent: "claude", revision: "claude-1", remove: ["plain"] },
+    { v: 2, agent: "claude", revision: "claude-1", remove: ["plain"] },
     {
+      v: 2,
       agent: "opencode",
       revision: "opencode-1",
-      set: { plain: { command: "node" } },
+      set: {
+        plain: {
+          source: { agent: "claude", name: "plain", revision: "claude-1" },
+        },
+      },
     },
   ]);
 
-  // Hidden values cannot be copied to another file.
+  // The host resolves the source fields.
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await menu("files", "Agents");
-  expect(box("Codex").disabled).toBe(true);
+  expect(box("Codex").disabled).toBe(false);
   fireEvent.click(button("Cancel"));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
@@ -320,7 +344,7 @@ it("moves a tool between agents and removes it", async () => {
   fireEvent.click(button("Remove"));
   await vi.waitFor(() => expect(saves()).toHaveLength(2));
   expect(saves()[1]).toEqual([
-    { agent: "claude", revision: "claude-1", remove: ["files"] },
+    { v: 2, agent: "claude", revision: "claude-1", remove: ["files"] },
   ]);
 });
 
@@ -390,4 +414,43 @@ it("reads one tool in the shapes documentation uses", () => {
   expect(parseTool("[]")).toContain("JSON object");
   expect(parseTool("{")).toContain("Invalid JSON");
   expect(toolRows([])).toEqual([]);
+});
+
+it("keeps parser input out of error messages", () => {
+  expect(parseTool('{"command":"FAKE", bad')).toBe("Invalid JSON.");
+});
+
+it("uses only a host reference for a tool with hidden fields", async () => {
+  onDisk = config({ claude: { files } });
+  await open();
+  await menu("files", "Agents");
+  fireEvent.click(box("Codex"));
+  fireEvent.click(button("Save"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0][0].set).toEqual({
+    files: { source: { agent: "claude", name: "files", revision: "claude-1" } },
+  });
+  expect(JSON.stringify(saves())).not.toContain("********");
+  expect(document.body.textContent).not.toContain("FAKE");
+});
+
+it("requires an explicit choice to retain Authorization", async () => {
+  onDisk = config({
+    claude: {
+      docs: {
+        url: "https://old.test",
+        present: ["url", "headers"],
+        transport: "http",
+        group: 0,
+      },
+    },
+  });
+  await open();
+  await menu("docs", "Edit");
+  type("Or its address (URL)", "https://new.test");
+  expect(box("Keep Authorization if the host changes").checked).toBe(false);
+  fireEvent.click(box("Keep Authorization if the host changes"));
+  fireEvent.click(button("Save"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0][0].set.docs.keepAuthorization).toBe(true);
 });

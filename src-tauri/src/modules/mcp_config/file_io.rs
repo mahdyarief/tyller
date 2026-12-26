@@ -269,3 +269,22 @@ mod windows;
 use windows::directory;
 #[cfg(windows)]
 pub(super) use windows::{read_bytes, stage};
+
+#[cfg(unix)]
+pub(super) fn shared(path: &Path) -> Result<bool, String> {
+    let dir = directory(path.parent().ok_or(IO)?, false, false)?;
+    let file = target(&dir, &leaf(path)?, false)?.ok_or(STALE)?;
+    Ok(file.metadata().map_err(|_| IO)?.mode() & 0o044 != 0)
+}
+
+pub(super) fn is_shared(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        shared(path).unwrap_or(false)
+    }
+    #[cfg(windows)]
+    {
+        let _ = path;
+        false
+    }
+}

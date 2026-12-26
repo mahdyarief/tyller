@@ -1,5 +1,5 @@
 //! The tools (MCP servers) of a project, in each agent's own project file:
-//! reads a masked view and saves validated edits atomically, keeping secrets,
+//! reads a projected view and saves validated edits atomically, keeping secrets,
 //! foreign keys, comments and backups.
 
 mod text;
@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use text::Doc;
 
 const MAX_BYTES: usize = 128 * 1024;
-const MASK: &str = "********";
+mod projection;
 const SECRET_MAPS: [&str; 6] = [
     "env",
     "environment",
@@ -23,7 +23,7 @@ const SECRET_MAPS: [&str; 6] = [
 ];
 
 /// An agent with a known project file. The page and the file differ in key
-/// names; the page always sees command, args, env, url and headers.
+/// names. The normalized entry stays on the host.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Agent {
     Claude,
@@ -87,12 +87,12 @@ impl Agent {
             // Claude Code itself refuses comments.
             _ => Doc::json(text, self != Self::Claude),
         }
-        .map_err(|e| format!("{file} cannot be read: {e}"))
+        .map_err(|_| format!("{file} cannot be read"))
     }
 
     /// The servers as the file has them.
     fn stored(self, doc: &Doc) -> Result<Map<String, Value>, String> {
-        let mut map = doc.value()?;
+        let mut map = doc.value().map_err(|_| "Invalid configuration")?;
         for key in self.servers_at() {
             map = match map.remove(*key) {
                 None => return Ok(Map::new()),
@@ -193,22 +193,40 @@ fn rename(map: &mut Map<String, Value>, from: &str, to: &str) {
 
 pub(crate) fn read(root: &Path) -> Result<Value, String> {
     check_root(root)?;
+    let mut groups = Vec::new();
     let files: Vec<Value> = Agent::ALL
         .into_iter()
         .map(|agent| {
             let file = agent.file(root);
             match read_file(root, agent, file) {
-                Ok((revision, servers)) => json!({
-                    "agent": agent.id(),
-                    "file": file,
-                    "revision": revision,
-                    "servers": mask_servers(&servers),
-                }),
+                Ok((revision, servers)) => {
+                    let mut shown = Map::new();
+                    for (name, entry) in servers {
+                        if !merge::valid_name(&name) {
+                            continue;
+                        }
+                        let group = groups
+                            .iter()
+                            .position(|seen| seen == &entry)
+                            .unwrap_or_else(|| {
+                                groups.push(entry.clone());
+                                groups.len() - 1
+                            });
+                        shown.insert(name, projection::project(&entry, group));
+                    }
+                    json!({
+                        "agent": agent.id(),
+                        "file": file,
+                        "revision": revision,
+                        "shared": file_io::is_shared(&root.join(file)),
+                        "servers": shown,
+                    })
+                }
                 // One bad file does not hide the others.
                 Err(error) => json!({
                     "agent": agent.id(),
                     "file": file,
-                    "error": error,
+                    "error": format!("{file}: {error}"),
                 }),
             }
         })
@@ -217,7 +235,7 @@ pub(crate) fn read(root: &Path) -> Result<Value, String> {
         home == root
             || (home.canonicalize().ok()).is_some_and(|h| root.canonicalize().ok() == Some(h))
     });
-    Ok(json!({"files": files, "home": home, "headless": headless()}))
+    Ok(json!({"v":2,"files": files, "home": home, "headless": headless()}))
 }
 
 /// Whether programs started here have no screen to open a window on.
@@ -236,7 +254,7 @@ fn read_file(
     let bytes = read_bytes(&config_path(root, file)?, file)?;
     let doc = agent.parse(file, bytes.as_deref())?;
     let servers = page_servers(agent, &agent.stored(&doc)?)?;
-    Ok((revision_of(bytes.as_deref().unwrap_or(&[])), servers))
+    Ok((projection::revision(root, file, bytes.as_deref())?, servers))
 }
 
 fn page_servers(agent: Agent, stored: &Map<String, Value>) -> Result<Map<String, Value>, String> {
@@ -244,7 +262,7 @@ fn page_servers(agent: Agent, stored: &Map<String, Value>) -> Result<Map<String,
         .iter()
         .map(|(name, entry)| (name.clone(), agent.to_page(entry)))
         .collect();
-    validate_servers(&Value::Object(servers), "servers").cloned()
+    validate_servers(&Value::Object(servers)).cloned()
 }
 
 mod save;
@@ -262,9 +280,6 @@ fn revision_of(bytes: &[u8]) -> String {
 }
 
 mod merge;
-use merge::ensure_address_not_swapped;
-use merge::mask_servers;
-use merge::merge_object;
 use merge::validate_servers;
 
 /// Folder with the backups for `root`, under the app's local data dir.

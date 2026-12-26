@@ -22,19 +22,33 @@ fn read(root: &Path) -> Result<Value, String> {
     view(root, "claude")
 }
 
+fn change(root: &Path, agent: &str, set: Value, remove: Value) -> Value {
+    let revision = view(root, agent).unwrap()["revision"].clone();
+    json!({"v":2,"agent":agent,"revision":revision,"set":set,"remove":remove})
+}
+
+fn edit(entry: Value) -> Value {
+    let fields: Map<String, Value> = entry
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(field, value)| (field.clone(), json!({"op":"replace","value":value})))
+        .collect();
+    json!({"fields":fields})
+}
+
 fn save_as(root: &Path, agent: &str, revision: &str, servers: Value) -> Result<Value, String> {
-    let remove: Vec<String> = match (view(root, agent), servers.as_object()) {
-        (Ok(now), Some(next)) => now["servers"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .filter(|name| !next.contains_key(*name))
-            .cloned()
-            .collect(),
-        _ => Vec::new(),
-    };
-    let change = json!([{"agent": agent, "revision": revision, "set": servers, "remove": remove}]);
-    save_with_backup(root, &root.join("private"), &change)?;
+    let set: Map<String, Value> = servers
+        .as_object()
+        .ok_or("invalid test input")?
+        .iter()
+        .map(|(name, value)| (name.clone(), edit(value.clone())))
+        .collect();
+    save_with_backup(
+        root,
+        &root.join("private"),
+        &json!([{"v":2,"agent":agent,"revision":revision,"set":set}]),
+    )?;
     view(root, agent)
 }
 
@@ -74,68 +88,15 @@ fn seeded() -> tempfile::TempDir {
 }
 
 #[test]
-fn read_masks_secrets_and_keeps_public_fields() {
-    let dir = seeded();
-    let view = read(dir.path()).unwrap();
-    assert_eq!(view["servers"]["local"]["env"]["API_KEY"], json!(MASK));
-    assert_eq!(view["servers"]["local"]["env"]["DEBUG"], json!(MASK));
-    assert_eq!(view["servers"]["local"]["command"], json!("npx"));
-    assert_eq!(view["servers"]["local"]["disabled"], json!(false));
-    assert_eq!(
-        view["servers"]["remote"]["headers"]["Authorization"],
-        json!(MASK)
-    );
-    assert_eq!(
-        view["servers"]["remote"]["url"],
-        json!("https://example.test/mcp")
-    );
-    assert_eq!(view["revision"].as_str().unwrap().len(), 64);
-    assert!(view.get("foreignTop").is_none());
-}
-
-#[test]
-fn save_preserves_masked_secrets_foreign_keys_and_backup() {
-    let dir = seeded();
-    let view = read(dir.path()).unwrap();
-    let mut servers = view["servers"].clone();
-    servers["local"]["env"]["DEBUG"] = json!("2");
-    servers.as_object_mut().unwrap().remove("remote");
-    servers["added"] = json!({
-        "command": "node",
-        "env": {"NEW": "value"},
-        "custom": 1
-    });
-    let saved = save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap();
-    assert_ne!(saved["revision"], view["revision"]);
-    assert_eq!(saved["servers"]["local"]["env"]["API_KEY"], json!(MASK));
-    assert_eq!(saved["servers"]["local"]["env"]["DEBUG"], json!(MASK));
-    assert!(saved["servers"].get("remote").is_none());
-    assert_eq!(saved["servers"]["added"]["env"]["NEW"], json!(MASK));
-
-    let raw: Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap())
-            .unwrap();
-    assert_eq!(raw["foreignTop"], json!({"keep": true}));
-    assert_eq!(raw["mcpServers"]["local"]["disabled"], json!(false));
-    assert_eq!(
-        raw["mcpServers"]["local"]["env"]["API_KEY"],
-        json!("sk-real")
-    );
-    assert_eq!(raw["mcpServers"]["local"]["env"]["DEBUG"], json!("2"));
-    assert!(raw["mcpServers"].get("remote").is_none());
-    assert_eq!(raw["mcpServers"]["added"]["env"]["NEW"], json!("value"));
-    assert_eq!(raw["mcpServers"]["added"]["custom"], json!(1));
-
-    assert!(!dir.path().join(BACKUP_FILE).exists());
-    let backup = std::fs::read_to_string(dir.path().join("private").join(BACKUP_FILE)).unwrap();
-    assert_eq!(backup, pretty(&sample()));
-}
-
-#[test]
 fn save_rejects_stale_revision() {
     let dir = seeded();
     let before = std::fs::read(dir.path().join(CONFIG_FILE)).unwrap();
-    let err = save(dir.path(), "not-the-revision", json!({})).unwrap_err();
+    let err = save(
+        dir.path(),
+        "not-the-revision",
+        json!({"a":{"command":"node"}}),
+    )
+    .unwrap_err();
     assert!(err.contains("stale"), "{err}");
     assert_eq!(std::fs::read(dir.path().join(CONFIG_FILE)).unwrap(), before);
 }
@@ -150,8 +111,8 @@ fn rejects_symlinked_config_and_root() {
     std::fs::write(&target, pretty(&sample())).unwrap();
     symlink(&target, dir.path().join(CONFIG_FILE)).unwrap();
     assert!(read(dir.path()).unwrap_err().contains("symlink"));
-    let rev = revision_of(&std::fs::read(&target).unwrap());
-    assert!(save(dir.path(), &rev, json!({}))
+    let rev = String::new();
+    assert!(save(dir.path(), &rev, json!({"a":{"command":"node"}}))
         .unwrap_err()
         .contains("symlink"));
     assert_eq!(std::fs::read_to_string(&target).unwrap(), pretty(&sample()));
@@ -174,7 +135,9 @@ fn rejects_oversized_config_and_result() {
     let fresh = tempfile::tempdir().unwrap();
     let err = save(
         fresh.path(),
-        &revision_of(&[]),
+        view(fresh.path(), "claude").unwrap()["revision"]
+            .as_str()
+            .unwrap(),
         json!({"s": {"command": "node", "args": ["a".repeat(MAX_BYTES)]}}),
     )
     .unwrap_err();
@@ -183,255 +146,20 @@ fn rejects_oversized_config_and_result() {
 }
 
 #[test]
-fn rejects_masked_placeholder_without_stored_secret() {
-    let dir = tempfile::tempdir().unwrap();
-    let err = save(
-        dir.path(),
-        &revision_of(&[]),
-        json!({"s": {"command": "node", "env": {"K": MASK}}}),
-    )
-    .unwrap_err();
-    assert!(err.contains("masked"), "{err}");
-    assert!(!dir.path().join(CONFIG_FILE).exists());
-
-    let seeded_dir = seeded();
-    let view = read(seeded_dir.path()).unwrap();
-    let mut servers = view["servers"].clone();
-    servers["remote"]["headers"]["X-New"] = json!(MASK);
-    assert!(save(
-        seeded_dir.path(),
-        view["revision"].as_str().unwrap(),
-        servers
-    )
-    .is_err());
-}
-
-#[test]
-fn save_restores_masked_values_at_every_depth() {
-    let doc = json!({
-        "mcpServers": {
-            "deep": {
-                "command": "node",
-                "credentials": {"user": "real-user", "password": "real-pass"},
-                "tokens": ["tok-1", "tok-2"],
-                "items": [
-                    {"name": "one", "apiKey": "sk-item-1"},
-                    {"name": "two", "apiKey": "sk-item-2"}
-                ]
-            }
-        }
-    });
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(CONFIG_FILE), pretty(&doc)).unwrap();
-    let view = read(dir.path()).unwrap();
-    assert_eq!(view["servers"]["deep"]["credentials"]["user"], json!(MASK));
-    assert_eq!(view["servers"]["deep"]["tokens"][0], json!(MASK));
-    assert_eq!(view["servers"]["deep"]["items"][0]["apiKey"], json!(MASK));
-    let mut servers = view["servers"].clone();
-    servers["deep"]["command"] = json!("deno");
-    let saved = save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap();
-    assert_eq!(saved["servers"]["deep"]["credentials"]["user"], json!(MASK));
-    assert_eq!(saved["servers"]["deep"]["items"][0]["apiKey"], json!(MASK));
-    let raw: Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap())
-            .unwrap();
-    assert_eq!(raw["mcpServers"]["deep"]["command"], json!("deno"));
-    assert_eq!(
-        raw["mcpServers"]["deep"]["credentials"]["user"],
-        json!("real-user")
-    );
-    assert_eq!(
-        raw["mcpServers"]["deep"]["credentials"]["password"],
-        json!("real-pass")
-    );
-    assert_eq!(
-        raw["mcpServers"]["deep"]["tokens"],
-        json!(["tok-1", "tok-2"])
-    );
-    assert_eq!(
-        raw["mcpServers"]["deep"]["items"][0]["apiKey"],
-        json!("sk-item-1")
-    );
-    assert_eq!(
-        raw["mcpServers"]["deep"]["items"][1]["apiKey"],
-        json!("sk-item-2")
-    );
-}
-
-#[test]
-fn save_removes_absent_keys_from_server_but_keeps_top_level() {
-    let dir = seeded();
-    let view = read(dir.path()).unwrap();
-    let mut servers = view["servers"].clone();
-    servers["local"].as_object_mut().unwrap().remove("env");
-    servers["local"].as_object_mut().unwrap().remove("args");
-    servers["remote"].as_object_mut().unwrap().remove("url");
-    let saved = save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap();
-    assert!(saved["servers"]["local"].get("env").is_none());
-    assert!(saved["servers"]["local"].get("args").is_none());
-    assert!(saved["servers"]["remote"].get("url").is_none());
-    let raw: Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap())
-            .unwrap();
-    assert_eq!(raw["foreignTop"], json!({"keep": true}));
-    assert!(raw["mcpServers"]["local"].get("env").is_none());
-    assert!(raw["mcpServers"]["local"].get("args").is_none());
-    assert!(raw["mcpServers"]["remote"].get("url").is_none());
-    assert_eq!(
-        raw["mcpServers"]["remote"]["headers"]["Authorization"],
-        json!("Bearer real")
-    );
-}
-
-#[test]
-fn save_refuses_exchanged_server_addresses_with_masked_secrets() {
-    let doc = json!({
-        "mcpServers": {
-            "a": {
-                "type": "http",
-                "url": "https://a.example.test/mcp",
-                "headers": {"Authorization": "Bearer real-a"}
-            },
-            "b": {
-                "type": "http",
-                "url": "https://b.example.test/mcp",
-                "headers": {"Authorization": "Bearer real-b"}
-            }
-        }
-    });
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(CONFIG_FILE), pretty(&doc)).unwrap();
-    let before = std::fs::read(dir.path().join(CONFIG_FILE)).unwrap();
-    let view = read(dir.path()).unwrap();
-    let mut servers = view["servers"].clone();
-    let a = servers["a"].clone();
-    let b = servers["b"].clone();
-    servers["a"] = b;
-    servers["b"] = a;
-    let err = save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap_err();
-    assert!(
-        err.contains("server a now has another server's address; enter its secrets again"),
-        "{err}"
-    );
-    assert_eq!(std::fs::read(dir.path().join(CONFIG_FILE)).unwrap(), before);
-
-    let mut servers = view["servers"].clone();
-    servers["a"]["url"] = json!("https://new.example.test/mcp");
-    save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap();
-    let raw: Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap())
-            .unwrap();
-    assert_eq!(
-        raw["mcpServers"]["a"]["url"],
-        json!("https://new.example.test/mcp")
-    );
-    assert_eq!(
-        raw["mcpServers"]["a"]["headers"]["Authorization"],
-        json!("Bearer real-a")
-    );
-}
-
-#[test]
-fn save_allows_command_change_to_shared_command_with_different_args() {
-    let doc = json!({
-        "mcpServers": {
-            "a": {
-                "command": "uvx",
-                "args": ["server-a"],
-                "env": {"API_KEY": "sk-real-a"}
-            },
-            "b": {
-                "command": "npx",
-                "args": ["server-b"],
-                "env": {"API_KEY": "sk-real-b"}
-            }
-        }
-    });
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(CONFIG_FILE), pretty(&doc)).unwrap();
-    let view = read(dir.path()).unwrap();
-    let mut servers = view["servers"].clone();
-    servers["a"]["command"] = json!("npx");
-    save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap();
-    let raw: Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap())
-            .unwrap();
-    assert_eq!(raw["mcpServers"]["a"]["command"], json!("npx"));
-    assert_eq!(raw["mcpServers"]["a"]["args"], json!(["server-a"]));
-    assert_eq!(raw["mcpServers"]["a"]["env"]["API_KEY"], json!("sk-real-a"));
-    assert_eq!(raw["mcpServers"]["b"]["env"]["API_KEY"], json!("sk-real-b"));
-}
-
-#[test]
-fn save_refuses_exchanged_command_and_args_with_masked_secrets() {
-    let doc = json!({
-        "mcpServers": {
-            "a": {
-                "command": "npx",
-                "args": ["server-a"],
-                "env": {"API_KEY": "sk-real-a"}
-            },
-            "b": {
-                "command": "npx",
-                "args": ["server-b"],
-                "env": {"API_KEY": "sk-real-b"}
-            }
-        }
-    });
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(CONFIG_FILE), pretty(&doc)).unwrap();
-    let before = std::fs::read(dir.path().join(CONFIG_FILE)).unwrap();
-    let view = read(dir.path()).unwrap();
-    let mut servers = view["servers"].clone();
-    let a = servers["a"].clone();
-    let b = servers["b"].clone();
-    servers["a"] = b;
-    servers["b"] = a;
-    let err = save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap_err();
-    assert!(
-        err.contains("server a now has another server's address; enter its secrets again"),
-        "{err}"
-    );
-    assert_eq!(std::fs::read(dir.path().join(CONFIG_FILE)).unwrap(), before);
-}
-
-#[test]
-fn rejects_masked_item_when_list_length_changes_or_nested_secret_missing() {
-    let doc = json!({
-        "mcpServers": {"s": {"command": "node", "tokens": ["tok-real"]}}
-    });
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(CONFIG_FILE), pretty(&doc)).unwrap();
-    let view = read(dir.path()).unwrap();
-    let mut servers = view["servers"].clone();
-    servers["s"]["tokens"] = json!([MASK, "tok-new"]);
-    let err = save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap_err();
-    assert!(err.contains("is masked but has no stored value"), "{err}");
-
-    let err = save(
-        dir.path(),
-        view["revision"].as_str().unwrap(),
-        json!({"s": {"command": "node", "tokens": ["tok-real"], "credentials": {"user": MASK}}}),
-    )
-    .unwrap_err();
-    assert!(err.contains("is masked but has no stored value"), "{err}");
-}
-
-#[test]
 fn missing_file_reads_empty_and_first_save_creates_it() {
     let dir = tempfile::tempdir().unwrap();
     let view = read(dir.path()).unwrap();
     assert_eq!(view["servers"], json!({}));
-    assert_eq!(view["revision"], json!(revision_of(&[])));
+    assert_eq!(view["revision"].as_str().unwrap().len(), 64);
     let saved = save(
         dir.path(),
         view["revision"].as_str().unwrap(),
         json!({"s": {"command": "node", "args": ["a"]}}),
     )
     .unwrap();
-    assert_eq!(saved["servers"]["s"]["args"], json!(["a"]));
+    assert_eq!(saved["servers"]["s"]["present"], json!(["command", "args"]));
     assert!(dir.path().join(CONFIG_FILE).exists());
-    assert!(!dir.path().join(BACKUP_FILE).exists());
+    assert!(!dir.path().join("private").join(BACKUP_FILE).exists());
     assert_eq!(read(dir.path()).unwrap(), saved);
 }
 
@@ -439,14 +167,16 @@ fn missing_file_reads_empty_and_first_save_creates_it() {
 fn unchanged_save_does_not_rewrite_or_back_up() {
     let dir = seeded();
     let view = read(dir.path()).unwrap();
-    let saved = save(
+    let change = change(
         dir.path(),
-        view["revision"].as_str().unwrap(),
-        view["servers"].clone(),
-    )
-    .unwrap();
+        "claude",
+        json!({"remote":{"fields":{"headers":{"op":"keep"}}}}),
+        json!([]),
+    );
+    save_with_backup(dir.path(), &dir.path().join("private"), &json!([change])).unwrap();
+    let saved = read(dir.path()).unwrap();
     assert_eq!(saved, view);
-    assert!(!dir.path().join(BACKUP_FILE).exists());
+    assert!(!dir.path().join("private").join(BACKUP_FILE).exists());
     assert_eq!(
         std::fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap(),
         pretty(&sample())
@@ -537,7 +267,9 @@ const FIXTURES: [Fixture; 5] = [
 fn write(root: &Path, file: &str, text: &str) {
     let path = root.join(file);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
+    std::fs::write(&path, text).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
 }
 
 #[test]
@@ -550,31 +282,38 @@ fn each_agent_adds_edits_and_removes_and_keeps_the_rest() {
         let shown = view(root, f.agent).unwrap();
         let old = &shown["servers"]["old"];
         assert_eq!(old["command"], json!("node"), "{}", f.agent);
-        assert_eq!(old["env"], json!({"KEY": MASK}), "{}", f.agent);
+        assert!(old["present"].as_array().unwrap().contains(&json!("env")));
         assert!(old.get("type").is_none(), "{}", f.agent);
 
-        // Saving what is shown changes nothing.
         let revision = shown["revision"].as_str().unwrap();
-        save_as(root, f.agent, revision, shown["servers"].clone()).unwrap();
-        assert_eq!(text(), f.text, "{}", f.agent);
-
-        let mut servers = shown["servers"].clone();
-        servers["old"]["command"] = json!("deno");
-        servers["new"] = json!({"command": "npx", "args": ["-y", "tool"]});
-        let saved = save_as(root, f.agent, revision, servers.clone()).unwrap();
+        let no_op = change(
+            root,
+            f.agent,
+            json!({"old":{"fields":{"env":{"op":"keep"}}}}),
+            json!([]),
+        );
+        save_with_backup(root, &root.join("private"), &json!([no_op])).unwrap();
+        assert_eq!(text(), f.text);
+        let next = change(
+            root,
+            f.agent,
+            json!({"old":edit(json!({"command":"deno"})),"new":edit(json!({"command":"npx","args":["-y","tool"]}))}),
+            json!([]),
+        );
+        save_with_backup(root, &root.join("private"), &json!([next])).unwrap();
         assert_eq!(text(), f.edited, "{}", f.agent);
-        assert_eq!(saved["servers"], servers, "{}", f.agent);
         let backup = format!("private/{}.tyller-backup", f.file.replace('/', "_"));
         assert_eq!(std::fs::read_to_string(root.join(backup)).unwrap(), f.text);
 
-        assert!(save_as(root, f.agent, revision, json!({}))
-            .unwrap_err()
-            .contains("stale"));
+        assert!(
+            save_as(root, f.agent, revision, json!({"old":{"command":"node"}}))
+                .unwrap_err()
+                .contains("stale")
+        );
 
         write(root, f.file, f.text);
-        let mut servers = shown["servers"].clone();
-        servers.as_object_mut().unwrap().remove("old");
-        save_as(root, f.agent, revision, servers).unwrap();
+        let remove = change(root, f.agent, json!({}), json!(["old"]));
+        save_with_backup(root, &root.join("private"), &json!([remove])).unwrap();
         assert_eq!(text(), f.removed, "{}", f.agent);
     }
 }
@@ -587,14 +326,14 @@ fn one_save_makes_the_files_of_several_agents() {
     let agents = ["claude", "codex", "antigravity", "opencode"];
     let changes: Vec<Value> = agents
         .iter()
-        .map(|agent| json!({"agent": agent, "revision": revision_of(&[]), "set": {"docs": entry}}))
+        .map(|agent| change(root, agent, json!({"docs":edit(entry.clone())}), json!([])))
         .collect();
     save_with_backup(root, &root.join("private"), &json!(changes)).unwrap();
     for agent in agents {
         let shown = view(root, agent).unwrap();
         assert_eq!(
             shown["servers"]["docs"],
-            json!({"url": "https://docs.test/mcp", "headers": {"X-Key": MASK}}),
+            json!({"url":"https://docs.test","group":0,"present":["url","headers"],"transport":"http","other":false}),
             "{agent}"
         );
     }
@@ -620,7 +359,9 @@ fn one_save_makes_the_files_of_several_agents() {
 fn a_refused_change_writes_none_of_the_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let set = |agent: &str, name: &str, entry: Value| json!({"agent": agent, "revision": revision_of(&[]), "set": {name: entry}});
+    let set = |agent: &str, name: &str, entry: Value| {
+        change(root, agent, json!({name:edit(entry)}), json!([]))
+    };
     let good = set("claude", "docs", json!({"command": "npx"}));
     for bad in [
         set("freebuff", "docs", json!({"url": "https://docs.test/mcp"})),
@@ -628,7 +369,7 @@ fn a_refused_change_writes_none_of_the_files() {
         set(
             "codex",
             "docs",
-            json!({"command": "npx", "env": {"K": MASK}}),
+            json!({"command": "npx", "env": {"K": false}}),
         ),
         json!({"agent": "codex", "revision": "old", "set": {}}),
         json!({"agent": "pi", "revision": "", "set": {}}),
@@ -655,7 +396,7 @@ fn a_bad_file_is_named_and_does_not_hide_the_others() {
             .iter()
             .filter(|f| f.get("error").is_some());
         assert_eq!(bad.count(), 1);
-        let revision = revision_of(b"key = \"sk-real\" oops");
+        let revision = String::new();
         save_as(root, f.agent, &revision, json!({"a": {"command": "b"}})).unwrap_err();
         assert_eq!(
             std::fs::read_to_string(root.join(f.file)).unwrap(),
@@ -677,7 +418,7 @@ fn refuses_a_symlinked_file_or_folder_of_every_agent() {
         let path = dir.path().join(f.file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         symlink(&target, &path).unwrap();
-        let revision = revision_of(f.text.as_bytes());
+        let revision = String::new();
         let error = save_as(dir.path(), f.agent, &revision, entry()).unwrap_err();
         assert!(error.contains("symlink"), "{error}");
         assert_eq!(std::fs::read_to_string(&target).unwrap(), f.text);
@@ -686,7 +427,7 @@ fn refuses_a_symlinked_file_or_folder_of_every_agent() {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         symlink(outside.path(), dir.path().join(folder)).unwrap();
-        let error = save_as(dir.path(), agent, &revision_of(&[]), entry()).unwrap_err();
+        let error = save_as(dir.path(), agent, "", entry()).unwrap_err();
         assert!(error.contains("symlink"), "{error}");
         assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
     }
@@ -766,4 +507,113 @@ fn private_backups_reject_shared_targets_and_swapped_directories() {
     assert!(stage.publish().is_err());
     assert!(!root.join("moved/next").exists());
     assert!(read(&root.join(".git")).is_err());
+}
+
+#[test]
+fn projection_hides_all_opaque_values_and_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let entry = json!({"url":"https://u:FAKE@example.test/mcp?key=FAKE#FAKE","headers":{"Authorization":"FAKE"},"env":{"VAR":"FAKE"},"params":{"nested":[["FAKE"]]},"cwd":"/FAKE","token":42});
+    let local = json!({"command":"sh -c FAKE","args":["--TOKEN","FAKE","--Key=FAKE","https%3A%2F%2Fexample.test%3Fkey%3DFAKE"]});
+    write(
+        root,
+        CONFIG_FILE,
+        &json!({"mcpServers":{"local":local,"remote":entry}}).to_string(),
+    );
+    let page = super::read(root).unwrap();
+    assert!(!page.to_string().contains("FAKE"));
+    assert_eq!(
+        page["files"][0]["servers"]["remote"]["url"],
+        "https://example.test"
+    );
+    write(root, CONFIG_FILE, r#"{"mcpServers":{"FAKE":{"args":[1]}}}"#);
+    write(
+        root,
+        ".codex/config.toml",
+        "[mcp_servers.FAKE]\nargs = FAKE",
+    );
+    assert!(!super::read(root).unwrap().to_string().contains("FAKE"));
+}
+
+#[test]
+fn copies_on_host_and_rejects_invented_or_stale_references() {
+    let dir = seeded();
+    let root = dir.path();
+    let source = read(root).unwrap();
+    let reference = json!({"name":"local","agent":"claude","revision":source["revision"]});
+    let mut copy = change(
+        root,
+        "codex",
+        json!({"local":{"source":reference}}),
+        json!([]),
+    );
+    let save = |copy: &Value| save_with_backup(root, &root.join("private"), &json!([copy]));
+    let mut invented = copy.clone();
+    invented["set"]["local"]["source"]["name"] = json!("FAKE");
+    assert!(!save(&invented).unwrap_err().contains("FAKE"));
+    invented["set"]["local"]["source"]["name"] = json!("local");
+    invented["set"]["local"]["source"]["revision"] = json!("FAKE");
+    assert!(save(&invented).is_err());
+    let page = save(&copy).unwrap();
+    assert!(!page.to_string().contains("sk-real"));
+    let raw = std::fs::read_to_string(root.join(".codex/config.toml")).unwrap();
+    assert!(raw.contains("sk-real"));
+    assert!(save(&copy).is_err());
+    copy["revision"] = page["files"][1]["revision"].clone();
+    assert!(save(&copy).is_err());
+    assert!(
+        save(&json!({"agent":"claude","set":source["servers"],"revision":source["revision"]}))
+            .is_err()
+    );
+}
+
+#[test]
+fn endpoint_change_requires_explicit_authorization_retention() {
+    for keep in [false, true] {
+        let dir = seeded();
+        let root = dir.path();
+        let mut update = change(
+            root,
+            "claude",
+            json!({"remote":{"keepAuthorization":keep,"fields":{"url":{"op":"replace","value":"https://new.test?key=FAKE"}}},"local":{"fields":{"env":{"op":"replace","value":{"API_KEY":"********"}}}}}),
+            json!([]),
+        );
+        update["allowShared"] = json!(true);
+        let page = save_with_backup(root, &root.join("private"), &json!([update])).unwrap();
+        assert!(!page.to_string().contains("FAKE"));
+        let stored: Value =
+            serde_json::from_slice(&std::fs::read(root.join(CONFIG_FILE)).unwrap()).unwrap();
+        assert_eq!(
+            stored["mcpServers"]["remote"]["headers"]
+                .get("Authorization")
+                .is_some(),
+            keep
+        );
+        assert_eq!(stored["mcpServers"]["local"]["env"]["API_KEY"], "********");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn shared_config_requires_consent_and_keeps_mode() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = seeded();
+    let path = dir.path().join(CONFIG_FILE);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let mut change = change(
+        dir.path(),
+        "claude",
+        json!({"local":{"fields":{"args":{"op":"clear"}}}}),
+        json!([]),
+    );
+    let save = |change: &Value| {
+        save_with_backup(dir.path(), &dir.path().join("private"), &json!([change]))
+    };
+    assert!(save(&change).unwrap_err().contains("shared"));
+    change["allowShared"] = json!(true);
+    save(&change).unwrap();
+    assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o644);
+    let raw = std::fs::read_to_string(&path).unwrap();
+    assert!(raw.contains("Bearer real"));
+    assert!(raw.contains("sk-real"));
 }

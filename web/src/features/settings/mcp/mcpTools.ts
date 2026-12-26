@@ -6,20 +6,24 @@ export type View =
   | { kind: "custom" }
   | { kind: "edit" | "agents" | "remove"; row: ToolRow };
 
-export const EMPTY: ToolConfig = { files: [], home: false, headless: false };
+export const EMPTY: ToolConfig = {
+  v: 2,
+  files: [],
+  home: false,
+  headless: false,
+};
 
 export const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const summary = (entry: ToolEntry) =>
-  typeof entry.url === "string"
-    ? entry.url
-    : [entry.command, ...(Array.isArray(entry.args) ? entry.args : [])].join(
-        " ",
-      );
+  text(entry.url) ||
+  text(entry.command) ||
+  (entry.transport === "http" ? "Hidden endpoint" : "Hidden command");
 
 export const pretty = (entry: ToolEntry) => JSON.stringify(entry, null, 2);
 
-export const text = (value: unknown) => (typeof value === "string" ? value : "");
+export const text = (value: unknown) =>
+  typeof value === "string" ? value : "";
 
 export const lines = (value: string) =>
   value

@@ -932,10 +932,11 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
         "mcpServers": {
             "local": {
                 "command": "node",
+                "args":["--token","FAKE"],
                 "env": {"API_KEY": "sk-real"}
             },
             "remote": {
-                "url": "https://example.test/mcp",
+                "url": "https://FAKE@example.test/mcp?key=FAKE",
                 "headers": {"Authorization": "Bearer real"}
             }
         }
@@ -955,36 +956,28 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     assert!(!shown.contains("sk-real"), "{shown}");
     assert!(!shown.contains("Bearer real"), "{shown}");
     assert_eq!(
-        view["files"][0]["servers"]["local"]["env"]["API_KEY"],
-        "********"
+        view["files"][0]["servers"]["remote"]["url"],
+        "https://example.test"
     );
-    assert_eq!(
-        view["files"][0]["servers"]["remote"]["headers"]["Authorization"],
-        "********"
-    );
-
+    assert!(view["files"][0]["servers"]["local"].get("env").is_none());
+    assert!(!shown.contains("FAKE"));
     let saved = browser_mcp_config_save(
         fixture.app.handle(),
         &fixture.scope,
         &serde_json::json!({
             "root": fixture.root,
             "changes": [{
+                "v":2,
                 "agent": "claude",
                 "revision": view["files"][0]["revision"],
-                "set": view["files"][0]["servers"],
+                "set": {"local":{"fields":{"env":{"op":"keep"}}}},
             }],
         }),
     )
     .await
     .unwrap();
-    assert_eq!(
-        saved["files"][0]["servers"]["local"]["env"]["API_KEY"],
-        "********"
-    );
-    assert_eq!(
-        saved["files"][0]["servers"]["remote"]["headers"]["Authorization"],
-        "********"
-    );
+    assert!(!saved.to_string().contains("sk-real"));
+    assert!(!saved.to_string().contains("FAKE"));
     let raw =
         std::fs::read_to_string(std::path::Path::new(&fixture.root).join(".mcp.json")).unwrap();
     assert!(raw.contains("sk-real"));
@@ -1040,7 +1033,7 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
                 "changes": [{
                     "agent": "claude",
                     "revision": view["files"][0]["revision"],
-                    "set": view["files"][0]["servers"],
+                    "set": {"local":{"fields":{"env":{"op":"keep"}}}},
                 }],
             })
         };

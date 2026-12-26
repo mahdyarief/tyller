@@ -1,5 +1,8 @@
-import { errorMessage } from "@/core/errorMessage";
-import { agentSettings, connectAgentSettings, resolveAgentProfiles } from "@/features/agents";
+import {
+  agentSettings,
+  connectAgentSettings,
+  resolveAgentProfiles,
+} from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -14,7 +17,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { CARD, SettingGroup, SettingsError } from "../SettingsForm";
 import { RowActions } from "../RowActions";
-import { type ToolChange, type ToolConfig, PRESETS, toolRows, toolTargets } from "./tools";
+import {
+  type ToolChange,
+  type ToolConfig,
+  PRESETS,
+  toolRows,
+  toolTargets,
+} from "./tools";
 import { EMPTY, summary } from "./mcpTools";
 import type { View } from "./mcpTools";
 import { ToolForm } from "./McpToolForm";
@@ -34,9 +43,10 @@ export function McpManager(props: { root: string }) {
     setLoading(true);
     try {
       const next = await invoke<ToolConfig>("mcp_config_read", { root });
+      if (next.v !== 2) throw new Error("Unsupported format");
       if (current === generation) setConfig(next);
-    } catch (e) {
-      if (current === generation) setError(errorMessage(e));
+    } catch {
+      if (current === generation) setError("Could not read MCP files.");
     } finally {
       if (current === generation) setLoading(false);
     }
@@ -74,16 +84,18 @@ export function McpManager(props: { root: string }) {
         changes,
       });
       if (current !== generation) return;
+      if (saved.v !== 2) throw new Error("Unsupported format");
       setConfig(saved);
       setError("");
       setSteps(next);
       setView(undefined);
     } catch (e) {
       if (current !== generation) return;
-      const message = errorMessage(e);
+      const message = String(e);
       // Part of it may be written, or the file changed: show what is there now.
       await load(root);
-      if (!/stale revision/i.test(message)) return message;
+      if (!/stale revision/i.test(message))
+        return "Could not save MCP files. Check the selected files and try again.";
       const kind = view()?.kind;
       if (kind === "preset" || kind === "custom")
         return "A file changed on disk meanwhile. Check the agents and try again.";
