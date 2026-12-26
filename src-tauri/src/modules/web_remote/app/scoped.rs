@@ -295,6 +295,8 @@ pub const SCOPED_COMMANDS: &[&str] = &[
     "fs_read_file_scoped",
     "scm_open_scoped",
     "git_diff_scoped",
+    // Local-only until scoped Space resolution is wired. Never relay a caller-supplied root.
+    "task_worktree_inventory",
     "fs_list_dirs_scoped",
 ];
 

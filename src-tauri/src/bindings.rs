@@ -182,6 +182,7 @@ pub(super) fn command_bindings() -> tauri_specta::Builder<tauri::Wry> {
         git::commands_review::git_worktree_add,
         git::commands_tasks::task_project_config,
         git::commands_tasks::task_worktree_list,
+        git::task_worktree::inventory::task_worktree_inventory,
         git::commands_tasks::task_worktree_create,
         git::commands_tasks::task_worktree_prepare_archive,
         git::commands_tasks::task_worktree_archive,
