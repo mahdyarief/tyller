@@ -122,6 +122,7 @@ export type PasteState =
   | "pasted";
 
 export type Run = {
+  conversation?: "new" | "continues";
   runId: string;
   tabName: string;
   status: string;
