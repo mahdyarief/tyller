@@ -128,12 +128,10 @@ it("remote /app/ opens palette and settings and shows the default sidebar views"
   const labels = [
     ...view.container.querySelectorAll("button[aria-pressed]"),
   ].map((button) => button.getAttribute("aria-label"));
-  // Agents is in the rail in every Space, on or off.
   expect(labels).toEqual([
     "Files",
     "Git",
     "Problems",
-    "Agents",
     "Diagrams",
     "Desktop",
   ]);

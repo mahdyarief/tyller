@@ -45,6 +45,7 @@ export function createAppShortcuts(app: AppTabs) {
     summary,
     entities,
     activateAgent,
+    agentsContext,
     toggleAgentsPanel,
     close,
     refs,
@@ -182,7 +183,6 @@ export function createAppShortcuts(app: AppTabs) {
       if (agent?.tabId != null && agent.leafId != null)
         activateAgent(agent.tabId, agent.leafId);
     },
-    "agents.togglePanel": () => toggleAgentsPanel(),
   };
   const runtimeHandlers = createMemo<ShortcutHandlers>(() => {
     const terminal = paneRuntime.terminal();
@@ -216,6 +216,7 @@ export function createAppShortcuts(app: AppTabs) {
   });
   const handlers = createMemo(() => ({
     ...shellHandlers,
+    "agents.togglePanel": agentsContext() ? toggleAgentsPanel : undefined,
     ...runtimeHandlers(),
   }));
   const overrides = () => prefs?.value?.shortcuts;

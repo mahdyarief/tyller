@@ -130,7 +130,7 @@ const ERROR_TEXT: Record<string, string> = {
   "missing program":
     "This agent has no program to start. Check Settings > CLI Agents.",
   "MCP disabled":
-    "Agent commands are off in this Space. Choose Turn on in the Agents panel.",
+    "Agent commands are off in this Space. Turn on Agent Orchestration in Settings.",
   "ineligible terminal":
     "That terminal cannot be the coordinator. Choose another one.",
   "not a terminal": "That tab is not a terminal.",

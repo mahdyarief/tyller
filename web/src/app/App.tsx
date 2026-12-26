@@ -92,13 +92,13 @@ export function App(props: AppProps) {
   const {
     panelKind,
     panelContext,
+    agentsContext,
     drawerMode,
     panelBarSlot,
     barSlot,
     barKeys,
     askingSpaces,
     shownBar,
-    panelSend,
     closePanel,
     focusTab,
     insert,
@@ -154,7 +154,9 @@ export function App(props: AppProps) {
   } = app;
   const panelColumn = usePanelColumn();
   const panelOpen = () =>
-    panelKind() !== undefined && panelContext() !== undefined;
+    panelKind() === "agents"
+      ? !!agentsContext()
+      : panelKind() === "usage" && !!panelContext();
   /** The open panel lies over the terminal and what is below it. */
   const panelCovers = () => panelOpen() && (drawerMode() || !panelColumn());
   // One bar that moves with its state: below the terminal, or at the foot of
@@ -181,7 +183,7 @@ export function App(props: AppProps) {
                       enabled={context.enabled}
                       activationEpoch={context.activationEpoch}
                       bootId={context.bootId}
-                      send={panelSend}
+                      send={workersRequest}
                       focus={(tabId) => {
                         if (panelCovers()) closePanel(); // it would hide the tab
                         if (!elsewhere()) return focusTab(tabId);
@@ -236,7 +238,7 @@ export function App(props: AppProps) {
                     activePane={activeTerminal()?.activeLeafId}
                     onOpenFile={(path) => openFile(path, true)}
                     rules={rulesPlace()}
-                    send={panelSend}
+                    send={workersRequest}
                     focus={(tabId) => void openTabToType(tabId)}
                     insert={(tabId, text) => void insert(tabId, text)}
                     agents={localSpace() ? detectedAgents() : []}
@@ -292,18 +294,7 @@ export function App(props: AppProps) {
             refs.focusSearch = fn;
           }}
           agentsButton={(compact) => (
-            <Show
-              when={panelContext()}
-              fallback={
-                <Show when={meta()}>
-                  <AgentsButton
-                    compact={compact}
-                    open={panelKind() === "agents"}
-                    toggle={toggleAgentsPanel}
-                  />
-                </Show>
-              }
-            >
+            <Show when={agentsContext()}>
               {(context) => (
                 <AgentsButton
                   compact={compact}
@@ -364,6 +355,7 @@ export function App(props: AppProps) {
                   <RemoteDrawer
                     open={drawer()}
                     onClose={() => setDrawer(false)}
+                    agentsEnabled={sidebar.agentsEnabled()}
                     view={sidebar.view()}
                     onView={(view) => {
                       sidebar.openView(view);

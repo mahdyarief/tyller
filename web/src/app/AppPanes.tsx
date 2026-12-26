@@ -13,7 +13,7 @@ import {
 } from "@/features/panes";
 import type { SidebarView } from "@/features/sidebar";
 import { type groupStrip, TabBar } from "@/features/tabs";
-import { createEffect, For, Loading, lazy, Show } from "solid-js";
+import { createEffect, createMemo, For, Loading, lazy, Show } from "solid-js";
 
 const DiagramPanel = lazy(() => import("@/features/diagram/DiagramPanel"));
 
@@ -415,8 +415,9 @@ export function createAppPanes(app: AppAgentActions) {
       </div>
     </div>
   );
+  const spaceId = createMemo(() => meta()?.id);
   createEffect(
-    () => meta()?.id,
+    spaceId,
     () => {
       setDrawer(false);
     },

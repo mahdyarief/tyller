@@ -17,7 +17,7 @@ Tyller loads `TYLLER.md` from the workspace root as agent memory (similar to AGE
 Production-grade or it does not ship. Every change is judged against all of these, not just "it works":
 
 - **Correctness**: edge cases, failure modes, concurrent access. No "works for now".
-- **Performance**: ultra-lightweight is the product. ~7-8 MB bundle, high-performance terminal. For every change ask: how much RAM it costs, whether it adds IPC round-trips or redundant requests, whether it triggers extra re-renders or wasted work, whether it pulls a heavy dependency. Unused features consume zero resources.
+- **Performance**: ultra-lightweight is the product. CI caps gzipped JS at 200 KB for main window startup, 95 KB for Settings startup, and 3,000,000 bytes overall. For every change ask: how much RAM it costs, whether it adds IPC round-trips or redundant requests, whether it triggers extra re-renders or wasted work, whether it pulls a heavy dependency. Unused features consume zero resources.
 - **Security**: no critical security holes. Validate at every boundary (IPC, fs, paired browsers, the agents' control surface). The secret-path deny-list applies on both read and write and is never bypassed.
 - **UI/UX**: polished, professional, premium. Every state and detail considered.
 - **Architecture**: new or changed logic lives in pure, dependency-light functions (functional core); Tauri commands and Solid components stay thin (imperative shell). Keeps it testable without a later rewrite.

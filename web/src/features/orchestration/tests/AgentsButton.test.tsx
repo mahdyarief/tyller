@@ -65,7 +65,7 @@ function setup(options: { on?: boolean; compact?: boolean } = {}) {
 }
 
 it("asks for its own count only while on and something waits, and names it", async () => {
-  const { send, toggle, name, setOn } = setup();
+  const { view, send, toggle, name, setOn } = setup();
   publish({ "workers:A": at(1, 0) });
   await settle();
   expect(send).not.toHaveBeenCalled();
@@ -91,12 +91,11 @@ it("asks for its own count only while on and something waits, and names it", asy
   name("Agents");
   expect(send).toHaveBeenCalledTimes(2);
 
-  // Off: the button stays, no count is asked for.
   setOn(false);
   flush();
   publish({ "workers:A": at(5, 2) });
   await settle();
-  name("Agents");
+  expect(view.queryByRole("button")).toBeNull();
   expect(send).toHaveBeenCalledTimes(2);
 });
 
