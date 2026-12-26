@@ -3,7 +3,6 @@
  * Copyright (c) 2017-2019 The xterm.js authors. MIT licensed.
  */
 
-
 export const ATLAS_SIZE = 1_024;
 export const COLOR_ATLAS_SIZE = 512;
 export const RASTER_SIZE = 256;
@@ -58,4 +57,53 @@ export function mergeDirty(
   current.right = Math.max(current.right, x + width);
   current.bottom = Math.max(current.bottom, y + height);
   return current;
+}
+
+function setSampling(gl: WebGL2RenderingContext): void {
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
+/** The full-size coverage texture and a one-pixel stand-in for the colour one. */
+export function createAtlasTextures(gl: WebGL2RenderingContext): {
+  readonly coverage: WebGLTexture;
+  readonly color: WebGLTexture;
+} {
+  const coverage = gl.createTexture();
+  const color = gl.createTexture();
+  if (!coverage || !color) {
+    if (coverage) gl.deleteTexture(coverage);
+    if (color) gl.deleteTexture(color);
+    throw new Error("Failed to allocate the WebGL glyph atlas");
+  }
+  gl.bindTexture(gl.TEXTURE_2D, coverage);
+  setSampling(gl);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.R8,
+    ATLAS_SIZE,
+    ATLAS_SIZE,
+    0,
+    gl.RED,
+    gl.UNSIGNED_BYTE,
+    null,
+  );
+  gl.bindTexture(gl.TEXTURE_2D, color);
+  setSampling(gl);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    1,
+    1,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    new Uint8Array(4),
+  );
+  return { coverage, color };
 }
