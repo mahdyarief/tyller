@@ -1,17 +1,15 @@
-import { createMemo, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
 import type { TaskItemRowProps } from "./TaskItemRow";
 import {
   conversationLabel,
   formatTaskTime,
-  priorAttempts,
-  type TaskRowData,
+  type taskAttempts,
 } from "./TaskRowModel";
 import { OpenFileButton } from "./WorkerHandoff";
-import type { Run } from "./WorkerPanel";
 
-type Props = Pick<TaskItemRowProps, "session" | "task" | "opened" | "now"> & {
-  current?: Run | TaskRowData;
+type Props = Pick<TaskItemRowProps, "session" | "opened" | "now"> & {
+  attempts: ReturnType<typeof taskAttempts>;
   note?: string;
 };
 
@@ -21,27 +19,18 @@ export function AttemptContext(props: Props) {
     typeof props.now === "function" ? props.now() : (props.now ?? Date.now());
   // The row already names the provider and shows elapsed or finished time.
   const summary = () => {
-    const item = props.current;
+    const { current, history } = props.attempts;
+    const item = current ?? (!props.opened && history[0]);
     if (!item) return "";
     const parts = [conversationLabel(item.conversation)];
-    const id = "runId" in item ? item.runId : item.id;
-    if (props.task.runs?.at(-1) !== id) parts.unshift("Last available");
-    if ("runId" in item && item.updatedAt !== undefined)
+    if (!current) parts.unshift("Last available");
+    if (item.run && item.updatedAt !== undefined)
       parts.push(`Updated ${formatTaskTime(item.updatedAt, now(), false)}`);
     if (!props.opened && item.report && !props.note?.includes(item.report))
       parts.push(`Report: ${item.report}`);
     return parts.filter(Boolean).join(" · ");
   };
-  const history = createMemo(() => {
-    const item = props.current;
-    if (!props.opened || !item) return [];
-    return priorAttempts(
-      props.task.runs ?? [],
-      "runId" in item ? item.runId : item.id,
-      session.runs(),
-      session.catalog()?.finished ?? [],
-    );
-  });
+  const history = () => props.opened ? props.attempts.history : [];
   return (
     <>
       <Show when={summary()}>

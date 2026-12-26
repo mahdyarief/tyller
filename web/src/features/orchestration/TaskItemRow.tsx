@@ -470,7 +470,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </Show>
         </div>
       </Show>
-      <AttemptContext task={task()} session={session} now={props.now} opened={props.opened} current={newest() ?? lastFinished()} note={noteText()} />
+      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} note={noteText()} />
       <Show when={reach()}>
         {(line) => (
           <p

@@ -6,7 +6,7 @@ import type { Run, TaskStatus } from "./WorkerPanel";
 import { taskNextAction } from "./taskListState";
 import { taskLiveRun } from "./TaskItemRow";
 import type { TaskItemRowProps } from "./TaskItemRow";
-import { finishedTask, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./TaskRowModel";
+import { taskAttempts, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./TaskRowModel";
 import type { TaskRowData } from "./TaskRowModel";
 
 export function createTaskItemRow(props: TaskItemRowProps) {
@@ -29,16 +29,13 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     }
     return found;
   };
-  const latestId = () => task().runs?.at(-1);
-  const newest = () => {
-    const id = latestId();
-    return id ? session.runs().find((run) => run.runId === id) : undefined;
-  };
+  const attempts = createMemo(() =>
+    taskAttempts(task().runs ?? [], session.runs(), session.catalog()?.finished ?? [], !!props.opened),
+  );
+  const newest = () => attempts().current?.run;
   const lastFinished = () => {
-    const id = latestId();
-    if (!id || newest()) return undefined;
-    const entry = session.catalog()?.finished?.find((item) => item.taskId === id);
-    return entry && finishedTask(entry);
+    const item = attempts().current;
+    return item?.kind === "finished" ? item : undefined;
   };
   const nextAction = createMemo(() =>
     taskNextAction(task(), newest(), lastFinished(), session.catalog()),
@@ -317,6 +314,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     move,
     canContinue,
     rowData,
+    attempts,
     nextAction,
     focusDecision() {
       const tab = nextAction()?.tab;

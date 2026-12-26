@@ -216,23 +216,29 @@ export const DONE_STATES = new Set([
   "complete",
 ]);
 
-/** Run IDs are ordered by assignment. A reused tab is not an attempt ID. */
-export function priorAttempts(
+/** Only the latest assignment can supply a live result. Older tabs may still
+ * report progress, so only settled attempts belong in history. */
+export function taskAttempts(
   ids: readonly string[],
-  latest: string,
   runs: Run[],
   finished: FinishedTask[],
+  expanded: boolean,
 ) {
-  const previous: TaskRowData[] = [];
-  for (let i = ids.lastIndexOf(latest) - 1; i >= 0; i--) {
+  let current: TaskRowData | undefined;
+  const history: TaskRowData[] = [];
+  for (let i = ids.length - 1; i >= 0; i--) {
+    const latest = i === ids.length - 1;
     const run = runs.find((item) => item.runId === ids[i]);
-    if (run) previous.push(runTask(run));
-    else {
-      const entry = finished.find((item) => item.taskId === ids[i]);
-      if (entry) previous.push(finishedTask(entry));
-    }
+    const entry = finished.find((item) => item.taskId === ids[i]);
+    const attempt = run && (latest || DONE_STATES.has(run.status))
+      ? runTask(run)
+      : entry && finishedTask(entry);
+    if (!attempt) continue;
+    if (latest) current = attempt;
+    else history.push(attempt);
+    if (!expanded) break;
   }
-  return previous;
+  return { current, history };
 }
 
 export function conversationLabel(value: Run["conversation"]) {

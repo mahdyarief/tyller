@@ -137,3 +137,13 @@ it("marks an older report when the newest attempt is missing", () => {
     "First result",
   );
 });
+
+it("keeps fallback reports in history and out of the current result", () => {
+  const { view } = mount(["first", "second", "missing"]);
+  expect(view.getByText(/Last available/).textContent).toContain("First result");
+  expect(view.queryByText(/Long/)).toBeNull();
+  fireEvent.click(view.getByText("Export"));
+  flush();
+  expect(view.getByText("First result").closest("section")?.getAttribute("aria-label")).toBe("Previous attempts");
+  expect(view.queryByText(/Long/)).toBeNull();
+});
