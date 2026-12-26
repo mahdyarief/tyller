@@ -1,4 +1,4 @@
-import "./FileMedia.css";
+import "./file-media.css";
 import { lazy } from "solid-js";
 
 const LazyImagePreview = lazy(() => import("./ImagePreview"), {
