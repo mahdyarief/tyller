@@ -34,16 +34,26 @@ pub(crate) struct Message {
     /// Cancelled by a takeover: kept for the panel and for retries, no longer
     /// delivered to the worker.
     pub withdrawn: bool,
+    pub question_revision: Option<u32>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Question {
+    pub coordinator: bool,
+    pub choices: Vec<String>,
+    pub suggested_index: Option<u32>,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Mailbox {
+    pub pending: Option<Question>,
     inboxes: BTreeMap<String, Vec<Message>>,
 }
 
 impl Mailbox {
     /// Deliver one targeted message. Inboxes are created on first delivery and
     /// capped by `MAX_RECIPIENTS`; a full inbox drops its oldest message.
+    #[cfg(test)]
     pub(crate) fn send(
         &mut self,
         sender: &str,
@@ -52,6 +62,18 @@ impl Mailbox {
         text: &str,
         root: Option<&str>,
         path: Option<&str>,
+    ) -> Result<Message, RegistryError> {
+        self.deliver(sender, recipient, request_id, text, (root, path), None)
+    }
+
+    pub(crate) fn deliver(
+        &mut self,
+        sender: &str,
+        recipient: &str,
+        request_id: &str,
+        text: &str,
+        (root, path): (Option<&str>, Option<&str>),
+        question_revision: Option<u32>,
     ) -> Result<Message, RegistryError> {
         validate_text(sender, MAX_ID_BYTES)?;
         validate_text(recipient, MAX_ID_BYTES)?;
@@ -71,13 +93,18 @@ impl Mailbox {
             text: text.to_owned(),
             result,
             withdrawn: false,
+            question_revision,
         };
         let inbox = self.inboxes.entry(recipient.to_owned()).or_default();
         if let Some(existing) = inbox
             .iter()
             .find(|entry| entry.sender == message.sender && entry.request_id == message.request_id)
         {
-            return if existing.text == message.text && existing.result == message.result {
+            return if existing.text == message.text
+                && existing.result == message.result
+                && existing.question_revision == question_revision
+                && !existing.withdrawn
+            {
                 Ok(existing.clone())
             } else {
                 Err(RegistryError::IdempotencyConflict)
@@ -91,6 +118,7 @@ impl Mailbox {
     }
 
     pub(crate) fn withdraw_all(&mut self) {
+        self.pending = None;
         for message in self.inboxes.values_mut().flatten() {
             message.withdrawn = true;
         }

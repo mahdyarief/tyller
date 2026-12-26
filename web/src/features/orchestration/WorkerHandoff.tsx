@@ -1,6 +1,7 @@
 import { errorMessage } from "@/core/errorMessage";
 import { Button } from "@/ui/button";
 import { createSignal, For, onCleanup, Show } from "solid-js";
+import QuestionChoices from "./QuestionChoices";
 import { errorText } from "./approveGroup";
 import type { Run, WorkerRequest, WorkerResult } from "./WorkerPanel";
 
@@ -98,7 +99,7 @@ export function OpenFileButton(props: {
 }
 
 /** One message to a worker. Its draft stays until it is delivered. */
-export function MessageForm(props: {
+type MessageProps = {
   scope: Scope;
   run: Run;
   disabled: boolean;
@@ -106,7 +107,17 @@ export function MessageForm(props: {
   onSnapshot: (runs: Run[]) => void;
   /** The person asked for the form, so it takes the keyboard and can close. */
   onClose?: () => void;
-}) {
+};
+
+export function MessageForm(props: MessageProps) {
+  return (
+    <Show keyed when={JSON.stringify([props.run.runId, props.run.revision, props.run.questionRevision])}>
+      {(_key: string) => <MessageDraft {...props} />}
+    </Show>
+  );
+}
+
+function MessageDraft(props: MessageProps) {
   const [message, setMessage] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -119,12 +130,14 @@ export function MessageForm(props: {
     alive = false;
   });
 
-  async function send() {
-    if (pending || props.disabled) return;
-    const text = message().trim();
+  const disabled = () =>
+    props.disabled || !props.run.canSend || props.run.byHand || props.run.recipient === "coordinator";
+  async function send(choice?: string) {
+    if (!alive || pending || disabled()) return;
+    const text = choice ?? message().trim();
     if (!text) return;
-    if (message() !== key) {
-      key = message();
+    if (text !== key) {
+      key = text;
       requestId = nextRequestId();
     }
     pending = true;
@@ -138,6 +151,7 @@ export function MessageForm(props: {
         runId: props.run.runId,
         revision: props.run.revision,
         requestId,
+        questionRevision: props.run.questionRevision,
         message: text,
       });
       if (!alive || current !== seq) return;
@@ -164,6 +178,7 @@ export function MessageForm(props: {
         void send();
       }}
     >
+      <QuestionChoices run={props.run} disabled={!!disabled() || busy()} answer={send} />
       <textarea
         ref={(el) => {
           if (props.onClose) setTimeout(() => el.focus());
@@ -172,14 +187,14 @@ export function MessageForm(props: {
         placeholder={`Message to ${props.run.tabName}`}
         class="min-h-16 resize-y border border-koma-border bg-koma-bg p-2 text-xs"
         value={message()}
-        disabled={busy() || props.disabled}
+        disabled={busy() || disabled()}
         onInput={(e) => setMessage(e.currentTarget.value)}
       />
       <div class="flex flex-wrap gap-2">
         <Button
           size="sm"
           type="submit"
-          disabled={busy() || props.disabled || !message().trim()}
+          disabled={busy() || disabled() || !message().trim()}
         >
           Send
         </Button>
@@ -241,4 +256,11 @@ export default function WorkerHandoff(props: Props) {
       </Show>
     </div>
   );
+}
+
+export function canFollowUp(run?: Run, finished?: string) {
+  if (finished === "unknown" || finished === "failed") return false;
+  if (run?.status === "unknown") return false;
+  if (!run || (run.status !== "failed" && !run.canRetry)) return true;
+  return run.canRetry === true && run.canStop === true && !run.byHand && run.tabId != null;
 }

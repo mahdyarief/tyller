@@ -57,6 +57,7 @@ pub(crate) enum Action {
         revision: u64,
     },
     SendMessage {
+        question_revision: Option<u32>,
         run_id: String,
         revision: u64,
         request_id: String,
@@ -142,6 +143,8 @@ pub(crate) struct Member {
     /// conversation continues.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<u32>,
 }

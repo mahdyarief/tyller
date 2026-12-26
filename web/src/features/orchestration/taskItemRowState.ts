@@ -5,6 +5,7 @@ import { pasteHint } from "./PasteText";
 import type { Run, TaskStatus } from "./WorkerPanel";
 import { taskNextAction } from "./taskListState";
 import { taskLiveRun } from "./TaskItemRow";
+import { canFollowUp } from "./WorkerHandoff";
 import type { TaskItemRowProps } from "./TaskItemRow";
 import { taskAttempts, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./TaskRowModel";
 import type { TaskRowData } from "./TaskRowModel";
@@ -262,7 +263,13 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     };
   }
   const openTabId = () => liveRun()?.tabId ?? newest()?.tabId;
-  const canContinue = () => !!props.onContinue && !liveRun();
+  const canContinue = () => {
+    if (!props.onContinue || liveRun()) return false;
+    const draft = session.continuing();
+    const retry = draft?.row === `task:${task().id}` && draft.member.retryOf;
+    if (retry && (!newest()?.canRetry || newest()?.runId !== retry)) return false;
+    return canFollowUp(newest(), lastFinished()?.state);
+  }
   const hasActions = () =>
     openTabId() !== undefined ||
     !!stopRun() ||

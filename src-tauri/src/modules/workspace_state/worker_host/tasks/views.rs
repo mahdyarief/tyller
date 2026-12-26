@@ -69,7 +69,10 @@ pub(in super::super) fn reasons(
             found.push(Reason::Approval);
         }
     }
-    if runs.iter().any(|(_, run)| run_status(run) == "question") {
+    if runs.iter().any(|(_, run)| {
+        run_status(run) == "question"
+            && !run.to_coordinator(c.is_some_and(|c| Some(c.pty) == run.coordinator))
+    }) {
         found.push(Reason::Question);
     }
     if let Some(c) = c {

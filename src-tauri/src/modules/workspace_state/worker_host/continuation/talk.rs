@@ -12,6 +12,8 @@ pub(in super::super) struct Hands {
     /// The last prompt its hooks reported; 0 for an agent without them.
     pub(super) prompt_at: u64,
     pub(super) working: bool,
+    pub(super) idle_at: u64,
+    pub(in super::super) bound: bool,
 }
 
 impl Hands {
@@ -19,6 +21,11 @@ impl Hands {
         self.typed_at > self.reported_at && (self.typed_at > self.prompt_at || self.working)
     }
     pub(super) fn event(&mut self, kind: HookKind, now: u64) {
+        self.idle_at = if matches!(kind, HookKind::Stop | HookKind::StopFailure) {
+            now
+        } else {
+            0
+        };
         match kind {
             HookKind::Prompt => {
                 self.prompt_at = now;

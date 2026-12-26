@@ -56,6 +56,9 @@ impl Workers {
             } else {
                 run.look(state);
                 run.follow_tab(model, view.activation_epoch);
+                run.hands.bound = run.report_state.as_deref() == Some("failed")
+                    && terminal_leaf(model, run.tab, run.pane)
+                        .is_some_and(|(t, _)| continuation::shows(&t.tree, run.pane, run.pty));
             }
         }
         for id in gone {
@@ -155,7 +158,18 @@ impl Workers {
                 "messages":run.inbox.list(id).map(|m| m.into_iter().map(|e| json!({"sender":e.sender,
                     "text":e.text,"artifact":e.result.and_then(|r|r.path)})).collect::<Vec<_>>())
                     .unwrap_or_default()});
+            run.show_question(&mut row, child);
+            if run.to_coordinator(child) {
+                row["status"] = json!("reported");
+                row["canSend"] = json!(false);
+            }
             row["conversation"] = json!(conversation(run.continued));
+            if let Some(id) = &run.retry_of {
+                row["retryOf"] = json!(id);
+            }
+            if self.retry_task(view, id, run).is_some() {
+                row["canRetry"] = json!(true);
+            }
             if run.is_free() {
                 row["free"] = json!(true);
             }
@@ -183,7 +197,7 @@ impl Workers {
                     row["pasteState"] = json!(state);
                 }
             }
-            if view.permissions.allows(Permission::Assign) {
+            if view.permissions.allows(Permission::Assign) && !run.to_coordinator(child) {
                 run.add_wait(&mut row);
             }
             runs.push(row);

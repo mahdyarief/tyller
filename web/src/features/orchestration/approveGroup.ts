@@ -75,6 +75,7 @@ const ERROR_TEXT: Record<string, string> = {
   server_unavailable: "Tyller is starting. Try again in a moment.",
   launch_failed:
     "The task did not start. Open the task in Agents and try again.",
+  question_pending: "Read the answer in the worker inbox before reporting again.",
   approval_in_flight: "A start is already waiting for an answer.",
   partial_approval:
     "Some workers started before it failed. Check the worker list.",
@@ -262,6 +263,7 @@ export const SENT_KEYS = [
   "skills",
   "taskSkills",
   "origin",
+  "retryOf",
   "task",
 ] as const;
 

@@ -227,7 +227,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
                       class="min-h-7 py-0 text-xs"
                       onSelect={() => props.onContinue?.(rowData())}
                     >
-                      Continue with a new worker
+                      {newest()?.canRetry ? "Retry in existing tab" : "Continue with a new worker"}
                     </MenuItem>
                   </Show>
                 </>
@@ -281,6 +281,9 @@ export function TaskItemRow(props: TaskItemRowProps) {
       </Show>
       <Show when={session.continuing()?.row === `task:${task().id}`}>
         <div class="ml-9 min-w-0">
+          <Show when={session.continuing()?.member.retryOf}>
+            <p class="break-words">Retry in existing tab. Start ends the previous process and keeps its failed result in Previous attempts.</p>
+          </Show>
           <ContinueBox session={session} canStart={canContinue()} />
         </div>
       </Show>

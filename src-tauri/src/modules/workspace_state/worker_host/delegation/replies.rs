@@ -156,6 +156,7 @@ pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
         "complete":run.complete,"status":run_status(run),"child":true,
         "startedAt":run.started_at,"updatedAt":run.updated_at,
         "conversation":conversation(run.continued)});
+    run.show_question(&mut value, true);
     run.add_wait(&mut value);
     if run.is_free() {
         value["free"] = json!(true);

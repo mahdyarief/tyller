@@ -73,6 +73,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
         "agent_stop" => &[("name", 64, false), ("requestId", 128, false)],
         "task_inbox" => &[],
         "task_send" => &[
+            ("questionRevision", 0, false),
             ("id", 128, false),
             ("requestId", 128, false),
             ("message", 2048, false),
@@ -87,6 +88,9 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("message", 2048, true),
             ("artifact", 1024, false),
             ("state", 16, false),
+            ("recipient", 16, false),
+            ("choices", 80, false),
+            ("suggestedIndex", 0, false),
         ],
         "task_complete" => &[("name", 64, false), ("revision", 0, false)],
         _ => return Err(vec![format!("unsupported: {op}")]),
@@ -116,7 +120,10 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             | ("agent_assign", "title" | "task")
             | ("task_create", "note" | "doneMeans")
             | ("task_update", "status" | "note" | "doneMeans" | "title")
-            | ("task_report", "artifact" | "state") => true,
+            | ("task_send", "questionRevision")
+            | ("task_report", "artifact" | "state" | "recipient" | "choices" | "suggestedIndex") => {
+                true
+            }
             ("task_create", "name" | "brief") => !old_task_form,
             ("task_create", "title") => old_task_form,
             _ => false,
@@ -147,6 +154,24 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             name("doneMeans"),
             name("title")
         ));
+    }
+    if op == "task_report" {
+        if ["recipient", "choices", "suggestedIndex"]
+            .iter()
+            .any(|k| obj.contains_key(*k))
+            && obj.get("state").and_then(Value::as_str) != Some("question")
+        {
+            problems.push(format!("{} must be question", name("state")));
+        }
+        if let Some(index) = out.get("suggestedIndex").and_then(Value::as_u64) {
+            if out
+                .get("choices")
+                .and_then(Value::as_array)
+                .is_none_or(|a| index >= a.len() as u64)
+            {
+                problems.push(format!("{} must index a choice", name("suggestedIndex")));
+            }
+        }
     }
     if op == "agent_spawn" {
         check_spawn(&out, name, &mut problems);
@@ -193,7 +218,22 @@ fn clean(
             .as_bool()
             .ok_or_else(|| format!("{called} must be true or false"))?
             .into(),
-        "revision" => positive(0)
+        "recipient" => value
+            .as_str()
+            .filter(|s| matches!(*s, "person" | "coordinator"))
+            .ok_or_else(|| format!("{called} must be person or coordinator"))?
+            .into(),
+        "choices" => {
+            let choices = value
+                .as_array()
+                .filter(|a| (1..=4).contains(&a.len()))
+                .ok_or_else(|| format!("{called} must contain 1 to 4 choices"))?;
+            for choice in choices {
+                text(choice, called, max, false)?;
+            }
+            value.clone()
+        }
+        "revision" | "questionRevision" | "suggestedIndex" => positive(0)
             .ok_or_else(|| format!("{called} must be a u32"))?
             .into(),
         "task" => positive(1)

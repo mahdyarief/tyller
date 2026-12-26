@@ -18,6 +18,7 @@ impl Live {
         state: Option<&str>,
     ) {
         self.wait = None;
+        self.inbox.pending = None;
         self.report = Some(message.to_owned());
         self.artifact = artifact;
         self.paste = None;
@@ -76,6 +77,7 @@ impl Live {
     /// An answer to a question clears the Needs you reason at once.
     pub(super) fn answered(&mut self) -> bool {
         if self.report_state.as_deref() == Some("question") {
+            self.inbox.pending = None;
             self.report_state = None;
             self.updated_at = clock();
             true

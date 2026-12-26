@@ -574,6 +574,7 @@ fn pre_start_failure_restores_pending_for_retry() {
 
 pub(super) fn live(space: &str) -> Live {
     Live {
+        retry_of: None,
         inbox: Default::default(),
         provider: "codex".into(),
         model: None,
@@ -1729,6 +1730,7 @@ fn artifact_confined_to_trusted_root() {
 
 fn message(root: &str, path: Option<&str>) -> mailbox::Message {
     mailbox::Message {
+        question_revision: None,
         sender: "user".into(),
         recipient: "run".into(),
         request_id: "req".into(),

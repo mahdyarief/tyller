@@ -27,6 +27,7 @@ export function taskNextAction(
       : undefined;
 
   if (task.reason === "approval" || task.reason === "stop") return;
+  if (run?.recipient === "coordinator") return { text: "Waiting for coordinator’s answer" };
   if (task.reason === "brief" || task.reason === "question" || run?.status === "question")
     return run?.tabId != null ? { tab: run.tabId } : undefined;
   if (status === "needs_you") return { text: "Review task" };
@@ -166,6 +167,7 @@ export function createTaskListState(props: TasksPageProps) {
       role: item.role ?? undefined,
       title: item.title,
       origin: item.id,
+      ...(item.run?.canRetry && item.task != null ? { retryOf: item.id } : {}),
       task: item.task,
       tabName: item.tabName || "worker-1",
       brief: "",
