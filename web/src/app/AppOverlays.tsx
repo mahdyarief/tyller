@@ -47,7 +47,7 @@ const SshDialogs = lazy(() => import("@/features/ssh/SshDialogs"), {
 
 const AgentLauncher = lazy(loadAgentLauncher, { export: "AgentLauncher" });
 
-const AgentLauncherPopover = lazy(() => import("@/ui/AnchoredPopover"));
+const AgentLauncherPopover = lazy(() => import("@/ui/anchored-popover"));
 
 const ResumePalette = lazy(()=>import("@/features/palette/ResumePalette"));
 

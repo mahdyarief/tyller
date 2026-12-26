@@ -1,5 +1,5 @@
 import { workspaceAction } from "@/features/tabs";
-import Panel from "@/ui/AnchoredPopover";
+import Panel from "@/ui/anchored-popover";
 import {
   bringBackSpace,
   openSpaceInWindow,

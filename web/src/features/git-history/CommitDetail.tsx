@@ -10,7 +10,7 @@ import { Icon } from "@/ui/Icon";
 import { Spinner } from "@/ui/spinner";
 import { Copy01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/core/utils";
-import AnchoredPopover from "@/ui/AnchoredPopover";
+import AnchoredPopover from "@/ui/anchored-popover";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { absoluteTime, basename, dirname, statusTone } from "./GitHistoryPresentation";

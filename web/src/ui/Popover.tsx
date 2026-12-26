@@ -7,7 +7,7 @@ import {
   type Element,
 } from "solid-js";
 
-const Panel = lazy(() => import("./AnchoredPopover"));
+const Panel = lazy(() => import("./anchored-popover"));
 
 export function Popover(props: {
   label: string;
