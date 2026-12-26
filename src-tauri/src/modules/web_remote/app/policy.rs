@@ -197,6 +197,7 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
         | "git_worktree_list"
         | "task_project_config"
         | "task_worktree_list"
+        | "task_worktree_inventory"
         | "task_worktree_disk_usage"
         | "git_checkpoint_list"
         | "review_page"

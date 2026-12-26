@@ -286,3 +286,26 @@ impl TaskLists {
         self.spaces.get(space)?.spawn_tasks.get(key).copied()
     }
 }
+
+impl Workers {
+    /// A finished report can still have a live CLI. Require the host's current
+    /// run-to-task mapping and the actual pane incarnation, even for idle runs.
+    pub(crate) fn assignment_pty(
+        &self,
+        ptys: &crate::modules::pty::PtyState,
+        a: &crate::modules::git::task_worktree::WorktreeAssignment,
+        path: &str,
+    ) -> Option<u32> {
+        let live = self.live.get(&a.run_id)?;
+        if live.space != a.space_id
+            || live.owner_session != a.owner
+            || !live.talk.ran_in(path)
+            || live.talk.ended()
+            || self.tasklists.run_task(&a.space_id, &a.run_id) != Some(a.task_id)
+        {
+            return None;
+        }
+        ptys.pane_target(live.pane, Some(live.pty))
+            .map(|target| target.pty_id)
+    }
+}

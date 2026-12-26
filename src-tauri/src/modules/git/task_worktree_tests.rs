@@ -1430,3 +1430,27 @@ fn archive_restores_later_links_and_reports_partial_failure_state() {
         3000
     );
 }
+
+#[test]
+fn legacy_task_preserves_versioned_assignment_when_saved() {
+    let repo = location_repo();
+    let (_home, home) = scratch();
+    let mut json = serde_json::to_value(create(&repo, &home, "legacy").task).unwrap();
+    json.as_object_mut().unwrap().remove("assignment");
+    let old: tasks::TaskRecord = serde_json::from_value(json.clone()).unwrap();
+    assert!(serde_json::to_value(old).unwrap()["assignment"].is_null());
+    json["assignment"] = serde_json::json!({
+        "version":1,"spaceId":"s","taskId":1,"owner":"w","initialAgent":"codex",
+        "commonDir":"/repo/.git","baseCommit":"abc","expectedTip":"abc",
+        "integrationRef":"refs/heads/main","publication":{"kind":"local"},
+        "createdByTyller":true,"runId":"r","stage":"reserved"
+    });
+    let record: tasks::TaskRecord = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(record).unwrap()["assignment"],
+        json["assignment"]
+    );
+}
+
+#[path = "task_worktree/assignment_tests.rs"]
+mod assignment_tests;

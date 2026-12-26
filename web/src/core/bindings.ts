@@ -272,6 +272,7 @@ export const commands = {
 	gitWorktreeAdd: (repoRoot: string, request: WorktreeAddRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeAdded_Serialize>("git_worktree_add", { repoRoot, request, workspace }, options),
 	taskProjectConfig: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectConfig_Serialize>("task_project_config", { repoRoot, workspace }, options),
 	taskWorktreeList: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskRecord_Serialize[]>("task_worktree_list", { repoRoot, workspace }, options),
+	taskWorktreeInventory: (repoRoot: string, options?: InvokeOptions) => __TAURI_INVOKE<AssignmentRow_Serialize[]>("task_worktree_inventory", { repoRoot }, options),
 	taskWorktreeCreate: (repoRoot: string, request: TaskCreateRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_create", { repoRoot, request, workspace }, options),
 	taskWorktreePrepareArchive: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_prepare_archive", { repoRoot, taskId, workspace }, options),
 	taskWorktreeArchive: (repoRoot: string, taskId: string, force: boolean | null, workspace: WorkspaceEnv | null, request: ManualRemoval | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_archive", { repoRoot, taskId, force, workspace, request }, options),
@@ -690,6 +691,24 @@ export type ApplySelection_Serialize =
  *  binary, mode-only, symlink and submodule changes.
  */
 { kind: "file" } | { kind: "hunks"; items: HunkSelection_Serialize[] };
+
+export type AssignmentRow = AssignmentRow_Serialize | AssignmentRow_Deserialize;
+
+export type AssignmentRow_Deserialize = {
+	task?: TaskRecord_Deserialize | null,
+	checkout?: WorktreeEntry_Deserialize | null,
+	reason: InventoryReason,
+	livePty?: number | null,
+};
+
+export type AssignmentRow_Serialize = {
+	task: TaskRecord_Serialize | null,
+	checkout: WorktreeEntry_Serialize | null,
+	reason: InventoryReason,
+	livePty: number | null,
+};
+
+export type AssignmentStage = "reserved" | "ready" | "bound";
 
 /**  One document attachment, as issued by `pty_attach` / `pty_open_view`. */
 export type AttachmentDto = {
@@ -2141,6 +2160,8 @@ export type HunkSelection_Serialize = {
 	lines: number[] | null,
 };
 
+export type InventoryReason = "exactMatch" | "missingFolder" | "interruptedCreation" | "mismatchedBranch" | "unverifiedCheckout" | "unknownProcess" | "unclaimed";
+
 export type KeyBinding = KeyBinding_Serialize | KeyBinding_Deserialize;
 
 export type KeyBinding_Deserialize = {
@@ -2867,6 +2888,8 @@ export type PtyPane = number | { leafId: number; tabId: number };
 export type PtySessionDiagnostics = {
 	id: number,
 } & OutputDiagnostics;
+
+export type Publication = { kind: "local" } | { kind: "remote"; remote: string; destination: string };
 
 export type QueueDiagnostics = {
 	sentBytes: number,
@@ -3811,6 +3834,7 @@ export type TaskRecord_Deserialize = {
 	include: string[],
 	shared: string[],
 	sharedLinks?: { [key in string]: string },
+	assignment?: WorktreeAssignment | null,
 };
 
 export type TaskRecord_Serialize = {
@@ -3827,6 +3851,7 @@ export type TaskRecord_Serialize = {
 	include: string[],
 	shared: string[],
 	sharedLinks: { [key in string]: string },
+	assignment?: WorktreeAssignment,
 };
 
 export type TaskSnapshot = {
@@ -4291,6 +4316,22 @@ export type WorktreeAdded_Serialize = {
 	skipped: Skipped[],
 	/**  A copy budget (files, bytes or directory entries) ran out. */
 	includeTruncated: boolean,
+};
+
+export type WorktreeAssignment = {
+	version: number,
+	spaceId: string,
+	taskId: number,
+	owner: string,
+	initialAgent: string,
+	commonDir: string,
+	baseCommit: string,
+	expectedTip: string,
+	integrationRef: string,
+	publication: Publication,
+	createdByTyller: boolean,
+	runId: string,
+	stage: AssignmentStage,
 };
 
 export type WorktreeBranch = { mode: "newBranch"; name: string } | { mode: "existingBranch"; name: string } | { mode: "detach" };
