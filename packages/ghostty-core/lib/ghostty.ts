@@ -7,14 +7,12 @@
  */
 
 import {
-  CellFlags,
   DirtyState,
   GHOSTTY_CONFIG_SIZE,
   type GhosttyCell,
   type GhosttyTerminalConfig,
   type GhosttyTerminalEvent,
   type GhosttyWasmExports,
-  KeyEncoderOption,
   type PackedViewport,
   type RenderStateColors,
   type RenderStateCursor,
@@ -33,7 +31,7 @@ import {
 export { KeyEncoder } from "./keyEncoder";
 
 // Re-export types for convenience
-export { CellFlags, DirtyState, KeyEncoderOption };
+export { CellFlags, DirtyState, KeyEncoderOption } from "./types";
 
 /**
  * Main Ghostty WASM wrapper class
