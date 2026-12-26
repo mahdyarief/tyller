@@ -13,6 +13,7 @@ pub(crate) const RELAY_ALLOWLIST: &[&str] = &[
     "agent_hooks_plan",
     "agent_hooks_status",
     "agent_installing",
+    "agent_version",
     "agent_session_continue",
     "agent_sessions_list",
     "agent_sessions_search",

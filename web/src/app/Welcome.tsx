@@ -1,5 +1,6 @@
 import {
   type AgentProfile,
+  AgentRelease,
   agentSettings,
   canChangeAgents,
   checkAgentCommand,
@@ -64,18 +65,19 @@ export function Welcome(props: { onClose: () => void }) {
 function Row(props: { agent: AgentProfile }) {
   const [found, setFound] = createSignal<boolean | null>();
   onSettled(() => {
+    if (!props.agent.enabled) return;
     void checkAgentCommand(props.agent.command, { kind: "local" }).then(
       setFound,
     );
   });
   return (
-    <li class="flex min-h-11 items-center gap-2 px-3 py-2">
+    <li class="flex min-h-11 flex-wrap items-center gap-2 px-3 py-2">
       <AgentGlyph agent={props.agent.icon} size={14} class="shrink-0" />
-      <span class="min-w-0 flex-1 truncate text-xs font-medium">
+      <span class="min-w-20 flex-1 truncate text-xs font-medium">
         {props.agent.label}
       </span>
       <span class="shrink-0 text-[11px] text-muted-foreground">
-        {found() === undefined
+        {!props.agent.enabled ? "Off" : found() === undefined
           ? "Checking…"
           : found()
             ? "Found"
@@ -83,6 +85,9 @@ function Row(props: { agent: AgentProfile }) {
               ? "Not checked"
               : "Not found"}
       </span>
+      <Show when={found() && props.agent.enabled}>
+        <AgentRelease agent={props.agent} refresh readOnly={!canChangeAgents()} onChecked={setFound} />
+      </Show>
       <Show when={found() === false && canChangeAgents()}>
         <InstallAgent
           agent={props.agent}

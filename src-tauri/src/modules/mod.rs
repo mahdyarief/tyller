@@ -9,6 +9,7 @@ pub mod agent_resume;
 pub mod agent_sessions;
 pub mod agent_state;
 mod agent_tasks;
+pub mod agent_updates;
 pub(crate) mod agent_usage;
 #[cfg(target_os = "macos")]
 pub mod app_menu;

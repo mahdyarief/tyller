@@ -22,9 +22,16 @@ const AGAIN: Duration = Duration::from_secs(2);
 /// only when a look further finds a new folder.
 static WIDER: Mutex<Option<&'static str>> = Mutex::new(None);
 
+static ENV: OnceLock<HashMap<String, String>> = OnceLock::new();
+
+/// For background probes that must never run a shell profile.
+pub(crate) fn cached_path() -> Option<&'static str> {
+    let wider = *WIDER.lock().unwrap_or_else(PoisonError::into_inner);
+    wider.or_else(|| ENV.get()?.get("PATH").map(String::as_str))
+}
+
 /// Resolved once; on Windows returns an empty map (GUI apps inherit user PATH).
 pub fn server_env_overlay() -> &'static HashMap<String, String> {
-    static ENV: OnceLock<HashMap<String, String>> = OnceLock::new();
     ENV.get_or_init(login_env)
 }
 

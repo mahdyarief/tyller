@@ -116,8 +116,9 @@ export const commands = {
 	 */
 	agentCommandAvailable: (command: string, distro: string | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean | null>("agent_command_available", { command, distro }, options),
 	/**  Desktop windows; `/app/` comes through `remote_access`. */
-	agentInstall: (agent: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_install", { agent }, options),
+	agentInstall: (agent: string, update: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_install", { agent, update }, options),
 	agentInstalling: (agent: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("agent_installing", { agent }, options),
+	agentVersion: (agent: string, refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AgentVersion_Serialize | null>("agent_version", { agent, refresh }, options),
 	ptyListShells: (options?: InvokeOptions) => __TAURI_INVOKE<ShellInfo[]>("pty_list_shells", undefined, options),
 	hostStatus: (options?: InvokeOptions) => __TAURI_INVOKE<Status_Serialize>("host_status", undefined, options),
 	hostSetEnabled: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Status_Serialize>("host_set_enabled", { enabled }, options),
@@ -542,6 +543,20 @@ export type AgentSessionsPage_Serialize = {
 export type AgentSource = "terminal";
 
 export type AgentState = "starting" | "working" | "needs-input" | "needs-approval" | "done" | "error" | "idle" | "exited";
+
+export type AgentVersion = AgentVersion_Serialize | AgentVersion_Deserialize;
+
+export type AgentVersion_Deserialize = {
+	installed: string,
+	update?: string | null,
+	command?: string | null,
+};
+
+export type AgentVersion_Serialize = {
+	installed: string,
+	update: string | null,
+	command: string | null,
+};
 
 export type Agent_Deserialize = {
 	ptyId: number,
@@ -3618,6 +3633,7 @@ export type Step = "previous" | "next";
 export type StoredAgents = StoredAgents_Serialize | StoredAgents_Deserialize;
 
 export type StoredAgents_Deserialize = {
+	disableDailyChecks?: boolean,
 	overrides?: { [key in string]: AgentOverride_Deserialize },
 	custom?: CustomAgent_Deserialize[],
 	/**  Agent ids in the owner's order; the others follow in default order. */
@@ -3625,6 +3641,7 @@ export type StoredAgents_Deserialize = {
 };
 
 export type StoredAgents_Serialize = {
+	disableDailyChecks?: boolean,
 	overrides: { [key in string]: AgentOverride_Serialize },
 	custom: CustomAgent_Serialize[],
 	/**  Agent ids in the owner's order; the others follow in default order. */
