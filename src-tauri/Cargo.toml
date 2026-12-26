@@ -184,6 +184,8 @@ tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
 
 [profile.dev]
+# Line numbers in backtraces only: full debug info made target/debug grow past 100 GB.
+debug = "line-tables-only"
 incremental = true
 
 [profile.release]
