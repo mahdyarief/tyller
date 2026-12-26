@@ -75,6 +75,17 @@ pub(super) fn stage(
     agent: Option<&str>,
 ) -> Result<StagedTab, String> {
     let cwd = worker_root(original, space_id)?;
+    stage_at(original, space_id, title, agent, cwd)
+}
+
+pub(super) fn stage_at(
+    original: &Workspace,
+    space_id: &str,
+    title: &str,
+    agent: Option<&str>,
+    cwd: &str,
+) -> Result<StagedTab, String> {
+    worker_root(original, space_id)?;
     let mut staged = stage_local(original, space_id, title, cwd, false)?;
     staged
         .model
@@ -260,6 +271,43 @@ pub(super) fn bind(staged: &mut StagedTab, space_id: &str, pty: u32) -> Result<T
         TargetWrite::Conflict => Err("worker pane is already bound to a different terminal".into()),
         TargetWrite::NotFound => Err("worker leaf is not writable".into()),
     }
+}
+
+#[test]
+fn checkout_changes_with_the_pane_but_the_space_root_stays() {
+    let mut model = Workspace::new();
+    let root = std::env::current_dir().unwrap();
+    let path = root.to_string_lossy().into_owned();
+    model
+        .apply(
+            WorkspaceCommand::CreateSpace {
+                name: "A".into(),
+                root: Some(path.clone()),
+                env: WorkspaceEnv::default(),
+            },
+            1.,
+        )
+        .unwrap();
+    let space = model.active_id().unwrap().to_owned();
+    let mut old = stage_at(
+        &model,
+        &space,
+        "worker",
+        Some("codex"),
+        &format!("{path}/first"),
+    )
+    .unwrap();
+    bind(&mut old, &space, 42).unwrap();
+    let mut next = again(&old.model, &space, old.tab, old.leaf).unwrap();
+    next.root = root.join("second");
+    next.renew().unwrap();
+    bind(&mut next, &space, 43).unwrap();
+    let (terminal, meta) = terminal_leaf(&next.model, old.tab, next.leaf).unwrap();
+    assert_eq!(meta.root.as_ref(), Some(&path));
+    assert_ne!(old.leaf, next.leaf);
+    assert!(
+        matches!(&terminal.tree,tyller_state::workspace::PaneNode::Leaf{cwd:Some(cwd),..} if cwd == &next.root.to_string_lossy())
+    );
 }
 
 #[cfg(test)]

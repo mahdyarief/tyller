@@ -24,6 +24,8 @@ const MAX_BYTES: usize = 256 * 1024;
 pub(super) struct Task {
     pub task_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<placement::Summary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_of: Option<String>,
     pub title: String,
     pub tab_name: String,
@@ -49,6 +51,7 @@ impl Task {
     pub(super) fn running(id: &str, run: &Live) -> Self {
         Self {
             task_id: id.to_owned(),
+            checkout: run.talk.checkout.clone(),
             retry_of: run.retry_of.clone(),
             title: run.title.clone(),
             tab_name: run.name.clone(),
@@ -66,6 +69,7 @@ impl Task {
     pub(super) fn finished(id: &str, run: &Live, state: &str, now: u64) -> Self {
         Self {
             task_id: id.to_owned(),
+            checkout: run.talk.checkout.clone(),
             retry_of: run.retry_of.clone(),
             title: run.title.clone(),
             tab_name: run.name.clone(),

@@ -1,3 +1,4 @@
+import Checkout from "./Checkout";
 import StartWait, { startReason } from "./StartWait";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
@@ -252,6 +253,15 @@ export function TaskItemRow(props: TaskItemRowProps) {
           )}
         </Show>
       </div>
+      <Checkout value={task().checkout ?? newest()?.checkout} />
+      <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
+        <Button size="sm" variant="outline" onClick={() => {
+          const tab = newest()?.tabId;
+          if (tab !== undefined) session.focus(tab);
+        }}>
+          Open in worktree
+        </Button>
+      </Show>
       <StartWait run={newest()} task={task()} focus={session.focus} showButton={!props.opened || !!newest()?.brief} />
       <Show when={writesNow()}>
         {(run) => (

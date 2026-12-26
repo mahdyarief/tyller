@@ -5,6 +5,10 @@ fn text(max: usize) -> Value {
     json!({ "type": "string", "minLength": 1, "maxLength": max })
 }
 
+fn placement() -> Value {
+    json!({"type":"string","enum":["worktree","shared"],"description":"Local Git uses a separate worktree. Shared explicitly uses the Space folder. Pass target as a local branch for detached HEAD."})
+}
+
 fn provider() -> Value {
     json!({
         "type": "string",
@@ -119,7 +123,7 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!([]),
         ),
         "agent_status" => (
-            "Read one named worker's current status.",
+            "Read a worker’s current status and its checkout (task, path, branch, base and state).",
             json!({ "name": text(64) }),
             json!(["name"]),
         ),
@@ -131,6 +135,8 @@ pub(super) fn tool(op: &str) -> Option<Value> {
                 "provider": provider(),
                 "model": model(),
                 "brief": text(8192),
+                "placement": placement(),
+                "target": text(200),
                 "task": task_number(),
                 "requestId": text(128),
                 "newWorker": new_worker(),
@@ -138,11 +144,13 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["name", "provider", "brief", "requestId"]),
         ),
         "agent_assign" => (
-            "Give the next task to a worker you already have. It goes on in its tab under the same name and, when its agent can continue, with what it knows; the answer says so. Pass task to add the run to that task.",
+            "Give the next task to a worker you already have. It reuses the tab and name. Only a follow-up in the same checkout can continue its session; the answer says so. Pass task to add the run to that task.",
             json!({
                 "name": text(64),
                 "title": title(),
                 "brief": text(8192),
+                "placement": placement(),
+                "target": text(200),
                 "task": task_number(),
                 "requestId": text(128),
             }),
@@ -224,7 +232,11 @@ pub(super) fn tool(op: &str) -> Option<Value> {
 }
 
 #[cfg(test)]
+mod schema_tests;
+
+#[cfg(test)]
 mod tests {
+    use super::schema_tests::{max_len, optional};
     use super::*;
     use tyller_control_protocol::public::agents::validate;
 
@@ -243,38 +255,6 @@ mod tests {
         ("task_report", &["message"]),
         ("task_complete", &["name", "revision"]),
     ];
-
-    fn max_len(field: &str) -> Option<usize> {
-        match field {
-            "name" => Some(64),
-            "id" | "requestId" => Some(128),
-            "artifact" => Some(1024),
-            "brief" => Some(8192),
-            "message" => Some(2048),
-            _ => None,
-        }
-    }
-
-    fn optional(op: &str) -> Value {
-        match op {
-            "agent_spawn" => json!({
-                "title": title(), "model": model(), "task": task_number(),
-                "newWorker": new_worker()
-            }),
-            "agent_assign" => json!({ "title": title(), "task": task_number() }),
-            "task_create" => json!({
-                "name": text(64), "title": title(), "brief": text(8192), "doneMeans": note(), "note": note()
-            }),
-            "task_update" => json!({
-                "status": task_status(), "doneMeans": note(), "note": note(), "title": title()
-            }),
-            "task_send" => json!({"questionRevision":revision()}),
-            "task_report" => {
-                json!({ "artifact": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} })
-            }
-            _ => json!({}),
-        }
-    }
 
     fn sample(op: &str, fields: &[&str]) -> Value {
         let mut object = serde_json::Map::new();

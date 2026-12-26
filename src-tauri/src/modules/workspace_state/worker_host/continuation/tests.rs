@@ -1172,3 +1172,30 @@ fn a_worker_a_person_uses_took_or_keeps_busy_is_left_alone() {
     workers.retire(&alpha);
     assert!(workers.seats(&place(&model, &space), &[member])[0].is_none());
 }
+
+#[test]
+fn reuse_keeps_the_tab_but_only_the_same_task_keeps_the_session() {
+    let (mut workers, model, scope, [a, _]) = rig();
+    let run = workers.live.get_mut(&a).unwrap();
+    run.talk.root = "/checkout".into();
+    run.talk.checkout = Some(placement::Summary {
+        root: ROOT.into(),
+        path: "/checkout".into(),
+        task: Some(3),
+        branch: Some("tyller/a".into()),
+        base: None,
+        integration_ref: None,
+        dirty: false,
+        state: "bound".into(),
+    });
+    let at = place(&model, &scope.space_id);
+    let mut follow = next(&a);
+    follow.task = Some(3);
+    assert_eq!(
+        workers.resumes(&at, &[follow.clone()])[0].as_deref(),
+        Some("s-0")
+    );
+    follow.task = Some(4);
+    assert_eq!(workers.resumes(&at, &[follow.clone()]), [None]);
+    assert!(workers.seats(&at, &[follow])[0].is_some());
+}

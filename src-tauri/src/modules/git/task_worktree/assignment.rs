@@ -3,6 +3,7 @@ use super::*;
 use crate::modules::git::{plumbing::common_dir, refs::slugify};
 use sha2::{Digest, Sha256};
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AssignmentRequest {
     pub space_id: String,
     pub task_id: u32,
@@ -49,7 +50,7 @@ fn validate(repo: &ResolvedGitDirectory, req: &AssignmentRequest) -> Result<()> 
     Ok(())
 }
 
-fn verify(
+pub(super) fn verify(
     registry: &WorkspaceRegistry,
     repo: &ResolvedGitDirectory,
     task: &TaskRecord,
@@ -64,7 +65,7 @@ fn verify(
         .find(|e| Path::new(&e.path) == Path::new(&task.path));
     if inventory::classify(task, a, &common_dir(repo)?, entry) != InventoryReason::ExactMatch
         || (a.stage == AssignmentStage::Ready
-            && entry.and_then(|e| e.head.as_ref()) != Some(&a.base_commit))
+            && entry.and_then(|e| e.head.as_ref()) != Some(&a.expected_tip))
     {
         return Err(conflict());
     }
@@ -111,25 +112,7 @@ pub fn reserve_assignment(
     }
     drop(store);
     validate(&repo, req)?;
-    let project = slugify(
-        &repo
-            .local_path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy(),
-        32,
-    );
-    let project = format!("{project}-{}", suffix(&common));
-    let name = format!(
-        "t{}-{}-{}-{}",
-        req.task_id,
-        slugify(&req.title.replace('.', "-"), 24),
-        slugify(&req.initial_agent.replace('.', "-"), 16),
-        suffix(&format!("{}:{}", req.space_id, req.task_id))
-    );
-    let branch = format!("tyller/{name}");
-    check_branch_name(&repo, &branch)?;
-    let relative = format!(".tyller/worktrees/{project}/{name}");
+    let (name, branch, relative) = names(&repo, &common, req)?;
     let path = home.join(&relative);
     project_config::validate_location(&path, &repo.local_path, &home)?;
     if branch_exists(&repo, &branch)?
@@ -235,9 +218,39 @@ pub fn bind_assignment(
     if a.run_id != run_id {
         return Err(conflict());
     }
+    if !matches!(a.stage, AssignmentStage::Ready | AssignmentStage::Bound) {
+        return Err(conflict());
+    }
     if a.stage == AssignmentStage::Ready {
         a.stage = AssignmentStage::Bound;
         Store::open(home)?.put(task.clone())?;
     }
     Ok(task)
+}
+
+pub(super) fn names(
+    repo: &ResolvedGitDirectory,
+    common: &str,
+    req: &AssignmentRequest,
+) -> Result<(String, String, String)> {
+    let project = slugify(
+        &repo
+            .local_path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy(),
+        32,
+    );
+    let project = format!("{project}-{}", suffix(common));
+    let name = format!(
+        "t{}-{}-{}-{}",
+        req.task_id,
+        slugify(&req.title.replace('.', "-"), 24),
+        slugify(&req.initial_agent.replace('.', "-"), 16),
+        suffix(&format!("{}:{}", req.space_id, req.task_id))
+    );
+    let branch = format!("tyller/{name}");
+    check_branch_name(repo, &branch)?;
+    let relative = format!(".tyller/worktrees/{project}/{name}");
+    Ok((name, branch, relative))
 }

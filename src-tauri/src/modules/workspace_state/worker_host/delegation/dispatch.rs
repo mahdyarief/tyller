@@ -75,6 +75,13 @@ pub(super) fn dispatch_scoped(
         .get(&meta.id)
         .is_some_and(|c| c.live && c.valid(app, model, meta, &team));
     if let Some((run_id, run)) = matching_worker(live, pane, pty, current) {
+        if args["artifact"].is_string()
+            && !app
+                .state::<workspace::WorkspaceRegistry>()
+                .is_authorized(Path::new(placement::file_root(run, root)?))
+        {
+            return Err("permission_denied".into());
+        }
         if run.complete {
             return Err("stale_context".into());
         }
@@ -226,13 +233,18 @@ pub(super) fn dispatch_scoped(
                 "status":task.status.as_str(),
             }))
         }
-        "task_list" => Ok(tasks::agent_list_json(
-            &meta.id,
-            tasklists,
-            live,
-            Some(c),
-            clock(),
-        )),
+        "task_list" => {
+            let mut list = tasks::agent_list_json(&meta.id, tasklists, live, Some(c), clock());
+            for row in list["tasks"].as_array_mut().into_iter().flatten() {
+                if let Some(t) = row["id"]
+                    .as_u64()
+                    .and_then(|id| tasklists.task(&meta.id, id as u32))
+                {
+                    placement::task(row, &t.runs, live, tasks.finished(&meta.id));
+                }
+            }
+            Ok(list)
+        }
         "agent_list" if runs.is_empty() => Ok(json!({
             "workers": [],
             "next": no_worker(args, c, &team, &settings, cli),
@@ -244,7 +256,13 @@ pub(super) fn dispatch_scoped(
                 .get_mut(key)
                 .filter(|r| current(r) && !r.complete && r.coordinator == Some(pty))
                 .ok_or("not_found")?;
-            let root = meta.root.as_deref().ok_or("no_context")?;
+            let root = placement::file_root(run, root)?;
+            if !app
+                .state::<workspace::WorkspaceRegistry>()
+                .is_authorized(Path::new(root))
+            {
+                return Err("permission_denied".into());
+            }
             let file = args["artifact"]
                 .as_str()
                 .map(|path| confine_to_root(root, path));

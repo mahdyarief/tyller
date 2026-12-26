@@ -59,6 +59,13 @@ pub(crate) fn command_for(
     for (name, value) in &launch.env {
         command.env(name, value);
     }
+    // A parent shell or hook may have exported its own Git directory or
+    // index. Every worker must let Git discover the checkout from its cwd.
+    for key in
+        crate::modules::git::inherited_git_env_to_strip(std::env::vars_os().map(|(key, _)| key))
+    {
+        command.env_remove(key);
+    }
     for key in INHERITED_CONTROL_VARS {
         command.env_remove(key);
     }

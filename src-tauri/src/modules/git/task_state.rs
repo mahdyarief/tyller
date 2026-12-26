@@ -182,6 +182,7 @@ impl Store {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Publication {
+    Unknown,
     Local,
     Remote { remote: String, destination: String },
 }
@@ -191,6 +192,7 @@ pub enum Publication {
 pub enum AssignmentStage {
     Reserved,
     Ready,
+    Failed,
     Bound,
 }
 

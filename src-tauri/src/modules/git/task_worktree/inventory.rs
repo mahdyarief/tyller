@@ -161,7 +161,9 @@ pub fn reconcile(
         if reason == InventoryReason::ExactMatch {
             reason = match (a.stage, live_pty) {
                 (AssignmentStage::Bound, Some(_)) => InventoryReason::ExactMatch,
-                (AssignmentStage::Ready, None) => InventoryReason::InterruptedCreation,
+                (AssignmentStage::Ready | AssignmentStage::Failed, None) => {
+                    InventoryReason::InterruptedCreation
+                }
                 _ => InventoryReason::UnknownProcess,
             };
         }

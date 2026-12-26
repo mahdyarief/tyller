@@ -3,6 +3,7 @@
 use super::*;
 
 pub(super) struct ReserveCall<'a> {
+    pub registry: Option<&'a workspace::WorkspaceRegistry>,
     pub(super) host: &'a mut Workers,
     pub(super) view: &'a HostView<'a>,
     pub space_id: &'a str,
@@ -108,7 +109,15 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
             }
         }
     }
-    let members_view: Vec<Value> = call
+    let placements = placement::review(
+        call.registry,
+        call.root,
+        call.space_id,
+        call.session,
+        &effective,
+        &call.host.tasklists,
+    )?;
+    let mut members_view: Vec<Value> = call
         .members
         .iter()
         .enumerate()
@@ -124,6 +133,9 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
             )
         })
         .collect();
+    for (member, placement) in members_view.iter_mut().zip(&placements) {
+        member["checkout"] = json!(placement.summary("review"));
+    }
     let key = fingerprint((
         &call.session,
         &call.space_id,
@@ -167,7 +179,7 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
             call.view,
             ReserveRequest {
                 idempotency_key: key.clone(),
-                fingerprint: digest.clone(),
+                fingerprint: fingerprint((&digest, &placements))?,
                 deadline_ms: deadline,
                 members: specs,
             },
@@ -205,6 +217,7 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
                 .map(|s| s.as_ref().map(|p| p.run.clone()))
                 .collect(),
             task_closed,
+            placements,
         });
     Ok(ReservedReply {
         members: members_view,

@@ -97,6 +97,7 @@ pub(super) fn auto_start_with(
                 let run_id = run_id.unwrap_or_else(|| start.proposal_id.clone());
                 let task = tasks::Task {
                     retry_of: None,
+                    checkout: None,
                     task_id: run_id.clone(),
                     title: start
                         .member

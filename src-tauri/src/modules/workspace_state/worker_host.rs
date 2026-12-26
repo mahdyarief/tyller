@@ -59,6 +59,7 @@ struct Ticket {
     /// Tasks already closed by a person when the review opened; a later close
     /// makes the approval stale.
     task_closed: Vec<u32>,
+    placements: Vec<placement::ReviewPlacement>,
 }
 
 impl Ticket {
@@ -118,6 +119,7 @@ mod continuation;
 mod coordinator;
 mod delegation;
 mod panel_topic;
+mod placement;
 mod tasks;
 pub(crate) use continuation::session_seen;
 pub(crate) use delegation::public_agent;

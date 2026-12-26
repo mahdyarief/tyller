@@ -314,8 +314,14 @@ pub(super) fn execute_inner(
                             }
                             visible_leaf(app, &s.model, &req.space_id, run.tab, run.pane, run.pty)?;
                         }
-                        response["path"] =
-                            json!(host.reported_file(&req.space_id, root, run_id, artifact)?);
+                        let file = host.reported_file(&req.space_id, root, run_id, artifact)?;
+                        if !app
+                            .state::<workspace::WorkspaceRegistry>()
+                            .is_authorized(Path::new(&file))
+                        {
+                            return Err("permission_denied".into());
+                        }
+                        response["path"] = json!(file);
                     }
                     Action::Takeover { run_id, revision } => {
                         host.take_over(&view, run_id, *revision)?;
@@ -337,6 +343,7 @@ pub(super) fn execute_inner(
                         let settings = agent_settings(app);
                         let ptys = app.state::<PtyState>();
                         let reply = reserve_action(ReserveCall {
+                            registry: Some(&app.state::<workspace::WorkspaceRegistry>()),
                             host: &mut host,
                             view: &view,
                             space_id: &req.space_id,
