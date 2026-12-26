@@ -1,7 +1,7 @@
 import { createSignal, createEffect, Switch, Match } from "solid-js";
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import { validateOfficeArchive, MAX_OFFICE_PREVIEW_BYTES } from "@/features/editor/lib/officeArchive";
-import { renderDocxNodes } from "@/features/editor/lib/docxHtml";
+import { renderDocxNodes } from "@/features/editor/lib/RenderDocxNodes";
 
 
 function PreviewMessage(props: { children: any }) {
