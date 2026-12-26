@@ -1655,3 +1655,65 @@ fn only_a_missing_file_is_empty_and_an_unreadable_file_is_not_set_aside() {
     assert!(path.is_dir(), "nothing is renamed on a read error");
     assert!(!dir.path().join("tasklist-dir.json.bad").exists());
 }
+
+#[test]
+fn done_means_survives_review_progress_and_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tasks.json");
+    let mut list = TaskList::new();
+    let criteria = "🍏".repeat(240);
+    let t = create_with_criteria(&mut list, "Export", "", &criteria, 1).unwrap();
+    assert_eq!(t.revision, 1);
+    let edit = Change {
+        done_means: Some("CSV round trip".into()),
+        ..Default::default()
+    };
+    assert!(agent_update(&mut list, t.id, 0, edit.clone(), WorkerView::default(), 2).is_err());
+    assert_eq!(list.tasks[0], t);
+    agent_update(&mut list, t.id, 1, edit, WorkerView::default(), 2).unwrap();
+    for event in [
+        WorkerEvent::Started { run: "w".into() },
+        WorkerEvent::Progress { run: "w".into() },
+        WorkerEvent::ReportedDone { run: "w".into() },
+    ] {
+        worker_event(&mut list, t.id, event, true, 3).unwrap();
+    }
+    assert_eq!(list.tasks[0].status, Status::Waiting);
+    std::fs::write(&path, serde_json::to_vec(&list).unwrap()).unwrap();
+    let mut list = load(&path).unwrap();
+    after_restart(&mut list, &[], true, 4);
+    assert_eq!(list.tasks[0].done_means.as_deref(), Some("CSV round trip"));
+    let revision = list.tasks[0].revision;
+    let clear = Change {
+        done_means: Some(String::new()),
+        ..Default::default()
+    };
+    person_update(&mut list, t.id, revision, clear, 5).unwrap();
+    assert!(list.tasks[0].done_means.is_none());
+}
+
+#[test]
+fn old_file_at_byte_limit_loads_and_oversize_changes_are_atomic() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tasks.json");
+    let mut list = TaskList::new();
+    create(&mut list, "A", "", 1).unwrap();
+    list.forgotten.push(String::new());
+    let bytes = serde_json::to_vec(&list).unwrap();
+    assert!(!String::from_utf8(bytes.clone())
+        .unwrap()
+        .contains("doneMeans"));
+    list.forgotten[0] = "x".repeat(256 * 1024 - bytes.len());
+    let bytes = serde_json::to_vec(&list).unwrap();
+    assert_eq!(bytes.len(), 256 * 1024);
+    std::fs::write(&path, bytes).unwrap();
+    let mut loaded = load(&path).unwrap();
+    assert_eq!(loaded, list);
+    let edit = Change {
+        done_means: Some("🍏".repeat(240)),
+        ..Default::default()
+    };
+    assert!(person_update(&mut loaded, 1, 1, edit, 2).is_err());
+    assert!(create_with_criteria(&mut loaded, "B", "", "x", 3).is_err());
+    assert_eq!(loaded, list);
+}

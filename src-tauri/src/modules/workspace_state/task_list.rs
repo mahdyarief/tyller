@@ -96,6 +96,8 @@ pub struct Task {
     pub status: Status,
     #[serde(default)]
     pub note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_means: Option<String>,
     #[serde(default)]
     pub runs: Vec<String>,
     pub set_by: SetBy,
@@ -220,6 +222,7 @@ pub struct Update {
 pub struct Change {
     pub title: Option<String>,
     pub note: Option<String>,
+    pub done_means: Option<String>,
     pub status: Option<Status>,
 }
 
@@ -352,17 +355,30 @@ fn lookup(list: &TaskList, id: u32) -> Result<usize, TaskError> {
 }
 
 pub fn create(list: &mut TaskList, title: &str, note: &str, now: u64) -> Result<Task, TaskError> {
+    create_with_criteria(list, title, note, "", now)
+}
+
+pub fn create_with_criteria(
+    list: &mut TaskList,
+    title: &str,
+    note: &str,
+    criteria: &str,
+    now: u64,
+) -> Result<Task, TaskError> {
     validate_title(title)?;
     validate_note(note)?;
+    let done_means = text::criteria_value(criteria)?;
     if list.open_count() >= MAX_OPEN {
         return Err(TaskError::new("queue_full", "close tasks first"));
     }
+    let previous = list.next_id;
     let id = next_id(list);
     let task = Task {
         id,
         title: title.to_owned(),
         status: Status::Planned,
         note: note.to_owned(),
+        done_means,
         runs: Vec::new(),
         set_by: SetBy::Agent,
         revision: 1,
@@ -372,7 +388,7 @@ pub fn create(list: &mut TaskList, title: &str, note: &str, now: u64) -> Result<
         reported_run: None,
         proposed: false,
     };
-    list.tasks.push(task.clone());
+    store::insert(list, task.clone(), previous)?;
     Ok(task)
 }
 
@@ -383,24 +399,26 @@ fn apply_change(
     now: u64,
     person: bool,
 ) -> Result<Option<Task>, TaskError> {
-    if let Some(title) = &change.title {
-        validate_title(title)?;
-    }
-    if let Some(note) = &change.note {
-        validate_note(note)?;
-    }
+    change.title.as_deref().map(validate_title).transpose()?;
+    change.note.as_deref().map(validate_note).transpose()?;
     let title = change.title.clone().unwrap_or_else(|| old.title.clone());
     let note = change.note.clone().unwrap_or_else(|| old.note.clone());
+    let done_means = match &change.done_means {
+        Some(text) => text::criteria_value(text)?,
+        None => old.done_means.clone(),
+    };
     let status = change.status.unwrap_or(old.status);
     if status == Status::NeedsYou && note.trim().is_empty() && !person {
         return Err(TaskError::new("note_required", "needs you requires a note"));
     }
-    if title == old.title && note == old.note && status == old.status {
+    let same_text = title == old.title && note == old.note && done_means == old.done_means;
+    if same_text && status == old.status {
         return Ok(None);
     }
     Ok(Some(Task {
         title,
         note,
+        done_means,
         status,
         set_by,
         revision: old.revision.saturating_add(1),
@@ -434,12 +452,7 @@ pub fn person_update(
             changed: false,
         });
     };
-    list.tasks[index] = task.clone();
-    trim_closed(list);
-    Ok(Update {
-        task,
-        changed: true,
-    })
+    store::replace(list, index, task)
 }
 
 /// An agent writes within the facts: a closed-by-person task is final, a
@@ -478,12 +491,7 @@ pub fn agent_update(
             changed: false,
         });
     };
-    list.tasks[index] = task.clone();
-    trim_closed(list);
-    Ok(Update {
-        task,
-        changed: true,
-    })
+    store::replace(list, index, task)
 }
 
 #[cfg(test)]

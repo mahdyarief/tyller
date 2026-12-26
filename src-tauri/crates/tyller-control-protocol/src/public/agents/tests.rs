@@ -361,3 +361,26 @@ fn one_answer_names_every_problem_as_the_caller_calls_it() {
         ["NAME is required", "BRIEF is required"]
     );
 }
+
+#[test]
+fn done_means_is_optional_single_line_and_editable_alone() {
+    let create = json!({"title":"Test","requestId":"q","doneMeans":"🍏".repeat(240)});
+    assert_eq!(validate("task_create", create.clone()).unwrap(), create);
+    let clear = json!({"task":1,"revision":2,"doneMeans":""});
+    assert_eq!(validate("task_update", clear.clone()).unwrap(), clear);
+    for invalid in [json!("a\nb"), json!("a".repeat(241)), json!(1)] {
+        assert_invalid(
+            "task_update",
+            json!({"task":1,"revision":2,"doneMeans":invalid}),
+        );
+    }
+    assert_invalid(
+        "task_create",
+        json!({"name":"w","brief":"b","requestId":"q","doneMeans":"x"}),
+    );
+    assert!(validate(
+        "task_update",
+        json!({"task":1,"revision":2,"status":"waiting"})
+    )
+    .is_ok());
+}

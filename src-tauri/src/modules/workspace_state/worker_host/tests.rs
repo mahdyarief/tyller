@@ -3201,6 +3201,7 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
             "create-1",
             "Fix CSV import",
             "Read the parser first",
+            "",
             now,
         )
         .unwrap();
@@ -3871,7 +3872,7 @@ fn task_list_writes_are_taken_under_lock_and_flushed_after_release() {
         let mut guard = locked.lock().unwrap();
         guard
             .tasklists
-            .agent_create("space", 1, 1, "req-1", "One", "", 10)
+            .agent_create("space", 1, 1, "req-1", "One", "", "", 10)
             .unwrap();
         assert!(
             !path.exists(),
@@ -4246,16 +4247,20 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
     let now = clock();
     let task = host
         .tasklists
-        .agent_create(&space, 7, 1, "req-a", "Task A", "note", now)
+        .agent_create(&space, 7, 1, "req-a", "Task A", "note", "CSV", now)
         .unwrap();
     let again = host
         .tasklists
-        .agent_create(&space, 7, 1, "req-a", "Task A", "note", now + 1)
+        .agent_create(&space, 7, 1, "req-a", "Task A", "note", "CSV", now + 1)
         .unwrap();
     assert_eq!(again.id, task.id);
+    assert_eq!(again.done_means.as_deref(), Some("CSV"));
+    for person in [false, true] {
+        assert_eq!(tasks::task_json(&again, None, person)["doneMeans"], "CSV");
+    }
     assert_eq!(
         host.tasklists
-            .agent_create(&space, 7, 1, "req-a", "Task A", "other", now)
+            .agent_create(&space, 7, 1, "req-a", "Task A", "other", "", now)
             .unwrap_err(),
         "request_conflict"
     );
@@ -4346,13 +4351,14 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
                 &format!("rate-{i}"),
                 &format!("Rate {i}"),
                 "",
+                "",
                 now,
             )
             .unwrap();
     }
     assert_eq!(
         host.tasklists
-            .agent_create(&space, 9, 1, "rate-30", "Rate 30", "", now)
+            .agent_create(&space, 9, 1, "rate-30", "Rate 30", "", "", now)
             .unwrap_err(),
         "rate_limited"
     );
@@ -4395,7 +4401,7 @@ fn unbind_wakes_agent_tasks_and_clear_tasks_removes_closed_ones() {
     let now = clock();
     let task = host
         .tasklists
-        .agent_create(&space, 7, 1, "req-u", "Agent task", "", now)
+        .agent_create(&space, 7, 1, "req-u", "Agent task", "", "", now)
         .unwrap();
     host.unbind(&space, true, true).unwrap();
     let ended = host.tasklists.task(&space, task.id).unwrap();
