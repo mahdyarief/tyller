@@ -29,7 +29,6 @@ mod type_brief;
 #[cfg(unix)]
 mod unix_reader;
 mod view;
-mod wake;
 mod wire;
 pub(crate) mod worker;
 
