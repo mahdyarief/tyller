@@ -189,7 +189,7 @@ pub(super) fn validate_endpoint(
 }
 
 #[cfg(unix)]
-pub(super) fn process_is_alive(pid: u32) -> bool {
+pub fn process_is_alive(pid: u32) -> bool {
     let Ok(pid) = libc::pid_t::try_from(pid) else {
         return false;
     };
@@ -201,7 +201,7 @@ pub(super) fn process_is_alive(pid: u32) -> bool {
 }
 
 #[cfg(windows)]
-pub(super) fn process_is_alive(pid: u32) -> bool {
+pub fn process_is_alive(pid: u32) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED};
     use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 

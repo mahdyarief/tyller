@@ -22,8 +22,7 @@ use tyller_control_protocol::{
 };
 
 use args::{extract_json_flag, parse_args};
-#[cfg(test)]
-use connection::process_is_alive;
+pub use connection::process_is_alive;
 use connection::{
     connect_control, load_endpoint, parse_loopback_address, read_response, request_id,
     send_request, validate_endpoint, write_request,

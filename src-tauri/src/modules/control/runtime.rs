@@ -1,4 +1,5 @@
 use super::*;
+use tyller_cli::process_is_alive;
 
 pub(super) fn generate_token() -> Result<String, String> {
     let mut bytes = [0_u8; 32];
@@ -132,37 +133,6 @@ pub(super) fn launcher_dir_is_stale(
         Err(_) => modified
             .and_then(|modified| now.duration_since(modified).ok())
             .is_some_and(|age| age >= STALE_LAUNCHER_MAX_AGE),
-    }
-}
-
-#[cfg(unix)]
-fn process_is_alive(pid: u32) -> bool {
-    let Ok(pid) = libc::pid_t::try_from(pid) else {
-        return false;
-    };
-    if pid <= 0 {
-        return false;
-    }
-    let result = unsafe { libc::kill(pid, 0) };
-    result == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-}
-
-#[cfg(windows)]
-fn process_is_alive(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED};
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-
-    if pid == 0 {
-        return false;
-    }
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if !handle.is_null() {
-            CloseHandle(handle);
-            true
-        } else {
-            GetLastError() == ERROR_ACCESS_DENIED
-        }
     }
 }
 
