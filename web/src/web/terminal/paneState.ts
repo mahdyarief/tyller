@@ -1,7 +1,7 @@
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import type { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
 import { WheelAccumulator } from "@/features/terminal/ghostty/input/terminalWheel";
-import { fitTerminalViewport } from "@/features/terminal/ghostty/gpu/TerminalFit";
+import { fitTerminalViewport } from "@/features/terminal/ghostty/gpu/terminalFit";
 import type { TerminalFontMetrics } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import type { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";

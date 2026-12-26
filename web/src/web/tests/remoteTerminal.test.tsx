@@ -171,7 +171,7 @@ vi.mock("@/features/terminal/ghostty/GhosttyBlocks", () => ({
   },
 }));
 
-vi.mock("@/features/terminal/ghostty/gpu/TerminalFit", () => ({
+vi.mock("@/features/terminal/ghostty/gpu/terminalFit", () => ({
   fitTerminalViewport: () => ({ cols: 100, rows: 40 }),
 }));
 

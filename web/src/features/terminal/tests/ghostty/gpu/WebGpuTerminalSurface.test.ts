@@ -13,7 +13,7 @@ import {
   SCREEN_OFFSET,
   SCREEN_UNIFORM_BYTES,
 } from "@/features/terminal/ghostty/gpu/shaders";
-import { TERMINAL_RIGHT_GUTTER_CSS_PX } from "@/features/terminal/ghostty/gpu/TerminalFit";
+import { TERMINAL_RIGHT_GUTTER_CSS_PX } from "@/features/terminal/ghostty/gpu/terminalFit";
 import { WebGpuTerminalSurface } from "@/features/terminal/ghostty/gpu/WebGpuTerminalSurface";
 import {
   WebGpuWindowCanvas,

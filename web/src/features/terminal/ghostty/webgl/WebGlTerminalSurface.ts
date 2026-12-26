@@ -29,7 +29,7 @@ import {
 import {
   fitTerminalViewport,
   TERMINAL_RIGHT_GUTTER_CSS_PX,
-} from "../gpu/TerminalFit";
+} from "../gpu/terminalFit";
 import { TerminalFitQueue } from "../gpu/TerminalFitQueue";
 import type {
   TerminalFontMetrics,

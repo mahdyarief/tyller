@@ -31,7 +31,7 @@ import { SCREEN_UNIFORM_BYTES } from "./shaders";
 import {
   fitTerminalViewport,
   TERMINAL_RIGHT_GUTTER_CSS_PX,
-} from "./TerminalFit";
+} from "./terminalFit";
 import { TerminalFitQueue, type TerminalFitBounds } from "./TerminalFitQueue";
 import {
   cursorRect,
