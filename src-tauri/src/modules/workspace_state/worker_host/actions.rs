@@ -7,7 +7,7 @@ pub(super) fn send_message(
     admission: Admission<'_>,
     s: &Session,
     host: &mut Workers,
-    (run_id, revision): (&str, u64),
+    (run_id, revision, question_revision): (&str, u64, Option<u32>),
     request_id: &str,
     message: &str,
     artifact: Option<&str>,
@@ -47,11 +47,31 @@ pub(super) fn send_message(
         Some((base, rel)) => (Some(base.as_str()), Some(rel.as_str())),
         None => (None, None),
     };
-    run.inbox
-        .send("user", run_id, request_id, message, root, relative)
-        .map_err(failure)?;
-    let answered = run.answered();
-    if answered {
+    if run.to_coordinator(
+        host.coordinators
+            .get(&req.space_id)
+            .is_some_and(|c| c.live && Some(c.pty) == run.coordinator),
+    ) {
+        return Err("stale_context".into());
+    }
+    if run.deliver_message(
+        "user",
+        run_id,
+        request_id,
+        message,
+        (root, relative),
+        question_revision,
+    )? {
+        if question_revision.is_some() {
+            host.tasklists.run_event(
+                &req.space_id,
+                run_id,
+                &run.title,
+                super::super::task_list::WorkerEvent::Progress { run: run_id.into() },
+                false,
+                clock(),
+            );
+        }
         host.tasks.touch(&req.space_id);
     }
     Ok(host.snapshot(&view))

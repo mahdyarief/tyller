@@ -1729,6 +1729,7 @@ fn artifact_confined_to_trusted_root() {
 
 fn message(root: &str, path: Option<&str>) -> mailbox::Message {
     mailbox::Message {
+        question_revision: None,
         sender: "user".into(),
         recipient: "run".into(),
         request_id: "req".into(),

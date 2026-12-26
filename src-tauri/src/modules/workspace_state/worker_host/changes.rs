@@ -141,6 +141,7 @@ impl Workers {
         for id in runs {
             if let Some(run) = self.live.get_mut(&id) {
                 if run.space == space && run.report_state.as_deref() == Some("question") {
+                    run.inbox.pending = None;
                     run.report_state = None;
                     run.updated_at = now;
                 }
@@ -310,6 +311,7 @@ impl Workers {
         run.paste_state = None;
         run.talk.lose();
         run.revision = changed.worker_revision;
+        run.answered();
         run.inbox.withdraw_all();
         Ok(())
     }

@@ -155,6 +155,11 @@ impl Workers {
                 "messages":run.inbox.list(id).map(|m| m.into_iter().map(|e| json!({"sender":e.sender,
                     "text":e.text,"artifact":e.result.and_then(|r|r.path)})).collect::<Vec<_>>())
                     .unwrap_or_default()});
+            run.show_question(&mut row, child);
+            if run.to_coordinator(child) {
+                row["status"] = json!("reported");
+                row["canSend"] = json!(false);
+            }
             row["conversation"] = json!(conversation(run.continued));
             if run.is_free() {
                 row["free"] = json!(true);
@@ -183,7 +188,7 @@ impl Workers {
                     row["pasteState"] = json!(state);
                 }
             }
-            if view.permissions.allows(Permission::Assign) {
+            if view.permissions.allows(Permission::Assign) && !run.to_coordinator(child) {
                 run.add_wait(&mut row);
             }
             runs.push(row);

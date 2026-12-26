@@ -14,6 +14,8 @@ mod auto;
 mod calls;
 mod dispatch;
 mod proposals;
+#[cfg(test)]
+mod question_tests;
 mod replies;
 
 pub(super) use auto::*;

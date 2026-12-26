@@ -61,7 +61,10 @@ pub(super) fn worker_call(
             let mut page = Vec::new();
             let mut size = 0;
             for m in messages.into_iter().rev().filter(|m| !m.withdrawn) {
-                let value = json!({"requestId":m.request_id,"message":m.text,"artifact":m.result.and_then(|r|r.path)});
+                let mut value = json!({"requestId":m.request_id,"message":m.text,"artifact":m.result.and_then(|r|r.path)});
+                if let Some(rev) = m.question_revision {
+                    value["questionRevision"] = json!(rev);
+                }
                 size += value.to_string().len();
                 if size > 24000 {
                     break;
@@ -83,11 +86,17 @@ pub(super) fn worker_call(
             if !matches!(state, "progress" | "question" | "failed" | "done") {
                 return Err("invalid_params".into());
             }
-            run.set_report_state(message, file, (state != "progress").then_some(state));
+            if run.inbox.pending.is_some() {
+                return Err("question_pending".into());
+            }
             // A name can move to another tab after a report. The approval
             // revision must not match a different worker's report.
             *report_seq = report_seq.checked_add(1).ok_or("revision_overflow")?;
+            run.set_report_state(message, file, (state != "progress").then_some(state));
             run.task_revision = *report_seq;
+            if state == "question" {
+                run.ask(args, coordinator_live);
+            }
             tasks.touch(&meta.id);
             let now = clock();
             let title = run.title.clone();
@@ -112,7 +121,9 @@ pub(super) fn worker_call(
                     tasklists.link_run(&meta.id, &run_id, &title, now);
                 }
             }
-            Ok(json!({"status":run_status(run)}))
+            let mut reply = json!({"status":run_status(run)});
+            run.show_question(&mut reply, coordinator_live);
+            Ok(reply)
         }
         _ => Err("permission_denied".into()),
     }

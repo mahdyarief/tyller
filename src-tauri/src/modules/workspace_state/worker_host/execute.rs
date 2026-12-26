@@ -284,13 +284,14 @@ pub(super) fn execute_inner(
                         response = host.snapshot(&view);
                     }
                     Action::SendMessage {
+                        question_revision,
                         run_id,
                         revision,
                         request_id,
                         message,
                         artifact,
                     } => {
-                        let run = (run_id.as_str(), *revision);
+                        let run = (run_id.as_str(), *revision, *question_revision);
                         response = send_message(
                             admission,
                             s,
