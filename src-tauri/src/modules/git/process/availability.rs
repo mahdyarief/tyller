@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::modules::workspace::workspace_key as workspace_cache_key;
+
 #[derive(Clone)]
 pub(super) enum Availability {
     Ok,
@@ -22,14 +24,6 @@ fn availability_cell() -> &'static Mutex<HashMap<String, AvailabilityCache>> {
 
 pub(super) fn prune_expired_availability_entries(cache: &mut HashMap<String, AvailabilityCache>) {
     cache.retain(|_, entry| entry.checked_at.elapsed() < AVAILABILITY_TTL);
-}
-
-fn workspace_cache_key(workspace: &WorkspaceEnv) -> String {
-    match workspace {
-        WorkspaceEnv::Local => "local".into(),
-        WorkspaceEnv::Wsl { distro } => format!("wsl:{distro}"),
-        WorkspaceEnv::Ssh { host } => format!("ssh:{host}"),
-    }
 }
 
 pub fn ensure_git_available(workspace: &WorkspaceEnv) -> Result<()> {

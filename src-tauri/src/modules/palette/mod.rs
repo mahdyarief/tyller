@@ -13,7 +13,7 @@ use tyller_state::palette::{
 
 use super::fs::{blocking, grep, index::FileIndexState, search};
 use super::history::HistoryState;
-use super::workspace::WorkspaceEnv;
+use super::workspace::{workspace_key, WorkspaceEnv};
 
 #[derive(Default)]
 pub struct PaletteState {
@@ -65,14 +65,6 @@ pub struct PaletteScope {
     workspace: WorkspaceEnv,
     #[serde(default)]
     show_hidden: bool,
-}
-
-fn workspace_key(workspace: &WorkspaceEnv) -> String {
-    match workspace {
-        WorkspaceEnv::Local => "local".into(),
-        WorkspaceEnv::Wsl { distro } => format!("wsl:{distro}"),
-        WorkspaceEnv::Ssh { host } => format!("ssh:{host}"),
-    }
 }
 
 #[derive(Serialize, Type)]
