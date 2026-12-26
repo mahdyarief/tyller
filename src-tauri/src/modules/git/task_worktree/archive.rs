@@ -275,7 +275,12 @@ pub fn archive_verified<'a>(
         Some(target) if target.branch == task.branch && target.expected_tip == snapshot.parent => {
             target
         }
-        Some(_) => return Err(GitError::command("task archive", "task branch or tip changed")),
+        Some(_) => {
+            return Err(GitError::command(
+                "task archive",
+                "task branch or tip changed",
+            ))
+        }
         None => {
             integration =
                 worktree::manual_integration(&worktree::list(registry, &task.root, workspace)?);
