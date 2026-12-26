@@ -9,18 +9,22 @@ export default function QuestionChoices(props: {
 }) {
   return (
     <Show when={props.run.questionRevision !== undefined}>
-      <p class="text-koma-dim">Reply in the inbox. This grants no permissions.</p>
+      <p class="text-koma-dim">
+        Reply in the inbox. This grants no permissions.
+      </p>
       <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
         <For each={props.run.choices}>
           {(choice, index) => (
             <Button
               type="button"
               variant="outline"
-              class="h-auto min-h-11 max-w-full whitespace-normal break-all"
+              class="max-w-full"
+              title={choice}
               disabled={props.disabled}
               onClick={() => props.answer(choice)}
             >
-              {choice}{index() === props.run.suggestedIndex ? " (suggested)" : ""}
+              <span class="truncate">{choice}</span>
+              {index() === props.run.suggestedIndex ? " (suggested)" : ""}
             </Button>
           )}
         </For>
