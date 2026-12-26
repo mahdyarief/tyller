@@ -257,3 +257,10 @@ export default function WorkerHandoff(props: Props) {
     </div>
   );
 }
+
+export function canFollowUp(run?: Run, finished?: string) {
+  if (finished === "unknown" || finished === "failed") return false;
+  if (run?.status === "unknown") return false;
+  if (!run || (run.status !== "failed" && !run.canRetry)) return true;
+  return run.canRetry === true && run.canStop === true && !run.byHand && run.tabId != null;
+}

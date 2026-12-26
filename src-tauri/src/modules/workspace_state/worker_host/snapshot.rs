@@ -56,6 +56,9 @@ impl Workers {
             } else {
                 run.look(state);
                 run.follow_tab(model, view.activation_epoch);
+                run.hands.bound = run.report_state.as_deref() == Some("failed")
+                    && terminal_leaf(model, run.tab, run.pane)
+                        .is_some_and(|(t, _)| continuation::shows(&t.tree, run.pane, run.pty));
             }
         }
         for id in gone {
@@ -161,6 +164,12 @@ impl Workers {
                 row["canSend"] = json!(false);
             }
             row["conversation"] = json!(conversation(run.continued));
+            if let Some(id) = &run.retry_of {
+                row["retryOf"] = json!(id);
+            }
+            if self.retry_task(view, id, run).is_some() {
+                row["canRetry"] = json!(true);
+            }
             if run.is_free() {
                 row["free"] = json!(true);
             }

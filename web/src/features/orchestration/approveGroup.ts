@@ -263,6 +263,7 @@ export const SENT_KEYS = [
   "skills",
   "taskSkills",
   "origin",
+  "retryOf",
   "task",
 ] as const;
 

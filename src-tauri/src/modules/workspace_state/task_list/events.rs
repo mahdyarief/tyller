@@ -325,3 +325,7 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
     }
     added
 }
+
+pub fn retry_target(task: &Task, run: &str) -> bool {
+    !task.status.is_closed() && is_newest_run(task, run)
+}

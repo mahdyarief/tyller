@@ -167,6 +167,7 @@ export function createTaskListState(props: TasksPageProps) {
       role: item.role ?? undefined,
       title: item.title,
       origin: item.id,
+      ...(item.run?.canRetry && item.task != null ? { retryOf: item.id } : {}),
       task: item.task,
       tabName: item.tabName || "worker-1",
       brief: "",

@@ -574,6 +574,7 @@ fn pre_start_failure_restores_pending_for_retry() {
 
 pub(super) fn live(space: &str) -> Live {
     Live {
+        retry_of: None,
         inbox: Default::default(),
         provider: "codex".into(),
         model: None,

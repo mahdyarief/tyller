@@ -23,6 +23,8 @@ const MAX_BYTES: usize = 256 * 1024;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Task {
     pub task_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_of: Option<String>,
     pub title: String,
     pub tab_name: String,
     pub provider: String,
@@ -47,6 +49,7 @@ impl Task {
     pub(super) fn running(id: &str, run: &Live) -> Self {
         Self {
             task_id: id.to_owned(),
+            retry_of: run.retry_of.clone(),
             title: run.title.clone(),
             tab_name: run.name.clone(),
             provider: run.provider.clone(),
@@ -63,6 +66,7 @@ impl Task {
     pub(super) fn finished(id: &str, run: &Live, state: &str, now: u64) -> Self {
         Self {
             task_id: id.to_owned(),
+            retry_of: run.retry_of.clone(),
             title: run.title.clone(),
             tab_name: run.name.clone(),
             provider: run.provider.clone(),
@@ -288,7 +292,18 @@ impl Tasks {
     fn encode(&self, finished: Vec<Task>, running: Vec<Task>) -> Vec<u8> {
         let mut tasks = running;
         tasks.extend(finished);
-        serde_json::to_vec(&File { tasks }).unwrap_or_default()
+        let mut file = File { tasks };
+        let mut bytes = serde_json::to_vec(&file).unwrap_or_default();
+        if bytes.len() > MAX_BYTES {
+            // Running records come first, followed by the newest outcomes.
+            let mut size = bytes.len();
+            while size > MAX_BYTES {
+                let Some(last) = file.tasks.pop() else { break };
+                size = size.saturating_sub(serde_json::to_vec(&last).unwrap_or_default().len() + 1);
+            }
+            bytes = serde_json::to_vec(&file).unwrap_or_default();
+        }
+        bytes
     }
 }
 
@@ -431,4 +446,21 @@ pub(super) fn flush(writes: Vec<(PathBuf, Vec<u8>)>) -> Vec<PathBuf> {
         }
     }
     failed
+}
+
+#[cfg(test)]
+#[test]
+fn retry_history_keeps_newest_results_within_the_read_budget() {
+    let mut run = super::tests::live("space");
+    run.retry_of = Some("earlier".into());
+    run.report = Some("\\".repeat(2048));
+    run.title = "界".repeat(80);
+    let records = (0..MAX_FINISHED)
+        .map(|i| Task::finished(&i.to_string(), &run, "failed", 1))
+        .collect();
+    let bytes = Tasks::default().encode(records, vec![Task::running("current", &run); 12]);
+    assert!(bytes.len() <= MAX_BYTES);
+    let file: File = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(file.tasks[12].task_id, "0");
+    assert!(file.tasks.len() < MAX_FINISHED + 12);
 }

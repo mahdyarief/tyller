@@ -16,6 +16,9 @@ pub(in super::super) fn leave_run_bare(
     let now = clock();
     let requested = state;
     let state = state.map(|s| {
+        if s == "done" && run.report_state.as_deref() == Some("failed") {
+            return "failed";
+        }
         if s == super::super::tasks::STOPPED_BY_PERSON {
             "stopped"
         } else {
