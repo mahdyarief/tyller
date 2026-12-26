@@ -16,6 +16,7 @@ mod changes;
 mod execute;
 mod files;
 mod live;
+mod questions;
 mod reach;
 mod reserve;
 mod snapshot;

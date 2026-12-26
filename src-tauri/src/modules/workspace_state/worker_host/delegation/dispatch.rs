@@ -85,6 +85,11 @@ pub(super) fn dispatch_scoped(
         if !op.is_empty() {
             run.called();
         }
+        let bound = coordinator_live
+            && (args["state"] != "question"
+                || coordinators
+                    .get(&meta.id)
+                    .is_some_and(|c| run.coordinator == Some(c.pty)));
         return worker_call(
             op,
             args,
@@ -92,7 +97,7 @@ pub(super) fn dispatch_scoped(
             (run_id, run),
             (tasks, tasklists),
             report_seq,
-            coordinator_live,
+            bound,
         );
     }
     let c = coordinator_for_caller(coordinators, &meta.id, pane, pty)?;
@@ -200,6 +205,16 @@ pub(super) fn dispatch_scoped(
             let task = tasklists
                 .agent_update_detail(&meta.id, pane, task_id, revision, change, worker, clock())
                 .map_err(task_update_error)?;
+            if status == Some(super::super::super::task_list::Status::NeedsYou) {
+                for id in &task.runs {
+                    if let Some(run) = live
+                        .get_mut(id)
+                        .filter(|r| current(r) && r.coordinator == Some(pty))
+                    {
+                        run.escalate_question();
+                    }
+                }
+            }
             if task.status.is_closed() {
                 c.proposals.retain(|_, proposal| {
                     proposal.member.as_ref().and_then(|member| member.task) != Some(task_id)
@@ -234,17 +249,20 @@ pub(super) fn dispatch_scoped(
                 .as_str()
                 .map(|path| confine_to_root(root, path));
             let file = file.transpose().map_err(file_refused)?;
-            run.inbox
-                .send(
-                    "coordinator",
-                    key,
-                    args["requestId"].as_str().ok_or("invalid_params")?,
-                    args["message"].as_str().ok_or("invalid_params")?,
+            let revision = args["questionRevision"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok());
+            if run.deliver_message(
+                "coordinator",
+                key,
+                args["requestId"].as_str().ok_or("invalid_params")?,
+                args["message"].as_str().ok_or("invalid_params")?,
+                (
                     file.as_ref().map(|(root, _)| root.as_str()),
                     file.as_ref().map(|(_, path)| path.as_str()),
-                )
-                .map_err(|e| e.code())?;
-            if run.answered() {
+                ),
+                revision,
+            )? {
                 tasks.touch(&meta.id);
             }
             Ok(json!({"status":"delivered","runId":key}))
@@ -427,7 +445,11 @@ pub(super) fn dispatch_scoped(
             }
             {
                 let r = live.get_mut(&run_id).ok_or("not_found")?;
-                if item["revision"] != args["revision"] || r.report.is_none() || r.complete {
+                if item["revision"] != args["revision"]
+                    || r.report.is_none()
+                    || r.complete
+                    || r.inbox.pending.is_some()
+                {
                     return Err("stale_context".into());
                 }
                 r.complete = true;

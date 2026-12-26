@@ -57,6 +57,7 @@ pub(crate) enum Action {
         revision: u64,
     },
     SendMessage {
+        question_revision: Option<u32>,
         run_id: String,
         revision: u64,
         request_id: String,
