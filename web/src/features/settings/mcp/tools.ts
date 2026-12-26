@@ -32,12 +32,14 @@ export type SaveResult = {
   file: string;
   status: "saved" | "unchanged" | "failed" | "pending";
   undo?: Undo;
+  error?: string;
 };
 export type FieldOperation =
   | { op: "replace"; value: unknown }
   | { op: "keep" | "clear" };
 export type ToolEdit = {
   source?: { agent: string; revision: string; name: string };
+  replaceVariant?: ToolEdit["source"];
   fields?: Record<string, FieldOperation>;
   keepAuthorization?: boolean;
 };
@@ -74,8 +76,8 @@ export const PRESETS: readonly Preset[] = [
   {
     name: "context7",
     label: "Library docs (Context7)",
-    about: "Library documentation.",
-    needs: "No key needed to begin. Freebuff also needs Node 20.18.1 or later.",
+    about: "Library docs.",
+    needs: "No key needed. Freebuff needs Node 20.18.1+.",
     entry: (agent) =>
       agent === "freebuff"
         ? npx("@upstash/context7-mcp")
@@ -84,8 +86,8 @@ export const PRESETS: readonly Preset[] = [
   {
     name: "playwright",
     label: "Browser (Playwright)",
-    about: "Browse and take screenshots.",
-    needs: "Needs Node 20 or later.",
+    about: "Browse and screenshot.",
+    needs: "Node 20+ required.",
     window: true,
     entry: () => npx("@playwright/mcp@latest"),
   },
@@ -93,7 +95,7 @@ export const PRESETS: readonly Preset[] = [
     name: "chrome-devtools",
     label: "Chrome DevTools",
     about: "Debug web pages.",
-    needs: "Needs Chrome and Node 20.19, 22.12 or later.",
+    needs: "Chrome and Node 20.19 or 22.12+ required.",
     window: true,
     entry: () => npx("chrome-devtools-mcp@latest"),
   },
@@ -104,7 +106,7 @@ export const withoutWindow = (entry: ToolEntry): ToolEntry => ({
   args: [...(entry.args as string[]), "--headless"],
 });
 
-const SHARED = ["command", "args", "env", "url", "headers"];
+export const SHARED = ["command", "args", "env", "url", "headers"];
 
 export function replaceFields(
   entry: ToolEntry,
@@ -142,18 +144,21 @@ export function present(entry: ToolEntry): string[] {
   return Array.isArray(entry.present) ? entry.present : [];
 }
 
-/** Only compare fields projected by the host. A different group can also
- * reflect a change within an opaque field, even with identical projections. */
 export function differences(variants: ToolRow[]): string[] {
-  const fields = ["transport", ...SHARED, "cwd", "other"];
-  return fields
-    .filter((key) => {
-      const values = variants.map(
-        ({ entry }) => entry[key] ?? present(entry).includes(key),
+  const changed = new Set<string>();
+  for (const { entry } of variants) {
+    for (const key of Object.values(
+      entry.differences ?? {},
+    ).flat() as string[]) {
+      const field = key.split(".")[0];
+      changed.add(
+        field === "env" || field === "headers"
+          ? "credentials"
+          : fieldLabel(field),
       );
-      return values.some((value) => value !== values[0]);
-    })
-    .map(fieldLabel);
+    }
+  }
+  return [...changed];
 }
 
 function fieldLabel(key: string) {
@@ -177,14 +182,13 @@ export function incompatibility(target: ToolTarget, entry: ToolEntry): string {
   if (!file) return target.hint || "Tyller knows no project file for its tools";
   if (file.error || !file.revision) return "Its file cannot be read";
   if (file.capabilities?.readOnly) return "Read-only";
-  if (!entry.transport && !entry.url && !entry.command) return "";
-  const transport = entry.transport ?? (entry.url ? "http" : "stdio");
-  const allowed = file.capabilities?.transports;
-  if (Array.isArray(allowed) && !allowed.includes(String(transport)))
+  const transport =
+    entry.transport ?? (entry.url ? "http" : entry.command && "stdio");
+  if (
+    transport &&
+    file.capabilities?.transports?.includes(String(transport)) === false
+  )
     return `Does not support ${transport}`;
-  if (!allowed && target.id === "freebuff" && transport !== "stdio")
-    return "Takes only tools that start with a command";
-  if (entry.other) return "Edit agent options in terminal";
   return "";
 }
 
@@ -196,6 +200,7 @@ const PROGRAMS: Record<string, string> = {
   claude: "claude",
   codex: "codex",
   agy: "antigravity",
+  antigravity: "antigravity",
   opencode: "opencode",
   // Both read the project file of Claude.
   openclaude: "claude",
@@ -206,12 +211,11 @@ const PROGRAMS: Record<string, string> = {
 /** The agent whose project file this one reads, if Tyller knows it. */
 export function toolAgent(agent: AgentProfile): string | undefined {
   if (startsFreebuff(agent)) return "freebuff";
-  if (agent.builtin)
-    return (
-      PROGRAMS[agent.id] ?? (agent.id === "antigravity" ? agent.id : undefined)
-    );
-  const program = agent.command.trim().split(/\s+/)[0]?.split("/").pop() ?? "";
-  return PROGRAMS[agent.integration ?? program];
+  const program = agent.builtin
+    ? agent.id
+    : (agent.integration ??
+      agent.command.trim().split(/\s+/)[0].split("/").pop());
+  return PROGRAMS[program ?? ""];
 }
 
 export type ToolTarget = {
@@ -231,35 +235,36 @@ export function toolTargets(
   unsupported: ToolConfig["unsupported"] = [],
 ): ToolTarget[] {
   const reads = (file: ToolFile, agent: AgentProfile) =>
-    Array.isArray(file.readers)
+    agent.builtin && file.readers
       ? file.readers.includes(agent.id)
       : toolAgent(agent) === file.agent;
   const known = files.map((file): ToolTarget => {
     const users = agents.filter((agent) => reads(file, agent));
-    const own = users.find((agent) => agent.id === file.agent);
     return {
       id: file.agent,
       label:
         users.map((user) => user.label).join(", ") ||
         file.readers?.join(", ") ||
         file.agent,
-      icon: own?.icon ?? "agent",
+      icon: users.find((agent) => agent.id === file.agent)?.icon ?? "agent",
       file,
-      commands: users
-        .filter((agent) => agent.builtin && agent.enabled)
-        .map((agent) => agent.command),
+      commands: users.flatMap((agent) =>
+        agent.builtin && agent.enabled ? [agent.command] : [],
+      ),
     };
   });
-  const others = agents
-    .filter((agent) => !files.some((file) => reads(file, agent)))
-    .map(({ id, label, icon }) => ({
+  for (const agent of agents) {
+    if (files.some((file) => reads(file, agent))) continue;
+    const { id, label, icon } = agent;
+    known.push({
       id,
       label,
       icon,
       commands: [],
       hint: unsupported.find((item) => item.agent === id)?.hint,
-    }));
-  return [...known, ...others];
+    });
+  }
+  return known;
 }
 
 /** What to do after a tool was written, one line per agent. */
@@ -270,17 +275,24 @@ export function nextStep(
 ): string {
   const { id, label } = target;
   const remote =
-    (entry.url || entry.transport === "http") &&
-    !entry.headers &&
-    !present(entry).includes("headers");
+    entry.url && !entry.headers && !present(entry).includes("headers");
+  const restart = `${label}: restart.`;
   if (id === "claude")
-    return `${label}: restart. Claude asks once to approve.${remote ? " Sign in via /mcp." : ""}`;
+    return (
+      restart +
+      " Claude asks once to approve." +
+      (remote ? " Sign in via /mcp." : "")
+    );
   if (id === "codex")
-    return `${label}: restart in a project you trust.${remote ? ` Run codex mcp login ${name} if needed.` : ""}`;
-  return `${label}: restart in a trusted project.${remote ? " Sign in if prompted." : ""}`;
+    return (
+      restart +
+      " Use a project you trust." +
+      (remote ? ` Run codex mcp login ${name}.` : "")
+    );
+  return restart + (remote ? " Sign in if prompted." : "");
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
 /** Reads one tool, also as documentation shows it: inside its name, or inside
@@ -294,14 +306,12 @@ export function parseTool(
   } catch {
     return "Invalid JSON.";
   }
-  if (isObject(value) && isObject(value.mcpServers)) value = value.mcpServers;
-  if (!isObject(value)) return "Write one tool as a JSON object.";
-  const inner = Object.entries(value);
-  if (!inner.length || !inner.every(([, item]) => isObject(item)))
-    return { entry: value };
-  const [name, entry] = inner[0];
+  if (!isObject(value)) return "Use a JSON object.";
+  const tools = isObject(value.mcpServers) ? value.mcpServers : value;
+  const names = Object.keys(tools);
+  const name = names[0];
   // {"env": {...}} alone is a tool that is not finished yet.
-  if (SHARED.includes(name)) return { entry: value };
-  if (inner.length > 1) return "Paste one tool at a time.";
-  return { name, entry: entry as ToolEntry };
+  if (SHARED.includes(name) || !isObject(tools[name])) return { entry: tools };
+  if (names.length > 1) return "Paste one tool at a time.";
+  return { name, entry: tools[name] };
 }

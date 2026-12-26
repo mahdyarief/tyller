@@ -53,6 +53,7 @@ it("uses host groups even when redacted arguments and options look equal", () =>
     command: "node",
     present: ["command"],
     other: true,
+    differences: { 1: ["args", "other"] },
     group: 2,
   };
   expect(differences(row.variants)).toEqual(["arguments", "other options"]);

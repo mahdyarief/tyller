@@ -85,6 +85,9 @@ function config(
       agent,
       file,
       revision: `${agent}-1`,
+      capabilities: {
+        transports: agent === "freebuff" ? ["stdio"] : ["stdio", "http"],
+      },
       servers: servers[agent] ?? {},
     })),
     home: false,
@@ -549,17 +552,24 @@ it("blocks a retry after a failed reload without echoing errors", async () => {
 it("compares hidden differences, cancels and copies only a revision-bound source", async () => {
   onDisk = config({
     claude: { files },
-    codex: { files: { ...files, group: 2 } },
+    codex: {
+      files: {
+        ...files,
+        group: 2,
+        differences: { 1: ["args", "env.KEY", "other"] },
+      },
+    },
   });
   onDisk.files[4].scope = "global";
   await open();
   fireEvent.click(button("Compare files"));
-  await screen.findByText(/Hidden settings differ/);
+  await screen.findByText(/arguments differ/);
+  expect(screen.getByText(/credentials differ/)).toBeTruthy();
+  expect(screen.getByText(/a hidden option differs/)).toBeTruthy();
   expect(screen.getAllByText(/Credentials set separately/)).toHaveLength(2);
   const apply = "Apply to selected agents from Claude, Work Claude";
   fireEvent.click(button(apply));
-  expect(box("Codex").disabled).toBe(true);
-  expect(screen.getByText(/Has another files/)).toBeTruthy();
+  expect(box("Codex").disabled).toBe(false);
   fireEvent.click(box("OpenCode"));
   expect(button("Apply").hasAttribute("disabled")).toBe(true);
   fireEvent.click(box("Confirm global changes"));
@@ -595,14 +605,21 @@ it("shows endpoint differences and blocks a command-only destination", async () 
   };
   onDisk = config({
     claude: { docs },
-    codex: { docs: { ...docs, url: "https://b.test", group: 2 } },
+    codex: {
+      docs: {
+        ...docs,
+        url: "https://b.test",
+        group: 2,
+        differences: { 1: ["url"] },
+      },
+    },
   });
   await open();
   fireEvent.click(button("Compare docs"));
   await screen.findByText(/Different settings · endpoint/);
   fireEvent.click(button("Apply to selected agents from Codex"));
   expect(box("Freebuff").disabled).toBe(true);
-  expect(screen.getByText(/Takes only tools/)).toBeTruthy();
+  expect(screen.getByText(/Does not support http/)).toBeTruthy();
   expect(button("Apply").hasAttribute("disabled")).toBe(true);
 });
 
@@ -659,4 +676,91 @@ it("requires separate confirmation before restoring a global file", async () => 
   confirm.mockRestore();
   await vi.waitFor(() => expect(saves()).toHaveLength(2));
   expect(saves()[1]).toMatchObject({ agent: "codex", allowGlobal: true });
+});
+
+it("applies a variant over a global destination with both revisions", async () => {
+  onDisk = config({
+    claude: { files },
+    codex: {
+      files: { ...files, group: 2, differences: { 1: ["args"] }, other: true },
+    },
+  });
+  onDisk.files[0].readers = ["claude", "openclaude", "commandcode"];
+  onDisk.files[1].scope = "global";
+  onDisk.files[1].capabilities = { transports: ["stdio", "http"] };
+  await open("space-a");
+  fireEvent.click(button("Compare files"));
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Apply to selected agents from Claude/,
+    }),
+  );
+  fireEvent.click(box("Codex"));
+  expect(
+    screen.getByText("Replaces files in .codex/config.toml."),
+  ).toBeTruthy();
+  expect(button("Apply").hasAttribute("disabled")).toBe(true);
+  fireEvent.click(box("Confirm global changes"));
+  fireEvent.click(button("Apply"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(1));
+  expect(saves()[0]).toEqual([
+    {
+      v: 2,
+      agent: "codex",
+      revision: "codex-1",
+      allowGlobal: true,
+      set: {
+        files: {
+          replaceVariant: {
+            agent: "claude",
+            name: "files",
+            revision: "claude-1",
+          },
+        },
+      },
+    },
+  ]);
+});
+
+it("uses native transports and unsupported agent hints on the apply screen", async () => {
+  const docs = {
+    url: "https://example.test",
+    transport: "sse",
+    group: 1,
+    present: ["url"],
+  };
+  onDisk = config(
+    {
+      claude: { docs },
+      codex: {
+        docs: {
+          ...docs,
+          group: 2,
+          transport: "http",
+          differences: { 1: ["transport"] },
+        },
+      },
+    },
+    {
+      unsupported: [
+        {
+          agent: "pi",
+          hint: "Check MCP support in the Pi terminal with pi --help.",
+        },
+      ],
+    },
+  );
+  onDisk.files[1].capabilities = { transports: ["stdio", "http"] };
+  onDisk.files[3].capabilities = { transports: ["stdio", "http", "sse"] };
+  await open();
+  fireEvent.click(button("Compare docs"));
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: /Apply to selected agents from Claude/,
+    }),
+  );
+  expect(box("Codex").disabled).toBe(true);
+  expect(box("Freebuff").disabled).toBe(false);
+  expect(screen.getByText(/config.toml.*Does not support sse/)).toBeTruthy();
+  expect(screen.getByText(/Pi terminal with pi --help/)).toBeTruthy();
 });

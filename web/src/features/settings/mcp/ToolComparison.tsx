@@ -21,36 +21,35 @@ export function ToolComparison(props: {
   targets: ToolTarget[];
   onView: (view: View) => void;
 }) {
-  const fields = differences(props.group.variants);
-  const target = (id: string) => props.targets.find((t) => t.id === id);
+  const labels = differences(props.group.variants).map((field) =>
+    field === "other options"
+      ? "a hidden option differs"
+      : `${field} differ${field.endsWith("s") ? "" : "s"}`,
+  );
   return (
-    <div class="flex min-w-0 flex-col gap-3 text-xs break-words">
+    <div class="space-y-3 text-xs break-words">
       <p>
-        {fields.length
-          ? `Different settings · ${fields.join(", ")}.`
-          : "Hidden settings differ. Check the agent files."}
+        {labels.length
+          ? `Different settings · ${labels.join(", ")}.`
+          : "Check files."}
       </p>
       <div class={CARD}>
         <For each={props.group.variants}>
           {(row) => {
-            const readers = row.agents
-              .map((id) => target(id)?.label ?? id)
-              .join(", ");
+            const targets = row.agents.map((id) =>
+              props.targets.find((t) => t.id === id),
+            );
+            const readers = targets.map((t) => t?.label).join(", ");
             return (
-              <section class="flex flex-col gap-2 p-3">
-                <For each={row.agents}>
-                  {(id) => (
-                    <p>
-                      {target(id)?.label ?? id} · {fileLabel(target(id)?.file)}
-                    </p>
-                  )}
-                </For>
-                <code class="whitespace-pre-wrap text-[11px]">
-                  {summary(row.entry)}
-                </code>
+              <section class="space-y-2 p-3">
+                <p class="whitespace-pre-line">
+                  {targets
+                    .map((t) => `${t?.label} · ${fileLabel(t?.file)}`)
+                    .join("\n")}
+                </p>
+                <code class="whitespace-pre-wrap">{summary(row.entry)}</code>
                 <div class="flex flex-wrap gap-2">
                   <Button
-                    type="button"
                     variant="outline"
                     aria-label={`Apply to selected agents from ${readers}`}
                     onClick={() => props.onView({ kind: "apply", row })}

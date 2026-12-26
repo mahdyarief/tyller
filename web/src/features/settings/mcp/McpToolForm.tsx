@@ -1,11 +1,13 @@
 import { checkAgentCommand } from "@/features/agents";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { DIALOG_ACTIONS, Field, SettingsError } from "../SettingsForm";
+import { CARD, DIALOG_ACTIONS, Field, SettingsError } from "../SettingsForm";
 import {
   changedFields,
+  fileLabel,
   incompatibility,
   present,
   nextStep,
@@ -17,20 +19,17 @@ import {
   type ToolTarget,
   withoutWindow,
 } from "./tools";
-import { NAME, pretty, draftError } from "./mcpTools";
+import { NAME, draftError, resultText } from "./mcpTools";
 import type { View } from "./mcpTools";
-import { AgentList, CheckRow, WritePreview, ToolFields } from "./McpToolLists";
+import { CheckRow, preview, ToolFields } from "./McpToolLists";
 
 export function ToolForm(props: {
   view: Exclude<View, { kind: "pick" | "compare" }>;
   targets: ToolTarget[];
-  results: SaveResult[];
+  results?: SaveResult[];
   headless: boolean;
   onView: (view: View | undefined) => void;
-  onSave: (
-    changes: ToolChange[],
-    next: string[],
-  ) => Promise<string | undefined>;
+  onSave: (changes: ToolChange[], next: string) => Promise<string | undefined>;
 }) {
   // The parent makes a new form for each view.
   const view = props.view;
@@ -38,326 +37,305 @@ export function ToolForm(props: {
   const preset = view.kind === "preset" ? view.preset : undefined;
   const adding = view.kind === "preset" || view.kind === "custom";
   const [name, setName] = createSignal(row?.name ?? preset?.name ?? "");
+  const toolName = () => name().trim();
   const [entry, setEntry] = createSignal<ToolEntry>({});
-  const [cleared, setCleared] = createSignal<string[]>([]);
-  const [keepAuthorization, setKeepAuthorization] = createSignal(false);
-  const [consent, setConsent] = createSignal<Record<string, boolean>>({});
+  const [options, setOptions] = createSignal<Record<string, boolean>>({
+    headless: true,
+  });
   const [jsonError, setJsonError] = createSignal("");
-  const [noWindow, setNoWindow] = createSignal(true);
-  const [found, setFound] = createSignal<string[]>([]);
-  // What the person changed; the rest follows from what is on the computer.
+  function resetConsent() {
+    setOptions({
+      ...options(),
+      global: false,
+      shared: false,
+      authorization: false,
+    });
+  }
   const [ticks, setTicks] = createSignal<Record<string, boolean>>({});
-
   const [error, setError] = createSignal("");
   const [saving, setSaving] = createSignal(false);
+  const copying = view.kind === "agents" || view.kind === "apply";
+  const action = adding
+    ? "Add"
+    : view.kind === "apply"
+      ? "Apply"
+      : view.kind === "remove"
+        ? "Remove"
+        : "Save";
 
   if (adding)
-    createEffect(
-      () => props.targets,
-      (targets) => {
-        for (const { id, commands } of targets)
-          for (const command of commands)
-            void checkAgentCommand(command, { kind: "local" }).then((there) => {
-              if (there) setFound((ids) => [...ids, id]);
-            });
-      },
-    );
+    createEffect(() => {
+      for (const { id, commands } of props.targets) {
+        for (const command of commands) {
+          void checkAgentCommand(command, { kind: "local" }).then((found) => {
+            if (found) setTicks((current) => ({ [id]: true, ...current }));
+          });
+        }
+      }
+    });
 
-  const entryFor = (id: string) => {
-    if (!preset) return entry();
-    const made = preset.entry(id);
-    return preset.window && props.headless && noWindow()
+  const values = (target: ToolTarget) => {
+    if (!preset) return row?.entry ?? entry();
+    const made = preset.entry(target.id);
+    return preset.window && props.headless && options().headless
       ? withoutWindow(made)
       : made;
   };
-  const has = (id: string) => row?.agents.includes(id) ?? false;
+  const has = (id: string) => !!row?.agents.includes(id);
   /** Why an agent cannot be chosen. */
   const reason = (target: ToolTarget) => {
-    const unavailable = incompatibility(target, {});
-    if (unavailable) return unavailable;
-    if (has(target.id))
-      return view.kind === "apply" ? "Already uses this version" : "";
-    if (Object.hasOwn(target.file?.servers ?? {}, name().trim()))
-      return row ? `Has another ${name()} · edit separately` : "Already has it";
-    return incompatibility(target, row?.entry ?? entryFor(target.id));
+    const blocked = incompatibility(target, values(target));
+    if (blocked) return blocked;
+    if (view.kind === "apply") return has(target.id) ? "Same version" : "";
+    if (!has(target.id) && target.file?.servers?.[toolName()])
+      return row ? "Edit separately" : "Already has it";
+    return "";
   };
   const ticked = (target: ToolTarget) =>
     !reason(target) &&
-    (ticks()[target.id] ??
-      (row
-        ? view.kind !== "apply" && has(target.id)
-        : found().includes(target.id)));
+    (ticks()[target.id] ?? (view.kind !== "apply" && has(target.id)));
 
-  const changes = createMemo((): ToolChange[] => {
-    const key = name().trim();
-    return props.targets.flatMap((target): ToolChange[] => {
-      if (reason(target)) return [];
-      const base: ToolChange = {
-        v: 2,
-        agent: target.id,
-        revision: target.file?.revision,
-      };
-      if (target.file?.scope === "global" && consent().global)
-        base.allowGlobal = true;
-      if (target.file?.shared && consent().shared) base.allowShared = true;
-      if (has(target.id) && !target.file?.servers?.[key]) return [];
-      if (view.kind === "remove" || (view.kind === "agents" && !ticked(target)))
-        return has(target.id) ? [{ ...base, remove: [key] }] : [];
-      if (view.kind === "edit") {
-        if (!has(target.id)) return [];
-        const fields = replaceFields(entry());
-        for (const field of cleared()) fields[field] = { op: "clear" };
-        if (!Object.keys(fields).length) return [];
-        return [
-          {
-            ...base,
-            set: {
-              [key]: {
-                fields,
-                ...(keepAuthorization() ? { keepAuthorization: true } : {}),
-              },
-            },
-          },
-        ];
-      }
-      if (!ticked(target) || has(target.id)) return [];
+  const fields = row ? present(row.entry) : [];
+  const cleared = () => fields.filter((field) => options()[field]);
+  function change(target: ToolTarget): ToolChange | undefined {
+    const { id, file } = target;
+    if (!file || reason(target)) return;
+    const key = toolName();
+    const exists = has(id);
+    const request: ToolChange = { v: 2, agent: id, revision: file.revision };
+    if (file.scope === "global" && options().global) request.allowGlobal = true;
+    if (file.shared && options().shared) request.allowShared = true;
+    const current = file.servers?.[key];
+    if (exists && !current) return;
+    if (view.kind === "remove" || (view.kind === "agents" && !ticked(target))) {
+      if (!exists) return;
+      request.remove = [key];
+    } else if (view.kind === "edit") {
+      if (!exists) return;
+      const fields = replaceFields(entry());
+      for (const field of cleared()) fields[field] = { op: "clear" };
+      if (!Object.keys(fields).length) return;
+      request.set = { [key]: { fields } };
+      if (options().authorization) request.set[key].keepAuthorization = true;
+    } else {
+      if (!ticked(target) || exists) return;
       if (!row)
-        return [
-          {
-            ...base,
-            set: { [key]: { fields: replaceFields(entryFor(target.id)) } },
-          },
-        ];
-      const source = props.targets.find((t) => t.id === row.agents[0])?.file;
-      if (!source?.revision || source.servers?.[key] !== row.entry) return [];
-      return [
-        {
-          ...base,
-          set: {
-            [key]: {
-              source: {
-                agent: source.agent,
-                revision: source.revision,
-                name: key,
-              },
-            },
-          },
-        },
-      ];
-    });
-  });
+        request.set = { [key]: { fields: replaceFields(values(target)) } };
+      else {
+        const source = props.targets.find((t) => t.id === row.agents[0])?.file;
+        if (!source?.revision || source.servers?.[key] !== row.entry) return;
+        const ref = {
+          agent: source.agent,
+          name: key,
+          revision: source.revision,
+        };
+        request.set = {
+          [key]: current ? { replaceVariant: ref } : { source: ref },
+        };
+      }
+    }
+    return request;
+  }
+
+  const writes = createMemo(() =>
+    props.targets.flatMap((target) => {
+      const request = change(target);
+      return request ? [{ target, request }] : [];
+    }),
+  );
+  const selected = () =>
+    writes().flatMap(({ target, request }) => (request.set ? [target] : []));
   const plan = () => {
-    const set = changes().filter((change) => change.set);
-    const remove = changes().filter((change) => change.remove);
-    const files = (list: ToolChange[]) =>
-      list
-        .map(
-          ({ agent }) => props.targets.find((t) => t.id === agent)?.file?.file,
-        )
-        .join(", ");
-    const action =
-      view.kind === "edit"
-        ? `Changes ${[...changedFields(entry()), ...cleared()].join(", ")} in`
-        : `Adds ${name().trim()} to`;
-    return [
-      set.length && `${action} ${files(set)}.`,
-      remove.length && `Removes ${name()} from ${files(remove)}.`,
-    ].filter(Boolean);
+    const key = toolName();
+    const actions: Record<string, string[]> = {};
+    for (const { target, request } of writes()) {
+      const action = !request.set
+        ? `Removes ${key} from`
+        : request.set[key].replaceVariant
+          ? `Replaces ${key} in`
+          : view.kind === "edit"
+            ? `Changes ${changedFields(entry()).concat(cleared()).join(", ")} in`
+            : `Adds ${key} to`;
+      actions[action] ??= [];
+      actions[action].push(target.file?.file ?? "");
+    }
+    return Object.entries(actions).map(
+      ([action, files]) => `${action} ${files.join(", ")}.`,
+    );
   };
   const nameError = () =>
-    name().trim() && !NAME.test(name().trim())
-      ? "Use letters, digits, - and _."
-      : "";
-  const written = () =>
-    props.targets.filter((target) =>
-      changes().some((change) => change.agent === target.id),
-    );
-  const shared = () => written().some((target) => target.file?.shared);
+    toolName() && !NAME.test(toolName()) ? "Use letters, digits, - and _." : "";
   const global = () =>
-    written().some((target) => target.file?.scope === "global");
+    writes().some(({ target }) => target.file?.scope === "global");
+  const shared = () => writes().some(({ target }) => target.file?.shared);
   const invalid = () => nameError() || jsonError() || draftError(entry());
   const ready = () =>
     !saving() &&
     !error() &&
-    (!shared() || consent().shared) &&
-    (!global() || consent().global) &&
+    (!global() || options().global) &&
+    (!shared() || options().shared) &&
     !invalid() &&
-    changes().length > 0 &&
-    !!name().trim() &&
+    writes().length > 0 &&
+    !!toolName() &&
     (view.kind !== "custom" || !!entry().command || !!entry().url);
 
-  function resetConsent() {
-    setConsent({});
-  }
-
-  const sets = () => written().filter((_, index) => changes()[index].set);
   const steps = () =>
-    sets().map((target) =>
-      nextStep(name().trim(), row?.entry ?? entryFor(target.id), target),
-    );
+    selected()
+      .map((target) => nextStep(toolName(), values(target), target))
+      .join("\n");
 
   async function submit() {
     if (!ready()) return;
     setSaving(true);
-    setError("");
-    const problem = await props.onSave(changes(), steps());
-
+    const problem = await props.onSave(
+      writes().map((w) => w.request),
+      steps(),
+    );
     setError(problem ?? "");
     setSaving(false);
   }
 
-  function patch(key: string, value: unknown) {
+  function update(next: ToolEntry) {
     resetConsent();
-    const next = { ...entry() };
-    const empty =
-      !value || (typeof value === "object" && !Object.keys(value).length);
-    if (empty) delete next[key];
-    else next[key] = value;
-    setEntry(next);
-    setCleared((fields) => fields.filter((field) => field !== key));
     setJsonError("");
+    setEntry(next);
+  }
+
+  function patch(key: string, value: unknown) {
+    const next = { ...entry() };
+    if (!value || !Object.keys(value).length) delete next[key];
+    else next[key] = value;
+    update(next);
+    setOptions({ ...options(), [key]: false });
   }
 
   function onJson(value: string) {
     const parsed = parseTool(value);
-    if (typeof parsed === "string") {
-      setJsonError(parsed);
-      return;
-    }
-    setJsonError("");
-    resetConsent();
-    setEntry(parsed.entry);
-    setCleared([]);
+    if (typeof parsed === "string") return setJsonError(parsed);
+    update(parsed.entry);
     if (parsed.name) setName(parsed.name);
+  }
+
+  function option(key: string, label: string, detail?: string) {
+    return (
+      <CheckRow
+        checked={options()[key]}
+        label={label}
+        detail={detail}
+        onChange={(on) => {
+          if (key === "headless") resetConsent();
+          if (fields.includes(key)) patch(key, undefined);
+          setOptions({ ...options(), [key]: on });
+        }}
+      />
+    );
   }
 
   return (
     <form
-      class="flex min-w-0 flex-col gap-3 text-xs"
+      class="space-y-3 text-xs"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
       {preset?.needs}
-      <Show when={view.kind === "custom"}>
+      {view.kind === "custom" && (
         <Field label="Name">
           <Input
             value={name()}
-            aria-invalid={nameError() ? "true" : undefined}
             onInput={(event) => {
               resetConsent();
               setName(event.currentTarget.value);
             }}
           />
         </Field>
-      </Show>
-      <Show when={view.kind === "custom" || view.kind === "edit"}>
-        <Show when={row}>
-          <p>Leave blank to keep.</p>
-          <details>
-            <summary class="cursor-pointer">Clear existing fields</summary>
-            <For each={present(row?.entry ?? {})}>
-              {(field) => (
+      )}
+      {(view.kind === "custom" || view.kind === "edit") && (
+        <>
+          {row && (
+            <>
+              <p>Blank keeps values.</p>
+              <details>
+                <summary class="cursor-pointer">Clear fields</summary>
+                <For each={fields}>
+                  {(field) => option(field, `Clear ${field}`)}
+                </For>
+              </details>
+              <Show when={entry().url}>
+                {option(
+                  "authorization",
+                  "Keep Authorization if the host changes",
+                  "Sends credentials to the new host.",
+                )}
+              </Show>
+            </>
+          )}
+          <ToolFields
+            entry={entry()}
+            patch={patch}
+            original={row?.entry}
+            onSwitch={() => update({})}
+          />
+          {adding && (
+            <details>
+              <summary class="cursor-pointer">JSON</summary>
+              <Textarea
+                class="max-h-60 font-mono"
+                aria-label="Tool as JSON"
+                value={JSON.stringify(entry(), null, 2)}
+                onChange={(event) => onJson(event.currentTarget.value)}
+              />
+            </details>
+          )}
+          <SettingsError message={invalid()} />
+        </>
+      )}
+      {copying && <p>Copies credentials from {row?.agents[0]}.</p>}
+      {global() &&
+        option("global", "Confirm global changes", "Affects other projects.")}
+      {shared() &&
+        option(
+          "shared",
+          "Save to a shared file",
+          "Others may read credentials.",
+        )}
+      {(adding || copying) && (
+        <fieldset class="min-w-0">
+          <legend>Agents that get it</legend>
+          <div class={CARD}>
+            <For each={props.targets}>
+              {(target) => (
                 <CheckRow
-                  label={`Clear ${field}`}
-                  checked={cleared().includes(field)}
+                  checked={ticked(target)}
+                  disabled={!!reason(target)}
                   onChange={(on) => {
-                    patch(field, undefined);
-                    if (on) setCleared((fields) => [...fields, field]);
+                    resetConsent();
+                    setTicks({ ...ticks(), [target.id]: on });
                   }}
+                  icon={<AgentGlyph agent={target.icon} size={14} />}
+                  label={target.label}
+                  detail={`${fileLabel(target.file)} ${reason(target)}`}
                 />
               )}
             </For>
-          </details>
-          <Show when={entry().url && row?.entry.transport === "http"}>
-            <CheckRow
-              checked={keepAuthorization()}
-              onChange={setKeepAuthorization}
-              label="Keep Authorization if the host changes"
-              detail="Sends credentials to the new host."
-            />
-          </Show>
-        </Show>
-        <ToolFields
-          entry={entry()}
-          patch={patch}
-          original={row?.entry}
-          onSwitch={() => {
-            resetConsent();
-            setEntry({});
-            setJsonError("");
-          }}
-        />
-        <Show when={adding}>
-          <details>
-            <summary class="cursor-pointer">JSON</summary>
-            <Textarea
-              class="mt-1 max-h-60 font-mono"
-              aria-label="Tool as JSON"
-              value={pretty(entry())}
-              onChange={(event) => onJson(event.currentTarget.value)}
-            />
-          </details>
-        </Show>
-        <SettingsError message={invalid()} />
+          </div>
+        </fieldset>
+      )}
+      {preset?.window &&
+        props.headless &&
+        option("headless", "Work without a window")}
+      <For each={plan()}>{(line) => <p class="break-words">{line}</p>}</For>
+      <Show when={!invalid() && selected().length}>
+        <code class="whitespace-pre-wrap break-words">
+          {[...new Set(selected().map((t) => preview(values(t))))].join("\n")}
+        </code>
+        <p class="whitespace-pre-line">{steps()}</p>
       </Show>
-      <Show when={view.kind === "agents" || view.kind === "apply"}>
-        <p>Copies credentials from {row?.agents[0]} on this computer.</p>
-      </Show>
-      <For each={["global", "shared"]}>
-        {(scope) => (
-          <Show when={scope === "global" ? global() : shared()}>
-            <CheckRow
-              checked={consent()[scope]}
-              onChange={(on) => setConsent({ ...consent(), [scope]: on })}
-              label={
-                scope === "global"
-                  ? "Confirm global changes"
-                  : "Save to a shared file"
-              }
-              detail={
-                scope === "global"
-                  ? "Affects other projects."
-                  : "Other users may read credentials."
-              }
-            />
-          </Show>
-        )}
-      </For>
-      <Show when={adding || view.kind === "agents" || view.kind === "apply"}>
-        <AgentList
-          targets={props.targets}
-          reason={reason}
-          ticked={ticked}
-          onTick={(id, on) => {
-            resetConsent();
-            setTicks((now) => ({ ...now, [id]: on }));
-          }}
-        />
-      </Show>
-      <Show when={preset?.window && props.headless}>
-        <CheckRow
-          checked={noWindow()}
-          onChange={(on) => {
-            resetConsent();
-            setNoWindow(on);
-          }}
-          label="Work without a window"
-        />
-      </Show>
-      <div class="break-words">
-        <For each={plan()}>{(line) => <p>{line}</p>}</For>
-      </div>
-      <WritePreview
-        targets={invalid() ? [] : sets()}
-        entryFor={(id) => row?.entry ?? entryFor(id)}
-        steps={steps()}
-      />
       <SettingsError message={error()} />
       <Show when={error()}>
         <p class="whitespace-pre-line">
-          {props.results.map((r) => `${r.file} · ${r.status}`).join("\n")}
+          {props.results?.map(resultText).join("\n")}
         </p>
         <Button
           type="button"
@@ -365,8 +343,6 @@ export function ToolForm(props: {
           disabled={!props.targets.some((t) => t.file?.revision)}
           onClick={() => {
             resetConsent();
-            setKeepAuthorization(false);
-
             setError("");
           }}
         >
@@ -386,15 +362,7 @@ export function ToolForm(props: {
           variant={view.kind === "remove" ? "destructive" : "default"}
           disabled={!ready()}
         >
-          {saving()
-            ? "Saving…"
-            : view.kind === "apply"
-              ? "Apply"
-              : view.kind === "remove"
-                ? "Remove"
-                : adding
-                  ? "Add"
-                  : "Save"}
+          {saving() ? "Saving…" : action}
         </Button>
       </div>
     </form>

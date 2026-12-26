@@ -16,11 +16,10 @@ import {
   type Undo,
   type ToolConfig,
   PRESETS,
-  fileLabel,
   toolRows,
   toolTargets,
 } from "./tools";
-import { EMPTY, summary } from "./mcpTools";
+import { EMPTY, resultText, summary } from "./mcpTools";
 import type { View } from "./mcpTools";
 import { ToolComparison, ToolActions } from "./ToolComparison";
 import { ToolForm } from "./McpToolForm";
@@ -32,50 +31,40 @@ export function McpManager(props: { spaceId: string }) {
   const [config, setConfig] = createSignal<ToolConfig>(EMPTY);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal("");
-  const [steps, setSteps] = createSignal<string[]>([]);
-  const [results, setResults] = createSignal<SaveResult[]>([]);
-  const [undoing, setUndoing] = createSignal(false);
+  const [steps, setSteps] = createSignal("");
 
   const [view, setView] = createSignal<View>();
   const status = createToolStatus();
   let generation = 0;
 
-  async function load(spaceId: string) {
+  async function load(results?: SaveResult[]) {
     const current = ++generation;
     setLoading(true);
-    setError("");
-    try {
-      const next = await invoke<ToolConfig>("mcp_config_read", { spaceId });
-      if (next.v !== 2) throw new Error("Unsupported format");
-      if (current !== generation) return false;
-      if (view()?.kind === "apply" || view()?.kind === "agents")
-        setView(undefined);
-      setConfig(next);
-      return true;
-    } catch {
-      if (current === generation) {
-        setConfig(EMPTY);
-        setError("Could not reload MCP files. Retry.");
-      }
-      return false;
-    } finally {
-      if (current === generation) setLoading(false);
-    }
+    const next = await invoke<ToolConfig>("mcp_config_read", {
+      spaceId: props.spaceId,
+    }).catch(() => undefined);
+    if (current !== generation) return;
+    setLoading(false);
+    const valid = next?.v === 2;
+    setConfig(valid ? { ...next, results } : EMPTY);
+    setError(valid ? "" : "Could not reload MCP files. Retry.");
+    return valid;
   }
 
   createEffect(
     () => props.spaceId,
-    (spaceId) => {
+    () => {
       setConfig(EMPTY);
-      setSteps([]);
-      setResults([]);
-
+      setSteps("");
       setView(undefined);
-      void load(spaceId);
-      void status.refresh(spaceId);
+      refresh();
     },
   );
 
+  function refresh() {
+    void load();
+    void status.refresh(props.spaceId);
+  }
   const rows = createMemo(() => toolRows(config().files));
   const targets = createMemo(() =>
     toolTargets(
@@ -89,93 +78,108 @@ export function McpManager(props: { spaceId: string }) {
     config()
       .files.flatMap((file) => file.error || [])
       .join("\n");
-  const retry = () => !loading() && (problems() || !config().files.length);
 
   /** Resolves to what went wrong, or nothing. */
   async function save(
     changes:
       | ToolChange[]
       | { v: 2; agent: string; undo: Undo; allowGlobal?: boolean },
-    next: string[],
+    next: string,
   ) {
     const current = generation;
-    const spaceId = props.spaceId;
+    setLoading(true);
     status.clear();
-    try {
-      const saved = await invoke<ToolConfig>("mcp_config_save", {
-        spaceId,
-        changes,
-      });
-      if (current !== generation) return;
-      if (saved.v !== 2) throw new Error("Unsupported format");
-      setResults(saved.results ?? []);
-      if (
-        saved.reloadFailed ||
-        saved.results?.some(
-          (r) => r.status === "failed" || r.status === "pending",
-        )
-      ) {
-        setSteps([]);
-        const loaded = await load(spaceId);
-        if (!loaded) return "Could not reload MCP files. Use Retry to reload.";
-        return "Some files failed. Review before retrying.";
-      }
+    const saved = await invoke<ToolConfig>("mcp_config_save", {
+      spaceId: props.spaceId,
+      changes,
+    }).catch(String);
+    if (current !== generation) return;
+    setLoading(false);
+    if (
+      typeof saved !== "string" &&
+      saved.v === 2 &&
+      !saved.reloadFailed &&
+      !saved.results?.some(
+        (r) => r.status === "failed" || r.status === "pending",
+      )
+    ) {
       setConfig(saved);
       setError("");
       setSteps(next);
       setView(undefined);
-    } catch (e) {
-      if (current !== generation) return;
-      if (!(await load(spaceId))) return "Could not reload MCP files. Retry.";
-      return /stale revision/i.test(String(e))
-        ? "A file changed on disk meanwhile. Try again."
-        : "Could not save MCP files.";
+      return;
     }
+    if (typeof saved === "string" && /^This (tool|agent) /.test(saved))
+      return "Incompatible options. Check CLI.";
+    setSteps("");
+    const reloaded = await load(
+      typeof saved === "string" ? undefined : saved.results,
+    );
+    if (reloaded === undefined) return;
+    const problem = !reloaded
+      ? error()
+      : typeof saved !== "string"
+        ? "Some files failed. Review before retrying."
+        : /stale revision/i.test(saved)
+          ? "A file changed on disk meanwhile. Try again."
+          : "Could not save MCP files.";
+    // Source references in a copy dialog refer to the previous snapshot.
+    if (view()?.kind === "agents" || view()?.kind === "apply") {
+      setView(undefined);
+      setError(problem);
+    }
+    return problem;
   }
 
   async function restore(result: SaveResult) {
-    if (!result.undo || undoing()) return;
+    if (!result.undo || loading()) return;
     const global = target(result.agent)?.file?.scope === "global";
-    if (
-      global &&
-      !window.confirm(`Undo global changes to ${result.file} across projects?`)
-    )
+    if (global && !window.confirm(`Undo global changes to ${result.file}?`))
       return;
-    setUndoing(true);
-
     const problem = await save(
-      {
-        v: 2,
-        agent: result.agent,
-        undo: result.undo,
-        ...(global ? { allowGlobal: true } : {}),
-      },
-      [],
+      { v: 2, agent: result.agent, undo: result.undo, allowGlobal: global },
+      "",
     );
     if (problem) setError(problem);
-    setUndoing(false);
+  }
+
+  function content(now: View) {
+    if (now.kind === "pick") return <PresetList onView={setView} />;
+    if (now.kind === "compare")
+      return (
+        <ToolComparison
+          group={now.group}
+          targets={targets()}
+          onView={setView}
+        />
+      );
+    return (
+      <ToolForm
+        view={now}
+        targets={targets()}
+        headless={config().headless}
+        onView={setView}
+        onSave={save}
+        results={config().results}
+      />
+    );
   }
 
   return (
     <SettingGroup
       title="Extra tools for agents"
-      note="Tools like library documentation. Tyller’s connection needs nothing here."
+      note="For library documentation. Tyller needs nothing here."
       plain
       action={
         <div class="flex flex-wrap gap-2">
           <Button
-            type="button"
             variant="outline"
             disabled={loading() || status.checking()}
-            onClick={() => {
-              if (retry()) void load(props.spaceId);
-              void status.refresh(props.spaceId);
-            }}
+            onClick={refresh}
           >
-            {retry() ? "Retry" : "Refresh checks"}
+            {problems() || !config().files.length ? "Retry" : "Refresh checks"}
           </Button>
           <Button
-            type="button"
             variant="outline"
             disabled={loading() || !config().files.length}
             onClick={() => setView({ kind: "pick" })}
@@ -185,128 +189,102 @@ export function McpManager(props: { spaceId: string }) {
         </div>
       }
     >
-      <Show when={config().home}>
-        This is your home folder. Codex settings affect all projects.
-      </Show>
+      {config().home &&
+        "This is your home folder. Codex settings affect all projects."}
       <ul class={CARD} aria-label="Extra tools">
         <For
           each={rows()}
           fallback={
-            <li class="px-3 py-2.5 text-[11px] text-muted-foreground">
-              {loading() ? "Loading…" : "No tools yet. Choose Add tool."}
+            <li class="p-3 text-xs">
+              {loading() ? "Loading…" : "Choose Add tool."}
             </li>
           }
         >
-          {(row) => (
-            <li class="flex min-h-11 flex-wrap items-center gap-2 px-3 py-2">
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="break-words text-xs font-medium">{row.name}</span>
-                <ToolStatus warning={status.warning(row)} />
-                <Show
-                  when={row.variants.length === 1}
-                  fallback="Settings differ across agents"
-                >
-                  <details class="text-[11px] text-muted-foreground">
-                    <summary
-                      aria-label={`Details for ${row.name}`}
-                      class="cursor-pointer truncate font-mono focus-visible:ring-2 pointer-coarse:py-2"
-                    >
-                      {summary(row.entry)}
-                    </summary>
-                    <code class="break-words">{summary(row.entry)}</code>
-                  </details>
-                </Show>
-              </div>
-              <span class="flex flex-wrap gap-1.5 max-sm:order-last max-sm:w-full">
-                <For each={row.agents}>
-                  {(id) => (
-                    <span
-                      role="img"
-                      aria-label={target(id)?.label ?? id}
-                      title={target(id)?.label ?? id}
-                    >
-                      <AgentGlyph
-                        agent={target(id)?.icon ?? "agent"}
-                        size={14}
-                      />
-                    </span>
+          {(row) => {
+            const different = row.variants.length > 1;
+            const details = summary(row.entry);
+            return (
+              <li class="flex min-h-11 flex-wrap items-center gap-2 p-3">
+                <div class="min-w-0 flex-1 text-xs">
+                  <p class="break-words">{row.name}</p>
+                  <ToolStatus warning={status.warning(row)} />
+                  {!different ? (
+                    <details class="text-muted-foreground">
+                      <summary
+                        aria-label={`Details for ${row.name}`}
+                        class="cursor-pointer truncate font-mono pointer-coarse:py-2"
+                      >
+                        {details}
+                      </summary>
+                      <code class="break-words">{details}</code>
+                    </details>
+                  ) : (
+                    "Settings differ across agents"
                   )}
-                </For>
-              </span>
-              <Show
-                when={row.variants.length > 1}
-                fallback={
+                </div>
+                <span class="flex flex-wrap gap-2 max-sm:order-last max-sm:w-full">
+                  <For each={row.agents}>
+                    {(id) => {
+                      const agent = target(id);
+                      const label = agent?.label ?? id;
+                      return (
+                        <span role="img" aria-label={label} title={label}>
+                          <AgentGlyph
+                            agent={agent?.icon ?? "agent"}
+                            size={14}
+                          />
+                        </span>
+                      );
+                    }}
+                  </For>
+                </span>
+                {different ? (
+                  <Button
+                    variant="outline"
+                    aria-label={`Compare ${row.name}`}
+                    onClick={() => setView({ kind: "compare", group: row })}
+                  >
+                    Compare
+                  </Button>
+                ) : (
                   <ToolActions row={row} label={row.name} onView={setView} />
-                }
-              >
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-label={`Compare ${row.name}`}
-                  onClick={() => setView({ kind: "compare", group: row })}
-                >
-                  Compare
-                </Button>
-              </Show>
-            </li>
-          )}
+                )}
+              </li>
+            );
+          }}
         </For>
       </ul>
-      <For each={results()}>
+      <For each={config().results}>
         {(result) => (
-          <div class="flex items-center justify-between text-xs">
-            <span>
-              {fileLabel(target(result.agent)?.file)} · {result.status}
-            </span>
-            <Show when={result.undo}>
+          <div class="flex justify-between text-xs">
+            {resultText(result)}
+            {result.undo && (
               <Button
-                type="button"
                 variant="outline"
-                disabled={undoing() || !!view()}
+                disabled={loading() || !!view()}
                 onClick={() => void restore(result)}
               >
                 Undo
               </Button>
-            </Show>
+            )}
           </div>
         )}
       </For>
-      <Show when={steps().length}>
+      {steps() && (
         <div role="status" class="text-xs whitespace-pre-line">
           <p>Saved. Next:</p>
-          {steps().join("\n")}
+          {steps()}
         </div>
-      </Show>
+      )}
       <SettingsError message={error() || problems()} />
-      <Show when={view()}>
-        {(shown) => (
+      <Show when={view()} keyed>
+        {(now) => (
           <Dialog
-            title={title(shown())}
+            title={title(now)}
             titleClass="capitalize"
             onDismiss={() => setView(undefined)}
           >
-            <Show when={shown()} keyed>
-              {(now) =>
-                now.kind === "pick" ? (
-                  <PresetList onView={setView} />
-                ) : now.kind === "compare" ? (
-                  <ToolComparison
-                    group={now.group}
-                    targets={targets()}
-                    onView={setView}
-                  />
-                ) : (
-                  <ToolForm
-                    view={now}
-                    targets={targets()}
-                    headless={config().headless}
-                    onView={setView}
-                    onSave={save}
-                    results={results()}
-                  />
-                )
-              }
-            </Show>
+            {content(now)}
           </Dialog>
         )}
       </Show>
@@ -315,43 +293,43 @@ export function McpManager(props: { spaceId: string }) {
 }
 
 function title(view: View) {
-  if (view.kind === "pick") return "Add tool";
-  if (view.kind === "custom") return "Custom tool";
+  if ("row" in view) return `${view.kind} ${view.row.name}`;
   if (view.kind === "preset") return view.preset.label;
   if (view.kind === "compare") return `Compare ${view.group.name}`;
-  return `${view.kind} ${view.row.name}`;
+  return view.kind === "pick" ? "Add tool" : "Custom tool";
 }
 
 export default McpManager;
 
 function PresetList(props: { onView: (view: View) => void }) {
-  const choice = (label: string, about: string, needs: string, next: View) => (
-    <li>
-      <button
-        type="button"
-        class="flex w-full flex-col gap-0.5 px-3 py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/30"
-        onClick={() => props.onView(next)}
-      >
-        <span class="text-xs font-medium">{label}</span>
-        <span class="text-[11px] text-muted-foreground">
-          {about} {needs}
-        </span>
-      </button>
-    </li>
-  );
+  const choices = [
+    ...PRESETS,
+    { label: "Custom", about: "Enter a command or URL." },
+  ];
   return (
     <ul class={CARD}>
-      <For each={PRESETS}>
-        {(preset) =>
-          choice(preset.label, preset.about, preset.needs, {
-            kind: "preset",
-            preset,
-          })
-        }
+      <For each={choices}>
+        {(preset) => (
+          <li>
+            <button
+              type="button"
+              class="w-full p-3 text-left hover:bg-muted"
+              onClick={() =>
+                props.onView(
+                  "entry" in preset
+                    ? { kind: "preset", preset }
+                    : { kind: "custom" },
+                )
+              }
+            >
+              <span class="text-xs">{preset.label}</span>
+              <span class="block text-xs text-muted-foreground">
+                {preset.about}
+              </span>
+            </button>
+          </li>
+        )}
       </For>
-      {choice("Custom", "MCP server.", "Enter a command or URL.", {
-        kind: "custom",
-      })}
     </ul>
   );
 }
