@@ -42,12 +42,30 @@ pub(crate) struct Install {
 }
 
 impl Install {
-    pub(crate) fn claim(agent: &str, env: &WorkspaceEnv) -> Result<Self, String> {
+    pub(crate) fn request(
+        app: &AppHandle,
+        agent: &str,
+        env: &WorkspaceEnv,
+        update: bool,
+    ) -> Result<Self, String> {
+        if !update {
+            return Self::claim(agent, env);
+        }
+        let command = super::agent_updates::update_command(app, agent)
+            .ok_or("Check agents again before updating.")?;
+        Self::reserve(agent, env, command)
+    }
+
+    fn claim(agent: &str, env: &WorkspaceEnv) -> Result<Self, String> {
         let command = tyller_state::settings::builtin_agents()
             .into_iter()
             .find(|known| known.id == agent)
             .and_then(|known| known.install)
             .ok_or("Tyller has no install command for this agent.")?;
+        Self::reserve(agent, env, command)
+    }
+
+    fn reserve(agent: &str, env: &WorkspaceEnv, command: String) -> Result<Self, String> {
         // shortcut: this computer only, extend when WSL and SSH are checked too.
         if !env.is_local() {
             return Err("Open a workspace on this computer first.".into());
@@ -91,6 +109,7 @@ impl Install {
 
 impl Drop for Install {
     fn drop(&mut self) {
+        super::agent_updates::invalidate(&self.agent);
         running().get_or_insert_default().remove(&self.agent);
     }
 }
@@ -119,14 +138,18 @@ async fn shell_of(app: &AppHandle, space_id: &str, tab_id: u32) -> Option<u32> {
 /// Desktop windows; `/app/` comes through `remote_access`.
 #[tauri::command]
 #[specta::specta]
-pub async fn agent_install(webview: tauri::Webview, agent: String) -> Result<(), String> {
+pub async fn agent_install(
+    webview: tauri::Webview,
+    agent: String,
+    update: Option<bool>,
+) -> Result<(), String> {
     let app = webview.app_handle().clone();
     let label = webview.label().to_string();
     super::fs::blocking(move || {
         let service = app.state::<WorkspaceService>();
         let space_id = service.shown_in(&label)?;
         let env = service.space_root_env(&space_id).unwrap_or_default().1;
-        let install = Install::claim(&agent, &env)?;
+        let install = Install::request(&app, &agent, &env, update.unwrap_or_default())?;
         let tab_id = service.open_tab_in(&app, &space_id, tab())?;
         if let Ok(Some(meta)) = service.remote_space_meta(&space_id) {
             if let Some(window) = app.get_webview_window(meta.terminal_window()) {

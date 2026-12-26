@@ -193,6 +193,7 @@ pub fn run() {
                 let _ = settings.update(seen.as_object().cloned().unwrap_or_default());
             }
             _app.manage(settings);
+            modules::agent_updates::schedule(_app.handle().clone());
             let app_h = _app.handle().clone();
             std::thread::spawn(move || modules::agent_command::find_freebuff_auth(&app_h));
             #[cfg(target_os = "macos")]

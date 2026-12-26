@@ -88,6 +88,7 @@ pub(super) fn command_bindings() -> tauri_specta::Builder<tauri::Wry> {
         modules::agent_command::agent_command_available,
         modules::agent_install::agent_install,
         modules::agent_install::agent_installing,
+        modules::agent_updates::agent_version,
         pty::pty_list_shells,
         pty::hosted_client::host_status,
         pty::hosted_client::host_set_enabled,
