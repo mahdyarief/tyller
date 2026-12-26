@@ -27,11 +27,11 @@ mod adapters;
 use adapters::Agent;
 
 pub(crate) fn read(root: &Path) -> Result<Value, String> {
-    read_with_home(root, adapters::is_home(root, dirs::home_dir().as_deref()))
+    let root = check_root(root)?;
+    read_with_home(&root, adapters::is_home(&root, dirs::home_dir().as_deref()))
 }
 
 fn read_with_home(root: &Path, home: bool) -> Result<Value, String> {
-    check_root(root)?;
     let mut groups = Vec::new();
     let mut files: Vec<Value> = Agent::ALL
         .into_iter()

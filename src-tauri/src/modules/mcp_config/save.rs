@@ -69,7 +69,7 @@ pub(super) fn save_authorized(
         backup,
         changes,
         authorize,
-        adapters::is_home(root, dirs::home_dir().as_deref()),
+        dirs::home_dir().as_deref(),
     )
 }
 
@@ -78,9 +78,16 @@ pub(super) fn save_at_scope(
     backup: &Path,
     changes: &Value,
     authorize: &impl Fn() -> Result<(), String>,
-    home: bool,
+    home: Option<&Path>,
 ) -> Result<Value, String> {
-    check_root(root)?;
+    let physical = check_root(root)?;
+    let backup = match backup.strip_prefix(root) {
+        Ok(relative) => physical.join(relative),
+        Err(_) => backup.to_owned(),
+    };
+    let backup = backup.as_path();
+    let root = physical.as_path();
+    let home = adapters::is_home(root, home);
     if changes.get("undo").is_some() {
         return restore(root, backup, changes, authorize, home);
     }
@@ -124,7 +131,7 @@ pub(super) fn save_at_scope(
             Err(error) => {
                 statuses[*index]["status"] = json!("failed");
                 statuses[*index]["error"] = json!(error);
-                return Ok(result(root, statuses));
+                return Ok(result(root, home, statuses));
             }
         }
     }
@@ -143,11 +150,12 @@ pub(super) fn save_at_scope(
             }
         }
     }
-    Ok(result(root, statuses))
+    Ok(result(root, home, statuses))
 }
 
-fn result(root: &Path, statuses: Vec<Value>) -> Value {
-    let mut page = read(root).unwrap_or_else(|_| json!({"v":2,"files":[],"reloadFailed":true}));
+fn result(root: &Path, home: bool, statuses: Vec<Value>) -> Value {
+    let mut page = read_with_home(root, home)
+        .unwrap_or_else(|_| json!({"v":2,"files":[],"reloadFailed":true}));
     page["results"] = Value::Array(statuses);
     page
 }
@@ -400,6 +408,7 @@ fn restore(
     staged.publish()?;
     Ok(result(
         root,
+        home,
         vec![json!({"agent":agent.id(),"file":file,"status":"saved"})],
     ))
 }
