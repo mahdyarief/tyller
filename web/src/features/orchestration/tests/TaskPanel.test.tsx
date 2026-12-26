@@ -1849,6 +1849,7 @@ describe("stillness and the focus clock", () => {
     ];
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settleFake();
+    expect(within(row).getByText("Waiting for coordinator")).toBeTruthy();
     expect(rowOrder(view)).toEqual(["1", "2"]);
     expect(document.activeElement).toBe(focused);
 

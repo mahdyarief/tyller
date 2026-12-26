@@ -1,7 +1,8 @@
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { agentName } from "./AgentSelect";
 import { pasteHint } from "./PasteText";
 import type { Run, TaskStatus } from "./WorkerPanel";
+import { taskNextAction } from "./taskListState";
 import { taskLiveRun } from "./TaskItemRow";
 import type { TaskItemRowProps } from "./TaskItemRow";
 import { finishedTask, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./TaskRowModel";
@@ -27,18 +28,20 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     }
     return found;
   };
-  const newest = () => runsForTask().at(-1);
-  const lastFinished = () => {
-    if (runsForTask().length) return undefined;
-    const finished = session.catalog()?.finished;
-    if (!finished?.length) return undefined;
-    const ids = task().runs ?? [];
-    for (let i = ids.length - 1; i >= 0; i--) {
-      const entry = finished.find((item) => item.taskId === ids[i]);
-      if (entry) return finishedTask(entry);
-    }
-    return undefined;
+  const latestId = () => task().runs?.at(-1);
+  const newest = () => {
+    const id = latestId();
+    return id ? session.runs().find((run) => run.runId === id) : undefined;
   };
+  const lastFinished = () => {
+    const id = latestId();
+    if (!id || newest()) return undefined;
+    const entry = session.catalog()?.finished?.find((item) => item.taskId === id);
+    return entry && finishedTask(entry);
+  };
+  const nextAction = createMemo(() =>
+    taskNextAction(task(), newest(), lastFinished(), session.catalog()),
+  );
   const liveRun = () => taskLiveRun(task(), session.runs());
   const takenOver = () => {
     const run = liveRun();
@@ -101,12 +104,18 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       }
       if (reason === "approval") {
         const name = proposalForTask()?.member?.tabName;
+        if (!name) return "Awaiting approval";
         const bar = props.session.props.barInPanel
           ? "in the bar below."
           : "in the bar below the terminal.";
-        return `Approve the worker ${name ? `${name} ` : ""}${bar}`;
+        return `Approve the worker ${name} ${bar}`;
       }
-      if (reason === "stop") return task().note || "Stop requested";
+      if (reason === "stop") {
+        const stop = session.catalog()?.stops?.find((item) => task().runs?.includes(item.runId));
+        return stop
+          ? `Review the stop request for ${stop.tabName} in the approval bar.`
+          : task().note || "Stop requested";
+      }
       if (reason === "brief") {
         const run = newest();
         return (
@@ -118,6 +127,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     }
     const note = task().note ?? "";
     const stopped = "Stopped by the coordinator";
+    if (nextAction()?.reviewNote || note === nextAction()?.text)
+      return lastFinished()?.stoppedBy ? stopped : "";
     // A reported task keeps its note when its worker is stopped.
     if (!lastFinished()?.stoppedBy || note.includes(stopped)) return note;
     return note ? `${note}. ${stopped}` : stopped;
@@ -150,7 +161,10 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const asking = () => {
     const run = newest();
     const closed = task().status === "done" || task().status === "canceled";
-    return run?.status === "question" && !closed ? run : undefined;
+    const reason = task().reason;
+    return run?.status === "question" && !closed && (!reason || reason === "question")
+      ? run
+      : undefined;
   };
   const writes = () => {
     const run = liveRun();
@@ -163,7 +177,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const [notCopied, setNotCopied] = createSignal(false);
   const waitingBrief = () => {
     const run = newest();
-    return !!run && run.status === "waiting_paste" && !isTypingPaste(run);
+    const { status, reason } = task();
+    return status !== "done" && status !== "canceled" && (!reason || reason === "brief") &&
+      run?.status === "waiting_paste" && !isTypingPaste(run);
   };
   // Freebuff's card has one button; the others are in its menu.
   const onlyCopy = () => waitingBrief() && !!newest()?.byHand;
@@ -299,6 +315,15 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     move,
     canContinue,
     rowData,
+    nextAction,
+    focusDecision() {
+      const tab = nextAction()?.tab;
+      if (tab != null) session.focus(tab);
+    },
+    reviewResult() {
+      setResultOpen(true);
+      props.onOpen?.();
+    },
     noteText,
     writing,
     asking,
