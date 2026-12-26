@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { GhosttyTerminalModelApi } from "../../../ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "../../../ghostty/ghosttyTerminalModel";
 import { GLYPH_SHADER } from "../../../ghostty/gpu/shaders";
 import type { TerminalGpuTheme } from "../../../ghostty/gpu/terminalVisuals";
 import {

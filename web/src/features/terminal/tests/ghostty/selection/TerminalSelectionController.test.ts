@@ -7,7 +7,7 @@ import { TerminalLinkInteraction } from "../../../ghostty/core/TerminalLinkInter
 import type {
   GhosttyTerminalModelApi,
   TerminalBufferSelection,
-} from "../../../ghostty/GhosttyTerminalModel";
+} from "../../../ghostty/ghosttyTerminalModel";
 import {
   normalizeSelection,
   selectionContains,

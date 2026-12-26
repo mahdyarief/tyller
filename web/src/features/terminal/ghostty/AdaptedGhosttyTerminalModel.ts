@@ -38,7 +38,7 @@ import type {
   GhosttyTerminalModelOptions,
   TerminalBufferPoint,
   TerminalBufferSelection,
-} from "./GhosttyTerminalModel";
+} from "./ghosttyTerminalModel";
 import {
   type BufferLine,
   DEFAULT_MODES,

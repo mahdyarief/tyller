@@ -1,5 +1,5 @@
 import type { PasteSnapshot } from "@/features/terminal/lib/terminalClipboard";
-import type { GhosttyTerminalModelApi } from "../GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "../ghosttyTerminalModel";
 import type { MacOptionAsAlt } from "./macOptionAsAlt";
 
 export const DUPLICATE_INPUT_WINDOW_MS = 75;

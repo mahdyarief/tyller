@@ -6,7 +6,7 @@ import { PtyResizeDelivery } from "@/features/terminal/lib/ptyResizeDelivery";
 import type { TerminalSearchController } from "@/features/terminal/search/TerminalSearchController";
 import type { createPtyBridge, PtySession } from "../lib/ptyBridge";
 import type { TerminalLinkHit } from "./core/terminalLinks";
-import type { GhosttyTerminalModelApi } from "./GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "./ghosttyTerminalModel";
 import type { TerminalFontSpec } from "./gpu/terminalVisuals";
 import type { WebGpuTerminalSurface } from "./gpu/WebGpuTerminalSurface";
 import type { GhosttyInputController } from "./input/GhosttyInputController";

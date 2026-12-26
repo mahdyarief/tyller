@@ -1,6 +1,6 @@
 import { TerminalLinkInteraction } from "@/features/terminal/ghostty/core/TerminalLinkInteraction";
 import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import { GhosttyInputController } from "@/features/terminal/ghostty/input/GhosttyInputController";
 import { describe, expect, it, vi } from "vitest";
 

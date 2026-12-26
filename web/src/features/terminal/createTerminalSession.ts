@@ -1,6 +1,6 @@
 import type { BeginEditorNavigation } from "@/features/panes";
 import { terminalBackendFor } from "@/features/terminal/backend/selection";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import {
   type GhosttySessionFailure,
   ghosttyBackendForLeaf,

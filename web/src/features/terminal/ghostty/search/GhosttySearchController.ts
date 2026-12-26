@@ -1,6 +1,6 @@
 import { requestTerminalFrame } from "@/features/terminal/ghostty/terminalAnimationFrame";
 import type { TerminalSearchController } from "@/features/terminal/search/TerminalSearchController";
-import type { GhosttyTerminalModelApi } from "../GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "../ghosttyTerminalModel";
 import type {
   GhosttySearchEngine,
   GhosttySearchSnapshot,

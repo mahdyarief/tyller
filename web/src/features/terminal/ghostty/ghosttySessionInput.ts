@@ -1,7 +1,7 @@
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { type PasteSnapshot, writeTerminalClipboard } from "../lib/terminalClipboard";
-import type { GhosttyTerminalModelApi } from "./GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "./ghosttyTerminalModel";
 import { GhosttyInputController } from "./input/GhosttyInputController";
 import { enqueueTerminalInput } from "./input/terminalInputEncoding";
 import type { GhosttySession, GhosttySurface } from "./ghosttySessionTypes";

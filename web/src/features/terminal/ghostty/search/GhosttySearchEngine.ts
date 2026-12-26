@@ -2,7 +2,7 @@ import type { TerminalSearchController } from "@/features/terminal/search/Termin
 import type {
   GhosttySearchStatus,
   GhosttyTerminalModelApi,
-} from "../GhosttyTerminalModel";
+} from "../ghosttyTerminalModel";
 
 const SEARCH_STEP_BUDGET = 256;
 

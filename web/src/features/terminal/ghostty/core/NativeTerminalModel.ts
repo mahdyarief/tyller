@@ -13,7 +13,7 @@ import type {
   GhosttyTerminalModelOptions,
   TerminalBufferPoint,
   TerminalBufferSelection,
-} from "@/features/terminal/ghostty/GhosttyTerminalModel";
+} from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { NativeInput } from "@/features/terminal/ghostty/input/nativeInput";
 import { NativeCellView } from "./nativeCells";
 import {

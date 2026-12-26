@@ -6,7 +6,7 @@
 import type { TerminalDamage } from "@/features/terminal/backend/contracts";
 import { CellFlags } from "@tyller/ghostty-core/protocol";
 import type { TerminalCellReader } from "../core/packedCells";
-import type { GhosttyTerminalModelApi } from "../GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "../ghosttyTerminalModel";
 import { isNonGraphicsSymbol } from "../gpu/GlyphPlacement";
 import type {
   TerminalFontMetrics,

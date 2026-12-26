@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
 import { beforeAll, describe, expect, it } from "vitest";
 import { AdaptedGhosttyTerminalModel } from "../../../ghostty/AdaptedGhosttyTerminalModel";
-import type { GhosttyGpuFrame } from "../../../ghostty/GhosttyTerminalModel";
+import type { GhosttyGpuFrame } from "../../../ghostty/ghosttyTerminalModel";
 import {
   GLYPH_EVICTED,
   TerminalGlyphMap,

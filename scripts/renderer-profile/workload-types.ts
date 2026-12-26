@@ -2,7 +2,7 @@ import * as presentationModule from "@/core/windowPresentation";
 import * as runtimeModule from "@/features/terminal/ghostty/gpu/WebGpuTerminalRuntime";
 import type { WebGpuTerminalSurface } from "@/features/terminal/ghostty/gpu/WebGpuTerminalSurface";
 import type { getGhosttyCoreRuntime } from "@/features/terminal/ghostty/GhosttyCoreRuntime";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { TerminalGpuTheme } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import type { InkAgent } from "./ink-agent";
 

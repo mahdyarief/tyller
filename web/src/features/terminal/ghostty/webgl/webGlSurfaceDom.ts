@@ -1,5 +1,5 @@
 import type { TerminalLinkHit } from "../core/terminalLinks";
-import type { GhosttyTerminalModelApi } from "../GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "../ghosttyTerminalModel";
 import type { TerminalFitQueueDiagnostics } from "../gpu/TerminalFitQueue";
 import type {
   TerminalFontMetrics,

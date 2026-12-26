@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   GhosttyGpuFrame,
   GhosttyTerminalModelApi,
-} from "@/features/terminal/ghostty/GhosttyTerminalModel";
+} from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { DeviceRect } from "@/features/terminal/ghostty/gpu/PaneRects";
 import {
   SCREEN_OFFSET,

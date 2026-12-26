@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import {
   isClampedScrollEcho,
   type ScrollbarClock,

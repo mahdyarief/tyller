@@ -1,4 +1,4 @@
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 
 // ---------------------------------------------------------------------------------------------
 // Ink / Claude-Code-like output generator

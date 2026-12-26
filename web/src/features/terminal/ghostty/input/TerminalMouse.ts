@@ -1,4 +1,4 @@
-import type { GhosttyTerminalModelApi } from "../GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "../ghosttyTerminalModel";
 
 export type MouseHost = {
   readonly model: Pick<

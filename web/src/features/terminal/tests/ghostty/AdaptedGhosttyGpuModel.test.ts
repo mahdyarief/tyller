@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AdaptedGhosttyTerminalModel } from "../../ghostty/AdaptedGhosttyTerminalModel";
 import { linkUriAt } from "../../ghostty/core/ViewportLinkResolver";
 import { GhosttySearchEngine } from "../../ghostty/search/GhosttySearchEngine";
-import type { GhosttyGpuFrame } from "../../ghostty/GhosttyTerminalModel";
+import type { GhosttyGpuFrame } from "../../ghostty/ghosttyTerminalModel";
 
 const encoder = new TextEncoder();
 

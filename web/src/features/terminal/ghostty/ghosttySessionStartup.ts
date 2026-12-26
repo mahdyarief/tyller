@@ -11,7 +11,7 @@ import { LatestClipboardWrite } from "@/features/terminal/lib/LatestClipboardWri
 import { writeTerminalClipboard } from "../lib/terminalClipboard";
 import { loadAdaptedCore } from "./adaptedCore";
 import { GhosttySemanticEventRouter } from "./core/GhosttySemanticEventRouter";
-import type { GhosttyTerminalModelOptions } from "./GhosttyTerminalModel";
+import type { GhosttyTerminalModelOptions } from "./ghosttyTerminalModel";
 import { fontSpecKey, measureTerminalFont, readTerminalGpuTheme, rgbToInt } from "./gpu/terminalVisuals";
 import { getWebGpuTerminalRuntime } from "./gpu/WebGpuTerminalRuntime";
 import { WebGpuTerminalSurface } from "./gpu/WebGpuTerminalSurface";

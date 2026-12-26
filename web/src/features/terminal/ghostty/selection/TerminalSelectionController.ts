@@ -1,7 +1,7 @@
 import type {
   TerminalBufferPoint,
   TerminalBufferSelection,
-} from "../GhosttyTerminalModel";
+} from "../ghosttyTerminalModel";
 import {
   MOUSE_DRAG_THRESHOLD_PX,
   type SelectionMode,

@@ -20,7 +20,7 @@ import type { Rgb } from "../core/packedCells";
 import type {
   GhosttyGpuFrame,
   GhosttyTerminalModelApi,
-} from "../GhosttyTerminalModel";
+} from "../ghosttyTerminalModel";
 import { GhosttySearchController } from "../search/GhosttySearchController";
 import { TerminalSelectionController } from "../selection/TerminalSelectionController";
 import { DevicePixelRatioMonitor } from "./DevicePixelRatioMonitor";

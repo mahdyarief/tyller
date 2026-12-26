@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { replaceSessionSurface } from "@/features/terminal/ghostty/replaceSessionSurface";
 import { GhosttySearchEngine } from "@/features/terminal/ghostty/search/GhosttySearchEngine";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 
 function surface() {
   const search = {

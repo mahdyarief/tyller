@@ -13,7 +13,7 @@ import type {
   GhosttyGpuGlyph,
   TerminalBufferPoint,
   TerminalBufferSelection,
-} from "./GhosttyTerminalModel";
+} from "./ghosttyTerminalModel";
 
 const MAX_DIMENSION = 4_096;
 const MAX_CELLS = 1_048_576;

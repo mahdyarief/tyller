@@ -1,5 +1,5 @@
 import type { PtyHandlers } from "../lib/ptyBridge";
-import type { GhosttyTerminalModelApi } from "./GhosttyTerminalModel";
+import type { GhosttyTerminalModelApi } from "./ghosttyTerminalModel";
 
 export type TerminalCoreSession = {
   model: GhosttyTerminalModelApi;

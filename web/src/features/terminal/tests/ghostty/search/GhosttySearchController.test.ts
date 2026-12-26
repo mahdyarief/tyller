@@ -3,7 +3,7 @@ import { replaceSessionSurface } from "../../../ghostty/replaceSessionSurface";
 import type {
   GhosttySearchStatus,
   GhosttyTerminalModelApi,
-} from "../../../ghostty/GhosttyTerminalModel";
+} from "../../../ghostty/ghosttyTerminalModel";
 import { GhosttySearchController } from "../../../ghostty/search/GhosttySearchController";
 
 const status: GhosttySearchStatus = {

@@ -6,7 +6,7 @@ import type {
 import type {
   GhosttyGpuGlyph,
   GhosttySearchStatus,
-} from "@/features/terminal/ghostty/GhosttyTerminalModel";
+} from "@/features/terminal/ghostty/ghosttyTerminalModel";
 
 export type Intent = { kind: string; [key: string]: unknown };
 export const NO_DAMAGE: TerminalDamage = { kind: "none" };

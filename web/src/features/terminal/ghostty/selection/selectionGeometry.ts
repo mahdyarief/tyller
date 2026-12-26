@@ -2,7 +2,7 @@ import type {
   GhosttyTerminalModelApi,
   TerminalBufferPoint,
   TerminalBufferSelection,
-} from "../GhosttyTerminalModel";
+} from "../ghosttyTerminalModel";
 
 export type SelectionMode = "character" | "word" | "line";
 export const MOUSE_DRAG_THRESHOLD_PX = 3;
