@@ -148,13 +148,13 @@ jobs:
         run: cargo nextest run --locked
 
       - name: fish shell integration
-        run: fish --no-config src-tauri/src/modules/pty/scripts/init.test.fish
+        run: fish --no-config src-tauri/crates/tyller-pty-core/src/scripts/init.test.fish
 
       - name: bash shell integration
-        run: bash src-tauri/src/modules/pty/scripts/bashrc.test.bash
+        run: bash src-tauri/crates/tyller-pty-core/src/scripts/bashrc.test.bash
 
       - name: zsh shell integration
-        run: python3 src-tauri/src/modules/pty/scripts/zshrc.test.py
+        run: python3 src-tauri/crates/tyller-pty-core/src/scripts/zshrc.test.py
 
   rust-platforms:
     name: rust-test (${{ matrix.os }})

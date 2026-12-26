@@ -65,7 +65,7 @@ remains a release gate.
 
 ### Unix
 
-Integration scripts live in `src-tauri/src/modules/pty/scripts/`:
+Integration scripts live in `src-tauri/crates/tyller-pty-core/src/scripts/`:
 
 - `zshenv.zsh`, `zprofile.zsh`, `zlogin.zsh`, `zshrc.zsh` for zsh
 - `bashrc.bash` for bash
@@ -113,7 +113,7 @@ On macOS and Linux, `Drop for Session` calls `killer.kill()`. Dev `Ctrl-C` of `c
 
 ### DA filter
 
-PowerShell / PSReadLine sends a cursor-position query (`ESC[6n`) at startup and blocks until it gets an answer. The `DaFilter` (`da_filter.rs`) intercepts that query and replies on the PTY input so the shell does not hang.
+PowerShell / PSReadLine sends a cursor-position query (`ESC[6n`) at startup and blocks until it gets an answer. The `DaFilter` (`tyller-pty-core/src/da_filter.rs`) intercepts that query and replies on the PTY input so the shell does not hang.
 
 The same filter answers colour queries (`OSC 4;n;?`, `OSC 10/11/12;?`, `CSI ? 996 n`) from the theme the page last pushed with `pty_set_colors` (sent at `pty_open`, when `/app` shows the terminal, and whenever the theme or light/dark mode changes). Until a view has told its theme there is no answer, and the hidden window of a headless host never tells one. Programs such as agent CLIs and pagers give up on a colour query after a short fixed time, and a reply that arrives later is echoed by the tty as visible text, so the answer must not wait for the webview. Replies use the terminator of the query (BEL or ST) and 16-bit channels; a `CSI c` right after an answered colour query is answered in the same pass so it cannot overtake the colour reply. A program that enabled `CSI ? 2031 h` is told when the scheme flips, until it resets the terminal (`ESC c`, `CSI ! p`) or the shell starts its next prompt (`OSC 133;A`). Sets and resets a program makes are noted (not answered) and leave later queries for that colour to the webview model, which holds the real value. Queries inside strings, including tmux `DCS` passthrough, are never answered.
 

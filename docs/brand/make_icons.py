@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes every shipped Tyller picture from docs/brand/tyller.svg.
 
-Run from the repo root: python3 docs/brand/make-icons.py [evidence-dir]
+Run from the repo root: python3 docs/brand/make_icons.py [evidence-dir]
 Needs node_modules/.bin/tauri (its `icon` command draws the SVG) and Pillow.
 """
 import json, shutil, subprocess, sys, tempfile

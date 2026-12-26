@@ -108,7 +108,7 @@ Tyller checks for a new version at start and from Settings → About.
 Needs Rust (stable), Node 22+ with [pnpm](https://pnpm.io), the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your platform, and Python 3.12+ with `minisign` on PATH.
 
 ```bash
-python3 scripts/provision-native-vt.py   # python on Windows
+python3 scripts/provision_native_vt.py   # python on Windows
 pnpm install
 pnpm tauri dev                           # run in development
 pnpm tauri build --no-bundle             # release programs, without installers

@@ -188,7 +188,7 @@ process RSS and GPU allocations are separate release gates.
 
 ## Rebuild
 
-Run `python3 scripts/provision-native-vt.py --tools "$TYLLER_VT_TOOLS"` from the
+Run `python3 scripts/provision_native_vt.py --tools "$TYLLER_VT_TOOLS"` from the
 repo root to verify the source, dependencies and compiler. Build with Zig 0.17.1
 from `packages/ghostty-core/adapted/wasm`. The default shadow stack is 96 KiB.
 

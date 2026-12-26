@@ -43,7 +43,7 @@ shared, bounded, and released for hidden leaves.
 All visible WebGPU panes of a window draw into one canvas that covers the
 terminal area (`gpu/WebGpuWindowCanvas.ts`; the `[data-terminal-area]` layer of
 `TerminalStack`, behind the tab layers). Each pane renders into its device-pixel
-snapped rectangle (`gpu/PaneRects.ts`, measured on layout changes only) with
+snapped rectangle (`gpu/paneRects.ts`, measured on layout changes only) with
 `setViewport` and `setScissorRect`, which keeps glyph overhang out of the
 neighbour; the shader takes viewport size and origin from the uniform, so a
 pane's pixels equal what a canvas of its own showed (verified byte for byte,
@@ -71,7 +71,7 @@ over the old one's canvas. Only disposing the runtime tears it down. The WebGL
 fallback stays per pane (its own canvas and opaque background inside the pane
 root): a WebGPU failure in one pane falls that pane back, and a failure of the
 shared runtime falls every pane back.
-Every submitted window frame is mirrored to JavaScriptCore (`gpu/GcPressure.ts`):
+Every submitted window frame is mirrored to JavaScriptCore (`gpu/GcPressureMirror.ts`):
 the wrappers of a frame (texture, view, encoder, pass, command buffer) pin about
 13 KiB of WebKit malloc that JavaScriptCore does not count, so without help it
 collects them after minutes (20 MiB a minute for a streaming agent). Allocating and
@@ -97,7 +97,7 @@ alternate screen). Resizes outside a gesture (sidebar, font, ratio, first fit,
 showing a hidden pane) apply at once. During a gesture the window canvas's backing
 store is grow-only: it keeps its allocation while the area shrinks and, when the
 area outgrows it, allocates once to the largest size it can reach
-(`gpu/GestureBacking.ts`: the area plus the screen room left when the window
+(`gpu/gestureBacking.ts`: the area plus the screen room left when the window
 itself is dragged, else the window; capped by the device limit), then compacts at
 release, so a drag costs at most one growth and one compaction. The WebGL
 fallback defers the same way per pane (top-anchored).
@@ -145,7 +145,7 @@ draws the glyph it covers in the theme's cursor accent (both cells of a wide
 character), and the fit keeps a 14 px gutter free at the right of the grid.
 Box drawing, block elements, braille, powerline separators and common legacy
 computing shapes are drawn procedurally at exactly the cell size, not from the
-font, with Ghostty's sprite geometry (`gpu/BuiltinGlyphs.ts`, pure, shared by
+font, with Ghostty's sprite geometry (`gpu/builtinGlyphs.ts`, pure, shared by
 the WebGPU and WebGL atlases), so borders and bars join seamlessly at every size
 and ratio. They ignore bold and italic and skip the text contrast curve.
 Adapted WASM cell, grapheme and hyperlink presentation buffers allocate on first use
@@ -366,7 +366,7 @@ establish production readiness, platform parity, or multi-day resource stability
 
 ### PTY shell integration
 
-PTY shells are bootstrapped via injected init scripts in `src-tauri/src/modules/pty/scripts/`:
+PTY shells are bootstrapped via injected init scripts in `src-tauri/crates/tyller-pty-core/src/scripts/`:
 
 - **Unix** (`zshenv.zsh`, `zprofile.zsh`, `zlogin.zsh`, `zshrc.zsh`, `bashrc.bash`) for zsh/bash, plus `init.fish` installed to `~/.config/fish/conf.d/tyller.fish` for fish. Emit OSC 7 (cwd) and OSC 133 A/B/C/D (prompt boundaries + exit code) so the host can track cwd and detect command boundaries without re-parsing the prompt. Fish 4.0+ writes its own OSC 133 prompt markers; Tyller sets `fish_features=no-mark-prompt` and re-asserts its own prompt via `-C` to avoid doubling.
 - **Windows** (`profile.ps1`) - passed via `pwsh -NoLogo -NoExit -ExecutionPolicy Bypass -File <path>`. Wraps the user's existing `prompt` function (after their `$PROFILE` runs) to emit OSC 7 + OSC 133 A/B/D. Shell priority: `pwsh.exe` (PS 7+) → `powershell.exe` (PS 5.1) → `cmd.exe` (cwd only: the spawn sets `PROMPT` to emit OSC 7 from `$P` ahead of the user's prompt, `cmd_prompt` in `shell_init.rs`; the path keeps its backslashes and `parseOsc7` reads it literally, without percent-decoding, and normalizes it). cwd is normalized to backslashes before being passed to ConPTY (`CreateProcessW` misbehaves with forward-slash cwd).
@@ -375,7 +375,7 @@ zsh wrappers source the user's files with `ZDOTDIR` switched to their own direct
 
 Terminal colour queries (`OSC 4/10/11/12`, `CSI ? 996 n`, and `CSI ? 2031` scheme-change reports) are answered by `DaFilter` on the reader thread from the theme the page pushes at spawn and on every theme change (`pty_set_colors`, `terminal_colors.rs`), because a program that asks gives up after a short timeout and a late reply is echoed as text. A colour a program changed itself is left to the model that holds it.
 
-`pty/shell_init.rs` is split into `#[cfg(unix)]` / `#[cfg(windows)]` modules - keep new platform-specific code in the right cfg arm.
+`shell_init.rs` in `tyller-pty-core` is split into `#[cfg(unix)]` / `#[cfg(windows)]` modules - keep new platform-specific code in the right cfg arm.
 
 ConPTY on Windows requires `CONPTY_LIFECYCLE_LOCK` (Mutex) around `openpty + spawn_command` in `session.rs`. Concurrent spawns leave one of the resulting PTYs with a stalled output pipe. Don't remove the lock without verifying first-tab stability under fast tab spam. The lock must never be held across anything that waits on the frontend: the waiter lets the reader overdraft the output queue (`close_pseudoconsole`) before taking the lock for `ClosePseudoConsole`, so a backlog the page has not acknowledged cannot stall other `pty_open` calls.
 

@@ -122,7 +122,7 @@ showed the same growth as full sampling.
   every retired swapchain until JavaScriptCore collects its wrappers (minutes). Fixed by the window
   canvas (one canvas per terminal area, only viewports change): 726 -> 218 MiB over 40 switches.
 - Per-frame WebGPU wrappers pin ~13 KiB of native memory JavaScriptCore does not count (~20 MiB/min
-  for a streaming agent). Fixed by `gpu/GcPressure.ts`.
+  for a streaming agent). Fixed by `gpu/GcPressureMirror.ts`.
 - A focused textarea with a collapsed selection keeps WebKit's display link running (idle 3.1 % CPU,
   254 wakeups/s). Fixed by the input proxy's selected placeholder (0.24 %, ~11/s).
 - During a live window resize WebKit allocates a viewport-sized page tile per step (an empty page

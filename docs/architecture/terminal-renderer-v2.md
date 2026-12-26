@@ -124,7 +124,7 @@ the glyph vertex shader selects the entry from the cell records around the insta
 All visible WebGPU panes of a window draw into one canvas covering the terminal
 area (`gpu/WebGpuWindowCanvas.ts`, the `[data-terminal-area]` layer behind
 `TerminalStack`'s tab layers). Each pane renders into its device-pixel rectangle
-(`gpu/PaneRects.ts`) with `setViewport` + `setScissorRect`; the shader takes the
+(`gpu/paneRects.ts`) with `setViewport` + `setScissorRect`; the shader takes the
 viewport origin and size from the uniform, so a pane is pixel-identical to a
 canvas of its own. Canvas textures are not preserved between frames, so a window
 frame clears and encodes every visible pane (no per-cell CPU work); an unchanged
@@ -143,7 +143,7 @@ destroying a canvas per occlusion cycle +30 MiB/cycle; keeping it hidden 0. So:
   lives. Occlusion, sleep and editor tabs pause it; tab switches, splits and
   divider drags change only viewports (zero allocations). Device loss reconfigures
   the same element. Only `WebGpuTerminalRuntime.dispose()` tears it down.
-- Every submitted frame drops a ~129 KiB `ArrayBuffer` (`gpu/GcPressure.ts`):
+- Every submitted frame drops a ~129 KiB `ArrayBuffer` (`gpu/GcPressureMirror.ts`):
   a frame's wrappers pin ~13 KiB of native memory JavaScriptCore does not count,
   so without this it collects them after minutes (~20 MiB/min for a streaming
   agent). Ten times the native cost keeps young-generation collections steady
@@ -186,7 +186,7 @@ surface's first frame).
 braille (U+2800–28FF), powerline separators (U+E0B0–E0BF, E0D2, E0D4), corner
 triangles and the common Symbols for Legacy Computing (sextants, octants, smooth
 mosaics, eighth bars) are drawn from the cell, not the font, with Ghostty's sprite
-geometry (`gpu/BuiltinGlyphs.ts`, `gpu/builtin/`, pure and shared with WebGL), so
+geometry (`gpu/builtinGlyphs.ts`, `gpu/builtin/`, pure and shared with WebGL), so
 borders and bars join seamlessly at every size and ratio. 746 of 885 glyphs are
 bit-identical to Ghostty's reference images; the anti-aliased rest differ by at
 most 29/255 on edge pixels. They ignore bold/italic and skip the contrast curve.

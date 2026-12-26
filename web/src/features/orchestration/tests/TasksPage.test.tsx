@@ -643,7 +643,7 @@ it("moves a complete run to Done and keeps open tab, stop and follow up", async 
   ).toBeTruthy();
 });
 
-it("leaves control size to panelControls.css instead of old per-control classes", async () => {
+it("leaves control size to panel-controls.css instead of old per-control classes", async () => {
   const initial: WorkerResult = {
     ...base,
     finished: [

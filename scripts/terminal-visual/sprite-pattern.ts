@@ -1,7 +1,7 @@
 /*
  * The `pattern=sprites` test pattern: borders, tables, progress bars, spinners
  * and a powerline prompt, written as colour runs so the same description feeds
- * the terminal (as truecolor SGR) and `spriteCheck.mjs` (which rebuilds the
+ * the terminal (as truecolor SGR) and `sprite-check.ts` (which rebuilds the
  * expected frame cell by cell from the procedural glyph generator and compares
  * it with the captured pixels).
  */

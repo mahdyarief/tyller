@@ -299,7 +299,7 @@ pub(super) async fn pty_resize(deps: &Deps, request: Request<ReqBody>, id: u32) 
         Ok(body) => body,
         Err(response) => return *response,
     };
-    // The bounds of the app's own fit (`TerminalFit.ts`).
+    // The bounds of the app's own fit (`terminalFit.ts`).
     let Ok(request) = serde_json::from_slice::<ResizeRequest>(&body) else {
         return secure(text(StatusCode::BAD_REQUEST, "Expected cols and rows."));
     };
