@@ -341,7 +341,7 @@ const api = {
     await settle();
     const [sprites, check, frame] = await Promise.all([
       import("./spritePattern"),
-      import("./spriteCheck"),
+      import("./sprite-check"),
       captureFrame(),
     ]);
     const geometry = {
