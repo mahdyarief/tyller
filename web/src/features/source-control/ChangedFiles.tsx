@@ -12,7 +12,7 @@ import { type MenuAnchor, MenuPopup } from "@/ui/menu-popup";
 import {
   VirtualList,
   type VirtualListHandle,
-} from "@/ui/virtual-list/VirtualList";
+} from "@/ui/virtual-list/virtual-list";
 import {
   MoreHorizontalIcon,
   RemoveSquareIcon,

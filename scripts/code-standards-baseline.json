@@ -17,6 +17,5 @@
     "web/src/features/terminal/ghostty/webgl/WebGlTerminalSurface.ts": 806
   },
   "naming": [
-    "web/src/ui/virtual-list/VirtualList.tsx"
   ]
 }

@@ -1,7 +1,7 @@
 import {
   VirtualList,
   type VirtualListHandle,
-} from "@/ui/virtual-list/VirtualList";
+} from "@/ui/virtual-list/virtual-list";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

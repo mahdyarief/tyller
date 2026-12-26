@@ -6,7 +6,7 @@ import { FolderIcon } from "@/ui/file-icon";
 import { Icon } from "@/ui/icon";
 import { MenuActions } from "@/ui/menu-items";
 import { MenuPopup } from "@/ui/menu-popup";
-import { VirtualList } from "@/ui/virtual-list/VirtualList";
+import { VirtualList } from "@/ui/virtual-list/virtual-list";
 import { ArrowUp01Icon, FileAddIcon, Folder01Icon, FolderAddIcon, Refresh01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 import { ExplorerSearch } from "./ExplorerSearch";

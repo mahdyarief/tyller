@@ -8,7 +8,7 @@ import { errorMessage } from "@/core/errorMessage";
 import { useCoarsePointer } from "@/core/useNarrowViewport";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { VirtualList } from "@/ui/virtual-list/VirtualList";
+import { VirtualList } from "@/ui/virtual-list/virtual-list";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import {

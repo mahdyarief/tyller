@@ -6,7 +6,7 @@ import { IS_WINDOWS, isPrimaryModifierPressed } from "@/core/platform";
 import { focusedFolder, setExplorerFolder } from "@/features/explorer/lib/explorerFolder";
 import { places } from "@/features/explorer/lib/places";
 import { toast } from "@/ui/toast";
-import type { VirtualListHandle } from "@/ui/virtual-list/VirtualList";
+import type { VirtualListHandle } from "@/ui/virtual-list/virtual-list";
 import { createEffect, createMemo, createSignal, createUniqueId, untrack } from "solid-js";
 import { useStateStreamToken } from "@/core/state";
 import { type Edit, equalTreeRows, isLoading, rootName, rowKey, type TreeRows, treeRows } from "./tree";

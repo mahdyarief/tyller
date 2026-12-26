@@ -10,7 +10,7 @@ import { DropdownMenu } from "@/ui/menu-popup";
 import { Select } from "@/ui/select";
 import { Spinner } from "@/ui/spinner";
 import { Textarea } from "@/ui/textarea";
-import { VirtualList } from "@/ui/virtual-list/VirtualList";
+import { VirtualList } from "@/ui/virtual-list/virtual-list";
 import {
   Cancel01Icon,
   MoreHorizontalIcon,

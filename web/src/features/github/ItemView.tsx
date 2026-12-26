@@ -4,7 +4,7 @@ import { Counts, FileDiff } from "@/features/review/FileDiff";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Spinner } from "@/ui/spinner";
-import { VirtualList } from "@/ui/virtual-list/VirtualList";
+import { VirtualList } from "@/ui/virtual-list/virtual-list";
 import {
   ArrowLeft01Icon,
   ArrowUpRight01Icon,
