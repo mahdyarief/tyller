@@ -17,7 +17,6 @@
     "web/src/features/terminal/ghostty/webgl/WebGlTerminalSurface.ts": 806
   },
   "naming": [
-    "web/src/features/terminal/ghostty/gpu/GlyphMap.ts",
     "web/src/features/terminal/ghostty/gpu/PaneRects.ts",
     "web/src/features/terminal/ghostty/gpu/TerminalFit.ts",
     "web/src/features/terminal/ghostty/gpu/WebGpuCellBuffer.ts",

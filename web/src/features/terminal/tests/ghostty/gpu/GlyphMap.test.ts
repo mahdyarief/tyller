@@ -6,7 +6,7 @@ import {
   GLYPH_PENDING,
   TerminalGlyphMap,
   type GlyphResolver,
-} from "../../../ghostty/gpu/GlyphMap";
+} from "../../../ghostty/gpu/TerminalGlyphMap";
 
 class FakeAtlas implements GlyphResolver {
   epoch = 1;

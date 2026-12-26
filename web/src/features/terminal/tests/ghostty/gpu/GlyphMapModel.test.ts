@@ -8,7 +8,7 @@ import {
   GLYPH_EVICTED,
   TerminalGlyphMap,
   type GlyphResolver,
-} from "../../../ghostty/gpu/GlyphMap";
+} from "../../../ghostty/gpu/TerminalGlyphMap";
 
 const encoder = new TextEncoder();
 
