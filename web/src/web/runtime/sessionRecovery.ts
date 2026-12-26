@@ -4,7 +4,7 @@
  *
  * The page can't just reconnect. Its session id is dead, so the callbacks
  * stream gets a 404, and the browser closes an EventSource for good on any
- * non-2xx answer: the "Reconnecting" banner would stay forever, and every
+ * non-2xx answer: the "Reconnecting" modal would stay forever, and every
  * Retry would send the dead id again. The only way back is a new session,
  * and that means a reload, because callback ids restart on a new page (see
  * bootstrap in main.ts). So: wait until the server answers again, then

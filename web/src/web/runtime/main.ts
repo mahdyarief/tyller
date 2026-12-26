@@ -6,6 +6,7 @@ import {
 } from "./internals";
 import { newDocumentNonce } from "../api";
 import { installSocketTransport } from "../transport/install";
+import { createReconnectModal } from "./ReconnectModal";
 import { createSessionRecovery, watchSchemeFetch } from "./sessionRecovery";
 import {
   answerClaims,
@@ -15,7 +16,7 @@ import {
   type TabChannel,
 } from "./tabIdentity";
 
-const BANNER_ID = "tyller-remote-reconnect-banner";
+const setReconnectModal = createReconnectModal();
 const NOTICE_ID = "tyller-remote-notice";
 
 let currentSession: RemoteSessionState = { id: "", label: "remote-0" };
@@ -33,7 +34,7 @@ const sessionPromise = new Promise<RemoteSessionState>((resolve) => {
 installSocketTransport();
 const recovery = createSessionRecovery({});
 function recoverSession(): void {
-  setReconnectBanner(true);
+  setReconnectModal(true);
   void recovery.recover();
 }
 // The terminal's output poll and other scheme requests use fetch directly.
@@ -65,56 +66,10 @@ if (typeof document !== "undefined") document.title = "Tyller Web";
   }
 ).__TAURI_EVENT_PLUGIN_INTERNALS__ = eventPluginInternals;
 
-function setReconnectBanner(visible: boolean): void {
-  if (typeof document === "undefined") return;
-  const existing = document.getElementById(BANNER_ID);
-  if (!visible) {
-    existing?.remove();
-    return;
-  }
-  if (existing || !document.body) return;
-  const banner = document.createElement("div");
-  banner.id = BANNER_ID;
-  const label = document.createElement("span");
-  label.textContent = "Reconnecting to Tyller...";
-  const reload = document.createElement("button");
-  reload.type = "button";
-  reload.textContent = "Reload now";
-  Object.assign(reload.style, {
-    marginLeft: "10px",
-    padding: "2px 8px",
-    borderRadius: "4px",
-    border: "0",
-    background: "#fff",
-    color: "#111",
-    fontSize: "11px",
-    fontWeight: "600",
-    cursor: "pointer",
-  });
-  reload.addEventListener("click", () => window.location.reload());
-  banner.append(label, reload);
-  Object.assign(banner.style, {
-    position: "fixed",
-    top: "8px",
-    left: "50%",
-    transform: "translateX(-50%)",
-    zIndex: "99999",
-    padding: "6px 12px",
-    borderRadius: "6px",
-    background: "#b45309",
-    color: "#fff",
-    fontSize: "12px",
-    fontWeight: "600",
-    fontFamily: "system-ui, sans-serif",
-    boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)",
-  });
-  document.body.appendChild(banner);
-}
-
 /** A blocking notice: this page cannot use Tyller until it reloads. */
 function showNotice(text: string, action: string, onAction?: () => void): void {
   if (typeof document === "undefined" || !document.body) return;
-  setReconnectBanner(false);
+  setReconnectModal(false);
   if (document.getElementById(NOTICE_ID)) return;
   const overlay = document.createElement("div");
   overlay.id = NOTICE_ID;
@@ -225,9 +180,9 @@ async function bootstrap(): Promise<void> {
       },
       body: JSON.stringify(tab ? { tab } : {}),
     },
-    () => setReconnectBanner(true),
+    () => setReconnectModal(true),
   );
-  setReconnectBanner(false);
+  setReconnectModal(false);
   if (!res.ok) {
     const reason = (await res.text().catch(() => "")).trim();
     let code = "";
@@ -271,7 +226,7 @@ async function bootstrap(): Promise<void> {
     );
     let opened = false;
     source.onopen = () => {
-      setReconnectBanner(false);
+      setReconnectModal(false);
       if (!opened) {
         opened = true;
         resolve();
@@ -317,7 +272,7 @@ async function bootstrap(): Promise<void> {
         }
         recoverSession();
       } else if (opened) {
-        setReconnectBanner(true);
+        setReconnectModal(true);
       } else {
         opened = true;
         resolve();

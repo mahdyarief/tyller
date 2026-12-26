@@ -4,6 +4,7 @@ import { type Element, Loading, lazy } from "solid-js";
 export type DialogProps = {
   title: Element;
   titleClass?: string;
+  overlayClass?: string;
   onDismiss: () => void;
   children?: Element;
   description?: Element;
