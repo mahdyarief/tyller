@@ -125,10 +125,6 @@ beforeEach(() => {
       https: true,
     }),
   );
-  vi.stubGlobal(
-    "confirm",
-    vi.fn(() => true),
-  );
   installInvoke();
 });
 
@@ -183,12 +179,44 @@ describe("RemoteSection in a browser", () => {
     );
 
     fireEvent.click(view.getByRole("button", { name: "Revoke Laptop" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
     await vi.waitFor(() =>
       expect(harness.invoke).toHaveBeenCalledWith("remote_device_revoke", {
         id: "def456",
       }),
     );
   });
+
+  it.each(["Cancel", "Escape", "outside"])(
+    "dismisses Revoke with %s and restores focus",
+    async (method) => {
+      inventory = [device()];
+      const view = render(() => <RemoteSection />);
+      const trigger = await view.findByRole("button", {
+        name: "Revoke Laptop",
+      });
+      trigger.focus();
+      fireEvent.click(trigger);
+      const dialog = await screen.findByRole("dialog", {
+        name: "Revoke Laptop?",
+      });
+      expect(dialog.textContent).toContain("pair again");
+      const cancel = screen.getByRole("button", { name: "Cancel" });
+      await vi.waitFor(() => expect(document.activeElement).toBe(cancel));
+      if (method === "Escape") fireEvent.keyDown(cancel, { key: "Escape" });
+      else if (method === "outside") {
+        const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+        if (!overlay) throw new Error("Missing dialog overlay");
+        fireEvent.pointerDown(overlay, { button: 0, pointerType: "mouse" });
+      } else fireEvent.click(cancel);
+      await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(harness.invoke).not.toHaveBeenCalledWith(
+        "remote_device_revoke",
+        expect.anything(),
+      );
+    },
+  );
 
   it("puts Access and Revoke in one menu at phone width", async () => {
     narrowPage();
@@ -202,6 +230,11 @@ describe("RemoteSection in a browser", () => {
       await view.findByRole("checkbox", { name: "Laptop Type" }),
     ).toBeTruthy();
     expect(view.queryByRole("button", { name: "Revoke Laptop" })).toBeNull();
+    const more = view.getByRole("button", { name: "More for Laptop" });
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Revoke" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(more));
   });
 
   it("shows its own row as This device with no controls", async () => {
@@ -243,7 +276,17 @@ describe("RemoteSection in a browser", () => {
       ),
     );
     fireEvent.click(view.getByRole("button", { name: "Revoke Laptop (2)" }));
-    expect(window.confirm).toHaveBeenCalledWith("Revoke Laptop (2)?");
+    await screen.findByRole("dialog", { name: "Revoke Laptop (2)?" });
+    expect(harness.invoke).not.toHaveBeenCalledWith(
+      "remote_device_revoke",
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    expect(
+      harness.invoke.mock.calls.filter(
+        ([cmd]) => cmd === "remote_device_revoke",
+      ),
+    ).toEqual([["remote_device_revoke", { id: "xyz" }]]);
   });
 
   it("lists every address with its own Copy", async () => {

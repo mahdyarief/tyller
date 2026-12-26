@@ -3,6 +3,7 @@ import { errorMessage } from "@/core/errorMessage";
 import { ROW, SettingGroup } from "@/features/settings/SettingsForm";
 import { RowActions } from "@/features/settings/RowActions";
 import { Button } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
 import { Delete02Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
@@ -82,6 +83,11 @@ export function DeviceList(props: {
   const [devices, setDevices] = createSignal<DeviceInventoryEntry[]>([]);
   const [deviceError, setDeviceError] = createSignal<string | null>(null);
   const [openDevice, setOpenDevice] = createSignal<string | null>(null);
+  const [pendingRevoke, setPendingRevoke] = createSignal<{
+    id: string;
+    name: string;
+    trigger?: HTMLElement;
+  } | null>(null);
   const [grantTarget, setGrantTarget] = createSignal<{
     device: string;
     space: string;
@@ -200,15 +206,11 @@ export function DeviceList(props: {
     }
   };
 
-  const revoke = async (device: DeviceInventoryEntry) => {
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(`Revoke ${label(device)}?`)
-    )
-      return;
+  const revoke = async (id: string) => {
+    setPendingRevoke(null);
     setDeviceError(null);
     try {
-      await props.bridge.invoke("remote_device_revoke", { id: device.id });
+      await props.bridge.invoke("remote_device_revoke", { id });
       await refreshDevices();
     } catch (err) {
       await reloadAfterError(err);
@@ -253,6 +255,8 @@ export function DeviceList(props: {
             {(device) => {
               const name = () => label(device());
               const open = () => openDevice() === device().id;
+              const confirmRevoke = (trigger?: HTMLElement) =>
+                setPendingRevoke({ id: device().id, name: name(), trigger });
               return (
                 <li>
                   <div class={ROW}>
@@ -279,7 +283,7 @@ export function DeviceList(props: {
                               label: "Revoke",
                               icon: Delete02Icon,
                               destructive: true,
-                              select: () => void revoke(device()),
+                              select: () => confirmRevoke(),
                             },
                           ]}
                         >
@@ -298,7 +302,9 @@ export function DeviceList(props: {
                             type="button"
                             variant="destructive"
                             aria-label={`Revoke ${name()}`}
-                            onClick={() => void revoke(device())}
+                            onClick={(event) =>
+                              confirmRevoke(event.currentTarget)
+                            }
                           >
                             Revoke
                           </Button>
@@ -459,6 +465,34 @@ export function DeviceList(props: {
             }}
           </For>
         </ul>
+      </Show>
+      <Show when={pendingRevoke()}>
+        {(target) => (
+          <Dialog
+            title={`Revoke ${target().name}?`}
+            description={`${target().name} will be disconnected immediately and must pair again to reconnect.`}
+            class="break-words"
+            showCloseButton={false}
+            returnFocus={target().trigger}
+            onDismiss={() => setPendingRevoke(null)}
+          >
+            <div class="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                data-dialog-initial-focus
+                onClick={() => setPendingRevoke(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => void revoke(target().id)}
+              >
+                Revoke
+              </Button>
+            </div>
+          </Dialog>
+        )}
       </Show>
     </SettingGroup>
   );

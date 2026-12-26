@@ -1,6 +1,6 @@
 import type { SettingsSnapshot_Serialize } from "@/core/commands";
 import { Switch } from "@/ui/switch";
-import { cleanup, fireEvent, render } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import defaults from "../../../../../src-tauri/crates/tyller-state/src/settings/tests/fixtures/defaults.json";
 import { BackgroundTerminalsRow } from "../BackgroundTerminalsRow";
@@ -72,6 +72,40 @@ afterEach(() => {
   cleanup();
   workspace.activeId = "space-a";
   vi.clearAllMocks();
+});
+
+it.each([
+  {
+    button: "Stop",
+    title: "Stop detached terminal detached-claude?",
+    action: host.stop,
+    target: shell,
+  },
+  {
+    button: "Stop all detached (2)",
+    title: "Stop all 2 detached terminals?",
+    action: host.stopAllDetached,
+    target: [shell, { ...shell, id: 8 }],
+  },
+])("confirms or cancels $button", async ({ button, title, action, target }) => {
+  host.status.mockResolvedValue({ running: true });
+  host.detached.mockResolvedValue([shell, { ...shell, id: 8 }]);
+  const view = render(() => (
+    <SettingsProvider>
+      <BackgroundTerminalsRow Switch={Switch} />
+    </SettingsProvider>
+  ));
+  const trigger = (await view.findAllByRole("button", { name: button }))[0];
+  fireEvent.click(trigger);
+  await screen.findByRole("dialog", { name: title });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(host.stop).not.toHaveBeenCalled();
+  expect(host.stopAllDetached).not.toHaveBeenCalled();
+  fireEvent.click(trigger);
+  await screen.findByRole("dialog", { name: title });
+  fireEvent.click(screen.getByRole("button", { name: button }));
+  expect(action).toHaveBeenCalledExactlyOnceWith(target);
 });
 
 it("reattaches a detached terminal in the active Space", async () => {
