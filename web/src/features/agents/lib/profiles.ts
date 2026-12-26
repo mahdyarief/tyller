@@ -134,6 +134,7 @@ export type CustomAgent = Omit<
  * reset just drops the override.
  */
 export type AgentSettings = {
+  disableDailyChecks?: boolean;
   /** The host's table; empty until it has been read. Never saved. */
   builtins: readonly HostBuiltin[];
   overrides: Record<string, BuiltinOverride>;

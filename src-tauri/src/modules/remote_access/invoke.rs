@@ -194,9 +194,13 @@ impl SolidAccess {
         }
         let service = self.workspace_service();
         let env = service.space_root_env(&space_id).unwrap_or_default().1;
-        let install =
-            super::super::agent_install::Install::claim(args["agent"].as_str().unwrap_or(""), &env)
-                .map_err(refused)?;
+        let install = super::super::agent_install::Install::request(
+            &self.app,
+            args["agent"].as_str().unwrap_or(""),
+            &env,
+            args["update"] == true,
+        )
+        .map_err(refused)?;
         let (stamp, _) = service
             .pane_snapshot()
             .map_err(|error| refused(error.message))?;

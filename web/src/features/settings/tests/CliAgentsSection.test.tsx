@@ -356,7 +356,7 @@ it("offers no changes in /app/ without full access", () => {
   expect(view.getByRole("note").textContent).toContain(
     "This device needs full access to change agents. Set it on the computer running Tyller.",
   );
-  expect(view.getAllByText(/^(On|Off)$/)).toHaveLength(hostBuiltins.length);
+  expect(view.getAllByText(/^(On|Off)$/)).toHaveLength(hostBuiltins.length + 1);
   expect(view.queryByRole("button")).toBeNull();
   expect(view.queryByRole("switch")).toBeNull();
 });
@@ -469,5 +469,32 @@ it("offers Install on the row of a missing agent, not to a read-only device", as
   } finally {
     vi.mocked(invoke).mockImplementation(async () => true);
     vi.useRealTimers();
+  }
+});
+
+it("shows host updates at phone width and rechecks after a terminal update", async () => {
+  narrowPage();
+  const { invoke } = await import("@tauri-apps/api/core");
+  let updated = false;
+  vi.mocked(invoke).mockImplementation(async (name, args) => {
+    if (name === "agent_install") updated = true;
+    if (name === "agent_version") return (args as { agent: string }).agent === "codex"
+      ? { installed: updated ? "1.1.0" : "1.0.0", update: updated ? null : "1.1.0", command: "npm install -g @openai/codex@latest" }
+      : { installed: "2.0.0", update: null, command: null };
+    return name === "agent_command_available";
+  });
+  try {
+    const view = open();
+    const update = await view.findByRole("button", { name: "Update Codex to 1.1.0" });
+    expect(view.getByText("1.0.0")).toBeDefined();
+    expect(view.getAllByText(/^Update to /)).toHaveLength(1);
+    fireEvent.click(update);
+    await view.findByText("1.1.0");
+    expect(invoke).toHaveBeenCalledWith("agent_install", { agent: "codex", update: true });
+    expect(view.queryByText(/^Update to /)).toBeNull();
+    fireEvent.click(view.getByRole("switch", { name: "Check for updates daily" }));
+    await vi.waitFor(() => expect(bridge.update.mock.calls.at(-1)?.[0].cliAgents.stored.disableDailyChecks).toBe(true));
+  } finally {
+    vi.mocked(invoke).mockImplementation(async () => true);
   }
 });

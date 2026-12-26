@@ -74,6 +74,28 @@ fn npm_package(id: &str) -> Option<&'static str> {
     })
 }
 
+impl BuiltinAgent {
+    /// Host-only. An npm install command alone does not prove npm owns this binary.
+    pub fn update_package(&self) -> Option<&'static str> {
+        npm_package(&self.id)
+    }
+
+    pub fn native_update(&self) -> Option<(&'static str, &'static str)> {
+        match self.id.as_str() {
+            "claude" => Some((
+                "https://downloads.claude.ai/claude-code-releases/latest",
+                "claude update",
+            )),
+            "grok" => Some(("https://x.ai/cli", "grok update")),
+            "antigravity" => Some((
+                "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests",
+                "agy update",
+            )),
+            _ => None,
+        }
+    }
+}
+
 fn builtin(id: &str, command: &str, brief: AgentBrief, model_flag: Option<&str>) -> BuiltinAgent {
     BuiltinAgent {
         id: id.into(),
@@ -171,6 +193,13 @@ fn manual() -> AgentBrief {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(deny_unknown_fields)]
 pub struct StoredAgents {
+    #[serde(
+        default,
+        rename = "disableDailyChecks",
+        skip_serializing_if = "is_false"
+    )]
+    #[specta(optional)]
+    pub disable_daily_checks: bool,
     #[serde(default)]
     pub overrides: BTreeMap<String, AgentOverride>,
     #[serde(default)]
@@ -260,7 +289,10 @@ impl CliAgents {
 
 impl StoredAgents {
     fn validate(self) -> Result<Self, String> {
-        let mut clean = Self::default();
+        let mut clean = Self {
+            disable_daily_checks: self.disable_daily_checks,
+            ..Self::default()
+        };
         for (id, agent) in self.overrides {
             clean.add_override(id, agent)?;
         }
@@ -275,7 +307,13 @@ impl StoredAgents {
         fn read<T: DeserializeOwned>(value: &Value) -> Option<T> {
             from_value(value.clone()).ok()
         }
-        let mut clean = Self::default();
+        let mut clean = Self {
+            disable_daily_checks: stored
+                .get("disableDailyChecks")
+                .and_then(Value::as_bool)
+                .unwrap_or_default(),
+            ..Self::default()
+        };
         let overrides = stored.get("overrides").and_then(Value::as_object);
         for (id, value) in overrides.into_iter().flatten() {
             if let Some(agent) = read(value) {
