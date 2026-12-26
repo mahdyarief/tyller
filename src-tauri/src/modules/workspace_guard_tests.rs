@@ -33,7 +33,6 @@ const HOST_ONLY: &[(&str, usize, &str)] = &[
     ("fs/tree.rs", 4, "host directory listing stays on this machine; server listings go through the backend"),
     ("fs/watch.rs", 2, "the host watcher runs on the host engine; a remote one belongs to the agent"),
     ("fs/watch/commands.rs", 1, "the host watcher runs on the host engine; a remote one belongs to the agent"),
-    ("fs/watch/plan.rs", 5, "watch planning resolves host directories to decide what the host engine watches"),
     ("git/checkpoint.rs", 22, "checkpoints are local-only (hard links, mtimes, the racy-git index copy)"),
     ("git/checkpoint/create.rs", 1, "checkpoints are local-only (hard links, mtimes, the racy-git index copy)"),
     ("git/checkpoint/listing.rs", 3, "checkpoints are local-only (hard links, mtimes, the racy-git index copy)"),

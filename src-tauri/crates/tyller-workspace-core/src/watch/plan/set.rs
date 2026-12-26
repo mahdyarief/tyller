@@ -150,7 +150,6 @@ impl WatchSet {
         self.dirs.contains_key(key)
     }
 
-    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.dirs.is_empty() && self.files.is_empty()
     }

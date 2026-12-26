@@ -6,8 +6,6 @@
 //! Backends only report directory-level activity, so a package install or a
 //! build never turns into per-file work here.
 
-mod plan;
-
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(not(target_os = "macos"))]
@@ -27,8 +25,10 @@ use super::to_canon;
 use crate::modules::remote::registry;
 use crate::modules::remote::watch::RemoteWatches;
 use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
-use plan::{Batch, DirSet, FileStamp, ListingSnapshot, ListingStamp, Pending, WatchSet};
 use tyller_workspace_core::env::SshHost;
+use tyller_workspace_core::watch::plan::{
+    self, Batch, DirSet, FileStamp, ListingSnapshot, ListingStamp, Pending, WatchSet,
+};
 
 // Quiet-gap before a batch flushes; MAX_WINDOW caps latency under a long stream.
 const DEBOUNCE: Duration = Duration::from_millis(150);
