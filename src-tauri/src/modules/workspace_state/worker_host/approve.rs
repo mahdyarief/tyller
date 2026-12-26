@@ -126,6 +126,13 @@ pub(super) fn approve_member(
             }
         }
     }
+    if pending || claimed.is_some() {
+        let seat = match claimed.as_ref() {
+            Some(c) => c.seat.as_ref().filter(|p| p.gives_tab(&s.model)),
+            None => seats.first().and_then(Option::as_ref),
+        };
+        host.check_retry(&view, &effective, seat, auto.is_some(), claimed.is_some())?;
+    }
     let requested_members = members;
     let members = &effective;
     let first = i == 0 && claimed.is_none();
@@ -348,6 +355,7 @@ pub(super) fn approve_member(
         host.live.insert(
             start.run_id.clone(),
             Live {
+                retry_of: members[i].retry_of.clone(),
                 inbox: mailbox::Mailbox::default(),
                 provider: members[i].provider.clone(),
                 model: members[i].model.clone(),

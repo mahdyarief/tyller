@@ -121,6 +121,7 @@ mod tasks;
 pub(crate) use continuation::session_seen;
 pub(crate) use delegation::public_agent;
 struct Live {
+    retry_of: Option<String>,
     inbox: mailbox::Mailbox,
     provider: String,
     model: Option<String>,

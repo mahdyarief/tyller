@@ -83,6 +83,13 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         ..
     } = review(&scope, &team, call.settings, call.members, &resumes)?;
     let seats = call.host.seats(&place, call.members);
+    call.host.check_retry(
+        call.view,
+        call.members,
+        seats.first().and_then(Option::as_ref),
+        call.auto_start.is_some(),
+        false,
+    )?;
     if call.auto_start.is_some_and(|s| s.allow_id.is_some()) {
         for (i, member) in call.members.iter().enumerate() {
             if !call.host.ends_live(member, continues[i], seats[i].as_ref()) {
