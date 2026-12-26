@@ -361,6 +361,8 @@ it("reads the files again when one changed, and keeps what was typed", async () 
   expect((screen.getByLabelText("Command") as HTMLInputElement).value).toBe(
     "node",
   );
+  expect(button("Add").hasAttribute("disabled")).toBe(true);
+  fireEvent.click(button("Review updated files"));
   fireEvent.click(button("Add"));
   await vi.waitFor(() => expect(saves()).toHaveLength(2));
   expect(saves()[1][0].revision).toBe("claude-2");
@@ -459,4 +461,45 @@ it("sends the selected Space ID without a project path", async () => {
   expect(bridge.invoke).toHaveBeenCalledWith("mcp_config_read", {
     spaceId: "space-a",
   });
+});
+
+it("prevents repeated submits and requires review after a partial save", async () => {
+  await open();
+  await pick(/Custom/);
+  type("Name", "search");
+  type("Command", "node");
+  onDisk = {
+    ...config({ claude: { search: files } }),
+    results: [
+      { agent: "claude", file: ".mcp.json", status: "saved" },
+      { agent: "codex", file: ".codex/config.toml", status: "failed" },
+    ],
+  };
+  const submit = button("Add");
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await screen.findByText("Review updated files");
+  expect(saves()).toHaveLength(1);
+  expect(button("Add").hasAttribute("disabled")).toBe(true);
+  fireEvent.click(button("Review updated files"));
+  fireEvent.click(button("Add"));
+  await vi.waitFor(() => expect(saves()).toHaveLength(2));
+  expect(saves()[1].some((c: { agent: string }) => c.agent === "claude")).toBe(
+    false,
+  );
+});
+
+it("blocks a retry after a failed reload without echoing errors", async () => {
+  await open();
+  await pick(/Custom/);
+  type("Name", "search");
+  type("Command", "node");
+  bridge.invoke.mockRejectedValue(new Error("FAKE"));
+  fireEvent.click(button("Add"));
+  await screen.findByRole("dialog");
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("Could not reload MCP files"),
+  );
+  expect(document.body.textContent).not.toContain("FAKE");
+  expect(button("Review updated files").hasAttribute("disabled")).toBe(true);
 });

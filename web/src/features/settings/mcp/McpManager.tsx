@@ -19,6 +19,8 @@ import { CARD, SettingGroup, SettingsError } from "../SettingsForm";
 import { RowActions } from "../RowActions";
 import {
   type ToolChange,
+  type SaveResult,
+  type Undo,
   type ToolConfig,
   PRESETS,
   toolRows,
@@ -35,6 +37,8 @@ export function McpManager(props: { spaceId: string }) {
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal("");
   const [steps, setSteps] = createSignal<string[]>([]);
+  const [results, setResults] = createSignal<SaveResult[]>([]);
+  const [undoing, setUndoing] = createSignal(false);
   const [view, setView] = createSignal<View>();
   let generation = 0;
 
@@ -44,9 +48,15 @@ export function McpManager(props: { spaceId: string }) {
     try {
       const next = await invoke<ToolConfig>("mcp_config_read", { spaceId });
       if (next.v !== 2) throw new Error("Unsupported format");
-      if (current === generation) setConfig(next);
+      if (current !== generation) return false;
+      setConfig(next);
+      return true;
     } catch {
-      if (current === generation) setError("Could not read MCP files.");
+      if (current === generation) {
+        setConfig(EMPTY);
+        setError("Could not reload MCP files. Reopen this Space to retry.");
+      }
+      return false;
     } finally {
       if (current === generation) setLoading(false);
     }
@@ -58,6 +68,7 @@ export function McpManager(props: { spaceId: string }) {
       setConfig(EMPTY);
       setError("");
       setSteps([]);
+      setResults([]);
       setView(undefined);
       void load(spaceId);
     },
@@ -75,7 +86,10 @@ export function McpManager(props: { spaceId: string }) {
       .join("\n");
 
   /** Resolves to what went wrong, or nothing. */
-  async function save(changes: ToolChange[], next: string[]) {
+  async function save(
+    changes: ToolChange[] | { v: 2; agent: string; undo: Undo },
+    next: string[],
+  ) {
     const current = generation;
     const spaceId = props.spaceId;
     try {
@@ -85,6 +99,19 @@ export function McpManager(props: { spaceId: string }) {
       });
       if (current !== generation) return;
       if (saved.v !== 2) throw new Error("Unsupported format");
+      setResults(saved.results ?? []);
+      if (
+        saved.reloadFailed ||
+        saved.results?.some(
+          (r) => r.status === "failed" || r.status === "pending",
+        )
+      ) {
+        setSteps([]);
+        const loaded = await load(spaceId);
+        if (!loaded)
+          return "Could not reload MCP files. Reopen this Space to retry.";
+        return "Some files could not be saved. Review the updated files before retrying.";
+      }
       setConfig(saved);
       setError("");
       setSteps(next);
@@ -93,7 +120,8 @@ export function McpManager(props: { spaceId: string }) {
       if (current !== generation) return;
       const message = String(e);
       // Part of it may be written, or the file changed: show what is there now.
-      await load(spaceId);
+      if (!(await load(spaceId)))
+        return "Could not reload MCP files. Reopen this Space to retry.";
       if (!/stale revision/i.test(message))
         return "Could not save MCP files. Check the selected files and try again.";
       const kind = view()?.kind;
@@ -104,6 +132,17 @@ export function McpManager(props: { spaceId: string }) {
         "A file changed on disk meanwhile. This list is up to date now; try again.",
       );
     }
+  }
+
+  async function restore(result: SaveResult) {
+    if (!result.undo || undoing()) return;
+    setUndoing(true);
+    const problem = await save(
+      { v: 2, agent: result.agent, undo: result.undo },
+      [],
+    );
+    if (problem) setError(problem);
+    setUndoing(false);
   }
 
   return (
@@ -194,6 +233,25 @@ export function McpManager(props: { spaceId: string }) {
           )}
         </For>
       </ul>
+      <For each={results()}>
+        {(result) => (
+          <div class="flex items-center justify-between text-xs">
+            <span>
+              {result.file} · {result.status}
+            </span>
+            <Show when={result.undo}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={undoing() || !!view()}
+                onClick={() => void restore(result)}
+              >
+                Undo
+              </Button>
+            </Show>
+          </div>
+        )}
+      </For>
       <Show when={steps().length}>
         <div role="status" class="text-[11px] text-muted-foreground">
           <p class="font-medium text-foreground">Saved. Next:</p>
@@ -217,6 +275,7 @@ export function McpManager(props: { spaceId: string }) {
                     headless={config().headless}
                     onView={setView}
                     onSave={save}
+                    results={results()}
                   />
                 )
               }

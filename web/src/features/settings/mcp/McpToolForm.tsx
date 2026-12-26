@@ -10,6 +10,7 @@ import {
   parseTool,
   replaceFields,
   type ToolChange,
+  type SaveResult,
   type ToolEntry,
   type ToolTarget,
   withoutWindow,
@@ -21,6 +22,7 @@ import { AgentList, CheckRow } from "./McpToolLists";
 export function ToolForm(props: {
   view: Exclude<View, { kind: "pick" }>;
   targets: ToolTarget[];
+  results: SaveResult[];
   headless: boolean;
   onView: (view: View | undefined) => void;
   onSave: (
@@ -43,6 +45,7 @@ export function ToolForm(props: {
   const [found, setFound] = createSignal<string[]>([]);
   // What the person changed; the rest follows from what is on the computer.
   const [ticks, setTicks] = createSignal<Record<string, boolean>>({});
+  const [review, setReview] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal("");
 
@@ -95,11 +98,17 @@ export function ToolForm(props: {
         ...(allowShared() ? { allowShared: true } : {}),
       };
       const remove = { ...base, remove: [key] };
-      if (view.kind === "remove") return has(target.id) ? [remove] : [];
+      if (view.kind === "remove")
+        return has(target.id) && target.file?.servers?.[key] ? [remove] : [];
       if (view.kind === "edit") {
         const fields = replaceFields(entry());
         for (const field of cleared()) fields[field] = { op: "clear" };
-        if (!has(target.id) || !Object.keys(fields).length) return [];
+        if (
+          !has(target.id) ||
+          !target.file?.servers?.[key] ||
+          !Object.keys(fields).length
+        )
+          return [];
         return [
           {
             ...base,
@@ -120,7 +129,11 @@ export function ToolForm(props: {
           ? { source: { agent: source.id, revision, name: key } }
           : { fields: replaceFields(entryFor(target.id)) };
       const set = { ...base, set: { [key]: edit } };
-      if (ticked(target) === has(target.id)) return [];
+      if (
+        ticked(target) === has(target.id) ||
+        (has(target.id) && !target.file?.servers?.[key])
+      )
+        return [];
       return [has(target.id) ? remove : set];
     });
   };
@@ -154,6 +167,7 @@ export function ToolForm(props: {
     );
   const ready = () =>
     !saving() &&
+    !review() &&
     (!shared() || allowShared()) &&
     !jsonError() &&
     !nameError() &&
@@ -178,9 +192,10 @@ export function ToolForm(props: {
       list,
       nextSteps(name().trim(), entryFor(""), changed, !preset),
     );
-    // Without a problem the dialog is gone.
+
     if (problem) {
       setError(problem);
+      setReview(true);
       setSaving(false);
     }
   }
@@ -318,6 +333,28 @@ export function ToolForm(props: {
         </For>
       </div>
       <SettingsError message={error()} />
+      <Show when={review()}>
+        <For each={props.results}>
+          {(result) => (
+            <p>
+              {result.file} · {result.status}
+            </p>
+          )}
+        </For>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!props.targets.some((t) => t.file?.revision)}
+          onClick={() => {
+            setAllowShared(false);
+            setKeepAuthorization(false);
+            setReview(false);
+            setError("");
+          }}
+        >
+          Review updated files
+        </Button>
+      </Show>
       <div class={DIALOG_ACTIONS}>
         <Show
           when={adding}

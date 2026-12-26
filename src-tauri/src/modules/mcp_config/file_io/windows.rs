@@ -163,11 +163,14 @@ fn target(path: &Path, private: bool) -> Result<Option<File>, String> {
 }
 
 pub(in super::super) fn read_bytes(path: &Path, file: &str) -> Result<Option<Vec<u8>>, String> {
-    let _dirs = match directory(path.parent().ok_or(IO)?, false, false) {
+    read_mode(path, file, false)
+}
+pub(super) fn read_mode(path: &Path, file: &str, private: bool) -> Result<Option<Vec<u8>>, String> {
+    let _dirs = match directory(path.parent().ok_or(IO)?, false, private) {
         Err(e) if e == "missing directory" => return Ok(None),
         result => result?,
     };
-    let Some(opened) = target(path, false)? else {
+    let Some(opened) = target(path, private)? else {
         return Ok(None);
     };
     let mut bytes = Vec::new();

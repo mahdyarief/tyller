@@ -1,7 +1,8 @@
 //! The tools (MCP servers) of a project, in each agent's own project file:
-//! reads a projected view and saves validated edits atomically, keeping secrets,
+//! reads a projected view and replaces each validated file atomically, keeping secrets,
 //! foreign keys, comments and backups.
 
+mod projection;
 mod text;
 
 use std::io::Write;
@@ -12,7 +13,6 @@ use sha2::{Digest, Sha256};
 use text::Doc;
 
 const MAX_BYTES: usize = 128 * 1024;
-mod projection;
 const SECRET_MAPS: [&str; 6] = [
     "env",
     "environment",
@@ -271,7 +271,9 @@ use save::save_with_backup;
 
 mod file_io;
 pub(crate) use file_io::write_atomic;
-use file_io::{check_root, config_path, read_bytes, write_backup};
+#[cfg(test)]
+use file_io::write_backup;
+use file_io::{check_root, config_path, read_bytes};
 
 fn revision_of(bytes: &[u8]) -> String {
     Sha256::digest(bytes)

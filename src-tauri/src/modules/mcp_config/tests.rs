@@ -453,7 +453,6 @@ fn json_edits_survive_odd_layouts() {
         "{\"a\": 1 /* , } */ }",
         "{\"a\": \"// no \\\" comment\",}",
         "{\r\n\t\"a\": [1, 2,],\r\n}",
-        "{\"k\": 1, \"k\": {\"n\": 2}}",
     ] {
         let mut doc = Doc::json(text, true).unwrap();
         let before = doc.value().unwrap();
@@ -631,6 +630,132 @@ fn grant_revoked_after_prepare_refuses_write() {
     let outcome = save::save_authorized(root, &root.join("private"), &json!([change]), &|| {
         Err("Space access changed".into())
     });
-    assert!(outcome.is_err());
+    assert_eq!(outcome.unwrap()["results"][0]["status"], "failed");
     assert!(!root.join(CONFIG_FILE).exists());
+}
+
+#[test]
+fn duplicate_keys_refused_in_nested_objects() {
+    for text in [r#"{"x":{"k":1,"k":2}}"#, r#"{"x":[{"k":1,"\u006b":2}]}"#] {
+        assert!(Doc::json(text, false).is_err());
+    }
+    assert!(Doc::toml("key=1\nkey=2").is_err());
+}
+
+#[test]
+fn second_backup_failure_prevents_first_removal() {
+    let dir = seeded();
+    let root = dir.path();
+    write(root, ".agents/mcp_config.json", "{}");
+    let backup = root.join("private");
+    std::fs::create_dir(&backup).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&backup, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    std::fs::create_dir(backup.join(".agents_mcp_config.json.tyller-backup")).unwrap();
+    let remove = change(root, "claude", json!({}), json!(["local"]));
+    let add = change(
+        root,
+        "antigravity",
+        json!({"new":edit(json!({"command":"node"}))}),
+        json!([]),
+    );
+    let result = save_with_backup(root, &backup, &json!([remove, add])).unwrap();
+    assert_eq!(result["results"][0]["status"], "pending");
+    assert_eq!(result["results"][1]["status"], "failed");
+    assert_eq!(
+        std::fs::read_to_string(root.join(CONFIG_FILE)).unwrap(),
+        pretty(&sample())
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join(".agents/mcp_config.json")).unwrap(),
+        "{}"
+    );
+}
+
+#[test]
+fn guarded_restore_rejects_later_edits() {
+    let dir = seeded();
+    let root = dir.path();
+    let backup = root.join("private");
+    let mut change = change(
+        root,
+        "claude",
+        json!({"local":edit(json!({"command":"deno"}))}),
+        json!([]),
+    );
+    change["allowShared"] = json!(true);
+    let saved = save_with_backup(root, &backup, &json!([change])).unwrap();
+    let undo = json!({"v":2,"agent":"claude","undo":saved["results"][0]["undo"]});
+    let path = root.join(CONFIG_FILE);
+    let published = std::fs::read(&path).unwrap();
+    std::fs::write(&path, "{}").unwrap();
+    assert!(save_with_backup(root, &backup, &undo).is_err());
+    std::fs::write(&path, published).unwrap();
+    save_with_backup(root, &backup, &undo).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), pretty(&sample()));
+    assert!(save_with_backup(root, &backup, &undo).is_err());
+}
+
+#[test]
+fn interrupted_move_preserves_source() {
+    let dir = seeded();
+    let root = dir.path();
+    let mut remove = change(root, "claude", json!({}), json!(["local"]));
+    remove["allowShared"] = json!(true);
+    let source = json!({"agent":"claude","name":"local","revision":remove["revision"]});
+    let copy = change(root, "codex", json!({"local":{"source":source}}), json!([]));
+    let result =
+        save::save_authorized(root, &root.join("private"), &json!([remove, copy]), &|| {
+            if root.join(".codex/config.toml").exists() {
+                Err("Space access changed".into())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap();
+    assert_eq!(result["results"][0]["status"], "failed");
+    assert_eq!(result["results"][1]["status"], "saved");
+    assert_eq!(
+        std::fs::read_to_string(root.join(CONFIG_FILE)).unwrap(),
+        pretty(&sample())
+    );
+}
+
+#[test]
+fn opaque_differences_do_not_collapse_shared_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        CONFIG_FILE,
+        r#"{"mcpServers":{"api":{"command":"node","args":["--TOKEN","FAKE"],"env":{"K":"FAKE1"}}}}"#,
+    );
+    write(root,".codex/config.toml","[mcp_servers.api]\ncommand=\"node\"\nargs=[\"--TOKEN\",\"FAKE\"]\n[mcp_servers.api.env]\nK=\"FAKE2\"");
+    let view = super::read(root).unwrap();
+    assert!(!view.to_string().contains("FAKE"));
+    assert_ne!(
+        view["files"][0]["servers"]["api"]["group"],
+        view["files"][1]["servers"]["api"]["group"]
+    );
+}
+
+#[test]
+fn rejects_changes_on_disk_during_publication() {
+    let dir = seeded();
+    let root = dir.path();
+    let path = root.join(CONFIG_FILE);
+    let mut change = change(
+        root,
+        "claude",
+        json!({"local":edit(json!({"command":"deno"}))}),
+        json!([]),
+    );
+    change["allowShared"] = json!(true);
+    let result = save::save_authorized(root, &root.join("private"), &json!([change]), &|| {
+        std::fs::write(&path, "{}").unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(result["results"][0]["status"], "failed");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{}");
 }

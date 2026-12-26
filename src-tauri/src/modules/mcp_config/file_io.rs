@@ -143,12 +143,16 @@ fn verify(path: &Path, dir: &File, private: bool) -> Result<(), String> {
 
 #[cfg(unix)]
 pub(super) fn read_bytes(path: &Path, file: &str) -> Result<Option<Vec<u8>>, String> {
-    let dir = match directory(path.parent().ok_or(IO)?, false, false) {
+    read_mode(path, file, false)
+}
+#[cfg(unix)]
+fn read_mode(path: &Path, file: &str, private: bool) -> Result<Option<Vec<u8>>, String> {
+    let dir = match directory(path.parent().ok_or(IO)?, false, private) {
         Err(e) if e == "missing directory" => return Ok(None),
         result => result?,
     };
     let name = leaf(path)?;
-    let Some(opened) = target(&dir, &name, false)? else {
+    let Some(opened) = target(&dir, &name, private)? else {
         return Ok(None);
     };
     let meta = opened.metadata().map_err(|_| IO)?;
@@ -160,8 +164,8 @@ pub(super) fn read_bytes(path: &Path, file: &str) -> Result<Option<Vec<u8>>, Str
     if bytes.len() > MAX_BYTES {
         return Err(format!("{file} exceeds the {MAX_BYTES} byte limit"));
     }
-    verify(path, &dir, false)?;
-    let current = target(&dir, &name, false)?.ok_or(STALE)?;
+    verify(path, &dir, private)?;
+    let current = target(&dir, &name, private)?.ok_or(STALE)?;
     if !same(&meta, &current.metadata().map_err(|_| IO)?) {
         return Err(STALE.into());
     }
@@ -256,6 +260,7 @@ pub(super) fn backup_file(dir: &Path, file: &str) -> PathBuf {
     dir.join(format!("{}.tyller-backup", file.replace('/', "_")))
 }
 
+#[cfg(test)]
 pub(super) fn write_backup(dir: &Path, file: &str, bytes: &[u8]) -> Result<(), String> {
     stage(&backup_file(dir, file), bytes, true)?.publish()
 }
@@ -268,7 +273,9 @@ mod windows;
 #[cfg(windows)]
 use windows::directory;
 #[cfg(windows)]
-pub(super) use windows::{read_bytes, stage};
+use windows::read_mode;
+#[cfg(windows)]
+pub(super) use windows::{read_bytes, stage, Stage};
 
 #[cfg(unix)]
 pub(super) fn shared(path: &Path) -> Result<bool, String> {
@@ -287,4 +294,8 @@ pub(super) fn is_shared(path: &Path) -> bool {
         let _ = path;
         false
     }
+}
+
+pub(super) fn read_private(path: &Path, file: &str) -> Result<Vec<u8>, String> {
+    read_mode(path, file, true)?.ok_or_else(|| "Backup unavailable".into())
 }

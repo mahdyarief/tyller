@@ -18,14 +18,38 @@ impl Doc {
             serde_json::from_str::<Value>(text).map_err(|e| e.to_string())?;
         }
         doc.value()?;
+        let clean = without_trailing_commas(&blank_comments(text));
+        let mut keys = Vec::new();
+        let bytes = clean.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'{' => keys.push(std::collections::HashSet::new()),
+                b'}' => {
+                    keys.pop();
+                }
+                b'"' => {
+                    let end = string_end(bytes, i);
+                    if bytes.get(skip_space(bytes, end)) == Some(&b':') {
+                        let key: String =
+                            serde_json::from_str(&clean[i..end]).map_err(|_| "Invalid key")?;
+                        if !keys.last_mut().is_some_and(|map| map.insert(key)) {
+                            return Err("Duplicate object key".into());
+                        }
+                    }
+                    i = end;
+                    continue;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
         Ok(doc)
     }
 
     pub(super) fn toml(text: &str) -> Result<Self, String> {
-        // The full error quotes the line, which can hold a secret.
-        let doc = text
-            .parse::<DocumentMut>()
-            .map_err(|e| e.message().to_string())?;
+        // Parser messages can include credentials and keys.
+        let doc = text.parse::<DocumentMut>().map_err(|_| "Invalid TOML")?;
         Ok(Self::Toml(Box::new(doc)))
     }
 

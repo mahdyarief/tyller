@@ -1,8 +1,7 @@
 import type { AgentIconKey, AgentProfile } from "@/features/agents";
 import { startsFreebuff } from "@/features/agents/lib/profiles";
 
-/** A server as the host shows it for every agent: command, args and env, or
- * url and headers. Other keys are the agent's own. */
+/** Display fields from the host or values entered in a new draft. */
 export type ToolEntry = Record<string, unknown>;
 export type ToolFile = {
   agent: string;
@@ -17,6 +16,15 @@ export type ToolConfig = {
   files: ToolFile[];
   home: boolean;
   headless: boolean;
+  results?: SaveResult[];
+  reloadFailed?: boolean;
+};
+export type Undo = { backup: string; published: string };
+export type SaveResult = {
+  agent: string;
+  file: string;
+  status: "saved" | "unchanged" | "failed" | "pending";
+  undo?: Undo;
 };
 export type FieldOperation =
   | { op: "replace"; value: unknown }
