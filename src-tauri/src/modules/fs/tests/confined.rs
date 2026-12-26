@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 
 use ignore::WalkBuilder;
 use tyller_workspace_core::confined::{Confine, ConfinedError, ConfinedRead};
-use tyller_workspace_core::grep::{GlobRequest, GrepPattern, GrepRequest};
+use tyller_workspace_core::grep::{
+    GlobHit, GlobRequest, GlobResponse, GrepHit, GrepPattern, GrepRequest, GrepResponse,
+};
 use tyller_workspace_core::paths::join;
 
 use super::file::ReadResult;
-use super::grep::{GlobHit, GlobResponse, GrepHit, GrepResponse};
 use super::read_policy::{readable, readable_in};
 use super::tree::{DirEntry, EntryKind};
 use crate::modules::workspace::{backend_for, WorkspaceEnv, WorkspaceRegistry};

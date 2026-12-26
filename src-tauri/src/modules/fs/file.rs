@@ -18,6 +18,8 @@ use super::mutate::{note_changed, note_changed_in, resolve_authorized_root_path}
 use crate::modules::workspace::backend_for;
 use super::read_policy::readable;
 use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
+#[cfg(windows)]
+use tyller_workspace_core::paths::canonical_wsl_path;
 
 const MAX_READ_BYTES: u64 = 10 * 1024 * 1024; // 10 MB
 /// Binary previews (DOCX/XLSX) carry base64 over IPC, so this matches
@@ -387,34 +389,6 @@ pub async fn fs_stat(
         stat_path(path, workspace)
     })
     .await
-}
-
-#[cfg(any(windows, test))]
-pub(crate) fn canonical_wsl_path(path: &str, distro: &str) -> Result<String, String> {
-    for host in ["wsl.localhost", "wsl$"] {
-        let prefix = format!("//{host}/{distro}");
-        if path
-            .get(..prefix.len())
-            .is_some_and(|p| p.eq_ignore_ascii_case(&prefix))
-        {
-            let tail = &path[prefix.len()..];
-            if tail.is_empty() {
-                return Ok("/".into());
-            }
-            if tail.starts_with('/') {
-                return Ok(tail.into());
-            }
-        }
-    }
-    let bytes = path.as_bytes();
-    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":/" {
-        return Ok(format!(
-            "/mnt/{}/{}",
-            (bytes[0] as char).to_ascii_lowercase(),
-            &path[3..]
-        ));
-    }
-    Err("canonical path is outside the workspace's WSL namespace".into())
 }
 
 fn validate_link_path(path: &str, local_only: Option<bool>) -> Result<(), String> {

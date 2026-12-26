@@ -39,28 +39,6 @@ async fn devices_and_fifos_never_reach_editor_reads() {
     }
 }
 
-#[test]
-fn canonical_wsl_paths_keep_the_distro_namespace() {
-    assert_eq!(
-        canonical_wsl_path("//wsl.localhost/Ubuntu/home/me/target", "Ubuntu").unwrap(),
-        "/home/me/target"
-    );
-    assert_eq!(
-        canonical_wsl_path("//wsl$/Ubuntu/home/Target", "Ubuntu").unwrap(),
-        "/home/Target"
-    );
-    assert_eq!(
-        canonical_wsl_path("C:/work/target", "Ubuntu").unwrap(),
-        "/mnt/c/work/target"
-    );
-    assert_eq!(
-        canonical_wsl_path("//wsl.localhost/Ubuntu", "Ubuntu").unwrap(),
-        "/"
-    );
-    assert!(canonical_wsl_path("//wsl.localhost/Ubuntu-other/file", "Ubuntu").is_err());
-    assert!(canonical_wsl_path("//remote/share/file", "Ubuntu").is_err());
-}
-
 #[cfg(windows)]
 #[tokio::test]
 async fn local_file_links_reject_leaf_and_parent_reparse_points() {

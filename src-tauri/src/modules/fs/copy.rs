@@ -1,9 +1,6 @@
-use super::{
-    index::FileIndexState,
-    mutate::{note_dir_changed, rename_no_replace},
-    to_canon,
-};
+use super::{index::FileIndexState, mutate::note_dir_changed, to_canon};
 use crate::modules::workspace::{backend_for, resolve_path, WorkspaceEnv, WorkspaceRegistry};
+use tyller_workspace_core::host::rename_no_replace;
 use tyller_workspace_core::workspace::EntryKind;
 use serde::Serialize;
 use std::ffi::{OsStr, OsString};
