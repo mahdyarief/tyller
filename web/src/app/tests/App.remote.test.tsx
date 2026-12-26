@@ -133,6 +133,7 @@ it("remote /app/ opens palette and settings and shows the default sidebar views"
     "Git",
     "Problems",
     "Diagrams",
+    "Mind maps",
     "Desktop",
   ]);
   expect(files.getAttribute("aria-pressed")).toBe("true");
