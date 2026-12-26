@@ -3,19 +3,7 @@
     "packages/ghostty-core/adapted/wasm/src/tyller.zig": 3388,
     "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 1425,
     "packages/ghostty-core/lib/ghostty.ts": 962,
-    "src-tauri/examples/export_legacy.rs": 1312,
-    "web/src/features/terminal/ghostty/AdaptedGhosttyTerminalModel.ts": 1031,
-    "web/src/features/terminal/ghostty/core/NativeTerminalModel.ts": 797,
-    "web/src/features/terminal/ghostty/gpu/GlyphAtlas.ts": 515,
-    "web/src/features/terminal/ghostty/gpu/WebGpuTerminalRuntime.ts": 1097,
-    "web/src/features/terminal/ghostty/gpu/WebGpuTerminalSurface.ts": 1471,
-    "web/src/features/terminal/ghostty/gpu/WebGpuWindowCanvas.ts": 533,
-    "web/src/features/terminal/ghostty/input/GhosttyInputController.ts": 767,
-    "web/src/features/terminal/ghostty/selection/TerminalSelectionController.ts": 586,
-    "web/src/features/terminal/ghostty/webgl/WebGlCellRenderer.ts": 1266,
-    "web/src/features/terminal/ghostty/webgl/WebGlGlyphAtlas.ts": 528,
-    "web/src/features/terminal/ghostty/webgl/WebGlTerminalSurface.ts": 806
+    "src-tauri/examples/export_legacy.rs": 1312
   },
-  "naming": [
-  ]
+  "naming": []
 }
