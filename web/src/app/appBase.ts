@@ -1,4 +1,4 @@
-import { type AppLater, type AppRefs, createAppRefs } from "@/app/appParts";
+import { AppLater, AppRefs } from "@/app/appParts";
 import { reportError } from "@/app/close";
 import { installThemeEditing } from "@/app/theme-editing/themeEditBridge";
 import type {
@@ -33,9 +33,9 @@ export type AppProps = {
 
 /** What the page is, and what every part of it reads: grants, topics, transfers. */
 export function createAppBase(props: AppProps) {
-  const refs: AppRefs = createAppRefs();
+  const refs = new AppRefs();
   // Filled further down, by the part that makes each one.
-  const later = {} as AppLater;
+  const later = new AppLater();
   const remote = isRemoteWorkspace();
   const remoteContext = remote ? getRemoteContext() : null;
   const native = isTauri() && !remote;
