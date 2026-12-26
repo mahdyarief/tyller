@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
-import { SectionHeader, SettingGroup, SettingRow, useSettings } from "./form";
+import { SectionHeader, SettingGroup, SettingRow, useSettings } from "./SettingsForm";
 import {
   NUMBER_INPUT,
   PreferenceInput,

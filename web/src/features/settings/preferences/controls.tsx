@@ -4,7 +4,7 @@ import { Input } from "@/ui/input";
 import { Select, type SelectOption } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { createEffect, createSignal } from "solid-js";
-import { SettingRow, useSettings } from "../form";
+import { SettingRow, useSettings } from "../SettingsForm";
 
 /** Right-aligned digits without the browser's step buttons. */
 export const NUMBER_INPUT =

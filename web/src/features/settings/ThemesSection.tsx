@@ -36,7 +36,7 @@ import {
   SettingRow,
   SettingsError,
   useSettings,
-} from "./form";
+} from "./SettingsForm";
 import { PreferenceSelect } from "./preferences/controls";
 
 const builtins = listBuiltinThemes();

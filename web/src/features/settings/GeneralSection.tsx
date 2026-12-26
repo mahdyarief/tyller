@@ -12,7 +12,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { disable, enable } from "@tauri-apps/plugin-autostart";
 import { For, lazy, Show } from "solid-js";
-import { OnOff, SectionHeader, SettingGroup, SettingRow, SLIDERS } from "./form";
+import { OnOff, SectionHeader, SettingGroup, SettingRow, SLIDERS } from "./SettingsForm";
 import {
   NUMBER_INPUT,
   PreferenceInput,

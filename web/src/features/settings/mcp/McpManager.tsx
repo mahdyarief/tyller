@@ -12,7 +12,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { CARD, SettingGroup, SettingsError } from "../form";
+import { CARD, SettingGroup, SettingsError } from "../SettingsForm";
 import { RowActions } from "../RowActions";
 import { type ToolChange, type ToolConfig, PRESETS, toolRows, toolTargets } from "./tools";
 import { EMPTY, summary } from "./mcpTools";

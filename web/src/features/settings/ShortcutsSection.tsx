@@ -16,7 +16,7 @@ import {
   Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { ROW, SectionHeader, SettingGroup, useSettings } from "./form";
+import { ROW, SectionHeader, SettingGroup, useSettings } from "./SettingsForm";
 
 const capture = (event: KeyboardEvent): KeyBinding | undefined => {
   if (

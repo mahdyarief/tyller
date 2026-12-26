@@ -9,7 +9,7 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SettingsProvider } from "../form";
+import { SettingsProvider } from "../SettingsForm";
 import { ShortcutsSection } from "../ShortcutsSection";
 
 vi.mock("@/ui/toast", () => ({ toast: { error: vi.fn() } }));

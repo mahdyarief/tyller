@@ -34,7 +34,7 @@ import {
   SettingRow,
   SettingsError,
   useSettings,
-} from "../form";
+} from "../SettingsForm";
 import { RowActions } from "../RowActions";
 
 const [detected, setDetected] = createSignal<

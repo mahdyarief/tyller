@@ -1,7 +1,7 @@
 import { AgentGlyph } from "@/features/tabs/tabPresentation";
 import { Checkbox } from "@/ui/checkbox";
 import { type Element, For, Show } from "solid-js";
-import { CARD, FieldLabel } from "../form";
+import { CARD, FieldLabel } from "../SettingsForm";
 import type { ToolTarget } from "./tools";
 
 export function CheckRow(props: {

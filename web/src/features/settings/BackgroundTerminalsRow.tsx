@@ -15,7 +15,7 @@ import { Button } from "@/ui/button";
 import type { Switch } from "@/ui/switch";
 import { toast } from "@/ui/toast";
 import { createSignal, For, onSettled, Show } from "solid-js";
-import { ROW, SettingRow, useSettings } from "./form";
+import { ROW, SettingRow, useSettings } from "./SettingsForm";
 
 // `Switch` comes from the page: importing it here splits it into its own startup
 // chunk and the settings window goes over its size budget.

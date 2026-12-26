@@ -5,7 +5,7 @@ import { Icon } from "@/ui/Icon";
 import { Switch } from "@/ui/switch";
 import { ArrowDown01Icon, ArrowUp01Icon, Delete02Icon, Edit02Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, onSettled, Show } from "solid-js";
-import { OnOff } from "./form";
+import { OnOff } from "./SettingsForm";
 import { RowActions } from "./RowActions";
 import { workspaceName } from "./cliAgentOptions";
 

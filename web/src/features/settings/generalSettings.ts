@@ -3,7 +3,7 @@ import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import type { OsNotificationResult } from "@/features/agents";
 import { isEnabled } from "@tauri-apps/plugin-autostart";
 import { createSignal, onSettled } from "solid-js";
-import { useSettings } from "./form";
+import { useSettings } from "./SettingsForm";
 
 export type NotificationTestState =
   | OsNotificationResult

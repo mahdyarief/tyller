@@ -1,6 +1,6 @@
 import type { Grant_Deserialize } from "@/core/bindings";
 import { errorMessage } from "@/core/errorMessage";
-import { ROW, SettingGroup } from "@/features/settings/form";
+import { ROW, SettingGroup } from "@/features/settings/SettingsForm";
 import { RowActions } from "@/features/settings/RowActions";
 import { Button } from "@/ui/button";
 import { Delete02Icon, Shield01Icon } from "@hugeicons/core-free-icons";

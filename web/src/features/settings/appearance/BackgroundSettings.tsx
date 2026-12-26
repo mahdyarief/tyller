@@ -8,7 +8,7 @@ import {
   SettingsError,
   SLIDERS,
   useSettings,
-} from "../form";
+} from "../SettingsForm";
 
 export function BackgroundSettings() {
   const settings = useSettings();

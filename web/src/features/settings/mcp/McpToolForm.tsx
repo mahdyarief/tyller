@@ -3,7 +3,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 import { createEffect, createSignal, For, Show } from "solid-js";
-import { DIALOG_ACTIONS, Field, SettingsError } from "../form";
+import { DIALOG_ACTIONS, Field, SettingsError } from "../SettingsForm";
 import { changedFields, hasHidden, nextSteps, parseTool, sharedPart, type ToolChange, type ToolEntry, type ToolTarget, withoutWindow } from "./tools";
 import { NAME, text, pretty, lines, envText, parseEnv } from "./mcpTools";
 import type { View } from "./mcpTools";

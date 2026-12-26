@@ -25,7 +25,7 @@ import {
   onSettled,
   Show,
 } from "solid-js";
-import { SettingsProvider } from "./form";
+import { SettingsProvider } from "./SettingsForm";
 import { GeneralSection } from "./GeneralSection";
 
 const tabs = [

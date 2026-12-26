@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { CARD, SectionHeader, SettingGroup } from "./form";
+import { CARD, SectionHeader, SettingGroup } from "./SettingsForm";
 import { AgentRow } from "./CliAgentRow";
 import { AgentDialog } from "./CliAgentDialog";
 

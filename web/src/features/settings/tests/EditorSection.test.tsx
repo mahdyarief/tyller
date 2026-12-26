@@ -10,7 +10,7 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import defaults from "../../../../../src-tauri/crates/tyller-state/src/settings/tests/fixtures/defaults.json";
 import { EditorSection } from "../EditorSection";
-import { SettingsProvider } from "../form";
+import { SettingsProvider } from "../SettingsForm";
 
 const topic = vi.hoisted(() => ({
   read: () => ({}) as unknown as Settings_Serialize,

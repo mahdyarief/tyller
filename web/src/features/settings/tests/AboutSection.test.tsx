@@ -6,7 +6,7 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { version as pageVersion } from "../../../../../package.json";
 import { AboutSection } from "../AboutSection";
-import { SettingsProvider } from "../form";
+import { SettingsProvider } from "../SettingsForm";
 
 const state = vi.hoisted(() => ({
   status: (): UpdaterStatus_Serialize => ({ kind: "idle" }),

@@ -33,7 +33,7 @@ import {
   SettingGroup,
   SettingRow,
   SettingsError,
-} from "./form";
+} from "./SettingsForm";
 import { NUMBER_INPUT } from "./preferences/controls";
 import { OtherHostsInBrowser } from "./OtherHostsInBrowser";
 
