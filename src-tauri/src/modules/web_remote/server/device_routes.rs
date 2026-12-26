@@ -98,14 +98,8 @@ pub(super) async fn pair(deps: &Deps, request: Request<ReqBody>) -> Response<Bod
     let (info, token) = if grant_all {
         deps.devices
             .add_with_grant_and_spaces(name, Grant::ALL, deps.qa_space_ids.clone())
-    } else if code_full {
-        deps.devices.add_first_full(name, true, all_spaces)
     } else {
-        deps.devices.add_with_grant_and_spaces(
-            name,
-            Grant::default(),
-            std::collections::BTreeSet::new(),
-        )
+        deps.devices.add_first_full(name, code_full, all_spaces)
     };
     let _ = &info;
     let mut response = secure(json(StatusCode::OK, &info));

@@ -88,13 +88,14 @@ pub(super) fn names_other_space(topic: &str, doc: &scoped::RemoteDocument) -> bo
 
 impl SolidAccess {
     pub(crate) fn touch(&self) {
-        self.changes.send_modify(|version| *version += 1);
         if let Ok(mut docs) = self.documents.lock() {
             for doc in docs.values_mut() {
                 doc.bump();
                 doc.needs_snapshot = true;
             }
         }
+        // A woken poll must already see the new revision.
+        self.changes.send_modify(|version| *version += 1);
     }
 
     /// Wake only docs subscribed to `topic`. Other docs keep their rev unchanged

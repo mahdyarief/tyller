@@ -69,6 +69,7 @@ impl DeviceStore {
                 last_seen: device.last_seen,
                 grant: device.grant,
                 grant_epoch: device.grant_epoch,
+                restricted_spaces: device.restricted_spaces,
                 space_ids: device.space_ids.clone(),
                 orchestration: device
                     .space_ids
@@ -108,6 +109,7 @@ impl DeviceStore {
                 last_seen: device.last_seen,
                 grant: device.grant,
                 grant_epoch: device.grant_epoch,
+                restricted_spaces: device.restricted_spaces,
                 space_ids: device
                     .space_ids
                     .iter()
@@ -161,10 +163,5 @@ impl DeviceStore {
         self.devices.lock().unwrap().iter().any(|device| {
             device.id == id && device.grant_epoch == epoch && device.grant == Grant::ALL
         })
-    }
-
-    pub fn name(&self, id: &str) -> Option<String> {
-        let devices = self.devices.lock().unwrap();
-        devices.iter().find(|d| d.id == id).map(|d| d.name.clone())
     }
 }

@@ -66,6 +66,7 @@ struct Session {
 }
 
 struct Inner {
+    devices: std::sync::OnceLock<Arc<crate::modules::web_remote::devices::DeviceStore>>,
     session: Mutex<Option<Session>>,
     last_write: Mutex<Option<Vec<u8>>>,
     /// Id and root of every Space in the saved file.
@@ -77,6 +78,7 @@ impl Default for Inner {
     fn default() -> Self {
         let (invalidation, _rx) = watch::channel(0u64);
         Self {
+            devices: Default::default(),
             session: Mutex::new(None),
             last_write: Mutex::new(None),
             saved_spaces: Mutex::default(),

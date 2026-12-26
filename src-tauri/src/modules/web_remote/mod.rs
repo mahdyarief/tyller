@@ -397,7 +397,11 @@ pub fn remote_device_set_spaces(
     id: String,
     expected_epoch: u64,
     space_ids: Vec<String>,
+    all_spaces: Option<bool>,
 ) -> Result<Assignment, String> {
+    if all_spaces.unwrap_or_default() {
+        return state.devices().assign_all(&id, expected_epoch);
+    }
     state
         .devices()
         .assign_checked(&id, expected_epoch, space_ids.into_iter().collect())

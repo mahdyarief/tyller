@@ -388,16 +388,13 @@ impl WorkspaceService {
         }
         // Validate the grant epoch before touching anything, so a stale
         // scope fails without deleting the space.
-        app.state::<crate::modules::web_remote::WebRemoteState>()
+        if !app
+            .state::<WebRemoteState>()
             .devices()
-            .assign_checked(&scope.device_id, scope.grant_epoch, scope.space_ids.clone())
-            .map_err(|error| {
-                if error.starts_with("stale_epoch") {
-                    AccessError::grant_changed()
-                } else {
-                    AccessError::new("workspace_unavailable", &error)
-                }
-            })?;
+            .device_epoch_ok(&scope.device_id, scope.grant_epoch)
+        {
+            return Err(AccessError::grant_changed());
+        }
         let ptys = app.state::<crate::modules::pty::PtyState>();
         let policy = ClosePolicy {
             confirm_running_terminal: true,

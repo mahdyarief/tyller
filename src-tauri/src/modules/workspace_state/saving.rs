@@ -47,6 +47,15 @@ impl WorkspaceService {
     /// projections (single bump for this transaction). `no_bump` marks
     /// autosave bookkeeping without a model change.
     pub(super) fn changed(&self, session: &mut Session) {
+        if let Some(devices) = self.0.devices.get() {
+            devices.sync_spaces(
+                session
+                    .model
+                    .spaces()
+                    .iter()
+                    .map(|space| space.meta.id.as_str()),
+            );
+        }
         self.notify_invalidated();
         session.generation += 1;
         session.deadline = Instant::now() + DEBOUNCE;
