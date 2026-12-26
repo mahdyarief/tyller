@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import { holdPort1420 } from "./dev-page.mjs";
 import { prepareInstall } from "./install-flow.mjs";
 import { prepareWalk } from "./groups-walk.mjs";
-import { fail, freePort, note, portFree, randomCode, readJsonLines } from "./lab-common.mjs";
+import { enableAgents, fail, freePort, note, portFree, randomCode, readJsonLines } from "./lab-common.mjs";
 import {
   BASE_ID,
   CUSTOM_ID,
@@ -28,6 +28,7 @@ export class Run {
     this.children = [];
     this.pageErrors = [];
     this.workspaceFrames = [];
+    this.pageLabels = new WeakMap();
     this.wireErrors = [];
     this.base = null;
     this.port = options.port;
@@ -229,10 +230,12 @@ exec "$(dirname "$0")/claude" "$@"
   }
 
   async waitAppReady(page, label) {
+    const tag = this.pageLabels.get(page);
     const end = Date.now() + 60_000;
     for (;;) {
       const text = await page.locator("body").innerText().catch(() => "");
-      if (text.includes("Agents") && !text.includes("No Spaces assigned") && !text.includes("Loading Tyller")) return;
+      const frame = this.workspaceFrames.findLast((entry) => entry.label === tag);
+      if (frame?.activeId && !text.includes("No Spaces assigned") && !text.includes("Loading Tyller")) return;
       if (text.includes("No Spaces assigned")) await page.reload().catch(() => {});
       if (Date.now() > end) fail(`${label}: /app did not show its Space: ${text.slice(0, 160)}`);
       await sleep(400);
@@ -276,6 +279,7 @@ exec "$(dirname "$0")/claude" "$@"
     this.wide = wide;
     this.narrow = narrow;
     await this.alignWindows(wide, narrow);
+    await enableAgents(wide);
   }
 
   /** Both /app windows show the Default Space, which has the tasks. A page
@@ -346,6 +350,7 @@ exec "$(dirname "$0")/claude" "$@"
 
   async newPage(context, label) {
     const page = await context.newPage();
+    this.pageLabels.set(page, label);
     page.setDefaultTimeout(15_000);
     page.on("pageerror", (error) => this.pageErrors.push(`${label}: ${error.message}`));
     page.on("websocket", (ws) => {

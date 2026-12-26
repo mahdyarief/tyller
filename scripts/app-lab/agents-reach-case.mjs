@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
-import { check, fail, firstLine, freePort, note, randomCode, readJsonLines } from "./lab-common.mjs";
+import { check, enableAgents, fail, firstLine, freePort, note, randomCode, readJsonLines } from "./lab-common.mjs";
 import { FAKES, HERE, TMP, sleep, waitPortFree } from "./agents-reach-helpers.mjs";
 
 export class Case {
@@ -334,7 +334,7 @@ export class Case {
     const end = Date.now() + 60_000;
     for (;;) {
       const text = await this.page.locator("body").innerText().catch(() => "");
-      if (text.includes("Agents") && !text.includes("No Spaces assigned") && !text.includes("Loading Tyller")) return;
+      if (text.includes("Default") && !text.includes("No Spaces assigned") && !text.includes("Loading Tyller")) return;
       if (text.includes("No Spaces assigned")) {
         const retry = this.page.getByRole("button", { name: "Retry" });
         if (await retry.isVisible().catch(() => false)) await retry.click().catch(() => {});
@@ -351,6 +351,7 @@ export class Case {
   async openAgentsPanel() {
     const panel = this.panel();
     if (await panel.isVisible().catch(() => false)) return panel;
+    await enableAgents(this.page);
     await this.page.locator("button[title=Agents][aria-expanded]").first().click();
     await panel.waitFor({ timeout: 8000 });
     return panel;

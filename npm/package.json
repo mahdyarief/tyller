@@ -1,6 +1,6 @@
 {
   "name": "tyller",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A lightweight, terminal-first workspace for steering AI coding agents.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/mahdyarief/tyller",
