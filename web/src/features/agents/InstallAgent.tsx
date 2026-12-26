@@ -17,9 +17,11 @@ const program = (command: string) => command.trim().split(/\s+/)[0];
 export function InstallAgent(props: {
   agent: { id: string; label: string };
   command: string;
+  update?: { command: string; target: string };
   onChecked: (found: boolean | null) => void;
 }) {
   const install = () => {
+    if (props.update) return props.update.command;
     const known = agentSettings().builtins.find((b) => b.id === props.agent.id);
     return known?.install && program(known.command) === program(props.command)
       ? known.install
@@ -34,8 +36,7 @@ export function InstallAgent(props: {
   });
 
   /** Follows an install, also one started before this was shown, to its end. */
-  async function follow(id: string) {
-    let ran = false;
+  async function follow(id: string, ran = false) {
     while (shown === id) {
       const running = await invoke("agent_installing", { agent: id }).catch(
         () => false,
@@ -58,7 +59,8 @@ export function InstallAgent(props: {
       setBusy(false);
       setError("");
       if (!id) return;
-      void checkAgentCommand("npm", LOCAL).then(setNpm);
+      if (props.update && !props.update.command.startsWith("npm ")) setNpm(true);
+      else void checkAgentCommand("npm", LOCAL).then(setNpm);
       void follow(id);
     },
   );
@@ -68,14 +70,14 @@ export function InstallAgent(props: {
     setBusy(true);
     setError("");
     try {
-      await invoke("agent_install", { agent: id });
+      await invoke("agent_install", props.update ? { agent: id, update: true } : { agent: id });
     } catch (reason) {
       if (shown !== id) return;
       setBusy(false);
       setError(errorMessage(reason));
       return;
     }
-    await follow(id);
+    await follow(id, true);
   }
 
   return (
@@ -88,13 +90,17 @@ export function InstallAgent(props: {
                 type="button"
                 size="xs"
                 variant="outline"
-                class="text-[11px]"
+                class="max-w-full text-[11px]"
                 disabled={busy()}
                 title={`Runs in a terminal tab: ${command()}`}
-                aria-label={`Install ${props.agent.label}`}
+                aria-label={props.update ? `Update ${props.agent.label} to ${props.update.target}` : `Install ${props.agent.label}`}
                 onClick={() => void start()}
               >
-                {busy() ? "Installing…" : "Install"}
+                <span class="truncate">
+                  {props.update
+                    ? busy() ? "Updating…" : `Update to ${props.update.target}`
+                    : busy() ? "Installing…" : "Install"}
+                </span>
               </Button>
             </Show>
           </Show>

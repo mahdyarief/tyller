@@ -65,7 +65,7 @@ function fromLaunchCommands({
 function send(next: AgentSettings, migrate: boolean): Promise<void> {
   const { overrides, custom, order } = next;
   const cliAgents = {
-    stored: { overrides, custom, order },
+    stored: { overrides, custom, order, disableDailyChecks: next.disableDailyChecks },
     migrate,
   } as CliAgentsPatch_Deserialize;
   saving += 1;

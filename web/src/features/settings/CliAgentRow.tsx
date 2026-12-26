@@ -1,4 +1,4 @@
-import { AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand, InstallAgent } from "@/features/agents";
+import { AgentRelease, AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand, InstallAgent } from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -48,6 +48,7 @@ export function AgentRow(props: {
     AGENT_INTEGRATIONS.find((i) => i.id === props.agent.integration);
   const [found, setFound] = createSignal<boolean | null>(null);
   onSettled(() => {
+    if (!props.agent.enabled) return;
     void checkAgentCommand(props.agent.command, { kind: "local" }).then(
       setFound,
     );
@@ -91,6 +92,9 @@ export function AgentRow(props: {
         </span>
         <span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
           <code class="truncate font-mono">{props.agent.command}</code>
+          <Show when={found() && props.agent.builtin && props.agent.enabled}>
+            <AgentRelease agent={props.agent} readOnly={props.readOnly} onChecked={setFound} />
+          </Show>
           <Show when={found() === false}>
             <span
               class="shrink-0 text-amber-600 dark:text-amber-400"
