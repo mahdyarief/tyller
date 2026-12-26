@@ -218,7 +218,10 @@ pub(super) fn boot(app: &AppHandle) -> Result<(), String> {
     }
     let changed_space_roots = authorize_saved_space_roots(&registry, &mut model);
     if let Some(remote) = app.try_state::<crate::modules::web_remote::WebRemoteState>() {
-        revoke_remote_space_grants(&remote.devices(), &changed_space_roots);
+        let devices = remote.devices();
+        devices.sync_spaces(model.spaces().iter().map(|space| space.meta.id.as_str()));
+        revoke_remote_space_grants(&devices, &changed_space_roots);
+        let _ = service.0.devices.set(devices);
     }
     let ids = model
         .spaces()

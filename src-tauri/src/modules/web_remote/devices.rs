@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
+mod catalog;
 mod grants;
 mod inventory;
 mod pairing;
@@ -22,7 +23,6 @@ mod spaces;
 
 use grants::*;
 pub use pairing::*;
-use spaces::*;
 
 /// A paired device can always watch. These three are off for a stored device
 /// that lacks them; a browser that pairs starts watch-only
@@ -143,6 +143,7 @@ pub struct DeviceInventoryEntry {
     pub grant: Grant,
     pub grant_epoch: u64,
     pub space_ids: std::collections::BTreeSet<String>,
+    pub restricted_spaces: bool,
     /// Effective permissions, not the stored choices. A Space with none is absent.
     pub orchestration: std::collections::BTreeMap<String, OrchestrationGrant>,
 }
@@ -161,6 +162,9 @@ struct Device {
     /// is admitted nowhere and sees no tabs/PTYs until granted.
     #[serde(default)]
     space_ids: std::collections::BTreeSet<String>,
+    /// Missing on pre-upgrade devices, which follow all Spaces.
+    #[serde(default)]
+    restricted_spaces: bool,
     /// Spaces this device removed from itself (self-deleted). Used to keep
     /// the deleting session alive while access to those spaces disappears.
     #[serde(default)]
@@ -250,6 +254,7 @@ pub struct Caller {
 pub struct DeviceStore {
     path: Option<PathBuf>,
     devices: Mutex<Vec<Device>>,
+    catalog: Mutex<Option<std::collections::BTreeSet<String>>>,
     /// Bumped on every grant change and revocation, so open streams notice.
     revision: watch::Sender<u64>,
     _keepalive: watch::Receiver<u64>,
@@ -276,6 +281,7 @@ impl DeviceStore {
         Self {
             path,
             devices: Mutex::new(devices),
+            catalog: Mutex::default(),
             revision,
             _keepalive: keepalive,
         }
@@ -310,18 +316,13 @@ impl DeviceStore {
         self.add_with_grant(name, Grant::default())
     }
 
-    /// Like [`Self::add`] with an explicit grant. Production pairing always
-    /// uses [`Self::add`] (watch-only); the QA fixture hook is the only
-    /// other caller, and it is loopback- and env-gated in `server.rs`.
+    /// Test fixture with an explicit grant and no assigned Spaces.
     #[cfg(test)]
     pub fn add_with_grant(&self, name: &str, grant: Grant) -> (DeviceInfo, String) {
         self.add_with_grant_and_spaces(name, grant, std::collections::BTreeSet::new())
     }
 
-    /// Like [`Self::add_with_grant`], born admitted to `space_ids`. The QA
-    /// fixture control (`server.rs`) passes its explicit authorized list;
-    /// production pairing passes the empty set and stays fail-closed
-    /// until a desktop owner assigns spaces via [`Self::set_space_ids`].
+    /// QA fixture with an explicit, restricted list.
     pub fn add_with_grant_and_spaces(
         &self,
         name: &str,
@@ -336,6 +337,7 @@ impl DeviceStore {
             grant: grant.normalized(),
             grant_epoch: 1,
             space_ids,
+            restricted_spaces: true,
             self_removed: std::collections::BTreeSet::new(),
             orchestration: std::collections::BTreeMap::new(),
             created_at: now(),
@@ -353,9 +355,8 @@ impl DeviceStore {
         (info, token)
     }
 
-    /// Pairs a device under one lock: a full pairing code gets Grant::ALL and
-    /// every existing Space only if no device holds Grant::ALL at that moment;
-    /// otherwise the device is watch-only and assigned nowhere.
+    /// Pairs a device under one lock: a full pairing code gets Grant::ALL
+    /// only if no device holds it yet. All devices follow every Space.
     pub fn add_first_full(
         &self,
         name: &str,
@@ -374,11 +375,8 @@ impl DeviceStore {
             token_sha256: hash_token(&token),
             grant: if full { Grant::ALL } else { Grant::default() },
             grant_epoch: 1,
-            space_ids: if full {
-                all_spaces
-            } else {
-                std::collections::BTreeSet::new()
-            },
+            restricted_spaces: false,
+            space_ids: self.catalog.lock().unwrap().clone().unwrap_or(all_spaces),
             self_removed: std::collections::BTreeSet::new(),
             orchestration: std::collections::BTreeMap::new(),
             created_at: now(),

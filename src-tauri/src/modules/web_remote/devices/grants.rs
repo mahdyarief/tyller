@@ -73,7 +73,6 @@ impl DeviceStore {
         let mut candidate = devices.clone();
         candidate[index].grant = grant;
         candidate[index].grant_epoch = next_epoch;
-        fill_spaces(&mut candidate[index], &caller.space_ids);
         if !grant.app {
             for choice in candidate[index].orchestration.values_mut() {
                 *choice = OrchestrationGrant::default();
@@ -183,7 +182,7 @@ impl DeviceStore {
 
     /// Checked grant update: persists the candidate before publishing it and
     /// reports a write failure so callers never claim success.
-    /// A device raised to full access that has no Space gets `all_spaces`.
+    /// Action permissions never override explicit Space restrictions.
     pub fn update_checked(
         &self,
         id: &str,
@@ -205,7 +204,14 @@ impl DeviceStore {
         let next_epoch = candidate[index].grant_epoch.saturating_add(1).max(1);
         candidate[index].grant = grant;
         candidate[index].grant_epoch = next_epoch;
-        fill_spaces(&mut candidate[index], all_spaces);
+        if !candidate[index].restricted_spaces {
+            candidate[index].space_ids = self
+                .catalog
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| all_spaces.clone());
+        }
         if !grant.app {
             for choice in candidate[index].orchestration.values_mut() {
                 *choice = OrchestrationGrant::default();

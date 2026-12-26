@@ -180,7 +180,7 @@ fn revoke_and_reduce_break_scope() {
 }
 
 #[test]
-fn add_space_for_one_device_does_not_grant_other() {
+fn adding_a_space_does_not_grant_another_restricted_device() {
     let store = DeviceStore::memory();
     let (d1, t1) = store.add("d1");
     let (d2, t2) = store.add("d2");
@@ -207,7 +207,13 @@ fn inventory_has_no_token_hash() {
     }
     assert!(obj.keys().all(|k| matches!(
         k.as_str(),
-        "id" | "name" | "lastSeen" | "grant" | "grantEpoch" | "spaceIds" | "orchestration"
+        "id" | "name"
+            | "lastSeen"
+            | "grant"
+            | "grantEpoch"
+            | "spaceIds"
+            | "restrictedSpaces"
+            | "orchestration"
     )));
 }
 
@@ -1001,6 +1007,7 @@ fn browser_writes_refuse_non_full_stale_and_self_targets() {
                 &target_id,
                 target_epoch,
                 std::collections::BTreeSet::from(["s1".to_string()]),
+                false,
             )
             .is_err());
         assert!(store
@@ -1037,6 +1044,7 @@ fn browser_writes_refuse_non_full_stale_and_self_targets() {
             &caller_id,
             caller_epoch,
             Default::default(),
+            false,
         )
         .is_err());
     assert!(store
@@ -1166,6 +1174,7 @@ fn browser_spaces_stay_within_caller_and_keep_hidden_spaces() {
             &target_id,
             target_epoch,
             std::collections::BTreeSet::from(["s1".to_string()]),
+            false,
         )
         .unwrap();
     assert_eq!(
@@ -1184,48 +1193,36 @@ fn browser_spaces_stay_within_caller_and_keep_hidden_spaces() {
             &target_id,
             assignment.grant_epoch,
             std::collections::BTreeSet::from(["s1".to_string(), "s2".to_string()]),
+            false,
         )
         .unwrap_err();
     assert!(err.contains("space"), "{err}");
 }
 
 #[test]
-fn full_access_brings_the_spaces_only_to_a_device_that_has_none() {
-    let set = |ids: &[&str]| {
-        ids.iter()
-            .map(|id| id.to_string())
-            .collect::<std::collections::BTreeSet<_>>()
-    };
+fn all_spaces_is_the_default_and_action_grants_keep_explicit_limits() {
     let store = DeviceStore::memory();
-    let (phone, _) = device_with_spaces(&store, "phone", Grant::default(), &[]);
+    let all = std::collections::BTreeSet::from(["s1".to_owned(), "s2".to_owned()]);
+    let (phone, _) = store.add_first_full("phone", false, all.clone());
     let (tablet, _) = device_with_spaces(&store, "tablet", Grant::default(), &["s1"]);
-    let all = set(&["s1", "s2"]);
-    let part = Grant {
-        input: true,
-        tabs: true,
-        app: false,
-    };
-    store.update_checked(&phone, part, &all).unwrap();
-    assert!(
-        snapshot(&store, &phone).space_ids.is_empty(),
-        "not before full access"
-    );
-    store.update_checked(&phone, Grant::ALL, &all).unwrap();
+    assert_eq!(snapshot(&store, &phone.id).space_ids, all);
+    store.update_checked(&phone.id, Grant::ALL, &all).unwrap();
     store.update_checked(&tablet, Grant::ALL, &all).unwrap();
-    assert_eq!(snapshot(&store, &phone).space_ids, all);
-    assert_eq!(snapshot(&store, &tablet).space_ids, set(&["s1"]));
+    assert_eq!(snapshot(&store, &phone.id).space_ids, all);
+    assert_eq!(
+        snapshot(&store, &tablet).space_ids,
+        ["s1".to_owned()].into()
+    );
 
-    // From a browser: the Spaces of the device that gives the access, no more.
-    let store = DeviceStore::memory();
     let (caller, epoch) = full_caller(&store, &["s1"]);
-    let (phone, phone_epoch) = device_with_spaces(&store, "phone", Grant::default(), &[]);
+    let (phone, phone_epoch) = device_with_spaces(&store, "empty", Grant::default(), &[]);
     store
         .browser_update_checked(&caller, epoch, &phone, phone_epoch, Grant::ALL)
         .unwrap();
-    assert_eq!(snapshot(&store, &phone).space_ids, set(&["s1"]));
+    assert!(snapshot(&store, &phone).space_ids.is_empty());
 
     // In a Space where the giver may only look, the device may only look too.
-    let (tab, tab_epoch) = device_with_spaces(&store, "tab", Grant::default(), &[]);
+    let (tab, tab_epoch) = device_with_spaces(&store, "tab", Grant::default(), &["s1"]);
     let look = OrchestrationGrant {
         view: true,
         ..Default::default()

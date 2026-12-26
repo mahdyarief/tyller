@@ -862,12 +862,10 @@ fn the_first_full_pairing_code_grants_all_spaces_once_and_later_codes_are_watch_
     );
     let cookie = set_cookie(&response).expect("a device cookie");
     let token = cookie.split('=').nth(1).unwrap().split(';').next().unwrap();
-    assert!(deps
-        .devices
-        .authenticate(token)
-        .unwrap()
-        .space_ids
-        .is_empty());
+    assert_eq!(
+        deps.devices.authenticate(token).unwrap().space_ids,
+        all_spaces
+    );
 
     // The full code gives Grant::ALL and all Spaces once.
     let full_code = deps.pairing.start_full();
@@ -921,7 +919,7 @@ fn the_first_full_pairing_code_grants_all_spaces_once_and_later_codes_are_watch_
         .devices
         .authenticate(token)
         .expect("paired later device");
-    assert!(later_device.space_ids.is_empty());
+    assert_eq!(later_device.space_ids, all_spaces);
     let _ = stop.send(true);
 }
 

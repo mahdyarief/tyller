@@ -221,6 +221,9 @@ impl SolidAccess {
             .and_then(|v| v.as_str())
             .ok_or_else(|| AccessError::invalid_request("missing token"))?;
         let since = scoped::parse_since(args)?;
+        // Subscribe before reading the revision so a change between that
+        // read and the first wait cannot be lost.
+        let mut rx = self.changes.subscribe();
         let (rev, needs_snapshot, poll) = {
             let mut docs = self.documents.lock().unwrap();
             let Some(doc) = docs.get_mut(token) else {
@@ -236,7 +239,6 @@ impl SolidAccess {
             (doc.rev, doc.needs_snapshot, doc.claim_poll())
         };
         let label = scoped::relay_label(&self.app, scope).ok();
-        let mut rx = self.changes.subscribe();
         // Contract: full `replace` frames at one rev require
         // `snapshot: true` (stream.ts rejects same-rev replaces as
         // non-snapshot). Build frames from the live document captured
@@ -283,7 +285,6 @@ impl SolidAccess {
                 .ok_or_else(|| scoped::stream_expired("scoped document expired"))
         };
         // Immediate snapshot when owed or rev advanced past caller's since.
-        let _ = rx.borrow_and_update();
         let result: Result<serde_json::Value, AccessError> = (async {
             if needs_snapshot || since != rev {
                 let scope = &self.host_page_spaces(token, scope)?;

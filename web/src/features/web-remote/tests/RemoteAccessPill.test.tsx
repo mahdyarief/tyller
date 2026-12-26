@@ -306,6 +306,23 @@ describe("RemoteAccessPill", () => {
     expect(box("view").checked).toBe(true);
   });
 
+  it("restores automatic access even when the selected list already includes every Space", async () => {
+    tauriInvoke.mockResolvedValue([device({ restrictedSpaces: true })]);
+    const { bridge } = makeBridge();
+    const view = render(() => (
+      <RemoteAccessPill bridge={bridge} spaces={[{ id: "a", name: "Alpha" }]} />
+    ));
+    fireEvent.click(await view.findByRole("button", { name: "Remote access off" }));
+    fireEvent.click(await view.findByRole("button", { name: "Access for Phone" }));
+    const all = await view.findByRole("checkbox", { name: "Phone all current and future Spaces" });
+    fireEvent.change(all, { target: { checked: true } });
+    await vi.waitFor(() =>
+      expect(tauriInvoke).toHaveBeenCalledWith("remote_device_set_spaces", {
+        id: "dev-1", expectedEpoch: 4, spaceIds: ["a"], allSpaces: true,
+      }),
+    );
+  });
+
   it("assigning a space sends expectedEpoch and the merged space ids", async () => {
     tauriInvoke.mockResolvedValue([device()]);
     const { bridge, invoke } = makeBridge();

@@ -3,7 +3,6 @@ import { errorMessage } from "@/core/errorMessage";
 import { ROW, SettingGroup } from "@/features/settings/SettingsForm";
 import { RowActions } from "@/features/settings/RowActions";
 import { Button } from "@/ui/button";
-import { Dialog } from "@/ui/dialog";
 import { Delete02Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
@@ -21,6 +20,7 @@ import {
   remoteDevicesInventory,
   setOrchestrationGrant,
 } from "./nativeAdmin";
+import { RevokeDeviceDialog, type RevokeTarget } from "./RevokeDeviceDialog";
 
 const cliDecisionsHint =
   "Allows approving or denying CLI tool requests in this Space";
@@ -83,11 +83,7 @@ export function DeviceList(props: {
   const [devices, setDevices] = createSignal<DeviceInventoryEntry[]>([]);
   const [deviceError, setDeviceError] = createSignal<string | null>(null);
   const [openDevice, setOpenDevice] = createSignal<string | null>(null);
-  const [pendingRevoke, setPendingRevoke] = createSignal<{
-    id: string;
-    name: string;
-    trigger?: HTMLElement;
-  } | null>(null);
+  const [pendingRevoke, setPendingRevoke] = createSignal<RevokeTarget | null>(null);
   const [grantTarget, setGrantTarget] = createSignal<{
     device: string;
     space: string;
@@ -184,15 +180,25 @@ export function DeviceList(props: {
 
   const setSpaces = async (
     device: DeviceInventoryEntry,
-    spaceId: string,
+    spaceId: string | null,
     checked: boolean,
   ) => {
     setDeviceError(null);
-    const next = checked
-      ? [...new Set([...device.spaceIds, spaceId])]
-      : device.spaceIds.filter((id) => id !== spaceId);
+    const available = (props.spaces ?? []).map((space) => space.id);
+    const current = device.restrictedSpaces === false ? available : device.spaceIds;
+    const next =
+      spaceId === null
+        ? available
+        : checked
+          ? [...new Set([...current, spaceId])]
+          : current.filter((id) => id !== spaceId);
     try {
-      await remoteDeviceSetSpaces(device.id, device.grantEpoch, next);
+      await remoteDeviceSetSpaces(
+        device.id,
+        device.grantEpoch,
+        next,
+        spaceId === null && checked,
+      );
       await refreshDevices();
     } catch (err) {
       const message = errorMessage(err);
@@ -344,6 +350,22 @@ export function DeviceList(props: {
                         <div class="text-[11px] font-medium text-muted-foreground">
                           Spaces
                         </div>
+                        <Show when={device().restrictedSpaces !== undefined}>
+                          <label class={CHECK}>
+                            <input
+                              type="checkbox"
+                              aria-label={`${name()} all current and future Spaces`}
+                              checked={!device().restrictedSpaces}
+                              disabled={devices().some(
+                                (row) => ownDevice(row) && row.restrictedSpaces,
+                              )}
+                              onChange={(event) =>
+                                void setSpaces(device(), null, event.currentTarget.checked)
+                              }
+                            />
+                            All current and future Spaces
+                          </label>
+                        </Show>
                         <ul class="flex flex-col">
                           <For
                             each={props.spaces ?? []}
@@ -351,6 +373,7 @@ export function DeviceList(props: {
                           >
                             {(space) => {
                               const assigned = () =>
+                                device().restrictedSpaces === false ||
                                 device().spaceIds.includes(space().id);
                               const permissions = () =>
                                 grantTarget()?.device === device().id &&
@@ -466,34 +489,11 @@ export function DeviceList(props: {
           </For>
         </ul>
       </Show>
-      <Show when={pendingRevoke()}>
-        {(target) => (
-          <Dialog
-            title={`Revoke ${target().name}?`}
-            description={`${target().name} will be disconnected immediately and must pair again to reconnect.`}
-            class="break-words"
-            showCloseButton={false}
-            returnFocus={target().trigger}
-            onDismiss={() => setPendingRevoke(null)}
-          >
-            <div class="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                data-dialog-initial-focus
-                onClick={() => setPendingRevoke(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => void revoke(target().id)}
-              >
-                Revoke
-              </Button>
-            </div>
-          </Dialog>
-        )}
-      </Show>
+      <RevokeDeviceDialog
+        target={pendingRevoke()}
+        onDismiss={() => setPendingRevoke(null)}
+        onConfirm={revoke}
+      />
     </SettingGroup>
   );
 }

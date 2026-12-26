@@ -59,8 +59,6 @@ pub struct RemoteDocument {
     pub focused_tab: Option<u32>,
     /// The tabs this page chose, the last one first.
     pub shown_tabs: Vec<u32>,
-    /// This page already got a space of its own; it never gets a second one.
-    pub own_space: bool,
     /// The space this page showed before it slept, now in another tab of the
     /// device: the person chooses, so this page gets no other one.
     pub taken: Option<String>,
@@ -90,7 +88,6 @@ impl RemoteDocument {
             shown_space: None,
             focused_tab: None,
             shown_tabs: Vec::new(),
-            own_space: false,
             taken: None,
             leaving: false,
             rev: 1,

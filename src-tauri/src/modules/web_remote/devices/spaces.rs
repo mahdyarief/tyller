@@ -2,14 +2,6 @@
 
 use super::*;
 
-/// Full access comes with Spaces: with none the device could open nothing. A
-/// choice of Spaces somebody made stays as it is.
-pub(super) fn fill_spaces(device: &mut Device, spaces: &std::collections::BTreeSet<String>) {
-    if device.grant == Grant::ALL && device.space_ids.is_empty() {
-        device.space_ids = spaces.clone();
-    }
-}
-
 impl DeviceStore {
     /// Browser Space assignment. New Spaces must stay inside the target's
     /// Spaces before plus the caller's, and Spaces the caller cannot see
@@ -22,6 +14,7 @@ impl DeviceStore {
         target_id: &str,
         expected_epoch: u64,
         space_ids: std::collections::BTreeSet<String>,
+        all_spaces: bool,
     ) -> Result<Assignment, String> {
         if target_id.trim().is_empty() {
             return Err("invalid_params: device ID must not be blank".into());
@@ -45,7 +38,14 @@ impl DeviceStore {
                 devices[index].grant_epoch
             ));
         }
-        let mut merged = space_ids.clone();
+        if all_spaces && caller.restricted_spaces {
+            return Err("forbidden: only an unrestricted device can grant all Spaces".into());
+        }
+        let mut merged = if all_spaces {
+            caller.space_ids.clone()
+        } else {
+            space_ids
+        };
         for hidden in &devices[index].space_ids {
             if !caller.space_ids.contains(hidden) {
                 merged.insert(hidden.clone());
@@ -68,7 +68,7 @@ impl DeviceStore {
                 .cloned()
                 .collect::<std::collections::BTreeSet<String>>()
         };
-        if devices[index].space_ids == merged {
+        if devices[index].space_ids == merged && devices[index].restricted_spaces != all_spaces {
             return Ok(Assignment {
                 id: devices[index].id.clone(),
                 grant_epoch: devices[index].grant_epoch,
@@ -81,6 +81,7 @@ impl DeviceStore {
             .ok_or_else(|| "epoch_exhausted: grant epoch overflow".to_string())?;
         let target_before = devices[index].clone();
         let mut candidate = devices.clone();
+        candidate[index].restricted_spaces = !all_spaces;
         candidate[index].space_ids = merged;
         let kept_spaces = candidate[index].space_ids.clone();
         for (space, choice) in &mut candidate[index].orchestration {
@@ -119,7 +120,7 @@ impl DeviceStore {
         if ids.iter().any(|space| space.trim().is_empty()) {
             return Err("invalid_params: space ID must not be blank".into());
         }
-        self.replace_spaces(id, Some(expected_epoch), ids)
+        self.replace_spaces(id, Some(expected_epoch), Some(ids))
     }
 
     /// Add one space to a device without bumping its grant epoch, so the
@@ -207,7 +208,7 @@ impl DeviceStore {
     /// Set the spaces a device is admitted to. Trusted desktop state
     /// only (never request data); bumps the epoch so older scopes die.
     pub fn set_space_ids(&self, id: &str, space_ids: std::collections::BTreeSet<String>) -> bool {
-        match self.replace_spaces(id, None, space_ids) {
+        match self.replace_spaces(id, None, Some(space_ids)) {
             Ok(_) => true,
             Err(error) => {
                 log::warn!("could not set remote device spaces: {error}");
@@ -216,11 +217,15 @@ impl DeviceStore {
         }
     }
 
+    pub fn assign_all(&self, id: &str, epoch: u64) -> Result<Assignment, String> {
+        self.replace_spaces(id, Some(epoch), None)
+    }
+
     fn replace_spaces(
         &self,
         id: &str,
         expected_epoch: Option<u64>,
-        space_ids: std::collections::BTreeSet<String>,
+        ids: Option<std::collections::BTreeSet<String>>,
     ) -> Result<Assignment, String> {
         let mut devices = self
             .devices
@@ -238,7 +243,11 @@ impl DeviceStore {
                 ));
             }
         }
-        if devices[index].space_ids == space_ids {
+        let restricted = ids.is_some();
+        let space_ids = ids
+            .or_else(|| self.catalog.lock().unwrap().clone())
+            .ok_or("workspace unavailable")?;
+        if devices[index].space_ids == space_ids && devices[index].restricted_spaces == restricted {
             return Ok(Assignment {
                 id: devices[index].id.clone(),
                 grant_epoch: devices[index].grant_epoch,
@@ -251,6 +260,7 @@ impl DeviceStore {
             .ok_or_else(|| "epoch_exhausted: grant epoch overflow".to_string())?;
         let kept_spaces = space_ids.clone();
         let mut candidate = devices.clone();
+        candidate[index].restricted_spaces = restricted;
         candidate[index].space_ids = space_ids;
         for (space, choice) in &mut candidate[index].orchestration {
             if !kept_spaces.contains(space) {

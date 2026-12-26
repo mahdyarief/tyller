@@ -89,6 +89,8 @@ pub(super) fn handle_device_management(
                 id: String,
                 expected_epoch: u64,
                 space_ids: Vec<String>,
+                #[serde(default)]
+                all_spaces: bool,
             }
             let Ok(args) = serde_json::from_value::<SpacesArgs>(args.clone()) else {
                 return Some(bad_request());
@@ -100,6 +102,7 @@ pub(super) fn handle_device_management(
                     &args.id,
                     args.expected_epoch,
                     args.space_ids.into_iter().collect(),
+                    args.all_spaces,
                 )
                 .and_then(|assignment| {
                     serde_json::to_value(assignment).map_err(|error| error.to_string())

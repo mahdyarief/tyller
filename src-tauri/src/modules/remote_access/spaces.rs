@@ -121,9 +121,9 @@ impl SolidAccess {
         )
     }
 
-    /// A page that shows no space would put new tabs where nothing shows them.
-    /// It takes main's spaces on a headless host or those of a closed tab of
-    /// its device, else gets one of its own, once. Returns the grants to build its frames with.
+    /// Reclaim idle hosts when possible. If another page hosts every
+    /// granted Space, remote_workspace_view already selects a visible one.
+    /// Opening or reloading a page must never create a persistent Space.
     pub(super) fn host_page_spaces(
         &self,
         token: &str,
@@ -131,7 +131,7 @@ impl SolidAccess {
     ) -> Result<AccessScope, AccessError> {
         let mut scope = scope.clone();
         let state = self.app.state::<WebRemoteState>();
-        // A waiting poll began before this page was granted the space it made.
+        // A waiting poll can predate a Space created by any device.
         if let Some(spaces) = state
             .devices()
             .granted_spaces(&scope.device_id, scope.grant_epoch)
@@ -173,29 +173,6 @@ impl SolidAccess {
         if let Some(doc) = self.documents.lock().unwrap().get_mut(token) {
             doc.taken = taken;
         }
-        if found != PageSpaces::None {
-            return Ok(scope);
-        }
-        let Some(home) = dirs::home_dir() else {
-            return Ok(scope);
-        };
-        {
-            let mut docs = self.documents.lock().unwrap();
-            let Some(doc) = docs.get_mut(token) else {
-                return Ok(scope);
-            };
-            if !doc.subscriptions.contains("workspace") || doc.own_space {
-                return Ok(scope);
-            }
-            doc.own_space = true;
-        }
-        let name = state.devices().name(&scope.device_id);
-        let (id, _) =
-            self.create_space_at(&scope, name.as_deref().unwrap_or("Browser"), &home, None)?;
-        if let Some(doc) = self.documents.lock().unwrap().get_mut(token) {
-            doc.selected_space = Some(id.clone());
-        }
-        scope.space_ids.insert(id);
         Ok(scope)
     }
 
