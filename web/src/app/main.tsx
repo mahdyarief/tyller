@@ -85,13 +85,23 @@ async function start(root: HTMLElement) {
 installWindowErrorLogging();
 const root = document.getElementById("root");
 if (root) {
+  const desktop = isTauri() && !globalThis.__TYLLER_REMOTE__;
+  const show = () => void getCurrentWindow().show().catch(console.error);
+  if (desktop) {
+    // Reveal a slow boot after the splash has painted. Fast boots and
+    // failures use the existing post-render show below.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (root.querySelector("#boot-loading")) show();
+      });
+    });
+  }
   void start(root)
     .catch((error: unknown) => {
       root.textContent = `Could not open workspace. ${(error as { message?: unknown })?.message ?? String(error)}`;
     })
     .finally(() => {
-      if (!isTauri() || globalThis.__TYLLER_REMOTE__) return;
-      const show = () => void getCurrentWindow().show().catch(console.error);
+      if (!desktop) return;
       setTimeout(show, 50);
       setTimeout(show, 500);
     });

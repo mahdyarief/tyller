@@ -10,17 +10,8 @@ function ReconnectModal(props: { reload: () => void; previous: Element | null })
       title={
         <>
           <span aria-hidden="true" class="mb-5 flex flex-col items-center gap-4">
-            {/* The boot logo's original paths from docs/brand/tyller.svg. */}
-            <svg class="reconnect-mark size-11" viewBox="0 0 1024 1024" aria-hidden="true">
-              <rect width="1024" height="1024" rx="230" fill="#1e1e1e" />
-              <g fill="none" stroke="#e2e2e2" stroke-width="92" stroke-linecap="round">
-                <path d="M227 724 527 524" opacity=".4" />
-                <path d="M227 324 527 524" />
-                <path d="M647 724H797" />
-                <circle cx="527" cy="524" r="38" fill="#e2e2e2" />
-              </g>
-            </svg>
-            <span class="reconnect-bar text-muted-foreground" />
+            <span class="tyller-mark" />
+            <span class="tyller-track" />
           </span>
           Reconnecting to Tyller...
         </>
