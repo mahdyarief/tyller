@@ -722,6 +722,7 @@ fn passive_inspection_never_runs_repository_helpers() {
 
 #[test]
 fn discovery_preserves_derived_worktree_revocation() {
+    use tyller_lib::modules::git::worktree::{self, Publication, RemovalTarget, Usage};
     if skip_if_no_git() {
         return;
     }
@@ -733,10 +734,9 @@ fn discovery_preserves_derived_worktree_revocation() {
         let outside = TempDir::new().unwrap();
         let linked = outside.path().join("linked");
         let linked_display = to_canon(&linked);
-        fx.run_git(&["worktree", "add", "--detach", &linked_display]);
+        fx.run_git(&["worktree", "add", "-b", "linked", &linked_display]);
         let linked_canonical = std::fs::canonicalize(&linked).unwrap();
-        tyller_lib::modules::git::worktree::list(&fx.registry, &fx.repo_str(), &fx.workspace)
-            .unwrap();
+        let entries = worktree::list(&fx.registry, &fx.repo_str(), &fx.workspace).unwrap();
         assert!(fx.registry.is_authorized(&linked_canonical));
         operations::resolve_repo(&fx.registry, &linked_display, &fx.workspace).unwrap();
         operations::panel_snapshot(&fx.registry, &linked_display, &fx.workspace).unwrap();
@@ -745,14 +745,30 @@ fn discovery_preserves_derived_worktree_revocation() {
             tyller_lib::modules::git::worktree::prune(&fx.registry, &fx.repo_str(), &fx.workspace)
                 .unwrap();
         } else {
-            tyller_lib::modules::git::worktree::remove(
+            let tip = entries
+                .iter()
+                .find(|entry| entry.branch.as_deref() == Some("linked"))
+                .and_then(|entry| entry.head.as_deref())
+                .unwrap();
+            let (report, _) = worktree::remove_verified(
                 &fx.registry,
                 &fx.repo_str(),
                 &linked_display,
-                false,
                 &fx.workspace,
+                || {
+                    Ok(RemovalTarget {
+                        branch: "linked",
+                        expected_tip: tip,
+                        initial_tip: None,
+                        integration_ref: "refs/heads/main",
+                        publication: Publication::LocalOnly,
+                        created_by_tyller: false,
+                        usage: Usage::Released,
+                    })
+                },
             )
             .unwrap();
+            assert!(report.removed, "{report:?}");
         }
         std::fs::create_dir(&linked).unwrap();
         assert!(

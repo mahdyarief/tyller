@@ -708,7 +708,7 @@ export type AssignmentRow_Serialize = {
 	livePty: number | null,
 };
 
-export type AssignmentStage = "reserved" | "ready" | "bound";
+export type AssignmentStage = "reserved" | "ready" | "failed" | "bound";
 
 /**  One document attachment, as issued by `pty_attach` / `pty_open_view`. */
 export type AttachmentDto = {
@@ -2889,7 +2889,7 @@ export type PtySessionDiagnostics = {
 	id: number,
 } & OutputDiagnostics;
 
-export type Publication = { kind: "local" } | { kind: "remote"; remote: string; destination: string };
+export type Publication = { kind: "unknown" } | { kind: "local" } | { kind: "remote"; remote: string; destination: string };
 
 export type QueueDiagnostics = {
 	sentBytes: number,

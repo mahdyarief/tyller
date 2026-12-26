@@ -233,3 +233,38 @@ fn replaced_backlink_cannot_be_an_exact_match() {
     );
     assert!(tasks::reserve_assignment(&repo.registry, &repo.path(), &home, &req).is_err());
 }
+
+#[test]
+fn only_bound_assignments_can_supply_a_target_and_never_guess_publication() {
+    use super::super::worktree::{Publication as Evidence, Usage};
+    let repo = location_repo();
+    let (_home, home) = scratch();
+    let mut req = request(&repo);
+    req.publication = Publication::Remote {
+        remote: "origin".into(),
+        destination: "refs/heads/release/v1".into(),
+    };
+    let task = reserve(&repo, &home, &req);
+    assert!(task
+        .with_removal_target(Usage::Released, None, |_| ())
+        .is_none());
+    let bound =
+        tasks::bind_assignment(&repo.registry, &repo.path(), &home, &task.id, &req.run_id).unwrap();
+    bound
+        .with_removal_target(Usage::Unknown, None, |target| {
+            assert_eq!(target.branch, task.branch);
+            assert_eq!(target.expected_tip, req.base_commit);
+            assert_eq!(target.initial_tip, Some(req.base_commit.as_str()));
+            assert_eq!(target.integration_ref, req.integration_ref);
+            assert!(target.created_by_tyller);
+            assert!(matches!(target.usage, Usage::Unknown));
+            assert!(matches!(
+                target.publication,
+                Evidence::Remote {
+                    tracking_ref: "refs/remotes/origin/release/v1",
+                    fresh_tip: None
+                }
+            ));
+        })
+        .unwrap();
+}

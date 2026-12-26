@@ -254,3 +254,45 @@ pub(super) fn names(
     let relative = format!(".tyller/worktrees/{project}/{name}");
     Ok((name, branch, relative))
 }
+
+impl TaskRecord {
+    /// Construct evidence for the host's guard, never a deletion decision.
+    /// The caller must reconcile first and prove usage and any fresh remote
+    /// tip for this destination at the time of the check.
+    pub fn with_removal_target<T>(
+        &self,
+        usage: worktree::Usage,
+        fresh_tip: Option<&str>,
+        check: impl FnOnce(worktree::RemovalTarget<'_>) -> T,
+    ) -> Option<T> {
+        let a = self.assignment.as_ref()?;
+        if a.stage != AssignmentStage::Bound || self.status != TaskStatus::Active {
+            return None;
+        }
+        let tracking;
+        let publication = match &a.publication {
+            Publication::Local => worktree::Publication::LocalOnly,
+            Publication::Unknown => worktree::Publication::Unknown,
+            Publication::Remote {
+                remote,
+                destination,
+            } => {
+                let name = destination.strip_prefix("refs/heads/")?;
+                tracking = format!("refs/remotes/{remote}/{name}");
+                worktree::Publication::Remote {
+                    tracking_ref: &tracking,
+                    fresh_tip,
+                }
+            }
+        };
+        Some(check(worktree::RemovalTarget {
+            branch: &self.branch,
+            expected_tip: &a.expected_tip,
+            initial_tip: Some(&a.base_commit),
+            integration_ref: &a.integration_ref,
+            publication,
+            created_by_tyller: a.created_by_tyller,
+            usage,
+        }))
+    }
+}

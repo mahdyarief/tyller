@@ -1175,7 +1175,7 @@ fn a_worker_a_person_uses_took_or_keeps_busy_is_left_alone() {
 
 #[test]
 fn reuse_keeps_the_tab_but_only_the_same_task_keeps_the_session() {
-    let (mut workers, model, scope, [a, _]) = rig();
+    let (mut workers, model, scope, [a, _]) = open_rig();
     let run = workers.live.get_mut(&a).unwrap();
     run.talk.root = "/checkout".into();
     run.talk.checkout = Some(placement::Summary {
@@ -1192,10 +1192,16 @@ fn reuse_keeps_the_tab_but_only_the_same_task_keeps_the_session() {
     let mut follow = next(&a);
     follow.task = Some(3);
     assert_eq!(
-        workers.resumes(&at, &[follow.clone()])[0].as_deref(),
+        workers.resumes(&at, std::slice::from_ref(&follow))[0].as_deref(),
         Some("s-0")
     );
     follow.task = Some(4);
-    assert_eq!(workers.resumes(&at, &[follow.clone()]), [None]);
+    assert_eq!(workers.resumes(&at, std::slice::from_ref(&follow)), [None]);
+    assert!(workers.seats(&at, std::slice::from_ref(&follow))[0].is_none());
+    workers
+        .live
+        .get_mut(&a)
+        .unwrap()
+        .set_report_state("done", None, Some("done"));
     assert!(workers.seats(&at, &[follow])[0].is_some());
 }
