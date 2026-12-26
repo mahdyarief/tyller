@@ -196,7 +196,7 @@ export function McpManager(props: { spaceId: string }) {
           each={rows()}
           fallback={
             <li class="p-3 text-xs">
-              {loading() ? "Loading…" : "Choose Add tool."}
+              {loading() ? "Loading…" : "No tools yet."}
             </li>
           }
         >
@@ -313,7 +313,7 @@ function PresetList(props: { onView: (view: View) => void }) {
           <li>
             <button
               type="button"
-              class="w-full p-3 text-left hover:bg-muted"
+              class="flex w-full flex-col gap-0.5 px-3 py-2 text-left hover:bg-muted"
               onClick={() =>
                 props.onView(
                   "entry" in preset
