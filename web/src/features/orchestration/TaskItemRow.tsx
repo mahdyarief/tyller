@@ -7,6 +7,7 @@ import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 import { agentName } from "./AgentSelect";
 import ContinueBox from "./ContinueBox";
+import { TaskDoneMeans } from "./TaskDoneMeans";
 import { PasteText } from "./PasteText";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
@@ -231,6 +232,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
             </DropdownMenu>
           </Show>
         </div>
+        <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
         <Show when={noteText()}>
           {(text) => (
             <p

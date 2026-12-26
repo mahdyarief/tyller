@@ -859,3 +859,23 @@ it("names the coordinator's stop in the row and opens the task a tab asks for", 
   expect(view.getByText("Result 4")).toBeTruthy();
   expect(view.queryByText("Result 1")).toBeNull();
 });
+
+it("shows wrapping acceptance criteria above progress only when expanded", async () => {
+  const doneMeans = "a".repeat(240);
+  const { view } = await mount({
+    initial: {
+      runs: [],
+      tasks: [
+        { id: 1, title: "Export", status: "waiting", revision: 1, runs: [], note: "Review", doneMeans },
+      ],
+    },
+  });
+  await settle();
+  expect(view.queryByText("Done means")).toBeNull();
+  view.getByText("Export").click();
+  await settle();
+  const criteria = view.getByText("Done means").parentElement;
+  expect(criteria?.textContent).toContain(doneMeans);
+  expect(criteria?.className).toContain("overflow-wrap:anywhere");
+  expect(criteria?.nextElementSibling?.textContent).toBe("Review");
+});

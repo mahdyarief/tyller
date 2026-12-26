@@ -167,6 +167,7 @@ export type TaskItem = {
   status: TaskStatus;
   stored?: TaskStatus;
   note?: string;
+  doneMeans?: string;
   setBy?: string;
   revision: number;
   runs?: string[];
