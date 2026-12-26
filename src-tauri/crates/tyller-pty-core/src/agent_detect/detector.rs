@@ -1,21 +1,15 @@
 use super::*;
 
-struct NotificationLimiter {
+/// Drops a repeated notification and what comes above a burst per window.
+#[derive(Default)]
+pub struct NotificationLimiter {
     window_start: Option<Instant>,
     count: u8,
     last: Option<(Instant, TerminalNotification)>,
 }
 
 impl NotificationLimiter {
-    fn new() -> Self {
-        Self {
-            window_start: None,
-            count: 0,
-            last: None,
-        }
-    }
-
-    fn allow(&mut self, now: Instant, notification: &TerminalNotification) -> bool {
+    pub fn allow(&mut self, now: Instant, notification: &TerminalNotification) -> bool {
         if let Some((at, previous)) = &self.last {
             if previous == notification && now.saturating_duration_since(*at) < NOTIFY_DUPLICATE {
                 return false;
@@ -37,11 +31,59 @@ impl NotificationLimiter {
     }
 }
 
+/// A Kitty notification whose last chunk has not come yet.
 #[derive(Default)]
-struct KittyPending {
+pub struct KittyPending {
     id: Option<String>,
     title: String,
     body: String,
+}
+
+impl KittyPending {
+    /// Kitty notification protocol: `99;<metadata>;<payload>`, possibly sent
+    /// in chunks that share an `i=` id until a chunk with `d=1` (the default).
+    pub fn read(&mut self, pt: &[u8]) -> Option<TerminalNotification> {
+        let (meta, payload) = match pt.iter().position(|&c| c == b';') {
+            Some(i) => (&pt[..i], &pt[i + 1..]),
+            None => (pt, &pt[0..0]),
+        };
+        let meta = std::str::from_utf8(meta).ok()?;
+        let part = kitty_field(meta, "p").unwrap_or("title");
+        if part != "title" && part != "body" {
+            return None;
+        }
+        let id = kitty_field(meta, "i").map(str::to_string);
+        let done = kitty_field(meta, "d") != Some("0");
+        let bytes = if kitty_field(meta, "e") == Some("1") {
+            decode_base64(payload)?
+        } else {
+            payload.to_vec()
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        if self.id != id {
+            *self = Self {
+                id,
+                ..Self::default()
+            };
+        }
+        let target = if part == "body" {
+            &mut self.body
+        } else {
+            &mut self.title
+        };
+        if target.len() < MAX_NOTIFY_BODY {
+            target.push_str(&text);
+        }
+        if !done {
+            return None;
+        }
+        let Self { title, body, .. } = std::mem::take(self);
+        notification(
+            NotificationKind::Osc99,
+            Some(title.as_bytes()),
+            body.as_bytes(),
+        )
+    }
 }
 
 pub struct AgentDetector {
@@ -77,7 +119,7 @@ impl AgentDetector {
             link,
             status: Status::Working,
             last_attention: None,
-            limiter: NotificationLimiter::new(),
+            limiter: NotificationLimiter::default(),
             kitty: KittyPending::default(),
             clock,
             facts: None,
@@ -235,7 +277,7 @@ impl AgentDetector {
                 self.generic_notification(notification, emit);
             }
             b"99" => {
-                let notification = self.handle_osc99(pt);
+                let notification = self.kitty.read(pt);
                 self.generic_notification(notification, emit);
             }
             b"777" => self.handle_osc777(pt, emit),
@@ -387,50 +429,5 @@ impl AgentDetector {
         self.status = Status::Waiting;
         self.last_attention = Some(now);
         emit(Signal::Transition(Transition::Attention));
-    }
-
-    /// Kitty notification protocol: `99;<metadata>;<payload>`, possibly sent
-    /// in chunks that share an `i=` id until a chunk with `d=1` (the default).
-    fn handle_osc99(&mut self, pt: &[u8]) -> Option<TerminalNotification> {
-        let (meta, payload) = match pt.iter().position(|&c| c == b';') {
-            Some(i) => (&pt[..i], &pt[i + 1..]),
-            None => (pt, &pt[0..0]),
-        };
-        let meta = std::str::from_utf8(meta).ok()?;
-        let part = kitty_field(meta, "p").unwrap_or("title");
-        if part != "title" && part != "body" {
-            return None;
-        }
-        let id = kitty_field(meta, "i").map(str::to_string);
-        let done = kitty_field(meta, "d") != Some("0");
-        let bytes = if kitty_field(meta, "e") == Some("1") {
-            decode_base64(payload)?
-        } else {
-            payload.to_vec()
-        };
-        let text = String::from_utf8_lossy(&bytes);
-        if self.kitty.id != id {
-            self.kitty = KittyPending {
-                id,
-                ..KittyPending::default()
-            };
-        }
-        let target = if part == "body" {
-            &mut self.kitty.body
-        } else {
-            &mut self.kitty.title
-        };
-        if target.len() < MAX_NOTIFY_BODY {
-            target.push_str(&text);
-        }
-        if !done {
-            return None;
-        }
-        let KittyPending { title, body, .. } = std::mem::take(&mut self.kitty);
-        notification(
-            NotificationKind::Osc99,
-            Some(title.as_bytes()),
-            body.as_bytes(),
-        )
     }
 }
