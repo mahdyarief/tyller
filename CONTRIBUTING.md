@@ -35,7 +35,7 @@ These get merged fast:
 
 - **Bug fixes** with clear reproduction steps.
 - **Docs / typos / small UX fixes** - open a PR directly.
-- **Pre-discussed features** - alignment in an issue or Discord first.
+- **Pre-discussed features** - agree on the approach in a GitHub issue first.
 - **Small, focused changes** - easy to review, low risk.
 
 If your change is small and obvious (typo, narrow bugfix, small docs change), open a PR directly. No issue required.
@@ -85,7 +85,7 @@ Tyller positions itself as **lightweight, fast, production-grade**. Every PR is 
 - Platform parity preserved (macOS / Linux / Windows / WSL still work)
 - Security review for changes to the agent control surface, file system access, network paths, IPC commands
 
-If you're not sure how to measure perf or what counts as a hot path, ask in Discord or an issue. Better to confirm than get bounced.
+If you're unsure how to measure performance or what counts as a hot path, ask in a GitHub issue.
 
 ## Changes to core subsystems require a test
 
@@ -100,7 +100,7 @@ So if your change touches behavior in any of these load-bearing paths, the PR mu
 - **IPC command surface and agent control surface**: anything the webview or the agent can invoke.
 - **Pure logic with wide reach**: cwd inheritance, tab/split tree transforms, OSC/prompt parsing, the command guard.
 
-The bar for the test is real coverage of the contract, not a placeholder. Test the case that would actually break: the edge, the deny path, the "what happens one level above home". If you can't see how to test it, ask in Discord before opening the PR. That conversation is usually shorter than the revert.
+The bar for the test is real coverage of the contract, not a placeholder. Test the case that would actually break: the edge, the deny path, the "what happens one level above home". If you're unsure how to test it, ask in a GitHub issue before opening the PR.
 
 UI rendering, themes, syntax-highlight tables, and anything the type-checker already guarantees do not need tests.
 

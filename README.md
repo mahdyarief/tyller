@@ -20,7 +20,7 @@ Tyller is a desktop app that puts your coding agents and your terminals in one w
 
 ### Terminals first
 
-Each project folder is a Space with its own main tabs. Terminals use libghostty-vt with WebGPU rendering (WebGL as fallback), and Spaces bring back their tabs, folders and layouts after a restart. Remote workspaces over SSH, and WSL on Windows, work the same way.
+Each project folder is a Space with its own main tabs. Terminals use libghostty-vt with WebGPU rendering (WebGL as fallback), and Spaces bring back their tabs, folders and layouts after a restart. You can also open workspaces over SSH or use WSL on Windows.
 
 <img src="docs/images/main-light.webp" width="900" alt="The same view in the light theme: file list, terminal and main tabs" />
 
@@ -32,7 +32,7 @@ Split a main tab into cards. Every card keeps its own row of tabs, so an agent, 
 
 ### Agents
 
-Agents run in ordinary terminal tabs, and their state (working, waiting for you, done) shows on the tab and in the Agents panel. With orchestration on, one agent can act as coordinator: it proposes workers, you approve them, and the panel lists every task with its state, questions and reports.
+Agents run in ordinary terminal tabs, and their state (working, waiting for you, done) shows on the tab and in the Agents panel. With orchestration on, one agent can act as coordinator: it proposes workers, and the panel lists tasks, questions and reports.
 
 <img src="docs/images/agents.webp" width="900" alt="The Agents panel beside a coordinator terminal: one worker task waits for an answer to its question, one is in progress, and one has reported and waits for the coordinator" />
 
@@ -71,7 +71,7 @@ Every install has two programs: `tyller`, the app, and `tyller-cli`, the `tyller
 
 ## First run
 
-The first start lists the coding agents Tyller knows and whether each is installed on this computer. A missing one has an Install button; nothing is installed unless you press it. The list comes back from the command palette (“Check agents”) or Settings → CLI Agents.
+The first start lists the coding agents Tyller knows and whether each is installed on this computer. A missing agent with a supported installer has an Install button. Installation starts when you press it. The list comes back from the command palette (“Check agents”) or Settings → CLI Agents.
 
 <img src="docs/images/readiness.webp" width="900" alt="The dialog “Agents on this computer”: one row per agent, marked Found or Not found, with an Install button on the missing ones" />
 
@@ -79,7 +79,7 @@ Then open a project folder (command palette → “Open Folder…”). It become
 
 ## Desktop and `/app`
 
-The desktop window is the main way to use Tyller. To reach the same workspace from another device:
+You can use Tyller on the desktop or in a paired browser. To open the same workspace on another device:
 
 1. In Tyller, open Settings → Remote and turn on remote access. It listens on this computer only unless you choose Tailscale or the local network; the port is 7681.
 2. Press “Pair a device”. Tyller shows a pairing code that works once and expires after a few minutes.
@@ -91,7 +91,7 @@ Each paired device sees only the Spaces you give it under Devices, where you can
 
 Start an agent as you would in any terminal: type `claude`, `codex` or another agent's command in a tab. Tyller recognises it and shows its state on the tab and in the Agents panel. Agents and their commands are managed in Settings → CLI Agents, where you can also add your own.
 
-**Orchestration** lets one agent give work to others. It is off in every Space until you turn it on in Settings → Agent Orchestration. Then an agent you choose as coordinator can propose workers through the `tyller` MCP server or the `tyller` command; you approve each one (or allow them for a session), and the workers report back to it. See the [MCP and CLI guide](docs/control-api/v1/mcp.md).
+**Orchestration** lets one agent give work to others. It is off in every Space until you turn it on in Settings → Agent Orchestration. In a local Space, your coordinator can propose workers through the `tyller` MCP server or CLI. You can approve starts individually, allow selected workers for a session or choose Always allow. Workers report back to the coordinator. See the [MCP and CLI guide](docs/control-api/v1/mcp.md).
 
 ## Updates
 
