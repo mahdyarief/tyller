@@ -3,7 +3,6 @@ import { errorMessage } from "@/core/errorMessage";
 import { ROW, SettingGroup } from "@/features/settings/SettingsForm";
 import { RowActions } from "@/features/settings/RowActions";
 import { Button } from "@/ui/button";
-import { Dialog } from "@/ui/dialog";
 import { Delete02Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
@@ -21,6 +20,7 @@ import {
   remoteDevicesInventory,
   setOrchestrationGrant,
 } from "./nativeAdmin";
+import { RevokeDeviceDialog, type RevokeTarget } from "./RevokeDeviceDialog";
 
 const cliDecisionsHint =
   "Allows approving or denying CLI tool requests in this Space";
@@ -83,11 +83,7 @@ export function DeviceList(props: {
   const [devices, setDevices] = createSignal<DeviceInventoryEntry[]>([]);
   const [deviceError, setDeviceError] = createSignal<string | null>(null);
   const [openDevice, setOpenDevice] = createSignal<string | null>(null);
-  const [pendingRevoke, setPendingRevoke] = createSignal<{
-    id: string;
-    name: string;
-    trigger?: HTMLElement;
-  } | null>(null);
+  const [pendingRevoke, setPendingRevoke] = createSignal<RevokeTarget | null>(null);
   const [grantTarget, setGrantTarget] = createSignal<{
     device: string;
     space: string;
@@ -493,34 +489,11 @@ export function DeviceList(props: {
           </For>
         </ul>
       </Show>
-      <Show when={pendingRevoke()}>
-        {(target) => (
-          <Dialog
-            title={`Revoke ${target().name}?`}
-            description={`${target().name} will be disconnected immediately and must pair again to reconnect.`}
-            class="break-words"
-            showCloseButton={false}
-            returnFocus={target().trigger}
-            onDismiss={() => setPendingRevoke(null)}
-          >
-            <div class="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                data-dialog-initial-focus
-                onClick={() => setPendingRevoke(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => void revoke(target().id)}
-              >
-                Revoke
-              </Button>
-            </div>
-          </Dialog>
-        )}
-      </Show>
+      <RevokeDeviceDialog
+        target={pendingRevoke()}
+        onDismiss={() => setPendingRevoke(null)}
+        onConfirm={revoke}
+      />
     </SettingGroup>
   );
 }

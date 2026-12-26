@@ -38,6 +38,7 @@ type Device = {
   grant: { input: boolean; tabs: boolean; app: boolean };
   grantEpoch: number;
   spaceIds: string[];
+  restrictedSpaces?: boolean;
 };
 
 const device = (overrides: Partial<Device> = {}): Device => ({
@@ -148,7 +149,7 @@ describe("RemoteSection in a browser", () => {
         name: "This browser",
         grant: { input: true, tabs: true, app: true },
       }),
-      device(),
+      device({ restrictedSpaces: true }),
     ];
     const view = render(() => <RemoteSection />);
     fireEvent.click(
@@ -178,8 +179,22 @@ describe("RemoteSection in a browser", () => {
       }),
     );
 
+    const all = await view.findByRole("checkbox", {
+      name: "Laptop all current and future Spaces",
+    });
+    fireEvent.change(all, { target: { checked: true } });
+    await vi.waitFor(() =>
+      expect(harness.invoke).toHaveBeenCalledWith("remote_device_set_spaces", {
+        id: "def456",
+        expectedEpoch: 4,
+        spaceIds: ["a", "b"],
+        allSpaces: true,
+      }),
+    );
+
     fireEvent.click(view.getByRole("button", { name: "Revoke Laptop" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    await screen.findByRole("dialog", { name: "Revoke Laptop?" });
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
     await vi.waitFor(() =>
       expect(harness.invoke).toHaveBeenCalledWith("remote_device_revoke", {
         id: "def456",
