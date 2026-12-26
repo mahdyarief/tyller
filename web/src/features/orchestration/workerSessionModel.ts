@@ -62,6 +62,7 @@ export type Request =
   | { kind: "stopRun"; runId: string; revision: number }
   | {
       kind: "sendMessage";
+      questionRevision?: number;
       runId: string;
       revision: number;
       requestId: string;
@@ -131,6 +132,10 @@ export type Run = {
   runId: string;
   tabName: string;
   status: string;
+  questionRevision?: number;
+  recipient?: "person" | "coordinator";
+  choices?: string[];
+  suggestedIndex?: number;
   pasteState?: PasteState;
   title?: string;
   brief?: string;
