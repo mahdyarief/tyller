@@ -9,6 +9,7 @@ import {
 import type { Icon } from "@/ui/Icon";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, untrack } from "solid-js";
+import { closeThen as dismissThen } from "./lib/closeThen";
 import { cancelPaletteQuery, queryPalette } from "./query";
 
 export type PaletteAction = {
@@ -110,10 +111,7 @@ export function createPaletteSearch(props: Props) {
     () => new Map(props.actions.map((action) => [action.id, action])),
   );
 
-  function closeThen(fn: () => void) {
-    props.onDismiss();
-    setTimeout(fn, 0);
-  }
+  const closeThen = (fn: () => void) => dismissThen(props.onDismiss, fn);
 
   function changePage(next: PalettePage) {
     setPage(next);
