@@ -593,3 +593,23 @@ fn freebuff_starts_through_freebuff_auth_only_here_and_only_without_an_own_comma
     assert!(settings.cli_agents.set_freebuff_auth(false));
     assert_eq!(command(&settings, "local"), "freebuff");
 }
+
+#[test]
+fn agent_ids_are_a_shape_only() {
+    for id in ["claude", "commandcode", "my-agent-2"] {
+        assert!(valid_agent_id(id), "{id}");
+    }
+    let long = "a".repeat(65);
+    for id in [
+        "",
+        "Claude",
+        "2a",
+        "-a",
+        "a b",
+        "/bin/sh",
+        "a_b",
+        long.as_str(),
+    ] {
+        assert!(!valid_agent_id(id), "{id}");
+    }
+}
