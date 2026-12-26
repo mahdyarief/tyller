@@ -290,16 +290,13 @@ pub(super) fn shared(path: &Path) -> Result<bool, String> {
     Ok(file.metadata().map_err(|_| IO)?.mode() & 0o044 != 0)
 }
 
+#[cfg(windows)]
+pub(super) fn shared(_path: &Path) -> Result<bool, String> {
+    Ok(false)
+}
+
 pub(super) fn is_shared(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        shared(path).unwrap_or(false)
-    }
-    #[cfg(windows)]
-    {
-        let _ = path;
-        false
-    }
+    shared(path).unwrap_or(false)
 }
 
 pub(super) fn read_private(path: &Path, file: &str) -> Result<Vec<u8>, String> {
