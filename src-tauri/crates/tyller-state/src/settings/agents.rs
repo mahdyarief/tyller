@@ -86,6 +86,7 @@ impl BuiltinAgent {
                 "https://downloads.claude.ai/claude-code-releases/latest",
                 "claude update",
             )),
+            "grok" => Some(("https://x.ai/cli", "grok update")),
             "antigravity" => Some((
                 "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests",
                 "agy update",

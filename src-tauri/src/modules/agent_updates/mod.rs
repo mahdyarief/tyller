@@ -58,7 +58,9 @@ fn eligible(settings: &Settings, agent: &BuiltinAgent, daily: bool) -> bool {
         .is_some_and(|name| name == agent.command)
 }
 
-fn source(agent: &BuiltinAgent, path: &Path) -> Option<(String, String)> {
+type Feed = (String, String);
+
+fn source(agent: &BuiltinAgent, path: &Path) -> Option<Feed> {
     if let Some(package) = agent.update_package() {
         let dir = Path::new("node_modules").join(package);
         if path.ancestors().any(|p| p.ends_with(&dir)) {
@@ -71,6 +73,16 @@ fn source(agent: &BuiltinAgent, path: &Path) -> Option<(String, String)> {
     let (base, command) = agent.native_update()?;
     let url = match agent.id.as_str() {
         "claude" if path.parent()?.ends_with("claude/versions") => base.into(),
+        "grok" if path.parent()?.ends_with(".grok/downloads") => {
+            let name = path.file_name()?.to_str()?;
+            if name.starts_with("agent-host-") {
+                format!("{base}/unified/latest")
+            } else if name.starts_with("grok-") {
+                format!("{base}/stable")
+            } else {
+                return None;
+            }
+        }
         "antigravity" if path.ends_with(".local/bin/agy") => {
             let os = match std::env::consts::OS {
                 "linux" => "linux",
@@ -115,8 +127,8 @@ fn probe(cmd: &mut Command, timeout: Duration) -> Option<String> {
     version::installed(std::str::from_utf8(&bytes).ok()?)
 }
 
-fn local(agent: BuiltinAgent) -> Option<(String, Option<(String, String)>)> {
-    let path = super::lsp::login_path();
+fn local(agent: BuiltinAgent) -> Option<(String, Option<Feed>)> {
+    let path = super::lsp::cached_path();
     let binary = super::lsp::resolve_binary_in(&agent.command, path)?;
     let mut cmd = Command::new(&binary);
     if let Some(path) = path {
@@ -159,7 +171,7 @@ async fn latest(url: String) -> Option<String> {
 
 async fn compare(
     installed: String,
-    feed: Option<(String, String)>,
+    feed: Option<Feed>,
     fetch: impl std::ops::AsyncFnOnce(String) -> Option<String>,
 ) -> AgentVersion {
     let mut result = AgentVersion {
@@ -181,18 +193,29 @@ async fn compare(
 
 async fn check(app: &AppHandle, agent: BuiltinAgent, age: Duration) -> Option<AgentVersion> {
     let mut slot = CHECKS.get(&agent.id)?.lock().await;
-    if !app
-        .state::<SettingsStore>()
-        .read_settings(|s| eligible(s, &agent, age == DAY))
-    {
+    let enabled = || {
+        app.state::<SettingsStore>()
+            .read_settings(|s| eligible(s, &agent, age == DAY))
+    };
+    if !enabled() {
         return None;
     }
     if let Some(hit) = slot.as_ref().filter(|hit| hit.fresh(Instant::now(), age)) {
         return hit.result.clone();
     }
+    // Avoid launching a dozen CLI runtimes together when the list opens.
+    static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let permit = PROBES.acquire().await.ok()?;
+    if !enabled() {
+        return None;
+    }
+    if super::agent_install::agent_installing(agent.id.clone()) {
+        return slot.as_ref().and_then(|hit| hit.result.clone());
+    }
     let local = tauri::async_runtime::spawn_blocking(move || local(agent))
         .await
         .ok()?;
+    drop(permit);
     let result = match local {
         Some((installed, feed)) => Some(compare(installed, feed, latest).await),
         None => None,

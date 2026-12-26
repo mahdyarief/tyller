@@ -33,7 +33,18 @@ fn verified_sources_only() {
                 "claude update"
             ),
             "antigravity" => assert_eq!(a.native_update().unwrap().1, "agy update"),
-            "grok" => assert!(a.update_package().is_none() && a.native_update().is_none()),
+            "grok" => {
+                for (name, feed) in [
+                    ("grok-linux-x64", "stable"),
+                    ("agent-host-1.2.3-linux-x64", "unified/latest"),
+                ] {
+                    let path = Path::new("/home/example/.grok/downloads").join(name);
+                    assert_eq!(
+                        source(a, &path),
+                        Some((format!("https://x.ai/cli/{feed}"), "grok update".into()))
+                    );
+                }
+            }
             _ => assert!(a.update_package().is_some()),
         }
     }

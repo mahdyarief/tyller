@@ -49,6 +49,12 @@ impl Install {
         update: bool,
     ) -> Result<Self, String> {
         if !update {
+            if !app
+                .state::<tyller_state::settings_store::SettingsStore>()
+                .read_settings(|s| s.agent_launch(agent, "local").is_some())
+            {
+                return Err("Enable this agent first.".into());
+            }
             return Self::claim(agent, env);
         }
         let command = super::agent_updates::update_command(app, agent)
