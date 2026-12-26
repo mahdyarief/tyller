@@ -26,8 +26,6 @@ pub(crate) mod session;
 pub(crate) mod shell_init;
 pub(crate) mod terminal_colors;
 mod type_brief;
-#[cfg(unix)]
-mod unix_reader;
 mod view;
 mod wire;
 pub(crate) mod worker;

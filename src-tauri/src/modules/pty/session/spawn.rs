@@ -12,7 +12,7 @@ pub(in crate::modules::pty) struct Parts {
     pub writer: Box<dyn Write + Send>,
     pub shell_program: String,
     #[cfg(unix)]
-    pub reader_control: Option<Arc<super::super::unix_reader::ReaderControl>>,
+    pub reader_control: Option<Arc<tyller_pty_core::unix_reader::ReaderControl>>,
     pub hosted: bool,
 }
 
@@ -74,7 +74,7 @@ fn spawn_local(
     let reader: Box<dyn Read + Send> = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     #[cfg(unix)]
     let (reader, reader_control) =
-        super::super::unix_reader::UnixPtyReader::new(pair.master.as_ref())
+        tyller_pty_core::unix_reader::UnixPtyReader::new(pair.master.as_ref())
             .map_err(|e| e.to_string())?;
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
     guard.disarm();

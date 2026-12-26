@@ -67,7 +67,7 @@ pub struct Session {
     pub generation: u64,
     /// `None` for a hosted shell: its reader is a channel, not a PTY fd.
     #[cfg(unix)]
-    reader_control: Option<Arc<super::unix_reader::ReaderControl>>,
+    reader_control: Option<Arc<tyller_pty_core::unix_reader::ReaderControl>>,
     // Drop the Windows job before pipe handles. The waiter retains the master
     // and closes ConPTY while the reader drains the final output through EOF.
     #[cfg(windows)]
@@ -124,7 +124,7 @@ struct NativePane {
     output: Arc<OutputQueue>,
     killer: Arc<Mutex<Box<dyn ChildKiller + Send + Sync>>>,
     #[cfg(unix)]
-    reader_control: Option<Arc<super::unix_reader::ReaderControl>>,
+    reader_control: Option<Arc<tyller_pty_core::unix_reader::ReaderControl>>,
 }
 
 #[cfg(feature = "native-vt")]
