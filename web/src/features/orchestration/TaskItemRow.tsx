@@ -1,3 +1,4 @@
+import StartWait, { startReason } from "./StartWait";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -246,6 +247,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           )}
         </Show>
       </div>
+      <StartWait run={newest()} task={task()} focus={session.focus} showButton={!props.opened || !!newest()?.brief} />
       <Show when={writesNow()}>
         {(run) => (
           <div class="ml-9 min-w-0">
@@ -365,7 +367,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
             {(run) => (
               <Show when={run().status === "waiting_paste" && run().brief}>
                 <div class="flex min-w-0 flex-col items-start gap-1">
-                  <Show when={pasteStateLine(run().pasteState)}>
+                  <Show when={!startReason(run(), task()) && pasteStateLine(run().pasteState)}>
                     {(line) => (
                       <p
                         role="status"

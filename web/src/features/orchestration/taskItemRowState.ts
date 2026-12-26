@@ -1,5 +1,6 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { agentName } from "./AgentSelect";
+import { startReason } from "./StartWait";
 import { pasteHint } from "./PasteText";
 import type { Run, TaskStatus } from "./WorkerPanel";
 import { taskLiveRun } from "./TaskItemRow";
@@ -109,6 +110,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       if (reason === "stop") return task().note || "Stop requested";
       if (reason === "brief") {
         const run = newest();
+        if (startReason(run, task())) return "";
         return (
           (run ? pasteStateLine(run.pasteState) : undefined) ??
           pasteHint(run?.tabName)
