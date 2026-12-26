@@ -1,5 +1,5 @@
 import { AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand, InstallAgent } from "@/features/agents";
-import { AgentGlyph } from "@/features/tabs/tabPresentation";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { Switch } from "@/ui/switch";

@@ -3,7 +3,7 @@ import { displayAgent } from "@/features/agents";
 import { sessionStatus } from "@/features/agents/monitor/activity";
 import { StatusIcon } from "@/features/orchestration/TaskStatus";
 import type { TaskStatus } from "@/features/orchestration/WorkerPanel";
-import { tabLabel } from "@/features/tabs/tabPresentation";
+import { tabLabel } from "@/features/tabs/TabPresentation";
 import { Icon } from "@/ui/Icon";
 import type { RemoteTab } from "@/web/tabs";
 import { CancelCircleIcon, CircleIcon } from "@hugeicons/core-free-icons";

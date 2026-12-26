@@ -6,7 +6,7 @@ import type { MenuAction } from "@/ui/menu-items";
 import type { MenuAnchor } from "@/ui/menu-popup";
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, onSettled } from "solid-js";
 import { createMainTabNames, mainTabs } from "./groupStrip";
-import { tabLabel } from "./tabPresentation";
+import { tabLabel } from "./TabPresentation";
 import { tabWheelPixels } from "./tabWheel";
 import { workspaceAction } from "./workspaceAction";
 

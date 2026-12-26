@@ -1,4 +1,4 @@
-import { AgentGlyph } from "@/features/tabs/tabPresentation";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Checkbox } from "@/ui/checkbox";
 import { type Element, For, Show } from "solid-js";
 import { CARD, FieldLabel } from "../SettingsForm";

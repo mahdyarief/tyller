@@ -6,14 +6,14 @@ import type {
   TabGroup_Serialize as TabGroup,
   WorkspaceEnv,
 } from "@/core/commands";
-import type { TabAgents } from "./tabPresentation";
+import type { TabAgents } from "./TabPresentation";
 import { Icon } from "@/ui/Icon";
 import { MenuActions } from "@/ui/menu-items";
 import { MenuPopup } from "@/ui/menu-popup";
 import { Cancel01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
 import { InlineRename } from "../../ui/InlineRename";
-import { TabIcon } from "./tabPresentation";
+import { TabIcon } from "./TabPresentation";
 import { workspaceAction } from "./workspaceAction";
 import { createTabBarState } from "./tabBarState";
 import { createTabBarDrag } from "./tabBarDrag";

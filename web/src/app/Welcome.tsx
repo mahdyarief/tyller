@@ -7,7 +7,7 @@ import {
   InstallAgent,
   resolveAgentProfiles,
 } from "@/features/agents";
-import { AgentGlyph } from "@/features/tabs/tabPresentation";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import {

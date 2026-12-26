@@ -5,7 +5,7 @@ import {
   namesFreebuff,
   startsFreebuff,
 } from "@/features/agents/lib/profiles";
-import { AgentGlyph } from "@/features/tabs/tabPresentation";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/Icon";

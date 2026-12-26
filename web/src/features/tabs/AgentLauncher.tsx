@@ -35,7 +35,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { AgentGlyph } from "./tabPresentation";
+import { AgentGlyph } from "./TabPresentation";
 import { workspaceAction } from "./workspaceAction";
 import { PaneGlyph, counts } from "./PaneGlyph";
 

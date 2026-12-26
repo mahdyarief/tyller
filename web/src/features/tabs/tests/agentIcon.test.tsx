@@ -9,7 +9,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
-import { AgentGlyph } from "../tabPresentation";
+import { AgentGlyph } from "../TabPresentation";
 
 afterEach(cleanup);
 const shape = (root: Element | null) =>

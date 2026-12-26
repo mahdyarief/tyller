@@ -10,7 +10,7 @@ import { displayAgent } from "@/features/agents/lib/format";
 import { activeTerminalCwd } from "@/features/input-bar";
 import { createEffect, createMemo } from "solid-js";
 import { findPlaces, placeOf, tidy } from "./places";
-import { tabLabel } from "./tabPresentation";
+import { tabLabel } from "./TabPresentation";
 
 /** The main tabs of a Space in the order of its strip. */
 export function groupStrip(

@@ -1,4 +1,4 @@
-import { AgentGlyph } from "@/features/tabs/tabPresentation";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Icon } from "@/ui/Icon";
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";

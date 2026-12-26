@@ -1,5 +1,5 @@
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
-import { AgentGlyph } from "@/features/tabs/tabPresentation";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Select, type SelectOption } from "@/ui/select";
 import { createMemo, Show } from "solid-js";
 

@@ -2,7 +2,7 @@ import { Icon } from "@/ui/Icon";
 import { Folder01Icon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 import { isPrivate, type MainTab, mainTabAgent } from "./groupStrip";
-import { AgentGlyph, type TabAgents, TabDot, TabIcon, tabsMark } from "./tabPresentation";
+import { AgentGlyph, type TabAgents, TabDot, TabIcon, tabsMark } from "./TabPresentation";
 
 export function DropIndicator() {
   return (
