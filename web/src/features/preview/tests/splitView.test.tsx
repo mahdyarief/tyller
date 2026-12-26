@@ -1,5 +1,5 @@
 import { commands } from "@/core/commands";
-import { previewRegistry } from "@/features/preview/registry";
+import { previewRegistry } from "@/features/preview/PreviewRegistry";
 import { pendingSplitTabs } from "@/features/preview/splitIntent";
 import { fireEvent, render } from "@solidjs/testing-library";
 import { createRoot } from "solid-js";

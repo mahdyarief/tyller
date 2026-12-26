@@ -1,5 +1,5 @@
 import { commands } from "@/core/commands";
-import { previewRegistry } from "@/features/preview/registry";
+import { previewRegistry } from "@/features/preview/PreviewRegistry";
 import { createRoot } from "solid-js";
 import { expect, it, vi } from "vitest";
 
