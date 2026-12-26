@@ -13,7 +13,7 @@ import { sage } from "./sage";
 import { solarized } from "./solarized";
 import { tyllerDefault } from "./tyller-default";
 import { tide } from "./tide";
-import { tokyoNight } from "./tokyo-night";
+import { tokyoNight } from "./tokyoNight";
 import { xcode } from "./xcode";
 
 const BUILTIN: Theme[] = [
