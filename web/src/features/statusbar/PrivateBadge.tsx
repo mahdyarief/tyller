@@ -1,4 +1,4 @@
-import { Tooltip } from "@/ui/Tooltip";
+import { Tooltip } from "@/ui/tooltip";
 import { Icon } from "@/ui/icon";
 import { IncognitoIcon } from "@hugeicons/core-free-icons";
 
