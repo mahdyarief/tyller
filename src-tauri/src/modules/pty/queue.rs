@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use tyller_pty_core::output::{InvalidBoundary, OutputCredit, MAX_BUFFERED_BYTES};
 use tyller_pty_core::presentation::{coalesce_delay, IMMEDIATE_BYTES};
+pub(super) use tyller_pty_core::queue::Deadline;
 use tyller_pty_core::wake::Wake;
 
 use super::presentation::PresentationClass;
@@ -165,13 +166,6 @@ impl Summary {
             }
         })
     }
-}
-
-pub(super) enum Deadline {
-    /// No exit drain is pending.
-    None,
-    Armed(Instant),
-    Expired,
 }
 
 pub(super) struct OutputQueue {
