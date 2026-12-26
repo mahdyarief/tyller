@@ -138,16 +138,29 @@ pub async fn git_worktree_remove(
     path: String,
     force: Option<bool>,
     workspace: Option<WorkspaceEnv>,
+    request: Option<super::worktree::ManualRemoval>,
     app: AppHandle,
 ) -> Result<WorktreeRemoveReport, String> {
+    let host = app.clone();
     mutation(
         app,
         repo_root,
         workspace,
         None,
         move |r, repo_root, workspace| {
-            worktree::remove(r, repo_root, &path, force.unwrap_or(false), workspace)
-                .map_err(Into::into)
+            match request {
+                Some(request) => worktree::remove_manual(
+                    r,
+                    repo_root,
+                    &path,
+                    workspace,
+                    &request,
+                    worktree::RemoveLimits::default(),
+                    || request.manual_usage(&host, &path),
+                ),
+                None => worktree::remove(r, repo_root, &path, force.unwrap_or(false), workspace),
+            }
+            .map_err(Into::into)
         },
     )
     .await

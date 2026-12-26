@@ -409,7 +409,7 @@ fn rejects_bad_input_and_duplicates() {
 fn a_refusal_names_every_option_as_typed_and_ends_with_the_form() {
     const SPAWN: &str = "Use: `agent spawn --tab <name> --provider <agent> \
         --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>] \
-        [--model <model>] [--new-worker]`";
+        [--placement worktree|shared] [--target <branch>] [--model <model>] [--new-worker]`";
     for (args, problems) in [
         (&["agent", "spawn", "--provider", "opencode"][..],
             "--tab is required; --brief is required; --request-id is required"),

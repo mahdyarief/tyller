@@ -33,6 +33,8 @@ pub struct TaskRecord {
     pub shared: Vec<String>,
     #[serde(default)]
     pub shared_links: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignment: Option<WorktreeAssignment>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, specta::Type)]
@@ -106,6 +108,17 @@ impl Store {
     }
 
     pub fn task(&self, root: &str, id: &str) -> Result<TaskRecord> {
+        let task = self.by_id(root, id)?;
+        if task.assignment.is_some() {
+            return Err(GitError::command(
+                "task",
+                "worker checkout requires managed review",
+            ));
+        }
+        Ok(task)
+    }
+
+    pub fn by_id(&self, root: &str, id: &str) -> Result<TaskRecord> {
         self.state
             .tasks
             .iter()
@@ -164,4 +177,64 @@ impl Store {
         }
         Err(GitError::command("task ports", "no free port block"))
     }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Publication {
+    Unknown,
+    Local,
+    Remote { remote: String, destination: String },
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AssignmentStage {
+    Reserved,
+    Ready,
+    Failed,
+    Bound,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeAssignment {
+    pub version: u8,
+    pub space_id: String,
+    pub task_id: u32,
+    pub owner: String,
+    pub initial_agent: String,
+    pub common_dir: String,
+    pub base_commit: String,
+    pub expected_tip: String,
+    pub integration_ref: String,
+    pub publication: Publication,
+    pub created_by_tyller: bool,
+    pub run_id: String,
+    pub stage: AssignmentStage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleanup: Option<Cleanup>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Cleanup {
+    pub pinned: bool,
+    pub removing: bool,
+    pub reviewed_tip: Option<String>,
+    pub registration: String,
+    #[serde(default)]
+    pub remote_identity: Option<String>,
+    pub history: Vec<CleanupReceipt>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupReceipt {
+    pub at: u64,
+    pub run_id: String,
+    pub reason: String,
+    pub tip: String,
+    pub removed: bool,
+    pub branch_kept: bool,
 }

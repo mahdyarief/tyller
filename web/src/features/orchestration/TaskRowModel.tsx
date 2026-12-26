@@ -5,6 +5,7 @@ import type { Allowed, CoordinatorState, FinishedTask, PasteState, Reach, Run, W
 
 export type TaskRowData = {
   kind: "run" | "finished";
+  checkout?: Run["checkout"];
   retryOf?: string;
   conversation?: Run["conversation"];
   id: string;
@@ -42,6 +43,7 @@ export const continueRow = (item: { id: string; task?: number }) =>
 export function runTask(run: Run): TaskRowData {
   return {
     kind: "run",
+    checkout: run.checkout,
     conversation: run.conversation,
     id: run.runId,
     retryOf: run.retryOf,
@@ -74,6 +76,7 @@ export function finishedTask(task: FinishedTask): TaskRowData {
   const name = task.tabName ?? task.title ?? task.taskId;
   return {
     kind: "finished",
+    checkout: task.checkout,
     id: task.taskId,
     retryOf: task.retryOf,
     title: task.title,

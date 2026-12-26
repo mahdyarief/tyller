@@ -59,6 +59,10 @@ const ERROR_TEXT: Record<string, string> = {
   rate_limited: "Too many changes in a minute. Wait a moment and try again.",
   request_conflict:
     "That request was already used for something else. Try again.",
+  worker_still_running: "Wait for the previous CLI to exit before changing worktrees.",
+  shared_required: "This folder has no Git checkout. Use shared placement to edit the same files.",
+  task_busy: "Choose a separate task for each worker.",
+  detached_head: "HEAD is detached. Specify a target branch or switch to a branch before retrying.",
   task_closed: "This task was closed by a person. Reopen it first.",
   worker_running:
     "A worker is still running on this task. Stop the worker first.",
@@ -99,6 +103,7 @@ const ERROR_TEXT: Record<string, string> = {
   poll_replaced: "The connection was lost. Try again in a moment.",
   invalid_topic: "That request was not understood. Try again.",
   "permission denied": "You do not have permission to do that here.",
+  "missing home": "The host could not find its home folder.",
   "not granted": "This device may not use this Space.",
   "manage permission required":
     "This device may not change the team here. Allow it in Settings on the computer running Tyller.",
@@ -265,6 +270,8 @@ export const SENT_KEYS = [
   "origin",
   "retryOf",
   "task",
+  "placement",
+  "target",
 ] as const;
 
 /** Host to panel only fields (command, conversation, previous, sameTab, tools) are never sent back. */
@@ -279,6 +286,7 @@ export const withoutShown = (member: Member): Member => {
 
 const REVIEW_FIELDS = [
   ...SENT_KEYS,
+  "checkout",
   "command",
   "tools",
   "conversation",

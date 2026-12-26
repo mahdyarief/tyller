@@ -48,6 +48,8 @@ pub(in super::super) struct Talk {
     lost: bool,
     /// Agents find a session only from the folder it was made in.
     pub(super) root: String,
+    pub(in super::super) checkout:
+        Option<crate::modules::workspace_state::worker_host::placement::Summary>,
     pub(super) ended: Ended,
     /// The name its hooks report under, when that is not the agent's id.
     reports_as: Option<String>,

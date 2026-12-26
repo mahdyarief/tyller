@@ -88,6 +88,19 @@ impl Workers {
         run_id: &str,
         artifact: &str,
     ) -> Result<String, String> {
+        let root = if let Some(live) = self.live.get(run_id) {
+            placement::file_root(live, root)?
+        } else if let Some(previous) = self
+            .tasks
+            .finished(space)
+            .iter()
+            .find(|t| t.task_id == run_id)
+            .and_then(|t| t.checkout.as_ref())
+        {
+            previous.checked_root(root)?
+        } else {
+            root
+        };
         let base = dunce::canonicalize(root).map_err(|_| "not_found")?;
         let base = base.to_str().ok_or("not_found")?;
         let authorized = if let Some(run) = self.live.get(run_id) {

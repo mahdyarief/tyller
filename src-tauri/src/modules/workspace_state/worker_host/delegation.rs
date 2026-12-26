@@ -38,6 +38,8 @@ pub(super) struct Proposal {
     pub(super) member: Option<Member>,
     /// The member taken by claim, while the proposal still answers claimed.
     pub(super) claimed_member: Option<Member>,
+    // Display only. Reserve and Approve each resolve again.
+    pub(super) preview: std::sync::OnceLock<placement::Summary>,
 }
 impl Proposal {
     /// Only a role is read from the team settings, so only a proposal with one

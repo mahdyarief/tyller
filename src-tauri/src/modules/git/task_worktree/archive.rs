@@ -31,6 +31,13 @@ fn managed_links(repo: &ResolvedGitDirectory, task: &TaskRecord) -> Result<Vec<S
         .shared_links
         .iter()
         .filter_map(|(relative, target)| {
+            if worktree::validate_include_pattern(relative).is_err()
+                || Path::new(relative)
+                    .components()
+                    .any(|part| !matches!(part, std::path::Component::Normal(_)))
+            {
+                return None;
+            }
             let mut parent = repo.local_path.clone();
             let parts: Vec<_> = Path::new(relative).components().collect();
             for part in parts.iter().take(parts.len().saturating_sub(1)) {
@@ -123,20 +130,37 @@ pub(crate) fn remove_with_shared(
     (result, failures)
 }
 
+/// Read-only host preview for a trusted task record. No Store::open, snapshot,
+/// derived grant or shared-link detachment. Missing access is never repaired here.
+pub fn preview_archive(
+    registry: &WorkspaceRegistry,
+    task: &TaskRecord,
+    workspace: &WorkspaceEnv,
+    target: worktree::RemovalTarget<'_>,
+) -> Result<WorktreeRemoveReport> {
+    let repo = open(registry, &task.root, workspace)?;
+    let active = open_worktree(registry, &task.path, workspace)?;
+    if task.status != TaskStatus::Active
+        || target.branch != task.branch
+        || super::super::plumbing::common_dir(&active)?
+            != super::super::plumbing::common_dir(&repo)?
+    {
+        return Err(GitError::command("task", "inconsistent task checkout"));
+    }
+    let links = managed_links(&active, task)?;
+    worktree::inspect_removal(registry, &repo, &task.path, &links, target)
+}
+
 fn inspect_archive(
     registry: &WorkspaceRegistry,
+    repo: &ResolvedGitDirectory,
     active: &ResolvedGitDirectory,
     task: &TaskRecord,
     snapshot: &TaskSnapshot,
     excluded: &[String],
+    target: worktree::RemovalTarget<'_>,
 ) -> Result<WorktreeRemoveReport> {
-    let mut report = worktree::inspect_removal(
-        registry,
-        &task.root,
-        &task.path,
-        &active.workspace,
-        excluded,
-    )?;
+    let mut report = worktree::inspect_removal(registry, repo, &task.path, excluded, target)?;
     if !report.blockers.contains(&worktree::RemoveBlocker::Dirty) {
         let output = run_ok(
             active,
@@ -197,7 +221,8 @@ pub fn prepare_archive(
     let snapshot = checkpoint::task_snapshot(&active, id, &links)?;
     task.snapshot = Some(snapshot.clone());
     Store::open(home)?.put(task.clone())?;
-    let removal = inspect_archive(registry, &active, &task, &snapshot, &links)?;
+    let target = worktree::legacy_target(&repo, &task.branch, &snapshot.parent, "");
+    let removal = inspect_archive(registry, &repo, &active, &task, &snapshot, &links, target)?;
     Ok(TaskArchive {
         archive_script: task.archive_script.clone(),
         task,
@@ -211,15 +236,31 @@ pub fn archive(
     registry: &WorkspaceRegistry,
     root: &str,
     id: &str,
-    force: bool,
+    _force: bool,
     workspace: &WorkspaceEnv,
     home: &Path,
+) -> Result<TaskArchive> {
+    archive_verified(registry, root, id, workspace, home, |_| Ok(None))
+}
+
+/// Supply trusted assignment evidence under the repository lock. The host
+/// must hold release proof until return. A legacy request supplies None.
+pub fn archive_verified<'a>(
+    registry: &WorkspaceRegistry,
+    root: &str,
+    id: &str,
+    workspace: &WorkspaceEnv,
+    home: &Path,
+    recheck: impl Fn(&TaskRecord) -> Result<Option<worktree::RemovalTarget<'a>>>,
 ) -> Result<TaskArchive> {
     let repo = open(registry, root, workspace)?;
     let _operation = lock_operation(&repo)?;
     let mut task = Store::open(home)?.task(&to_canon(&repo.local_path), id)?;
-    if task.status == TaskStatus::Archived {
-        return Err(GitError::command("task archive", "already archived"));
+    if task.status != TaskStatus::Active {
+        return Err(GitError::command("task archive", "task is not active"));
+    }
+    if !registry.is_authorized(Path::new(&task.path)) {
+        return Err(GitError::PathOutsideWorkspace(PathBuf::from(&task.path)));
     }
     let active = active_repo(registry, &repo, &task)?;
     let lock = lock_for_repo(&active);
@@ -227,24 +268,46 @@ pub fn archive(
     let links = managed_links(&active, &task)?;
     let snapshot = checkpoint::task_snapshot(&active, id, &links)?;
     task.snapshot = Some(snapshot.clone());
-    if !force {
-        let removal = inspect_archive(registry, &active, &task, &snapshot, &links)?;
-        if !removal.blockers.is_empty() {
-            task.status = TaskStatus::Active;
-            Store::open(home)?.put(task.clone())?;
-            return Ok(TaskArchive {
-                archive_script: task.archive_script.clone(),
-                task,
-                snapshot,
-                removal,
-                shared_restore_failures: vec![],
-            });
+    let target = match recheck(&task)? {
+        Some(target) if target.branch == task.branch && target.expected_tip == snapshot.parent => {
+            target
         }
+        Some(_) => {
+            return Err(GitError::command(
+                "task archive",
+                "task branch or tip changed",
+            ))
+        }
+        None => worktree::legacy_target(&repo, &task.branch, &snapshot.parent, ""),
+    };
+    let removal = inspect_archive(registry, &repo, &active, &task, &snapshot, &links, target)?;
+    if !removal.removable() {
+        task.status = TaskStatus::Active;
+        Store::open(home)?.put(task.clone())?;
+        return Ok(TaskArchive {
+            archive_script: task.archive_script.clone(),
+            task,
+            snapshot,
+            removal,
+            shared_restore_failures: vec![],
+        });
     }
     task.status = TaskStatus::Archiving;
     Store::open(home)?.put(task.clone())?;
     let attempt = remove_with_shared(&task, &links, || {
-        worktree::remove(registry, &task.root, &task.path, force, workspace)
+        worktree::remove_locked(
+            registry,
+            &repo,
+            &task.path,
+            worktree::RemoveLimits::default(),
+            target,
+            || {
+                recheck(&task)
+                    .ok()
+                    .flatten()
+                    .map_or(worktree::Usage::Unknown, |t| t.usage)
+            },
+        )
     });
     complete_archive(registry, &repo, task, snapshot, attempt, home)
 }
@@ -316,13 +379,10 @@ fn recover_removed(
         .iter()
         .any(|e| !e.is_main && key(&e.path) == key(&task.path))
     {
-        let removal = worktree::remove(registry, &task.root, &task.path, true, &repo.workspace)?;
-        if !removal.removed {
-            return Err(GitError::command(
-                "task recovery",
-                "missing worktree registration could not be removed",
-            ));
-        }
+        return Err(GitError::command(
+            "task recovery",
+            "missing worktree may be offline; retained its registration",
+        ));
     }
     task.status = TaskStatus::Archived;
     Store::open(home)?.put(task.clone())

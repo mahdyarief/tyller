@@ -328,3 +328,36 @@ it("shows launch at login as a plain value in a browser and calls no autostart p
   expect(autostart.disable).not.toHaveBeenCalled();
   expect(commands.settingsUpdate).not.toHaveBeenCalled();
 });
+
+it.each(["desktop", "browser"])(
+  "allows manual removal only on %s",
+  async (mode) => {
+    if (mode === "browser") {
+      setRemoteContext({
+        session: { id: "browser", label: "remote" },
+        grant: { input: true, tabs: true, app: true },
+        documentNonce: "a".repeat(32),
+      });
+    }
+    topic.read = () =>
+      ({
+        ...defaults,
+        revision: 0,
+        schemaVersion: 1,
+      }) as SettingsSnapshot_Serialize;
+    const view = render(() => (
+      <SettingsProvider>
+        <GeneralSection />
+      </SettingsProvider>
+    ));
+    const toggle = await view.findByRole("switch", {
+      name: "Remove finished worker worktrees automatically",
+      checked: true,
+    });
+    fireEvent.click(toggle);
+    expect(commands.settingsUpdate).toHaveBeenCalledWith(
+      { autoRemoveWorkerWorktrees: false },
+      null,
+    );
+  },
+);

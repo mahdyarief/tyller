@@ -409,7 +409,7 @@ fn removal_is_refused_when_the_ignored_files_check_could_not_finish() {
     let path = task.to_string_lossy().into_owned();
 
     // The same worktree under the real limits: an ordinary, explained refusal.
-    let normal = worktree::remove(&repo.registry, &repo.path(), &path, false, &repo.ws).unwrap();
+    let normal = repo.remove_manual(&path, RemoveLimits::default());
     assert!(!normal.removed);
     assert_eq!(normal.blockers, vec![RemoveBlocker::Ignored]);
     assert!(normal.inconclusive.is_empty());
@@ -418,9 +418,7 @@ fn removal_is_refused_when_the_ignored_files_check_could_not_finish() {
     let tiny = RemoveLimits {
         ignored_listing_bytes: 2,
     };
-    let capped =
-        worktree::remove_with_limits(&repo.registry, &repo.path(), &path, false, &repo.ws, tiny)
-            .unwrap();
+    let capped = repo.remove_manual(&path, tiny);
     assert!(!capped.removed);
     assert!(
         capped.blockers.contains(&RemoveBlocker::Inconclusive),
@@ -430,12 +428,13 @@ fn removal_is_refused_when_the_ignored_files_check_could_not_finish() {
     assert_eq!(capped.inconclusive, vec!["ignored-files".to_string()]);
     assert!(task.join(".env").exists(), "nothing was deleted");
 
-    // `force` is the caller's way past it.
+    // The legacy force bit cannot override incomplete evidence.
     let forced =
         worktree::remove_with_limits(&repo.registry, &repo.path(), &path, true, &repo.ws, tiny)
             .unwrap();
-    assert!(forced.removed, "{forced:?}");
-    assert!(!task.exists());
+    assert!(!forced.removed, "{forced:?}");
+    assert!(forced.blockers.contains(&RemoveBlocker::Inconclusive));
+    assert!(task.join(".env").exists());
 }
 
 #[test]
@@ -443,17 +442,12 @@ fn a_clean_worktree_with_nothing_ignored_is_removed_under_any_limit() {
     let repo = TestRepo::new();
     let (_keep, base) = scratch();
     let task = add_task(&repo, &base, "clean");
-    let report = worktree::remove_with_limits(
-        &repo.registry,
-        &repo.path(),
+    let report = repo.remove_manual(
         &task.to_string_lossy(),
-        false,
-        &repo.ws,
         RemoveLimits {
             ignored_listing_bytes: 1,
         },
-    )
-    .unwrap();
+    );
     assert!(report.removed, "{report:?}");
     assert!(report.inconclusive.is_empty());
 }

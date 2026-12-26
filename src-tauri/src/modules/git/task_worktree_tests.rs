@@ -21,6 +21,96 @@ fn create(repo: &TestRepo, home: &Path, name: &str) -> tasks::TaskCreated {
     .unwrap()
 }
 
+fn tip(repo: &TestRepo, task: &tasks::TaskRecord) -> String {
+    repo.git(&["rev-parse", &format!("refs/heads/{}", task.branch)])
+        .trim()
+        .to_owned()
+}
+
+// The fixture owns a local-only repo with no attached terminal or editor.
+fn target<'a>(
+    task: &'a tasks::TaskRecord,
+    head: &'a str,
+    destination: &'a str,
+) -> super::worktree::RemovalTarget<'a> {
+    super::worktree::RemovalTarget {
+        branch: &task.branch,
+        expected_tip: head,
+        initial_tip: None,
+        integration_ref: destination,
+        publication: super::worktree::Publication::LocalOnly,
+        created_by_tyller: false,
+        usage: super::worktree::Usage::Released,
+    }
+}
+
+fn verified(
+    repo: &TestRepo,
+    home: &Path,
+    task: &tasks::TaskRecord,
+    destination: &str,
+) -> tasks::TaskArchive {
+    let head = tip(repo, task);
+    tasks::archive_verified(
+        &repo.registry,
+        &repo.path(),
+        &task.id,
+        &repo.ws,
+        home,
+        |_| Ok(Some(target(task, &head, destination))),
+    )
+    .unwrap()
+}
+
+fn remove_released(repo: &TestRepo, task: &tasks::TaskRecord) {
+    let head = tip(repo, task);
+    let (report, _) = super::worktree::remove_verified(
+        &repo.registry,
+        &repo.path(),
+        &task.path,
+        &repo.ws,
+        || Ok(target(task, &head, "refs/heads/main")),
+    )
+    .unwrap();
+    assert!(report.removed, "{report:?}");
+}
+
+// Check refusal and the saved commit before clearing only the fixture edits.
+// Restore must select this ref, since a clean archive takes another snapshot.
+fn save_fixture(
+    repo: &TestRepo,
+    home: &Path,
+    task: &tasks::TaskRecord,
+    extras: &[&str],
+) -> (tasks::TaskArchive, String) {
+    let head = tip(repo, task);
+    repo.git(&["update-ref", "refs/heads/reviewed", &head]);
+    let refused = verified(repo, home, task, "refs/heads/reviewed");
+    assert!(!refused.removal.removed);
+    let saved = refused.snapshot.reference;
+    assert_eq!(repo.git(&["rev-parse", &format!("{saved}^")]).trim(), head);
+    let path = Path::new(&task.path);
+    let (_backup, backup) = scratch();
+    for name in extras {
+        std::fs::rename(path.join(name), backup.join(name)).unwrap();
+    }
+    git_in(
+        path,
+        &[
+            "restore",
+            "--source",
+            &head,
+            "--staged",
+            "--worktree",
+            "--",
+            ".",
+        ],
+    );
+    let archived = verified(repo, home, task, "refs/heads/reviewed");
+    assert!(archived.removal.removed, "{:?}", archived.removal);
+    (archived, saved)
+}
+
 fn assert_shared_outcome(created: &tasks::TaskCreated, entry: &str) -> bool {
     let relative = entry.trim_end_matches('/');
     let path = Path::new(&created.task.path).join(relative);
@@ -143,17 +233,9 @@ fn task_locations_allow_default_and_sibling_worktrees() {
         "location fixture\n"
     );
     assert!(
-        tasks::archive(
-            &repo.registry,
-            &repo.path(),
-            &task.task.id,
-            false,
-            &repo.ws,
-            &home
-        )
-        .unwrap()
-        .removal
-        .removed
+        verified(&repo, &home, &task.task, "refs/heads/main")
+            .removal
+            .removed
     );
     set_task_dir(&repo, "~/.ssh/{task}");
     let error = tasks::restore(
@@ -344,22 +426,19 @@ fn archive_restore_preserves_complete_working_tree_and_committed_history() {
     let index = git_in(path, &["ls-files", "--stage"]);
     tasks::prepare_archive(&repo.registry, &repo.path(), &task.task.id, &repo.ws, &home).unwrap();
     assert_eq!(git_in(path, &["ls-files", "--stage"]), index);
-    let archived = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        true,
-        &repo.ws,
+    let (archived, saved) = save_fixture(
+        &repo,
         &home,
-    )
-    .unwrap();
+        &task.task,
+        &["renamed-new.txt", "new-directory", "new.sh"],
+    );
     assert!(archived.removal.removed);
     assert!(!path.exists());
     let restored = tasks::restore(
         &repo.registry,
         &repo.path(),
         &task.task.id,
-        None,
+        Some(&saved),
         &repo.ws,
         &home,
     )
@@ -458,7 +537,7 @@ fn lifecycle_preserves_dirty_work_and_reallocates_ports() {
     let (_home, home) = scratch();
     repo.write(
         ".gitignore",
-        ".env\n.env.local\nlocal.json\nnode_modules/\n",
+        ".env\n.env.local\nlocal.json\nnode_modules/.cache\n",
     );
     repo.write(".tyller/project.toml", "[worktree]\ninclude = ['.env', 'README.md', 'scratch.txt']\nshared = ['node_modules/.cache/']\n[scripts]\nsetup = 'echo setup'\narchive = 'echo archive'\n");
     repo.write(".worktreeinclude", "local.json\n");
@@ -508,31 +587,20 @@ fn lifecycle_preserves_dirty_work_and_reallocates_ports() {
     assert_eq!(prepared.archive_script, "echo archive");
     assert!(path.exists());
     assert_eq!(git_in(path, &["show", ":README.md"]), index);
-    let refused = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &first.task.id,
-        false,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
+    let refused = verified(&repo, &home, &first.task, "refs/heads/main");
     assert!(!refused.removal.removed);
     assert!(refused.removal.dirty_total > 0);
     assert!(refused.removal.unmerged_commits > 0);
-    let archived = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &first.task.id,
-        true,
-        &repo.ws,
+    let (archived, saved) = save_fixture(
+        &repo,
         &home,
-    )
-    .unwrap();
+        &first.task,
+        &[".env", "local.json", "new.txt"],
+    );
     assert!(archived.removal.removed);
     assert!(!path.exists());
     assert_eq!(
-        repo.git(&["show", &format!("{}:new.txt", archived.snapshot.reference)]),
+        repo.git(&["show", &format!("{}:new.txt", saved)]),
         "untracked work\n"
     );
     assert_eq!(archived.task.status, TaskStatus::Archived);
@@ -549,7 +617,7 @@ fn lifecycle_preserves_dirty_work_and_reallocates_ports() {
         &repo.registry,
         &repo.path(),
         &first.task.id,
-        None,
+        Some(&saved),
         &repo.ws,
         &home,
     )
@@ -588,15 +656,7 @@ fn clean_archive_always_snapshots_and_restore_keeps_free_ports() {
     let repo = TestRepo::new();
     let (_home, home) = scratch();
     let task = create(&repo, &home, "clean");
-    let archive = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        false,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
+    let archive = verified(&repo, &home, &task.task, "refs/heads/main");
     assert!(archive.removal.removed);
     assert!(!archive.snapshot.reference.is_empty());
     let restored = tasks::restore(
@@ -723,16 +783,8 @@ fn archive_resnapshots_after_script_and_restores_selected_ref() {
             .unwrap();
     std::fs::remove_file(path.join("README.md")).unwrap();
     std::fs::write(path.join("binary"), [0, 255, 0, 128]).unwrap();
-    let after = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        true,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
-    assert_ne!(before.snapshot.reference, after.snapshot.reference);
+    let (_, saved) = save_fixture(&repo, &home, &task.task, &["binary"]);
+    assert_ne!(before.snapshot.reference, saved);
     assert!(tasks::restore(
         &repo.registry,
         &repo.path(),
@@ -746,7 +798,7 @@ fn archive_resnapshots_after_script_and_restores_selected_ref() {
         &repo.registry,
         &repo.path(),
         &task.task.id,
-        None,
+        Some(&saved),
         &repo.ws,
         &home,
     )
@@ -756,15 +808,7 @@ fn archive_resnapshots_after_script_and_restores_selected_ref() {
         std::fs::read(Path::new(&restored.task.path).join("binary")).unwrap(),
         [0, 255, 0, 128]
     );
-    tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        true,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
+    save_fixture(&repo, &home, &task.task, &["binary"]);
     let earlier = tasks::restore(
         &repo.registry,
         &repo.path(),
@@ -898,39 +942,31 @@ fn assume_unchanged_edits_are_refused_then_captured_without_changing_the_index()
     git_in(path, &["update-index", "--assume-unchanged", "README.md"]);
     std::fs::write(path.join("README.md"), "hidden edit that must survive\n").unwrap();
     assert!(git_in(path, &["status", "--porcelain"]).is_empty());
-    let refused = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        false,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
+    let refused = verified(&repo, &home, &task.task, "refs/heads/main");
     assert!(!refused.removal.removed);
     assert!(refused
         .removal
         .blockers
         .contains(&super::worktree::RemoveBlocker::Dirty));
     assert!(git_in(path, &["ls-files", "-v", "README.md"]).starts_with('h'));
-    let archive = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        true,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
     assert_eq!(
-        repo.git(&["show", &format!("{}:README.md", archive.snapshot.reference)]),
+        repo.git(&["show", &format!("{}:README.md", refused.snapshot.reference)]),
+        "hidden edit that must survive\n"
+    );
+    git_in(
+        path,
+        &["update-index", "--no-assume-unchanged", "README.md"],
+    );
+    let (_, saved) = save_fixture(&repo, &home, &task.task, &[]);
+    assert_eq!(
+        repo.git(&["show", &format!("{}:README.md", saved)]),
         "hidden edit that must survive\n"
     );
     let restored = tasks::restore(
         &repo.registry,
         &repo.path(),
         &task.task.id,
-        None,
+        Some(&saved),
         &repo.ws,
         &home,
     )
@@ -1022,17 +1058,24 @@ fn restore_recovers_an_archive_interrupted_after_removal() {
         let mut record = prepared.task;
         record.status = status;
         Store::open(&home).unwrap().put(record).unwrap();
-        assert!(
-            super::worktree::remove(
-                &repo.registry,
-                &repo.path(),
-                &task.task.path,
-                true,
-                &repo.ws
-            )
-            .unwrap()
-            .removed
+        assert_eq!(
+            repo.git(&[
+                "show",
+                &format!("{}:README.md", prepared.snapshot.reference)
+            ]),
+            "saved before removal\n"
         );
+        git_in(
+            Path::new(&task.task.path),
+            &[
+                "restore",
+                "--source",
+                &prepared.snapshot.parent,
+                "--worktree",
+                "README.md",
+            ],
+        );
+        remove_released(&repo, &task.task);
         let restored = tasks::restore(
             &repo.registry,
             &repo.path(),
@@ -1138,34 +1181,26 @@ fn clean_shared_directory_links_do_not_require_force_and_are_recreated() {
     let prepared =
         tasks::prepare_archive(&repo.registry, &repo.path(), &task.task.id, &repo.ws, &home)
             .unwrap();
-    assert!(prepared.removal.blockers.is_empty());
+    let head = tip(&repo, &task.task);
+    let preview = tasks::preview_archive(
+        &repo.registry,
+        &task.task,
+        &repo.ws,
+        target(&task.task, &head, "refs/heads/main"),
+    )
+    .unwrap();
+    assert!(preview.blockers.is_empty(), "{preview:?}");
     assert!(!repo
         .git(&["ls-tree", "--name-only", &prepared.snapshot.reference])
         .lines()
         .any(|line| line == "node_modules"));
     repo.git(&["worktree", "lock", &task.task.path]);
-    let locked = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        true,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
+    let locked = verified(&repo, &home, &task.task, "refs/heads/main");
     assert!(!locked.removal.removed);
     assert_eq!(assert_shared_outcome(&task, "node_modules"), linked);
     assert!(locked.shared_restore_failures.is_empty());
     repo.git(&["worktree", "unlock", &task.task.path]);
-    let archived = tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        false,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
+    let archived = verified(&repo, &home, &task.task, "refs/heads/main");
     assert!(archived.removal.removed);
     assert_eq!(repo.read("node_modules/cache"), "keep source\n");
     let restored = tasks::restore(
@@ -1180,17 +1215,9 @@ fn clean_shared_directory_links_do_not_require_force_and_are_recreated() {
     assert_eq!(restored.task.branch, task.task.branch);
     assert_shared_outcome(&restored, "node_modules");
     assert!(
-        tasks::archive(
-            &repo.registry,
-            &repo.path(),
-            &task.task.id,
-            false,
-            &repo.ws,
-            &home
-        )
-        .unwrap()
-        .removal
-        .removed
+        verified(&repo, &home, &task.task, "refs/heads/main")
+            .removal
+            .removed
     );
 }
 
@@ -1208,32 +1235,16 @@ fn skipped_user_files_remain_unmanaged_across_restore() {
     assert!(task.task.shared_links.is_empty());
     std::fs::write(Path::new(&task.task.path).join("shared.txt"), "user edit\n").unwrap();
     assert!(
-        !tasks::archive(
-            &repo.registry,
-            &repo.path(),
-            &task.task.id,
-            false,
-            &repo.ws,
-            &home
-        )
-        .unwrap()
-        .removal
-        .removed
+        !verified(&repo, &home, &task.task, "refs/heads/main")
+            .removal
+            .removed
     );
-    tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        true,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
+    let (_, saved) = save_fixture(&repo, &home, &task.task, &[]);
     let restored = tasks::restore(
         &repo.registry,
         &repo.path(),
         &task.task.id,
-        None,
+        Some(&saved),
         &repo.ws,
         &home,
     )
@@ -1250,15 +1261,11 @@ fn changed_task_branches_are_preserved_when_restoring() {
     let repo = TestRepo::new();
     let (_home, home) = scratch();
     let task = create(&repo, &home, "branch preservation");
-    tasks::archive(
-        &repo.registry,
-        &repo.path(),
-        &task.task.id,
-        false,
-        &repo.ws,
-        &home,
-    )
-    .unwrap();
+    assert!(
+        verified(&repo, &home, &task.task, "refs/heads/main")
+            .removal
+            .removed
+    );
     repo.write("later", "another commit\n");
     let later = repo.commit_all("later");
     repo.git(&[
@@ -1410,11 +1417,11 @@ fn archive_restores_later_links_and_reports_partial_failure_state() {
         tasks::list(&repo.registry, &repo.path(), &repo.ws, &home).unwrap()[0].status,
         TaskStatus::Archiving
     );
-    assert!(
-        super::worktree::remove(&repo.registry, &repo.path(), &task.path, true, &repo.ws)
-            .unwrap()
-            .removed
-    );
+    let (_backup, backup) = scratch();
+    for name in ["first", "second"] {
+        std::fs::rename(Path::new(&task.path).join(name), backup.join(name)).unwrap();
+    }
+    remove_released(&repo, &task);
     assert!(
         tasks::complete_archive(&repo.registry, &opened, task, snapshot, failure(), &home).is_err()
     );
@@ -1430,3 +1437,27 @@ fn archive_restores_later_links_and_reports_partial_failure_state() {
         3000
     );
 }
+
+#[test]
+fn legacy_task_preserves_versioned_assignment_when_saved() {
+    let repo = location_repo();
+    let (_home, home) = scratch();
+    let mut json = serde_json::to_value(create(&repo, &home, "legacy").task).unwrap();
+    json.as_object_mut().unwrap().remove("assignment");
+    let old: tasks::TaskRecord = serde_json::from_value(json.clone()).unwrap();
+    assert!(serde_json::to_value(old).unwrap()["assignment"].is_null());
+    json["assignment"] = serde_json::json!({
+        "version":1,"spaceId":"s","taskId":1,"owner":"w","initialAgent":"codex",
+        "commonDir":"/repo/.git","baseCommit":"abc","expectedTip":"abc",
+        "integrationRef":"refs/heads/main","publication":{"kind":"local"},
+        "createdByTyller":true,"runId":"r","stage":"reserved"
+    });
+    let record: tasks::TaskRecord = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(record).unwrap()["assignment"],
+        json["assignment"]
+    );
+}
+
+#[path = "task_worktree/assignment_tests.rs"]
+mod assignment_tests;

@@ -57,6 +57,7 @@
   "terminalScrollback": 2000,
   "terminalScrollSpeed": 1.25,
   "terminalMacOptionAsAlt": "left",
+  "autoRemoveWorkerWorktrees": false,
   "confirmCloseRunningTerminal": true,
   "terminalResumeAgents": true,
   "lastWslDistro": null,

@@ -176,6 +176,27 @@ pub(super) fn execute_inner(
                     Action::DeclineProposals { ids } => {
                         response = review::decline_proposals(admission, s, &mut host, ids)?;
                     }
+                    Action::PinWorktree { id, run_id, pinned } => {
+                        if !manage
+                            || !permissions.allows(Permission::Assign)
+                            || !permissions.allows(Permission::Approve)
+                            || !app
+                                .state::<workspace::WorkspaceRegistry>()
+                                .is_authorized(Path::new(root))
+                        {
+                            return Err("permission denied".into());
+                        }
+                        crate::modules::git::task_worktree::cleanup::set_pin(
+                            &dirs::home_dir().ok_or("missing home")?,
+                            root,
+                            &req.space_id,
+                            id,
+                            run_id,
+                            *pinned,
+                        )
+                        .map_err(String::from)?;
+                        cleanup::schedule(app);
+                    }
                     Action::ClearTasks => {
                         host.clear_tasks(&req.space_id, permissions)?;
                         response = host.snapshot(&view);
@@ -314,8 +335,14 @@ pub(super) fn execute_inner(
                             }
                             visible_leaf(app, &s.model, &req.space_id, run.tab, run.pane, run.pty)?;
                         }
-                        response["path"] =
-                            json!(host.reported_file(&req.space_id, root, run_id, artifact)?);
+                        let file = host.reported_file(&req.space_id, root, run_id, artifact)?;
+                        if !app
+                            .state::<workspace::WorkspaceRegistry>()
+                            .is_authorized(Path::new(&file))
+                        {
+                            return Err("permission_denied".into());
+                        }
+                        response["path"] = json!(file);
                     }
                     Action::Takeover { run_id, revision } => {
                         host.take_over(&view, run_id, *revision)?;
@@ -337,6 +364,7 @@ pub(super) fn execute_inner(
                         let settings = agent_settings(app);
                         let ptys = app.state::<PtyState>();
                         let reply = reserve_action(ReserveCall {
+                            registry: Some(&app.state::<workspace::WorkspaceRegistry>()),
                             host: &mut host,
                             view: &view,
                             space_id: &req.space_id,

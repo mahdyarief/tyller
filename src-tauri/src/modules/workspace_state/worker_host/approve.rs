@@ -174,6 +174,30 @@ pub(super) fn approve_member(
         .ok_or_else(|| host.missing_review(approval_id))?;
     ticket.check_review(&key, &digest)?;
     let batch = ticket.batch.clone();
+    let registry = app.state::<workspace::WorkspaceRegistry>();
+    let placement = ticket.placements.get(i).ok_or("stale_context")?.clone();
+    if pending || claimed.is_some() {
+        let current = placement::review(
+            Some(&registry),
+            root,
+            &req.space_id,
+            &session,
+            &members[i..],
+            &host.tasklists,
+        )?;
+        let prior = &ticket.placements[i..];
+        if current.len() != prior.len()
+            || !current
+                .into_iter()
+                .zip(prior)
+                .all(|(a, b)| a.matches_review(b))
+        {
+            return Err("stale_context".into());
+        }
+    }
+    if pending || i > 0 {
+        placement.check_seat(seats[i].as_ref(), continues[i], host)?;
+    }
     // The second pass, after the old process ended, is already begun.
     if first {
         let committed = host
@@ -196,17 +220,16 @@ pub(super) fn approve_member(
         let member = batch.members.get(i).ok_or("missing member")?;
         let staged = match &seat {
             Some(p) => super::super::worker_tabs::again(&s.model, &req.space_id, p.tab, p.pane)?,
-            None => super::super::worker_tabs::stage(
+            None => super::super::worker_tabs::stage_at(
                 &s.model,
                 &req.space_id,
                 &member.tab_name,
                 Some(&member.provider),
+                placement.path(),
             )?,
         };
-        if staged.root.canonicalize().ok().as_ref() != Some(&staged.root)
-            || !app
-                .state::<workspace::WorkspaceRegistry>()
-                .is_authorized(&staged.root)
+        if dunce::canonicalize(root).ok().as_deref() != Some(Path::new(root))
+            || !registry.is_authorized(Path::new(root))
         {
             return Err("workspace root is no longer authorized".into());
         }
@@ -223,6 +246,7 @@ pub(super) fn approve_member(
             return Err(error);
         }
     };
+    staged.root = placement.path().into();
     if first {
         if let Err(error) =
             host.registry
@@ -284,6 +308,13 @@ pub(super) fn approve_member(
                 m.fingerprint == member.fingerprint
             })
             .map_err(failure)?;
+        let task = placement.ensure_task(&mut host.tasklists, &members[i])?;
+        let assignment = placement.reserve(host, &registry, &start.run_id, kept)?;
+        if !registry.is_authorized(&staged.root)
+            || dunce::canonicalize(&staged.root).ok().as_ref() != Some(&staged.root)
+        {
+            return Err("stale_context".into());
+        }
         let started = clock();
         let spawn = match kept {
             Some(p) => Ok((p.pty, p.talk.process())),
@@ -328,7 +359,12 @@ pub(super) fn approve_member(
                     Err(error) => failure(error),
                 });
             }
-            (Err(error), _) => return Err(error),
+            (Err(error), _) => {
+                if let Some(id) = &assignment {
+                    placement.finish(&registry, id, &start.run_id, false)?;
+                }
+                return Err(error);
+            }
         };
         // Publish a bound pane so a renderer attaches instead of opening a second shell.
         let ptys = app.state::<PtyState>();
@@ -346,6 +382,15 @@ pub(super) fn approve_member(
                 return Err(error);
             }
         };
+        if let Some(id) = &assignment {
+            if let Err(error) = placement.finish(&registry, id, &start.run_id, true) {
+                let _ = host
+                    .registry
+                    .record_exit(&view, &start.run_id, &pty.to_string());
+                rollback(pty, Some(&target));
+                return Err(error);
+            }
+        }
         let before = view_bytes(&s.model);
         let original = std::mem::replace(&mut s.model, staged.model);
         let run_title = members[i]
@@ -375,8 +420,12 @@ pub(super) fn approve_member(
                 role: members[i].role.clone(),
                 task_revision: 1,
                 complete: false,
-                talk: continuation::Talk::new(&staged.root.to_string_lossy(), ended)
-                    .run_by(&members[i].provider, &launches[i]),
+                talk: {
+                    let mut talk = continuation::Talk::new(placement.path(), ended)
+                        .run_by(&members[i].provider, &launches[i]);
+                    talk.checkout = Some(placement.summary("bound"));
+                    talk
+                },
                 hands: Default::default(),
                 continued: continues[i],
                 space: req.space_id.clone(),
@@ -419,7 +468,7 @@ pub(super) fn approve_member(
         host.tasks.touch(&req.space_id);
         host.tasklists.start_run(
             &req.space_id,
-            members[i].task,
+            Some(task),
             &start.run_id,
             &run_title,
             person_start,

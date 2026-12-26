@@ -1,3 +1,4 @@
+import Checkout from "./Checkout";
 import StartWait, { startReason } from "./StartWait";
 import { Button } from "@/ui/button";
 import { createSignal, onCleanup, Show } from "solid-js";
@@ -201,6 +202,7 @@ export default function TaskRow(props: {
       >
         <p class="break-words text-koma-dim">{item().report}</p>
       </Show>
+      <Checkout value={item().checkout} />
       <StartWait run={item().run} focus={session.focus} showButton={!!item().brief} />
       <Show
         when={item().state === "waiting_paste" && (pasteLine() || item().brief)}

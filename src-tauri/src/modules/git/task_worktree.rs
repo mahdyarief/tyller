@@ -80,7 +80,7 @@ pub fn list(
     Ok(Store::open(home)?
         .tasks()
         .iter()
-        .filter(|t| t.root == root)
+        .filter(|t| t.root == root && t.assignment.is_none())
         .cloned()
         .collect())
 }
@@ -142,12 +142,21 @@ fn choose_branch(repo: &ResolvedGitDirectory, wanted: &str) -> Result<String> {
 }
 
 fn claim(path: &Path, repo: &Path, home: &Path) -> Result<PathBuf> {
+    claim_location(path, repo, home, false)
+}
+
+fn claim_location(path: &Path, repo: &Path, home: &Path, exact: bool) -> Result<PathBuf> {
     let claimed = worktree::claim_directory(
         path.parent()
             .ok_or_else(|| GitError::InvalidPath(to_canon(path)))?,
         &path.file_name().unwrap_or_default().to_string_lossy(),
     )?;
-    if let Err(error) = project_config::validate_location(&claimed, repo, home) {
+    let validation = if exact && claimed != path {
+        Err(GitError::command("worktree assignment", "path collision"))
+    } else {
+        project_config::validate_location(&claimed, repo, home)
+    };
+    if let Err(error) = validation {
         let _ = std::fs::remove_dir(&claimed);
         return Err(error);
     }
@@ -190,6 +199,7 @@ pub fn create(
         include: config.worktree.include,
         shared: config.worktree.shared,
         shared_links: BTreeMap::new(),
+        assignment: None,
     };
     if let Err(e) = store.put(task.clone()) {
         let _ = std::fs::remove_dir(&path);
@@ -245,7 +255,7 @@ pub fn disk_usage(
 ) -> Result<DiskUsage> {
     let repo = open(registry, root, workspace)?;
     let store = Store::open(home)?;
-    let task = store.task(&to_canon(&repo.local_path), id)?;
+    let task = store.by_id(&to_canon(&repo.local_path), id)?;
     drop(store);
     if task.status == TaskStatus::Archived {
         return Ok(DiskUsage {
@@ -295,3 +305,14 @@ pub(crate) fn measure(root: &Path, max_entries: u64, budget: Duration) -> DiskUs
     }
     usage
 }
+
+mod assignment;
+pub(crate) mod cleanup;
+pub(crate) mod storage;
+pub use super::task_state::{Cleanup, CleanupReceipt};
+pub mod inventory;
+pub use super::task_state::{AssignmentStage, Publication, WorktreeAssignment};
+pub use assignment::{bind_assignment, reserve_assignment, AssignmentRequest};
+pub use inventory::{reconcile, AssignmentRow, InventoryReason};
+pub(crate) mod placement;
+pub mod view;

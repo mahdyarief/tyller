@@ -17,6 +17,8 @@ const FLAGS: &[(&str, &str)] = &[
     ("--choices", "choices"),
     ("--suggested-index", "suggestedIndex"),
     ("--question-revision", "questionRevision"),
+    ("--placement", "placement"),
+    ("--target", "target"),
     ("--task", "task"),
     ("--note", "note"),
     ("--done-means", "doneMeans"),

@@ -40,6 +40,7 @@ pub(super) fn ticket() -> Ticket {
         resumes: Vec::new(),
         seats: Vec::new(),
         task_closed: Vec::new(),
+        placements: vec![],
     }
 }
 
@@ -2378,6 +2379,7 @@ impl AutoRig {
         let members = vec![start.member.clone()];
         let mut host = self.workers.lock().unwrap();
         let reply = reserve_action(ReserveCall {
+            registry: None,
             host: &mut host,
             view: &view,
             space_id: &meta.id,

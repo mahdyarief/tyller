@@ -2,8 +2,8 @@
 
 const FORMS: &[&str] = &[
     "agent list",
-    "agent spawn --tab <name> --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>] [--model <model>] [--new-worker]",
-    "agent assign --tab <name> --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>]",
+    "agent spawn --tab <name> --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>] [--placement worktree|shared] [--target <branch>] [--model <model>] [--new-worker]",
+    "agent assign --tab <name> --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>] [--placement worktree|shared] [--target <branch>]",
     "agent wait [--since <cursor>] [--seconds <1-600>]",
     "agent status --tab <name>",
     "agent stop --tab <name> --request-id <id>",

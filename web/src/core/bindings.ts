@@ -273,12 +273,15 @@ export const commands = {
 	gitWorktreeAdd: (repoRoot: string, request: WorktreeAddRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeAdded_Serialize>("git_worktree_add", { repoRoot, request, workspace }, options),
 	taskProjectConfig: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectConfig_Serialize>("task_project_config", { repoRoot, workspace }, options),
 	taskWorktreeList: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskRecord_Serialize[]>("task_worktree_list", { repoRoot, workspace }, options),
+	taskWorktreeInventory: (repoRoot: string, options?: InvokeOptions) => __TAURI_INVOKE<AssignmentRow_Serialize[]>("task_worktree_inventory", { repoRoot }, options),
+	taskWorktreeView: (repoRoot: string, spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeCard_Serialize[]>("task_worktree_view", { repoRoot, spaceId }, options),
+	taskWorktreeAction: (repoRoot: string, spaceId: string, request: TreeRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize | null>("task_worktree_action", { repoRoot, spaceId, request }, options),
 	taskWorktreeCreate: (repoRoot: string, request: TaskCreateRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_create", { repoRoot, request, workspace }, options),
 	taskWorktreePrepareArchive: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_prepare_archive", { repoRoot, taskId, workspace }, options),
-	taskWorktreeArchive: (repoRoot: string, taskId: string, force: boolean | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_archive", { repoRoot, taskId, force, workspace }, options),
+	taskWorktreeArchive: (repoRoot: string, taskId: string, force: boolean | null, workspace: WorkspaceEnv | null, request: ManualRemoval | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_archive", { repoRoot, taskId, force, workspace, request }, options),
 	taskWorktreeRestore: (repoRoot: string, taskId: string, reference: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_restore", { repoRoot, taskId, reference, workspace }, options),
 	taskWorktreeDiskUsage: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<DiskUsage>("task_worktree_disk_usage", { repoRoot, taskId, workspace }, options),
-	gitWorktreeRemove: (repoRoot: string, path: string, force: boolean | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize>("git_worktree_remove", { repoRoot, path, force, workspace }, options),
+	gitWorktreeRemove: (repoRoot: string, path: string, force: boolean | null, workspace: WorkspaceEnv | null, request: ManualRemoval | null, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize>("git_worktree_remove", { repoRoot, path, force, workspace, request }, options),
 	gitWorktreePrune: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<PruneReport>("git_worktree_prune", { repoRoot, workspace }, options),
 	gitCheckpointCreate: (worktree: string, taskId: string, turn: number, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointCreated_Serialize>("git_checkpoint_create", { worktree, taskId, turn, workspace }, options),
 	gitCheckpointList: (worktree: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointInfo_Serialize[]>("git_checkpoint_list", { worktree, taskId, workspace }, options),
@@ -692,6 +695,30 @@ export type ApplySelection_Serialize =
  */
 { kind: "file" } | { kind: "hunks"; items: HunkSelection_Serialize[] };
 
+export type AssignmentRow = AssignmentRow_Serialize | AssignmentRow_Deserialize;
+
+export type AssignmentRow_Deserialize = {
+	task?: TaskRecord_Deserialize | null,
+	checkout?: WorktreeEntry_Deserialize | null,
+	reason: InventoryReason,
+	livePty?: number | null,
+	orphanPath?: string | null,
+	size?: DiskUsage | null,
+	cacheStores: string[],
+};
+
+export type AssignmentRow_Serialize = {
+	task: TaskRecord_Serialize | null,
+	checkout: WorktreeEntry_Serialize | null,
+	reason: InventoryReason,
+	livePty: number | null,
+	orphanPath?: string,
+	size?: DiskUsage,
+	cacheStores?: string[],
+};
+
+export type AssignmentStage = "reserved" | "ready" | "failed" | "bound";
+
 /**  One document attachment, as issued by `pty_attach` / `pty_open_view`. */
 export type AttachmentDto = {
 	target: Target,
@@ -898,6 +925,35 @@ export type CheckpointLimits = {
 	capturesSubmoduleContents: boolean,
 	/**  Restoring puts files back; what was staged is not recorded. */
 	capturesIndexState: boolean,
+};
+
+export type Cleanup = Cleanup_Serialize | Cleanup_Deserialize;
+
+export type CleanupReceipt = {
+	at: number,
+	runId: string,
+	reason: string,
+	tip: string,
+	removed: boolean,
+	branchKept: boolean,
+};
+
+export type Cleanup_Deserialize = {
+	pinned: boolean,
+	removing: boolean,
+	reviewedTip?: string | null,
+	registration: string,
+	remoteIdentity?: string | null,
+	history: CleanupReceipt[],
+};
+
+export type Cleanup_Serialize = {
+	pinned: boolean,
+	removing: boolean,
+	reviewedTip: string | null,
+	registration: string,
+	remoteIdentity: string | null,
+	history: CleanupReceipt[],
 };
 
 /**
@@ -2142,6 +2198,8 @@ export type HunkSelection_Serialize = {
 	lines: number[] | null,
 };
 
+export type InventoryReason = "exactMatch" | "missingFolder" | "interruptedCreation" | "mismatchedBranch" | "unverifiedCheckout" | "unknownProcess" | "unclaimed";
+
 export type KeyBinding = KeyBinding_Serialize | KeyBinding_Deserialize;
 
 export type KeyBinding_Deserialize = {
@@ -2304,6 +2362,16 @@ export type ManagedAgent_Serialize = {
 };
 
 export type ManagedPhase = "spawning" | "working" | "reviewing" | "done";
+
+/**
+ *  The person selects a local destination and confirms exactly this checkout.
+ *  Usage, publication and branch ownership are never client assertions.
+ */
+export type ManualRemoval = {
+	integrationRef: string,
+	branch: string,
+	expectedTip: string,
+};
 
 export type ManualUpdateInfo = ManualUpdateInfo_Serialize | ManualUpdateInfo_Deserialize;
 
@@ -2859,6 +2927,8 @@ export type PtySessionDiagnostics = {
 	id: number,
 } & OutputDiagnostics;
 
+export type Publication = { kind: "unknown" } | { kind: "local" } | { kind: "remote"; remote: string; destination: string };
+
 export type QueueDiagnostics = {
 	sentBytes: number,
 	acknowledgedBytes: number,
@@ -2936,7 +3006,7 @@ export type RemoteWebInfo = {
 	baseUrl: string,
 };
 
-export type RemoveBlocker = "locked" | "dirty" | "unmerged" |
+export type RemoveBlocker = "locked" | "dirty" | "unmerged" | "dirtyIndex" | "edits" | "conflicts" | "untracked" | "submodule" | "changedTip" | "unpublished" | "staleTrackingRef" | "liveProcess" | "openTab" |
 /**
  *  Ignored files that are not regenerable (`.env`, local databases...):
  *  git itself would delete them without a word.
@@ -3303,6 +3373,7 @@ export type SettingsPatchFields_Deserialize = {
 	terminalScrollback?: number,
 	terminalScrollSpeed?: number,
 	terminalMacOptionAsAlt?: MacOptionAsAlt,
+	autoRemoveWorkerWorktrees?: boolean,
 	confirmCloseRunningTerminal?: boolean,
 	terminalResumeAgents?: boolean,
 	terminalHost?: boolean,
@@ -3356,6 +3427,7 @@ export type SettingsPatchFields_Serialize = {
 	terminalScrollback?: number,
 	terminalScrollSpeed?: number,
 	terminalMacOptionAsAlt?: MacOptionAsAlt,
+	autoRemoveWorkerWorktrees?: boolean,
 	confirmCloseRunningTerminal?: boolean,
 	terminalResumeAgents?: boolean,
 	terminalHost?: boolean,
@@ -3432,6 +3504,7 @@ export type Settings_Deserialize = {
 	terminalScrollback: number,
 	terminalScrollSpeed: number | null,
 	terminalMacOptionAsAlt: MacOptionAsAlt,
+	autoRemoveWorkerWorktrees: boolean,
 	confirmCloseRunningTerminal: boolean,
 	terminalResumeAgents: boolean,
 	terminalHost: boolean,
@@ -3486,6 +3559,7 @@ export type Settings_Serialize = {
 	terminalScrollback: number,
 	terminalScrollSpeed: number | null,
 	terminalMacOptionAsAlt: MacOptionAsAlt,
+	autoRemoveWorkerWorktrees: boolean,
 	confirmCloseRunningTerminal: boolean,
 	terminalResumeAgents: boolean,
 	terminalHost: boolean,
@@ -3802,6 +3876,7 @@ export type TaskRecord_Deserialize = {
 	include: string[],
 	shared: string[],
 	sharedLinks?: { [key in string]: string },
+	assignment?: WorktreeAssignment_Deserialize | null,
 };
 
 export type TaskRecord_Serialize = {
@@ -3818,6 +3893,7 @@ export type TaskRecord_Serialize = {
 	include: string[],
 	shared: string[],
 	sharedLinks: { [key in string]: string },
+	assignment?: WorktreeAssignment_Serialize,
 };
 
 export type TaskSnapshot = {
@@ -4002,6 +4078,30 @@ export type Theme_Serialize = {
 	author?: string,
 	description?: string,
 	editorTheme?: ThemeEditorVariants_Serialize,
+};
+
+export type TreeOperation = "open" | "remove" | "forget";
+
+export type TreeRequest = TreeRequest_Serialize | TreeRequest_Deserialize;
+
+export type TreeRequest_Deserialize = {
+	operation: TreeOperation,
+	id?: string | null,
+	path: string,
+	branch?: string | null,
+	tip?: string | null,
+	revision?: string | null,
+	destination?: string | null,
+};
+
+export type TreeRequest_Serialize = {
+	operation: TreeOperation,
+	id: string | null,
+	path: string,
+	branch: string | null,
+	tip: string | null,
+	revision: string | null,
+	destination: string | null,
 };
 
 export type TurnView = TurnView_Serialize | TurnView_Deserialize;
@@ -4284,7 +4384,91 @@ export type WorktreeAdded_Serialize = {
 	includeTruncated: boolean,
 };
 
+export type WorktreeAssignment = WorktreeAssignment_Serialize | WorktreeAssignment_Deserialize;
+
+export type WorktreeAssignment_Deserialize = {
+	version: number,
+	spaceId: string,
+	taskId: number,
+	owner: string,
+	initialAgent: string,
+	commonDir: string,
+	baseCommit: string,
+	expectedTip: string,
+	integrationRef: string,
+	publication: Publication,
+	createdByTyller: boolean,
+	runId: string,
+	stage: AssignmentStage,
+	cleanup?: Cleanup_Deserialize | null,
+};
+
+export type WorktreeAssignment_Serialize = {
+	version: number,
+	spaceId: string,
+	taskId: number,
+	owner: string,
+	initialAgent: string,
+	commonDir: string,
+	baseCommit: string,
+	expectedTip: string,
+	integrationRef: string,
+	publication: Publication,
+	createdByTyller: boolean,
+	runId: string,
+	stage: AssignmentStage,
+	cleanup?: Cleanup_Serialize,
+};
+
 export type WorktreeBranch = { mode: "newBranch"; name: string } | { mode: "existingBranch"; name: string } | { mode: "detach" };
+
+export type WorktreeCard = WorktreeCard_Serialize | WorktreeCard_Deserialize;
+
+export type WorktreeCard_Deserialize = {
+	id?: string | null,
+	name?: string | null,
+	path: string,
+	branch?: string | null,
+	checkout?: WorktreeEntry_Deserialize | null,
+	agent?: string | null,
+	taskId?: number | null,
+	base?: string | null,
+	destination?: string | null,
+	revision?: string | null,
+	reason: InventoryReason,
+	inUse: boolean,
+	canOpen: boolean,
+	canForget: boolean,
+	review?: WorktreeRemoveReport_Deserialize | null,
+	size?: DiskUsage | null,
+	cacheStores: string[],
+	runId?: string | null,
+	pinned?: boolean | null,
+	history: CleanupReceipt[],
+};
+
+export type WorktreeCard_Serialize = {
+	id: string | null,
+	name: string | null,
+	path: string,
+	branch: string | null,
+	checkout: WorktreeEntry_Serialize | null,
+	agent: string | null,
+	taskId: number | null,
+	base: string | null,
+	destination: string | null,
+	revision: string | null,
+	reason: InventoryReason,
+	inUse: boolean,
+	canOpen: boolean,
+	canForget: boolean,
+	review: WorktreeRemoveReport_Serialize | null,
+	size?: DiskUsage,
+	cacheStores?: string[],
+	runId?: string,
+	pinned?: boolean,
+	history?: CleanupReceipt[],
+};
 
 export type WorktreeConfig = WorktreeConfig_Serialize | WorktreeConfig_Deserialize;
 
@@ -4343,25 +4527,16 @@ export type WorktreeRemoveReport_Deserialize = {
 	dirtyFiles: ChangedPath[],
 	dirtyTotal: number,
 	untrackedCount: number,
-	/**
-	 *  Commits on the worktree's HEAD that no other branch, remote ref or tag
-	 *  contains: work that exists nowhere else.
-	 */
+	/**  Commits not contained in the integration destination. */
 	unmergedCommits: number,
 	/**  Ignored files that are not regenerable (a sample, and the count). */
 	ignoredFiles: string[],
 	ignoredTotal: number,
-	/**  Ignored dependency / cache entries (not blockers). */
+	/**  Ignored cache entries kept without explicit disposal approval. */
 	ignoredRegenerable: number,
-	/**
-	 *  Ignored entries byte-identical to the main checkout's copy (not
-	 *  blockers): what `include` copied in and nobody changed.
-	 */
+	/**  Identical ignored entries kept without explicit disposal approval. */
 	ignoredIdentical: number,
-	/**
-	 *  Checks that could not finish (`ignored-files`, `unmerged-commits`);
-	 *  each also raises the `inconclusive` blocker.
-	 */
+	/**  Missing evidence or incomplete probes that prevent removal. */
 	inconclusive: string[],
 	lockReason?: string | null,
 };
@@ -4375,25 +4550,16 @@ export type WorktreeRemoveReport_Serialize = {
 	dirtyFiles: ChangedPath[],
 	dirtyTotal: number,
 	untrackedCount: number,
-	/**
-	 *  Commits on the worktree's HEAD that no other branch, remote ref or tag
-	 *  contains: work that exists nowhere else.
-	 */
+	/**  Commits not contained in the integration destination. */
 	unmergedCommits: number,
 	/**  Ignored files that are not regenerable (a sample, and the count). */
 	ignoredFiles: string[],
 	ignoredTotal: number,
-	/**  Ignored dependency / cache entries (not blockers). */
+	/**  Ignored cache entries kept without explicit disposal approval. */
 	ignoredRegenerable: number,
-	/**
-	 *  Ignored entries byte-identical to the main checkout's copy (not
-	 *  blockers): what `include` copied in and nobody changed.
-	 */
+	/**  Identical ignored entries kept without explicit disposal approval. */
 	ignoredIdentical: number,
-	/**
-	 *  Checks that could not finish (`ignored-files`, `unmerged-commits`);
-	 *  each also raises the `inconclusive` blocker.
-	 */
+	/**  Missing evidence or incomplete probes that prevent removal. */
 	inconclusive: string[],
 	lockReason: string | null,
 };

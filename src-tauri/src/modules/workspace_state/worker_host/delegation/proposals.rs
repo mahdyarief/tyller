@@ -253,6 +253,8 @@ impl Coordinator {
             .unwrap_or_else(|| provider.to_owned());
         let id = fingerprint((&request["requestId"], self.pty, self.epoch))?;
         let mut member = Member {
+            placement: request["placement"].as_str().map(str::to_owned),
+            target: request["target"].as_str().map(str::to_owned),
             provider,
             title: request["title"].as_str().map(str::to_owned),
             model: request["model"].as_str().map(str::to_owned),
@@ -337,6 +339,7 @@ impl Coordinator {
                 until: now + PROPOSAL_TTL_MS,
                 member: Some(member),
                 claimed_member: None,
+                preview: Default::default(),
             },
         );
         Ok(json!({"proposalId":id,"status":"pending_review"}))

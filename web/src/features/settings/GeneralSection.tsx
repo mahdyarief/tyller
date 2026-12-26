@@ -377,6 +377,11 @@ export function GeneralSection() {
       </SettingGroup>
 
       <SettingGroup title="Agents">
+        <ToggleRow
+          label="Remove finished worker worktrees automatically"
+          description="Remove clean, integrated worktrees and their eligible branches after workers exit. Turn off to remove them manually."
+          field="autoRemoveWorkerWorktrees"
+        />
         <SettingRow
           label="Coding agent notifications"
           description="When one needs you or finishes; in-app while Tyller is in use."

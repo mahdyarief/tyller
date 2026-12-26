@@ -76,7 +76,7 @@ pub(super) fn worker_call(
         }
         "task_report" => {
             let message = args["message"].as_str().ok_or("invalid_params")?;
-            let root = meta.root.as_deref().ok_or("no_context")?;
+            let root = placement::file_root(run, meta.root.as_deref().ok_or("no_context")?)?;
             let file = args["artifact"]
                 .as_str()
                 .map(|f| result_file(root, f))
@@ -240,7 +240,13 @@ pub(super) fn next_task(
     if result["status"] != "pending_review" {
         return Ok(result);
     }
-    let why_new = past.why_new(settings, model, root);
+    let why_new = match &past.talk.checkout {
+        Some(previous) if previous.task.map(u64::from) != args_with_task["task"].as_u64() => {
+            Some("A different task starts a fresh session.")
+        }
+        Some(previous) => past.why_new(settings, model, &previous.path),
+        None => past.why_new(settings, model, root),
+    };
     let continues = why_new.is_none();
     result["delivery"] = json!("new_run_requires_review");
     result["conversation"] = json!(conversation(continues));

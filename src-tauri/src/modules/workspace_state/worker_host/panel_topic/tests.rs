@@ -843,3 +843,35 @@ async fn a_real_worker_with_a_helper_moves_the_revision_when_its_group_ends() {
         "the ended task is listed once the group is gone"
     );
 }
+
+#[test]
+fn checkout_receipt_refreshes_an_already_closed_task() {
+    let mut model = Workspace::new();
+    let a = space(&mut model, "A");
+    toggle(&mut model, &a, true);
+    let mut host = Workers::default();
+    let mut task = tasks::Task::finished("one", &live(&a), "done", 10);
+    task.checkout = Some(
+        serde_json::from_value(json!({
+            "root":"/project","task":1,"path":"/tree","branch":"tyller/parser",
+            "base":"abc","integrationRef":"refs/heads/main","dirty":false,"state":"bound"
+        }))
+        .unwrap(),
+    );
+    host.tasks.finish(&a, task.clone());
+    let first = sync(&mut host, &model, &a).unwrap();
+    task.checkout.as_mut().unwrap().history.push(
+        crate::modules::git::task_worktree::CleanupReceipt {
+            at: 12,
+            run_id: "one".into(),
+            reason: "Kept worktree. Pinned.".into(),
+            tip: "abc".into(),
+            removed: false,
+            branch_kept: true,
+        },
+    );
+    host.tasks.finish(&a, task);
+    let updated = sync(&mut host, &model, &a).unwrap();
+    assert_ne!(updated["revision"], first["revision"]);
+    assert_eq!(sync(&mut host, &model, &a), Some(updated));
+}

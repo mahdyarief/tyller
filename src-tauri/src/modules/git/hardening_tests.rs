@@ -302,7 +302,7 @@ fn a_reused_task_id_cannot_overwrite_another_worktrees_checkpoint() {
 // ---------------------------------------- 3 and 4: removing worktrees safely
 
 #[test]
-fn ignored_user_data_blocks_removal_but_dependency_caches_do_not() {
+fn ignored_data_and_unapproved_caches_block_removal() {
     let repo = TestRepo::new();
     repo.write(".gitignore", ".env\n*.sqlite\nnode_modules/\ntarget/\n");
     repo.commit_all("ignores");
@@ -314,9 +314,9 @@ fn ignored_user_data_blocks_removal_but_dependency_caches_do_not() {
     std::fs::write(caches_path.join("node_modules/pkg/index.js"), "x").unwrap();
     std::fs::create_dir_all(caches_path.join("target")).unwrap();
     std::fs::write(caches_path.join("target/out.o"), "x").unwrap();
-    let report =
-        worktree::remove(&repo.registry, &repo.path(), &caches.path, false, &repo.ws).unwrap();
-    assert!(report.removed, "{report:?}");
+    let report = repo.remove_manual(&caches.path, Default::default());
+    assert!(!report.removed && caches_path.is_dir());
+    assert!(report.blockers.contains(&RemoveBlocker::Ignored));
     assert!(report.ignored_regenerable >= 2);
 
     let data = add_worktree(&repo, &base, "data");
@@ -324,8 +324,7 @@ fn ignored_user_data_blocks_removal_but_dependency_caches_do_not() {
     std::fs::write(data_path.join(".env"), "SECRET=1\n").unwrap();
     std::fs::write(data_path.join("local.sqlite"), "rows").unwrap();
     std::fs::create_dir_all(data_path.join("node_modules")).unwrap();
-    let blocked =
-        worktree::remove(&repo.registry, &repo.path(), &data.path, false, &repo.ws).unwrap();
+    let blocked = repo.remove_manual(&data.path, Default::default());
     assert!(!blocked.removed);
     assert_eq!(blocked.blockers, vec![RemoveBlocker::Ignored]);
     assert_eq!(blocked.ignored_total, 2);
@@ -344,12 +343,12 @@ fn ignored_user_data_blocks_removal_but_dependency_caches_do_not() {
 
     let forced =
         worktree::remove(&repo.registry, &repo.path(), &data.path, true, &repo.ws).unwrap();
-    assert!(forced.removed);
-    assert!(!data_path.exists());
+    assert!(!forced.removed);
+    assert!(data_path.join(".env").exists());
 }
 
 #[test]
-fn removing_one_missing_worktree_leaves_every_other_stale_entry_alone() {
+fn offline_worktrees_keep_all_registrations() {
     let repo = TestRepo::new();
     let (_keep, base) = scratch();
     let first = add_worktree(&repo, &base, "first");
@@ -357,16 +356,16 @@ fn removing_one_missing_worktree_leaves_every_other_stale_entry_alone() {
     std::fs::remove_dir_all(&first.path).unwrap();
     std::fs::remove_dir_all(&second.path).unwrap(); // say, an unmounted volume
 
-    let report =
-        worktree::remove(&repo.registry, &repo.path(), &first.path, false, &repo.ws).unwrap();
-    assert!(report.removed, "{report:?}");
+    let report = repo.remove_manual(&first.path, Default::default());
+    assert!(!report.removed);
+    assert!(report.inconclusive.iter().any(|s| s == "missing-worktree"));
 
     let listed = worktree::list(&repo.registry, &repo.path(), &repo.ws).unwrap();
     assert!(
         listed.iter().any(|e| e.path == second.path && e.prunable),
         "the other stale worktree is still registered: {listed:?}"
     );
-    assert!(!listed.iter().any(|e| e.path == first.path));
+    assert!(listed.iter().any(|e| e.path == first.path && e.prunable));
 }
 
 // ------------------------------------------------------------ 14: WSL

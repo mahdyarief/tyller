@@ -1,3 +1,4 @@
+import Checkout from "./Checkout";
 import { Button } from "@/ui/button";
 import {
   createEffect,
@@ -146,6 +147,13 @@ function Bar(props: ApprovalBarProps) {
         <Show when={props.elsewhere}>
           <span class="truncate text-koma-dim">In Space {props.name}</span>
         </Show>
+        <For each={shown()}>
+          {(member) => (
+            <Show when={!member.placementError} fallback={<span role="alert">{errorText(member.placementError)}</span>}>
+              <Checkout value={member.checkout} />
+            </Show>
+          )}
+        </For>
         <Show when={detailsOpen() || session.group()?.changed}>
           <section
             aria-label="Approval details"

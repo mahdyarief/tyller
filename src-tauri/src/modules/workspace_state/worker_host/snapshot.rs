@@ -158,6 +158,7 @@ impl Workers {
                 "messages":run.inbox.list(id).map(|m| m.into_iter().map(|e| json!({"sender":e.sender,
                     "text":e.text,"artifact":e.result.and_then(|r|r.path)})).collect::<Vec<_>>())
                     .unwrap_or_default()});
+            placement::add(&mut row, run);
             run.show_question(&mut row, child);
             if run.to_coordinator(child) {
                 row["status"] = json!("reported");
@@ -233,7 +234,14 @@ impl Workers {
                 )
                 .into_iter()
                 .next();
-                tasks::task_json(task, reason, false)
+                let mut row = tasks::task_json(task, reason, false);
+                placement::task(
+                    &mut row,
+                    &task.runs,
+                    &self.live,
+                    self.tasks.finished(&view.scope.space_id),
+                );
+                row
             })
             .collect();
         let ended: Vec<_> = self

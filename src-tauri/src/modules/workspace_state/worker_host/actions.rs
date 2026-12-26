@@ -30,10 +30,16 @@ pub(super) fn send_message(
             .filter(|r| stoppable(r, &req.space_id, req.activation_epoch, revision))
             .ok_or("stale_context")?;
         let root = match artifact {
-            Some(path) => Some(confine_to_root(
-                meta.root.as_deref().unwrap_or_default(),
-                path,
-            )?),
+            Some(path) => {
+                let root = placement::file_root(live, meta.root.as_deref().unwrap_or_default())?;
+                if !app
+                    .state::<workspace::WorkspaceRegistry>()
+                    .is_authorized(Path::new(root))
+                {
+                    return Err("permission_denied".into());
+                }
+                Some(confine_to_root(root, path)?)
+            }
             None => None,
         };
         (root, (live.tab, live.pane, live.pty))
@@ -150,8 +156,36 @@ pub(super) fn list_response(
                     epoch: req.activation_epoch,
                     coordinator: Some(c.pty),
                 };
-                response["proposals"] =
-                    json!(host.pending_view(&place, c, &team, &settings, clock(), cli));
+                let mut proposals = host.pending_view(&place, c, &team, &settings, clock(), cli);
+                let open: Vec<_> = proposals
+                    .iter()
+                    .take(MAX_BATCH_MEMBERS)
+                    .filter_map(|row| c.proposals.get(row["id"].as_str()?))
+                    .collect();
+                if open.iter().any(|p| p.preview.get().is_none()) {
+                    let members: Vec<_> = open.iter().filter_map(|p| p.member.clone()).collect();
+                    match placement::review(
+                        Some(&app.state::<workspace::WorkspaceRegistry>()),
+                        root,
+                        &req.space_id,
+                        &session,
+                        &members,
+                        &host.tasklists,
+                    ) {
+                        Ok(plans) => {
+                            for (proposal, plan) in open.iter().zip(plans) {
+                                let _ = proposal.preview.set(plan.summary("review"));
+                            }
+                        }
+                        Err(error) => proposals[0]["member"]["placementError"] = json!(error),
+                    }
+                }
+                for (row, proposal) in proposals.iter_mut().zip(open) {
+                    if let Some(summary) = proposal.preview.get() {
+                        row["member"]["checkout"] = json!(summary);
+                    }
+                }
+                response["proposals"] = json!(proposals);
             }
         }
     }

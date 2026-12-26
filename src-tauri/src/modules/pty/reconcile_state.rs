@@ -143,3 +143,17 @@ impl PtyState {
             .collect()
     }
 }
+
+impl PtyState {
+    /// Snapshot the live process identity and last OSC 7 path without keeping
+    /// the sessions map locked during OS process inspection.
+    pub(crate) fn live_shell_paths(&self) -> Vec<(u32, Option<String>)> {
+        self.sessions
+            .read()
+            .unwrap()
+            .values()
+            .filter(|s| !s.exited.load(std::sync::atomic::Ordering::Acquire))
+            .map(|s| (s.shell_pid, s.cwd.lock().unwrap().clone()))
+            .collect()
+    }
+}

@@ -6,6 +6,16 @@ pub enum RemoveBlocker {
     Locked,
     Dirty,
     Unmerged,
+    DirtyIndex,
+    Edits,
+    Conflicts,
+    Untracked,
+    Submodule,
+    ChangedTip,
+    Unpublished,
+    StaleTrackingRef,
+    LiveProcess,
+    OpenTab,
     /// Ignored files that are not regenerable (`.env`, local databases...):
     /// git itself would delete them without a word.
     Ignored,

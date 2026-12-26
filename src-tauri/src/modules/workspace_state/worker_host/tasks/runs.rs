@@ -286,3 +286,83 @@ impl TaskLists {
         self.spaces.get(space)?.spawn_tasks.get(key).copied()
     }
 }
+
+impl Workers {
+    /// A finished report can still have a live CLI. Require the host's current
+    /// run-to-task mapping and the actual pane incarnation, even for idle runs.
+    pub(crate) fn assignment_pty(
+        &self,
+        ptys: &crate::modules::pty::PtyState,
+        a: &crate::modules::git::task_worktree::WorktreeAssignment,
+        path: &str,
+    ) -> Option<u32> {
+        let live = self.live.get(&a.run_id)?;
+        if live.space != a.space_id
+            || live.owner_session != a.owner
+            || !live.talk.ran_in(path)
+            || live.talk.ended()
+            || self.tasklists.run_task(&a.space_id, &a.run_id) != Some(a.task_id)
+        {
+            return None;
+        }
+        ptys.pane_target(live.pane, Some(live.pty))
+            .map(|target| target.pty_id)
+    }
+}
+
+impl Workers {
+    // A person can discard stale metadata after a restart without claiming
+    // process exit. This token never authorizes a filesystem operation.
+    pub(crate) fn missing_record_revision(
+        &self,
+        a: &crate::modules::git::task_worktree::WorktreeAssignment,
+        path: &str,
+    ) -> Option<String> {
+        let task = self.tasklists.task(&a.space_id, a.task_id);
+        if self.live.contains_key(&a.run_id)
+            || self.live.values().any(|run| run.talk.ran_in(path))
+            || task.is_some_and(|t| {
+                t.proposed
+                    || !t.status.is_closed()
+                    || t.runs.iter().any(|id| self.live.contains_key(id))
+            })
+        {
+            return None;
+        }
+        Some(format!(
+            "missing:{}:{:?}",
+            a.run_id,
+            task.map(|t| t.revision)
+        ))
+    }
+
+    // Only a matching exited conversation is evidence of process exit.
+    // A closed task, a disconnected PTY or a cached report alone is not.
+    pub(crate) fn released_revision(
+        &self,
+        a: &crate::modules::git::task_worktree::WorktreeAssignment,
+        path: &str,
+    ) -> Option<String> {
+        let task = self.tasklists.task(&a.space_id, a.task_id)?;
+        let past = self.exited.iter().find(|p| p.run == a.run_id)?;
+        (past.space == a.space_id
+            && past.owner_session == a.owner
+            && past.talk.ran_in(path)
+            && past.talk.ended()
+            && !past.taken_over
+            && task.status.is_closed()
+            && !task.proposed
+            && !self.tasks.finished(&a.space_id).iter().any(|t| {
+                task.runs.contains(&t.task_id)
+                    && t.artifact.as_ref().is_some_and(|file| {
+                        let file = std::path::Path::new(file);
+                        !file.is_absolute() || file.starts_with(path)
+                    })
+            })
+            && task.runs.last() == Some(&a.run_id)
+            && self.tasklists.run_task(&a.space_id, &a.run_id) == Some(a.task_id)
+            && !task.runs.iter().any(|id| self.live.contains_key(id))
+            && !self.live.values().any(|run| run.talk.ran_in(path)))
+        .then(|| format!("{}:{}", a.run_id, task.revision))
+    }
+}

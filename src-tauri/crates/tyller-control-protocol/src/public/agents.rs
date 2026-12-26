@@ -43,6 +43,8 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("provider", 64, false),
             ("model", 64, false),
             ("brief", 8192, true),
+            ("placement", 16, false),
+            ("target", 200, false),
             ("task", 0, false),
             ("requestId", 128, false),
             ("newWorker", 0, false),
@@ -51,6 +53,8 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("name", 64, false),
             ("title", 0, false),
             ("brief", 8192, true),
+            ("placement", 16, false),
+            ("target", 200, false),
             ("task", 0, false),
             ("requestId", 128, false),
         ],
@@ -118,6 +122,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             // The host answers a missing provider with the names it can use.
             ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker")
             | ("agent_assign", "title" | "task")
+            | ("agent_spawn" | "agent_assign", "placement" | "target")
             | ("task_create", "note" | "doneMeans")
             | ("task_update", "status" | "note" | "doneMeans" | "title")
             | ("task_send", "questionRevision")
@@ -213,6 +218,11 @@ fn clean(
                     "{called} must be planned, in_progress, waiting, needs_you, done or canceled"
                 )
             })?
+            .into(),
+        "placement" => value
+            .as_str()
+            .filter(|s| matches!(*s, "worktree" | "shared"))
+            .ok_or_else(|| format!("{called} must be worktree or shared"))?
             .into(),
         "newWorker" => value
             .as_bool()

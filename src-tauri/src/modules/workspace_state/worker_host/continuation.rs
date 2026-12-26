@@ -74,10 +74,10 @@ pub(super) struct Past {
     /// own again, also after it was returned.
     pub(super) taken_over: bool,
     /// Still running without a report: its process must not be ended.
-    busy: bool,
+    pub(super) busy: bool,
     /// It said that its task is over; a progress report alone does not.
     settled: bool,
-    in_use: bool,
+    pub(super) in_use: bool,
     /// Only the person starts, types in or ends Freebuff.
     pub(super) freebuff: bool,
     pub(super) talk: Talk,
@@ -276,10 +276,22 @@ impl Workers {
     }
 
     fn resume(&self, at: &Place, member: &Member) -> Option<String> {
-        self.follows(at, member)?
-            .session(at.model, at.root)
-            .ok()
-            .map(str::to_owned)
+        let past = self.follows(at, member)?;
+        if past.freebuff {
+            return None;
+        }
+        let root = match &past.talk.checkout {
+            Some(previous) if previous.task != member.task || previous.root != at.root => {
+                return None
+            }
+            Some(previous)
+                if previous.branch.is_some() && member.placement.as_deref() != Some("shared") =>
+            {
+                &previous.path
+            }
+            _ => at.root,
+        };
+        past.session(at.model, root).ok().map(str::to_owned)
     }
 
     /// The worker whose tab each member goes on in. As with sessions, only the

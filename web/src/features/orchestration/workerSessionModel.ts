@@ -25,7 +25,24 @@ export type Team = {
   approval?: "ask" | "always";
 };
 
+export type CheckoutSummary = {
+  task: number;
+  path: string;
+  branch: string | null;
+  base: string | null;
+  integrationRef: string | null;
+  dirty: boolean;
+  lowDisk?: boolean;
+  pin?: { id: string; runId: string; pinned: boolean };
+  history?: { reason: string; removed: boolean; branchKept: boolean; tip: string; at: number }[];
+  state: string;
+};
+
 export type Member = {
+  placement?: "worktree" | "shared";
+  placementError?: string;
+  target?: string;
+  checkout?: CheckoutSummary;
   provider: string;
   // Host to panel only: the resolved command, never sent back.
   command?: string;
@@ -91,6 +108,7 @@ export type Request =
   | { kind: "stopCoordinator"; tabId: number }
   | { kind: "declineProposals"; ids: string[] }
   | { kind: "clearTasks" }
+  | { kind: "pinWorktree"; id: string; runId: string; pinned: boolean }
   | {
       kind: "setTaskStatus";
       task: number;
@@ -124,6 +142,7 @@ export type PasteState =
   | "pasted";
 
 export type Run = {
+  checkout?: CheckoutSummary;
   canRetry?: boolean;
   retryOf?: string;
   conversation?: "new" | "continues";
@@ -176,6 +195,7 @@ export type TaskStatus =
 export type TaskReason = "approval" | "question" | "stop" | "brief";
 
 export type TaskItem = {
+  checkout?: CheckoutSummary;
   id: number;
   title: string;
   status: TaskStatus;
@@ -197,6 +217,7 @@ export type WorkerMessage = {
 };
 
 export type FinishedTask = {
+  checkout?: CheckoutSummary;
   retryOf?: string;
   taskId: string;
   title?: string;

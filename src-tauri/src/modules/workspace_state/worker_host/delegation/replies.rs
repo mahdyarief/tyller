@@ -38,6 +38,14 @@ pub(in super::super) fn coordinator_for_caller<'a>(
 /// The next task reuses what the owner approved for this run, role or not.
 pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: &str) -> Value {
     let mut request = args.clone();
+    if args.get("placement").is_none()
+        && args.get("target").is_none()
+        && run.talk.checkout.as_ref().is_some_and(|c| {
+            c.branch.is_none() && c.task.is_some() && c.task.map(u64::from) == args["task"].as_u64()
+        })
+    {
+        request["placement"] = json!("shared");
+    }
     request["role"] = json!(run.role);
     request["provider"] = json!(run.provider);
     request["model"] = json!(run.model);
@@ -68,7 +76,7 @@ pub(super) fn free_worker<'a>(
                 && r.epoch == epoch
                 && r.coordinator == Some(c.pty)
                 && (r.provider.as_str(), r.model.as_deref()) == agent
-                && r.talk.ran_in(root)
+                && (r.talk.ran_in(root) || r.talk.checkout.as_ref().is_some_and(|p| p.root == root))
                 && host_session.is_none_or(|host| r.owner_session == host)
                 && !c.follows(id, now)
         })
@@ -156,6 +164,7 @@ pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
         "complete":run.complete,"status":run_status(run),"child":true,
         "startedAt":run.started_at,"updatedAt":run.updated_at,
         "conversation":conversation(run.continued)});
+    placement::add(&mut value, run);
     run.show_question(&mut value, true);
     run.add_wait(&mut value);
     if run.is_free() {

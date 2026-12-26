@@ -99,6 +99,11 @@ pub(crate) enum Action {
         ids: Vec<String>,
     },
     ClearTasks,
+    PinWorktree {
+        id: String,
+        run_id: String,
+        pinned: bool,
+    },
     SetTaskStatus {
         task: u32,
         revision: u64,
@@ -147,6 +152,10 @@ pub(crate) struct Member {
     pub retry_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
 }
 
 pub(super) const MAX_TITLE_CHARS: usize = 80;
