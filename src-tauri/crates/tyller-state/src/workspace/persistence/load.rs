@@ -6,7 +6,6 @@ use serde_json::{Map, Value};
 
 use super::super::{Space, SpaceMeta, Workspace, WorkspaceEnv};
 use super::hydrate::hydrate_disk_tab;
-use super::save::{space_value, tab_value};
 use super::{extras_of, invalid, object, opt_string, req_string, PersistenceError, SCHEMA_VERSION};
 
 fn marker_ok(store: &Map<String, Value>, key: &str) -> Result<bool, PersistenceError> {

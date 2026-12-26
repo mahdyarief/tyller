@@ -50,4 +50,3 @@ fn window_actions_deserialize_with_defaults() {
     );
     assert!(serde_json::from_value::<WindowAction>(json!({"cmd": "format-disk"})).is_err());
 }
-}

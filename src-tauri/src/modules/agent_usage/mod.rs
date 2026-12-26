@@ -15,7 +15,7 @@ mod rate;
 mod scan;
 mod time;
 
-use scan::{scan_piece, scan_targets, Piece, Target};
+use scan::{scan_piece, scan_targets, Target};
 pub(crate) use time::opaque;
 pub(crate) use time::timestamp_ms;
 

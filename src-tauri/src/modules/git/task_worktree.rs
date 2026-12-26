@@ -217,13 +217,16 @@ pub fn create(
 }
 
 mod materialize;
+#[cfg(test)]
 pub(crate) use materialize::link_privilege_missing;
 use materialize::materialize;
 use materialize::symlink;
 
 mod archive;
 pub use archive::*;
+#[cfg(test)]
 pub(crate) use archive::remove_with_shared;
+#[cfg(test)]
 pub(crate) use archive::complete_archive;
 use archive::active_repo;
 

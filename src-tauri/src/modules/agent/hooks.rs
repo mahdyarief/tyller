@@ -3,11 +3,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::plan::{apply_plan, config_path, home, plan_in, read_existing, write_or_remove};
-use super::{
-    background, event, pi_extension, AgentSpec, Dialect, EventSpec, Style, AGENTS, KILO_LIST_ENTRY,
-    KILO_LIST_FILE, LEGACY_MARKERS, OLD_CLI_VAR, OLD_KILO_LIST_ENTRY, OLD_OWNED, OLD_ROOT,
-    OPENCODE_FAMILY, OPENCODE_SERVER, OPENCODE_SERVER_FILE, PI_EXTENSION_FAMILY,
-};
+use super::{pi_extension, AgentSpec, Dialect, EventSpec, Style, AGENTS, KILO_LIST_ENTRY, KILO_LIST_FILE, LEGACY_MARKERS, OLD_CLI_VAR, OLD_KILO_LIST_ENTRY, OLD_OWNED, OLD_ROOT, OPENCODE_FAMILY, OPENCODE_SERVER, OPENCODE_SERVER_FILE, PI_EXTENSION_FAMILY};
 use crate::modules::agent_json;
 
 pub(super) fn find(agent: &str) -> Result<&'static AgentSpec, String> {

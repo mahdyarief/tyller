@@ -212,16 +212,6 @@ impl Container<'_> {
 }
 
 /// Position of the comma following a value, skipping trivia.
-fn comma_after(text: &str, from: usize) -> Option<usize> {
-    let mut parser = Parser {
-        text,
-        bytes: text.as_bytes(),
-        pos: from,
-    };
-    parser.skip_trivia().ok()?;
-    (parser.peek() == Some(b',')).then_some(parser.pos)
-}
-
 fn find<'a>(members: &'a [Member], key: &str) -> Option<&'a Member> {
     members.iter().find(|member| member.key == key)
 }
@@ -443,4 +433,5 @@ mod parse;
 use parse::{comma_after, parse, Kind, Member, Node};
 
 #[cfg(test)]
+#[path = "tests/agent_json.rs"]
 mod tests;

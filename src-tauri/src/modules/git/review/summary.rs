@@ -175,7 +175,7 @@ fn touched_binaries<'a>(paths: &'a [String], output: &[u8]) -> Result<BTreeSet<&
 }
 
 /// Untracked, non-ignored files from the top-level, and whether the list was cut.
-fn list_untracked(repo: &ResolvedGitDirectory) -> Result<(Vec<String>, bool)> {
+pub(super) fn list_untracked(repo: &ResolvedGitDirectory) -> Result<(Vec<String>, bool)> {
     let output = run_git_capped(
         &repo.workspace,
         Some(&repo.git_path),

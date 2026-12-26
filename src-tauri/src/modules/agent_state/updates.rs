@@ -40,7 +40,7 @@ pub fn update_window<T>(
     result
 }
 
-pub(super) fn pty_opened(
+pub(in crate::modules) fn pty_opened(
     app: &AppHandle,
     id: u32,
     owner: &str,
@@ -141,13 +141,13 @@ async fn expire_finished(app: AppHandle) {
     }
 }
 
-pub(super) fn pty_closed(app: &AppHandle, id: u32) {
+pub(in crate::modules) fn pty_closed(app: &AppHandle, id: u32) {
     update_pty(app, id, |model, _| model.close(id));
     // Also when its window went first and nobody owns the terminal any more.
     app.state::<super::super::turns::Turns>().pane(app, id, None);
 }
 
-pub(super) fn signal(
+pub(in crate::modules) fn signal(
     app: &AppHandle,
     id: u32,
     kind: SignalKind,
@@ -175,7 +175,7 @@ pub(super) fn signal(
     });
 }
 
-pub(super) fn hook(
+pub(in crate::modules) fn hook(
     app: &AppHandle,
     event: &AgentEvent,
     link: &super::super::pty::agent_detect::AgentLink,

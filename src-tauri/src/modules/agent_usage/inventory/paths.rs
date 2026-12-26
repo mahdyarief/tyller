@@ -96,7 +96,7 @@ fn is_world_writable(path: &Path) -> bool {
 /// Absolute PATH entry only when it resolves to an approved bin directory and
 /// is not world-writable. The working directory plays no part: a folder
 /// qualifies only by equalling one of the fixed approved bin locations.
-pub(super) fn trusted_paths(env_path: Option<OsString>, home: Option<&Path>) -> Vec<PathBuf> {
+pub(in crate::modules::agent_usage) fn trusted_paths(env_path: Option<OsString>, home: Option<&Path>) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     let approved = approved_bin_dirs(home);
     let mut push = |candidate: PathBuf| {
@@ -135,7 +135,7 @@ fn candidate_names(name: &str) -> Vec<String> {
     }
 }
 
-pub(super) fn find_tool(name: &str, dirs: &[PathBuf], home: Option<&Path>) -> Option<PathBuf> {
+pub(in crate::modules::agent_usage) fn find_tool(name: &str, dirs: &[PathBuf], home: Option<&Path>) -> Option<PathBuf> {
     let approved = approved_bin_dirs(home);
     let roots = approved_roots(home);
     for dir in dirs {

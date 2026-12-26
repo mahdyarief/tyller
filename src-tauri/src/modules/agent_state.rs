@@ -387,8 +387,12 @@ pub use bell::AgentAcknowledgement;
 pub use updates::update_window;
 pub(super) use bell::{browser_acknowledge, browser_summary};
 pub(super) use updates::{hook, pty_closed, pty_opened, signal};
-pub(crate) use leaf::{close_window, leaf_session_action, move_terminal, reset_focus, LeafSessionAction};
-use bell::{acknowledge_bell, allows_pane, apply_bell_action};
+pub(crate) use leaf::{close_window, move_terminal, reset_focus};
+#[cfg(test)]
+pub(crate) use leaf::{leaf_session_action, LeafSessionAction};
+use bell::acknowledge_bell;
+#[cfg(test)]
+use bell::{allows_pane, apply_bell_action};
 
 #[tauri::command]
 #[specta::specta]

@@ -1,4 +1,3 @@
-use super::updates::update_window;
 use super::*;
 
 #[derive(Deserialize, Type)]
@@ -38,7 +37,7 @@ pub(super) fn allows_pane(panes: &BellPanes, line: &AgentNotification) -> bool {
         .is_some_and(|tab| panes.contains(&(tab, line.target.leaf_id)))
 }
 
-pub(super) fn browser_summary(
+pub(in crate::modules) fn browser_summary(
     app: &AppHandle,
     label: &str,
     panes: &BellPanes,
@@ -60,7 +59,7 @@ pub(super) fn browser_summary(
     ))
 }
 
-pub(super) fn browser_acknowledge(
+pub(in crate::modules) fn browser_acknowledge(
     app: &AppHandle,
     actor: &str,
     panes: &BellPanes,

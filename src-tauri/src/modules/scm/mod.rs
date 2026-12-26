@@ -407,6 +407,7 @@ pub(super) fn mutated(
 }
 
 mod refresh;
+#[cfg(test)]
 pub(super) use refresh::reconcile_status;
 #[cfg(test)]
 use refresh::Work;

@@ -5,7 +5,7 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 let visibility: DocumentVisibilityState = "visible";
-const cleanup: Array<() => void> = [];
+let cleanup: Array<() => void> = [];
 beforeEach(() => {
   vi.useFakeTimers();
   visibility = "visible";

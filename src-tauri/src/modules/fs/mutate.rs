@@ -340,9 +340,12 @@ pub(crate) fn create_dir(ws: &dyn Workspace, path: &str) -> Result<(), String> {
 
 mod relocate;
 pub use relocate::*;
+#[cfg(test)]
 pub(crate) use relocate::rename;
 pub(crate) use relocate::fs_move_impl;
+#[cfg(test)]
 pub(crate) use relocate::delete_path;
+#[cfg(test)]
 pub(crate) use relocate::fs_delete_batch_impl;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

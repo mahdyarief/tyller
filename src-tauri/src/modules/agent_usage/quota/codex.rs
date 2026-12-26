@@ -2,6 +2,7 @@ use super::super::inventory;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
+use std::time::Instant;
 
 use serde_json::json;
 

@@ -3,7 +3,8 @@
 //! Parsing only reads an already-decoded JSON value; discovery only inspects
 //! directory entries and never opens session files.
 
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::PathBuf;
 
 use serde_json::Value;
 
@@ -344,6 +345,7 @@ fn reset_ms(value: &Value) -> Option<u64> {
 mod discovery;
 
 pub(super) use discovery::{discover, find_sessions, subagent_logs};
+#[cfg(test)]
 use discovery::{claude_project_dir_name, uuid_v7_day};
 
 #[cfg(test)]

@@ -10,8 +10,8 @@ pub(in super::super) struct Hands {
     pub(in super::super) typed_at: u64,
     pub(in super::super) reported_at: u64,
     /// The last prompt its hooks reported; 0 for an agent without them.
-    prompt_at: u64,
-    working: bool,
+    pub(super) prompt_at: u64,
+    pub(super) working: bool,
 }
 
 impl Hands {

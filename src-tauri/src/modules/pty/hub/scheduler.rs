@@ -219,7 +219,7 @@ impl HubCore {
     /// Cumulative acknowledgements. An entry also attaches its PTY, which is
     /// how a new receiver announces itself (a zero acknowledgement is valid).
     /// Unknown or foreign ids are ignored: they are ordinary races with close.
-    fn apply_acks(&mut self, label: &Arc<str>, acks: &[Ack]) {
+    pub(super) fn apply_acks(&mut self, label: &Arc<str>, acks: &[Ack]) {
         for ack in acks {
             let Some(entry) = self.entries.get_mut(&ack.id).filter(|e| &e.label == label) else {
                 HubStats::bump(&self.stats.unknown_acks, 1);

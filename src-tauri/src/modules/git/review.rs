@@ -452,6 +452,8 @@ impl<'a> ReviewRead<'a> {
 mod summary;
 pub use summary::*;
 use summary::UntrackedRead;
+#[cfg(test)]
+use summary::list_untracked;
 use summary::read_review_file;
 use summary::read_untracked;
 use summary::separate_scopes;

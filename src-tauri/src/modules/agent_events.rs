@@ -2,10 +2,10 @@
 //! socket, turns it into a `tyller:agent-event`, keeps the legacy
 //! `tyller:agent-signal` stream in step, and brokers permission decisions.
 
-use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::net::TcpStream;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+#[cfg(test)]
+use std::sync::mpsc::{self};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 

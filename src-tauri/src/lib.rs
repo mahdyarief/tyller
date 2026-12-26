@@ -13,10 +13,9 @@ pub use app_run::run;
 pub(crate) use bindings::{command_bindings, editor_bindings};
 #[cfg(feature = "bench")]
 pub(crate) use bindings::bench_bindings;
-pub(crate) use launch::{
-    launch_entries, parse_launch_target, resolve_launch_target, LaunchEntry, LaunchInbox,
-    LaunchOwner, LaunchTarget,
-};
+pub(crate) use launch::{parse_launch_target, resolve_launch_target, LaunchEntry, LaunchInbox, LaunchOwner};
+#[cfg(test)]
+pub(crate) use launch::{launch_entries, LaunchTarget};
 
 #[tauri::command]
 #[specta::specta]

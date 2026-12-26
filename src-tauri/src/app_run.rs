@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 
-use tauri::{Emitter, Manager};
 #[cfg(target_os = "macos")]
-use tauri::WindowEvent;
+use tauri::{Emitter, WindowEvent};
+use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;
 use tyller_state::settings_store::SettingsStore;
 
@@ -13,9 +13,11 @@ use crate::modules::{
 };
 
 use super::{
-    app_context, command_bindings, editor_bindings, parse_launch_target, resolve_launch_target,
-    space_id_from_label, LaunchEntry, LaunchInbox, LaunchOwner,
+    app_context, command_bindings, editor_bindings, parse_launch_target, space_id_from_label,
+    LaunchInbox,
 };
+#[cfg(target_os = "macos")]
+use super::{resolve_launch_target, LaunchEntry, LaunchOwner};
 #[cfg(feature = "bench")]
 use super::bench_bindings;
 

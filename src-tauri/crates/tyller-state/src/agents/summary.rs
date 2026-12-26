@@ -2,7 +2,7 @@
 
 use super::policy::{AgentNotification, NotificationKind, NotificationState};
 use super::reducer::{attention_order, AgentState};
-use super::{managed, Activity, AgentEntity, AgentsSummary, Terminal, Update, WindowAgents};
+use super::{Activity, AgentEntity, AgentsSummary, Terminal, Update, WindowAgents};
 
 impl WindowAgents {
     pub(super) fn project(&self, id: u32, update: &mut Update) {

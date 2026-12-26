@@ -45,15 +45,12 @@ pub(crate) fn public_agent(
 }
 
 /// Answers a call from a worker's own terminal.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn worker_call(
     op: &str,
     args: &Value,
     meta: &SpaceMeta,
-    run_id: String,
-    run: &mut Live,
-    tasks: &mut tasks::Tasks,
-    tasklists: &mut tasks::TaskLists,
+    (run_id, run): (String, &mut Live),
+    (tasks, tasklists): (&mut tasks::Tasks, &mut tasks::TaskLists),
     report_seq: &mut u32,
     coordinator_live: bool,
 ) -> Result<Value, String> {
@@ -124,27 +121,32 @@ pub(super) fn worker_call(
     }
 }
 
+/// The coordinator's call, and what `next_task` reads to answer it.
+pub(super) struct NextTask<'a> {
+    pub(super) s: &'a super::super::super::Session,
+    pub(super) app: &'a AppHandle,
+    pub(super) meta: &'a SpaceMeta,
+    pub(super) team: &'a Team,
+    pub(super) settings: &'a Settings,
+    pub(super) cli: Option<&'a str>,
+    pub(super) state: &'a PtyState,
+    pub(super) pty: u32,
+    pub(super) op: &'a str,
+    pub(super) args: &'a Value,
+    pub(super) live: &'a HashMap<String, Live>,
+    pub(super) exited: &'a [continuation::Past],
+}
+
 /// Gives a named worker its next task: in its own tab, or in a new one.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn next_task(
-    s: &super::super::super::Session,
-    app: &AppHandle,
-    meta: &SpaceMeta,
-    team: &Team,
-    settings: &Settings,
-    cli: Option<&str>,
-    state: &PtyState,
-    pty: u32,
-    op: &str,
-    args: &Value,
+    call: NextTask<'_>,
     current: impl Fn(&Live) -> bool,
-    live: &HashMap<String, Live>,
-    exited: &[continuation::Past],
     c: &mut Coordinator,
     tasklists: &mut tasks::TaskLists,
     auto_seq: &mut u64,
     pending: &mut Option<PendingStart>,
 ) -> Result<Value, String> {
+    let NextTask { s, app, meta, team, settings, cli, state, pty, op, args, live, exited } = call;
     let model = &s.model;
     let pref = meta.orchestration.unwrap_or_default();
     let named = |p: &continuation::Past| {

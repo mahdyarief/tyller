@@ -28,12 +28,11 @@ use std::time::Duration;
 use bytes::Bytes;
 use http_body_util::Full;
 use hyper::body::Incoming;
-use hyper::header::{HeaderValue, CACHE_CONTROL, CONTENT_TYPE, HOST, LOCATION};
+use hyper::header::{HeaderValue, HOST, LOCATION};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::Serialize;
 use tauri::Manager;
-use tyller_workspace_core::confined::{Confine, ConfinedError, ConfinedRead};
 use tyller_workspace_core::workspace::EntryKind;
 use tokio::sync::watch;
 

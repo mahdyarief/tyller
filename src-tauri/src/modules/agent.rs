@@ -1,10 +1,11 @@
-use std::io::Write;
+#[cfg(test)]
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
+#[cfg(test)]
 use serde_json::{json, Value};
 
+#[cfg(test)]
 use super::agent_json;
 
 /// How an agent's config describes a hook, and which shell runs it on Windows.
@@ -421,16 +422,16 @@ pub fn emit_conout_marker(agent: &str, event: &str) {
 mod hooks;
 mod plan;
 
-use hooks::{
-    blank, find, group_is_ours, hook_command, hook_group, json_after, move_to_new_name_in,
-    owned_after, pi_after, Action, companion, retire_old,
-};
-use plan::{
-    apply_plan, config_path, create_temp, home, plan, plan_at, plan_in, read_existing, run_action,
-    write_atomic,
-};
+use hooks::Action;
+#[cfg(test)]
+use hooks::{find, group_is_ours, hook_command, hook_group, json_after, move_to_new_name_in, pi_after};
+use plan::{apply_plan, plan, run_action};
+#[cfg(test)]
+use plan::{config_path, create_temp, plan_at, plan_in, read_existing, write_atomic};
 pub(crate) use hooks::move_to_new_name;
-pub(crate) use plan::{turn_on_hooks, turn_on_hooks_in};
+pub(crate) use plan::turn_on_hooks;
+#[cfg(test)]
+pub(crate) use plan::turn_on_hooks_in;
 
 #[cfg(test)]
 #[path = "tests/agent.rs"]

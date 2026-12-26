@@ -1,4 +1,6 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::hooks::{companion, find, json_after, owned_after, pi_after, retire_old, Action};
 use super::{

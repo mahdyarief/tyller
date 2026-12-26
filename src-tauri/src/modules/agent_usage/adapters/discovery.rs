@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use super::super::{opaque, timestamp_ms};
+use super::super::opaque;
 use super::{CODEX_MAX_DEPTH, DISCOVERY_BUDGET, FIND_BUDGET, MAX_SUBAGENT_LOGS};
 
-pub(super) fn discover(
+pub(in crate::modules::agent_usage) fn discover(
     provider: &str,
     home: &Path,
     root: &Path,
@@ -117,7 +117,7 @@ fn discover_claude(home: &Path, root: &Path, session: &str) -> Option<PathBuf> {
 
 /// Raw ids of the sessions whose opaque ids are in `wanted`, found by the names
 /// of the log files: the ledger itself keeps no raw id.
-pub(super) fn find_sessions(
+pub(in crate::modules::agent_usage) fn find_sessions(
     provider: &str,
     home: &Path,
     root: &Path,
@@ -207,7 +207,7 @@ fn in_claude_roots(encoded: &[String], name: &str) -> bool {
 
 /// Logs of the subagents a Claude session started, in a folder named after it.
 /// True when there are more than are read.
-pub(super) fn subagent_logs(provider: &str, log: &Path) -> (Vec<PathBuf>, bool) {
+pub(in crate::modules::agent_usage) fn subagent_logs(provider: &str, log: &Path) -> (Vec<PathBuf>, bool) {
     let own = log.with_extension("");
     let dir = own.join("subagents");
     if provider != "claude" || !real_dir(&own) || !real_dir(&dir) {

@@ -8,7 +8,9 @@ use serde_json::{Map, Value};
 
 #[cfg(test)]
 use super::pane::SplitDir;
-use super::{Workspace, WorkspaceError};
+use super::WorkspaceError;
+#[cfg(test)]
+use super::Workspace;
 #[cfg(test)]
 use super::{PaneNode, Tab, TabKind, TerminalTab, WorkspaceEnv, DEFAULT_SPACE_ID};
 

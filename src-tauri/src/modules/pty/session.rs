@@ -27,7 +27,7 @@ pub(super) use lifecycle::drop_session;
 use lifecycle::CONPTY_LIFECYCLE_LOCK;
 #[cfg(any(windows, all(test, unix)))]
 use lifecycle::{close_pseudoconsole, lock_lifecycle};
-use input::{type_resume, InputMessage};
+use input::{queue_reply, type_resume, InputMessage, InputPayload};
 pub(super) use pipeline::run;
 pub(super) use spawn::{spawn_with, spawn_with_redaction, spawn_with_resume, Parts};
 
@@ -37,8 +37,6 @@ use app_host::model_signal;
 use app_host::init_native;
 #[cfg(all(test, unix))]
 use input::{entered, only_reports, only_wheel_reports};
-#[cfg(test)]
-use input::InputPayload;
 
 pub(super) const NATIVE_INIT_FAILURE: &str = "native terminal initialization failed:";
 

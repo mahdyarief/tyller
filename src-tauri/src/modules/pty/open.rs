@@ -2,7 +2,6 @@ use super::*;
 use super::io_commands::shows_terminals;
 use crate::modules::control::ControlState;
 use crate::modules::workspace::{user_spawn_cwd_or_home, WorkspaceEnv, WorkspaceRegistry};
-use portable_pty::PtySize;
 use tauri::Manager;
 
 #[derive(Clone, Debug, serde::Deserialize, specta::Type)]
