@@ -5,6 +5,7 @@ import { chromium } from "playwright";
 import { holdPort1420 } from "./dev-page.mjs";
 import { prepareInstall } from "./install-flow.mjs";
 import { prepareWalk } from "./groups-walk.mjs";
+import { fail, freePort, note, portFree, randomCode, readJsonLines } from "./lab-common.mjs";
 import {
   BASE_ID,
   CUSTOM_ID,
@@ -12,12 +13,6 @@ import {
   HERE,
   PLAIN_HOST,
   TMP,
-  fail,
-  freePort,
-  note,
-  portFree,
-  randomCode,
-  readJsonLines,
   sleep,
   waitPortFree,
 } from "./agents-tasks-helpers.mjs";

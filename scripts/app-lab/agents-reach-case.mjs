@@ -4,20 +4,8 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
-import {
-  FAKES,
-  HERE,
-  TMP,
-  check,
-  fail,
-  firstLine,
-  freePort,
-  note,
-  randomCode,
-  readJsonLines,
-  sleep,
-  waitPortFree,
-} from "./agents-reach-helpers.mjs";
+import { check, fail, firstLine, freePort, note, randomCode, readJsonLines } from "./lab-common.mjs";
+import { FAKES, HERE, TMP, sleep, waitPortFree } from "./agents-reach-helpers.mjs";
 
 export class Case {
   constructor(options, newHost, name) {

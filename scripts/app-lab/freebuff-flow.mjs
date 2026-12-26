@@ -1,4 +1,5 @@
-import { check, fail, sleep } from "./agents-tasks-helpers.mjs";
+import { check, fail } from "./lab-common.mjs";
+import { sleep } from "./agents-tasks-helpers.mjs";
 
 export async function freebuffFlow(run) {
   const { wide, narrow } = run;

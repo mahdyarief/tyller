@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { check, note } from "./agents-tasks-helpers.mjs";
+import { check, note } from "./lab-common.mjs";
 
 export const panelMethods = {
   panel(page) {

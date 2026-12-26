@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { check, fail, sleep } from "./agents-tasks-helpers.mjs";
+import { check, fail } from "./lab-common.mjs";
+import { sleep } from "./agents-tasks-helpers.mjs";
 
 export async function monitorFlow(run) {
   const { wide, narrow } = run;
