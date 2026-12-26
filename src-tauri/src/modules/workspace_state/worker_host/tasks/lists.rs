@@ -196,10 +196,11 @@ impl TaskLists {
         request_id: &str,
         title: &str,
         note: &str,
+        criteria: &str,
         now: u64,
     ) -> Result<ListTask, String> {
-        let content =
-            super::super::super::worker_request::fingerprint((title, note)).unwrap_or_default();
+        let content = super::super::super::worker_request::fingerprint((title, note, criteria))
+            .unwrap_or_default();
         let key = format!("{pane}:{epoch}:{request_id}");
         let s = self.space_mut(space);
         if let Some((known, id)) = s.creates.get(&key) {
@@ -213,7 +214,8 @@ impl TaskLists {
         if !s.rates.entry(pane).or_default().allow(now) {
             return Err("rate_limited".into());
         }
-        let task = task_list::create(&mut s.list, title, note, now).map_err(error_code)?;
+        let task = task_list::create_with_criteria(&mut s.list, title, note, criteria, now)
+            .map_err(error_code)?;
         s.dirty = true;
         remember(&mut s.creates, &mut s.create_order, key, (content, task.id));
         Ok(task)
@@ -322,16 +324,13 @@ impl TaskLists {
             let Some(s) = self.spaces.get_mut(&space) else {
                 continue;
             };
-            s.dirty = false;
             if s.path.as_os_str().is_empty() {
                 continue;
             }
-            let Ok(bytes) = serde_json::to_vec(&s.list) else {
+            let Ok(bytes) = task_list::encode_list(&s.list) else {
                 continue;
             };
-            if bytes.len() > LIST_MAX_BYTES {
-                continue;
-            }
+            s.dirty = false;
             writes.push((s.path.clone(), bytes));
         }
         writes

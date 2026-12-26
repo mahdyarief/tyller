@@ -155,6 +155,7 @@ impl Workers {
                 "messages":run.inbox.list(id).map(|m| m.into_iter().map(|e| json!({"sender":e.sender,
                     "text":e.text,"artifact":e.result.and_then(|r|r.path)})).collect::<Vec<_>>())
                     .unwrap_or_default()});
+            row["conversation"] = json!(conversation(run.continued));
             if run.is_free() {
                 row["free"] = json!(true);
             }
@@ -181,6 +182,9 @@ impl Workers {
                 if let Some(state) = run.paste_state {
                     row["pasteState"] = json!(state);
                 }
+            }
+            if view.permissions.allows(Permission::Assign) {
+                run.add_wait(&mut row);
             }
             runs.push(row);
         }
@@ -229,4 +233,70 @@ impl Workers {
             "canSetStatus":view.permissions.allows(Permission::Assign),
             "canClear":view.permissions.allows(Permission::Assign)})
     }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RunWait {
+    reason: &'static str,
+    source: &'static str,
+    pub(super) observed_at: u64,
+}
+
+impl RunWait {
+    pub(super) fn observed(result: TypeBrief, observed_at: u64) -> Option<Self> {
+        let (reason, source) = match result {
+            TypeBrief::Trust => ("trust", "prompt"),
+            TypeBrief::SignIn => ("sign_in", "prompt"),
+            TypeBrief::Question => ("input", "prompt"),
+            TypeBrief::AfterPrompt(reason) => (reason, "prompt"),
+            TypeBrief::Timeout => ("timeout", "readiness"),
+            TypeBrief::NotReady | TypeBrief::Pasted => ("unknown", "readiness"),
+            TypeBrief::Sent => ("clear", "readiness"),
+            TypeBrief::Stopped | TypeBrief::Typed => return None,
+        };
+        Some(Self {
+            reason,
+            source,
+            observed_at,
+        })
+    }
+}
+
+impl Live {
+    pub(super) fn add_wait(&self, row: &mut Value) {
+        if self.manual || self.hidden || self.complete || self.is_freebuff() {
+            return;
+        }
+        if self.report_state.as_deref() == Some("question") {
+            row["wait"] = json!(RunWait {
+                reason: "input",
+                source: "report",
+                observed_at: self.hands.reported_at,
+            });
+        } else if let Some(wait) = &self.wait {
+            row["wait"] = json!(wait);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn conversation_is_per_run_and_scoped_to_the_space() {
+    use super::tests::{host_view, start_run};
+    let mut workers = Workers::default();
+    start_run(&mut workers, "space", "here", 1);
+    start_run(&mut workers, "other", "there", 2);
+    let scope = SpaceScope::new("boot", "space", "s").unwrap();
+    let view = host_view(&scope);
+    let snapshot = workers.snapshot(&view);
+    let rows = snapshot["runs"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["runId"], "here");
+    assert_eq!(rows[0]["conversation"], "new");
+    workers.live.get_mut("here").unwrap().continued = true;
+    assert_eq!(
+        workers.snapshot(&view)["runs"][0]["conversation"],
+        "continues"
+    );
 }

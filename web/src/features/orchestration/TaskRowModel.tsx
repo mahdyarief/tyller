@@ -5,6 +5,7 @@ import type { Allowed, CoordinatorState, FinishedTask, PasteState, Reach, Run, W
 
 export type TaskRowData = {
   kind: "run" | "finished";
+  conversation?: Run["conversation"];
   id: string;
   title?: string;
   tabName: string;
@@ -40,6 +41,7 @@ export const continueRow = (item: { id: string; task?: number }) =>
 export function runTask(run: Run): TaskRowData {
   return {
     kind: "run",
+    conversation: run.conversation,
     id: run.runId,
     title: run.title,
     tabName: run.tabName,
@@ -213,3 +215,34 @@ export const DONE_STATES = new Set([
   "unknown",
   "complete",
 ]);
+
+/** Only the latest assignment can supply a live result. Older tabs may still
+ * report progress, so only settled attempts belong in history. */
+export function taskAttempts(
+  ids: readonly string[],
+  runs: Run[],
+  finished: FinishedTask[],
+  expanded: boolean,
+) {
+  let current: TaskRowData | undefined;
+  const history: TaskRowData[] = [];
+  for (let i = ids.length - 1; i >= 0; i--) {
+    const latest = i === ids.length - 1;
+    const run = runs.find((item) => item.runId === ids[i]);
+    const entry = finished.find((item) => item.taskId === ids[i]);
+    const attempt = run && (latest || DONE_STATES.has(run.status))
+      ? runTask(run)
+      : entry && finishedTask(entry);
+    if (!attempt) continue;
+    if (latest) current = attempt;
+    else history.push(attempt);
+    if (!expanded) break;
+  }
+  return { current, history };
+}
+
+export function conversationLabel(value: Run["conversation"]) {
+  if (value === "continues") return "Continued";
+  if (value === "new") return "New conversation";
+  return "";
+}

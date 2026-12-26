@@ -17,6 +17,7 @@ impl Live {
         artifact: Option<mailbox::ResultRef>,
         state: Option<&str>,
     ) {
+        self.wait = None;
         self.report = Some(message.to_owned());
         self.artifact = artifact;
         self.paste = None;
@@ -46,6 +47,7 @@ impl Live {
         }
     }
     pub(super) fn hand_over(&mut self) {
+        self.wait = None;
         if let Some(brief) = self.paste.take() {
             self.handed = Some(brief);
         }
@@ -56,6 +58,12 @@ impl Live {
     /// before it to be the brief: Freebuff's start screen takes an Enter too.
     /// Text that Tyller pasted itself needs only the Enter.
     pub(super) fn submitted(&mut self, (at, text): (u64, usize)) {
+        if self.wait.as_ref().is_some_and(|wait| at > wait.observed_at) {
+            self.wait = None;
+            if matches!(self.paste_state, Some("question" | "not_ready")) {
+                self.paste_state = None;
+            }
+        }
         let enough = match (&self.paste, self.paste_state) {
             (None, _) | (_, Some("typing")) => false,
             (Some(_), Some("pasted")) => true,
@@ -120,6 +128,7 @@ impl Live {
             other => self.paste_state = other.paste_state(),
         }
         self.updated_at = clock();
+        self.wait = snapshot::RunWait::observed(result, self.updated_at);
     }
     /// Take over when a person last typed and pressed Enter in this terminal.
     pub(super) fn look(&mut self, state: &PtyState) {
@@ -142,6 +151,7 @@ impl Live {
             .is_none_or(|(t, m)| t.private || m.id != self.space);
         if epoch != self.epoch || self.hidden {
             self.manual = true;
+            self.wait = None;
         }
     }
 }

@@ -376,7 +376,6 @@ pub(super) fn flush_tasks(workers: &std::sync::Mutex<Workers>) {
     flush_after_lock(workers, writes);
 }
 
-const LIST_MAX_BYTES: usize = 256 * 1024;
 const MAX_REMEMBERED: usize = 128;
 
 #[derive(Default)]

@@ -145,6 +145,7 @@ struct Live {
     watched: bool,
     /// What became of typing the brief, shown while the run waits for its paste.
     paste_state: Option<&'static str>,
+    wait: Option<snapshot::RunWait>,
     task_revision: u32,
     complete: bool,
     talk: continuation::Talk,

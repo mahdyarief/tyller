@@ -22,7 +22,12 @@ pub(super) fn visible_leaf(
 
 /// A run still expects the brief Tyller is typing for it.
 fn typing_run(run: &Live, space: &str, pty: u32) -> bool {
-    run.space == space && run.pty == pty && !run.manual && !run.hidden && run.paste.is_some()
+    run.space == space
+        && run.pty == pty
+        && !run.manual
+        && !run.hidden
+        && run.paste.is_some()
+        && run.paste_state == Some("typing")
 }
 
 fn worker_still(app: &AppHandle, space: &str, run_id: &str, pty: u32) -> bool {
@@ -248,5 +253,51 @@ impl Workers {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod wait_tests {
+    use super::super::tests::{host_view, live};
+    use super::*;
+
+    #[test]
+    fn start_wait_is_scoped_and_expires_on_handover() {
+        let mut workers = Workers::default();
+        workers.live.insert(
+            "r".into(),
+            Live {
+                paste: Some("secret".into()),
+                paste_state: Some("typing"),
+                ..live("space")
+            },
+        );
+        let scope = SpaceScope::new("boot", "space", "sess").unwrap();
+        let row = |host: &Workers, permissions| {
+            host.snapshot(&HostView {
+                permissions,
+                ..host_view(&scope)
+            })["runs"][0]
+                .clone()
+        };
+        let assign = Permissions::none().allow(Permission::Assign);
+        workers.worker_typed("space", "r", 4, TypeBrief::Question);
+        assert!(row(&workers, assign).get("wait").is_none());
+        workers.worker_typed("space", "r", 3, TypeBrief::NotReady);
+        let seen = row(&workers, assign);
+        assert_eq!(seen["wait"]["reason"], "unknown");
+        assert_eq!(seen["wait"]["source"], "readiness");
+        assert_eq!(seen["wait"]["observedAt"], seen["updatedAt"]);
+        assert!(row(&workers, Permissions::none()).get("wait").is_none());
+        let run = workers.live.get_mut("r").unwrap();
+        run.submitted((run.updated_at + 1, 0));
+        assert!(run.paste.is_some());
+        assert_eq!(run.paste_state, None);
+        assert!(row(&workers, assign).get("wait").is_none());
+        workers.worker_typed("space", "r", 3, TypeBrief::Trust);
+        assert!(row(&workers, assign).get("wait").is_none());
+        workers.live.get_mut("r").unwrap().hand_over();
+        workers.worker_typed("space", "r", 3, TypeBrief::Question);
+        assert!(row(&workers, assign).get("wait").is_none());
     }
 }

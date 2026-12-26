@@ -1,3 +1,4 @@
+import StartWait, { startReason } from "./StartWait";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -6,7 +7,10 @@ import { DropdownMenu } from "@/ui/menu-popup";
 import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 import { agentName } from "./AgentSelect";
+import { AttemptContext } from "./AttemptContext";
 import ContinueBox from "./ContinueBox";
+import { TaskDoneMeans } from "./TaskDoneMeans";
+import { TaskNextAction } from "./TaskNextAction";
 import { PasteText } from "./PasteText";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
@@ -231,6 +235,8 @@ export function TaskItemRow(props: TaskItemRowProps) {
             </DropdownMenu>
           </Show>
         </div>
+        <TaskNextAction row={rowState} opened={props.opened} />
+        <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
         <Show when={noteText()}>
           {(text) => (
             <p
@@ -246,6 +252,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           )}
         </Show>
       </div>
+      <StartWait run={newest()} task={task()} focus={session.focus} showButton={!props.opened || !!newest()?.brief} />
       <Show when={writesNow()}>
         {(run) => (
           <div class="ml-9 min-w-0">
@@ -259,21 +266,6 @@ export function TaskItemRow(props: TaskItemRowProps) {
             />
           </div>
         )}
-      </Show>
-      <Show
-        when={
-          !props.opened && asking()?.byHand && asking()?.tabId !== undefined
-        }
-      >
-        <div class="ml-9">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => session.focus(asking()!.tabId!)}
-          >
-            Open tab
-          </Button>
-        </div>
       </Show>
       <Show when={notCopied() && handedBrief(newest())}>
         {(run) => (
@@ -365,7 +357,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
             {(run) => (
               <Show when={run().status === "waiting_paste" && run().brief}>
                 <div class="flex min-w-0 flex-col items-start gap-1">
-                  <Show when={pasteStateLine(run().pasteState)}>
+                  <Show when={!startReason(run(), task()) && pasteStateLine(run().pasteState)}>
                     {(line) => (
                       <p
                         role="status"
@@ -478,6 +470,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </Show>
         </div>
       </Show>
+      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} note={noteText()} />
       <Show when={reach()}>
         {(line) => (
           <p

@@ -122,6 +122,12 @@ export type PasteState =
   | "pasted";
 
 export type Run = {
+  conversation?: "new" | "continues";
+  wait?: {
+    reason: "input" | "trust" | "sign_in" | "timeout" | "clear" | "unknown";
+    source: "report" | "prompt" | "readiness";
+    observedAt: number;
+  };
   runId: string;
   tabName: string;
   status: string;
@@ -167,6 +173,7 @@ export type TaskItem = {
   status: TaskStatus;
   stored?: TaskStatus;
   note?: string;
+  doneMeans?: string;
   setBy?: string;
   revision: number;
   runs?: string[];

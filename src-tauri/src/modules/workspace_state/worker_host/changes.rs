@@ -303,6 +303,7 @@ impl Workers {
             .takeover(view, run_id, revision)
             .map_err(failure)?;
         run.manual = true;
+        run.wait = None;
         run.taken_over = true;
         run.reach_tools = false;
         run.reach_since = clock();

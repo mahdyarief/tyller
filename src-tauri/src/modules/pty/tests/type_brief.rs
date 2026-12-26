@@ -27,6 +27,10 @@ fn quoted(path: &Path) -> String {
 }
 
 fn spawn_script(script: &str, cols: u16, rows: u16) -> Spawned {
+    spawn_terminal(script, cols, rows, true)
+}
+
+fn spawn_terminal(script: &str, cols: u16, rows: u16, native: bool) -> Spawned {
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("log");
     let script = script.replace("{LOG}", &quoted(&log));
@@ -50,7 +54,7 @@ fn spawn_script(script: &str, cols: u16, rows: u16) -> Spawned {
             let _ = reaped.send(());
         }),
         colors: None,
-        native: Some(NativeModel::new(cols, rows, None, false).unwrap()),
+        native: native.then(|| NativeModel::new(cols, rows, None, false).unwrap()),
     };
     let size = PtySize {
         cols,
@@ -203,7 +207,7 @@ fn without_mode_2004_it_is_not_ready_and_writes_nothing() {
         ..timing()
     };
     let rx = run_brief(spawned.session.clone(), TEXT, || true, timing);
-    assert_eq!(result(rx), TypeBrief::NotReady);
+    assert_eq!(result(rx), TypeBrief::Timeout);
     thread::sleep(Duration::from_millis(50));
     let log = log_text(&spawned.log);
     assert!(!log.contains("^[[200~") && !log.contains("^M"), "{log:?}");
@@ -220,7 +224,7 @@ fn a_question_before_the_paste_gets_no_byte() {
     );
     wait_screen(&spawned.session, "Trust");
     let rx = run_brief(spawned.session.clone(), TEXT, || true, timing());
-    assert_eq!(result(rx), TypeBrief::Question);
+    assert_eq!(result(rx), TypeBrief::Trust);
     thread::sleep(Duration::from_millis(100));
     assert_eq!(log_text(&spawned.log), "", "no byte at all");
     stop(&spawned);
@@ -238,7 +242,7 @@ fn a_question_after_the_paste_gets_no_enter() {
     let spawned = spawn_script(&script, 60, 10);
     wait_screen(&spawned.session, "READY");
     let rx = run_brief(spawned.session.clone(), TEXT, || true, timing());
-    assert_eq!(result(rx), TypeBrief::Pasted);
+    assert_eq!(result(rx), TypeBrief::AfterPrompt("sign_in"));
     wait_log(&spawned.log, "^[[201~");
     thread::sleep(Duration::from_millis(100));
     let log = log_text(&spawned.log);
@@ -274,7 +278,7 @@ fn a_real_question_after_a_task_that_mentions_login_gets_no_enter() {
     let spawned = spawn_script(&script, 60, 10);
     wait_screen(&spawned.session, "READY");
     let rx = run_brief(spawned.session.clone(), text, || true, timing());
-    assert_eq!(result(rx), TypeBrief::Pasted);
+    assert_eq!(result(rx), TypeBrief::AfterPrompt("sign_in"));
     wait_log(&spawned.log, "^[[201~");
     thread::sleep(Duration::from_millis(100));
     let log = log_text(&spawned.log);
@@ -480,7 +484,7 @@ fn a_task_shown_as_a_paste_label_does_not_hide_a_question() {
         let spawned = spawn_script(&script, 60, 10);
         wait_screen(&spawned.session, "READY");
         let rx = run_brief(spawned.session.clone(), text, || true, timing());
-        assert_eq!(result(rx), TypeBrief::Pasted, "{text}");
+        assert!(matches!(result(rx), TypeBrief::AfterPrompt(_)), "{text}");
         wait_log(&spawned.log, "^[[201~");
         thread::sleep(Duration::from_millis(100));
         let log = log_text(&spawned.log);
@@ -593,6 +597,15 @@ fn a_terminal_detected_as_freebuff_gets_no_byte() {
     let _ = link.look_for_quiet(run, crate::modules::agent_state::now_ms() + 100_000);
     assert!(link.quiet_since().is_some());
     thread::sleep(Duration::from_millis(100));
+    assert_eq!(log_text(&spawned.log), "");
+    stop(&spawned);
+}
+
+#[test]
+fn unsupported_vt_does_not_type_or_guess_a_prompt() {
+    let spawned = spawn_terminal(ECHO_SCRIPT, 60, 10, false);
+    let rx = run_brief(spawned.session.clone(), TEXT, || true, timing());
+    assert_eq!(result(rx), TypeBrief::NotReady);
     assert_eq!(log_text(&spawned.log), "");
     stop(&spawned);
 }

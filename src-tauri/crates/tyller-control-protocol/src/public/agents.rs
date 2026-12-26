@@ -59,6 +59,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("title", 0, false),
             ("brief", 8192, true),
             ("note", 0, false),
+            ("doneMeans", 0, false),
             ("requestId", 128, false),
         ],
         "task_update" => &[
@@ -66,6 +67,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("revision", 0, false),
             ("status", 0, false),
             ("note", 0, false),
+            ("doneMeans", 0, false),
             ("title", 0, false),
         ],
         "agent_stop" => &[("name", 64, false), ("requestId", 128, false)],
@@ -96,13 +98,15 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
         .collect();
     let old_task_form =
         op == "task_create" && (obj.contains_key("name") || obj.contains_key("brief"));
-    if old_task_form && obj.contains_key("note") {
-        problems.push(format!(
-            "{} is not allowed with {} or {}",
-            name("note"),
-            name("name"),
-            name("brief")
-        ));
+    for key in ["note", "doneMeans"] {
+        if old_task_form && obj.contains_key(key) {
+            problems.push(format!(
+                "{} is not allowed with {} or {}",
+                name(key),
+                name("name"),
+                name("brief")
+            ));
+        }
     }
     let mut out = Map::new();
     for &(key, max, multiline) in fields {
@@ -110,8 +114,8 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             // The host answers a missing provider with the names it can use.
             ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker")
             | ("agent_assign", "title" | "task")
-            | ("task_create", "note")
-            | ("task_update", "status" | "note" | "title")
+            | ("task_create", "note" | "doneMeans")
+            | ("task_update", "status" | "note" | "doneMeans" | "title")
             | ("task_report", "artifact" | "state") => true,
             ("task_create", "name" | "brief") => !old_task_form,
             ("task_create", "title") => old_task_form,
@@ -132,14 +136,15 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
         }
     }
     if op == "task_update"
-        && !["status", "note", "title"]
+        && !["status", "note", "doneMeans", "title"]
             .iter()
             .any(|key| obj.contains_key(*key))
     {
         problems.push(format!(
-            "at least one of {}, {} or {} is required",
+            "at least one of {}, {}, {} or {} is required",
             name("status"),
             name("note"),
+            name("doneMeans"),
             name("title")
         ));
     }
@@ -169,7 +174,7 @@ fn clean(
     };
     Ok(match key {
         "title" => Value::String(title(value, called)?),
-        "note" => Value::String(note(value, called)?),
+        "note" | "doneMeans" => Value::String(note(value, called)?),
         "state" => value
             .as_str()
             .filter(|s| matches!(*s, "progress" | "question" | "done" | "failed"))

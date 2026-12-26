@@ -1257,6 +1257,32 @@ describe("rows, menus and text", () => {
       },
     });
   };
+  it("opens the current blocked tab without copying or sending", async () => {
+    const { view, focus, send } = await talk({
+      status: "waiting_paste",
+      brief: "Check output",
+      pasteState: "question",
+      wait: { reason: "trust", source: "prompt", observedAt: 123 },
+    });
+    await settle();
+    const row = view.getByText("Possible trust prompt").closest("article");
+    if (!row) throw new Error("Missing task row");
+    const before = kinds(send);
+    fireEvent.click(within(row).getByRole("button", { name: "Open tab" }));
+    expect(focus).toHaveBeenCalledWith(9);
+    expect(kinds(send)).toEqual(before);
+  });
+
+  it("omits a blocked start when the viewer cannot assign", async () => {
+    const { view } = await talk({
+      status: "waiting_paste",
+      canSend: false,
+      wait: { reason: "trust", source: "prompt", observedAt: 123 },
+    });
+    await settle();
+    expect(view.queryByText("Possible trust prompt")).toBeNull();
+  });
+
   const more = async (name = "More: Talk") => {
     fireEvent.click(screen.getByRole("button", { name }));
     await menus();
@@ -1849,6 +1875,7 @@ describe("stillness and the focus clock", () => {
     ];
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settleFake();
+    expect(within(row).getByText("Waiting for coordinator")).toBeTruthy();
     expect(rowOrder(view)).toEqual(["1", "2"]);
     expect(document.activeElement).toBe(focused);
 

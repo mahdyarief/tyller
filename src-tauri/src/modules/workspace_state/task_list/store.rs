@@ -68,3 +68,32 @@ fn quarantine(path: &Path) {
     }
     let _ = std::fs::rename(path, chosen);
 }
+
+pub fn encode_list(list: &TaskList) -> Result<Vec<u8>, TaskError> {
+    serde_json::to_vec(list)
+        .ok()
+        .filter(|bytes| bytes.len() <= MAX_BYTES)
+        .ok_or_else(|| TaskError::new("queue_full", "task file exceeds 256 KiB"))
+}
+
+pub(super) fn insert(list: &mut TaskList, task: Task, previous: u32) -> Result<(), TaskError> {
+    list.tasks.push(task);
+    if let Err(error) = encode_list(list) {
+        list.tasks.pop();
+        list.next_id = previous;
+        return Err(error);
+    }
+    Ok(())
+}
+
+pub(super) fn replace(list: &mut TaskList, index: usize, task: Task) -> Result<Update, TaskError> {
+    let mut candidate = list.clone();
+    candidate.tasks[index] = task.clone();
+    trim_closed(&mut candidate);
+    encode_list(&candidate)?;
+    *list = candidate;
+    Ok(Update {
+        task,
+        changed: true,
+    })
+}
