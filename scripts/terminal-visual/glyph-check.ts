@@ -1,8 +1,8 @@
 /*
- * Pixel checks for the `colors`, `icons` and `cursor` patterns (`glyphPattern.ts`). They read
+ * Pixel checks for the `colors`, `icons` and `cursor` patterns (`glyph-pattern.ts`). They read
  * the captured frame only, so they run unchanged on either renderer and any revision.
  */
-import type { ColorCase, CursorTarget, EqualCase, IconCase, Rgb } from "./glyphPattern";
+import type { ColorCase, CursorTarget, EqualCase, IconCase, Rgb } from "./glyph-pattern";
 
 export type Capture = {
   readonly width: number;

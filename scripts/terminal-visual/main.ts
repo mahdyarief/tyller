@@ -138,7 +138,7 @@ if (params.get("stress")) {
 }
 const patternName = params.get("pattern") ?? "full";
 const glyphPatterns = ["colors", "icons", "cursor"];
-const glyphPattern = glyphPatterns.includes(patternName) ? await import("./glyphPattern") : null;
+const glyphPattern = glyphPatterns.includes(patternName) ? await import("./glyph-pattern") : null;
 let glyphCases: unknown = null;
 if (patternName === "sprites") {
   const sprites = await import("./spritePattern");
