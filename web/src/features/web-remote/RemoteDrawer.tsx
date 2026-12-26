@@ -9,6 +9,7 @@ export function RemoteDrawer(props: {
   open: boolean;
   onClose: () => void;
   view: View;
+  agentsEnabled?: boolean;
   onView: (view: View) => void;
   changedCount?: number;
   problemCount?: number;
@@ -84,6 +85,7 @@ export function RemoteDrawer(props: {
         >
           <div class="min-h-0 flex-1">{props.children}</div>
           <SidebarRail
+            agentsEnabled={props.agentsEnabled}
             view={props.view}
             onSelect={(view) => {
               props.onView(view);

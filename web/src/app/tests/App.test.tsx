@@ -763,7 +763,7 @@ it("names an unsaved editor in an inactive space and blocks global shortcuts dur
   );
 });
 
-it("starts a coordinator from off on the desktop, waits for the new epoch and focuses the tab", async () => {
+it("updates the desktop Agents button and closes its panel when orchestration changes", async () => {
   saveAgentSettings({ ...DEFAULT_AGENT_SETTINGS, builtins: hostBuiltins });
   const initial = {
     activeId: "a",
@@ -790,72 +790,55 @@ it("starts a coordinator from off on the desktop, waits for the new epoch and fo
       return { value: { activeTabId: null, tabMru: [], tabs: [] } };
     return {};
   });
-  vi.mocked(commands.workspaceCommand).mockImplementationOnce((async (
-    cmd: { kind?: string },
-  ) => {
-    if (cmd?.kind === "setOrchestration") {
-      setWorkspace({
-        ...initial,
-        spaces: [
-          {
-            ...initial.spaces[0],
-            orchestration: { enabled: true, revision: 3, activationEpoch: 2 },
-          },
-        ],
-      });
-    }
-    return null as never;
-  }) as never);
-  const started: any[] = [];
-  invokeMock.mockImplementation(async (cmd: string, args: any) => {
-    if (cmd !== "orchestration_workers") return null;
-    const action = args?.request?.action;
-    if (action?.kind === "list")
-      return { runs: [], canStart: true, canManage: true };
-    if (action?.kind === "startCoordinator") {
-      started.push(args.request);
-      return { runs: [], tabId: 7 };
-    }
-    return { runs: [] };
-  });
+  const setEnabled = (enabled: boolean, revision: number) => {
+    setWorkspace({
+      ...initial,
+      spaces: [
+        {
+          ...initial.spaces[0],
+          orchestration: { enabled, revision, activationEpoch: 2 },
+        },
+      ],
+    });
+    flush();
+  };
+  invokeMock.mockResolvedValue({ runs: [], canStart: true, canManage: true });
   render(() => <App registry={{ explorer: () => null }} />);
-  const agents = screen
-    .getAllByRole("button")
-    .find(
-      (button) =>
-        button.hasAttribute("aria-expanded") &&
-        (button.textContent ?? "").includes("Agents"),
-    );
-  expect(agents).toBeTruthy();
-  fireEvent.click(agents!);
-  await vi.dynamicImportSettled();
-  const start = await screen.findByRole("button", { name: "Start" });
-  fireEvent.click(start);
-  await vi.waitFor(() => expect(started).toHaveLength(1));
-  expect(commands.workspaceCommand).toHaveBeenCalledWith({
-    kind: "setOrchestration",
-    spaceId: "a",
-    enabled: true,
-    expectedRevision: 2,
-    activationEpoch: 1,
-  });
-  expect(started[0]).toMatchObject({
-    spaceId: "a",
-    bootId: "boot",
-    activationEpoch: 2,
-    action: {
-      kind: "startCoordinator",
-      provider: "claude",
-      command: "claude",
-      resume: false,
-    },
-  });
-  await vi.waitFor(() =>
-    expect(commands.workspaceCommand).toHaveBeenCalledWith({
-      kind: "focusTab",
-      tabId: 7,
-    }),
-  );
+  const button = () =>
+    document.querySelector('button[title="Agents"][aria-expanded]');
+  const panel = () => screen.queryByRole("complementary", { name: "Agents" });
+  const shortcut = { key: "y", ctrlKey: true, shiftKey: true };
+
+  expect(button()).toBeNull();
+  fireEvent.keyDown(document.body, shortcut);
+  flush();
+  expect(panel()).toBeNull();
+
+  const palette = vi.mocked(commands.paletteQuery);
+  palette.mockImplementation(async (_, _scope, generation) => ({
+    generation,
+    rows: { mode: "commands", rows: [] },
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "Command palette" }));
+  const search = await screen.findByRole("combobox");
+  const hasPanelCommand = () =>
+    palette.mock.calls.at(-1)?.[0]?.commands?.some(({ id }) => id === "agents.togglePanel");
+  await vi.waitFor(() => expect(hasPanelCommand()).toBe(false));
+  setEnabled(true, 3);
+  await vi.waitFor(() => expect(hasPanelCommand()).toBe(true));
+  fireEvent.keyDown(search, { key: "Escape" });
+  flush();
+  fireEvent.click(button()!);
+  await screen.findByRole("complementary", { name: "Agents" });
+  setEnabled(false, 4);
+  expect(button()).toBeNull();
+  expect(panel()).toBeNull();
+  expect(document.querySelector("[data-panel-frame]")).toBeNull();
+
+  setEnabled(true, 5);
+  expect(button()?.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.keyDown(document.body, shortcut);
+  await screen.findByRole("complementary", { name: "Agents" });
 });
 
 it("starts one coordinator from the launcher's Can start workers choice", async () => {

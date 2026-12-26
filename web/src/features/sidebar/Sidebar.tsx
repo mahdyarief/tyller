@@ -22,7 +22,10 @@ function clampWidth(width: number) {
   return Math.min(480, Math.max(220, Math.round(width)));
 }
 
-export function createSidebar(explorer?: () => Explorer | undefined) {
+export function createSidebar(
+  explorer?: () => Explorer | undefined,
+  agentsEnabled = () => false,
+) {
   const storedWidth = Number.parseInt(read(widthKey) ?? "", 10);
   let width = Number.isFinite(storedWidth) ? clampWidth(storedWidth) : 260;
   const storedView = read(viewKey) as SidebarView | null;
@@ -31,7 +34,8 @@ export function createSidebar(explorer?: () => Explorer | undefined) {
   let hidden = read(collapsedKey) === "1";
   const initialWidth = hidden ? 0 : width;
   const [chosen, setView] = createSignal(currentView);
-  const view = chosen;
+  const view = (): SidebarView =>
+    chosen() === "agents" && !agentsEnabled() ? "explorer" : chosen();
   const [collapsed, setCollapsed] = createSignal(hidden);
   let panel: ResizablePanelHandle | undefined;
   let focusFrame = 0;
@@ -60,6 +64,7 @@ export function createSidebar(explorer?: () => Explorer | undefined) {
 
   return {
     view,
+    agentsEnabled,
     collapsed,
     initialWidth,
     register(handle: ResizablePanelHandle) {
@@ -151,6 +156,7 @@ export function Sidebar(props: {
           <div class="tyller-pane flex h-full min-h-0 !bg-koma-panel">
             <SidebarRail
               vertical
+              agentsEnabled={sidebar.agentsEnabled()}
               view={sidebar.view()}
               onSelect={sidebar.selectView}
               changedCount={props.changedCount}

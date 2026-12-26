@@ -2,10 +2,7 @@ import type { AppBase } from "@/app/appBase";
 import { useTopic } from "@/core/state";
 import { keyedTopic } from "@/core/keyedTopic";
 import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
-import type {
-  WorkerRequest,
-  WorkerResult,
-} from "@/features/orchestration/WorkerPanel";
+import type { WorkerResult } from "@/features/orchestration/WorkerPanel";
 import { workerStatus } from "@/features/orchestration/workerStatus";
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal } from "solid-js";
@@ -38,6 +35,7 @@ export function createAppWorkers(app: AppBase) {
     if (target?.isConnected) queueMicrotask(() => target.focus());
   }
   function toggleAgentsPanel() {
+    if (!agentsContext()) return;
     if (panelKind() === "agents") closePanel();
     else openPanel("agents");
   }
@@ -71,6 +69,13 @@ export function createAppWorkers(app: AppBase) {
   // whose subscription makes the host send everything once more, without end.
   const panelContext = createMemo(() => spaceContext(meta()), {
     equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  const agentsContext = createMemo(() => {
+    const context = panelContext();
+    return context?.enabled ? context : undefined;
+  });
+  createEffect(agentsContext, (context) => {
+    if (!context && panelKind() === "agents") closePanel();
   });
   const canManageWorkers = () =>
     native ||
@@ -106,28 +111,8 @@ export function createAppWorkers(app: AppBase) {
       return result;
     });
   }
-  async function panelSend(request: WorkerRequest): Promise<WorkerResult> {
-    const context = panelContext();
-    if (
-      request.kind === "list" &&
-      context?.spaceId === request.spaceId &&
-      !context.enabled
-    ) {
-      // The host names the options it adds; without the right to view it refuses.
-      const manage = canManageWorkers();
-      return workersRequest<WorkerResult>(request).catch(() => ({
-        runs: [],
-        canStart: manage,
-        canManage: manage,
-      }));
-    }
-    return workersRequest<WorkerResult>(request);
-  }
   const workersTopic = keyedTopic(
-    () => {
-      const context = panelContext();
-      return context?.enabled ? context.spaceId : undefined;
-    },
+    () => agentsContext()?.spaceId,
     (spaceId) =>
       useTopic(`workers:${spaceId}`) as {
         value?: {
@@ -139,9 +124,10 @@ export function createAppWorkers(app: AppBase) {
   );
   const [workerEnds, setWorkerEnds] = createSignal<WorkerEnd[]>([]);
   const workerEnd = (leafId: number) =>
-    workerEnds().find((end) => end.pane === leafId);
+    agentsContext() && workerEnds().find((end) => end.pane === leafId);
   const [openRun, setOpenRun] = createSignal<{ runId: string }>();
   const openTask = (runId: string) => {
+    if (!agentsContext()) return;
     setOpenRun({ runId });
     openPanel("agents");
   };
@@ -167,9 +153,9 @@ export function createAppWorkers(app: AppBase) {
   let sidebarWorkersSeq = 0;
   createEffect(
     () => {
-      const context = panelContext();
+      const context = agentsContext();
       const topic = workersTopic();
-      if (!context?.enabled) return null;
+      if (!context) return null;
       const revision =
         topic?.value?.activationEpoch === context.activationEpoch
           ? topic.value.revision
@@ -178,6 +164,7 @@ export function createAppWorkers(app: AppBase) {
     },
     (value) => {
       if (!value) {
+        sidebarWorkersSeq++;
         setSidebarWorkers(undefined);
         setWorkerEnds([]);
         sidebarWorkersQuery = "";
@@ -235,12 +222,12 @@ export function createAppWorkers(app: AppBase) {
     spaceContext,
     sidebarWorkers,
     panelContext,
+    agentsContext,
     workerRights,
     workersRequest,
     canManageWorkers,
     panelKind,
     toggleUsagePanel,
-    panelSend,
     closePanel,
     openRun,
   };

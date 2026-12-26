@@ -1,6 +1,6 @@
 import { createSidebar, Sidebar } from "@/features/sidebar/Sidebar";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
-import { flush } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 beforeEach(() => {
@@ -141,11 +141,12 @@ it("reveals Files and restores the preceding focus on repeated explorer focus", 
   expect(document.activeElement).toBe(pane);
 });
 
-it("always offers Agents and keeps a saved rail order", () => {
+it("keeps the saved rail order when Agents is enabled", () => {
   localStorage.setItem("tyller.sidebar.native", "agents,explorer,source-control");
   let controller!: ReturnType<typeof createSidebar>;
+  const [enabled, setEnabled] = createSignal(false);
   const ui = render(() => {
-    controller = createSidebar();
+    controller = createSidebar(undefined, enabled);
     return (
       <Sidebar
         controller={controller}
@@ -160,6 +161,9 @@ it("always offers Agents and keeps a saved rail order", () => {
     [...ui.container.querySelectorAll("button[aria-pressed]")].map((b) =>
       b.getAttribute("aria-label"),
     );
+  expect(icons()).toEqual(["Files", "Git"]);
+  setEnabled(true);
+  flush();
   expect(icons()).toEqual(["Agents", "Files", "Git"]);
   // The icons stand at the side of the view, not under it.
   const rail = ui.getByRole("button", { name: "Files" }).parentElement!;
@@ -169,11 +173,12 @@ it("always offers Agents and keeps a saved rail order", () => {
   expect(ui.getByTestId("view").textContent).toBe("explorer");
 });
 
-it("opens the saved Agents view even with orchestration off, live", () => {
+it("shows the saved Agents view only while orchestration is enabled", () => {
   localStorage.setItem("tyller.sidebar.view", "agents");
   let controller!: ReturnType<typeof createSidebar>;
+  const [enabled, setEnabled] = createSignal(false);
   const ui = render(() => {
-    controller = createSidebar();
+    controller = createSidebar(undefined, enabled);
     return (
       <Sidebar
         controller={controller}
@@ -184,8 +189,14 @@ it("opens the saved Agents view even with orchestration off, live", () => {
     );
   });
   flush();
+  expect(ui.getByTestId("view").textContent).toBe("explorer");
+  setEnabled(true);
+  flush();
   expect(ui.getByTestId("view").textContent).toBe("agents");
   expect(
     ui.getByRole("button", { name: "Agents" }).getAttribute("aria-pressed"),
   ).toBe("true");
+  setEnabled(false);
+  flush();
+  expect(ui.getByTestId("view").textContent).toBe("explorer");
 });

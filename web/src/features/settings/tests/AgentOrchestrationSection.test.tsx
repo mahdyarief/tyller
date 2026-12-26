@@ -114,7 +114,7 @@ it("loads a restricted desktop snapshot and surfaces conflicts without retrying"
   expect(bridge.command).toHaveBeenCalledTimes(1);
 });
 
-it("tells the person Agents is the normal way to begin", async () => {
+it("explains how to show Agents in the workspace", async () => {
   bridge.remote = true;
   bridge.grant = null;
   bridge.read = () => initial;
@@ -124,7 +124,7 @@ it("tells the person Agents is the normal way to begin", async () => {
   });
   expect(
     view.getByText(
-      "You do not need this to begin: choose Agents in the workspace.",
+      "Turn on Agent Orchestration to show Agents in this workspace.",
     ),
   ).toBeDefined();
 });

@@ -59,7 +59,7 @@ export function AgentOrchestrationSection() {
   const note = () =>
     target() && !target()?.orchestrationManage
       ? "This device needs permission to manage orchestration in this workspace."
-      : "You do not need this to begin: choose Agents in the workspace.";
+      : "Turn on Agent Orchestration to show Agents in this workspace.";
   let generation = 0;
   async function refresh() {
     const current = ++generation;

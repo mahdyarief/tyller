@@ -24,6 +24,7 @@ export function createAppAgents(app: AppViews) {
     spaceContext,
     sidebarWorkers,
     panelContext,
+    agentsContext,
     workerRights,
     later,
   } = app;
@@ -188,7 +189,7 @@ export function createAppAgents(app: AppViews) {
   });
   const sidebarBoard = () => {
     const board = sidebarWorkers();
-    const context = panelContext();
+    const context = agentsContext();
     if (!board || !context || board.key !== context.key) return undefined;
     return { coordinator: board.coordinator, children: board.children };
   };

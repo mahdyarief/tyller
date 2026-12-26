@@ -13,6 +13,7 @@ function harness() {
   const [open, setOpen] = createSignal(true);
   const view = render(() => (
     <RemoteDrawer
+      agentsEnabled
       open={open()}
       onClose={() => {
         onClose();
