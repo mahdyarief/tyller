@@ -38,7 +38,9 @@ pub fn checked_relative(path: &str, windows_rules: bool) -> Result<Vec<String>, 
             return Err("upload path segment is too long".into());
         }
         if windows_rules && !windows_segment_ok(segment) {
-            return Err(format!("upload path segment is not a Windows name: {segment}"));
+            return Err(format!(
+                "upload path segment is not a Windows name: {segment}"
+            ));
         }
         segments.push(segment.to_string());
     }
@@ -98,8 +100,14 @@ mod tests {
     }
 
     fn bad(path: &str) {
-        assert!(checked_relative(path, true).is_err(), "{path:?} should fail");
-        assert!(checked_relative(path, false).is_err(), "{path:?} should fail");
+        assert!(
+            checked_relative(path, true).is_err(),
+            "{path:?} should fail"
+        );
+        assert!(
+            checked_relative(path, false).is_err(),
+            "{path:?} should fail"
+        );
     }
 
     #[test]
@@ -129,7 +137,9 @@ mod tests {
 
     #[test]
     fn windows_reserved_names_trailing_dots_and_spaces_are_refused_there_only() {
-        for path in ["CON.txt", "com1", "NUL", "LPT9.log", "name.", "name ", "a/CON"] {
+        for path in [
+            "CON.txt", "com1", "NUL", "LPT9.log", "name.", "name ", "a/CON",
+        ] {
             assert!(
                 checked_relative(path, true).is_err(),
                 "{path:?} should fail with Windows rules"

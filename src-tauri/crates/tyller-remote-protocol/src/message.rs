@@ -8,14 +8,17 @@
 mod codec;
 mod exec;
 
-use std::io;
 #[cfg(test)]
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::handshake::Hello;
-use tyller_workspace_core::confined::{ConfinedError, ConfinedOutcome, ConfinedRead};
+#[cfg(test)]
+use std::io;
+#[cfg(test)]
+use tyller_workspace_core::confined::ConfinedError;
+use tyller_workspace_core::confined::{ConfinedOutcome, ConfinedRead};
 use tyller_workspace_core::exec::capture::Captured;
 #[cfg(test)]
 use tyller_workspace_core::exec::capture::Limits;
@@ -48,19 +51,30 @@ pub const PTY_CHUNK: usize = 64 * 1024;
 pub enum Envelope {
     /// Each side's first message; see `handshake`.
     Hello(Hello),
-    Request { id: CallId, call: Call },
+    Request {
+        id: CallId,
+        call: Call,
+    },
     Response {
         id: CallId,
         result: Result<Reply, WireError>,
     },
     /// Asks the agent to stop working on a request; it still answers it.
-    Cancel { id: CallId },
-    Ping { nonce: u64 },
-    Pong { nonce: u64 },
+    Cancel {
+        id: CallId,
+    },
+    Ping {
+        nonce: u64,
+    },
+    Pong {
+        nonce: u64,
+    },
     /// From the agent, unasked: watched directories whose listing changed
     /// and watched files whose stamp moved (debounced), as `SetWatch` named
     /// them in canonical form.
-    Changed { paths: Vec<String> },
+    Changed {
+        paths: Vec<String>,
+    },
     /// To the agent, unanswered (an unknown id is ignored: the terminal may
     /// have just ended): keystrokes, in order.
     PtyWrite {
@@ -205,41 +219,84 @@ pub struct PtySizeReply {
 pub enum Call {
     /// The directories this session may touch; every later path is checked
     /// against them on the agent.
-    SetRoots { roots: Vec<String> },
-    Metadata { path: String },
-    SymlinkMetadata { path: String },
-    Canonicalize { path: String },
-    ReadLink { path: String },
-    ReadDir { path: String },
-    Read { path: String, request: ReadRequest },
-    ReadConfined { path: String, request: ConfinedRead },
+    SetRoots {
+        roots: Vec<String>,
+    },
+    Metadata {
+        path: String,
+    },
+    SymlinkMetadata {
+        path: String,
+    },
+    Canonicalize {
+        path: String,
+    },
+    ReadLink {
+        path: String,
+    },
+    ReadDir {
+        path: String,
+    },
+    Read {
+        path: String,
+        request: ReadRequest,
+    },
+    ReadConfined {
+        path: String,
+        request: ConfinedRead,
+    },
     WriteAtomic {
         path: String,
         #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
     },
-    CreateFile { path: String },
-    CreateDirAll { path: String },
-    Rename { from: String, to: String },
-    ReplaceFile { from: String, to: String },
-    RemoveFile { path: String },
-    RemoveDirAll { path: String },
-    CopyFile { from: String, to: String },
-    Grep { request: GrepRequest },
-    Glob { request: GlobRequest },
+    CreateFile {
+        path: String,
+    },
+    CreateDirAll {
+        path: String,
+    },
+    Rename {
+        from: String,
+        to: String,
+    },
+    ReplaceFile {
+        from: String,
+        to: String,
+    },
+    RemoveFile {
+        path: String,
+    },
+    RemoveDirAll {
+        path: String,
+    },
+    CopyFile {
+        from: String,
+        to: String,
+    },
+    Grep {
+        request: GrepRequest,
+    },
+    Glob {
+        request: GlobRequest,
+    },
     ListFiles {
         root: String,
         show_hidden: bool,
         max_depth: Option<u64>,
     },
-    Exec { spec: WireExecSpec },
+    Exec {
+        spec: WireExecSpec,
+    },
     /// The agent user's home directory, canonical. Outside the roots: it is
     /// where a folder picker starts.
     Home,
     /// A directory's canonical path and the names of its subdirectories,
     /// outside the roots, as a folder dialog shows them: no file names, no
     /// contents. What a remote folder is picked (and authorized) with.
-    BrowseDirs { path: String },
+    BrowseDirs {
+        path: String,
+    },
     /// Replaces the whole watched set: directories (inside the roots) and
     /// files (whose parent is inside them). Empty stops watching. Changes
     /// arrive as `Envelope::Changed`.
@@ -327,151 +384,9 @@ pub enum Reply {
     Shells(Vec<String>),
 }
 
-/// An error from the agent, rebuilt on the client as the same kind of error
-/// with the same text, so callers keep producing today's messages.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum WireError {
-    Io { kind: WireErrorKind, message: String },
-    Confined(WireConfinedError),
-    /// Search engines report errors as text (`Result<_, String>`).
-    Message(String),
-    /// The request itself was wrong: before the handshake, outside the roots
-    /// it may touch, or not understood.
-    Protocol(String),
-}
-
-impl WireError {
-    pub fn from_io(error: &io::Error) -> Self {
-        Self::Io {
-            kind: WireErrorKind::of(error.kind()),
-            message: error.to_string(),
-        }
-    }
-
-    /// The `io::Error` a caller of the `Workspace` trait sees.
-    pub fn into_io(self) -> io::Error {
-        match self {
-            Self::Io { kind, message } => io::Error::new(kind.to_io(), message),
-            Self::Confined(error) => {
-                io::Error::new(io::ErrorKind::PermissionDenied, error.to_string())
-            }
-            Self::Message(message) => io::Error::other(message),
-            Self::Protocol(message) => io::Error::new(io::ErrorKind::PermissionDenied, message),
-        }
-    }
-}
-
-impl From<&ConfinedError> for WireError {
-    fn from(error: &ConfinedError) -> Self {
-        match error {
-            ConfinedError::Io(error) => Self::from_io(error),
-            ConfinedError::NotAFile => Self::Confined(WireConfinedError::NotAFile),
-            ConfinedError::Inexact => Self::Confined(WireConfinedError::Inexact),
-            ConfinedError::Outside => Self::Confined(WireConfinedError::Outside),
-            ConfinedError::Refused(why) => Self::Confined(WireConfinedError::Refused(why.clone())),
-        }
-    }
-}
-
-impl WireError {
-    /// The `ConfinedError` a caller of `read_confined` sees.
-    pub fn into_confined(self) -> ConfinedError {
-        match self {
-            Self::Confined(WireConfinedError::NotAFile) => ConfinedError::NotAFile,
-            Self::Confined(WireConfinedError::Inexact) => ConfinedError::Inexact,
-            Self::Confined(WireConfinedError::Outside) => ConfinedError::Outside,
-            Self::Confined(WireConfinedError::Refused(why)) => ConfinedError::Refused(why),
-            // A path outside the session's roots is outside every root.
-            Self::Protocol(_) => ConfinedError::Outside,
-            other => ConfinedError::Io(other.into_io()),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum WireConfinedError {
-    NotAFile,
-    Inexact,
-    Outside,
-    Refused(String),
-}
-
-impl std::fmt::Display for WireConfinedError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NotAFile => f.write_str("not a regular file"),
-            Self::Inexact => f.write_str("path cannot be represented exactly"),
-            Self::Outside => f.write_str("outside the allowed roots"),
-            Self::Refused(why) => f.write_str(why),
-        }
-    }
-}
-
-macro_rules! error_kinds {
-    ($($kind:ident),* $(,)?) => {
-        /// `io::ErrorKind` by name, so both ends agree whatever their Rust
-        /// version; a kind this side does not know arrives as `Other`.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-        pub enum WireErrorKind {
-            $($kind,)*
-            #[serde(other)]
-            Other,
-        }
-
-        impl WireErrorKind {
-            pub fn of(kind: io::ErrorKind) -> Self {
-                match kind {
-                    $(io::ErrorKind::$kind => Self::$kind,)*
-                    _ => Self::Other,
-                }
-            }
-
-            pub fn to_io(self) -> io::ErrorKind {
-                match self {
-                    $(Self::$kind => io::ErrorKind::$kind,)*
-                    Self::Other => io::ErrorKind::Other,
-                }
-            }
-        }
-
-        #[cfg(test)]
-        const ALL_KINDS: &[io::ErrorKind] = &[$(io::ErrorKind::$kind,)*];
-    };
-}
-
-error_kinds!(
-    NotFound,
-    PermissionDenied,
-    ConnectionRefused,
-    ConnectionReset,
-    ConnectionAborted,
-    NotConnected,
-    AddrInUse,
-    BrokenPipe,
-    AlreadyExists,
-    WouldBlock,
-    NotADirectory,
-    IsADirectory,
-    DirectoryNotEmpty,
-    ReadOnlyFilesystem,
-    StaleNetworkFileHandle,
-    InvalidInput,
-    InvalidData,
-    TimedOut,
-    WriteZero,
-    StorageFull,
-    FileTooLarge,
-    ResourceBusy,
-    Deadlock,
-    CrossesDevices,
-    TooManyLinks,
-    InvalidFilename,
-    ArgumentListTooLong,
-    Interrupted,
-    Unsupported,
-    UnexpectedEof,
-    OutOfMemory,
-);
-
+mod error;
+#[cfg(test)]
+use error::ALL_KINDS;
+pub use error::{WireConfinedError, WireError, WireErrorKind};
 #[cfg(test)]
 mod tests;

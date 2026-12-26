@@ -75,7 +75,10 @@ fn read_until(
                 }
             }
             Ok(PtyEvent::Exit { code, reason }) => {
-                return (String::from_utf8_lossy(&out).into_owned(), Some((code, reason)))
+                return (
+                    String::from_utf8_lossy(&out).into_owned(),
+                    Some((code, reason)),
+                )
             }
             Err(RecvTimeoutError::Timeout) => {
                 panic!("timed out; so far: {}", String::from_utf8_lossy(&out))
@@ -123,9 +126,7 @@ fn a_dropped_connection_leaves_its_shell_running_and_the_next_connection_can_lis
         remote.pty_open(spec).unwrap()
     };
     let remote1 = c1.remote.as_ref().unwrap();
-    remote1
-        .pty_write(id, b"echo round-one\r")
-        .unwrap();
+    remote1.pty_write(id, b"echo round-one\r").unwrap();
     let (out, exit) = read_until(remote1, id, &events1, |s| s.contains("round-one"));
     assert!(exit.is_none(), "{out:?}");
     drop(events1);
@@ -185,7 +186,10 @@ fn an_exited_shell_stays_listable_with_its_code() {
     let mut c2 = connect_host(ptys.clone(), &root);
     let remote2 = c2.remote.as_ref().unwrap();
     let list = remote2.host_list().unwrap();
-    let info = list.iter().find(|p| p.id == id).expect("exited shell listed");
+    let info = list
+        .iter()
+        .find(|p| p.id == id)
+        .expect("exited shell listed");
     let ex = info.exit.as_ref().expect("exit recorded");
     assert_eq!(ex.code, Some(7));
 
@@ -231,7 +235,10 @@ fn detach_and_reattach_survive_until_explicit_close() {
     let mut c2 = connect_host(ptys.clone(), &root);
     let remote2 = c2.remote.as_ref().unwrap();
     let list = remote2.host_list().unwrap();
-    let info = list.iter().find(|p| p.id == id).expect("detached shell listed");
+    let info = list
+        .iter()
+        .find(|p| p.id == id)
+        .expect("detached shell listed");
     assert!(info.exit.is_none(), "a detach must not end the shell");
 
     let events2 = remote2.pty_attach_events(id).unwrap();

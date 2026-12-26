@@ -762,11 +762,7 @@ fn pending_decisions_are_scoped_to_their_owning_window_and_pane() {
     assert_eq!(broker.pending_count(), 2);
 
     // Neither window can answer a decision owned by the other window.
-    assert!(!broker.resolve(
-        "settings",
-        &main_id,
-        HookDecision::Allow { remember: None }
-    ));
+    assert!(!broker.resolve("settings", &main_id, HookDecision::Allow { remember: None }));
     assert!(!broker.resolve(
         "main",
         &settings_id,
@@ -778,11 +774,7 @@ fn pending_decisions_are_scoped_to_their_owning_window_and_pane() {
     assert_eq!(broker.pending_count(), 2);
 
     // Each owning window answers only its own pane's decision.
-    assert!(broker.resolve(
-        "main",
-        &main_id,
-        HookDecision::Allow { remember: None }
-    ));
+    assert!(broker.resolve("main", &main_id, HookDecision::Allow { remember: None }));
     assert!(broker.resolve(
         "settings",
         &settings_id,
@@ -823,11 +815,7 @@ fn main_window_pane_decisions_answer_only_for_their_exact_pty() {
     assert!(!broker.respond_for_pty(&settings_id, 2, HookDecision::Ask));
     assert_eq!(broker.pending_count(), 2);
 
-    assert!(broker.respond_for_pty(
-        &main_id,
-        1,
-        HookDecision::Allow { remember: None }
-    ));
+    assert!(broker.respond_for_pty(&main_id, 1, HookDecision::Allow { remember: None }));
     assert_eq!(broker.pending_count(), 1);
     assert_eq!(
         main_receiver.try_recv().unwrap(),

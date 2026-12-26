@@ -1,0 +1,162 @@
+use super::*;
+
+pub(super) fn decide_stop(
+    admission: Admission<'_>,
+    s: &Session,
+    host: &mut Workers,
+    id: &str,
+    allow: bool,
+) -> Result<Value, String> {
+    let Admission {
+        app,
+        req,
+        meta,
+        session,
+        permissions,
+        view,
+        team_path,
+        ..
+    } = admission;
+    if !permissions.allows(Permission::Stop) {
+        return Err("permission denied".into());
+    }
+    let team = super::super::super::team_store::load(&team_path)?;
+    let (run_id, pty, pane) = {
+        let c = host
+            .coordinators
+            .get(&req.space_id)
+            .filter(|c| c.valid(app, &s.model, meta, &team))
+            .ok_or("stale_context")?;
+        let stop = c
+            .stops
+            .get(id)
+            .filter(|p| p.until > clock())
+            .ok_or("expired")?;
+        let run = host
+            .live
+            .get(&stop.run)
+            .filter(|r| stop.matches(r, &session, c.pty))
+            .ok_or("stale_context")?;
+        (stop.run.clone(), run.pty, run.pane)
+    };
+    let target = app.state::<PtyState>();
+    if target.pane_target(pane, Some(pty)).is_none() {
+        return Err("stale_context".into());
+    }
+    if allow {
+        crate::modules::pty::worker::stop(app, &target, pty)?;
+        let _ = host.registry.record_exit(&view, &run_id, &pty.to_string());
+        host.leave(&run_id, Some("stopped"));
+    }
+    host.coordinators
+        .get_mut(&req.space_id)
+        .ok_or("stale_context")?
+        .stops
+        .remove(id);
+
+    Ok(host.snapshot(&view))
+}
+
+pub(super) fn claim_proposals(
+    admission: Admission<'_>,
+    s: &Session,
+    host: &mut Workers,
+    ids: &[String],
+    mut response: Value,
+) -> Result<Value, String> {
+    let Admission {
+        app,
+        req,
+        meta,
+        permissions,
+        team_path,
+        ..
+    } = admission;
+    if !permissions.allows(Permission::Assign) || !permissions.allows(Permission::Approve) {
+        return Err("permission denied".into());
+    }
+    let team = super::super::super::team_store::load(&team_path)?;
+    let c = host
+        .coordinators
+        .get_mut(&req.space_id)
+        .filter(|c| c.valid(app, &s.model, meta, &team))
+        .ok_or("stale_context")?;
+    let settings = agent_settings(app);
+    response["members"] = json!(c
+        .claim(ids, &team, clock())?
+        .iter()
+        .map(|m| delegation::with_command(m, &settings))
+        .collect::<Vec<_>>());
+    Ok(response)
+}
+
+pub(super) fn decline_proposals(
+    admission: Admission<'_>,
+    s: &Session,
+    host: &mut Workers,
+    ids: &[String],
+) -> Result<Value, String> {
+    let Admission {
+        app,
+        req,
+        meta,
+        permissions,
+        team_path,
+        view,
+        ..
+    } = admission;
+    if !permissions.allows(Permission::Assign) || !permissions.allows(Permission::Approve) {
+        return Err("permission denied".into());
+    }
+    let team = super::super::super::team_store::load(&team_path)?;
+    let c = host
+        .coordinators
+        .get_mut(&req.space_id)
+        .filter(|c| c.valid(app, &s.model, meta, &team))
+        .ok_or("stale_context")?;
+    let declined = c.decline(ids, &team, clock(), permissions)?;
+    let now = clock();
+    host.tasklists.mark_declined(&req.space_id, &declined, now);
+
+    Ok(host.snapshot(&view))
+}
+
+pub(super) fn stop_run(
+    admission: Admission<'_>,
+    s: &Session,
+    host: &mut Workers,
+    run_id: &str,
+    revision: u64,
+) -> Result<Value, String> {
+    let Admission {
+        app,
+        req,
+        permissions,
+        view,
+        ..
+    } = admission;
+    if !permissions.allows(Permission::Stop) {
+        return Err("permission denied".into());
+    }
+    let (pty, pane, tab) = {
+        let live = host
+            .live
+            .get(run_id)
+            .filter(|r| stoppable(r, &req.space_id, req.activation_epoch, revision))
+            .ok_or("stale_context")?;
+        (live.pty, live.pane, live.tab)
+    };
+    let (terminal, meta) = terminal_leaf(&s.model, tab, pane).ok_or("stale_context")?;
+    if terminal.private || meta.id != req.space_id {
+        return Err("stale_context".into());
+    }
+    let target = app.state::<PtyState>();
+    if target.pane_target(pane, Some(pty)).is_none() {
+        return Err("stale_context".into());
+    }
+    crate::modules::pty::worker::stop(app, &target, pty)?;
+    let _ = host.registry.record_exit(&view, run_id, &pty.to_string());
+    host.leave(run_id, Some(tasks::STOPPED_BY_PERSON));
+
+    Ok(host.snapshot(&view))
+}

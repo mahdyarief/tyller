@@ -11,8 +11,8 @@ use std::path::Path;
 
 use serde::Serialize;
 pub(crate) use tyller_state::settings::names_freebuff;
-use tyller_state::settings::AgentBrief;
 pub use tyller_state::settings::valid_agent_id;
+use tyller_state::settings::AgentBrief;
 
 use crate::modules::agent_command::{is_env_name, ResolvedAgent};
 use crate::modules::lsp;

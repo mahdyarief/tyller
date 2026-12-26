@@ -119,13 +119,25 @@ pub async fn fs_drop_html(
     Ok(())
 }
 
-pub fn serve<R: Runtime>(context: UriSchemeContext<'_, R>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
+pub fn serve<R: Runtime>(
+    context: UriSchemeContext<'_, R>,
+    request: Request<Vec<u8>>,
+    responder: UriSchemeResponder,
+) {
     let app = context.app_handle();
     let owner = context.webview_label().to_owned();
-    responder.respond(respond_for_label(&app.state::<HtmlPreviews>(), &owner, &request));
+    responder.respond(respond_for_label(
+        &app.state::<HtmlPreviews>(),
+        &owner,
+        &request,
+    ));
 }
 
-pub(crate) fn respond_for_label(state: &HtmlPreviews, owner: &str, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+pub(crate) fn respond_for_label(
+    state: &HtmlPreviews,
+    owner: &str,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
     let token = match parse_token(&request.uri().to_string()) {
         Some(token) => token,
         None => return plain(404),
@@ -133,7 +145,10 @@ pub(crate) fn respond_for_label(state: &HtmlPreviews, owner: &str, request: &Req
     let key = format!("{owner}:{token}");
     if request.method() == "HEAD" {
         let found = match state.state.lock() {
-            Ok(previews) => previews.entries.get(&key).is_some_and(|preview| preview.owner == owner),
+            Ok(previews) => previews
+                .entries
+                .get(&key)
+                .is_some_and(|preview| preview.owner == owner),
             Err(_) => return plain(500),
         };
         return plain(if found { 200 } else { 404 });
@@ -203,10 +218,16 @@ mod tests {
             Some(token.to_string())
         );
         assert_eq!(
-            parse_token(&format!("tyller-doc://{}/preview.html", token.to_uppercase())),
+            parse_token(&format!(
+                "tyller-doc://{}/preview.html",
+                token.to_uppercase()
+            )),
             Some(token.to_string())
         );
-        assert_eq!(parse_token(&format!("tyller-doc://{token}")), Some(token.to_string()));
+        assert_eq!(
+            parse_token(&format!("tyller-doc://{token}")),
+            Some(token.to_string())
+        );
         assert_eq!(parse_token("asset://localhost/x"), None);
         assert_eq!(parse_token("tyller-doc://short/preview.html"), None);
         assert_eq!(parse_token("tyller-doc://../etc/passwd"), None);

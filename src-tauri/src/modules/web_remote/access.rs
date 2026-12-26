@@ -7,8 +7,8 @@
 //! with the authenticated device and grant epoch that first used it.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::PathBuf;
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Mutex, OnceLock};
 
@@ -115,7 +115,15 @@ pub trait AccessProvider: Send + Sync {
         expected_version: u64,
         confirmed: bool,
     ) -> Result<Option<u32>, AccessError> {
-        let _ = (scope, action, space_id, tab_id, mode, expected_version, confirmed);
+        let _ = (
+            scope,
+            action,
+            space_id,
+            tab_id,
+            mode,
+            expected_version,
+            confirmed,
+        );
         Err(AccessError::denied("access provider not wired"))
     }
     /// A terminal tab running one of the host's installed shells (the
@@ -251,13 +259,7 @@ impl DocumentRegistry {
         self.bind_for(doc, device, epoch, None)
     }
 
-    pub fn bind_for(
-        &self,
-        doc: &str,
-        device: &str,
-        epoch: u64,
-        session: Option<&str>,
-    ) -> bool {
+    pub fn bind_for(&self, doc: &str, device: &str, epoch: u64, session: Option<&str>) -> bool {
         if !valid_document_nonce(doc) {
             return false;
         }
@@ -386,8 +388,14 @@ mod tests {
         assert!(r.bind_for(&n, "dev1", 0, Some("sess-a")));
         assert!(r.valid(&n, "dev1", 0, Some("sess-a")));
         assert!(!r.valid(&n, "dev1", 0, Some("sess-b")));
-        assert!(!r.bind(&n, "dev1", 0), "app-bound doc must not be read as monitor");
-        assert!(!r.valid(&n, "dev1", 0, None), "omitted session must not wildcard an app-bound doc");
+        assert!(
+            !r.bind(&n, "dev1", 0),
+            "app-bound doc must not be read as monitor"
+        );
+        assert!(
+            !r.valid(&n, "dev1", 0, None),
+            "omitted session must not wildcard an app-bound doc"
+        );
         assert!(r.valid(&n, "dev1", 0, Some("sess-a")));
         assert!(!r.bind_for(&n, "dev1", 0, Some("sess-b")));
         let gen = r.open(&n).unwrap();

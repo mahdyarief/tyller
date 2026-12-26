@@ -4,6 +4,8 @@ How files are sized, named and shared. `CONTRIBUTING.md` has the quality bar and
 
 `pnpm check:standards` checks file size and naming, locally and in CI (`scripts/check-code-standards.mjs`).
 
+Rust code is formatted with `cargo fmt --all` in `src-tauri`, and CI checks it with `cargo fmt --all -- --check`.
+
 ## File size
 
 A source file has at most **500 lines**. Split by responsibility, not by line number: a type with its methods, a group of functions with one caller, a component with its own state.

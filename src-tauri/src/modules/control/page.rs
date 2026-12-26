@@ -41,7 +41,10 @@ pub(super) fn page_for_window(
     Ok(Some((client, connected)))
 }
 
-fn resolve(app: &tauri::AppHandle, space: &str) -> Result<Option<(RelayClient, bool)>, &'static str> {
+fn resolve(
+    app: &tauri::AppHandle,
+    space: &str,
+) -> Result<Option<(RelayClient, bool)>, &'static str> {
     let meta = app
         .state::<WorkspaceService>()
         .remote_space_meta(space)
@@ -49,7 +52,12 @@ fn resolve(app: &tauri::AppHandle, space: &str) -> Result<Option<(RelayClient, b
         .flatten()
         .ok_or("stale_context")?;
     let web = app.state::<WebRemoteState>();
-    page_for_window(web.relay_sessions().as_deref(), &web.devices(), meta.window(), space)
+    page_for_window(
+        web.relay_sessions().as_deref(),
+        &web.devices(),
+        meta.window(),
+        space,
+    )
 }
 
 /// The client a terminal's request belongs to: the one page or desktop window
@@ -77,9 +85,8 @@ pub(super) fn unchanged(
     client: &RelayClient,
 ) -> bool {
     resolve(app, &context.space_id).is_ok_and(|now| now.is_some_and(|(now, _)| now == *client))
-        && control_context(app, pane).is_ok_and(|now| {
-            now.space_id == context.space_id && now.tab_id == context.tab_id
-        })
+        && control_context(app, pane)
+            .is_ok_and(|now| now.space_id == context.space_id && now.tab_id == context.tab_id)
 }
 
 pub(super) fn ask(
@@ -135,7 +142,13 @@ impl ControlState {
                 .map(|call| call.still.clone())
         };
         // Checked without the lock: `still` reads the workspace.
-        let still = mine(self.0.pending.lock().expect("control pending poisoned").get(id));
+        let still = mine(
+            self.0
+                .pending
+                .lock()
+                .expect("control pending poisoned")
+                .get(id),
+        );
         if !still.is_some_and(|still| still()) {
             return false;
         }
@@ -182,9 +195,11 @@ pub(crate) fn turn(
 ) -> Result<Value, AccessError> {
     let turn: Turn = serde_json::from_value(args)
         .map_err(|_| AccessError::invalid_request("invalid control request"))?;
-    Ok(json!(app
-        .state::<ControlState>()
-        .page_turn(client, &turn.request_id, turn.response)))
+    Ok(json!(app.state::<ControlState>().page_turn(
+        client,
+        &turn.request_id,
+        turn.response
+    )))
 }
 
 #[cfg(test)]

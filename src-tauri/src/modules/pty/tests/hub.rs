@@ -1444,14 +1444,20 @@ fn a_space_window_can_release_and_recover_the_same_output_queue() {
     let queue = h.register(1, PresentationClass::Focused);
     h.attach(token, &[1]);
     let label: Arc<str> = Arc::from("space-a");
-    h.core.apply(Command::MoveView {id:1, label:label.clone()}, h.now);
+    h.core.apply(
+        Command::MoveView {
+            id: 1,
+            label: label.clone(),
+        },
+        h.now,
+    );
     assert!(!h.core.entries[&1].attached);
-    h.core.apply_acks(&h.label(), &[ack(1,0)]);
+    h.core.apply_acks(&h.label(), &[ack(1, 0)]);
     assert!(!h.core.entries[&1].attached);
-    h.core.apply_acks(&label, &[ack(1,0)]);
+    h.core.apply_acks(&label, &[ack(1, 0)]);
     assert!(h.core.entries[&1].attached);
-    h.core.apply(Command::RemoveWebview {label},h.now);
-    h.core.apply_acks(&h.label(), &[ack(1,0)]);
+    h.core.apply(Command::RemoveWebview { label }, h.now);
+    h.core.apply_acks(&h.label(), &[ack(1, 0)]);
     assert!(h.core.entries[&1].attached);
     assert!(Arc::ptr_eq(&h.core.entries[&1].queue, &queue));
 }
@@ -1465,6 +1471,7 @@ fn a_terminal_in_a_background_tab_stays_attached_until_its_window_goes() {
     h.attach(token, &[1]);
     assert!(queue.attached());
     assert!(queue.unwatched());
-    h.core.apply(Command::ResetWebview { label: h.label() }, h.now);
+    h.core
+        .apply(Command::ResetWebview { label: h.label() }, h.now);
     assert!(!queue.attached());
 }

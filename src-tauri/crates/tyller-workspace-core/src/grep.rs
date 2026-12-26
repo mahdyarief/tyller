@@ -214,7 +214,10 @@ pub fn grep(
     cancel: &(dyn Fn() -> bool + Sync),
 ) -> Result<GrepResponse, String> {
     let matcher = match &request.pattern {
-        GrepPattern::Regex { pattern, case_insensitive } => {
+        GrepPattern::Regex {
+            pattern,
+            case_insensitive,
+        } => {
             if pattern.is_empty() {
                 return Err("empty pattern".into());
             }
@@ -401,5 +404,4 @@ mod tests {
             out.files_scanned
         );
     }
-
 }

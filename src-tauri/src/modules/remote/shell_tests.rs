@@ -199,16 +199,24 @@ fn a_background_process_on_the_server_can_be_stopped() {
 #[cfg(unix)]
 fn shell_profiles_belong_to_the_connected_server() {
     let r = remote("shell-profiles");
-    let WorkspaceEnv::Ssh { host } = &r.env else { unreachable!() };
+    let WorkspaceEnv::Ssh { host } = &r.env else {
+        unreachable!()
+    };
     let registry = super::registry::global().unwrap();
     let lease = registry.lease(host).unwrap();
     let paths = lease.client.shells().unwrap();
     assert!(paths.iter().any(|p| p == "/bin/sh"));
-    let (wire, _, _events) = lease.client.pty_open(tyller_remote_protocol::message::PtySpec {
-        cwd: Some(r.root.clone()),
-        cols: 80, rows: 24, blocks: false,
-        command: Some(vec!["/bin/sh".into()]), env: vec![],
-    }).unwrap();
+    let (wire, _, _events) = lease
+        .client
+        .pty_open(tyller_remote_protocol::message::PtySpec {
+            cwd: Some(r.root.clone()),
+            cols: 80,
+            rows: 24,
+            blocks: false,
+            command: Some(vec!["/bin/sh".into()]),
+            env: vec![],
+        })
+        .unwrap();
     lease.client.pty_close(wire).unwrap();
     registry.disconnect(host);
     let deadline = std::time::Instant::now() + Duration::from_secs(3);

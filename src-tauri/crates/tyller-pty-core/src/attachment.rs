@@ -72,7 +72,10 @@ mod tests {
     fn a_view_takes_the_lease_from_the_previous_view() {
         let viewed = source().view(Arc::from("space-a"), 12);
         assert!(viewed.authorizes("space-a", 12, 1));
-        assert!(!viewed.authorizes("main", 11, 0), "the old view lost its lease");
+        assert!(
+            !viewed.authorizes("main", 11, 0),
+            "the old view lost its lease"
+        );
         // The same label viewing again (a reload) gets a newer lease.
         let again = viewed.view(Arc::from("space-a"), 13);
         assert!(again.authorizes("space-a", 13, 2));

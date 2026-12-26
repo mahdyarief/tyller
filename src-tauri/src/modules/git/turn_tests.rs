@@ -396,10 +396,7 @@ fn pieces_of_a_finished_turn_are_undone_one_after_another() {
     // A person's own edit in between still stops it.
     repo.write("a.txt", "mine\n");
     let refused = undo_in(&repo, &page, "a.txt", None);
-    assert!(matches!(
-        refused.refusal,
-        Some(UndoRefusal::Changed { .. })
-    ));
+    assert!(matches!(refused.refusal, Some(UndoRefusal::Changed { .. })));
     assert_eq!(repo.read("a.txt"), "mine\n");
 }
 

@@ -184,8 +184,9 @@ impl Chord {
             EditorUndo | EditorRedo | EditorSave | EditorCodeComplete => EDITOR,
             TerminalClear | TerminalScrollToBottom => TERMINAL_SURFACE,
             TerminalHistoryPrev | TerminalHistoryNext => ALL,
-            BlocksPrev | BlocksNext | PaneSwapLeft | PaneSwapRight
-            | PaneSwapUp | PaneSwapDown => TERMINAL_SURFACE | TERMINAL_CHROME,
+            BlocksPrev | BlocksNext | PaneSwapLeft | PaneSwapRight | PaneSwapUp | PaneSwapDown => {
+                TERMINAL_SURFACE | TERMINAL_CHROME
+            }
             SidebarToggle if !self.shift => ALL & !TERMINAL_SURFACE,
             _ => ALL,
         }

@@ -37,11 +37,21 @@ fn a_refused_agent_command_shows_its_code_without_a_flag() {
     let line = |values: &[&str]| failure_line(args(values), &error);
     let json = json!({"ok": false, "error": {"code": "stale_context", "message": "Public operation rejected"}});
     for command in [["agent", "status"], ["task", "complete"]] {
-        assert_eq!(serde_json::from_str::<Value>(&line(&command)).unwrap(), json);
+        assert_eq!(
+            serde_json::from_str::<Value>(&line(&command)).unwrap(),
+            json
+        );
     }
-    assert_eq!(serde_json::from_str::<Value>(&line(&["ping", "--json"])).unwrap(), json);
+    assert_eq!(
+        serde_json::from_str::<Value>(&line(&["ping", "--json"])).unwrap(),
+        json
+    );
     assert_eq!(line(&["ping"]), "tyller: Public operation rejected");
-    assert_eq!(line(&["task"]), "tyller: Public operation rejected", "a file named task");
+    assert_eq!(
+        line(&["task"]),
+        "tyller: Public operation rejected",
+        "a file named task"
+    );
 }
 
 #[test]
@@ -97,7 +107,11 @@ fn help_is_understood_on_every_command() {
             assert_eq!(cli_code(args(typed)), 0, "{typed:?}");
         }
     }
-    for typed in [&["agent", "--help"][..], &["agent", "spawn", "--help"], &["task", "-h"]] {
+    for typed in [
+        &["agent", "--help"][..],
+        &["agent", "spawn", "--help"],
+        &["task", "-h"],
+    ] {
         assert_eq!(cli_code(args(typed)), 0, "{typed:?}");
     }
 }
@@ -141,7 +155,11 @@ fn parses_remote_inventory_and_assign_requests() {
     );
 
     let config = parse_args(args(&[
-        "remote", "assign", "--device=dev1", "--epoch=3", "--clear",
+        "remote",
+        "assign",
+        "--device=dev1",
+        "--epoch=3",
+        "--clear",
     ]))
     .expect("parse clear");
     assert_eq!(
@@ -162,13 +180,16 @@ fn remote_assign_rejects_ambiguous_or_missing_flags() {
     for values in [
         vec!["remote", "assign", "--device", "dev1", "--epoch", "1"],
         vec![
-            "remote", "assign", "--device", "dev1", "--epoch", "1", "--space", "default",
-            "--clear",
+            "remote", "assign", "--device", "dev1", "--epoch", "1", "--space", "default", "--clear",
         ],
         vec!["remote", "assign", "--epoch", "1", "--space", "default"],
         vec!["remote", "assign", "--device", "dev1", "--space", "default"],
-        vec!["remote", "assign", "--device", "dev1", "--epoch", "x", "--space", "default"],
-        vec!["remote", "assign", "--device", "dev1", "--epoch", "1", "--space", " "],
+        vec![
+            "remote", "assign", "--device", "dev1", "--epoch", "x", "--space", "default",
+        ],
+        vec![
+            "remote", "assign", "--device", "dev1", "--epoch", "1", "--space", " ",
+        ],
         vec!["remote", "inventory", "extra"],
         vec!["remote", "unknown"],
     ] {

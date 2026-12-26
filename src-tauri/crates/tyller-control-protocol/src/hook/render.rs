@@ -13,7 +13,10 @@ const MAX_DENY_MESSAGE: usize = 1000;
 pub fn is_decision_event(agent: AgentName, event: &str) -> bool {
     matches!(
         (agent, event),
-        (AgentName::Claude | AgentName::OpenClaude | AgentName::Codex, "PermissionRequest")
+        (
+            AgentName::Claude | AgentName::OpenClaude | AgentName::Codex,
+            "PermissionRequest"
+        )
     )
 }
 
@@ -91,17 +94,27 @@ mod tests {
         assert!(!is_decision_event(AgentName::Claude, "PreToolUse"));
         assert!(!is_decision_event(AgentName::Gemini, "PermissionRequest"));
         assert!(!is_decision_event(AgentName::Pi, "PermissionRequest"));
-        assert!(!is_decision_event(AgentName::CommandCode, "PermissionRequest"));
+        assert!(!is_decision_event(
+            AgentName::CommandCode,
+            "PermissionRequest"
+        ));
     }
 
     #[test]
     fn openclaude_answers_exactly_as_claude() {
-        assert!(is_decision_event(AgentName::OpenClaude, "PermissionRequest"));
+        assert!(is_decision_event(
+            AgentName::OpenClaude,
+            "PermissionRequest"
+        ));
         for decision in [
             HookDecision::Allow { remember: Some(0) },
-            HookDecision::Deny { message: None, interrupt: true },
+            HookDecision::Deny {
+                message: None,
+                interrupt: true,
+            },
         ] {
-            let answer = |agent| decision_output(agent, "PermissionRequest", &decision, &original());
+            let answer =
+                |agent| decision_output(agent, "PermissionRequest", &decision, &original());
             assert_eq!(answer(AgentName::OpenClaude), answer(AgentName::Claude));
         }
     }

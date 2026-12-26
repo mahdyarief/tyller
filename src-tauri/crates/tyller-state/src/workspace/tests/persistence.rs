@@ -78,7 +78,13 @@ fn legacy_fixtures_restore_without_format_loss() {
                 space[key] = json!(space[key].as_f64().unwrap());
             }
         }
-        for key in expected.as_object().unwrap().keys().cloned().collect::<Vec<_>>() {
+        for key in expected
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+        {
             if key.starts_with("state:") && key != "state:default" {
                 add_missing_pane_ids(&mut expected[key], &mut shared_next);
             }
@@ -252,7 +258,10 @@ fn private_terminal_tabs_round_trip_and_stay_private() {
     assert_eq!(tabs.len(), 5);
     assert_eq!(tabs[0]["kind"], "terminal");
     assert_eq!(tabs[0]["private"], true);
-    assert!(tabs[0].get("local").is_none(), "never the React window-local marker");
+    assert!(
+        tabs[0].get("local").is_none(),
+        "never the React window-local marker"
+    );
     assert_eq!(disk["state:default"]["activeTabIndex"], 0);
 
     let restored = from_json(disk.clone());
@@ -530,11 +539,15 @@ fn both_markers_absent_one_or_mixed_versions_validate_independently() {
             let mut doc = base.clone();
             match &version {
                 Some(v) => doc["version"] = v.clone(),
-                None => { doc.as_object_mut().unwrap().remove("version"); }
+                None => {
+                    doc.as_object_mut().unwrap().remove("version");
+                }
             }
             match &schema {
                 Some(v) => doc["schemaVersion"] = v.clone(),
-                None => { doc.as_object_mut().unwrap().remove("schemaVersion"); }
+                None => {
+                    doc.as_object_mut().unwrap().remove("schemaVersion");
+                }
             }
             let workspace = from_json(doc.clone());
             let saved = disk_value(&workspace);

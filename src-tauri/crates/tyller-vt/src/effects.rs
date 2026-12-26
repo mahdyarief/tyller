@@ -1,7 +1,7 @@
 use std::{collections::VecDeque, ffi::c_void, mem, ptr, slice};
 use tyller_vt_sys as sys;
 
-use crate::{controls::cursor, Cell, Error, Terminal, TrackedCell};
+use crate::{Cell, Error, Terminal, TrackedCell, controls::cursor};
 
 const REPLY_LIMIT: usize = 256 * 1024;
 const EVENT_PAYLOAD_LIMIT: usize = 256 * 1024;

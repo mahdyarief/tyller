@@ -51,11 +51,14 @@ impl TryFrom<String> for SshHost {
         if host.starts_with('-') {
             return Err(format!("an SSH host cannot start with `-`: {host}"));
         }
-        if host
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';' | '|' | '&'))
-        {
-            return Err(format!("an SSH host cannot contain spaces, quotes or shell characters: {host:?}"));
+        if host.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || matches!(c, '\'' | '"' | '`' | '$' | ';' | '|' | '&')
+        }) {
+            return Err(format!(
+                "an SSH host cannot contain spaces, quotes or shell characters: {host:?}"
+            ));
         }
         Ok(Self(host))
     }
@@ -341,7 +344,10 @@ mod wire_tests {
 
     #[test]
     fn a_missing_env_means_local() {
-        assert!(matches!(WorkspaceEnv::from_option(None), WorkspaceEnv::Local));
+        assert!(matches!(
+            WorkspaceEnv::from_option(None),
+            WorkspaceEnv::Local
+        ));
         assert!(!WorkspaceEnv::Local.is_wsl());
     }
 }

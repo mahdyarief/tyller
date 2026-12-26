@@ -80,7 +80,9 @@ fn note() -> Value {
 
 fn annotations(op: &str) -> Option<Value> {
     match op {
-        "agent_list" | "agent_status" | "agent_wait" | "task_list" => Some(json!({ "readOnlyHint": true })),
+        "agent_list" | "agent_status" | "agent_wait" | "task_list" => {
+            Some(json!({ "readOnlyHint": true }))
+        }
         "agent_spawn" | "agent_assign" | "task_create" | "task_update" | "task_send"
         | "task_artifact" | "task_inbox" | "task_report" | "task_complete" => {
             Some(json!({ "destructiveHint": false, "openWorldHint": false }))
@@ -387,7 +389,11 @@ mod tests {
                     _ => format!("--{key}"),
                 };
                 words.extend([flag, value.to_string()]);
-                let json = if key == "task" { json!(value.parse::<u32>().unwrap()) } else { json!(value) };
+                let json = if key == "task" {
+                    json!(value.parse::<u32>().unwrap())
+                } else {
+                    json!(value)
+                };
                 args.insert(key.to_string(), json);
             }
             let mcp = validate("agent_spawn", Value::Object(args));
@@ -437,9 +443,15 @@ mod tests {
         assert!(wait.contains("without a cursor"), "{wait}");
         assert!(wait.contains("{runId, name, status: gone}"), "{wait}");
         assert!(wait.contains("current revision"), "{wait}");
-        assert!(wait.contains("do not end your turn before every worker has reported"), "{wait}");
+        assert!(
+            wait.contains("do not end your turn before every worker has reported"),
+            "{wait}"
+        );
         let spawn = tool("agent_spawn").unwrap()["description"].to_string();
-        assert!(spawn.contains("call agent_wait next and keep calling it"), "{spawn}");
+        assert!(
+            spawn.contains("call agent_wait next and keep calling it"),
+            "{spawn}"
+        );
         let update = tool("task_update").unwrap()["description"]
             .as_str()
             .unwrap()
@@ -450,13 +462,9 @@ mod tests {
 
     #[test]
     fn tools_carry_honest_annotations() {
-        for op in [
-            "agent_list",
-            "agent_status",
-            "agent_wait",
-            "task_list",
-        ] {
-            let annotations = annotations(op).unwrap_or_else(|| panic!("{op}: missing annotations"));
+        for op in ["agent_list", "agent_status", "agent_wait", "task_list"] {
+            let annotations =
+                annotations(op).unwrap_or_else(|| panic!("{op}: missing annotations"));
             assert_eq!(annotations, json!({ "readOnlyHint": true }), "{op}");
         }
         for op in [
@@ -470,7 +478,8 @@ mod tests {
             "task_report",
             "task_complete",
         ] {
-            let annotations = annotations(op).unwrap_or_else(|| panic!("{op}: missing annotations"));
+            let annotations =
+                annotations(op).unwrap_or_else(|| panic!("{op}: missing annotations"));
             assert_eq!(
                 annotations,
                 json!({ "destructiveHint": false, "openWorldHint": false }),

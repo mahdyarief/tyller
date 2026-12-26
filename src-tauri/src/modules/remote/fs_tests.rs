@@ -97,7 +97,8 @@ fn the_editor_opens_saves_and_sees_a_change_made_on_the_server() {
     let r = remote("fs-edit");
     let ws = r.ws();
     let path = r.at("src/main.rs");
-    let ReadResult::Text { content, mtime, .. } = read_file_sync_backend(&*ws, &path, false).unwrap()
+    let ReadResult::Text { content, mtime, .. } =
+        read_file_sync_backend(&*ws, &path, false).unwrap()
     else {
         panic!("text");
     };
@@ -276,16 +277,53 @@ fn previews_canonical_paths_and_project_memory_come_from_the_server() {
     let r = remote("fs-reads");
     let readme = r.at("README.md");
     let ws = r.ws();
-    let bytes = ws.read(&readme, tyller_workspace_core::workspace::ReadRequest { offset: 0, limit: 64 }).unwrap().bytes;
+    let bytes = ws
+        .read(
+            &readme,
+            tyller_workspace_core::workspace::ReadRequest {
+                offset: 0,
+                limit: 64,
+            },
+        )
+        .unwrap()
+        .bytes;
     assert_eq!(bytes, b"# hi\n");
-    assert_eq!(tauri::async_runtime::block_on(fs_canonicalize(r.at("src/../README.md"), Some(r.env.clone()), None)).unwrap(), readme);
-    assert!(tauri::async_runtime::block_on(fs_canonicalize(readme.clone(), Some(r.env.clone()), Some(true))).is_err());
+    assert_eq!(
+        tauri::async_runtime::block_on(fs_canonicalize(
+            r.at("src/../README.md"),
+            Some(r.env.clone()),
+            None
+        ))
+        .unwrap(),
+        readme
+    );
+    assert!(tauri::async_runtime::block_on(fs_canonicalize(
+        readme.clone(),
+        Some(r.env.clone()),
+        Some(true)
+    ))
+    .is_err());
     assert!(r.registry.covers(&r.env, &r.root));
     assert!(!r.registry.covers(&r.env, &r.outside));
     ws.write_atomic(&r.at("TYLLER.md"), b"be kind").unwrap();
-    let mem = ws.read(&r.at("TYLLER.md"), tyller_workspace_core::workspace::ReadRequest { offset: 0, limit: 1024 * 1024 }).unwrap();
+    let mem = ws
+        .read(
+            &r.at("TYLLER.md"),
+            tyller_workspace_core::workspace::ReadRequest {
+                offset: 0,
+                limit: 1024 * 1024,
+            },
+        )
+        .unwrap();
     assert_eq!(String::from_utf8_lossy(&mem.bytes), "be kind");
-    let hits = run_grep_interactive("main".into(), r.root.clone(), None, Some(r.env.clone()), &|| false).unwrap();
+    let hits = run_grep_interactive(
+        "main".into(),
+        r.root.clone(),
+        None,
+        Some(r.env.clone()),
+        &|| false,
+    )
+    .unwrap();
     assert_eq!(hits.hits.len(), 1);
 }
 
@@ -293,9 +331,22 @@ fn previews_canonical_paths_and_project_memory_come_from_the_server() {
 fn grep_and_glob_run_on_the_server() {
     use crate::modules::fs::grep::{run_glob, run_grep_interactive};
     let r = remote("fs-grep-glob");
-    let hits = run_grep_interactive("main".into(), r.root.clone(), None, Some(r.env.clone()), &|| false).unwrap();
+    let hits = run_grep_interactive(
+        "main".into(),
+        r.root.clone(),
+        None,
+        Some(r.env.clone()),
+        &|| false,
+    )
+    .unwrap();
     assert_eq!(hits.hits.len(), 1);
-    let g = run_glob("**/*.rs".into(), r.root.clone(), Some(10), Some(r.env.clone())).unwrap();
+    let g = run_glob(
+        "**/*.rs".into(),
+        r.root.clone(),
+        Some(10),
+        Some(r.env.clone()),
+    )
+    .unwrap();
     assert_eq!(g.hits.len(), 1);
 }
 
@@ -305,11 +356,29 @@ fn the_finder_finds_files_on_the_server_and_leaves_ignored_ones_out() {
     use crate::modules::fs::search::{run_list_files, run_warm_index};
     let r = remote("fs-finder");
     let index = FileIndexState::default();
-    let listed = run_list_files(&index, r.root.clone(), None, None, Some(r.env.clone()), Some(false)).unwrap();
+    let listed = run_list_files(
+        &index,
+        r.root.clone(),
+        None,
+        None,
+        Some(r.env.clone()),
+        Some(false),
+    )
+    .unwrap();
     let paths: &Vec<String> = &listed.files;
-    assert!(paths.iter().any(|h| h.ends_with("src/main.rs")), "{paths:?}");
+    assert!(
+        paths.iter().any(|h| h.ends_with("src/main.rs")),
+        "{paths:?}"
+    );
     assert!(!paths.iter().any(|h| h.contains(".hidden")), "{paths:?}");
-    run_warm_index(&index, r.root.clone(), Some(r.env.clone()), Some(false), &|| false).unwrap();
+    run_warm_index(
+        &index,
+        r.root.clone(),
+        Some(r.env.clone()),
+        Some(false),
+        &|| false,
+    )
+    .unwrap();
 }
 
 #[test]
@@ -327,5 +396,11 @@ fn the_index_change_path_uses_the_server_spelling() {
     // Watch routing is via fs_watch_add SSH branch (push to RemoteWatches);
     // without an AppHandle the routing helper cannot run here. Assert the
     // index change path uses the server spelling, which watch delivery feeds.
-    assert_eq!(crate::modules::fs::index::remote_change_path(&tyller_workspace_core::env::SshHost::try_from("fs-watch").unwrap(), "/tmp/x"), "ssh:fs-watch:/tmp/x");
+    assert_eq!(
+        crate::modules::fs::index::remote_change_path(
+            &tyller_workspace_core::env::SshHost::try_from("fs-watch").unwrap(),
+            "/tmp/x"
+        ),
+        "ssh:fs-watch:/tmp/x"
+    );
 }

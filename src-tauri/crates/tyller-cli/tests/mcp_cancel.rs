@@ -21,7 +21,8 @@ fn a_cancelled_call_ends_at_the_limit_and_the_next_request_is_served() {
             let request: Value = serde_json::from_str(&line).unwrap();
             if request["method"] == "capabilities" {
                 let result = json!({ "public_ops": ["get_context"] });
-                let answer = json!({ "protocol": 1, "id": request["id"], "ok": true, "result": result });
+                let answer =
+                    json!({ "protocol": 1, "id": request["id"], "ok": true, "result": result });
                 writeln!(stream, "{answer}").unwrap();
             } else {
                 silent.push(stream);
@@ -62,5 +63,8 @@ fn a_cancelled_call_ends_at_the_limit_and_the_next_request_is_served() {
     assert_eq!(answers[1]["result"]["isError"], true);
     let text = answers[1]["result"]["content"][0]["text"].as_str().unwrap();
     assert!(text.starts_with("timeout:"), "{text}");
-    assert!(elapsed >= Duration::from_secs(6) && elapsed < Duration::from_secs(20), "{elapsed:?}");
+    assert!(
+        elapsed >= Duration::from_secs(6) && elapsed < Duration::from_secs(20),
+        "{elapsed:?}"
+    );
 }

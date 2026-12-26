@@ -17,7 +17,10 @@ pub fn readable_in(
     readable_in_workspace(path, workspace)
 }
 
-pub fn readable_in_workspace(path: &str, workspace: &crate::modules::workspace::WorkspaceEnv) -> Result<(), String> {
+pub fn readable_in_workspace(
+    path: &str,
+    workspace: &crate::modules::workspace::WorkspaceEnv,
+) -> Result<(), String> {
     if workspace.is_ssh() {
         // Server paths are spelled remotely; apply the same secret/protected
         // basename rules to the server spelling, never to a host path.

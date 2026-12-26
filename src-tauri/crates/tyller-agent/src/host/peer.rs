@@ -15,9 +15,16 @@ pub fn peer_uid(stream: &dyn AsRawFd) -> io::Result<u32> {
     unsafe {
         let mut cred: libc::ucred = std::mem::zeroed();
         let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-        let rc = libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED,
-            &mut cred as *mut _ as *mut libc::c_void, &mut len);
-        if rc != 0 { return Err(io::Error::last_os_error()); }
+        let rc = libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            &mut cred as *mut _ as *mut libc::c_void,
+            &mut len,
+        );
+        if rc != 0 {
+            return Err(io::Error::last_os_error());
+        }
         Ok(cred.uid)
     }
 }
@@ -28,23 +35,34 @@ pub fn peer_uid(stream: &dyn AsRawFd) -> io::Result<u32> {
     unsafe {
         let mut cred: libc::xucred = std::mem::zeroed();
         let mut len = std::mem::size_of::<libc::xucred>() as libc::socklen_t;
-        let rc = libc::getsockopt(stream.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERCRED,
-            &mut cred as *mut _ as *mut libc::c_void, &mut len);
-        if rc != 0 { return Err(io::Error::last_os_error()); }
+        let rc = libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_LOCAL,
+            libc::LOCAL_PEERCRED,
+            &mut cred as *mut _ as *mut libc::c_void,
+            &mut len,
+        );
+        if rc != 0 {
+            return Err(io::Error::last_os_error());
+        }
         Ok(cred.cr_uid)
     }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn peer_uid(_stream: &dyn AsRawFd) -> io::Result<u32> {
-    Err(io::Error::new(io::ErrorKind::Unsupported,
-        "peer credentials are not available on this platform"))
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "peer credentials are not available on this platform",
+    ))
 }
 
 /// Whether `uid` is the host's own uid. Root is not a shortcut: the host
 /// serves its own user's terminals only (a root-owned host accepts root
 /// peers, which is itself).
-pub fn is_own_peer(uid: u32, own: u32) -> bool { uid == own }
+pub fn is_own_peer(uid: u32, own: u32) -> bool {
+    uid == own
+}
 
 #[cfg(test)]
 mod tests {

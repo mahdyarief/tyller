@@ -294,7 +294,8 @@ fn every_worktree_gets_its_own_random_id_and_listing_writes_nothing() {
     );
     checkpoint::create(&a.registry, &a.path(), "t", 1, &a.ws).unwrap();
     checkpoint::create(&b.registry, &b.path(), "t", 1, &b.ws).unwrap();
-    let id = |r: &TestRepo| std::fs::read_to_string(r.root.join(".git/tyller-worktree-id")).unwrap();
+    let id =
+        |r: &TestRepo| std::fs::read_to_string(r.root.join(".git/tyller-worktree-id")).unwrap();
     assert_ne!(id(&a), id(&b));
     checkpoint::create(&a.registry, &a.path(), "t", 2, &a.ws).unwrap();
     assert_eq!(id(&a).trim().len(), 32);

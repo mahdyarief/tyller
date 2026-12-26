@@ -26,11 +26,8 @@
 //! checks stay in the app, in front of this.
 
 use std::collections::{HashMap, VecDeque};
-use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -157,75 +154,9 @@ impl Control {
     }
 }
 
-/// 16 random bytes as hex, from `/dev/urandom` (no dependency for this).
-fn random_token() -> String {
-    let mut bytes = [0u8; 16];
-    if let Ok(mut file) = fs::File::open("/dev/urandom") {
-        use std::io::Read;
-        let _ = file.read_exact(&mut bytes);
-    } else {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        bytes[..8].copy_from_slice(&(now as u64).to_le_bytes());
-        bytes[8..].copy_from_slice(&(std::process::id() as u64).to_le_bytes());
-    }
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-/// Writes `control.json` (0600) where the app and `tyller-cli` look.
-pub fn write_descriptor(path: &Path, address: &Path, token: &str) -> io::Result<()> {
-    write_descriptor_with(path, address, token, "")
-}
-
-/// The same, with the pty instance id a saved layout matches on.
-pub fn write_descriptor_with(
-    path: &Path,
-    address: &Path,
-    token: &str,
-    instance: &str,
-) -> io::Result<()> {
-    let body = json!({
-        "protocol": PROTOCOL,
-        "address": address.to_string_lossy(),
-        "token": token,
-        "pid": std::process::id(),
-        "app_version": env!("CARGO_PKG_VERSION"),
-        "host": true,
-        "instance": instance,
-    });
-    let temp = path.with_extension("json.tmp");
-    fs::write(&temp, serde_json::to_vec(&body).map_err(io::Error::other)?)?;
-    fs::set_permissions(&temp, fs::Permissions::from_mode(0o600))?;
-    fs::rename(&temp, path)
-}
-
-/// Listens on `path` until the process ends. Each accepted connection is
-/// served on its own thread; a `follow` connection lives until it breaks.
-pub fn listen(path: &Path, control: Arc<Control>) -> io::Result<UnixListener> {
-    let listener = UnixListener::bind(path)?;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
-    let accept = listener.try_clone()?;
-    std::thread::Builder::new()
-        .name("tyller-host-control".into())
-        .spawn(move || {
-            for stream in accept.incoming().flatten() {
-                if !owns_peer(&stream) {
-                    eprintln!("tyller-agent host: refused control peer");
-                    continue;
-                }
-                let control = control.clone();
-                let _ = std::thread::Builder::new()
-                    .name("tyller-host-control-client".into())
-                    .spawn(move || {
-                        let _ = serve(stream, control);
-                    });
-            }
-        })?;
-    Ok(listener)
-}
-
+mod socket;
+use socket::random_token;
+pub use socket::{listen, write_descriptor, write_descriptor_with};
 fn owns_peer(stream: &UnixStream) -> bool {
     match peer::peer_uid(stream) {
         Ok(uid) => peer::is_own_peer(uid, super::current_uid()),
@@ -239,27 +170,42 @@ fn serve(stream: UnixStream, control: Arc<Control>) -> io::Result<()> {
     let mut reader = BufReader::new(stream);
     loop {
         let mut line = String::new();
-        if (&mut reader).take((MAX_LINE+1) as u64).read_line(&mut line)? == 0 {break;}
+        if (&mut reader)
+            .take((MAX_LINE + 1) as u64)
+            .read_line(&mut line)?
+            == 0
+        {
+            break;
+        }
         if line.len() > MAX_LINE {
-            reply(&mut writer, json!({
-                "protocol": PROTOCOL, "id": "server", "ok": false,
-                "error": { "code": "message_too_large", "message": "request too large" }
-            }))?;
+            reply(
+                &mut writer,
+                json!({
+                    "protocol": PROTOCOL, "id": "server", "ok": false,
+                    "error": { "code": "message_too_large", "message": "request too large" }
+                }),
+            )?;
             break;
         }
         let request: Value = match serde_json::from_str(&line) {
             Ok(value) => value,
             Err(error) => {
-                reply(&mut writer, json!({
-                    "protocol": PROTOCOL, "id": "server", "ok": false,
-                    "error": { "code": "invalid_json", "message": error.to_string() }
-                }))?;
+                reply(
+                    &mut writer,
+                    json!({
+                        "protocol": PROTOCOL, "id": "server", "ok": false,
+                        "error": { "code": "invalid_json", "message": error.to_string() }
+                    }),
+                )?;
                 continue;
             }
         };
         if request.get("method").and_then(Value::as_str) == Some("follow") {
             if !host_token_ok(&request, &control) {
-                reply(&mut writer, failure(&request, "unauthorized", "wrong host token"))?;
+                reply(
+                    &mut writer,
+                    failure(&request, "unauthorized", "wrong host token"),
+                )?;
                 continue;
             }
             reply(&mut writer, success(&request, json!({ "following": true })))?;
@@ -272,11 +218,21 @@ fn serve(stream: UnixStream, control: Arc<Control>) -> io::Result<()> {
         }
         if request.get("method").and_then(Value::as_str) == Some("decision") {
             if !host_token_ok(&request, &control) {
-                reply(&mut writer, failure(&request, "unauthorized", "wrong host token"))?;
+                reply(
+                    &mut writer,
+                    failure(&request, "unauthorized", "wrong host token"),
+                )?;
                 continue;
             }
-            let id = request.pointer("/params/id").and_then(Value::as_str).unwrap_or("");
-            let decision = request.get("params").and_then(|p| p.get("decision")).cloned().unwrap_or(Value::Null);
+            let id = request
+                .pointer("/params/id")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let decision = request
+                .get("params")
+                .and_then(|p| p.get("decision"))
+                .cloned()
+                .unwrap_or(Value::Null);
             let ok = control.resolve_decision(id, decision);
             reply(&mut writer, success(&request, json!({ "resolved": ok })))?;
             continue;
@@ -293,27 +249,41 @@ fn forward_public(request: &Value, control: &Control, pty: u32) -> Value {
     let (tx, rx) = mpsc::channel();
     {
         let mut pending = control.decisions.lock().unwrap();
-        if pending.len() >= 32 {return failure(request,"busy","Too many pending requests");}
-        pending.insert(id.clone(),tx);
+        if pending.len() >= 32 {
+            return failure(request, "busy", "Too many pending requests");
+        }
+        pending.insert(id.clone(), tx);
     }
-    let line=json!({"pty":pty,"public_id":id,"operation":request["method"],"args":request["params"]}).to_string();
+    let line =
+        json!({"pty":pty,"public_id":id,"operation":request["method"],"args":request["params"]})
+            .to_string();
     let sent = {
-        let mut followers=control.followers.lock().unwrap();
+        let mut followers = control.followers.lock().unwrap();
         loop {
-            let Some(last)=followers.last() else {break false};
-            if last.send(line.clone()).is_ok(){break true;}
+            let Some(last) = followers.last() else {
+                break false;
+            };
+            if last.send(line.clone()).is_ok() {
+                break true;
+            }
             followers.pop();
         }
     };
-    let result=sent.then(||rx.recv_timeout(std::time::Duration::from_secs(6)).ok()).flatten();
+    let result = sent
+        .then(|| rx.recv_timeout(std::time::Duration::from_secs(6)).ok())
+        .flatten();
     control.discard_decision(&id);
-    if control.pane(request["token"].as_str().unwrap_or(""))!=Some(pty){return unavailable();}
+    if control.pane(request["token"].as_str().unwrap_or("")) != Some(pty) {
+        return unavailable();
+    }
     match result {
         Some(mut response) => {
-            response["id"]=request["id"].clone();
+            response["id"] = request["id"].clone();
             response
-        },
-        None if sent && request["method"]=="public.call" => failure(request,"unknown","Application response unavailable"),
+        }
+        None if sent && request["method"] == "public.call" => {
+            failure(request, "unknown", "Application response unavailable")
+        }
         None => unavailable(),
     }
 }
@@ -321,30 +291,56 @@ fn forward_public(request: &Value, control: &Control, pty: u32) -> Value {
 fn dispatch(request: &Value, control: &Control) -> Value {
     let method = request.get("method").and_then(Value::as_str).unwrap_or("");
     if request.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL)) {
-        return failure(request, "unsupported_protocol", "this host speaks control protocol 1");
+        return failure(
+            request,
+            "unsupported_protocol",
+            "this host speaks control protocol 1",
+        );
     }
     match method {
-        "ping" => success(request, json!({
-            "pong": true, "protocol": PROTOCOL, "host": true,
-            "app_version": env!("CARGO_PKG_VERSION"),
-        })),
-        "public.call" | "capabilities" if request.get("token").and_then(Value::as_str).and_then(|t| control.pane(t)).is_some() => {
-            let Some(pty)=control.pane(request["token"].as_str().unwrap_or("")) else {return failure(request,"unauthorized","Invalid pane")};
+        "ping" => success(
+            request,
+            json!({
+                "pong": true, "protocol": PROTOCOL, "host": true,
+                "app_version": env!("CARGO_PKG_VERSION"),
+            }),
+        ),
+        "public.call" | "capabilities"
+            if request
+                .get("token")
+                .and_then(Value::as_str)
+                .and_then(|t| control.pane(t))
+                .is_some() =>
+        {
+            let Some(pty) = control.pane(request["token"].as_str().unwrap_or("")) else {
+                return failure(request, "unauthorized", "Invalid pane");
+            };
             let result = forward_public(request, control, pty);
-            if method=="capabilities" && result["ok"]!=true {
-                success(request,json!({"protocol":PROTOCOL,"host":true,"public_ops":[],"methods":["ping","identify","capabilities","hook"]}))
-            }else{ result }
+            if method == "capabilities" && result["ok"] != true {
+                success(
+                    request,
+                    json!({"protocol":PROTOCOL,"host":true,"public_ops":[],"methods":["ping","identify","capabilities","hook"]}),
+                )
+            } else {
+                result
+            }
         }
-        "public.call" => failure(request,"unauthorized","Invalid pane"),
-        "capabilities" => success(request, json!({
-            "protocol": PROTOCOL,
-            "methods": ["ping", "identify", "capabilities", "hook", "grant", "follow"],
-            "host": true,
-        })),
-        "identify" => success(request, json!({
-            "program": "tyller-agent", "version": env!("CARGO_PKG_VERSION"),
-            "instance": "host",
-        })),
+        "public.call" => failure(request, "unauthorized", "Invalid pane"),
+        "capabilities" => success(
+            request,
+            json!({
+                "protocol": PROTOCOL,
+                "methods": ["ping", "identify", "capabilities", "hook", "grant", "follow"],
+                "host": true,
+            }),
+        ),
+        "identify" => success(
+            request,
+            json!({
+                "program": "tyller-agent", "version": env!("CARGO_PKG_VERSION"),
+                "instance": "host",
+            }),
+        ),
         "grant" => {
             if !host_token_ok(request, control) {
                 return failure(request, "unauthorized", "wrong host token");
@@ -363,11 +359,18 @@ fn dispatch(request: &Value, control: &Control) -> Value {
             let token = request.get("token").and_then(Value::as_str).unwrap_or("");
             let event = request.get("params").cloned().unwrap_or(Value::Null);
             match control.hook(token, &event) {
-                Ok(pty) => success(request, json!({ "accepted": true, "decision": ASK, "pty": pty })),
+                Ok(pty) => success(
+                    request,
+                    json!({ "accepted": true, "decision": ASK, "pty": pty }),
+                ),
                 Err(code) => failure(request, code, "this token is not a pane of this host"),
             }
         }
-        other => failure(request, "unknown_method", &format!("the host does not serve {other:?}")),
+        other => failure(
+            request,
+            "unknown_method",
+            &format!("the host does not serve {other:?}"),
+        ),
     }
 }
 
@@ -381,7 +384,16 @@ fn handle_hook(writer: &mut UnixStream, request: &Value, control: &Control) -> i
     let token = request.get("token").and_then(Value::as_str).unwrap_or("");
     let pty = match control.pane(token) {
         Some(pty) => pty,
-        None => return reply(writer, failure(request, "unauthorized", "this token is not a pane of this host")),
+        None => {
+            return reply(
+                writer,
+                failure(
+                    request,
+                    "unauthorized",
+                    "this token is not a pane of this host",
+                ),
+            )
+        }
     };
     let event = request.get("params").cloned().unwrap_or(Value::Null);
     let wait_secs = event.get("wait_secs").and_then(Value::as_u64);
@@ -411,7 +423,10 @@ fn handle_hook(writer: &mut UnixStream, request: &Value, control: &Control) -> i
     control.register_decision(id.clone(), tx);
     reply(
         writer,
-        success(request, json!({ "accepted": true, "held": true, "pty": pty })),
+        success(
+            request,
+            json!({ "accepted": true, "held": true, "pty": pty }),
+        ),
     )?;
 
     let wait = Duration::from_secs(wait_secs.unwrap().min(600));
@@ -420,13 +435,20 @@ fn handle_hook(writer: &mut UnixStream, request: &Value, control: &Control) -> i
     let final_decision = decision.unwrap_or_else(|| json!({ "behavior": "ask" }));
     reply(
         writer,
-        success(request, json!({ "accepted": true, "decision": final_decision, "pty": pty })),
+        success(
+            request,
+            json!({ "accepted": true, "decision": final_decision, "pty": pty }),
+        ),
     )
 }
 
 fn stream_events(writer: &mut UnixStream, rx: Receiver<String>) {
     while let Ok(line) = rx.recv() {
-        if writer.write_all(line.as_bytes()).and_then(|_| writer.write_all(b"\n")).is_err() {
+        if writer
+            .write_all(line.as_bytes())
+            .and_then(|_| writer.write_all(b"\n"))
+            .is_err()
+        {
             return;
         }
         let _ = writer.flush();
@@ -452,10 +474,16 @@ fn failure(request: &Value, code: &str, message: &str) -> Value {
 }
 
 fn reply(writer: &mut UnixStream, value: Value) -> io::Result<()> {
-    let wire=value.to_string();
-    if wire.len()>=MAX_LINE {
-        writer.write_all(failure(&value,"message_too_large","Frame too large").to_string().as_bytes())?;
-    } else { writer.write_all(wire.as_bytes())?; }
+    let wire = value.to_string();
+    if wire.len() >= MAX_LINE {
+        writer.write_all(
+            failure(&value, "message_too_large", "Frame too large")
+                .to_string()
+                .as_bytes(),
+        )?;
+    } else {
+        writer.write_all(wire.as_bytes())?;
+    }
     writer.write_all(b"\n")?;
     writer.flush()
 }

@@ -416,7 +416,10 @@ fn the_replay_log_knows_the_grid_each_part_was_written_for() {
     q.record_size((150, 40), (150, 45));
     q.push(b"two");
     let log = q.replay_log();
-    assert_eq!((log.seq, log.bytes.as_slice(), log.cut), (6, b"onetwo".as_slice(), false));
+    assert_eq!(
+        (log.seq, log.bytes.as_slice(), log.cut),
+        (6, b"onetwo".as_slice(), false)
+    );
     assert_eq!(log.sizes, vec![(0, 80, 24), (3, 150, 45)]);
 }
 
@@ -439,7 +442,10 @@ fn a_cut_log_starts_at_a_sequence_of_its_own() {
             let fill = vec![b'x'; REPLAY_BYTES - tail.len() - (sequence.len() - cut)];
             q.record_raw(&fill);
             let log = q.replay_log();
-            assert!(log.cut && log.bytes.starts_with(tail.as_bytes()), "{sequence:?} cut at {cut}");
+            assert!(
+                log.cut && log.bytes.starts_with(tail.as_bytes()),
+                "{sequence:?} cut at {cut}"
+            );
             assert_eq!(log.sizes, vec![(0, 100, 30)]);
         }
     }
@@ -456,13 +462,17 @@ fn the_log_serves_only_what_it_still_holds() {
     assert!(matches!(q.replay_since(end - 3), ReplaySince::Bytes(b) if b == b"345"));
     assert!(matches!(q.replay_since(end + 1), ReplaySince::Ahead));
     q.record_raw(&vec![b'b'; REPLAY_BYTES + 7]);
-    assert!(matches!(q.replay_since(end + 7), ReplaySince::Bytes(b) if b == vec![b'b'; REPLAY_BYTES]));
+    assert!(
+        matches!(q.replay_since(end + 7), ReplaySince::Bytes(b) if b == vec![b'b'; REPLAY_BYTES])
+    );
 }
 
 #[test]
 fn only_a_shell_at_its_prompt_is_idle() {
     let idle = |text: &str| idle_shell(text.as_bytes());
-    assert!(idle("\x1b]133;C\x07out\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07"));
+    assert!(idle(
+        "\x1b]133;C\x07out\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07"
+    ));
     assert!(!idle("\x1b]133;A\x07$ vim\x1b]133;C\x07text"));
     assert!(!idle("plain output"));
     // The program entered before the log starts: its shell's screen is lost.

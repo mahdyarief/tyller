@@ -120,7 +120,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -133,6 +133,10 @@ jobs:
       - name: cargo check
         working-directory: src-tauri
         run: cargo check --all-targets --locked
+
+      - name: cargo fmt
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
 
       - name: cargo clippy
         working-directory: src-tauri

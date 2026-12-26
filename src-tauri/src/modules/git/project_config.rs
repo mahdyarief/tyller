@@ -251,14 +251,13 @@ pub fn read(
             "task configuration is only supported in local workspaces",
         ));
     }
-    let mut config =
-        parse(
-            // A project set up before the rename keeps its file under the old name.
-            &match read_confined(&repo.local_path, ".tyller/project.toml")? {
-                Some(text) => text,
-                None => read_confined(&repo.local_path, ".terax/project.toml")?.unwrap_or_default(),
-            },
-        )?;
+    let mut config = parse(
+        // A project set up before the rename keeps its file under the old name.
+        &match read_confined(&repo.local_path, ".tyller/project.toml")? {
+            Some(text) => text,
+            None => read_confined(&repo.local_path, ".terax/project.toml")?.unwrap_or_default(),
+        },
+    )?;
     if let Some(text) = read_confined(&repo.local_path, ".worktreeinclude")? {
         for (line, entry) in text.lines().enumerate() {
             let entry = entry.trim();

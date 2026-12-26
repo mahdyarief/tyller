@@ -44,7 +44,10 @@ fn mark_of(program: &str) -> Option<Mark> {
 
 /// Whether `folder`, a real path, is or holds this home.
 fn holds(folder: &Path, home: &Path) -> Result<bool, &'static str> {
-    Ok(home.canonicalize().map_err(|_| "no home folder")?.starts_with(folder))
+    Ok(home
+        .canonicalize()
+        .map_err(|_| "no home folder")?
+        .starts_with(folder))
 }
 
 /// The person is asked in the agent's own tab: Tyller marks folders for this
@@ -71,8 +74,14 @@ fn trust<'a>(
     if cfg!(windows) {
         return Err("not on Windows");
     }
-    let dir = |name: &str| env(name).filter(|value| !value.is_empty()).map(PathBuf::from);
-    let home = dir("HOME").filter(|home| home.is_absolute()).ok_or("no home folder")?;
+    let dir = |name: &str| {
+        env(name)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    let home = dir("HOME")
+        .filter(|home| home.is_absolute())
+        .ok_or("no home folder")?;
     let root = root.canonicalize().map_err(|_| "no folder")?;
     // Trust also covers what is below, so a folder that holds a home is too wide.
     for home in [Some(home.clone()), dirs::home_dir()].into_iter().flatten() {
@@ -88,8 +97,15 @@ fn trust<'a>(
             if own.as_ref().is_some_and(|own| !own.is_absolute()) {
                 return Err("the config folder is relative");
             }
-            let config = own.clone().unwrap_or_else(|| home.join(".claude")).join(".config.json");
-            if config.exists() { config } else { own.unwrap_or(home).join(".claude.json") }
+            let config = own
+                .clone()
+                .unwrap_or_else(|| home.join(".claude"))
+                .join(".config.json");
+            if config.exists() {
+                config
+            } else {
+                own.unwrap_or(home).join(".claude.json")
+            }
         }
     };
     if !file.is_file() {
@@ -98,7 +114,11 @@ fn trust<'a>(
     let _lock = Lock::take(&file, wait)?;
     // The file a link points to, so that the link stays.
     let file = file.canonicalize().map_err(|_| "no file")?;
-    if std::fs::metadata(&file).map_err(|_| "no file")?.permissions().readonly() {
+    if std::fs::metadata(&file)
+        .map_err(|_| "no file")?
+        .permissions()
+        .readonly()
+    {
         return Err("the file is read-only");
     }
     let text = std::fs::read_to_string(&file).map_err(|_| "the file is not readable")?;
@@ -155,7 +175,12 @@ fn mark_claude(text: &str, folder: &str) -> Option<Option<String>> {
     let folders = object(projects.get())?;
     let Some(project) = folders.get(folder) else {
         let item = format!(r#"{key}:{{"{KEY}":true}}"#);
-        return Some(Some(insert(text, projects.get(), &item, folders.is_empty())));
+        return Some(Some(insert(
+            text,
+            projects.get(),
+            &item,
+            folders.is_empty(),
+        )));
     };
     let fields = object(project.get())?;
     if let Some(mark) = fields.get(KEY) {
@@ -163,7 +188,11 @@ fn mark_claude(text: &str, folder: &str) -> Option<Option<String>> {
             "true" => Some(None),
             "false" => {
                 let start = offset(text, mark.get());
-                Some(Some(format!("{}true{}", &text[..start], &text[start + "false".len()..])))
+                Some(Some(format!(
+                    "{}true{}",
+                    &text[..start],
+                    &text[start + "false".len()..]
+                )))
             }
             _ => None,
         };
@@ -225,7 +254,12 @@ mod tests {
             let (home, root) = (base.join("home"), base.join("home/work/a \"b\""));
             std::fs::create_dir_all(&root).unwrap();
             std::fs::create_dir_all(home.join(".gemini/antigravity-cli")).unwrap();
-            Self { _dir: dir, home, root, config: None }
+            Self {
+                _dir: dir,
+                home,
+                root,
+                config: None,
+            }
         }
 
         fn run_in(&self, program: &str, root: &Path) -> Result<bool, &'static str> {
@@ -270,7 +304,10 @@ mod tests {
         let added = format!("{key}:{{\"hasTrustDialogAccepted\":true}},");
         assert_eq!(new.replacen(&added, "", 1), old);
         assert_eq!(rig.trusted(&rig.claude()), true);
-        let mode = std::fs::metadata(rig.claude()).unwrap().permissions().mode();
+        let mode = std::fs::metadata(rig.claude())
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o640);
         // Neither the lock nor a temporary file stays.
         assert_eq!(std::fs::read_dir(&rig.home).unwrap().count(), 3);
@@ -305,7 +342,12 @@ mod tests {
             assert_eq!(rig.run("agy"), Ok(true), "{old}");
             let mut want = old;
             let mut folders = vec![json!(folder)];
-            folders.extend(want["trustedWorkspaces"].as_array().cloned().unwrap_or_default());
+            folders.extend(
+                want["trustedWorkspaces"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default(),
+            );
             want["trustedWorkspaces"] = json!(folders);
             assert_eq!(read(&rig.agy()), want);
             assert_eq!(rig.run("agy"), Ok(false));
@@ -328,7 +370,11 @@ mod tests {
         assert_eq!(rig.run("claude"), Ok(false));
         for other in ["null", "0", "\"false\"", "[]", "{}"] {
             std::fs::write(rig.claude(), file(other)).unwrap();
-            assert_eq!(rig.run("claude"), Err("the file has another shape"), "{other}");
+            assert_eq!(
+                rig.run("claude"),
+                Err("the file has another shape"),
+                "{other}"
+            );
             assert_eq!(std::fs::read_to_string(rig.claude()).unwrap(), file(other));
         }
     }
@@ -434,6 +480,9 @@ mod tests {
         symlink(&rig.root, &link).unwrap();
         assert_eq!(rig.run_in("claude", &link), Ok(true));
         let projects = read(&rig.claude())["projects"].as_object().unwrap().clone();
-        assert_eq!(projects.keys().collect::<Vec<_>>(), [rig.root.to_str().unwrap()]);
+        assert_eq!(
+            projects.keys().collect::<Vec<_>>(),
+            [rig.root.to_str().unwrap()]
+        );
     }
 }

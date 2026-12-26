@@ -107,7 +107,8 @@ pub(crate) fn run_with_cancellation(
     });
     let stdout_reader =
         spawn_reader("tyller-cap-out", stdout, limits.stdout, on_cap).map_err(fail)?;
-    let stderr_reader = spawn_reader("tyller-cap-err", stderr, limits.stderr, None).map_err(fail)?;
+    let stderr_reader =
+        spawn_reader("tyller-cap-err", stderr, limits.stderr, None).map_err(fail)?;
     if let Some(input) = input {
         feed_stdin(&child, input).map_err(fail)?;
     }

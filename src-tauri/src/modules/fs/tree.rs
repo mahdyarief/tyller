@@ -77,7 +77,12 @@ pub fn read_dir_entries(
 ) -> Result<Vec<DirEntry>, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
     if workspace.is_ssh() {
-        return read_dir_remote(&workspace, &path, show_hidden, git_decorations.unwrap_or(false));
+        return read_dir_remote(
+            &workspace,
+            &path,
+            show_hidden,
+            git_decorations.unwrap_or(false),
+        );
     }
     let root = resolve_path(&path, &workspace);
     let mut entries = read_dir_unsorted(&root, show_hidden, git_decorations.unwrap_or(false))?;
@@ -97,36 +102,98 @@ fn read_dir_remote(
 ) -> Result<Vec<DirEntry>, String> {
     let ws = backend_for(workspace);
     let entries = ws.read_dir(path).map_err(|e| e.to_string())?;
-    let want_git = git_decorations && ws.metadata(&format!("{}/.git", path.trim_end_matches('/'))).is_ok();
+    let want_git = git_decorations
+        && ws
+            .metadata(&format!("{}/.git", path.trim_end_matches('/')))
+            .is_ok();
     let mut out: Vec<DirEntry> = Vec::new();
     for e in entries {
-        if e.name.starts_with('.') && !show_hidden { continue; }
+        if e.name.starts_with('.') && !show_hidden {
+            continue;
+        }
         let full = tyller_workspace_core::paths::join(path, &e.name);
         let meta = ws.symlink_metadata(&full).ok();
         let (kind, size, mtime) = match (e.kind, &meta) {
-            (tyller_workspace_core::workspace::EntryKind::Symlink, _) => (EntryKind::Symlink, meta.as_ref().map(|m| m.len).unwrap_or(0), meta.as_ref().map(|m| m.mtime_ms).unwrap_or(0)),
-            (tyller_workspace_core::workspace::EntryKind::Dir, _) => (EntryKind::Dir, 0, meta.as_ref().map(|m| m.mtime_ms).unwrap_or(0)),
-            _ => (EntryKind::File, meta.as_ref().map(|m| m.len).unwrap_or(0), meta.as_ref().map(|m| m.mtime_ms).unwrap_or(0)),
+            (tyller_workspace_core::workspace::EntryKind::Symlink, _) => (
+                EntryKind::Symlink,
+                meta.as_ref().map(|m| m.len).unwrap_or(0),
+                meta.as_ref().map(|m| m.mtime_ms).unwrap_or(0),
+            ),
+            (tyller_workspace_core::workspace::EntryKind::Dir, _) => (
+                EntryKind::Dir,
+                0,
+                meta.as_ref().map(|m| m.mtime_ms).unwrap_or(0),
+            ),
+            _ => (
+                EntryKind::File,
+                meta.as_ref().map(|m| m.len).unwrap_or(0),
+                meta.as_ref().map(|m| m.mtime_ms).unwrap_or(0),
+            ),
         };
-        out.push(DirEntry { name: e.name, kind, size, mtime, gitignored: false });
+        out.push(DirEntry {
+            name: e.name,
+            kind,
+            size,
+            mtime,
+            gitignored: false,
+        });
     }
     if want_git {
         // One `git check-ignore -z` on the server; outside a repo it yields none.
         let ignored = remote_ignored_names(&*ws, path, out.iter().map(|e| e.name.as_str()));
-        for e in &mut out { e.gitignored = ignored.contains(&e.name); }
+        for e in &mut out {
+            e.gitignored = ignored.contains(&e.name);
+        }
     }
-    out.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| natural_cmp(&a.name, &b.name)));
+    out.sort_by(|a, b| {
+        a.kind
+            .cmp(&b.kind)
+            .then_with(|| natural_cmp(&a.name, &b.name))
+    });
     Ok(out)
 }
 
-fn remote_ignored_names<'a>(ws: &dyn tyller_workspace_core::workspace::Workspace, dir: &str, names: impl Iterator<Item = &'a str>) -> HashSet<String> {
+fn remote_ignored_names<'a>(
+    ws: &dyn tyller_workspace_core::workspace::Workspace,
+    dir: &str,
+    names: impl Iterator<Item = &'a str>,
+) -> HashSet<String> {
     use tyller_workspace_core::exec::{capture::Limits, ExecSpec};
     let mut stdin = Vec::new();
-    for name in names.filter(|n| *n != ".git") { stdin.extend_from_slice(name.as_bytes()); stdin.push(0); }
-    if stdin.is_empty() { return HashSet::new(); }
-    let spec = ExecSpec { program: "git".into(), args: ["check-ignore","-z","--stdin"].map(Into::into).to_vec(), cwd: Some(dir.to_string()), env: vec![("GIT_TERMINAL_PROMPT".into(),"0".into()),("GIT_OPTIONAL_LOCKS".into(),"0".into())], env_remove: ["GIT_DIR","GIT_WORK_TREE","GIT_INDEX_FILE"].map(Into::into).to_vec(), stdin: Some(stdin), timeout: std::time::Duration::from_secs(10), limits: Limits { stdout: 1024*1024, stderr: 64*1024, stop_on_stdout_cap: true } };
+    for name in names.filter(|n| *n != ".git") {
+        stdin.extend_from_slice(name.as_bytes());
+        stdin.push(0);
+    }
+    if stdin.is_empty() {
+        return HashSet::new();
+    }
+    let spec = ExecSpec {
+        program: "git".into(),
+        args: ["check-ignore", "-z", "--stdin"].map(Into::into).to_vec(),
+        cwd: Some(dir.to_string()),
+        env: vec![
+            ("GIT_TERMINAL_PROMPT".into(), "0".into()),
+            ("GIT_OPTIONAL_LOCKS".into(), "0".into()),
+        ],
+        env_remove: ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]
+            .map(Into::into)
+            .to_vec(),
+        stdin: Some(stdin),
+        timeout: std::time::Duration::from_secs(10),
+        limits: Limits {
+            stdout: 1024 * 1024,
+            stderr: 64 * 1024,
+            stop_on_stdout_cap: true,
+        },
+    };
     match ws.exec(spec) {
-        Ok(out) if out.exit_code == Some(0) => out.stdout.split(|b| *b==0).filter(|n| !n.is_empty()).filter_map(|n| std::str::from_utf8(n).ok()).map(|n| n.trim_end_matches('/').to_string()).collect(),
+        Ok(out) if out.exit_code == Some(0) => out
+            .stdout
+            .split(|b| *b == 0)
+            .filter(|n| !n.is_empty())
+            .filter_map(|n| std::str::from_utf8(n).ok())
+            .map(|n| n.trim_end_matches('/').to_string())
+            .collect(),
         _ => HashSet::new(),
     }
 }
@@ -221,11 +288,23 @@ pub fn subdirs(
     let workspace = WorkspaceEnv::from_option(workspace);
     if workspace.is_ssh() {
         let ws = backend_for(&workspace);
-        let mut dirs: Vec<String> = ws.read_dir(&path).map_err(|e| e.to_string())?.into_iter().filter_map(|e| {
-            let is_dir = match e.kind { tyller_workspace_core::workspace::EntryKind::Dir => true, tyller_workspace_core::workspace::EntryKind::Symlink => ws.metadata(&tyller_workspace_core::paths::join(&path, &e.name)).map(|m| m.kind == tyller_workspace_core::workspace::EntryKind::Dir).unwrap_or(false), _ => false };
-            (is_dir && (show_hidden || !e.name.starts_with('.'))).then_some(e.name)
-        }).collect();
-        dirs.sort_by(|a,b| natural_cmp(a,b));
+        let mut dirs: Vec<String> = ws
+            .read_dir(&path)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter_map(|e| {
+                let is_dir = match e.kind {
+                    tyller_workspace_core::workspace::EntryKind::Dir => true,
+                    tyller_workspace_core::workspace::EntryKind::Symlink => ws
+                        .metadata(&tyller_workspace_core::paths::join(&path, &e.name))
+                        .map(|m| m.kind == tyller_workspace_core::workspace::EntryKind::Dir)
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                (is_dir && (show_hidden || !e.name.starts_with('.'))).then_some(e.name)
+            })
+            .collect();
+        dirs.sort_by(|a, b| natural_cmp(a, b));
         return Ok(dirs);
     }
     let root = resolve_path(&path, &workspace);

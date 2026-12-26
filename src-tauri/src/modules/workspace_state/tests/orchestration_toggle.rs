@@ -21,7 +21,11 @@ fn fixture(grant: OrchestrationGrant) -> Fixture {
     current
         .model
         .apply(
-            WorkspaceCommand::CreateSpace { name: "B".into(), root: None, env: WorkspaceEnv::Local },
+            WorkspaceCommand::CreateSpace {
+                name: "B".into(),
+                root: None,
+                env: WorkspaceEnv::Local,
+            },
             2.0,
         )
         .unwrap();
@@ -36,7 +40,9 @@ fn fixture(grant: OrchestrationGrant) -> Fixture {
     );
     for id in [&a, &b] {
         let epoch = web.devices().inventory()[0].grant_epoch;
-        web.devices().set_orchestration_grant(&device.id, epoch, id, grant).unwrap();
+        web.devices()
+            .set_orchestration_grant(&device.id, epoch, id, grant)
+            .unwrap();
     }
     let scope = AccessScope {
         device_id: device.id,
@@ -52,7 +58,14 @@ fn fixture(grant: OrchestrationGrant) -> Fixture {
         .manage(StateStream::default())
         .build(mock_context(noop_assets()))
         .unwrap();
-    Fixture { app, service, scope, a, b, _dir: dir }
+    Fixture {
+        app,
+        service,
+        scope,
+        a,
+        b,
+        _dir: dir,
+    }
 }
 
 impl Fixture {
@@ -81,15 +94,29 @@ impl Fixture {
 }
 
 fn stored(model: &Workspace, id: &str) -> Option<Orchestration> {
-    model.spaces().iter().find(|s| s.meta.id == id).unwrap().meta.orchestration
+    model
+        .spaces()
+        .iter()
+        .find(|s| s.meta.id == id)
+        .unwrap()
+        .meta
+        .orchestration
 }
 
 fn at(enabled: bool, revision: u32) -> Option<Orchestration> {
-    Some(Orchestration { enabled, revision, activation_epoch: revision })
+    Some(Orchestration {
+        enabled,
+        revision,
+        activation_epoch: revision,
+    })
 }
 
 fn manage() -> OrchestrationGrant {
-    OrchestrationGrant { view: true, manage: true, ..Default::default() }
+    OrchestrationGrant {
+        view: true,
+        manage: true,
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -103,11 +130,17 @@ fn spaces_start_off_and_toggle_independently_in_both_directions() {
 
     f.set(&f.b, true).unwrap();
     f.set(&f.a, false).unwrap();
-    assert_eq!((f.stored(&f.a), f.stored(&f.b)), (at(false, 2), at(true, 1)));
+    assert_eq!(
+        (f.stored(&f.a), f.stored(&f.b)),
+        (at(false, 2), at(true, 1))
+    );
 
     f.set(&f.a, true).unwrap();
     f.set(&f.b, false).unwrap();
-    assert_eq!((f.stored(&f.a), f.stored(&f.b)), (at(true, 3), at(false, 2)));
+    assert_eq!(
+        (f.stored(&f.a), f.stored(&f.b)),
+        (at(true, 3), at(false, 2))
+    );
 }
 
 #[test]
@@ -121,7 +154,10 @@ fn toggle_survives_rename_and_reload_from_disk() {
         .with_session(|s| {
             s.model
                 .apply(
-                    WorkspaceCommand::RenameSpace { space_id: f.a.clone(), name: "Renamed".into() },
+                    WorkspaceCommand::RenameSpace {
+                        space_id: f.a.clone(),
+                        name: "Renamed".into(),
+                    },
                     3.0,
                 )
                 .unwrap();
@@ -131,12 +167,18 @@ fn toggle_survives_rename_and_reload_from_disk() {
         .unwrap();
     let renamed = reloaded.spaces().iter().find(|s| s.meta.id == f.a).unwrap();
     assert_eq!(renamed.meta.name, "Renamed");
-    assert_eq!((stored(&reloaded, &f.a), stored(&reloaded, &f.b)), (at(true, 1), at(false, 2)));
+    assert_eq!(
+        (stored(&reloaded, &f.a), stored(&reloaded, &f.b)),
+        (at(true, 1), at(false, 2))
+    );
 }
 
 #[test]
 fn read_only_device_cannot_toggle_and_refusal_changes_nothing() {
-    let f = fixture(OrchestrationGrant { view: true, ..Default::default() });
+    let f = fixture(OrchestrationGrant {
+        view: true,
+        ..Default::default()
+    });
     // Start from ON so a refused OFF is visible too.
     f.service
         .with_session(|s| {
@@ -169,7 +211,9 @@ fn view<'a>(f: &Fixture, scope: &'a SpaceScope) -> HostView<'a> {
         scope,
         enabled: pref.enabled,
         activation_epoch: pref.activation_epoch.into(),
-        permissions: Permissions::none().allow(Permission::Assign).allow(Permission::Approve),
+        permissions: Permissions::none()
+            .allow(Permission::Assign)
+            .allow(Permission::Approve),
         now_ms: 1_000,
     }
 }
@@ -198,10 +242,16 @@ fn off_keeps_live_and_kills_pending(observed: bool) {
     let mut registry = Registry::new();
 
     let on = view(&f, &first);
-    let live = registry.reserve_batch(&on, ask("live", "live tab")).unwrap();
-    registry.decide_approval(&on, &live.approval_id, ApprovalDecision::Allow).unwrap();
+    let live = registry
+        .reserve_batch(&on, ask("live", "live tab"))
+        .unwrap();
+    registry
+        .decide_approval(&on, &live.approval_id, ApprovalDecision::Allow)
+        .unwrap();
     let member = &live.members[0].member_id;
-    let start = registry.begin_member(&on, &live.batch_id, member, |_| true).unwrap();
+    let start = registry
+        .begin_member(&on, &live.batch_id, member, |_| true)
+        .unwrap();
     let bound = SpawnOutcome::Started(SpawnBinding {
         pane_id: "1".into(),
         pty_instance_id: "7".into(),
@@ -209,9 +259,13 @@ fn off_keeps_live_and_kills_pending(observed: bool) {
         boot_id: Some("boot".into()),
         provider_session_id: None,
     });
-    let record = registry.finish_spawn(&on, &live.batch_id, member, bound).unwrap();
+    let record = registry
+        .finish_spawn(&on, &live.batch_id, member, bound)
+        .unwrap();
     assert_eq!(record.status, MemberStatus::Started);
-    let pending = registry.reserve_batch(&on, ask("pending", "pending tab")).unwrap();
+    let pending = registry
+        .reserve_batch(&on, ask("pending", "pending tab"))
+        .unwrap();
 
     f.set(&f.a, false).unwrap();
     if observed {
@@ -227,7 +281,12 @@ fn off_keeps_live_and_kills_pending(observed: bool) {
                 .decide_approval(&off, &pending.approval_id, ApprovalDecision::Allow)
                 .is_err());
             assert_eq!(
-                registry.begin_member(&off, &pending.batch_id, &pending.members[0].member_id, |_| true),
+                registry.begin_member(
+                    &off,
+                    &pending.batch_id,
+                    &pending.members[0].member_id,
+                    |_| true
+                ),
                 Err(RegistryError::OrchestrationOff)
             );
         }
@@ -244,9 +303,17 @@ fn off_keeps_live_and_kills_pending(observed: bool) {
             registry.decide_approval(&again, &pending.approval_id, ApprovalDecision::Allow),
             Err(refusal)
         );
-        assert_eq!(registry.reserve_batch(&again, ask("pending", "pending tab")), Err(refusal));
         assert_eq!(
-            registry.begin_member(&again, &pending.batch_id, &pending.members[0].member_id, |_| true),
+            registry.reserve_batch(&again, ask("pending", "pending tab")),
+            Err(refusal)
+        );
+        assert_eq!(
+            registry.begin_member(
+                &again,
+                &pending.batch_id,
+                &pending.members[0].member_id,
+                |_| true
+            ),
             Err(RegistryError::StaleContext)
         );
     }
@@ -257,7 +324,9 @@ fn off_keeps_live_and_kills_pending(observed: bool) {
         registry.reserve_batch(&again, ask("clash", "live tab")),
         Err(RegistryError::AmbiguousTab)
     );
-    let fresh = registry.reserve_batch(&again, ask("fresh", "pending tab")).unwrap();
+    let fresh = registry
+        .reserve_batch(&again, ask("fresh", "pending tab"))
+        .unwrap();
     assert_ne!(fresh.approval_id, pending.approval_id);
     assert_eq!(registry.record_exit(&again, &start.run_id, "7"), Ok(()));
 }

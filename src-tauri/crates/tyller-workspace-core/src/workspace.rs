@@ -15,8 +15,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::env::WorkspaceEnv;
 use crate::confined::{ConfinedError, ConfinedOutcome, ConfinedRead};
+use crate::env::WorkspaceEnv;
 use crate::exec::{capture::Captured, ExecSpec};
 use crate::grep::{GlobRequest, GlobResponse, GrepRequest, GrepResponse};
 use crate::index::FileIndex;

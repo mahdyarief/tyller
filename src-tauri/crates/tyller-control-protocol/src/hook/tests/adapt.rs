@@ -480,14 +480,24 @@ fn antigravity_reports_only_the_turns_of_the_main_conversation() {
         payload[key] = value;
         payload
     };
-    let facts = run(AgentName::Antigravity, "PreInvocation", with("invocationNum", json!(0)));
+    let facts = run(
+        AgentName::Antigravity,
+        "PreInvocation",
+        with("invocationNum", json!(0)),
+    );
     assert_eq!(facts.kind, HookKind::Prompt);
     assert_eq!(facts.session_id.as_deref(), Some("c-1"));
     assert_eq!(facts.message.as_deref(), Some("do it"));
     let own_root = with("rootConversationId", json!("c-1"));
-    for (event, kind) in [("SessionStart", HookKind::SessionStart), ("Stop", HookKind::Stop)] {
+    for (event, kind) in [
+        ("SessionStart", HookKind::SessionStart),
+        ("Stop", HookKind::Stop),
+    ] {
         let facts = run(AgentName::Antigravity, event, own_root.clone());
-        assert_eq!((facts.kind, facts.session_id.as_deref()), (kind, Some("c-1")));
+        assert_eq!(
+            (facts.kind, facts.session_id.as_deref()),
+            (kind, Some("c-1"))
+        );
     }
     for (event, payload) in [
         ("Stop", with("parentConversationId", json!("c-0"))),
@@ -508,7 +518,13 @@ fn antigravity_reports_only_the_turns_of_the_main_conversation() {
 #[test]
 fn openclaude_reports_as_claude_and_commandcode_only_what_it_has() {
     let payload = json!({ "session_id": "s-1", "prompt": "go", "last_assistant_message": "ok" });
-    for event in ["SessionStart", "UserPromptSubmit", "PermissionRequest", "Stop", "SessionEnd"] {
+    for event in [
+        "SessionStart",
+        "UserPromptSubmit",
+        "PermissionRequest",
+        "Stop",
+        "SessionEnd",
+    ] {
         assert_eq!(
             run(AgentName::OpenClaude, event, payload.clone()),
             run(AgentName::Claude, event, payload.clone()),
@@ -519,7 +535,12 @@ fn openclaude_reports_as_claude_and_commandcode_only_what_it_has() {
         let facts = run(AgentName::CommandCode, event, payload.clone());
         assert_eq!(facts.session_id.as_deref(), Some("s-1"), "{event}");
     }
-    for event in ["UserPromptSubmit", "PermissionRequest", "Notification", "SessionEnd"] {
+    for event in [
+        "UserPromptSubmit",
+        "PermissionRequest",
+        "Notification",
+        "SessionEnd",
+    ] {
         assert_eq!(
             normalize(AgentName::CommandCode, event, &payload),
             Err(NormalizeError::UnsupportedEvent),

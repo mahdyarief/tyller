@@ -82,7 +82,11 @@ pub(crate) fn real_disks(
             total_bytes: total,
             removable,
             // Unnamed volumes (common on Windows) are told apart by mount.
-            name: if name.is_empty() { mount_point.clone() } else { name },
+            name: if name.is_empty() {
+                mount_point.clone()
+            } else {
+                name
+            },
             mount_point,
         };
         match by_device.get(&disk.name) {
@@ -102,9 +106,9 @@ pub(crate) fn real_disks(
 }
 
 fn read_disks() -> Vec<DiskInfo> {
-    let Ok(disks) = Disks::new_with_refreshed_list_specifics(
-        DiskRefreshKind::nothing().with_storage(),
-    ) else {
+    let Ok(disks) =
+        Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing().with_storage())
+    else {
         return Vec::new();
     };
     real_disks(disks.iter().map(|disk| {
@@ -353,7 +357,14 @@ mod tests {
         total: u64,
         available: u64,
     ) -> (String, String, String, u64, u64, bool) {
-        (name.into(), mount.into(), fs.into(), total, available, false)
+        (
+            name.into(),
+            mount.into(),
+            fs.into(),
+            total,
+            available,
+            false,
+        )
     }
 
     #[test]
@@ -375,7 +386,10 @@ mod tests {
             shown,
             [("/home", 100, 800), ("/", 60, 100), ("D:\\", 25, 50)]
         );
-        assert_eq!(disks[2].name, "D:\\", "an unnamed volume is named by its mount");
+        assert_eq!(
+            disks[2].name, "D:\\",
+            "an unnamed volume is named by its mount"
+        );
     }
 
     #[test]
@@ -388,7 +402,13 @@ mod tests {
         let size = folder_size(dir.path(), Instant::now() + Duration::from_secs(5)).unwrap();
         assert_eq!(
             size,
-            FolderSize { bytes: 107, files: 3, folders: 2, complete: true, unreadable: 0 }
+            FolderSize {
+                bytes: 107,
+                files: 3,
+                folders: 2,
+                complete: true,
+                unreadable: 0
+            }
         );
     }
 
