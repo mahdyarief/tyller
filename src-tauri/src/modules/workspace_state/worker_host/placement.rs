@@ -1,12 +1,9 @@
 //! A ticket owns its resolved destinations. Only host-generated values cross
 //! from the review to the PTY and its task history.
 use super::*;
-use crate::modules::git::task_worktree::{
-    self,
-    placement::{Batch, Plan},
-    AssignmentStage,
-};
+use crate::modules::git::task_worktree::{self, AssignmentStage};
 use serde::{Deserialize, Serialize};
+use task_worktree::placement::{Batch, Plan};
 use workspace::WorkspaceRegistry;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +16,8 @@ pub(super) struct Summary {
     pub base: Option<String>,
     pub integration_ref: Option<String>,
     pub dirty: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub approved_automatically: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub low_disk: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -109,6 +108,10 @@ pub(super) fn review(
 }
 
 impl ReviewPlacement {
+    pub fn clean_worktree(&self) -> bool {
+        self.plan.as_ref().is_some_and(|p| !p.dirty && !p.low_disk)
+    }
+
     pub fn matches_review(mut self, previous: &Self) -> bool {
         // Free space is advisory, never a condition of the approval grant.
         if let (Some(now), Some(then)) = (&mut self.plan, &previous.plan) {
@@ -130,6 +133,7 @@ impl ReviewPlacement {
             exited: false,
             history: Vec::new(),
             pin: None,
+            approved_automatically: false,
             dirty: plan.is_some_and(|p| p.dirty),
             state: state.into(),
         }

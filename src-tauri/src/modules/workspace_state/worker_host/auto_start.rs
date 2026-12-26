@@ -2,6 +2,22 @@
 
 use super::*;
 
+pub(super) fn check_placements(
+    current: Vec<placement::ReviewPlacement>,
+    prior: &[placement::ReviewPlacement],
+    auto: Option<&delegation::PendingStart>,
+) -> Result<(), String> {
+    if current.len() != prior.len()
+        || !current.into_iter().zip(prior).all(|(now, then)| {
+            (!auto.is_some_and(|s| s.clean_only) || now.clean_worktree())
+                && now.matches_review(then)
+        })
+    {
+        return Err("stale_context".into());
+    }
+    Ok(())
+}
+
 /// The result of one automatic start, so the agent call can answer without
 /// leaking raw errors.
 pub(super) enum AutoResult {
@@ -54,7 +70,7 @@ pub(super) fn auto_start_with(
         return AutoResult::Started;
     }
     let error = outcome.err().unwrap_or_default();
-    let always = start.allow_id.is_none();
+    let always = start.allow_id.is_none() && !start.clean_only;
     let result = if always && error == "limit_reached" {
         let advice = match workers.lock() {
             Ok(host) => allow::finished_own(
@@ -141,11 +157,14 @@ pub(super) fn auto_start_with(
                 .is_some_and(|c| c.pty == start.coordinator_pty && c.live);
             if let Some(c) = host.coordinators.get_mut(&start.space_id) {
                 if c.pty == start.coordinator_pty {
-                    if let Some(allow) = c.allow.take() {
-                        if Some(allow.id) == start.allow_id {
-                            allow::log_allow_end(&start.space_id, allow.id, "start_failed");
+                    if let Some(allow) = c.allow.as_mut().filter(|a| Some(a.id) == start.allow_id) {
+                        if start.clean_only {
+                            // A warning must not drop the narrower session limits.
+                            allow.used = allow.used.saturating_sub(1);
+                            allow.active = allow.active.saturating_sub(1);
                         } else {
-                            c.allow = Some(allow);
+                            allow::log_allow_end(&start.space_id, allow.id, "start_failed");
+                            c.allow = None;
                         }
                     }
                 }
