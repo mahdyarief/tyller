@@ -10,6 +10,7 @@ import { agentName } from "./AgentSelect";
 import { AttemptContext } from "./AttemptContext";
 import ContinueBox from "./ContinueBox";
 import { TaskDoneMeans } from "./TaskDoneMeans";
+import { TaskNextAction } from "./TaskNextAction";
 import { PasteText } from "./PasteText";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
@@ -234,23 +235,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
             </DropdownMenu>
           </Show>
         </div>
-        <Show when={rowState.nextAction()}>
-          {(action) => (
-            <div class="col-start-2 col-end-4 flex min-w-0 flex-wrap items-center gap-2">
-              <Show when={action().text}>{(text) => <span>{text()}</span>}</Show>
-              <Show when={action().review}>
-                <Button size="sm" variant="outline" onClick={rowState.reviewResult}>
-                  Review result
-                </Button>
-              </Show>
-              <Show when={!props.opened && action().tab != null}>
-                <Button size="sm" variant="outline" onClick={rowState.focusDecision}>
-                  Open tab
-                </Button>
-              </Show>
-            </div>
-          )}
-        </Show>
+        <TaskNextAction row={rowState} opened={props.opened} />
         <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
         <Show when={noteText()}>
           {(text) => (
