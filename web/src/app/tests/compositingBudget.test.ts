@@ -107,7 +107,9 @@ describe("compositing budget", () => {
   });
 
   it("does not pin the global stylesheet to a layer", () => {
-    const css = readFileSync(join(SRC, "app/styles/globals.css"), "utf8");
+    const css = ["globals.css", "theme.css"]
+      .map((file) => readFileSync(join(SRC, "app/styles", file), "utf8"))
+      .join("\n");
     expect(css).not.toMatch(
       /will-change|translateZ|translate3d|backdrop-filter/,
     );

@@ -5,10 +5,12 @@ import { describe, expect, it } from "vitest";
 // Locks the animation-cost invariants documented in TYLLER.md: nothing in the
 // global stylesheet animates forever at display rate, and an inactive window
 // pauses every CSS animation.
-const css = readFileSync(
-  new URL("../styles/globals.css", import.meta.url),
-  "utf8",
-);
+const css = ["globals.css", "theme.css"]
+  .map((file) =>
+    readFileSync(new URL(`../styles/${file}`, import.meta.url), "utf8"),
+  )
+  .join("
+");
 
 /** Every declaration value that makes an animation repeat forever. */
 function infiniteAnimations(source: string): string[] {
