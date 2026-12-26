@@ -1,6 +1,6 @@
 [package]
 name = "tyller"
-version = "1.0.0"
+version = "1.1.0"
 description = "Tyller — an open-source AI-native terminal emulator"
 authors = ["crynta"]
 license = "Apache-2.0"
@@ -24,7 +24,7 @@ default-members = [".", "crates/tyller-cli", "crates/tyller-control-protocol", "
 resolver = "2"
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
