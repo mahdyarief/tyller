@@ -717,7 +717,11 @@ fn an_agent_typed_in_bash_starts_and_exits_and_plain_commands_do_not() {
     )
     .unwrap();
     let rc = home.path().join("rc");
-    std::fs::write(&rc, include_str!("../scripts/bashrc.bash")).unwrap();
+    std::fs::write(
+        &rc,
+        include_str!("../../../../crates/tyller-pty-core/src/scripts/bashrc.bash"),
+    )
+    .unwrap();
 
     let hub = Hub::new();
     let (mut host, _reaped) = host(1, &hub);
