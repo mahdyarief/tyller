@@ -1,5 +1,4 @@
 use super::super::agent_detect::{AgentDetector, Signal};
-use super::super::da_filter::DaFilter;
 use super::super::hub::Command;
 #[cfg(unix)]
 use super::app_host::look_for_agent;
@@ -8,6 +7,7 @@ use super::*;
 use crate::modules::agent_state;
 use std::thread;
 use std::time::{Duration, Instant};
+use tyller_pty_core::da_filter::DaFilter;
 
 const READ_BUF: usize = 16 * 1024;
 const EXIT_ACK_TIMEOUT: Duration = Duration::from_secs(30);
@@ -172,7 +172,7 @@ pub(super) fn run_filtered(
     });
     let (input, mut input_rx) = mpsc::channel::<InputMessage>(INPUT_QUEUE);
     let (touched, _) = watch::channel(false);
-    let color_state = Arc::new(ColorState::new(colors));
+    let color_state = Arc::new(ColorState::new(colors.map(Into::into)));
 
     hub.submit(Command::Register {
         id,

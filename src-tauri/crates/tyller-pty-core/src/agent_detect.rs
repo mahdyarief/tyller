@@ -19,11 +19,11 @@ const ATTENTION_REPEAT: Duration = Duration::from_secs(3);
 
 /// Terminal notifications from any program are limited to a burst per window,
 /// and an identical one right after another is the same notification.
-const NOTIFY_WINDOW: Duration = Duration::from_secs(10);
-const NOTIFY_BURST: u8 = 5;
-const NOTIFY_DUPLICATE: Duration = Duration::from_secs(1);
+pub const NOTIFY_WINDOW: Duration = Duration::from_secs(10);
+pub const NOTIFY_BURST: u8 = 5;
+pub const NOTIFY_DUPLICATE: Duration = Duration::from_secs(1);
 const MAX_NOTIFY_TITLE: usize = 256;
-const MAX_NOTIFY_BODY: usize = 1024;
+pub const MAX_NOTIFY_BODY: usize = 1024;
 
 /// The built-in agents as (id, program), and Gemini CLI, which was one. All
 /// that is known until `register_agents`, and in the terminal host.
@@ -287,7 +287,7 @@ impl AgentLink {
 }
 
 mod detector;
-pub use detector::AgentDetector;
+pub use detector::{AgentDetector, KittyPending, NotificationLimiter};
 
 /// Words that run the command after them.
 const RUNNERS: &[&str] = &[
@@ -433,12 +433,12 @@ fn strip_launcher_extension(name: &str) -> &str {
     name
 }
 
-fn is_conemu_command(pt: &[u8]) -> bool {
+pub fn is_conemu_command(pt: &[u8]) -> bool {
     let digits = pt.iter().take_while(|c| c.is_ascii_digit()).count();
     digits > 0 && (digits == pt.len() || pt[digits] == b';')
 }
 
-fn notification(
+pub fn notification(
     kind: NotificationKind,
     title: Option<&[u8]>,
     body: &[u8],

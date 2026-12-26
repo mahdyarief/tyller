@@ -1,4 +1,5 @@
 use super::*;
+use tyller_pty_core::agent_detect::{MAX_NOTIFY_BODY, NOTIFY_BURST, NOTIFY_DUPLICATE, NOTIFY_WINDOW};
 
 fn run_all(d: &mut AgentDetector, input: &[u8]) -> Vec<Signal> {
     let mut out = Vec::new();
@@ -544,17 +545,6 @@ fn osc99_supports_single_chunked_and_base64_notifications() {
     for ignored in ["99;p=close:i=1;", "99;p=?;", "99;e=1;***", "99;p=icon;AAAA"] {
         assert!(notifications(&mut d, &osc(ignored)).is_empty(), "{ignored}");
     }
-}
-
-#[test]
-fn base64_decoding_handles_padding_and_rejects_garbage() {
-    assert_eq!(decode_base64(b"TWFu").unwrap(), b"Man");
-    assert_eq!(decode_base64(b"TWE=").unwrap(), b"Ma");
-    assert_eq!(decode_base64(b"TQ==").unwrap(), b"M");
-    assert_eq!(decode_base64(b"TQ").unwrap(), b"M");
-    assert_eq!(decode_base64(b"").unwrap(), b"");
-    assert_eq!(decode_base64(b"T").ok_or(()), Err(()));
-    assert_eq!(decode_base64(b"T*Q=").ok_or(()), Err(()));
 }
 
 #[test]

@@ -17,14 +17,15 @@ use std::sync::{Arc, Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use tyller_pty_core::output::MAX_IN_FLIGHT_BYTES;
+#[cfg(test)]
+use tyller_pty_core::presentation::IMMEDIATE_BYTES;
+use tyller_pty_core::presentation::{coalesce_delay, ALIGN_WINDOW};
+use tyller_pty_core::wake::Wake;
 
 use super::gate::StreamTokens;
-use super::output::MAX_IN_FLIGHT_BYTES;
-#[cfg(test)]
-use super::presentation::IMMEDIATE_BYTES;
-use super::presentation::{coalesce_delay, PresentationClass, ALIGN_WINDOW};
+use super::presentation::PresentationClass;
 use super::queue::{Deadline, NativeControl, OutputQueue, Summary};
-use super::wake::Wake;
 use super::wire::{Ack, ResponseBuilder, StreamRequest, MAX_FRAME_PAYLOAD};
 use crate::modules::stream_admission::os_token;
 #[cfg(test)]

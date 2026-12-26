@@ -3,8 +3,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use memchr::memchr2;
-use tyller_control_protocol::hook::clean_text;
-use tyller_pty_core::agent_detect::{command_agent, registered_agents};
+use tyller_pty_core::agent_detect::{
+    command_agent, is_conemu_command, notification, registered_agents, KittyPending,
+    NotificationKind, NotificationLimiter,
+};
+pub use tyller_pty_core::agent_detect::{
+    AgentSignal, HookIntent, TerminalNotification, TerminalNotificationEvent,
+};
 
 const ESC: u8 = 0x1b;
 const BEL: u8 = 0x07;
@@ -17,14 +22,6 @@ const OSC_MAX: usize = 2048;
 /// agent waits: once the status is already `Waiting`, further requests inside
 /// this window are the same moment of attention and are not re-emitted.
 const ATTENTION_REPEAT: Duration = Duration::from_secs(3);
-
-/// Terminal notifications from any program are limited to a burst per window,
-/// and an identical one right after another is the same notification.
-const NOTIFY_WINDOW: Duration = Duration::from_secs(10);
-const NOTIFY_BURST: u8 = 5;
-const NOTIFY_DUPLICATE: Duration = Duration::from_secs(1);
-const MAX_NOTIFY_TITLE: usize = 256;
-const MAX_NOTIFY_BODY: usize = 1024;
 
 /// An agent without hooks says nothing about its work, so all that is known is
 /// whether it prints. This long without output it is called quiet.
@@ -65,13 +62,6 @@ pub enum Transition {
     Quiet(u64),
     /// Freebuff prints steadily again.
     Output,
-}
-
-#[derive(Clone, serde::Serialize)]
-pub struct AgentSignal {
-    pub id: u32,
-    pub kind: &'static str,
-    pub agent: Option<String>,
 }
 
 impl Transition {
@@ -116,45 +106,6 @@ impl Transition {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum NotificationKind {
-    Bell,
-    Osc9,
-    Osc99,
-    Osc777,
-}
-
-/// A notification a program asked the terminal to show (bell, OSC 9, OSC 99 or
-/// OSC 777), from any program rather than a known agent.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct TerminalNotification {
-    pub kind: NotificationKind,
-    pub title: Option<String>,
-    pub body: String,
-}
-
-#[derive(Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TerminalNotificationEvent {
-    pub pty_id: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    pub body: String,
-    pub kind: NotificationKind,
-}
-
-impl TerminalNotification {
-    pub fn into_event(self, pty_id: u32) -> TerminalNotificationEvent {
-        TerminalNotificationEvent {
-            pty_id,
-            title: self.title,
-            body: self.body,
-            kind: self.kind,
-        }
-    }
-}
-
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Signal {
     Transition(Transition),
@@ -165,19 +116,6 @@ pub enum Signal {
     /// A command started and its line names no agent; the number is what
     /// [`AgentLink::arm_command`] takes.
     UnnamedCommand(u64),
-}
-
-/// What a structured agent hook means for the legacy state machine.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum HookIntent {
-    Start,
-    Working,
-    /// Tool and subagent traffic. Background hooks race the synchronous ones, so
-    /// it can trail the request it belongs to and never changes the status.
-    Activity,
-    Attention,
-    Finished,
-    Quiet,
 }
 
 /// State shared between a PTY's reader thread (OSC detection) and the control
@@ -372,67 +310,6 @@ mod detector;
 use detector::osc7_cwd;
 pub use detector::{local_host_name, AgentDetector};
 
-fn is_conemu_command(pt: &[u8]) -> bool {
-    let digits = pt.iter().take_while(|c| c.is_ascii_digit()).count();
-    digits > 0 && (digits == pt.len() || pt[digits] == b';')
-}
-
-fn notification(
-    kind: NotificationKind,
-    title: Option<&[u8]>,
-    body: &[u8],
-) -> Option<TerminalNotification> {
-    let text = |bytes: &[u8], max: usize| clean_text(&String::from_utf8_lossy(bytes), max);
-    let title = title.and_then(|title| text(title, MAX_NOTIFY_TITLE));
-    let body = text(body, MAX_NOTIFY_BODY);
-    match (title, body) {
-        (None, None) => None,
-        (Some(only), None) => Some(TerminalNotification {
-            kind,
-            title: None,
-            body: only,
-        }),
-        (title, Some(body)) => Some(TerminalNotification { kind, title, body }),
-    }
-}
-
-fn kitty_field<'a>(meta: &'a str, key: &str) -> Option<&'a str> {
-    meta.split(':')
-        .filter_map(|field| field.split_once('='))
-        .find_map(|(name, value)| (name == key).then_some(value))
-}
-
-fn decode_base64(input: &[u8]) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(input.len() / 4 * 3);
-    let mut bits = 0u32;
-    let mut count = 0u8;
-    for &byte in input {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
-            b'=' => break,
-            b' ' | b'\n' | b'\r' => continue,
-            _ => return None,
-        };
-        bits = (bits << 6) | u32::from(value);
-        count += 1;
-        if count == 4 {
-            out.extend_from_slice(&[(bits >> 16) as u8, (bits >> 8) as u8, bits as u8]);
-            bits = 0;
-            count = 0;
-        }
-    }
-    match count {
-        0 => {}
-        2 => out.push((bits >> 4) as u8),
-        3 => out.extend_from_slice(&[(bits >> 10) as u8, (bits >> 2) as u8]),
-        _ => return None,
-    }
-    Some(out)
-}
 #[cfg(test)]
 #[path = "tests/agent_detect.rs"]
 mod tests;

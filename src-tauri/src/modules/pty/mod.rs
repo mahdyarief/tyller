@@ -1,5 +1,4 @@
 pub(crate) mod agent_detect;
-mod da_filter;
 mod foreground;
 mod gate;
 mod host_install;
@@ -13,7 +12,6 @@ mod native;
 mod native_input;
 #[cfg(feature = "native-vt")]
 pub(crate) use native::stop_clipboard_writes;
-mod output;
 pub(crate) mod paste_image;
 mod presentation;
 mod protocol;
@@ -26,10 +24,7 @@ pub(crate) mod session;
 pub(crate) mod shell_init;
 pub(crate) mod terminal_colors;
 mod type_brief;
-#[cfg(unix)]
-mod unix_reader;
 mod view;
-mod wake;
 mod wire;
 pub(crate) mod worker;
 

@@ -26,6 +26,13 @@ pub struct OutputCredit {
 }
 
 impl OutputCredit {
+    /// Counts everything sent as acknowledged: the receiver starts over from a
+    /// fresh frame and will never acknowledge what was in flight.
+    pub fn discard_in_flight(&mut self) {
+        self.acknowledged = self.sent;
+        self.boundaries.clear();
+    }
+
     pub fn sent_bytes(&self) -> u64 {
         self.sent
     }

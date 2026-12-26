@@ -44,6 +44,32 @@ fn empty_or_missing_override_is_none() {
 }
 
 #[test]
+fn common_env_sets_terminal_basics_without_control_context() {
+    let mut command = CommandBuilder::new("shell");
+    command.env_clear();
+    apply_common(&mut command, None, false, None);
+
+    assert_eq!(command.get_env("TERM"), Some(OsStr::new("xterm-256color")));
+    assert_eq!(command.get_env("COLORTERM"), Some(OsStr::new("truecolor")));
+    assert_eq!(command.get_env("TYLLER_TERMINAL"), Some(OsStr::new("1")));
+    assert_eq!(command.get_env("TYLLER_BLOCKS"), None);
+    assert_eq!(command.get_env("TYLLER_CONTROL_ADDR"), None);
+    assert_eq!(command.get_env("TYLLER_CONTROL_TOKEN"), None);
+    assert_eq!(command.get_env("TYLLER_PANE_ID"), None);
+}
+
+#[test]
+fn block_mode_follows_the_pane_even_if_the_parent_enabled_it() {
+    let mut command = CommandBuilder::new("shell");
+    command.env("TYLLER_BLOCKS", "1");
+    apply_common(&mut command, None, false, None);
+    assert_eq!(command.get_env("TYLLER_BLOCKS"), None);
+
+    apply_common(&mut command, None, true, None);
+    assert_eq!(command.get_env("TYLLER_BLOCKS"), Some(OsStr::new("1")));
+}
+
+#[test]
 fn common_env_includes_authenticated_caller_context() {
     let mut command = CommandBuilder::new("shell");
     let control = ShellControlEnv {

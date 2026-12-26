@@ -254,6 +254,9 @@ mod unix;
 
 #[cfg(windows)]
 mod windows;
+/// [`build_command`] for a caller that checked the shell against its own list.
+#[cfg(windows)]
+pub use windows::build as build_with_checked_shell;
 
 /// `PROMPT` for `cmd.exe`, which has no prompt hook but expands `$E` (escape)
 /// and `$P` (drive and path) each time it prints one. The OSC 7 it emits ahead
@@ -303,7 +306,7 @@ pub fn windows_shell_path() -> PathBuf {
 }
 
 #[cfg(windows)]
-fn which_in_path(name: &str) -> Option<PathBuf> {
+pub fn which_in_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path) {
         let candidate = dir.join(name);
