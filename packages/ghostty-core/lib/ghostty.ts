@@ -7,12 +7,14 @@
  */
 
 import {
+  CellFlags,
   DirtyState,
   GHOSTTY_CONFIG_SIZE,
   type GhosttyCell,
   type GhosttyTerminalConfig,
   type GhosttyTerminalEvent,
   type GhosttyWasmExports,
+  KeyEncoderOption,
   type PackedViewport,
   type RenderStateColors,
   type RenderStateCursor,
