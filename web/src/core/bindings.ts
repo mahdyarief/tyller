@@ -275,10 +275,10 @@ export const commands = {
 	taskWorktreeInventory: (repoRoot: string, options?: InvokeOptions) => __TAURI_INVOKE<AssignmentRow_Serialize[]>("task_worktree_inventory", { repoRoot }, options),
 	taskWorktreeCreate: (repoRoot: string, request: TaskCreateRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_create", { repoRoot, request, workspace }, options),
 	taskWorktreePrepareArchive: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_prepare_archive", { repoRoot, taskId, workspace }, options),
-	taskWorktreeArchive: (repoRoot: string, taskId: string, force: boolean | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_archive", { repoRoot, taskId, force, workspace }, options),
+	taskWorktreeArchive: (repoRoot: string, taskId: string, force: boolean | null, workspace: WorkspaceEnv | null, request: ManualRemoval | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_archive", { repoRoot, taskId, force, workspace, request }, options),
 	taskWorktreeRestore: (repoRoot: string, taskId: string, reference: string | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_restore", { repoRoot, taskId, reference, workspace }, options),
 	taskWorktreeDiskUsage: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<DiskUsage>("task_worktree_disk_usage", { repoRoot, taskId, workspace }, options),
-	gitWorktreeRemove: (repoRoot: string, path: string, force: boolean | null, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize>("git_worktree_remove", { repoRoot, path, force, workspace }, options),
+	gitWorktreeRemove: (repoRoot: string, path: string, force: boolean | null, workspace: WorkspaceEnv | null, request: ManualRemoval | null, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize>("git_worktree_remove", { repoRoot, path, force, workspace, request }, options),
 	gitWorktreePrune: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<PruneReport>("git_worktree_prune", { repoRoot, workspace }, options),
 	gitCheckpointCreate: (worktree: string, taskId: string, turn: number, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointCreated_Serialize>("git_checkpoint_create", { worktree, taskId, turn, workspace }, options),
 	gitCheckpointList: (worktree: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointInfo_Serialize[]>("git_checkpoint_list", { worktree, taskId, workspace }, options),
@@ -2325,6 +2325,16 @@ export type ManagedAgent_Serialize = {
 
 export type ManagedPhase = "spawning" | "working" | "reviewing" | "done";
 
+/**
+ *  The person selects a local destination and confirms exactly this checkout.
+ *  Usage, publication and branch ownership are never client assertions.
+ */
+export type ManualRemoval = {
+	integrationRef: string,
+	branch: string,
+	expectedTip: string,
+};
+
 export type ManualUpdateInfo = ManualUpdateInfo_Serialize | ManualUpdateInfo_Deserialize;
 
 export type ManualUpdateInfo_Deserialize = {
@@ -2958,7 +2968,7 @@ export type RemoteWebInfo = {
 	baseUrl: string,
 };
 
-export type RemoveBlocker = "locked" | "dirty" | "unmerged" |
+export type RemoveBlocker = "locked" | "dirty" | "unmerged" | "dirtyIndex" | "edits" | "conflicts" | "untracked" | "submodule" | "changedTip" | "unpublished" | "staleTrackingRef" | "liveProcess" | "openTab" |
 /**
  *  Ignored files that are not regenerable (`.env`, local databases...):
  *  git itself would delete them without a word.
@@ -4383,25 +4393,16 @@ export type WorktreeRemoveReport_Deserialize = {
 	dirtyFiles: ChangedPath[],
 	dirtyTotal: number,
 	untrackedCount: number,
-	/**
-	 *  Commits on the worktree's HEAD that no other branch, remote ref or tag
-	 *  contains: work that exists nowhere else.
-	 */
+	/**  Commits not contained in the integration destination. */
 	unmergedCommits: number,
 	/**  Ignored files that are not regenerable (a sample, and the count). */
 	ignoredFiles: string[],
 	ignoredTotal: number,
-	/**  Ignored dependency / cache entries (not blockers). */
+	/**  Ignored cache entries kept without explicit disposal approval. */
 	ignoredRegenerable: number,
-	/**
-	 *  Ignored entries byte-identical to the main checkout's copy (not
-	 *  blockers): what `include` copied in and nobody changed.
-	 */
+	/**  Identical ignored entries kept without explicit disposal approval. */
 	ignoredIdentical: number,
-	/**
-	 *  Checks that could not finish (`ignored-files`, `unmerged-commits`);
-	 *  each also raises the `inconclusive` blocker.
-	 */
+	/**  Missing evidence or incomplete probes that prevent removal. */
 	inconclusive: string[],
 	lockReason?: string | null,
 };
@@ -4415,25 +4416,16 @@ export type WorktreeRemoveReport_Serialize = {
 	dirtyFiles: ChangedPath[],
 	dirtyTotal: number,
 	untrackedCount: number,
-	/**
-	 *  Commits on the worktree's HEAD that no other branch, remote ref or tag
-	 *  contains: work that exists nowhere else.
-	 */
+	/**  Commits not contained in the integration destination. */
 	unmergedCommits: number,
 	/**  Ignored files that are not regenerable (a sample, and the count). */
 	ignoredFiles: string[],
 	ignoredTotal: number,
-	/**  Ignored dependency / cache entries (not blockers). */
+	/**  Ignored cache entries kept without explicit disposal approval. */
 	ignoredRegenerable: number,
-	/**
-	 *  Ignored entries byte-identical to the main checkout's copy (not
-	 *  blockers): what `include` copied in and nobody changed.
-	 */
+	/**  Identical ignored entries kept without explicit disposal approval. */
 	ignoredIdentical: number,
-	/**
-	 *  Checks that could not finish (`ignored-files`, `unmerged-commits`);
-	 *  each also raises the `inconclusive` blocker.
-	 */
+	/**  Missing evidence or incomplete probes that prevent removal. */
 	inconclusive: string[],
 	lockReason: string | null,
 };

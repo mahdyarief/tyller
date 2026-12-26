@@ -3,7 +3,6 @@ import {
   type GitBranchEntry_Serialize,
   type WorkspaceEnv,
   type WorktreeEntry_Serialize,
-  type WorktreeRemoveReport_Serialize,
 } from "@/core/commands";
 import { notifyRepositoryChanged, worktreePathKey } from "@/core/gitChanges";
 import { Icon } from "@/ui/icon";
@@ -20,12 +19,15 @@ import {
 import {
   createMemo,
   createSignal,
+  type Element,
   For,
   onCleanup,
   Show,
-  type Element,
 } from "solid-js";
 import { newBranchName, switchableBranches } from "../statusbar/lib/gitBranch";
+import { lossOf, RemoveWorktree } from "./RemoveWorktree";
+
+export { lossOf };
 
 type Row = {
   id: string;
@@ -40,22 +42,7 @@ type Mutate = (
   perform: (root: string, env: WorkspaceEnv | null) => Promise<string>,
 ) => Promise<unknown> | undefined;
 
-const count = (n: number, one: string, many = `${one}s`) =>
-  n ? `${n} ${n === 1 ? one : many}` : "";
 const short = (branch?: string | null) => branch?.replace(/^refs\/heads\//, "");
-
-/** What removing the folder would lose, in a few words. */
-export function lossOf(report: WorktreeRemoveReport_Serialize) {
-  if (report.blockers.includes("locked")) return "Locked";
-  const losses = [
-    count(report.dirtyTotal + report.untrackedCount, "changed file"),
-    count(report.unmergedCommits, "commit", "commits"),
-    count(report.ignoredTotal, "ignored file"),
-  ].filter(Boolean);
-  return losses.length
-    ? `Kept: ${losses.join(", ")}`
-    : "Kept: could not check everything";
-}
 
 /** Finds, opens, creates and removes branches and worktrees. */
 export function BranchPicker(props: {
@@ -78,6 +65,7 @@ export function BranchPicker(props: {
   const [error, setError] = createSignal<string>();
   const [query, setQuery] = createSignal("");
   const [index, setIndex] = createSignal(0);
+  const [pending, setPending] = createSignal<WorktreeEntry_Serialize>();
   const [kept, setKept] = createSignal<{ path: string; why: string }>();
   const [worktreeBusy, setWorktreeBusy] = createSignal(false);
   const canManageTrees = () => !props.env || props.env.kind === "local";
@@ -91,6 +79,7 @@ export function BranchPicker(props: {
     const { repo, env } = props;
     setBranches(undefined);
     setTrees([]);
+    setPending(undefined);
     setKept(undefined);
     setQuery("");
     setIndex(0);
@@ -200,14 +189,22 @@ export function BranchPicker(props: {
       });
   }
 
-  async function remove(path: string) {
+  async function remove(integrationRef: string) {
+    const tree = pending();
+    if (!tree?.branch || !tree.head) return;
+    const { path, branch, head: expectedTip } = tree;
+    setPending(undefined);
     if (props.busy || worktreeBusy()) return;
     setWorktreeBusy(true);
     setKept({ path, why: "Removing…" });
     const id = request;
     const { repo, env } = props;
     try {
-      const report = await commands.gitWorktreeRemove(repo, path, false, env);
+      const report = await commands.gitWorktreeRemove(repo, path, false, env, {
+        branch,
+        expectedTip,
+        integrationRef,
+      });
       if (id !== request) return;
       if (report.removed) {
         notifyRepositoryChanged(repo, env);
@@ -288,6 +285,16 @@ export function BranchPicker(props: {
                 event.preventDefault();
               }}
             />
+            <Show when={pending()} keyed>
+              {(tree) => (
+                <RemoveWorktree
+                  tree={tree}
+                  branches={branches() ?? []}
+                  cancel={() => setPending(undefined)}
+                  confirm={(ref) => void remove(ref)}
+                />
+              )}
+            </Show>
             <Show when={error()}>
               <p role="alert" class="px-2 py-1.5 text-xs text-destructive">
                 {error()}
@@ -386,7 +393,13 @@ export function BranchPicker(props: {
                           disabled={props.busy || worktreeBusy()}
                           onClick={() => {
                             const path = row().path;
-                            if (path) void remove(path);
+                            const tree = trees().find((t) => t.path === path);
+                            if (tree?.branch && tree.head) setPending(tree);
+                            else if (path)
+                              setKept({
+                                path,
+                                why: "Kept: check out a branch and refresh first",
+                              });
                           }}
                         />
                       </Show>

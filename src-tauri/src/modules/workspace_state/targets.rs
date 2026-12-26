@@ -289,3 +289,45 @@ fn write_target_into(node: &mut tyller_state::workspace::PaneNode, target: &Targ
         }
     }
 }
+
+impl WorkspaceService {
+    /// Collect paths under the session lock, then let the caller resolve aliases
+    /// after releasing it. Include inactive Spaces and cold tabs.
+    pub(crate) fn local_tab_paths(&self) -> Result<Vec<PathBuf>, String> {
+        self.with_session(|session| {
+            let mut paths = Vec::new();
+            for space in session.model.spaces() {
+                if !space.meta.env.is_local() {
+                    continue;
+                }
+                let root = space.meta.root.as_deref().map(Path::new);
+                if let Some(root) = root {
+                    paths.push(root.to_owned());
+                }
+                let mut record = |path: &str| {
+                    paths.push(root.unwrap_or(Path::new("")).join(path));
+                };
+                for tab in &space.tabs {
+                    match &tab.kind {
+                        TabKind::Terminal(t) => {
+                            for id in t.tree.leaf_ids() {
+                                if let Some(cwd) = t.tree.leaf_cwd(id) {
+                                    record(cwd);
+                                }
+                            }
+                        }
+                        TabKind::Editor { path, .. } | TabKind::Markdown { path, .. } => {
+                            record(path)
+                        }
+                        TabKind::GitDiff { repo_root, .. }
+                        | TabKind::GitHistory { repo_root }
+                        | TabKind::GitCommitFile { repo_root, .. }
+                        | TabKind::Review { repo_root } => record(repo_root),
+                        TabKind::Preview { .. } => {}
+                    }
+                }
+            }
+            Ok(paths)
+        })
+    }
+}

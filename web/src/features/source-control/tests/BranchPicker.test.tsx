@@ -18,8 +18,8 @@ const entry = (name: string, worktreePath: string | null = null) => ({
 });
 const tree = (path: string, isMain: boolean) => ({
   path,
-  branch: null,
-  head: null,
+  branch: isMain ? "old" : "search",
+  head: "abc123",
   detached: false,
   bare: false,
   locked: false,
@@ -167,17 +167,39 @@ it("keeps a worktree that has work of its own and says what", async () => {
   });
   await open();
   const button = screen.getByRole("button", { name: "Remove worktree search" });
-  fireEvent.click(button);
+  const confirm = async () => {
+    fireEvent.click(button);
+    const select = await screen.findByRole("button", {
+      name: /Integration branch Choose/,
+    });
+    const approve = screen.getByRole("button", { name: "Confirm removal" });
+    expect(approve.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(select);
+    const destination = await screen.findByRole("option", { name: "feature" });
+    expect(screen.queryByRole("option", { name: "search" })).toBeNull();
+    fireEvent.pointerDown(destination, { button: 0, pointerType: "mouse" });
+    fireEvent.pointerUp(destination, { button: 0, pointerType: "mouse" });
+    fireEvent.click(destination);
+    await vi.waitFor(() =>
+      expect(approve.hasAttribute("disabled")).toBe(false),
+    );
+    fireEvent.click(approve);
+  };
+  await confirm();
   expect(
     await screen.findByText("Kept: 2 changed files, 1 commit"),
   ).toBeTruthy();
-  expect(remove).toHaveBeenCalledWith("/repo", "/trees/search", false, null);
+  expect(remove).toHaveBeenCalledWith("/repo", "/trees/search", false, null, {
+    branch: "search",
+    expectedTip: "abc123",
+    integrationRef: "refs/heads/feature",
+  });
 
   remove.mockResolvedValue({ ...report, removed: true });
   vi.mocked(commands.gitListBranches).mockResolvedValue({
     branches: [entry("main"), entry("search")],
   });
-  fireEvent.click(button);
+  await confirm();
   await vi.waitFor(() => {
     flush();
     expect(rows()).toEqual(["main", "search"]);
@@ -214,4 +236,31 @@ it("keeps SSH worktree navigation and leaves worktree writes to local repositori
     host: "test",
   });
   expect(commands.gitWorktreeList).not.toHaveBeenCalled();
+});
+
+it("never sends an implicit integration target or a request on cancel", async () => {
+  const remove = vi.spyOn(commands, "gitWorktreeRemove");
+  await open();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Remove worktree search" }),
+  );
+  await screen.findByRole("button", { name: /Integration branch Choose/ });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  flush();
+  expect(remove).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: /Integration branch/ }),
+  ).toBeNull();
+});
+
+it("explains when to close an active owner or choose an integration branch", () => {
+  expect(lossOf({ ...report, blockers: ["liveProcess"] })).toContain(
+    "stop the process",
+  );
+  expect(lossOf({ ...report, blockers: ["openTab"] })).toContain(
+    "close the tab",
+  );
+  expect(lossOf({ ...report, inconclusive: ["integration-ref"] })).toContain(
+    "choose a local integration branch",
+  );
 });
