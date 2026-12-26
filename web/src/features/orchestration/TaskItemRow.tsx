@@ -6,6 +6,7 @@ import { DropdownMenu } from "@/ui/menu-popup";
 import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 import { agentName } from "./AgentSelect";
+import { AttemptContext } from "./AttemptContext";
 import ContinueBox from "./ContinueBox";
 import { PasteText } from "./PasteText";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
@@ -480,6 +481,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </Show>
         </div>
       </Show>
+      <AttemptContext task={task()} session={session} now={props.now} opened={props.opened} current={newest() ?? lastFinished()} note={noteText()} />
       <Show when={reach()}>
         {(line) => (
           <p

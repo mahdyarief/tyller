@@ -5,6 +5,7 @@ import type { Allowed, CoordinatorState, FinishedTask, PasteState, Reach, Run, W
 
 export type TaskRowData = {
   kind: "run" | "finished";
+  conversation?: Run["conversation"];
   id: string;
   title?: string;
   tabName: string;
@@ -40,6 +41,7 @@ export const continueRow = (item: { id: string; task?: number }) =>
 export function runTask(run: Run): TaskRowData {
   return {
     kind: "run",
+    conversation: run.conversation,
     id: run.runId,
     title: run.title,
     tabName: run.tabName,
@@ -213,3 +215,28 @@ export const DONE_STATES = new Set([
   "unknown",
   "complete",
 ]);
+
+/** Run IDs are ordered by assignment. A reused tab is not an attempt ID. */
+export function priorAttempts(
+  ids: readonly string[],
+  latest: string,
+  runs: Run[],
+  finished: FinishedTask[],
+) {
+  const previous: TaskRowData[] = [];
+  for (let i = ids.lastIndexOf(latest) - 1; i >= 0; i--) {
+    const run = runs.find((item) => item.runId === ids[i]);
+    if (run) previous.push(runTask(run));
+    else {
+      const entry = finished.find((item) => item.taskId === ids[i]);
+      if (entry) previous.push(finishedTask(entry));
+    }
+  }
+  return previous;
+}
+
+export function conversationLabel(value: Run["conversation"]) {
+  if (value === "continues") return "Continued";
+  if (value === "new") return "New conversation";
+  return "";
+}
