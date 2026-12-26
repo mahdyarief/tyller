@@ -1,54 +1,18 @@
-use std::path::PathBuf;
+//! The app's side of [`tyller_pty_core::shell_init`], which builds the shell
+//! command: the control settings with their hook key, the refusal of an SSH
+//! workspace, and the shells offered on Windows.
 
 use portable_pty::CommandBuilder;
+use tyller_pty_core::shell_init as core_shell;
+#[cfg(windows)]
+pub use tyller_pty_core::shell_init::windows_shell_path;
+pub use tyller_pty_core::shell_init::{detect_shell_name, launched_shell};
 
-use crate::modules::control::ShellControlEnv;
-use crate::modules::workspace::{self, WorkspaceEnv};
-
-#[cfg(windows)]
-const BASHRC_SCRIPT: &str = include_str!("scripts/bashrc.bash");
-#[cfg(windows)]
-const ZSHENV_SCRIPT: &str = include_str!("scripts/zshenv.zsh");
-#[cfg(windows)]
-const ZPROFILE_SCRIPT: &str = include_str!("scripts/zprofile.zsh");
-#[cfg(windows)]
-const ZLOGIN_SCRIPT: &str = include_str!("scripts/zlogin.zsh");
-#[cfg(windows)]
-const ZSHRC_SCRIPT: &str = include_str!("scripts/zshrc.zsh");
-#[cfg(windows)]
-const FISH_INIT_SCRIPT: &str = include_str!("scripts/init.fish");
-const FISH_REINSTALL_PROMPT: &str =
-    "functions -q __tyller_install_prompt; and __tyller_install_prompt";
+use crate::modules::control::{hook_key, ShellControlEnv};
+use crate::modules::workspace::WorkspaceEnv;
 
 #[cfg(windows)]
-fn bashrc_script() -> &'static str {
-    BASHRC_SCRIPT
-}
-
-#[cfg(windows)]
-fn zshenv_script() -> &'static str {
-    ZSHENV_SCRIPT
-}
-
-#[cfg(windows)]
-fn zprofile_script() -> &'static str {
-    ZPROFILE_SCRIPT
-}
-
-#[cfg(windows)]
-fn zlogin_script() -> &'static str {
-    ZLOGIN_SCRIPT
-}
-
-#[cfg(windows)]
-fn zshrc_script() -> &'static str {
-    ZSHRC_SCRIPT
-}
-
-#[cfg(windows)]
-fn fish_init_script() -> &'static str {
-    FISH_INIT_SCRIPT
-}
+mod windows;
 
 pub fn build_command(
     cwd: Option<String>,
@@ -57,78 +21,38 @@ pub fn build_command(
     shell: Option<String>,
     control: Option<ShellControlEnv>,
 ) -> Result<CommandBuilder, String> {
-    let shell = sanitize_shell_override(shell);
+    // Never build a local command for an SSH workspace: a saved or
+    // restored environment must not silently fall back to this host.
     #[cfg(unix)]
-    {
-        // Never build a local command for an SSH workspace: a saved or
-        // restored environment must not silently fall back to this host.
-        if workspace.is_ssh() {
-            return Err("SSH workspace cannot spawn a local shell".into());
-        }
-        unix::build(cwd, blocks, shell, control)
+    if workspace.is_ssh() {
+        return Err("SSH workspace cannot spawn a local shell".into());
     }
+    // A shell inside WSL gets no control settings.
     #[cfg(windows)]
-    {
-        windows::build(cwd, workspace, blocks, shell, control)
-    }
-}
-
-/// Preserve the shell behind the WSL launcher for shell-specific input quoting.
-pub fn launched_shell(cmd: &mut CommandBuilder) -> String {
-    let program = cmd
-        .get_argv()
-        .first()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    if program.eq_ignore_ascii_case("wsl.exe") {
-        let shell = cmd
-            .get_env("TYLLER_WSL_LOGIN_SHELL")
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        cmd.env_remove("TYLLER_WSL_LOGIN_SHELL");
-        shell
-    } else {
-        program
-    }
-}
-
-#[cfg(test)]
-mod launched_shell_tests;
-
-// Honor the override only if it matches an enumerated shell, so a tampered
-// setting can't spawn an arbitrary binary across the IPC boundary.
-fn sanitize_shell_override(shell: Option<String>) -> Option<String> {
-    let candidate = shell
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())?;
-    let target = std::fs::canonicalize(&candidate).ok();
-    let allowed = list_shells().into_iter().any(|s| {
-        s.path == candidate || (target.is_some() && std::fs::canonicalize(&s.path).ok() == target)
+    let control = control.filter(|_| !workspace.is_wsl());
+    let key = control.as_ref().map(|control| hook_key(&control.token));
+    let control = control.map(|control| core_shell::ShellControlEnv {
+        address: control.address,
+        token: control.token,
+        pane_id: control.pane_id,
+        cli_path: control.cli_path,
+        cli_bin_dir: control.cli_bin_dir,
     });
-    if allowed {
-        Some(candidate)
-    } else {
-        log::warn!("ignoring non-enumerated shell override '{candidate}'");
-        None
-    }
-}
-
-pub fn detect_shell_name() -> String {
     #[cfg(unix)]
-    {
-        let (_, path) = unix::Shell::detect();
-        path.rsplit('/').next().unwrap_or("").to_string()
-    }
+    let mut cmd = core_shell::build_command(cwd, workspace, blocks, shell, control)?;
     #[cfg(windows)]
-    {
-        windows_shell_path()
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .map(|s| s.to_ascii_lowercase())
-            .unwrap_or_default()
+    let mut cmd = {
+        let shell = windows::sanitize_shell_override(shell);
+        core_shell::build_with_checked_shell(cwd, workspace, blocks, shell, control)?
+    };
+    if let Some(key) = key {
+        cmd.env("TYLLER_HOOK_KEY", key);
     }
+    Ok(cmd)
 }
 
+// The core's struct, declared again because the core has no `specta` for the
+// generated bindings.
 #[derive(serde::Serialize, specta::Type)]
 pub struct ShellInfo {
     pub name: String,
@@ -141,7 +65,14 @@ pub struct ShellInfo {
 pub fn list_shells() -> Vec<ShellInfo> {
     #[cfg(unix)]
     {
-        unix::list_shells()
+        core_shell::list_shells()
+            .into_iter()
+            .map(|shell| ShellInfo {
+                name: shell.name,
+                path: shell.path,
+                integrated: shell.integrated,
+            })
+            .collect()
     }
     #[cfg(windows)]
     {
@@ -149,160 +80,5 @@ pub fn list_shells() -> Vec<ShellInfo> {
     }
 }
 
-fn ensure_utf8_locale(cmd: &mut CommandBuilder) {
-    let is_utf8 = |v: &str| {
-        let up = v.to_ascii_uppercase();
-        up.contains("UTF-8") || up.contains("UTF8")
-    };
-    let already_utf8 = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .any(|k| std::env::var(k).ok().as_deref().is_some_and(is_utf8));
-    if already_utf8 {
-        return;
-    }
-    #[cfg(target_os = "macos")]
-    let fallback = "en_US.UTF-8";
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let fallback = "C.UTF-8";
-    #[cfg(windows)]
-    let fallback = "en_US.UTF-8";
-    cmd.env("LANG", fallback);
-}
-
-fn apply_common(
-    cmd: &mut CommandBuilder,
-    cwd: Option<String>,
-    blocks: bool,
-    control: Option<&ShellControlEnv>,
-) {
-    cmd.env("TERM", "xterm-256color");
-    cmd.env("COLORTERM", "truecolor");
-    cmd.env("TYLLER_TERMINAL", "1");
-    if blocks {
-        cmd.env("TYLLER_BLOCKS", "1");
-    } else {
-        // A nested terminal can inherit its parent's block-mode setting.
-        cmd.env_remove("TYLLER_BLOCKS");
-    }
-    let appimage_overrides = workspace::appimage_env_overrides();
-    let clean_path = match appimage_overrides.iter().find(|(key, _)| *key == "PATH") {
-        Some((_, value)) => value.clone(),
-        None => std::env::var_os("PATH"),
-    };
-    for (key, value) in appimage_overrides {
-        match value {
-            Some(v) => {
-                cmd.env(key, v);
-            }
-            None => {
-                cmd.env_remove(key);
-            }
-        }
-    }
-    if let Some(control) = control {
-        cmd.env("TYLLER_CONTROL_ADDR", &control.address);
-        cmd.env("TYLLER_CONTROL_TOKEN", &control.token);
-        cmd.env(
-            "TYLLER_HOOK_KEY",
-            crate::modules::control::hook_key(&control.token),
-        );
-        cmd.env("TYLLER_PANE_ID", control.pane_id.to_string());
-        if let Some(path) = &control.cli_path {
-            cmd.env("TYLLER_CLI", path);
-        }
-        if let Some(bin_dir) = &control.cli_bin_dir {
-            let paths = std::iter::once(bin_dir.clone()).chain(
-                clean_path
-                    .as_deref()
-                    .into_iter()
-                    .flat_map(std::env::split_paths),
-            );
-            if let Ok(path) = std::env::join_paths(paths) {
-                cmd.env("PATH", path);
-            }
-        }
-    }
-    ensure_utf8_locale(cmd);
-
-    let resolved_cwd = cwd
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
-        .or_else(|| workspace::launch_cwd_snapshot().filter(|p| p.is_dir()))
-        .or_else(|| dirs::home_dir().filter(|p| p.is_dir()));
-    if let Some(cwd) = resolved_cwd {
-        #[cfg(windows)]
-        let cwd = PathBuf::from(cwd.to_string_lossy().replace('/', "\\"));
-        log::info!("pty cwd: {}", cwd.display());
-        cmd.cwd(cwd);
-    } else {
-        log::warn!("pty cwd: no usable directory, inheriting from process");
-    }
-}
-
-#[cfg(unix)]
-mod unix;
-
-#[cfg(windows)]
-mod windows;
-
-/// `PROMPT` for `cmd.exe`, which has no prompt hook but expands `$E` (escape)
-/// and `$P` (drive and path) each time it prints one. The OSC 7 it emits ahead
-/// of the user's own prompt is what keeps the explorer and breadcrumb on the
-/// shell's directory; the path arrives with backslashes and is not escaped, so
-/// the frontend reads it leniently.
-#[cfg(any(windows, test))]
-fn cmd_prompt(host: &str, existing: Option<&str>) -> String {
-    const REPORT_CWD: &str = "$E]7;file://";
-    let existing = existing.map(str::trim).filter(|p| !p.is_empty());
-    if existing.is_some_and(|p| p.contains(REPORT_CWD)) {
-        return existing.unwrap_or_default().to_string();
-    }
-    let host: String = host
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        .collect();
-    format!("{REPORT_CWD}{host}/$P$E\\{}", existing.unwrap_or("$P$G"))
-}
-
-#[cfg(windows)]
-pub fn windows_shell_path() -> PathBuf {
-    if let Some(p) = which_in_path("pwsh.exe") {
-        return p;
-    }
-
-    if let Some(pf) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
-        let candidate = pf.join("PowerShell").join("7").join("pwsh.exe");
-        if candidate.is_file() {
-            return candidate;
-        }
-    }
-
-    let system32 = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-        .join("System32");
-    let ps5 = system32
-        .join("WindowsPowerShell")
-        .join("v1.0")
-        .join("powershell.exe");
-    if ps5.is_file() {
-        return ps5;
-    }
-
-    system32.join("cmd.exe")
-}
-
-#[cfg(windows)]
-fn which_in_path(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path) {
-        let candidate = dir.join(name);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

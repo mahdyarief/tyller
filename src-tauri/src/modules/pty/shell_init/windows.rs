@@ -1,115 +1,35 @@
-use std::ffi::OsString;
-use std::fs;
-use std::path::{Path, PathBuf};
+//! The shells this app offers on Windows. The core looks in more places (MSYS2,
+//! Cygwin, Nushell, Scoop, a Git found through PATH), so its list and the check
+//! against it are not used here.
 
-use crate::modules::workspace::WorkspaceEnv;
-use portable_pty::CommandBuilder;
+use std::path::PathBuf;
 
-const PROFILE_PS1: &str = include_str!("../scripts/profile.ps1");
+use tyller_pty_core::shell_init::which_in_path;
 
-mod wsl;
-use wsl::{build_wsl, normalize_script};
+use super::ShellInfo;
 
-pub fn build(
-    cwd: Option<String>,
-    workspace: WorkspaceEnv,
-    blocks: bool,
-    shell: Option<String>,
-    control: Option<super::ShellControlEnv>,
-) -> Result<CommandBuilder, String> {
-    if let WorkspaceEnv::Wsl { distro } = workspace {
-        let _ = (blocks, shell, control);
-        return build_wsl(cwd, distro);
-    }
-    let shell_path = shell
+// Honor the override only if it matches an enumerated shell, so a tampered
+// setting can't spawn an arbitrary binary across the IPC boundary.
+pub fn sanitize_shell_override(shell: Option<String>) -> Option<String> {
+    let candidate = shell
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
-        .unwrap_or_else(super::windows_shell_path);
-    let shell_name = shell_path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    let is_powershell = shell_name == "pwsh.exe" || shell_name == "powershell.exe";
-    let is_bash = shell_name == "bash.exe";
-    let is_cmd = shell_name == "cmd.exe";
-
-    let mut cmd = CommandBuilder::new(&shell_path);
-    super::apply_common(&mut cmd, cwd, blocks, control.as_ref());
-
-    if is_cmd {
-        let host = std::env::var("COMPUTERNAME").unwrap_or_default();
-        let existing = std::env::var("PROMPT").ok();
-        cmd.env("PROMPT", super::cmd_prompt(&host, existing.as_deref()));
-    }
-
-    if is_powershell {
-        match prepare_ps_profile() {
-            Ok(profile) => {
-                cmd.arg("-NoLogo");
-                cmd.arg("-NoExit");
-                cmd.arg("-ExecutionPolicy");
-                cmd.arg("Bypass");
-                cmd.arg("-File");
-                cmd.arg(profile);
-            }
-            Err(e) => {
-                log::warn!("powershell shell integration disabled: {e}");
-            }
-        }
-    } else if is_bash {
-        // git-bash's /etc/profile cd's to $HOME unless CHERE_INVOKING is
-        // set; keep the cwd we configured in apply_common.
-        cmd.env("CHERE_INVOKING", "1");
-        // Native git-bash: same OSC 7/133 rcfile as Unix bash, in the
-        // forward-slash form MSYS bash accepts.
-        match prepare_bash_rcfile() {
-            Ok(rc) => {
-                cmd.arg("--rcfile");
-                cmd.arg(rc.to_string_lossy().replace('\\', "/"));
-                cmd.arg("-i");
-            }
-            Err(e) => {
-                log::warn!("bash shell integration disabled: {e}");
-            }
-        }
+        .filter(|s| !s.is_empty())?;
+    let target = std::fs::canonicalize(&candidate).ok();
+    let allowed = list_shells().into_iter().any(|s| {
+        s.path == candidate || (target.is_some() && std::fs::canonicalize(&s.path).ok() == target)
+    });
+    if allowed {
+        Some(candidate)
     } else {
-        log::info!("spawning {} without shell integration", shell_name);
+        log::warn!("ignoring non-enumerated shell override '{candidate}'");
+        None
     }
-
-    log::info!("spawning Windows shell: {}", shell_path.display());
-    Ok(cmd)
 }
 
-fn integration_root() -> Result<PathBuf, String> {
-    let home = dirs::home_dir().ok_or_else(|| "could not resolve home dir".to_string())?;
-    let root = home.join(".cache").join("tyller").join("shell-integration");
-    fs::create_dir_all(&root).map_err(|e| format!("create {}: {e}", root.display()))?;
-    Ok(root)
-}
-
-fn prepare_ps_profile() -> Result<PathBuf, String> {
-    let dir = integration_root()?.join("powershell");
-    fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    let file = dir.join("profile.ps1");
-    write_if_changed(&file, PROFILE_PS1)?;
-    Ok(file)
-}
-
-fn prepare_bash_rcfile() -> Result<PathBuf, String> {
-    let dir = integration_root()?.join("bash");
-    fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    let rc = dir.join("bashrc");
-    write_if_changed(&rc, &normalize_script(super::bashrc_script()))?;
-    Ok(rc)
-}
-
-pub fn list_shells() -> Vec<super::ShellInfo> {
-    fn add(out: &mut Vec<super::ShellInfo>, name: &str, path: PathBuf, integrated: bool) {
+pub fn list_shells() -> Vec<ShellInfo> {
+    fn add(out: &mut Vec<ShellInfo>, name: &str, path: PathBuf, integrated: bool) {
         if path.is_file() {
-            out.push(super::ShellInfo {
+            out.push(ShellInfo {
                 name: name.to_string(),
                 path: path.to_string_lossy().into_owned(),
                 integrated,
@@ -118,7 +38,7 @@ pub fn list_shells() -> Vec<super::ShellInfo> {
     }
 
     let mut out = Vec::new();
-    if let Some(p) = super::which_in_path("pwsh.exe") {
+    if let Some(p) = which_in_path("pwsh.exe") {
         add(&mut out, "PowerShell", p, true);
     } else if let Some(pf) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
         add(
@@ -168,18 +88,22 @@ fn git_bash_path() -> Option<PathBuf> {
     None
 }
 
-fn write_if_changed(path: &Path, content: &str) -> Result<(), String> {
-    if let Ok(existing) = fs::read_to_string(path) {
-        if existing == content {
-            return Ok(());
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_non_enumerated_override() {
+        let exe = std::env::current_exe()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(sanitize_shell_override(Some(exe)), None);
     }
-    let mut tmp: OsString = path.as_os_str().to_owned();
-    tmp.push(".__tyller_tmp__");
-    let tmp = PathBuf::from(tmp);
-    fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("rename {} -> {}: {e}", tmp.display(), path.display())
-    })
+
+    #[test]
+    fn empty_or_missing_override_is_none() {
+        assert_eq!(sanitize_shell_override(Some("   ".into())), None);
+        assert_eq!(sanitize_shell_override(None), None);
+    }
 }
