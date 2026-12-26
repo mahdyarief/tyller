@@ -66,7 +66,7 @@ fn task_status() -> Value {
     json!({
         "type": "string",
         "enum": ["planned", "in_progress", "waiting", "needs_you", "done", "canceled"],
-        "description": "planned (not started), in_progress (you are doing it), waiting (the coordinator must act), needs_you (the person must answer; add a note), done (you checked the result), canceled (dropped).",
+        "description": "planned (not started), in_progress (you are doing it), waiting (the coordinator must act, suggest a short reason in note), needs_you (the person must answer; add a note), done (you checked the result), canceled (dropped).",
     })
 }
 
@@ -163,23 +163,23 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["name", "requestId"]),
         ),
         "task_create" => (
-            "Create a task for your plan with title, optional note and requestId. With name and brief instead, it proposes a follow-up run for that worker; title is optional there and note is not accepted.",
+            "Create a task for your plan with title, optional note, optional doneMeans (acceptance criteria) and requestId. With name and brief instead, it proposes a follow-up run for that worker; title is optional there and neither note nor doneMeans is accepted.",
             json!({
                 "name": text(64),
                 "title": title(),
                 "brief": text(8192),
-                "note": note(),
+                "doneMeans": note(), "note": note(),
                 "requestId": text(128),
             }),
             json!(["requestId"]),
         ),
         "task_update" => (
-            "Update one task by number at its current revision with at least one of status, note or title. Use status to say where the work is and when it needs the person. A stale revision answers stale_context with the current task as {task, revision, status}.",
+            "Update one task by number at its current revision with at least one of status, note, doneMeans or title. Use empty doneMeans to clear the criteria. Use status to say where the work is and when it needs the person. A stale revision answers stale_context with the current task as {task, revision, status}.",
             json!({
                 "task": task_number(),
                 "revision": revision(),
                 "status": task_status(),
-                "note": note(),
+                "doneMeans": note(), "note": note(),
                 "title": title(),
             }),
             json!(["task", "revision"]),
@@ -272,10 +272,10 @@ mod tests {
             }),
             "agent_assign" => json!({ "title": title(), "task": task_number() }),
             "task_create" => json!({
-                "name": text(64), "title": title(), "brief": text(8192), "note": note()
+                "name": text(64), "title": title(), "brief": text(8192), "doneMeans": note(), "note": note()
             }),
             "task_update" => json!({
-                "status": task_status(), "note": note(), "title": title()
+                "status": task_status(), "doneMeans": note(), "note": note(), "title": title()
             }),
             "task_report" => json!({ "artifact": text(1024), "state": report_state() }),
             _ => json!({}),
@@ -295,7 +295,7 @@ mod tests {
         let extra = match op {
             // The new task_create form needs a title beside requestId.
             "task_create" => Some(("title", json!("title"))),
-            // task_update needs one of status, note or title beside task and revision.
+            // task_update needs one of status, note, doneMeans or title beside task and revision.
             "task_update" => Some(("status", json!("planned"))),
             _ => None,
         };

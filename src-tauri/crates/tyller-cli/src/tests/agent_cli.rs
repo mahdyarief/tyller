@@ -89,11 +89,13 @@ fn maps_commands_and_flags() {
                 "Fix CSV import",
                 "--note",
                 "Check the parser",
+                "--done-means",
+                "CSV round trip",
                 "--request-id",
                 "q",
             ],
             "task_create",
-            json!({"title": "Fix CSV import", "note": "Check the parser", "requestId": "q"}),
+            json!({"title": "Fix CSV import", "note": "Check the parser", "doneMeans":"CSV round trip", "requestId": "q"}),
         ),
         (
             &[

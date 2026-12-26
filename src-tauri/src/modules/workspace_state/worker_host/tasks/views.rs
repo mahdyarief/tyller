@@ -112,6 +112,9 @@ pub(in super::super) fn task_json(
         "createdAt": task.created_at,
         "updatedAt": task.updated_at,
     });
+    if let Some(criteria) = &task.done_means {
+        value["doneMeans"] = json!(criteria);
+    }
     if person_revision {
         value["personRevision"] = json!(task.person_revision);
     }

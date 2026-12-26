@@ -61,3 +61,8 @@ pub(super) fn clean_note_or(note: Option<&str>, fallback: &str) -> String {
         cleaned
     }
 }
+
+pub(super) fn criteria_value(value: &str) -> Result<Option<String>, TaskError> {
+    validate_note(value)?;
+    Ok((!value.trim().is_empty()).then(|| value.to_owned()))
+}

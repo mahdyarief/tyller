@@ -308,6 +308,7 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             title,
             status,
             note: note.to_owned(),
+            done_means: None,
             runs: vec![record.run_id.clone()],
             set_by: SetBy::Tyller,
             revision: 1,

@@ -15,6 +15,7 @@ const FLAGS: &[(&str, &str)] = &[
     ("--state", "state"),
     ("--task", "task"),
     ("--note", "note"),
+    ("--done-means", "doneMeans"),
     ("--status", "status"),
     (NEW_WORKER, "newWorker"),
 ];

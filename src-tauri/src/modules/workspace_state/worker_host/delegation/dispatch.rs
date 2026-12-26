@@ -165,6 +165,7 @@ pub(super) fn dispatch_scoped(
                 request_id,
                 title,
                 note,
+                args["doneMeans"].as_str().unwrap_or(""),
                 clock(),
             )?;
             Ok(json!({
@@ -189,9 +190,10 @@ pub(super) fn dispatch_scoped(
             let change = super::super::super::task_list::Change {
                 title: args["title"].as_str().map(str::to_owned),
                 note: args["note"].as_str().map(str::to_owned),
+                done_means: args["doneMeans"].as_str().map(str::to_owned),
                 status,
             };
-            if change.title.is_none() && change.note.is_none() && change.status.is_none() {
+            if change == Default::default() {
                 return Err("invalid_params".into());
             }
             let worker = tasklists.worker(&meta.id, task_id, live);
