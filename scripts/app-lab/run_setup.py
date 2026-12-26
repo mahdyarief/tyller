@@ -94,26 +94,6 @@ def sh(*command: str) -> str:
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def session_locked() -> bool:
-    import plistlib
-
-    result = subprocess.run(["ioreg", "-n", "Root", "-d1", "-a"], capture_output=True)
-    try:
-        tree = plistlib.loads(result.stdout)
-    except Exception:
-        return False
-    stack = [tree]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, dict):
-            if node.get("CGSSessionScreenIsLocked") is True:
-                return True
-            stack.extend(node.values())
-        elif isinstance(node, list):
-            stack.extend(node)
-    return False
-
-
 def other_benchmarks() -> list[str]:
     """Benchmark windows that would steal focus or distort CPU from this one."""
     found = []
@@ -315,16 +295,3 @@ def host_timeout(args, scenario: dict) -> float:
     if name == "split-drag":
         return scenario["cycles"] * (scenario.get("dragS", 6) + 30) + 360
     return (scenario.get("durationS") or 60) + args.warmup + 240
-
-def footprint_of(ids: list[int], path: Path, categories: bool) -> dict:
-    command = ["footprint", "--swapped", "-j", str(path)]
-    if not categories:
-        command.insert(1, "--noCategories")
-    for pid in ids:
-        command += ["-p", str(pid)]
-    subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
-    footprint = json.loads(path.read_text())
-    path.unlink(missing_ok=True)
-    if footprint.get("errors"):
-        raise RuntimeError(footprint["errors"])
-    return footprint

@@ -52,6 +52,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "scripts/renderer-profile"))
 import app_report  # noqa: E402
 import procstats  # noqa: E402
+from bench_common import footprint_of, session_locked  # noqa: E402
 from run_setup import (  # noqa: E402
     LOCK_PATH,
     MAX_ATTEMPTS,
@@ -60,12 +61,10 @@ from run_setup import (  # noqa: E402
     build,
     clean_profile,
     descendants,
-    footprint_of,
     host_timeout,
     other_benchmarks,
     parse_args,
     scenario_json,
-    session_locked,
     sh,
 )
 

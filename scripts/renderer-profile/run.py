@@ -38,13 +38,13 @@ sys.dont_write_bytecode = True  # keep the repository free of __pycache__ from t
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab_report  # noqa: E402
 import procstats  # noqa: E402
+from bench_common import footprint_of, session_locked  # noqa: E402
 from run_args import (  # noqa: E402
     LEGACY_PHASES,
     SCOPE,
     environment,
     parse_args,
     qualify,
-    session_locked,
 )
 
 args = parse_args(__doc__)
@@ -214,20 +214,6 @@ started = time.monotonic()
 manifest_warnings: set[str] = set()
 
 
-def footprint_of(ids: list[int], path: Path) -> dict:
-    command = ["footprint", "--swapped", "-j", str(path)]
-    if not args.categories:
-        command.insert(1, "--noCategories")
-    for pid in ids:
-        command += ["-p", str(pid)]
-    subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
-    footprint = json.loads(path.read_text())
-    path.unlink(missing_ok=True)
-    if footprint.get("errors"):
-        raise RuntimeError(footprint["errors"])
-    return footprint
-
-
 def take_sample(event: dict) -> dict:
     """Counters first (closest to the event), then the slower footprint call, then counters again."""
     phase = event["phase"]
@@ -240,7 +226,7 @@ def take_sample(event: dict) -> dict:
     wall = time.time()
     pre = {str(pid): procstats.rusage(pid) for pid in ids}
     ws_pre = procstats.ps_cpu_ns(window_server) if window_server else None
-    footprint = footprint_of(ids, output / "sample-footprint.json")
+    footprint = footprint_of(ids, output / "sample-footprint.json", args.categories)
     vmmap = {}
     if vmmap_enabled:
         vmmap = {role: procstats.vmmap_summary(pid) for pid, role in members.items() if role in ("web_content", "gpu")}

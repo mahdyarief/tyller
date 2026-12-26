@@ -2,7 +2,6 @@
 
 import argparse
 import os
-import plistlib
 import subprocess
 from pathlib import Path
 
@@ -65,24 +64,6 @@ def parse_args(description: str | None = None) -> argparse.Namespace:
     parser.add_argument("--max-consecutive-failures", type=int, default=3, help="Abort a non-default workload after this many consecutive unqualified samples")
     parser.add_argument("--timeout", type=float, help="Hard host lifetime in seconds (default derived from the workload)")
     return parser.parse_args()
-
-def session_locked() -> bool:
-    """True while the login session shows the lock screen (the benchmark window cannot be visible)."""
-    result = subprocess.run(["ioreg", "-n", "Root", "-d1", "-a"], capture_output=True)
-    try:
-        tree = plistlib.loads(result.stdout)
-    except Exception:
-        return False
-    stack = [tree]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, dict):
-            if node.get("CGSSessionScreenIsLocked") is True:
-                return True
-            stack.extend(node.values())
-        elif isinstance(node, list):
-            stack.extend(node)
-    return False
 
 def sh(*command: str) -> str:
     result = subprocess.run(command, capture_output=True, text=True)
