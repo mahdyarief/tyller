@@ -23,7 +23,7 @@ import {
 } from "solid-js";
 import { CommitDetail, type CommitFilesState } from "./CommitDetail";
 import { CommitRow } from "./CommitRow";
-import { normalizeError } from "./presentation";
+import { normalizeError } from "./GitHistoryPresentation";
 
 const PAGE_SIZE = 30;
 const ROW_HEIGHT = 32;

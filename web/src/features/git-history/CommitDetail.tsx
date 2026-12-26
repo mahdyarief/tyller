@@ -13,7 +13,7 @@ import { cn } from "@/core/utils";
 import AnchoredPopover from "@/ui/AnchoredPopover";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
-import { absoluteTime, basename, dirname, statusTone } from "./presentation";
+import { absoluteTime, basename, dirname, statusTone } from "./GitHistoryPresentation";
 
 type FileChange = GitCommitFileChange_Serialize;
 export type CommitFilesState =

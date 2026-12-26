@@ -13,7 +13,7 @@ import {
 import {
   compactDate,
   normalizeError,
-} from "@/features/git-history/presentation";
+} from "@/features/git-history/GitHistoryPresentation";
 import { gitWorkspaceKey } from "@/features/statusbar/lib/gitBranch";
 import { Icon } from "@/ui/Icon";
 import {

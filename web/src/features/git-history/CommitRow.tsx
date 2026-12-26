@@ -8,7 +8,7 @@ import {
   authorTint,
   compactDate,
   highlight,
-} from "./presentation";
+} from "./GitHistoryPresentation";
 
 type CommitRowProps = {
   commit: GitLogEntry;

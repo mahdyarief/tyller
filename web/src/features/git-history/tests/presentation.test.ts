@@ -1,6 +1,6 @@
 import { render } from "@solidjs/testing-library";
 import { expect, it } from "vitest";
-import { highlight } from "../presentation";
+import { highlight } from "../GitHistoryPresentation";
 
 function marked(text: string, query: string) {
   const { container } = render(() => highlight(text, query));
