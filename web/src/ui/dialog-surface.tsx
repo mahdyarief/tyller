@@ -112,8 +112,11 @@ export function DialogSurface(
           }}
           data-slot={`${slot}-overlay`}
           class={cn(
-            "fixed inset-0 z-50 bg-black/30 duration-100 supports-backdrop-filter:backdrop-blur-sm motion-safe:data-expanded:animate-in motion-safe:data-expanded:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
+            "fixed inset-0 z-50 motion-safe:data-expanded:animate-in motion-safe:data-expanded:fade-in-0 motion-safe:data-closed:animate-out motion-safe:data-closed:fade-out-0",
             !props.alert && "isolate",
+            props.overlayVariant === "dimmed"
+              ? "bg-black/50 duration-180 ease-out supports-backdrop-filter:backdrop-blur-[10px]"
+              : "bg-black/30 duration-100 supports-backdrop-filter:backdrop-blur-sm",
           )}
         />
         <Surface

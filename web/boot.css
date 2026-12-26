@@ -16,16 +16,26 @@ html.light #boot-loading { background: #fff; color: #52525b; }
 }
 #boot-loading img { width: 44px; height: 44px; opacity: 0.9; }
 /* One quiet indeterminate bar under the mark instead of a spinner. */
-#boot-loading .bar {
+#boot-loading .bar, .reconnect-bar {
   position: relative; width: 96px; height: 2px; overflow: hidden;
   border-radius: 2px; background: currentColor;
   background: color-mix(in srgb, currentColor 25%, transparent);
 }
 /* Stepped like the app's .tyller-progress-sweep, not a repaint every frame. */
-#boot-loading .bar::after {
+#boot-loading .bar::after, .reconnect-bar::after {
   content: ""; position: absolute; inset: 0; width: 25%;
   border-radius: inherit; background: currentColor;
+}
+#boot-loading .bar::after, [data-expanded] .reconnect-bar::after {
   animation: boot-slide 1.6s steps(24, end) infinite;
+}
+.reconnect-mark { opacity: 0.9; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-expanded] .reconnect-mark { animation: reconnect-breathe 2s ease-in-out infinite; }
+}
+@keyframes reconnect-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.06); opacity: 1; }
 }
 /* The words only appear when loading is slow enough to wonder about. */
 #boot-loading span { opacity: 0; animation: boot-in 0.3s ease-out 2.5s both; }
@@ -35,5 +45,5 @@ html.light #boot-loading { background: #fff; color: #52525b; }
 @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   #boot-loading, #boot-loading span { animation: none; opacity: 1; }
-  #boot-loading .bar::after { animation: none; width: 100%; opacity: 0.5; }
+  #boot-loading .bar::after, [data-expanded] .reconnect-bar::after { animation: none; width: 100%; opacity: 0.5; }
 }
