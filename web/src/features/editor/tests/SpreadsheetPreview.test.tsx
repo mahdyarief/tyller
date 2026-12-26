@@ -6,7 +6,8 @@ import { SpreadsheetPreview } from "../SpreadsheetPreview";
 vi.mock("@/core/commands", () => ({
   commands: { fsReadBinary: async () => ({ kind: "binary", content: "" }) },
 }));
-vi.mock("@/features/editor/lib/officeArchive", () => ({
+vi.mock("@/features/editor/lib/officeArchive", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   MAX_OFFICE_PREVIEW_BYTES: 100,
   validateOfficeArchive: () => {},
 }));
