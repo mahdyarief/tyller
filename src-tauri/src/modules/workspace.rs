@@ -118,14 +118,6 @@ fn drvfs_drive_path(path: &str) -> Option<String> {
 }
 
 /// True when the canonical workspace path `path` is `root` or lies beneath it.
-pub(super) fn workspace_key(workspace: &WorkspaceEnv) -> String {
-    match workspace {
-        WorkspaceEnv::Local => "local".into(),
-        WorkspaceEnv::Wsl { distro } => format!("wsl:{distro}"),
-        WorkspaceEnv::Ssh { host } => format!("ssh:{host}"),
-    }
-}
-
 pub fn within(env: &WorkspaceEnv, path: &str, root: &str) -> bool {
     Location::in_workspace(env, root).contains(&Location::in_workspace(env, path))
 }
@@ -435,6 +427,8 @@ impl WorkspaceRegistry {
 
 mod launch;
 pub use launch::*;
+mod keys;
+pub(super) use keys::workspace_key;
 
 // The AppImage environment is undone where the shell command is built.
 pub use tyller_pty_core::appimage::appimage_env_overrides;
