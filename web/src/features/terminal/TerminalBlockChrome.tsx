@@ -1,6 +1,6 @@
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { toast } from "@/ui/toast";
 import {
   ArrowDown01Icon,

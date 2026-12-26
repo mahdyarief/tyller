@@ -1,7 +1,7 @@
 import { commands, type PaneNode, type Tab } from "@/core/commands";
 import { homeRelativePath } from "@/core/homeRelativePath";
 import { IS_LINUX, IS_MAC, IS_WINDOWS } from "@/core/platform";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   CommandLineIcon,
   Folder01Icon,

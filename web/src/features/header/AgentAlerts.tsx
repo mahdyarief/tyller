@@ -1,6 +1,6 @@
 import { commands } from "@/core/commands";
 import { AgentMark } from "@/features/header/AgentMark";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Switch } from "@/ui/switch";
 import {
   ArrowDown01Icon,

@@ -2,7 +2,7 @@ import { openExternalUrl } from "@/core/externalLink";
 import { getRemoteContext, hasFullAccess } from "@/core/remoteWorkspace";
 import { Counts, FileDiff } from "@/features/review/FileDiff";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Spinner } from "@/ui/spinner";
 import { VirtualList } from "@/ui/virtual-list/VirtualList";
 import {

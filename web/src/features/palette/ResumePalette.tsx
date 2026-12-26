@@ -16,7 +16,7 @@ import {
   hostReattachDetached,
 } from "@/features/terminal/lib/host";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import type { RemoteTab } from "@/web/tabs";
 import { AlertCircleIcon, SearchIcon } from "@hugeicons/core-free-icons";
 import {

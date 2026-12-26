@@ -2,7 +2,7 @@ import type { ThemePref } from "@/core/commands";
 import { dyPrefs, setDyPref } from "@/core/dyPrefs";
 import { IS_MAC } from "@/core/platform";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { Switch } from "@/ui/switch";
 import {

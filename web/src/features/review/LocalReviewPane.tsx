@@ -4,7 +4,7 @@ import { accent, fileName } from "@/features/source-control/ChangedFiles";
 import { Button } from "@/ui/button";
 import { CopyButton } from "@/ui/copy-button";
 import { AlertDialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { MenuActions } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { Select } from "@/ui/select";

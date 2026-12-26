@@ -1,6 +1,6 @@
 import { cn } from "@/core/utils";
 import { FileIcon } from "@/ui/file-icon";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { MenuScope } from "@/ui/menu-scope";
 import { ArrowRight01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import {

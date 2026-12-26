@@ -6,7 +6,7 @@ import {
   type WorktreeRemoveReport_Serialize,
 } from "@/core/commands";
 import { notifyRepositoryChanged, worktreePathKey } from "@/core/gitChanges";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/Popover";
 import { Spinner } from "@/ui/spinner";
 import {

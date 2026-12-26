@@ -2,7 +2,7 @@ import { commands, type WorkspaceEnv } from "@/core/commands";
 import { openPinnedEditor } from "@/features/panes";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { File02Icon } from "@hugeicons/core-free-icons";
 import { createSignal, Show } from "solid-js";

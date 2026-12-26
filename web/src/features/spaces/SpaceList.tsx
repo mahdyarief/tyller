@@ -5,7 +5,7 @@ import {
   openSpaceInWindow,
   transfer,
 } from "./lib/spaceWindowActions";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { InlineRename } from "@/ui/InlineRename";
 import { Kbd } from "@/ui/kbd";
 import {

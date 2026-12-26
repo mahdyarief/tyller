@@ -1,5 +1,5 @@
 import { cn } from "@/core/utils";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import * as SelectPrimitive from "@kobalte/core/select";
 import type { SelectOption } from "@/ui/select";

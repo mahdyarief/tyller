@@ -2,7 +2,7 @@ import { commands } from "@/core/commands";
 import { isMarkdownPath, isMermaidPath } from "@/core/utils";
 import { CodeEditor } from "@/features/editor/CodeEditor";
 import { pendingSplitTabs, splitTabs } from "@/features/preview/splitIntent";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { CodeIcon, Flowchart01Icon, LayoutTwoColumnIcon, ViewIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/ui/button";
 import { lazy } from "solid-js";

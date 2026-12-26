@@ -1,4 +1,4 @@
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Folder01Icon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 import { isPrivate, type MainTab, mainTabAgent } from "./groupStrip";

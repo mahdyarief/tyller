@@ -1,4 +1,4 @@
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import type { ComponentProps, JSX } from "@solidjs/web";
 
 export function PaletteIcon(props: {

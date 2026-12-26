@@ -1,6 +1,6 @@
 import { errorMessage } from "@/core/errorMessage";
 import { toast } from "@/ui/toast";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   Cancel01Icon,
   Copy01Icon,

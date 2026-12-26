@@ -2,7 +2,7 @@ import { WindowControls } from "@/app/WindowControls";
 import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
 import { useNarrowViewport } from "@/core/useNarrowViewport";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   ComputerTerminal02Icon,
   InformationCircleIcon,

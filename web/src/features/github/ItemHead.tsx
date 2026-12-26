@@ -3,7 +3,7 @@ import type {
   GithubItem_Serialize,
 } from "@/core/commands";
 import { openExternalUrl } from "@/core/externalLink";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   ArrowDown01Icon,
   ArrowRight01Icon,

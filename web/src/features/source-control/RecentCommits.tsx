@@ -15,7 +15,7 @@ import {
   normalizeError,
 } from "@/features/git-history/GitHistoryPresentation";
 import { gitWorkspaceKey } from "@/features/statusbar/lib/gitBranch";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   ArrowDown01Icon,
   ArrowRight01Icon,

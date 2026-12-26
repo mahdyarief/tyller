@@ -1,5 +1,5 @@
 import { cn } from "@/core/utils";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { type MenuAction, MenuActions, statusMenuClass } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { toast } from "@/ui/toast";

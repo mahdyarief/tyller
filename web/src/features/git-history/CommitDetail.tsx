@@ -6,7 +6,7 @@ import type {
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
 import { FileIcon } from "@/ui/file-icon";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Spinner } from "@/ui/spinner";
 import { Copy01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/core/utils";

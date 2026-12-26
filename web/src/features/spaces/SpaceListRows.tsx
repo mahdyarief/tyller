@@ -6,7 +6,7 @@ import type {
 } from "@/core/commands";
 import { useTopic } from "@/core/state";
 import { type TabAgents, TabIcon, tabLabel } from "@/features/tabs";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Cancel01Icon, type Delete02Icon } from "@hugeicons/core-free-icons";
 import type { JSX } from "@solidjs/web";
 import { Show, untrack } from "solid-js";

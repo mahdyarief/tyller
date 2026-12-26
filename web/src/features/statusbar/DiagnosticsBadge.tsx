@@ -1,4 +1,4 @@
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Alert02Icon, CancelCircleIcon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 

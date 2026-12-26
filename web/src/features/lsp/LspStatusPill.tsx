@@ -1,7 +1,7 @@
 import { commands } from "@/core/commands";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Popover } from "@/ui/Popover";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { toast } from "@/ui/toast";
 import {
   Cancel01Icon,

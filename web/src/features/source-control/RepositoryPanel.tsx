@@ -4,7 +4,7 @@ import { ScmTooltip } from "@/features/source-control/ScmTooltip";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
 import { AlertDialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Spinner } from "@/ui/spinner";
 import { Textarea } from "@/ui/textarea";
 import {

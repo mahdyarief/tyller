@@ -2,7 +2,7 @@ import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   ArrowReloadHorizontalIcon,
   Globe02Icon,

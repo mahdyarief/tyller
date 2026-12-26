@@ -2,7 +2,7 @@ import {
   beginTerminalResizeInteraction,
   endTerminalResizeInteraction,
 } from "@/core/terminalResizeInteraction";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { resizeDivider } from "@/ui/resizable/layout";
 import {
   CombineIcon,

@@ -1,6 +1,6 @@
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";

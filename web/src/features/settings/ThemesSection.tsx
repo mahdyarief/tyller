@@ -7,7 +7,7 @@ import {
 } from "@/features/theme";
 import { listBuiltinThemes } from "@/features/theme/themes";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Switch } from "@/ui/switch";
 import {
   Delete02Icon,

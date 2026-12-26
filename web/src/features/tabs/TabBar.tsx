@@ -7,7 +7,7 @@ import type {
   WorkspaceEnv,
 } from "@/core/commands";
 import type { TabAgents } from "./TabPresentation";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { MenuActions } from "@/ui/menu-items";
 import { MenuPopup } from "@/ui/menu-popup";
 import { Cancel01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";

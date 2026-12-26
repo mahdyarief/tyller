@@ -6,7 +6,7 @@ import {
   SearchInline,
 } from "@/features/header/SearchInline";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   CommandIcon,
   Settings01Icon,

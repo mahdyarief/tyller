@@ -1,6 +1,6 @@
 import type { SearchTarget } from "@/core/searchTarget";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";

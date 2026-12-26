@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { ArrowDown01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import {
   buildOutlineModel,

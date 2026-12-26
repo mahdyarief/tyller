@@ -1,5 +1,5 @@
 import type { GithubCheckState, GithubState } from "@/core/commands";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   CheckmarkCircle02Icon,
   GitMergeIcon,

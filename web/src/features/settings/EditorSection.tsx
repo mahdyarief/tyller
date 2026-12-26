@@ -2,7 +2,7 @@ import type { EditorFormatter } from "@/core/commands";
 import { shortcutLabel } from "@/features/shortcuts";
 import { EXPOSED_LANGUAGES } from "@/features/tabs";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
 import { SectionHeader, SettingGroup, SettingRow, useSettings } from "./SettingsForm";

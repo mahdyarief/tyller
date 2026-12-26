@@ -1,6 +1,6 @@
 import { writeClipboardText } from "@/core/textClipboard";
 import { svgNaturalSize } from "@/features/editor/lib/zoomPan";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { toast } from "@/ui/toast";
 import { Copy01Icon } from "@hugeicons/core-free-icons";
 import { createSignal } from "solid-js";

@@ -1,4 +1,4 @@
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { AppleIcon, WindowsOldIcon } from "@hugeicons/core-free-icons";
 
 const LINUX_PATH =

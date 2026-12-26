@@ -8,7 +8,7 @@ import { AGENT_LAUNCHERS } from "@/features/agents";
 import { type ActivityState, foldActivity, groupByTab, stateText } from "@/features/agents/monitor/activity";
 import { AgentMark } from "@/features/header/AgentMark";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { Popover } from "@/ui/Popover";

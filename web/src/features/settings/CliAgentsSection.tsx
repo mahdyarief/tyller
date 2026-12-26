@@ -2,7 +2,7 @@ import { setWelcomeSeen } from "@/app/welcomeSeen";
 import { type AgentProfile, addCustomAgent, agentSettings, canAddCustomAgent, canChangeAgents, connectAgentSettings, moveAgent, newCustomAgentId, removeCustomAgent, resetAgent, resolveAgentProfiles, saveAgentSettings, updateAgent } from "@/features/agents";
 import { AUTO_BRIEF } from "@/features/agents/lib/profiles";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { CARD, SectionHeader, SettingGroup } from "./SettingsForm";

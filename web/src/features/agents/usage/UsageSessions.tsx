@@ -1,5 +1,5 @@
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { providerName, formatMoney, plural, formatCount, compactFormat } from "./usageDisplay";

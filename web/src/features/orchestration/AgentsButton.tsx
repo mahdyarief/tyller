@@ -1,5 +1,5 @@
 import { useTopic } from "@/core/state";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { BotIcon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 import type { WorkerRequest } from "./WorkerPanel";

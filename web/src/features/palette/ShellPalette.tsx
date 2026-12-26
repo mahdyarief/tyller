@@ -1,5 +1,5 @@
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import "@/ui/scroll-area.css";
 import { AlertCircleIcon, CommandIcon, SearchIcon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";

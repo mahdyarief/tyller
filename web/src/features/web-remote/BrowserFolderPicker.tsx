@@ -4,7 +4,7 @@ import { folderPickerRequest, settleFolderPicker } from "./folderPickerStore";
 
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { ArrowUp01Icon, Folder01Icon } from "@hugeicons/core-free-icons";
 

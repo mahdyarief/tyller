@@ -6,7 +6,7 @@ import {
   type PaletteTheme,
   type WorkspaceEnv,
 } from "@/core/commands";
-import type { Icon } from "@/ui/Icon";
+import type { Icon } from "@/ui/icon";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, untrack } from "solid-js";
 import { cancelPaletteQuery, queryPalette } from "./query";

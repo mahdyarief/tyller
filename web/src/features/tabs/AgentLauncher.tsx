@@ -1,7 +1,7 @@
 import type { AgentLaunchCommands, WorkspaceEnv } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import {
   ArrowLeft01Icon,

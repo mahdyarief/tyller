@@ -1,6 +1,6 @@
 import { isPrimaryModifierPressed } from "@/core/platform";
 import { FileIcon, FolderIcon } from "@/ui/file-icon";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, Show } from "solid-js";
 import { InlineName } from "./InlineName";

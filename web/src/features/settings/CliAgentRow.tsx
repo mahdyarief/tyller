@@ -1,7 +1,7 @@
 import { AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand, InstallAgent } from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Switch } from "@/ui/switch";
 import { ArrowDown01Icon, ArrowUp01Icon, Delete02Icon, Edit02Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, onSettled, Show } from "solid-js";

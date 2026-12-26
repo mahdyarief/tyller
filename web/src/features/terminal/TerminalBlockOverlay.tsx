@@ -1,4 +1,4 @@
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { homeRelativePath } from "@/core/homeRelativePath";
 import "@/features/terminal/block/block.css";
 import { Clock01Icon, CommandLineIcon } from "@hugeicons/core-free-icons";

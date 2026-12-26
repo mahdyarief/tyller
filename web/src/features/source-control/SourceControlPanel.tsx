@@ -1,6 +1,6 @@
 import type { Props, Draft, RepoAction, Feedback } from "./repositoryPanelModel";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { ArrowRight01Icon, Download01Icon, FolderCloudIcon, FolderGitTwoIcon, GitBranchIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { RepositoryPanel } from "./RepositoryPanel";

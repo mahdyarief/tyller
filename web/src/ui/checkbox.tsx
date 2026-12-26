@@ -1,4 +1,4 @@
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { MinusSignIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/core/utils";
 import { omit, Show } from "solid-js";

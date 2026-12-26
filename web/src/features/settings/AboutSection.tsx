@@ -2,7 +2,7 @@ import { commands, type UpdaterSnapshot_Serialize } from "@/core/commands";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { GithubIcon, Globe02Icon } from "@hugeicons/core-free-icons";
 import { getName, getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";

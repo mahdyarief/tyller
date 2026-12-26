@@ -1,7 +1,7 @@
 import type { GithubFound_Serialize, WorkspaceEnv } from "@/core/commands";
 import { writeClipboardText } from "@/core/textClipboard";
 import { requestPullReview } from "@/features/review/pullSelection";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { toast } from "@/ui/toast";
 import {
   ArrowDown01Icon,

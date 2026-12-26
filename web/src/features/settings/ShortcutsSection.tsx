@@ -7,7 +7,7 @@ import {
 } from "@/features/shortcuts";
 import { Button } from "@/ui/button";
 import { AlertDialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
 import { Kbd, KbdGroup } from "@/ui/kbd";
 import {

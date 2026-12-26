@@ -3,7 +3,7 @@ import { agentSettings, connectAgentSettings, resolveAgentProfiles } from "@/fea
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import {
   Add01Icon,
   Delete02Icon,

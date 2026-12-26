@@ -1,5 +1,5 @@
 import { Button } from "@/ui/button";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { Wifi01Icon, WifiOff01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { errorMessage } from "@/core/errorMessage";

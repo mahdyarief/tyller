@@ -3,7 +3,7 @@ import { parentDir } from "@/core/pathParent";
 import { isWithinRoot } from "@/features/explorer/lib/cwdFollow";
 import { Button } from "@/ui/button";
 import { FolderIcon } from "@/ui/file-icon";
-import { Icon } from "@/ui/Icon";
+import { Icon } from "@/ui/icon";
 import { MenuActions } from "@/ui/menu-items";
 import { MenuPopup } from "@/ui/menu-popup";
 import { VirtualList } from "@/ui/virtual-list/VirtualList";
