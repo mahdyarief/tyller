@@ -89,9 +89,11 @@ pub async fn start_listener(
     let urls = public_urls.unwrap_or(bound.urls);
     let (stop, stopped) = watch::channel(false);
     let viewers = Arc::new(AtomicUsize::new(0));
-    let relay = Arc::new(app::sessions::SessionManager::new(Arc::new(
-        app::sessions::AppRelayHost(app.clone()),
-    )));
+    let mut relay =
+        app::sessions::SessionManager::new(Arc::new(app::sessions::AppRelayHost(app.clone())));
+    // Keep counting through listener restarts while old streams drain.
+    relay.pages = state.pages.clone();
+    let relay = Arc::new(relay);
     if let Some(old_relay) = state.relay_sessions.lock().unwrap().replace(relay.clone()) {
         old_relay.close_all();
     }

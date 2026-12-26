@@ -18,6 +18,7 @@ struct UnsubscribeGuard {
 impl Drop for UnsubscribeGuard {
     fn drop(&mut self) {
         self.relay.unsubscribe(&self.session_id);
+        self.relay.pages.send_modify(|pages| pages.disconnect());
     }
 }
 
@@ -85,6 +86,7 @@ pub(crate) fn handle_callbacks(deps: &Deps, request: Request<ReqBody>) -> Respon
     let (tx, rx) = mpsc::channel(sse::STREAM_BUFFER);
     let devices = deps.devices.clone();
     let guard = sse::ViewerGuard::open(&deps.viewers);
+    relay.pages.send_modify(|pages| pages.connect());
     let unsub = UnsubscribeGuard { relay, session_id };
 
     tauri::async_runtime::spawn(async move {
@@ -293,6 +295,7 @@ Cookie: tyller_remote={token}
         let opened = read_for(&mut live, "200 OK").await;
         assert!(opened.contains("200 OK"), "{opened}");
 
+        assert_eq!(relay.pages.borrow().count, 1);
         // Another tab of the device runs beside this one.
         relay
             .create_or_reuse(&info.id, None, None, MAX_APP_TABS_HTTP)
@@ -311,6 +314,14 @@ Cookie: tyller_remote={token}
         let told = read_for(&mut live, "event: superseded").await;
         assert!(told.contains("event: superseded"), "{told}");
 
+        let mut pages = relay.pages.subscribe();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            pages.wait_for(|pages| pages.count == 0),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         let mut again = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await
             .unwrap();
@@ -318,6 +329,7 @@ Cookie: tyller_remote={token}
         let reconnect = read_for(&mut again, "event: superseded").await;
         assert!(reconnect.contains("200 OK"), "{reconnect}");
         assert!(reconnect.contains("event: superseded"), "{reconnect}");
+        assert_eq!(relay.pages.borrow().count, 0);
     }
 
     #[tokio::test]

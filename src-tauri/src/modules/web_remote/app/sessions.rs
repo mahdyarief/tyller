@@ -223,6 +223,7 @@ type LabelMap = Arc<Mutex<HashMap<String, String>>>;
 
 pub struct SessionManager {
     host: Arc<dyn RelayHost>,
+    pub(crate) pages: watch::Sender<crate::windowless::Pages>,
     sessions: Mutex<HashMap<String, SessionEntry>>,
     label_to_id: LabelMap,
     /// Sessions another session of the same device replaced, newest last, so
@@ -238,6 +239,7 @@ impl SessionManager {
     pub fn new(host: Arc<dyn RelayHost>) -> Self {
         Self {
             host,
+            pages: watch::Sender::default(),
             sessions: Mutex::new(HashMap::new()),
             label_to_id: Arc::new(Mutex::new(HashMap::new())),
             superseded: Mutex::new(VecDeque::new()),

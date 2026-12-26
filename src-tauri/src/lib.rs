@@ -8,6 +8,7 @@ use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 mod app_run;
 mod bindings;
 mod launch;
+mod windowless;
 
 pub use app_run::run;
 #[cfg(feature = "bench")]

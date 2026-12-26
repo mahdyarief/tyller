@@ -87,6 +87,7 @@ pub fn run() {
         web_remote::app::download::fs_download_grant,
     ];
 
+    let mut lifetime = crate::windowless::Lifetime::new(serve_opts.is_some());
     let serve_opts_for_setup = serve_opts.clone();
     let serve_port_for_setup = serve_port;
     let serve_https_for_setup = serve_https;
@@ -340,13 +341,21 @@ pub fn run() {
         })
         .build(context)
         .expect("error while building tauri application")
-        .run(|app, event| {
+        .run(move |app, event| {
             match event {
+                tauri::RunEvent::ExitRequested {
+                    code: None, api, ..
+                } if lifetime.prevent_implicit_exit() => {
+                    api.prevent_exit();
+                }
                 tauri::RunEvent::WindowEvent {
                     label,
                     event: tauri::WindowEvent::Focused(true),
                     ..
-                } => modules::scm::window_focused(app, &label),
+                } => {
+                    lifetime.focused(&label);
+                    modules::scm::window_focused(app, &label);
+                }
                 tauri::RunEvent::WindowEvent {
                     label,
                     event: tauri::WindowEvent::Destroyed,
@@ -359,7 +368,19 @@ pub fn run() {
                     app.state::<modules::palette::PaletteState>().close(&label);
                     if let Some(state) = app.try_state::<modules::state_stream::StateStream>() {
                         state.close(&label, app);
-                        modules::agent_state::close_window(app, &label);
+                        // Main still owns the running panes and their agents.
+                        if label == "main"
+                            && app
+                                .state::<web_remote::WebRemoteState>()
+                                .pages
+                                .borrow()
+                                .count
+                                > 0
+                        {
+                            modules::agent_state::reset_focus(app, &label);
+                        } else {
+                            modules::agent_state::close_window(app, &label);
+                        }
                     }
                     if let Some(grants) = app.try_state::<fs::assets::AssetGrants>() {
                         grants.revoke_owner(&label);
@@ -370,6 +391,7 @@ pub fn run() {
                     if let Some(state) = app.try_state::<pty::PtyState>() {
                         state.destroy_webview(&label);
                     }
+                    lifetime.destroyed(app, &label);
                 }
                 // Servers exit on stdin EOF, but destructors are not guaranteed
                 // on process exit; kill explicitly.
