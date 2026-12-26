@@ -7,7 +7,7 @@ use std::net::TcpStream;
 #[cfg(test)]
 use std::sync::mpsc::{self};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tauri::{Emitter, Manager};
@@ -18,6 +18,7 @@ use tyller_control_protocol::hook::{
 use tyller_control_protocol::{ControlRequest, ControlResponse};
 
 use crate::modules::agent_state;
+use crate::modules::agent_state::now_ms;
 use crate::modules::pty::agent_detect::{AgentLink, AgentSignal, HookIntent};
 use crate::modules::pty::PaneTarget;
 
@@ -110,12 +111,6 @@ pub fn intent_for(facts: &HookFacts) -> HookIntent {
         HookKind::Stop | HookKind::Interrupt => HookIntent::Finished,
         HookKind::SessionEnd | HookKind::PermissionResolved => HookIntent::Quiet,
     }
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
 fn peer_closed(stream: &TcpStream) -> bool {

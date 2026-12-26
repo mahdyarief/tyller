@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tauri::utils::{config::BundleType, platform::bundle_type};
 use tauri::{AppHandle, Manager};
@@ -11,7 +11,7 @@ use tyller_state::updater::{
 };
 use tyller_state::Change;
 
-use super::{palette, state_stream::StateStream};
+use super::{agent_state::now_ms, palette, state_stream::StateStream};
 
 const TOPIC: &str = "updater";
 const GITHUB_LATEST_RELEASE: &str = 
@@ -133,15 +133,6 @@ fn begin_check(app: &AppHandle, manual: bool, last_check: Option<u64>) -> bool {
         state.publish(app);
     }
     started
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
-        .try_into()
-        .unwrap_or(u64::MAX)
 }
 
 enum Release {
