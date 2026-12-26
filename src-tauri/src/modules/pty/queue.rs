@@ -14,9 +14,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tyller_pty_core::output::{InvalidBoundary, OutputCredit, MAX_BUFFERED_BYTES};
+use tyller_pty_core::presentation::{coalesce_delay, IMMEDIATE_BYTES};
 use tyller_pty_core::wake::Wake;
 
-use super::presentation::{coalesce_delay, PresentationClass, IMMEDIATE_BYTES};
+use super::presentation::PresentationClass;
 
 /// Capacity above which an emptied pending buffer is released instead of kept.
 const RETAINED_CAPACITY: usize = 64 * 1024;

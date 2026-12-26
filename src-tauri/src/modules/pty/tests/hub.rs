@@ -3,10 +3,12 @@ mod native_tests {
     include!("native_hub.rs");
 }
 
-use super::super::presentation::{INTERACTIVE_COALESCE, SUSTAINED_COALESCE, SUSTAINED_WINDOW};
 use super::super::wire::{decode_frames, Frame, RESPONSE_CAP};
 use super::*;
 use std::sync::mpsc;
+use tyller_pty_core::presentation::{
+    INTERACTIVE_COALESCE, SUSTAINED_COALESCE, SUSTAINED_WINDOW,
+};
 
 type Captured = Arc<Mutex<Vec<(u16, Vec<u8>)>>>;
 

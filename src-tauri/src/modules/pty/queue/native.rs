@@ -113,7 +113,7 @@ impl OutputQueue {
         let mut due = native.dirty_at?;
         if native.coalesce_bytes != 0 {
             let gap = last_sent_at.map(|sent| due.saturating_duration_since(sent));
-            due += coalesce_delay(class, gap, native.coalesce_bytes);
+            due += coalesce_delay(class.into(), gap, native.coalesce_bytes);
         }
         if native.signaled || pending != 0 {
             return None;

@@ -452,7 +452,7 @@ fn due_at(class: PresentationClass, summary: &Summary, now: Instant) -> Option<I
     let gap = summary
         .last_sent_at
         .map(|sent| since.saturating_duration_since(sent));
-    Some(since + coalesce_delay(class, gap, summary.pending_len))
+    Some(since + coalesce_delay(class.into(), gap, summary.pending_len))
 }
 
 fn earliest(slot: &mut Option<Instant>, candidate: Instant) {
