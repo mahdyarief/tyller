@@ -49,22 +49,26 @@ pub fn login_path() -> Option<&'static str> {
 }
 
 pub fn resolve_binary(command: &str) -> Option<PathBuf> {
-    resolve(command, Duration::MAX)
-}
-
-/// Also finds what was installed since Tyller opened.
-pub fn resolve_new_binary(command: &str) -> Option<PathBuf> {
-    resolve(command, AGAIN)
-}
-
-fn resolve(command: &str, fresh: Duration) -> Option<PathBuf> {
     resolve_binary_in(command, login_path()).or_else(|| {
         if command.trim().is_empty() {
             return None;
         }
-        look_further(fresh);
-        resolve_binary_in(command, login_path())
+        resolve_for_spawn(command).map(|(binary, _)| binary)
     })
+}
+
+/// A visible script can still need a runtime supplied only by the interactive
+/// shell. Resolve the executable and its dependencies against the same PATH.
+pub fn resolve_for_spawn(command: &str) -> Option<(PathBuf, Option<&'static str>)> {
+    look_further(Duration::MAX);
+    let path = login_path();
+    resolve_binary_in(command, path).map(|binary| (binary, path))
+}
+
+/// Also finds what was installed since Tyller opened.
+pub fn resolve_new_binary(command: &str) -> Option<PathBuf> {
+    look_further(AGAIN);
+    resolve_binary_in(command, login_path())
 }
 
 /// Searches `login`, or the PATH of this process without one.
@@ -152,17 +156,21 @@ fn capture(
     use shared_child::SharedChild;
     use std::io::Read;
     use std::os::unix::process::CommandExt;
-    use std::sync::Arc;
     use std::process::{Command, Stdio};
     use std::sync::mpsc;
+    use std::sync::Arc;
 
     // The files a shell reads may print, before the list and after it.
     const MARK: &str = "__TYLLER_ENV__";
+    // macOS ships BSD env without GNU's -0. Keep NUL separators even for
+    // multiline values, which could otherwise be mistaken for new variables.
+    #[cfg(target_os = "macos")]
+    const DUMP: &str = r#"/usr/bin/perl -e 'print "$_=$ENV{$_}\0" for keys %ENV'"#;
+    #[cfg(not(target_os = "macos"))]
+    const DUMP: &str = "/usr/bin/env -0";
     let mut cmd = Command::new(shell);
     cmd.args(flags)
-        .arg(format!(
-            "printf %s {MARK}; /usr/bin/env -0; printf %s {MARK}"
-        ))
+        .arg(format!("printf %s {MARK}; {DUMP}; printf %s {MARK}"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -292,6 +300,36 @@ mod tests {
             .unwrap()));
             assert!(started.elapsed() < Duration::from_secs(8), "{shell}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn absolute_script_needs_the_interactive_path_even_when_already_found() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("manager/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let server = home.path().join("server");
+        let runtime = bin.join("tyller-test-runtime");
+        for (path, script) in [
+            (&server, "#!/usr/bin/env tyller-test-runtime\n"),
+            (&runtime, "#!/bin/sh\nprintf ready\n"),
+        ] {
+            std::fs::write(path, script).unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let login = "/usr/bin:/bin";
+        let binary = resolve_binary_in(server.to_str().unwrap(), Some(login)).unwrap();
+        let launch = |path: &str| {
+            std::process::Command::new(&binary)
+                .env_clear()
+                .env("PATH", path)
+                .output()
+                .unwrap()
+        };
+        assert!(!launch(login).status.success());
+        let path = join(bin.to_str().unwrap(), login);
+        assert_eq!(launch(&path).stdout, b"ready");
     }
 
     #[cfg(unix)]

@@ -41,7 +41,7 @@ export type Platform = {
     lspActivation: Record<string, "enabled" | "dismissed">;
     lspCustomServers: LspCustomServer[];
   };
-  detectBinary(command: string): Promise<string | null>;
+  detectBinary(command: string, force?: boolean): Promise<string | null>;
   resolveRoot(path: string, markers: string[]): Promise<string | null>;
   hostPid(): Promise<number>;
   transport(): Promise<LspTransport>;
@@ -100,4 +100,8 @@ export type Starting = {
 
 export function basename(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
+}
+
+export function firstLine(text: string): string {
+  return text.trim().split(/[\r\n]/, 1)[0].slice(0, 300);
 }

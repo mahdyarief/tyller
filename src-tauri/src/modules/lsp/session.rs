@@ -118,6 +118,7 @@ pub fn spawn(
     id: u32,
     app: tauri::AppHandle,
     binary: &std::path::Path,
+    path: Option<&str>,
     args: &[String],
     extra_env: &std::collections::HashMap<String, String>,
     root: &std::path::Path,
@@ -130,7 +131,7 @@ pub fn spawn(
         .current_dir(root)
         .envs(super::env::server_env_overlay())
         // The PATH the binary was found on, so the server finds its own tools.
-        .envs(super::env::login_path().map(|path| ("PATH", path)))
+        .envs(path.map(|path| ("PATH", path)))
         .envs(extra_env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -183,6 +184,8 @@ pub fn spawn(
         stdin: Mutex::new(Some(stdin)),
     });
 
+    let kill_reason: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let reader_reason = kill_reason.clone();
     let session_reader = session.clone();
     let reader_thread = spawn_thread(format!("tyller-lsp-reader-{id}"), move || {
         let mut decoder = FrameDecoder::default();
@@ -202,6 +205,7 @@ pub fn spawn(
                     }
                     Err(e) => {
                         log::error!("lsp id={id}: {e}; killing server");
+                        *reader_reason.lock().unwrap() = Some(e.to_string());
                         session_reader.kill();
                         return;
                     }
@@ -220,7 +224,7 @@ pub fn spawn(
     let stderr_tail: Arc<Mutex<std::collections::VecDeque<String>>> =
         Arc::new(Mutex::new(std::collections::VecDeque::new()));
     let stderr_tail_w = stderr_tail.clone();
-    spawn_thread(format!("tyller-lsp-stderr-{id}"), move || {
+    let stderr_thread = spawn_thread(format!("tyller-lsp-stderr-{id}"), move || {
         let mut buf = [0u8; 4096];
         let mut line: Vec<u8> = Vec::new();
         let push_line = |line: &mut Vec<u8>| {
@@ -254,7 +258,6 @@ pub fn spawn(
         let _ = session.kill_and_wait();
     })?;
 
-    let kill_reason: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let cap_mb = max_rss_mb.unwrap_or(DEFAULT_MAX_RSS_MB);
     let pid = child.id();
     let session_w = session.clone();
@@ -288,10 +291,10 @@ pub fn spawn(
                 }
             }
         };
-        // Bounded, not join: a grandchild inheriting stdout keeps the
-        // pipe open past child exit and would hang us.
+        // Bounded, not join: a grandchild inheriting a pipe keeps the
+        // descriptor open past child exit and would hang us.
         let deadline = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < deadline && !reader_thread.is_finished() {
+        while Instant::now() < deadline && (!reader_thread.is_finished() || !stderr_thread.is_finished()) {
             thread::sleep(Duration::from_millis(10));
         }
         if let Some(state) = app.try_state::<super::LspState>() {

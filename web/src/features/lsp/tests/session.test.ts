@@ -18,6 +18,7 @@ type Packet = {
   method?: string;
   params?: unknown;
   result?: unknown;
+  error?: { code: number; message: string };
 };
 
 const file = "/project/main.ts";
@@ -42,6 +43,19 @@ function fakeServer(
     );
     receive.onmessage(frame.buffer);
   };
+  const initialize = vi.fn((id: Packet["id"]) => {
+    publish({
+      id,
+      result: {
+        capabilities: {
+          documentFormattingProvider: true,
+          definitionProvider: true,
+          referencesProvider: true,
+          textDocumentSync: 2,
+        },
+      },
+    });
+  });
   const spawn = vi.fn(
     async (
       _config,
@@ -60,19 +74,7 @@ function fakeServer(
   const send = vi.fn(async (_id: number, text: string) => {
     const message: Packet = JSON.parse(text);
     messages.push(message);
-    if (message.method === "initialize") {
-      publish({
-        id: message.id,
-        result: {
-          capabilities: {
-            documentFormattingProvider: true,
-            definitionProvider: true,
-            referencesProvider: true,
-            textDocumentSync: 2,
-          },
-        },
-      });
-    }
+    if (message.method === "initialize") initialize(message.id);
     if (message.method === "textDocument/formatting")
       publish({ id: message.id, result: [{ range, newText: "let" }] });
     if (message.method === "textDocument/definition")
@@ -98,6 +100,7 @@ function fakeServer(
   return {
     transport: new ChannelLspTransport({ spawn, send, kill }),
     spawn,
+    initialize,
     kill,
     publish,
     messages,
@@ -109,13 +112,17 @@ function controller(
   resolveRoot: (path: string) => Promise<string> = async () => "/project",
   transport = async () => server.transport,
 ) {
-  return createLspSessionController({
+  const setFailed = vi.fn();
+  const detectBinary = vi
+    .fn<() => Promise<string | null>>()
+    .mockResolvedValue("/bin/fake");
+  const service = createLspSessionController({
     isLocal: () => true,
     preferences: () => ({
       lspActivation: { typescript: "enabled" },
       lspCustomServers: [],
     }),
-    detectBinary: async () => "/bin/fake",
+    detectBinary,
     resolveRoot,
     hostPid: async () => 123,
     transport,
@@ -125,10 +132,11 @@ function controller(
       removeSession: vi.fn(),
       removeSessionQuiet: vi.fn(),
       bumpGeneration: vi.fn(),
-      setFailed: vi.fn(),
+      setFailed,
       clearFailed: vi.fn(),
     },
   });
+  return { ...service, setFailed, detectBinary };
 }
 
 let view: EditorView | undefined;
@@ -140,6 +148,110 @@ afterEach(() => {
 });
 
 describe("editor language server", () => {
+  it("names the missing enabled server and checks again on restart", async () => {
+    const service = controller(fakeServer());
+    service.detectBinary.mockResolvedValueOnce(null);
+    expect(await service.acquireDocExtension(doc(file))).toBeNull();
+    expect(service.setFailed).toHaveBeenCalledWith(
+      "typescript",
+      "Command not found: typescript-language-server",
+    );
+    await service.restartPresetSessions("typescript");
+    expect(service.detectBinary).toHaveBeenLastCalledWith(
+      "typescript-language-server",
+      true,
+    );
+  });
+
+  it("reports a rejected spawn after a successful probe", async () => {
+    const server = fakeServer();
+    server.spawn.mockRejectedValueOnce("lsp: binary not found: typescript-language-server");
+    const service = controller(server);
+    expect(await service.acquireDocExtension(doc(file))).toBeNull();
+    expect(service.setFailed).toHaveBeenCalledWith(
+      "typescript",
+      "lsp: binary not found: typescript-language-server",
+    );
+  });
+
+  it("keeps the framing error when the server exits before spawn returns", async () => {
+    const server = fakeServer();
+    server.spawn.mockImplementationOnce(async (_config, _messages, exit) => {
+      exit.onmessage({
+        code: null,
+        reason: "lsp frame missing Content-Length header",
+        stderrTail: "Starting server",
+      });
+      return 42;
+    });
+    const service = controller(server);
+    expect(await service.acquireDocExtension(doc(file))).toBeNull();
+    expect(service.setFailed).toHaveBeenCalledWith(
+      "typescript",
+      "lsp frame missing Content-Length header",
+    );
+    await service.dispose();
+  });
+
+  it("shows the first stderr line when a script exits during startup", async () => {
+    const server = fakeServer();
+    const service = controller(server);
+    server.initialize.mockImplementationOnce(() => {
+      server.spawn.mock.calls[0][2].onmessage({
+        code: 127,
+        reason: null,
+        stderrTail: "env: node: No such file or directory\nmore details",
+      });
+    });
+    await service.acquireDocExtension(doc(file));
+    await vi.waitFor(() =>
+      expect(service.setFailed).toHaveBeenCalledWith(
+        "typescript",
+        "env: node: No such file or directory",
+      ),
+    );
+    await service.dispose();
+  });
+
+  it("reports the initialize error returned by the server", async () => {
+    const server = fakeServer();
+    const service = controller(server);
+    server.initialize.mockImplementationOnce((id) => {
+      server.publish({
+        id,
+        error: { code: -32603, message: "Missing TypeScript\nstack trace" },
+      });
+    });
+    await service.acquireDocExtension(doc(file));
+    await vi.waitFor(() =>
+      expect(service.setFailed).toHaveBeenCalledWith(
+        "typescript",
+        "Missing TypeScript",
+      ),
+    );
+    await service.dispose();
+  });
+
+  it("reports the initialize timeout after 30 seconds", async () => {
+    const server = fakeServer();
+    const service = controller(server);
+    server.initialize.mockImplementationOnce(() => {});
+    vi.useFakeTimers();
+    try {
+      await service.acquireDocExtension(doc(file));
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(service.setFailed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(service.setFailed).toHaveBeenCalledWith(
+        "typescript",
+        "Request initialize timed out",
+      );
+      await service.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shares a server and completes the editor request and document sync flows", async () => {
     const server = fakeServer();
     const navigate = vi.fn();
