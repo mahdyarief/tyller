@@ -1,4 +1,4 @@
-import { ToggleRow } from "./preferences/controls";
+import { ToggleRow } from "./preferences/PreferenceControls";
 
 export function ResumeAgents() {
   return (

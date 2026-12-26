@@ -34,7 +34,7 @@ import {
   SettingRow,
   SettingsError,
 } from "./SettingsForm";
-import { NUMBER_INPUT } from "./preferences/controls";
+import { NUMBER_INPUT } from "./preferences/PreferenceControls";
 import { OtherHostsInBrowser } from "./OtherHostsInBrowser";
 
 type AuditEntry = {

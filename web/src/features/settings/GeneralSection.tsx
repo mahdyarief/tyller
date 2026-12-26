@@ -18,7 +18,7 @@ import {
   PreferenceInput,
   PreferenceSelect,
   ToggleRow,
-} from "./preferences/controls";
+} from "./preferences/PreferenceControls";
 import { createGeneralSettings } from "./generalSettings";
 import type { NotificationTestState } from "./generalSettings";
 

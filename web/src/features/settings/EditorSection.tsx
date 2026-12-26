@@ -11,7 +11,7 @@ import {
   PreferenceInput,
   PreferenceSelect,
   ToggleRow,
-} from "./preferences/controls";
+} from "./preferences/PreferenceControls";
 import { LspServersGroup } from "./preferences/LspServersGroup";
 
 const FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24].map(

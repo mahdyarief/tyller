@@ -37,7 +37,7 @@ import {
   SettingsError,
   useSettings,
 } from "./SettingsForm";
-import { PreferenceSelect } from "./preferences/controls";
+import { PreferenceSelect } from "./preferences/PreferenceControls";
 
 const builtins = listBuiltinThemes();
 const swatch = (theme: Theme, mode: "light" | "dark") =>
