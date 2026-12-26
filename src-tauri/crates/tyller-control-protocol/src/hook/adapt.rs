@@ -180,12 +180,18 @@ pub fn normalize(
 /// model call of a turn: neither is a turn of the pane's conversation.
 fn antigravity_fields(payload: &Value) -> Result<Fields, NormalizeError> {
     let field = |name: &str| {
-        payload.get(name).and_then(Value::as_str).filter(|text| !text.is_empty())
+        payload
+            .get(name)
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
     };
     let id = field("conversationId");
     let child = field("parentConversationId").is_some()
         || field("rootConversationId").is_some_and(|root| Some(root) != id);
-    let later = payload.get("invocationNum").and_then(Value::as_u64).is_some_and(|n| n > 0);
+    let later = payload
+        .get("invocationNum")
+        .and_then(Value::as_u64)
+        .is_some_and(|n| n > 0);
     if child || later {
         return Err(NormalizeError::UnsupportedEvent);
     }

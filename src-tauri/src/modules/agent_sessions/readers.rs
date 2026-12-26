@@ -239,8 +239,10 @@ fn collect(
         if kind.is_dir() && depth > 0 {
             collect(&path, depth - 1, read, known, found);
         } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "jsonl") {
-            let Some((size, changed)) =
-                entry.metadata().ok().and_then(|meta| Some((meta.len(), meta.modified().ok()?)))
+            let Some((size, changed)) = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| Some((meta.len(), meta.modified().ok()?)))
             else {
                 continue;
             };
@@ -257,13 +259,20 @@ pub(super) fn scan(claude_home: &Path, codex_home: &Path) -> Vec<Session> {
     let mut known = KNOWN.lock().unwrap();
     let mut found = Known::new();
     for (root, depth, read) in [
-        (claude_home.join("projects"), 1, claude as fn(&Path) -> Option<Session>),
+        (
+            claude_home.join("projects"),
+            1,
+            claude as fn(&Path) -> Option<Session>,
+        ),
         (codex_home.join("sessions"), 3, codex),
         (codex_home.join("archived_sessions"), 0, codex),
     ] {
         collect(&root, depth, read, &known, &mut found);
     }
-    let sessions = found.values().filter_map(|(_, _, session)| session.clone()).collect();
+    let sessions = found
+        .values()
+        .filter_map(|(_, _, session)| session.clone())
+        .collect();
     *known = found;
     sessions
 }
@@ -335,7 +344,8 @@ mod tests {
             let rows = scan(&claude_home, &codex_home);
             rows.into_iter().map(|row| row.title).collect::<Vec<_>>()
         };
-        let prompt = |text: &str| json!({"type":"user","cwd":home.path(),"message":{"content":text}});
+        let prompt =
+            |text: &str| json!({"type":"user","cwd":home.path(),"message":{"content":text}});
         fixture(home.path(), file, &[prompt("First")]);
         assert_eq!(titles(), ["First"]);
         assert_eq!(titles(), ["First"]);

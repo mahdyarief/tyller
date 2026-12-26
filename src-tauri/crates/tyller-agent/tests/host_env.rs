@@ -45,7 +45,13 @@ impl Host {
             ("TYLLER_CONTROL_ADDR", "127.0.0.1:9"),
         ]);
         let child = Command::new(env!("CARGO_BIN_EXE_tyller-agent"))
-            .args(["host", "--socket", socket.to_str().unwrap(), "--idle-exit", "30"])
+            .args([
+                "host",
+                "--socket",
+                socket.to_str().unwrap(),
+                "--idle-exit",
+                "30",
+            ])
             .env_clear()
             .envs(scrub(&source))
             .stdin(Stdio::null())
@@ -64,8 +70,14 @@ impl Host {
     fn connect(&self) -> RemoteWorkspace {
         let stream = std::os::unix::net::UnixStream::connect(&self.socket).expect("connect");
         let reader = stream.try_clone().unwrap();
-        RemoteWorkspace::connect(reader, stream, WorkspaceEnv::Local, vec!["/".into()], Options::default())
-            .expect("handshake")
+        RemoteWorkspace::connect(
+            reader,
+            stream,
+            WorkspaceEnv::Local,
+            vec!["/".into()],
+            Options::default(),
+        )
+        .expect("handshake")
     }
 }
 
@@ -82,7 +94,11 @@ fn environment_of(ws: &RemoteWorkspace) -> String {
             cwd: None,
             cols: 80,
             rows: 24,
-            command: Some(vec!["sh".into(), "-c".into(), "tr '\\0' '\\n' < /proc/self/environ".into()]),
+            command: Some(vec![
+                "sh".into(),
+                "-c".into(),
+                "tr '\\0' '\\n' < /proc/self/environ".into(),
+            ]),
             env: vec![("TYLLER_TEST_MARK".into(), "yes".into())],
             blocks: false,
         })
@@ -97,23 +113,50 @@ fn environment_of(ws: &RemoteWorkspace) -> String {
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet"
+)]
 fn a_shell_of_a_scrubbed_host_has_no_launcher_variables() {
     let dir = tempfile::tempdir().unwrap();
     let host = Host::start(dir.path());
     let ws = host.connect();
     let env = environment_of(&ws);
-    assert!(env.contains("HOME=/home/ada"), "the user's HOME stays:\n{env}");
-    assert!(env.contains("TYLLER_TEST_MARK=yes"), "the client's PtySpec.env arrives:\n{env}");
-    assert!(env.contains("PATH=/usr/bin:/bin"), "the bundle left PATH:\n{env}");
-    for dropped in ["APPDIR=", "APPIMAGE=", "LD_LIBRARY_PATH=", "GDK_BACKEND=", "TYLLER_CONTROL_ADDR="] {
-        assert!(!env.contains(dropped), "{dropped} reached the shell:\n{env}");
+    assert!(
+        env.contains("HOME=/home/ada"),
+        "the user's HOME stays:\n{env}"
+    );
+    assert!(
+        env.contains("TYLLER_TEST_MARK=yes"),
+        "the client's PtySpec.env arrives:\n{env}"
+    );
+    assert!(
+        env.contains("PATH=/usr/bin:/bin"),
+        "the bundle left PATH:\n{env}"
+    );
+    for dropped in [
+        "APPDIR=",
+        "APPIMAGE=",
+        "LD_LIBRARY_PATH=",
+        "GDK_BACKEND=",
+        "TYLLER_CONTROL_ADDR=",
+    ] {
+        assert!(
+            !env.contains(dropped),
+            "{dropped} reached the shell:\n{env}"
+        );
     }
-    assert!(!env.contains("/.mount_"), "an AppImage mount reached the shell:\n{env}");
+    assert!(
+        !env.contains("/.mount_"),
+        "an AppImage mount reached the shell:\n{env}"
+    );
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet"
+)]
 fn the_hosts_own_environment_is_what_the_shell_inherits() {
     // A second test for the same property from the other side: only the
     // scrubbed list was given to the host, so that is all a shell can see.
@@ -124,7 +167,13 @@ fn the_hosts_own_environment_is_what_the_shell_inherits() {
     let mut own = Vec::new();
     reader.read_to_end(&mut own).unwrap();
     let own = String::from_utf8_lossy(&own).replace('\0', "\n");
-    assert!(!own.contains("APPDIR="), "the host itself carries APPDIR:\n{own}");
-    assert!(!own.contains("LD_LIBRARY_PATH="), "the host itself carries LD_LIBRARY_PATH:\n{own}");
+    assert!(
+        !own.contains("APPDIR="),
+        "the host itself carries APPDIR:\n{own}"
+    );
+    assert!(
+        !own.contains("LD_LIBRARY_PATH="),
+        "the host itself carries LD_LIBRARY_PATH:\n{own}"
+    );
     drop(ws);
 }

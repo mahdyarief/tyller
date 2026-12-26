@@ -161,22 +161,26 @@ fn every_fixture() -> Vec<(&'static str, Envelope)> {
             "pty-size-applied.reply",
             Envelope::Response {
                 id: 9,
-                result: Ok(tyller_remote_protocol::message::Reply::PtySize(PtySizeReply {
-                    cols: 100,
-                    rows: 30,
-                    applied: true,
-                })),
+                result: Ok(tyller_remote_protocol::message::Reply::PtySize(
+                    PtySizeReply {
+                        cols: 100,
+                        rows: 30,
+                        applied: true,
+                    },
+                )),
             },
         ),
         (
             "pty-size-refused.reply",
             Envelope::Response {
                 id: 9,
-                result: Ok(tyller_remote_protocol::message::Reply::PtySize(PtySizeReply {
-                    cols: 120,
-                    rows: 30,
-                    applied: false,
-                })),
+                result: Ok(tyller_remote_protocol::message::Reply::PtySize(
+                    PtySizeReply {
+                        cols: 120,
+                        rows: 30,
+                        applied: false,
+                    },
+                )),
             },
         ),
         (

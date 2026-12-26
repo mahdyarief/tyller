@@ -53,7 +53,11 @@ fn no_command_embeds_a_path_or_interpolated_input() {
         for windows in [false, true] {
             for event in agent.events {
                 let group = hook_group(agent, event, windows);
-                let hook = if agent.style == Style::Antigravity { &group } else { &group["hooks"][0] };
+                let hook = if agent.style == Style::Antigravity {
+                    &group
+                } else {
+                    &group["hooks"][0]
+                };
                 let command = hook["command"].as_str().unwrap();
                 assert!(command.contains("TYLLER_CLI"), "{command}");
                 assert!(
@@ -559,7 +563,11 @@ fn reconcile_leaves_empty_arrays_the_user_wrote_alone() {
         let out = install(agent, Some(user), false);
         let value = parsed(&out);
         for event in ["PreToolUse", "BeforeTool"] {
-            if spec(agent).events.iter().any(|e| e.event == event && !e.wanted) {
+            if spec(agent)
+                .events
+                .iter()
+                .any(|e| e.event == event && !e.wanted)
+            {
                 assert_eq!(value["hooks"][event], json!([]), "{agent} {event}");
             }
         }
@@ -679,10 +687,19 @@ fn pi_plan_install_and_uninstall_round_trip_on_disk() {
 #[test]
 fn the_opencode_plugin_installs_both_parts_and_leaves_foreign_files() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("tyller-notifications").join(OPENCODE_TUI_FILE);
+    let path = dir
+        .path()
+        .join("tyller-notifications")
+        .join(OPENCODE_TUI_FILE);
     let server = path.with_file_name(OPENCODE_SERVER_FILE);
     let plan = |action| {
-        plan_at("opencode", action, &path, read_existing(&path).unwrap(), false)
+        plan_at(
+            "opencode",
+            action,
+            &path,
+            read_existing(&path).unwrap(),
+            false,
+        )
     };
     apply_plan(&plan(Action::Install).unwrap()).unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), OPENCODE_TUI);
@@ -714,7 +731,10 @@ fn the_kilo_plugin_is_listed_in_its_own_file_beside_the_persons_settings() {
     assert!(KILO_TUI.contains(KILO_FAMILY));
     assert_eq!(parsed(&read())["plugin"], json!([KILO_LIST_ENTRY]));
     // The entry is relative to the list and names the file that was written.
-    assert_eq!(list.with_file_name("tyller-notifications").join("tui.js"), path);
+    assert_eq!(
+        list.with_file_name("tyller-notifications").join("tui.js"),
+        path
+    );
     assert!(!plan(Action::Install).unwrap().changed);
     run(Action::Uninstall);
     assert!(!path.exists() && !list.exists());
@@ -723,10 +743,18 @@ fn the_kilo_plugin_is_listed_in_its_own_file_beside_the_persons_settings() {
     std::fs::write(&list, mine).unwrap();
     run(Action::Install);
     let both = read();
-    assert!(both.contains("// mine") && both.contains("\"nord\""), "{both}");
-    assert!(both.contains("\"other\"") && both.contains(KILO_LIST_ENTRY), "{both}");
+    assert!(
+        both.contains("// mine") && both.contains("\"nord\""),
+        "{both}"
+    );
+    assert!(
+        both.contains("\"other\"") && both.contains(KILO_LIST_ENTRY),
+        "{both}"
+    );
     run(Action::Uninstall);
-    assert!(!read().contains("tyller") && read().contains("// mine") && read().contains("\"other\""));
+    assert!(
+        !read().contains("tyller") && read().contains("// mine") && read().contains("\"other\"")
+    );
 
     // A list it cannot read is left alone, and nothing else is written.
     std::fs::write(&list, "{ mine").unwrap();
@@ -739,17 +767,29 @@ fn antigravity_hooks_are_a_named_set_beside_the_owners_own() {
     let spec = find("antigravity").unwrap();
     let path = Path::new("/x/hooks.json");
     let mine = r#"{"mine":{"Stop":[{"command":"./mine.sh"}]}}"#;
-    let after = json_after(spec, Some(mine), Action::Install, false, path).unwrap().unwrap();
+    let after = json_after(spec, Some(mine), Action::Install, false, path)
+        .unwrap()
+        .unwrap();
     let value: Value = serde_json::from_str(&after).unwrap();
     assert_eq!(value["mine"]["Stop"][0]["command"], "./mine.sh");
     for event in ["SessionStart", "PreInvocation", "Stop"] {
         let command = value["tyller"][event][0]["command"].as_str().unwrap();
-        assert!(command.contains(&format!("hook antigravity {event}")), "{command}");
+        assert!(
+            command.contains(&format!("hook antigravity {event}")),
+            "{command}"
+        );
     }
-    let again = json_after(spec, Some(&after), Action::Install, false, path).unwrap().unwrap();
+    let again = json_after(spec, Some(&after), Action::Install, false, path)
+        .unwrap()
+        .unwrap();
     assert_eq!(again, after);
-    let removed = json_after(spec, Some(&after), Action::Uninstall, false, path).unwrap().unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&removed).unwrap(), serde_json::from_str::<Value>(mine).unwrap());
+    let removed = json_after(spec, Some(&after), Action::Uninstall, false, path)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&removed).unwrap(),
+        serde_json::from_str::<Value>(mine).unwrap()
+    );
 }
 
 #[test]
@@ -771,7 +811,13 @@ fn conout_marker_matches_detector_format() {
 fn openclaude_and_commandcode_install_only_the_events_they_have() {
     assert_eq!(
         wanted("openclaude"),
-        ["SessionStart", "UserPromptSubmit", "PermissionRequest", "Stop", "SessionEnd"]
+        [
+            "SessionStart",
+            "UserPromptSubmit",
+            "PermissionRequest",
+            "Stop",
+            "SessionEnd"
+        ]
     );
     let commandcode = ["SessionStart", "PreToolUse", "PostToolUse", "Stop"];
     assert_eq!(wanted("commandcode"), commandcode);
@@ -795,14 +841,25 @@ fn a_start_by_tyller_does_what_the_enable_button_does_for_four_agents() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
     let status = |agent: &str| !plan_in(home, agent, Action::Install).unwrap().changed;
-    for program in ["/opt/claude", "codex", "agy", "pi", "gemini", "freebuff", "my-opencode", "sh"] {
+    for program in [
+        "/opt/claude",
+        "codex",
+        "agy",
+        "pi",
+        "gemini",
+        "freebuff",
+        "my-opencode",
+        "sh",
+    ] {
         turn_on_hooks_in(home, program).unwrap();
     }
     assert_eq!(std::fs::read_dir(home).unwrap().count(), 0);
 
     for (agent, program) in [
-        ("opencode", "/opt/opencode"), ("openclaude", "openclaude"),
-        ("commandcode", "/x/commandcode"), ("kilo", "/opt/kilo"),
+        ("opencode", "/opt/opencode"),
+        ("openclaude", "openclaude"),
+        ("commandcode", "/x/commandcode"),
+        ("kilo", "/opt/kilo"),
     ] {
         let path = config_path(home, agent).unwrap();
         let button = plan_in(home, agent, Action::Install).unwrap().after;
@@ -849,26 +906,42 @@ fn foreign_hooks_and_keys_stay_byte_for_byte_through_install_and_removal() {
         groups.join(",\n")
     );
     let apply = |agent: &str, text: &str, action| {
-        json_after(spec(agent), Some(text), action, false, &path()).unwrap().unwrap()
+        json_after(spec(agent), Some(text), action, false, &path())
+            .unwrap()
+            .unwrap()
     };
     for agent in ["openclaude", "commandcode"] {
         let installed = apply(agent, &user, Action::Install);
         for (event, extra) in events {
             assert!(installed.contains(&entry(event, extra)), "{agent} {event}");
             let ours = usize::from(wanted(agent).contains(&event));
-            assert_eq!(commands(&parsed(&installed), event).len(), 1 + ours, "{agent} {event}");
+            assert_eq!(
+                commands(&parsed(&installed), event).len(),
+                1 + ours,
+                "{agent} {event}"
+            );
         }
-        for kept in ["\"model\" : \"m\\u00e9\"", "\"n\": 1.50", "\"permissions\": {\"allow\":[ ]}\n}\n\n"] {
+        for kept in [
+            "\"model\" : \"m\\u00e9\"",
+            "\"n\": 1.50",
+            "\"permissions\": {\"allow\":[ ]}\n}\n\n",
+        ] {
             assert!(installed.contains(kept), "{agent} {kept}");
         }
-        assert_eq!(apply(agent, &installed, Action::Install), installed, "{agent}");
+        assert_eq!(
+            apply(agent, &installed, Action::Install),
+            installed,
+            "{agent}"
+        );
         assert_eq!(apply(agent, &installed, Action::Uninstall), user, "{agent}");
     }
 }
 
 /// What the version before the rename wrote: the same text under the old name.
 fn as_terax(text: &str) -> String {
-    text.replace("tyller", "terax").replace("TYLLER", "TERAX").replace("Tyller", "Terax")
+    text.replace("tyller", "terax")
+        .replace("TYLLER", "TERAX")
+        .replace("Tyller", "Terax")
 }
 
 #[test]
@@ -884,18 +957,26 @@ fn the_next_start_moves_every_agents_hooks_to_the_new_name_and_no_agent_keeps_bo
     let mine = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}]}}"#;
     for agent in ["claude", "antigravity"] {
         let path = config_path(home, agent).unwrap();
-        let installed = json_after(spec(agent), Some(mine), Action::Install, false, &path).unwrap().unwrap();
+        let installed = json_after(spec(agent), Some(mine), Action::Install, false, &path)
+            .unwrap()
+            .unwrap();
         put(&path, &as_terax(&installed));
     }
     // Files that were ours as a whole, under the old names.
     for agent in ["pi", "opencode", "kilo"] {
         let new = PathBuf::from(fresh(agent).path);
-        put(&PathBuf::from(as_terax(&new.to_string_lossy())), &as_terax(&fresh(agent).after.unwrap()));
+        put(
+            &PathBuf::from(as_terax(&new.to_string_lossy())),
+            &as_terax(&fresh(agent).after.unwrap()),
+        );
     }
     let old_opencode = home.join(".config/opencode/plugins/terax-notifications");
     put(&old_opencode.join("index.js"), &as_terax(OPENCODE_SERVER));
     put(&old_opencode.join("notes.txt"), "a person's own file");
-    put(&home.join(".config/kilo/tui.jsonc"), "{ \"plugin\": [\"./terax-notifications/tui.js\", \"./mine.js\"] }\n");
+    put(
+        &home.join(".config/kilo/tui.jsonc"),
+        "{ \"plugin\": [\"./terax-notifications/tui.js\", \"./mine.js\"] }\n",
+    );
     // An agent that never had our hooks.
     let codex = config_path(home, "codex").unwrap();
     put(&codex, mine);
@@ -903,7 +984,10 @@ fn the_next_start_moves_every_agents_hooks_to_the_new_name_and_no_agent_keeps_bo
     move_to_new_name_in(home);
 
     for agent in ["claude", "antigravity", "pi", "opencode", "kilo"] {
-        assert!(!fresh(agent).changed, "{agent} has the hooks of this version");
+        assert!(
+            !fresh(agent).changed,
+            "{agent} has the hooks of this version"
+        );
     }
     let mut left = Vec::new();
     let mut dirs = vec![home.to_path_buf()];
@@ -913,21 +997,37 @@ fn the_next_start_moves_every_agents_hooks_to_the_new_name_and_no_agent_keeps_bo
             if path.is_dir() {
                 dirs.push(path);
             } else if path.to_string_lossy().contains("terax")
-                || std::fs::read_to_string(&path).unwrap().to_lowercase().contains("terax")
+                || std::fs::read_to_string(&path)
+                    .unwrap()
+                    .to_lowercase()
+                    .contains("terax")
             {
                 left.push(path);
             }
         }
     }
-    assert_eq!(left, [old_opencode.join("notes.txt")], "only the person's own file keeps the old folder");
+    assert_eq!(
+        left,
+        [old_opencode.join("notes.txt")],
+        "only the person's own file keeps the old folder"
+    );
     let claude = std::fs::read_to_string(config_path(home, "claude").unwrap()).unwrap();
     assert!(claude.contains("say done") && claude.matches("TYLLER_CLI").count() > 0);
     assert!(!home.join(".config/kilo/terax-notifications").exists());
-    assert!(std::fs::read_to_string(home.join(".config/kilo/tui.jsonc")).unwrap().contains("./mine.js"));
-    assert_eq!(std::fs::read_to_string(&codex).unwrap(), mine, "an agent without our hooks is not touched");
+    assert!(std::fs::read_to_string(home.join(".config/kilo/tui.jsonc"))
+        .unwrap()
+        .contains("./mine.js"));
+    assert_eq!(
+        std::fs::read_to_string(&codex).unwrap(),
+        mine,
+        "an agent without our hooks is not touched"
+    );
 
     // A second start changes nothing.
     let before = std::fs::read_to_string(config_path(home, "claude").unwrap()).unwrap();
     move_to_new_name_in(home);
-    assert_eq!(std::fs::read_to_string(config_path(home, "claude").unwrap()).unwrap(), before);
+    assert_eq!(
+        std::fs::read_to_string(config_path(home, "claude").unwrap()).unwrap(),
+        before
+    );
 }

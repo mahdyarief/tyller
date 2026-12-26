@@ -35,7 +35,10 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        Self { relay: SessionManager::new(Arc::new(Host)), devices: DeviceStore::memory() }
+        Self {
+            relay: SessionManager::new(Arc::new(Host)),
+            devices: DeviceStore::memory(),
+        }
     }
     fn device(&self, space: &str) -> String {
         self.devices
@@ -88,8 +91,14 @@ async fn a_missing_page_or_grant_is_an_error_and_never_the_desktop() {
     let w = World::new();
     let id = w.device("s");
     let page = w.open(&id, TAB, "d1").await;
-    assert_eq!(w.find("remote-gone-0000000a", "s"), Err("frontend_unavailable"));
-    assert_eq!(page_for_window(None, &w.devices, &page.label, "s"), Err("frontend_unavailable"));
+    assert_eq!(
+        w.find("remote-gone-0000000a", "s"),
+        Err("frontend_unavailable")
+    );
+    assert_eq!(
+        page_for_window(None, &w.devices, &page.label, "s"),
+        Err("frontend_unavailable")
+    );
 
     w.relay.unsubscribe(&page.session_id);
     assert_eq!(w.find(&page.label, "s"), Ok(Some((page.clone(), false))));
@@ -99,13 +108,24 @@ async fn a_missing_page_or_grant_is_an_error_and_never_the_desktop() {
     assert_ne!(reloaded, page);
 
     w.devices
-        .set_orchestration_grant(&id, w.epoch(&id), "s", OrchestrationGrant { view: true, ..Default::default() })
+        .set_orchestration_grant(
+            &id,
+            w.epoch(&id),
+            "s",
+            OrchestrationGrant {
+                view: true,
+                ..Default::default()
+            },
+        )
         .unwrap();
     w.devices.set_space_ids(&id, ["other".to_owned()].into());
     assert_eq!(w.find(&page.label, "s"), Err("stale_context"));
 
     let regranted = w.open(&id, TAB, "d3").await;
-    assert_eq!(w.find(&regranted.label, "other"), Ok(Some((regranted.clone(), true))));
+    assert_eq!(
+        w.find(&regranted.label, "other"),
+        Ok(Some((regranted.clone(), true)))
+    );
     w.devices.revoke(&id);
     assert_eq!(w.find(&regranted.label, "other"), Err("stale_context"));
 }
@@ -121,7 +141,11 @@ fn page(device: &str, tab: &str) -> RelayClient {
 }
 
 fn yes() -> Option<FrontendResponse> {
-    Some(FrontendResponse { ok: true, result: Some(json!({"tabId": 7})), error: None })
+    Some(FrontendResponse {
+        ok: true,
+        result: Some(json!({"tabId": 7})),
+        error: None,
+    })
 }
 
 /// Asks `client` while `play` acts as the pages; returns what the agent gets.
@@ -141,7 +165,13 @@ fn ask_while(
     };
     let asked = state.clone();
     let agent = thread::spawn(move || {
-        ask(&asked, "r".into(), call, Duration::from_millis(timeout), &|| {})
+        ask(
+            &asked,
+            "r".into(),
+            call,
+            Duration::from_millis(timeout),
+            &|| {},
+        )
     });
     while state.0.pending.lock().unwrap().is_empty() && !agent.is_finished() {
         thread::yield_now();
@@ -168,7 +198,10 @@ fn one_page_sees_starts_and_answers_a_request_once() {
             assert!(!state.page_turn(&other, "r", None));
         }
         assert_eq!(state.page_requests(&mine), json!([{"id": "r"}]));
-        assert!(!state.page_turn(&mine, "r", yes()), "an answer needs a start");
+        assert!(
+            !state.page_turn(&mine, "r", yes()),
+            "an answer needs a start"
+        );
         assert!(state.page_turn(&mine, "r", None));
         assert!(!state.page_turn(&mine, "r", None));
         assert_eq!(state.page_requests(&mine), json!([]));

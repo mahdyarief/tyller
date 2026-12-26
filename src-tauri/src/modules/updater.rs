@@ -14,7 +14,7 @@ use tyller_state::Change;
 use super::{agent_state::now_ms, palette, state_stream::StateStream};
 
 const TOPIC: &str = "updater";
-const GITHUB_LATEST_RELEASE: &str = 
+const GITHUB_LATEST_RELEASE: &str =
     "https://api.github.com/repos/mahdyarief/tyller/releases/latest";
 const MAX_RELEASE_JSON_BYTES: usize = 2 * 1024 * 1024;
 const MAX_NOTES_BYTES: usize = 64 * 1024;

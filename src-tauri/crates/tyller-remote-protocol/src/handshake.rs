@@ -163,7 +163,9 @@ mod tests {
                 theirs: PROTOCOL_VERSION + 1
             }
         );
-        assert!(error.to_string().contains(&(PROTOCOL_VERSION + 1).to_string()));
+        assert!(error
+            .to_string()
+            .contains(&(PROTOCOL_VERSION + 1).to_string()));
     }
 
     #[test]

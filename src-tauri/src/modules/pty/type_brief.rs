@@ -57,7 +57,14 @@ const TIMING: Timing = Timing {
 };
 
 const PHRASES: [&str; 9] = [
-    "trust", "(y/n)", "[y/n]", "log in", "login", "sign in", "api key", "enter to",
+    "trust",
+    "(y/n)",
+    "[y/n]",
+    "log in",
+    "login",
+    "sign in",
+    "api key",
+    "enter to",
     "to select",
 ];
 
@@ -139,12 +146,7 @@ impl Session {
         self.type_brief_with(text, still, TIMING)
     }
 
-    fn type_brief_with(
-        &self,
-        text: &str,
-        still: impl Fn() -> bool,
-        timing: Timing,
-    ) -> TypeBrief {
+    fn type_brief_with(&self, text: &str, still: impl Fn() -> bool, timing: Timing) -> TypeBrief {
         let started = std::time::Instant::now();
         let (mut last, mut equal): (Option<String>, u32) = (None, 0);
         let before = loop {
@@ -306,23 +308,43 @@ mod pure_tests {
         let wrapped = "│ hello brave │\n│ new world   │";
         assert!(shown(before, wrapped, text), "wrapping and borders");
         assert!(!shown(wrapped, wrapped, text), "not more often than before");
-        assert!(shown(before, "│ 任务 do it │", "任务 do it"), "wide characters");
-        assert!(!shown(before, "│ hello brav │", text), "only the beginning visible");
+        assert!(
+            shown(before, "│ 任务 do it │", "任务 do it"),
+            "wide characters"
+        );
+        assert!(
+            !shown(before, "│ hello brav │", text),
+            "only the beginning visible"
+        );
 
-        let long = "a very long task description that is much longer than thirty two characters in all";
+        let long =
+            "a very long task description that is much longer than thirty two characters in all";
         let label = "Pasted text [Pasted text #1 +8 lines]";
         assert!(shown("", label, long), "a paste label with a number");
         assert!(!shown(label, label, long), "the label was already there");
 
         assert!(shown("", "hello", "hello"), "short text newly shown");
-        assert!(!shown("hello", "hello", "hello"), "short text already there");
-        assert!(shown("hello", "hello hello", "hello"), "short text repeated");
+        assert!(
+            !shown("hello", "hello", "hello"),
+            "short text already there"
+        );
+        assert!(
+            shown("hello", "hello hello", "hello"),
+            "short text repeated"
+        );
     }
 
     #[test]
     fn asks_recognises_every_phrase_in_any_case() {
         for phrase in [
-            "trust", "(y/n)", "[y/n]", "log in", "login", "sign in", "api key", "enter to",
+            "trust",
+            "(y/n)",
+            "[y/n]",
+            "log in",
+            "login",
+            "sign in",
+            "api key",
+            "enter to",
             "to select",
         ] {
             assert!(asks(phrase), "{phrase}");
@@ -336,10 +358,22 @@ mod pure_tests {
         let text = "fix the login page";
         let label = "[Pasted text #1 +8 lines]\nLogin required, press Enter";
         assert!(asks_after(label, "READY", text), "label replaces the task");
-        assert!(asks_after("Do you trust this folder?", "READY", "fix trust checks"));
-        assert!(!asks_after("READY\u{2502} fix the login \u{2502}\n\u{2502} page \u{2502}", "READY", text));
+        assert!(asks_after(
+            "Do you trust this folder?",
+            "READY",
+            "fix trust checks"
+        ));
+        assert!(!asks_after(
+            "READY\u{2502} fix the login \u{2502}\n\u{2502} page \u{2502}",
+            "READY",
+            text
+        ));
         assert!(!asks_after("[Pasted text #1 +8 lines]", "READY", text));
-        assert!(asks_after("READY fix the login page\nLog in? (y/n)", "READY", text));
+        assert!(asks_after(
+            "READY fix the login page\nLog in? (y/n)",
+            "READY",
+            text
+        ));
     }
 
     #[test]
@@ -350,7 +384,11 @@ mod pure_tests {
         assert!(!asks_after(&shown_task, before, text));
         let with_question = format!("{shown_task}\nLog in? (y/n) ");
         assert!(asks_after(&with_question, before, text));
-        assert!(asks_after(&format!("{shown_task}\nDo you trust this folder?"), before, text));
+        assert!(asks_after(
+            &format!("{shown_task}\nDo you trust this folder?"),
+            before,
+            text
+        ));
         assert!(asks_after("API key: ", before, "write the config"));
     }
 }

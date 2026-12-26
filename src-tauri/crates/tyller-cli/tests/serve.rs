@@ -90,21 +90,51 @@ fn fake_launcher_receives_validated_argv_for_a_real_temp_file() {
 #[test]
 fn tailscale_7681_and_loopback_18761_through_public_api() {
     assert_eq!(
-        parse_serve_args(args(&["--remote-serve", "--bind", "tailscale", "--port", "7681"]))
-            .unwrap(),
-        Some(ServeOptions { bind: ServeBind::Tailscale, port: 7681, https: true, public_host: None })
+        parse_serve_args(args(&[
+            "--remote-serve",
+            "--bind",
+            "tailscale",
+            "--port",
+            "7681"
+        ]))
+        .unwrap(),
+        Some(ServeOptions {
+            bind: ServeBind::Tailscale,
+            port: 7681,
+            https: true,
+            public_host: None
+        })
     );
     assert_eq!(
-        parse_serve_args(args(&["--remote-serve", "--bind", "loopback", "--port", "18761"]))
-            .unwrap(),
-        Some(ServeOptions { bind: ServeBind::Loopback, port: 18761, https: false, public_host: None })
+        parse_serve_args(args(&[
+            "--remote-serve",
+            "--bind",
+            "loopback",
+            "--port",
+            "18761"
+        ]))
+        .unwrap(),
+        Some(ServeOptions {
+            bind: ServeBind::Loopback,
+            port: 18761,
+            https: false,
+            public_host: None
+        })
     );
     // Explicit --public-host is accepted and carried in the parsed options.
     assert_eq!(
-        parse_serve_args(args(&["--remote-serve", "--bind", "tailscale", "--port", "7681", "--public-host", "devbox.tail1234ab.ts.net"]))
-            .unwrap()
-            .unwrap()
-            .public_host,
+        parse_serve_args(args(&[
+            "--remote-serve",
+            "--bind",
+            "tailscale",
+            "--port",
+            "7681",
+            "--public-host",
+            "devbox.tail1234ab.ts.net"
+        ]))
+        .unwrap()
+        .unwrap()
+        .public_host,
         Some("devbox.tail1234ab.ts.net".to_string())
     );
 }

@@ -181,8 +181,7 @@ fn move_rejects_paths_outside_the_authorized_workspace() {
     std::fs::write(&from, b"keep").unwrap();
     let root = local().canonicalize(&at(allowed.path())).unwrap();
 
-    let error =
-        fs_move_impl(&*local(), &s(from.clone()), &s(to), &root, None).unwrap_err();
+    let error = fs_move_impl(&*local(), &s(from.clone()), &s(to), &root, None).unwrap_err();
 
     assert!(error.contains("outside the authorized workspace"));
     assert_eq!(std::fs::read(from).unwrap(), b"keep");

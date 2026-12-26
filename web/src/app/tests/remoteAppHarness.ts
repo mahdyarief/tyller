@@ -16,61 +16,26 @@ export function findProjectRoot(start: string = process.cwd()): string {
   return start;
 }
 
-const RUST_FILES = [
-  "src-tauri/src/modules/web_remote/app/invoke.rs",
-  "src-tauri/src/modules/web_remote/app/scoped.rs",
-];
-
-function parseArrayLiteral(src: string, startIndex: number): string[] {
-  let i = startIndex;
-  const out: string[] = [];
-  // scan until matching closing bracket at depth 0
-  let depth = 1;
-  while (i < src.length && depth > 0) {
-    const ch = src[i];
-    if (ch === "[") depth++;
-    else if (ch === "]") {
-      depth--;
-      if (depth === 0) break;
-    } else if (ch === '"' && depth === 1) {
-      // read string
-      let j = i + 1;
-      let s = "";
-      while (j < src.length && src[j] !== '"') {
-        s += src[j];
-        j++;
-      }
-      out.push(s);
-      i = j;
-    }
-    i++;
-  }
-  return out;
-}
+const ALLOWLISTS = [
+  ["src-tauri/src/modules/web_remote/app/invoke/allowlist.rs", "RELAY_ALLOWLIST"],
+  ["src-tauri/src/modules/web_remote/app/scoped.rs", "SCOPED_COMMANDS"],
+] as const;
 
 export function loadAllowedCommands(): Set<string> {
   const root = findProjectRoot();
-  const set = new Set<string>();
-  for (const rel of RUST_FILES) {
-    const full = resolve(root, rel);
-    let src = "";
-    try {
-      src = readFileSync(full, "utf8");
-    } catch {
-      continue;
-    }
-    // parse any const NAME: &[&str] = &[ ... ]
-    const re = /const\s+(\w+)\s*:\s*&\[&str\]\s*=\s*&\[/g;
-    let m: RegExpExecArray | null = re.exec(src);
-    while (m !== null) {
-      const arr = parseArrayLiteral(src, m.index + m[0].length);
-      for (const c of arr) set.add(c);
-      // advance
-      re.lastIndex = m.index + m[0].length;
-      m = re.exec(src);
+  const allowed = new Set<string>();
+  for (const [file, name] of ALLOWLISTS) {
+    const source = readFileSync(resolve(root, file), "utf8").replace(/\/\/.*$/gm, "");
+    const declaration = new RegExp(
+      `\\bconst\\s+${name}\\s*:\\s*&\\s*\\[\\s*&\\s*str\\s*\\]\\s*=\\s*&\\s*\\[([^\\]]*)\\]\\s*;`,
+    );
+    const entries = declaration.exec(source)?.[1];
+    if (entries === undefined) throw new Error(`Missing ${name} in ${file}`);
+    for (const [, command] of entries.matchAll(/"([^"]+)"/g)) {
+      allowed.add(command);
     }
   }
-  return set;
+  return allowed;
 }
 
 function snakeToCamel(s: string): string {

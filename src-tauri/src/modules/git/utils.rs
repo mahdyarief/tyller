@@ -76,9 +76,15 @@ pub fn canonical_dir(
     if workspace.is_ssh() {
         let ws = backend_for(workspace);
         let meta = ws.metadata(path).map_err(GitError::Io)?;
-        if meta.kind != tyller_workspace_core::workspace::EntryKind::Dir { return Err(GitError::NotADirectory(path.to_string())); }
+        if meta.kind != tyller_workspace_core::workspace::EntryKind::Dir {
+            return Err(GitError::NotADirectory(path.to_string()));
+        }
         let git_path = ws.canonicalize(path).map_err(GitError::Io)?;
-        return Ok(ResolvedGitDirectory { workspace: workspace.clone(), git_path: git_path.clone(), local_path: PathBuf::from(git_path) });
+        return Ok(ResolvedGitDirectory {
+            workspace: workspace.clone(),
+            git_path: git_path.clone(),
+            local_path: PathBuf::from(git_path),
+        });
     }
     let candidate = resolve_path(path, workspace);
     if !candidate.is_dir() {
@@ -106,7 +112,9 @@ pub fn authorized_repo_root(
 ) -> Result<ResolvedGitDirectory> {
     let canonical = canonical_dir(registry, path, workspace)?;
     if workspace.is_ssh() {
-        if !registry.covers(workspace, &canonical.git_path) { return Err(GitError::PathOutsideWorkspace(canonical.local_path.clone())); }
+        if !registry.covers(workspace, &canonical.git_path) {
+            return Err(GitError::PathOutsideWorkspace(canonical.local_path.clone()));
+        }
         return Ok(canonical);
     }
     if !registry.is_authorized(&canonical.local_path) {

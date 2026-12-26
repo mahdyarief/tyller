@@ -132,9 +132,10 @@ pub fn run_search(
         return Ok(SearchResult::cancelled());
     }
 
-    let Some(file_index) =
-        index.get_or_build_cancelled(&search_key(&root, &root_path, &workspace, show_hidden), cancelled)
-    else {
+    let Some(file_index) = index.get_or_build_cancelled(
+        &search_key(&root, &root_path, &workspace, show_hidden),
+        cancelled,
+    ) else {
         return Ok(SearchResult::cancelled());
     };
     let Some(ranked) = rank_fuzzy(&file_index.entries, q, cap, options.files_only, cancelled)
@@ -183,10 +184,19 @@ fn search_root(root: &str, workspace: &WorkspaceEnv) -> Result<std::path::PathBu
     Ok(root_path)
 }
 
-fn search_key(root: &str, root_path: &Path, workspace: &WorkspaceEnv, show_hidden: Option<bool>) -> IndexKey {
+fn search_key(
+    root: &str,
+    root_path: &Path,
+    workspace: &WorkspaceEnv,
+    show_hidden: Option<bool>,
+) -> IndexKey {
     IndexKey {
         env: workspace.clone(),
-        root: if workspace.is_ssh() { std::path::PathBuf::from(root) } else { root_path.to_path_buf() },
+        root: if workspace.is_ssh() {
+            std::path::PathBuf::from(root)
+        } else {
+            root_path.to_path_buf()
+        },
         show_hidden: show_hidden.unwrap_or(false),
         max_depth: None,
     }
@@ -227,7 +237,10 @@ pub fn run_warm_index(
 ) -> Result<(), String> {
     let workspace = WorkspaceEnv::from_option(workspace);
     let root_path = search_root(&root, &workspace)?;
-    index.get_or_build_cancelled(&search_key(&root, &root_path, &workspace, show_hidden), cancelled);
+    index.get_or_build_cancelled(
+        &search_key(&root, &root_path, &workspace, show_hidden),
+        cancelled,
+    );
     Ok(())
 }
 

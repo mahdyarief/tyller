@@ -20,11 +20,18 @@ const START_LIMIT: Duration = Duration::from_secs(20);
 static RUNNING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 fn running() -> MutexGuard<'static, Option<HashSet<String>>> {
-    RUNNING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    RUNNING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 pub(crate) fn tab() -> OpenTab {
-    OpenTab::Terminal { cwd: None, blocks: false, private: false, shell: None }
+    OpenTab::Terminal {
+        cwd: None,
+        blocks: false,
+        private: false,
+        shell: None,
+    }
 }
 
 /// One running install; dropping it lets the agent be installed again.
@@ -48,7 +55,10 @@ impl Install {
         if !running().get_or_insert_default().insert(agent.to_string()) {
             return Err("Already installing in a terminal tab.".into());
         }
-        Ok(Self { agent: agent.to_string(), command })
+        Ok(Self {
+            agent: agent.to_string(),
+            command,
+        })
     }
 
     /// Types the command once the tab's shell is open, then waits for its end.
@@ -87,7 +97,11 @@ impl Drop for Install {
 
 async fn shell_of(app: &AppHandle, space_id: &str, tab_id: u32) -> Option<u32> {
     let service = app.state::<WorkspaceService>();
-    let owner = service.remote_space_meta(space_id).ok()??.terminal_window().to_string();
+    let owner = service
+        .remote_space_meta(space_id)
+        .ok()??
+        .terminal_window()
+        .to_string();
     let start = Instant::now();
     while start.elapsed() < START_LIMIT {
         let (_, panes) = service.pane_snapshot().ok()?;
@@ -128,7 +142,9 @@ pub async fn agent_install(webview: tauri::Webview, agent: String) -> Result<(),
 #[tauri::command]
 #[specta::specta]
 pub fn agent_installing(agent: String) -> bool {
-    running().as_ref().is_some_and(|agents| agents.contains(&agent))
+    running()
+        .as_ref()
+        .is_some_and(|agents| agents.contains(&agent))
 }
 
 #[cfg(test)]
@@ -148,7 +164,9 @@ mod tests {
             assert!(Install::claim(agent, &here).is_err(), "{agent}");
             assert!(!agent_installing(agent.into()), "{agent}");
         }
-        let wsl = WorkspaceEnv::Wsl { distro: "Ubuntu".into() };
+        let wsl = WorkspaceEnv::Wsl {
+            distro: "Ubuntu".into(),
+        };
         assert!(Install::claim("pi", &wsl).is_err());
         assert!(!agent_installing("pi".into()));
         for agent in tyller_state::settings::builtin_agents() {

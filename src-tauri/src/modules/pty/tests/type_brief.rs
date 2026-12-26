@@ -102,7 +102,10 @@ fn wait_screen(session: &Session, needle: &str) {
         if text.contains(needle) {
             return;
         }
-        assert!(Instant::now() < deadline, "screen missing {needle:?}: {text:?}");
+        assert!(
+            Instant::now() < deadline,
+            "screen missing {needle:?}: {text:?}"
+        );
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -123,7 +126,11 @@ fn wait_log(path: &Path, needle: &str) {
         if text.contains(needle) {
             return;
         }
-        assert!(Instant::now() < deadline, "log missing {needle:?}: {:?}", end_of(&text));
+        assert!(
+            Instant::now() < deadline,
+            "log missing {needle:?}: {:?}",
+            end_of(&text)
+        );
         thread::sleep(Duration::from_millis(10));
     }
 }
@@ -142,7 +149,8 @@ fn run_brief(
 }
 
 fn result(rx: std_mpsc::Receiver<TypeBrief>) -> TypeBrief {
-    rx.recv_timeout(Duration::from_secs(5)).expect("type_brief finished")
+    rx.recv_timeout(Duration::from_secs(5))
+        .expect("type_brief finished")
 }
 
 fn stop(spawned: &Spawned) {
@@ -152,14 +160,17 @@ fn stop(spawned: &Spawned) {
 }
 
 // `-u`: the BSD cat of macOS otherwise holds its output until the end.
-const ECHO_SCRIPT: &str = "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -uv | tee {LOG}";
+const ECHO_SCRIPT: &str =
+    "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -uv | tee {LOG}";
 const TEXT: &str = "hello task";
 
 fn block_writer(session: &Arc<Session>) {
     let session = session.clone();
     std::thread::spawn(move || {
         let _ = session.queue_native_blocking(
-            NativeInput::Paste { text: "a".repeat(200_000) },
+            NativeInput::Paste {
+                text: "a".repeat(200_000),
+            },
             || true,
             Duration::from_secs(5),
         );
@@ -185,11 +196,7 @@ fn paste_and_one_enter_when_the_text_appears() {
 
 #[test]
 fn without_mode_2004_it_is_not_ready_and_writes_nothing() {
-    let spawned = spawn_script(
-        "stty raw -echo; printf READY; cat -uv > {LOG}",
-        60,
-        10,
-    );
+    let spawned = spawn_script("stty raw -echo; printf READY; cat -uv > {LOG}", 60, 10);
     wait_screen(&spawned.session, "READY");
     let timing = Timing {
         ready_limit: Duration::from_millis(200),
@@ -362,8 +369,16 @@ fn a_key_after_the_last_check_drops_the_enter_and_answers_pasted() {
     wait_log(&spawned.log, "^[[201~");
     thread::sleep(Duration::from_millis(100));
     let log = log_text(&spawned.log);
-    assert!(!log.contains("^M"), "no Enter after the key: {:?}", end_of(&log));
-    assert!(log.contains("^[[200~hello task^[[201~"), "{:?}", end_of(&log));
+    assert!(
+        !log.contains("^M"),
+        "no Enter after the key: {:?}",
+        end_of(&log)
+    );
+    assert!(
+        log.contains("^[[200~hello task^[[201~"),
+        "{:?}",
+        end_of(&log)
+    );
     stop(&spawned);
 }
 
@@ -382,7 +397,11 @@ fn the_mode_going_off_after_the_last_check_writes_no_own_paste() {
     wait_log(&spawned.log, "^[[201~");
     thread::sleep(Duration::from_millis(100));
     let log = log_text(&spawned.log);
-    assert!(!log.contains(TEXT), "Tyller wrote no byte of its own paste: {:?}", end_of(&log));
+    assert!(
+        !log.contains(TEXT),
+        "Tyller wrote no byte of its own paste: {:?}",
+        end_of(&log)
+    );
     stop(&spawned);
 }
 
@@ -398,7 +417,11 @@ fn a_focus_or_wheel_report_does_not_stop_the_paste() {
             .await
             .unwrap();
         spawned.session.write(b"\x1b[I".to_vec()).await.unwrap();
-        spawned.session.write(b"\x1b[<64;1;1M".to_vec()).await.unwrap();
+        spawned
+            .session
+            .write(b"\x1b[<64;1;1M".to_vec())
+            .await
+            .unwrap();
     });
     assert_eq!(result(rx), TypeBrief::Sent);
     wait_log(&spawned.log, "^M");
@@ -486,8 +509,16 @@ fn a_program_that_reads_nothing_ends_the_wait_and_no_enter_follows() {
     assert!(started.elapsed() < Duration::from_secs(1));
     thread::sleep(Duration::from_millis(900));
     let log = log_text(&spawned.log);
-    assert!(log.contains("a"), "the paste arrived after the program read: {:?}", end_of(&log));
-    assert!(!log.contains("^M"), "no Enter after the wait gave up: {:?}", end_of(&log));
+    assert!(
+        log.contains("a"),
+        "the paste arrived after the program read: {:?}",
+        end_of(&log)
+    );
+    assert!(
+        !log.contains("^M"),
+        "no Enter after the wait gave up: {:?}",
+        end_of(&log)
+    );
     stop(&spawned);
 }
 
@@ -515,7 +546,10 @@ fn still_false_during_a_blocked_write_stops_the_wait() {
     stop_flag.store(false, Ordering::SeqCst);
     assert_eq!(result(rx), TypeBrief::Stopped);
     thread::sleep(Duration::from_millis(900));
-    assert!(!log_text(&spawned.log).contains("^M"), "no Enter after the stop");
+    assert!(
+        !log_text(&spawned.log).contains("^M"),
+        "no Enter after the stop"
+    );
     stop(&spawned);
 }
 

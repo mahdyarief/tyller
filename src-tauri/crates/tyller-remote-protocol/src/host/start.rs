@@ -57,7 +57,10 @@ impl StartSpec {
 
     /// A stable name for this socket's transient unit.
     pub fn unit_name(&self) -> String {
-        format!("tyller-host-{:012x}", fnv1a(self.socket.as_os_str().to_string_lossy().as_bytes()))
+        format!(
+            "tyller-host-{:012x}",
+            fnv1a(self.socket.as_os_str().to_string_lossy().as_bytes())
+        )
     }
 }
 
@@ -123,10 +126,15 @@ pub fn start(spec: &StartSpec) -> io::Result<Launched> {
             // The unit inherits this command's environment, so the scrub
             // happens here: no APPDIR or LD_LIBRARY_PATH reaches a shell.
             let mut command = Command::new(program);
-            command.args(args).env_clear().envs(crate::host::env::scrub_current());
+            command
+                .args(args)
+                .env_clear()
+                .envs(crate::host::env::scrub_current());
             let status = command.status()?;
             if status.success() {
-                return Ok(Launched::Systemd { unit: spec.unit_name() });
+                return Ok(Launched::Systemd {
+                    unit: spec.unit_name(),
+                });
             }
             // Fall through to setsid: a user manager that refuses is not a
             // reason to leave the user without a host.
@@ -145,8 +153,10 @@ pub fn start(spec: &StartSpec) -> io::Result<Launched> {
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
-        Err(io::Error::new(io::ErrorKind::Unsupported,
-            format!("no way to start a host on {}", std::env::consts::OS)))
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("no way to start a host on {}", std::env::consts::OS),
+        ))
     }
 }
 
@@ -185,8 +195,9 @@ fn launchd(spec: &StartSpec) -> io::Result<Launched> {
     command.args(spec.args());
     let status = command.status()?;
     if !status.success() {
-        return Err(io::Error::other(
-            format!("launchctl submit exited with {status}")));
+        return Err(io::Error::other(format!(
+            "launchctl submit exited with {status}"
+        )));
     }
     Ok(Launched::Systemd { unit: label })
 }
@@ -210,7 +221,10 @@ fn breakaway(spec: &StartSpec) -> io::Result<Launched> {
 
 /// The unit name a socket maps to; public for the stop path and tests.
 pub fn unit_for(socket: &Path) -> String {
-    format!("tyller-host-{:012x}", fnv1a(socket.as_os_str().to_string_lossy().as_bytes()))
+    format!(
+        "tyller-host-{:012x}",
+        fnv1a(socket.as_os_str().to_string_lossy().as_bytes())
+    )
 }
 
 #[cfg(test)]
@@ -252,15 +266,26 @@ mod tests {
     fn without_a_log_the_flag_is_absent() {
         let mut spec = spec("/tmp/x/host.sock");
         spec.log = None;
-        let args: Vec<String> = spec.args().into_iter().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert_eq!(args, ["host", "--socket", "/tmp/x/host.sock", "--idle-exit", "600"]);
+        let args: Vec<String> = spec
+            .args()
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            ["host", "--socket", "/tmp/x/host.sock", "--idle-exit", "600"]
+        );
     }
 
     #[test]
     fn the_app_that_started_the_host_is_named_on_its_command_line() {
         let mut spec = spec("/run/user/1000/tyller/host.sock");
         spec.app = Some(PathBuf::from("/opt/Tyller.AppImage"));
-        let args: Vec<String> = spec.args().into_iter().map(|a| a.to_string_lossy().into_owned()).collect();
+        let args: Vec<String> = spec
+            .args()
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
         let at = args.iter().position(|a| a == "--app").expect("--app");
         assert_eq!(args[at + 1], "/opt/Tyller.AppImage");
     }
@@ -269,14 +294,20 @@ mod tests {
     fn the_systemd_command_hands_the_unit_its_own_process() {
         let spec = spec("/run/user/1000/tyller/host.sock");
         let (program, args) = systemd_command(&spec);
-        let args: Vec<String> = args.into_iter().map(|a| a.to_string_lossy().into_owned()).collect();
+        let args: Vec<String> = args
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
         assert_eq!(program, "systemd-run");
         assert_eq!(args[0], "--user");
         assert_eq!(args[1], "--unit");
         assert_eq!(args[2], spec.unit_name());
         assert!(args.contains(&"--collect".to_string()));
         assert!(args.contains(&"--property=Type=exec".to_string()));
-        let separator = args.iter().position(|a| a == "--").expect("-- separates the unit from the command");
+        let separator = args
+            .iter()
+            .position(|a| a == "--")
+            .expect("-- separates the unit from the command");
         assert_eq!(args[separator + 1], "/data/tyller/host/0.9.9/tyller-agent");
         assert_eq!(args[separator + 2], "host");
         assert_eq!(args.last().unwrap(), "600");

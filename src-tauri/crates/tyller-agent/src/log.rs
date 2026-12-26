@@ -45,7 +45,10 @@ mod tests {
 
     #[test]
     fn watch_failures_and_warnings_reach_the_connection_log() {
-        assert!(wanted(Level::Debug, "tyller_workspace_core::watch::portable"));
+        assert!(wanted(
+            Level::Debug,
+            "tyller_workspace_core::watch::portable"
+        ));
         assert!(wanted(Level::Warn, "tyller_workspace_core::host"));
         assert!(wanted(Level::Error, "tyller_agent::serve"));
         assert!(!wanted(Level::Debug, "tyller_workspace_core::host"));

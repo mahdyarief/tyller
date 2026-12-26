@@ -8,9 +8,7 @@ use std::collections::HashMap;
 
 use tauri::Manager;
 
-use super::reconcile::{
-    HostId, LifecycleError, PaneProjection,
-};
+use super::reconcile::{HostId, LifecycleError, PaneProjection};
 use super::PtyState;
 
 pub const LOCAL_HOST: &str = "local";
@@ -59,8 +57,8 @@ pub(crate) async fn reconcile(
             if target.host_id != host {
                 continue;
             }
-            let claimed_pane = super::hosted_ids::wire_id(target.pty_id)
-                .unwrap_or(u64::from(target.pty_id));
+            let claimed_pane =
+                super::hosted_ids::wire_id(target.pty_id).unwrap_or(u64::from(target.pty_id));
             let claimed_pane = u32::try_from(claimed_pane).unwrap_or(u32::MAX);
             if let Some(wire) = super::hosted::reattach_verified(
                 &endpoint,
@@ -89,7 +87,9 @@ pub(crate) async fn reconcile(
 
 #[cfg(test)]
 mod tests {
-    use super::super::reconcile::{DurableSpaceId, PaneId, PaneKey, PaneStatus, OwnerRecord, ReconcileState, Target};
+    use super::super::reconcile::{
+        DurableSpaceId, OwnerRecord, PaneId, PaneKey, PaneStatus, ReconcileState, Target,
+    };
     use super::*;
 
     #[test]
@@ -151,6 +151,9 @@ mod tests {
         let gens = HashMap::from([(HostId("host-a".into()), 3u64)]);
         let out = state.classify(&[projection], &live_by_host, &gens);
         assert_eq!(out[0].status, PaneStatus::Disconnected);
-        assert!(live_by_host.is_empty(), "mismatch adds no live shell, spawns zero");
+        assert!(
+            live_by_host.is_empty(),
+            "mismatch adds no live shell, spawns zero"
+        );
     }
 }

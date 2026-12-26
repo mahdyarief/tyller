@@ -4,12 +4,12 @@ pub mod audit;
 pub mod callbacks;
 pub mod download;
 pub mod invoke;
-pub mod scoped;
 #[cfg(all(test, feature = "web-remote-live-tests"))]
 mod live_tests;
 pub mod policy;
 pub mod proxy;
 pub mod schemes;
+pub mod scoped;
 pub mod serve;
 pub mod sessions;
 pub mod transfers;

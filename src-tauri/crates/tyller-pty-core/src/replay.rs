@@ -133,10 +133,7 @@ impl ReplayLog {
         Ok(replay)
     }
 
-    pub fn replay_after(
-        &self,
-        checkpoint: u64,
-    ) -> Result<Vec<ReplayEvent>, ReplayError> {
+    pub fn replay_after(&self, checkpoint: u64) -> Result<Vec<ReplayEvent>, ReplayError> {
         if checkpoint > self.end {
             return Err(ReplayError::InvalidCheckpoint);
         }

@@ -75,9 +75,10 @@ fn ask(
 ) -> Result<Reply, CliError> {
     // Only the endpoint Tyller gave this `ssh`; never the descriptor file,
     // which would let any `ssh` ask through whichever Tyller is running.
-    let (Some(address), Some(token)) =
-        (lookup("TYLLER_CONTROL_ADDR"), lookup("TYLLER_CONTROL_TOKEN"))
-    else {
+    let (Some(address), Some(token)) = (
+        lookup("TYLLER_CONTROL_ADDR"),
+        lookup("TYLLER_CONTROL_TOKEN"),
+    ) else {
         return Err(CliError::new(
             "invalid_environment",
             "TYLLER_CONTROL_ADDR and TYLLER_CONTROL_TOKEN are not set",

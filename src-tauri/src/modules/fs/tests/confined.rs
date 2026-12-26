@@ -107,11 +107,7 @@ fn open_read_file(path: &Path) -> Result<File, String> {
     }
 }
 
-fn read_file(
-    registry: &WorkspaceRegistry,
-    path: &Path,
-    limit: u64,
-) -> Result<ReadResult, String> {
+fn read_file(registry: &WorkspaceRegistry, path: &Path, limit: u64) -> Result<ReadResult, String> {
     let path = authorized(registry, path)?;
     let file = open_read_file(&path)?;
     let actual = opened_path(&file)?;
@@ -262,7 +258,14 @@ pub(crate) fn run_glob(
         max_results: Some(max_results.unwrap_or(500).clamp(1, 2000)),
     })?;
     let mut response = GlobResponse {
-        hits: core_response.hits.into_iter().map(|h| GlobHit { path: h.path, rel: h.rel }).collect(),
+        hits: core_response
+            .hits
+            .into_iter()
+            .map(|h| GlobHit {
+                path: h.path,
+                rel: h.rel,
+            })
+            .collect(),
         truncated: core_response.truncated,
     };
     response.hits.retain(|hit| shareable(&hit.path, workspace));
@@ -292,7 +295,16 @@ pub(crate) fn run_grep(
         &|| false,
     )?;
     let mut response = GrepResponse {
-        hits: core_response.hits.into_iter().map(|h| GrepHit { path: h.path, rel: h.rel, line: h.line, text: h.text }).collect(),
+        hits: core_response
+            .hits
+            .into_iter()
+            .map(|h| GrepHit {
+                path: h.path,
+                rel: h.rel,
+                line: h.line,
+                text: h.text,
+            })
+            .collect(),
         truncated: core_response.truncated,
         files_scanned: core_response.files_scanned,
         cancelled: core_response.cancelled,
@@ -342,8 +354,7 @@ fn special_files_are_rejected_without_a_data_open() {
     assert!(fd >= 0);
     let mut events = unsafe { File::from_raw_fd(fd) };
     assert!(
-        unsafe { libc::inotify_add_watch(events.as_raw_fd(), c_path.as_ptr(), libc::IN_OPEN) }
-            >= 0
+        unsafe { libc::inotify_add_watch(events.as_raw_fd(), c_path.as_ptr(), libc::IN_OPEN) } >= 0
     );
     let mut bytes = [0u8; 4096];
     // Positive control: the previous nonblocking read-open activates the FIFO.

@@ -209,7 +209,11 @@ fn review_opens_once_per_repository_and_may_be_the_last_tab() {
         finish(&mut workspace, close);
     }
     let space = &workspace.spaces[workspace.space_index(&a).unwrap()];
-    let [Tab { kind: TabKind::Terminal(terminal), .. }] = space.tabs.as_slice() else {
+    let [Tab {
+        kind: TabKind::Terminal(terminal),
+        ..
+    }] = space.tabs.as_slice()
+    else {
         panic!("one terminal expected")
     };
     assert_eq!(terminal.cwd.as_deref(), Some("/repo"));

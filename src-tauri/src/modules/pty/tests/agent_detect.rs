@@ -1,5 +1,7 @@
 use super::*;
-use tyller_pty_core::agent_detect::{MAX_NOTIFY_BODY, NOTIFY_BURST, NOTIFY_DUPLICATE, NOTIFY_WINDOW};
+use tyller_pty_core::agent_detect::{
+    MAX_NOTIFY_BODY, NOTIFY_BURST, NOTIFY_DUPLICATE, NOTIFY_WINDOW,
+};
 
 fn run_all(d: &mut AgentDetector, input: &[u8]) -> Vec<Signal> {
     let mut out = Vec::new();
@@ -56,8 +58,15 @@ fn arms_on_the_command_of_every_built_in_agent() {
     // With no settings read, as in the terminal host.
     let defaults = tyller_pty_core::agent_detect::default_agents();
     for agent in tyller_state::settings::builtin_agents() {
-        for command in [agent.command.clone(), format!("/opt/bin/{} --x", agent.command)] {
-            assert_eq!(command_agent(&command, &defaults), Some(agent.id.clone()), "{command}");
+        for command in [
+            agent.command.clone(),
+            format!("/opt/bin/{} --x", agent.command),
+        ] {
+            assert_eq!(
+                command_agent(&command, &defaults),
+                Some(agent.id.clone()),
+                "{command}"
+            );
             let mut d = AgentDetector::new();
             assert_eq!(
                 run(&mut d, &osc(&format!("133;C;{command}"))),
@@ -213,10 +222,7 @@ fn advance(by: Duration) {
 }
 
 fn timed() -> AgentDetector {
-    AgentDetector::with_clock(
-        AgentLink::new(),
-        fake_now,
-    )
+    AgentDetector::with_clock(AgentLink::new(), fake_now)
 }
 
 #[test]
@@ -681,10 +687,7 @@ fn a_hook_after_the_process_exited_starts_a_fresh_run() {
 }
 
 fn timed_with(link: Arc<AgentLink>) -> AgentDetector {
-    AgentDetector::with_clock(
-        link,
-        fake_now,
-    )
+    AgentDetector::with_clock(link, fake_now)
 }
 
 fn cwds(d: &mut AgentDetector, input: &[u8]) -> Vec<String> {
@@ -705,30 +708,61 @@ fn osc7_is_read_as_the_desktop_page_reads_it() {
         ("file:///C:/Users/me/project", Some("C:/Users/me/project")),
         ("file://host/home/me/a%20b", Some("/home/me/a b")),
         ("file://BOX/C:\\Users\\me\\proj", Some("C:/Users/me/proj")),
-        ("file:///D:\\My Docs\\100% real #1", Some("D:/My Docs/100% real #1")),
-        ("file://BOX/C:\\Users\\a%20b\\c%2Fd", Some("C:/Users/a%20b/c%2Fd")),
+        (
+            "file:///D:\\My Docs\\100% real #1",
+            Some("D:/My Docs/100% real #1"),
+        ),
+        (
+            "file://BOX/C:\\Users\\a%20b\\c%2Fd",
+            Some("C:/Users/a%20b/c%2Fd"),
+        ),
         ("file://BOX/C:\\", Some("C:/")),
-        ("file://BOX/\\\\server\\share\\dir", Some("//server/share/dir")),
+        (
+            "file://BOX/\\\\server\\share\\dir",
+            Some("//server/share/dir"),
+        ),
         ("file:///C:/Users/a%20b", Some("C:/Users/a b")),
         ("https://example.com/path", None),
         ("/bare", None),
         ("file://host", None),
         ("", None),
     ] {
-        assert_eq!(osc7_cwd(uri.as_bytes(), None, true).as_deref(), expected, "{uri}");
+        assert_eq!(
+            osc7_cwd(uri.as_bytes(), None, true).as_deref(),
+            expected,
+            "{uri}"
+        );
     }
-    assert_eq!(osc7_cwd(b"file:///c/x", None, false).as_deref(), Some("/c/x"));
+    assert_eq!(
+        osc7_cwd(b"file:///c/x", None, false).as_deref(),
+        Some("/c/x")
+    );
     // Not UTF-8 once decoded: kept as sent, as decodeURIComponent failing does.
-    assert_eq!(osc7_cwd(b"file:///a%FF", None, false).as_deref(), Some("/a%FF"));
+    assert_eq!(
+        osc7_cwd(b"file:///a%FF", None, false).as_deref(),
+        Some("/a%FF")
+    );
 }
 
 #[test]
 fn osc7_from_another_machine_or_with_control_characters_is_refused() {
     let read = |uri: &str| osc7_cwd(uri.as_bytes(), Some("Box"), false);
-    for local in ["file:///w", "file://localhost/w", "file://box/w", "file://Box/w"] {
+    for local in [
+        "file:///w",
+        "file://localhost/w",
+        "file://box/w",
+        "file://Box/w",
+    ] {
         assert_eq!(read(local).as_deref(), Some("/w"), "{local}");
     }
-    for refused in ["file://server/w", "file://box.example/w", "file:///w%0Ax", "file:///w%1B[2J", "file:///w%00", "file:///w\u{9b}x"] {
+    for refused in [
+        "file://server/w",
+        "file://box.example/w",
+        "file:///w%0Ax",
+        "file:///w%1B[2J",
+        "file:///w%00",
+        "file:///w\u{9b}x",
+    ] {
         assert_eq!(read(refused), None, "{refused}");
     }
 }
@@ -737,9 +771,20 @@ fn osc7_from_another_machine_or_with_control_characters_is_refused() {
 fn only_a_prompt_moves_the_folder() {
     let mut d = AgentDetector::new();
     assert_eq!(cwds(&mut d, &osc("7;file:///home/me")), ["/home/me"]);
-    assert!(cwds(&mut d, &[osc("133;A"), osc("133;B"), osc("7;file:///typed")].concat()).is_empty());
-    assert!(cwds(&mut d, &[osc("133;C;cat x"), osc("7;file:///printed")].concat()).is_empty());
-    assert_eq!(cwds(&mut d, &[osc("133;D;0"), osc("7;file:///next")].concat()), ["/next"]);
+    assert!(cwds(
+        &mut d,
+        &[osc("133;A"), osc("133;B"), osc("7;file:///typed")].concat()
+    )
+    .is_empty());
+    assert!(cwds(
+        &mut d,
+        &[osc("133;C;cat x"), osc("7;file:///printed")].concat()
+    )
+    .is_empty());
+    assert_eq!(
+        cwds(&mut d, &[osc("133;D;0"), osc("7;file:///next")].concat()),
+        ["/next"]
+    );
     // Split over reads, and too long to be a report.
     let split = osc("7;file:///split");
     assert!(cwds(&mut d, &split[..9]).is_empty());
@@ -766,7 +811,10 @@ fn a_command_without_a_name_is_handed_on_and_armed_only_while_it_runs() {
         None,
         "an agent named by the line needs no look"
     );
-    assert!(feed(&mut d, "133;C;ls").is_some(), "a command without an agent is handed on");
+    assert!(
+        feed(&mut d, "133;C;ls").is_some(),
+        "a command without an agent is handed on"
+    );
     feed(&mut d, "133;D;0");
     let first = feed(&mut d, "133;C").unwrap();
     assert!(link.is_current_command(first));
@@ -785,13 +833,19 @@ fn freebuff_is_quiet_only_after_a_long_silence_and_a_redraw_does_not_end_it() {
     assert!(link.arm());
     let run = link.watch_freebuff(1_000).unwrap();
     assert_eq!(link.last_output(), None);
-    assert_eq!(link.look_for_quiet(run, 1_000), Silence::Wait(QUIET_AFTER_MS));
+    assert_eq!(
+        link.look_for_quiet(run, 1_000),
+        Silence::Wait(QUIET_AFTER_MS)
+    );
 
     // A spinner keeps it running, whatever it draws.
     for at in (2_000..90_000).step_by(100) {
         assert!(!link.note_output(at));
     }
-    assert_eq!(link.look_for_quiet(run, 90_000), Silence::Wait(QUIET_AFTER_MS - 100));
+    assert_eq!(
+        link.look_for_quiet(run, 90_000),
+        Silence::Wait(QUIET_AFTER_MS - 100)
+    );
     assert_eq!(link.quiet_since(), None);
     assert_eq!(link.look_for_quiet(run, 149_900), Silence::Quiet(89_900));
     assert_eq!(link.quiet_since(), Some(89_900));
@@ -800,10 +854,16 @@ fn freebuff_is_quiet_only_after_a_long_silence_and_a_redraw_does_not_end_it() {
     for at in [200_000, 200_050, 260_000, 320_000] {
         assert!(!link.note_output(at), "{at}");
     }
-    assert_eq!((link.last_output(), link.quiet_since()), (Some(320_000), Some(89_900)));
+    assert_eq!(
+        (link.last_output(), link.quiet_since()),
+        (Some(320_000), Some(89_900))
+    );
 
     // Output that keeps coming is told once.
-    let told = (400_000..410_000).step_by(500).filter(|at| link.note_output(*at)).count();
+    let told = (400_000..410_000)
+        .step_by(500)
+        .filter(|at| link.note_output(*at))
+        .count();
     assert_eq!((told, link.quiet_since()), (1, None));
 }
 
@@ -812,14 +872,21 @@ fn a_quiet_freebuff_that_ended_is_not_looked_at_again() {
     let link = AgentLink::default();
     link.arm();
     let run = link.watch_freebuff(1).unwrap();
-    assert!(matches!(link.look_for_quiet(run, 100_000), Silence::Quiet(1)));
+    assert!(matches!(
+        link.look_for_quiet(run, 100_000),
+        Silence::Quiet(1)
+    ));
     assert!(link.is_freebuff());
     link.disarm();
     assert!(!link.is_freebuff());
     assert_eq!(link.quiet_since(), None);
     assert_eq!(link.look_for_quiet(run, 200_000), Silence::Ended);
     link.arm();
-    assert_eq!(link.look_for_quiet(run, 200_000), Silence::Ended, "another run");
+    assert_eq!(
+        link.look_for_quiet(run, 200_000),
+        Silence::Ended,
+        "another run"
+    );
     // Other agents are never called quiet: nothing looks at them.
     assert!(!link.is_freebuff());
 }
@@ -829,10 +896,15 @@ fn a_freebuff_command_is_named_and_its_account_commands_are_not() {
     let mut d = AgentDetector::new();
     assert_eq!(
         run(&mut d, b"\x1b]133;C;freebuff-auth run auto\x07"),
-        [Transition::Started { agent: "freebuff".into() }]
+        [Transition::Started {
+            agent: "freebuff".into()
+        }]
     );
     assert_eq!(run(&mut d, b"spinner \x1b[2K spinner \x07"), []);
-    assert_eq!(run(&mut d, b"\x1b]9;look here\x07"), [Transition::Attention]);
+    assert_eq!(
+        run(&mut d, b"\x1b]9;look here\x07"),
+        [Transition::Attention]
+    );
     assert_eq!(run(&mut d, b"\x1b]133;D;0\x07"), [Transition::Exited]);
     assert_eq!(run(&mut d, b"\x1b]133;C;freebuff-auth list\x07"), []);
 }

@@ -85,12 +85,27 @@ fn only_an_install_of_ours_is_replaced_and_package_installs_get_their_command() 
 
     let exe = Path::new("/usr/bin/tyller");
     // npm wins over whatever stamp the released program carries.
-    assert_eq!(install_kind(true, Some(BundleType::Nsis), true, exe), InstallKind::Npm);
-    assert_eq!(install_kind(false, Some(BundleType::Nsis), false, exe), InstallKind::Managed);
-    assert_eq!(install_kind(false, Some(BundleType::AppImage), true, exe), InstallKind::Managed);
+    assert_eq!(
+        install_kind(true, Some(BundleType::Nsis), true, exe),
+        InstallKind::Npm
+    );
+    assert_eq!(
+        install_kind(false, Some(BundleType::Nsis), false, exe),
+        InstallKind::Managed
+    );
+    assert_eq!(
+        install_kind(false, Some(BundleType::AppImage), true, exe),
+        InstallKind::Managed
+    );
     // The AppImage program copied out of its image is a hand copy.
-    assert_eq!(install_kind(false, Some(BundleType::AppImage), false, exe), InstallKind::Copy);
-    assert_eq!(install_kind(false, Some(BundleType::App), false, exe), InstallKind::Copy);
+    assert_eq!(
+        install_kind(false, Some(BundleType::AppImage), false, exe),
+        InstallKind::Copy
+    );
+    assert_eq!(
+        install_kind(false, Some(BundleType::App), false, exe),
+        InstallKind::Copy
+    );
     assert_eq!(
         install_kind(
             false,
@@ -100,15 +115,22 @@ fn only_an_install_of_ours_is_replaced_and_package_installs_get_their_command() 
         ),
         InstallKind::Managed
     );
-    assert_eq!(install_kind(false, Some(BundleType::Deb), false, exe), InstallKind::Deb);
+    assert_eq!(
+        install_kind(false, Some(BundleType::Deb), false, exe),
+        InstallKind::Deb
+    );
     assert_eq!(install_kind(false, None, false, exe), InstallKind::Copy);
 
     assert_eq!(
         update_command(InstallKind::Npm, "1.0.1").as_deref(),
         Some("npm install -g tyller@1.0.1")
     );
-    assert!(update_command(InstallKind::Deb, "1.0.1").unwrap().starts_with("sudo apt install ./Tyller_1.0.1_"));
-    assert!(update_command(InstallKind::Rpm, "1.0.1").unwrap().starts_with("sudo dnf install ./Tyller-1.0.1-1."));
+    assert!(update_command(InstallKind::Deb, "1.0.1")
+        .unwrap()
+        .starts_with("sudo apt install ./Tyller_1.0.1_"));
+    assert!(update_command(InstallKind::Rpm, "1.0.1")
+        .unwrap()
+        .starts_with("sudo dnf install ./Tyller-1.0.1-1."));
     assert_eq!(update_command(InstallKind::Copy, "1.0.1"), None);
     assert_eq!(update_command(InstallKind::Managed, "1.0.1"), None);
 }
@@ -153,7 +175,12 @@ async fn a_signed_update_is_found_and_verified_and_a_tampered_one_is_refused() {
     std::thread::spawn(move || {
         let mut tampered = ARTIFACT.to_vec();
         tampered[0] ^= 1;
-        let bodies = [manifest.as_bytes(), ARTIFACT, manifest.as_bytes(), &tampered];
+        let bodies = [
+            manifest.as_bytes(),
+            ARTIFACT,
+            manifest.as_bytes(),
+            &tampered,
+        ];
         for body in bodies {
             let (mut socket, _) = listener.accept().unwrap();
             let mut request = [0; 2048];

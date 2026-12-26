@@ -199,8 +199,16 @@ fn the_agent_carries_the_apps_version() {
     let app = manifest
         .split("[package]")
         .nth(1)
-        .and_then(|package| package.lines().find_map(|line| line.strip_prefix("version = ")))
+        .and_then(|package| {
+            package
+                .lines()
+                .find_map(|line| line.strip_prefix("version = "))
+        })
         .map(|value| value.trim().trim_matches('"'))
         .expect("the app's [package] version");
-    assert_eq!(env!("CARGO_PKG_VERSION"), app, "bump crates/tyller-agent/Cargo.toml with the app");
+    assert_eq!(
+        env!("CARGO_PKG_VERSION"),
+        app,
+        "bump crates/tyller-agent/Cargo.toml with the app"
+    );
 }

@@ -76,16 +76,9 @@ const MODEL_LOOKBACK_BYTES: u64 = 16 * 1024 * 1024;
 /// An ended session's log may still get its last lines.
 const SETTLE_MS: u64 = 10_000;
 const MAX_BINDINGS: usize = 128;
-const MAX_QUOTA_PROVIDERS: usize = 8;
-const MAX_QUOTA_WINDOWS: usize = 8;
-const MAX_QUOTA_WORKSPACES: usize = 16;
 const CODEX_META_BYTES: u64 = 256 * 1024;
 
 static PATH_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
-/// Last quotas per provider, keyed by ledger path.
-type QuotaCache = BTreeMap<PathBuf, BTreeMap<String, Vec<Quota>>>;
-static QUOTA_CACHE: OnceLock<Mutex<QuotaCache>> = OnceLock::new();
-
 fn path_lock(path: &Path) -> Arc<Mutex<()>> {
     let locks = PATH_LOCKS.get_or_init(|| Mutex::new(BTreeMap::new()));
     let Ok(mut locks) = locks.lock() else {
@@ -171,7 +164,10 @@ pub(crate) fn execute_in(
     action: &str,
     at: u64,
 ) -> Value {
-    execute_inner(path, root, Some(home), bindings, action, false, at, &|_| Vec::new()).unwrap()
+    execute_inner(path, root, Some(home), bindings, action, false, at, &|_| {
+        Vec::new()
+    })
+    .unwrap()
 }
 
 /// Cheap outside-lock check before spawning a background finish scan. A
@@ -225,7 +221,14 @@ fn execute_inner(
         }
         let mut unfinished = false;
         if let (Some(targets), Some(_)) = (&mut targets, ledger.enabled_since) {
-            let piece = scan_piece(&mut ledger, path, root, targets, left.min(SCAN_PIECE_BYTES), now);
+            let piece = scan_piece(
+                &mut ledger,
+                path,
+                root,
+                targets,
+                left.min(SCAN_PIECE_BYTES),
+                now,
+            );
             left = left.saturating_sub(piece.read);
             save |= piece.changed;
             unfinished = !targets.is_empty();
@@ -339,120 +342,10 @@ fn apply(
     Ok(step)
 }
 
-fn attach_quotas(
-    clients: &mut [Value],
-    ledger_path: &Path,
-    show_quota: bool,
-    force: bool,
-    home: Option<&Path>,
-    now: u64,
-) {
-    for client in clients.iter_mut() {
-        let Some(object) = client.as_object_mut() else {
-            continue;
-        };
-        if !show_quota {
-            object.insert("quotas".to_string(), json!([]));
-            object.insert("auth".to_string(), json!("Unknown"));
-            object.insert("quotaNote".to_string(), Value::Null);
-            object.insert("quotaPending".to_string(), json!(false));
-            continue;
-        }
-        let provider = object
-            .get("provider")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_ascii_lowercase();
-        let installed = object
-            .get("installed")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let reading = if installed && matches!(provider.as_str(), "claude" | "codex" | "agy") {
-            quota::reading(&provider, force, home, now)
-        } else {
-            quota::Reading {
-                quotas: Vec::new(),
-                note: None,
-                pending: false,
-            }
-        };
-        let live = !reading.quotas.is_empty();
-        let quotas = if live {
-            Value::Array(reading.quotas)
-        } else {
-            let cached = cached_quotas(ledger_path, &provider);
-            if cached.is_empty() {
-                json!([])
-            } else {
-                serde_json::to_value(cached).unwrap_or_else(|_| json!([]))
-            }
-        };
-        object.insert("quotas".to_string(), quotas);
-        object.insert(
-            "quotaNote".to_string(),
-            reading.note.map(Value::String).unwrap_or(Value::Null),
-        );
-        object.insert("quotaPending".to_string(), json!(reading.pending));
-    }
-}
-
-
-fn quota_cache() -> &'static Mutex<QuotaCache> {
-    QUOTA_CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
-}
-
-fn clear_quotas(ledger_path: &Path) {
-    if let Ok(mut cache) = quota_cache().lock() {
-        cache.remove(ledger_path);
-    }
-}
-
-fn cache_quotas(ledger_path: &Path, provider: &str, quotas: Vec<Quota>) {
-    let Ok(mut cache) = quota_cache().lock() else {
-        return;
-    };
-    if !cache.contains_key(ledger_path) {
-        while cache.len() >= MAX_QUOTA_WORKSPACES {
-            let Some(first) = cache.keys().next().cloned() else {
-                break;
-            };
-            cache.remove(&first);
-        }
-    }
-    let providers = cache.entry(ledger_path.to_path_buf()).or_default();
-    if !providers.contains_key(provider) {
-        while providers.len() >= MAX_QUOTA_PROVIDERS {
-            let Some(first) = providers.keys().next().cloned() else {
-                break;
-            };
-            providers.remove(&first);
-        }
-    }
-    let entry = providers.entry(provider.to_string()).or_default();
-    for quota in quotas {
-        entry.retain(|existing| existing.window_minutes != quota.window_minutes);
-        entry.push(quota);
-    }
-    if entry.len() > MAX_QUOTA_WINDOWS {
-        entry.sort_by_key(|quota| quota.at);
-        let excess = entry.len() - MAX_QUOTA_WINDOWS;
-        entry.drain(..excess);
-    }
-}
-
-fn cached_quotas(ledger_path: &Path, provider: &str) -> Vec<Quota> {
-    quota_cache()
-        .lock()
-        .ok()
-        .and_then(|cache| {
-            cache
-                .get(ledger_path)
-                .and_then(|providers| providers.get(provider).cloned())
-        })
-        .unwrap_or_default()
-}
-
+mod quota_cache;
+#[cfg(test)]
+use quota_cache::cached_quotas;
+use quota_cache::{attach_quotas, cache_quotas, clear_quotas};
 fn snapshot(
     ledger: &ledger::Ledger,
     unfinished: bool,
@@ -491,7 +384,6 @@ fn home_dir() -> Option<PathBuf> {
     }
     None
 }
-
 
 #[cfg(test)]
 mod tests;

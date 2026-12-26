@@ -29,17 +29,24 @@ mod tests {
     #[test]
     fn opens_a_file_on_a_fixture_host() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        std::env::set_var("TYLLER_CONTROL_ADDR", listener.local_addr().unwrap().to_string());
+        std::env::set_var(
+            "TYLLER_CONTROL_ADDR",
+            listener.local_addr().unwrap().to_string(),
+        );
         std::env::set_var("TYLLER_CONTROL_TOKEN", "fixture");
         std::env::set_var("TYLLER_PANE_ID", "7");
         let host = std::thread::spawn(move || {
-            let results = [json!({ "public_ops": ["open_file"] }), json!({ "tabId": 9 })];
+            let results = [
+                json!({ "public_ops": ["open_file"] }),
+                json!({ "tabId": 9 }),
+            ];
             results.map(|result| {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut line = String::new();
                 BufReader::new(&stream).read_line(&mut line).unwrap();
                 let request: Value = serde_json::from_str(&line).unwrap();
-                let answer = json!({ "protocol": 1, "id": request["id"], "ok": true, "result": result });
+                let answer =
+                    json!({ "protocol": 1, "id": request["id"], "ok": true, "result": result });
                 writeln!(stream, "{answer}").unwrap();
                 request
             })

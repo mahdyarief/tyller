@@ -4,7 +4,7 @@ use std::ptr;
 
 use tyller_vt_sys as sys;
 
-use crate::{check, read_buffer, Error, Terminal};
+use crate::{Error, Terminal, check, read_buffer};
 
 /// Longest unfinished sequence a frozen terminal can carry.
 pub(crate) const CONTINUATION_BYTES: usize = 64 * 1024;
@@ -32,7 +32,12 @@ impl Terminal {
         })?;
         let (mut at, mut len) = (ptr::null_mut(), 0usize);
         let state = unsafe {
-            check(sys::ghostty_snapshot_encode_alloc(self.raw(), ptr::null(), &mut at, &mut len))?;
+            check(sys::ghostty_snapshot_encode_alloc(
+                self.raw(),
+                ptr::null(),
+                &mut at,
+                &mut len,
+            ))?;
             let state = std::slice::from_raw_parts(at, len).to_vec();
             sys::ghostty_free(ptr::null(), at, len);
             state
@@ -121,13 +126,23 @@ impl Copy {
         let mut formatter = ptr::null_mut();
         let (mut at, mut len) = (ptr::null_mut(), 0usize);
         unsafe {
-            check(sys::ghostty_formatter_terminal_new(ptr::null(), &mut formatter, self.0))?;
+            check(sys::ghostty_formatter_terminal_new(
+                ptr::null(),
+                &mut formatter,
+                self.0,
+            ))?;
             let result = (|| {
                 for (option, value) in [
                     (sys::GHOSTTY_FORMATTER_OPT_EMIT, ptr::from_ref(&emit).cast()),
                     (sys::GHOSTTY_FORMATTER_OPT_TRIM, ptr::from_ref(&trim).cast()),
-                    (sys::GHOSTTY_FORMATTER_OPT_UNWRAP, ptr::from_ref(&unwrap).cast()),
-                    (sys::GHOSTTY_FORMATTER_OPT_EXTRAS, ptr::from_ref(&extras).cast()),
+                    (
+                        sys::GHOSTTY_FORMATTER_OPT_UNWRAP,
+                        ptr::from_ref(&unwrap).cast(),
+                    ),
+                    (
+                        sys::GHOSTTY_FORMATTER_OPT_EXTRAS,
+                        ptr::from_ref(&extras).cast(),
+                    ),
                 ] {
                     check(sys::ghostty_formatter_set(formatter, option, value))?;
                 }

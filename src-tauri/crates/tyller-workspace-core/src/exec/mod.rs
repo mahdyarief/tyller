@@ -134,7 +134,13 @@ mod tests {
 
     #[test]
     fn a_local_command_runs_in_its_working_directory() {
-        let cmd = build_command(&WorkspaceEnv::Local, "git", Some("/repo"), &["status".into()]).unwrap();
+        let cmd = build_command(
+            &WorkspaceEnv::Local,
+            "git",
+            Some("/repo"),
+            &["status".into()],
+        )
+        .unwrap();
         assert_eq!(cmd.get_program(), "git");
         assert_eq!(cmd.get_current_dir(), Some(Path::new("/repo")));
         let args: Vec<_> = cmd.get_args().collect();

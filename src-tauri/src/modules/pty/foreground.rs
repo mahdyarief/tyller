@@ -130,9 +130,7 @@ pub(super) fn runs_freebuff(shell_pid: u32) -> bool {
         .args(["-A", "-o", "pid=", "-o", "ppid=", "-o", "args="])
         .stderr(std::process::Stdio::null())
         .output()
-        .is_ok_and(|output| {
-            freebuff_under(&String::from_utf8_lossy(&output.stdout), shell_pid)
-        })
+        .is_ok_and(|output| freebuff_under(&String::from_utf8_lossy(&output.stdout), shell_pid))
 }
 
 // shortcut: Windows has no cheap look at command lines, so there only the
@@ -181,7 +179,11 @@ fn agent_in_group(listing: &str, group: libc::pid_t) -> Option<String> {
     };
     programs()
         .find_map(|words| program_agent(words, &agents))
-        .or_else(|| programs().any(freebuff_script).then(|| "freebuff".to_owned()))
+        .or_else(|| {
+            programs()
+                .any(freebuff_script)
+                .then(|| "freebuff".to_owned())
+        })
 }
 
 /// A runner starts a script from Freebuff's own folder, such as
@@ -221,7 +223,11 @@ mod tests {
                         21 vim /src/freebuff/a.md\n 22 node /usr/bin/freebuff-auth monitor\n\
                         23 node build.js /src/freebuff\n";
         for group in [7, 8, 9] {
-            assert_eq!(agent_in_group(listing, group).as_deref(), Some("freebuff"), "{group}");
+            assert_eq!(
+                agent_in_group(listing, group).as_deref(),
+                Some("freebuff"),
+                "{group}"
+            );
         }
         for group in [20, 21, 22, 23] {
             assert_eq!(agent_in_group(listing, group), None, "{group}");

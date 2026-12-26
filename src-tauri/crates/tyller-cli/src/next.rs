@@ -57,7 +57,9 @@ pub(crate) fn after_call(
             ),
             None => String::new(),
         };
-        return Some(format!("{first}{fresh} Propose your other workers, if any. {KEEP_WAITING}"));
+        return Some(format!(
+            "{first}{fresh} Propose your other workers, if any. {KEEP_WAITING}"
+        ));
     }
     match (op, status) {
         ("task_send" | "task_artifact", "delivered") => Some(SENT.into()),
@@ -71,7 +73,11 @@ pub(crate) fn after_call(
 pub(crate) fn after_wait(state: &WaitState) -> Option<String> {
     let look = Look::at(state);
     let mut parts = Vec::new();
-    for (found, text) in [(look.done, DONE), (look.question, QUESTION), (look.failed, FAILED)] {
+    for (found, text) in [
+        (look.done, DONE),
+        (look.question, QUESTION),
+        (look.failed, FAILED),
+    ] {
         if found {
             parts.push(text);
         }
@@ -115,7 +121,9 @@ impl Look {
         let tasks: Vec<&Value> = state.tasks.as_array().into_iter().flatten().collect();
         for run in state.agents.as_array().into_iter().flatten() {
             let task = tasks.iter().find(|task| {
-                task["runs"].as_array().is_some_and(|runs| runs.contains(&run["runId"]))
+                task["runs"]
+                    .as_array()
+                    .is_some_and(|runs| runs.contains(&run["runId"]))
             });
             if run["complete"] == true || task.is_some_and(|task| !open(task)) {
                 continue;
@@ -194,9 +202,18 @@ mod tests {
     fn answers_that_leave_nothing_to_do_have_no_next() {
         for (op, answer) in [
             ("agent_spawn", json!({"proposalId":"p","status":"declined"})),
-            ("agent_spawn", json!({"status":"limit_reached","advice":"stop one"})),
-            ("agent_spawn", json!({"status":"failed","reason":"start_failed"})),
-            ("task_create", json!({"task":1,"revision":1,"status":"planned"})),
+            (
+                "agent_spawn",
+                json!({"status":"limit_reached","advice":"stop one"}),
+            ),
+            (
+                "agent_spawn",
+                json!({"status":"failed","reason":"start_failed"}),
+            ),
+            (
+                "task_create",
+                json!({"task":1,"revision":1,"status":"planned"}),
+            ),
             ("task_report", json!({"status":"reported"})),
             ("agent_status", json!({"status":"question"})),
             ("agent_list", json!([])),
@@ -204,8 +221,20 @@ mod tests {
             assert_eq!(call(op, answer.clone()), None, "{op} {answer}");
         }
         assert_eq!(next(json!([]), json!([])), None);
-        assert_eq!(next(json!([run("complete", json!("done"))]), json!([task("done")])), None);
-        assert_eq!(next(json!([run("reported", json!("done"))]), json!([task("done")])), None);
+        assert_eq!(
+            next(
+                json!([run("complete", json!("done"))]),
+                json!([task("done")])
+            ),
+            None
+        );
+        assert_eq!(
+            next(
+                json!([run("reported", json!("done"))]),
+                json!([task("done")])
+            ),
+            None
+        );
     }
 
     #[test]
@@ -215,14 +244,23 @@ mod tests {
         assert_eq!(text, DONE);
         let other = json!({"runId":"o","complete":false,"status":"running"});
         let text = next(json!([done, other]), json!([task("waiting")])).unwrap();
-        assert!(text.starts_with(DONE) && text.ends_with(KEEP_WAITING), "{text}");
+        assert!(
+            text.starts_with(DONE) && text.ends_with(KEEP_WAITING),
+            "{text}"
+        );
     }
 
     #[test]
     fn running_work_and_open_proposals_ask_for_another_wait() {
         let waiting = Some(format!("{STILL_OPEN} {KEEP_WAITING}"));
         for state in ["running", "reported"] {
-            assert_eq!(next(json!([run(state, Value::Null)]), json!([task("in_progress")])), waiting);
+            assert_eq!(
+                next(
+                    json!([run(state, Value::Null)]),
+                    json!([task("in_progress")])
+                ),
+                waiting
+            );
         }
         let mut proposed = task("planned");
         proposed["proposed"] = json!(true);
@@ -230,14 +268,20 @@ mod tests {
         assert_eq!(next(json!([]), json!([proposed])), waiting);
         // The old report was read: its follow-up is what waits now.
         for (status, state) in [("reported", "done"), ("failed", "failed")] {
-            assert_eq!(next(json!([run(status, json!(state))]), json!([proposed])), waiting);
+            assert_eq!(
+                next(json!([run(status, json!(state))]), json!([proposed])),
+                waiting
+            );
         }
     }
 
     #[test]
     fn a_task_the_person_must_paste_is_said_once_and_waited_for() {
         let paste = run("waiting_paste", Value::Null);
-        let text = next(json!([paste, paste, run("running", Value::Null)]), json!([task("in_progress")]));
+        let text = next(
+            json!([paste, paste, run("running", Value::Null)]),
+            json!([task("in_progress")]),
+        );
         assert_eq!(text, Some(format!("{PASTE} {KEEP_WAITING}")));
         let mut typing = run("waiting_paste", Value::Null);
         typing["pasteState"] = json!("typing");
@@ -249,20 +293,29 @@ mod tests {
     fn a_question_says_how_to_answer_until_it_is_with_the_person() {
         let asks = run("question", json!("question"));
         let text = next(json!([asks]), json!([task("in_progress")])).unwrap();
-        assert!(text.starts_with(QUESTION) && text.ends_with(KEEP_WAITING), "{text}");
+        assert!(
+            text.starts_with(QUESTION) && text.ends_with(KEEP_WAITING),
+            "{text}"
+        );
         let text = next(json!([asks]), json!([task("needs_you")])).unwrap();
         assert_eq!(text, format!("{STILL_OPEN} {KEEP_WAITING}"));
     }
 
     #[test]
     fn a_failed_report_says_how_to_go_on() {
-        let text = next(json!([run("failed", json!("failed"))]), json!([task("waiting")]));
+        let text = next(
+            json!([run("failed", json!("failed"))]),
+            json!([task("waiting")]),
+        );
         assert_eq!(text.as_deref(), Some(FAILED));
     }
 
     #[test]
     fn an_open_task_without_a_worker_is_not_waited_for() {
-        assert_eq!(next(json!([]), json!([task("planned")])).as_deref(), Some(IDLE));
+        assert_eq!(
+            next(json!([]), json!([task("planned")])).as_deref(),
+            Some(IDLE)
+        );
         assert_eq!(next(json!([]), json!([task("needs_you")])), None);
         let mut declined = task("planned");
         declined["setBy"] = json!("person");
@@ -273,11 +326,19 @@ mod tests {
     fn a_follow_up_that_starts_anew_says_why() {
         let answer = |extra: Value| {
             let mut answer = json!({"status":"pending_review","proposalId":"p"});
-            answer.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            answer
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
             call("agent_assign", answer).unwrap()
         };
-        let fresh = answer(json!({"conversation":"new","conversationReason":"the old worker is still busy"}));
-        assert!(fresh.contains("new conversation (the old worker is still busy)"), "{fresh}");
+        let fresh = answer(
+            json!({"conversation":"new","conversationReason":"the old worker is still busy"}),
+        );
+        assert!(
+            fresh.contains("new conversation (the old worker is still busy)"),
+            "{fresh}"
+        );
         assert!(fresh.ends_with(KEEP_WAITING), "{fresh}");
         assert!(!answer(json!({"conversation":"continues"})).contains("new conversation"));
     }
@@ -291,7 +352,10 @@ mod tests {
         };
         let text = after_call("task_complete", &complete, || Some(left)).unwrap();
         assert!(text.contains("agent_wait"), "{text}");
-        let none = WaitState { agents: json!([]), tasks: json!([]) };
+        let none = WaitState {
+            agents: json!([]),
+            tasks: json!([]),
+        };
         assert_eq!(after_call("task_complete", &complete, || Some(none)), None);
         assert_eq!(after_call("task_complete", &complete, || None), None);
     }
@@ -308,18 +372,33 @@ mod tests {
 
     #[test]
     fn the_cli_gets_command_names_and_only_objects_get_the_field() {
-        for text in [KEEP_WAITING, PASTE, DONE, QUESTION, FAILED, IDLE, SENT, ASKED] {
+        for text in [
+            KEEP_WAITING,
+            PASTE,
+            DONE,
+            QUESTION,
+            FAILED,
+            IDLE,
+            SENT,
+            ASKED,
+        ] {
             let mut tools = json!({"status":"x"});
             add(Way::Tools, &mut tools, Some(text.into()));
             assert_eq!(tools["next"], text);
             let mut cli = json!({"status":"x"});
             add(Way::Cli, &mut cli, Some(text.into()));
             let shown = cli["next"].as_str().unwrap();
-            assert!(!shown.contains("agent_") && !shown.contains("task_"), "{shown}");
+            assert!(
+                !shown.contains("agent_") && !shown.contains("task_"),
+                "{shown}"
+            );
         }
         let mut cli = json!({});
         add(Way::Cli, &mut cli, Some(DONE.into()));
-        assert!(cli["next"].as_str().unwrap().contains("call task complete with"));
+        assert!(cli["next"]
+            .as_str()
+            .unwrap()
+            .contains("call task complete with"));
         let mut list = json!([1]);
         add(Way::Tools, &mut list, Some(DONE.into()));
         assert_eq!(list, json!([1]));

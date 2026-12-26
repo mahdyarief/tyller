@@ -25,11 +25,20 @@ struct Rate {
 }
 
 const fn prices(input: u64, write_5m: u64, write_1h: u64, read: u64, output: u64) -> Prices {
-    Prices { input, write: Some((write_5m, write_1h)), read, output }
+    Prices {
+        input,
+        write: Some((write_5m, write_1h)),
+        read,
+        output,
+    }
 }
 
 const fn flat(model: &'static str, prices: Prices) -> Rate {
-    Rate { model, prices, above: None }
+    Rate {
+        model,
+        prices,
+        above: None,
+    }
 }
 
 const OPENAI_LONG: u64 = 272_000;
@@ -40,34 +49,88 @@ const fn openai(model: &'static str, short: [u64; 4], long: [u64; 4]) -> Rate {
     Rate {
         model,
         prices: prices(input, write, write, read, output),
-        above: Some((OPENAI_LONG, prices(long_input, long_write, long_write, long_read, long_output))),
+        above: Some((
+            OPENAI_LONG,
+            prices(long_input, long_write, long_write, long_read, long_output),
+        )),
     }
 }
 
 // Sources: platform.claude.com/docs/en/about-claude/pricing and
 // developers.openai.com/api/docs/pricing, read on 2026-12-23.
 const RATES: &[Rate] = &[
-    flat("claude-fable-5-2", prices(8_000_000, 10_000_000, 16_000_000, 200_000, 40_000_000)),
-    flat("claude-fable-5-1", prices(10_000_000, 12_500_000, 20_000_000, 250_000, 50_000_000)),
-    flat("claude-fable-5", prices(10_000_000, 12_500_000, 20_000_000, 1_000_000, 50_000_000)),
-    flat("claude-opus-5-6", prices(4_000_000, 5_000_000, 8_000_000, 200_000, 20_000_000)),
-    flat("claude-opus-5-5", prices(4_000_000, 5_000_000, 8_000_000, 200_000, 20_000_000)),
-    flat("claude-opus-5", prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000)),
-    flat("claude-opus-4-8", prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000)),
-    flat("claude-opus-4-7", prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000)),
-    flat("claude-opus-4-6", prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000)),
-    flat("claude-opus-4-5", prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000)),
-    flat("claude-sonnet-5-6", prices(2_000_000, 2_500_000, 4_000_000, 100_000, 10_000_000)),
-    flat("claude-sonnet-5-5", prices(2_000_000, 2_500_000, 4_000_000, 100_000, 10_000_000)),
-    flat("claude-sonnet-5", prices(2_000_000, 2_500_000, 4_000_000, 200_000, 10_000_000)),
-    flat("claude-sonnet-4-6", prices(3_000_000, 3_750_000, 6_000_000, 300_000, 15_000_000)),
-    flat("claude-sonnet-4-5", prices(3_000_000, 3_750_000, 6_000_000, 300_000, 15_000_000)),
+    flat(
+        "claude-fable-5-2",
+        prices(8_000_000, 10_000_000, 16_000_000, 200_000, 40_000_000),
+    ),
+    flat(
+        "claude-fable-5-1",
+        prices(10_000_000, 12_500_000, 20_000_000, 250_000, 50_000_000),
+    ),
+    flat(
+        "claude-fable-5",
+        prices(10_000_000, 12_500_000, 20_000_000, 1_000_000, 50_000_000),
+    ),
+    flat(
+        "claude-opus-5-6",
+        prices(4_000_000, 5_000_000, 8_000_000, 200_000, 20_000_000),
+    ),
+    flat(
+        "claude-opus-5-5",
+        prices(4_000_000, 5_000_000, 8_000_000, 200_000, 20_000_000),
+    ),
+    flat(
+        "claude-opus-5",
+        prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000),
+    ),
+    flat(
+        "claude-opus-4-8",
+        prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000),
+    ),
+    flat(
+        "claude-opus-4-7",
+        prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000),
+    ),
+    flat(
+        "claude-opus-4-6",
+        prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000),
+    ),
+    flat(
+        "claude-opus-4-5",
+        prices(5_000_000, 6_250_000, 10_000_000, 500_000, 25_000_000),
+    ),
+    flat(
+        "claude-sonnet-5-6",
+        prices(2_000_000, 2_500_000, 4_000_000, 100_000, 10_000_000),
+    ),
+    flat(
+        "claude-sonnet-5-5",
+        prices(2_000_000, 2_500_000, 4_000_000, 100_000, 10_000_000),
+    ),
+    flat(
+        "claude-sonnet-5",
+        prices(2_000_000, 2_500_000, 4_000_000, 200_000, 10_000_000),
+    ),
+    flat(
+        "claude-sonnet-4-6",
+        prices(3_000_000, 3_750_000, 6_000_000, 300_000, 15_000_000),
+    ),
+    flat(
+        "claude-sonnet-4-5",
+        prices(3_000_000, 3_750_000, 6_000_000, 300_000, 15_000_000),
+    ),
     Rate {
         model: "claude-haiku-5-5",
         prices: prices(100_000, 125_000, 200_000, 10_000, 500_000),
-        above: Some((100_000, prices(500_000, 625_000, 1_000_000, 50_000, 2_500_000))),
+        above: Some((
+            100_000,
+            prices(500_000, 625_000, 1_000_000, 50_000, 2_500_000),
+        )),
     },
-    flat("claude-haiku-4-5", prices(1_000_000, 1_250_000, 2_000_000, 100_000, 5_000_000)),
+    flat(
+        "claude-haiku-4-5",
+        prices(1_000_000, 1_250_000, 2_000_000, 100_000, 5_000_000),
+    ),
     openai(
         "gpt-6.3-astra",
         [8_000_000, 10_000_000, 400_000, 40_000_000],
@@ -90,7 +153,12 @@ const RATES: &[Rate] = &[
     ),
     flat(
         "gpt-5-codex",
-        Prices { input: 1_250_000, write: None, read: 125_000, output: 10_000_000 },
+        Prices {
+            input: 1_250_000,
+            write: None,
+            read: 125_000,
+            output: 10_000_000,
+        },
     ),
 ];
 
@@ -123,7 +191,11 @@ pub(super) fn estimate(
         0
     } else {
         let (short, hour) = price.write?;
-        let kept_1h = if short == hour { 0 } else { write_1h?.min(cache_write) };
+        let kept_1h = if short == hour {
+            0
+        } else {
+            write_1h?.min(cache_write)
+        };
         (cache_write - kept_1h) as u128 * short as u128 + kept_1h as u128 * hour as u128
     };
     // Sum first, so the result is rounded only once.
@@ -153,7 +225,10 @@ pub(super) fn annotate(row: &mut Value) {
             field("cacheWrite1h"),
         )
     };
-    obj.insert("rateVersion".to_string(), json!(estimate.map(|_| RATE_VERSION)));
+    obj.insert(
+        "rateVersion".to_string(),
+        json!(estimate.map(|_| RATE_VERSION)),
+    );
     obj.insert("estimatedCostMicros".to_string(), json!(estimate));
 }
 
@@ -165,21 +240,45 @@ mod tests {
     fn each_kind_of_rate_gives_the_cost_worked_out_by_hand() {
         // Opus 5.6: 1000 x 4 + 2000 x 20 + 50000 x 0.20 + 3000 x 5 + 1000 x 8
         // = 4000 + 40000 + 10000 + 15000 + 8000 micros.
-        assert_eq!(estimate("claude-opus-5-6", 1000, 2000, 50_000, 4000, Some(1000)), Some(77_000));
+        assert_eq!(
+            estimate("claude-opus-5-6", 1000, 2000, 50_000, 4000, Some(1000)),
+            Some(77_000)
+        );
         // Haiku 5.5 at 100,000 prompt tokens: 10000 x 0.10 + 90000 x 0.01 + 1000 x 0.50.
-        assert_eq!(estimate("claude-haiku-5-5", 10_000, 1000, 90_000, 0, None), Some(2400));
+        assert_eq!(
+            estimate("claude-haiku-5-5", 10_000, 1000, 90_000, 0, None),
+            Some(2400)
+        );
         // One token more: 10001 x 0.50 + 90000 x 0.05 + 1000 x 2.50 = 12000.5.
-        assert_eq!(estimate("claude-haiku-5-5", 10_001, 1000, 90_000, 0, None), Some(12_000));
+        assert_eq!(
+            estimate("claude-haiku-5-5", 10_001, 1000, 90_000, 0, None),
+            Some(12_000)
+        );
         // GPT-6.2 Sol, 272,000 in: 2000 x 2 + 260000 x 0.10 + 10000 x 2.50 + 100 x 10.
-        assert_eq!(estimate("gpt-6.2-sol", 2000, 100, 260_000, 10_000, None), Some(56_000));
+        assert_eq!(
+            estimate("gpt-6.2-sol", 2000, 100, 260_000, 10_000, None),
+            Some(56_000)
+        );
         // One token more: 2001 x 4 + 260000 x 0.20 + 10000 x 5 + 100 x 15.
-        assert_eq!(estimate("gpt-6.2-sol", 2001, 100, 260_000, 10_000, None), Some(111_504));
+        assert_eq!(
+            estimate("gpt-6.2-sol", 2001, 100, 260_000, 10_000, None),
+            Some(111_504)
+        );
     }
 
     #[test]
     fn a_dated_name_uses_its_base_and_an_unknown_one_gets_no_guess() {
-        assert_eq!(estimate("claude-sonnet-4-5-20250929", 1000, 0, 0, 0, None), Some(3000));
-        for model in ["", "gpt-4", "claude-opus-5-7", "claude-sonnet-4-5-2025", "20250929"] {
+        assert_eq!(
+            estimate("claude-sonnet-4-5-20250929", 1000, 0, 0, 0, None),
+            Some(3000)
+        );
+        for model in [
+            "",
+            "gpt-4",
+            "claude-opus-5-7",
+            "claude-sonnet-4-5-2025",
+            "20250929",
+        ] {
             assert_eq!(estimate(model, 10, 10, 0, 0, None), None, "{model}");
         }
     }
@@ -198,10 +297,19 @@ mod tests {
                 "cacheWrite": 1_000_000, "cacheWrite1h": 1_000_000, "costMicros": cost,
             });
             annotate(&mut row);
-            (row["estimatedCostMicros"].clone(), row["rateVersion"].clone())
+            (
+                row["estimatedCostMicros"].clone(),
+                row["rateVersion"].clone(),
+            )
         };
-        assert_eq!(row("claude-sonnet-4-5", Value::Null), (json!(9_000_000), json!(RATE_VERSION)));
+        assert_eq!(
+            row("claude-sonnet-4-5", Value::Null),
+            (json!(9_000_000), json!(RATE_VERSION))
+        );
         assert_eq!(row("mystery", Value::Null), (Value::Null, Value::Null));
-        assert_eq!(row("claude-sonnet-4-5", json!(5)), (Value::Null, Value::Null));
+        assert_eq!(
+            row("claude-sonnet-4-5", json!(5)),
+            (Value::Null, Value::Null)
+        );
     }
 }

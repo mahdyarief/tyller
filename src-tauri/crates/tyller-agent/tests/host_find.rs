@@ -28,11 +28,17 @@ fn spec(socket: &Path) -> StartSpec {
 fn hosts_for(socket: &Path) -> Vec<u32> {
     let needle = socket.to_string_lossy().into_owned();
     let mut pids = Vec::new();
-    let Ok(entries) = std::fs::read_dir("/proc") else { return pids };
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return pids;
+    };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
-        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else { continue };
+        let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else {
+            continue;
+        };
+        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
         let cmdline = String::from_utf8_lossy(&cmdline).replace('\0', " ");
         if cmdline.contains(&needle) && cmdline.contains(" host ") {
             pids.push(pid);
@@ -47,13 +53,20 @@ fn stop(pids: &[u32]) {
         unsafe { libc::kill(*pid as libc::pid_t, libc::SIGTERM) };
     }
     let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline && pids.iter().any(|pid| Path::new(&format!("/proc/{pid}")).exists()) {
+    while Instant::now() < deadline
+        && pids
+            .iter()
+            .any(|pid| Path::new(&format!("/proc/{pid}")).exists())
+    {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet"
+)]
 fn two_clients_racing_start_exactly_one_host() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("host.sock");
@@ -69,8 +82,11 @@ fn two_clients_racing_start_exactly_one_host() {
 
     let pids = hosts_for(&socket);
     assert_eq!(pids.len(), 1, "one host for one socket, found {pids:?}");
-    assert_eq!(a.launched.is_some() as u8 + b.launched.is_some() as u8, 1,
-        "exactly one client started it");
+    assert_eq!(
+        a.launched.is_some() as u8 + b.launched.is_some() as u8,
+        1,
+        "exactly one client started it"
+    );
 
     // A later client finds the running host and starts nothing.
     let third = find::find_or_start(&spec, Duration::from_secs(2)).expect("connect");
@@ -82,7 +98,10 @@ fn two_clients_racing_start_exactly_one_host() {
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet"
+)]
 fn a_host_connection_is_checked_by_capability_not_version() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("host.sock");
@@ -90,7 +109,9 @@ fn a_host_connection_is_checked_by_capability_not_version() {
     let (workspace, launched) =
         find::connect_workspace(&spec, Duration::from_secs(10), vec!["/".into()]).expect("connect");
     assert!(launched.is_some());
-    use tyller_remote_protocol::handshake::{CAP_HOST, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY, CAP_PTY};
+    use tyller_remote_protocol::handshake::{
+        CAP_HOST, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY, CAP_PTY,
+    };
     for cap in [CAP_PTY, CAP_HOST, CAP_HOST_REPLAY, CAP_HOST_EXIT_MEMORY] {
         assert!(workspace.session().has(cap), "the host offers {cap}");
     }
@@ -100,7 +121,10 @@ fn a_host_connection_is_checked_by_capability_not_version() {
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet"
+)]
 fn a_socket_that_refuses_is_replaced_by_a_fresh_host() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("host.sock");

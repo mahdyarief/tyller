@@ -85,20 +85,33 @@ pub fn lock_path(socket: &Path) -> PathBuf {
 /// not a socket -- is returned as it is.
 pub fn find_or_start(spec: &StartSpec, wait: Duration) -> io::Result<Connected> {
     match UnixStream::connect(&spec.socket) {
-        Ok(stream) => return Ok(Connected { stream, launched: None }),
+        Ok(stream) => {
+            return Ok(Connected {
+                stream,
+                launched: None,
+            })
+        }
         Err(error) if absent(&error) => {}
         Err(error) => return Err(error),
     }
     let _lock = Lock::acquire(&lock_path(&spec.socket))?;
     // Another client may have started it while this one waited.
     if let Ok(stream) = UnixStream::connect(&spec.socket) {
-        return Ok(Connected { stream, launched: None });
+        return Ok(Connected {
+            stream,
+            launched: None,
+        });
     }
     let launched = start::start(spec)?;
     let deadline = Instant::now() + wait;
     loop {
         match UnixStream::connect(&spec.socket) {
-            Ok(stream) => return Ok(Connected { stream, launched: Some(launched) }),
+            Ok(stream) => {
+                return Ok(Connected {
+                    stream,
+                    launched: Some(launched),
+                })
+            }
             Err(error) if absent(&error) => {}
             Err(error) => return Err(error),
         }
@@ -189,7 +202,10 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(target_os = "macos", ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet")]
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "the host socket path is used on Linux; on macOS the host has no proven starter yet"
+    )]
     fn a_program_that_cannot_run_is_an_error_not_a_hang() {
         use crate::host::start::StartSpec;
         let dir = tempfile::tempdir().unwrap();
@@ -209,7 +225,10 @@ mod tests {
         // `setsid` fails at once with NotFound; a user manager that accepts
         // the unit and then cannot exec it shows up as the bounded wait.
         assert!(
-            matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::TimedOut),
+            matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::TimedOut
+            ),
             "{error}"
         );
     }

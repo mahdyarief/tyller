@@ -77,7 +77,10 @@ impl std::fmt::Display for ConfinedError {
 pub fn within(path: &str, root: &str) -> bool {
     let root = root.trim_end_matches('/');
     let path = path.trim_end_matches('/');
-    path == root || path.strip_prefix(root).is_some_and(|rest| rest.starts_with('/'))
+    path == root
+        || path
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Whether the opened file's real path lies inside one of `roots`.
@@ -100,10 +103,9 @@ struct PathPolicy {
 pub fn refusal(path: &str) -> Option<&'static str> {
     static POLICY: OnceLock<(RegexSet, Vec<String>)> = OnceLock::new();
     let (patterns, directories) = POLICY.get_or_init(|| {
-        let policy: PathPolicy = serde_json::from_str(include_str!(
-            "../../../../web/src/core/pathPolicy.json"
-        ))
-        .expect("valid path policy");
+        let policy: PathPolicy =
+            serde_json::from_str(include_str!("../../../../web/src/core/pathPolicy.json"))
+                .expect("valid path policy");
         (
             RegexSetBuilder::new(policy.secret_basenames)
                 .case_insensitive(true)
@@ -180,7 +182,11 @@ mod tests {
         ] {
             assert!(refusal(path).is_some(), "{path:?}");
         }
-        for path in ["/repo/environment.ts", "/repo/src/key.rs", "C:/repo/README.md"] {
+        for path in [
+            "/repo/environment.ts",
+            "/repo/src/key.rs",
+            "C:/repo/README.md",
+        ] {
             assert_eq!(refusal(path), None, "{path:?}");
         }
     }

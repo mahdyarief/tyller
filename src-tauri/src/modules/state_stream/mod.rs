@@ -1,18 +1,12 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Duration;
 
-use serde::Deserialize;
-use tauri::http::{self, header, HeaderValue, StatusCode};
 use tauri::ipc::Invoke;
-use tauri::{Manager, Runtime, State, UriSchemeContext, UriSchemeResponder, Webview};
+use tauri::{Manager, State, Webview};
 use tyller_state::{Change, PollError, StateHub, StatePoll};
 
-use super::stream_admission::{self, Admission, AllowedOrigins, Incoming, StreamTokens};
+use super::stream_admission::{self, AllowedOrigins, StreamTokens};
 use super::{explorer, scm};
-
-const MAX_REQUEST_BYTES: usize = 128;
-const KEEPALIVE: Duration = Duration::from_secs(25);
 
 pub(crate) trait TopicDemand {
     fn set_demand(&self, label: &str, topic: &str, subscribed: bool) -> bool;
@@ -134,7 +128,9 @@ impl StateStream {
     /// Current retained value for a topic that may be private to `label`
     /// (e.g. `agents`), falling back to the global topic value.
     pub(crate) fn topic_value_for(&self, label: &str, topic: &str) -> Option<serde_json::Value> {
-        self.hub.value_for(label, topic).or_else(|| self.hub.value(topic))
+        self.hub
+            .value_for(label, topic)
+            .or_else(|| self.hub.value(topic))
     }
 
     #[cfg(test)]
@@ -220,7 +216,8 @@ impl StateStream {
             return Err("state stream is closed");
         }
         if subscribed
-            && label != "main" && crate::space_id_from_label(label).is_none()
+            && label != "main"
+            && crate::space_id_from_label(label).is_none()
             && (topic == "workspace"
                 || topic.starts_with("space:")
                 || topic.starts_with("workers:")
@@ -340,160 +337,9 @@ pub async fn state_unsubscribe(
         .map_err(str::to_owned)
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WirePoll<'a> {
-    token: &'a str,
-    since: u64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct PollRequest {
-    token: u64,
-    since: u64,
-}
-
-fn decode(body: &[u8]) -> Result<(u64, PollRequest), &'static str> {
-    let malformed = "invalid state poll request";
-    let request: WirePoll<'_> = serde_json::from_slice(body).map_err(|_| malformed)?;
-    let token = decode_token(request.token).ok_or(malformed)?;
-    Ok((
-        token,
-        PollRequest {
-            token,
-            since: request.since,
-        },
-    ))
-}
-
-fn decode_token(token: &str) -> Option<u64> {
-    if token.len() != 16 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    u64::from_str_radix(token, 16).ok()
-}
-
-fn admit(
-    origins: &AllowedOrigins,
-    tokens: &StreamTokens,
-    incoming: &Incoming<'_>,
-) -> Admission<(), PollRequest> {
-    stream_admission::admit(
-        origins,
-        tokens,
-        incoming,
-        |path| (path == "/poll").then_some(()),
-        decode,
-        MAX_REQUEST_BYTES,
-        "unknown tyller-state endpoint",
-    )
-}
-
-fn response(status: StatusCode, body: Vec<u8>, origin: Option<&str>) -> http::Response<Vec<u8>> {
-    stream_admission::http_response(status.as_u16(), body, origin, "application/json")
-}
-
-async fn poll(state: &StateStream, label: &str, request: PollRequest) -> (StatusCode, Vec<u8>) {
-    let mut poll = match state.begin_poll(label, request) {
-        Ok(poll) => poll,
-        Err(error) => return poll_error(error),
-    };
-    let response = match tokio::time::timeout(KEEPALIVE, poll.ready()).await {
-        Ok(result) => result,
-        Err(_) => poll.timeout(),
-    };
-    // Hold the poll claim during serialization, then drop it before replying.
-    let result = match response {
-        Ok(response) => match serde_json::to_vec(&response) {
-            Ok(body) => (StatusCode::OK, body),
-            Err(_) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                b"could not encode state response".to_vec(),
-            ),
-        },
-        Err(error) => poll_error(error),
-    };
-    drop(poll);
-    result
-}
-
-fn poll_error(error: PollError) -> (StatusCode, Vec<u8>) {
-    match error {
-        PollError::Closed => (StatusCode::GONE, b"state stream closed".to_vec()),
-        PollError::Outstanding => (
-            StatusCode::CONFLICT,
-            b"state poll already outstanding".to_vec(),
-        ),
-    }
-}
-
-pub fn protocol<R: Runtime>(
-    ctx: UriSchemeContext<'_, R>,
-    request: http::Request<Vec<u8>>,
-    responder: UriSchemeResponder,
-) {
-    let app = ctx.app_handle();
-    let Some(state) = app.try_state::<StateStream>() else {
-        responder.respond(response(
-            StatusCode::SERVICE_UNAVAILABLE,
-            b"state stream unavailable".to_vec(),
-            None,
-        ));
-        return;
-    };
-    let origins = state.origins.get_or_init(|| {
-        AllowedOrigins::for_app(
-            app.config().build.dev_url.as_ref(),
-            tauri::is_dev(),
-            cfg!(windows),
-        )
-    });
-    let admission = admit(
-        origins,
-        &state.tokens,
-        &Incoming {
-            label: ctx.webview_label(),
-            method: request.method(),
-            path: request.uri().path(),
-            origin: request
-                .headers()
-                .get(header::ORIGIN)
-                .map(HeaderValue::as_bytes),
-            body: request.body(),
-        },
-    );
-    match admission {
-        Admission::Preflight { origin } => {
-            responder.respond(response(StatusCode::NO_CONTENT, Vec::new(), Some(&origin)))
-        }
-        Admission::Reject {
-            status,
-            message,
-            origin,
-        } => {
-            responder.respond(response(
-                status,
-                message.as_bytes().to_vec(),
-                origin.as_deref(),
-            ));
-        }
-        Admission::Forward {
-            request, origin, ..
-        } => {
-            let app = app.clone();
-            let label = ctx.webview_label().to_owned();
-            tauri::async_runtime::spawn(async move {
-                let state = app.state::<StateStream>();
-                let (status, body) = poll(&state, &label, request).await;
-                responder.respond(response(status, body, Some(&origin)));
-            });
-        }
-    }
-}
-
-#[cfg(test)]
-#[path = "tests/protocol.rs"]
-mod tests;
+mod protocol;
+pub use protocol::protocol;
+use protocol::{decode_token, PollRequest};
 
 #[cfg(test)]
 #[path = "tests/remote_touch.rs"]

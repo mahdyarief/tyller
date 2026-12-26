@@ -20,11 +20,35 @@ pub async fn fs_read_project_memory(
         if workspace.is_ssh() {
             let ws = crate::modules::workspace::backend_for(&workspace);
             let canon_root = ws.canonicalize(&root).map_err(|e| e.to_string())?;
-            if !app.state::<WorkspaceRegistry>().covers(&workspace, &canon_root) { return Err("project memory is outside the authorized workspace".into()); }
-            let checked = ws.canonicalize(&checked_path).map_err(|e| e.to_string()).unwrap_or_else(|_| checked_path.clone());
-            crate::modules::workspace::within(&workspace, &checked, &canon_root).then_some(()).ok_or("project memory is outside the authorized workspace")?;
-            let mem = if canon_root == "/" { "/TYLLER.md".to_string() } else { format!("{}/TYLLER.md", canon_root.trim_end_matches('/')) };
-            let read = |path: &str| ws.read(path, tyller_workspace_core::workspace::ReadRequest { offset: 0, limit: 1024 * 1024 }).map(|r| String::from_utf8_lossy(&r.bytes).into_owned()).ok();
+            if !app
+                .state::<WorkspaceRegistry>()
+                .covers(&workspace, &canon_root)
+            {
+                return Err("project memory is outside the authorized workspace".into());
+            }
+            let checked = ws
+                .canonicalize(&checked_path)
+                .map_err(|e| e.to_string())
+                .unwrap_or_else(|_| checked_path.clone());
+            crate::modules::workspace::within(&workspace, &checked, &canon_root)
+                .then_some(())
+                .ok_or("project memory is outside the authorized workspace")?;
+            let mem = if canon_root == "/" {
+                "/TYLLER.md".to_string()
+            } else {
+                format!("{}/TYLLER.md", canon_root.trim_end_matches('/'))
+            };
+            let read = |path: &str| {
+                ws.read(
+                    path,
+                    tyller_workspace_core::workspace::ReadRequest {
+                        offset: 0,
+                        limit: 1024 * 1024,
+                    },
+                )
+                .map(|r| String::from_utf8_lossy(&r.bytes).into_owned())
+                .ok()
+            };
             return Ok(read(&mem).or_else(|| read(&mem.replace("TYLLER.md", "TERAX.md"))));
         }
         let root =

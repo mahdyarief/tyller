@@ -8,15 +8,21 @@ pub(crate) fn solid_app_path() -> io::Result<PathBuf> {
 }
 
 fn solid_app_path_from(exe: Option<&Path>) -> io::Result<PathBuf> {
-    let exe = exe.ok_or_else(|| io::Error::new(ErrorKind::NotFound, "current executable is unknown"))?;
-    let dir = exe.parent().ok_or_else(|| io::Error::new(ErrorKind::NotFound, "executable has no directory"))?;
+    let exe =
+        exe.ok_or_else(|| io::Error::new(ErrorKind::NotFound, "current executable is unknown"))?;
+    let dir = exe
+        .parent()
+        .ok_or_else(|| io::Error::new(ErrorKind::NotFound, "executable has no directory"))?;
     for name in ["tyller-solid2", "tyller"] {
         let candidate = dir.join(name);
         if candidate.is_file() {
             return Ok(candidate);
         }
     }
-    Err(io::Error::new(ErrorKind::NotFound, "verified Solid sibling app not found"))
+    Err(io::Error::new(
+        ErrorKind::NotFound,
+        "verified Solid sibling app not found",
+    ))
 }
 
 #[cfg(test)]

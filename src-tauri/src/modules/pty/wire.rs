@@ -346,4 +346,5 @@ pub(super) fn decode_frames(mut body: &[u8]) -> Result<Vec<Frame<'_>>, WireError
 }
 
 #[cfg(test)]
+#[path = "wire/tests.rs"]
 mod tests;

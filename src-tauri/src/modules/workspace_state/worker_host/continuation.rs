@@ -23,7 +23,8 @@ pub(super) use talk::*;
 const MAX_EXITED: usize = 8;
 /// An agent may need a moment to save its session after the hangup.
 pub(super) const END_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
-pub(super) const STILL_RUNNING: &str = "The old worker's process did not end, so its follow-up was not \
+pub(super) const STILL_RUNNING: &str =
+    "The old worker's process did not end, so its follow-up was not \
     started. Review the task again to start it as a new conversation.";
 
 const CANNOT: &str = "this agent, or its command in Settings, cannot continue a conversation";
@@ -32,7 +33,8 @@ const NOT_KNOWN: &str = "the old worker's session is not known: its hooks are of
 const BUSY: &str = "the old worker is still busy";
 const OTHER_FOLDER: &str = "the old worker ran in another folder";
 const OPEN_ELSEWHERE: &str = "the session is open in another tab";
-const IN_USE: &str = "a person typed in the old worker's tab after its report, so it was left alone";
+const IN_USE: &str =
+    "a person typed in the old worker's tab after its report, so it was left alone";
 
 /// The first free name for the next worker: the wanted one, then "-next".
 pub(super) fn free_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
@@ -172,16 +174,20 @@ pub(super) fn shows(node: &PaneNode, pane: u32, pty: u32) -> bool {
 pub(super) fn open_elsewhere(model: &Workspace, id: &str, own_pty: u32) -> bool {
     fn holds(node: &PaneNode, id: &str, own_pty: u32) -> bool {
         match node {
-            PaneNode::Leaf { session, pty_id, .. } => {
-                *pty_id != Some(own_pty) && session.as_ref().is_some_and(|s| s.session_id == id)
-            }
+            PaneNode::Leaf {
+                session, pty_id, ..
+            } => *pty_id != Some(own_pty) && session.as_ref().is_some_and(|s| s.session_id == id),
             PaneNode::Split { children, .. } => children.iter().any(|c| holds(c, id, own_pty)),
         }
     }
-    model.spaces().iter().flat_map(|s| &s.tabs).any(|tab| match &tab.kind {
-        TabKind::Terminal(terminal) => holds(&terminal.tree, id, own_pty),
-        _ => false,
-    })
+    model
+        .spaces()
+        .iter()
+        .flat_map(|s| &s.tabs)
+        .any(|tab| match &tab.kind {
+            TabKind::Terminal(terminal) => holds(&terminal.tree, id, own_pty),
+            _ => false,
+        })
 }
 
 /// Where a follow-up is reviewed; every part must match the old worker.
@@ -193,92 +199,8 @@ pub(super) struct Place<'a> {
     pub(super) coordinator: Option<u32>,
 }
 
-/// Every way a run leaves the live list, without the allowed-active count.
-pub(super) fn leave_run_bare(
-    live: &mut HashMap<String, Live>,
-    tasks: &mut super::tasks::Tasks,
-    exited: &mut Vec<Past>,
-    tasklists: &mut super::tasks::TaskLists,
-    run_id: &str,
-    state: Option<&'static str>,
-    coordinator_live: bool,
-) {
-    let Some(run) = live.remove(run_id) else {
-        return;
-    };
-    let now = clock();
-    let requested = state;
-    let state = state.map(|s| if s == super::tasks::STOPPED_BY_PERSON { "stopped" } else { s });
-    let state = state.unwrap_or_else(|| {
-        if run.report_state.as_deref() == Some("failed") {
-            "failed"
-        } else if run.report.is_some() {
-            "done"
-        } else {
-            "ended"
-        }
-    });
-    tasks.finish(&run.space, super::tasks::Task::finished(run_id, &run, state, now));
-    tasks.ended_run(run_id, &run, requested, now);
-    // Only the person can look at what Freebuff left: it has no session a
-    // coordinator could continue or read.
-    let needs_person = requested.is_none() && run.is_freebuff();
-    let early = run.report.is_none() && now.saturating_sub(run.started_at) <= super::REACH_EARLY_MS;
-    let notes = [
-        needs_person.then(|| {
-            "Freebuff ended without a report. Check what it changed, or start it again.".to_owned()
-        }),
-        early.then(|| format!("Ended right after its start. It ran: {}", run.ran)),
-    ];
-    let ended = notes.into_iter().flatten().reduce(|told, ran| format!("{told} {ran}"));
-    tasklists.run_exit(
-        &run.space,
-        run_id,
-        &run.title,
-        run.report_state.as_deref(),
-        run.report.as_deref(),
-        requested,
-        ended,
-        needs_person,
-        coordinator_live,
-        now,
-    );
-    let Some(past) = Past::of(run_id, &run).filter(|p| p.coordinator.is_some()) else {
-        return;
-    };
-    exited.retain(|p| p.space != past.space || p.name != past.name);
-    if exited.len() >= MAX_EXITED {
-        exited.remove(0);
-    }
-    exited.push(Past { busy: false, settled: true, in_use: false, ..past });
-}
-
-/// Every way a run leaves the live list: exit, stop, a follow-up that
-/// replaces it, and runs a person controls.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn leave_run(
-    live: &mut HashMap<String, Live>,
-    tasks: &mut super::tasks::Tasks,
-    exited: &mut Vec<Past>,
-    tasklists: &mut super::tasks::TaskLists,
-    coordinators: &mut HashMap<String, Coordinator>,
-    run_id: &str,
-    state: Option<&'static str>,
-    coordinator_live: bool,
-) {
-    let started = live.get(run_id).map(|r| (r.allow_id, r.space.clone()));
-    if let Some((Some(id), space)) = started {
-        if let Some(allow) = coordinators
-            .get_mut(&space)
-            .and_then(|c| c.allow.as_mut())
-            .filter(|a| a.id == id)
-        {
-            allow.active = allow.active.saturating_sub(1);
-        }
-    }
-    leave_run_bare(live, tasks, exited, tasklists, run_id, state, coordinator_live);
-}
-
+mod leave;
+pub(super) use leave::{leave_run, leave_run_bare};
 impl Workers {
     pub(super) fn leave(&mut self, run_id: &str, state: Option<&'static str>) {
         let now = clock();
@@ -319,7 +241,11 @@ impl Workers {
 
     /// Records end with their activation, their coordinator or their name.
     pub(super) fn forget_exited(&mut self, space: &str, epoch: u64) {
-        let bound = self.coordinators.get(space).filter(|c| c.live).map(|c| c.pty);
+        let bound = self
+            .coordinators
+            .get(space)
+            .filter(|c| c.live)
+            .map(|c| c.pty);
         let live = &self.live;
         self.exited.retain(|p| {
             p.space != space
@@ -349,7 +275,10 @@ impl Workers {
     }
 
     fn resume(&self, at: &Place, member: &Member) -> Option<String> {
-        self.follows(at, member)?.session(at.model, at.root).ok().map(str::to_owned)
+        self.follows(at, member)?
+            .session(at.model, at.root)
+            .ok()
+            .map(str::to_owned)
     }
 
     /// The worker whose tab each member goes on in. As with sessions, only the
@@ -363,14 +292,22 @@ impl Workers {
         };
         members
             .iter()
-            .map(|m| taken.insert(m.origin.as_deref()?).then(|| seat(m)).flatten())
+            .map(|m| {
+                taken
+                    .insert(m.origin.as_deref()?)
+                    .then(|| seat(m))
+                    .flatten()
+            })
             .collect()
     }
 
     /// Starting this member ends a live process first.
     pub(super) fn ends_live(&self, member: &Member, continues: bool, seat: Option<&Past>) -> bool {
         (continues || seat.is_some_and(|p| !p.freebuff))
-            && member.origin.as_ref().is_some_and(|run| self.live.contains_key(run))
+            && member
+                .origin
+                .as_ref()
+                .is_some_and(|run| self.live.contains_key(run))
     }
 
     /// The session each member may continue. The first of two follow-ups to one
@@ -379,7 +316,12 @@ impl Workers {
         let mut taken = std::collections::HashSet::new();
         members
             .iter()
-            .map(|m| taken.insert(m.origin.as_deref()?).then(|| self.resume(at, m)).flatten())
+            .map(|m| {
+                taken
+                    .insert(m.origin.as_deref()?)
+                    .then(|| self.resume(at, m))
+                    .flatten()
+            })
             .collect()
     }
 
@@ -426,16 +368,19 @@ impl Workers {
             let _ = self.registry.record_exit(view, run_id, &pty.to_string());
             self.leave(run_id, Some("done"));
         }
-        let past = self.exited.iter_mut().find(|p| p.run == run_id).ok_or("stale_context")?;
+        let past = self
+            .exited
+            .iter_mut()
+            .find(|p| p.run == run_id)
+            .ok_or("stale_context")?;
         past.talk.lose();
         Ok((past.pty, past.talk.ended.clone()))
     }
 
     /// Another agent started by the worker does not change its conversation.
     fn session_seen(&mut self, pane: u32, pty: u32, agent: &str, id: &str, kind: HookKind) {
-        let own = |r: &&mut Live| {
-            r.pty == pty && r.pane == pane && r.talk.is_from(&r.provider, agent)
-        };
+        let own =
+            |r: &&mut Live| r.pty == pty && r.pane == pane && r.talk.is_from(&r.provider, agent);
         if let Some(run) = self.live.values_mut().find(own) {
             run.talk.seen(id);
             run.hands.event(kind, clock());
@@ -448,18 +393,22 @@ impl Workers {
 
 /// An authenticated hook event of the current agent run in its pane.
 pub(crate) fn session_seen(app: &AppHandle, event: &AgentEvent) {
-    let (Some(id), Some(state)) =
-        (event.facts.session_id.as_deref(), app.try_state::<Mutex<Workers>>())
-    else {
+    let (Some(id), Some(state)) = (
+        event.facts.session_id.as_deref(),
+        app.try_state::<Mutex<Workers>>(),
+    ) else {
         return;
     };
-    state.lock().unwrap_or_else(|e| e.into_inner()).session_seen(
-        event.pane_id,
-        event.pty_id,
-        event.agent.as_str(),
-        id,
-        event.facts.kind,
-    );
+    state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .session_seen(
+            event.pane_id,
+            event.pty_id,
+            event.agent.as_str(),
+            id,
+            event.facts.kind,
+        );
 }
 
 #[cfg(test)]

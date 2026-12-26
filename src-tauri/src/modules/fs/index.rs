@@ -17,8 +17,9 @@ use std::time::{Duration, Instant};
 use super::to_canon;
 use crate::modules::workspace::{backend_for, resolve_path, WorkspaceEnv};
 use tyller_workspace_core::env::SshHost;
-pub use tyller_workspace_core::index::{FileIndex, Packed, MAX_PACKED_BYTES, MAX_SCANNED, PRUNE_DIRS};
-
+pub use tyller_workspace_core::index::{
+    FileIndex, Packed, MAX_PACKED_BYTES, MAX_SCANNED, PRUNE_DIRS,
+};
 
 const MAX_SLOTS: usize = 2;
 const MAX_BUILDS: usize = 2;
@@ -26,8 +27,13 @@ const CANCEL_POLL: Duration = Duration::from_millis(25);
 const TTL: Duration = Duration::from_secs(45);
 const SERVER_TTL: Duration = Duration::from_secs(10);
 
-fn ttl(key: &IndexKey) -> Duration { if key.env.is_ssh() { SERVER_TTL } else { TTL } }
-
+fn ttl(key: &IndexKey) -> Duration {
+    if key.env.is_ssh() {
+        SERVER_TTL
+    } else {
+        TTL
+    }
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct IndexKey {
@@ -348,9 +354,13 @@ impl FileIndexState {
         let prefix = format!("ssh:{}:", host.as_str());
         let mut table = self.0.table.lock().unwrap_or_else(|e| e.into_inner());
         for walk in &mut table.walks {
-            if walk.event_prefix.starts_with(&prefix) { walk.dirty = true; }
+            if walk.event_prefix.starts_with(&prefix) {
+                walk.dirty = true;
+            }
         }
-        table.slots.retain(|slot| !slot.event_prefix.starts_with(&prefix));
+        table
+            .slots
+            .retain(|slot| !slot.event_prefix.starts_with(&prefix));
     }
 
     #[cfg(test)]
@@ -382,7 +392,12 @@ fn build_index(key: &IndexKey) -> FileIndex {
 }
 
 fn build_index_cancelled(key: &IndexKey, cancelled: &dyn Fn() -> bool) -> Option<FileIndex> {
-    backend_for(&key.env).list_files(&key.root.to_string_lossy(), key.show_hidden, key.max_depth, cancelled)
+    backend_for(&key.env).list_files(
+        &key.root.to_string_lossy(),
+        key.show_hidden,
+        key.max_depth,
+        cancelled,
+    )
 }
 
 #[cfg(test)]

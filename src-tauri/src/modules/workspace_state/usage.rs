@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, Webview};
-use tyller_state::workspace::{AgentSessionRef, PaneNode, SpaceMeta, TabKind, Workspace};
+use tyller_state::workspace::{AgentSessionRef, SpaceMeta, TabKind, Workspace};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -72,7 +72,12 @@ fn parse_request(input: Value) -> Result<Request, String> {
 /// Desktop callers must own the space's window; browsers need the per-device
 /// `usage_read` grant, and ledger writes also need full access. Quota
 /// visibility is separate (`usage_quota`) and always on for desktop.
-fn authorize<R: tauri::Runtime>(app: &AppHandle<R>, caller: &Caller, meta: &SpaceMeta, action: Action) -> Result<Auth, String> {
+fn authorize<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    caller: &Caller,
+    meta: &SpaceMeta,
+    action: Action,
+) -> Result<Auth, String> {
     match caller {
         Caller::Desktop(label) => {
             if meta.window() != label {
@@ -92,7 +97,9 @@ fn authorize<R: tauri::Runtime>(app: &AppHandle<R>, caller: &Caller, meta: &Spac
                 .orchestration_grant(&scope.device_id, scope.grant_epoch, &meta.id)
                 .filter(|g| g.usage_read)
                 .ok_or("usage permission required")?;
-            Ok(Auth { show_quota: grant.usage_quota })
+            Ok(Auth {
+                show_quota: grant.usage_quota,
+            })
         }
     }
 }
@@ -121,133 +128,10 @@ pub(super) fn ledger_path(workspace: &Path, space_id: &str, root: &str) -> Resul
     Ok(workspace.with_file_name(format!("usage-{key}.json")))
 }
 
-type Occurrence = (String, Binding);
-
-fn leaf_binding(node: &PaneNode) -> Option<(Option<u32>, Binding)> {
-    let PaneNode::Leaf { pty_id, session: Some(session), host_id, pane_id, .. } = node else {
-        return None;
-    };
-    let provider = session.agent.trim().to_ascii_lowercase();
-    let session = session.session_id.trim().to_string();
-    (!provider.is_empty() && !session.is_empty()).then(|| {
-        (
-            *pty_id,
-            Binding {
-                provider,
-                session,
-                worker: None,
-                worker_name: None,
-                host: host_id.as_ref().map(|h| h.as_str().to_string()),
-                pane: pane_id.as_ref().map(|p| p.as_str().to_string()),
-                shared: false,
-            },
-        )
-    })
-}
-
-fn each_leaf(node: &PaneNode, visit: &mut dyn FnMut(&PaneNode)) {
-    match node {
-        PaneNode::Leaf { .. } => visit(node),
-        PaneNode::Split { children, .. } => children.iter().for_each(|child| each_leaf(child, visit)),
-    }
-}
-
-fn collect_leaf_bindings(
-    node: &PaneNode,
-    space_id: &str,
-    run: &dyn Fn(&str, u32) -> Option<String>,
-    out: &mut Vec<Occurrence>,
-) {
-    each_leaf(node, &mut |leaf| {
-        let Some((Some(pty), mut binding)) = leaf_binding(leaf) else {
-            return;
-        };
-        binding.worker = run(space_id, pty);
-        let duplicate = out.iter().any(|(space, other)| {
-            space == space_id && same_session(other, &binding) && other.worker == binding.worker
-        });
-        if !duplicate {
-            out.push((space_id.to_string(), binding));
-        }
-    });
-}
-
-fn same_session(a: &Binding, b: &Binding) -> bool {
-    a.provider == b.provider && a.session == b.session
-}
-
-fn collect_occurrences(model: &Workspace, workers: &Workers) -> Vec<Occurrence> {
-    let run = |space: &str, pty: u32| workers.run_for_pty(space, pty);
-    let mut out = Vec::new();
-    for space in model.spaces() {
-        for tab in &space.tabs {
-            if let TabKind::Terminal(terminal) = &tab.kind {
-                collect_leaf_bindings(&terminal.tree, &space.meta.id, &run, &mut out);
-            }
-        }
-    }
-    out
-}
-
-/// Same session bound in another space or to another worker cannot be
-/// attributed without guessing.
-fn ambiguous(all: &[Occurrence], space_id: &str, binding: &Binding) -> bool {
-    all.iter().any(|(space, other)| {
-        same_session(other, binding)
-            && (space != space_id || other.worker != binding.worker)
-    })
-}
-
-/// Every session the space holds; one that is ambiguous is marked shared.
-fn bindings_for(all: &[Occurrence], space_id: &str) -> Vec<Binding> {
-    all.iter()
-        .filter(|(space, _)| space == space_id)
-        .map(|(_, binding)| Binding { shared: ambiguous(all, space_id, binding), ..binding.clone() })
-        .collect()
-}
-
-fn collect_bindings(model: &Workspace, space_id: &str, workers: &Workers) -> Vec<Binding> {
-    let all = collect_occurrences(model, workers);
-    let mut bindings = bindings_for(&all, space_id);
-    for binding in &mut bindings {
-        binding.worker_name = binding.worker.as_deref().and_then(|run| workers.run_name(run));
-    }
-    // After a host restart a pane keeps its session before it is opened again.
-    // The space still holds it, unless it already runs somewhere else.
-    let trees = model.spaces().iter().filter(|space| space.meta.id == space_id);
-    for tab in trees.flat_map(|space| &space.tabs) {
-        let TabKind::Terminal(terminal) = &tab.kind else {
-            continue;
-        };
-        each_leaf(&terminal.tree, &mut |leaf| {
-            if let Some((None, binding)) = leaf_binding(leaf) {
-                if !bindings.iter().any(|b| same_session(b, &binding)) {
-                    let shared = all.iter().any(|(_, other)| same_session(other, &binding));
-                    bindings.push(Binding { shared, ..binding });
-                }
-            }
-        });
-    }
-    bindings
-}
-
-fn ending_leaf(node: &PaneNode, pty_id: u32) -> Option<Binding> {
-    let mut found = None;
-    each_leaf(node, &mut |leaf| {
-        if let Some((Some(pty), binding)) = leaf_binding(leaf) {
-            if pty == pty_id && found.is_none() {
-                found = Some(binding);
-            }
-        }
-    });
-    found
-}
-
+mod bindings;
+use bindings::{ambiguous, collect_bindings, collect_occurrences, ending_leaf};
 #[cfg(test)]
-fn ending_leaf_session(node: &PaneNode, pty_id: u32) -> Option<(String, String)> {
-    ending_leaf(node, pty_id).map(|binding| (binding.provider, binding.session))
-}
-
+use bindings::{bindings_for, collect_leaf_bindings, ending_leaf_session};
 /// One leaf change to record in a space's ledger, stamped when it happened.
 pub(super) struct LeafChange {
     path: PathBuf,
@@ -286,14 +170,24 @@ fn leaf_changes(
         };
         let worker = workers.run_for_pty(space_id, pty_id);
         let worker_name = worker.as_deref().and_then(|run| workers.run_name(run));
-        let binding = Binding { worker, worker_name, ..leaf };
+        let binding = Binding {
+            worker,
+            worker_name,
+            ..leaf
+        };
         let action = if ambiguous(&all, space_id, &binding) {
             shared
         } else {
             Some(action)
         };
         if let Some(action) = action {
-            changes.push(LeafChange { path, root: PathBuf::from(root), binding, action, at });
+            changes.push(LeafChange {
+                path,
+                root: PathBuf::from(root),
+                binding,
+                action,
+                at,
+            });
         }
     }
     changes
@@ -310,15 +204,26 @@ pub(super) fn replace_leaf_session(
     at: u64,
 ) -> Option<Vec<LeafChange>> {
     let identity = |session: &Option<AgentSessionRef>| {
-        session
-            .as_ref()
-            .map(|s| (s.agent.trim().to_ascii_lowercase(), s.session_id.trim().to_string()))
+        session.as_ref().map(|s| {
+            (
+                s.agent.trim().to_ascii_lowercase(),
+                s.session_id.trim().to_string(),
+            )
+        })
     };
     let same = identity(&super::leaf_ref_in(model, pty_id)) == identity(&value);
     let mut changes = if same {
         Vec::new()
     } else {
-        leaf_changes(model, workspace_path, pty_id, workers, at, "finish", Some("drop"))
+        leaf_changes(
+            model,
+            workspace_path,
+            pty_id,
+            workers,
+            at,
+            "finish",
+            Some("drop"),
+        )
     };
     if !super::set_leaf_session_in(model, pty_id, value) {
         return None;
@@ -331,7 +236,9 @@ pub(super) fn replace_leaf_session(
         for change in &bound {
             for space in model.spaces() {
                 let Some((path, root)) = local_root(model, &space.meta.id)
-                    .and_then(|(_, root)| Ok((ledger_path(workspace_path, &space.meta.id, &root)?, root)))
+                    .and_then(|(_, root)| {
+                        Ok((ledger_path(workspace_path, &space.meta.id, &root)?, root))
+                    })
                     .ok()
                     .filter(|(path, _)| *path != change.path && path.exists())
                 else {
@@ -370,7 +277,8 @@ pub(super) fn record_changes(mut changes: Vec<LeafChange>) {
     tauri::async_runtime::spawn(async move {
         let _ = fs::blocking(move || {
             for c in changes {
-                if let Err(e) = run_ledger(&c.path, &c.root, vec![c.binding], c.action, false, c.at) {
+                if let Err(e) = run_ledger(&c.path, &c.root, vec![c.binding], c.action, false, c.at)
+                {
                     log::warn!("usage {} not recorded: {e}", c.action);
                 }
             }
@@ -393,7 +301,11 @@ pub(super) fn change_time() -> u64 {
     *last
 }
 
-fn execute_request<R: tauri::Runtime>(app: &AppHandle<R>, caller: &Caller, request: &Request) -> Result<Value, String> {
+fn execute_request<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    caller: &Caller,
+    request: &Request,
+) -> Result<Value, String> {
     let service = app.state::<WorkspaceService>();
     let plan = service.with_session(|session| {
         let (meta, root) = local_root(&session.model, &request.space_id)?;

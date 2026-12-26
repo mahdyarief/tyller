@@ -21,7 +21,10 @@ fn repo() -> GithubRepo {
 
 #[test]
 fn the_address_of_a_repository_names_its_host_and_owner() {
-    assert_eq!(from_url("https://github.com/mahdyarief/tyller"), Some(repo()));
+    assert_eq!(
+        from_url("https://github.com/mahdyarief/tyller"),
+        Some(repo())
+    );
     let own = from_url("https://git.Example.com:8443/team/app/pull/3").unwrap();
     assert_eq!(own.host, "git.example.com:8443");
     assert_eq!(own.name, "app");

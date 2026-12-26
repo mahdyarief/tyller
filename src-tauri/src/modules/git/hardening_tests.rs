@@ -579,10 +579,11 @@ fn checkpoints_survive_a_strict_safecrlf_config_and_mixed_line_endings() {
 
 #[test]
 fn plumbing_config_disables_the_fsmonitor_hooks_and_strict_crlf() {
-    let config: Vec<String> = checkpoint::plumbing_config(Path::new("/a repo/.git/tyller-no-hooks"))
-        .into_iter()
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
+    let config: Vec<String> =
+        checkpoint::plumbing_config(Path::new("/a repo/.git/tyller-no-hooks"))
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
     assert!(config.contains(&"core.fsmonitor=false".to_string()));
     assert!(config.contains(&"core.safecrlf=false".to_string()));
     assert!(

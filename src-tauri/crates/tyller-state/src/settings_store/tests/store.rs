@@ -394,9 +394,12 @@ fn retired_preferences_only_round_trip_on_disk() {
     assert!(live.get("customInstructions").is_none());
     assert!(live.get("customEndpoints").is_none());
     assert_eq!(live["revision"], 4);
-    assert!(settings.apply_patch(serde_json::Map::from_iter([
-        ("defaultModelId".into(), json!("disabled"))
-    ])).is_err());
+    assert!(settings
+        .apply_patch(serde_json::Map::from_iter([(
+            "defaultModelId".into(),
+            json!("disabled")
+        )]))
+        .is_err());
 }
 
 #[test]
@@ -411,7 +414,10 @@ fn a_found_freebuff_auth_reaches_windows_and_survives_a_reset() {
     };
     assert_eq!(launch(&store), "freebuff-auth run auto");
     let shown = snapshot(&hub, SETTINGS_TOPIC);
-    assert_eq!(shown["cliAgents"]["builtins"][6]["command"], "freebuff-auth run auto");
+    assert_eq!(
+        shown["cliAgents"]["builtins"][6]["command"],
+        "freebuff-auth run auto"
+    );
     store.set_freebuff_auth(false);
     assert_eq!(launch(&store), "freebuff");
 }

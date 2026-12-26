@@ -40,9 +40,7 @@ fn configure_sidecar() {
     let sidecar_fresh = std::fs::metadata(&path).is_ok_and(|m| {
         m.is_file()
             && m.len() > 0
-            && src_newest.is_none_or(|newest| {
-                m.modified().is_ok_and(|modified| modified >= newest)
-            })
+            && src_newest.is_none_or(|newest| m.modified().is_ok_and(|modified| modified >= newest))
     });
     if sidecar_fresh {
         return;
@@ -52,10 +50,7 @@ fn configure_sidecar() {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(
-                    &path,
-                    std::fs::Permissions::from_mode(0o755),
-                );
+                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
             }
             println!(
                 "cargo:warning=refreshed stale tyller-cli sidecar from {}",
@@ -87,14 +82,18 @@ fn configure_sidecar() {
 /// (recursive) — not just `lib.rs`/`main.rs`.
 fn newest_cli_src_mtime() -> Option<std::time::SystemTime> {
     fn walk(dir: &std::path::Path, newest: &mut Option<std::time::SystemTime>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, newest);
             } else if path.extension().is_some_and(|e| e == "rs") {
                 if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
-                    if newest.is_none_or(|n| modified > n) { *newest = Some(modified); }
+                    if newest.is_none_or(|n| modified > n) {
+                        *newest = Some(modified);
+                    }
                 }
             }
         }
@@ -113,7 +112,11 @@ fn newest_cli_artifact(extension: &str) -> Option<std::path::PathBuf> {
         candidates.push(base.join(format!("tyller-cli{extension}")));
         if let Ok(build) = std::fs::read_dir(base.join("build")) {
             for entry in build.flatten() {
-                if entry.file_name().to_string_lossy().starts_with("tyller-cli") {
+                if entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("tyller-cli")
+                {
                     candidates.push(
                         entry
                             .path()
