@@ -6,7 +6,7 @@ import { dracula } from "./dracula";
 import { everforest } from "./everforest";
 import { gruvbox } from "./gruvbox";
 import { kanagawa } from "./kanagawa";
-import { kanagawaDragon } from "./kanagawa-dragon";
+import { kanagawaDragon } from "./kanagawaDragon";
 import { nord } from "./nord";
 import { rosePine } from "./rose-pine";
 import { sage } from "./sage";
