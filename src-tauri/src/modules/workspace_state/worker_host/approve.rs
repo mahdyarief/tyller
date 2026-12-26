@@ -105,7 +105,7 @@ pub(super) fn approve_member(
     {
         return Err("stale_context".into());
     }
-    if auto.is_some_and(|s| s.allow_id.is_some()) {
+    if auto.is_some_and(|s| s.allow_id.is_some() || s.clean_only) {
         let ptys = app.state::<PtyState>();
         for (i, member) in members.iter().enumerate() {
             if !host.ends_live(member, continues[i], seats[i].as_ref()) {
@@ -185,15 +185,7 @@ pub(super) fn approve_member(
             &members[i..],
             &host.tasklists,
         )?;
-        let prior = &ticket.placements[i..];
-        if current.len() != prior.len()
-            || !current
-                .into_iter()
-                .zip(prior)
-                .all(|(a, b)| a.matches_review(b))
-        {
-            return Err("stale_context".into());
-        }
+        check_placements(current, &ticket.placements[i..], auto)?;
     }
     if pending || i > 0 {
         placement.check_seat(seats[i].as_ref(), continues[i], host)?;
@@ -423,7 +415,10 @@ pub(super) fn approve_member(
                 talk: {
                     let mut talk = continuation::Talk::new(placement.path(), ended)
                         .run_by(&members[i].provider, &launches[i]);
-                    talk.checkout = Some(placement.summary("bound"));
+                    talk.checkout = Some(placement::Summary {
+                        approved_automatically: auto.is_some(),
+                        ..placement.summary("bound")
+                    });
                     talk
                 },
                 hands: Default::default(),

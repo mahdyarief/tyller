@@ -12,6 +12,7 @@ pub(in super::super) struct PendingStart {
     pub(in super::super) member: Member,
     pub(in super::super) owner_key: String,
     pub(in super::super) caller: Caller,
+    pub(in super::super) clean_only: bool,
     pub(in super::super) allow_id: Option<u64>,
     pub(in super::super) coordinator_pty: u32,
     pub(in super::super) team_revision: u32,
@@ -48,6 +49,7 @@ pub(in super::super) type VerifyCaller<'a> =
     &'a dyn Fn(&allow::CallerProof, &SpaceMeta) -> Result<(String, Permissions), String>;
 
 pub(in super::super) struct AdmitCtx<'a> {
+    pub(in super::super) op: &'a str,
     pub(in super::super) meta: &'a SpaceMeta,
     pub(in super::super) team: &'a Team,
     pub(in super::super) settings: &'a Settings,
@@ -78,14 +80,25 @@ pub(in super::super) fn admit_auto(
     }
     let member = proposal.member.clone()?;
     let digest = proposal.digest.clone();
+    let clean_only = ctx.settings.auto_approve_worker_requests;
+    if clean_only
+        && (!matches!(ctx.op, "agent_spawn" | "agent_assign")
+            || !ctx.meta.env.is_local()
+            || ctx.followup_ends_live
+            || member.provider == tyller_state::settings::FREEBUFF)
+    {
+        return None;
+    }
     let (caller, allow_id) = match ctx.team.approval_mode() {
-        super::super::super::worker_roles::Approval::Always => {
+        Approval::Always => {
             if member.origin.is_some() && !ctx.followup_own {
                 return None;
             }
             (Caller::host(ctx.meta), None)
         }
-        super::super::super::worker_roles::Approval::Ask => {
+        // Never bypass the provider, caller or limits of a session allowance.
+        Approval::Ask if clean_only && c.allow.is_none() => (Caller::host(ctx.meta), None),
+        Approval::Ask => {
             let allow = c.allow.as_ref()?;
             let checked = allow
                 .check(ctx.meta, ctx.team, ctx.settings, ctx.root, ctx.verify)
@@ -137,6 +150,7 @@ pub(in super::super) fn admit_auto(
         member: member.clone(),
         owner_key: format!("auto-session-{n}"),
         caller,
+        clean_only,
         allow_id,
         coordinator_pty,
         team_revision: ctx.team.revision,

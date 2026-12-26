@@ -32,6 +32,7 @@ export type CheckoutSummary = {
   base: string | null;
   integrationRef: string | null;
   dirty: boolean;
+  approvedAutomatically?: boolean;
   lowDisk?: boolean;
   pin?: { id: string; runId: string; pinned: boolean };
   history?: { reason: string; removed: boolean; branchKept: boolean; tip: string; at: number }[];

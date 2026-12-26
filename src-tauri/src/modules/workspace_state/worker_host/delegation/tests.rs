@@ -577,6 +577,7 @@ fn admit(
         c,
         id,
         AdmitCtx {
+            op: "agent_spawn",
             meta,
             team,
             settings,
@@ -993,6 +994,7 @@ fn allowance_ends_on_team_root_command_mode_caller_and_rights() {
         &mut c,
         &id,
         AdmitCtx {
+            op: "agent_spawn",
             meta,
             team: &team,
             settings: &settings,

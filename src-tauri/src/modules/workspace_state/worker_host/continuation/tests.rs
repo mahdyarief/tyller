@@ -1179,6 +1179,7 @@ fn reuse_keeps_the_tab_but_only_the_same_task_keeps_the_session() {
     let run = workers.live.get_mut(&a).unwrap();
     run.talk.root = "/checkout".into();
     run.talk.checkout = Some(placement::Summary {
+        approved_automatically: false,
         root: ROOT.into(),
         path: "/checkout".into(),
         task: Some(3),

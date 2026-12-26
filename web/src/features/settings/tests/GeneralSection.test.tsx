@@ -330,7 +330,7 @@ it("shows launch at login as a plain value in a browser and calls no autostart p
 });
 
 it.each(["desktop", "browser"])(
-  "allows manual removal only on %s",
+  "updates worker approval and cleanup preferences on %s",
   async (mode) => {
     if (mode === "browser") {
       setRemoteContext({
@@ -350,6 +350,15 @@ it.each(["desktop", "browser"])(
         <GeneralSection />
       </SettingsProvider>
     ));
+    const approval = await view.findByRole("switch", {
+      name: "Auto-approve worker requests",
+      checked: false,
+    });
+    fireEvent.click(approval);
+    expect(commands.settingsUpdate).toHaveBeenCalledWith(
+      { autoApproveWorkerRequests: true },
+      null,
+    );
     const toggle = await view.findByRole("switch", {
       name: "Remove finished worker worktrees automatically",
       checked: true,

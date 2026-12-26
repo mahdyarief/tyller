@@ -27,6 +27,7 @@
   "terminalScrollback": 2000,
   "terminalScrollSpeed": 1.0,
   "terminalMacOptionAsAlt": "off",
+  "autoApproveWorkerRequests": false,
   "autoRemoveWorkerWorktrees": true,
   "confirmCloseRunningTerminal": true,
   "terminalResumeAgents": true,

@@ -81,7 +81,7 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         continues,
         tools,
         digest,
-        ..
+        launches,
     } = review(&scope, &team, call.settings, call.members, &resumes)?;
     let seats = call.host.seats(&place, call.members);
     call.host.check_retry(
@@ -91,7 +91,10 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         call.auto_start.is_some(),
         false,
     )?;
-    if call.auto_start.is_some_and(|s| s.allow_id.is_some()) {
+    if call
+        .auto_start
+        .is_some_and(|s| s.allow_id.is_some() || s.clean_only)
+    {
         for (i, member) in call.members.iter().enumerate() {
             if !call.host.ends_live(member, continues[i], seats[i].as_ref()) {
                 continue;
@@ -117,6 +120,17 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         &effective,
         &call.host.tasklists,
     )?;
+    if call.auto_start.is_some_and(|s| s.clean_only) {
+        let [placement] = placements.as_slice() else {
+            return Err("stale_context".into());
+        };
+        if !placement.clean_worktree()
+            || seats.iter().flatten().any(|seat| seat.freebuff)
+            || tyller_state::settings::starts_freebuff(&effective[0].provider, &launches[0].command)
+        {
+            return Err("stale_context".into());
+        }
+    }
     let mut members_view: Vec<Value> = call
         .members
         .iter()
