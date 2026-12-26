@@ -19,30 +19,32 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 
+export const markdownSchema = {
+  ...defaultSchema,
+  clobberPrefix: "",
+  attributes: {
+    ...defaultSchema.attributes,
+    // data-math marks math nodes for the renderer; data-source-line feeds
+    // split-view scroll sync. Both are inert text attributes.
+    "*": [
+      ...(defaultSchema.attributes?.["*"] ?? []),
+      "dataMath",
+      "dataSourceLine",
+    ],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    src: ["http", "https", "data"],
+    href: ["http", "https", "mailto", "tel"],
+  },
+};
+
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
-  .use(rehypeSanitize, {
-    ...defaultSchema,
-    clobberPrefix: "",
-    attributes: {
-      ...defaultSchema.attributes,
-      // data-math marks math nodes for the renderer; data-source-line feeds
-      // split-view scroll sync. Both are inert text attributes.
-      "*": [
-        ...(defaultSchema.attributes?.["*"] ?? []),
-        "dataMath",
-        "dataSourceLine",
-      ],
-    },
-    protocols: {
-      ...defaultSchema.protocols,
-      src: ["http", "https", "data"],
-      href: ["http", "https", "mailto", "tel"],
-    },
-  })
+  .use(rehypeSanitize, markdownSchema)
   .use(rehypeMarkMath)
   .use(rehypeHeadingAnchors)
   .use(rehypeCallouts)

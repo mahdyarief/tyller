@@ -1,3 +1,4 @@
+import { markdownMindMap, rememberMarkdownView } from "@/features/markdown/lib/markmapView";
 import { listenPreview } from "@/features/control/preview";
 import { commands, type Settings_Serialize } from "@/core/commands";
 import { parentDir } from "@/core/pathParent";
@@ -81,6 +82,11 @@ export function createTextFilePane(props: TextFileProps) {
   const [split, setSplit] = createSignal(
     splitTabs.has(props.tab.id) || pendingSplitTabs.has(props.tab.id),
   );
+  const [mindMap, setMindMap] = createSignal(false);
+  function selectMindMap(enabled: boolean) {
+    setMindMap(enabled);
+    rememberMarkdownView(props.tab.id, path(), enabled);
+  }
   const [htmlRaw, setHtmlRaw] = createSignal(false);
   const [csvRaw, setCsvRaw] = createSignal(false);
   let toolbarHost: HTMLDivElement | undefined;
@@ -106,7 +112,10 @@ export function createTextFilePane(props: TextFileProps) {
   });
   onCleanup(listenPreview(props.tab.id,path,(split)=>{
     if(isMermaidPath(path())) selectMermaidMode(split?"split":"rendered");
-    else if (/\.(?:md|markdown)$/i.test(path())) setSplit(split);
+    else if (isMarkdownPath(path())) {
+      selectMindMap(false);
+      setSplit(split);
+    }
     else setHtmlRaw(false);
   }));
   // Adopt clean reloads, keeping any draft during a retarget.
@@ -129,6 +138,8 @@ export function createTextFilePane(props: TextFileProps) {
       pendingSplitLine.delete(props.tab.id);
       props.deferJump(pendingLine, undefined, false);
     }
+    setMindMap(isMarkdownPath(currentPath) && !untrack(split) &&
+      markdownMindMap(props.tab.id, currentPath, untrack(buffer)));
     setHtmlRaw(false);
     setCsvRaw(false);
     setDiagramRaw(false);
@@ -193,6 +204,7 @@ export function createTextFilePane(props: TextFileProps) {
           if (isMermaidPath(path())) {
             selectMermaidMode("raw");
           }
+          if (mindMap()) selectMindMap(false);
           if (diagram()) setDiagramRaw(true);
           if (view) openSearchPanel(view);
         },
@@ -437,6 +449,8 @@ export function createTextFilePane(props: TextFileProps) {
     reportError,
     syncFromEditor,
     setSplit,
+    mindMap,
+    selectMindMap,
     mermaidMode,
     selectMermaidMode,
     get toolbarHost() { return toolbarHost; },

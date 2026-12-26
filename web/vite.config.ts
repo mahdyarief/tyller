@@ -23,6 +23,20 @@ if (bench) {
 export default defineConfig(async () => ({
   root,
   plugins: [
+    {
+      name: "markmap-frontmatter-only",
+      enforce: "pre",
+      resolveId(id: string, importer?: string) {
+        // The frontmatter export shares a barrel with two eager, unused renderers.
+        if (importer?.endsWith("/markmap-lib/dist/plugins.mjs") &&
+          (id === "highlight.js" || id === "@vscode/markdown-it-katex")) {
+          return "\0markmap-unused-renderer";
+        }
+      },
+      load(id: string) {
+        if (id === "\0markmap-unused-renderer") return "export default {};";
+      },
+    },
     editorLanguageCatalogPlugin(),
     fileIconAssetsPlugin(),
     solid(),

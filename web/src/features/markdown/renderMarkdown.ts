@@ -1,5 +1,5 @@
 import "./markdown-preview.css";
-import { openExternalUrl } from "@/core/externalLink";
+import { configureLink } from "./lib/markdownLinks";
 import { writeClipboardText } from "@/core/textClipboard";
 import { cn } from "@/core/utils";
 import type { HastNode } from "@/features/markdown/lib/assetPath";
@@ -22,7 +22,6 @@ import { downloadImage } from "./markdownDownloads";
 import { codeIcon, previewIcon } from "./markdownIcons";
 import { wrapMarkdownTable } from "./markdownTable";
 
-type Link = NonNullable<ReturnType<typeof classifyLink>>;
 type RenderOptions = {
   path: string;
   boundary: string;
@@ -106,7 +105,8 @@ function nodeText(node: HastNode): string {
   return node.children?.map(nodeText).join("") ?? "";
 }
 
-function mermaidBlock(text: string, signal: AbortSignal) {
+function diagramBlock(text: string, language: string, options: RenderOptions) {
+  const { signal } = options;
   const holder = element("div", "markdown-diagram");
   // The source shows until the lazy viewer takes over, or if it cannot load.
   holder.append(
@@ -116,6 +116,14 @@ function mermaidBlock(text: string, signal: AbortSignal) {
       text,
     ),
   );
+  if (language === "markmap") {
+    void import("./MarkmapPreview")
+      .then((m) => {
+        if (!signal.aborted) m.mountMarkmapBlock(holder, text, options);
+      })
+      .catch(() => {});
+    return holder;
+  }
   void import("./MermaidBlock")
     .then((m) => {
       if (!signal.aborted) m.mountMermaidBlock(holder, text, signal);
@@ -154,7 +162,7 @@ function mathBlock(code: HastNode, text: string, options: RenderOptions) {
 function codeBlock(code: HastNode, language: string, options: RenderOptions) {
   const text = nodeText(code).replace(/\n$/, "");
   const lower = language.toLowerCase();
-  if (lower === "mermaid") return mermaidBlock(text, options.signal);
+  if (lower === "mermaid" || lower === "markmap") return diagramBlock(text, lower, options);
   const prompt = posixShell.has(lower)
     ? "$"
     : psShell.has(lower)
@@ -284,39 +292,6 @@ function codeBlock(code: HastNode, language: string, options: RenderOptions) {
   body.append(pre);
   card.append(header, body);
   return card;
-}
-
-function configureLink(
-  anchor: HTMLAnchorElement,
-  link: Link,
-  options: RenderOptions,
-) {
-  anchor.setAttribute("href", link.href);
-  anchor.rel = "noreferrer";
-  const activate = (event: MouseEvent) => {
-    if (event.defaultPrevented) return;
-    event.preventDefault();
-    if (options.signal.aborted) return;
-    // Middle-click may open external links, but must never navigate the webview.
-    if (event.type === "auxclick") {
-      if (event.button !== 1 || link.kind !== "external") return;
-    } else if (event.button !== 0) return;
-    event.stopPropagation();
-    if (link.kind === "local") {
-      options.openFile?.(link.path, true, link.fragment);
-      return;
-    }
-    void openExternalUrl(link.href, (opened) => {
-      if (!opened && !options.signal.aborted) {
-        toast.error("Could not open link", {
-          id: "markdown-open-link",
-          description: "Copy the link address or check your default app.",
-        });
-      }
-    });
-  };
-  anchor.addEventListener("click", activate);
-  anchor.addEventListener("auxclick", activate);
 }
 
 export function renderMarkdown(tree: HastNode, options: RenderOptions) {
