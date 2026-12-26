@@ -231,6 +231,23 @@ export function TaskItemRow(props: TaskItemRowProps) {
             </DropdownMenu>
           </Show>
         </div>
+        <Show when={rowState.nextAction()}>
+          {(action) => (
+            <div class="col-start-2 col-end-4 flex min-w-0 flex-wrap items-center gap-2">
+              <Show when={action().text}>{(text) => <span>{text()}</span>}</Show>
+              <Show when={action().review}>
+                <Button size="sm" variant="outline" onClick={rowState.reviewResult}>
+                  Review result
+                </Button>
+              </Show>
+              <Show when={!props.opened && action().tab != null}>
+                <Button size="sm" variant="outline" onClick={rowState.focusDecision}>
+                  Open tab
+                </Button>
+              </Show>
+            </div>
+          )}
+        </Show>
         <Show when={noteText()}>
           {(text) => (
             <p
@@ -259,21 +276,6 @@ export function TaskItemRow(props: TaskItemRowProps) {
             />
           </div>
         )}
-      </Show>
-      <Show
-        when={
-          !props.opened && asking()?.byHand && asking()?.tabId !== undefined
-        }
-      >
-        <div class="ml-9">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => session.focus(asking()!.tabId!)}
-          >
-            Open tab
-          </Button>
-        </div>
       </Show>
       <Show when={notCopied() && handedBrief(newest())}>
         {(run) => (

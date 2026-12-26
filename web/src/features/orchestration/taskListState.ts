@@ -1,7 +1,7 @@
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { createEffect, createSignal, onCleanup } from "solid-js";
-import { continueRow, createMinuteClock, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRow";
-import type { TaskItem, WorkerSession } from "./WorkerPanel";
+import { continueRow, createMinuteClock, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
+import type { Run, TaskItem, WorkerResult, WorkerSession } from "./WorkerPanel";
 
 const DONE_RUN_STATES = new Set([
   "failed",
@@ -11,6 +11,47 @@ const DONE_RUN_STATES = new Set([
   "unknown",
   "complete",
 ]);
+
+export function taskNextAction(
+  task: TaskItem,
+  run: Run | undefined,
+  finished: TaskRowData | undefined,
+  catalog: WorkerResult | undefined,
+) {
+  const status = task.stored ?? task.status;
+  const automatic = task.setBy === "tyller" || task.setBy === "terax";
+  const id = task.runs?.at(-1);
+  if (status === "done" || status === "canceled")
+    return status === "done" && automatic && id
+      ? { text: "Worker reported done" }
+      : undefined;
+
+  if (task.reason === "approval" || task.reason === "stop") return;
+  if (task.reason === "brief" || task.reason === "question" || run?.status === "question")
+    return run?.tabId != null ? { tab: run.tabId } : undefined;
+  if (status === "needs_you") return { text: "Review task" };
+  if (status === "planned") return { text: "Awaiting assignment" };
+  const coordinator = catalog?.coordinatorState?.state;
+  const live = coordinator === "running" || (!coordinator && catalog?.coordinator != null);
+  const ended = coordinator === "ended" ||
+    (!live && automatic && task.note === "Coordinator ended");
+  if (status === "in_progress" && run) return { text: "Waiting for worker" };
+
+  // A live "reported" can be progress. Only the host's review note or
+  // a finished done record identifies a result awaiting review.
+  const reviewNote = automatic && task.note === "Reported, coordinator checks it";
+  if (status === "waiting" && id && (reviewNote || finished?.state === "done")) {
+    const source = run ?? finished;
+    const review = !!(source?.report || source?.artifact);
+    return {
+      text: [ended && "Coordinator ended", !review && "Review result"].filter(Boolean).join(" · "),
+      review,
+      reviewNote,
+    };
+  }
+  if (ended) return { text: "Coordinator ended" };
+  return { text: live ? "Waiting for coordinator" : "Review task" };
+}
 
 export function rowKey(item: TaskRowData) {
   return `${item.kind}:${item.id}`;
