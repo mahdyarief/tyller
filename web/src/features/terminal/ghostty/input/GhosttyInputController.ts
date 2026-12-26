@@ -1,46 +1,24 @@
-import { pendingNativeWrite } from "@/core/textClipboard";
 import type { ImeAnchor } from "@/features/terminal/ghostty/input/ImeAnchor";
 import type { TerminalMouse } from "@/features/terminal/ghostty/input/TerminalMouse";
 import { TerminalInputProxy } from "@/features/terminal/ghostty/input/TerminalInputProxy";
 import { TerminalNativeSelection } from "@/features/terminal/ghostty/input/TerminalNativeSelection";
 import {
   type PasteSnapshot,
-  readTerminalClipboard,
   terminalPasteSnapshot,
 } from "@/features/terminal/lib/terminalClipboard";
-import { Key, KeyAction, type KeyEvent } from "@tyller/ghostty-core/protocol";
-import {
-  buildKeyEvent,
-  canonicalKittyPress,
-  ignoredForIme,
-  isLayoutKey,
-  KITTY_REPORT_EVENT_TYPES,
-  type KeyContext,
-  type KeyRoute,
-  keyModifiers,
-  routeKeyDown,
-} from "./keyRouting";
+import type { Key } from "@tyller/ghostty-core/protocol";
+import { ClipboardPasteKey } from "./ClipboardPasteKey";
+import { KeyReporter } from "./KeyReporter";
+import { ignoredForIme, type KeyContext, routeKeyDown } from "./keyRouting";
 import { optionActsAsMeta } from "./macOptionAsAlt";
 import { encodeTerminalPaste } from "./terminalInputEncoding";
-import {
-  cursorKeySequence,
-  DEFAULT_SCROLL_SPEED,
-  MAX_WHEEL_REPORTS_PER_EVENT,
-  MODE_ALTERNATE_SCROLL,
-  MODE_CURSOR_KEYS,
-  WheelAccumulator,
-  wheelLines,
-  wheelRoute,
-  wheelUnits,
-} from "./terminalWheel";
+import { PasteQueue } from "./PasteQueue";
+import { WheelInput } from "./WheelInput";
 import {
   BEFORE_INPUT_BYTES,
   DUPLICATE_INPUT_WINDOW_MS,
   type GhosttyInputControllerOptions,
   type InputSource,
-  MAX_QUEUED_PASTES,
-  PASTE_READ_TIMEOUT_MS,
-  type QueuedPaste,
   consume,
 } from "./inputTypes";
 
@@ -55,14 +33,10 @@ export class GhosttyInputController {
   private readonly nativeSelection: TerminalNativeSelection | null;
   readonly copyNativeSelection?: (clear?: boolean) => boolean;
   private readonly keyContext: KeyContext;
-  private readonly pressedKeys = new Map<string, KeyEvent>();
-  /** Ctrl+V presses waiting on the clipboard: the key may be released before the read ends. */
-  private readonly pasteKeys = new Map<
-    string,
-    { released: boolean; mods?: KeyEvent["mods"] }
-  >();
-  private readonly wheel = new WheelAccumulator();
-  private readonly pasteQueue = new Set<QueuedPaste>();
+  private readonly keys: KeyReporter;
+  private readonly pastes = new PasteQueue();
+  private readonly pasteKey: ClipboardPasteKey;
+  private readonly wheel: WheelInput;
   private composing = false;
   private optionKeys = 0;
   private lastData = "";
@@ -83,10 +57,23 @@ export class GhosttyInputController {
         optionActsAsMeta(options.macOptionAsAlt?.() ?? "off", this.optionKeys),
       composing: () => this.composing,
       alternateScreen: () => options.model.modes().alternateScreen,
-      kittyFlags: () => this.kittyFlags(),
+      kittyFlags: () => options.model.kittyKeyboardFlags?.() ?? 0,
       smartCopyPaste: () => options.smartCopyPaste?.() ?? true,
       hasSelection: () => Boolean(options.getSelection?.()),
     };
+    this.keys = new KeyReporter(options, this.keyContext, this.pastes);
+    this.pasteKey = new ClipboardPasteKey(
+      options,
+      this.pastes,
+      this.keys,
+      this.deliverPaste,
+      (text) => this.paste(text),
+    );
+    this.wheel = new WheelInput(
+      options,
+      (sequence) => this.emitText(sequence, "keydown", false),
+      (event, up, times) => this.mouse?.wheel(event, up, times),
+    );
     this.proxy = new TerminalInputProxy(options.input, {
       placeholder: options.inputPlaceholder ?? this.isMac,
     });
@@ -171,14 +158,14 @@ export class GhosttyInputController {
   // Leave synchronous pastes to the caller, including CodeMirror in block mode.
   deferPaste(text: PasteSnapshot, insert: (value: string) => void): boolean {
     if (typeof text !== "string") {
-      this.readPaste((fresh) => {
+      this.pastes.read((fresh) => {
         if (fresh) insert(fresh);
       }, text);
       return true;
     }
-    if (this.pasteQueue.size === 0) return false;
-    this.enqueuePaste({ deliver: () => insert(text), cancel: () => {} });
-    this.drainPastes();
+    if (this.pastes.size === 0) return false;
+    this.pastes.add({ deliver: () => insert(text), cancel: () => {} });
+    this.pastes.drain();
     return true;
   }
 
@@ -199,12 +186,12 @@ export class GhosttyInputController {
     if (this.disposed) return;
     this.disposed = true;
     this.cancelPendingPastes();
-    this.pasteKeys.clear();
+    this.pasteKey.dispose();
     this.imeAnchor?.end();
     this.mouse?.dispose();
     this.nativeSelection?.dispose();
     this.proxy.dispose();
-    this.pressedKeys.clear();
+    this.keys.dispose();
     for (const [target, type, listener] of this.listeners())
       target.removeEventListener(type, listener);
   }
@@ -229,14 +216,10 @@ export class GhosttyInputController {
       [
         pointerTarget,
         "wheel",
-        this.handleWheel as EventListener,
+        this.wheel.handle as EventListener,
         { passive: false },
       ],
     ];
-  }
-
-  private kittyFlags(): number {
-    return this.options.model.kittyKeyboardFlags?.() ?? 0;
   }
 
   /** Which Option keys are held (1 left, 2 right): a key event does not say. */
@@ -260,7 +243,7 @@ export class GhosttyInputController {
       if (this.options.nativePaste?.()) return;
       this.lastData = "";
       consume(event);
-      this.pasteFromClipboard(event, route);
+      this.pasteKey.press(event, route);
       return;
     }
     if (route.kind === "copy") {
@@ -294,14 +277,14 @@ export class GhosttyInputController {
         );
         return;
       case "key": {
-        if (this.sendNativeKeyDown(event, route.key, route.utf8)) {
+        if (this.keys.sendNativeKeyDown(event, route.key, route.utf8)) {
           consume(event);
           return;
         }
-        const encoded = this.encodeKeyDown(event, route.key, route.utf8);
+        const encoded = this.keys.encodeKeyDown(event, route.key, route.utf8);
         if (encoded.byteLength > 0) {
           consume(event);
-          this.cancelOnInterrupt(event, encoded);
+          this.keys.cancelPastesOnInterrupt(event, encoded);
           this.options.model.scrollToBottom();
           this.options.onData(encoded);
         }
@@ -312,270 +295,16 @@ export class GhosttyInputController {
     }
   };
 
-  private enqueuePaste(entry: QueuedPaste): void {
-    if (this.pasteQueue.size === MAX_QUEUED_PASTES) {
-      const oldest = this.pasteQueue.values().next().value;
-      if (oldest) {
-        this.pasteQueue.delete(oldest);
-        oldest.cancel();
-      }
-    }
-    this.pasteQueue.add(entry);
-  }
-
-  private pasteFromClipboard(
-    event: KeyboardEvent,
-    route: Extract<KeyRoute, { kind: "paste" }>,
-  ): void {
-    // Ctrl+V is also a key: an application that reads the clipboard itself (an
-    // image paste) gets it when there is no text to paste.
-    const { code } = event;
-    // A repeat must not replace the pending press that the next keyup releases.
-    if (event.repeat && this.pasteKeys.has(code)) return;
-    const read = readTerminalClipboard();
-    if (this.options.onPaste?.(read)) return;
-    const flags = this.kittyFlags();
-    const data = route.forwardKeyWhenEmpty
-      ? buildKeyEvent(event, Key.V, KeyAction.PRESS, flags)
-      : null;
-    const encoded =
-      data && !this.options.model.nativeInput
-        ? this.options.model.encodeKey(data)
-        : null;
-    const waiting: { released: boolean; mods?: KeyEvent["mods"] } = {
-      released: false,
-    };
-    if (data) this.pasteKeys.set(code, waiting);
-    this.readPaste((text) => {
-      if (this.pasteKeys.get(code) === waiting) this.pasteKeys.delete(code);
-      if (this.disposed || text === null) return;
-      if (text) {
-        this.deliverPaste(text);
-        return;
-      }
-      // Tyller image paste: save a clipboard image unless an agent reads it itself.
-      if (
-        !this.options.agentActive?.() &&
-        this.options.onPasteImage &&
-        "clipboardData" in event &&
-        [...(((event as ClipboardEvent).clipboardData?.items) ?? [])].some(
-          (item) => item.type.startsWith("image/"),
-        )
-      ) {
-        const image = this.options.onPasteImage();
-        if (image) {
-          void image.then(
-            (pasted) => {
-              if (pasted && !this.disposed) this.paste(pasted);
-            },
-            () => {},
-          );
-          return;
-        }
-      }
-      if (data && this.options.model.nativeInput) {
-        const accepted = this.options.model.nativeInput({
-          kind: "key",
-          ...data,
-        });
-        // The native encoder sees the mode at delivery, after the clipboard
-        // read. It suppresses releases for presses it encoded as plain text.
-        if (!accepted) return;
-        if (waiting.released)
-          this.options.model.nativeInput({
-            kind: "key",
-            ...data,
-            action: KeyAction.RELEASE,
-            mods: waiting.mods ?? data.mods,
-          });
-        else this.pressedKeys.set(code, data);
-        return;
-      }
-      if (!data || !encoded || encoded.byteLength === 0) return;
-      this.options.onData(
-        (flags & KITTY_REPORT_EVENT_TYPES) !== 0
-          ? canonicalKittyPress(encoded)
-          : encoded,
-      );
-      // A press that went out as plain text has no release to report.
-      if (this.disposed || encoded[0] !== 0x1b) return;
-      if (!waiting.released) {
-        this.pressedKeys.set(code, data);
-        return;
-      }
-      const release = this.options.model.encodeKey({
-        ...data,
-        action: KeyAction.RELEASE,
-        mods: waiting.mods ?? data.mods,
-      });
-      if (release.byteLength > 0) this.options.onData(release);
-    }, read);
-  }
-
-  private readPaste(
-    deliver: (text: string | null) => void,
-    read: Promise<string | null>,
-  ): void {
-    let expire = () => {};
-    const deadline = new Promise<null>((resolve) => {
-      expire = () => resolve(null);
-    });
-    // A native copy may spend its first deadline reading the selection.
-    // Allow a separate bounded interval for the clipboard write to finish.
-    const timer = setTimeout(
-      expire,
-      pendingNativeWrite ? 2 * PASTE_READ_TIMEOUT_MS : PASTE_READ_TIMEOUT_MS,
-    );
-    const entry: QueuedPaste = {
-      cancel: () => {
-        clearTimeout(timer);
-        expire();
-        deliver(null);
-      },
-    };
-    this.enqueuePaste(entry);
-    const finish = (text: string | null) => {
-      clearTimeout(timer);
-      if (this.pasteQueue.has(entry)) entry.deliver = () => deliver(text);
-      this.drainPastes();
-    };
-    void Promise.race([read, deadline])
-      .catch(() => "")
-      .then(finish);
-  }
-
-  private cancelOnInterrupt(event: KeyboardEvent, encoded?: Uint8Array): void {
-    if (this.pasteQueue.size === 0) return;
-    if (encoded?.byteLength === 1) {
-      if (encoded[0] === 3) this.cancelPendingPastes();
-      return;
-    }
-    // Native input is encoded in the PTY. Legacy Ctrl falls back to the
-    // physical key on non-Latin layouts, while Kitty reports the character.
-    if (
-      event.ctrlKey &&
-      !event.shiftKey &&
-      !event.altKey &&
-      !event.metaKey &&
-      (this.kittyFlags() === 0
-        ? isLayoutKey(event, "c")
-        : event.key.toLowerCase() === "c")
-    )
-      this.cancelPendingPastes();
-  }
-
   cancelPendingPastes(): void {
-    for (const entry of this.pasteQueue) entry.cancel();
-    this.pasteQueue.clear();
-  }
-
-  private drainPastes(): void {
-    for (const entry of this.pasteQueue) {
-      if (!entry.deliver) return;
-      this.pasteQueue.delete(entry);
-      try {
-        entry.deliver();
-      } catch (error) {
-        console.error("[tyller] terminal paste failed:", error);
-      }
-    }
-  }
-
-  private sendNativeKeyDown(
-    event: KeyboardEvent,
-    key: Key,
-    utf8?: string,
-    fallback?: string,
-  ): boolean {
-    const model = this.options.model;
-    if (!model.nativeInput) return false;
-    const action = event.repeat ? KeyAction.REPEAT : KeyAction.PRESS;
-    const data = buildKeyEvent(event, key, action, this.kittyFlags(), utf8);
-    model.scrollToBottom();
-    if (!model.nativeInput({ kind: "key", ...data, fallback })) return true;
-    this.cancelOnInterrupt(event);
-    if (this.kittyFlags() & KITTY_REPORT_EVENT_TYPES)
-      this.pressedKeys.set(event.code, data);
-    return true;
-  }
-
-  private encodeKeyDown(
-    event: KeyboardEvent,
-    key: Key,
-    utf8?: string,
-  ): Uint8Array {
-    const flags = this.kittyFlags();
-    const action = event.repeat ? KeyAction.REPEAT : KeyAction.PRESS;
-    const data = buildKeyEvent(event, key, action, flags, utf8);
-    let encoded = this.options.model.encodeKey(data);
-    if (encoded.byteLength === 0) return encoded;
-    // A press that went out as plain text has no release to report.
-    if (encoded[0] === 0x1b) this.pressedKeys.set(event.code, data);
-    if (action === KeyAction.PRESS && (flags & KITTY_REPORT_EVENT_TYPES) !== 0)
-      encoded = canonicalKittyPress(encoded);
-    return encoded;
+    this.pastes.cancel();
   }
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
     this.trackOptionKeys(event, false);
     if (event.key === this.lastData) this.lastData = "";
-    const waiting = this.pasteKeys.get(event.code);
-    if (waiting && !waiting.released) {
-      waiting.released = true;
-      waiting.mods = keyModifiers(event, this.kittyFlags());
-    }
-    const pressed = this.pressedKeys.get(event.code);
-    if (!pressed) return;
-    this.pressedKeys.delete(event.code);
-    // The IME may own this keyup, but the application already saw the press.
-    const handled = ignoredForIme(event, this.keyContext);
-    if (this.options.model.nativeInput) {
-      this.options.model.nativeInput({
-        kind: "key",
-        ...pressed,
-        action: KeyAction.RELEASE,
-        mods: keyModifiers(event, this.kittyFlags()),
-      });
-      if (!handled) consume(event);
-      return;
-    }
-    const encoded = this.options.model.encodeKey({
-      ...pressed,
-      action: KeyAction.RELEASE,
-      mods: keyModifiers(event, this.kittyFlags()),
-    });
-    if (encoded.byteLength > 0) {
-      if (!handled) consume(event);
-      this.options.onData(encoded);
-    }
+    this.pasteKey.released(event);
+    this.keys.handleKeyUp(event);
   };
-
-  /** Applications that track key events must not see a key stay down. */
-  private releasePressedKeys(): void {
-    for (const waiting of this.pasteKeys.values()) waiting.released = true;
-    if (this.pressedKeys.size === 0) return;
-    const reports =
-      !!this.options.model.nativeInput ||
-      (this.kittyFlags() & KITTY_REPORT_EVENT_TYPES) !== 0;
-    const pressed = [...this.pressedKeys.values()];
-    this.pressedKeys.clear();
-    if (!reports || this.disposed) return;
-    for (const key of pressed) {
-      if (this.options.model.nativeInput) {
-        this.options.model.nativeInput({
-          kind: "key",
-          ...key,
-          action: KeyAction.RELEASE,
-        });
-        continue;
-      }
-      const encoded = this.options.model.encodeKey({
-        ...key,
-        action: KeyAction.RELEASE,
-      });
-      if (encoded.byteLength > 0) this.options.onData(encoded);
-    }
-  }
 
   private readonly handleTextInput = (event: InputEvent): void => {
     if (this.composing || event.isComposing) return;
@@ -637,7 +366,8 @@ export class GhosttyInputController {
 
   private readonly handleBlur = (): void => {
     this.lastData = "";
-    this.releasePressedKeys();
+    this.pasteKey.releaseAll();
+    this.keys.releaseAll();
     this.mouse?.releaseButtons();
     this.optionKeys = 0;
     this.composing = false;
@@ -666,59 +396,6 @@ export class GhosttyInputController {
       height: cell.height,
     };
   }
-
-  private readonly handleWheel = (event: WheelEvent): void => {
-    if (!Number.isFinite(event.deltaY) || event.deltaY === 0) return;
-    const { model } = this.options;
-    const modes = model.modes();
-    const route = wheelRoute({
-      mouseTracking: modes.mouseTracking,
-      shiftKey: event.shiftKey,
-      alternateScreen: modes.alternateScreen,
-      alternateScroll:
-        modes.alternateScreen && model.mode(MODE_ALTERNATE_SCROLL),
-    });
-    const lines = wheelLines(
-      event.deltaY,
-      event.deltaMode,
-      this.options.cellSize().height,
-      model.rows,
-      this.options.scrollSpeed?.() ?? DEFAULT_SCROLL_SPEED,
-    );
-
-    if (route === "scrollback") {
-      if (model.scrollPosition().history === 0) {
-        this.wheel.reset();
-        return;
-      }
-      const whole = this.wheel.push(route, wheelUnits(route, lines));
-      if (whole !== 0) model.scrollBy(whole);
-      consume(event);
-      return;
-    }
-
-    consume(event);
-    const count = this.wheel.push(
-      route,
-      wheelUnits(route, lines),
-      MAX_WHEEL_REPORTS_PER_EVENT,
-    );
-    if (count === 0) return;
-    const times = Math.abs(count);
-    if (route === "arrows") {
-      if (model.nativeInput) {
-        model.nativeInput({ kind: "arrows", up: count < 0, times });
-        return;
-      }
-      const sequence = cursorKeySequence(
-        count < 0 ? "up" : "down",
-        model.mode(MODE_CURSOR_KEYS),
-      );
-      this.emitText(sequence.repeat(times), "keydown", false);
-      return;
-    }
-    this.mouse?.wheel(event, count < 0, times);
-  };
 
   private emitText(
     data: string,
@@ -750,12 +427,12 @@ export class GhosttyInputController {
     if (editableText && this.options.onText?.(data)) return;
     if (
       keyed &&
-      this.sendNativeKeyDown(keyed.event, keyed.key, undefined, data)
+      this.keys.sendNativeKeyDown(keyed.event, keyed.key, undefined, data)
     )
       return;
     if (scrollToBottom) this.options.model.scrollToBottom();
     let bytes = keyed
-      ? this.encodeKeyDown(keyed.event, keyed.key)
+      ? this.keys.encodeKeyDown(keyed.event, keyed.key)
       : this.encoder.encode(data);
     // Typed text is never dropped because the encoder had no form for the key.
     if (keyed && bytes.byteLength === 0) bytes = this.encoder.encode(data);
