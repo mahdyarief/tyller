@@ -299,6 +299,8 @@ describe("built startup graph", () => {
     for (const stem of [
       "TextFilePane",
       "markdown",
+      "MarkmapPreview",
+      "markmap",
       "iconEngine",
       // Terminal code the primary chunk (size-limit) must not carry.
       "legacyComputing",
@@ -317,6 +319,26 @@ describe("built startup graph", () => {
       expect(referenced, `${stem} must be referenced by a dynamic import`).toBe(
         true,
       );
+    }
+  });
+
+  it("keeps remote asset plugins out of the Markmap import graph", () => {
+    const assets = join(outDir, "assets");
+    const file = readdirSync(assets).find((name) => chunkName(name) === "markmap");
+    expect(file).toBeDefined();
+    const trace = traceStartup(
+      `<script type="module" src="/assets/${file}"></script>`,
+      (name) => {
+        const path = join(outDir, name);
+        return existsSync(path) ? readFileSync(path, "utf8") : null;
+      },
+    );
+    expect(trace.missing).toEqual([]);
+    const packages = [...trace.files.values()].flatMap(({ packages }) => [...(packages ?? [])]);
+    expect(packages).toContain("markmap-lib");
+    expect(packages).toContain("markmap-view");
+    for (const name of ["katex", "@vscode/markdown-it-katex", "highlight.js", "prismjs"]) {
+      expect(packages).not.toContain(name);
     }
   });
 

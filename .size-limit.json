@@ -12,11 +12,11 @@
     "gzip": true
   },
   {
-    "name": "total client JS",
+    "name": "total client JS (lazy Markmap chunks add 124.5 KB gzip)",
     "path": [
       "assets/*.js"
     ],
-    "limit": "3000000 B",
+    "limit": "3190000 B",
     "gzip": true
   },
   {
