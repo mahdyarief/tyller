@@ -1,7 +1,5 @@
 use super::*;
-use tyller_pty_core::agent_detect::{
-    MAX_NOTIFY_BODY, NOTIFY_BURST, NOTIFY_DUPLICATE, NOTIFY_WINDOW,
-};
+use tyller_pty_core::agent_detect::{MAX_NOTIFY_BODY, NOTIFY_BURST, NOTIFY_DUPLICATE, NOTIFY_WINDOW};
 
 fn run_all(d: &mut AgentDetector, input: &[u8]) -> Vec<Signal> {
     let mut out = Vec::new();
