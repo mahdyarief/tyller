@@ -45,10 +45,20 @@ struct FileWrite {
     new: Vec<u8>,
 }
 
+#[cfg(test)]
 pub(super) fn save_with_backup(
     root: &Path,
     backup: &Path,
     changes: &Value,
+) -> Result<Value, String> {
+    save_authorized(root, backup, changes, &|| Ok(()))
+}
+
+pub(super) fn save_authorized(
+    root: &Path,
+    backup: &Path,
+    changes: &Value,
+    authorize: &impl Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
     check_root(root)?;
     let changes: Vec<Change> =
@@ -70,6 +80,7 @@ pub(super) fn save_with_backup(
         writes.extend(prepare(root, agent, change)?);
     }
     for write in &writes {
+        authorize()?;
         write_file(root, backup, write)?;
     }
     read(root)

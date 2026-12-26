@@ -29,7 +29,7 @@ import type { View } from "./mcpTools";
 import { ToolForm } from "./McpToolForm";
 
 /** The extra tools (MCP servers) of the agents in one project. */
-export function McpManager(props: { root: string }) {
+export function McpManager(props: { spaceId: string }) {
   connectAgentSettings();
   const [config, setConfig] = createSignal<ToolConfig>(EMPTY);
   const [loading, setLoading] = createSignal(true);
@@ -38,11 +38,11 @@ export function McpManager(props: { root: string }) {
   const [view, setView] = createSignal<View>();
   let generation = 0;
 
-  async function load(root: string) {
+  async function load(spaceId: string) {
     const current = ++generation;
     setLoading(true);
     try {
-      const next = await invoke<ToolConfig>("mcp_config_read", { root });
+      const next = await invoke<ToolConfig>("mcp_config_read", { spaceId });
       if (next.v !== 2) throw new Error("Unsupported format");
       if (current === generation) setConfig(next);
     } catch {
@@ -53,13 +53,13 @@ export function McpManager(props: { root: string }) {
   }
 
   createEffect(
-    () => props.root,
-    (root) => {
+    () => props.spaceId,
+    (spaceId) => {
       setConfig(EMPTY);
       setError("");
       setSteps([]);
       setView(undefined);
-      void load(root);
+      void load(spaceId);
     },
   );
 
@@ -77,10 +77,10 @@ export function McpManager(props: { root: string }) {
   /** Resolves to what went wrong, or nothing. */
   async function save(changes: ToolChange[], next: string[]) {
     const current = generation;
-    const root = props.root;
+    const spaceId = props.spaceId;
     try {
       const saved = await invoke<ToolConfig>("mcp_config_save", {
-        root,
+        spaceId,
         changes,
       });
       if (current !== generation) return;
@@ -93,7 +93,7 @@ export function McpManager(props: { root: string }) {
       if (current !== generation) return;
       const message = String(e);
       // Part of it may be written, or the file changed: show what is there now.
-      await load(root);
+      await load(spaceId);
       if (!/stale revision/i.test(message))
         return "Could not save MCP files. Check the selected files and try again.";
       const kind = view()?.kind;

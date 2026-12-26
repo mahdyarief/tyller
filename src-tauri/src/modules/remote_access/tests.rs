@@ -948,7 +948,7 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     let view = browser_mcp_config_read(
         fixture.app.handle(),
         &fixture.scope,
-        &serde_json::json!({"root": fixture.root}),
+        &serde_json::json!({"spaceId": fixture.space_a}),
     )
     .await
     .unwrap();
@@ -965,7 +965,7 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
         fixture.app.handle(),
         &fixture.scope,
         &serde_json::json!({
-            "root": fixture.root,
+            "spaceId": fixture.space_a,
             "changes": [{
                 "v":2,
                 "agent": "claude",
@@ -983,11 +983,36 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     assert!(raw.contains("sk-real"));
     assert!(raw.contains("Bearer real"));
 
-    // Wrong root and ungranted Space are refused.
+    let legacy = browser_mcp_config_read(
+        fixture.app.handle(),
+        &fixture.scope,
+        &serde_json::json!({"root":fixture.root}),
+    )
+    .await;
+    assert!(legacy.is_err());
+    for scope in [
+        AccessScope {
+            grant_epoch: fixture.scope.grant_epoch + 1,
+            ..fixture.scope.clone()
+        },
+        AccessScope {
+            device_id: "unpaired".into(),
+            ..fixture.scope.clone()
+        },
+    ] {
+        let args = serde_json::json!({"spaceId":fixture.space_a});
+        assert!(browser_mcp_config_read(fixture.app.handle(), &scope, &args)
+            .await
+            .is_err());
+        assert!(browser_mcp_config_save(fixture.app.handle(), &scope, &args)
+            .await
+            .is_err());
+    }
+    // Wrong and ungranted Spaces are refused.
     let wrong = browser_mcp_config_read(
         fixture.app.handle(),
         &fixture.scope,
-        &serde_json::json!({"root": "/not/a/space"}),
+        &serde_json::json!({"spaceId": "missing"}),
     )
     .await
     .unwrap_err();
@@ -999,7 +1024,7 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     let err = browser_mcp_config_read(
         fixture.app.handle(),
         &narrowed,
-        &serde_json::json!({"root": fixture.root}),
+        &serde_json::json!({"spaceId": fixture.space_a}),
     )
     .await
     .unwrap_err();
@@ -1015,7 +1040,7 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     let read = browser_mcp_config_read(
         old_page.app.handle(),
         &old_page.scope,
-        &serde_json::json!({"root": old_page.root}),
+        &serde_json::json!({"spaceId": old_page.space_a}),
     )
     .await
     .unwrap();
@@ -1026,10 +1051,10 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     });
     for cmd in ["read", "save"] {
         let args = if cmd == "read" {
-            serde_json::json!({"root": refused.root})
+            serde_json::json!({"spaceId": refused.space_a})
         } else {
             serde_json::json!({
-                "root": refused.root,
+                "spaceId": refused.space_a,
                 "changes": [{
                     "agent": "claude",
                     "revision": view["files"][0]["revision"],

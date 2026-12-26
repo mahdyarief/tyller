@@ -266,6 +266,7 @@ fn page_servers(agent: Agent, stored: &Map<String, Value>) -> Result<Map<String,
 }
 
 mod save;
+#[cfg(test)]
 use save::save_with_backup;
 
 mod file_io;
@@ -299,19 +300,20 @@ pub(crate) async fn save_body(
     root: String,
     backup: PathBuf,
     changes: Value,
+    authorize: impl Fn() -> Result<(), String> + Send + 'static,
 ) -> Result<Value, String> {
     super::fs::blocking(move || {
         static SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _guard = SAVE.lock().map_err(|_| "Config unavailable")?;
-        save_with_backup(Path::new(&root), &backup, &changes)
+        save::save_authorized(Path::new(&root), &backup, &changes, &authorize)
     })
     .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn mcp_config_read(webview: tauri::Webview, root: String) -> Result<Value, String> {
-    super::workspace_state::settings_project(&webview, &root)?;
+pub async fn mcp_config_read(webview: tauri::Webview, space_id: String) -> Result<Value, String> {
+    let root = super::workspace_state::settings_project(&webview, &space_id)?;
     read_body(root).await
 }
 
@@ -319,17 +321,25 @@ pub async fn mcp_config_read(webview: tauri::Webview, root: String) -> Result<Va
 #[specta::specta]
 pub async fn mcp_config_save(
     webview: tauri::Webview,
-    root: String,
+    space_id: String,
     changes: Value,
 ) -> Result<Value, String> {
-    super::workspace_state::settings_project(&webview, &root)?;
+    let root = super::workspace_state::settings_project(&webview, &space_id)?;
     use tauri::Manager;
     let data_dir = webview
         .path()
         .app_local_data_dir()
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| "App data directory unavailable")?;
     let backup = backup_path(&data_dir, &root);
-    save_body(root, backup, changes).await
+    let expected = root.clone();
+    save_body(root, backup, changes, move || {
+        if super::workspace_state::settings_project(&webview, &space_id)? == expected {
+            Ok(())
+        } else {
+            Err("Workspace changed".into())
+        }
+    })
+    .await
 }
 
 #[cfg(test)]

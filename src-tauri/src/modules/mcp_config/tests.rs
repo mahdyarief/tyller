@@ -617,3 +617,20 @@ fn shared_config_requires_consent_and_keeps_mode() {
     assert!(raw.contains("Bearer real"));
     assert!(raw.contains("sk-real"));
 }
+
+#[test]
+fn grant_revoked_after_prepare_refuses_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let change = change(
+        root,
+        "claude",
+        json!({"a":edit(json!({"command":"node"}))}),
+        json!([]),
+    );
+    let outcome = save::save_authorized(root, &root.join("private"), &json!([change]), &|| {
+        Err("Space access changed".into())
+    });
+    assert!(outcome.is_err());
+    assert!(!root.join(CONFIG_FILE).exists());
+}

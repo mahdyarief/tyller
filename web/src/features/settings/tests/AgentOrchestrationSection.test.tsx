@@ -16,8 +16,8 @@ vi.mock("@tauri-apps/api/core", async (original) => ({
   invoke: bridge.snapshot,
 }));
 vi.mock("../mcp/McpManager", () => ({
-  default: (props: { root: string }) => (
-    <div data-testid="mcp-manager">{props.root}</div>
+  default: (props: { spaceId: string }) => (
+    <div data-testid="mcp-manager">{props.spaceId}</div>
   ),
 }));
 vi.mock("@/core/commands", () => ({
@@ -146,9 +146,7 @@ it("shows the MCP manager for a local Space with full access and not for SSH", a
   };
   bridge.read = () => ({ ...initial, spaces: [local, ssh], activeId: "a" });
   const view = render(() => <AgentOrchestrationSection />);
-  expect((await view.findByTestId("mcp-manager")).textContent).toBe(
-    "/work/local",
-  );
+  expect((await view.findByTestId("mcp-manager")).textContent).toBe("a");
   await choose(view.getByRole("button", { name: /^Workspace/ }), "Server");
   flush();
   await vi.waitFor(() => expect(view.queryByTestId("mcp-manager")).toBeNull());

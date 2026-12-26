@@ -131,7 +131,7 @@ const box = (name: string) =>
   screen.getByRole<HTMLInputElement>("checkbox", { name });
 
 async function open(root = "/work/repo") {
-  const view = render(() => <McpManager root={root} />);
+  const view = render(() => <McpManager spaceId={root} />);
   await vi.waitFor(() =>
     expect(button("Add tool").hasAttribute("disabled")).toBe(false),
   );
@@ -391,7 +391,7 @@ it("warns in a home folder and drops a late answer for another project", async (
   );
   onDisk = config({}, { home: true });
   const [root, setRoot] = createSignal("/work/one");
-  render(() => <McpManager root={root()} />);
+  render(() => <McpManager spaceId={root()} />);
   setRoot("/home/me");
   flush();
   await screen.findByText(/is your home folder/);
@@ -453,4 +453,10 @@ it("requires an explicit choice to retain Authorization", async () => {
   fireEvent.click(button("Save"));
   await vi.waitFor(() => expect(saves()).toHaveLength(1));
   expect(saves()[0][0].set.docs.keepAuthorization).toBe(true);
+});
+it("sends the selected Space ID without a project path", async () => {
+  await open("space-a");
+  expect(bridge.invoke).toHaveBeenCalledWith("mcp_config_read", {
+    spaceId: "space-a",
+  });
 });
