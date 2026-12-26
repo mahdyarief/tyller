@@ -17,7 +17,6 @@
     "web/src/features/terminal/ghostty/webgl/WebGlTerminalSurface.ts": 806
   },
   "naming": [
-    "web/src/features/markdown/lib/mermaidCopy.tsx",
     "web/src/features/markdown/markdownPreview.css",
     "web/src/features/orchestration/panelControls.css",
     "web/src/features/preview/registry.tsx",
