@@ -4,11 +4,12 @@
 
 use std::io;
 use std::mem::{size_of, zeroed};
+use std::os::windows::io::{AsRawHandle, RawHandle};
 
 use windows_sys::Win32::Foundation::{CloseHandle, FALSE, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
@@ -59,6 +60,17 @@ impl ProcessJob {
 
             Ok(Self { handle: job })
         }
+    }
+
+    /// Kills every process in the job, without waiting for the drop.
+    pub fn terminate(&self) {
+        unsafe { TerminateJobObject(self.handle, 1) };
+    }
+}
+
+impl AsRawHandle for ProcessJob {
+    fn as_raw_handle(&self) -> RawHandle {
+        self.handle
     }
 }
 
