@@ -7,10 +7,10 @@ import {
   MOUSE_DRAG_THRESHOLD_PX,
   type SelectionMode,
   TOUCH_LONG_PRESS_MS,
-  TOUCH_MOVE_THRESHOLD_PX,
   type TerminalSelectionBounds,
   type TerminalSelectionControllerOptions,
   type TouchPress,
+  movedBeyondTap,
   normalizeSelectionBounds,
   selectionBoundsContain,
   selectionChangedByPointer,
@@ -374,9 +374,7 @@ export class TerminalSelectionController {
     if (event.pointerType === "touch" && this.options.touchSelection) {
       if (this.touchPress) {
         if (event.pointerId !== this.touchPress.pointerId) return;
-        const dx = event.clientX - this.touchPress.x;
-        const dy = event.clientY - this.touchPress.y;
-        if (dx * dx + dy * dy >= TOUCH_MOVE_THRESHOLD_PX ** 2)
+        if (movedBeyondTap(this.touchPress, event))
           this.cancelTouchPress();
         return;
       }
@@ -412,9 +410,11 @@ export class TerminalSelectionController {
     if (event.pointerType === "touch" && this.options.touchSelection) {
       if (this.touchPress) {
         if (event.pointerId !== this.touchPress.pointerId) return;
+        const tap = !movedBeyondTap(this.touchPress, event);
         this.cancelTouchPress();
-        // A tap without a long press clears the selection.
+        if (!tap) return;
         this.clear();
+        this.options.onTouchTap?.(event);
         return;
       }
       if (event.pointerId !== this.pointerId || !this.touchActive) return;

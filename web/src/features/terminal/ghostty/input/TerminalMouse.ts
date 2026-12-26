@@ -269,6 +269,22 @@ function mouseReport(
     : Uint8Array.from(bytes);
 }
 
+/** A tap is one input, even when the program expects both button reports. */
+export function tapReports(
+  grid: MouseGrid,
+  event: MousePoint,
+): Uint8Array | null {
+  const position = mousePosition(grid, event);
+  if (!position) return null;
+  const press = mouseReport(grid.model, 0, position, false, event);
+  if (grid.model.mode(9)) return press;
+  const release = mouseReport(grid.model, 0, position, true, event);
+  const reports = new Uint8Array(press.length + release.length);
+  reports.set(press);
+  reports.set(release, press.length);
+  return reports;
+}
+
 /** `times` wheel notches at the pointer, in the encoding the program asked for. */
 export function wheelReports(
   grid: MouseGrid,
