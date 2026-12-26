@@ -64,15 +64,18 @@ export function ToolForm(props: {
         : "Save";
 
   if (adding)
-    createEffect(() => {
-      for (const { id, commands } of props.targets) {
-        for (const command of commands) {
-          void checkAgentCommand(command, { kind: "local" }).then((found) => {
-            if (found) setTicks((current) => ({ [id]: true, ...current }));
-          });
+    createEffect(
+      () => props.targets,
+      (targets) => {
+        for (const { id, commands } of targets) {
+          for (const command of commands) {
+            void checkAgentCommand(command, { kind: "local" }).then((found) => {
+              if (found) setTicks((current) => ({ [id]: true, ...current }));
+            });
+          }
         }
-      }
-    });
+      },
+    );
 
   const values = (target: ToolTarget) => {
     if (!preset) return row?.entry ?? entry();

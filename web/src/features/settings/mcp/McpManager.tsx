@@ -277,14 +277,14 @@ export function McpManager(props: { spaceId: string }) {
         </div>
       )}
       <SettingsError message={error() || problems()} />
-      <Show when={view()} keyed>
-        {(now) => (
+      <Show when={view()}>
+        {(shown) => (
           <Dialog
-            title={title(now)}
+            title={title(shown())}
             titleClass="capitalize"
             onDismiss={() => setView(undefined)}
           >
-            {content(now)}
+            {content(shown())}
           </Dialog>
         )}
       </Show>
