@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 async function fresh() {
   vi.resetModules();
   const fonts = await import("@/core/fonts");
-  const glyphs = await import("../../../../ghostty/gpu/BuiltinGlyphs");
+  const glyphs = await import("../../../../ghostty/gpu/builtinGlyphs");
   const lazy = await import("../../../../ghostty/gpu/builtin/lazyGlyphs");
   return { fonts, glyphs, lazy };
 }

@@ -4,7 +4,7 @@ import {
   builtinGlyphSpec,
   builtinLineThickness,
   isBuiltinGlyph,
-} from "../../../ghostty/gpu/BuiltinGlyphs";
+} from "../../../ghostty/gpu/builtinGlyphs";
 import { loadLazyBuiltin } from "../../../ghostty/gpu/builtin/lazyGlyphs";
 import { deriveFontMetrics } from "../../../ghostty/gpu/terminalVisuals";
 

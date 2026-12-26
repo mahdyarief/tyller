@@ -1,4 +1,4 @@
-import { isBuiltinGlyph } from "./BuiltinGlyphs";
+import { isBuiltinGlyph } from "./builtinGlyphs";
 import { isNeighbourAware, isNonGraphicsSymbol } from "./GlyphPlacement";
 import { GlyphRasterizer, type RasterizedGlyph } from "./GlyphRasterizer";
 import { SkylineAtlasAllocator } from "./SkylineAtlasAllocator";

@@ -10,7 +10,7 @@ import {
   builtinGlyphPending,
   builtinLineThickness,
   isBuiltinGlyph,
-} from "../gpu/BuiltinGlyphs";
+} from "../gpu/builtinGlyphs";
 import { hasIntrinsicColor } from "../gpu/glyphColor";
 import {
   drawGlyph,

@@ -358,7 +358,7 @@ const api = {
     };
     // A glob, because a revision without the generator must still load.
     const loadBuiltin = Object.values(
-      import.meta.glob("@/features/terminal/ghostty/gpu/BuiltinGlyphs.ts"),
+      import.meta.glob("@/features/terminal/ghostty/gpu/builtinGlyphs.ts"),
     )[0] as undefined | (() => Promise<Record<string, any>>);
     if (loadBuiltin) {
       const builtin = await loadBuiltin();
