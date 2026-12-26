@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const read = (rel: string) =>
   readFileSync(new URL(rel, import.meta.url), "utf8");
 
-const css = read("../panelControls.css");
+const css = read("../panel-controls.css");
 const app = read("../../../app/App.tsx");
 
 describe("Agents panel controls", () => {
@@ -55,7 +55,7 @@ describe("Agents panel controls", () => {
 
   it("scopes WorkerPanel and ApprovalBar and imports the stylesheet", () => {
     expect(app).toContain(
-      'import "@/features/orchestration/panelControls.css";',
+      'import "@/features/orchestration/panel-controls.css";',
     );
     expect(app).toMatch(
       /<div class="agents-ui contents">\s*<Loading>\s*<ApprovalBar/,

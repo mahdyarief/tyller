@@ -31,7 +31,7 @@ import type {
   UsagePanelProps,
   UsageSnapshot,
 } from "@/features/agents/usage/UsagePanel";
-import "@/features/orchestration/panelControls.css";
+import "@/features/orchestration/panel-controls.css";
 import AgentsButton from "@/features/orchestration/AgentsButton";
 import WaitingSpaces from "@/features/orchestration/WaitingSpaces";
 import { invoke } from "@tauri-apps/api/core";

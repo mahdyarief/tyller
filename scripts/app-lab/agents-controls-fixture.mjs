@@ -3,7 +3,7 @@ import { render } from "@solidjs/web";
 import WorkerPanel from "@/features/orchestration/WorkerPanel";
 import ApprovalBar from "@/features/orchestration/ApprovalBar";
 import "@/app/styles/globals.css";
-import "@/features/orchestration/panelControls.css";
+import "@/features/orchestration/panel-controls.css";
 
 const now = Date.now();
 const coordinatorState = {
