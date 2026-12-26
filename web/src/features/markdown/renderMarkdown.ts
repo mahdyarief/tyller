@@ -1,4 +1,4 @@
-import "./markdownPreview.css";
+import "./markdown-preview.css";
 import { openExternalUrl } from "@/core/externalLink";
 import { writeClipboardText } from "@/core/textClipboard";
 import { cn } from "@/core/utils";
