@@ -5,8 +5,6 @@ import type { TerminalFitQueueDiagnostics } from "./TerminalFitQueue";
 import type { TerminalFontMetrics, TerminalGpuTheme } from "./terminalVisuals";
 
 export const GLYPH_HOLD_MS = 50;
-export const CURSOR_BLINK_MS = 600;
-export const TEXT_BLINK_MS = 600;
 
 export type WebGpuTerminalSurfaceOptions = {
   readonly model: GhosttyTerminalModelApi;
