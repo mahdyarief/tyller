@@ -328,7 +328,9 @@ fn a_tag_does_not_prove_integration_even_with_force() {
     list(&repo.registry, &repo.path(), &repo.ws).unwrap();
     let report = remove(&repo.registry, &repo.path(), name, true, &repo.ws).unwrap();
     assert!(!report.removed && path.exists());
-    assert!(report.blockers.contains(&RemoveBlocker::Unmerged));
+    assert!(report.inconclusive.iter().any(|s| s == "integration-ref"));
+    let checked = repo.remove_manual(name, Default::default());
+    assert!(checked.blockers.contains(&RemoveBlocker::Unmerged));
 }
 
 fn worker_fixture() -> (TestRepo, tempfile::TempDir, PathBuf) {
@@ -504,13 +506,30 @@ fn archive_preview_never_snapshots_or_grants_access() {
     repo.registry
         .authorize_derived(Path::new(&task.path), &repo.root)
         .unwrap();
+    let request = ManualRemoval {
+        branch: task.branch.clone(),
+        expected_tip: tip.trim().to_string(),
+        integration_ref: "refs/heads/main".into(),
+    };
+    let opened = open_worktree(&repo.registry, &repo.path(), &repo.ws).unwrap();
+    let blocked = tasks::archive_verified(
+        &repo.registry,
+        &repo.path(),
+        &task.id,
+        &repo.ws,
+        &home,
+        |_| Ok(Some(request.target(&opened, Usage::OpenTab))),
+    )
+    .unwrap();
+    assert!(!blocked.removal.removed);
+    assert!(blocked.removal.blockers.contains(&RemoveBlocker::OpenTab));
     let archived = tasks::archive_verified(
         &repo.registry,
         &repo.path(),
         &task.id,
         &repo.ws,
         &home,
-        |_| Ok(Some(target)),
+        |_| Ok(Some(request.target(&opened, Usage::Released))),
     )
     .unwrap();
     assert!(archived.removal.removed);
@@ -542,4 +561,129 @@ fn submodules_and_offline_folders_cannot_be_forced_away() {
     assert!(repo
         .git(&["worktree", "list", "--porcelain"])
         .contains("refs/heads/worker"));
+}
+
+impl TestRepo {
+    /// Simulate confirmation of the fixture's explicit main destination.
+    pub(crate) fn remove_manual(&self, path: &str, limits: RemoveLimits) -> WorktreeRemoveReport {
+        let entry = list(&self.registry, &self.path(), &self.ws)
+            .unwrap()
+            .into_iter()
+            .find(|entry| Path::new(&entry.path) == Path::new(path))
+            .unwrap();
+        let request = ManualRemoval {
+            branch: entry.branch.unwrap(),
+            expected_tip: entry.head.unwrap(),
+            integration_ref: "refs/heads/main".into(),
+        };
+        remove_manual(
+            &self.registry,
+            &self.path(),
+            path,
+            &self.ws,
+            &request,
+            limits,
+            || Usage::Released,
+        )
+        .unwrap()
+    }
+}
+
+#[test]
+fn manual_removal_requires_the_selected_destination_and_rechecks_usage() {
+    let (repo, _keep, path) = worker_fixture();
+    let name = path.to_str().unwrap();
+    let mut request = ManualRemoval {
+        branch: "worker".into(),
+        expected_tip: repo.git(&["rev-parse", "worker"]).trim().into(),
+        integration_ref: String::new(),
+    };
+    let attempt = |request: &ManualRemoval, usage: &dyn Fn() -> Usage| {
+        remove_manual(
+            &repo.registry,
+            &repo.path(),
+            name,
+            &repo.ws,
+            request,
+            Default::default(),
+            usage,
+        )
+        .unwrap()
+    };
+    assert!(attempt(&request, &|| Usage::Released)
+        .inconclusive
+        .iter()
+        .any(|s| s == "integration-ref"));
+    request.integration_ref = "refs/heads/main".into();
+    let checked = std::cell::Cell::new(false);
+    let active = attempt(&request, &|| {
+        if checked.replace(true) {
+            Usage::LiveProcess
+        } else {
+            Usage::Released
+        }
+    });
+    assert!(!active.removed && active.blockers.contains(&RemoveBlocker::LiveProcess));
+    assert!(attempt(&request, &|| Usage::OpenTab)
+        .blockers
+        .contains(&RemoveBlocker::OpenTab));
+    git_in(&path, &["commit", "--allow-empty", "-m", "new tip"]);
+    assert!(attempt(&request, &|| Usage::Released)
+        .blockers
+        .contains(&RemoveBlocker::ChangedTip));
+    request.expected_tip = repo.git(&["rev-parse", "worker"]).trim().into();
+    assert!(attempt(&request, &|| Usage::Released)
+        .blockers
+        .contains(&RemoveBlocker::Unmerged));
+    repo.git(&["branch", "integrated", "worker"]);
+    request.integration_ref = "refs/heads/integrated".into();
+    assert!(attempt(&request, &|| Usage::Released).removed);
+    assert!(!repo.registry.is_authorized(&path));
+}
+
+#[test]
+fn an_empty_new_branch_needs_no_remote_contact_but_a_task_commit_does() {
+    use super::super::task_worktree::{self as tasks, TaskCreateRequest};
+    let repo = TestRepo::new();
+    let (_keep, home) = scratch();
+    repo.git(&["remote", "add", "origin", "offline-fixture"]);
+    let create = |name: &str| {
+        tasks::create(
+            &repo.registry,
+            &repo.path(),
+            &TaskCreateRequest {
+                name: name.into(),
+                base: None,
+            },
+            &repo.ws,
+            &home,
+        )
+        .unwrap()
+        .task
+    };
+    let empty = create("empty");
+    assert!(repo.remove_manual(&empty.path, Default::default()).removed);
+    let edited = create("edited");
+    git_in(
+        Path::new(&edited.path),
+        &["commit", "--allow-empty", "-m", "change"],
+    );
+    repo.git(&["branch", "reviewed", &edited.branch]);
+    let request = ManualRemoval {
+        integration_ref: "refs/heads/reviewed".into(),
+        branch: edited.branch.clone(),
+        expected_tip: repo.git(&["rev-parse", &edited.branch]).trim().into(),
+    };
+    let report = remove_manual(
+        &repo.registry,
+        &repo.path(),
+        &edited.path,
+        &repo.ws,
+        &request,
+        Default::default(),
+        || Usage::Released,
+    )
+    .unwrap();
+    assert!(!report.removed);
+    assert!(report.inconclusive.iter().any(|s| s == "publication"));
 }

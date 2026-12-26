@@ -324,6 +324,9 @@ fn add_with_include(repo: &TestRepo, base: &Path, name: &str, include: &[&str]) 
 }
 
 fn remove(repo: &TestRepo, path: &Path, force: bool) -> worktree::WorktreeRemoveReport {
+    if !force {
+        return repo.remove_manual(&path.to_string_lossy(), Default::default());
+    }
     worktree::remove(
         &repo.registry,
         &repo.path(),
@@ -335,7 +338,7 @@ fn remove(repo: &TestRepo, path: &Path, force: bool) -> worktree::WorktreeRemove
 }
 
 #[test]
-fn unchanged_include_copies_do_not_block_removal_but_edited_or_extra_files_do() {
+fn include_copies_are_not_disposable_without_approval() {
     let repo = TestRepo::new();
     repo.write(".gitignore", ".env\nsecrets/\n*.sqlite\n");
     repo.commit_all("ignores");
@@ -344,12 +347,12 @@ fn unchanged_include_copies_do_not_block_removal_but_edited_or_extra_files_do() 
     repo.write("secrets/deep/b.key", "key b\n");
     let (_keep, base) = scratch();
 
-    // Everything copied in and left alone: nothing is lost by removing it.
+    // Matching bytes are useful evidence, not approval to discard copies.
     let pristine = add_with_include(&repo, &base, "pristine", &[".env", "secrets/**"]);
     assert!(pristine.join(".env").is_file() && pristine.join("secrets/deep/b.key").is_file());
     let report = remove(&repo, &pristine, false);
-    assert!(report.removed, "{report:?}");
-    assert!(report.blockers.is_empty());
+    assert!(!report.removed, "{report:?}");
+    assert_eq!(report.blockers, vec![RemoveBlocker::Ignored]);
     assert_eq!(report.ignored_identical, 2, "{report:?}");
     assert_eq!(report.ignored_total, 0);
 
@@ -390,7 +393,8 @@ fn unchanged_include_copies_do_not_block_removal_but_edited_or_extra_files_do() 
     let blocked = remove(&repo, &stale, false);
     assert_eq!(blocked.blockers, vec![RemoveBlocker::Ignored]);
 
-    assert!(remove(&repo, &stale, true).removed);
+    assert!(!remove(&repo, &stale, true).removed);
+    assert!(stale.join(".env").exists());
 }
 
 #[test]
@@ -404,7 +408,14 @@ fn identical_copies_never_hide_dirty_or_unmerged_work() {
     std::fs::write(path.join("README.md"), "# edited in the task\n").unwrap();
     let report = remove(&repo, &path, false);
     assert!(!report.removed);
-    assert_eq!(report.blockers, vec![RemoveBlocker::Dirty]);
+    assert_eq!(
+        report.blockers,
+        vec![
+            RemoveBlocker::Dirty,
+            RemoveBlocker::Edits,
+            RemoveBlocker::Ignored
+        ]
+    );
     assert_eq!(report.ignored_identical, 1);
 }
 

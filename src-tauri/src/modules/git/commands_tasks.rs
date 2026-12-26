@@ -121,21 +121,30 @@ pub async fn task_worktree_archive(
     task_id: String,
     force: Option<bool>,
     workspace: Option<WorkspaceEnv>,
+    request: Option<super::worktree::ManualRemoval>,
     app: AppHandle,
 ) -> Result<TaskArchive, String> {
+    let host = app.clone();
     mutate(
         app,
         repo_root,
         workspace,
         move |r, repo_root, workspace, home| {
-            task_worktree::archive(
-                r,
-                repo_root,
-                &task_id,
-                force.unwrap_or(false),
-                workspace,
-                home,
-            )
+            let Some(request) = request else {
+                return task_worktree::archive(
+                    r,
+                    repo_root,
+                    &task_id,
+                    force.unwrap_or(false),
+                    workspace,
+                    home,
+                );
+            };
+            let repo = super::open_worktree(r, repo_root, workspace)?;
+            task_worktree::archive_verified(r, repo_root, &task_id, workspace, home, |task| {
+                let usage = super::worktree::host_usage(&host, &task.path);
+                Ok(Some(request.target(&repo, usage)))
+            })
         },
     )
     .await

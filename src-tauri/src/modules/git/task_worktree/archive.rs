@@ -221,9 +221,7 @@ pub fn prepare_archive(
     let snapshot = checkpoint::task_snapshot(&active, id, &links)?;
     task.snapshot = Some(snapshot.clone());
     Store::open(home)?.put(task.clone())?;
-    let integration =
-        worktree::manual_integration(&worktree::list(registry, &task.root, workspace)?);
-    let target = worktree::legacy_target(&repo, &task.branch, &snapshot.parent, &integration);
+    let target = worktree::legacy_target(&repo, &task.branch, &snapshot.parent, "");
     let removal = inspect_archive(registry, &repo, &active, &task, &snapshot, &links, target)?;
     Ok(TaskArchive {
         archive_script: task.archive_script.clone(),
@@ -253,7 +251,7 @@ pub fn archive_verified<'a>(
     id: &str,
     workspace: &WorkspaceEnv,
     home: &Path,
-    recheck: impl FnOnce(&TaskRecord) -> Result<Option<worktree::RemovalTarget<'a>>>,
+    recheck: impl Fn(&TaskRecord) -> Result<Option<worktree::RemovalTarget<'a>>>,
 ) -> Result<TaskArchive> {
     let repo = open(registry, root, workspace)?;
     let _operation = lock_operation(&repo)?;
@@ -270,7 +268,6 @@ pub fn archive_verified<'a>(
     let links = managed_links(&active, &task)?;
     let snapshot = checkpoint::task_snapshot(&active, id, &links)?;
     task.snapshot = Some(snapshot.clone());
-    let integration;
     let target = match recheck(&task)? {
         Some(target) if target.branch == task.branch && target.expected_tip == snapshot.parent => {
             target
@@ -281,11 +278,7 @@ pub fn archive_verified<'a>(
                 "task branch or tip changed",
             ))
         }
-        None => {
-            integration =
-                worktree::manual_integration(&worktree::list(registry, &task.root, workspace)?);
-            worktree::legacy_target(&repo, &task.branch, &snapshot.parent, &integration)
-        }
+        None => worktree::legacy_target(&repo, &task.branch, &snapshot.parent, ""),
     };
     let removal = inspect_archive(registry, &repo, &active, &task, &snapshot, &links, target)?;
     if !removal.removable() {
@@ -308,6 +301,12 @@ pub fn archive_verified<'a>(
             &task.path,
             worktree::RemoveLimits::default(),
             target,
+            || {
+                recheck(&task)
+                    .ok()
+                    .flatten()
+                    .map_or(worktree::Usage::Unknown, |t| t.usage)
+            },
         )
     });
     complete_archive(registry, &repo, task, snapshot, attempt, home)

@@ -66,12 +66,7 @@ pub(super) fn assess(
     report: &mut WorktreeRemoveReport,
 ) {
     use RemoveBlocker::*;
-    match target.usage {
-        Usage::LiveProcess => report.blockers.push(LiveProcess),
-        Usage::OpenTab => report.blockers.push(OpenTab),
-        Usage::Unknown => report.inconclusive.push("usage".into()),
-        Usage::Released => {}
-    }
+    check_usage(target.usage, report);
     if entry.branch.as_deref() != Some(target.branch)
         || entry.head.as_deref() != Some(target.expected_tip)
     {
@@ -80,7 +75,7 @@ pub(super) fn assess(
     }
     let tip = target.expected_tip;
     let local = target.integration_ref;
-    if local == format!("refs/heads/{}", target.branch) {
+    if local.is_empty() || local == format!("refs/heads/{}", target.branch) {
         report.inconclusive.push("integration-ref".into());
         return;
     }
@@ -228,4 +223,18 @@ pub(super) fn verify_checkout(
         return Err(GitError::command("worktree", "invalid registration path"));
     }
     Ok(())
+}
+
+pub(super) fn check_usage(usage: Usage, report: &mut WorktreeRemoveReport) {
+    match usage {
+        Usage::LiveProcess => report.blockers.push(RemoveBlocker::LiveProcess),
+        Usage::OpenTab => report.blockers.push(RemoveBlocker::OpenTab),
+        Usage::Unknown => {
+            report.inconclusive.push("usage".into());
+            if !report.blockers.contains(&RemoveBlocker::Inconclusive) {
+                report.blockers.push(RemoveBlocker::Inconclusive);
+            }
+        }
+        Usage::Released => {}
+    }
 }

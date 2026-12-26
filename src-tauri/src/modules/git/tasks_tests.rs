@@ -286,8 +286,7 @@ fn removing_reports_dirty_and_unmerged_work_instead_of_deleting_it() {
     git_in(&path, &["commit", "-q", "-m", "work in the task"]);
     std::fs::write(path.join("README.md"), "# edited again\n").unwrap();
 
-    let blocked =
-        worktree::remove(&repo.registry, &repo.path(), &added.path, false, &repo.ws).unwrap();
+    let blocked = repo.remove_manual(&added.path, Default::default());
     assert!(!blocked.removed);
     assert!(blocked.blockers.contains(&RemoveBlocker::Dirty));
     assert!(blocked.blockers.contains(&RemoveBlocker::Unmerged));
@@ -300,9 +299,9 @@ fn removing_reports_dirty_and_unmerged_work_instead_of_deleting_it() {
 
     let forced =
         worktree::remove(&repo.registry, &repo.path(), &added.path, true, &repo.ws).unwrap();
-    assert!(forced.removed);
-    assert!(!path.exists());
-    assert!(!authorized(&repo.registry, &path), "the grant is revoked");
+    assert!(!forced.removed);
+    assert!(path.join("scratch.txt").exists());
+    assert!(authorized(&repo.registry, &path));
     assert!(
         repo.git(&["branch", "--list", "task"]).contains("task"),
         "the branch and its commit survive"
@@ -324,15 +323,14 @@ fn a_clean_merged_worktree_is_removed_without_force() {
         ),
     )
     .unwrap();
-    let report =
-        worktree::remove(&repo.registry, &repo.path(), &added.path, false, &repo.ws).unwrap();
+    let report = repo.remove_manual(&added.path, Default::default());
     assert!(report.removed, "{report:?}");
     assert!(report.blockers.is_empty());
     assert!(!Path::new(&added.path).exists());
 }
 
 #[test]
-fn pushed_commits_do_not_count_as_unmerged() {
+fn a_push_to_the_task_branch_does_not_prove_integration() {
     let repo = TestRepo::new();
     let (_keep, base) = scratch();
     let (_remote_keep, remote_dir) = scratch();
@@ -355,15 +353,15 @@ fn pushed_commits_do_not_count_as_unmerged() {
     std::fs::write(path.join("work.txt"), "w\n").unwrap();
     git_in(&path, &["add", "work.txt"]);
     git_in(&path, &["commit", "-q", "-m", "work"]);
-    let before =
-        worktree::remove(&repo.registry, &repo.path(), &added.path, false, &repo.ws).unwrap();
+    let before = repo.remove_manual(&added.path, Default::default());
     assert!(!before.removed);
     assert_eq!(before.unmerged_commits, 1);
 
     git_in(&path, &["push", "-q", "origin", "pushed"]);
-    let after =
-        worktree::remove(&repo.registry, &repo.path(), &added.path, false, &repo.ws).unwrap();
-    assert!(after.removed, "{after:?}");
+    let after = repo.remove_manual(&added.path, Default::default());
+    assert!(!after.removed && path.is_dir());
+    assert_eq!(after.unmerged_commits, 1);
+    assert!(after.blockers.contains(&RemoveBlocker::Unmerged));
 }
 
 #[test]

@@ -4,7 +4,11 @@ use crate::modules::workspace::backend_for;
 
 #[path = "eligibility.rs"]
 mod eligibility;
+#[path = "manual.rs"]
+mod manual;
 pub use eligibility::{Publication, RemovalTarget, Usage};
+pub use manual::ManualRemoval;
+pub(crate) use manual::{host_usage, remove_manual};
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -118,12 +122,11 @@ pub fn remove_with_limits(
         .ok_or_else(|| {
             GitError::command("git worktree remove", "not a worktree of this repository")
         })?;
-    let integration = manual_integration(&entries);
     let target = legacy_target(
         &repo,
         entry.branch.as_deref().unwrap_or_default(),
         entry.head.as_deref().unwrap_or_default(),
-        &integration,
+        "",
     );
     // Failed materialization can already hold the operation lock. Legacy
     // callers have no release proof, so this path can only return a preview.
@@ -324,16 +327,6 @@ fn inspect(
     Ok(report)
 }
 
-pub(crate) fn manual_integration(entries: &[WorktreeEntry]) -> String {
-    format!(
-        "refs/heads/{}",
-        entries
-            .first()
-            .and_then(|e| e.branch.as_deref())
-            .unwrap_or_default()
-    )
-}
-
 pub(crate) fn legacy_target<'a>(
     repo: &ResolvedGitDirectory,
     branch: &'a str,
@@ -377,7 +370,14 @@ pub fn remove_verified<'a>(
     let lock = plumbing::lock_for_repo(&active);
     let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
     let target = recheck()?;
-    let report = remove_locked(registry, &repo, path, RemoveLimits::default(), target)?;
+    let report = remove_locked(
+        registry,
+        &repo,
+        path,
+        RemoveLimits::default(),
+        target,
+        || target.usage,
+    )?;
     let deleted = report.removed && eligibility::delete_owned_branch(&repo, target);
     Ok((report, deleted))
 }
@@ -389,6 +389,7 @@ pub(crate) fn remove_locked(
     path: &str,
     limits: RemoveLimits,
     target: RemovalTarget<'_>,
+    usage: impl FnOnce() -> Usage,
 ) -> Result<WorktreeRemoveReport> {
     let mut report = inspect(registry, repo, path, limits, &[], target)?;
     if !report.removable() {
@@ -412,6 +413,10 @@ pub(crate) fn remove_locked(
     if !registry.is_authorized(path) || !backlinks_to(path, &common_dir(&main)?) {
         return Err(GitError::PathOutsideWorkspace(path.to_owned()));
     }
+    eligibility::check_usage(usage(), &mut report);
+    if !report.removable() {
+        return Ok(report);
+    }
     let output = run_git(
         &main.workspace,
         Some(&main.git_path),
@@ -427,7 +432,7 @@ pub(crate) fn remove_locked(
             "removal not confirmed",
         ));
     }
-    registry.revoke_derived(path);
+    registry.revoke_derived(Path::new(&report.path));
     report.removed = true;
     Ok(report)
 }
