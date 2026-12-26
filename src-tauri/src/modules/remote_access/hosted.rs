@@ -54,6 +54,14 @@ impl SolidAccess {
         Ok(serde_json::json!(tab_id))
     }
 
+    pub(super) async fn mcp_config_diagnostics(
+        &self,
+        scope: &AccessScope,
+        args: &serde_json::Value,
+    ) -> Result<serde_json::Value, AccessError> {
+        browser_mcp_config_diagnostics(&self.app, scope, args).await
+    }
+
     pub(super) async fn mcp_config_read(
         &self,
         scope: &AccessScope,
@@ -196,6 +204,17 @@ fn mcp_space_id(args: &serde_json::Value) -> Result<&str, AccessError> {
     args.get("spaceId")
         .and_then(|v| v.as_str())
         .ok_or_else(|| AccessError::invalid_request("Missing Space ID"))
+}
+
+pub(super) async fn browser_mcp_config_diagnostics<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    scope: &AccessScope,
+    args: &serde_json::Value,
+) -> Result<serde_json::Value, AccessError> {
+    let root = browser_mcp_root(app, scope, mcp_space_id(args)?)?;
+    super::super::mcp_config::diagnostics::body(root)
+        .await
+        .map_err(|error| AccessError::invalid_request(&error))
 }
 
 pub(super) async fn browser_mcp_config_read<R: tauri::Runtime>(

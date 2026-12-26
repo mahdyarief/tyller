@@ -48,6 +48,7 @@ impl SolidAccess {
             "host_stop_detached" => self.host_stop_detached(scope, args),
             "host_stop_all_detached" => self.host_stop_all_detached(scope, args),
             "host_reattach_detached" => self.host_reattach_detached(scope, args),
+            "mcp_config_diagnostics" => self.mcp_config_diagnostics(scope, args).await,
             "mcp_config_read" => self.mcp_config_read(scope, args).await,
             "mcp_config_save" => self.mcp_config_save(scope, args).await,
             "agent_install" => self.agent_install(scope, args),

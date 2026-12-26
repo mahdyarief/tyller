@@ -370,7 +370,11 @@ fn mcp_requires_app_grant_on_each_transport() {
         Transport::Loopback,
         Transport::Https,
     ] {
-        for cmd in ["mcp_config_read", "mcp_config_save"] {
+        for cmd in [
+            "mcp_config_diagnostics",
+            "mcp_config_read",
+            "mcp_config_save",
+        ] {
             assert!(allowed(cmd, true, transport));
             assert!(!allowed(cmd, false, transport));
         }

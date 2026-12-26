@@ -111,6 +111,7 @@ beforeEach(() => {
     removeEventListener: () => {},
   }));
   bridge.invoke.mockImplementation(async (command: string) => {
+    if (command === "mcp_config_diagnostics") return [];
     if (command === "mcp_config_save" && refuse.length)
       throw new Error(refuse.shift());
     return onDisk;
@@ -461,6 +462,44 @@ it("sends the selected Space ID without a project path", async () => {
   expect(bridge.invoke).toHaveBeenCalledWith("mcp_config_read", {
     spaceId: "space-a",
   });
+});
+
+it("matches diagnostics to the agent within each v2 variant", async () => {
+  onDisk = config({
+    claude: { docs: files },
+    codex: { docs: { ...files, group: 2 } },
+    opencode: { docs: { ...files, group: 2 } },
+  });
+  bridge.invoke.mockImplementation(async (command: string) =>
+    command === "mcp_config_diagnostics"
+      ? [
+          {
+            agent: "codex",
+            name: "docs",
+            status: "Missing",
+            reason: "Executable not found.",
+          },
+        ]
+      : onDisk,
+  );
+  await open("space-a");
+  const warning = await screen.findByText("not found");
+  expect(warning.title).toContain("codex");
+  expect(warning.closest("li")?.textContent).toContain("docs");
+  expect(
+    warning.closest("li")?.querySelector('[aria-label="Codex"]'),
+  ).toBeTruthy();
+  expect(bridge.invoke).toHaveBeenCalledWith("mcp_config_diagnostics", {
+    spaceId: "space-a",
+  });
+  fireEvent.click(button("Refresh checks"));
+  await vi.waitFor(() =>
+    expect(
+      bridge.invoke.mock.calls.filter(
+        ([cmd]) => cmd === "mcp_config_diagnostics",
+      ),
+    ).toHaveLength(2),
+  );
 });
 
 it("prevents repeated submits and requires review after a partial save", async () => {

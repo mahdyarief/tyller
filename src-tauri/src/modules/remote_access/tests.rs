@@ -33,6 +33,7 @@ fn only_the_granted_app_document_can_move_a_space_to_itself_or_main() {
         "host_stop_detached",
         "host_stop_all_detached",
         "host_reattach_detached",
+        "mcp_config_diagnostics",
         "mcp_config_read",
         "mcp_config_save",
         "agent_usage_snapshot",
@@ -922,6 +923,61 @@ fn scoped_host_fixture(grant: crate::modules::web_remote::Grant) -> ScopedHostFi
         space_b,
         _dir: dir,
     }
+}
+
+#[tokio::test]
+async fn browser_mcp_diagnostics_requires_the_same_granted_space_as_read() {
+    use crate::modules::web_remote::Grant;
+    let fixture = scoped_host_fixture(Grant::ALL);
+    let app = fixture.app.handle();
+    let args = serde_json::json!({"spaceId":fixture.space_a});
+    std::fs::write(
+        std::path::Path::new(&fixture.root).join(".mcp.json"),
+        r#"{"mcpServers":{"docs":{"command":"./FAKE"}}}"#,
+    )
+    .unwrap();
+    let result = browser_mcp_config_diagnostics(app, &fixture.scope, &args)
+        .await
+        .unwrap();
+    assert_eq!(result[0]["agent"], "claude");
+    assert_eq!(result[0]["name"], "docs");
+    assert_eq!(result[0]["status"], "Missing");
+    assert!(!result.to_string().contains("FAKE"));
+    let other = serde_json::json!({"spaceId":fixture.space_b});
+    assert_eq!(
+        browser_mcp_config_diagnostics(app, &fixture.scope, &other)
+            .await
+            .unwrap(),
+        serde_json::json!([])
+    );
+    let legacy = serde_json::json!({"root":fixture.root});
+    assert!(browser_mcp_config_diagnostics(app, &fixture.scope, &legacy)
+        .await
+        .is_err());
+    for scope in [
+        AccessScope {
+            space_ids: [fixture.space_b.clone()].into(),
+            ..fixture.scope.clone()
+        },
+        AccessScope {
+            grant_epoch: fixture.scope.grant_epoch + 1,
+            ..fixture.scope.clone()
+        },
+    ] {
+        assert!(browser_mcp_config_diagnostics(app, &scope, &args)
+            .await
+            .is_err());
+    }
+    let denied = scoped_host_fixture(Grant {
+        app: false,
+        ..Grant::ALL
+    });
+    let args = serde_json::json!({"spaceId":denied.space_a});
+    assert!(
+        browser_mcp_config_diagnostics(denied.app.handle(), &denied.scope, &args)
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

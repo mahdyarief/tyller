@@ -2,6 +2,7 @@
 //! reads a projected view and replaces each validated file atomically, keeping secrets,
 //! foreign keys, comments and backups.
 
+pub(crate) mod diagnostics;
 mod projection;
 mod text;
 
