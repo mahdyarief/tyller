@@ -9,7 +9,7 @@ use crate::modules::git::types::{
 };
 use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
 
-async fn blocking<F, T>(app: AppHandle, f: F) -> Result<T, String>
+pub(super) async fn blocking<F, T>(app: AppHandle, f: F) -> Result<T, String>
 where
     F: FnOnce(&WorkspaceRegistry) -> Result<T, String> + Send + 'static,
     T: Send + 'static,
