@@ -173,7 +173,7 @@ async function slowstartFlow(run) {
   check("slowstart: /api/me does not say unassigned while they load", (await me()) !== false);
   run.release();
   const end = Date.now() + 40_000;
-  while (!(await run.page.locator("button[title=Agents][aria-expanded]").first().isVisible().catch(() => false))) {
+  while (!(await run.page.getByText("Default", { exact: true }).first().isVisible().catch(() => false))) {
     if (Date.now() > end) fail(`slowstart: the page did not open by itself: ${(await text()).slice(0, 160)}`);
     await sleep(200);
   }

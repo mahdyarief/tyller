@@ -297,9 +297,9 @@ export async function flow(run) {
     const page = await run.newPage(context, `${name}-new-copy`);
     await page.goto(`${run.base}/app/`);
     await run.waitAppReady(page, `${name} new copy`);
-    await run.openPanel(page);
     newPages[name] = page;
   }
+  // Check the saved setting on Default after both pages select it.
   await run.alignWindows(newPages.wide, newPages.narrow, "wide-new-copy", "narrow-new-copy");
   for (const [name, page] of Object.entries(newPages)) {
     await run.openPanel(page);

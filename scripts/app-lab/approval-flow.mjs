@@ -7,6 +7,7 @@
 // The second worker is Kilo Code, which starts as any built-in agent.
 import fs from "node:fs";
 import path from "node:path";
+import { enableAgents } from "./lab-common.mjs";
 
 export async function approvalFlow(run, check, { cli = false, own = false } = {}) {
   const { wide, narrow } = run;
@@ -62,6 +63,7 @@ export async function approvalFlow(run, check, { cli = false, own = false } = {}
     for (const [name, page] of pages) await spaceOf(name, name, page, home.id);
     // The page closes the panel on a move, a moment later than it shows the Space.
     await first.waitFor({ state: "hidden" });
+    await enableAgents(wide, home.name);
   }
   const panel = await run.openPanel(wide);
   await run.choose(wide, "Coordinator agent", cli ? "OpenCode" : "Codex");

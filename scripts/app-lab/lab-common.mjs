@@ -54,6 +54,19 @@ export async function portFree(port) {
     return true;
   }
 }
+/** The first paired device can enable orchestration in Settings for its active Space. */
+export async function enableAgents(page, space = "Default") {
+  const button = page.locator("button[title=Agents][aria-expanded]");
+  if (await button.isVisible()) return;
+  await page.evaluate(() => (location.hash = "#settings/orchestration"));
+  const toggle = page.getByRole("switch", { name: `Agent Orchestration for ${space}`, exact: true });
+  await toggle.waitFor();
+  if (!(await toggle.isChecked())) await toggle.click();
+  await page.waitForFunction(() => document.querySelector('[role="switch"][aria-checked="true"]'));
+  await page.evaluate(() => (location.hash = ""));
+  await button.waitFor();
+}
+
 export async function closePanel(run, page) {
   const panel = run.panel(page);
   if (await panel.isVisible().catch(() => false)) await panel.getByRole("button", { name: "Close", exact: true }).click();
