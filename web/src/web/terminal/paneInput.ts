@@ -6,6 +6,7 @@ import {
 } from "@/features/terminal/ghostty/input/keyRouting";
 import {
   type MousePoint,
+  tapReports,
   wheelReports,
 } from "@/features/terminal/ghostty/input/TerminalMouse";
 import {
@@ -177,6 +178,21 @@ export function createPaneInput(pane: PaneState) {
     sendBytes(encodePaste(model, text), true);
   };
 
+  const cellSize = () => ({
+    width: refs.cellWidth * fitScale(),
+    height: refs.cellHeight * fitScale(),
+  });
+
+  const tap = (event: PointerEvent) => {
+    const model = refs.modelRef;
+    if (!model?.modes().mouseTracking || !refs.input || event.shiftKey) return;
+    const bytes = tapReports(
+      { model, pointerTarget: refs.input, cellSize },
+      event,
+    );
+    if (bytes) sendBytes(bytes, true);
+  };
+
   /** A wheel turn or a swipe, positive toward newer output, as the desktop routes it. */
   const scroll = (point: MousePoint, delta: number, deltaMode = 0) => {
     const model = refs.modelRef;
@@ -193,10 +209,7 @@ export function createPaneInput(pane: PaneState) {
         : "scrollback";
     // Ctrl+wheel and a trackpad pinch zoom the page.
     if (route !== "scrollback" && point.ctrlKey) return;
-    const cell = {
-      width: refs.cellWidth * fitScale(),
-      height: refs.cellHeight * fitScale(),
-    };
+    const cell = cellSize();
     const count = wheelMotion.push(
       route,
       wheelUnits(
@@ -272,6 +285,7 @@ export function createPaneInput(pane: PaneState) {
     },
   );
   return {
+    tap,
     scroll,
     attachInput,
     handleKeyDown,

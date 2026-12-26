@@ -34,9 +34,8 @@ export type TerminalSelectionControllerOptions = {
   readonly shouldIgnoreTarget: (target: EventTarget | null) => boolean;
   readonly onChange: () => void;
   /**
-   * Select on a plain drag even while the program tracks the mouse. The web
-   * terminal sends no mouse reports, so its drag has no other use; the desktop
-   * keeps Shift+drag.
+   * The web terminal reserves plain drags for selection even while the
+   * program tracks the mouse. The desktop keeps Shift+drag.
    */
   readonly selectWhileMouseTracking?: boolean;
   /**
@@ -45,6 +44,7 @@ export type TerminalSelectionControllerOptions = {
    */
   readonly touchSelection?: boolean;
   readonly touchLongPressMs?: number;
+  readonly onTouchTap?: (event: PointerEvent) => void;
   /** The selection claimed the pointer: focus the input and activate the pane. */
   readonly onSelectionPress?: () => void;
 };
@@ -55,6 +55,12 @@ export type TouchPress = {
   readonly y: number;
   readonly timer: ReturnType<typeof setTimeout>;
 };
+
+export function movedBeyondTap(press: TouchPress, event: PointerEvent): boolean {
+  const dx = event.clientX - press.x;
+  const dy = event.clientY - press.y;
+  return dx * dx + dy * dy >= TOUCH_MOVE_THRESHOLD_PX ** 2;
+}
 
 export function shouldStartTerminalSelection(
   event: Pick<

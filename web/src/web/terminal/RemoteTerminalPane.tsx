@@ -55,11 +55,12 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
     () => [hostEl(), props.ptyId, restarts()] as const,
     ([hostEl, ptyId]) => {
       if (!hostEl) return;
-      return startFeed(pane, hostEl, ptyId);
+      return startFeed(pane, hostEl, ptyId, tap);
     },
   );
 
   const {
+    tap,
     scroll,
     attachInput,
     handleKeyDown,
@@ -97,7 +98,14 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
             "touch-action": "pan-x",
             background: props.app ? background() : undefined,
           }}
-          onPointerDown={fits() ? () => setActive((n) => n + 1) : undefined}
+          // A fit request temporarily unscales the grid. Hit-test a touch
+          // against the displayed cells before requesting another fit.
+          onPointerDown={(event) => {
+            if (fits() && event.pointerType !== "touch") setActive((n) => n + 1);
+          }}
+          onPointerUp={(event) => {
+            if (fits() && event.pointerType === "touch") setActive((n) => n + 1);
+          }}
           onWheel={(event) => {
             const el = event.currentTarget;
             // A browser turns Shift+wheel into sideways motion.

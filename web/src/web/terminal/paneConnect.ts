@@ -23,7 +23,10 @@ import type { PaneState } from "./paneState";
 import { createStream, type PaneStream } from "./paneStream";
 
 /** Builds the model and the renderer, and follows the host's stream. */
-function openStream(stream: PaneStream & PanePaint) {
+function openStream(
+  stream: PaneStream & PanePaint,
+  tap: (event: PointerEvent) => void,
+) {
   const {
     props,
     colorModel,
@@ -94,6 +97,7 @@ function openStream(stream: PaneStream & PanePaint) {
         shouldIgnoreTarget: () => run.linkPress,
         selectWhileMouseTracking: true,
         touchSelection: true,
+        onTouchTap: tap,
         onSelectionPress: activate,
         onChange: () => {
           setHasSelection(run.selectionController?.value != null);
@@ -341,8 +345,9 @@ export function startFeed(
   pane: PaneState,
   hostEl: HTMLDivElement,
   ptyId: number,
+  tap: (event: PointerEvent) => void,
 ): () => void {
   const stream = createStream(pane, hostEl, ptyId);
-  openStream({ ...stream, ...createPaint(stream) });
+  openStream({ ...stream, ...createPaint(stream) }, tap);
   return stream.dispose;
 }

@@ -1376,7 +1376,7 @@ describe("RemoteTerminal text selection", () => {
   function program(modes: number[], alternateScreen = false) {
     const { model } = modelMock;
     vi.spyOn(model, "modes").mockReturnValue({
-      mouseTracking: modes.includes(1002),
+      mouseTracking: modes.some((mode) => [9, 1000, 1002, 1003].includes(mode)),
       alternateScreen,
     } as never);
     vi.spyOn(model, "mode").mockImplementation(((mode: number) =>
@@ -1397,6 +1397,57 @@ describe("RemoteTerminal text selection", () => {
     touchEvent(el, "touchmove", [{ clientX: 20, clientY: to }]);
     touchEvent(el, "touchend", []);
   };
+
+  it.each([9, 1000, 1002, 1003])(
+    "reports one touch tap in DEC mode %i",
+    async (mode) => {
+      setup({ zoom: 0.5, rect: { width: 320, height: 192 } });
+      program([mode, 1006]);
+      const view = render(() => <RemoteTerminal ptyId={1} typing app />);
+      const input = await ready(view);
+      const point = { pointerType: "touch", clientX: 10, clientY: 20 };
+      pointerOn(input, "pointerdown", point);
+      expect(apiMock.sendInput).not.toHaveBeenCalled();
+      pointerOn(input, "pointerup", point);
+      expect(apiMock.sendInput).toHaveBeenCalledTimes(1);
+      expect(sent(0)).toBe("\x1b[<0;3;3M" + (mode === 9 ? "" : "\x1b[<0;3;3m"));
+      view.unmount();
+    },
+  );
+
+  it("keeps a tracked tap local in a read-only pane", async () => {
+    setup();
+    program([1000, 1006]);
+    const view = render(() => <RemoteTerminal ptyId={1} />);
+    const input = await ready(view);
+    const point = { pointerType: "touch", clientX: 20, clientY: 40 };
+    pointerOn(input, "pointerdown", point);
+    pointerOn(input, "pointerup", point);
+    expect(apiMock.sendInput).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it("reports only completed taps while mouse tracking is on", async () => {
+    setup();
+    const view = render(() => <RemoteTerminal ptyId={1} typing />);
+    const input = await ready(view);
+    const point = { pointerType: "touch", clientX: 20, clientY: 40 };
+    pointerOn(input, "pointerdown", point);
+    pointerOn(input, "pointerup", point);
+    program([1000]);
+    drag(input, [20, 40], [20, 80], { pointerType: "touch" });
+    pointerOn(input, "pointerdown", point);
+    pointerOn(input, "pointercancel", point);
+    pointerOn(input, "pointerup", point);
+    pointerOn(input, "pointerdown", point);
+    pointerOn(input, "pointerdown", { ...point, pointerId: 2 });
+    pointerOn(input, "pointerup", point);
+    expect(apiMock.sendInput).not.toHaveBeenCalled();
+    pointerOn(input, "pointerdown", point);
+    pointerOn(input, "pointerup", point);
+    expect(sent(0)).toBe("\x1b[M ##\x1b[M###");
+    view.unmount();
+  });
 
   it.each([
     ["wheel reports", [1002, 1006], true, "\x1b[<64;3;3M", "\x1b[<65;3;3M"],
