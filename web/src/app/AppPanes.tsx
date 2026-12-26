@@ -17,6 +17,8 @@ import { createEffect, createMemo, For, Loading, lazy, Show } from "solid-js";
 
 const DiagramPanel = lazy(() => import("@/features/diagram/DiagramPanel"));
 
+const MindMapPanel = lazy(() => import("@/features/markdown/MindMapPanel"));
+
 const WorkspaceAgents = lazy(() => import("@/features/sidebar/WorkspaceAgents"));
 
 const DesktopTabsPanel = lazy(() => import("@/features/web-remote/panels"), {
@@ -99,11 +101,11 @@ export function createAppPanes(app: AppAgentActions) {
     activeTerminal,
     refs,
   } = app;
-  const renderSidebarView = (view: SidebarView) => view === "diagrams" ? (
+  const renderFilePanel = (FilePanel: typeof DiagramPanel) => (
     <Loading>
       <Show when={meta()?.id} keyed>
         {(_spaceId) => (
-          <DiagramPanel
+          <FilePanel
             root={meta()?.root ?? ""}
             workspace={environment() ?? null}
             onOpen={(path) => {
@@ -114,6 +116,11 @@ export function createAppPanes(app: AppAgentActions) {
         )}
       </Show>
     </Loading>
+  );
+  const renderSidebarView = (view: SidebarView) => view === "diagrams" ? (
+    renderFilePanel(DiagramPanel)
+  ) : view === "mind-maps" ? (
+    renderFilePanel(MindMapPanel)
   ) : view === "agents" ? (
     <Loading>
       <WorkspaceAgents
