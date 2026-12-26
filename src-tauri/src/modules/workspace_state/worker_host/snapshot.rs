@@ -182,6 +182,9 @@ impl Workers {
                     row["pasteState"] = json!(state);
                 }
             }
+            if view.permissions.allows(Permission::Assign) {
+                run.add_wait(&mut row);
+            }
             runs.push(row);
         }
         runs.sort_by_key(|r| r["tabId"].as_u64());
@@ -228,5 +231,50 @@ impl Workers {
         json!({"runs":runs,"finished":finished,"tasks":tasks,"ended":ended,
             "canSetStatus":view.permissions.allows(Permission::Assign),
             "canClear":view.permissions.allows(Permission::Assign)})
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RunWait {
+    reason: &'static str,
+    source: &'static str,
+    pub(super) observed_at: u64,
+}
+
+impl RunWait {
+    pub(super) fn observed(result: TypeBrief, observed_at: u64) -> Option<Self> {
+        let (reason, source) = match result {
+            TypeBrief::Trust => ("trust", "prompt"),
+            TypeBrief::SignIn => ("sign_in", "prompt"),
+            TypeBrief::Question => ("input", "prompt"),
+            TypeBrief::AfterPrompt(reason) => (reason, "prompt"),
+            TypeBrief::Timeout => ("timeout", "readiness"),
+            TypeBrief::NotReady | TypeBrief::Pasted => ("unknown", "readiness"),
+            TypeBrief::Sent => ("clear", "readiness"),
+            TypeBrief::Stopped | TypeBrief::Typed => return None,
+        };
+        Some(Self {
+            reason,
+            source,
+            observed_at,
+        })
+    }
+}
+
+impl Live {
+    pub(super) fn add_wait(&self, row: &mut Value) {
+        if self.manual || self.hidden || self.complete || self.is_freebuff() {
+            return;
+        }
+        if self.report_state.as_deref() == Some("question") {
+            row["wait"] = json!(RunWait {
+                reason: "input",
+                source: "report",
+                observed_at: self.hands.reported_at,
+            });
+        } else if let Some(wait) = &self.wait {
+            row["wait"] = json!(wait);
+        }
     }
 }
