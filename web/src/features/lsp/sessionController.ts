@@ -1,13 +1,12 @@
 import { drivePathKey } from "@/core/desktopPaths";
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { type LspPreset, serverForLanguage } from "@/core/lspPresets";
+import { type LspPreset, serverById, serverForLanguage } from "@/core/lspPresets";
 import { pathToFileUri } from "@/features/lsp/lib/uri";
-import { CRASH_WINDOW_MS, MAX_CRASHES, MAX_SESSIONS_PER_PRESET, basename, EVICTION_MIN_AGE_MS, CRASH_COOLDOWN_MS, IDLE_SHUTDOWN_MS, SHUTDOWN_TIMEOUT_MS } from "./sessionTypes";
+import { CRASH_WINDOW_MS, MAX_CRASHES, MAX_SESSIONS_PER_PRESET, basename, firstLine, EVICTION_MIN_AGE_MS, CRASH_COOLDOWN_MS, IDLE_SHUTDOWN_MS, SHUTDOWN_TIMEOUT_MS } from "./sessionTypes";
 import type { Platform, Managed, Starting, LspDocHandle, LspTransport } from "./sessionTypes";
 
 export function createLspSessionController(platform: Platform) {
-
   const sessions = new Map<string, Managed>();
   const creating = new Map<string, Starting>();
   const stopping = new Map<string, Promise<void>>();
@@ -42,7 +41,10 @@ export function createLspSessionController(platform: Platform) {
     );
     if (!preset) return null;
     if (prefs.lspActivation[preset.id] !== "enabled") return null;
-    if (!(await platform.detectBinary(preset.command))) return null;
+    if (!(await platform.detectBinary(preset.command))) {
+      platform.runtime.setFailed(preset.id, `Command not found: ${preset.command}`);
+      return null;
+    }
 
     // No project root means no session: a per-directory fallback multiplied
     // servers per open file and burned gigabytes.
@@ -220,7 +222,8 @@ export function createLspSessionController(platform: Platform) {
       });
     } catch (e) {
       recordCrash(key);
-      store.removeSession(key, preset.id);
+      store.removeSessionQuiet(key);
+      store.setFailed(preset.id, firstLine(String(e)));
       platform.reportError(`${preset.name} language server failed to start`, {
         description: String(e),
       });
@@ -228,6 +231,9 @@ export function createLspSessionController(platform: Platform) {
     }
 
     const rootUri = pathToFileUri(root);
+    // CodeMirror reports initialization errors through onError and resolves its promise.
+    let initialized = false;
+    let initializationError = "";
     const client = new TyllerLspClient({
       transport,
       rootUri,
@@ -235,8 +241,11 @@ export function createLspSessionController(platform: Platform) {
       documentUri: rootUri,
       languageId: "",
       initializationOptions: preset.initializationOptions,
-      onClose: () => handleServerExit(key, transport),
-      onError: (e) => console.error(`[lsp:${preset.id}]`, e),
+      onClose: () => handleServerExit(key, transport, initialized),
+      onError: (e) => {
+        if (!initialized) initializationError ||= firstLine(e.message);
+        console.error(`[lsp:${preset.id}]`, e);
+      },
     });
 
     const managed: Managed = {
@@ -259,7 +268,7 @@ export function createLspSessionController(platform: Platform) {
     // Exit can beat the map insert when the binary dies instantly (e.g. a
     // rustup proxy for an uninstalled component); reap it here.
     if (transport.exitInfo) {
-      handleServerExit(key, transport);
+      handleServerExit(key, transport, false);
       return null;
     }
 
@@ -268,10 +277,14 @@ export function createLspSessionController(platform: Platform) {
         if (sessions.get(key) !== managed || managed.closing) return;
         const runtime = platform.runtime;
         if (!client.ready) {
-          runtime.setFailed(preset.id, "The server did not initialize.");
+          runtime.setFailed(
+            preset.id,
+            initializationError || `${preset.command} did not reply to initialize.`,
+          );
           void closeSession(managed, true).catch(reportStopFailure);
           return;
         }
+        initialized = true;
         runtime.clearFailed(preset.id);
         runtime.upsertSession({
           key,
@@ -287,7 +300,7 @@ export function createLspSessionController(platform: Platform) {
     return managed;
   }
 
-  function handleServerExit(key: string, transport: LspTransport): void {
+  function handleServerExit(key: string, transport: LspTransport, initialized: boolean) {
     const managed = sessions.get(key);
     if (!managed || managed.transport !== transport) return;
     if (managed.closing) {
@@ -304,38 +317,38 @@ export function createLspSessionController(platform: Platform) {
     managed.client.close();
     platform.runtime.removeSessionQuiet(key);
     const info = managed.transport.exitInfo;
-    // Budget kills don't respawn: reloading would repay the startup peak
-    // that got the server killed. Restart from the pill is explicit.
-    if (info?.reason) {
+    const tail = firstLine(info?.stderrTail ?? "");
+    // A failed launch or a forced stop needs an explicit restart.
+    if (!initialized || info?.reason) {
+      const reason =
+        info?.reason || tail ||
+        `${managed.preset.command} exited before initialization (code ${info?.code ?? "unknown"}).`;
       crashTimes.set(
         key,
         Array.from({ length: MAX_CRASHES }, () => Date.now()),
       );
-      platform.runtime.setFailed(managed.preset.id, info.reason);
+      platform.runtime.setFailed(managed.preset.id, reason);
       platform.reportError(`${managed.preset.name} language server stopped`, {
-        description: info.reason,
+        description: reason,
       });
       return;
     }
-    const tail = info?.stderrTail;
     if (crashedOut(key)) {
       platform.runtime.setFailed(
         managed.preset.id,
-        tail ? tail.slice(-300) : "The server kept crashing.",
+        tail || "The server kept crashing.",
       );
       platform.reportError(
         `${managed.preset.name} language server keeps crashing`,
         {
-          description: tail
-            ? tail.slice(-300)
-            : "Giving up for this workspace.",
+          description: tail || "Giving up for this workspace.",
         },
       );
       return;
     }
     if (tail) {
       platform.reportError(`${managed.preset.name} language server exited`, {
-        description: tail.slice(-300),
+        description: tail,
       });
     }
     // Delay the re-acquire trigger so an OOM-killed server doesn't respawn
@@ -447,6 +460,8 @@ export function createLspSessionController(platform: Platform) {
   async function restartPresetSessions(presetId: string): Promise<void> {
     await stopPresetSessions(presetId);
     const store = platform.runtime;
+    const preset = serverById(presetId, platform.preferences().lspCustomServers);
+    if (preset) await platform.detectBinary(preset.command, true);
     store.clearFailed(presetId);
     store.bumpGeneration(presetId);
   }

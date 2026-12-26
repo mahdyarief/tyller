@@ -238,13 +238,14 @@ pub async fn lsp_spawn(
     state.reserve(id, window.label().to_owned(), identity)?;
     let spawn_log = format!("cmd={command} root={}", root.display());
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let binary = env::resolve_binary(&command)
+        let (binary, path) = env::resolve_for_spawn(&command)
             .ok_or_else(|| format!("lsp: binary not found: {command}"))?;
         let extra_env = env.unwrap_or_default();
         let session = session::spawn(
             id,
             app.clone(),
             &binary,
+            path,
             &args,
             &extra_env,
             &root,
