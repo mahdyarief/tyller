@@ -58,7 +58,7 @@ export class Run {
     }
   }
 
-  /** Lets the stand-in coordinator go on (see gate() in fake-agent.mjs). */
+  /** Lets the stand-in coordinator go on (see gate() in fake_agent.mjs). */
   open(name) {
     fs.writeFileSync(path.join(this.home, "reach-fake", `go-${name}`), "");
   }
