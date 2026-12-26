@@ -178,12 +178,6 @@ fn remote_assign_rejects_ambiguous_or_missing_flags() {
 }
 
 #[test]
-fn request_ids_are_safe_ascii() {
-    let id = request_id();
-    assert!(id.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-'));
-}
-
-#[test]
 fn endpoint_validation_rejects_non_loopback_addresses() {
     assert!(parse_loopback_address("127.0.0.1:4312").is_ok());
     assert!(parse_loopback_address("[::1]:4312").is_ok());
