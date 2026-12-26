@@ -427,7 +427,9 @@ use hooks::Action;
 use hooks::{find, group_is_ours, hook_command, hook_group, json_after, move_to_new_name_in, pi_after};
 use plan::{apply_plan, plan, run_action};
 #[cfg(test)]
-use plan::{config_path, create_temp, plan_at, plan_in, read_existing, write_atomic};
+use plan::{config_path, plan_at, plan_in, read_existing};
+#[cfg(all(test, unix))]
+use plan::{create_temp, write_atomic};
 pub(crate) use hooks::move_to_new_name;
 pub(crate) use plan::turn_on_hooks;
 #[cfg(test)]

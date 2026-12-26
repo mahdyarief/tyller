@@ -224,10 +224,8 @@ use materialize::symlink;
 
 mod archive;
 pub use archive::*;
-#[cfg(test)]
-pub(crate) use archive::remove_with_shared;
-#[cfg(test)]
-pub(crate) use archive::complete_archive;
+#[cfg(all(test, unix))]
+pub(crate) use archive::{complete_archive, remove_with_shared};
 use archive::active_repo;
 
 #[derive(Debug, Serialize, specta::Type)]
