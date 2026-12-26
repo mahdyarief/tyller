@@ -25,6 +25,7 @@ const FILES = [
   "workspace_state/worker_host/caller.rs",
   "workspace_state/worker_host/changes.rs",
   "workspace_state/worker_host/continuation.rs",
+  "workspace_state/worker_host/continuation/leave.rs",
   "workspace_state/worker_host/coordinator.rs",
   "workspace_state/worker_host/coordinator/start.rs",
   "workspace_state/worker_host/delegation.rs",
@@ -34,6 +35,7 @@ const FILES = [
   "workspace_state/worker_host/delegation/proposals.rs",
   "workspace_state/worker_host/delegation/replies.rs",
   "workspace_state/worker_host/execute.rs",
+  "workspace_state/worker_host/execute/review.rs",
   "workspace_state/worker_host/files.rs",
   "workspace_state/worker_host/panel_topic.rs",
   "workspace_state/worker_host/reserve.rs",
@@ -50,7 +52,7 @@ const TEXT = '"((?:[^"\\\\]|\\\\[\\s\\S])*)"';
 const PLACES = [
   `(?:\\bErr|\\bok_or|\\bmap_err)\\(\\s*(?:\\|[^|]*\\|\\s*)?${TEXT}`,
   `TaskError::new\\(\\s*${TEXT}`,
-  `\\bconst STILL_RUNNING: &str = ${TEXT}`,
+  `\\bconst\\s+STILL_RUNNING\\s*:\\s*&str\\s*=\\s*${TEXT}`,
 ];
 /** The error types whose code or text the host sends. */
 const TYPES = [

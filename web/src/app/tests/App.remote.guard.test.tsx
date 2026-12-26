@@ -33,53 +33,10 @@ vi.mock("@/app/windowLifecycle", () => ({
     close: { pending: () => null, request: vi.fn(), cancel: vi.fn() },
   }),
 }));
-vi.mock("@/core/commands", () => {
-  // Inline guard: read allowlist from Rust sources (no copies).
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const root = process.cwd();
-  const files = [
-    "src-tauri/src/modules/web_remote/app/invoke.rs",
-    "src-tauri/src/modules/web_remote/app/scoped.rs",
-  ];
-  const allowed = new Set<string>();
-  for (const rel of files) {
-    let src = "";
-    try { src = fs.readFileSync(path.resolve(root, rel), "utf8"); } catch { continue; }
-    const re = /const\s+(\w+)\s*:\s*&\[&str\]\s*=\s*&\[/g;
-    let m: RegExpExecArray | null = re.exec(src);
-    while (m !== null) {
-      // parse strings after match
-      let i = m.index + m[0].length;
-      let depth = 1;
-      while (i < src.length && depth > 0) {
-        const ch = src[i];
-        if (ch === "[") depth++;
-        else if (ch === "]") { depth--; if (depth === 0) break; }
-        else if (ch === '"' && depth === 1) {
-          let j = i + 1; let s = "";
-          while (j < src.length && src[j] !== '"') { s += src[j]; j++; }
-          allowed.add(s); i = j;
-        }
-        i++;
-      }
-      m = re.exec(src);
-    }
-  }
-  const snakeToCamel = (s: string) => s.replace(/_([a-z])/g, (_: string, c: string) => c.toUpperCase());
-  const allowedCamel = new Set([...allowed].map(snakeToCamel));
-  const cmd = new Proxy({}, {
-    get(_t, prop) {
-      if (typeof prop === "symbol") return undefined;
-      const name = String(prop);
-      if (allowedCamel.has(name) || allowed.has(name)) {
-        return (..._args: unknown[]) => Promise.resolve(null);
-      }
-      return (..._args: unknown[]) => Promise.reject(new Error(`${name} is not permitted in remote mode`));
-    },
-  });
+vi.mock("@/core/commands", async () => {
+  const { makeGuardedCommand } = await import("./remoteAppHarness");
   return {
-    commands: cmd,
+    commands: makeGuardedCommand(),
     setRenderedWorkspaceStamp: vi.fn(),
     renderedWorkspaceStamp: vi.fn(() => null),
     useWorkspaceStamp: vi.fn(() => () => null),
