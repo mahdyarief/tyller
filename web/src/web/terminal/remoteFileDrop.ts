@@ -1,3 +1,4 @@
+import { leafAt } from "@/core/terminalSurfaceTarget";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import {
   encodeTerminalPaste,
@@ -48,15 +49,6 @@ export function registerRemotePty(
       if (focuses.has(leafId) && !(leaves.has(leafId))) focuses.delete(leafId);
     }
   };
-}
-
-function leafAt(x: number, y: number): number | null {
-  const leaf = document
-    .elementFromPoint(x, y)
-    ?.closest<HTMLElement>("[data-terminal-drop-leaf]");
-  if (!leaf) return null;
-  const id = Number(leaf.dataset.terminalDropLeaf);
-  return Number.isSafeInteger(id) ? id : null;
 }
 
 /** In-app drag target for /app/ terminals: pastes quoted paths into the PTY. */

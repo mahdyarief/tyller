@@ -3,6 +3,7 @@ import { toast } from "@/ui/toast";
 import { nativeDropClientPoint } from "@/core/nativeDropPoint";
 import { IS_WINDOWS } from "@/core/platform";
 import { shellDialect } from "@/core/shellQuote";
+import { leafAt } from "@/core/terminalSurfaceTarget";
 import {
   ghosttyPtyIdForLeaf,
   pasteIntoGhosttySession,
@@ -11,15 +12,6 @@ import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
 import { isTauri } from "@tauri-apps/api/core";
 import { listenWindowFileDrop } from "@/core/windowFileDrop";
 import { createSignal, onCleanup, onSettled } from "solid-js";
-
-function leafAt(x: number, y: number) {
-  const leaf = document
-    .elementFromPoint(x, y)
-    ?.closest<HTMLElement>("[data-terminal-drop-leaf]");
-  if (!leaf) return null;
-  const id = Number(leaf.dataset.terminalDropLeaf);
-  return Number.isSafeInteger(id) ? id : null;
-}
 
 export function createTerminalFileDrop() {
   const [target, setTarget] = createSignal<number | null>(null);

@@ -14,3 +14,13 @@ export function isTerminalSurfaceTarget(target: EventTarget | null): boolean {
     ) !== null
   );
 }
+
+/** Return the numeric leaf id under viewport coordinates `(x, y)`, if any. */
+export function leafAt(x: number, y: number): number | null {
+  const leaf = document
+    .elementFromPoint(x, y)
+    ?.closest<HTMLElement>("[data-terminal-drop-leaf]");
+  if (!leaf) return null;
+  const id = Number(leaf.dataset.terminalDropLeaf);
+  return Number.isSafeInteger(id) ? id : null;
+}
