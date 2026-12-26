@@ -1,4 +1,5 @@
 import { commands } from "@/core/commands";
+import { formatBytes } from "@/core/formatBytes";
 import { isMarkdownPath, isMermaidPath } from "@/core/utils";
 import { CodeEditor } from "@/features/editor/CodeEditor";
 import { pendingSplitTabs, splitTabs } from "@/features/preview/splitIntent";
@@ -38,12 +39,6 @@ const LazyMermaidPreview = lazy(
     export: "MermaidPreview",
   },
 );
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
 
 export function TextFilePane(props: TextFileProps) {
   const editorState: ReturnType<typeof createTextFilePane> = createTextFilePane(props);

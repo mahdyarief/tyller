@@ -1,6 +1,7 @@
 import { commands } from "@/core/commands";
 import { commands as editorCommands } from "@/core/editorBindings";
 import { isTabGone } from "@/core/errorMessage";
+import { formatBytes } from "@/core/formatBytes";
 import { watchPreviewFile } from "@/core/watchPreviewFile";
 import { CsvHeadPreview } from "@/features/editor/CsvHeadPreview";
 import { DocxPreview } from "@/features/editor/DocxPreview";
@@ -39,12 +40,6 @@ type EditorTab = PaneContentData<"editor">["tab"];
 const TextFilePane = lazy(() => import("./TextFilePane"), {
   export: "TextFilePane",
 });
-
-function formatBytes(n: number) {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
 
 function LoadingFile() {
   return (
