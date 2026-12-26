@@ -9,8 +9,7 @@ const css = ["globals.css", "theme.css"]
   .map((file) =>
     readFileSync(new URL(`../styles/${file}`, import.meta.url), "utf8"),
   )
-  .join("
-");
+  .join("\n");
 
 /** Every declaration value that makes an animation repeat forever. */
 function infiniteAnimations(source: string): string[] {
