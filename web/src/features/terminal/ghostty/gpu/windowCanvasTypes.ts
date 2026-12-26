@@ -1,5 +1,5 @@
 import type { Rgb } from "../core/packedCells";
-import type { CssRect, DeviceRect } from "./PaneRects";
+import type { CssRect, DeviceRect } from "./paneRects";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 
 /**

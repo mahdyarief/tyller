@@ -1,6 +1,6 @@
 import type { TerminalLinkHit } from "../core/terminalLinks";
 import type { GhosttyTerminalModelApi } from "../ghosttyTerminalModel";
-import type { DeviceRect } from "./PaneRects";
+import type { DeviceRect } from "./paneRects";
 import type { TerminalFitQueueDiagnostics } from "./TerminalFitQueue";
 import type { TerminalFontMetrics, TerminalGpuTheme } from "./terminalVisuals";
 

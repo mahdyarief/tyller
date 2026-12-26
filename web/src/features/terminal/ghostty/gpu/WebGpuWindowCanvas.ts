@@ -19,7 +19,7 @@ import {
   type DeviceRect,
   deviceRectsEqual,
   snapPaneRect,
-} from "./PaneRects";
+} from "./paneRects";
 import { snapOffsetCss } from "./TerminalFit";
 import { devicePixelScale } from "./terminalVisuals";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";

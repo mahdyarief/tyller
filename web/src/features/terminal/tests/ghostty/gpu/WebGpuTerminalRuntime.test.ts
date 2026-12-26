@@ -4,7 +4,7 @@ import {
   GPU_COMPLETION_TIMEOUT_MS,
   WebGpuTerminalRuntime,
 } from "../../../ghostty/gpu/WebGpuTerminalRuntime";
-import type { CssRect } from "../../../ghostty/gpu/PaneRects";
+import type { CssRect } from "../../../ghostty/gpu/paneRects";
 
 import {
   beginTerminalResizeInteraction,

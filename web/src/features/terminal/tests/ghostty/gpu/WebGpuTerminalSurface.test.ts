@@ -8,7 +8,7 @@ import type {
   GhosttyGpuFrame,
   GhosttyTerminalModelApi,
 } from "@/features/terminal/ghostty/ghosttyTerminalModel";
-import type { DeviceRect } from "@/features/terminal/ghostty/gpu/PaneRects";
+import type { DeviceRect } from "@/features/terminal/ghostty/gpu/paneRects";
 import {
   SCREEN_OFFSET,
   SCREEN_UNIFORM_BYTES,
