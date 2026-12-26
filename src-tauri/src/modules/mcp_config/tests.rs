@@ -83,7 +83,7 @@ fn sample() -> Value {
 
 fn seeded() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(CONFIG_FILE), pretty(&sample())).unwrap();
+    write(dir.path(), CONFIG_FILE, &pretty(&sample()));
     dir
 }
 
@@ -648,32 +648,39 @@ fn duplicate_keys_refused_in_nested_objects() {
 
 #[test]
 fn second_backup_failure_prevents_first_removal() {
-    let dir = seeded();
-    let root = dir.path();
-    write(root, ".agents/mcp_config.json", "{}");
-    let backup = root.join("private");
-    std::fs::create_dir(&backup).unwrap();
-    #[cfg(unix)]
-    std::fs::set_permissions(&backup, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
-    std::fs::create_dir(backup.join(".agents_mcp_config.json.tyller-backup")).unwrap();
-    let remove = change(root, "claude", json!({}), json!(["local"]));
-    let add = change(
-        root,
-        "antigravity",
-        json!({"new":edit(json!({"command":"node"}))}),
-        json!([]),
-    );
-    let result = save_with_backup(root, &backup, &json!([remove, add])).unwrap();
-    assert_eq!(result["results"][0]["status"], "pending");
-    assert_eq!(result["results"][1]["status"], "failed");
-    assert_eq!(
-        std::fs::read_to_string(root.join(CONFIG_FILE)).unwrap(),
-        pretty(&sample())
-    );
-    assert_eq!(
-        std::fs::read_to_string(root.join(".agents/mcp_config.json")).unwrap(),
-        "{}"
-    );
+    let added_file = ".agents/mcp_config.json";
+    // Additions stage before removals, but results follow the request order.
+    for (blocked, intact, failed) in [(added_file, CONFIG_FILE, 1), (CONFIG_FILE, added_file, 0)] {
+        let dir = seeded();
+        let root = dir.path();
+        write(root, added_file, "{}");
+        let backup = root.join("private");
+        // Use the platform's private backup permissions before blocking one path.
+        write_backup(&backup, intact, b"previous").unwrap();
+        std::fs::create_dir(file_io::backup_file(&backup, blocked)).unwrap();
+        let remove = change(root, "claude", json!({}), json!(["local"]));
+        let add = change(
+            root,
+            "antigravity",
+            json!({"new":edit(json!({"command":"node"}))}),
+            json!([]),
+        );
+        let result = save_with_backup(root, &backup, &json!([remove, add])).unwrap();
+        assert_eq!(result["results"][failed]["status"], "failed");
+        assert_eq!(result["results"][1 - failed]["status"], "pending");
+        assert_eq!(
+            std::fs::read(file_io::backup_file(&backup, intact)).unwrap(),
+            b"previous"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join(CONFIG_FILE)).unwrap(),
+            pretty(&sample())
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join(added_file)).unwrap(),
+            "{}"
+        );
+    }
 }
 
 #[test]

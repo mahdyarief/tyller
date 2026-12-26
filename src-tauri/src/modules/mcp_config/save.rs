@@ -229,7 +229,6 @@ fn prepare(root: &Path, agent: Agent, change: &Change) -> Result<Option<FileWrit
         apply(&mut doc, &mut place(name), stored.get(name), &next)
             .map_err(|_| format!("{file} cannot be edited"))?;
     }
-    #[cfg(unix)]
     if !change.allow_shared
         && old.is_some()
         && file_io::shared(&path)?
