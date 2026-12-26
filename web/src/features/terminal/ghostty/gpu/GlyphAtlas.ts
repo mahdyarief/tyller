@@ -1,13 +1,11 @@
 import { isBuiltinGlyph } from "./builtinGlyphs";
 import { isNeighbourAware, isNonGraphicsSymbol } from "./GlyphPlacement";
 import { GlyphRasterizer, type RasterizedGlyph } from "./GlyphRasterizer";
-import { SkylineAtlasAllocator } from "./SkylineAtlasAllocator";
 import type { TerminalFontMetrics } from "./terminalVisuals";
 import {
   ATLAS_FULL,
   COLOR_SIZES,
   COVERAGE_SIZES,
-  GLYPH_ENTRY_BYTES,
   GLYPH_ENTRY_FLAG_COLOR,
   GLYPH_ENTRY_FLAG_EXACT,
   GLYPH_ENTRY_FLAG_NEIGHBOUR,
@@ -18,6 +16,9 @@ import {
   type Plane,
   type Retired,
   bytesPerTexel,
+  createGlyphTable,
+  createPlane,
+  createPlaneTexture,
 } from "./glyphAtlasPlane";
 
 export {
@@ -349,7 +350,11 @@ export class GlyphAtlas {
   }
 
   private activate(): void {
-    const coverage = this.createPlane("r8unorm", COVERAGE_SIZES, "coverage");
+    const coverage = createPlane(
+      this.device,
+      "r8unorm",
+      COVERAGE_SIZES,
+    );
     this.coverage = coverage;
     try {
       this.placeholder = this.device.createTexture({
@@ -360,7 +365,7 @@ export class GlyphAtlas {
       });
       this.placeholderView = this.placeholder.createView();
       this.tableData = new Uint32Array(MIN_TABLE_ENTRIES * GLYPH_ENTRY_WORDS);
-      this.table = this.createTable(MIN_TABLE_ENTRIES);
+      this.table = createGlyphTable(this.device, MIN_TABLE_ENTRIES);
     } catch (error) {
       this.destroyGpu();
       throw error;
@@ -386,40 +391,8 @@ export class GlyphAtlas {
     this.table = null;
   }
 
-  private createPlane(
-    format: Plane["format"],
-    allSizes: readonly number[],
-    label: string,
-  ): Plane {
-    const limit = this.device.limits?.maxTextureDimension2D ?? 8_192;
-    const sizes = allSizes.filter((size) => size <= limit);
-    const size = sizes[0] ?? allSizes[0];
-    const texture = this.device.createTexture({
-      label: `Tyller terminal glyph ${label} atlas`,
-      size: [size, size],
-      format,
-      usage:
-        GPUTextureUsage.COPY_DST |
-        GPUTextureUsage.COPY_SRC |
-        GPUTextureUsage.TEXTURE_BINDING,
-    });
-    try {
-      return {
-        format,
-        sizes: sizes.length > 0 ? sizes : [size],
-        step: 0,
-        texture,
-        view: texture.createView(),
-        allocator: new SkylineAtlasAllocator(size, size),
-      };
-    } catch (error) {
-      texture.destroy();
-      throw error;
-    }
-  }
-
   private createColorPlane(): Plane {
-    const plane = this.createPlane("rgba8unorm", COLOR_SIZES, "color");
+    const plane = createPlane(this.device, "rgba8unorm", COLOR_SIZES);
     this.color = plane;
     this.generationValue += 1;
     return plane;
@@ -429,15 +402,7 @@ export class GlyphAtlas {
     if (plane.step + 1 >= plane.sizes.length) return false;
     const previousSize = plane.allocator.width;
     const size = plane.sizes[plane.step + 1];
-    const texture = this.device.createTexture({
-      label: `Tyller terminal glyph ${plane.format === "r8unorm" ? "coverage" : "color"} atlas`,
-      size: [size, size],
-      format: plane.format,
-      usage:
-        GPUTextureUsage.COPY_DST |
-        GPUTextureUsage.COPY_SRC |
-        GPUTextureUsage.TEXTURE_BINDING,
-    });
+    const texture = createPlaneTexture(this.device, plane.format, size);
     let view: GPUTextureView;
     try {
       view = texture.createView();
@@ -469,14 +434,6 @@ export class GlyphAtlas {
     return true;
   }
 
-  private createTable(entries: number): GPUBuffer {
-    return this.device.createBuffer({
-      label: "Tyller terminal glyph table",
-      size: entries * GLYPH_ENTRY_BYTES,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-  }
-
   private ensureTableCapacity(entries: number): void {
     const capacity = this.tableData.length / GLYPH_ENTRY_WORDS;
     if (entries <= capacity) return;
@@ -484,7 +441,7 @@ export class GlyphAtlas {
     while (next < entries) next *= 2;
     const data = new Uint32Array(next * GLYPH_ENTRY_WORDS);
     data.set(this.tableData);
-    const table = this.createTable(next);
+    const table = createGlyphTable(this.device, next);
     if (this.table) this.retire(this.table, this.table.size);
     this.table = table;
     this.tableData = data;
