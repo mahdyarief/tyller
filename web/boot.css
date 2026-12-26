@@ -8,42 +8,65 @@ html.light { background: #ffffff; color-scheme: light; }
   align-items: center; justify-content: center; gap: 18px;
   font: 500 12px ui-monospace, monospace;
   background: #1e1e1e; color: #a1a1aa;
-  animation: boot-in 0.2s ease-out 0.15s both;
 }
 html.light #boot-loading { background: #fff; color: #52525b; }
 @media (prefers-color-scheme: light) {
   html:not(.dark) #boot-loading { background: #fff; color: #52525b; }
 }
-#boot-loading img { width: 44px; height: 44px; opacity: 0.9; }
-/* One quiet indeterminate bar under the mark instead of a spinner. */
-#boot-loading .bar, .reconnect-bar {
-  position: relative; width: 96px; height: 2px; overflow: hidden;
-  border-radius: 2px; background: currentColor;
-  background: color-mix(in srgb, currentColor 25%, transparent);
+
+/* The HTML splash, monitor fallback and reconnect dialog share these two
+   elements. Vite embeds the small chevron mask in this first-paint sheet. */
+.tyller-mark, .tyller-track {
+  display: block; position: relative;
+  color: var(--foreground, light-dark(#111111, #e2e2e2));
 }
-/* Stepped like the app's .tyller-progress-sweep, not a repaint every frame. */
-#boot-loading .bar::after, .reconnect-bar::after {
-  content: ""; position: absolute; inset: 0; width: 25%;
-  border-radius: inherit; background: currentColor;
+.tyller-mark { width: 48px; height: 48px; }
+.tyller-mark::before, .tyller-mark::after, .tyller-track::after {
+  content: ""; position: absolute; background: currentColor;
 }
-#boot-loading .bar::after, [data-expanded] .reconnect-bar::after {
-  animation: boot-slide 1.6s steps(24, end) infinite;
+.tyller-mark::before {
+  inset: 0;
+  mask: url("./boot-chevron.svg") center / contain no-repeat;
 }
-.reconnect-mark { opacity: 0.9; }
+/* The cursor follows the original mark's baseline and stroke width. */
+.tyller-mark::after {
+  left: 58.7%; top: 66.2%; width: 23.6%; height: 9%;
+  border-radius: 999px;
+}
+.tyller-track {
+  width: 120px; height: 3px; overflow: hidden; border-radius: 999px;
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.tyller-track::after {
+  inset: 0; width: 100%; border-radius: inherit; opacity: 0.5;
+}
+
+/* The exit snapshot has no data-expanded attribute. Keep its mark still. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-expanded] .reconnect-mark { animation: reconnect-breathe 2s ease-in-out infinite; }
+  :is(#boot-loading, [data-expanded]) .tyller-mark::before {
+    animation: tyller-prompt 2s ease-in-out infinite;
+  }
+  :is(#boot-loading, [data-expanded]) .tyller-mark::after {
+    animation: tyller-cursor 2s ease-in-out infinite;
+  }
+  :is(#boot-loading, [data-expanded]) .tyller-track::after {
+    width: 32%;
+    animation: tyller-progress 1.8s ease-in-out infinite;
+  }
+  /* The words only appear when loading is slow enough to wonder about. */
+  #boot-loading .boot-label { animation: boot-in 0.3s ease-out 2.5s both; }
 }
-@keyframes reconnect-breathe {
-  0%, 100% { transform: scale(1); opacity: 0.9; }
-  50% { transform: scale(1.06); opacity: 1; }
+@keyframes tyller-prompt {
+  0%, 100% { transform: translateX(-3px); opacity: 0.45; }
+  30%, 75% { transform: translateX(0); opacity: 1; }
 }
-/* The words only appear when loading is slow enough to wonder about. */
-#boot-loading span { opacity: 0; animation: boot-in 0.3s ease-out 2.5s both; }
-@keyframes boot-slide {
-  from { transform: translateX(-100%); } to { transform: translateX(400%); }
+@keyframes tyller-cursor {
+  0%, 22%, 58%, 100% { opacity: 0.15; }
+  32%, 48%, 68%, 88% { opacity: 1; }
+}
+@keyframes tyller-progress {
+  0% { transform: translateX(-50%); opacity: 0.35; }
+  20%, 80% { opacity: 1; }
+  100% { transform: translateX(262.5%); opacity: 0.35; }
 }
 @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  #boot-loading, #boot-loading span { animation: none; opacity: 1; }
-  #boot-loading .bar::after, [data-expanded] .reconnect-bar::after { animation: none; width: 100%; opacity: 0.5; }
-}

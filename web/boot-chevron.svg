@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The chevron and pivot from docs/brand/tyller.svg, used as an alpha mask. -->
+  <g fill="none" stroke="black" stroke-width="92" stroke-linecap="round">
+    <path d="M227 724 527 524" opacity=".4"/>
+    <path d="M227 324 527 524"/>
+    <circle cx="527" cy="524" r="38" fill="black"/>
+  </g>
+</svg>

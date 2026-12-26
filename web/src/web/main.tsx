@@ -11,9 +11,9 @@ type Phase = "loading" | "pair" | "monitor" | "error";
 function BootLoading() {
   return (
     <div id="boot-loading" role="status" aria-live="polite" aria-label="Loading Tyller">
-      <img src="/logo.png" alt="" />
-      <div class="bar" aria-hidden="true" />
-      <span>Loading Tyller…</span>
+      <span class="tyller-mark" aria-hidden="true" />
+      <span class="tyller-track" aria-hidden="true" />
+      <span class="boot-label">Loading Tyller…</span>
     </div>
   );
 }
