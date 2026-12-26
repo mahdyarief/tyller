@@ -40,7 +40,7 @@ fn stale() -> GitError {
     GitError::command("worker cleanup", "assignment changed")
 }
 
-fn reason(report: &WorktreeRemoveReport) -> String {
+pub(super) fn reason(report: &WorktreeRemoveReport) -> String {
     use RemoveBlocker::*;
     let has = |b| report.blockers.contains(&b);
     if report.untracked_count > 0 {
@@ -412,17 +412,16 @@ pub(crate) fn inspect(
         .ok_or_else(stale)?
 }
 
-pub(crate) fn candidates(home: &Path) -> Result<Vec<TaskRecord>> {
+// Archived receipts also need to reach task history if a crash interrupted
+// publication. The host returns their last receipt without invoking Git.
+pub(crate) fn records(home: &Path) -> Result<Vec<TaskRecord>> {
     if !home.join(".tyller/task-worktrees.json").try_exists()? {
         return Ok(Vec::new());
     }
     Ok(Store::open(home)?
         .tasks()
         .iter()
-        .filter(|t| {
-            t.status != TaskStatus::Archived
-                && t.assignment.as_ref().is_some_and(|a| a.cleanup.is_some())
-        })
+        .filter(|t| t.assignment.as_ref().is_some_and(|a| a.cleanup.is_some()))
         .cloned()
         .collect())
 }

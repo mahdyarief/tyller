@@ -1,18 +1,25 @@
 import {
   commands,
   type TaskCreated,
+  type Settings_Serialize,
   type WorktreeCard_Serialize as Card,
   type GitBranchEntry_Serialize,
   type TreeOperation,
 } from "@/core/commands";
+import { listen } from "@tauri-apps/api/event";
+import { useTopic } from "@/core/state";
+import { formatBytes } from "@/core/formatBytes";
+import type { WorkerSession } from "./workerSession";
 import { errorMessage } from "@/core/errorMessage";
 import { hasFullAccess, isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { lossOf, RemoveWorktree } from "../source-control/RemoveWorktree";
 import { treeState } from "./worktreeCard";
 import { Button } from "@/ui/button";
+import { Switch } from "@/ui/switch";
 import { createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 type Props = {
+  session?: WorkerSession;
   root: string;
   spaceId: string;
   onOpen: (path: string) => void;
@@ -27,6 +34,7 @@ export default function WorkerWorktrees(props: Props) {
 }
 
 function Worktrees(props: Props) {
+  const settings = useTopic("settings") as { value?: Settings_Serialize };
   const root = untrack(() => props.root);
   const space = untrack(() => props.spaceId);
   const writable = () => !isRemoteWorkspace() || hasFullAccess();
@@ -65,8 +73,12 @@ function Worktrees(props: Props) {
   }
 
   onSettled(() => {
+    const stop = listen("tyller:worktree-changed", () => {
+      if (!disposed) void load();
+    }).catch(() => undefined);
     void load();
     return () => {
+      void stop.then((unlisten) => unlisten?.());
       disposed = true;
       generation++;
     };
@@ -100,6 +112,20 @@ function Worktrees(props: Props) {
     }
   }
 
+  async function change(update: () => Promise<unknown>) {
+    if (pending || !writable()) return;
+    pending = true;
+    setBusy(true);
+    try {
+      await update();
+      if (!disposed) await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      pending = false;
+      setBusy(false);
+    }
+  }
   const locked = () => busy() || checking() || !fresh();
   async function act(
     row: Card,
@@ -171,6 +197,29 @@ function Worktrees(props: Props) {
           Reload
         </Button>
       </header>
+      <Show when={settings.value}>
+        {(prefs) => (
+          <label
+            for="worktree-cleanup"
+            class="flex min-h-11 cursor-pointer items-center gap-4"
+          >
+            <Switch
+              id="worktree-cleanup"
+              checked={prefs().autoRemoveWorkerWorktrees}
+              disabled={busy() || !writable()}
+              onCheckedChange={(checked) => {
+                void change(() =>
+                  commands.settingsUpdate(
+                    { autoRemoveWorkerWorktrees: checked },
+                    null,
+                  ),
+                );
+              }}
+            />
+            Remove finished worker worktrees automatically
+          </label>
+        )}
+      </Show>
       <Show when={writable()} fallback={<p>Read only</p>}>
         <form
           class="space-y-1.5"
@@ -240,9 +289,13 @@ function Worktrees(props: Props) {
                 data-worktree={row.path}
               >
                 <div class="flex flex-wrap items-start justify-between gap-2">
-                  <strong>
+                  <strong class="min-w-0">
                     {row.taskId != null ? `#${row.taskId} · ` : ""}
-                    {row.name ?? "Git worktree"}
+                    {props.session
+                      ?.catalog()
+                      ?.tasks?.find((task) => task.id === row.taskId)?.title ??
+                      row.name ??
+                      (row.checkout ? "Git worktree" : "Unregistered folder")}
                   </strong>
                   <span class="rounded bg-muted px-2 py-0.5 text-[11px]">
                     {status.state}
@@ -263,6 +316,17 @@ function Worktrees(props: Props) {
                     </code>
                   </span>
                 </div>
+                <Show when={row.size}>
+                  {(size) => (
+                    <p>
+                      {size().truncated && "At least "}
+                      {formatBytes(size().bytes)} on disk
+                      {row.cacheStores?.length
+                        ? ` · Shared caches: ${row.cacheStores.join(", ")}`
+                        : ""}
+                    </p>
+                  )}
+                </Show>
                 <details class="text-koma-dim">
                   <summary class="cursor-pointer">
                     Folder · {row.path.split(/[\\/]/).pop()}
@@ -270,8 +334,51 @@ function Worktrees(props: Props) {
                   <code>{row.path}</code>
                 </details>
                 {status.why && <p>{status.why}</p>}
+                <Show when={row.history?.at(-1)}>
+                  {(last) => (
+                    <details>
+                      <summary class="cursor-pointer">{last().reason}</summary>
+                      <For each={row.history}>
+                        {(item) => (
+                          <p class="text-koma-dim">
+                            {new Date(item.at).toLocaleString()} ·{" "}
+                            <code>{item.tip.slice(0, 10)}</code> · {item.reason}
+                          </p>
+                        )}
+                      </For>
+                    </details>
+                  )}
+                </Show>
                 <Show when={writable()}>
                   <div class="flex flex-wrap gap-2">
+                    <Show
+                      when={
+                        props.session?.catalog()?.canManage &&
+                        row.runId &&
+                        row.id &&
+                        row.pinned != null
+                      }
+                    >
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={locked() || props.session?.busy()}
+                        onClick={() => {
+                          const { id, runId } = row;
+                          if (!id || !runId) return;
+                          void change(async () =>
+                            props.session?.act({
+                              kind: "pinWorktree",
+                              id,
+                              runId,
+                              pinned: !row.pinned,
+                            }),
+                          );
+                        }}
+                      >
+                        {row.pinned ? "Unpin" : "Pin"}
+                      </Button>
+                    </Show>
                     <Show when={row.canOpen}>
                       <Button
                         size="sm"

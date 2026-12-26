@@ -192,6 +192,7 @@ export default function TasksPage(props: TasksPageProps) {
             <summary>Isolated Git worktrees</summary>
             <Show when={showTrees()}>
               <WorkerWorktrees
+                session={session}
                 root={folder}
                 spaceId={session.scope.spaceId}
                 onOpen={(path) => session.onOpenWorktree?.(path)}

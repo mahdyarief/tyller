@@ -54,7 +54,7 @@ impl Workers {
                     r.revision,
                     r.task_revision,
                     run_status(r),
-                    (&r.report, file),
+                    (&r.report, file, &r.talk.checkout),
                     mail,
                     child,
                     (r.paste_state, r.is_free()),
@@ -62,7 +62,7 @@ impl Workers {
                 )
             })
             .collect();
-        runs.sort();
+        runs.sort_by_key(|row| row.0);
         let can_allow = self
             .coordinators
             .get(space)
@@ -76,6 +76,7 @@ impl Workers {
                     t.task_id.as_str(),
                     t.state.as_str(),
                     t.ended_at,
+                    &t.checkout,
                     self.finished_reach.get(&t.task_id).copied(),
                 )
             })

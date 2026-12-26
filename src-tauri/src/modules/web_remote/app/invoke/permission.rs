@@ -2,13 +2,12 @@
 
 use super::*;
 
-/// The one backend event a browser may follow: the state of the app's SSH
-/// connections, which `remote_state` already lets it read. Every other event
-/// may name folders of spaces this device was not given.
+/// Allow SSH state and a payload-free worktree invalidation. Browsers must
+/// request cards through the scoped command to see any paths.
 pub(super) fn is_browser_event(cmd: &str, body: &InvokeRequestBody) -> bool {
     matches!(cmd, "plugin:event|listen" | "plugin:event|unlisten")
         && matches!(body, InvokeRequestBody::Json(args)
-            if args.get("event").and_then(|e| e.as_str()) == Some(crate::modules::remote::commands::STATE_EVENT))
+            if matches!(args.get("event").and_then(|e| e.as_str()), Some(crate::modules::remote::commands::STATE_EVENT | "tyller:worktree-changed")))
 }
 
 /// A paired device with full access (input, tabs and app all true, the same as

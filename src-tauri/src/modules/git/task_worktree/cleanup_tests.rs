@@ -127,7 +127,7 @@ fn holds_are_specific_and_do_not_duplicate_history() {
         .reason
         .contains("Pinned"));
     assert_eq!(
-        candidates(&home).unwrap()[0]
+        records(&home).unwrap()[0]
             .assignment
             .as_ref()
             .unwrap()
@@ -181,7 +181,10 @@ fn interrupted_removal_never_deletes_a_replacement_or_a_remaining_branch() {
     repo.git(&["worktree", "remove", &task.path]);
     let receipt = check(&repo, &home, &task, RELEASED);
     assert!(receipt.removed && receipt.branch_kept);
-    assert!(candidates(&home).unwrap().is_empty());
+    let saved = records(&home).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].status, TaskStatus::Archived);
+    assert_eq!(check(&repo, &home, &saved[0], RELEASED), receipt);
     repo.git(&["worktree", "add", &task.path, &task.branch]);
     check(&repo, &home, &task, RELEASED);
     assert!(Path::new(&task.path).is_dir());
@@ -239,6 +242,9 @@ fn branch_refusal_records_partial_success_and_never_retries_the_delete() {
     repo.git(&["merge", "--ff-only", &task.branch]);
     let receipt = check(&repo, &home, &task, RELEASED);
     assert!(receipt.removed && receipt.branch_kept, "{receipt:?}");
-    assert!(candidates(&home).unwrap().is_empty());
+    let saved = records(&home).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].status, TaskStatus::Archived);
+    assert_eq!(check(&repo, &home, &saved[0], RELEASED), receipt);
     assert!(!repo.git(&["branch", "--list", &task.branch]).is_empty());
 }

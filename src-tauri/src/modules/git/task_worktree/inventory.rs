@@ -246,28 +246,32 @@ pub async fn task_worktree_inventory(
             workers.lock().ok()?.assignment_pty(&ptys, a, path)
         })
         .map_err(String::from)?;
-        let started = Instant::now();
-        for row in &mut rows {
-            let Some(entry) = &row.checkout else { continue };
-            let path = Path::new(&entry.path);
-            if !entry.exists
-                || !registry.is_authorized(path)
-                || !path.symlink_metadata().is_ok_and(|m| m.is_dir())
-                || !path.canonicalize().is_ok_and(|p| to_canon(p) == entry.path)
-            {
-                continue;
-            }
-            let budget = Duration::from_millis(750).saturating_sub(started.elapsed());
-            row.size = Some(measure(
-                path,
-                100_000,
-                budget.min(Duration::from_millis(250)),
-            ));
-            row.cache_stores = storage::cache_stores(path);
-        }
+        measure_rows(&registry, &mut rows);
         crate::modules::workspace_state::worker_host::cleanup::schedule(&app);
         Ok::<_, String>(rows)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+pub(super) fn measure_rows(registry: &WorkspaceRegistry, rows: &mut [AssignmentRow]) {
+    let started = Instant::now();
+    for row in rows {
+        let Some(entry) = &row.checkout else { continue };
+        let path = Path::new(&entry.path);
+        if !entry.exists
+            || !registry.is_authorized(path)
+            || !path.symlink_metadata().is_ok_and(|m| m.is_dir())
+            || !path.canonicalize().is_ok_and(|p| to_canon(p) == entry.path)
+        {
+            continue;
+        }
+        let budget = Duration::from_millis(750).saturating_sub(started.elapsed());
+        row.size = Some(measure(
+            path,
+            100_000,
+            budget.min(Duration::from_millis(250)),
+        ));
+        row.cache_stores = storage::cache_stores(path);
+    }
 }

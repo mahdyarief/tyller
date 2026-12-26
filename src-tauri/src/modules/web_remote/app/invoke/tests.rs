@@ -249,7 +249,7 @@ impl crate::modules::web_remote::access::AccessProvider for RootedAccess {
 }
 
 #[test]
-fn a_browser_follows_only_the_ssh_state_event() {
+fn a_browser_follows_ssh_state_and_payload_free_worktree_refresh() {
     let ask = |cmd: &str, event: &str| {
         is_browser_event(
             cmd,
@@ -259,6 +259,9 @@ fn a_browser_follows_only_the_ssh_state_event() {
     assert!(ask("plugin:event|listen", "remote://state"));
     assert!(ask("plugin:event|unlisten", "remote://state"));
     assert!(!ask("plugin:event|emit", "remote://state"));
+    assert!(ask("plugin:event|listen", "tyller:worktree-changed"));
+    assert!(ask("plugin:event|unlisten", "tyller:worktree-changed"));
+    assert!(!ask("plugin:event|emit", "tyller:worktree-changed"));
     assert!(!ask("plugin:event|listen", "fs:changed"));
     assert!(!is_browser_event(
         "plugin:event|listen",

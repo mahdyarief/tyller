@@ -4,7 +4,7 @@ use crate::modules::git::plumbing::common_dir;
 use crate::modules::pty::PtyState;
 use crate::modules::workspace_state::worker_host::Workers;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use worktree::{RemovalTarget, Usage};
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -25,6 +25,16 @@ pub struct WorktreeCard {
     pub can_open: bool,
     pub can_forget: bool,
     pub review: Option<WorktreeRemoveReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<DiskUsage>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cache_stores: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<CleanupReceipt>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -83,7 +93,7 @@ fn managed<'a>(
         integration_ref: &a.integration_ref,
         publication: match a.publication {
             Publication::Local => worktree::Publication::LocalOnly,
-            Publication::Remote { .. } => worktree::Publication::Unknown,
+            Publication::Unknown | Publication::Remote { .. } => worktree::Publication::Unknown,
         },
         created_by_tyller: false, // This confirmation keeps the branch.
         usage,
@@ -128,6 +138,9 @@ fn joined(
                 task: Some(task),
                 checkout: None,
                 live_pty: None,
+                orphan_path: None,
+                size: None,
+                cache_stores: vec![],
                 reason: if reason == InventoryReason::Unclaimed {
                     InventoryReason::UnverifiedCheckout
                 } else {
@@ -145,22 +158,28 @@ fn cards(app: &AppHandle, root: &str, space: &str, home: &Path) -> Result<Vec<Wo
     let ptys = app.state::<PtyState>();
     let repo = open(&registry, root, &WorkspaceEnv::Local)?;
     let common = common_dir(&repo)?;
-    let rows = joined(&registry, root, home, |a, path| {
+    let mut rows = joined(&registry, root, home, |a, path| {
         workers.lock().ok()?.assignment_pty(&ptys, a, path)
     })?;
+    rows.retain(|row| {
+        row.task
+            .as_ref()
+            .and_then(|t| t.assignment.as_ref())
+            .is_none_or(|a| a.space_id == space)
+    });
+    inventory::measure_rows(&registry, &mut rows);
     let preview = WorkspaceRegistry::default();
     preview.authorize(&repo.local_path)?;
     let mut cards = Vec::new();
     for row in rows {
         let task = row.task.as_ref();
         let a = task.and_then(|t| t.assignment.as_ref());
-        if a.is_some_and(|a| a.space_id != space) {
-            continue;
-        }
+        let cleanup = a.and_then(|a| a.cleanup.as_ref());
         let entry = row.checkout.as_ref();
         let path = task
             .map(|t| t.path.clone())
             .or_else(|| entry.map(|e| e.path.clone()))
+            .or(row.orphan_path.clone())
             .ok_or_else(stale)?;
         let absent = missing(&path);
         let revision = a.and_then(|a| {
@@ -173,7 +192,7 @@ fn cards(app: &AppHandle, root: &str, space: &str, home: &Path) -> Result<Vec<Wo
         });
         let can_open = entry.is_some_and(|e| verified(e, &common));
         let mut reason = row.reason;
-        if !can_open && reason == InventoryReason::Unclaimed {
+        if !can_open && row.orphan_path.is_none() && reason == InventoryReason::Unclaimed {
             reason = if missing(&path) {
                 InventoryReason::MissingFolder
             } else {
@@ -225,6 +244,11 @@ fn cards(app: &AppHandle, root: &str, space: &str, home: &Path) -> Result<Vec<Wo
             base: a.map(|a| a.base_commit.clone()),
             destination: a.map(|a| a.integration_ref.clone()),
             can_forget: task.is_some() && absent && !in_use && a.is_none_or(|_| revision.is_some()),
+            size: row.size,
+            cache_stores: row.cache_stores,
+            history: cleanup.map(|c| c.history.clone()).unwrap_or_default(),
+            run_id: a.map(|a| a.run_id.clone()),
+            pinned: cleanup.filter(|c| !c.removing).map(|c| c.pinned),
             checkout: row.checkout,
             path,
             reason,
@@ -338,7 +362,11 @@ fn apply(
             return Err(stale());
         }
         if let Some(a) = &t.assignment {
-            if a.stage != AssignmentStage::Bound
+            if a.cleanup.as_ref().is_some_and(|c| {
+                c.pinned
+                    || c.removing
+                    || cleanup::registration(path).as_ref().ok() != Some(&c.registration)
+            }) || a.stage != AssignmentStage::Bound
                 || a.integration_ref != *destination
                 || inventory::classify(t, a, &common, Some(entry)) != InventoryReason::ExactMatch
             {
@@ -367,7 +395,30 @@ fn apply(
                     usage
                 },
             )?;
-            if report.removed {
+            if a.cleanup.is_some() {
+                let mut next = t.clone();
+                let state = next
+                    .assignment
+                    .as_mut()
+                    .and_then(|a| a.cleanup.as_mut())
+                    .ok_or_else(stale)?;
+                state.history.push(CleanupReceipt {
+                    at: crate::modules::agent_state::now_ms(),
+                    run_id: a.run_id.clone(),
+                    tip: tip.clone(),
+                    removed: report.removed,
+                    branch_kept: true,
+                    reason: if report.removed {
+                        "Removed manually. Branch kept.".into()
+                    } else {
+                        cleanup::reason(&report)
+                    },
+                });
+                if report.removed {
+                    next.status = TaskStatus::Archived;
+                }
+                store.put(next)?;
+            } else if report.removed {
                 store.forget(&t.id)?;
             }
             return Ok(Some(report));
@@ -419,7 +470,14 @@ pub async fn task_worktree_action(
         None,
         move |registry, root, _| {
             let home = dirs::home_dir().ok_or("missing home directory")?;
-            apply(&app, registry, root, &space_id, &home, request).map_err(String::from)
+            let changed = !matches!(request.operation, TreeOperation::Open);
+            let report =
+                apply(&app, registry, root, &space_id, &home, request).map_err(String::from)?;
+            if changed {
+                let _ = app.emit("tyller:worktree-changed", ());
+                crate::modules::workspace_state::worker_host::cleanup::schedule(&app);
+            }
+            Ok(report)
         },
     )
     .await

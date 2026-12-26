@@ -148,6 +148,9 @@ fn inspect(app: &AppHandle, home: &Path, task: &TaskRecord) -> Option<CleanupRec
             Ok(hold(&host, a, &task.path, &task.root, &task.branch))
         })
         .ok()?;
+    if let Some(last) = a.cleanup.as_ref()?.history.last().filter(|h| h.removed) {
+        return Some(last.clone());
+    }
     let enabled = settings.read_settings(|s| s.auto_remove_worker_worktrees);
     let usage = if enabled && pending.is_none() {
         worktree::host_usage(app, &task.path)
@@ -192,7 +195,7 @@ fn scan(app: &AppHandle) {
     let Some(home) = dirs::home_dir() else {
         return;
     };
-    let Ok(tasks) = git::candidates(&home) else {
+    let Ok(tasks) = git::records(&home) else {
         return;
     };
     let state = app.state::<Mutex<Workers>>();

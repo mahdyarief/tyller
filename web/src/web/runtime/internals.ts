@@ -255,10 +255,10 @@ export function createTauriInternals(options: {
     if (LOCAL_NOOP_COMMANDS.has(cmd)) {
       return null;
     }
-    // The server refuses a browser every backend event but the SSH state.
+    // Only SSH state and payload-free worktree refreshes may cross this boundary.
     if (
       (cmd === "plugin:event|listen" || cmd === "plugin:event|unlisten") &&
-      (args as { event?: unknown } | undefined)?.event !== "remote://state"
+      !["remote://state", "tyller:worktree-changed"].includes((args as { event?: string } | undefined)?.event ?? "")
     ) {
       return null;
     }

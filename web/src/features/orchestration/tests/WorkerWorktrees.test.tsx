@@ -12,11 +12,23 @@ import WorkerWorktrees from "../WorkerWorktrees";
 
 vi.mock("@/core/commands", () => ({
   commands: {
+    settingsUpdate: vi.fn(),
     taskWorktreeView: vi.fn(),
     taskWorktreeAction: vi.fn(),
     gitListBranches: vi.fn(),
     taskWorktreeCreate: vi.fn(),
   },
+}));
+
+const events = vi.hoisted(() => new Map<string, () => void>());
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (name: string, listener: () => void) => {
+    events.set(name, listener);
+    return () => events.delete(name);
+  },
+}));
+vi.mock("@/core/state", () => ({
+  useTopic: () => ({ value: { autoRemoveWorkerWorktrees: true } }),
 }));
 
 const list = vi.mocked(commands.taskWorktreeView);
@@ -385,4 +397,51 @@ it("shows the host's final refusal even when the previous check was clean", asyn
   await view.findByText(/close the tab or Space/);
   expect(list).toHaveBeenCalledTimes(2);
   expect(view.getByText("task/feature")).toBeTruthy();
+});
+
+it("refreshes held rows and orphans without a deletion control", async () => {
+  const held = card(task({}), {
+    pinned: true,
+    runId: "test",
+    taskId: 3,
+    size: { bytes: 512, entries: 1, truncated: true },
+    cacheStores: ["pnpm store"],
+    history: [
+      {
+        at: 2,
+        runId: "test",
+        reason: "Kept worktree. Untracked files: 1.",
+        tip: "abc",
+        removed: false,
+        branchKept: true,
+      },
+    ],
+  });
+  const orphan = card(task({}), {
+    id: null,
+    name: null,
+    checkout: null,
+    path: "/loose",
+    canOpen: false,
+    branch: null,
+    review: null,
+  });
+  list.mockResolvedValueOnce([held, orphan]).mockResolvedValue([orphan]);
+  const view = render(() => (
+    <WorkerWorktrees spaceId="s" root="/repo" onOpen={vi.fn()} />
+  ));
+  await view.findByText("Orphan folder");
+  expect(view.getByText(/At least 512 B on disk/).textContent).toContain(
+    "pnpm store",
+  );
+  expect(view.getByText("Kept worktree. Untracked files: 1.")).toBeTruthy();
+  expect(view.queryByText("Remove")).toBeNull();
+  events.get("tyller:worktree-changed")?.();
+  await waitFor(() => expect(view.queryByText("Pinned")).toBeNull());
+  expect(list).toHaveBeenCalledTimes(2);
+  fireEvent.click(view.getByRole("switch"));
+  expect(commands.settingsUpdate).toHaveBeenCalledWith(
+    { autoRemoveWorkerWorktrees: false },
+    null,
+  );
 });

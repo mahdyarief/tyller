@@ -3,6 +3,12 @@ import { lossOf } from "../source-control/RemoveWorktree";
 
 export function treeState(row: Card) {
   const held = (state: string, why: string) => ({ state, why, remove: false });
+  if (!row.checkout && !row.id && row.reason === "unclaimed")
+    return held(
+      "Orphan folder",
+      "No assignment or Git registration. Inspect this folder manually.",
+    );
+  if (row.pinned) return held("Pinned", "Unpin before removal.");
   if (row.inUse)
     return held("In use", "Close the terminal, process or Space first.");
   switch (row.reason) {

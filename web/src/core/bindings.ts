@@ -4439,6 +4439,11 @@ export type WorktreeCard_Deserialize = {
 	canOpen: boolean,
 	canForget: boolean,
 	review?: WorktreeRemoveReport_Deserialize | null,
+	size?: DiskUsage | null,
+	cacheStores: string[],
+	runId?: string | null,
+	pinned?: boolean | null,
+	history: CleanupReceipt[],
 };
 
 export type WorktreeCard_Serialize = {
@@ -4457,6 +4462,11 @@ export type WorktreeCard_Serialize = {
 	canOpen: boolean,
 	canForget: boolean,
 	review: WorktreeRemoveReport_Serialize | null,
+	size?: DiskUsage,
+	cacheStores?: string[],
+	runId?: string,
+	pinned?: boolean,
+	history?: CleanupReceipt[],
 };
 
 export type WorktreeConfig = WorktreeConfig_Serialize | WorktreeConfig_Deserialize;
