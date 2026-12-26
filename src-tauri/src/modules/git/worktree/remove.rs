@@ -1,4 +1,10 @@
 use super::*;
+use crate::modules::git::{plumbing, task_state::lock_operation};
+use crate::modules::workspace::backend_for;
+
+#[path = "eligibility.rs"]
+mod eligibility;
+pub use eligibility::{Publication, RemovalTarget, Usage};
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -11,21 +17,24 @@ pub struct WorktreeRemoveReport {
     pub dirty_files: Vec<ChangedPath>,
     pub dirty_total: u32,
     pub untracked_count: u32,
-    /// Commits on the worktree's HEAD that no other branch, remote ref or tag
-    /// contains: work that exists nowhere else.
+    /// Commits not contained in the integration destination.
     pub unmerged_commits: u32,
     /// Ignored files that are not regenerable (a sample, and the count).
     pub ignored_files: Vec<String>,
     pub ignored_total: u32,
-    /// Ignored dependency / cache entries (not blockers).
+    /// Ignored cache entries kept without explicit disposal approval.
     pub ignored_regenerable: u32,
-    /// Ignored entries byte-identical to the main checkout's copy (not
-    /// blockers): what `include` copied in and nobody changed.
+    /// Identical ignored entries kept without explicit disposal approval.
     pub ignored_identical: u32,
-    /// Checks that could not finish (`ignored-files`, `unmerged-commits`);
-    /// each also raises the `inconclusive` blocker.
+    /// Missing evidence or incomplete probes that prevent removal.
     pub inconclusive: Vec<String>,
     pub lock_reason: Option<String>,
+}
+
+impl WorktreeRemoveReport {
+    pub fn removable(&self) -> bool {
+        !self.removed && self.blockers.is_empty() && self.inconclusive.is_empty()
+    }
 }
 
 /// Parses `git status --porcelain=v1 -z` into changed tracked files and a count
@@ -96,39 +105,70 @@ pub fn remove_with_limits(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     path: &str,
-    force: bool,
+    _force: bool,
     workspace: &WorkspaceEnv,
     limits: RemoveLimits,
 ) -> Result<WorktreeRemoveReport> {
-    remove_inner(registry, repo_root, path, force, workspace, limits, None)
+    check_local(workspace)?;
+    let repo = open_worktree(registry, repo_root, workspace)?;
+    let entries = list_entries(&repo)?;
+    let entry = entries
+        .iter()
+        .find(|e| same_path(&e.path, Path::new(path)))
+        .ok_or_else(|| {
+            GitError::command("git worktree remove", "not a worktree of this repository")
+        })?;
+    let integration = manual_integration(&entries);
+    let target = legacy_target(
+        &repo,
+        entry.branch.as_deref().unwrap_or_default(),
+        entry.head.as_deref().unwrap_or_default(),
+        &integration,
+    );
+    // Failed materialization can already hold the operation lock. Legacy
+    // callers have no release proof, so this path can only return a preview.
+    inspect(registry, &repo, path, limits, &[], target)
 }
 
-pub(crate) fn inspect_removal(
+/// Inspect an authorized checkout without changing grants, refs or snapshots.
+pub fn preview_removal(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     path: &str,
     workspace: &WorkspaceEnv,
-    excluded: &[String],
+    target: RemovalTarget<'_>,
 ) -> Result<WorktreeRemoveReport> {
-    remove_inner(
+    check_local(workspace)?;
+    let repo = open_worktree(registry, repo_root, workspace)?;
+    inspect_removal(registry, &repo, path, &[], target)
+}
+
+pub(crate) fn inspect_removal(
+    registry: &WorkspaceRegistry,
+    repo: &ResolvedGitDirectory,
+    path: &str,
+    excluded: &[String],
+    target: RemovalTarget<'_>,
+) -> Result<WorktreeRemoveReport> {
+    check_local(&repo.workspace)?;
+    inspect(
         registry,
-        repo_root,
+        repo,
         path,
-        false,
-        workspace,
         RemoveLimits::default(),
-        Some(excluded),
+        excluded,
+        target,
     )
 }
 
 fn exclude_pathspecs(
     mut args: Vec<std::ffi::OsString>,
-    excluded: Option<&[String]>,
+    excluded: &[String],
 ) -> Vec<std::ffi::OsString> {
-    if let Some(paths) = excluded.filter(|p| !p.is_empty()) {
+    if !excluded.is_empty() {
         args.extend(os_args(["--", "."]));
         args.extend(
-            paths
+            excluded
                 .iter()
                 .map(|p| format!(":(exclude,literal){p}").into()),
         );
@@ -136,15 +176,7 @@ fn exclude_pathspecs(
     args
 }
 
-fn remove_inner(
-    registry: &WorkspaceRegistry,
-    repo_root: &str,
-    path: &str,
-    force: bool,
-    workspace: &WorkspaceEnv,
-    limits: RemoveLimits,
-    inspect: Option<&[String]>,
-) -> Result<WorktreeRemoveReport> {
+fn check_local(workspace: &WorkspaceEnv) -> Result<()> {
     if workspace.is_wsl() {
         return Err(GitError::Unsupported(WSL_WORKTREES_UNSUPPORTED));
     }
@@ -153,9 +185,20 @@ fn remove_inner(
             "creating and removing worktrees is only supported in local workspaces",
         ));
     }
-    let repo = open_worktree(registry, repo_root, workspace)?;
+    Ok(())
+}
+
+fn inspect(
+    registry: &WorkspaceRegistry,
+    repo: &ResolvedGitDirectory,
+    path: &str,
+    limits: RemoveLimits,
+    excluded: &[String],
+    policy: RemovalTarget<'_>,
+) -> Result<WorktreeRemoveReport> {
+    let workspace = &repo.workspace;
     let target = PathBuf::from(path);
-    let entries = list_entries(&repo)?;
+    let entries = list_entries(repo)?;
     let Some(entry) = entries
         .iter()
         .find(|e| same_path(&e.path, &target))
@@ -199,23 +242,36 @@ fn remove_inner(
         return Ok(report);
     }
 
-    if entry.exists {
-        if !workspace.is_wsl() {
-            // After a restart nothing has listed this worktree yet.
-            authorize_linked(registry, &repo, &common_dir(&repo)?, &entry);
+    if !entry.exists || entry.prunable {
+        report.inconclusive.push("missing-worktree".into());
+        report.blockers.push(RemoveBlocker::Inconclusive);
+        return Ok(report);
+    }
+    {
+        let common = common_dir(repo)?;
+        let worktree = open_worktree(registry, &entry.path, workspace)?;
+        let admin = plumbing::git_dir(&worktree)?;
+        eligibility::verify_checkout(&entry.path, &worktree, &admin, &common)?;
+        if admin.join("index.lock").try_exists().unwrap_or(true) {
+            report.blockers.push(RemoveBlocker::Locked);
         }
-        let worktree = open_new(registry, Path::new(&entry.path), workspace)?;
-        if !registry.is_authorized(&worktree.local_path) {
-            return Err(GitError::PathOutsideWorkspace(worktree.local_path));
-        }
-        let status = run_ok(
+        eligibility::index_evidence(&worktree, &mut report);
+        let status = run(
             &worktree,
             exclude_pathspecs(
-                os_args(["status", "--porcelain=v1", "-z", "--untracked-files=normal"]),
-                inspect,
+                os_args([
+                    "status",
+                    "--porcelain=v1",
+                    "-z",
+                    "--untracked-files=all",
+                    "--ignore-submodules=all",
+                ]),
+                excluded,
             ),
-            "git status failed",
         )?;
+        if !probe_conclusive(&status) {
+            report.inconclusive.push("status".into());
+        }
         let (changed, untracked) = parse_status_v1(&status.stdout);
         report.dirty_total = changed.len() as u32;
         report.dirty_files = changed.into_iter().take(MAX_DIRTY_REPORTED).collect();
@@ -223,6 +279,8 @@ fn remove_inner(
         if report.dirty_total > 0 || untracked > 0 {
             report.blockers.push(RemoveBlocker::Dirty);
         }
+
+        eligibility::status_evidence(&status.stdout, &mut report);
 
         // Ignored files are invisible to `status`, yet `git worktree remove`
         // deletes them like everything else: `.env` files, local databases.
@@ -238,7 +296,7 @@ fn remove_inner(
                     "--directory",
                     "-z",
                 ]),
-                inspect,
+                excluded,
             ),
             DEFAULT_TIMEOUT_SECS,
             limits.ignored_listing_bytes,
@@ -254,63 +312,122 @@ fn remove_inner(
         report.ignored_total = summary.total;
         report.ignored_regenerable = summary.regenerable;
         report.ignored_identical = summary.identical;
-        if summary.total > 0 {
+        if summary.total + summary.regenerable + summary.identical > 0 {
             report.blockers.push(RemoveBlocker::Ignored);
         }
     }
 
-    if let Some(head) = entry.head.as_deref() {
-        let mut args = os_args(["rev-list", "--count", head, "--not"]);
-        if let Some(branch) = entry.branch.as_deref() {
-            args.push(format!("--exclude={branch}").into());
-        }
-        args.extend(os_args(["--branches", "--remotes", "--tags"]));
-        let counted = run(&main, args)?;
-        match stdout_text(&counted).parse::<u32>() {
-            Ok(count) if probe_conclusive(&counted) => report.unmerged_commits = count,
-            _ => report.inconclusive.push("unmerged-commits".to_string()),
-        }
-        if report.unmerged_commits > 0 {
-            report.blockers.push(RemoveBlocker::Unmerged);
-        }
-    }
-
-    // Fail closed: a check that could not finish proves nothing, and `force`
-    // is how the caller overrides it.
+    eligibility::assess(repo, &entry, policy, &mut report);
     if !report.inconclusive.is_empty() {
         report.blockers.push(RemoveBlocker::Inconclusive);
     }
+    Ok(report)
+}
 
-    if inspect.is_some() || (!force && !report.blockers.is_empty()) {
+pub(crate) fn manual_integration(entries: &[WorktreeEntry]) -> String {
+    format!(
+        "refs/heads/{}",
+        entries
+            .first()
+            .and_then(|e| e.branch.as_deref())
+            .unwrap_or_default()
+    )
+}
+
+pub(crate) fn legacy_target<'a>(
+    repo: &ResolvedGitDirectory,
+    branch: &'a str,
+    expected_tip: &'a str,
+    integration_ref: &'a str,
+) -> RemovalTarget<'a> {
+    let local_only =
+        run(repo, os_args(["remote"])).is_ok_and(|o| probe_conclusive(&o) && o.stdout.is_empty());
+    RemovalTarget {
+        branch,
+        expected_tip,
+        initial_tip: None,
+        integration_ref,
+        publication: if local_only {
+            Publication::LocalOnly
+        } else {
+            Publication::Unknown
+        },
+        created_by_tyller: false,
+        // A legacy IPC request carries no PTY or tab evidence. Neither a
+        // button click nor the historical force bit proves release.
+        usage: Usage::Unknown,
+    }
+}
+
+/// Host-only execution. Re-read the assignment and usage inside the lock.
+/// A Released result requires the host to exclude writers and ref changes
+/// through return. Without that guarantee supply Unknown. The second return
+/// value is true only when Git also confirmed safe local branch deletion.
+pub fn remove_verified<'a>(
+    registry: &WorkspaceRegistry,
+    repo_root: &str,
+    path: &str,
+    workspace: &WorkspaceEnv,
+    recheck: impl FnOnce() -> Result<RemovalTarget<'a>>,
+) -> Result<(WorktreeRemoveReport, bool)> {
+    check_local(workspace)?;
+    let repo = open_worktree(registry, repo_root, workspace)?;
+    let _operation = lock_operation(&repo)?;
+    let active = open_worktree(registry, path, workspace)?;
+    let lock = plumbing::lock_for_repo(&active);
+    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let target = recheck()?;
+    let report = remove_locked(registry, &repo, path, RemoveLimits::default(), target)?;
+    let deleted = report.removed && eligibility::delete_owned_branch(&repo, target);
+    Ok((report, deleted))
+}
+
+/// Called only under the common operation lock and the checkout mutex.
+pub(crate) fn remove_locked(
+    registry: &WorkspaceRegistry,
+    repo: &ResolvedGitDirectory,
+    path: &str,
+    limits: RemoveLimits,
+    target: RemovalTarget<'_>,
+) -> Result<WorktreeRemoveReport> {
+    let mut report = inspect(registry, repo, path, limits, &[], target)?;
+    if !report.removable() {
         return Ok(report);
     }
-
-    if entry.exists {
-        let mut args = os_args(["worktree", "remove"]);
-        if force {
-            args.push("--force".into());
-        }
-        args.push(entry.path.clone().into());
-        let output = run_git(
-            &main.workspace,
-            Some(&main.git_path),
-            args,
-            NETWORK_TIMEOUT_SECS,
-        )?;
-        ensure_success(&output, "git worktree remove failed")?;
-    } else {
-        // The directory is already gone (unmounted, deleted): drop this one
-        // administrative entry. A repository-wide prune would also forget every
-        // other stale worktree, such as one on a volume that is merely offline.
-        let output = run_git(
-            &main.workspace,
-            Some(&main.git_path),
-            os_args(["worktree", "remove", "--force", entry.path.as_str()]),
-            NETWORK_TIMEOUT_SECS,
-        )?;
-        ensure_success(&output, "git worktree remove failed")?;
+    let entries = list_entries(repo)?;
+    if !entries.iter().any(|e| {
+        e.path == report.path
+            && e.exists
+            && !e.locked
+            && !e.prunable
+            && !e.is_main
+            && e.branch.as_deref() == Some(target.branch)
+            && e.head.as_deref() == Some(target.expected_tip)
+    }) {
+        report.blockers.push(RemoveBlocker::ChangedTip);
+        return Ok(report);
     }
-    registry.revoke_derived(Path::new(&entry.path));
+    let main = open_worktree(registry, &entries[0].path, &repo.workspace)?;
+    let path = Path::new(&report.path);
+    if !registry.is_authorized(path) || !backlinks_to(path, &common_dir(&main)?) {
+        return Err(GitError::PathOutsideWorkspace(path.to_owned()));
+    }
+    let output = run_git(
+        &main.workspace,
+        Some(&main.git_path),
+        os_args(["worktree", "remove", "--", report.path.as_str()]),
+        NETWORK_TIMEOUT_SECS,
+    )?;
+    ensure_success(&output, "git worktree remove failed")?;
+    if !matches!(backend_for(&repo.workspace).symlink_metadata(&report.path), Err(e) if e.kind() == io::ErrorKind::NotFound)
+        || list_entries(&main)?.iter().any(|e| e.path == report.path)
+    {
+        return Err(GitError::command(
+            "git worktree remove",
+            "removal not confirmed",
+        ));
+    }
+    registry.revoke_derived(path);
     report.removed = true;
     Ok(report)
 }

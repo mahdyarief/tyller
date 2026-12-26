@@ -2935,7 +2935,7 @@ export type RemoteWebInfo = {
 	baseUrl: string,
 };
 
-export type RemoveBlocker = "locked" | "dirty" | "unmerged" |
+export type RemoveBlocker = "locked" | "dirty" | "unmerged" | "dirtyIndex" | "edits" | "conflicts" | "untracked" | "submodule" | "changedTip" | "unpublished" | "staleTrackingRef" | "liveProcess" | "openTab" |
 /**
  *  Ignored files that are not regenerable (`.env`, local databases...):
  *  git itself would delete them without a word.
@@ -4342,25 +4342,16 @@ export type WorktreeRemoveReport_Deserialize = {
 	dirtyFiles: ChangedPath[],
 	dirtyTotal: number,
 	untrackedCount: number,
-	/**
-	 *  Commits on the worktree's HEAD that no other branch, remote ref or tag
-	 *  contains: work that exists nowhere else.
-	 */
+	/**  Commits not contained in the integration destination. */
 	unmergedCommits: number,
 	/**  Ignored files that are not regenerable (a sample, and the count). */
 	ignoredFiles: string[],
 	ignoredTotal: number,
-	/**  Ignored dependency / cache entries (not blockers). */
+	/**  Ignored cache entries kept without explicit disposal approval. */
 	ignoredRegenerable: number,
-	/**
-	 *  Ignored entries byte-identical to the main checkout's copy (not
-	 *  blockers): what `include` copied in and nobody changed.
-	 */
+	/**  Identical ignored entries kept without explicit disposal approval. */
 	ignoredIdentical: number,
-	/**
-	 *  Checks that could not finish (`ignored-files`, `unmerged-commits`);
-	 *  each also raises the `inconclusive` blocker.
-	 */
+	/**  Missing evidence or incomplete probes that prevent removal. */
 	inconclusive: string[],
 	lockReason?: string | null,
 };
@@ -4374,25 +4365,16 @@ export type WorktreeRemoveReport_Serialize = {
 	dirtyFiles: ChangedPath[],
 	dirtyTotal: number,
 	untrackedCount: number,
-	/**
-	 *  Commits on the worktree's HEAD that no other branch, remote ref or tag
-	 *  contains: work that exists nowhere else.
-	 */
+	/**  Commits not contained in the integration destination. */
 	unmergedCommits: number,
 	/**  Ignored files that are not regenerable (a sample, and the count). */
 	ignoredFiles: string[],
 	ignoredTotal: number,
-	/**  Ignored dependency / cache entries (not blockers). */
+	/**  Ignored cache entries kept without explicit disposal approval. */
 	ignoredRegenerable: number,
-	/**
-	 *  Ignored entries byte-identical to the main checkout's copy (not
-	 *  blockers): what `include` copied in and nobody changed.
-	 */
+	/**  Identical ignored entries kept without explicit disposal approval. */
 	ignoredIdentical: number,
-	/**
-	 *  Checks that could not finish (`ignored-files`, `unmerged-commits`);
-	 *  each also raises the `inconclusive` blocker.
-	 */
+	/**  Missing evidence or incomplete probes that prevent removal. */
 	inconclusive: string[],
 	lockReason: string | null,
 };
