@@ -62,8 +62,11 @@ pub(crate) async fn handle_session(deps: &Deps, request: Request<ReqBody>) -> Re
     // Assigned check: access provider injected via Deps must have >=1 live space.
     {
         let probe = crate::modules::web_remote::access::AccessScope {
-            device_id: caller.id.clone(), tab: String::new(), session_id: String::new(),
-            document_id: String::new(), grant_epoch: caller.grant_epoch,
+            device_id: caller.id.clone(),
+            tab: String::new(),
+            session_id: String::new(),
+            document_id: String::new(),
+            grant_epoch: caller.grant_epoch,
             space_ids: caller.space_ids.clone(),
         };
         if let Some(error) = deps.access.refusal(&probe) {
@@ -78,7 +81,11 @@ pub(crate) async fn handle_session(deps: &Deps, request: Request<ReqBody>) -> Re
         .to_string();
     if !crate::modules::web_remote::access::valid_document_nonce(&doc_hdr) {
         return super::super::super::server::access_error_response(
-            crate::modules::web_remote::access::AccessError::invalid_request("missing or invalid document"), 0);
+            crate::modules::web_remote::access::AccessError::invalid_request(
+                "missing or invalid document",
+            ),
+            0,
+        );
     }
     let body = match read_limited(request.into_body(), 4096).await {
         Ok(b) => b,

@@ -9,11 +9,11 @@ pub struct WslDistro {
 
 // Reading `wsl.exe`'s output and probing a distro live in the core, where the
 // shell command builder needs them too.
+pub use tyller_workspace_core::wsl::wsl_home;
 #[cfg(windows)]
 pub use tyller_workspace_core::wsl::{
     decode_command_output, normalize_wsl_value, wsl_exec_capture, wsl_login_shell,
 };
-pub use tyller_workspace_core::wsl::wsl_home;
 
 #[cfg(windows)]
 fn list_distros_blocking() -> Result<Vec<WslDistro>, String> {

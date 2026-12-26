@@ -358,7 +358,10 @@ pub(super) fn untracked_entry(path: &str) -> DiffFileSummary {
     }
 }
 
-pub(super) fn summarize_untracked(read: &mut ReviewRead<'_>, paths: &[String]) -> Vec<DiffFileSummary> {
+pub(super) fn summarize_untracked(
+    read: &mut ReviewRead<'_>,
+    paths: &[String],
+) -> Vec<DiffFileSummary> {
     let mut budget = UNTRACKED_COUNT_TOTAL_BYTES;
     paths
         .iter()

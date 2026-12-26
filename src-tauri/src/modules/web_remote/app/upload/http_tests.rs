@@ -26,10 +26,7 @@ impl Assets for NoAssets {
 
 struct NoPtys;
 impl PtySessions for NoPtys {
-    fn terminal(
-        &self,
-        _: u32,
-    ) -> Option<Arc<dyn crate::modules::web_remote::stream::Terminal>> {
+    fn terminal(&self, _: u32) -> Option<Arc<dyn crate::modules::web_remote::stream::Terminal>> {
         None
     }
 }
@@ -493,8 +490,7 @@ async fn chunk_requests_never_touch_the_command_limiter() {
     assert_eq!(status, 200);
 
     // ...and the command limiter is still exactly as full as before.
-    let invoke =
-        serde_json::json!({ "session": h.session, "cmd": "pty_list_shells", "args": {} });
+    let invoke = serde_json::json!({ "session": h.session, "cmd": "pty_list_shells", "args": {} });
     let (status, _) = h
         .call(
             "POST",

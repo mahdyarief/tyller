@@ -215,7 +215,9 @@ impl Workspace {
                 PaneNode::Leaf { id, .. } if *id == leaf => *node = fresh.clone(),
                 PaneNode::Leaf { .. } => {}
                 PaneNode::Split { children, .. } => {
-                    children.iter_mut().for_each(|child| put(child, leaf, fresh));
+                    children
+                        .iter_mut()
+                        .for_each(|child| put(child, leaf, fresh));
                 }
             }
         }

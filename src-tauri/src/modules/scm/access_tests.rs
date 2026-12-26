@@ -14,7 +14,10 @@ fn repo_allowed_requires_non_empty_roots_and_confinement() {
     assert!(repo_allowed_by_granted_roots(&roots, &inside));
 
     // outside
-    assert!(!repo_allowed_by_granted_roots(&roots, "/definitely/outside"));
+    assert!(!repo_allowed_by_granted_roots(
+        &roots,
+        "/definitely/outside"
+    ));
 
     // empty list means deny (fail closed)
     let empty: Vec<(String, PathBuf)> = vec![];

@@ -72,7 +72,10 @@ fn reopen_regular(pinned: &fs::File) -> Result<fs::File, ConfinedError> {
     if !pinned.metadata()?.is_file() {
         return Err(ConfinedError::NotAFile);
     }
-    Ok(fs::File::open(format!("/proc/self/fd/{}", pinned.as_raw_fd()))?)
+    Ok(fs::File::open(format!(
+        "/proc/self/fd/{}",
+        pinned.as_raw_fd()
+    ))?)
 }
 
 /// Where the opened file really is, from the OS (not from the path it was
@@ -307,9 +310,9 @@ impl Workspace for HostWorkspace {
     fn write_atomic(&self, path: &str, bytes: &[u8]) -> io::Result<WriteOutcome> {
         let target = self.host(path);
         let original = fs::metadata(&target).ok();
-        let parent = target.parent().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "path has no parent")
-        })?;
+        let parent = target
+            .parent()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no parent"))?;
         // O_EXCL temp file with a random name in the target's directory, then
         // rename: the random suffix is what blocks pre-staged symlink attacks.
         let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
@@ -358,7 +361,12 @@ impl Workspace for HostWorkspace {
         fs::copy(self.host(from), self.host(to))
     }
 
-    fn import(&self, source: &Path, dest_dir: &str, rename_on_conflict: bool) -> io::Result<String> {
+    fn import(
+        &self,
+        source: &Path,
+        dest_dir: &str,
+        rename_on_conflict: bool,
+    ) -> io::Result<String> {
         let dest = fs::canonicalize(self.host(dest_dir))?;
         crate::import::import_item(source, &dest, rename_on_conflict)
             .map(|name| name.to_string_lossy().into_owned())

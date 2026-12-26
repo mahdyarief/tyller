@@ -30,11 +30,7 @@ pub fn validate(op: &str, args: Value) -> Result<Value, String> {
 
 /// Everything wrong with `args`, or the clean arguments of an operation in
 /// `AGENT_OPS`. `name` turns a field into what the caller typed for it.
-pub fn check(
-    op: &str,
-    args: Value,
-    name: &dyn Fn(&str) -> String,
-) -> Result<Value, Vec<String>> {
+pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Value, Vec<String>> {
     let obj = args
         .as_object()
         .ok_or_else(|| vec!["args must be an object".to_owned()])?;
@@ -158,9 +154,18 @@ pub fn check(
 }
 
 /// One value, or what is wrong with it under the name `called`.
-fn clean(key: &str, value: &Value, max: usize, multiline: bool, called: &str) -> Result<Value, String> {
+fn clean(
+    key: &str,
+    value: &Value,
+    max: usize,
+    multiline: bool,
+    called: &str,
+) -> Result<Value, String> {
     let positive = |least: u32| {
-        value.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n >= least)
+        value
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| *n >= least)
     };
     Ok(match key {
         "title" => Value::String(title(value, called)?),
@@ -174,15 +179,21 @@ fn clean(key: &str, value: &Value, max: usize, multiline: bool, called: &str) ->
             .as_str()
             .filter(|s| TASK_STATUSES.contains(s))
             .ok_or_else(|| {
-                format!("{called} must be planned, in_progress, waiting, needs_you, done or canceled")
+                format!(
+                    "{called} must be planned, in_progress, waiting, needs_you, done or canceled"
+                )
             })?
             .into(),
         "newWorker" => value
             .as_bool()
             .ok_or_else(|| format!("{called} must be true or false"))?
             .into(),
-        "revision" => positive(0).ok_or_else(|| format!("{called} must be a u32"))?.into(),
-        "task" => positive(1).ok_or_else(|| format!("{called} must be a positive u32"))?.into(),
+        "revision" => positive(0)
+            .ok_or_else(|| format!("{called} must be a u32"))?
+            .into(),
+        "task" => positive(1)
+            .ok_or_else(|| format!("{called} must be a positive u32"))?
+            .into(),
         _ => Value::String(text(value, called, max, multiline)?),
     })
 }
@@ -196,7 +207,11 @@ const TASK_STATUSES: [&str; 6] = [
     "canceled",
 ];
 
-fn check_spawn(args: &Map<String, Value>, name: &dyn Fn(&str) -> String, problems: &mut Vec<String>) {
+fn check_spawn(
+    args: &Map<String, Value>,
+    name: &dyn Fn(&str) -> String,
+    problems: &mut Vec<String>,
+) {
     let field = |key: &str| args.get(key).and_then(Value::as_str);
     // Only the shape: the host owns the agent list and answers unknown_agent.
     let id = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';

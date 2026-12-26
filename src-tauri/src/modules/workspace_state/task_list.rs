@@ -2,13 +2,13 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-mod text;
 mod events;
 mod store;
+mod text;
 
-pub use text::*;
 pub use events::*;
 pub use store::*;
+pub use text::*;
 
 pub const MAX_OPEN: usize = 60;
 pub const MAX_CLOSED: usize = 50;
@@ -128,7 +128,11 @@ impl Default for TaskList {
 
 impl TaskList {
     pub fn new() -> Self {
-        Self { next_id: 1, tasks: Vec::new(), forgotten: Vec::new() }
+        Self {
+            next_id: 1,
+            tasks: Vec::new(),
+            forgotten: Vec::new(),
+        }
     }
 
     pub fn task(&self, id: u32) -> Option<&Task> {
@@ -136,11 +140,17 @@ impl TaskList {
     }
 
     pub fn open_count(&self) -> usize {
-        self.tasks.iter().filter(|task| !task.status.is_closed()).count()
+        self.tasks
+            .iter()
+            .filter(|task| !task.status.is_closed())
+            .count()
     }
 
     pub fn closed_count(&self) -> usize {
-        self.tasks.iter().filter(|task| task.status.is_closed()).count()
+        self.tasks
+            .iter()
+            .filter(|task| task.status.is_closed())
+            .count()
     }
 
     pub fn run_task(&self, run_id: &str) -> Option<u32> {
@@ -165,7 +175,10 @@ pub fn shown_status(task: &Task, needs: Option<Reason>) -> Shown {
             status: Status::NeedsYou,
             reason: Some(reason),
         },
-        _ => Shown { status: task.status, reason: None },
+        _ => Shown {
+            status: task.status,
+            reason: None,
+        },
     }
 }
 
@@ -178,7 +191,11 @@ pub struct TaskError {
 
 impl TaskError {
     fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), task: None }
+        Self {
+            code,
+            message: message.into(),
+            task: None,
+        }
     }
 
     fn current(mut self, task: &Task) -> Self {
@@ -238,7 +255,8 @@ pub struct Rate {
 impl Rate {
     /// 30 creates and updates a minute per pane. `now` is passed in.
     pub fn allow(&mut self, now: u64) -> bool {
-        self.stamps.retain(|&t| now.saturating_sub(t) < RATE_WINDOW_MS);
+        self.stamps
+            .retain(|&t| now.saturating_sub(t) < RATE_WINDOW_MS);
         if self.stamps.len() >= MAX_PER_MINUTE {
             return false;
         }
@@ -333,12 +351,7 @@ fn lookup(list: &TaskList, id: u32) -> Result<usize, TaskError> {
         .ok_or_else(|| TaskError::new("not_found", "task not found"))
 }
 
-pub fn create(
-    list: &mut TaskList,
-    title: &str,
-    note: &str,
-    now: u64,
-) -> Result<Task, TaskError> {
+pub fn create(list: &mut TaskList, title: &str, note: &str, now: u64) -> Result<Task, TaskError> {
     validate_title(title)?;
     validate_note(note)?;
     if list.open_count() >= MAX_OPEN {
@@ -416,11 +429,17 @@ pub fn person_update(
         return Err(TaskError::new("stale_context", "task changed").current(&old));
     }
     let Some(task) = apply_change(&old, &change, SetBy::Person, now, true)? else {
-        return Ok(Update { task: old, changed: false });
+        return Ok(Update {
+            task: old,
+            changed: false,
+        });
     };
     list.tasks[index] = task.clone();
     trim_closed(list);
-    Ok(Update { task, changed: true })
+    Ok(Update {
+        task,
+        changed: true,
+    })
 }
 
 /// An agent writes within the facts: a closed-by-person task is final, a
@@ -454,11 +473,17 @@ pub fn agent_update(
         }
     }
     let Some(task) = apply_change(&old, &change, SetBy::Agent, now, false)? else {
-        return Ok(Update { task: old, changed: false });
+        return Ok(Update {
+            task: old,
+            changed: false,
+        });
     };
     list.tasks[index] = task.clone();
     trim_closed(list);
-    Ok(Update { task, changed: true })
+    Ok(Update {
+        task,
+        changed: true,
+    })
 }
 
 #[cfg(test)]

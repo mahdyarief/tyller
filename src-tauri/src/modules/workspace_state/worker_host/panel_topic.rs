@@ -106,8 +106,13 @@ impl Workers {
         can_set_approval: bool,
     ) -> Result<(), String> {
         let listed = self.listed(space, last_provider, approval, can_start, can_set_approval)?;
-        let empty =
-            Workers::default().listed(space, last_provider, approval, can_start, can_set_approval)?;
+        let empty = Workers::default().listed(
+            space,
+            last_provider,
+            approval,
+            can_start,
+            can_set_approval,
+        )?;
         let waiting = self.waiting(space, None);
         let panel = self.panels.entry(space.to_owned()).or_insert(Panel {
             epoch,
@@ -168,11 +173,17 @@ impl Workers {
         mut refresh: impl FnMut(&mut Self, &HostView<'_>),
     ) -> Vec<(String, Option<Value>)> {
         let mut ids: Vec<String> = self.panels.keys().cloned().collect();
-        ids.extend(opened.filter(|id| !self.panels.contains_key(*id)).map(Into::into));
+        ids.extend(
+            opened
+                .filter(|id| !self.panels.contains_key(*id))
+                .map(Into::into),
+        );
         ids.into_iter()
             .map(|id| {
                 let space = model.spaces().iter().find(|s| s.meta.id == id);
-                let pref = space.and_then(|s| s.meta.orchestration).filter(|pref| pref.enabled);
+                let pref = space
+                    .and_then(|s| s.meta.orchestration)
+                    .filter(|pref| pref.enabled);
                 let scope = SpaceScope::new(boot, &id, "host");
                 if let (Some(pref), Ok(scope)) = (pref, scope) {
                     let epoch = u64::from(pref.activation_epoch);
@@ -185,9 +196,7 @@ impl Workers {
                     };
                     refresh(self, &view);
                     let team = workspace_path.and_then(|path| {
-                        let root = space
-                            .and_then(|s| s.meta.root.clone())
-                            .unwrap_or_default();
+                        let root = space.and_then(|s| s.meta.root.clone()).unwrap_or_default();
                         let path = super::super::team_store::path(path, &id, &root).ok()?;
                         super::super::team_store::load(&path).ok()
                     });
@@ -281,7 +290,11 @@ pub(super) fn sync_host(
     });
     let active = !host.panels.is_empty();
     let wake = host.plan_wake();
-    Synced { updates, active, wake }
+    Synced {
+        updates,
+        active,
+        wake,
+    }
 }
 
 /// Closes the tabs of workers that were stopped after their report. A tab that
@@ -300,7 +313,9 @@ fn close_ended(app: &AppHandle, s: &mut Session, tabs: Vec<u32>) -> Result<(), S
 
 fn close_tabs(model: &mut Workspace, tabs: Vec<u32>) -> Vec<String> {
     // The processes are gone already: nothing is left to confirm.
-    let policy = ClosePolicy { confirm_running_terminal: false };
+    let policy = ClosePolicy {
+        confirm_running_terminal: false,
+    };
     let mut spaces = Vec::new();
     for tab_id in tabs {
         let closed = model

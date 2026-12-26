@@ -23,7 +23,9 @@ fn session(path: PathBuf) -> Session {
         saved: 0,
         deadline: std::time::Instant::now(),
         scheduled: false,
-        stamp: tyller_state::workspace::Stamp::new(tyller_state::workspace::BootId("test-boot".into())),
+        stamp: tyller_state::workspace::Stamp::new(tyller_state::workspace::BootId(
+            "test-boot".into(),
+        )),
         pty_base: None,
     }
 }
@@ -139,38 +141,61 @@ fn path_open_answer_uses_close_plan_and_hides_other_spaces() {
     let granted: BTreeSet<String> = [a.clone(), b.clone()].into_iter().collect();
     assert_eq!(
         path_open_answer(&sess.model, &granted, &WorkspaceEnv::Local, "/a").unwrap(),
-        PathOpenAnswer { open: true, another_space: false }
+        PathOpenAnswer {
+            open: true,
+            another_space: false
+        }
     );
     assert_eq!(
         path_open_answer(&sess.model, &granted, &WorkspaceEnv::Local, "/work").unwrap(),
-        PathOpenAnswer { open: true, another_space: false }
+        PathOpenAnswer {
+            open: true,
+            another_space: false
+        }
     );
     assert_eq!(
         path_open_answer(&sess.model, &granted, &WorkspaceEnv::Local, "/dirty.ts").unwrap(),
-        PathOpenAnswer { open: true, another_space: true }
+        PathOpenAnswer {
+            open: true,
+            another_space: true
+        }
     );
     assert_eq!(
         path_open_answer(&sess.model, &granted, &WorkspaceEnv::Local, "/remote.ts").unwrap(),
-        PathOpenAnswer { open: false, another_space: false }
+        PathOpenAnswer {
+            open: false,
+            another_space: false
+        }
     );
     let ssh_env = WorkspaceEnv::Ssh {
         host: tyller_state::workspace::SshHost::try_from("box".to_string()).unwrap(),
     };
     assert_eq!(
         path_open_answer(&sess.model, &granted, &ssh_env, "/a").unwrap(),
-        PathOpenAnswer { open: false, another_space: false }
+        PathOpenAnswer {
+            open: false,
+            another_space: false
+        }
     );
     assert_eq!(
         path_open_answer(&sess.model, &granted, &ssh_env, "/remote.ts").unwrap(),
-        PathOpenAnswer { open: true, another_space: true }
+        PathOpenAnswer {
+            open: true,
+            another_space: true
+        }
     );
     let ssh_granted: BTreeSet<String> = [d.clone()].into_iter().collect();
     assert_eq!(
         path_open_answer(&sess.model, &ssh_granted, &ssh_env, "/remote.ts").unwrap(),
-        PathOpenAnswer { open: true, another_space: false }
+        PathOpenAnswer {
+            open: true,
+            another_space: false
+        }
     );
     assert_eq!(
-        path_open_answer(&sess.model, &granted, &WorkspaceEnv::Local, "").unwrap_err().code,
+        path_open_answer(&sess.model, &granted, &WorkspaceEnv::Local, "")
+            .unwrap_err()
+            .code,
         "invalid_request"
     );
 
@@ -234,7 +259,9 @@ fn a_page_takes_the_spaces_of_a_closed_tab_of_its_device_only() {
     let mut model = Workspace::new();
     for name in ["one", "two", "three"] {
         let (name, root, env) = (name.into(), None, WorkspaceEnv::Local);
-        model.apply(WorkspaceCommand::CreateSpace { name, root, env }, 1.0).unwrap();
+        model
+            .apply(WorkspaceCommand::CreateSpace { name, root, env }, 1.0)
+            .unwrap();
     }
     let id: Vec<String> = model.spaces().iter().map(|s| s.meta.id.clone()).collect();
     let mut views = [None, Some(old), Some(other)].into_iter();
@@ -244,16 +271,28 @@ fn a_page_takes_the_spaces_of_a_closed_tab_of_its_device_only() {
     let mut seen = HashMap::new();
     let mut look = |model: &mut Workspace, label: &str, closed: &[&str]| {
         let closed = ids(closed);
-        let page = PageLooks { label, device_id: "aa", headless: false, closed: &closed, shown: None };
+        let page = PageLooks {
+            label,
+            device_id: "aa",
+            headless: false,
+            closed: &closed,
+            shown: None,
+        };
         page_spaces(model, &page, &mut seen, |_| true)
     };
     assert_eq!(look(&mut model, old, &[]), PageSpaces::Shown);
     // The first tab is still connected: nothing of it, main or the other device.
     assert_eq!(look(&mut model, new, &[]), PageSpaces::None);
-    assert_eq!(look(&mut model, new, &[old]), PageSpaces::Took(vec![id[1].clone()]));
+    assert_eq!(
+        look(&mut model, new, &[old]),
+        PageSpaces::Took(vec![id[1].clone()])
+    );
     assert_eq!(look(&mut model, new, &[]), PageSpaces::Shown);
     // The first tab wakes: it is told, also when the new one sleeps by now.
-    assert_eq!(look(&mut model, old, &[new]), PageSpaces::Taken(id[1].clone()));
+    assert_eq!(
+        look(&mut model, old, &[new]),
+        PageSpaces::Taken(id[1].clone())
+    );
     // Back on main it is nobody's in particular: no question any more.
     model.reset_space_views_of(new);
     assert_eq!(look(&mut model, old, &[]), PageSpaces::None);
@@ -263,10 +302,10 @@ fn a_page_takes_the_spaces_of_a_closed_tab_of_its_device_only() {
 
 #[test]
 fn remote_remove_space_stale_epoch_deletes_nothing() {
-    use crate::modules::web_remote::WebRemoteState;
     use crate::modules::pty::PtyState;
     use crate::modules::state_stream::StateStream;
     use crate::modules::web_remote::access::AccessScope;
+    use crate::modules::web_remote::WebRemoteState;
     use tauri::test::{mock_builder, mock_context, noop_assets};
     use tyller_state::workspace::{BootId, Stamp, WorkspaceCommand, WorkspaceEnv};
 
@@ -291,13 +330,11 @@ fn remote_remove_space_stale_epoch_deletes_nothing() {
     *service.0.session.lock().unwrap() = Some(sess);
 
     let web_state = WebRemoteState::default();
-    let (device, _) = web_state
-        .devices()
-        .add_with_grant_and_spaces(
-            "phone",
-            crate::modules::web_remote::Grant::ALL,
-            std::collections::BTreeSet::from([space_id.clone()]),
-        );
+    let (device, _) = web_state.devices().add_with_grant_and_spaces(
+        "phone",
+        crate::modules::web_remote::Grant::ALL,
+        std::collections::BTreeSet::from([space_id.clone()]),
+    );
 
     let app = mock_builder()
         .manage(service.clone())
@@ -336,7 +373,10 @@ fn remote_remove_space_stale_epoch_deletes_nothing() {
     let err = service
         .remote_remove_space(app.handle(), &scope_ok, &space_id, false, &stamp)
         .unwrap_err();
-    assert_eq!((err.code.as_str(), err.message.as_str()), ("confirmation_required", "1 open tabs"));
+    assert_eq!(
+        (err.code.as_str(), err.message.as_str()),
+        ("confirmation_required", "1 open tabs")
+    );
     let result = service
         .remote_remove_space(app.handle(), &scope_ok, &space_id, true, &stamp)
         .unwrap();
@@ -363,11 +403,11 @@ fn remote_remove_space_stale_epoch_deletes_nothing() {
 fn remote_close_tab_confirmation_contract() {
     use crate::modules::pty::PtyState;
     use crate::modules::state_stream::StateStream;
-    use crate::modules::web_remote::WebRemoteState;
     use crate::modules::web_remote::access::AccessScope;
+    use crate::modules::web_remote::WebRemoteState;
     use tauri::test::{mock_builder, mock_context, noop_assets};
-    use tyller_state::workspace::WorkspaceCommand;
     use tempfile::tempdir;
+    use tyller_state::workspace::WorkspaceCommand;
 
     let temp = tempdir().unwrap();
     let path = temp.path().join("ws.json");
@@ -394,7 +434,13 @@ fn remote_close_tab_confirmation_contract() {
         .unwrap()
         .id;
     sess.model
-        .apply(WorkspaceCommand::SetEditorDirty { tab_id, dirty: true }, 0.0)
+        .apply(
+            WorkspaceCommand::SetEditorDirty {
+                tab_id,
+                dirty: true,
+            },
+            0.0,
+        )
         .unwrap();
     let stamp = sess.stamp.clone();
 
@@ -402,18 +448,17 @@ fn remote_close_tab_confirmation_contract() {
     *service.0.session.lock().unwrap() = Some(sess);
 
     let web_state = WebRemoteState::default();
-    let (device, token) = web_state
-        .devices()
-        .add_with_grant_and_spaces(
-            "phone",
-            crate::modules::web_remote::Grant::ALL,
-            std::collections::BTreeSet::from([space_id.clone()]),
-        );
+    let (device, token) = web_state.devices().add_with_grant_and_spaces(
+        "phone",
+        crate::modules::web_remote::Grant::ALL,
+        std::collections::BTreeSet::from([space_id.clone()]),
+    );
     let caller = web_state.devices().authenticate(&token).unwrap();
     let grant_epoch = caller.grant_epoch;
 
     let settings_dir = tempdir().unwrap();
-    let settings_store = tyller_state::settings_store::SettingsStore::load(settings_dir.path(), |_, _| {}).unwrap();
+    let settings_store =
+        tyller_state::settings_store::SettingsStore::load(settings_dir.path(), |_, _| {}).unwrap();
     let app = mock_builder()
         .manage(service.clone())
         .manage(web_state)
@@ -434,7 +479,14 @@ fn remote_close_tab_confirmation_contract() {
 
     // tab in a space not granted to the device is rejected even with confirmed
     let err = service
-        .remote_close_tab(app.handle(), &scope, Some("space-other"), tab_id, &stamp, true)
+        .remote_close_tab(
+            app.handle(),
+            &scope,
+            Some("space-other"),
+            tab_id,
+            &stamp,
+            true,
+        )
         .unwrap_err();
     assert_eq!(err.code, "not_found");
 
@@ -562,10 +614,18 @@ fn a_closed_tab_is_gone_and_one_out_of_reach_is_not() {
         let (service, stamp) = (&fixture.service, &fixture.stamp);
         let edge = tyller_state::workspace::TabEdge::Before;
         for error in [
-            service.remote_pane(app, scope, tab, focus.clone(), stamp).unwrap_err(),
-            service.remote_move_tab(app, scope, tab, &fixture.space_b, stamp).unwrap_err(),
-            service.remote_place_tab(app, scope, tab, fixture.tab_b, edge, stamp).unwrap_err(),
-            service.remote_place_tab(app, scope, fixture.tab_b, tab, edge, stamp).unwrap_err(),
+            service
+                .remote_pane(app, scope, tab, focus.clone(), stamp)
+                .unwrap_err(),
+            service
+                .remote_move_tab(app, scope, tab, &fixture.space_b, stamp)
+                .unwrap_err(),
+            service
+                .remote_place_tab(app, scope, tab, fixture.tab_b, edge, stamp)
+                .unwrap_err(),
+            service
+                .remote_place_tab(app, scope, fixture.tab_b, tab, edge, stamp)
+                .unwrap_err(),
             service.remote_missing_tab(tab),
         ] {
             assert_eq!(error.code, code, "{}", error.message);
@@ -584,7 +644,9 @@ fn remote_pane_splits_with_tabs_grant_and_refuses_without_it() {
             fixture.app.handle(),
             &fixture.scope,
             fixture.tab_a,
-            PaneAction::Split { direction: SplitDir::Row },
+            PaneAction::Split {
+                direction: SplitDir::Row,
+            },
             &fixture.stamp,
         )
         .unwrap();
@@ -593,7 +655,12 @@ fn remote_pane_splits_with_tabs_grant_and_refuses_without_it() {
     let leaves = fixture
         .service
         .with_session(|s| {
-            let space = s.model.spaces().iter().find(|s| s.meta.id == fixture.space_a).unwrap();
+            let space = s
+                .model
+                .spaces()
+                .iter()
+                .find(|s| s.meta.id == fixture.space_a)
+                .unwrap();
             let tyller_state::workspace::TabKind::Terminal(terminal) = &space.tabs[0].kind else {
                 panic!("terminal tab");
             };
@@ -613,7 +680,9 @@ fn remote_pane_splits_with_tabs_grant_and_refuses_without_it() {
             refused.app.handle(),
             &refused.scope,
             refused.tab_a,
-            PaneAction::Split { direction: SplitDir::Row },
+            PaneAction::Split {
+                direction: SplitDir::Row,
+            },
             &refused.stamp,
         )
         .unwrap_err();
@@ -621,7 +690,12 @@ fn remote_pane_splits_with_tabs_grant_and_refuses_without_it() {
     let leaves = refused
         .service
         .with_session(|s| {
-            let space = s.model.spaces().iter().find(|s| s.meta.id == refused.space_a).unwrap();
+            let space = s
+                .model
+                .spaces()
+                .iter()
+                .find(|s| s.meta.id == refused.space_a)
+                .unwrap();
             let tyller_state::workspace::TabKind::Terminal(terminal) = &space.tabs[0].kind else {
                 panic!("terminal tab");
             };
@@ -650,7 +724,10 @@ fn remote_pane_refuses_ungranted_space_stale_stamp_and_set_cwd() {
         )
         .unwrap_err();
     assert_eq!(err.code, "not_found");
-    let stale = Stamp { rev: "999".into(), ..fixture.stamp.clone() };
+    let stale = Stamp {
+        rev: "999".into(),
+        ..fixture.stamp.clone()
+    };
     let err = fixture
         .service
         .remote_pane(
@@ -668,7 +745,10 @@ fn remote_pane_refuses_ungranted_space_stale_stamp_and_set_cwd() {
             fixture.app.handle(),
             &fixture.scope,
             fixture.tab_a,
-            PaneAction::SetCwd { leaf_id: 1, cwd: "/elsewhere".into() },
+            PaneAction::SetCwd {
+                leaf_id: 1,
+                cwd: "/elsewhere".into(),
+            },
             &fixture.stamp,
         )
         .unwrap_err();
@@ -692,7 +772,13 @@ fn a_page_splits_cards_of_granted_spaces_only() {
     let fixture = pane_fixture(crate::modules::web_remote::Grant::ALL);
     let (service, app) = (&fixture.service, fixture.app.handle());
     service
-        .remote_move_tab(app, &fixture.scope, fixture.tab_a, &fixture.space_b, &fixture.stamp)
+        .remote_move_tab(
+            app,
+            &fixture.scope,
+            fixture.tab_a,
+            &fixture.space_b,
+            &fixture.stamp,
+        )
         .unwrap();
     let stamp = service.with_session(|s| Ok(s.stamp.clone())).unwrap();
     let edge = PaneDirection::Right;
@@ -700,17 +786,27 @@ fn a_page_splits_cards_of_granted_spaces_only() {
         space_ids: [fixture.space_a.clone()].into_iter().collect(),
         ..fixture.scope.clone()
     };
-    for (scope, stamp, code) in
-        [(&only_a, &stamp, "not_found"), (&fixture.scope, &fixture.stamp, "stale_revision")]
-    {
+    for (scope, stamp, code) in [
+        (&only_a, &stamp, "not_found"),
+        (&fixture.scope, &fixture.stamp, "stale_revision"),
+    ] {
         let refused =
             service.remote_split_card(app, scope, fixture.tab_a, fixture.tab_b, edge, stamp);
         assert_eq!(refused.unwrap_err().code, code);
     }
     service
-        .remote_split_card(app, &fixture.scope, fixture.tab_a, fixture.tab_b, edge, &stamp)
+        .remote_split_card(
+            app,
+            &fixture.scope,
+            fixture.tab_a,
+            fixture.tab_b,
+            edge,
+            &stamp,
+        )
         .unwrap();
-    let view = service.remote_space_view(&fixture.scope, &fixture.space_b, Some(fixture.tab_a)).unwrap();
+    let view = service
+        .remote_space_view(&fixture.scope, &fixture.space_b, Some(fixture.tab_a))
+        .unwrap();
     assert_eq!(view["activeTabId"], fixture.tab_a);
     let group = &view["tabGroups"][0];
     assert_eq!(group["activeTabId"], fixture.tab_a);
@@ -718,13 +814,23 @@ fn a_page_splits_cards_of_granted_spaces_only() {
     assert_eq!(group["layout"]["children"][0]["activeTabId"], fixture.tab_b);
 
     let stamp = service.with_session(|s| Ok(s.stamp.clone())).unwrap();
-    let join = || WorkspaceCommand::JoinCard { tab_id: fixture.tab_a, activate: false };
+    let join = || WorkspaceCommand::JoinCard {
+        tab_id: fixture.tab_a,
+        activate: false,
+    };
     let refused = service.remote_edit_tab(app, &only_a, fixture.tab_a, join(), &stamp);
     assert_eq!(refused.unwrap_err().code, "not_found");
-    service.remote_edit_tab(app, &fixture.scope, fixture.tab_a, join(), &stamp).unwrap();
-    let view = service.remote_space_view(&fixture.scope, &fixture.space_b, Some(fixture.tab_a)).unwrap();
+    service
+        .remote_edit_tab(app, &fixture.scope, fixture.tab_a, join(), &stamp)
+        .unwrap();
+    let view = service
+        .remote_space_view(&fixture.scope, &fixture.space_b, Some(fixture.tab_a))
+        .unwrap();
     assert!(view["tabGroups"][0].get("layout").is_none());
-    assert_eq!(view["tabGroups"][0]["tabs"], serde_json::json!([fixture.tab_b, fixture.tab_a]));
+    assert_eq!(
+        view["tabGroups"][0]["tabs"],
+        serde_json::json!([fixture.tab_b, fixture.tab_a])
+    );
 }
 
 #[test]
@@ -733,32 +839,62 @@ fn a_page_orders_and_closes_main_tabs_of_granted_spaces_only() {
     let (service, app) = (&fixture.service, fixture.app.handle());
     let stamp = || service.with_session(|s| Ok(s.stamp.clone())).unwrap();
     let settings_dir = tempfile::tempdir().unwrap();
-    app.manage(tyller_state::settings_store::SettingsStore::load(settings_dir.path(), |_, _| {}).unwrap());
+    app.manage(
+        tyller_state::settings_store::SettingsStore::load(settings_dir.path(), |_, _| {}).unwrap(),
+    );
     let (space, tab) = (fixture.space_a.as_str(), fixture.tab_a);
-    let own = WorkspaceCommand::OpenWorkspace { space_id: space.into(), cwd: None };
-    let own = service.remote_open(app, space, own, &stamp()).unwrap().unwrap();
+    let own = WorkspaceCommand::OpenWorkspace {
+        space_id: space.into(),
+        cwd: None,
+    };
+    let own = service
+        .remote_open(app, space, own, &stamp())
+        .unwrap()
+        .unwrap();
     service.remote_use_card(space, tab).unwrap();
     let shell = tyller_state::workspace::OpenTab::Terminal {
-        cwd: None, blocks: false, private: false, shell: None,
+        cwd: None,
+        blocks: false,
+        private: false,
+        shell: None,
     };
-    let sub = WorkspaceCommand::OpenTab { space_id: space.into(), tab: shell, activate: false };
-    let sub = service.remote_open(app, space, sub, &stamp()).unwrap().unwrap();
+    let sub = WorkspaceCommand::OpenTab {
+        space_id: space.into(),
+        tab: shell,
+        activate: false,
+    };
+    let sub = service
+        .remote_open(app, space, sub, &stamp())
+        .unwrap()
+        .unwrap();
     service
         .with_session(|s| {
-            s.model.apply(WorkspaceCommand::FocusTab { tab_id: tab }, 0.0).unwrap();
+            s.model
+                .apply(WorkspaceCommand::FocusTab { tab_id: tab }, 0.0)
+                .unwrap();
             Ok(())
         })
         .unwrap();
     // A page whose tab is gone comes back on the sub tab it had, not the desktop's.
     let back = |focused, shown: &[u32]| {
-        service.remote_page_view(&fixture.scope, space, focused, shown).unwrap()["activeTabId"].clone()
+        service
+            .remote_page_view(&fixture.scope, space, focused, shown)
+            .unwrap()["activeTabId"]
+            .clone()
     };
     assert_eq!(back(Some(999), &[]), tab);
     assert_eq!(back(Some(999), &[999, own, sub, tab]), sub);
     assert_eq!(back(Some(own), &[own, sub]), own);
     let order = || -> Vec<u64> {
-        let view = service.remote_space_view(&fixture.scope, space, Some(tab)).unwrap();
-        view["tabs"].as_array().unwrap().iter().filter_map(|tab| tab["id"].as_u64()).collect()
+        let view = service
+            .remote_space_view(&fixture.scope, space, Some(tab))
+            .unwrap();
+        view["tabs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|tab| tab["id"].as_u64())
+            .collect()
     };
     let ids = |tabs: &[u32]| tabs.iter().map(|id| u64::from(*id)).collect::<Vec<_>>();
     assert_eq!(order(), ids(&[tab, sub, own]));
@@ -767,15 +903,26 @@ fn a_page_orders_and_closes_main_tabs_of_granted_spaces_only() {
         space_ids: [fixture.space_b.clone()].into_iter().collect(),
         ..fixture.scope.clone()
     };
-    let reorder = WorkspaceCommand::ReorderWorkspaceByGap { tab_id: tab, gap: 2 };
+    let reorder = WorkspaceCommand::ReorderWorkspaceByGap {
+        tab_id: tab,
+        gap: 2,
+    };
     let close = CloseTarget::Group { tab_id: tab };
-    assert!(service.remote_edit_tab(app, &only_b, tab, reorder.clone(), &stamp()).is_err());
-    assert!(service.remote_close(app, &only_b, None, tab, close.clone(), &stamp(), true).is_err());
+    assert!(service
+        .remote_edit_tab(app, &only_b, tab, reorder.clone(), &stamp())
+        .is_err());
+    assert!(service
+        .remote_close(app, &only_b, None, tab, close.clone(), &stamp(), true)
+        .is_err());
     assert_eq!(order(), ids(&[tab, sub, own]), "nothing changed");
 
-    service.remote_edit_tab(app, &fixture.scope, tab, reorder, &stamp()).unwrap();
+    service
+        .remote_edit_tab(app, &fixture.scope, tab, reorder, &stamp())
+        .unwrap();
     assert_eq!(order(), ids(&[own, tab, sub]));
-    service.remote_close(app, &fixture.scope, None, tab, close, &stamp(), true).unwrap();
+    service
+        .remote_close(app, &fixture.scope, None, tab, close, &stamp(), true)
+        .unwrap();
     assert_eq!(order(), ids(&[own]));
 }
 
@@ -798,10 +945,22 @@ fn remote_move_and_place_tab_succeed_and_refuse_ungranted_stale_and_env() {
         .service
         .with_session(|s| {
             Ok((
-                s.model.spaces().iter().find(|s| s.meta.id == fixture.space_a).unwrap()
-                    .tabs.iter().any(|t| t.id == fixture.tab_a),
-                s.model.spaces().iter().find(|s| s.meta.id == fixture.space_b).unwrap()
-                    .tabs.iter().any(|t| t.id == fixture.tab_a),
+                s.model
+                    .spaces()
+                    .iter()
+                    .find(|s| s.meta.id == fixture.space_a)
+                    .unwrap()
+                    .tabs
+                    .iter()
+                    .any(|t| t.id == fixture.tab_a),
+                s.model
+                    .spaces()
+                    .iter()
+                    .find(|s| s.meta.id == fixture.space_b)
+                    .unwrap()
+                    .tabs
+                    .iter()
+                    .any(|t| t.id == fixture.tab_a),
                 s.stamp.clone(),
             ))
         })
@@ -824,8 +983,15 @@ fn remote_move_and_place_tab_succeed_and_refuse_ungranted_stale_and_env() {
     let order = fixture
         .service
         .with_session(|s| {
-            Ok(s.model.spaces().iter().find(|s| s.meta.id == fixture.space_b).unwrap()
-                .tabs.iter().map(|t| t.id).collect::<Vec<_>>())
+            Ok(s.model
+                .spaces()
+                .iter()
+                .find(|s| s.meta.id == fixture.space_b)
+                .unwrap()
+                .tabs
+                .iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>())
         })
         .unwrap();
     assert_eq!(order, vec![fixture.tab_a, fixture.tab_b]);
@@ -881,10 +1047,15 @@ fn remote_move_and_place_tab_succeed_and_refuse_ungranted_stale_and_env() {
     cross
         .service
         .with_session(|s| {
-            s.model.spaces_mut().iter_mut().find(|s| s.meta.id == cross.space_b).unwrap()
-                .meta.env = WorkspaceEnv::Ssh {
-                    host: tyller_state::workspace::SshHost::try_from("host-b".to_string()).unwrap(),
-                };
+            s.model
+                .spaces_mut()
+                .iter_mut()
+                .find(|s| s.meta.id == cross.space_b)
+                .unwrap()
+                .meta
+                .env = WorkspaceEnv::Ssh {
+                host: tyller_state::workspace::SshHost::try_from("host-b".to_string()).unwrap(),
+            };
             Ok(())
         })
         .unwrap();
@@ -966,7 +1137,12 @@ fn moving_only_tab_of_active_space_from_browser_keeps_active_id() {
         .unwrap();
     let b = sess.model.spaces()[1].meta.id.clone();
     sess.model
-        .apply(WorkspaceCommand::SwitchSpace { space_id: a.clone() }, 3.0)
+        .apply(
+            WorkspaceCommand::SwitchSpace {
+                space_id: a.clone(),
+            },
+            3.0,
+        )
         .unwrap();
     let tab = sess.model.spaces()[0].tabs[0].id;
     let stamp = sess.stamp.clone();
@@ -995,7 +1171,10 @@ fn moving_only_tab_of_active_space_from_browser_keeps_active_id() {
         .with_session(|session| {
             Ok((
                 session.model.active_id().map(str::to_owned),
-                session.model.space_for_tab(tab).map(|space| space.meta.id.clone()),
+                session
+                    .model
+                    .space_for_tab(tab)
+                    .map(|space| space.meta.id.clone()),
             ))
         })
         .unwrap();

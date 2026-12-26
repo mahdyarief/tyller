@@ -25,26 +25,27 @@ use tokio::sync::{mpsc, watch};
 use super::app::policy::CommandClass;
 use super::devices::{normalize_code, Caller, DeviceStore, Grant, Pairing};
 use super::http_rules::{
-    self, cookie, is_cross_site, remote_header_present, same_origin, HostPolicy, DEVICE_COOKIE, OLD_DEVICE_COOKIE,
+    self, cookie, is_cross_site, remote_header_present, same_origin, HostPolicy, DEVICE_COOKIE,
+    OLD_DEVICE_COOKIE,
 };
 use super::sse;
 use super::stream::{self, PtySessions, StreamLimits};
 #[cfg(test)]
 use super::tabs::TabRegistry;
 
-mod qa;
+mod device_routes;
 mod listener;
+mod qa;
 mod replies;
 mod tab_routes;
 mod terminal_routes;
-mod device_routes;
 
-pub(crate) use qa::*;
+use device_routes::*;
 pub use listener::*;
+pub(crate) use qa::*;
 pub(crate) use replies::*;
 use tab_routes::*;
 pub(crate) use terminal_routes::*;
-use device_routes::*;
 
 /// Where a device reaches the server.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, specta::Type)]
@@ -95,7 +96,7 @@ pub(crate) struct Running {
     pub https: bool,
     pub viewers: Arc<AtomicUsize>,
     pub stop: watch::Sender<bool>,
-        /// Whether this run created the `tailscale serve` 443 mount itself.
+    /// Whether this run created the `tailscale serve` 443 mount itself.
     /// `false` when the listener had no HTTPS or adopted a pre-existing
     /// read-only proxy; stopping must never release an adopted mount.
     pub serve_claimed: bool,

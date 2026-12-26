@@ -12,7 +12,9 @@ fn marker_ok(store: &Map<String, Value>, key: &str) -> Result<bool, PersistenceE
     match store.get(key) {
         None => Ok(false),
         Some(value) => match value {
-            Value::Number(number) if *number == serde_json::Number::from(SCHEMA_VERSION) => Ok(true),
+            Value::Number(number) if *number == serde_json::Number::from(SCHEMA_VERSION) => {
+                Ok(true)
+            }
             other => Err(PersistenceError::UnsupportedVersion(other.clone())),
         },
     }
@@ -49,7 +51,9 @@ pub fn load_workspace(bytes: &[u8]) -> Result<Workspace, PersistenceError> {
         .as_array()
         .ok_or_else(|| invalid("\"spaces\" must be an array"))?;
     if spaces_array.is_empty() && store.contains_key("settings") {
-        return Err(invalid("\"spaces\" must not be empty for a non-empty store"));
+        return Err(invalid(
+            "\"spaces\" must not be empty for a non-empty store",
+        ));
     }
 
     // Top-level: everything that is not a known key is retained verbatim.
@@ -132,8 +136,8 @@ pub fn load_workspace(bytes: &[u8]) -> Result<Workspace, PersistenceError> {
             Some(Value::String(text)) => Some(text.clone()),
             Some(_) => None,
         };
-        let return_to_kept = return_to.is_none()
-            && matches!(map.get("returnTo"), Some(value) if !value.is_null());
+        let return_to_kept =
+            return_to.is_none() && matches!(map.get("returnTo"), Some(value) if !value.is_null());
 
         // Unknown space fields are retained per space id; a non-object
         // `returnTo` is one of them (kept byte-for-byte, never reinterpreted).
@@ -182,7 +186,8 @@ pub fn load_workspace(bytes: &[u8]) -> Result<Workspace, PersistenceError> {
             {
                 return None;
             }
-            let control: super::super::Orchestration = serde_json::from_value(saved.get("control")?.clone()).ok()?;
+            let control: super::super::Orchestration =
+                serde_json::from_value(saved.get("control")?.clone()).ok()?;
             (control.activation_epoch <= control.revision
                 && (control.activation_epoch % 2 == 1) == control.enabled)
                 .then_some(control)
@@ -207,7 +212,10 @@ pub fn load_workspace(bytes: &[u8]) -> Result<Workspace, PersistenceError> {
             Some(_) => return Err(invalid(format!("\"state:{id}\" must be an object"))),
             None => Map::new(),
         };
-        let state_extras = extras_of(&state_map, &["tabs", "activeTabIndex", "cards", "tabGroups"]);
+        let state_extras = extras_of(
+            &state_map,
+            &["tabs", "activeTabIndex", "cards", "tabGroups"],
+        );
         if !state_extras.is_empty() {
             workspace
                 .retained
@@ -257,7 +265,10 @@ pub fn load_workspace(bytes: &[u8]) -> Result<Workspace, PersistenceError> {
             tab_groups: Vec::new(),
             page_tab: None,
         };
-        if !state_map.get("tabGroups").is_some_and(|saved| space.load_groups(saved)) {
+        if !state_map
+            .get("tabGroups")
+            .is_some_and(|saved| space.load_groups(saved))
+        {
             if let Some(cards) = state_map.get("cards") {
                 space.load_cards(cards);
             }

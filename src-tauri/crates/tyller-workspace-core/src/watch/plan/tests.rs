@@ -322,9 +322,7 @@ fn an_install_sized_event_flood_is_filtered_without_per_event_work() {
         .map(|i| format!("/w/proj/src/d{i}").into_bytes())
         .collect();
     let paths: Vec<Vec<u8>> = (0..500)
-        .map(|i| {
-            format!("/w/proj/node_modules/.pnpm/pkg{i}/node_modules/pkg{i}/lib/").into_bytes()
-        })
+        .map(|i| format!("/w/proj/node_modules/.pnpm/pkg{i}/node_modules/pkg{i}/lib/").into_bytes())
         .chain((0..10).map(|i| format!("/w/proj/src/d{i}/").into_bytes()))
         .collect();
     let started = std::time::Instant::now();

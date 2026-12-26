@@ -26,10 +26,7 @@ impl Assets for NoAssets {
 
 struct NoPtys;
 impl PtySessions for NoPtys {
-    fn terminal(
-        &self,
-        _: u32,
-    ) -> Option<Arc<dyn crate::modules::web_remote::stream::Terminal>> {
+    fn terminal(&self, _: u32) -> Option<Arc<dyn crate::modules::web_remote::stream::Terminal>> {
         None
     }
 }
@@ -224,12 +221,7 @@ impl Harness {
 
     fn grant(&self, paths: &[String]) -> DownloadGrantInfo {
         self.downloads
-            .grant(
-                paths,
-                &WorkspaceEnv::Local,
-                &self.device,
-                Instant::now(),
-            )
+            .grant(paths, &WorkspaceEnv::Local, &self.device, Instant::now())
             .unwrap()
     }
 }

@@ -77,7 +77,9 @@ impl Agent {
 
     fn parse(self, file: &str, bytes: Option<&[u8]>) -> Result<Doc, String> {
         let text = match bytes {
-            Some(bytes) => std::str::from_utf8(bytes).map_err(|e| format!("{file} cannot be read: {e}"))?,
+            Some(bytes) => {
+                std::str::from_utf8(bytes).map_err(|e| format!("{file} cannot be read: {e}"))?
+            }
             None if self == Self::Codex => "",
             None => "{}\n",
         };
@@ -122,7 +124,10 @@ impl Agent {
             }
             Self::Claude | Self::Freebuff => {}
         }
-        if entry.get("type").is_some_and(|t| Some(t) == self.kind(&entry).as_ref()) {
+        if entry
+            .get("type")
+            .is_some_and(|t| Some(t) == self.kind(&entry).as_ref())
+        {
             entry.remove("type");
         }
         for key in ["args", "env", "headers"] {
@@ -210,7 +215,8 @@ pub(crate) fn read(root: &Path) -> Result<Value, String> {
         })
         .collect();
     let home = dirs::home_dir().is_some_and(|home| {
-        home == root || (home.canonicalize().ok()).is_some_and(|h| root.canonicalize().ok() == Some(h))
+        home == root
+            || (home.canonicalize().ok()).is_some_and(|h| root.canonicalize().ok() == Some(h))
     });
     Ok(json!({"files": files, "home": home, "headless": headless()}))
 }
@@ -234,10 +240,7 @@ fn read_file(
     Ok((revision_of(bytes.as_deref().unwrap_or(&[])), servers))
 }
 
-fn page_servers(
-    agent: Agent,
-    stored: &Map<String, Value>,
-) -> Result<Map<String, Value>, String> {
+fn page_servers(agent: Agent, stored: &Map<String, Value>) -> Result<Map<String, Value>, String> {
     let servers = stored
         .iter()
         .map(|(name, entry)| (name.clone(), agent.to_page(entry)))
@@ -378,7 +381,9 @@ fn create_temp(dir: &Path, name: &str) -> Result<(std::fs::File, PathBuf), Strin
 
 /// Folder with the backups for `root`, under the app's local data dir.
 pub(crate) fn backup_path(data_dir: &Path, root: &str) -> PathBuf {
-    data_dir.join("mcp-backups").join(revision_of(root.as_bytes()))
+    data_dir
+        .join("mcp-backups")
+        .join(revision_of(root.as_bytes()))
 }
 
 /// Shared read body for the desktop command and the scoped browser route.

@@ -82,7 +82,9 @@ impl Pairing {
         while open.codes.len() >= PAIRING_OPEN_CODES {
             // A seeded QA code is never the one pushed out by newer codes.
             match open.codes.iter().position(|entry| !entry.seeded) {
-                Some(pos) => { open.codes.remove(pos); }
+                Some(pos) => {
+                    open.codes.remove(pos);
+                }
                 None => break,
             }
         }
@@ -109,8 +111,7 @@ impl Pairing {
             .filter(|c| c.is_ascii_alphanumeric())
             .map(|c| c.to_ascii_uppercase())
             .collect();
-        if filtered.len() != CODE_LEN
-            || !filtered.bytes().all(|byte| CODE_ALPHABET.contains(&byte))
+        if filtered.len() != CODE_LEN || !filtered.bytes().all(|byte| CODE_ALPHABET.contains(&byte))
         {
             return false;
         }
@@ -123,7 +124,9 @@ impl Pairing {
         }
         while open.codes.len() >= PAIRING_OPEN_CODES {
             match open.codes.iter().position(|entry| !entry.seeded) {
-                Some(pos) => { open.codes.remove(pos); }
+                Some(pos) => {
+                    open.codes.remove(pos);
+                }
                 None => break,
             }
         }

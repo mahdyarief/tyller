@@ -129,12 +129,7 @@ impl DeviceStore {
     /// `expected_epoch` is checked under the same lock as the write, so a
     /// grant change or revocation that races with `createSpace` is rejected
     /// with `stale_epoch` instead of silently widening the device's access.
-    pub fn add_space(
-        &self,
-        id: &str,
-        space_id: &str,
-        expected_epoch: u64,
-    ) -> Result<(), String> {
+    pub fn add_space(&self, id: &str, space_id: &str, expected_epoch: u64) -> Result<(), String> {
         if id.trim().is_empty() || space_id.trim().is_empty() {
             return Err("invalid_params: device ID and space ID must not be blank".into());
         }
@@ -276,7 +271,11 @@ impl DeviceStore {
     }
 
     /// The spaces a device may use now, if its grant is still `epoch`.
-    pub fn granted_spaces(&self, id: &str, epoch: u64) -> Option<std::collections::BTreeSet<String>> {
+    pub fn granted_spaces(
+        &self,
+        id: &str,
+        epoch: u64,
+    ) -> Option<std::collections::BTreeSet<String>> {
         let devices = self.devices.lock().unwrap();
         devices
             .iter()

@@ -1,8 +1,8 @@
 use super::{ShellControlEnv, ShellInfo};
-use tyller_workspace_core::env::WorkspaceEnv;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use tyller_workspace_core::env::WorkspaceEnv;
 
 use portable_pty::CommandBuilder;
 
@@ -202,8 +202,7 @@ fn scoop_apps() -> Option<PathBuf> {
 fn git_root_of(git_exe: &Path) -> Option<PathBuf> {
     git_exe.ancestors().skip(1).take(3).find_map(|dir| {
         let bash = dir.join("bin").join("bash.exe");
-        let git =
-            dir.join("cmd").join("git.exe").is_file() || dir.join("git-bash.exe").is_file();
+        let git = dir.join("cmd").join("git.exe").is_file() || dir.join("git-bash.exe").is_file();
         (bash.is_file() && git).then(|| dir.to_path_buf())
     })
 }

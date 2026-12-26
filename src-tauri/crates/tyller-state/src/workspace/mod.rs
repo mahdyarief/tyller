@@ -1,17 +1,17 @@
-pub mod cards;
-pub mod groups;
-mod windows;
-pub mod close;
-pub mod identity;
-pub mod pane;
-pub mod persistence;
 mod apply;
+pub mod cards;
+pub mod close;
 mod command;
+pub mod groups;
+pub mod identity;
 mod ids;
+pub mod pane;
 mod paths;
+pub mod persistence;
 mod spaces;
 mod tab;
 mod tabs;
+mod windows;
 
 use std::collections::HashSet;
 
@@ -25,9 +25,9 @@ pub use identity::{
 pub use pane::{AgentSessionRef, PaneNode, TerminalTab};
 
 pub use command::{OpenTab, Step, TabEdge, WorkspaceCommand};
-pub(crate) use tab::basename;
 use paths::normalize_path;
 use spaces::{validate_name, validate_time};
+pub(crate) use tab::basename;
 use tab::title_from_url;
 
 pub type SpaceId = String;
@@ -302,10 +302,7 @@ impl Workspace {
     }
 
     pub fn root_migration_done(&self) -> bool {
-        self.retained
-            .root_unknown
-            .get("rootMigrationV1")
-            == Some(&serde_json::Value::Bool(true))
+        self.retained.root_unknown.get("rootMigrationV1") == Some(&serde_json::Value::Bool(true))
     }
 
     pub fn mark_root_migration_done(&mut self) {

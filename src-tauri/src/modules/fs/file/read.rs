@@ -40,10 +40,13 @@ pub async fn fs_read_binary(
                 });
             }
             let read = ws
-                .read(&path, tyller_workspace_core::workspace::ReadRequest {
-                    offset: 0,
-                    limit: MAX_BINARY_BYTES,
-                })
+                .read(
+                    &path,
+                    tyller_workspace_core::workspace::ReadRequest {
+                        offset: 0,
+                        limit: MAX_BINARY_BYTES,
+                    },
+                )
                 .map_err(|e| e.to_string())?;
             let bytes = read.bytes;
             if bytes.len() > MAX_BINARY_BYTES as usize {
@@ -99,17 +102,26 @@ pub async fn fs_read_bytes(
                 return Err("only regular files can be read".into());
             }
             if meta.len > MAX_BINARY_BYTES {
-                return Err(format!("file is larger than {} MB", MAX_BINARY_BYTES / 1024 / 1024));
+                return Err(format!(
+                    "file is larger than {} MB",
+                    MAX_BINARY_BYTES / 1024 / 1024
+                ));
             }
             let bytes = ws
-                .read(&path, tyller_workspace_core::workspace::ReadRequest {
-                    offset: 0,
-                    limit: MAX_BINARY_BYTES,
-                })
+                .read(
+                    &path,
+                    tyller_workspace_core::workspace::ReadRequest {
+                        offset: 0,
+                        limit: MAX_BINARY_BYTES,
+                    },
+                )
                 .map_err(|e| e.to_string())?
                 .bytes;
             if bytes.len() > MAX_BINARY_BYTES as usize {
-                return Err(format!("file is larger than {} MB", MAX_BINARY_BYTES / 1024 / 1024));
+                return Err(format!(
+                    "file is larger than {} MB",
+                    MAX_BINARY_BYTES / 1024 / 1024
+                ));
             }
             return Ok(tauri::ipc::Response::new(bytes));
         }
@@ -119,11 +131,17 @@ pub async fn fs_read_bytes(
             return Err("only regular files can be read".into());
         }
         if meta.len() > MAX_BINARY_BYTES {
-            return Err(format!("file is larger than {} MB", MAX_BINARY_BYTES / 1024 / 1024));
+            return Err(format!(
+                "file is larger than {} MB",
+                MAX_BINARY_BYTES / 1024 / 1024
+            ));
         }
         let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
         if bytes.len() > MAX_BINARY_BYTES as usize {
-            return Err(format!("file is larger than {} MB", MAX_BINARY_BYTES / 1024 / 1024));
+            return Err(format!(
+                "file is larger than {} MB",
+                MAX_BINARY_BYTES / 1024 / 1024
+            ));
         }
         Ok(tauri::ipc::Response::new(bytes))
     })
@@ -164,7 +182,11 @@ fn head_of(
         content,
         truncated,
         size,
-        next_offset: if truncated { Some(offset.saturating_add(consumed)) } else { None },
+        next_offset: if truncated {
+            Some(offset.saturating_add(consumed))
+        } else {
+            None
+        },
     })
 }
 
@@ -189,10 +211,13 @@ pub async fn fs_read_head(
             let limit = max_bytes.unwrap_or(MAX_HEAD_BYTES).clamp(1, MAX_HEAD_BYTES);
             let start = offset.unwrap_or(0).min(meta.len);
             let bytes = ws
-                .read(&path, tyller_workspace_core::workspace::ReadRequest {
-                    offset: start,
-                    limit,
-                })
+                .read(
+                    &path,
+                    tyller_workspace_core::workspace::ReadRequest {
+                        offset: start,
+                        limit,
+                    },
+                )
                 .map_err(|e| e.to_string())?
                 .bytes;
             return head_of(bytes, limit, meta.len, partial_line.unwrap_or(false), start);
@@ -208,7 +233,8 @@ pub async fn fs_read_head(
         // read up to limit+1 to detect truncation
         let mut file = std::fs::File::open(&p).map_err(|e| e.to_string())?;
         use std::io::{Read, Seek};
-        file.seek(std::io::SeekFrom::Start(start)).map_err(|e| e.to_string())?;
+        file.seek(std::io::SeekFrom::Start(start))
+            .map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; (limit as usize) + 1];
         let n = file.read(&mut buf).map_err(|e| e.to_string())?;
         buf.truncate(n);

@@ -1,6 +1,11 @@
 use super::*;
 
-pub(super) fn mark_registered(app: &AppHandle, repo: &Arc<Repository>, window: &str, decorations: bool) {
+pub(super) fn mark_registered(
+    app: &AppHandle,
+    repo: &Arc<Repository>,
+    window: &str,
+    decorations: bool,
+) {
     if decorations {
         change_interest(app, repo.clone(), window, true, true);
     } else {

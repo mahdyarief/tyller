@@ -144,7 +144,8 @@ async fn expire_finished(app: AppHandle) {
 pub(in crate::modules) fn pty_closed(app: &AppHandle, id: u32) {
     update_pty(app, id, |model, _| model.close(id));
     // Also when its window went first and nobody owns the terminal any more.
-    app.state::<super::super::turns::Turns>().pane(app, id, None);
+    app.state::<super::super::turns::Turns>()
+        .pane(app, id, None);
 }
 
 pub(in crate::modules) fn signal(

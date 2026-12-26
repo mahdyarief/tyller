@@ -19,13 +19,15 @@ pub fn load(path: &Path) -> Result<TaskList, Unreadable> {
     use std::io::Read;
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(TaskList::new())
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(TaskList::new()),
         Err(_) => return Err(Unreadable),
     };
     let mut bytes = Vec::new();
-    if file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes).is_err() {
+    if file
+        .take((MAX_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
         return Err(Unreadable);
     }
     let parsed = if bytes.len() <= MAX_BYTES {

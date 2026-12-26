@@ -1,7 +1,9 @@
 pub mod agents;
 pub mod explorer;
 pub mod history;
+mod hub;
 pub mod palette;
+mod poll;
 pub mod review;
 pub mod scm;
 pub mod settings;
@@ -10,15 +12,13 @@ pub mod shortcuts;
 pub mod themes;
 pub mod updater;
 pub mod workspace;
-mod hub;
-mod poll;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::mem::size_of;
 use std::sync::{Arc, Mutex};
-use std::task::Waker;
 #[cfg(test)]
 use std::task::Poll;
+use std::task::Waker;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -163,7 +163,8 @@ pub fn retained_value_bytes(value: &Value) -> usize {
     match value {
         Value::String(text) => text.capacity(),
         Value::Array(items) => {
-            items.capacity() * size_of::<Value>() + items.iter().map(retained_value_bytes).sum::<usize>()
+            items.capacity() * size_of::<Value>()
+                + items.iter().map(retained_value_bytes).sum::<usize>()
         }
         Value::Object(items) => items.iter().map(entry_bytes).sum(),
         _ => 0,

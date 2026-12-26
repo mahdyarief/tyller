@@ -432,7 +432,8 @@ pub(super) fn osc7_cwd(body: &[u8], local_host: Option<&str>, windows: bool) -> 
     if local_host.is_some_and(foreign) {
         return None;
     }
-    let has_drive = |path: &str| matches!(path.as_bytes(), [b'/', d, b':', ..] if d.is_ascii_alphabetic());
+    let has_drive =
+        |path: &str| matches!(path.as_bytes(), [b'/', d, b':', ..] if d.is_ascii_alphabetic());
     // cmd.exe cannot escape `$P`: its paths arrive literal, with backslashes.
     let path = if path.starts_with("/\\\\") || (has_drive(path) && path[3..].starts_with('\\')) {
         path[1..].replace('\\', "/")

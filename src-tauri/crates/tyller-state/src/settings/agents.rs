@@ -94,7 +94,12 @@ pub fn builtin_agents() -> Vec<BuiltinAgent> {
     vec![
         builtin("claude", "claude", Argument, Some("--model")),
         builtin("codex", "codex", Argument, Some("--model")),
-        builtin("antigravity", "agy", flag("--prompt-interactive"), Some("--model")),
+        builtin(
+            "antigravity",
+            "agy",
+            flag("--prompt-interactive"),
+            Some("--model"),
+        ),
         builtin("pi", "pi", Argument, Some("--model")),
         builtin("opencode", "opencode", flag("--prompt"), None),
         builtin("grok", "grok", Argument, Some("--model")),
@@ -293,7 +298,10 @@ impl StoredAgents {
         }
         agent.label = agent.label.map(|label| valid_label(&label)).transpose()?;
         agent.command = agent.command.map(|c| valid_command(&c)).transpose()?;
-        valid_options(agent.brief.as_ref(), agent.model_flag.iter().flatten().next())?;
+        valid_options(
+            agent.brief.as_ref(),
+            agent.model_flag.iter().flatten().next(),
+        )?;
         agent.workspace_commands = valid_workspaces(agent.workspace_commands)?;
         if id == FREEBUFF {
             if let Some(AgentBrief::Manual { auto }) = agent.brief.as_mut() {
@@ -309,14 +317,16 @@ impl StoredAgents {
             || is_builtin(&agent.id)
             || self.custom.iter().any(|other| other.id == agent.id)
         {
-            return Err("Agent ids must be unique, 1 to 64 of a-z, 0-9 and -, starting with a letter".into());
+            return Err(
+                "Agent ids must be unique, 1 to 64 of a-z, 0-9 and -, starting with a letter"
+                    .into(),
+            );
         }
         if self.custom.len() == MAX_CUSTOM {
             return Err(format!("At most {MAX_CUSTOM} agents can be added"));
         }
         // Icons and integrations are named by the webview; only their shape matters here.
-        if !valid_agent_id(&agent.icon)
-            || !agent.integration.as_deref().is_none_or(valid_agent_id)
+        if !valid_agent_id(&agent.icon) || !agent.integration.as_deref().is_none_or(valid_agent_id)
         {
             return Err("Unknown agent icon or integration".into());
         }

@@ -20,9 +20,15 @@ fn app_sees_the_tabs_it_may_open() {
         shell: None,
     });
     assert!(remote_visible(&private));
-    assert!(remote_visible(&TabKind::Preview { url: "http://localhost:3000".into() }));
-    assert!(remote_visible(&TabKind::GitHistory { repo_root: "/w".into() }));
-    assert!(remote_visible(&TabKind::Review { repo_root: "/w".into() }));
+    assert!(remote_visible(&TabKind::Preview {
+        url: "http://localhost:3000".into()
+    }));
+    assert!(remote_visible(&TabKind::GitHistory {
+        repo_root: "/w".into()
+    }));
+    assert!(remote_visible(&TabKind::Review {
+        repo_root: "/w".into()
+    }));
     assert!(remote_visible(&TabKind::GitDiff {
         path: "/w/a.rs".into(),
         repo_root: "/w".into(),

@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 
+use tauri::Manager;
 #[cfg(target_os = "macos")]
 use tauri::{Emitter, WindowEvent};
-use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;
 use tyller_state::settings_store::SettingsStore;
 
@@ -12,14 +12,14 @@ use crate::modules::{
     self, agent, control, fs, git, history, lsp, pty, shell, web_remote, workspace,
 };
 
+#[cfg(feature = "bench")]
+use super::bench_bindings;
 use super::{
     app_context, command_bindings, editor_bindings, parse_launch_target, space_id_from_label,
     LaunchInbox,
 };
 #[cfg(target_os = "macos")]
 use super::{resolve_launch_target, LaunchEntry, LaunchOwner};
-#[cfg(feature = "bench")]
-use super::bench_bindings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -46,11 +46,18 @@ pub fn run() {
     }
 
     modules::runtime::install();
-    let serve_opts = tyller_cli::serve::parse_serve_args(std::env::args_os().skip(1)).ok().flatten();
-    let serve_port = serve_opts.as_ref().map(|o| o.port).unwrap_or(modules::web_remote::DEFAULT_PORT);
+    let serve_opts = tyller_cli::serve::parse_serve_args(std::env::args_os().skip(1))
+        .ok()
+        .flatten();
+    let serve_port = serve_opts
+        .as_ref()
+        .map(|o| o.port)
+        .unwrap_or(modules::web_remote::DEFAULT_PORT);
     let serve_https = serve_opts.as_ref().map(|o| o.https).unwrap_or(false);
     let serve_public_host = serve_opts.as_ref().and_then(|o| o.public_host.clone());
-    if serve_opts.is_some() { modules::web_remote::set_headless(true); }
+    if serve_opts.is_some() {
+        modules::web_remote::set_headless(true);
+    }
 
     let launch = parse_launch_target();
     let cli_dir = launch.dir.clone();
@@ -84,16 +91,25 @@ pub fn run() {
     let serve_port_for_setup = serve_port;
     let serve_https_for_setup = serve_https;
     let serve_public_host_for_setup = serve_public_host;
-    let serve_bind_for_setup = serve_opts.as_ref().map_or(modules::web_remote::RemoteBind::Loopback, |o| {
-        match o.bind {
-            tyller_cli::serve::ServeBind::Tailscale => modules::web_remote::RemoteBind::Tailscale,
-            tyller_cli::serve::ServeBind::Loopback => modules::web_remote::RemoteBind::Loopback,
-        }
-    });
+    let serve_bind_for_setup =
+        serve_opts
+            .as_ref()
+            .map_or(modules::web_remote::RemoteBind::Loopback, |o| {
+                match o.bind {
+                    tyller_cli::serve::ServeBind::Tailscale => {
+                        modules::web_remote::RemoteBind::Tailscale
+                    }
+                    tyller_cli::serve::ServeBind::Loopback => {
+                        modules::web_remote::RemoteBind::Loopback
+                    }
+                }
+            });
     let context = app_context();
     modules::import_old::at_start(&context.config().identifier);
     // Off the start path: it reads and may rewrite the agents' own config files.
-    let _ = std::thread::Builder::new().name("agent-hook-names".into()).spawn(agent::move_to_new_name);
+    let _ = std::thread::Builder::new()
+        .name("agent-hook-names".into())
+        .spawn(agent::move_to_new_name);
     let builder = tauri::Builder::default();
     #[cfg(feature = "native-vt")]
     let builder = builder.plugin(
@@ -184,12 +200,20 @@ pub fn run() {
             // device store rides the web-remote device store via
             // remote_access::attach below). CLI/listener errors surface
             // through the registry state/log, never a downgrade.
-            modules::remote::commands::install(_app.handle(), (*_app.state::<control::ControlState>()).clone());
+            modules::remote::commands::install(
+                _app.handle(),
+                (*_app.state::<control::ControlState>()).clone(),
+            );
             // Isolated device store: paired devices persist under the app
             // data dir (XDG-isolated in QA), loaded before any listener.
             {
-                let devices_path = _app.path().app_data_dir().ok().map(|dir| dir.join("remote-devices.json"));
-                _app.state::<modules::web_remote::WebRemoteState>().attach_device_store(devices_path);
+                let devices_path = _app
+                    .path()
+                    .app_data_dir()
+                    .ok()
+                    .map(|dir| dir.join("remote-devices.json"));
+                _app.state::<modules::web_remote::WebRemoteState>()
+                    .attach_device_store(devices_path);
             }
             modules::remote_access::attach(_app.handle());
             // Wire verified hosted endpoint (if configured) so reconcile
@@ -211,7 +235,16 @@ pub fn run() {
                     // 443 proxy (read-only where pre-existing) and turns on
                     // Secure cookies. Never downgrade to plain HTTP on failure:
                     // --no-https is the only explicit no-TLS choice.
-                    let started = modules::web_remote::start_listener(&app_h, &state, serve_bind_for_setup, serve_port_for_setup, false, serve_https_for_setup, serve_public_host_for_setup).await;
+                    let started = modules::web_remote::start_listener(
+                        &app_h,
+                        &state,
+                        serve_bind_for_setup,
+                        serve_port_for_setup,
+                        false,
+                        serve_https_for_setup,
+                        serve_public_host_for_setup,
+                    )
+                    .await;
                     if let Err(error) = &started {
                         log::warn!("remote serve: {error}");
                     }
@@ -270,7 +303,9 @@ pub fn run() {
             ..Default::default()
         }))
         .manage(modules::workspace_state::WorkspaceService::default())
-        .manage(Mutex::new(modules::workspace_state::worker_host::Workers::default()))
+        .manage(Mutex::new(
+            modules::workspace_state::worker_host::Workers::default(),
+        ))
         .manage(modules::live_server::LiveServers::default())
         .manage(modules::sysmon::SysMonState::default())
         .manage(modules::remote_access::web_remote_state())
@@ -284,7 +319,9 @@ pub fn run() {
             }
             match invoke.message.command() {
                 "lsp_spawn"
-                | "pty_write" | "remote_devices_inventory" | "remote_device_set_spaces"
+                | "pty_write"
+                | "remote_devices_inventory"
+                | "remote_device_set_spaces"
                 | "remote_device_set_orchestration"
                 | "orchestration_settings_snapshot"
                 | "orchestration_workers"
@@ -292,15 +329,9 @@ pub fn run() {
                 | "remote_audit_log"
                 | "remote_report_ports"
                 | "remote_relay_push"
-                | "fs_download_grant" => {
-                    raw_handler(invoke)
-                }
-                "workspace_pick_folder" => {
-                    raw_handler(invoke)
-                }
-                "fs_read_bytes" => {
-                    raw_handler(invoke)
-                }
+                | "fs_download_grant" => raw_handler(invoke),
+                "workspace_pick_folder" => raw_handler(invoke),
+                "fs_read_bytes" => raw_handler(invoke),
                 "fs_read_editor_file" | "fs_save_editor_file" | "fs_save_file_as" | "lsp_probe" => {
                     editor_handler(invoke)
                 }
@@ -322,7 +353,8 @@ pub fn run() {
                     ..
                 } => {
                     if space_id_from_label(&label).is_some() {
-                        app.state::<modules::workspace_state::WorkspaceService>().reset_space_views_of(app, &label);
+                        app.state::<modules::workspace_state::WorkspaceService>()
+                            .reset_space_views_of(app, &label);
                     }
                     app.state::<modules::palette::PaletteState>().close(&label);
                     if let Some(state) = app.try_state::<modules::state_stream::StateStream>() {

@@ -223,10 +223,10 @@ use materialize::materialize;
 use materialize::symlink;
 
 mod archive;
+use archive::active_repo;
 pub use archive::*;
 #[cfg(all(test, unix))]
 pub(crate) use archive::{complete_archive, remove_with_shared};
-use archive::active_repo;
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

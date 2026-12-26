@@ -3,7 +3,11 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::plan::{apply_plan, config_path, home, plan_in, read_existing, write_or_remove};
-use super::{pi_extension, AgentSpec, Dialect, EventSpec, Style, AGENTS, KILO_LIST_ENTRY, KILO_LIST_FILE, LEGACY_MARKERS, OLD_CLI_VAR, OLD_KILO_LIST_ENTRY, OLD_OWNED, OLD_ROOT, OPENCODE_FAMILY, OPENCODE_SERVER, OPENCODE_SERVER_FILE, PI_EXTENSION_FAMILY};
+use super::{
+    pi_extension, AgentSpec, Dialect, EventSpec, Style, AGENTS, KILO_LIST_ENTRY, KILO_LIST_FILE,
+    LEGACY_MARKERS, OLD_CLI_VAR, OLD_KILO_LIST_ENTRY, OLD_OWNED, OLD_ROOT, OPENCODE_FAMILY,
+    OPENCODE_SERVER, OPENCODE_SERVER_FILE, PI_EXTENSION_FAMILY,
+};
 use crate::modules::agent_json;
 
 pub(super) fn find(agent: &str) -> Result<&'static AgentSpec, String> {
@@ -17,7 +21,9 @@ fn shell_for(style: Style, windows: bool) -> Dialect {
     match (style, windows) {
         (_, false) => Dialect::Posix,
         (Style::Claude, true) => Dialect::PowerShell,
-        (Style::Codex | Style::Gemini | Style::Antigravity | Style::CommandCode, true) => Dialect::Cmd,
+        (Style::Codex | Style::Gemini | Style::Antigravity | Style::CommandCode, true) => {
+            Dialect::Cmd
+        }
     }
 }
 
@@ -27,10 +33,14 @@ fn shell_for(style: Style, windows: bool) -> Dialect {
 pub(super) fn hook_command(dialect: Dialect, agent: &str, event: &str) -> String {
     match dialect {
         Dialect::Posix => {
-            format!(r#"[ -n "$TYLLER_CLI" ] && "$TYLLER_CLI" hook {agent} {event} || printf '{{}}'"#)
+            format!(
+                r#"[ -n "$TYLLER_CLI" ] && "$TYLLER_CLI" hook {agent} {event} || printf '{{}}'"#
+            )
         }
         Dialect::Cmd => {
-            format!(r#"if defined TYLLER_CLI ("%TYLLER_CLI%" hook {agent} {event}) else (echo {{}})"#)
+            format!(
+                r#"if defined TYLLER_CLI ("%TYLLER_CLI%" hook {agent} {event}) else (echo {{}})"#
+            )
         }
         Dialect::PowerShell => format!(
             r#"if ($env:TYLLER_CLI) {{ & $env:TYLLER_CLI hook {agent} {event} }} else {{ '{{}}' }}"#
@@ -88,7 +98,8 @@ pub(super) fn hook_group(spec: &AgentSpec, event: &EventSpec, windows: bool) -> 
 
 fn command_is_ours(command: &str) -> bool {
     LEGACY_MARKERS.iter().any(|marker| command.contains(marker))
-        || ((command.contains("TYLLER_CLI") || command.contains(OLD_CLI_VAR)) && command.contains(" hook "))
+        || ((command.contains("TYLLER_CLI") || command.contains(OLD_CLI_VAR))
+            && command.contains(" hook "))
 }
 
 /// A matcher group is ours when it exists only to run Tyller commands, so a
@@ -153,13 +164,18 @@ pub(super) fn json_after(
     }
     let mut text = existing.filter(|_| !blank(existing)).map(str::to_string);
     // Antigravity names each set of hooks at the top level.
-    let root = if spec.style == Style::Antigravity { "tyller" } else { "hooks" };
+    let root = if spec.style == Style::Antigravity {
+        "tyller"
+    } else {
+        "hooks"
+    };
     // The set under the old name goes, with either action: no agent keeps both.
     if spec.style == Style::Antigravity {
         if let Some(mut current) = text.take() {
             for event in spec.events {
-                current = agent_json::remove_matching(&current, &[OLD_ROOT, event.event], &group_is_ours)
-                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                current =
+                    agent_json::remove_matching(&current, &[OLD_ROOT, event.event], &group_is_ours)
+                        .map_err(|error| format!("{}: {error}", path.display()))?;
             }
             text = Some(current);
         }
@@ -216,7 +232,11 @@ pub(super) fn owned_after(
     }
 }
 
-pub(super) fn pi_after(existing: Option<&str>, action: Action, path: &Path) -> Result<Option<String>, String> {
+pub(super) fn pi_after(
+    existing: Option<&str>,
+    action: Action,
+    path: &Path,
+) -> Result<Option<String>, String> {
     owned_after(existing, action, path, PI_EXTENSION_FAMILY, pi_extension())
 }
 
@@ -250,10 +270,13 @@ fn kilo_list(tui: &Path, action: Action, write: bool) -> Result<bool, String> {
     let text = existing.as_deref().filter(|_| !blank(existing.as_deref()));
     let ours = |item: &Value| item == KILO_LIST_ENTRY || item == OLD_KILO_LIST_ENTRY;
     let after = match action {
-        Action::Install => {
-            agent_json::upsert(text.unwrap_or("{}\n"), &["plugin"], &json!(KILO_LIST_ENTRY), &ours)
-                .map(Some)
-        }
+        Action::Install => agent_json::upsert(
+            text.unwrap_or("{}\n"),
+            &["plugin"],
+            &json!(KILO_LIST_ENTRY),
+            &ours,
+        )
+        .map(Some),
         Action::Uninstall => match text {
             None => Ok(existing.clone()),
             Some(text) => agent_json::remove_matching(text, &["plugin"], &ours)
@@ -269,7 +292,12 @@ fn kilo_list(tui: &Path, action: Action, write: bool) -> Result<bool, String> {
 }
 
 /// The second file of an agent whose plugin needs one beside its own.
-pub(super) fn companion(agent: &str, path: &Path, action: Action, write: bool) -> Result<bool, String> {
+pub(super) fn companion(
+    agent: &str,
+    path: &Path,
+    action: Action,
+    write: bool,
+) -> Result<bool, String> {
     match agent {
         "opencode" => opencode_server(path, action, write),
         "kilo" => kilo_list(path, action, write),
@@ -304,8 +332,14 @@ fn has_old(home: &Path, agent: &str) -> bool {
     if matches!(agent, "pi" | "opencode") {
         return false;
     }
-    let Ok(path) = config_path(home, agent) else { return false };
-    let path = if agent == "kilo" { home.join(".config/kilo").join(KILO_LIST_FILE) } else { path };
+    let Ok(path) = config_path(home, agent) else {
+        return false;
+    };
+    let path = if agent == "kilo" {
+        home.join(".config/kilo").join(KILO_LIST_FILE)
+    } else {
+        path
+    };
     read_existing(&path).ok().flatten().is_some_and(|text| {
         text.contains(OLD_CLI_VAR)
             || text.contains(OLD_KILO_LIST_ENTRY)
@@ -323,9 +357,13 @@ pub(crate) fn move_to_new_name() {
 }
 
 pub(crate) fn move_to_new_name_in(home: &Path) {
-    let agents = AGENTS.iter().map(|spec| spec.agent).chain(["pi", "opencode", "kilo"]);
+    let agents = AGENTS
+        .iter()
+        .map(|spec| spec.agent)
+        .chain(["pi", "opencode", "kilo"]);
     for agent in agents.filter(|agent| has_old(home, agent)) {
-        if let Err(error) = plan_in(home, agent, Action::Install).and_then(|plan| apply_plan(&plan)) {
+        if let Err(error) = plan_in(home, agent, Action::Install).and_then(|plan| apply_plan(&plan))
+        {
             log::warn!("{agent} hooks not moved to the new name: {error}");
         }
     }

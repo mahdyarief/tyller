@@ -1,5 +1,5 @@
-use super::*;
 use super::pipeline::{run_filtered, ChildKillGuard, OutputRedaction};
+use super::*;
 use portable_pty::{native_pty_system, CommandBuilder};
 use std::io::{Read, Write};
 
@@ -74,7 +74,8 @@ fn spawn_local(
     let reader: Box<dyn Read + Send> = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     #[cfg(unix)]
     let (reader, reader_control) =
-        super::super::unix_reader::UnixPtyReader::new(pair.master.as_ref()).map_err(|e| e.to_string())?;
+        super::super::unix_reader::UnixPtyReader::new(pair.master.as_ref())
+            .map_err(|e| e.to_string())?;
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
     guard.disarm();
     run_filtered(

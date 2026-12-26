@@ -38,7 +38,13 @@ fn is_uuid(value: &str) -> bool {
 pub(super) fn claude_project_dir_name(root: &Path) -> String {
     root.to_string_lossy()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect()
 }
 
@@ -200,14 +206,18 @@ fn claude_roots(root: &Path) -> Vec<String> {
 
 /// A project folder of the root itself or of a folder inside it.
 fn in_claude_roots(encoded: &[String], name: &str) -> bool {
-    encoded
-        .iter()
-        .any(|root| name.strip_prefix(root.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('-')))
+    encoded.iter().any(|root| {
+        name.strip_prefix(root.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+    })
 }
 
 /// Logs of the subagents a Claude session started, in a folder named after it.
 /// True when there are more than are read.
-pub(in crate::modules::agent_usage) fn subagent_logs(provider: &str, log: &Path) -> (Vec<PathBuf>, bool) {
+pub(in crate::modules::agent_usage) fn subagent_logs(
+    provider: &str,
+    log: &Path,
+) -> (Vec<PathBuf>, bool) {
     let own = log.with_extension("");
     let dir = own.join("subagents");
     if provider != "claude" || !real_dir(&own) || !real_dir(&dir) {
@@ -348,4 +358,3 @@ fn discover_codex(home: &Path, session: &str) -> Option<PathBuf> {
     }
     None
 }
-

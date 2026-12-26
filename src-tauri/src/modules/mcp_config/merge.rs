@@ -138,12 +138,7 @@ pub(super) fn merge_object(
     for (key, value) in submitted {
         let secret = is_secret_map_key(key) || is_secret_key(key);
         let label = format!("mcpServers.{name}.{key}");
-        let resolved = merge_value(
-            existing.and_then(|map| map.get(key)),
-            value,
-            secret,
-            &label,
-        )?;
+        let resolved = merge_value(existing.and_then(|map| map.get(key)), value, secret, &label)?;
         out.insert(key.clone(), resolved);
     }
     Ok(Value::Object(out))

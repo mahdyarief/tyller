@@ -5,11 +5,11 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, Webview};
+use tokio::sync::Notify;
 use tyller_state::scm::{
     RefreshMode, RefreshQueue, RemoteAction, RepositoryTargets, ScmModel, ScmSummary,
 };
 use tyller_state::{Change, Entities};
-use tokio::sync::Notify;
 
 use super::git::operations;
 use super::git::types::{GitRepoInfo, GitStatusSnapshot};
@@ -150,7 +150,10 @@ const WATCH_RETRIES: &[Duration] = &[Duration::from_secs(1), Duration::from_secs
 /// Pure helper: a repo path is allowed for a remote token only when the
 /// granted-space root list is non-empty and one root confines `path`.
 /// Empty list means deny (fail closed for remote tokens).
-pub(crate) fn repo_allowed_by_granted_roots(roots: &[(String, std::path::PathBuf)], path: &str) -> bool {
+pub(crate) fn repo_allowed_by_granted_roots(
+    roots: &[(String, std::path::PathBuf)],
+    path: &str,
+) -> bool {
     !roots.is_empty()
         && roots.iter().any(|(display, canon)| {
             super::web_remote::app::scoped::confine(display, canon.as_path(), path).is_ok()
@@ -175,7 +178,12 @@ fn find_topic(topic: &str) -> Option<&str> {
 }
 
 impl ScmState {
-    pub fn pinned_root_for(&self, window: &str, space_id: &str, workspace_key: &str) -> Option<String> {
+    pub fn pinned_root_for(
+        &self,
+        window: &str,
+        space_id: &str,
+        workspace_key: &str,
+    ) -> Option<String> {
         lock(&self.inner).pinned_root(window, space_id, workspace_key)
     }
 
@@ -276,9 +284,9 @@ pub(super) fn summary_from_info(info: GitRepoInfo) -> ScmSummary {
 }
 
 mod subscriptions;
-pub use subscriptions::*;
-pub(super) use subscriptions::refresh_decorations;
 use subscriptions::mark_registered;
+pub(super) use subscriptions::refresh_decorations;
+pub use subscriptions::*;
 
 fn request(repo: &Repository, mode: RefreshMode, watched: bool, fetched: bool) -> bool {
     let mut live = lock(&repo.live);
@@ -408,17 +416,17 @@ pub(super) fn mutated(
 
 mod refresh;
 #[cfg(test)]
-pub(super) use refresh::reconcile_status;
-#[cfg(test)]
-use refresh::Work;
-#[cfg(test)]
 use refresh::next_work;
 use refresh::publish_summary;
+#[cfg(test)]
+pub(super) use refresh::reconcile_status;
 use refresh::run;
+#[cfg(test)]
+use refresh::Work;
 
 mod commands;
-pub use commands::*;
 pub(crate) use commands::open_for_remote;
+pub use commands::*;
 
 #[cfg(test)]
 #[path = "tests/refresh.rs"]

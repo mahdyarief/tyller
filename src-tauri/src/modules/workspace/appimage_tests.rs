@@ -24,13 +24,22 @@ fn strips_appdir_from_path_lists_and_unsets_when_empty() {
     let env = reader(&[
         ("LD_LIBRARY_PATH", "/tmp/.mount_Tyller_X/usr/lib:/usr/lib"),
         ("PATH", "/tmp/.mount_Tyller_X/usr/bin:/usr/bin:/bin"),
-        ("GST_PLUGIN_SYSTEM_PATH", "/tmp/.mount_Tyller_X/usr/lib/gstreamer-1.0"),
+        (
+            "GST_PLUGIN_SYSTEM_PATH",
+            "/tmp/.mount_Tyller_X/usr/lib/gstreamer-1.0",
+        ),
         ("APPDIR", "/tmp/.mount_Tyller_X"),
     ]);
     let out = compute_appimage_env_overrides(appdir, env);
 
-    assert_eq!(find(&out, "LD_LIBRARY_PATH"), Some(&Some(OsString::from("/usr/lib"))));
-    assert_eq!(find(&out, "PATH"), Some(&Some(OsString::from("/usr/bin:/bin"))));
+    assert_eq!(
+        find(&out, "LD_LIBRARY_PATH"),
+        Some(&Some(OsString::from("/usr/lib")))
+    );
+    assert_eq!(
+        find(&out, "PATH"),
+        Some(&Some(OsString::from("/usr/bin:/bin")))
+    );
     // Only an APPDIR entry, so the var is removed entirely.
     assert_eq!(find(&out, "GST_PLUGIN_SYSTEM_PATH"), Some(&None));
     assert_eq!(find(&out, "APPDIR"), Some(&None));
@@ -54,8 +63,15 @@ fn leaves_untouched_vars_alone() {
 fn unsets_value_vars_only_when_pointing_into_appdir() {
     let appdir = Path::new("/tmp/.mount_Tyller_X");
     let into = reader(&[("LD_PRELOAD", "/tmp/.mount_Tyller_X/usr/lib/x.so")]);
-    assert_eq!(find(&compute_appimage_env_overrides(appdir, into), "LD_PRELOAD"), Some(&None));
+    assert_eq!(
+        find(&compute_appimage_env_overrides(appdir, into), "LD_PRELOAD"),
+        Some(&None)
+    );
 
     let outside = reader(&[("FONTCONFIG_FILE", "/etc/fonts/fonts.conf")]);
-    assert!(find(&compute_appimage_env_overrides(appdir, outside), "FONTCONFIG_FILE").is_none());
+    assert!(find(
+        &compute_appimage_env_overrides(appdir, outside),
+        "FONTCONFIG_FILE"
+    )
+    .is_none());
 }

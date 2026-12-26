@@ -15,7 +15,11 @@ impl Caller {
     pub(in super::super) fn host_session(meta: &SpaceMeta) -> Result<String, String> {
         fingerprint(("host", meta.window()))
     }
-    pub(super) fn context(&self, app: &AppHandle, meta: &SpaceMeta) -> Result<(String, Permissions), String> {
+    pub(super) fn context(
+        &self,
+        app: &AppHandle,
+        meta: &SpaceMeta,
+    ) -> Result<(String, Permissions), String> {
         let mut permissions = Permissions::none();
         let session = match self {
             Caller::Desktop(label) => {
@@ -36,11 +40,8 @@ impl Caller {
                 }
             }
             Caller::Browser(scope) => {
-                permissions = browser_rights(
-                    &app.state::<WebRemoteState>().devices(),
-                    scope,
-                    meta,
-                )?;
+                permissions =
+                    browser_rights(&app.state::<WebRemoteState>().devices(), scope, meta)?;
                 fingerprint((
                     "browser",
                     &scope.device_id,

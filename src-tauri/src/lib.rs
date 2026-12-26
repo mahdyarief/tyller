@@ -1,25 +1,25 @@
 pub mod modules;
 
 use std::sync::Mutex;
-use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 #[cfg(target_os = "macos")]
 use tauri::PhysicalPosition;
+use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 mod app_run;
 mod bindings;
 mod launch;
 
 pub use app_run::run;
-pub(crate) use bindings::{command_bindings, editor_bindings};
 #[cfg(feature = "bench")]
 pub(crate) use bindings::bench_bindings;
-pub(crate) use launch::{parse_launch_target, LaunchInbox, LaunchOwner};
-#[cfg(any(test, target_os = "macos"))]
-pub(crate) use launch::{resolve_launch_target, LaunchEntry};
+pub(crate) use bindings::{command_bindings, editor_bindings};
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) use launch::launch_entries;
 #[cfg(test)]
 pub(crate) use launch::LaunchTarget;
+pub(crate) use launch::{parse_launch_target, LaunchInbox, LaunchOwner};
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) use launch::{resolve_launch_target, LaunchEntry};
 
 #[tauri::command]
 #[specta::specta]
@@ -42,7 +42,6 @@ fn get_launch_files(state: State<'_, Mutex<LaunchInbox>>) -> Vec<String> {
     inbox.owner = LaunchOwner::Legacy;
     std::mem::take(&mut inbox.pending.files)
 }
-
 
 #[tauri::command]
 #[specta::specta]
@@ -129,7 +128,6 @@ async fn open_settings_window(app: tauri::AppHandle, tab: Option<String>) -> Res
     Ok(())
 }
 
-
 const SPACE_WINDOW_PREFIX: &str = "space-";
 
 fn space_window_label(space_id: &str) -> String {
@@ -137,7 +135,10 @@ fn space_window_label(space_id: &str) -> String {
 }
 
 fn space_id_from_label(label: &str) -> Option<String> {
-    label.strip_prefix(SPACE_WINDOW_PREFIX).filter(|id| !id.is_empty()).map(str::to_string)
+    label
+        .strip_prefix(SPACE_WINDOW_PREFIX)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
 }
 
 fn can_open_space_window(label: &str) -> bool {
@@ -195,7 +196,8 @@ async fn open_space_window(
     let window = builder.build().map_err(|e| {
         // The caller may still be rendering the pre-transfer stamp. Release
         // only this label here so a failed build cannot strand the space.
-        app.state::<modules::workspace_state::WorkspaceService>().reset_space_views_of(&app, &label);
+        app.state::<modules::workspace_state::WorkspaceService>()
+            .reset_space_views_of(&app, &label);
         e.to_string()
     })?;
 
@@ -210,7 +212,10 @@ async fn open_space_window(
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         if !window.is_visible().unwrap_or(true) {
-            log::warn!("space window {} did not show itself; showing it", window.label());
+            log::warn!(
+                "space window {} did not show itself; showing it",
+                window.label()
+            );
             let _ = window.show();
             let _ = window.set_focus();
         }
@@ -218,7 +223,6 @@ async fn open_space_window(
 
     Ok(())
 }
-
 
 #[cfg(test)]
 #[path = "tests/bindings.rs"]
@@ -292,13 +296,21 @@ mod launch_target_tests {
     #[test]
     fn space_window_label_round_trips() {
         assert_eq!(super::space_window_label("abc"), "space-abc");
-        assert_eq!(super::space_id_from_label("space-abc"), Some("abc".to_string()));
+        assert_eq!(
+            super::space_id_from_label("space-abc"),
+            Some("abc".to_string())
+        );
         assert_eq!(super::space_id_from_label("main"), None);
     }
 
     #[test]
     fn desktop_cli_verbs_run_in_process_while_an_agent_folder_still_opens() {
-        let words = |values: &[&str]| values.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+        let words = |values: &[&str]| {
+            values
+                .iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>()
+        };
         assert!(tyller_cli::cli_call(&words(&["agent", "list"])));
         assert!(tyller_cli::cli_call(&words(&["task", "report"])));
         assert!(tyller_cli::cli_call(&words(&["hook", "codex", "turn"])));

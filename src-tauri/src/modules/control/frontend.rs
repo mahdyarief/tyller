@@ -24,8 +24,11 @@ fn forward_to_frontend_with_timeout(
 }
 
 pub(super) fn forward_in_context(
-    request: ControlRequest, app: &tauri::AppHandle, state: &ControlState,
-    timeout: Duration, mut context: crate::modules::workspace_state::ControlContext,
+    request: ControlRequest,
+    app: &tauri::AppHandle,
+    state: &ControlState,
+    timeout: Duration,
+    mut context: crate::modules::workspace_state::ControlContext,
 ) -> ControlResponse {
     #[derive(Clone, serde::Serialize)]
     struct UiRequest {
@@ -46,7 +49,10 @@ pub(super) fn forward_in_context(
         Ok(None) => {}
         Ok(Some(client)) => {
             context.window_id = client.label.clone();
-            let payload = json!(UiRequest { request: frontend, context: context.clone() });
+            let payload = json!(UiRequest {
+                request: frontend,
+                context: context.clone()
+            });
             let (handle, target) = (app.clone(), client.clone());
             let call = page::PageCall {
                 client,
@@ -59,7 +65,11 @@ pub(super) fn forward_in_context(
             });
         }
         Err(code) => {
-            return ControlResponse::failure(id, code, "The page showing this terminal is unavailable")
+            return ControlResponse::failure(
+                id,
+                code,
+                "The page showing this terminal is unavailable",
+            )
         }
     }
 
@@ -75,7 +85,14 @@ pub(super) fn forward_in_context(
         Err(response) => return *response,
     };
     let window = context.window_id.clone();
-    if let Err(error) = app.emit_to(window, CONTROL_EVENT, UiRequest { request: frontend, context }) {
+    if let Err(error) = app.emit_to(
+        window,
+        CONTROL_EVENT,
+        UiRequest {
+            request: frontend,
+            context,
+        },
+    ) {
         state
             .0
             .pending
@@ -254,7 +271,10 @@ pub fn control_respond(
     response: FrontendResponse,
 ) -> bool {
     let mut pending = state.0.pending.lock().expect("control pending poisoned");
-    if pending.get(&request_id).is_none_or(|entry| entry.page.is_some()) {
+    if pending
+        .get(&request_id)
+        .is_none_or(|entry| entry.page.is_some())
+    {
         return false;
     }
     pending

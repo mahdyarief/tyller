@@ -21,10 +21,11 @@ pub fn handle_hosted(
     use crate::modules::control::ControlState;
     use crate::modules::pty::hosted_client;
 
-    let params: tyller_control_protocol::hook::HookParams = match serde_json::from_value(params_value) {
-        Ok(params) => params,
-        Err(_) => return,
-    };
+    let params: tyller_control_protocol::hook::HookParams =
+        match serde_json::from_value(params_value) {
+            Ok(params) => params,
+            Err(_) => return,
+        };
     let Some(agent) = tyller_control_protocol::hook::AgentName::parse(&params.agent) else {
         return;
     };
@@ -62,10 +63,7 @@ pub fn handle_hosted(
 
     // Decision brokering, mirroring the in-process path when the host held
     // the request and a UI window is ready.
-    let pending = if facts.decision_capable
-        && params.wait_secs.is_some()
-        && decision_id.is_some()
-    {
+    let pending = if facts.decision_capable && params.wait_secs.is_some() && decision_id.is_some() {
         hook_state.broker.register(pty_app, &owner).ok()
     } else {
         None
@@ -105,10 +103,7 @@ pub fn handle_hosted(
     let verdict = await_decision(&receiver, wait, DECISION_POLL, || {
         if !hook_state.broker.ui_ready(&owner) {
             Some(Cancel::UiGone)
-        } else if state
-            .session_handle(pty_app)
-            .is_none()
-        {
+        } else if state.session_handle(pty_app).is_none() {
             Some(Cancel::PaneClosed)
         } else {
             None

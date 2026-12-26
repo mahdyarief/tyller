@@ -33,7 +33,12 @@ pub(super) fn space_roots(model: &Workspace) -> Vec<(String, String)> {
     model
         .spaces()
         .iter()
-        .map(|space| (space.meta.id.clone(), space.meta.root.clone().unwrap_or_default()))
+        .map(|space| {
+            (
+                space.meta.id.clone(),
+                space.meta.root.clone().unwrap_or_default(),
+            )
+        })
         .collect()
 }
 

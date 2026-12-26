@@ -5,7 +5,11 @@ const BACKUP_FILE: &str = ".mcp.json.tyller-backup";
 
 fn view(root: &Path, agent: &str) -> Result<Value, String> {
     let files = super::read(root)?["files"].take();
-    let file = files.as_array().unwrap().iter().find(|f| f["agent"] == agent);
+    let file = files
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["agent"] == agent);
     let file = file.unwrap();
     match file["error"].as_str() {
         Some(error) => Err(error.into()),
@@ -220,15 +224,9 @@ fn save_restores_masked_values_at_every_depth() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join(CONFIG_FILE), pretty(&doc)).unwrap();
     let view = read(dir.path()).unwrap();
-    assert_eq!(
-        view["servers"]["deep"]["credentials"]["user"],
-        json!(MASK)
-    );
+    assert_eq!(view["servers"]["deep"]["credentials"]["user"], json!(MASK));
     assert_eq!(view["servers"]["deep"]["tokens"][0], json!(MASK));
-    assert_eq!(
-        view["servers"]["deep"]["items"][0]["apiKey"],
-        json!(MASK)
-    );
+    assert_eq!(view["servers"]["deep"]["items"][0]["apiKey"], json!(MASK));
     let mut servers = view["servers"].clone();
     servers["deep"]["command"] = json!("deno");
     let saved = save(dir.path(), view["revision"].as_str().unwrap(), servers).unwrap();
@@ -360,14 +358,8 @@ fn save_allows_command_change_to_shared_command_with_different_args() {
             .unwrap();
     assert_eq!(raw["mcpServers"]["a"]["command"], json!("npx"));
     assert_eq!(raw["mcpServers"]["a"]["args"], json!(["server-a"]));
-    assert_eq!(
-        raw["mcpServers"]["a"]["env"]["API_KEY"],
-        json!("sk-real-a")
-    );
-    assert_eq!(
-        raw["mcpServers"]["b"]["env"]["API_KEY"],
-        json!("sk-real-b")
-    );
+    assert_eq!(raw["mcpServers"]["a"]["env"]["API_KEY"], json!("sk-real-a"));
+    assert_eq!(raw["mcpServers"]["b"]["env"]["API_KEY"], json!("sk-real-b"));
 }
 
 #[test]
@@ -628,14 +620,16 @@ fn one_save_makes_the_files_of_several_agents() {
 fn a_refused_change_writes_none_of_the_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let set = |agent: &str, name: &str, entry: Value| {
-        json!({"agent": agent, "revision": revision_of(&[]), "set": {name: entry}})
-    };
+    let set = |agent: &str, name: &str, entry: Value| json!({"agent": agent, "revision": revision_of(&[]), "set": {name: entry}});
     let good = set("claude", "docs", json!({"command": "npx"}));
     for bad in [
         set("freebuff", "docs", json!({"url": "https://docs.test/mcp"})),
         set("codex", "a.b", json!({"command": "npx"})),
-        set("codex", "docs", json!({"command": "npx", "env": {"K": MASK}})),
+        set(
+            "codex",
+            "docs",
+            json!({"command": "npx", "env": {"K": MASK}}),
+        ),
         json!({"agent": "codex", "revision": "old", "set": {}}),
         json!({"agent": "pi", "revision": "", "set": {}}),
         good.clone(),
@@ -655,7 +649,11 @@ fn a_bad_file_is_named_and_does_not_hide_the_others() {
         assert!(error.contains(f.file), "{error}");
         assert!(!error.contains("sk-real"), "{error}");
         let others = super::read(root).unwrap()["files"].take();
-        let bad = others.as_array().unwrap().iter().filter(|f| f.get("error").is_some());
+        let bad = others
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f.get("error").is_some());
         assert_eq!(bad.count(), 1);
         let revision = revision_of(b"key = \"sk-real\" oops");
         save_as(root, f.agent, &revision, json!({"a": {"command": "b"}})).unwrap_err();
@@ -700,7 +698,8 @@ fn a_comment_above_the_first_section_outlives_it() {
     doc.remove(&["mcp_servers", "a"]).unwrap();
     assert_eq!(doc.text(), "# header\n");
     let mut doc = Doc::toml("mcp_servers = { a = { command = \"x\" } } # one line\n").unwrap();
-    doc.set(&["mcp_servers", "b"], &json!({"command": "y"})).unwrap();
+    doc.set(&["mcp_servers", "b"], &json!({"command": "y"}))
+        .unwrap();
     assert_eq!(doc.value().unwrap()["mcp_servers"]["b"]["command"], "y");
     assert!(doc.text().ends_with("# one line\n"));
 }
@@ -718,7 +717,11 @@ fn json_edits_survive_odd_layouts() {
         let mut doc = Doc::json(text, true).unwrap();
         let before = doc.value().unwrap();
         doc.set(&["k", "n"], &json!({"deep": ["x"]})).unwrap();
-        assert_eq!(doc.value().unwrap()["k"]["n"], json!({"deep": ["x"]}), "{text}");
+        assert_eq!(
+            doc.value().unwrap()["k"]["n"],
+            json!({"deep": ["x"]}),
+            "{text}"
+        );
         doc.remove(&["k"]).unwrap();
         let mut expected = before;
         expected.remove("k");

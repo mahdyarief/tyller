@@ -200,9 +200,7 @@ fn check_bind(value: &OsStr) -> Result<ServeBind, String> {
         .to_str()
         .ok_or_else(|| "--bind value is not valid UTF-8".to_string())?;
     match value {
-        "loopback" | "this-computer" | "127.0.0.1" | "::1" | "[::1]" => {
-            Ok(ServeBind::Loopback)
-        }
+        "loopback" | "this-computer" | "127.0.0.1" | "::1" | "[::1]" => Ok(ServeBind::Loopback),
         "tailscale" => Ok(ServeBind::Tailscale),
         _ => match value.parse::<std::net::Ipv4Addr>() {
             // Bare IP literal (React `--bind <ip>`): map by range only.

@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use managed::ManagedAgent;
 #[cfg(test)]
 use managed::{ManagedPhase, ManagedRegistration};
-use policy::{AgentNotification, NotificationIntent, NotificationKind};
 #[cfg(test)]
 use policy::NotificationState;
+use policy::{AgentNotification, NotificationIntent, NotificationKind};
 use reducer::{accepted_notification, reduce_agent, Agent, AgentState, ModelEvent, SignalKind};
 use serde::Serialize;
 use specta::Type;
@@ -181,7 +181,6 @@ impl WindowAgents {
         update
     }
 
-
     pub fn apply(&mut self, id: u32, event: ModelEvent<'_>, now: u64) -> Update {
         let mut update = Update::default();
         let Some(terminal) = self.terminals.get_mut(&id) else {
@@ -237,8 +236,15 @@ impl WindowAgents {
         };
         // An agent with hooks tells how it finished. Freebuff has none, so its
         // end is the only thing the person can be told.
-        let ended = matches!(event, ModelEvent::Signal { kind: SignalKind::Exited, .. })
-            && terminal.live().is_some_and(|agent| agent.agent == "freebuff");
+        let ended = matches!(
+            event,
+            ModelEvent::Signal {
+                kind: SignalKind::Exited,
+                ..
+            }
+        ) && terminal
+            .live()
+            .is_some_and(|agent| agent.agent == "freebuff");
         let admitted_hook = matches!(event, ModelEvent::Hook(_));
         let before = terminal.live().map(|a| (a.state, a.attention_since));
         if !reduce_agent(&mut terminal.agent, event)

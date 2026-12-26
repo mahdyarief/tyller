@@ -360,8 +360,8 @@ pub fn count_lines(content: &[u8]) -> u32 {
 }
 
 mod summary;
-pub use summary::*;
 pub(super) use summary::review_listing;
+pub use summary::*;
 
 /// Decodes a git C-quoted name (`"a\tb\303\251"`); an unquoted name is returned
 /// as is.

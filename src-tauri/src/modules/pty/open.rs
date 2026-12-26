@@ -1,5 +1,5 @@
-use super::*;
 use super::io_commands::shows_terminals;
+use super::*;
 use crate::modules::control::ControlState;
 use crate::modules::workspace::{user_spawn_cwd_or_home, WorkspaceEnv, WorkspaceRegistry};
 use tauri::Manager;
@@ -71,11 +71,13 @@ pub async fn pty_open(
     let pending_credential = credential.as_ref().map(|env| control.pending_shell(env));
     let control_app = app.clone();
     // A workspace process survives the window viewing it.
-    let owner: Arc<str> = Arc::from(if tab_id.is_some() && webview.label().starts_with("space-") {
-        "main"
-    } else {
-        webview.label()
-    });
+    let owner: Arc<str> = Arc::from(
+        if tab_id.is_some() && webview.label().starts_with("space-") {
+            "main"
+        } else {
+            webview.label()
+        },
+    );
     let begin = || {
         state.begin_open(id, owner.clone(), || {
             app.get_webview_window(&owner).is_some()
@@ -85,10 +87,17 @@ pub async fn pty_open(
         if owner.as_ref() != "main" {
             return Err("workspace terminals belong to the main window".into());
         }
-        crate::modules::workspace_state::with_terminal_leaf(&app, webview.label(), tab, leaf, &workspace, |private| {
-            begin()?;
-            Ok(private)
-        })?
+        crate::modules::workspace_state::with_terminal_leaf(
+            &app,
+            webview.label(),
+            tab,
+            leaf,
+            &workspace,
+            |private| {
+                begin()?;
+                Ok(private)
+            },
+        )?
     } else {
         begin()?;
         false
@@ -100,13 +109,32 @@ pub async fn pty_open(
         None => (PresentationClass::default(), false),
     };
     let result = tauri::async_runtime::spawn_blocking(move || {
-        if let WorkspaceEnv::Ssh {host} = &workspace {
-            let dir=cwd.as_deref().ok_or("SSH workspace directory required")?;
-            if !app.state::<WorkspaceRegistry>().covers(&workspace,dir){return Err("SSH directory outside workspace".into())}
-            let state=app.state::<PtyState>();
-            return hosted_client::open_remote(&state,id,host,hosted_client::Open{
-                app:app.clone(),owner,class,cols,rows,cwd,blocks,shell,control:None,colors,pane_id,tab_id,native_vt,
-            });
+        if let WorkspaceEnv::Ssh { host } = &workspace {
+            let dir = cwd.as_deref().ok_or("SSH workspace directory required")?;
+            if !app.state::<WorkspaceRegistry>().covers(&workspace, dir) {
+                return Err("SSH directory outside workspace".into());
+            }
+            let state = app.state::<PtyState>();
+            return hosted_client::open_remote(
+                &state,
+                id,
+                host,
+                hosted_client::Open {
+                    app: app.clone(),
+                    owner,
+                    class,
+                    cols,
+                    rows,
+                    cwd,
+                    blocks,
+                    shell,
+                    control: None,
+                    colors,
+                    pane_id,
+                    tab_id,
+                    native_vt,
+                },
+            );
         }
         // Authorizing the directory canonicalizes it, which touches the disk
         // (a network volume, or wsl.exe for a WSL workspace): never on a worker.
@@ -142,9 +170,7 @@ pub async fn pty_open(
                 },
             ) {
                 Ok(hosted) => return Ok(hosted),
-                Err(error) if error.starts_with(session::NATIVE_INIT_FAILURE) => {
-                    return Err(error)
-                }
+                Err(error) if error.starts_with(session::NATIVE_INIT_FAILURE) => return Err(error),
                 Err(error) => hosted_client::note_once(&error),
             }
         }

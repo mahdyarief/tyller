@@ -113,7 +113,10 @@ fn remove_space_keeps_epoch_and_access_to_space_gone() {
     // session still alive for remaining spaces.
     let remaining: std::collections::BTreeSet<String> =
         std::collections::BTreeSet::from(["sp-0".to_string()]);
-    assert_eq!(store.scope_error(&info.id, before.grant_epoch, &remaining), None);
+    assert_eq!(
+        store.scope_error(&info.id, before.grant_epoch, &remaining),
+        None
+    );
 }
 
 #[test]
@@ -122,9 +125,7 @@ fn remove_space_stale_epoch_rejected_and_list_unchanged() {
     let (info, _token) = store.add("phone");
     let mut initial = std::collections::BTreeSet::new();
     initial.insert("sp-0".to_string());
-    store
-        .assign_checked(&info.id, 1, initial.clone())
-        .unwrap();
+    store.assign_checked(&info.id, 1, initial.clone()).unwrap();
     let err = store
         .remove_space(&info.id, "sp-0", 0)
         .expect_err("stale epoch");
@@ -206,13 +207,7 @@ fn inventory_has_no_token_hash() {
     }
     assert!(obj.keys().all(|k| matches!(
         k.as_str(),
-        "id"
-            | "name"
-            | "lastSeen"
-            | "grant"
-            | "grantEpoch"
-            | "spaceIds"
-            | "orchestration"
+        "id" | "name" | "lastSeen" | "grant" | "grantEpoch" | "spaceIds" | "orchestration"
     )));
 }
 
@@ -267,7 +262,11 @@ fn app_only_grant_is_full_access_on_every_entry_path() {
     for (input, tabs) in [(false, false), (true, false), (false, true)] {
         let (info, _token) = store.add_with_grant_and_spaces(
             "phone",
-            Grant { input, tabs, app: true },
+            Grant {
+                input,
+                tabs,
+                app: true,
+            },
             ["sp-a".to_string()].into(),
         );
         assert_eq!(store.inventory()[0].grant, Grant::ALL);
@@ -314,7 +313,11 @@ fn update_with_app_only_gives_full_control_and_bumps_the_epoch() {
     let revisions = store.subscribe();
     assert!(store.update(
         &info.id,
-        Grant { input: false, tabs: false, app: true }
+        Grant {
+            input: false,
+            tabs: false,
+            app: true
+        }
     ));
     let device = snapshot(&store, &info.id);
     assert_eq!(device.grant, Grant::ALL);
@@ -322,15 +325,18 @@ fn update_with_app_only_gives_full_control_and_bumps_the_epoch() {
     assert!(revisions.has_changed().unwrap());
 
     let (caller_id, caller_epoch) = full_caller(&store, &["s1"]);
-    let (target_id, target_epoch) =
-        device_with_spaces(&store, "tablet", Grant::default(), &["s1"]);
+    let (target_id, target_epoch) = device_with_spaces(&store, "tablet", Grant::default(), &["s1"]);
     assert!(store
         .browser_update_checked(
             &caller_id,
             caller_epoch,
             &target_id,
             target_epoch,
-            Grant { input: false, tabs: true, app: true },
+            Grant {
+                input: false,
+                tabs: true,
+                app: true
+            },
         )
         .unwrap());
     let target = snapshot(&store, &target_id);
@@ -352,22 +358,16 @@ fn full_access_grants_all_nine_actions_in_assigned_spaces_only() {
         [("sp-a".to_string(), grant)].into()
     );
 
-    let (watcher, _token) = store.add_with_grant_and_spaces(
-        "watcher",
-        Grant::default(),
-        ["sp-a".to_string()].into(),
-    );
+    let (watcher, _token) =
+        store.add_with_grant_and_spaces("watcher", Grant::default(), ["sp-a".to_string()].into());
     assert_eq!(store.orchestration_grant(&watcher.id, 1, "sp-a"), None);
 }
 
 #[test]
 fn full_access_on_a_windowless_host_stays_within_assigned_spaces() {
     let store = DeviceStore::memory();
-    let (info, token) = store.add_with_grant_and_spaces(
-        "full",
-        Grant::ALL,
-        ["sp-a".to_string()].into(),
-    );
+    let (info, token) =
+        store.add_with_grant_and_spaces("full", Grant::ALL, ["sp-a".to_string()].into());
     let epoch = store.authenticate(&token).unwrap().grant_epoch;
     let entry = store.inventory().into_iter().next().unwrap();
     assert_eq!(
@@ -389,8 +389,16 @@ fn losing_app_or_the_space_ends_the_automatic_permission_at_once() {
     let revisions = store.subscribe();
     // Turning Type or Tabs off keeps App's full control, so nothing changes.
     for grant in [
-        Grant { input: false, tabs: true, app: true },
-        Grant { input: true, tabs: false, app: true },
+        Grant {
+            input: false,
+            tabs: true,
+            app: true,
+        },
+        Grant {
+            input: true,
+            tabs: false,
+            app: true,
+        },
     ] {
         assert!(store.update(&id, grant));
         let device = snapshot(&store, &id);
@@ -404,7 +412,11 @@ fn losing_app_or_the_space_ends_the_automatic_permission_at_once() {
     assert!(!revisions.has_changed().unwrap());
     assert!(store.update(
         &id,
-        Grant { input: true, tabs: true, app: false }
+        Grant {
+            input: true,
+            tabs: true,
+            app: false
+        }
     ));
     assert!(revisions.has_changed().unwrap());
     // A connected page still holds the old epoch.
@@ -430,7 +442,11 @@ fn lowering_full_to_input_and_tabs_removes_the_new_rights_at_the_next_request() 
     assert!(before.cli_decisions && before.usage_read && before.usage_quota);
     assert!(store.update(
         &id,
-        Grant { input: true, tabs: true, app: false }
+        Grant {
+            input: true,
+            tabs: true,
+            app: false
+        }
     ));
     assert_eq!(store.orchestration_grant(&id, epoch, "sp-a"), None);
     let now = store.orchestration_grant(&id, epoch + 1, "sp-a");
@@ -475,7 +491,10 @@ fn stored_explicit_grants_keep_their_values_under_full_access() {
     )
     .unwrap();
     let store = DeviceStore::load(Some(path));
-    let view = OrchestrationGrant { view: true, ..Default::default() };
+    let view = OrchestrationGrant {
+        view: true,
+        ..Default::default()
+    };
     assert_eq!(store.orchestration_grant("dev1", 4, "sp-a"), Some(view));
     assert_eq!(
         store.orchestration_grant("dev1", 4, "sp-b"),
@@ -632,13 +651,17 @@ fn revoking_grants_and_disabling_app_clears_and_never_restores() {
         tabs: true,
         app: false,
     };
-    assert!(store.update_checked(&id, disabled, &Default::default()).unwrap());
+    assert!(store
+        .update_checked(&id, disabled, &Default::default())
+        .unwrap());
     let entry = store.inventory().into_iter().next().unwrap();
     let epoch = entry.grant_epoch;
     assert!(entry.orchestration.is_empty());
     assert_eq!(store.orchestration_grant(&id, epoch, "sp-a"), None);
 
-    assert!(store.update_checked(&id, Grant::ALL, &Default::default()).unwrap());
+    assert!(store
+        .update_checked(&id, Grant::ALL, &Default::default())
+        .unwrap());
     let entry = store.inventory().into_iter().next().unwrap();
     let epoch = entry.grant_epoch;
     assert!(entry.orchestration.is_empty());
@@ -655,10 +678,7 @@ fn revoking_grants_and_disabling_app_clears_and_never_restores() {
 fn orchestration_grants_are_separate_per_permission_space_and_device() {
     let store = DeviceStore::memory();
     let (info, _token) = store.add_with_grant("phone", Grant::ALL);
-    let spaces = std::collections::BTreeSet::from([
-        "sp-a".to_string(),
-        "sp-b".to_string(),
-    ]);
+    let spaces = std::collections::BTreeSet::from(["sp-a".to_string(), "sp-b".to_string()]);
     let assigned = store.assign_checked(&info.id, 1, spaces).unwrap();
     let epoch = assigned.grant_epoch;
     let a = OrchestrationGrant {
@@ -702,10 +722,7 @@ fn orchestration_grants_are_separate_per_permission_space_and_device() {
 fn narrowing_scope_clears_grants_and_adding_back_never_restores() {
     let store = DeviceStore::memory();
     let (info, _token) = store.add_with_grant("phone", Grant::ALL);
-    let spaces = std::collections::BTreeSet::from([
-        "sp-a".to_string(),
-        "sp-b".to_string(),
-    ]);
+    let spaces = std::collections::BTreeSet::from(["sp-a".to_string(), "sp-b".to_string()]);
     let assigned = store.assign_checked(&info.id, 1, spaces).unwrap();
     let epoch = assigned.grant_epoch;
     let grant_a = OrchestrationGrant {
@@ -750,10 +767,7 @@ fn narrowing_scope_clears_grants_and_adding_back_never_restores() {
     );
 
     store.remove_space(&info.id, "sp-a", epoch).unwrap();
-    assert_eq!(
-        store.orchestration_grant(&info.id, epoch, "sp-a"),
-        None
-    );
+    assert_eq!(store.orchestration_grant(&info.id, epoch, "sp-a"), None);
     store.add_space(&info.id, "sp-a", epoch).unwrap();
     assert_eq!(
         store.orchestration_grant(&info.id, epoch, "sp-a"),
@@ -765,8 +779,7 @@ fn narrowing_scope_clears_grants_and_adding_back_never_restores() {
 
 #[test]
 fn orchestration_grant_serde_defaults_missing_and_rejects_unknown_fields() {
-    let parsed: OrchestrationGrant =
-        serde_json::from_str(r#"{"view":true,"stop":true}"#).unwrap();
+    let parsed: OrchestrationGrant = serde_json::from_str(r#"{"view":true,"stop":true}"#).unwrap();
     assert_eq!(
         parsed,
         OrchestrationGrant {
@@ -828,22 +841,34 @@ fn usage_grants_default_false_persist_and_revoke() {
         usage_quota: true,
         ..OrchestrationGrant::default()
     };
-    store.set_orchestration_grant(&id, epoch, "sp-a", grant).unwrap();
+    store
+        .set_orchestration_grant(&id, epoch, "sp-a", grant)
+        .unwrap();
     let reloaded = DeviceStore::load(Some(path.clone()));
     let entry = reloaded.inventory().into_iter().next().unwrap();
     let epoch = entry.grant_epoch;
-    assert_eq!(reloaded.orchestration_grant(&id, epoch, "sp-a"), Some(grant));
+    assert_eq!(
+        reloaded.orchestration_grant(&id, epoch, "sp-a"),
+        Some(grant)
+    );
 
     reloaded
-        .set_orchestration_grant(&id, epoch, "sp-a", OrchestrationGrant {
-            usage_read: true,
-            ..OrchestrationGrant::default()
-        })
+        .set_orchestration_grant(
+            &id,
+            epoch,
+            "sp-a",
+            OrchestrationGrant {
+                usage_read: true,
+                ..OrchestrationGrant::default()
+            },
+        )
         .unwrap();
     let entry = reloaded.inventory().into_iter().next().unwrap();
     let epoch = entry.grant_epoch;
     assert_eq!(
-        reloaded.orchestration_grant(&id, epoch, "sp-a").map(|g| (g.usage_read, g.usage_quota)),
+        reloaded
+            .orchestration_grant(&id, epoch, "sp-a")
+            .map(|g| (g.usage_read, g.usage_quota)),
         Some((true, false))
     );
     assert!(reloaded.revoke(&id));
@@ -913,8 +938,7 @@ fn snapshot(store: &DeviceStore, id: &str) -> Device {
 fn browser_inventory_filters_to_the_callers_spaces() {
     let store = DeviceStore::memory();
     let (caller_id, caller_epoch) = full_caller(&store, &["s1"]);
-    let (target_id, _) =
-        device_with_spaces(&store, "tablet", Grant::ALL, &["s1", "s2"]);
+    let (target_id, _) = device_with_spaces(&store, "tablet", Grant::ALL, &["s1", "s2"]);
     let rows = store.browser_inventory(&caller_id, caller_epoch).unwrap();
     let target = rows.iter().find(|row| row.id == target_id).unwrap();
     assert_eq!(
@@ -936,19 +960,32 @@ fn browser_inventory_filters_to_the_callers_spaces() {
         &["s1"],
     );
     assert!(store.browser_inventory(&watch, watch_epoch).is_err());
-    assert!(store.browser_inventory(&caller_id, caller_epoch + 1).is_err());
+    assert!(store
+        .browser_inventory(&caller_id, caller_epoch + 1)
+        .is_err());
 }
 
 #[test]
 fn browser_writes_refuse_non_full_stale_and_self_targets() {
     let store = DeviceStore::memory();
     let (caller_id, caller_epoch) = full_caller(&store, &["s1"]);
-    let (target_id, target_epoch) =
-        device_with_spaces(&store, "tablet", Grant::default(), &["s1"]);
+    let (target_id, target_epoch) = device_with_spaces(&store, "tablet", Grant::default(), &["s1"]);
     for grant in [
-        Grant { input: false, tabs: true, app: false },
-        Grant { input: true, tabs: false, app: false },
-        Grant { input: false, tabs: false, app: false },
+        Grant {
+            input: false,
+            tabs: true,
+            app: false,
+        },
+        Grant {
+            input: true,
+            tabs: false,
+            app: false,
+        },
+        Grant {
+            input: false,
+            tabs: false,
+            app: false,
+        },
     ] {
         let (weak, weak_epoch) = device_with_spaces(&store, "weak", grant, &["s1"]);
         assert!(store
@@ -973,13 +1010,22 @@ fn browser_writes_refuse_non_full_stale_and_self_targets() {
                 &target_id,
                 target_epoch,
                 "s1",
-                OrchestrationGrant { view: true, ..Default::default() },
+                OrchestrationGrant {
+                    view: true,
+                    ..Default::default()
+                },
             )
             .is_err());
         assert!(store.browser_inventory(&weak, weak_epoch).is_err());
     }
     assert!(store
-        .browser_update_checked(&caller_id, caller_epoch, &caller_id, caller_epoch, Grant::default())
+        .browser_update_checked(
+            &caller_id,
+            caller_epoch,
+            &caller_id,
+            caller_epoch,
+            Grant::default()
+        )
         .is_err());
     assert!(store
         .browser_revoke_checked(&caller_id, caller_epoch, &caller_id)
@@ -1004,7 +1050,13 @@ fn browser_writes_refuse_non_full_stale_and_self_targets() {
         )
         .is_err());
     assert!(store
-        .browser_update_checked(&caller_id, caller_epoch + 1, &target_id, target_epoch, Grant::ALL)
+        .browser_update_checked(
+            &caller_id,
+            caller_epoch + 1,
+            &target_id,
+            target_epoch,
+            Grant::ALL
+        )
         .is_err());
 }
 
@@ -1012,8 +1064,7 @@ fn browser_writes_refuse_non_full_stale_and_self_targets() {
 fn browser_can_lower_raise_and_revoke_another_device() {
     let store = DeviceStore::memory();
     let (caller_id, caller_epoch) = full_caller(&store, &["s1"]);
-    let (target_id, target_epoch) =
-        device_with_spaces(&store, "tablet", Grant::ALL, &["s1"]);
+    let (target_id, target_epoch) = device_with_spaces(&store, "tablet", Grant::ALL, &["s1"]);
 
     assert!(store
         .browser_update_checked(
@@ -1021,18 +1072,32 @@ fn browser_can_lower_raise_and_revoke_another_device() {
             caller_epoch,
             &target_id,
             target_epoch,
-            Grant { input: true, tabs: false, app: false },
+            Grant {
+                input: true,
+                tabs: false,
+                app: false
+            },
         )
         .unwrap());
     assert_eq!(
         snapshot(&store, &target_id).grant,
-        Grant { input: true, tabs: false, app: false }
+        Grant {
+            input: true,
+            tabs: false,
+            app: false
+        }
     );
     let lowered_epoch = snapshot(&store, &target_id).grant_epoch;
     assert!(lowered_epoch > target_epoch);
 
     assert!(store
-        .browser_update_checked(&caller_id, caller_epoch, &target_id, lowered_epoch, Grant::ALL)
+        .browser_update_checked(
+            &caller_id,
+            caller_epoch,
+            &target_id,
+            lowered_epoch,
+            Grant::ALL
+        )
         .unwrap());
     assert_eq!(snapshot(&store, &target_id).grant, Grant::ALL);
     assert!(store
@@ -1047,8 +1112,7 @@ fn browser_update_checks_the_target_epoch_before_saving() {
     let path = directory.path().join("remote-devices.json");
     let store = DeviceStore::load(Some(path.clone()));
     let (caller_id, caller_epoch) = full_caller(&store, &["s1"]);
-    let (target_id, target_epoch) =
-        device_with_spaces(&store, "tablet", Grant::ALL, &["s1"]);
+    let (target_id, target_epoch) = device_with_spaces(&store, "tablet", Grant::ALL, &["s1"]);
     let saved = fs::read_to_string(&path).unwrap();
     let err = store
         .browser_update_checked(
@@ -1127,14 +1191,25 @@ fn browser_spaces_stay_within_caller_and_keep_hidden_spaces() {
 
 #[test]
 fn full_access_brings_the_spaces_only_to_a_device_that_has_none() {
-    let set = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<std::collections::BTreeSet<_>>();
+    let set = |ids: &[&str]| {
+        ids.iter()
+            .map(|id| id.to_string())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
     let store = DeviceStore::memory();
     let (phone, _) = device_with_spaces(&store, "phone", Grant::default(), &[]);
     let (tablet, _) = device_with_spaces(&store, "tablet", Grant::default(), &["s1"]);
     let all = set(&["s1", "s2"]);
-    let part = Grant { input: true, tabs: true, app: false };
+    let part = Grant {
+        input: true,
+        tabs: true,
+        app: false,
+    };
     store.update_checked(&phone, part, &all).unwrap();
-    assert!(snapshot(&store, &phone).space_ids.is_empty(), "not before full access");
+    assert!(
+        snapshot(&store, &phone).space_ids.is_empty(),
+        "not before full access"
+    );
     store.update_checked(&phone, Grant::ALL, &all).unwrap();
     store.update_checked(&tablet, Grant::ALL, &all).unwrap();
     assert_eq!(snapshot(&store, &phone).space_ids, all);
@@ -1144,16 +1219,28 @@ fn full_access_brings_the_spaces_only_to_a_device_that_has_none() {
     let store = DeviceStore::memory();
     let (caller, epoch) = full_caller(&store, &["s1"]);
     let (phone, phone_epoch) = device_with_spaces(&store, "phone", Grant::default(), &[]);
-    store.browser_update_checked(&caller, epoch, &phone, phone_epoch, Grant::ALL).unwrap();
+    store
+        .browser_update_checked(&caller, epoch, &phone, phone_epoch, Grant::ALL)
+        .unwrap();
     assert_eq!(snapshot(&store, &phone).space_ids, set(&["s1"]));
 
     // In a Space where the giver may only look, the device may only look too.
     let (tab, tab_epoch) = device_with_spaces(&store, "tab", Grant::default(), &[]);
-    let look = OrchestrationGrant { view: true, ..Default::default() };
-    store.set_orchestration_grant(&caller, epoch, "s1", look).unwrap();
+    let look = OrchestrationGrant {
+        view: true,
+        ..Default::default()
+    };
+    store
+        .set_orchestration_grant(&caller, epoch, "s1", look)
+        .unwrap();
     let epoch = snapshot(&store, &caller).grant_epoch;
-    store.browser_update_checked(&caller, epoch, &tab, tab_epoch, Grant::ALL).unwrap();
-    assert_eq!(snapshot(&store, &tab).effective_orchestration("s1"), Some(look));
+    store
+        .browser_update_checked(&caller, epoch, &tab, tab_epoch, Grant::ALL)
+        .unwrap();
+    assert_eq!(
+        snapshot(&store, &tab).effective_orchestration("s1"),
+        Some(look)
+    );
 }
 
 #[test]
@@ -1165,8 +1252,7 @@ fn browser_raising_to_full_is_capped_by_callers_orchestration() {
         .set_orchestration_grant(&caller_id, caller_epoch, "s1", off)
         .unwrap();
     let caller = snapshot(&store, &caller_id);
-    let (target_id, target_epoch) =
-        device_with_spaces(&store, "tablet", Grant::default(), &["s1"]);
+    let (target_id, target_epoch) = device_with_spaces(&store, "tablet", Grant::default(), &["s1"]);
 
     let err = store
         .browser_set_orchestration_grant(
@@ -1175,13 +1261,22 @@ fn browser_raising_to_full_is_capped_by_callers_orchestration() {
             &target_id,
             snapshot(&store, &target_id).grant_epoch,
             "s1",
-            OrchestrationGrant { view: true, ..Default::default() },
+            OrchestrationGrant {
+                view: true,
+                ..Default::default()
+            },
         )
         .unwrap_err();
     assert!(err.contains("orchestration"), "{err}");
 
     assert!(store
-        .browser_update_checked(&caller_id, caller.grant_epoch, &target_id, target_epoch, Grant::ALL)
+        .browser_update_checked(
+            &caller_id,
+            caller.grant_epoch,
+            &target_id,
+            target_epoch,
+            Grant::ALL
+        )
         .unwrap());
     let target = snapshot(&store, &target_id);
     assert_eq!(
@@ -1197,13 +1292,27 @@ fn two_full_devices_cannot_raise_each_other() {
     let (a_id, a_epoch) = full_caller(&store, &["s1"]);
     let (b_id, b_epoch) = device_with_spaces(&store, "full-b", Grant::ALL, &["s1"]);
     let off = OrchestrationGrant::default();
-    store.set_orchestration_grant(&a_id, a_epoch, "s1", off).unwrap();
-    store.set_orchestration_grant(&b_id, b_epoch, "s1", off).unwrap();
+    store
+        .set_orchestration_grant(&a_id, a_epoch, "s1", off)
+        .unwrap();
+    store
+        .set_orchestration_grant(&b_id, b_epoch, "s1", off)
+        .unwrap();
     let a = snapshot(&store, &a_id);
     let b = snapshot(&store, &b_id);
 
     let err = store
-        .browser_set_orchestration_grant(&a_id, a.grant_epoch, &b_id, b.grant_epoch, "s1", OrchestrationGrant { view: true, ..Default::default() })
+        .browser_set_orchestration_grant(
+            &a_id,
+            a.grant_epoch,
+            &b_id,
+            b.grant_epoch,
+            "s1",
+            OrchestrationGrant {
+                view: true,
+                ..Default::default()
+            },
+        )
         .unwrap_err();
     assert!(err.contains("orchestration"), "{err}");
     assert!(store
@@ -1211,7 +1320,13 @@ fn two_full_devices_cannot_raise_each_other() {
         .unwrap());
     let b_after_lower = snapshot(&store, &b_id);
     assert!(store
-        .browser_update_checked(&a_id, a.grant_epoch, &b_id, b_after_lower.grant_epoch, Grant::ALL)
+        .browser_update_checked(
+            &a_id,
+            a.grant_epoch,
+            &b_id,
+            b_after_lower.grant_epoch,
+            Grant::ALL
+        )
         .unwrap());
     let b = snapshot(&store, &b_id);
     assert_eq!(

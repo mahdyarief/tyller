@@ -69,10 +69,7 @@ pub(in super::super) fn reasons(
             found.push(Reason::Approval);
         }
     }
-    if runs
-        .iter()
-        .any(|(_, run)| run_status(run) == "question")
-    {
+    if runs.iter().any(|(_, run)| run_status(run) == "question") {
         found.push(Reason::Question);
     }
     if let Some(c) = c {
@@ -96,7 +93,11 @@ pub(in super::super) fn reasons(
     found
 }
 
-pub(in super::super) fn task_json(task: &ListTask, reason: Option<Reason>, person_revision: bool) -> Value {
+pub(in super::super) fn task_json(
+    task: &ListTask,
+    reason: Option<Reason>,
+    person_revision: bool,
+) -> Value {
     let shown: Shown = task_list::shown_status(task, reason);
     let set_by = serde_json::to_value(task.set_by).unwrap_or(Value::Null);
     let mut value = json!({
@@ -138,7 +139,12 @@ pub(in super::super) fn agent_list_json(
         .iter()
         .filter(|task| task.status.is_closed())
         .collect();
-    closed.sort_by_key(|task| (std::cmp::Reverse(task.updated_at), std::cmp::Reverse(task.id)));
+    closed.sort_by_key(|task| {
+        (
+            std::cmp::Reverse(task.updated_at),
+            std::cmp::Reverse(task.id),
+        )
+    });
     closed.truncate(10);
     let tasks: Vec<Value> = open
         .into_iter()

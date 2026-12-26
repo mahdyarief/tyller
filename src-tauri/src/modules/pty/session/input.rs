@@ -1,8 +1,11 @@
 use super::*;
 use std::io::Write;
-use tokio::sync::oneshot;
 #[cfg(feature = "native-vt")]
-use std::{thread, time::{Duration, Instant}};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
+use tokio::sync::oneshot;
 
 pub(super) const MAX_WRITE_BYTES: usize = 64 * 1024;
 
@@ -151,9 +154,7 @@ impl Session {
             }
             match self.input.try_send(message) {
                 Ok(()) => break,
-                Err(mpsc::error::TrySendError::Closed(_)) => {
-                    return NativeWait::Failed
-                }
+                Err(mpsc::error::TrySendError::Closed(_)) => return NativeWait::Failed,
                 Err(mpsc::error::TrySendError::Full(back)) => {
                     message = back;
                     thread::sleep(STEP);
@@ -165,9 +166,7 @@ impl Session {
             match result.try_recv() {
                 Ok(Ok(())) => return NativeWait::Written,
                 Ok(Err(_)) => return NativeWait::Failed,
-                Err(oneshot::error::TryRecvError::Closed) => {
-                    return NativeWait::Failed
-                }
+                Err(oneshot::error::TryRecvError::Closed) => return NativeWait::Failed,
                 Err(oneshot::error::TryRecvError::Empty) => {}
             }
             if !still() {
@@ -256,7 +255,10 @@ fn person_typed(payload: &InputPayload) -> bool {
         #[cfg(feature = "native-vt")]
         InputPayload::Native(input) => {
             use super::super::native_input::NativeInput as Input;
-            !matches!(input, Input::Focus { .. } | Input::Mouse { .. } | Input::Arrows { .. })
+            !matches!(
+                input,
+                Input::Focus { .. } | Input::Mouse { .. } | Input::Arrows { .. }
+            )
         }
         // Tyller's own paste.
         #[cfg(feature = "native-vt")]
@@ -269,7 +271,10 @@ pub(super) fn entered(payload: &InputPayload) -> (usize, bool) {
     match payload {
         InputPayload::Bytes(bytes) => {
             let enter = bytes.ends_with(b"\r") && !bytes.ends_with(b"\x1b\r")
-                || matches!(bytes.as_slice(), b"\x1b[13u" | b"\x1b[13;1u" | b"\x1b[13;1:1u");
+                || matches!(
+                    bytes.as_slice(),
+                    b"\x1b[13u" | b"\x1b[13;1u" | b"\x1b[13;1:1u"
+                );
             let keys = bytes.starts_with(b"\x1b") && !bytes.starts_with(b"\x1b[200~");
             (if keys { 0 } else { bytes.len() }, enter)
         }
@@ -280,8 +285,17 @@ pub(super) fn entered(payload: &InputPayload) -> (usize, bool) {
                 Input::Paste { text } => (text.len(), false),
                 Input::Submit { text } => (text.len(), true),
                 // Enter and keypad Enter, pressed without Shift, Ctrl, Alt or Super.
-                Input::Key { key: 58 | 97, action: 1, mods, .. } => (0, mods & 15 == 0),
-                Input::Key { action: 1 | 2, utf8, .. } => (utf8.as_ref().map_or(0, String::len), false),
+                Input::Key {
+                    key: 58 | 97,
+                    action: 1,
+                    mods,
+                    ..
+                } => (0, mods & 15 == 0),
+                Input::Key {
+                    action: 1 | 2,
+                    utf8,
+                    ..
+                } => (utf8.as_ref().map_or(0, String::len), false),
                 _ => (0, false),
             }
         }
@@ -316,7 +330,10 @@ pub(super) fn only_reports(mut rest: &[u8]) -> bool {
             3
         } else if rest.starts_with(b"\x1b]") || rest.starts_with(b"\x1bP") {
             let bell = rest.iter().position(|b| *b == 7).map(|at| at + 1);
-            let end = rest[2..].windows(2).position(|w| w == b"\x1b\\").map(|at| at + 4);
+            let end = rest[2..]
+                .windows(2)
+                .position(|w| w == b"\x1b\\")
+                .map(|at| at + 4);
             match [bell, end].into_iter().flatten().min() {
                 Some(len) => len,
                 None => return false,

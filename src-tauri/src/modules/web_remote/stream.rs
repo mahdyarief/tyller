@@ -27,9 +27,14 @@ pub struct TerminalColors {
 /// to the real PtyState stream API; shapes match the React wire (`run`/`drain`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplayEvent {
-    Output { bytes: Vec<u8> },
+    Output {
+        bytes: Vec<u8>,
+    },
     #[cfg(test)]
-    Resize { cols: u16, rows: u16 },
+    Resize {
+        cols: u16,
+        rows: u16,
+    },
 }
 impl ReplayEvent {
     pub fn sequence_len(&self) -> u64 {
@@ -112,13 +117,33 @@ pub(crate) trait PtySessions: Send + Sync {
 
 pub(crate) struct AppSessions(pub tauri::AppHandle);
 
-struct SolidTerminal { session: Arc<crate::modules::pty::session::Session> }
+struct SolidTerminal {
+    session: Arc<crate::modules::pty::session::Session>,
+}
 impl Terminal for SolidTerminal {
-    fn subscribe(&self) -> watch::Receiver<u64> { self.session.replay_subscribe() }
+    fn subscribe(&self) -> watch::Receiver<u64> {
+        self.session.replay_subscribe()
+    }
     fn snapshot(&self) -> ReplaySnapshot {
-        let crate::modules::pty::queue::ReplayLog { seq, bytes, sizes, cut } = self.session.replay_view();
+        let crate::modules::pty::queue::ReplayLog {
+            seq,
+            bytes,
+            sizes,
+            cut,
+        } = self.session.replay_view();
         let (cols, rows) = self.session.size_now().unwrap_or((80, 24));
-        ReplaySnapshot { cols, rows, truncated: cut, sequence: seq, events: if bytes.is_empty() { vec![] } else { vec![ReplayEvent::Output { bytes }] }, sizes }
+        ReplaySnapshot {
+            cols,
+            rows,
+            truncated: cut,
+            sequence: seq,
+            events: if bytes.is_empty() {
+                vec![]
+            } else {
+                vec![ReplayEvent::Output { bytes }]
+            },
+            sizes,
+        }
     }
     fn replay_after(&self, checkpoint: u64) -> Result<Vec<ReplayEvent>, ReplayError> {
         use crate::modules::pty::queue::ReplaySince;
@@ -129,25 +154,45 @@ impl Terminal for SolidTerminal {
             ReplaySince::Bytes(bytes) => Ok(vec![ReplayEvent::Output { bytes }]),
         }
     }
-    fn exit_code(&self) -> Option<i32> { self.session.exit_code_now() }
-    fn generation(&self) -> Option<u64> { Some(self.session.generation) }
+    fn exit_code(&self) -> Option<i32> {
+        self.session.exit_code_now()
+    }
+    fn generation(&self) -> Option<u64> {
+        Some(self.session.generation)
+    }
     fn theme(&self) -> Option<TerminalColors> {
         self.session.colors_now().map(|c| TerminalColors {
-            foreground: rgb3(c.foreground), background: rgb3(c.background), cursor: rgb3(c.cursor),
+            foreground: rgb3(c.foreground),
+            background: rgb3(c.background),
+            cursor: rgb3(c.cursor),
             palette: c.palette.map(rgb3),
         })
     }
-    fn write_remote<'a>(&'a self, bytes: Vec<u8>) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
+    fn write_remote<'a>(
+        &'a self,
+        bytes: Vec<u8>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
         let s = self.session.clone();
         Box::pin(async move { s.write(bytes).await })
     }
     fn resize_remote(&self, cols: u16, rows: u16) -> Result<(), String> {
-        self.session.resize(portable_pty::PtySize { cols, rows, pixel_width: 0, pixel_height: 0 })
+        self.session.resize(portable_pty::PtySize {
+            cols,
+            rows,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
     }
-    fn size(&self) -> Option<(u16, u16)> { self.session.size_now() }
-    fn unused(&self) -> bool { self.session.unused() }
+    fn size(&self) -> Option<(u16, u16)> {
+        self.session.size_now()
+    }
+    fn unused(&self) -> bool {
+        self.session.unused()
+    }
 }
-fn rgb3(rgb: crate::modules::pty::terminal_colors::Rgb) -> [u8; 3] { rgb }
+fn rgb3(rgb: crate::modules::pty::terminal_colors::Rgb) -> [u8; 3] {
+    rgb
+}
 
 impl PtySessions for AppSessions {
     fn terminal(&self, id: u32) -> Option<Arc<dyn Terminal>> {

@@ -179,7 +179,11 @@ impl Session {
         if self.is_detached() {
             return Ok(());
         }
-        self.killer.lock().unwrap().kill().map_err(|e| e.to_string())
+        self.killer
+            .lock()
+            .unwrap()
+            .kill()
+            .map_err(|e| e.to_string())
     }
 
     pub fn queue_closed(&self) -> bool {
@@ -461,7 +465,10 @@ pub fn spawn(
     if let WorkspaceEnv::Ssh { .. } = &workspace {
         return Err("a server's terminal is spawned by the app's remote module".to_string());
     }
-    spawn_with_resume(host, size, move || {
-        shell_init::build_command(cwd, workspace, blocks, shell, control)
-    }, resume)
+    spawn_with_resume(
+        host,
+        size,
+        move || shell_init::build_command(cwd, workspace, blocks, shell, control),
+        resume,
+    )
 }

@@ -145,9 +145,7 @@ impl Tasks {
                 "done" | "stopped" | "failed" | "ended" | "unknown"
             )
         });
-        entries.sort_by(|a, b| {
-            (b.ended_at, b.started_at).cmp(&(a.ended_at, a.started_at))
-        });
+        entries.sort_by(|a, b| (b.ended_at, b.started_at).cmp(&(a.ended_at, a.started_at)));
         entries.truncate(MAX_FINISHED);
         self.finished.insert(space.to_owned(), entries);
     }
@@ -180,8 +178,8 @@ impl Tasks {
         let mut kept = std::mem::take(&mut self.by_coordinator);
         kept.retain(|id| self.contains_finished(id));
         self.by_coordinator = kept;
-        let reported = run.complete
-            || matches!(run.report_state.as_deref(), Some("done" | "failed"));
+        let reported =
+            run.complete || matches!(run.report_state.as_deref(), Some("done" | "failed"));
         self.ended.retain(|e| e.pane != run.pane);
         self.ended.push(EndedTab {
             space: run.space.clone(),
@@ -225,7 +223,10 @@ impl Tasks {
             if !super::continuation::shows(&terminal.tree, e.pane, e.pty) {
                 return false;
             }
-            let alone = matches!(terminal.tree, tyller_state::workspace::PaneNode::Leaf { .. });
+            let alone = matches!(
+                terminal.tree,
+                tyller_state::workspace::PaneNode::Leaf { .. }
+            );
             if std::mem::take(&mut e.close) && alone && !terminal.private && meta.id == e.space {
                 close.push(e.tab);
             }
@@ -352,7 +353,10 @@ pub(super) fn lock_flush() -> std::sync::MutexGuard<'static, ()> {
 }
 
 /// Writes and marks a failed Space dirty again for the next change or wake.
-pub(super) fn flush_after_lock(workers: &std::sync::Mutex<Workers>, writes: Vec<(PathBuf, Vec<u8>)>) {
+pub(super) fn flush_after_lock(
+    workers: &std::sync::Mutex<Workers>,
+    writes: Vec<(PathBuf, Vec<u8>)>,
+) {
     let failed = flush(writes);
     if failed.is_empty() {
         return;
@@ -399,7 +403,11 @@ fn read(path: &Path) -> Vec<Task> {
         return Vec::new();
     };
     let mut bytes = Vec::new();
-    if file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes).is_err() {
+    if file
+        .take((MAX_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
         return Vec::new();
     }
     if bytes.len() > MAX_BYTES {

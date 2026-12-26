@@ -71,7 +71,10 @@ fn approved_roots(home: Option<&Path>) -> Vec<PathBuf> {
     if let Some(appdata) = std::env::var_os("APPDATA") {
         seeds.push(PathBuf::from(appdata).join("npm"));
     }
-    seeds.iter().filter_map(|path| canonical_dir(path)).collect()
+    seeds
+        .iter()
+        .filter_map(|path| canonical_dir(path))
+        .collect()
 }
 
 fn canonical_dir(path: &Path) -> Option<PathBuf> {
@@ -96,7 +99,10 @@ fn is_world_writable(path: &Path) -> bool {
 /// Absolute PATH entry only when it resolves to an approved bin directory and
 /// is not world-writable. The working directory plays no part: a folder
 /// qualifies only by equalling one of the fixed approved bin locations.
-pub(in crate::modules::agent_usage) fn trusted_paths(env_path: Option<OsString>, home: Option<&Path>) -> Vec<PathBuf> {
+pub(in crate::modules::agent_usage) fn trusted_paths(
+    env_path: Option<OsString>,
+    home: Option<&Path>,
+) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     let approved = approved_bin_dirs(home);
     let mut push = |candidate: PathBuf| {
@@ -135,7 +141,11 @@ fn candidate_names(name: &str) -> Vec<String> {
     }
 }
 
-pub(in crate::modules::agent_usage) fn find_tool(name: &str, dirs: &[PathBuf], home: Option<&Path>) -> Option<PathBuf> {
+pub(in crate::modules::agent_usage) fn find_tool(
+    name: &str,
+    dirs: &[PathBuf],
+    home: Option<&Path>,
+) -> Option<PathBuf> {
     let approved = approved_bin_dirs(home);
     let roots = approved_roots(home);
     for dir in dirs {

@@ -6,12 +6,19 @@ use tyller_state::workspace::PaneNode;
 fn space(model: &mut Workspace, name: &str) -> String {
     let (name, root) = (name.into(), None);
     let env = WorkspaceEnv::default();
-    model.apply(WorkspaceCommand::CreateSpace { name, root, env }, 1.).unwrap();
+    model
+        .apply(WorkspaceCommand::CreateSpace { name, root, env }, 1.)
+        .unwrap();
     model.active_id().unwrap().to_owned()
 }
 
 fn toggle(model: &mut Workspace, id: &str, enabled: bool) {
-    let meta = &model.spaces().iter().find(|s| s.meta.id == id).unwrap().meta;
+    let meta = &model
+        .spaces()
+        .iter()
+        .find(|s| s.meta.id == id)
+        .unwrap()
+        .meta;
     let now = meta.orchestration.unwrap_or_default();
     let command = WorkspaceCommand::SetOrchestration {
         space_id: id.into(),
@@ -24,7 +31,11 @@ fn toggle(model: &mut Workspace, id: &str, enabled: bool) {
 
 fn sync(host: &mut Workers, model: &Workspace, opened: &str) -> Option<Value> {
     let updates = host.sync_panels(model, "boot", Some(opened), None, |_, _| {});
-    updates.into_iter().find(|(t, _)| *t == topic(opened)).unwrap().1
+    updates
+        .into_iter()
+        .find(|(t, _)| *t == topic(opened))
+        .unwrap()
+        .1
 }
 
 fn sync_path(
@@ -33,9 +44,12 @@ fn sync_path(
     opened: &str,
     path: &std::path::Path,
 ) -> Option<Value> {
-    let updates =
-        host.sync_panels(model, "boot", Some(opened), Some(path), |_, _| {});
-    updates.into_iter().find(|(t, _)| *t == topic(opened)).unwrap().1
+    let updates = host.sync_panels(model, "boot", Some(opened), Some(path), |_, _| {});
+    updates
+        .into_iter()
+        .find(|(t, _)| *t == topic(opened))
+        .unwrap()
+        .1
 }
 
 fn rebind(model: &mut Workspace, tab: u32, pty: u32) {
@@ -75,7 +89,11 @@ fn leave(
     let closing = host.tasks.sweep_ended(&model);
     close_tabs(&mut model, closing);
     host.tasks.sweep_ended(&model);
-    let told = host.snapshot(&view)["ended"].as_array().unwrap().first().cloned();
+    let told = host.snapshot(&view)["ended"]
+        .as_array()
+        .unwrap()
+        .first()
+        .cloned();
     let open = model.space_for_tab(tab).is_some();
     assert_eq!(host.keeps_exited(&model, pane), told.is_some());
     (open, told, host)
@@ -114,7 +132,10 @@ fn a_worker_without_a_result_or_that_ended_itself_keeps_its_tab_and_says_why() {
         let (open, told, _) = leave(state, change, |_, _, _| {});
         let told = told.expect(by);
         assert!(open, "{by}");
-        assert_eq!((&told["by"], &told["reported"]), (&json!(by), &json!(reported)));
+        assert_eq!(
+            (&told["by"], &told["reported"]),
+            (&json!(by), &json!(reported))
+        );
     }
 }
 
@@ -134,7 +155,14 @@ fn a_tab_the_person_uses_is_never_closed() {
     let (open, told, _) = leave(Some("stopped"), done, |model, tab, pane| {
         let leaf = PaneAction::Focus { leaf_id: pane };
         model.apply_pane(tab, leaf).unwrap();
-        model.apply_pane(tab, PaneAction::Split { direction: SplitDir::Row }).unwrap();
+        model
+            .apply_pane(
+                tab,
+                PaneAction::Split {
+                    direction: SplitDir::Row,
+                },
+            )
+            .unwrap();
     });
     assert!(open && told.is_some());
     // Another terminal in the worker's pane: nothing of the worker is said.
@@ -152,7 +180,9 @@ fn a_closed_active_tab_hands_over_to_its_neighbour_and_the_last_tab_stays() {
     let (mut host, mut model, _, [a, b]) = bound_workers();
     let tabs = [host.live[&a].tab, host.live[&b].tab];
     let first = model.spaces()[0].tabs[0].id;
-    model.apply(WorkspaceCommand::FocusTab { tab_id: tabs[0] }, 3.).unwrap();
+    model
+        .apply(WorkspaceCommand::FocusTab { tab_id: tabs[0] }, 3.)
+        .unwrap();
     for id in [&a, &b] {
         done(host.live.get_mut(id).unwrap());
         host.leave(id, Some("stopped"));
@@ -168,7 +198,10 @@ fn a_closed_active_tab_hands_over_to_its_neighbour_and_the_last_tab_stays() {
 #[test]
 fn only_a_stop_by_the_coordinator_is_marked_in_tasks() {
     use super::super::tests::{host_view, two_live_workers};
-    for (state, by) in [("stopped", json!("coordinator")), (tasks::STOPPED_BY_PERSON, Value::Null)] {
+    for (state, by) in [
+        ("stopped", json!("coordinator")),
+        (tasks::STOPPED_BY_PERSON, Value::Null),
+    ] {
         let (mut host, _, scope, [a, _]) = two_live_workers();
         host.leave(&a, Some(state));
         let row = host.snapshot(&host_view(&scope))["finished"][0].clone();
@@ -206,15 +239,24 @@ fn coordinator_state_last_provider_and_child_move_the_revision() {
     host.coordinators.insert(a.clone(), coordinator(5, true, 2));
     let second = sync_path(&mut host, &model, &a, &workspace).unwrap();
     assert_eq!(second["revision"], 2);
-    let run = Live { coordinator: Some(2), ..live(&a) };
+    let run = Live {
+        coordinator: Some(2),
+        ..live(&a)
+    };
     host.live.insert("child".into(), run);
     let third = sync_path(&mut host, &model, &a, &workspace).unwrap();
     assert_eq!(third["revision"], 3, "child changes the listed content");
     host.coordinators.get_mut(&a).unwrap().live = false;
     let fourth = sync_path(&mut host, &model, &a, &workspace).unwrap();
-    assert_eq!(fourth["revision"], 4, "coordinator state and child follow live");
+    assert_eq!(
+        fourth["revision"], 4,
+        "coordinator state and child follow live"
+    );
     host.coordinators.get_mut(&a).unwrap().name = "renamed".into();
-    assert_eq!(sync_path(&mut host, &model, &a, &workspace).unwrap()["revision"], 5);
+    assert_eq!(
+        sync_path(&mut host, &model, &a, &workspace).unwrap()["revision"],
+        5
+    );
 }
 
 #[test]
@@ -249,8 +291,8 @@ fn the_process_end_moves_the_revision() {
 
 #[test]
 fn approval_and_allowance_state_move_the_revision() {
-    use super::super::super::worker_roles::{Approval, CoordinatorSettings, Team};
     use super::super::super::team_store;
+    use super::super::super::worker_roles::{Approval, CoordinatorSettings, Team};
     let dir = tempfile::tempdir().unwrap();
     let workspace = dir.path().join("workspace.json");
     let mut model = Workspace::new();
@@ -279,7 +321,8 @@ fn approval_and_allowance_state_move_the_revision() {
     team_store::set_approval(&team_path, Approval::Ask).unwrap();
     let third = sync_path(&mut host, &model, &a, &workspace).unwrap();
     assert_eq!(third["revision"], 3);
-    host.coordinators.insert(a.clone(), delegation::tests::coordinator(5, true, 2));
+    host.coordinators
+        .insert(a.clone(), delegation::tests::coordinator(5, true, 2));
     let fourth = sync_path(&mut host, &model, &a, &workspace).unwrap();
     assert_eq!(fourth["revision"], 4);
     let allow = |used| allow::Allowance {
@@ -373,17 +416,27 @@ fn a_waiting_decision_is_counted_until_it_expires() {
     host.tasklists
         .start_run(&a, Some(stopping.id), "run", "Stopping", false, now)
         .unwrap();
-    let run = Live { coordinator: Some(2), ..live(&a) };
+    let run = Live {
+        coordinator: Some(2),
+        ..live(&a)
+    };
     let stop = stop_for("run", &run, now + 60_000);
     host.live.insert("run".into(), run);
-    host.coordinators.get_mut(&a).unwrap().stops.insert("s".into(), stop);
+    host.coordinators
+        .get_mut(&a)
+        .unwrap()
+        .stops
+        .insert("s".into(), stop);
     assert_eq!(sync(&mut host, &model, &a).unwrap()["waiting"], 2);
     assert_eq!(host.plan_wake(), Some(now + 60_000));
 
     for (at, waiting, revision) in [(now + 60_000, 1, 4), (proposal, 0, 5)] {
         host.coordinators.get_mut(&a).unwrap().expire(at);
         let value = sync(&mut host, &model, &a).unwrap();
-        assert_eq!((&value["waiting"], &value["revision"]), (&json!(waiting), &json!(revision)));
+        assert_eq!(
+            (&value["waiting"], &value["revision"]),
+            (&json!(waiting), &json!(revision))
+        );
     }
 }
 
@@ -445,21 +498,36 @@ fn an_ended_coordinator_terminal_polls_until_the_process_group_ends() {
     c.observe_terminal(true, now);
     host.coordinators.insert(a.clone(), c);
     let running = sync_path(&mut host, &model, &a, &workspace).unwrap();
-    assert_eq!(host.plan_wake(), None, "a running coordinator plans no wake");
+    assert_eq!(
+        host.plan_wake(),
+        None,
+        "a running coordinator plans no wake"
+    );
 
     {
         let c = host.coordinators.get_mut(&a).unwrap();
         c.live = false;
         c.observe_terminal(false, now);
         assert_eq!(c.wake_at(now), Some(now + 5_000));
-        assert_eq!(c.wake_at(now + 5_000), Some(now + 10_000), "every five seconds");
-        assert_eq!(c.wake_at(now + 599_000), Some(now + 600_000), "capped at ten minutes");
+        assert_eq!(
+            c.wake_at(now + 5_000),
+            Some(now + 10_000),
+            "every five seconds"
+        );
+        assert_eq!(
+            c.wake_at(now + 599_000),
+            Some(now + 600_000),
+            "capped at ten minutes"
+        );
         assert_eq!(c.wake_at(now + 600_000), None, "at most ten minutes");
     }
     let gone = sync_path(&mut host, &model, &a, &workspace).unwrap();
     assert!(gone["revision"].as_u64().unwrap() > running["revision"].as_u64().unwrap());
     let planned = host.plan_wake().unwrap();
-    assert!(planned <= now + 5_000, "the topic wakes while the terminal stays gone");
+    assert!(
+        planned <= now + 5_000,
+        "the topic wakes while the terminal stays gone"
+    );
     assert_eq!(host.plan_wake(), None, "one sleeper per wake");
 
     // The first wake happens before the group is gone; polling continues.
@@ -468,7 +536,10 @@ fn an_ended_coordinator_terminal_polls_until_the_process_group_ends() {
     c.observe_terminal(false, now + 5_000);
     let still = sync_path(&mut host, &model, &a, &workspace).unwrap();
     assert_eq!(still["revision"], gone["revision"]);
-    assert!(host.plan_wake().is_some(), "still waiting after the first poll");
+    assert!(
+        host.plan_wake().is_some(),
+        "still waiting after the first poll"
+    );
 
     // When it is gone, the next wake publishes the ended state.
     flag.store(true, Ordering::Release);
@@ -540,12 +611,7 @@ fn another_space_does_not_move_the_revision_and_off_has_no_value() {
 }
 
 #[cfg(unix)]
-fn sync_pty(
-    host: &mut Workers,
-    model: &Workspace,
-    pty: &PtyState,
-    opened: &str,
-) -> Option<Value> {
+fn sync_pty(host: &mut Workers, model: &Workspace, pty: &PtyState, opened: &str) -> Option<Value> {
     sync_host(host, model, "boot", Some(opened), None, |host, view| {
         host.refresh_runs(pty, view, model)
     })
@@ -579,7 +645,8 @@ fn finished_task_changes_move_the_revision_and_nothing_else_does() {
     assert_eq!(sync(&mut host, &model, &a), Some(changed));
 
     for i in 0..48u64 {
-        host.tasks.finish(&a, task(&format!("t{i:02}"), "done", 100 + i));
+        host.tasks
+            .finish(&a, task(&format!("t{i:02}"), "done", 100 + i));
     }
     let filled = sync(&mut host, &model, &a).unwrap();
     assert_eq!(filled["revision"], 4);
@@ -590,16 +657,26 @@ fn finished_task_changes_move_the_revision_and_nothing_else_does() {
     assert_eq!(host.tasks.finished(&a).len(), 50);
     host.tasks.finish(&a, task("t49", "done", 300));
     let dropped = sync(&mut host, &model, &a).unwrap();
-    assert_eq!(dropped["revision"], 6, "a task dropped by the limit is listed");
+    assert_eq!(
+        dropped["revision"], 6,
+        "a task dropped by the limit is listed"
+    );
     let finished = host.tasks.finished(&a);
     assert_eq!(finished.len(), 50);
-    assert!(finished.iter().all(|t| t.task_id != "one"), "the oldest task was dropped");
+    assert!(
+        finished.iter().all(|t| t.task_id != "one"),
+        "the oldest task was dropped"
+    );
 
     assert!(host.tasks.clear(&a));
     let cleared = sync(&mut host, &model, &a).unwrap();
     assert_eq!(cleared["revision"], 7, "a cleared list is listed");
     assert!(host.tasks.finished(&a).is_empty());
-    assert_eq!(sync(&mut host, &model, &a), Some(cleared), "nothing changed");
+    assert_eq!(
+        sync(&mut host, &model, &a),
+        Some(cleared),
+        "nothing changed"
+    );
 }
 
 #[test]
@@ -639,10 +716,7 @@ fn task_list_changes_move_the_revision_and_waiting_count() {
 }
 
 #[cfg(unix)]
-fn staged_space(
-    model: &mut Workspace,
-    name: &str,
-) -> (String, u32, u32, tempfile::TempDir) {
+fn staged_space(model: &mut Workspace, name: &str) -> (String, u32, u32, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     std::fs::create_dir_all(&root).unwrap();
@@ -713,7 +787,11 @@ async fn a_real_worker_that_ends_by_itself_moves_the_revision_through_the_wake()
     };
     assert_eq!(changed["revision"], 2);
     assert_eq!(changed["waiting"], 0);
-    assert_eq!(changed.as_object().unwrap().len(), 3, "nothing of the task is in the value");
+    assert_eq!(
+        changed.as_object().unwrap().len(),
+        3,
+        "nothing of the task is in the value"
+    );
     let finished = host.tasks.finished(&a);
     assert_eq!(finished.len(), 1);
     assert_eq!(
@@ -740,7 +818,10 @@ async fn a_real_worker_with_a_helper_moves_the_revision_when_its_group_ends() {
     let mut run = worker_with(&a, tab, pane, pty_id, "parser done");
     run.talk = continuation::Talk::new("", ended);
     host.live.insert("run".into(), run);
-    assert_eq!(sync_pty(&mut host, &model, &pty, &a).unwrap()["revision"], 1);
+    assert_eq!(
+        sync_pty(&mut host, &model, &pty, &a).unwrap()["revision"],
+        1
+    );
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     let changed = loop {

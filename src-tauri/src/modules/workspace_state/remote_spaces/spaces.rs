@@ -43,7 +43,11 @@ impl WorkspaceService {
                 )
                 .map_err(apply_error)?;
             if session
-                .commit_publish(&app.state::<StateStream>(), &[space_id.to_string()], &before)
+                .commit_publish(
+                    &app.state::<StateStream>(),
+                    &[space_id.to_string()],
+                    &before,
+                )
                 .map_err(|e| AccessError::new("workspace_unavailable", &e))?
             {
                 service.changed(session);
@@ -92,13 +96,15 @@ impl WorkspaceService {
                     now(),
                 )
                 .map_err(|error| match error {
-                    WorkspaceError::InvalidValue => {
-                        AccessError::stale_revision("stale_context")
-                    }
+                    WorkspaceError::InvalidValue => AccessError::stale_revision("stale_context"),
                     other => apply_error(other),
                 })?;
             if session
-                .commit_orchestration(&app.state::<StateStream>(), &[space_id.to_string()], &before)
+                .commit_orchestration(
+                    &app.state::<StateStream>(),
+                    &[space_id.to_string()],
+                    &before,
+                )
                 .map_err(|e| AccessError::new("workspace_unavailable", &e))?
             {
                 service.changed(session);
@@ -135,7 +141,11 @@ impl WorkspaceService {
                 )
                 .map_err(apply_error)?;
             if session
-                .commit_publish(&app.state::<StateStream>(), &[space_id.to_string()], &before)
+                .commit_publish(
+                    &app.state::<StateStream>(),
+                    &[space_id.to_string()],
+                    &before,
+                )
                 .map_err(|e| AccessError::new("workspace_unavailable", &e))?
             {
                 service.changed(session);
@@ -171,10 +181,7 @@ impl WorkspaceService {
                 }
             }
             let before = view_bytes(&session.model);
-            session
-                .model
-                .apply(command, now())
-                .map_err(apply_error)?;
+            session.model.apply(command, now()).map_err(apply_error)?;
             if session
                 .commit_publish(&app.state::<StateStream>(), &affected, &before)
                 .map_err(|e| AccessError::new("workspace_unavailable", &e))?
@@ -225,8 +232,14 @@ impl WorkspaceService {
     }
 
     pub(crate) fn is_deleted(&self, space_id: &str) -> bool {
-        self.with_session(|s| Ok(!s.model.spaces().iter().any(|space| space.meta.id == space_id)))
-            .unwrap_or(false)
+        self.with_session(|s| {
+            Ok(!s
+                .model
+                .spaces()
+                .iter()
+                .any(|space| space.meta.id == space_id))
+        })
+        .unwrap_or(false)
     }
 
     /// Finds the spaces for the page `label`, see [`page_spaces`].
@@ -239,12 +252,9 @@ impl WorkspaceService {
     ) -> Result<PageSpaces, AccessError> {
         self.with_session_access(|session| {
             let before = view_bytes(&session.model);
-            let found = page_spaces(
-                &mut session.model,
-                page,
-                &mut seen.lock().unwrap(),
-                |id| scope.space_ids.contains(id),
-            );
+            let found = page_spaces(&mut session.model, page, &mut seen.lock().unwrap(), |id| {
+                scope.space_ids.contains(id)
+            });
             if let PageSpaces::Took(ids) = &found {
                 if session
                     .commit_publish(&app.state::<StateStream>(), ids, &before)
@@ -258,7 +268,11 @@ impl WorkspaceService {
     }
 
     /// Returns the page's spaces to main, or how many tabs hold it back.
-    pub(crate) fn remote_leave_page(&self, app: &AppHandle, label: &str) -> Result<u32, AccessError> {
+    pub(crate) fn remote_leave_page(
+        &self,
+        app: &AppHandle,
+        label: &str,
+    ) -> Result<u32, AccessError> {
         self.with_session_access(|session| {
             let before = view_bytes(&session.model);
             let ids = match session.model.leave_page(label) {
@@ -317,21 +331,31 @@ impl WorkspaceService {
                 .iter()
                 .map(|space| space.meta.id.clone())
                 .find(|id| !before_ids.contains(id))
-                .ok_or_else(|| AccessError::new("workspace_unavailable", "Space was not created"))?;
+                .ok_or_else(|| {
+                    AccessError::new("workspace_unavailable", "Space was not created")
+                })?;
             // A space belongs to the page that made it.
-            if let Some(space) = session.model.spaces_mut().iter_mut().find(|s| s.meta.id == new_id) {
+            if let Some(space) = session
+                .model
+                .spaces_mut()
+                .iter_mut()
+                .find(|s| s.meta.id == new_id)
+            {
                 space.meta.view = Some(label.to_string());
             }
             if session
-                .commit_publish(&app.state::<StateStream>(), std::slice::from_ref(&new_id), &before)
+                .commit_publish(
+                    &app.state::<StateStream>(),
+                    std::slice::from_ref(&new_id),
+                    &before,
+                )
                 .map_err(|e| AccessError::new("workspace_unavailable", &e))?
             {
                 service.changed(session);
             }
             Ok(new_id)
         })?;
-        app
-            .state::<WebRemoteState>()
+        app.state::<WebRemoteState>()
             .devices()
             .add_space(&scope.device_id, &space_id, scope.grant_epoch)
             .map_err(|error| {
@@ -402,7 +426,9 @@ impl WorkspaceService {
             let open = plan.close_tab_ids.len();
             if open > 0 && !confirmed {
                 // The page reads the number from the front.
-                return Err(AccessError::confirmation_required(&format!("{open} open tabs")));
+                return Err(AccessError::confirmation_required(&format!(
+                    "{open} open tabs"
+                )));
             }
             plan.base = Some(session.stamp.clone());
             let before = view_bytes(&session.model);
@@ -416,7 +442,11 @@ impl WorkspaceService {
                     other => AccessError::new("workspace_unavailable", &format!("{other:?}")),
                 })?;
             if session
-                .commit_publish(&app.state::<StateStream>(), &outcome.affected_space_ids, &before)
+                .commit_publish(
+                    &app.state::<StateStream>(),
+                    &outcome.affected_space_ids,
+                    &before,
+                )
                 .map_err(|e| AccessError::new("workspace_unavailable", &e))?
             {
                 service.changed(session);

@@ -65,7 +65,10 @@ impl ControlConnection {
     }
 }
 
-pub(super) fn connect_control(address: &str, timeouts: &Timeouts) -> Result<ControlConnection, CliError> {
+pub(super) fn connect_control(
+    address: &str,
+    timeouts: &Timeouts,
+) -> Result<ControlConnection, CliError> {
     if let Ok(addr) = address.parse::<SocketAddr>() {
         if !addr.ip().is_loopback() {
             return Err(CliError::new(
@@ -269,7 +272,10 @@ pub(super) fn parse_loopback_address(address: &str) -> Result<SocketAddr, CliErr
     Ok(address)
 }
 
-pub(super) fn write_request(writer: &mut impl Write, request: &ControlRequest) -> Result<(), CliError> {
+pub(super) fn write_request(
+    writer: &mut impl Write,
+    request: &ControlRequest,
+) -> Result<(), CliError> {
     serde_json::to_writer(&mut *writer, request).map_err(|error| {
         CliError::new(
             "serialization_error",

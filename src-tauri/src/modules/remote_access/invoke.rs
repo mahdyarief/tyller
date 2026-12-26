@@ -9,13 +9,9 @@ impl SolidAccess {
         args: &serde_json::Value,
     ) -> Result<serde_json::Value, AccessError> {
         let (tab_id, action, expected) = parse_workspace_pane_args(args)?;
-        let outcome = self.workspace_service().remote_pane(
-            &self.app,
-            scope,
-            tab_id,
-            action,
-            &expected,
-        )?;
+        let outcome = self
+            .workspace_service()
+            .remote_pane(&self.app, scope, tab_id, action, &expected)?;
         if outcome.split {
             self.open_vacant_leaves(
                 &self.workspace_service(),
@@ -61,7 +57,10 @@ impl SolidAccess {
                     .map_err(|_| AccessError::invalid_request("invalid bell acknowledgement"))?;
                 let panes = self.bell_panes(scope)?;
                 super::super::agent_state::browser_acknowledge(
-                    &self.app, &scope.document_id, &panes, acknowledgement,
+                    &self.app,
+                    &scope.document_id,
+                    &panes,
+                    acknowledgement,
                 )
                 .map(|token| serde_json::json!(token))
                 .map_err(|error| AccessError::denied(&error))
@@ -70,20 +69,28 @@ impl SolidAccess {
                 self.scoped_doc_tokens(scope)?;
                 let label = self.relay_label_of(scope)?;
                 super::super::workspace_state::cli_decision::respond(
-                    &self.app, scope, &label, args.clone(),
+                    &self.app,
+                    scope,
+                    &label,
+                    args.clone(),
                 )
             }
             "control_page_turn" => {
                 self.scoped_doc_tokens(scope)?;
-                let client = super::super::control::page::client(scope, self.relay_label_of(scope)?);
+                let client =
+                    super::super::control::page::client(scope, self.relay_label_of(scope)?);
                 super::super::control::page::turn(&self.app, &client, args.clone())
             }
             "orchestration_workers" => {
                 use super::super::workspace_state::worker_host::{dispatch, Caller};
                 self.scoped_doc_tokens(scope)?;
-                dispatch(self.app.clone(), Caller::Browser(scope.clone()), args["request"].clone())
-                    .await
-                    .map_err(|reason| AccessError::denied(&reason))
+                dispatch(
+                    self.app.clone(),
+                    Caller::Browser(scope.clone()),
+                    args["request"].clone(),
+                )
+                .await
+                .map_err(|reason| AccessError::denied(&reason))
             }
             "agent_usage_snapshot" => {
                 use super::super::workspace_state::worker_host::Caller;
@@ -98,16 +105,28 @@ impl SolidAccess {
             }
             "workspace_set_space_view" => {
                 let caller = self.relay_label_of(scope)?;
-                let id = args["spaceId"].as_str().ok_or_else(|| AccessError::invalid_request("missing spaceId"))?;
-                let label = args["label"].as_str().ok_or_else(|| AccessError::invalid_request("missing label"))?;
-                let grant = self.app.state::<WebRemoteState>().devices().has_app(&scope.device_id);
+                let id = args["spaceId"]
+                    .as_str()
+                    .ok_or_else(|| AccessError::invalid_request("missing spaceId"))?;
+                let label = args["label"]
+                    .as_str()
+                    .ok_or_else(|| AccessError::invalid_request("missing label"))?;
+                let grant = self
+                    .app
+                    .state::<WebRemoteState>()
+                    .devices()
+                    .has_app(&scope.device_id);
                 authorize_space_view(scope, grant, &caller, id, label)?;
                 let base = serde_json::from_value(args["base"].clone())
                     .map_err(|_| AccessError::invalid_request("invalid base"))?;
                 let tokens = self.scoped_doc_tokens(scope)?;
-                self.workspace_service().remote_transfer(&self.app, scope, id, label, &base)?;
+                self.workspace_service()
+                    .remote_transfer(&self.app, scope, id, label, &base)?;
                 // The person moved it, so the page that had it needs no question.
-                self.seen_spaces.lock().unwrap().retain(|_, seen| seen != id);
+                self.seen_spaces
+                    .lock()
+                    .unwrap()
+                    .retain(|_, seen| seen != id);
                 let mut docs = self.documents.lock().unwrap();
                 for token in tokens {
                     if let Some(doc) = docs.get_mut(&token) {
@@ -139,7 +158,9 @@ impl SolidAccess {
                 };
                 // First, or this page's own poll takes the spaces back.
                 leaving(true);
-                let stay = self.workspace_service().remote_leave_page(&self.app, &label);
+                let stay = self
+                    .workspace_service()
+                    .remote_leave_page(&self.app, &label);
                 if !matches!(stay, Ok(0)) {
                     leaving(false);
                 }
@@ -175,7 +196,9 @@ impl SolidAccess {
         let install =
             super::super::agent_install::Install::claim(args["agent"].as_str().unwrap_or(""), &env)
                 .map_err(refused)?;
-        let (stamp, _) = service.pane_snapshot().map_err(|error| refused(error.message))?;
+        let (stamp, _) = service
+            .pane_snapshot()
+            .map_err(|error| refused(error.message))?;
         let tab = super::super::agent_install::tab();
         let tab_id = service
             .remote_open_scoped_tab(&self.app, &space_id, tab, true, &stamp)?
@@ -216,7 +239,14 @@ pub(super) fn only_string_arg(args: &serde_json::Value, key: &str) -> Result<Str
 
 fn parse_workspace_pane_args(
     args: &serde_json::Value,
-) -> Result<(u32, tyller_state::workspace::pane::PaneAction, tyller_state::workspace::Stamp), AccessError> {
+) -> Result<
+    (
+        u32,
+        tyller_state::workspace::pane::PaneAction,
+        tyller_state::workspace::Stamp,
+    ),
+    AccessError,
+> {
     let tab_id = args
         .get("tabId")
         .and_then(|v| v.as_u64())
@@ -225,7 +255,9 @@ fn parse_workspace_pane_args(
     let action = args
         .get("action")
         .cloned()
-        .and_then(|value| serde_json::from_value::<tyller_state::workspace::pane::PaneAction>(value).ok())
+        .and_then(|value| {
+            serde_json::from_value::<tyller_state::workspace::pane::PaneAction>(value).ok()
+        })
         .ok_or_else(|| AccessError::invalid_request("invalid action"))?;
     let (boot, rev) = scoped::parse_base(
         args.get("base")

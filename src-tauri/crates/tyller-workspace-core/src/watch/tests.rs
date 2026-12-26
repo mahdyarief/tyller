@@ -40,8 +40,7 @@ fn registration_reconciles_changes_without_a_backend_event() {
                     std::fs::rename(root.join("before.txt"), root.join("after.txt")).unwrap()
                 }
                 "edit" => {
-                    std::fs::write(root.join("before.txt"), "changed during registration")
-                        .unwrap()
+                    std::fs::write(root.join("before.txt"), "changed during registration").unwrap()
                 }
                 _ => unreachable!(),
             }
@@ -252,8 +251,7 @@ fn restoring_directory_mtime_cannot_hide_a_rename() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("before.txt"), "").unwrap();
     let directory = std::fs::File::open(dir.path()).unwrap();
-    let original =
-        std::time::SystemTime::UNIX_EPOCH + std::time::Duration::new(123456, 123456789);
+    let original = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::new(123456, 123456789);
     directory.set_modified(original).unwrap();
     let shared = shared_watching(dir.path());
     // Give the filesystem change clock a tick; the mtime is restored below.

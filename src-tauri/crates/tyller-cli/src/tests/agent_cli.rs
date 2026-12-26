@@ -141,17 +141,38 @@ fn maps_commands_and_flags() {
             json!({"message": "ok"}),
         ),
         (
-            &["task", "report", "--message", "ok", "--artifact", r"C:\ws\a b.md"],
+            &[
+                "task",
+                "report",
+                "--message",
+                "ok",
+                "--artifact",
+                r"C:\ws\a b.md",
+            ],
             "task_report",
             json!({"message": "ok", "artifact": r"C:\ws\a b.md"}),
         ),
         (
-            &["task", "report", "--message", "ok", "--artifact", "/ws/a.md"],
+            &[
+                "task",
+                "report",
+                "--message",
+                "ok",
+                "--artifact",
+                "/ws/a.md",
+            ],
             "task_report",
             json!({"message": "ok", "artifact": "/ws/a.md"}),
         ),
         (
-            &["task", "report", "--message", "ok", "--artifact", "out/a b.md"],
+            &[
+                "task",
+                "report",
+                "--message",
+                "ok",
+                "--artifact",
+                "out/a b.md",
+            ],
             "task_report",
             json!({"message": "ok", "artifact": "out/a b.md"}),
         ),
@@ -161,13 +182,36 @@ fn maps_commands_and_flags() {
             json!({"name": "w", "revision": 3}),
         ),
         (
-            &["agent", "spawn", "--tab", "w", "--title", "Fix", "--provider", "claude",
-              "--brief", "b", "--request-id", "q"],
+            &[
+                "agent",
+                "spawn",
+                "--tab",
+                "w",
+                "--title",
+                "Fix",
+                "--provider",
+                "claude",
+                "--brief",
+                "b",
+                "--request-id",
+                "q",
+            ],
             "agent_spawn",
             json!({"name": "w", "title": "Fix", "provider": "claude", "brief": "b", "requestId": "q"}),
         ),
         (
-            &["task", "create", "--tab", "w", "--title", "Fix", "--brief", "b", "--request-id", "q"],
+            &[
+                "task",
+                "create",
+                "--tab",
+                "w",
+                "--title",
+                "Fix",
+                "--brief",
+                "b",
+                "--request-id",
+                "q",
+            ],
             "task_create",
             json!({"name": "w", "title": "Fix", "brief": "b", "requestId": "q"}),
         ),
@@ -176,11 +220,7 @@ fn maps_commands_and_flags() {
             "task_report",
             json!({"message": "ok", "state": "question"}),
         ),
-        (
-            &["agent", "wait"],
-            "agent_wait",
-            json!({"seconds": 50}),
-        ),
+        (&["agent", "wait"], "agent_wait", json!({"seconds": 50})),
         (
             &["agent", "wait", "--since", "abc", "--seconds", "5"],
             "agent_wait",
@@ -211,7 +251,18 @@ fn rejects_bad_input_and_duplicates() {
         &["agent", "status", "--tab", "w", "--brief", "b"],
         &["agent", "status"],
         &["agent", "spawn", "--tab", "w", "--brief", "b"],
-        &["agent", "spawn", "--tab", "w", "--role", "r", "--brief", "b", "--request-id", "q"],
+        &[
+            "agent",
+            "spawn",
+            "--tab",
+            "w",
+            "--role",
+            "r",
+            "--brief",
+            "b",
+            "--request-id",
+            "q",
+        ],
         &["role", "list"],
         &["skill", "list"],
         &["skill", "read", "--id", "s"],
@@ -230,7 +281,14 @@ fn rejects_bad_input_and_duplicates() {
             "q",
         ],
         &[
-            "agent", "spawn", "--tab", "w", "--provider", "claude", "--brief", "b",
+            "agent",
+            "spawn",
+            "--tab",
+            "w",
+            "--provider",
+            "claude",
+            "--brief",
+            "b",
         ],
         &["task", "report", "--message", "x", "--message", "y"],
         &["task", "complete", "--tab", "w"],
@@ -239,18 +297,100 @@ fn rejects_bad_input_and_duplicates() {
         &["task", "complete", "--tab", "w", "--revision", "4294967296"],
         &["task", "report", "--message", "bad\rline"],
         &["task", "report", "--message", "x", "--state", "finished"],
-        &["task", "create", "--title", "t", "--request-id", "q", "--tab", "w"],
-        &["task", "create", "--title", "t", "--note", "n", "--brief", "b", "--request-id", "q"],
+        &[
+            "task",
+            "create",
+            "--title",
+            "t",
+            "--request-id",
+            "q",
+            "--tab",
+            "w",
+        ],
+        &[
+            "task",
+            "create",
+            "--title",
+            "t",
+            "--note",
+            "n",
+            "--brief",
+            "b",
+            "--request-id",
+            "q",
+        ],
         &["task", "create", "--note", "n", "--request-id", "q"],
         &["task", "update", "--task", "3", "--revision", "5"],
         &["task", "update", "--task", "3", "--status", "waiting"],
-        &["task", "update", "--task", "0", "--revision", "5", "--status", "waiting"],
-        &["task", "update", "--task", "x", "--revision", "5", "--status", "waiting"],
-        &["task", "update", "--task", "3", "--revision", "5", "--status", "Done"],
-        &["task", "update", "--task", "3", "--revision", "5", "--note", "a\nb"],
+        &[
+            "task",
+            "update",
+            "--task",
+            "0",
+            "--revision",
+            "5",
+            "--status",
+            "waiting",
+        ],
+        &[
+            "task",
+            "update",
+            "--task",
+            "x",
+            "--revision",
+            "5",
+            "--status",
+            "waiting",
+        ],
+        &[
+            "task",
+            "update",
+            "--task",
+            "3",
+            "--revision",
+            "5",
+            "--status",
+            "Done",
+        ],
+        &[
+            "task",
+            "update",
+            "--task",
+            "3",
+            "--revision",
+            "5",
+            "--note",
+            "a\nb",
+        ],
         &["task", "list", "--tab", "w"],
-        &["agent", "spawn", "--tab", "w", "--title", "", "--provider", "claude", "--brief", "b", "--request-id", "q"],
-        &["agent", "spawn", "--tab", "w", "--provider", "claude", "--brief", "b", "--request-id", "q", "--title", "a\nb"],
+        &[
+            "agent",
+            "spawn",
+            "--tab",
+            "w",
+            "--title",
+            "",
+            "--provider",
+            "claude",
+            "--brief",
+            "b",
+            "--request-id",
+            "q",
+        ],
+        &[
+            "agent",
+            "spawn",
+            "--tab",
+            "w",
+            "--provider",
+            "claude",
+            "--brief",
+            "b",
+            "--request-id",
+            "q",
+            "--title",
+            "a\nb",
+        ],
         &["agent", "wait", "--seconds", "0"],
         &["agent", "wait", "--seconds", "601"],
         &["agent", "wait", "--seconds", "nope"],
@@ -290,18 +430,34 @@ fn a_refusal_names_every_option_as_typed_and_ends_with_the_form() {
         "invalid_params: --seconds must be from 1 to 600; unknown option: --bogus. \
          Use: `agent wait [--since <cursor>] [--seconds <1-600>]`"
     );
-    assert!(run(&["agent", "start"]).unwrap_err().contains("`agent spawn --tab"));
+    assert!(run(&["agent", "start"])
+        .unwrap_err()
+        .contains("`agent spawn --tab"));
 }
 
 #[test]
 fn a_missing_provider_alone_is_left_to_tyller() {
-    assert!(run(&["agent", "spawn", "--tab", "w", "--brief", "b", "--request-id", "q"]).is_ok());
+    assert!(run(&[
+        "agent",
+        "spawn",
+        "--tab",
+        "w",
+        "--brief",
+        "b",
+        "--request-id",
+        "q"
+    ])
+    .is_ok());
 }
 
 #[test]
 fn help_is_an_answer_on_every_command() {
-    for args in [&["agent", "--help"][..], &["agent", "spawn", "-h"], &["task", "report", "--message", "m", "--help"],
-        &["agent", "wait", "--help"]] {
+    for args in [
+        &["agent", "--help"][..],
+        &["agent", "spawn", "-h"],
+        &["task", "report", "--message", "m", "--help"],
+        &["agent", "wait", "--help"],
+    ] {
         assert!(run(args).unwrap_err().starts_with("help "), "{args:?}");
     }
     // As a value it is only text.
@@ -320,10 +476,17 @@ fn every_form_in_the_help_is_accepted() {
             .split_whitespace()
             .map(|word| match word {
                 "<n>" | "<1-600>" => "3".to_owned(),
-                word => word.split('|').next().unwrap().trim_matches(['<', '>']).to_owned(),
+                word => word
+                    .split('|')
+                    .next()
+                    .unwrap()
+                    .trim_matches(['<', '>'])
+                    .to_owned(),
             })
             .collect();
-        let Ok(Parsed::Call(op, _)) = parse(&words) else { panic!("{form}") };
+        let Ok(Parsed::Call(op, _)) = parse(&words) else {
+            panic!("{form}")
+        };
         seen.insert(op);
     }
     for op in agents::AGENT_OPS.iter().chain(&["agent_wait"]) {

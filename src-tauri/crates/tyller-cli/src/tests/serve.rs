@@ -79,23 +79,37 @@ fn spaced_and_equals_spellings_agree() {
 #[test]
 fn tailscale_bind_on_7681_and_loopback_on_18761() {
     let prod = parse_serve_args(args(&[
-        "--remote-serve", "--bind", "tailscale", "--port", "7681",
+        "--remote-serve",
+        "--bind",
+        "tailscale",
+        "--port",
+        "7681",
     ]))
     .unwrap()
     .unwrap();
     assert_eq!(
         prod,
-        ServeOptions { bind: ServeBind::Tailscale, port: 7681, https: true, public_host: None }
+        ServeOptions {
+            bind: ServeBind::Tailscale,
+            port: 7681,
+            https: true,
+            public_host: None
+        }
     );
     assert_eq!(
         serve_argv(&prod),
-        args(&["--remote-serve", "--bind", "tailscale", "--port", "7681", "--https"])
+        args(&[
+            "--remote-serve",
+            "--bind",
+            "tailscale",
+            "--port",
+            "7681",
+            "--https"
+        ])
     );
-    let dev = parse_serve_args(args(&[
-        "--remote-serve", "--bind=loopback", "--port=18761",
-    ]))
-    .unwrap()
-    .unwrap();
+    let dev = parse_serve_args(args(&["--remote-serve", "--bind=loopback", "--port=18761"]))
+        .unwrap()
+        .unwrap();
     assert_eq!(dev.bind, ServeBind::Loopback);
     assert_eq!(dev.port, 18761);
     // Bare IP literals map by range; a LAN IP is rejected.
@@ -130,10 +144,7 @@ fn unknown_flags_are_rejected_public_host_accepted() {
         Some("x.example.com".to_string())
     );
     assert!(parse_serve_args(args(&["--remote-serve", "--public-host"])).is_err());
-    assert!(
-        parse_serve_args(args(&["--remote-serve", "--public-host", "bad/host"]))
-            .is_err()
-    );
+    assert!(parse_serve_args(args(&["--remote-serve", "--public-host", "bad/host"])).is_err());
     // Tailscale bind defaults to HTTPS; explicit --no-https wins.
     assert!(
         parse_serve_args(args(&["--remote-serve", "--bind", "tailscale"]))
@@ -141,12 +152,17 @@ fn unknown_flags_are_rejected_public_host_accepted() {
             .unwrap()
             .https
     );
-    assert!(!parse_serve_args(args(&[
-        "--remote-serve", "--bind", "tailscale", "--no-https"
-    ]))
-    .unwrap()
-    .unwrap()
-    .https);
+    assert!(
+        !parse_serve_args(args(&[
+            "--remote-serve",
+            "--bind",
+            "tailscale",
+            "--no-https"
+        ]))
+        .unwrap()
+        .unwrap()
+        .https
+    );
 }
 
 #[test]

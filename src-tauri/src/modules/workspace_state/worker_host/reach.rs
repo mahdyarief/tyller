@@ -61,7 +61,11 @@ pub(crate) fn contact_changed(app: &AppHandle, pty: u32) {
 impl Workers {
     /// Replaces the contact copy; true when that pty's answer for a tracked
     /// agent changed, so the panel topic has to be woken.
-    pub(in super::super) fn sync_contacts(&mut self, contacts: HashMap<u32, u64>, pty: u32) -> bool {
+    pub(in super::super) fn sync_contacts(
+        &mut self,
+        contacts: HashMap<u32, u64>,
+        pty: u32,
+    ) -> bool {
         let old = std::mem::replace(&mut self.contacts, contacts);
         let new_at = self.contacts.get(&pty).copied();
         let changed = |floor: u64| {

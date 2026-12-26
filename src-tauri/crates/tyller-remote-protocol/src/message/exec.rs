@@ -38,14 +38,22 @@ impl TryFrom<&ExecSpec> for WireExecSpec {
         };
         Ok(Self {
             program: spec.program.clone(),
-            args: spec.args.iter().map(|arg| text(arg)).collect::<io::Result<_>>()?,
+            args: spec
+                .args
+                .iter()
+                .map(|arg| text(arg))
+                .collect::<io::Result<_>>()?,
             cwd: spec.cwd.clone(),
             env: spec
                 .env
                 .iter()
                 .map(|(key, value)| Ok((text(key)?, text(value)?)))
                 .collect::<io::Result<_>>()?,
-            env_remove: spec.env_remove.iter().map(|key| text(key)).collect::<io::Result<_>>()?,
+            env_remove: spec
+                .env_remove
+                .iter()
+                .map(|key| text(key))
+                .collect::<io::Result<_>>()?,
             stdin: spec.stdin.clone(),
             timeout_ms: u64::try_from(spec.timeout.as_millis()).unwrap_or(u64::MAX),
             limits: spec.limits,

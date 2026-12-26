@@ -1,6 +1,6 @@
-use super::Session;
 #[cfg(any(windows, test))]
 use super::OutputQueue;
+use super::Session;
 use std::sync::Arc;
 #[cfg(any(windows, test))]
 use std::sync::Mutex;
@@ -40,7 +40,11 @@ const CLOSE_OVERDRAFT: usize = 1024 * 1024;
 /// unable to block on credit first, outside the lock; the lock then covers
 /// only the close, which was its purpose.
 #[cfg(any(windows, test))]
-pub(super) fn close_pseudoconsole(output: &OutputQueue, lifecycle: &Mutex<()>, close: impl FnOnce()) {
+pub(super) fn close_pseudoconsole(
+    output: &OutputQueue,
+    lifecycle: &Mutex<()>,
+    close: impl FnOnce(),
+) {
     output.allow_overdraft(CLOSE_OVERDRAFT);
     let _guard = lock_lifecycle(lifecycle);
     close();

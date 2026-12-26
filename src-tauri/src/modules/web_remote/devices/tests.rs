@@ -121,7 +121,10 @@ fn five_wrong_attempts_end_the_pairing() {
     for _ in 0..PAIRING_ATTEMPTS {
         assert_eq!(pairing.consume("AAAAAA", true), Err(PairError::Wrong));
     }
-    assert_eq!(pairing.consume(&code, true), Err(PairError::TooManyAttempts));
+    assert_eq!(
+        pairing.consume(&code, true),
+        Err(PairError::TooManyAttempts)
+    );
     assert_eq!(pairing.consume(&code, true), Err(PairError::NotStarted));
 }
 
@@ -133,7 +136,10 @@ fn wrong_attempts_count_across_all_codes_and_end_them_all() {
     for _ in 0..PAIRING_ATTEMPTS {
         assert_eq!(pairing.consume("AAAAAA", true), Err(PairError::Wrong));
     }
-    assert_eq!(pairing.consume(&first, true), Err(PairError::TooManyAttempts));
+    assert_eq!(
+        pairing.consume(&first, true),
+        Err(PairError::TooManyAttempts)
+    );
     assert_eq!(pairing.consume(&second, true), Err(PairError::NotStarted));
 }
 
@@ -242,7 +248,10 @@ fn fixture_spaces_are_born_on_the_device_and_persist() {
     let caller = store.authenticate(&token).expect("paired");
     assert_eq!(caller.space_ids, spaces);
     let reloaded = DeviceStore::load(Some(path));
-    assert_eq!(reloaded.authenticate(&token).expect("paired").space_ids, spaces);
+    assert_eq!(
+        reloaded.authenticate(&token).expect("paired").space_ids,
+        spaces
+    );
 }
 
 #[test]
@@ -255,8 +264,9 @@ fn assign_checked_validates_epoch_is_idempotent_and_persists() {
     assert_eq!(initial.grant_epoch, 1);
     assert!(initial.space_ids.is_empty());
 
-    let spaces: std::collections::BTreeSet<String> =
-        ["default".to_string(), "work".to_string()].into_iter().collect();
+    let spaces: std::collections::BTreeSet<String> = ["default".to_string(), "work".to_string()]
+        .into_iter()
+        .collect();
     let stale = store
         .assign_checked(&info.id, 0, spaces.clone())
         .expect_err("stale epoch must fail");
@@ -292,8 +302,7 @@ fn assign_checked_validates_epoch_is_idempotent_and_persists() {
         .assign_checked("missing", 1, spaces.clone())
         .expect_err("unknown device")
         .starts_with("unknown_device:"));
-    let blank: std::collections::BTreeSet<String> =
-        [" ".to_string()].into_iter().collect();
+    let blank: std::collections::BTreeSet<String> = [" ".to_string()].into_iter().collect();
     assert!(reloaded
         .assign_checked(&info.id, 3, blank)
         .expect_err("blank space")
@@ -313,8 +322,7 @@ fn assign_checked_persist_failure_leaves_state_and_epoch_untouched() {
     let (info, token) = store.add("phone");
     let before = store.authenticate(&token).unwrap();
     let revisions = store.subscribe();
-    let spaces: std::collections::BTreeSet<String> =
-        ["default".to_string()].into_iter().collect();
+    let spaces: std::collections::BTreeSet<String> = ["default".to_string()].into_iter().collect();
     let error = store
         .assign_checked(&info.id, before.grant_epoch, spaces.clone())
         .expect_err("write must fail");
@@ -332,8 +340,7 @@ fn set_space_ids_admits_then_denies_and_bumps_epoch() {
     let before = store.authenticate(&token).unwrap();
     assert!(before.space_ids.is_empty());
     assert!(!store.device_epoch_ok(&info.id, before.grant_epoch + 99));
-    let spaces: std::collections::BTreeSet<String> =
-        ["space-a".to_string()].into_iter().collect();
+    let spaces: std::collections::BTreeSet<String> = ["space-a".to_string()].into_iter().collect();
     assert!(store.set_space_ids(&info.id, spaces.clone()));
     // Same token now authenticates into the admitted scope; the old
     // epoch no longer matches, so scopes minted before assignment die.
@@ -365,21 +372,16 @@ fn a_pairing_race_does_not_resurrect_a_revoked_device_after_reload() {
     ];
     for full in [false, true] {
         for delay in delays {
-            let path = directory.path().join(format!(
-                "remote-devices-{full}-{}.json",
-                delay.as_nanos()
-            ));
+            let path = directory
+                .path()
+                .join(format!("remote-devices-{full}-{}.json", delay.as_nanos()));
             let store = std::sync::Arc::new(DeviceStore::load(Some(path.clone())));
             let (victim, victim_token) =
                 store.add_with_grant_and_spaces("victim", Grant::ALL, huge.clone());
             let pair_store = store.clone();
             let pair = std::thread::spawn(move || {
                 if full {
-                    pair_store.add_first_full(
-                        "paired",
-                        true,
-                        std::collections::BTreeSet::new(),
-                    )
+                    pair_store.add_first_full("paired", true, std::collections::BTreeSet::new())
                 } else {
                     pair_store.add_with_grant_and_spaces(
                         "paired",

@@ -11,7 +11,10 @@ pub(crate) struct ControlContext {
     pub(super) source: &'static str,
 }
 
-pub(super) fn resolve_control_context(model: &Workspace, caller: Option<u32>) -> Option<ControlContext> {
+pub(super) fn resolve_control_context(
+    model: &Workspace,
+    caller: Option<u32>,
+) -> Option<ControlContext> {
     if let Some(leaf) = caller {
         for space in model.spaces() {
             if let Some(tab) = space.tabs.iter().find(|tab| {

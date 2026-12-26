@@ -330,7 +330,6 @@ impl UploadState {
     pub fn len(&self) -> usize {
         self.uploads.lock().unwrap().len()
     }
-
 }
 
 // ── HTTP ───────────────────────────────────────────────────────────────

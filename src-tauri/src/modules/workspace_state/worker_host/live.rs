@@ -77,7 +77,11 @@ impl Live {
     }
     /// Whether the agent has reached Tyller; absent for agents that only use
     /// the CLI until their first contact.
-    pub(in super::super) fn reach(&self, contacts: &HashMap<u32, u64>, now: u64) -> Option<&'static str> {
+    pub(in super::super) fn reach(
+        &self,
+        contacts: &HashMap<u32, u64>,
+        now: u64,
+    ) -> Option<&'static str> {
         reach_label(
             self.reach_tools,
             self.reach_since,
@@ -87,11 +91,18 @@ impl Live {
         )
     }
     /// When the first 45 s stop being `waiting`.
-    pub(in super::super) fn reach_wake(&self, contacts: &HashMap<u32, u64>, now: u64) -> Option<u64> {
+    pub(in super::super) fn reach_wake(
+        &self,
+        contacts: &HashMap<u32, u64>,
+        now: u64,
+    ) -> Option<u64> {
         if !self.reach_tools || self.manual || self.hidden {
             return None;
         }
-        if contacts.get(&self.pty).is_some_and(|at| *at >= self.reach_since) {
+        if contacts
+            .get(&self.pty)
+            .is_some_and(|at| *at >= self.reach_since)
+        {
             return None;
         }
         let at = self.reach_since.saturating_add(REACH_WAIT_MS);
@@ -154,5 +165,9 @@ pub(super) fn run_status(run: &Live) -> &'static str {
 }
 
 pub(super) fn stoppable(run: &Live, space: &str, epoch: u64, revision: u64) -> bool {
-    run.space == space && run.epoch == epoch && run.revision == revision && !run.manual && !run.hidden
+    run.space == space
+        && run.epoch == epoch
+        && run.revision == revision
+        && !run.manual
+        && !run.hidden
 }

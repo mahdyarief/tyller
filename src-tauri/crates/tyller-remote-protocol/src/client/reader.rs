@@ -10,7 +10,11 @@ use crate::message::{decode, Envelope};
 
 /// Reads the agent's `Hello`, hands it over, then routes every reply to its
 /// waiter until the stream ends.
-pub(super) fn read_loop(mut reader: impl Read, shared: &Shared, hello: mpsc::Sender<io::Result<Hello>>) {
+pub(super) fn read_loop(
+    mut reader: impl Read,
+    shared: &Shared,
+    hello: mpsc::Sender<io::Result<Hello>>,
+) {
     let next = |reader: &mut dyn Read| -> io::Result<Option<Envelope>> {
         match read_frame(&mut &mut *reader, MAX_FRAME).map_err(frame_error)? {
             Some(body) => decode(&body)

@@ -20,9 +20,12 @@ pub async fn fs_save_file_as(
             use crate::modules::fs::mutate::{authorize_mutation_entry, resolve_authorized_root};
             let root_c = resolve_authorized_root(&*ws, &root, &registry)?;
             authorize_mutation_entry(&*ws, &path, &root_c)?;
-            if ws.metadata(&path).is_ok() { return Err(format!("already exists: {path}")); }
+            if ws.metadata(&path).is_ok() {
+                return Err(format!("already exists: {path}"));
+            }
             ws.create_file(&path).map_err(|e| e.to_string())?;
-            ws.write_atomic(&path, content.as_bytes()).map_err(|e| e.to_string())?;
+            ws.write_atomic(&path, content.as_bytes())
+                .map_err(|e| e.to_string())?;
             note_changed_in(&app.state::<FileIndexState>(), &workspace, &path);
             return Ok(());
         }

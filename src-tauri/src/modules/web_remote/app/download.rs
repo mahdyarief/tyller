@@ -232,7 +232,6 @@ impl DownloadGrants {
     pub fn len(&self) -> usize {
         self.grants.lock().unwrap().len()
     }
-
 }
 
 fn base_name(path: &str) -> &str {

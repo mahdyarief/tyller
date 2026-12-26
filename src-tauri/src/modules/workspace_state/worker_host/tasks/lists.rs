@@ -94,12 +94,14 @@ impl TaskLists {
     }
 
     pub(in super::super) fn open_count(&self, space: &str) -> usize {
-        self.spaces
-            .get(space)
-            .map_or(0, |s| s.list.open_count())
+        self.spaces.get(space).map_or(0, |s| s.list.open_count())
     }
 
-    pub(in super::super) fn check_queue_room(&self, space: &str, new_tasks: usize) -> Result<(), String> {
+    pub(in super::super) fn check_queue_room(
+        &self,
+        space: &str,
+        new_tasks: usize,
+    ) -> Result<(), String> {
         if new_tasks > 0 && self.open_count(space) + new_tasks > task_list::MAX_OPEN {
             return Err("queue_full".into());
         }
@@ -133,7 +135,9 @@ impl TaskLists {
                 note: Some("Declined".to_owned()),
                 ..Default::default()
             };
-            if let Ok(update) = task_list::person_update(&mut s.list, *id, task.revision, change, now) {
+            if let Ok(update) =
+                task_list::person_update(&mut s.list, *id, task.revision, change, now)
+            {
                 if update.changed {
                     s.dirty = true;
                 }
@@ -194,7 +198,8 @@ impl TaskLists {
         note: &str,
         now: u64,
     ) -> Result<ListTask, String> {
-        let content = super::super::super::worker_request::fingerprint((title, note)).unwrap_or_default();
+        let content =
+            super::super::super::worker_request::fingerprint((title, note)).unwrap_or_default();
         let key = format!("{pane}:{epoch}:{request_id}");
         let s = self.space_mut(space);
         if let Some((known, id)) = s.creates.get(&key) {
@@ -210,12 +215,7 @@ impl TaskLists {
         }
         let task = task_list::create(&mut s.list, title, note, now).map_err(error_code)?;
         s.dirty = true;
-        remember(
-            &mut s.creates,
-            &mut s.create_order,
-            key,
-            (content, task.id),
-        );
+        remember(&mut s.creates, &mut s.create_order, key, (content, task.id));
         Ok(task)
     }
 
@@ -277,7 +277,12 @@ impl TaskLists {
         Ok(update)
     }
 
-    pub(in super::super) fn coordinator_ended(&mut self, space: &str, live_runs: &[String], now: u64) -> usize {
+    pub(in super::super) fn coordinator_ended(
+        &mut self,
+        space: &str,
+        live_runs: &[String],
+        now: u64,
+    ) -> usize {
         let Some(s) = self.spaces.get_mut(space) else {
             return 0;
         };

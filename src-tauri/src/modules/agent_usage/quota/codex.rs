@@ -228,11 +228,7 @@ pub(super) fn fetch_codex(deps: &Deps, now: u64) -> Stored {
         return failure(CODEX_TIMEOUT_NOTE, now);
     }
     let Some(result) = result else {
-        let combined = format!(
-            "{} {}",
-            error_message.as_deref().unwrap_or(""),
-            stderr_text
-        );
+        let combined = format!("{} {}", error_message.as_deref().unwrap_or(""), stderr_text);
         if codex_error_is_auth(&combined) {
             return failure(CODEX_SIGNED_OUT, now);
         }
@@ -329,4 +325,3 @@ pub(super) fn map_codex_usage(result: &Value, at: u64) -> Vec<Window> {
     }
     windows
 }
-

@@ -103,7 +103,15 @@ pub(super) fn scan_targets(
                 .get(&ledger::owner_key(provider, hashed))
                 .map(|owner| (*owner).clone())
                 .unwrap_or_default();
-            targets.push(target(home, root, provider.into(), session, hashed.into(), owner, false));
+            targets.push(target(
+                home,
+                root,
+                provider.into(),
+                session,
+                hashed.into(),
+                owner,
+                false,
+            ));
         }
     }
     targets
@@ -126,10 +134,22 @@ fn target(
         let cursor = ledger::cursor_key(&provider, &session);
         let (logs, rest) = adapters::subagent_logs(&provider, &own);
         more = rest;
-        files.extend(logs.into_iter().map(|log| (ledger::subagent_cursor_key(&cursor, &log), log)));
+        files.extend(
+            logs.into_iter()
+                .map(|log| (ledger::subagent_cursor_key(&cursor, &log), log)),
+        );
         files.push((cursor, own));
     }
-    Target { provider, session, hashed, owner, files, found, more, given }
+    Target {
+        provider,
+        session,
+        hashed,
+        owner,
+        files,
+        found,
+        more,
+        given,
+    }
 }
 
 pub(super) struct Piece {
@@ -146,13 +166,24 @@ pub(super) fn scan_piece(
     limit: u64,
     now: u64,
 ) -> Piece {
-    let mut piece = Piece { read: 0, changed: false };
+    let mut piece = Piece {
+        read: 0,
+        changed: false,
+    };
     while let Some(target) = targets.last_mut() {
         let key = ledger::owner_key(&target.provider, &target.hashed);
         if let Some((cursor_key, file)) = target.files.last() {
             let before = (ledger.cursors.get(cursor_key).copied(), ledger.gaps.len());
-            let (read, done) =
-                scan_file(ledger, ledger_path, root, target, file, &key, cursor_key, limit - piece.read);
+            let (read, done) = scan_file(
+                ledger,
+                ledger_path,
+                root,
+                target,
+                file,
+                &key,
+                cursor_key,
+                limit - piece.read,
+            );
             piece.read += read;
             piece.changed |= before != (ledger.cursors.get(cursor_key).copied(), ledger.gaps.len());
             if !done {
@@ -195,7 +226,13 @@ fn scan_file(
     cursor_key: &str,
     limit: u64,
 ) -> (u64, bool) {
-    let Target { provider, session, hashed, owner, .. } = target;
+    let Target {
+        provider,
+        session,
+        hashed,
+        owner,
+        ..
+    } = target;
     let Ok(meta) = fs::symlink_metadata(path) else {
         return (0, true);
     };
@@ -303,7 +340,10 @@ fn model_before(path: &Path, session: &str, end: u64) -> String {
     if end == 0 || file.seek(SeekFrom::Start(start)).is_err() {
         return model;
     }
-    for line in BufReader::new(file.take(end - start)).split(b'\n').map_while(Result::ok) {
+    for line in BufReader::new(file.take(end - start))
+        .split(b'\n')
+        .map_while(Result::ok)
+    {
         let named = serde_json::from_slice(&line)
             .ok()
             .and_then(|value| adapters::codex_context_model(session, &value));

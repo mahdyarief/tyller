@@ -164,7 +164,10 @@ fn same_env(a: &WorkspaceEnv, b: &WorkspaceEnv) -> bool {
 fn path_within(path: &str, root: &str) -> bool {
     let root = root.trim_end_matches('/');
     let path = path.trim_end_matches('/');
-    path == root || path.strip_prefix(root).is_some_and(|rest| rest.starts_with('/'))
+    path == root
+        || path
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 #[derive(Default)]
@@ -323,15 +326,17 @@ impl WorkspaceRegistry {
     /// spelled differently from the canonical form the grant was stored under
     /// (git prints `C:/Users/x/wt`; the registry holds `\\?\C:\Users\x\wt`).
     pub fn revoke_derived(&self, child: &Path) -> bool {
-        let wanted: Vec<(WorkspaceEnv, String)> =
-            [Location::of_host(child), Location::of_host(&canonical_or_resolved(child))]
-                .into_iter()
-                .flatten()
-                .map(|location| {
-                    let key = location_key(&location);
-                    (location.env, key)
-                })
-                .collect();
+        let wanted: Vec<(WorkspaceEnv, String)> = [
+            Location::of_host(child),
+            Location::of_host(&canonical_or_resolved(child)),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|location| {
+            let key = location_key(&location);
+            (location.env, key)
+        })
+        .collect();
         let mut derived = self.derived.lock().expect("workspace registry poisoned");
         let before = derived.len();
         derived.retain(|key, _| {
@@ -360,7 +365,10 @@ impl WorkspaceRegistry {
     ) -> std::io::Result<String> {
         let key = (ws.env().clone(), path.to_string());
         {
-            let cache = self.workspace_cache.lock().expect("canonical cache poisoned");
+            let cache = self
+                .workspace_cache
+                .lock()
+                .expect("canonical cache poisoned");
             if let Some((canonical, at)) = cache.get(&key) {
                 if at.elapsed() < CANONICAL_TTL {
                     return Ok(canonical.clone());
@@ -368,7 +376,10 @@ impl WorkspaceRegistry {
             }
         }
         let canonical = ws.canonicalize(path)?;
-        let mut cache = self.workspace_cache.lock().expect("canonical cache poisoned");
+        let mut cache = self
+            .workspace_cache
+            .lock()
+            .expect("canonical cache poisoned");
         if cache.len() >= CANONICAL_CACHE_CAP {
             cache.retain(|_, (_, at)| at.elapsed() < CANONICAL_TTL);
             if cache.len() >= CANONICAL_CACHE_CAP {
@@ -443,7 +454,9 @@ pub(crate) fn core_env(
         .expect("core and state env wire shapes match")
 }
 
-pub fn backend_for(env: &WorkspaceEnv) -> std::sync::Arc<dyn tyller_workspace_core::workspace::Workspace> {
+pub fn backend_for(
+    env: &WorkspaceEnv,
+) -> std::sync::Arc<dyn tyller_workspace_core::workspace::Workspace> {
     match env {
         // The host's live connection; anything else is `NotConnected`,
         // never this machine.

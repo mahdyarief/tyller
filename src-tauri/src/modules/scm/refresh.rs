@@ -189,7 +189,13 @@ fn refresh(app: &AppHandle, repo: &Repository, generation: u64, mode: RefreshMod
     if add_decorations {
         let files = live.model.files().clone();
         drop(live);
-        super::super::explorer::update_git(app, &repo.topics.repo_id, root, &repo.workspace, &files);
+        super::super::explorer::update_git(
+            app,
+            &repo.topics.repo_id,
+            root,
+            &repo.workspace,
+            &files,
+        );
     }
 }
 

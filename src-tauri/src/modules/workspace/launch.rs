@@ -108,9 +108,7 @@ pub async fn workspace_current_dir(app: tauri::AppHandle) -> Result<String, Stri
 
 #[tauri::command]
 #[specta::specta]
-pub async fn workspace_pick_folder(
-    default_path: Option<String>,
-) -> Result<Option<String>, String> {
+pub async fn workspace_pick_folder(default_path: Option<String>) -> Result<Option<String>, String> {
     crate::modules::fs::blocking(move || {
         let mut dialog = rfd::FileDialog::new().set_title("Open Folder");
         if let Some(path) = default_path.filter(|p| !p.trim().is_empty()) {

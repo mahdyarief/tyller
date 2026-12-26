@@ -42,7 +42,11 @@ fn is_persisted(tab: &Tab) -> bool {
     }
 }
 
-fn pane_value(node: &PaneNode, active_leaf_id: u32, retained: &super::super::RetainedDocument) -> Value {
+fn pane_value(
+    node: &PaneNode,
+    active_leaf_id: u32,
+    retained: &super::super::RetainedDocument,
+) -> Value {
     match node {
         PaneNode::Leaf {
             cwd,
@@ -272,9 +276,12 @@ pub(super) fn space_value(meta: &SpaceMeta, workspace: &Workspace) -> Value {
         );
     }
     if let Some(control) = &meta.orchestration {
-        map.insert("orchestration".into(), serde_json::json!({
-            "spaceId": meta.id, "env": meta.env, "control": control
-        }));
+        map.insert(
+            "orchestration".into(),
+            serde_json::json!({
+                "spaceId": meta.id, "env": meta.env, "control": control
+            }),
+        );
     }
     if let Some(color) = meta.color {
         map.insert("color".into(), Value::from(color));
@@ -343,8 +350,12 @@ pub fn save_workspace(workspace: &Workspace) -> Result<Vec<u8>, PersistenceError
             "activeTabIndex".into(),
             Value::from(active_disk_tab(workspace, space).map_or(0, |(index, _)| index)),
         );
-        let saved: Vec<TabId> =
-            space.tabs.iter().filter(|tab| is_persisted(tab)).map(|tab| tab.id).collect();
+        let saved: Vec<TabId> = space
+            .tabs
+            .iter()
+            .filter(|tab| is_persisted(tab))
+            .map(|tab| tab.id)
+            .collect();
         if let Some(groups) = space.saved_groups(&saved) {
             state.insert("tabGroups".into(), groups);
         }

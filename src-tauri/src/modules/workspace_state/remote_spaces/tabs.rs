@@ -13,7 +13,11 @@ impl WorkspaceService {
         activate: bool,
         expected_stamp: &Stamp,
     ) -> Result<Option<u32>, AccessError> {
-        let command = WorkspaceCommand::OpenTab { space_id: space_id.to_string(), tab, activate };
+        let command = WorkspaceCommand::OpenTab {
+            space_id: space_id.to_string(),
+            tab,
+            activate,
+        };
         self.remote_open(app, space_id, command, expected_stamp)
     }
 
@@ -36,7 +40,11 @@ impl WorkspaceService {
                 .apply_for_browser(command, now())
                 .map_err(apply_error)?;
             if session
-                .commit_publish(&app.state::<StateStream>(), &[space_id.to_string()], &before)
+                .commit_publish(
+                    &app.state::<StateStream>(),
+                    &[space_id.to_string()],
+                    &before,
+                )
                 .map_err(|e| AccessError::new("workspace_unavailable", &e))?
             {
                 service.changed(session);
@@ -90,7 +98,11 @@ impl WorkspaceService {
                 .map_err(apply_error)?
                 .ok_or_else(|| AccessError::new("workspace_unavailable", "Tab was not created"))?;
             if session
-                .commit_publish(&app.state::<StateStream>(), &[space_id.to_string()], &before)
+                .commit_publish(
+                    &app.state::<StateStream>(),
+                    &[space_id.to_string()],
+                    &before,
+                )
                 .map_err(|e| AccessError::new("workspace_unavailable", &e))?
             {
                 service.changed(session);
@@ -153,7 +165,9 @@ impl WorkspaceService {
         expected_stamp: &Stamp,
     ) -> Result<RemotePaneOutcome, AccessError> {
         if matches!(action, PaneAction::SetCwd { .. }) {
-            return Err(AccessError::invalid_request("cwd cannot be set from a browser"));
+            return Err(AccessError::invalid_request(
+                "cwd cannot be set from a browser",
+            ));
         }
         let split = matches!(action, PaneAction::Split { .. });
         if split {
@@ -161,7 +175,9 @@ impl WorkspaceService {
             let granted = devices
                 .inventory()
                 .into_iter()
-                .find(|device| device.id == scope.device_id && device.grant_epoch == scope.grant_epoch)
+                .find(|device| {
+                    device.id == scope.device_id && device.grant_epoch == scope.grant_epoch
+                })
                 .is_some_and(|device| device.grant.tabs);
             if !granted {
                 return Err(AccessError::denied("tabs permission required"));
@@ -177,9 +193,10 @@ impl WorkspaceService {
                 .iter()
                 .filter(|space| scope.space_ids.contains(space.meta.id.as_str()))
                 .find(|space| {
-                    space.tabs.iter().any(|tab| {
-                        tab.id == tab_id && super::super::remote_visible(&tab.kind)
-                    })
+                    space
+                        .tabs
+                        .iter()
+                        .any(|tab| tab.id == tab_id && super::super::remote_visible(&tab.kind))
                 })
                 .ok_or_else(|| missing_tab(&session.model, tab_id))?;
             let tab = space
@@ -218,7 +235,15 @@ impl WorkspaceService {
             tab_id,
             target_space_id: target_space_id.to_string(),
         };
-        self.remote_transfer_tab(app, scope, command, tab_id, Some(target_space_id), None, expected_stamp)
+        self.remote_transfer_tab(
+            app,
+            scope,
+            command,
+            tab_id,
+            Some(target_space_id),
+            None,
+            expected_stamp,
+        )
     }
 
     /// Moves a tab into a new card beside another card of its Space.
@@ -231,15 +256,30 @@ impl WorkspaceService {
         edge: tyller_state::workspace::pane::PaneDirection,
         expected_stamp: &Stamp,
     ) -> Result<(), AccessError> {
-        let command = WorkspaceCommand::SplitCard { tab_id, target_tab_id, edge };
-        self.remote_transfer_tab(app, scope, command, tab_id, None, Some(target_tab_id), expected_stamp)
+        let command = WorkspaceCommand::SplitCard {
+            tab_id,
+            target_tab_id,
+            edge,
+        };
+        self.remote_transfer_tab(
+            app,
+            scope,
+            command,
+            tab_id,
+            None,
+            Some(target_tab_id),
+            expected_stamp,
+        )
     }
 
     /// Remembers the tab a page uses, so that its next new tab joins that card.
     pub(crate) fn remote_use_card(&self, space_id: &str, tab_id: u32) -> Result<(), AccessError> {
         self.with_session_access(|session: &mut Session| {
-            if let Some(space) =
-                session.model.spaces_mut().iter_mut().find(|space| space.meta.id == space_id)
+            if let Some(space) = session
+                .model
+                .spaces_mut()
+                .iter_mut()
+                .find(|space| space.meta.id == space_id)
             {
                 space.use_card_of(tab_id);
             }
@@ -262,7 +302,15 @@ impl WorkspaceService {
             target_tab_id,
             edge,
         };
-        self.remote_transfer_tab(app, scope, command, tab_id, None, Some(target_tab_id), expected_stamp)
+        self.remote_transfer_tab(
+            app,
+            scope,
+            command,
+            tab_id,
+            None,
+            Some(target_tab_id),
+            expected_stamp,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -287,9 +335,10 @@ impl WorkspaceService {
                 .iter()
                 .filter(|space| scope.space_ids.contains(space.meta.id.as_str()))
                 .find(|space| {
-                    space.tabs.iter().any(|tab| {
-                        tab.id == tab_id && super::super::remote_visible(&tab.kind)
-                    })
+                    space
+                        .tabs
+                        .iter()
+                        .any(|tab| tab.id == tab_id && super::super::remote_visible(&tab.kind))
                 })
                 .ok_or_else(|| missing_tab(&session.model, tab_id))?;
             let source_id = source.meta.id.clone();

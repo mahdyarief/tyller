@@ -2,7 +2,13 @@
 
 use super::*;
 
-pub(super) fn authorize_space_view(scope: &AccessScope, app_grant: bool, caller: &str, id: &str, label: &str) -> Result<(), AccessError> {
+pub(super) fn authorize_space_view(
+    scope: &AccessScope,
+    app_grant: bool,
+    caller: &str,
+    id: &str,
+    label: &str,
+) -> Result<(), AccessError> {
     if !app_grant || !scope.space_ids.contains(id) || (label != "main" && label != caller) {
         return Err(AccessError::denied("space or target window not granted"));
     }
@@ -10,24 +16,33 @@ pub(super) fn authorize_space_view(scope: &AccessScope, app_grant: bool, caller:
 }
 
 impl SolidAccess {
-    pub(crate) fn granted_space_roots_for_token(&self, token: &str) -> Vec<(String, std::path::PathBuf)> {
+    pub(crate) fn granted_space_roots_for_token(
+        &self,
+        token: &str,
+    ) -> Vec<(String, std::path::PathBuf)> {
         let docs = self.documents.lock().unwrap();
-        let Some(doc) = docs.get(token) else { return Vec::new(); };
+        let Some(doc) = docs.get(token) else {
+            return Vec::new();
+        };
         let device_id = doc.device_id.clone();
         let grant_epoch = doc.grant_epoch;
         drop(docs);
-            let store = self.app.state::<WebRemoteState>().devices();
-    let device = store
+        let store = self.app.state::<WebRemoteState>().devices();
+        let device = store
             .inventory()
             .into_iter()
             .find(|d| d.id == device_id && d.grant_epoch == grant_epoch);
-        let Some(device) = device else { return Vec::new(); };
+        let Some(device) = device else {
+            return Vec::new();
+        };
         let mut roots = Vec::new();
         for sid in &device.space_ids {
             if let Ok(Some(meta)) = self.workspace_service().remote_space_meta(sid) {
                 if meta.env.is_local() {
                     if let Some(root) = meta.root {
-                        let registry = self.app.state::<super::super::workspace::WorkspaceRegistry>();
+                        let registry = self
+                            .app
+                            .state::<super::super::workspace::WorkspaceRegistry>();
                         if let Ok(canon) = trusted_root(&registry, &root) {
                             roots.push((root, canon));
                         }
@@ -40,7 +55,8 @@ impl SolidAccess {
 
     pub(super) fn scope_error(&self, scope: &AccessScope) -> Option<AccessError> {
         let store = self.app.state::<WebRemoteState>().devices();
-        if let Some(code) = store.scope_error(&scope.device_id, scope.grant_epoch, &scope.space_ids) {
+        if let Some(code) = store.scope_error(&scope.device_id, scope.grant_epoch, &scope.space_ids)
+        {
             let message = match code {
                 "unassigned" => "No spaces assigned",
                 "unauthenticated" => "Pair this device first.",
@@ -56,9 +72,7 @@ impl SolidAccess {
                 ))
             }
         };
-        let has_live = live
-            .iter()
-            .any(|space| scope.space_ids.contains(&space.id));
+        let has_live = live.iter().any(|space| scope.space_ids.contains(&space.id));
         if !has_live {
             return Some(AccessError::unassigned());
         }
@@ -99,12 +113,16 @@ impl SolidAccess {
         // Local only is deliberate: `confine` canonicalises on the local
         // disk and cannot vouch for SSH paths.
         if !meta.env.is_local() {
-            return Err(AccessError::invalid_request("unavailable for non-local spaces"));
+            return Err(AccessError::invalid_request(
+                "unavailable for non-local spaces",
+            ));
         }
         let root = meta
             .root
             .ok_or_else(|| AccessError::not_found("space has no folder"))?;
-        let registry = self.app.state::<super::super::workspace::WorkspaceRegistry>();
+        let registry = self
+            .app
+            .state::<super::super::workspace::WorkspaceRegistry>();
         let canonical = trusted_root(&registry, &root)?;
         Ok((root, canonical))
     }
@@ -128,13 +146,17 @@ pub(super) fn trusted_root(
     // other alias) must not resolve to a different folder, even when that
     // folder is still covered by the registry (e.g. HOME).
     if crate::modules::fs::to_canon(&canonical) != root {
-        return Err(AccessError::invalid_request("space folder is not authorized"));
+        return Err(AccessError::invalid_request(
+            "space folder is not authorized",
+        ));
     }
     if !registry.covers(
         &super::super::workspace::core_env(&WorkspaceEnv::Local),
         &crate::modules::fs::to_canon(&canonical),
     ) {
-        return Err(AccessError::invalid_request("space folder is not authorized"));
+        return Err(AccessError::invalid_request(
+            "space folder is not authorized",
+        ));
     }
     Ok(canonical)
 }

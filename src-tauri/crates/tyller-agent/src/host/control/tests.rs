@@ -2,23 +2,27 @@ use super::*;
 
 #[test]
 fn public_calls_need_a_live_pane_and_never_enter_hook_backlog() {
-    let control=Control::new();
-    let req=json!({"id":"q","token":"test","protocol":1,"method":"public.call","params":{"op":"get_context","args":{}}});
-    assert_eq!(dispatch(&req,&control)["error"]["code"],"unauthorized");
-    control.grant(7,"test".into());
-    assert_eq!(dispatch(&req,&control)["error"]["code"],"no_context");
-    let rx=control.follow();
+    let control = Control::new();
+    let req = json!({"id":"q","token":"test","protocol":1,"method":"public.call","params":{"op":"get_context","args":{}}});
+    assert_eq!(dispatch(&req, &control)["error"]["code"], "unauthorized");
+    control.grant(7, "test".into());
+    assert_eq!(dispatch(&req, &control)["error"]["code"], "no_context");
+    let rx = control.follow();
     assert!(rx.try_recv().is_err());
-    let c=control.clone();
-    let join=std::thread::spawn(move||dispatch(&req,&c));
-    let msg:Value=serde_json::from_str(&rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap()).unwrap();
-    assert_eq!(msg["pty"],7);
+    let c = control.clone();
+    let join = std::thread::spawn(move || dispatch(&req, &c));
+    let msg: Value =
+        serde_json::from_str(&rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap()).unwrap();
+    assert_eq!(msg["pty"], 7);
     assert!(msg.get("token").is_none());
-    let id=msg["public_id"].as_str().unwrap();
-    assert!(control.resolve_decision(id, json!({"id":"internal","protocol":1,"ok":true,"result":{"spaceId":"a"}})));
-    let res=join.join().unwrap();
-    assert_eq!(res["id"],"q");
-    assert_eq!(res["result"]["spaceId"],"a");
+    let id = msg["public_id"].as_str().unwrap();
+    assert!(control.resolve_decision(
+        id,
+        json!({"id":"internal","protocol":1,"ok":true,"result":{"spaceId":"a"}})
+    ));
+    let res = join.join().unwrap();
+    assert_eq!(res["id"], "q");
+    assert_eq!(res["result"]["spaceId"], "a");
     assert!(control.follow().try_recv().is_err());
 }
 
@@ -63,10 +67,16 @@ fn following_flushes_the_queue_before_anything_new() {
     control.hook("two", &json!({ "n": 2 })).unwrap();
     let rx = control.follow();
     assert!(control.has_follower());
-    assert!(control.queue.lock().unwrap().is_empty(), "the queue moves to the follower");
+    assert!(
+        control.queue.lock().unwrap().is_empty(),
+        "the queue moves to the follower"
+    );
     let a = rx.recv().unwrap();
     let b = rx.recv().unwrap();
-    assert!(a.contains("\"n\":1") && b.contains("\"n\":2"), "{a} then {b}");
+    assert!(
+        a.contains("\"n\":1") && b.contains("\"n\":2"),
+        "{a} then {b}"
+    );
     control.hook("two", &json!({ "n": 3 })).unwrap();
     assert!(rx.recv().unwrap().contains("\"n\":3"));
 }

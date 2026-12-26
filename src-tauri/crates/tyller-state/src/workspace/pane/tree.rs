@@ -100,7 +100,13 @@ impl PaneNode {
         }
     }
 
-    pub(super) fn split_leaf(&mut self, target: LeafId, split_id: LeafId, leaf: Self, direction: SplitDir) {
+    pub(super) fn split_leaf(
+        &mut self,
+        target: LeafId,
+        split_id: LeafId,
+        leaf: Self,
+        direction: SplitDir,
+    ) {
         match self {
             Self::Split {
                 dir,

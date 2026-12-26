@@ -51,10 +51,7 @@ fn options() -> Options {
 
 /// Connects through pipes; `script` plays the agent's side of the
 /// handshake and `SetRoots`.
-fn connect_with(
-    options: Options,
-    capabilities: &[&str],
-) -> (io::Result<RemoteWorkspace>, Fake) {
+fn connect_with(options: Options, capabilities: &[&str]) -> (io::Result<RemoteWorkspace>, Fake) {
     let (from_client, client_out) = io::pipe().unwrap();
     let (client_in, to_client) = io::pipe().unwrap();
     let mut fake = Fake {
@@ -219,10 +216,9 @@ fn an_agent_that_never_says_hello_times_out() {
     let (client_in, _to_client) = io::pipe().unwrap();
     let mut opts = options();
     opts.connect_timeout = Duration::from_millis(100);
-    let error =
-        RemoteWorkspace::connect(client_in, client_out, WorkspaceEnv::Local, vec![], opts)
-            .err()
-            .unwrap();
+    let error = RemoteWorkspace::connect(client_in, client_out, WorkspaceEnv::Local, vec![], opts)
+        .err()
+        .unwrap();
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     drop(from_client);
 }
@@ -529,7 +525,10 @@ fn output_and_exit_before_the_open_reply_reach_their_own_terminal() {
     let collect = |events: mpsc::Receiver<PtyEvent>| {
         let mut out = Vec::new();
         loop {
-            match events.recv_timeout(Duration::from_secs(2)).expect("an event") {
+            match events
+                .recv_timeout(Duration::from_secs(2))
+                .expect("an event")
+            {
                 PtyEvent::Data(bytes) => out.extend(bytes),
                 PtyEvent::Exit { code, .. } => return (out, code),
             }
@@ -586,13 +585,20 @@ fn frames_of_unknown_terminals_are_bounded_and_dropped_with_the_last_open() {
             let gone = io::Error::from(io::ErrorKind::NotFound);
             fake.reply(call, Err(WireError::from_io(&gone)));
         }
-        let kind = if answered { io::ErrorKind::NotFound } else { io::ErrorKind::TimedOut };
+        let kind = if answered {
+            io::ErrorKind::NotFound
+        } else {
+            io::ErrorKind::TimedOut
+        };
         assert_eq!(caller.join().unwrap(), kind);
         settle(&mut fake);
         assert_eq!((held(), ws.shared.ptys.lock().unwrap().opening), (0, 0));
     }
 
-    let mut ptys = Ptys { opening: 1, ..Ptys::default() };
+    let mut ptys = Ptys {
+        opening: 1,
+        ..Ptys::default()
+    };
     for id in 0..100 {
         ptys.data(id, vec![0; PTY_CHUNK]);
     }

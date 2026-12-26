@@ -31,9 +31,9 @@ use tokio::sync::{broadcast, oneshot, watch};
 use super::super::access::AccessError;
 use super::super::devices::DeviceStore;
 
+mod events;
 mod host;
 mod opening;
-mod events;
 mod retiring;
 
 pub use host::*;

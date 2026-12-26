@@ -218,11 +218,17 @@ async fn serve<S>(
         match serde_json::from_str::<PageFrame>(&text) {
             Ok(PageFrame::Req(carried)) => {
                 // Per-frame scope recheck: revoked/epoch-changed device loses socket.
-                if !deps.devices.device_epoch_ok(&device, epoch) { break; }
+                if !deps.devices.device_epoch_ok(&device, epoch) {
+                    break;
+                }
                 if let Some(c) = caller(&deps, &base) {
-                    if c.id != device { break; }
+                    if c.id != device {
+                        break;
+                    }
                     // epoch in base cookie is re-derived each frame via authenticate in caller(); mismatch with carried doc is enforced downstream per-route.
-                    if c.grant_epoch != epoch { break; }
+                    if c.grant_epoch != epoch {
+                        break;
+                    }
                 } else if !carried.path.starts_with("/api/me") && carried.path != "/api/pair" {
                     // Unpaired carried requests still go through respond() which 401s; allow ping only.
                     // To close on invalidation, break when device was once known but now gone (handled above).

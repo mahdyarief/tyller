@@ -71,7 +71,10 @@ impl StatePoll<'_> {
             .map(|response| response.map(CapturedResponse::into_response))
     }
 
-    pub(super) fn capture(&mut self, waker: Option<&Waker>) -> Result<Option<CapturedResponse>, PollError> {
+    pub(super) fn capture(
+        &mut self,
+        waker: Option<&Waker>,
+    ) -> Result<Option<CapturedResponse>, PollError> {
         let mut inner = self.hub.lock();
         let Inner {
             topics,

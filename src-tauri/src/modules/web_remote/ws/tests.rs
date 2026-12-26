@@ -30,10 +30,7 @@ fn carries_api_and_scheme_routes_but_not_cookie_or_transfer_routes() {
 #[test]
 fn a_page_cannot_set_the_cookie_host_or_origin_of_a_carried_request() {
     let mut base = HeaderMap::new();
-    base.insert(
-        "cookie",
-        HeaderValue::from_static("tyller_remote=real"),
-    );
+    base.insert("cookie", HeaderValue::from_static("tyller_remote=real"));
     base.insert("host", HeaderValue::from_static("localhost:1"));
     base.insert("origin", HeaderValue::from_static("http://localhost:1"));
     base.insert(REMOTE_HEADER, HeaderValue::from_static("1"));

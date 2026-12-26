@@ -122,7 +122,9 @@ impl Workspace {
                 let terminal = self.fresh_terminal(cwd, false, false, true, None)?;
                 self.spaces[fallback_index].tabs.push(terminal);
             }
-            let next = self.spaces[fallback_index].last_front().expect("fallback has a tab");
+            let next = self.spaces[fallback_index]
+                .last_front()
+                .expect("fallback has a tab");
             self.spaces[fallback_index].remember_tab(next);
             self.select_space(&fallback_id)?;
             self.active_id = Some(fallback_id.clone());
@@ -149,9 +151,10 @@ impl Workspace {
                 continue;
             }
             let (cwd, replaced_id) = match (&space.tabs[0].kind, target) {
-                (TabKind::GitHistory { repo_root } | TabKind::Review { repo_root }, CloseTarget::Tab { .. }) => {
-                    (Some(repo_root.clone()), Some(space.tabs[0].id))
-                }
+                (
+                    TabKind::GitHistory { repo_root } | TabKind::Review { repo_root },
+                    CloseTarget::Tab { .. },
+                ) => (Some(repo_root.clone()), Some(space.tabs[0].id)),
                 _ => (space.meta.root.clone(), None),
             };
             let tab = self.fresh_terminal(cwd, false, false, true, None)?;

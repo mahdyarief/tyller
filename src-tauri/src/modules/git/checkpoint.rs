@@ -65,15 +65,25 @@ fn carry_old_name(repo: &ResolvedGitDirectory, dir: &Path) {
     }
     let listed = run_ok(
         repo,
-        os_args(["for-each-ref", "--format=%(refname) %(objectname)", OLD_REFS]),
+        os_args([
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            OLD_REFS,
+        ]),
         "git for-each-ref failed",
     );
     if let Ok(output) = listed {
         for line in String::from_utf8_lossy(&output.stdout).lines() {
-            let Some((name, commit)) = line.split_once(' ') else { continue };
+            let Some((name, commit)) = line.split_once(' ') else {
+                continue;
+            };
             let renamed = name.replacen(OLD_REFS, "refs/tyller/", 1);
             // The empty old value creates the ref only where there is none.
-            let _ = run_ok(repo, os_args(["update-ref", renamed.as_str(), commit, ""]), "git update-ref failed");
+            let _ = run_ok(
+                repo,
+                os_args(["update-ref", renamed.as_str(), commit, ""]),
+                "git update-ref failed",
+            );
         }
     }
     // Last: the new id file is the mark that this is done.
@@ -315,31 +325,31 @@ pub(super) fn run_indexed(
     )
 }
 mod snapshot;
-pub use snapshot::*;
-pub(super) use snapshot::is_under;
 pub(super) use snapshot::ensure_supported;
+pub(super) use snapshot::is_under;
+use snapshot::reported;
 pub(super) use snapshot::review_snapshot;
 pub(super) use snapshot::snapshot_index;
-use snapshot::reported;
 use snapshot::write_tree;
+pub use snapshot::*;
 
 mod create;
-pub use create::*;
 pub(crate) use create::task_snapshot;
+use create::write_commit;
 #[cfg(test)]
 use create::LIMITS;
-use create::write_commit;
+pub use create::*;
 
 mod listing;
-pub use listing::*;
-pub(super) use listing::left_out_of;
-use listing::WORKTREE_MARK;
 use listing::clear_last_restore;
 use listing::left_out_lines;
+pub(super) use listing::left_out_of;
 use listing::list_for;
 use listing::list_records;
 use listing::read_last_restore;
 use listing::write_last_restore;
+use listing::WORKTREE_MARK;
+pub use listing::*;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -405,11 +415,11 @@ pub struct SafetySnapshot {
 }
 
 mod restore;
-pub use restore::*;
 pub(super) use restore::diff_trees;
 pub(super) use restore::remove_tracked_path;
-pub(super) use restore::way_is_clear;
 pub(super) use restore::sync_index_to_head;
+pub(super) use restore::way_is_clear;
+pub use restore::*;
 
 #[cfg(test)]
 #[path = "tests/checkpoint.rs"]

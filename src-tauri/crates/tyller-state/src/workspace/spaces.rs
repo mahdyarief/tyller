@@ -30,7 +30,9 @@ impl Workspace {
         if let Some(tab_id) = space.active_tab_id {
             space.select_tab(tab_id);
         }
-        if space.meta.window() != "main" { return Ok(()); }
+        if space.meta.window() != "main" {
+            return Ok(());
+        }
         self.active_id = Some(id.to_owned());
         touch(&mut self.space_mru, id.to_owned());
         Ok(())
@@ -89,8 +91,13 @@ impl Workspace {
         let prior = self.spaces[active].meta.orchestration.unwrap_or_default();
         let reset = Orchestration {
             enabled: false,
-            revision: prior.revision.checked_add(1).ok_or(WorkspaceError::InvalidValue)?,
-            activation_epoch: prior.activation_epoch.checked_add(u32::from(prior.enabled))
+            revision: prior
+                .revision
+                .checked_add(1)
+                .ok_or(WorkspaceError::InvalidValue)?,
+            activation_epoch: prior
+                .activation_epoch
+                .checked_add(u32::from(prior.enabled))
                 .ok_or(WorkspaceError::InvalidValue)?,
         };
         let terminal = self.fresh_terminal(Some(resolved_home), false, false, false, None)?;
@@ -100,7 +107,12 @@ impl Workspace {
         let id = terminal.id;
         let mut disposed = Vec::new();
         let window = self.spaces[active].meta.window().to_owned();
-        for tab in self.spaces.iter_mut().filter(|s| s.meta.window() == window).flat_map(|space| &mut space.tabs) {
+        for tab in self
+            .spaces
+            .iter_mut()
+            .filter(|s| s.meta.window() == window)
+            .flat_map(|space| &mut space.tabs)
+        {
             if !tab.cold {
                 if let TabKind::Terminal(terminal) = &tab.kind {
                     disposed.extend(terminal.tree.leaf_ids());
@@ -201,10 +213,14 @@ impl Workspace {
             return self.active_id();
         }
         let active = self.active_id().and_then(|id| self.space_index(id).ok());
-        (1..=len).map(|offset| match step {
-            Step::Previous => (active.unwrap_or(0) + len - offset) % len,
-            Step::Next => (active.unwrap_or(len - 1) + offset) % len,
-        }).map(|i| &self.spaces[i].meta).find(|m| m.window() == "main").map(|m| m.id.as_str())
+        (1..=len)
+            .map(|offset| match step {
+                Step::Previous => (active.unwrap_or(0) + len - offset) % len,
+                Step::Next => (active.unwrap_or(len - 1) + offset) % len,
+            })
+            .map(|i| &self.spaces[i].meta)
+            .find(|m| m.window() == "main")
+            .map(|m| m.id.as_str())
     }
 }
 

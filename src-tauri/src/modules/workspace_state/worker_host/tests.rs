@@ -2,7 +2,12 @@ use super::*;
 use tyller_state::workspace::TabEdge;
 
 pub(in super::super) fn start_run(workers: &mut Workers, space: &str, id: &str, pty: u32) {
-    let run = Live { pty, name: id.into(), coordinator: Some(2), ..live(space) };
+    let run = Live {
+        pty,
+        name: id.into(),
+        coordinator: Some(2),
+        ..live(space)
+    };
     workers.live.insert(id.into(), run);
 }
 
@@ -38,7 +43,6 @@ pub(super) fn ticket() -> Ticket {
     }
 }
 
-
 #[test]
 fn every_way_out_of_live_records_a_task_state_once() {
     let mut workers = Workers::default();
@@ -68,14 +72,19 @@ fn every_way_out_of_live_records_a_task_state_once() {
 
     let finished = workers.tasks.finished("space");
     let state = |id: &str| {
-        finished.iter().find(|t| t.task_id == id).map(|t| t.state.clone())
+        finished
+            .iter()
+            .find(|t| t.task_id == id)
+            .map(|t| t.state.clone())
     };
     assert_eq!(state("done").as_deref(), Some("done"));
     assert_eq!(state("ended").as_deref(), Some("ended"));
     assert_eq!(state("stopped").as_deref(), Some("stopped"));
     assert_eq!(state("failed").as_deref(), Some("failed"));
     assert_eq!(finished[0].task_id, "failed", "newest first");
-    assert!(finished.iter().all(|t| t.title != "tab" && !t.title.is_empty()));
+    assert!(finished
+        .iter()
+        .all(|t| t.title != "tab" && !t.title.is_empty()));
     let scope = SpaceScope::new("boot", "space", "sess").unwrap();
     let snapshot = workers.snapshot(&host_view(&scope));
     assert_eq!(snapshot["runs"].as_array().unwrap().len(), 0);
@@ -86,7 +95,11 @@ fn every_way_out_of_live_records_a_task_state_once() {
 fn finished_tasks_keep_the_newest_fifty() {
     let mut workers = Workers::default();
     for i in 0..51 {
-        let run = Live { name: format!("w{i}"), title: format!("t{i}"), ..live("space") };
+        let run = Live {
+            name: format!("w{i}"),
+            title: format!("t{i}"),
+            ..live("space")
+        };
         workers.live.insert(format!("r{i}"), run);
         workers.leave(&format!("r{i}"), None);
     }
@@ -128,7 +141,11 @@ fn after_a_reload_a_running_task_is_unknown_and_nothing_starts() {
     assert_eq!(finished.len(), 1);
     assert_eq!(
         (&finished[0].task_id, &finished[0].title, &finished[0].state),
-        (&"run".to_string(), &"Long task".to_string(), &"unknown".to_string())
+        (
+            &"run".to_string(),
+            &"Long task".to_string(),
+            &"unknown".to_string()
+        )
     );
     assert_eq!((finished[0].started_at, finished[0].ended_at), (12, 34));
     assert!(reloaded.live.is_empty() && reloaded.coordinators.is_empty());
@@ -138,12 +155,9 @@ fn after_a_reload_a_running_task_is_unknown_and_nothing_starts() {
 #[test]
 fn the_task_file_holds_no_brief_messages_session_id_or_command() {
     let dir = tempfile::tempdir().unwrap();
-    let path = super::super::team_store::tasks_path(
-        &dir.path().join("workspace.json"),
-        "space",
-        "/root",
-    )
-    .unwrap();
+    let path =
+        super::super::team_store::tasks_path(&dir.path().join("workspace.json"), "space", "/root")
+            .unwrap();
     let mut workers = Workers::default();
     workers.tasks.ensure("space", path.clone());
     let mut run = live("space");
@@ -172,12 +186,9 @@ fn the_task_file_holds_no_brief_messages_session_id_or_command() {
 #[test]
 fn a_damaged_or_oversized_task_file_is_empty_and_left_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
-    let path = super::super::team_store::tasks_path(
-        &dir.path().join("workspace.json"),
-        "space",
-        "/root",
-    )
-    .unwrap();
+    let path =
+        super::super::team_store::tasks_path(&dir.path().join("workspace.json"), "space", "/root")
+            .unwrap();
     for bytes in [
         b"not json".to_vec(),
         vec![b'x'; 256 * 1024 + 1],
@@ -200,7 +211,9 @@ fn another_space_sees_no_finished_tasks() {
         super::super::team_store::tasks_path(workspace, "b", "/root").unwrap()
     );
     let mut workers = Workers::default();
-    workers.tasks.finish("a", tasks::Task::finished("r", &run, "done", 1));
+    workers
+        .tasks
+        .finish("a", tasks::Task::finished("r", &run, "done", 1));
     assert_eq!(workers.tasks.finished("a").len(), 1);
     assert!(workers.tasks.finished("b").is_empty());
     let scope = SpaceScope::new("boot", "b", "sess").unwrap();
@@ -213,9 +226,13 @@ fn another_space_sees_no_finished_tasks() {
 fn clear_tasks_refuses_without_assign_and_empties_finished() {
     let run = live("space");
     let mut workers = Workers::default();
-    workers.tasks.finish("space", tasks::Task::finished("r", &run, "done", 1));
+    workers
+        .tasks
+        .finish("space", tasks::Task::finished("r", &run, "done", 1));
     assert_eq!(
-        workers.clear_tasks("space", Permissions::none()).unwrap_err(),
+        workers
+            .clear_tasks("space", Permissions::none())
+            .unwrap_err(),
         "permission denied"
     );
     assert_eq!(workers.tasks.finished("space").len(), 1);
@@ -244,7 +261,10 @@ fn a_question_report_raises_waiting_and_a_progress_report_clears_it() {
         .insert("space".into(), delegation::tests::coordinator(5, true, 2));
     let assign = Permissions::none().allow(Permission::Assign);
     assert_eq!(workers.waiting("space", Some(("s", assign))), 1);
-    assert_eq!(workers.waiting("space", Some(("s", Permissions::none()))), 0);
+    assert_eq!(
+        workers.waiting("space", Some(("s", Permissions::none()))),
+        0
+    );
     let scope = SpaceScope::new("boot", "space", "s").unwrap();
     let row = |w: &Workers| w.snapshot(&host_view(&scope))["runs"][0].clone();
     let shown = row(&workers);
@@ -256,9 +276,17 @@ fn a_question_report_raises_waiting_and_a_progress_report_clears_it() {
     assert_eq!(row(&workers)["status"], "reported");
     assert_eq!(workers.waiting("space", Some(("s", assign))), 0);
 
-    workers.live.get_mut("q").unwrap().set_report_state("failed", None, Some("failed"));
+    workers
+        .live
+        .get_mut("q")
+        .unwrap()
+        .set_report_state("failed", None, Some("failed"));
     assert_eq!(row(&workers)["status"], "failed");
-    workers.live.get_mut("q").unwrap().set_report_state("working", None, None);
+    workers
+        .live
+        .get_mut("q")
+        .unwrap()
+        .set_report_state("working", None, None);
     assert_eq!(row(&workers)["status"], "reported");
     assert_eq!(workers.waiting("space", Some(("s", assign))), 0);
 }
@@ -299,12 +327,20 @@ fn a_command_changed_after_the_review_refuses_the_approval() {
         ..Default::default()
     }];
     let digest = |args: &str| {
-        review(&scope, &Default::default(), &settings(args), &members, &[]).unwrap().digest
+        review(&scope, &Default::default(), &settings(args), &members, &[])
+            .unwrap()
+            .digest
     };
-    let ticket = Ticket { digest: digest("--safe"), ..ticket() };
+    let ticket = Ticket {
+        digest: digest("--safe"),
+        ..ticket()
+    };
     assert_eq!(ticket.check_review("key", &digest("--safe")), Ok(()));
     for (key, args) in [("key", "--yolo"), ("other", "--safe")] {
-        assert_eq!(ticket.check_review(key, &digest(args)), Err("stale_context".into()));
+        assert_eq!(
+            ticket.check_review(key, &digest(args)),
+            Err("stale_context".into())
+        );
     }
 }
 
@@ -349,7 +385,10 @@ fn nothing_starts_without_an_approval() {
     let member = &batch.members[0].member_id;
     let begin = |workers: &mut Workers| {
         let view = host_view(&scope);
-        workers.registry.begin_member(&view, &batch.batch_id, member, |_| true).map(|_| ())
+        workers
+            .registry
+            .begin_member(&view, &batch.batch_id, member, |_| true)
+            .map(|_| ())
     };
     assert_eq!(begin(&mut workers), Err(RegistryError::ApprovalRequired));
     let mut no_approve = host_view(&scope);
@@ -396,7 +435,10 @@ fn worker_row_reach_is_waiting_missing_connected_and_absent_for_cli_only() {
     }
     assert_eq!(row(&host)["reach"], "missing");
     host.live.get_mut("w").unwrap().reach_tools = false;
-    assert!(row(&host).get("reach").is_none(), "a CLI-only agent may stay silent");
+    assert!(
+        row(&host).get("reach").is_none(),
+        "a CLI-only agent may stay silent"
+    );
     host.contacts.insert(21, now);
     assert_eq!(row(&host)["reach"], "connected");
 }
@@ -437,7 +479,10 @@ fn a_worker_that_ends_right_after_its_start_leaves_the_command_that_ran() {
         let dir = tempfile::tempdir().unwrap();
         host.ensure_tasklist("space", dir.path().join("tasks.json"));
         let now = clock();
-        let id = host.tasklists.start_run("space", None, "w", "tab", true, now).unwrap();
+        let id = host
+            .tasklists
+            .start_run("space", None, "w", "tab", true, now)
+            .unwrap();
         let mut run = live("space");
         run.started_at = now.saturating_sub(age);
         run.ran = ran.into();
@@ -445,9 +490,18 @@ fn a_worker_that_ends_right_after_its_start_leaves_the_command_that_ran() {
         host.leave("w", state);
         host.tasklists.task("space", id).unwrap().note.clone()
     };
-    assert_eq!(note("/bin/mine -x", 0, None), "Ended right after its start. It ran: /bin/mine -x");
-    assert_eq!(note("/bin/mine -x", REACH_EARLY_MS + 5_000, None), "Result unknown");
-    assert_eq!(note("/bin/mine -x", 0, Some(tasks::STOPPED_BY_PERSON)), "Stopped");
+    assert_eq!(
+        note("/bin/mine -x", 0, None),
+        "Ended right after its start. It ran: /bin/mine -x"
+    );
+    assert_eq!(
+        note("/bin/mine -x", REACH_EARLY_MS + 5_000, None),
+        "Result unknown"
+    );
+    assert_eq!(
+        note("/bin/mine -x", 0, Some(tasks::STOPPED_BY_PERSON)),
+        "Stopped"
+    );
     let person = "Freebuff ended without a report. Check what it changed, or start it again.";
     let ran = "/bin/freebuff-auth run auto";
     assert_eq!(
@@ -562,7 +616,11 @@ pub(super) fn live(space: &str) -> Live {
 #[test]
 fn enter_after_the_paste_hands_a_task_over_and_other_enters_do_not() {
     let brief = "Change the icon and report it with the command below.";
-    let offered = || Live { paste: Some(brief.into()), updated_at: 100, ..live("space") };
+    let offered = || Live {
+        paste: Some(brief.into()),
+        updated_at: 100,
+        ..live("space")
+    };
     for (enter, text, why) in [
         (0, 0, "nobody typed"),
         (99, brief.len(), "before the task was offered"),
@@ -573,11 +631,21 @@ fn enter_after_the_paste_hands_a_task_over_and_other_enters_do_not() {
         run.submitted((enter, text));
         assert_eq!(run_status(&run), "waiting_paste", "{why}");
     }
-    let mut typing = Live { paste_state: Some("typing"), ..offered() };
+    let mut typing = Live {
+        paste_state: Some("typing"),
+        ..offered()
+    };
     typing.submitted((150, brief.len()));
-    assert_eq!(run_status(&typing), "waiting_paste", "Tyller's own result decides");
+    assert_eq!(
+        run_status(&typing),
+        "waiting_paste",
+        "Tyller's own result decides"
+    );
 
-    let mut run = Live { provider: "freebuff".into(), ..offered() };
+    let mut run = Live {
+        provider: "freebuff".into(),
+        ..offered()
+    };
     run.submitted((150, brief.len() + 13));
     assert_eq!(run_status(&run), "running");
     let mut workers = Workers::default();
@@ -588,11 +656,17 @@ fn enter_after_the_paste_hands_a_task_over_and_other_enters_do_not() {
     };
     let assign = Permissions::none().allow(Permission::Assign);
     let shown = row(&workers, assign);
-    assert_eq!((&shown["brief"], &shown["byHand"]), (&json!(brief), &json!(true)));
+    assert_eq!(
+        (&shown["brief"], &shown["byHand"]),
+        (&json!(brief), &json!(true))
+    );
     assert!(row(&workers, Permissions::none()).get("brief").is_none());
     let run = workers.live.get_mut("r").unwrap();
     run.called();
-    assert!(run.handed.is_some(), "its first call keeps the text until a report");
+    assert!(
+        run.handed.is_some(),
+        "its first call keeps the text until a report"
+    );
     run.set_report_state("Which icon?", None, Some("question"));
     assert!(row(&workers, assign).get("brief").is_none());
 }
@@ -617,15 +691,25 @@ pub(super) fn two_live_workers() -> (Workers, Workspace, SpaceScope, [String; 2]
     let batch = reserve(&mut workers, &scope, "req", &["alpha", "beta"]).unwrap();
     workers
         .registry
-        .decide_approval(&host_view(&scope), &batch.approval_id, ApprovalDecision::Allow)
+        .decide_approval(
+            &host_view(&scope),
+            &batch.approval_id,
+            ApprovalDecision::Allow,
+        )
         .unwrap();
     let mut ids = Vec::new();
     for (pty, member) in (10..).zip(&batch.members) {
         let staged =
-            super::super::worker_tabs::stage(&model, &space, &member.tab_name, Some("codex")).unwrap();
+            super::super::worker_tabs::stage(&model, &space, &member.tab_name, Some("codex"))
+                .unwrap();
         workers
             .registry
-            .begin_member(&host_view(&scope), &batch.batch_id, &member.member_id, |_| true)
+            .begin_member(
+                &host_view(&scope),
+                &batch.batch_id,
+                &member.member_id,
+                |_| true,
+            )
             .unwrap();
         let record = workers
             .registry
@@ -702,7 +786,14 @@ fn saving_settings_voids_pending_reservations_and_keeps_runs() {
     let hold = |workers: &mut Workers, key: &str, space: &str| {
         let batch = reserve(workers, &scope, key, &["third", "fourth"]).unwrap();
         let id = batch.approval_id.clone();
-        workers.tickets.insert(id.clone(), Ticket { space: space.into(), batch, ..ticket() });
+        workers.tickets.insert(
+            id.clone(),
+            Ticket {
+                space: space.into(),
+                batch,
+                ..ticket()
+            },
+        );
         id
     };
     let old = hold(&mut workers, "old", &scope.space_id);
@@ -729,24 +820,35 @@ fn an_abandoned_review_frees_its_slots() {
         let mut workers = Workers::default();
         let batch = reserve(&mut workers, &scope, "old", &names).unwrap();
         let id = batch.approval_id.clone();
-        workers.tickets.insert(id.clone(), Ticket { batch, ..ticket() });
+        workers
+            .tickets
+            .insert(id.clone(), Ticket { batch, ..ticket() });
         assert!(reserve(&mut workers, &scope, "new", &names).is_err());
         (workers, id)
     };
     let again = |workers: &mut Workers, now_ms, activation_epoch| {
-        let view = HostView { now_ms, activation_epoch, ..host_view(&scope) };
+        let view = HostView {
+            now_ms,
+            activation_epoch,
+            ..host_view(&scope)
+        };
         workers.registry.observe_control(&view).unwrap();
-        workers.registry.reserve_batch(&view, ReserveRequest {
-            idempotency_key: "new".into(),
-            fingerprint: "digest".into(),
-            deadline_ms: now_ms + delegation::REVIEW_TTL_MS,
-            members: names.map(|name| MemberSpec {
-                tab_name: name.into(),
-                provider: "codex".into(),
-                fingerprint: "brief".into(),
-                replaces: None,
-            }).into(),
-        })
+        workers.registry.reserve_batch(
+            &view,
+            ReserveRequest {
+                idempotency_key: "new".into(),
+                fingerprint: "digest".into(),
+                deadline_ms: now_ms + delegation::REVIEW_TTL_MS,
+                members: names
+                    .map(|name| MemberSpec {
+                        tab_name: name.into(),
+                        provider: "codex".into(),
+                        fingerprint: "brief".into(),
+                        replaces: None,
+                    })
+                    .into(),
+            },
+        )
     };
 
     // Expired: `reserve` sets a deadline of 100.
@@ -758,7 +860,10 @@ fn an_abandoned_review_frees_its_slots() {
 
     // Cancelled.
     let (mut workers, id) = held();
-    workers.registry.decide_approval(&host_view(&scope), &id, ApprovalDecision::Deny).unwrap();
+    workers
+        .registry
+        .decide_approval(&host_view(&scope), &id, ApprovalDecision::Deny)
+        .unwrap();
     again(&mut workers, 1, 5).unwrap();
     assert_eq!(workers.missing_review(&id), "stale_context");
 
@@ -775,14 +880,25 @@ fn an_abandoned_review_frees_its_slots() {
 
     // Never once its approval has started.
     let (mut workers, id) = held();
-    workers.tickets.get_mut(&id).unwrap().begin_approval().unwrap();
+    workers
+        .tickets
+        .get_mut(&id)
+        .unwrap()
+        .begin_approval()
+        .unwrap();
     workers.void_reviews("space", |_| true);
     assert!(workers.tickets.contains_key(&id));
 }
 
 fn rename(model: &mut Workspace, tab: u32, title: &str) {
     model
-        .apply(WorkspaceCommand::RenameTab { tab_id: tab, title: title.into() }, 2.)
+        .apply(
+            WorkspaceCommand::RenameTab {
+                tab_id: tab,
+                title: title.into(),
+            },
+            2.,
+        )
         .unwrap();
 }
 
@@ -794,7 +910,9 @@ fn follow(workers: &mut Workers, model: &Workspace) {
 
 fn send(workers: &mut Workers, id: &str, request: &str, text: &str) {
     let run = workers.live.get_mut(id).unwrap();
-    run.inbox.send("user", id, request, text, None, None).unwrap();
+    run.inbox
+        .send("user", id, request, text, None, None)
+        .unwrap();
 }
 
 #[test]
@@ -815,7 +933,10 @@ fn swap_cwd_change_and_rename_keep_messages_and_reports_on_the_original_run() {
     let at = |tab| order.iter().position(|id| *id == tab).unwrap();
     assert!(at(tab_b) < at(tab_a), "the tabs must really swap");
     let leaf_id = workers.live[&a].pane;
-    let cwd = PaneAction::SetCwd { leaf_id, cwd: "/elsewhere".into() };
+    let cwd = PaneAction::SetCwd {
+        leaf_id,
+        cwd: "/elsewhere".into(),
+    };
     model.apply_pane(tab_a, cwd).unwrap();
     assert!(model.pane_cwd_matches(tab_a, leaf_id, "/elsewhere"));
     rename(&mut model, tab_a, "gamma");
@@ -834,7 +955,9 @@ fn swap_cwd_change_and_rename_keep_messages_and_reports_on_the_original_run() {
     let row = |id: &str| runs.iter().find(|r| r["runId"] == id).unwrap();
     let texts = |id: &str| {
         let list = row(id)["messages"].as_array().unwrap();
-        list.iter().map(|m| m["text"].as_str().unwrap()).collect::<Vec<_>>()
+        list.iter()
+            .map(|m| m["text"].as_str().unwrap())
+            .collect::<Vec<_>>()
     };
     assert_eq!(row(&a)["tabName"], "gamma");
     assert_eq!(row(&a)["report"], "alpha report");
@@ -869,7 +992,10 @@ fn renamed_worker_never_receives_mail_for_a_reused_or_duplicate_name() {
     assert_eq!(workers.live[&b].inbox.list(&b).unwrap().len(), 1);
 
     // Exit frees the assigned name, and reuse gets another run id.
-    workers.registry.record_exit(&host_view(&scope), &a, "10").unwrap();
+    workers
+        .registry
+        .record_exit(&host_view(&scope), &a, "10")
+        .unwrap();
     let reused = reserve(&mut workers, &scope, "reuse", &["alpha"]).unwrap();
     assert!(![&a, &b, &fresh.members[0].run_id].contains(&&reused.members[0].run_id));
 }
@@ -899,7 +1025,12 @@ fn empty_name_is_refused_and_same_name_in_another_space_stays_separate() {
     let run_id = batch.members[0].run_id.clone();
     assert_ne!(run_id, a);
     let staged = super::super::worker_tabs::stage(&model, &other, "alpha", Some("codex")).unwrap();
-    let run = Live { tab: staged.tab, pane: staged.leaf, pty: 12, ..live(&other) };
+    let run = Live {
+        tab: staged.tab,
+        pane: staged.leaf,
+        pty: 12,
+        ..live(&other)
+    };
     workers.live.insert(run_id.clone(), run);
     follow(&mut workers, &staged.model);
     send(&mut workers, &run_id, "m1", "other space");
@@ -909,7 +1040,9 @@ fn empty_name_is_refused_and_same_name_in_another_space_stays_separate() {
     let ids = |scope| {
         let snapshot = workers.snapshot(&host_view(scope));
         let runs = snapshot["runs"].as_array().unwrap();
-        runs.iter().map(|r| r["runId"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        runs.iter()
+            .map(|r| r["runId"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
     };
     assert_eq!(ids(&other_scope), [run_id]);
     assert_eq!(ids(&scope).len(), 2);
@@ -928,7 +1061,10 @@ fn private_or_moved_tab_hides_the_run_and_keeps_it_manual() {
         terminal.private = private;
     };
     let visible = |workers: &Workers| {
-        workers.snapshot(&host_view(&scope))["runs"].as_array().unwrap().len()
+        workers.snapshot(&host_view(&scope))["runs"]
+            .as_array()
+            .unwrap()
+            .len()
     };
     set_private(&mut model, true);
     follow(&mut workers, &model);
@@ -950,7 +1086,13 @@ fn private_or_moved_tab_hides_the_run_and_keeps_it_manual() {
     model.apply(create, 2.).unwrap();
     let target_space_id = model.active_id().unwrap().to_owned();
     model
-        .apply(WorkspaceCommand::MoveTab { tab_id: tab_b, target_space_id }, 3.)
+        .apply(
+            WorkspaceCommand::MoveTab {
+                tab_id: tab_b,
+                target_space_id,
+            },
+            3.,
+        )
         .unwrap();
     follow(&mut workers, &model);
     assert!(!stoppable(&workers.live[&b], &scope.space_id, 5, 4));
@@ -1038,9 +1180,7 @@ fn snapshot_exposes_role_status_and_stop_capability() {
     assert_eq!(by_id("running")["canSend"], false);
     let sender = workers.snapshot(&view(Permissions::none().allow(Permission::Assign)));
     let sent = sender["runs"].as_array().unwrap();
-    let can_send = |id: &str| {
-        sent.iter().find(|r| r["runId"] == id).unwrap()["canSend"].clone()
-    };
+    let can_send = |id: &str| sent.iter().find(|r| r["runId"] == id).unwrap()["canSend"].clone();
     assert_eq!(can_send("running"), true);
     assert_eq!(can_send("complete"), false);
     assert_eq!(can_send("manual"), false);
@@ -1055,25 +1195,47 @@ fn snapshot_exposes_role_status_and_stop_capability() {
 #[test]
 fn manual_brief_waits_for_a_person_until_a_report_or_a_dismissal() {
     let mut workers = Workers::default();
-    let waiting = Live { paste: Some("do it".into()), ..live("space") };
+    let waiting = Live {
+        paste: Some("do it".into()),
+        ..live("space")
+    };
     workers.live.insert("r".into(), waiting);
     let scope = SpaceScope::new("boot", "space", "sess").unwrap();
     let row = |workers: &Workers, permissions| {
-        let view = HostView { permissions, ..host_view(&scope) };
+        let view = HostView {
+            permissions,
+            ..host_view(&scope)
+        };
         workers.snapshot(&view)["runs"][0].clone()
     };
     let assign = Permissions::none().allow(Permission::Assign);
     let shown = row(&workers, assign);
-    assert_eq!((&shown["status"], &shown["brief"]), (&json!("waiting_paste"), &json!("do it")));
+    assert_eq!(
+        (&shown["status"], &shown["brief"]),
+        (&json!("waiting_paste"), &json!("do it"))
+    );
     let viewer = row(&workers, Permissions::none());
-    assert_eq!((&viewer["status"], viewer.get("brief")), (&json!("waiting_paste"), None));
+    assert_eq!(
+        (&viewer["status"], viewer.get("brief")),
+        (&json!("waiting_paste"), None)
+    );
 
-    workers.live.get_mut("r").unwrap().set_report("started", None);
+    workers
+        .live
+        .get_mut("r")
+        .unwrap()
+        .set_report("started", None);
     let shown = row(&workers, assign);
-    assert_eq!((&shown["status"], shown.get("brief")), (&json!("reported"), None));
+    assert_eq!(
+        (&shown["status"], shown.get("brief")),
+        (&json!("reported"), None)
+    );
 
     let run = workers.live.get_mut("r").unwrap();
-    *run = Live { paste: None, ..live("space") };
+    *run = Live {
+        paste: None,
+        ..live("space")
+    };
     assert_eq!(row(&workers, assign)["status"], "running");
     let dismiss = json!({"spaceId":"s","activationEpoch":1,"bootId":"b",
         "action":{"kind":"dismissBrief","runId":"r","revision":1}});
@@ -1082,8 +1244,16 @@ fn manual_brief_waits_for_a_person_until_a_report_or_a_dismissal() {
 
 #[test]
 fn a_call_from_the_worker_ends_the_wait_for_its_paste_but_not_the_typing() {
-    for (state, left) in [(None, false), (Some("typed"), false), (Some("typing"), true)] {
-        let mut run = Live { paste: Some("do it".into()), paste_state: state, ..live("space") };
+    for (state, left) in [
+        (None, false),
+        (Some("typed"), false),
+        (Some("typing"), true),
+    ] {
+        let mut run = Live {
+            paste: Some("do it".into()),
+            paste_state: state,
+            ..live("space")
+        };
         run.called();
         assert_eq!(run_status(&run) == "waiting_paste", left, "{state:?}");
         assert_eq!(run.paste_state, state.filter(|_| left));
@@ -1102,7 +1272,10 @@ fn each_typing_result_is_listed_for_a_reader_who_may_assign() {
     let scope = SpaceScope::new("boot", "space", "sess").unwrap();
     let assign = Permissions::none().allow(Permission::Assign);
     let row = |workers: &Workers, permissions| {
-        let view = HostView { permissions, ..host_view(&scope) };
+        let view = HostView {
+            permissions,
+            ..host_view(&scope)
+        };
         workers.snapshot(&view)["runs"][0].clone()
     };
     let typing = row(&workers, assign);
@@ -1140,7 +1313,10 @@ fn each_typing_result_is_listed_for_a_reader_who_may_assign() {
     let stopped = row(&workers, assign);
     assert_eq!(stopped["status"], "waiting_paste");
     assert_eq!(stopped["brief"], "do it", "the text is kept for the person");
-    assert!(stopped.get("pasteState").is_none(), "typing ends on Stopped");
+    assert!(
+        stopped.get("pasteState").is_none(),
+        "typing ends on Stopped"
+    );
     workers.worker_typed("space", "r", 3, TypeBrief::Sent);
     let sent = row(&workers, assign);
     assert_eq!(sent["status"], "running");
@@ -1209,12 +1385,18 @@ fn a_refused_typing_thread_returns_under_held_lock_and_keeps_text() {
         "the thread did not start"
     );
     spawned.join().unwrap();
-    assert!(!store_ran.load(Ordering::SeqCst), "no store while the lock is held");
+    assert!(
+        !store_ran.load(Ordering::SeqCst),
+        "no store while the lock is held"
+    );
     guard.worker_typed("space", "r", 3, TypeBrief::Stopped);
     guard.coordinator_typed("space", 2, TypeBrief::Stopped);
     assert_eq!(guard.live["r"].paste.as_deref(), Some("worker text"));
     assert!(guard.live["r"].paste_state.is_none());
-    assert_eq!(guard.coordinators["space"].paste.as_deref(), Some("coord text"));
+    assert_eq!(
+        guard.coordinators["space"].paste.as_deref(),
+        Some("coord text")
+    );
     assert!(guard.coordinators["space"].paste_state.is_none());
 }
 
@@ -1238,7 +1420,11 @@ fn a_coordinator_that_still_waits_keeps_its_text_without_a_paste_state_on_stoppe
     workers.coordinator_typed("space", 2, TypeBrief::Stopped);
     let c = &workers.coordinators["space"];
     assert_eq!(c.paste.as_deref(), Some("start text"));
-    assert_eq!(c.paste_state, Some("typing"), "a hand-bound one is untouched");
+    assert_eq!(
+        c.paste_state,
+        Some("typing"),
+        "a hand-bound one is untouched"
+    );
 }
 
 #[test]
@@ -1252,8 +1438,14 @@ fn typing_stops_on_a_private_tab_takeover_dismiss_or_report() {
         run.paste_state = Some("typing");
     }
     assert!(workers.still_typing(&a, &space, 10, true));
-    assert!(!workers.still_typing(&a, &space, 10, false), "hidden tab or moved leaf");
-    assert!(!workers.still_typing(&a, &space, 9, true), "another process");
+    assert!(
+        !workers.still_typing(&a, &space, 10, false),
+        "hidden tab or moved leaf"
+    );
+    assert!(
+        !workers.still_typing(&a, &space, 9, true),
+        "another process"
+    );
 
     // A private tab stops it.
     let tab_a = workers.live[&a].tab;
@@ -1266,16 +1458,25 @@ fn typing_stops_on_a_private_tab_takeover_dismiss_or_report() {
     follow(&mut workers, &model);
     assert!(!workers.still_typing(&a, &space, 10, true));
     workers.worker_typed(&space, &a, 10, TypeBrief::Stopped);
-    assert_eq!(workers.live[&a].paste_state, Some("typing"), "a private tab is untouched");
+    assert_eq!(
+        workers.live[&a].paste_state,
+        Some("typing"),
+        "a private tab is untouched"
+    );
 
     // A takeover stops it.
-    workers.coordinators.insert(space.clone(), delegation::tests::coordinator(5, true, 2));
+    workers
+        .coordinators
+        .insert(space.clone(), delegation::tests::coordinator(5, true, 2));
     let all = view_with(&scope, Permissions::none().allow(Permission::Takeover));
     workers.take_over(&all, &b, 1).unwrap();
     assert!(workers.live[&b].paste_state.is_none());
     assert_eq!(workers.live[&b].paste.as_deref(), Some("task"));
     workers.worker_typed(&space, &b, 11, TypeBrief::Stopped);
-    assert!(workers.live[&b].paste_state.is_none(), "a taken-over run is untouched");
+    assert!(
+        workers.live[&b].paste_state.is_none(),
+        "a taken-over run is untouched"
+    );
     assert_eq!(workers.live[&b].paste.as_deref(), Some("task"));
     assert!(!workers.still_typing(&b, &space, 11, true));
 
@@ -1314,7 +1515,10 @@ fn stopped_run_is_removed_so_a_duplicate_call_is_stale() {
 }
 
 fn view_with(scope: &SpaceScope, permissions: Permissions) -> HostView<'_> {
-    HostView { permissions, ..host_view(scope) }
+    HostView {
+        permissions,
+        ..host_view(scope)
+    }
 }
 
 #[test]
@@ -1330,25 +1534,49 @@ fn returning_a_taken_over_run_revives_nothing_older() {
     let all = view_with(&scope, Permissions::none().allow(Permission::Takeover));
     let offered = |w: &Workers, id: &str| {
         let runs = w.snapshot(&all)["runs"].clone();
-        let row = runs.as_array().unwrap().iter().find(|r| r["runId"] == id).unwrap().clone();
+        let row = runs
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["runId"] == id)
+            .unwrap()
+            .clone();
         row["canReturn"].as_bool().unwrap()
     };
-    assert!(!offered(&workers, &a), "nothing to return before a takeover");
+    assert!(
+        !offered(&workers, &a),
+        "nothing to return before a takeover"
+    );
     send(&mut workers, &a, "early", "sent before the takeover");
     workers.live.get_mut(&a).unwrap().task_revision = 7;
     workers.report_seq = 7;
     workers.take_over(&all, &a, 1).unwrap();
     assert!(offered(&workers, &a) && !offered(&workers, &b));
     let viewer = workers.snapshot(&view_with(&scope, Permissions::none()));
-    assert!(viewer["runs"].as_array().unwrap().iter().all(|r| r["canReturn"] == false));
+    assert!(viewer["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["canReturn"] == false));
 
     // Wrong revision, missing permission, other activation, other coordinator.
     assert!(workers.return_run(&all, &a, 1).is_err());
     assert!(workers.return_run(&host_view(&scope), &a, 2).is_err());
-    assert!(workers.return_run(&HostView { activation_epoch: 7, ..all }, &a, 2).is_err());
+    assert!(workers
+        .return_run(
+            &HostView {
+                activation_epoch: 7,
+                ..all
+            },
+            &a,
+            2
+        )
+        .is_err());
     for gone in [None, Some(bind(false, 2)), Some(bind(true, 9))] {
         workers.coordinators.remove(&space);
-        workers.coordinators.extend(gone.map(|c| (space.clone(), c)));
+        workers
+            .coordinators
+            .extend(gone.map(|c| (space.clone(), c)));
         assert!(!offered(&workers, &a));
         assert!(workers.return_run(&all, &a, 2).is_err());
     }
@@ -1358,9 +1586,19 @@ fn returning_a_taken_over_run_revives_nothing_older() {
     assert!(!offered(&workers, &a));
     let run = &workers.live[&a];
     assert_eq!((run.revision, run.manual, run.task_revision), (3, false, 8));
-    assert!(run.taken_over, "a taken-over worker never counts as own again");
+    assert!(
+        run.taken_over,
+        "a taken-over worker never counts as own again"
+    );
     assert!(!allow::own_worker(run, 2, &space, 5, "sess"));
-    assert!(!allow::auto_stop(Approval::Always, run, 2, &space, 5, "sess"));
+    assert!(!allow::auto_stop(
+        Approval::Always,
+        run,
+        2,
+        &space,
+        5,
+        "sess"
+    ));
     assert!(!continuation::Past::of(&a, run).unwrap().own_for("sess"));
     assert!(stoppable(run, &space, 5, 3));
     assert!(!stoppable(run, &space, 5, 1) && !stoppable(run, &space, 5, 2));
@@ -1380,24 +1618,34 @@ fn waiting_counts_only_what_the_caller_may_decide() {
     use delegation::tests::{coordinator, stop_for};
     let mut tasklists = tasks::TaskLists::default();
     let now = clock();
-    let run = Live { coordinator: Some(2), ..live("space") };
+    let run = Live {
+        coordinator: Some(2),
+        ..live("space")
+    };
     let with_task = tasklists.create("space", "Stop me", "", now).unwrap();
     tasklists
         .start_run("space", Some(with_task.id), "run", "Stop me", false, now)
         .unwrap();
     let mut c = coordinator(5, true, 2);
-    c.stops.insert("s".into(), stop_for("run", &run, now + 60_000));
+    c.stops
+        .insert("s".into(), stop_for("run", &run, now + 60_000));
     let stored = tasklists.create("space", "Stored", "", now).unwrap();
     tasklists
         .update_person(
             "space",
             stored.id,
             1,
-            Change { status: Some(Status::NeedsYou), ..Default::default() },
+            Change {
+                status: Some(Status::NeedsYou),
+                ..Default::default()
+            },
             now,
         )
         .unwrap();
-    let mut workers = Workers { tasklists, ..Workers::default() };
+    let mut workers = Workers {
+        tasklists,
+        ..Workers::default()
+    };
     workers.live.insert("run".into(), run);
     workers.coordinators.insert("space".into(), c);
     let none = Permissions::none();
@@ -1408,19 +1656,40 @@ fn waiting_counts_only_what_the_caller_may_decide() {
     assert_eq!(count(&workers, "sess", decide.allow(Permission::Stop)), 2);
     assert_eq!(count(&workers, "sess", decide), 1, "the stop needs Stop");
     assert_eq!(count(&workers, "sess", none.allow(Permission::Stop)), 1);
-    assert_eq!(count(&workers, "elsewhere", none.allow(Permission::Stop)), 0);
+    assert_eq!(
+        count(&workers, "elsewhere", none.allow(Permission::Stop)),
+        0
+    );
     assert_eq!(count(&workers, "sess", none), 0);
     // The task is done, its worker still open: the bar must ask all the same.
-    let task = workers.tasklists.tasks("space").iter().find(|t| t.id == with_task.id).unwrap();
+    let task = workers
+        .tasklists
+        .tasks("space")
+        .iter()
+        .find(|t| t.id == with_task.id)
+        .unwrap();
     let (id, revision) = (task.id, task.revision);
-    let done = Change { status: Some(Status::Done), ..Default::default() };
-    workers.tasklists.update_person("space", id, revision, done, now).unwrap();
+    let done = Change {
+        status: Some(Status::Done),
+        ..Default::default()
+    };
+    workers
+        .tasklists
+        .update_person("space", id, revision, done, now)
+        .unwrap();
     assert_eq!(workers.waiting("space", None), 2);
     assert_eq!(count(&workers, "sess", none.allow(Permission::Stop)), 1);
-    assert_eq!(count(&workers, "elsewhere", none.allow(Permission::Stop)), 0);
+    assert_eq!(
+        count(&workers, "elsewhere", none.allow(Permission::Stop)),
+        0
+    );
     assert_eq!(count(&workers, "sess", decide), 1, "the stop needs Stop");
     workers.coordinators.get_mut("space").unwrap().live = false;
-    assert_eq!(workers.waiting("space", None), 1, "a stored Needs you still counts");
+    assert_eq!(
+        workers.waiting("space", None),
+        1,
+        "a stored Needs you still counts"
+    );
 }
 
 #[test]
@@ -1439,11 +1708,19 @@ fn artifact_confined_to_trusted_root() {
     assert!(resolved.starts_with(dunce::canonicalize(root).unwrap().to_str().unwrap()));
     assert!(resolve_in_root(root, "sub/nested.txt").is_ok());
 
-    for escape in ["../outside.md", "/etc/passwd", "sub/../../outside.md", "missing.md"] {
+    for escape in [
+        "../outside.md",
+        "/etc/passwd",
+        "sub/../../outside.md",
+        "missing.md",
+    ] {
         assert!(resolve_in_root(root, escape).is_err(), "{escape} must fail");
     }
     // A directory is not an artifact attachment.
-    assert_eq!(resolve_in_root(root, "sub"), Err("permission_denied".into()));
+    assert_eq!(
+        resolve_in_root(root, "sub"),
+        Err("permission_denied".into())
+    );
 }
 
 fn message(root: &str, path: Option<&str>) -> mailbox::Message {
@@ -1468,7 +1745,10 @@ fn a_reported_file_is_checked_and_shown_only_as_a_path() {
     std::fs::write(root.join("report.md"), "SECRET CONTENT").unwrap();
     std::fs::write(dir.path().join("outside.md"), "no").unwrap();
     let sized = |name: &str, len| {
-        std::fs::File::create(root.join(name)).unwrap().set_len(len).unwrap();
+        std::fs::File::create(root.join(name))
+            .unwrap()
+            .set_len(len)
+            .unwrap();
     };
     sized("max.bin", MAX_RESULT_BYTES);
     sized("big.bin", MAX_RESULT_BYTES + 1);
@@ -1481,7 +1761,10 @@ fn a_reported_file_is_checked_and_shown_only_as_a_path() {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink("../outside.md", root.join("link.md")).unwrap();
-        assert_eq!(result_file(path, "link.md").unwrap_err(), "permission_denied");
+        assert_eq!(
+            result_file(path, "link.md").unwrap_err(),
+            "permission_denied"
+        );
     }
 
     let mut workers = Workers::default();
@@ -1494,7 +1777,9 @@ fn a_reported_file_is_checked_and_shown_only_as_a_path() {
     assert!(!shown.to_string().contains("SECRET") && !shown.to_string().contains(path));
     // The file belongs to its report: the next report replaces both.
     workers.live.get_mut("r").unwrap().set_report("more", None);
-    assert!(workers.snapshot(&host_view(&scope))["runs"][0].get("artifact").is_none());
+    assert!(workers.snapshot(&host_view(&scope))["runs"][0]
+        .get("artifact")
+        .is_none());
 }
 
 #[test]
@@ -1527,7 +1812,12 @@ fn an_auto_start_owner_key_never_replaces_a_persons_open_review() {
     let id = batch.approval_id.clone();
     workers.tickets.insert(
         id.clone(),
-        Ticket { space: "space".into(), owner: "main".into(), batch, ..ticket() },
+        Ticket {
+            space: "space".into(),
+            owner: "main".into(),
+            batch,
+            ..ticket()
+        },
     );
     workers.void_reviews("space", |t| t.owner == auto && t.key != "auto");
     assert!(workers.tickets.contains_key(&id));
@@ -1553,11 +1843,8 @@ fn browser_rights_refuse_missing_rights_and_a_revocation_ends_the_allowance() {
     let meta = model.spaces()[0].meta.clone();
     let web = WebRemoteState::default();
     let devices = web.devices();
-    let (device, _) = devices.add_with_grant_and_spaces(
-        "browser",
-        Grant::ALL,
-        [meta.id.clone()].into(),
-    );
+    let (device, _) =
+        devices.add_with_grant_and_spaces("browser", Grant::ALL, [meta.id.clone()].into());
     let epoch = devices.inventory()[0].grant_epoch;
     devices
         .set_orchestration_grant(
@@ -1582,13 +1869,22 @@ fn browser_rights_refuse_missing_rights_and_a_revocation_ends_the_allowance() {
     let approve_only = browser_rights(&devices, &scope, &meta).unwrap();
     assert!(approve_only.allows(Permission::Approve));
     assert!(!approve_only.allows(Permission::Assign));
-    assert!(!allow::may_allow(approve_only), "approve without assign cannot allow");
+    assert!(
+        !allow::may_allow(approve_only),
+        "approve without assign cannot allow"
+    );
     let manage_assign = Permissions::none()
         .allow(Permission::Assign)
         .allow(Permission::Approve);
     assert!(!allow::may_set_approval(false, manage_assign));
-    assert!(!allow::may_set_approval(true, Permissions::none().allow(Permission::Assign)));
-    assert!(!allow::may_set_approval(true, Permissions::none().allow(Permission::Approve)));
+    assert!(!allow::may_set_approval(
+        true,
+        Permissions::none().allow(Permission::Assign)
+    ));
+    assert!(!allow::may_set_approval(
+        true,
+        Permissions::none().allow(Permission::Approve)
+    ));
     assert!(allow::may_set_approval(true, manage_assign));
 
     let epoch = devices.inventory()[0].grant_epoch;
@@ -1682,11 +1978,8 @@ fn set_approval_refuses_a_device_missing_each_of_its_three_rights() {
     let meta = model.spaces()[0].meta.clone();
     let web = WebRemoteState::default();
     let devices = web.devices();
-    let (device, _) = devices.add_with_grant_and_spaces(
-        "browser",
-        Grant::ALL,
-        [meta.id.clone()].into(),
-    );
+    let (device, _) =
+        devices.add_with_grant_and_spaces("browser", Grant::ALL, [meta.id.clone()].into());
     for (grant, expected) in [
         (
             OrchestrationGrant {
@@ -1760,7 +2053,10 @@ fn set_approval_refuses_a_device_missing_each_of_its_three_rights() {
         space_ids: [meta.id.clone()].into(),
     };
     let rights = browser_rights(&devices, &scope, &meta).unwrap();
-    assert!(allow::may_set_approval(browser_manage(&devices, &scope, &meta.id), rights));
+    assert!(allow::may_set_approval(
+        browser_manage(&devices, &scope, &meta.id),
+        rights
+    ));
 }
 
 #[test]
@@ -1774,11 +2070,17 @@ fn an_absolute_path_inside_the_root_is_kept_as_the_relative_one() {
     let at = root.to_str().unwrap();
     let text = |path: std::path::PathBuf| path.to_str().unwrap().to_owned();
     let stored = |path: &str| result_file(at, path).map(|file| file.path.unwrap());
-    assert_eq!(stored(&text(root.join("out").join("a.md"))), Ok("out/a.md".into()));
+    assert_eq!(
+        stored(&text(root.join("out").join("a.md"))),
+        Ok("out/a.md".into())
+    );
     assert_eq!(stored("out/a.md"), Ok("out/a.md".into()));
     let refused = |path: &str| file_refused(stored(path).unwrap_err());
     let one = refused(&text(outside.join("out/a.md")));
-    assert!(one.contains("workspace folder") && one.contains("in the message"), "{one}");
+    assert!(
+        one.contains("workspace folder") && one.contains("in the message"),
+        "{one}"
+    );
     // Missing and existing files outside get the same answer.
     for path in [
         text(outside.join("out/none.md")),
@@ -1803,21 +2105,32 @@ fn an_absolute_path_inside_the_root_is_kept_as_the_relative_one() {
             assert_eq!(refused(&text(root.join(path))), one);
         }
         let alias = text(dir.path().join("alias/out/a.md"));
-        assert_eq!(stored(&alias), Ok("out/a.md".into()), "resolved before it is compared");
+        assert_eq!(
+            stored(&alias),
+            Ok("out/a.md".into()),
+            "resolved before it is compared"
+        );
     }
     #[cfg(windows)]
     {
         let real = std::fs::canonicalize(root.join("out/a.md")).unwrap();
         assert!(real.to_str().unwrap().starts_with(r"\\?\"));
         assert_eq!(stored(&text(real)), Ok("out/a.md".into()));
-        assert_eq!(stored(&text(root.join("out/a.md")).to_uppercase()), Ok("out/a.md".into()));
+        assert_eq!(
+            stored(&text(root.join("out/a.md")).to_uppercase()),
+            Ok("out/a.md".into())
+        );
     }
 }
 
 #[test]
 fn artifact_authorized_only_for_current_root_and_exact_path() {
     let artifact_authorized = |messages: &[mailbox::Message], base: &str, path: &str| {
-        super::artifact_authorized(messages.iter().filter_map(|m| m.result.as_ref()), base, path)
+        super::artifact_authorized(
+            messages.iter().filter_map(|m| m.result.as_ref()),
+            base,
+            path,
+        )
     };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
@@ -1829,12 +2142,28 @@ fn artifact_authorized_only_for_current_root_and_exact_path() {
     let root = root.to_str().unwrap();
     let other = other.to_str().unwrap();
 
-    assert!(artifact_authorized(&[message(root, Some("report.md"))], root, "report.md"));
+    assert!(artifact_authorized(
+        &[message(root, Some("report.md"))],
+        root,
+        "report.md"
+    ));
     // Root must resolve to the same directory as the worker's current root.
-    assert!(!artifact_authorized(&[message(other, Some("report.md"))], root, "report.md"));
+    assert!(!artifact_authorized(
+        &[message(other, Some("report.md"))],
+        root,
+        "report.md"
+    ));
     // Path must match exactly, not by traversal.
-    assert!(!artifact_authorized(&[message(root, Some("report.md"))], root, "../report.md"));
-    assert!(!artifact_authorized(&[message(root, None)], root, "report.md"));
+    assert!(!artifact_authorized(
+        &[message(root, Some("report.md"))],
+        root,
+        "../report.md"
+    ));
+    assert!(!artifact_authorized(
+        &[message(root, None)],
+        root,
+        "report.md"
+    ));
     assert!(!artifact_authorized(&[], root, "report.md"));
 }
 
@@ -1910,7 +2239,11 @@ impl AutoRig {
         let team_path = team_store::path(&workspace_path, &space, &root_s).unwrap();
         team_store::save(
             &team_path,
-            Team { mcp: true, approval: Some(approval), ..Default::default() },
+            Team {
+                mcp: true,
+                approval: Some(approval),
+                ..Default::default()
+            },
         )
         .unwrap();
         let exe = std::env::current_exe().unwrap();
@@ -1921,12 +2254,16 @@ impl AutoRig {
             "codex":{"command":command},
             "pi":{"command":command}
         }}}});
-        settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+        settings
+            .apply_patch(patch.as_object().unwrap().clone())
+            .unwrap();
         let mut host = Workers::default();
         let tasks_path = team_store::tasks_path(&workspace_path, &space, &root_s).unwrap();
         host.tasks.ensure(&space, tasks_path);
-        host.coordinators
-            .insert(space.clone(), delegation::tests::coordinator(coord_epoch, true, 2));
+        host.coordinators.insert(
+            space.clone(),
+            delegation::tests::coordinator(coord_epoch, true, 2),
+        );
         Self {
             _dir: dir,
             space,
@@ -1977,7 +2314,6 @@ impl AutoRig {
             .allow = Some(allowance);
     }
 
-
     fn admit(
         &self,
         args: &Value,
@@ -1988,15 +2324,17 @@ impl AutoRig {
         let meta = &self.meta;
         let root = meta.root.as_deref().unwrap_or_default();
         let mut host = self.workers.lock().unwrap();
-        let Workers { coordinators, auto_seq, .. } = &mut *host;
+        let Workers {
+            coordinators,
+            auto_seq,
+            ..
+        } = &mut *host;
         let c = coordinators.get_mut(&self.space).unwrap();
         let result = c.propose(args, &team, &self.settings).unwrap();
         assert_eq!(result["status"], "pending_review", "{result}");
         let id = result["proposalId"].as_str().unwrap().to_owned();
         let verify = |proof: &allow::CallerProof, _: &SpaceMeta| match proof {
-            allow::CallerProof::Desktop(label) => {
-                Ok((desktop_label_session(label), auto_perms()))
-            }
+            allow::CallerProof::Desktop(label) => Ok((desktop_label_session(label), auto_perms())),
             allow::CallerProof::Browser(_) => Err("desktop".to_owned()),
         };
         delegation::admit_auto(
@@ -2023,8 +2361,7 @@ impl AutoRig {
         let meta = &self.meta;
         let root = meta.root.as_deref().unwrap_or_default();
         let session = desktop_session(&start.caller);
-        let scope = SpaceScope::new(&start.boot_id, &start.space_id, &session)
-            .map_err(failure)?;
+        let scope = SpaceScope::new(&start.boot_id, &start.space_id, &session).map_err(failure)?;
         let view = HostView {
             scope: &scope,
             enabled: true,
@@ -2091,7 +2428,9 @@ impl AutoRig {
             .decide_approval(&view, &batch.approval_id, ApprovalDecision::Allow)
             .unwrap();
         host.registry
-            .begin_member(&view, &batch.batch_id, &batch.members[0].member_id, |_| true)
+            .begin_member(&view, &batch.batch_id, &batch.members[0].member_id, |_| {
+                true
+            })
             .unwrap();
         host.registry
             .finish_spawn(
@@ -2166,7 +2505,9 @@ fn four_completed_open_workers_give_limit_reached_and_no_proposal() {
         }
     }
     let args = spawn_args("fifth", "fifth");
-    let start = rig.admit(&args, false, false).expect("decides before Reserve");
+    let start = rig
+        .admit(&args, false, false)
+        .expect("decides before Reserve");
     let result = auto_start_with(
         &rig.workers,
         &start,
@@ -2178,12 +2519,17 @@ fn four_completed_open_workers_give_limit_reached_and_no_proposal() {
         AutoResult::LimitReached(value) => {
             assert_eq!(value["status"], "limit_reached");
             let advice = value["advice"].as_str().unwrap();
-            assert!(advice.contains("same program with `agent stop --tab"), "{advice}");
+            assert!(
+                advice.contains("same program with `agent stop --tab"),
+                "{advice}"
+            );
         }
         _ => panic!("expected limit_reached"),
     }
     let host = rig.workers.lock().unwrap();
-    assert!(!host.coordinators[&rig.space].proposals.contains_key(&start.proposal_id));
+    assert!(!host.coordinators[&rig.space]
+        .proposals
+        .contains_key(&start.proposal_id));
     assert!(host.tasks.finished(&rig.space).is_empty(), "no failed task");
 }
 
@@ -2204,7 +2550,9 @@ fn a_used_tab_name_gives_failed_one_failed_task_and_no_proposal() {
         "name":"taken","provider":"claude","role":"review","brief":"Fix the import",
         "requestId":"used-tab"
     });
-    let start = rig.admit(&args, false, false).expect("decides before Reserve");
+    let start = rig
+        .admit(&args, false, false)
+        .expect("decides before Reserve");
     let result = auto_start_with(
         &rig.workers,
         &start,
@@ -2223,7 +2571,9 @@ fn a_used_tab_name_gives_failed_one_failed_task_and_no_proposal() {
     }
     let team = rig.team();
     let mut host = rig.workers.lock().unwrap();
-    assert!(!host.coordinators[&rig.space].proposals.contains_key(&start.proposal_id));
+    assert!(!host.coordinators[&rig.space]
+        .proposals
+        .contains_key(&start.proposal_id));
     let finished = host.tasks.finished(&rig.space);
     assert_eq!(finished.len(), 1);
     let task = &finished[0];
@@ -2235,7 +2585,10 @@ fn a_used_tab_name_gives_failed_one_failed_task_and_no_proposal() {
     assert_eq!(task.model, None);
     assert_eq!(task.report, None);
     // A failed start is not remembered: the same request may be proposed again.
-    let again = host.coordinators.get_mut(&rig.space).unwrap()
+    let again = host
+        .coordinators
+        .get_mut(&rig.space)
+        .unwrap()
         .propose(&args, &team, &rig.settings)
         .unwrap();
     assert_eq!(again["status"], "pending_review");
@@ -2262,7 +2615,9 @@ fn a_failed_automatic_start_moves_the_topic_revision() {
         .and_then(|value| value["revision"].as_u64())
     };
     assert_eq!(revision(), Some(1));
-    let start = rig.admit(&spawn_args("w", "failed"), false, false).expect("decides");
+    let start = rig
+        .admit(&spawn_args("w", "failed"), false, false)
+        .expect("decides");
     rig.write_team(|team| team.instructions = "changed".into());
     let result = auto_start_with(
         &rig.workers,
@@ -2272,7 +2627,10 @@ fn a_failed_automatic_start_moves_the_topic_revision() {
         |_, _| panic!("no approval after a failed reserve"),
     );
     assert!(matches!(result, AutoResult::Failed(_)));
-    assert_eq!(rig.workers.lock().unwrap().tasks.finished(&rig.space).len(), 1);
+    assert_eq!(
+        rig.workers.lock().unwrap().tasks.finished(&rig.space).len(),
+        1
+    );
     assert_eq!(revision(), Some(2), "the failed task is listed");
     assert_eq!(revision(), Some(2), "nothing changed");
 }
@@ -2301,7 +2659,10 @@ fn three_starts_failing_between_reserve_and_approve_leave_every_slot_free() {
         assert!(matches!(result, AutoResult::Failed(_)));
     }
     let host = rig.workers.lock().unwrap();
-    assert!(host.tickets.is_empty(), "failed reservations leave no ticket");
+    assert!(
+        host.tickets.is_empty(),
+        "failed reservations leave no ticket"
+    );
     drop(host);
     assert!(rig.can_reserve_four(), "all four slots are free again");
 }
@@ -2310,8 +2671,16 @@ fn three_starts_failing_between_reserve_and_approve_leave_every_slot_free() {
 fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing() {
     // Stopped in "always".
     let rig = AutoRig::new(Approval::Always);
-    let start = rig.admit(&spawn_args("w", "r"), false, false).expect("decides");
-    rig.workers.lock().unwrap().coordinators.get_mut(&rig.space).unwrap().live = false;
+    let start = rig
+        .admit(&spawn_args("w", "r"), false, false)
+        .expect("decides");
+    rig.workers
+        .lock()
+        .unwrap()
+        .coordinators
+        .get_mut(&rig.space)
+        .unwrap()
+        .live = false;
     let approve = std::cell::Cell::new(false);
     let result = auto_start_with(
         &rig.workers,
@@ -2329,12 +2698,18 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
 
     // Replaced by another valid coordinator.
     let rig = AutoRig::new(Approval::Always);
-    let start = rig.admit(&spawn_args("w", "r"), false, false).expect("decides");
+    let start = rig
+        .admit(&spawn_args("w", "r"), false, false)
+        .expect("decides");
     {
         let mut host = rig.workers.lock().unwrap();
         host.coordinators.insert(
             rig.space.clone(),
-            delegation::tests::coordinator(rig.meta.orchestration.unwrap().activation_epoch, true, 9),
+            delegation::tests::coordinator(
+                rig.meta.orchestration.unwrap().activation_epoch,
+                true,
+                9,
+            ),
         );
     }
     let approve = std::cell::Cell::new(false);
@@ -2355,8 +2730,16 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
     // Allowance ended between the decision and Reserve.
     let rig = AutoRig::new(Approval::Ask);
     rig.install_allowance("claude", None);
-    let start = rig.admit(&spawn_args("w", "r"), false, false).expect("decides");
-    rig.workers.lock().unwrap().coordinators.get_mut(&rig.space).unwrap().allow = None;
+    let start = rig
+        .admit(&spawn_args("w", "r"), false, false)
+        .expect("decides");
+    rig.workers
+        .lock()
+        .unwrap()
+        .coordinators
+        .get_mut(&rig.space)
+        .unwrap()
+        .allow = None;
     let approve = std::cell::Cell::new(false);
     let result = auto_start_with(
         &rig.workers,
@@ -2380,7 +2763,9 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
 
     // Team revision changed between the decision and Reserve.
     let rig = AutoRig::new(Approval::Always);
-    let start = rig.admit(&spawn_args("w", "r"), false, false).expect("decides");
+    let start = rig
+        .admit(&spawn_args("w", "r"), false, false)
+        .expect("decides");
     rig.write_team(|team| team.instructions = "changed".into());
     assert_eq!(rig.reserve_real(&start).unwrap_err(), "stale_context");
     let approve = std::cell::Cell::new(false);
@@ -2401,8 +2786,16 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
     // With the coordinator gone, nothing goes back to the bar.
     let rig = AutoRig::new(Approval::Ask);
     rig.install_allowance("claude", None);
-    let start = rig.admit(&spawn_args("w", "r"), false, false).expect("decides");
-    rig.workers.lock().unwrap().coordinators.get_mut(&rig.space).unwrap().live = false;
+    let start = rig
+        .admit(&spawn_args("w", "r"), false, false)
+        .expect("decides");
+    rig.workers
+        .lock()
+        .unwrap()
+        .coordinators
+        .get_mut(&rig.space)
+        .unwrap()
+        .live = false;
     let result = auto_start_with(
         &rig.workers,
         &start,
@@ -2411,11 +2804,7 @@ fn coordinator_stopped_replaced_or_allowance_ended_before_reserve_starts_nothing
         |_, _| panic!("Reserve must refuse a gone coordinator"),
     );
     assert!(matches!(result, AutoResult::Asked));
-    assert!(!rig
-        .workers
-        .lock()
-        .unwrap()
-        .coordinators[&rig.space]
+    assert!(!rig.workers.lock().unwrap().coordinators[&rig.space]
         .proposals
         .contains_key(&start.proposal_id));
 }
@@ -2458,7 +2847,8 @@ fn the_same_request_id_answers_claimed_after_expiry_and_settings_save_and_starts
     assert!(!fresh);
     let changed = json!({"name":"w","provider":"claude","brief":"different","requestId":"same-id"});
     assert_eq!(
-        c.submit_agent(&changed, &team, &rig.settings, || None).unwrap_err(),
+        c.submit_agent(&changed, &team, &rig.settings, || None)
+            .unwrap_err(),
         "request_conflict"
     );
 }
@@ -2466,7 +2856,9 @@ fn the_same_request_id_answers_claimed_after_expiry_and_settings_save_and_starts
 #[test]
 fn switching_to_ask_does_not_stop_a_start_already_decided() {
     let rig = AutoRig::new(Approval::Always);
-    let start = rig.admit(&spawn_args("w", "r"), false, false).expect("decides");
+    let start = rig
+        .admit(&spawn_args("w", "r"), false, false)
+        .expect("decides");
     team_store::set_approval(&rig.team_path, Approval::Ask).unwrap();
     let approved = std::cell::Cell::new(false);
     let result = auto_start_with(
@@ -2487,17 +2879,25 @@ fn switching_to_ask_does_not_stop_a_start_already_decided() {
         },
     );
     assert!(matches!(result, AutoResult::Started));
-    assert!(approved.get(), "the decided start still goes on in ask mode");
+    assert!(
+        approved.get(),
+        "the decided start still goes on in ask mode"
+    );
 }
 
 #[test]
 fn a_worker_that_reports_in_the_gap_is_not_ended() {
     let mut rig = AutoRig::new(Approval::Ask);
-    let program = rig._dir.path().join(if cfg!(windows) { "codex.exe" } else { "codex" });
+    let program = rig
+        ._dir
+        .path()
+        .join(if cfg!(windows) { "codex.exe" } else { "codex" });
     std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
     let command = format!("'{}' --search", program.display());
     let patch = json!({"cliAgents":{"stored":{"overrides":{"codex":{"command":command}}}}});
-    rig.settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    rig.settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     rig.install_allowance("codex", None);
     let root = rig.meta.root.clone().unwrap_or_default();
     {
@@ -2521,7 +2921,13 @@ fn a_worker_that_reports_in_the_gap_is_not_ended() {
     let start = rig
         .admit(&args, false, false)
         .expect("the busy follow-up fits the allowance first");
-    rig.workers.lock().unwrap().live.get_mut("run-1").unwrap().report = Some("done".into());
+    rig.workers
+        .lock()
+        .unwrap()
+        .live
+        .get_mut("run-1")
+        .unwrap()
+        .report = Some("done".into());
     let approve = std::cell::Cell::new(false);
     let result = auto_start_with(
         &rig.workers,
@@ -2536,10 +2942,18 @@ fn a_worker_that_reports_in_the_gap_is_not_ended() {
     assert!(matches!(result, AutoResult::Asked));
     assert!(!approve.get());
     let host = rig.workers.lock().unwrap();
-    assert!(host.live.contains_key("run-1"), "the old process is not ended");
+    assert!(
+        host.live.contains_key("run-1"),
+        "the old process is not ended"
+    );
     assert!(host.live.get("run-1").unwrap().report.is_some());
-    assert!(host.coordinators[&rig.space].allow.is_none(), "the allowance ended");
-    assert!(host.coordinators[&rig.space].proposals[&start.proposal_id].member.is_some());
+    assert!(
+        host.coordinators[&rig.space].allow.is_none(),
+        "the allowance ended"
+    );
+    assert!(host.coordinators[&rig.space].proposals[&start.proposal_id]
+        .member
+        .is_some());
 }
 
 #[test]
@@ -2569,7 +2983,11 @@ fn a_worker_and_an_unbound_terminal_get_nothing_in_always() {
 fn nothing_starts_after_a_reload_in_always() {
     let rig = AutoRig::new(Approval::Always);
     let mut reloaded = Workers::default();
-    assert_eq!(rig.team().approval_mode(), Approval::Always, "the mode is kept");
+    assert_eq!(
+        rig.team().approval_mode(),
+        Approval::Always,
+        "the mode is kept"
+    );
     assert_eq!(
         delegation::coordinator_for_caller(&mut reloaded.coordinators, &rig.space, 1, 2)
             .err()
@@ -2610,7 +3028,10 @@ fn end_allow_and_unbind_end_the_allowance() {
         assert!(host.coordinators.contains_key(&rig.space));
         host.unbind(&rig.space, true, true).unwrap();
         assert!(!host.coordinators.contains_key(&rig.space));
-        assert!(!host.coordinators.contains_key(&rig.space), "allowance goes with the binding");
+        assert!(
+            !host.coordinators.contains_key(&rig.space),
+            "allowance goes with the binding"
+        );
     }
 }
 
@@ -2655,7 +3076,11 @@ fn a_private_or_moved_tab_ends_the_allowance() {
     let attached = |c: &delegation::Coordinator, model: &Workspace, meta: &SpaceMeta| {
         c.attached_to(model, meta, Some(owner.as_str()))
     };
-    assert!(attached(&workers.coordinators[&scope.space_id], &model, &meta));
+    assert!(attached(
+        &workers.coordinators[&scope.space_id],
+        &model,
+        &meta
+    ));
     {
         let tab = model.spaces_mut()[0]
             .tabs
@@ -2697,7 +3122,13 @@ fn a_private_or_moved_tab_ends_the_allowance() {
         .unwrap();
     let target = model.active_id().unwrap().to_owned();
     model
-        .apply(WorkspaceCommand::MoveTab { tab_id, target_space_id: target }, 3.)
+        .apply(
+            WorkspaceCommand::MoveTab {
+                tab_id,
+                target_space_id: target,
+            },
+            3.,
+        )
         .unwrap();
     let c = workers.coordinators.get_mut(&scope.space_id).unwrap();
     assert!(!c.attached_to(&model, &meta, Some(owner.as_str())));
@@ -2740,7 +3171,10 @@ fn orchestration_off_ends_the_allowance() {
     let mut host = rig.workers.lock().unwrap();
     let c = host.coordinators.get_mut(&rig.space).unwrap();
     assert!(!c.eligible(&off, &team, true));
-    assert!(c.deactivate().is_some(), "the allowance ends with the binding");
+    assert!(
+        c.deactivate().is_some(),
+        "the allowance ends with the binding"
+    );
     assert!(c.allow.is_none());
 }
 
@@ -2756,9 +3190,20 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
 
     let created = host
         .tasklists
-        .agent_create(&space, 7, 1, "create-1", "Fix CSV import", "Read the parser first", now)
+        .agent_create(
+            &space,
+            7,
+            1,
+            "create-1",
+            "Fix CSV import",
+            "Read the parser first",
+            now,
+        )
         .unwrap();
-    assert_eq!((created.id, created.revision, created.status), (1, 1, Status::Planned));
+    assert_eq!(
+        (created.id, created.revision, created.status),
+        (1, 1, Status::Planned)
+    );
 
     let args = json!({
         "name":"backend","provider":"claude","brief":"Write tests","requestId":"spawn-1",
@@ -2795,7 +3240,14 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
 
     let run_id = "run-1".to_owned();
     host.tasklists
-        .start_run(&space, Some(task_id), &run_id, "Write tests", false, now + 1)
+        .start_run(
+            &space,
+            Some(task_id),
+            &run_id,
+            "Write tests",
+            false,
+            now + 1,
+        )
         .unwrap();
     let mut run = live(&space);
     run.title = "Write tests".into();
@@ -2811,7 +3263,9 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
         &space,
         &run_id,
         "Write tests",
-        WorkerEvent::Progress { run: run_id.clone() },
+        WorkerEvent::Progress {
+            run: run_id.clone(),
+        },
         true,
         now + 2,
     );
@@ -2824,7 +3278,8 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
         .get_mut(&run_id)
         .unwrap()
         .set_report_state("which format?", None, Some("question"));
-    host.tasklists.link_run(&space, &run_id, "Write tests", now + 3);
+    host.tasklists
+        .link_run(&space, &run_id, "Write tests", now + 3);
     let shown = host.snapshot(&host_view(&scope));
     assert_eq!(shown["tasks"][0]["status"], "needs_you");
     assert_eq!(shown["tasks"][0]["stored"], "in_progress");
@@ -2851,7 +3306,9 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
         &space,
         &run_id,
         "Write tests",
-        WorkerEvent::Progress { run: run_id.clone() },
+        WorkerEvent::Progress {
+            run: run_id.clone(),
+        },
         true,
         now + 4,
     );
@@ -2868,12 +3325,17 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
         &space,
         &run_id,
         "Write tests",
-        WorkerEvent::ReportedDone { run: run_id.clone() },
+        WorkerEvent::ReportedDone {
+            run: run_id.clone(),
+        },
         true,
         now + 5,
     );
     let reported = host.tasklists.task(&space, task_id).unwrap();
-    assert_eq!((reported.status, reported.note.as_str()), (Status::Waiting, "Reported, coordinator checks it"));
+    assert_eq!(
+        (reported.status, reported.note.as_str()),
+        (Status::Waiting, "Reported, coordinator checks it")
+    );
     assert!(allow::finished_own(&host.live, 2, &space, 5, "sess"));
 
     host.live.get_mut(&run_id).unwrap().complete = true;
@@ -2889,7 +3351,10 @@ fn the_person_cancels_a_running_task_with_and_without_stopping() {
     use super::super::task_list::Status;
     let (mut host, scope, space, _path, _dir) = task_host();
     let now = clock();
-    let task = host.tasklists.create(&space, "Build backend", "", now).unwrap();
+    let task = host
+        .tasklists
+        .create(&space, "Build backend", "", now)
+        .unwrap();
     host.tasklists
         .start_run(&space, Some(task.id), "run-1", "Build backend", false, now)
         .unwrap();
@@ -2915,13 +3380,29 @@ fn the_person_cancels_a_running_task_with_and_without_stopping() {
         now_ms: 0,
     };
     assert_eq!(
-        host.set_task_status(&assign_view, task.id, revision, Status::Canceled, false, now, |_| Ok(()))
-            .unwrap_err(),
+        host.set_task_status(
+            &assign_view,
+            task.id,
+            revision,
+            Status::Canceled,
+            false,
+            now,
+            |_| Ok(())
+        )
+        .unwrap_err(),
         "worker_running"
     );
     assert_eq!(
-        host.set_task_status(&assign_view, task.id, revision, Status::Canceled, true, now, |_| Ok(()))
-            .unwrap_err(),
+        host.set_task_status(
+            &assign_view,
+            task.id,
+            revision,
+            Status::Canceled,
+            true,
+            now,
+            |_| Ok(())
+        )
+        .unwrap_err(),
         "permission denied"
     );
     assert_eq!(
@@ -2938,10 +3419,18 @@ fn the_person_cancels_a_running_task_with_and_without_stopping() {
         "stale_context"
     );
     let mut stopped = false;
-    host.set_task_status(&stop_view, task.id, revision, Status::Canceled, true, now, |_| {
-        stopped = true;
-        Ok(())
-    })
+    host.set_task_status(
+        &stop_view,
+        task.id,
+        revision,
+        Status::Canceled,
+        true,
+        now,
+        |_| {
+            stopped = true;
+            Ok(())
+        },
+    )
     .unwrap();
     assert!(stopped);
     assert_eq!(
@@ -2962,10 +3451,18 @@ fn the_person_cancels_a_running_task_with_and_without_stopping() {
     host.live.insert("run-2".into(), taken);
     let revision = host.tasklists.task(&space, second.id).unwrap().revision;
     let mut stopped = false;
-    host.set_task_status(&assign_view, second.id, revision, Status::Canceled, false, now + 10, |_| {
-        stopped = true;
-        Ok(())
-    })
+    host.set_task_status(
+        &assign_view,
+        second.id,
+        revision,
+        Status::Canceled,
+        false,
+        now + 10,
+        |_| {
+            stopped = true;
+            Ok(())
+        },
+    )
     .unwrap();
     assert!(!stopped, "a taken-over worker is not stopped");
     assert!(host.live.contains_key("run-2"), "its terminal stays open");
@@ -2984,7 +3481,10 @@ fn closing_a_task_closes_its_question_and_withdraws_its_open_proposal() {
     let settings = super::super::worker_request::tests::settings("--safe");
     let c = delegation::tests::coordinator(1, true, 2);
     host.coordinators.insert(space.clone(), c);
-    let task = host.tasklists.create(&space, "Check logs", "", now).unwrap();
+    let task = host
+        .tasklists
+        .create(&space, "Check logs", "", now)
+        .unwrap();
     host.tasklists
         .start_run(&space, Some(task.id), "run-1", "Check logs", false, now)
         .unwrap();
@@ -3011,8 +3511,10 @@ fn closing_a_task_closes_its_question_and_withdraws_its_open_proposal() {
         permissions: Permissions::none().allow(Permission::Assign),
         now_ms: 0,
     };
-    host.set_task_status(&view, task.id, revision, Status::Done, false, now, |_| Ok(()))
-        .unwrap();
+    host.set_task_status(&view, task.id, revision, Status::Done, false, now, |_| {
+        Ok(())
+    })
+    .unwrap();
     let task = host.tasklists.task(&space, task.id).unwrap();
     assert_eq!(task.status, Status::Done);
     assert_eq!(
@@ -3025,21 +3527,46 @@ fn closing_a_task_closes_its_question_and_withdraws_its_open_proposal() {
         None,
         "its question is closed"
     );
-    assert!(host.live.contains_key("run-1"), "an open worker is not stopped");
+    assert!(
+        host.live.contains_key("run-1"),
+        "an open worker is not stopped"
+    );
 }
 
 #[test]
 fn the_list_reply_carries_one_task_per_status() {
     use super::super::task_list::{Change, Status};
     let (mut host, scope, space, _path, _dir) = task_host();
-    let _ = host.tasklists.create(&space, "Planned work", "", 100).unwrap();
-    let running = host.tasklists.create(&space, "Running work", "", 110).unwrap();
-    let waiting = host.tasklists.create(&space, "Waiting work", "", 120).unwrap();
-    let needs = host.tasklists.create(&space, "Needs work", "", 130).unwrap();
+    let _ = host
+        .tasklists
+        .create(&space, "Planned work", "", 100)
+        .unwrap();
+    let running = host
+        .tasklists
+        .create(&space, "Running work", "", 110)
+        .unwrap();
+    let waiting = host
+        .tasklists
+        .create(&space, "Waiting work", "", 120)
+        .unwrap();
+    let needs = host
+        .tasklists
+        .create(&space, "Needs work", "", 130)
+        .unwrap();
     let done = host.tasklists.create(&space, "Done work", "", 140).unwrap();
-    let canceled = host.tasklists.create(&space, "Canceled work", "", 150).unwrap();
+    let canceled = host
+        .tasklists
+        .create(&space, "Canceled work", "", 150)
+        .unwrap();
     host.tasklists
-        .start_run(&space, Some(running.id), "run-2", "Running work", false, 111)
+        .start_run(
+            &space,
+            Some(running.id),
+            "run-2",
+            "Running work",
+            false,
+            111,
+        )
         .unwrap();
     host.tasklists
         .agent_update(
@@ -3074,7 +3601,10 @@ fn the_list_reply_carries_one_task_per_status() {
             &space,
             done.id,
             1,
-            Change { status: Some(Status::Done), ..Default::default() },
+            Change {
+                status: Some(Status::Done),
+                ..Default::default()
+            },
             141,
         )
         .unwrap();
@@ -3083,7 +3613,10 @@ fn the_list_reply_carries_one_task_per_status() {
             &space,
             canceled.id,
             1,
-            Change { status: Some(Status::Canceled), ..Default::default() },
+            Change {
+                status: Some(Status::Canceled),
+                ..Default::default()
+            },
             151,
         )
         .unwrap();
@@ -3141,7 +3674,10 @@ fn waiting_counts_a_task_once_without_a_coordinator_and_never_twice() {
 
     host.coordinators
         .insert(space.clone(), delegation::tests::coordinator(1, true, 2));
-    let shared = host.tasklists.create(&space, "Two reasons", "", now).unwrap();
+    let shared = host
+        .tasklists
+        .create(&space, "Two reasons", "", now)
+        .unwrap();
     host.tasklists
         .start_run(&space, Some(shared.id), "run-2", "Two reasons", false, now)
         .unwrap();
@@ -3160,7 +3696,10 @@ fn waiting_counts_a_task_once_without_a_coordinator_and_never_twice() {
         .unwrap();
     let assign_approve = assign.allow(Permission::Approve);
     let stored_count = 1;
-    assert_eq!(host.waiting(&space, Some(("s", assign_approve))), stored_count + 1);
+    assert_eq!(
+        host.waiting(&space, Some(("s", assign_approve))),
+        stored_count + 1
+    );
     assert_eq!(host.waiting(&space, Some(("s", assign))), stored_count + 1);
     assert_eq!(host.waiting(&space, Some(("s", Permissions::none()))), 0);
     let snapshot = host.snapshot(&host_view(&scope));
@@ -3196,14 +3735,26 @@ fn a_reported_file_opens_while_the_run_lives_and_after_it_ended() {
         if ended {
             host.leave("run", None);
         }
-        assert_eq!(open(&host, "space", root, "out/result.txt"), Ok(expected.clone()));
+        assert_eq!(
+            open(&host, "space", root, "out/result.txt"),
+            Ok(expected.clone())
+        );
         for path in ["secret.txt", "../outside.txt", expected.as_str()] {
-            assert_eq!(open(&host, "space", root, path), Err("permission denied".into()));
+            assert_eq!(
+                open(&host, "space", root, path),
+                Err("permission denied".into())
+            );
         }
     }
-    assert_eq!(open(&host, "other", root, "out/result.txt"), Err("stale_context".into()));
+    assert_eq!(
+        open(&host, "other", root, "out/result.txt"),
+        Err("stale_context".into())
+    );
     std::fs::remove_file(&expected).unwrap();
-    assert_eq!(open(&host, "space", root, "out/result.txt"), Err("not_found".into()));
+    assert_eq!(
+        open(&host, "space", root, "out/result.txt"),
+        Err("not_found".into())
+    );
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(dir.path().join("outside.txt"), &expected).unwrap();
@@ -3224,7 +3775,11 @@ fn a_brief_tyller_is_typing_is_not_the_persons_move() {
         .unwrap();
     host.live.insert(
         "run".into(),
-        Live { paste: Some("do it".into()), paste_state: Some("typing"), ..live(&space) },
+        Live {
+            paste: Some("do it".into()),
+            paste_state: Some("typing"),
+            ..live(&space)
+        },
     );
     // The panel's list, the count on the button and what agent_wait reads.
     let shown = |host: &Workers| {
@@ -3234,7 +3789,11 @@ fn a_brief_tyller_is_typing_is_not_the_persons_move() {
             .clone();
         assert_eq!(panel["status"], agent["status"]);
         assert_eq!(panel["reason"], agent["reason"]);
-        (panel["status"].clone(), panel["reason"].clone(), host.waiting(&space, None))
+        (
+            panel["status"].clone(),
+            panel["reason"].clone(),
+            host.waiting(&space, None),
+        )
     };
     assert_eq!(shown(&host), (json!("in_progress"), Value::Null, 0));
     for result in [
@@ -3245,9 +3804,16 @@ fn a_brief_tyller_is_typing_is_not_the_persons_move() {
         TypeBrief::Stopped,
     ] {
         host.live.get_mut("run").unwrap().type_result(result);
-        assert_eq!(shown(&host), (json!("needs_you"), json!("brief"), 1), "{result:?}");
+        assert_eq!(
+            shown(&host),
+            (json!("needs_you"), json!("brief"), 1),
+            "{result:?}"
+        );
     }
-    host.live.get_mut("run").unwrap().type_result(TypeBrief::Sent);
+    host.live
+        .get_mut("run")
+        .unwrap()
+        .type_result(TypeBrief::Sent);
     assert_eq!(shown(&host), (json!("in_progress"), Value::Null, 0));
 }
 
@@ -3266,7 +3832,10 @@ fn finished_reach_keeps_only_runs_still_in_the_finished_list() {
     }
     assert_eq!(host.tasks.finished("space").len(), 50);
     assert!(!host.finished_reach.is_empty());
-    assert!(!host.finished_reach.contains_key("r0"), "a dropped run is removed");
+    assert!(
+        !host.finished_reach.contains_key("r0"),
+        "a dropped run is removed"
+    );
     assert!(host.finished_reach.contains_key("r50"));
     host.clear_tasks("space", Permissions::none().allow(Permission::Assign))
         .unwrap();
@@ -3300,7 +3869,10 @@ fn task_list_writes_are_taken_under_lock_and_flushed_after_release() {
             .tasklists
             .agent_create("space", 1, 1, "req-1", "One", "", 10)
             .unwrap();
-        assert!(!path.exists(), "no disk write while the workers lock is held");
+        assert!(
+            !path.exists(),
+            "no disk write while the workers lock is held"
+        );
         guard.take_task_writes()
     };
     tasks::flush(writes);
@@ -3358,7 +3930,13 @@ fn old_task_files_keep_their_format_and_import_runs_into_the_task_list() {
     struct OldFile {
         tasks: Vec<OldTask>,
     }
-    assert_eq!(serde_json::from_slice::<OldFile>(&bytes).unwrap().tasks.len(), 5);
+    assert_eq!(
+        serde_json::from_slice::<OldFile>(&bytes)
+            .unwrap()
+            .tasks
+            .len(),
+        5
+    );
     let mut host = Workers::default();
     host.tasks.ensure("space", tasks_path.clone());
     host.ensure_tasklist("space", list_path.clone());
@@ -3376,12 +3954,20 @@ fn old_task_files_keep_their_format_and_import_runs_into_the_task_list() {
     assert!(writes.iter().any(|(path, _)| path == &list_path));
     assert!(!writes.iter().any(|(path, _)| path == &tasks_path));
     tasks::flush(writes);
-    assert_eq!(std::fs::read(&tasks_path).unwrap(), bytes, "the old file is untouched");
+    assert_eq!(
+        std::fs::read(&tasks_path).unwrap(),
+        bytes,
+        "the old file is untouched"
+    );
     assert!(path_exists(&list_path));
     let mut reloaded = Workers::default();
     reloaded.tasks.ensure("space", tasks_path.clone());
     reloaded.ensure_tasklist("space", list_path.clone());
-    assert_eq!(reloaded.tasklists.tasks("space").len(), 5, "import is repeatable");
+    assert_eq!(
+        reloaded.tasklists.tasks("space").len(),
+        5,
+        "import is repeatable"
+    );
 
     let mut run = live("space");
     run.title = "Newest run".into();
@@ -3389,15 +3975,18 @@ fn old_task_files_keep_their_format_and_import_runs_into_the_task_list() {
     host.leave("r-new", None);
     let writes = host.take_task_writes();
     tasks::flush(writes);
-    let old_now: OldFile =
-        serde_json::from_slice(&std::fs::read(&tasks_path).unwrap()).unwrap();
+    let old_now: OldFile = serde_json::from_slice(&std::fs::read(&tasks_path).unwrap()).unwrap();
     assert!(old_now.tasks.iter().any(|task| task.task_id == "r-new"));
     assert_eq!(old_now.tasks.len(), 6);
 
     let mut final_load = Workers::default();
     final_load.tasks.ensure("space", tasks_path);
     final_load.ensure_tasklist("space", list_path);
-    assert_eq!(final_load.tasklists.tasks("space").len(), 6, "import is repeatable");
+    assert_eq!(
+        final_load.tasklists.tasks("space").len(),
+        6,
+        "import is repeatable"
+    );
 }
 
 #[test]
@@ -3431,17 +4020,29 @@ fn the_agent_task_list_returns_open_and_ten_newest_closed() {
     let (mut host, _scope, space, _path, _dir) = task_host();
     let mut ids = Vec::new();
     for i in 0..12u32 {
-        ids.push(host.tasklists.create(&space, &format!("Task {i}"), "", 10 + u64::from(i)).unwrap().id);
+        ids.push(
+            host.tasklists
+                .create(&space, &format!("Task {i}"), "", 10 + u64::from(i))
+                .unwrap()
+                .id,
+        );
     }
     for (i, id) in ids.iter().enumerate() {
         let task = host.tasklists.task(&space, *id).unwrap().clone();
-        let status = if i == 0 { Status::Planned } else { Status::Done };
+        let status = if i == 0 {
+            Status::Planned
+        } else {
+            Status::Done
+        };
         host.tasklists
             .update_person(
                 &space,
                 *id,
                 task.revision,
-                Change { status: Some(status), ..Default::default() },
+                Change {
+                    status: Some(status),
+                    ..Default::default()
+                },
                 100 + i as u64,
             )
             .unwrap();
@@ -3469,37 +4070,33 @@ fn a_spawn_without_task_creates_one_and_another_space_cannot_change_it() {
     let space = "space";
     let mut c = delegation::tests::coordinator(1, true, 2);
     let args = json!({"name":"backend","provider":"claude","brief":"Fix the import","requestId":"old-text-spawn"});
-    let id = delegation::resolve_proposal_task(
-        &mut lists,
-        &c,
-        space,
-        "agent_spawn",
-        &args,
-        None,
-        10,
-    )
-    .unwrap()
-    .unwrap()
-    .0;
+    let id =
+        delegation::resolve_proposal_task(&mut lists, &c, space, "agent_spawn", &args, None, 10)
+            .unwrap()
+            .unwrap()
+            .0;
     let task = lists.task(space, id).unwrap();
-    assert_eq!((task.title.as_str(), task.status), ("Fix the import", Status::Planned));
+    assert_eq!(
+        (task.title.as_str(), task.status),
+        ("Fix the import", Status::Planned)
+    );
     let mut request = args.clone();
     request["task"] = json!(id);
     let proposed = c.propose(&request, &team, &settings).unwrap();
     assert_eq!(proposed["status"], "pending_review");
-    let proposal = c.proposals.get(proposed["proposalId"].as_str().unwrap()).unwrap();
+    let proposal = c
+        .proposals
+        .get(proposed["proposalId"].as_str().unwrap())
+        .unwrap();
     assert_eq!(proposal.member.as_ref().unwrap().task, Some(id));
-    let again = delegation::resolve_proposal_task(
-        &mut lists,
-        &c,
-        space,
-        "agent_spawn",
-        &args,
-        None,
-        11,
-    )
-    .unwrap();
-    assert_eq!(again.map(|(id, _)| id), Some(id), "the same request keeps the same task");
+    let again =
+        delegation::resolve_proposal_task(&mut lists, &c, space, "agent_spawn", &args, None, 11)
+            .unwrap();
+    assert_eq!(
+        again.map(|(id, _)| id),
+        Some(id),
+        "the same request keeps the same task"
+    );
     assert_eq!(
         lists
             .agent_update(
@@ -3507,7 +4104,10 @@ fn a_spawn_without_task_creates_one_and_another_space_cannot_change_it() {
                 1,
                 id,
                 1,
-                Change { status: Some(Status::Done), ..Default::default() },
+                Change {
+                    status: Some(Status::Done),
+                    ..Default::default()
+                },
                 super::super::task_list::WorkerView::default(),
                 12,
             )
@@ -3522,7 +4122,10 @@ fn a_spawn_without_task_creates_one_and_another_space_cannot_change_it() {
         space,
         id,
         1,
-        Change { status: Some(Status::Canceled), ..Default::default() },
+        Change {
+            status: Some(Status::Canceled),
+            ..Default::default()
+        },
         13,
     );
     assert!(closed.is_ok());
@@ -3553,21 +4156,36 @@ fn the_next_work_of_a_worker_gets_its_own_task_once_the_last_one_is_done() {
             .map(|found| found.unwrap())
     };
     let first = lists.create("space", "one", "", 1).unwrap().id;
-    lists.start_run("space", Some(first), "r1", "one", true, 2).unwrap();
+    lists
+        .start_run("space", Some(first), "r1", "one", true, 2)
+        .unwrap();
     assert_eq!(lists.run_task("space", "r1"), Some(first));
     let next = |lists: &mut tasks::TaskLists| resolve(lists, "agent_assign", "two", Some("r1"));
-    assert_eq!(next(&mut lists), Ok((first, false)), "a correction stays on the open task");
+    assert_eq!(
+        next(&mut lists),
+        Ok((first, false)),
+        "a correction stays on the open task"
+    );
     let close = |lists: &mut tasks::TaskLists, status| {
         let revision = lists.task("space", first).unwrap().revision;
-        let change = Change { status: Some(status), ..Default::default() };
-        lists.update_person("space", first, revision, change, 3).unwrap();
+        let change = Change {
+            status: Some(status),
+            ..Default::default()
+        };
+        lists
+            .update_person("space", first, revision, change, 3)
+            .unwrap();
     };
     close(&mut lists, Status::Canceled);
     assert_eq!(next(&mut lists), Err("task_closed".into()));
     close(&mut lists, Status::Done);
     let (second, created) = next(&mut lists).unwrap();
     assert!(created && second != first, "done stays done");
-    assert_eq!(next(&mut lists), Ok((second, false)), "the same request keeps its task");
+    assert_eq!(
+        next(&mut lists),
+        Ok((second, false)),
+        "the same request keeps its task"
+    );
 }
 
 #[test]
@@ -3644,7 +4262,10 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
                 7,
                 task.id,
                 2,
-                Change { status: Some(Status::Waiting), ..Default::default() },
+                Change {
+                    status: Some(Status::Waiting),
+                    ..Default::default()
+                },
                 WorkerView::default(),
                 now
             )
@@ -3687,8 +4308,14 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
         )
         .unwrap();
     assert_eq!(same.revision, 2);
-    assert!(host.take_task_writes().is_empty(), "an unchanged update writes nothing");
-    let empty = host.tasklists.create(&space, "Empty note", "", now).unwrap();
+    assert!(
+        host.take_task_writes().is_empty(),
+        "an unchanged update writes nothing"
+    );
+    let empty = host
+        .tasklists
+        .create(&space, "Empty note", "", now)
+        .unwrap();
     assert_eq!(
         host.tasklists
             .agent_update(
@@ -3696,7 +4323,10 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
                 7,
                 empty.id,
                 1,
-                Change { status: Some(Status::NeedsYou), ..Default::default() },
+                Change {
+                    status: Some(Status::NeedsYou),
+                    ..Default::default()
+                },
                 WorkerView::default(),
                 now
             )
@@ -3705,7 +4335,15 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
     );
     for i in 0..30 {
         host.tasklists
-            .agent_create(&space, 9, 1, &format!("rate-{i}"), &format!("Rate {i}"), "", now)
+            .agent_create(
+                &space,
+                9,
+                1,
+                &format!("rate-{i}"),
+                &format!("Rate {i}"),
+                "",
+                now,
+            )
             .unwrap();
     }
     assert_eq!(
@@ -3732,7 +4370,10 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
                 7,
                 second.id,
                 revision,
-                Change { status: Some(Status::Planned), ..Default::default() },
+                Change {
+                    status: Some(Status::Planned),
+                    ..Default::default()
+                },
                 worker,
                 now
             )
@@ -3754,7 +4395,10 @@ fn unbind_wakes_agent_tasks_and_clear_tasks_removes_closed_ones() {
         .unwrap();
     host.unbind(&space, true, true).unwrap();
     let ended = host.tasklists.task(&space, task.id).unwrap();
-    assert_eq!((ended.status, ended.note.as_str()), (Status::Waiting, "Coordinator ended"));
+    assert_eq!(
+        (ended.status, ended.note.as_str()),
+        (Status::Waiting, "Coordinator ended")
+    );
 
     let open = host.tasklists.create(&space, "Open", "", now).unwrap();
     let closed = host.tasklists.create(&space, "Closed", "", now).unwrap();
@@ -3763,7 +4407,10 @@ fn unbind_wakes_agent_tasks_and_clear_tasks_removes_closed_ones() {
             &space,
             closed.id,
             1,
-            Change { status: Some(Status::Canceled), ..Default::default() },
+            Change {
+                status: Some(Status::Canceled),
+                ..Default::default()
+            },
             now,
         )
         .unwrap();
@@ -3784,7 +4431,10 @@ fn continuing_a_closed_task_reopens_it_only_for_a_person() {
             &space,
             task.id,
             1,
-            Change { status: Some(Status::Canceled), ..Default::default() },
+            Change {
+                status: Some(Status::Canceled),
+                ..Default::default()
+            },
             now,
         )
         .unwrap();
@@ -3824,7 +4474,10 @@ fn the_token_address_and_pane_never_enter_argv_the_digest_the_preview_or_a_log()
     };
     let made = review(
         &scope,
-        &Team { mcp: true, ..Team::default() },
+        &Team {
+            mcp: true,
+            ..Team::default()
+        },
         &settings,
         &[member],
         &[None],
@@ -3849,7 +4502,10 @@ fn a_failed_report_counts_as_reported_for_agent_canceled() {
     use super::super::task_list::{Change, Status};
     let (mut host, _scope, space, _path, _dir) = task_host();
     let now = clock();
-    let task = host.tasklists.create(&space, "Failed work", "", now).unwrap();
+    let task = host
+        .tasklists
+        .create(&space, "Failed work", "", now)
+        .unwrap();
     host.tasklists
         .start_run(&space, Some(task.id), "run-fail", "Failed work", false, now)
         .unwrap();
@@ -3868,7 +4524,10 @@ fn a_failed_report_counts_as_reported_for_agent_canceled() {
             7,
             task.id,
             revision,
-            Change { status: Some(Status::Canceled), ..Default::default() },
+            Change {
+                status: Some(Status::Canceled),
+                ..Default::default()
+            },
             worker,
             now,
         )
@@ -3882,9 +4541,11 @@ fn every_live_run_guards_agent_status_and_cancel_stops_all_not_taken_over() {
     let (mut host, scope, space, _path, _dir) = task_host();
     let now = clock();
     let task = host.tasklists.create(&space, "Two", "", now).unwrap();
-    for (id, name, pty, taken) in
-        [("run-1", "one", 3u32, false), ("run-2", "two", 4, false), ("run-3", "three", 5, true)]
-    {
+    for (id, name, pty, taken) in [
+        ("run-1", "one", 3u32, false),
+        ("run-2", "two", 4, false),
+        ("run-3", "three", 5, true),
+    ] {
         host.tasklists
             .start_run(&space, Some(task.id), id, "Two", false, now)
             .unwrap();
@@ -3902,7 +4563,10 @@ fn every_live_run_guards_agent_status_and_cancel_stops_all_not_taken_over() {
         .unwrap()
         .set_report_state("done", None, Some("done"));
     let worker = host.tasklists.worker(&space, task.id, &host.live);
-    assert!(worker.running && !worker.reported_done, "the older run has not reported");
+    assert!(
+        worker.running && !worker.reported_done,
+        "the older run has not reported"
+    );
     let revision = host.tasklists.task(&space, task.id).unwrap().revision;
     assert_eq!(
         host.tasklists
@@ -3911,7 +4575,10 @@ fn every_live_run_guards_agent_status_and_cancel_stops_all_not_taken_over() {
                 7,
                 task.id,
                 revision,
-                Change { status: Some(Status::Done), ..Default::default() },
+                Change {
+                    status: Some(Status::Done),
+                    ..Default::default()
+                },
                 worker,
                 now,
             )
@@ -3927,20 +4594,29 @@ fn every_live_run_guards_agent_status_and_cancel_stops_all_not_taken_over() {
         .unwrap()
         .set_report_state("boom", None, Some("failed"));
     let worker = host.tasklists.worker(&space, task.id, &host.live);
-    assert!(worker.running && worker.reported_done, "a failed report counts as reported");
+    assert!(
+        worker.running && worker.reported_done,
+        "a failed report counts as reported"
+    );
     host.tasklists
         .agent_update(
             &space,
             7,
             task.id,
             revision,
-            Change { status: Some(Status::Done), ..Default::default() },
+            Change {
+                status: Some(Status::Done),
+                ..Default::default()
+            },
             worker,
             now,
         )
         .unwrap();
 
-    let second = host.tasklists.create(&space, "Stop both", "", now + 10).unwrap();
+    let second = host
+        .tasklists
+        .create(&space, "Stop both", "", now + 10)
+        .unwrap();
     for (id, pty, taken) in [("a", 11u32, false), ("b", 12, false), ("c", 13, true)] {
         host.tasklists
             .start_run(&space, Some(second.id), id, "Stop both", false, now + 10)
@@ -3958,23 +4634,44 @@ fn every_live_run_guards_agent_status_and_cancel_stops_all_not_taken_over() {
         scope: &scope,
         enabled: true,
         activation_epoch: 5,
-        permissions: Permissions::none().allow(Permission::Assign).allow(Permission::Stop),
+        permissions: Permissions::none()
+            .allow(Permission::Assign)
+            .allow(Permission::Stop),
         now_ms: now + 10,
     };
     assert_eq!(
-        host.set_task_status(&view, second.id, revision, Status::Canceled, false, now + 10, |_| Ok(()))
-            .unwrap_err(),
+        host.set_task_status(
+            &view,
+            second.id,
+            revision,
+            Status::Canceled,
+            false,
+            now + 10,
+            |_| Ok(())
+        )
+        .unwrap_err(),
         "worker_running"
     );
     let mut stopped = Vec::new();
-    host.set_task_status(&view, second.id, revision, Status::Canceled, true, now + 10, |run| {
-        stopped.push(run.pty);
-        Ok(())
-    })
+    host.set_task_status(
+        &view,
+        second.id,
+        revision,
+        Status::Canceled,
+        true,
+        now + 10,
+        |run| {
+            stopped.push(run.pty);
+            Ok(())
+        },
+    )
     .unwrap();
     assert_eq!(stopped, vec![11, 12]);
     assert!(!host.live.contains_key("a") && !host.live.contains_key("b"));
-    assert!(host.live.contains_key("c"), "a taken-over terminal stays open");
+    assert!(
+        host.live.contains_key("c"),
+        "a taken-over terminal stays open"
+    );
     assert_eq!(
         host.tasklists.task(&space, second.id).unwrap().status,
         Status::Canceled
@@ -3983,22 +4680,24 @@ fn every_live_run_guards_agent_status_and_cancel_stops_all_not_taken_over() {
 
 #[test]
 fn an_exit_does_not_write_a_reported_failure_twice() {
-    use super::super::task_list::{WorkerEvent, Status};
+    use super::super::task_list::{Status, WorkerEvent};
     let (mut host, _scope, space, _path, _dir) = task_host();
     let now = clock();
     let task = host.tasklists.create(&space, "Fail", "", now).unwrap();
     host.tasklists
         .start_run(&space, Some(task.id), "run-1", "Fail", false, now)
         .unwrap();
-    host.tasklists
-        .run_event(
-            &space,
-            "run-1",
-            "Fail",
-            WorkerEvent::Failed { run: "run-1".into(), reason: Some("boom".into()) },
-            true,
-            now + 1,
-        );
+    host.tasklists.run_event(
+        &space,
+        "run-1",
+        "Fail",
+        WorkerEvent::Failed {
+            run: "run-1".into(),
+            reason: Some("boom".into()),
+        },
+        true,
+        now + 1,
+    );
     let revision = host.tasklists.task(&space, task.id).unwrap().revision;
     host.tasklists
         .update_person(
@@ -4041,12 +4740,24 @@ fn a_freebuff_that_ends_with_an_open_task_needs_the_person() {
         run.provider = provider.into();
         run.seen_freebuff = seen;
         host.tasklists
-            .emit(&space, task.id, WorkerEvent::Started { run: run_id.into() }, true, now)
+            .emit(
+                &space,
+                task.id,
+                WorkerEvent::Started { run: run_id.into() },
+                true,
+                now,
+            )
             .unwrap();
         if let Some(report) = report {
             run.set_report_state(report, None, Some("done"));
             host.tasklists
-                .emit(&space, task.id, WorkerEvent::ReportedDone { run: run_id.into() }, true, now)
+                .emit(
+                    &space,
+                    task.id,
+                    WorkerEvent::ReportedDone { run: run_id.into() },
+                    true,
+                    now,
+                )
                 .unwrap();
         }
         host.live.insert(run_id.into(), run);
@@ -4064,10 +4775,22 @@ fn a_freebuff_that_ends_with_an_open_task_needs_the_person() {
         (task.status, task.note.clone())
     };
     let told = "Freebuff ended without a report. Check what it changed, or start it again.";
-    assert_eq!(end("a", "freebuff", false, None, None), (Status::NeedsYou, told.into()));
-    assert_eq!(end("b", "wrapper", true, None, None), (Status::NeedsYou, told.into()));
-    assert_eq!(end("c", "codex", false, None, None), (Status::Waiting, "Result unknown".into()));
-    assert_eq!(end("d", "freebuff", false, None, Some("stopped")).0, Status::Waiting);
+    assert_eq!(
+        end("a", "freebuff", false, None, None),
+        (Status::NeedsYou, told.into())
+    );
+    assert_eq!(
+        end("b", "wrapper", true, None, None),
+        (Status::NeedsYou, told.into())
+    );
+    assert_eq!(
+        end("c", "codex", false, None, None),
+        (Status::Waiting, "Result unknown".into())
+    );
+    assert_eq!(
+        end("d", "freebuff", false, None, Some("stopped")).0,
+        Status::Waiting
+    );
     assert_eq!(
         end("e", "freebuff", false, Some("ok"), None),
         (Status::Waiting, "Reported, coordinator checks it".into()),
@@ -4085,7 +4808,10 @@ fn an_approval_opened_before_a_person_canceled_is_stale() {
             &space,
             task.id,
             1,
-            Change { status: Some(Status::Canceled), ..Default::default() },
+            Change {
+                status: Some(Status::Canceled),
+                ..Default::default()
+            },
             now,
         )
         .unwrap();
@@ -4124,7 +4850,9 @@ fn declining_writes_the_note_as_a_person_change() {
         .propose(&args, &team, &settings)
         .unwrap();
     let proposal_id = proposed["proposalId"].as_str().unwrap().to_owned();
-    let allowed = Permissions::none().allow(Permission::Assign).allow(Permission::Approve);
+    let allowed = Permissions::none()
+        .allow(Permission::Assign)
+        .allow(Permission::Approve);
     let declined = host
         .coordinators
         .get_mut(&space)
@@ -4170,7 +4898,15 @@ fn a_task_stops_asking_once_its_proposal_is_gone_without_an_answer() {
                 .unwrap();
         } else {
             host.tasklists
-                .agent_update(&space, 7, task.id, task.revision, needs_you("Asks"), WorkerView::default(), now)
+                .agent_update(
+                    &space,
+                    7,
+                    task.id,
+                    task.revision,
+                    needs_you("Asks"),
+                    WorkerView::default(),
+                    now,
+                )
                 .unwrap();
         }
     }
@@ -4186,7 +4922,11 @@ fn a_task_stops_asking_once_its_proposal_is_gone_without_an_answer() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, bytes).unwrap();
     }
-    let expired = (Status::Waiting, "Approval request expired".to_owned(), SetBy::Tyller);
+    let expired = (
+        Status::Waiting,
+        "Approval request expired".to_owned(),
+        SetBy::Tyller,
+    );
     let question = (Status::NeedsYou, "Asks".to_owned(), SetBy::Agent);
     let person = (Status::NeedsYou, "Mine".to_owned(), SetBy::Person);
 
@@ -4195,7 +4935,10 @@ fn a_task_stops_asking_once_its_proposal_is_gone_without_an_answer() {
     restarted.ensure_tasklist(&space, path);
     restarted.follow_proposals(&space, now);
     assert_eq!(shown(&restarted, ids[0]), expired);
-    assert_eq!(shown(&restarted, ids[1]), (Status::Waiting, "Asks".to_owned(), SetBy::Tyller));
+    assert_eq!(
+        shown(&restarted, ids[1]),
+        (Status::Waiting, "Asks".to_owned(), SetBy::Tyller)
+    );
     assert_eq!(shown(&restarted, ids[2]), person);
 
     // The same host: one declined, the others run out.
@@ -4205,7 +4948,10 @@ fn a_task_stops_asking_once_its_proposal_is_gone_without_an_answer() {
     assert_eq!(shown(&host, ids[0]), expired);
     assert_eq!(shown(&host, ids[1]), question);
     assert_eq!(shown(&host, ids[2]), person);
-    assert_eq!(shown(&host, ids[3]), (Status::NeedsYou, "Declined".to_owned(), SetBy::Person));
+    assert_eq!(
+        shown(&host, ids[3]),
+        (Status::NeedsYou, "Declined".to_owned(), SetBy::Person)
+    );
 }
 
 #[test]
@@ -4218,7 +4964,10 @@ fn a_stale_task_update_carries_the_current_task() {
             "space",
             task.id,
             1,
-            Change { status: Some(Status::Waiting), ..Default::default() },
+            Change {
+                status: Some(Status::Waiting),
+                ..Default::default()
+            },
             11,
         )
         .unwrap();
@@ -4228,7 +4977,10 @@ fn a_stale_task_update_carries_the_current_task() {
             7,
             task.id,
             1,
-            Change { status: Some(Status::Done), ..Default::default() },
+            Change {
+                status: Some(Status::Done),
+                ..Default::default()
+            },
             super::super::task_list::WorkerView::default(),
             12,
         )
@@ -4251,17 +5003,10 @@ fn a_refused_spawn_removes_the_task_it_created() {
     let bad = json!({
         "name":"backend","provider":"claude","role":"gone","brief":"Fix","requestId":"bad-spawn"
     });
-    let (id, created) = delegation::resolve_proposal_task(
-        &mut lists,
-        &c,
-        space,
-        "agent_spawn",
-        &bad,
-        None,
-        10,
-    )
-    .unwrap()
-    .unwrap();
+    let (id, created) =
+        delegation::resolve_proposal_task(&mut lists, &c, space, "agent_spawn", &bad, None, 10)
+            .unwrap()
+            .unwrap();
     assert!(created);
     let mut request = bad.clone();
     request["task"] = json!(id);
@@ -4282,17 +5027,10 @@ fn a_refused_spawn_removes_the_task_it_created() {
     assert!(lists.tasks(space).is_empty());
 
     let ok = json!({"name":"backend","provider":"claude","brief":"Fix","requestId":"limit-spawn"});
-    let (id, _) = delegation::resolve_proposal_task(
-        &mut lists,
-        &c,
-        space,
-        "agent_spawn",
-        &ok,
-        None,
-        11,
-    )
-    .unwrap()
-    .unwrap();
+    let (id, _) =
+        delegation::resolve_proposal_task(&mut lists, &c, space, "agent_spawn", &ok, None, 11)
+            .unwrap()
+            .unwrap();
     let mut request = ok.clone();
     request["task"] = json!(id);
     let (result, _) = delegation::submit_agent_task(
@@ -4309,17 +5047,10 @@ fn a_refused_spawn_removes_the_task_it_created() {
     assert_eq!(result["status"], "limit_reached");
     assert!(lists.tasks(space).is_empty());
 
-    let (id, _) = delegation::resolve_proposal_task(
-        &mut lists,
-        &c,
-        space,
-        "agent_spawn",
-        &ok,
-        None,
-        12,
-    )
-    .unwrap()
-    .unwrap();
+    let (id, _) =
+        delegation::resolve_proposal_task(&mut lists, &c, space, "agent_spawn", &ok, None, 12)
+            .unwrap()
+            .unwrap();
     let mut request = ok;
     request["task"] = json!(id);
     let (result, fresh) = delegation::submit_agent_task(
@@ -4353,7 +5084,9 @@ fn a_failed_automatic_start_marks_the_proposed_task_failed() {
     let args = json!({
         "name":"taken","provider":"claude","brief":"Fix two","requestId":"auto-task","task":task.id
     });
-    let start = rig.admit(&args, false, false).expect("decides before Reserve");
+    let start = rig
+        .admit(&args, false, false)
+        .expect("decides before Reserve");
     assert_eq!(start.member.task, Some(task.id));
     let result = auto_start_with(
         &rig.workers,
@@ -4394,12 +5127,9 @@ fn a_failed_write_marks_the_space_dirty_again() {
 fn the_task_list_is_written_before_the_runs_file() {
     use super::super::task_list::tasklist_path;
     let (mut host, _scope, space, list_path, dir) = task_host();
-    let tasks_path = super::super::team_store::tasks_path(
-        &dir.path().join("workspace.json"),
-        &space,
-        "/root",
-    )
-    .unwrap();
+    let tasks_path =
+        super::super::team_store::tasks_path(&dir.path().join("workspace.json"), &space, "/root")
+            .unwrap();
     host.tasklists.create(&space, "One", "", 10).unwrap();
     host.tasks.touch(&space);
     let writes = host.take_task_writes();
@@ -4447,7 +5177,10 @@ fn two_flushes_never_let_an_older_state_land_last() {
         .iter()
         .map(|task| task["title"].as_str().unwrap())
         .collect();
-    assert!(titles.contains(&"First") && titles.contains(&"Second"), "{titles:?}");
+    assert!(
+        titles.contains(&"First") && titles.contains(&"Second"),
+        "{titles:?}"
+    );
 }
 
 #[test]
@@ -4457,7 +5190,10 @@ fn a_batch_accepts_the_sixtieth_open_task_and_refuses_beyond() {
         lists.create("space", &format!("T{i}"), "", 10 + i).unwrap();
     }
     assert!(lists.check_queue_room("space", 2).is_ok(), "58 + 2 = 60");
-    assert_eq!(lists.check_queue_room("space", 3).unwrap_err(), "queue_full");
+    assert_eq!(
+        lists.check_queue_room("space", 3).unwrap_err(),
+        "queue_full"
+    );
 }
 
 #[test]
@@ -4479,7 +5215,10 @@ fn an_unreadable_task_file_is_not_written_and_a_later_load_succeeds() {
     assert_eq!(snapshot["runs"].as_array().unwrap().len(), 1);
     assert!(snapshot["tasks"].as_array().unwrap().is_empty());
     host.tasks.touch("space");
-    assert!(host.take_task_writes().is_empty(), "nothing is written on a read error");
+    assert!(
+        host.take_task_writes().is_empty(),
+        "nothing is written on a read error"
+    );
     assert!(list_path.is_dir() && !dir.path().join("missing.bad").exists());
 
     std::fs::remove_dir(&list_path).unwrap();
@@ -4507,7 +5246,9 @@ fn after_restart_a_live_root_worker_does_not_keep_an_old_in_progress_task() {
     super::super::task_list::worker_event(
         &mut saved,
         old.id,
-        WorkerEvent::Started { run: "old-run".into() },
+        WorkerEvent::Started {
+            run: "old-run".into(),
+        },
         true,
         11,
     )

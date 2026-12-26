@@ -122,7 +122,10 @@ pub fn plan_restore(changes: &[DiffFileSummary]) -> RestorePlan {
 
 /// Removes a file or symlink without following symlinks in its parent chain,
 /// then prunes directories that became empty. `Ok(false)` when already gone.
-pub(in crate::modules::git) fn remove_tracked_path(root: &Path, rel: &str) -> std::result::Result<bool, String> {
+pub(in crate::modules::git) fn remove_tracked_path(
+    root: &Path,
+    rel: &str,
+) -> std::result::Result<bool, String> {
     let full = root.join(rel);
     let Some(parent) = full.parent() else {
         return Err("no parent".into());
@@ -165,7 +168,11 @@ pub(in crate::modules::git) fn way_is_clear(root: &Path, rel: &str) -> bool {
         .all(|dir| std::fs::symlink_metadata(dir).map_or(true, |m| m.is_dir()))
 }
 
-pub(in crate::modules::git) fn sync_index_to_head(repo: &ResolvedGitDirectory, admin: &Admin, paths: &[String]) -> bool {
+pub(in crate::modules::git) fn sync_index_to_head(
+    repo: &ResolvedGitDirectory,
+    admin: &Admin,
+    paths: &[String],
+) -> bool {
     let has_head = matches!(head_commit_opt(repo), Ok(Some(_)));
     for chunk in paths.chunks(INDEX_SYNC_CHUNK) {
         let mut args = if has_head {

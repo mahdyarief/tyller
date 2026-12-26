@@ -45,7 +45,10 @@ use tyller_remote_protocol::handshake::{
 };
 use tyller_remote_protocol::message::PtyInfo as WirePtyInfo;
 #[cfg(test)]
-use tyller_remote_protocol::{client::PtyEvent as ClientPtyEvent, message::{PtyEvent as SnapshotEvent, PtySnapshot}};
+use tyller_remote_protocol::{
+    client::PtyEvent as ClientPtyEvent,
+    message::{PtyEvent as SnapshotEvent, PtySnapshot},
+};
 #[cfg(any(unix, test))]
 use tyller_workspace_core::env::WorkspaceEnv;
 
@@ -383,8 +386,13 @@ pub(crate) fn reattach_verified(
     claimed_pane: u32,
     listing: &[PtyInfo],
 ) -> Option<u64> {
-    if !instance_matches(endpoint, claimed_instance) { return None; }
-    listing.iter().find(|r| r.id == claimed_pane as u64 && r.exit.is_none()).map(|r| r.id)
+    if !instance_matches(endpoint, claimed_instance) {
+        return None;
+    }
+    listing
+        .iter()
+        .find(|r| r.id == claimed_pane as u64 && r.exit.is_none())
+        .map(|r| r.id)
 }
 
 #[cfg(test)]

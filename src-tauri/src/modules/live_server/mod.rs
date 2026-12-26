@@ -33,8 +33,8 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::Serialize;
 use tauri::Manager;
-use tyller_workspace_core::workspace::EntryKind;
 use tokio::sync::watch;
+use tyller_workspace_core::workspace::EntryKind;
 
 use crate::modules::workspace::{backend_for, resolve_path, same_spelling, within, WorkspaceEnv};
 
@@ -446,11 +446,10 @@ async fn respond(site: &Site, request: Request<Incoming>) -> Response<Full<Bytes
     }
 }
 
-
 #[cfg(test)]
 mod tests;
 
 mod content;
 
-pub(crate) use content::{read_target, Failure, Served};
 use content::{body, plain};
+pub(crate) use content::{read_target, Failure, Served};

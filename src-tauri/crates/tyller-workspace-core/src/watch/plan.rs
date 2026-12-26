@@ -14,10 +14,10 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-pub use events::{owning_dir, reduce_directory_events, resume_after};
-pub use set::WatchSet;
 #[cfg(test)]
 use events::MAX_REPLAY_IDS;
+pub use events::{owning_dir, reduce_directory_events, resume_after};
+pub use set::WatchSet;
 
 /// Directory-level FSEvents flags that matter here, mirrored so the filter
 /// compiles and is tested on every host.

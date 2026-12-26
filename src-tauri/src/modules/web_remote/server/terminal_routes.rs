@@ -51,7 +51,10 @@ pub(super) fn pty_stream_query(
         return secure(text(StatusCode::UNAUTHORIZED, "Pair this device first."));
     };
     if !crate::modules::web_remote::access::valid_document_nonce(document) {
-        return secure(text(StatusCode::FORBIDDEN, "Monitor document is not bound to this device."));
+        return secure(text(
+            StatusCode::FORBIDDEN,
+            "Monitor document is not bound to this device.",
+        ));
     }
     // App session must be live in the relay for this doc/device/epoch.
     if !session.is_empty() {
@@ -61,20 +64,33 @@ pub(super) fn pty_stream_query(
                     .lookup_scoped(session, &caller.id, document, caller.grant_epoch)
                     .is_err()
                 {
-                    return secure(text(StatusCode::FORBIDDEN, "Monitor document is not bound to this device."));
+                    return secure(text(
+                        StatusCode::FORBIDDEN,
+                        "Monitor document is not bound to this device.",
+                    ));
                 }
             }
             None => {
-                return secure(text(StatusCode::FORBIDDEN, "Monitor document is not bound to this device."));
+                return secure(text(
+                    StatusCode::FORBIDDEN,
+                    "Monitor document is not bound to this device.",
+                ));
             }
         }
     }
-    let session_opt = if session.is_empty() { None } else { Some(session) };
+    let session_opt = if session.is_empty() {
+        None
+    } else {
+        Some(session)
+    };
     if !deps
         .documents
         .bind_for(document, &caller.id, caller.grant_epoch, session_opt)
     {
-        return secure(text(StatusCode::FORBIDDEN, "Monitor document is not bound to this device."));
+        return secure(text(
+            StatusCode::FORBIDDEN,
+            "Monitor document is not bound to this device.",
+        ));
     }
     let sc = super::super::access::AccessScope {
         document_id: document.to_string(),
@@ -86,7 +102,11 @@ pub(super) fn pty_stream_query(
 
 /// One terminal's output. Only a PTY some published tab lists can be
 /// streamed, and only by a paired device.
-pub(super) fn pty_stream(deps: &Deps, headers: &hyper::header::HeaderMap, id: u32) -> Response<Body> {
+pub(super) fn pty_stream(
+    deps: &Deps,
+    headers: &hyper::header::HeaderMap,
+    id: u32,
+) -> Response<Body> {
     let Some(caller) = caller(deps, headers) else {
         return secure(text(StatusCode::UNAUTHORIZED, "Pair this device first."));
     };
@@ -94,10 +114,18 @@ pub(super) fn pty_stream(deps: &Deps, headers: &hyper::header::HeaderMap, id: u3
     if !sc.session_id.is_empty() {
         if let Some(relay) = &deps.relay {
             if relay
-                .lookup_scoped(&sc.session_id, &caller.id, &sc.document_id, caller.grant_epoch)
+                .lookup_scoped(
+                    &sc.session_id,
+                    &caller.id,
+                    &sc.document_id,
+                    caller.grant_epoch,
+                )
                 .is_err()
             {
-                return secure(text(StatusCode::FORBIDDEN, "Monitor document is not bound to this device."));
+                return secure(text(
+                    StatusCode::FORBIDDEN,
+                    "Monitor document is not bound to this device.",
+                ));
             }
         }
     }
@@ -156,7 +184,9 @@ fn pty_stream_scoped(
                 return false;
             }
             if pinned_generation.is_some()
-                && sessions_for_stream.terminal(id).and_then(|t| t.generation())
+                && sessions_for_stream
+                    .terminal(id)
+                    .and_then(|t| t.generation())
                     != pinned_generation
             {
                 return false;

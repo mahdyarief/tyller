@@ -30,8 +30,29 @@ pub(super) fn approve_member(
     mut response: Value,
     step: ApproveStep<'_>,
 ) -> Result<Value, String> {
-    let Admission { app, req, meta, root, session, permissions, view, team_path, cli, .. } = admission;
-    let ApproveStep { request_id, approval_id, members, auto, i, count, replay, admitted, claimed } = step;
+    let Admission {
+        app,
+        req,
+        meta,
+        root,
+        session,
+        permissions,
+        view,
+        team_path,
+        cli,
+        ..
+    } = admission;
+    let ApproveStep {
+        request_id,
+        approval_id,
+        members,
+        auto,
+        i,
+        count,
+        replay,
+        admitted,
+        claimed,
+    } = step;
     let service = app.state::<WorkspaceService>();
     let key = |id: &str| fingerprint((&session, &req.space_id, req.activation_epoch, id));
     if !permissions.allows(Permission::Assign) || !permissions.allows(Permission::Approve) {
@@ -62,19 +83,25 @@ pub(super) fn approve_member(
         coordinator,
     };
     let resumes = host.approval_resumes(approval_id, &place, members);
-    let Review { members: effective, launches, continues, tools: reach_tools, digest } =
-        review(&scope, &team, &agent_settings(app), members, &resumes)?;
+    let Review {
+        members: effective,
+        launches,
+        continues,
+        tools: reach_tools,
+        digest,
+    } = review(&scope, &team, &agent_settings(app), members, &resumes)?;
     let seats = host.seats(&place, members);
     // A tab that a person began to use since the review stays theirs.
     let reviewed = |i: usize| {
         host.tickets.get(approval_id).is_none_or(|t| {
-            t.seats.get(i).and_then(Option::as_deref)
-                == seats[i].as_ref().map(|p| p.run.as_str())
+            t.seats.get(i).and_then(Option::as_deref) == seats[i].as_ref().map(|p| p.run.as_str())
         })
     };
-    let pending = host.tickets.get(approval_id).is_some_and(Ticket::is_pending);
-    if claimed.is_none()
-        && (pending && !(0..members.len()).all(reviewed) || i > 0 && !reviewed(i))
+    let pending = host
+        .tickets
+        .get(approval_id)
+        .is_some_and(Ticket::is_pending);
+    if claimed.is_none() && (pending && !(0..members.len()).all(reviewed) || i > 0 && !reviewed(i))
     {
         return Err("stale_context".into());
     }
@@ -87,9 +114,11 @@ pub(super) fn approve_member(
             let Some(origin) = member.origin.as_deref() else {
                 continue;
             };
-            if host.live.get(origin).is_some_and(|run| {
-                ptys.pane_target(run.pane, Some(run.pty)).is_some()
-            }) {
+            if host
+                .live
+                .get(origin)
+                .is_some_and(|run| ptys.pane_target(run.pane, Some(run.pty)).is_some())
+            {
                 if let Some(t) = host.tickets.get_mut(approval_id) {
                     t.abandon_approval();
                 }
@@ -159,9 +188,7 @@ pub(super) fn approve_member(
     let prepared = (|| -> Result<super::super::worker_tabs::StagedTab, String> {
         let member = batch.members.get(i).ok_or("missing member")?;
         let staged = match &seat {
-            Some(p) => {
-                super::super::worker_tabs::again(&s.model, &req.space_id, p.tab, p.pane)?
-            }
+            Some(p) => super::super::worker_tabs::again(&s.model, &req.space_id, p.tab, p.pane)?,
             None => super::super::worker_tabs::stage(
                 &s.model,
                 &req.space_id,
@@ -223,9 +250,7 @@ pub(super) fn approve_member(
         .or(seat.as_ref().filter(|p| !p.freebuff).map(|p| p.pty));
     let mut closed = Vec::new();
     if let Some(old) = old {
-        if continues[i]
-            && resume.is_none_or(|id| continuation::open_elsewhere(&s.model, id, old))
-        {
+        if continues[i] && resume.is_none_or(|id| continuation::open_elsewhere(&s.model, id, old)) {
             return Err("stale_context".into());
         }
         // The old pane gives the session up, so its usage moves
@@ -332,12 +357,10 @@ pub(super) fn approve_member(
                 report: None,
                 report_state: None,
                 artifact: None,
-                paste: (launches[i].manual || kept.is_some())
-                    .then(|| members[i].brief.clone()),
+                paste: (launches[i].manual || kept.is_some()).then(|| members[i].brief.clone()),
                 handed: None,
                 watched: false,
-                paste_state: (launches[i].auto && kept.is_none())
-                    .then_some("typing"),
+                paste_state: (launches[i].auto && kept.is_none()).then_some("typing"),
                 coordinator,
                 owner_session: session.clone(),
                 role: members[i].role.clone(),
@@ -351,10 +374,7 @@ pub(super) fn approve_member(
                 tab: staged.tab,
                 pane: staged.leaf,
                 pty,
-                name: seat
-                    .as_ref()
-                    .map_or(&member.tab_name, |p| &p.name)
-                    .clone(),
+                name: seat.as_ref().map_or(&member.tab_name, |p| &p.name).clone(),
                 revision: 1,
                 manual: false,
                 hidden: false,
@@ -381,7 +401,9 @@ pub(super) fn approve_member(
             return Err(error);
         }
         if let Some(old) = kept {
-            let _ = host.registry.record_exit(&view, &old.run, &old.pty.to_string());
+            let _ = host
+                .registry
+                .record_exit(&view, &old.run, &old.pty.to_string());
             host.leave(&old.run, Some("done"));
             host.tasks.keep_open(staged.leaf);
         }

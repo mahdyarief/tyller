@@ -59,23 +59,68 @@ fn a_worker_continues_with_the_owner_arguments_model_and_prompt() {
             .argv
     };
     assert_eq!(
-        argv("claude", "/opt/claude", &["--permission-mode", "plan", "--effort=high"]),
-        ["/opt/claude", "--permission-mode", "plan", "--effort=high", "--resume", "s-1",
-            "--model", "m", "next task"]
+        argv(
+            "claude",
+            "/opt/claude",
+            &["--permission-mode", "plan", "--effort=high"]
+        ),
+        [
+            "/opt/claude",
+            "--permission-mode",
+            "plan",
+            "--effort=high",
+            "--resume",
+            "s-1",
+            "--model",
+            "m",
+            "next task"
+        ]
     );
     assert_eq!(
         argv("codex", "codex", &["--yolo", "-c", "a=b"]),
-        ["codex", "resume", "--yolo", "-c", "a=b", "s-1", "--model", "m", "next task"]
+        [
+            "codex",
+            "resume",
+            "--yolo",
+            "-c",
+            "a=b",
+            "s-1",
+            "--model",
+            "m",
+            "next task"
+        ]
     );
     assert_eq!(
-        argv("openclaude", "openclaude", &["--yolo", "--provider", "openai"]),
-        ["openclaude", "--yolo", "--provider", "openai", "--resume", "s-1", "--model", "m",
-            "next task"]
+        argv(
+            "openclaude",
+            "openclaude",
+            &["--yolo", "--provider", "openai"]
+        ),
+        [
+            "openclaude",
+            "--yolo",
+            "--provider",
+            "openai",
+            "--resume",
+            "s-1",
+            "--model",
+            "m",
+            "next task"
+        ]
     );
     assert_eq!(
         argv("commandcode", "/opt/commandcode", &["--yolo", "--trust"]),
-        ["/opt/commandcode", "--skip-onboarding", "--yolo", "--trust", "--session", "s-1",
-            "--model", "m", "next task"]
+        [
+            "/opt/commandcode",
+            "--skip-onboarding",
+            "--yolo",
+            "--trust",
+            "--session",
+            "s-1",
+            "--model",
+            "m",
+            "next task"
+        ]
     );
 }
 
@@ -111,10 +156,20 @@ fn a_worker_starts_anew_when_resuming_is_not_verified() {
         ("freebuff", "freebuff", &[]),
         ("mine", "claude", &[]),
     ] {
-        assert_eq!(continue_args(id, &agent(program, args), "s-1"), None, "{program} {args:?}");
+        assert_eq!(
+            continue_args(id, &agent(program, args), "s-1"),
+            None,
+            "{program} {args:?}"
+        );
     }
-    assert_eq!(continue_args("claude", &agent("claude", &[]), "--last"), None);
-    let manual = ResolvedAgent { brief: AgentBrief::Manual { auto: false }, ..agent("claude", &[]) };
+    assert_eq!(
+        continue_args("claude", &agent("claude", &[]), "--last"),
+        None
+    );
+    let manual = ResolvedAgent {
+        brief: AgentBrief::Manual { auto: false },
+        ..agent("claude", &[])
+    };
     assert_eq!(continue_args("claude", &manual, "s-1"), None);
 }
 
@@ -129,7 +184,9 @@ fn flagged(program: &str, args: &[&str], flag: &str) -> ResolvedAgent {
 fn an_agent_with_a_prompt_option_continues_with_it() {
     let argv = |id: &str, mut agent: ResolvedAgent, model: Option<&str>| {
         agent.args = continue_args(id, &agent, "ses_1").unwrap();
-        crate::modules::agent_adapters::launch(agent, model, "next task", &[]).unwrap().argv
+        crate::modules::agent_adapters::launch(agent, model, "next task", &[])
+            .unwrap()
+            .argv
     };
     let opencode = |args: &[&str]| ResolvedAgent {
         model_flag: None,
@@ -137,23 +194,57 @@ fn an_agent_with_a_prompt_option_continues_with_it() {
     };
     assert_eq!(
         argv("opencode", opencode(&[]), None),
-        ["/opt/opencode", "--auto", "--session", "ses_1", "--prompt", "next task"]
+        [
+            "/opt/opencode",
+            "--auto",
+            "--session",
+            "ses_1",
+            "--prompt",
+            "next task"
+        ]
     );
     assert_eq!(
-        argv("opencode", opencode(&["--auto", "--log-level", "warn"]), None),
-        ["/opt/opencode", "--auto", "--log-level", "warn", "--session", "ses_1", "--prompt",
-            "next task"]
+        argv(
+            "opencode",
+            opencode(&["--auto", "--log-level", "warn"]),
+            None
+        ),
+        [
+            "/opt/opencode",
+            "--auto",
+            "--log-level",
+            "warn",
+            "--session",
+            "ses_1",
+            "--prompt",
+            "next task"
+        ]
     );
     let agy = |args: &[&str]| flagged("agy", args, "--prompt-interactive");
     assert_eq!(
         argv("antigravity", agy(&[]), None),
-        ["agy", "--dangerously-skip-permissions", "--conversation", "ses_1",
-            "--prompt-interactive", "next task"]
+        [
+            "agy",
+            "--dangerously-skip-permissions",
+            "--conversation",
+            "ses_1",
+            "--prompt-interactive",
+            "next task"
+        ]
     );
     assert_eq!(
         argv("antigravity", agy(&["--sandbox", "--mode=plan"]), Some("m")),
-        ["agy", "--sandbox", "--mode=plan", "--conversation", "ses_1", "--model", "m",
-            "--prompt-interactive", "next task"]
+        [
+            "agy",
+            "--sandbox",
+            "--mode=plan",
+            "--conversation",
+            "ses_1",
+            "--model",
+            "m",
+            "--prompt-interactive",
+            "next task"
+        ]
     );
     assert_eq!(
         argv("pi", agent("pi", &[]), Some("m")),
@@ -167,22 +258,46 @@ fn a_prompt_option_agent_starts_anew_when_resuming_is_not_verified() {
         assert_eq!(continue_args(id, agent, session), None, "{id} {agent:?}");
     };
     for args in [
-        &["--continue"][..], &["-c"], &["--session", "ses_2"], &["-s", "ses_2"],
-        &["--session=ses_2"], &["--prompt", "x"], &["--server", "http://x"], &["--standalone"],
-        &["run"], &["/other/folder"], &["--made-up"], &["--log-level"], &[""],
+        &["--continue"][..],
+        &["-c"],
+        &["--session", "ses_2"],
+        &["-s", "ses_2"],
+        &["--session=ses_2"],
+        &["--prompt", "x"],
+        &["--server", "http://x"],
+        &["--standalone"],
+        &["run"],
+        &["/other/folder"],
+        &["--made-up"],
+        &["--log-level"],
+        &[""],
     ] {
         refused("opencode", &flagged("opencode", args, "--prompt"), "ses_1");
     }
     for args in [
-        &["--continue"][..], &["--conversation", "x"], &["--resume=x"], &["-r", "x"],
-        &["--new-project"], &["--project", "x"], &["--remote-agent"], &["--print"],
+        &["--continue"][..],
+        &["--conversation", "x"],
+        &["--resume=x"],
+        &["-r", "x"],
+        &["--new-project"],
+        &["--project", "x"],
+        &["--remote-agent"],
+        &["--print"],
     ] {
-        refused("antigravity", &flagged("agy", args, "--prompt-interactive"), "ses_1");
+        refused(
+            "antigravity",
+            &flagged("agy", args, "--prompt-interactive"),
+            "ses_1",
+        );
     }
     for bad in ["", "-x", "--continue", "a b", "a;b"] {
         refused("opencode", &flagged("opencode", &[], "--prompt"), bad);
     }
-    for (program, flag) in [("npx", "--prompt"), ("my-opencode", "--prompt"), ("opencode", "-p")] {
+    for (program, flag) in [
+        ("npx", "--prompt"),
+        ("my-opencode", "--prompt"),
+        ("opencode", "-p"),
+    ] {
         refused("opencode", &flagged(program, &[], flag), "ses_1");
     }
     refused("claude", &flagged("claude", &[], "--prompt"), "ses_1");
@@ -198,7 +313,11 @@ fn a_custom_agent_is_what_its_program_is() {
     assert_eq!(resumed("codex").unwrap(), ["resume", "s-1"]);
     assert_eq!(hook_name("custom-1", "/opt/claude"), "claude");
     assert_eq!(hook_name("custom-1", "/opt/openclaude"), "openclaude");
-    for (id, program) in [("custom-1", "command-code"), ("claude", "codex"), ("opencode", "npx")] {
+    for (id, program) in [
+        ("custom-1", "command-code"),
+        ("claude", "codex"),
+        ("opencode", "npx"),
+    ] {
         assert_eq!(hook_name(id, program), id);
     }
 }
@@ -209,7 +328,10 @@ fn resume_line_for_ref_parses_agent_and_id() {
         agent: "codex".into(),
         session_id: "abc-123".into(),
     };
-    assert_eq!(resume_line_for(&ok).as_deref(), Some("codex resume abc-123"));
+    assert_eq!(
+        resume_line_for(&ok).as_deref(),
+        Some("codex resume abc-123")
+    );
     let bad_agent = tyller_state::workspace::AgentSessionRef {
         agent: "shell".into(),
         session_id: "abc-123".into(),

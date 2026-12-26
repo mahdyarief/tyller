@@ -8,17 +8,17 @@ use serde_json::{Map, Value};
 
 #[cfg(test)]
 use super::pane::SplitDir;
-use super::WorkspaceError;
 #[cfg(test)]
 use super::Workspace;
+use super::WorkspaceError;
 #[cfg(test)]
 use super::{PaneNode, Tab, TabKind, TerminalTab, WorkspaceEnv, DEFAULT_SPACE_ID};
 
 pub use boot::{backup_path, boot_workspace, ensure_backup, restored_cwds, rollback, BootOptions};
-pub use load::{load_workspace, needs_migration_bytes};
-pub use save::{active_tab_ids, record_saved_active_tab_ids, save_workspace};
 #[cfg(test)]
 use boot::{comparable_cwd, fresh_tab_cwd};
+pub use load::{load_workspace, needs_migration_bytes};
+pub use save::{active_tab_ids, record_saved_active_tab_ids, save_workspace};
 
 pub const WORKSPACE_STORE_NAME: &str = "tyller-spaces.json";
 pub const WORKSPACE_BACKUP_NAME: &str = "tyller-spaces.json.pre-solid2.bak";

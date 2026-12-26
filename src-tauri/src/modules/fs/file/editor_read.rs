@@ -41,7 +41,10 @@ pub async fn fs_read_editor_file(
         let workspace = WorkspaceEnv::from_option(workspace);
         if workspace.is_ssh() {
             let file = read_file_backend(&workspace, &path, force)?;
-            let version = match &file { ReadResult::Text { content, .. } => Some(content_version(content.as_bytes())), _ => None };
+            let version = match &file {
+                ReadResult::Text { content, .. } => Some(content_version(content.as_bytes())),
+                _ => None,
+            };
             return Ok(EditorFileRead { file, version });
         }
         let target = resolve_path(&path, &workspace);

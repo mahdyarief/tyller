@@ -5,7 +5,9 @@ use super::*;
 impl Workers {
     /// Frees the slots of undecided reviews in `space` that match `which`.
     pub(super) fn void_reviews(&mut self, space: &str, which: impl Fn(&Ticket) -> bool) {
-        let Self { tickets, registry, .. } = self;
+        let Self {
+            tickets, registry, ..
+        } = self;
         tickets.retain(|_, t| {
             let void = t.space == space && t.is_pending() && which(t);
             if void {
@@ -64,7 +66,11 @@ impl Workers {
         }
     }
 
-    pub(in super::super) fn clear_tasks(&mut self, space: &str, permissions: Permissions) -> Result<(), String> {
+    pub(in super::super) fn clear_tasks(
+        &mut self,
+        space: &str,
+        permissions: Permissions,
+    ) -> Result<(), String> {
         if !permissions.allows(Permission::Assign) {
             return Err("permission denied".into());
         }
@@ -75,7 +81,11 @@ impl Workers {
     }
 
     pub(super) fn prune_finished_reach(&mut self) {
-        let Workers { tasks, finished_reach, .. } = self;
+        let Workers {
+            tasks,
+            finished_reach,
+            ..
+        } = self;
         finished_reach.retain(|id, _| tasks.contains_finished(id));
     }
 
@@ -120,9 +130,8 @@ impl Workers {
 
     fn close_task_side_effects(&mut self, space: &str, task: u32, now: u64) {
         if let Some(c) = self.coordinators.get_mut(space) {
-            c.proposals.retain(|_, p| {
-                p.member.as_ref().and_then(|m| m.task) != Some(task)
-            });
+            c.proposals
+                .retain(|_, p| p.member.as_ref().and_then(|m| m.task) != Some(task));
         }
         let runs: Vec<String> = self
             .tasklists
@@ -220,7 +229,11 @@ impl Workers {
         Ok(())
     }
 
-    pub(in super::super) fn end_allow(&mut self, space: &str, permissions: Permissions) -> Result<(), String> {
+    pub(in super::super) fn end_allow(
+        &mut self,
+        space: &str,
+        permissions: Permissions,
+    ) -> Result<(), String> {
         if !allow::may_end_allow(permissions) {
             return Err("permission denied".into());
         }
@@ -232,7 +245,12 @@ impl Workers {
         Ok(())
     }
 
-    pub(in super::super) fn unbind(&mut self, space: &str, manage: bool, mcp: bool) -> Result<(), String> {
+    pub(in super::super) fn unbind(
+        &mut self,
+        space: &str,
+        manage: bool,
+        mcp: bool,
+    ) -> Result<(), String> {
         if !manage {
             return Err("permission denied".into());
         }
@@ -251,23 +269,39 @@ impl Workers {
             .map(|(id, _)| id.clone())
             // Its last tokens may be read only after it has exited.
             .or_else(|| {
-                let past = self.exited.iter().find(|p| p.space == space_id && p.pty == pty)?;
+                let past = self
+                    .exited
+                    .iter()
+                    .find(|p| p.space == space_id && p.pty == pty)?;
                 Some(past.run.clone())
             })
     }
 
     pub(in super::super) fn run_name(&self, run: &str) -> Option<String> {
         let past = || self.exited.iter().find(|p| p.run == run).map(|p| &p.name);
-        self.live.get(run).map(|r| &r.name).or_else(past).filter(|name| !name.is_empty()).cloned()
+        self.live
+            .get(run)
+            .map(|r| &r.name)
+            .or_else(past)
+            .filter(|name| !name.is_empty())
+            .cloned()
     }
 
-    pub(super) fn take_over(&mut self, view: &HostView, run_id: &str, revision: u64) -> Result<(), String> {
+    pub(super) fn take_over(
+        &mut self,
+        view: &HostView,
+        run_id: &str,
+        revision: u64,
+    ) -> Result<(), String> {
         let run = self
             .live
             .get_mut(run_id)
             .filter(|r| r.space == view.scope.space_id && !r.manual && r.revision == revision)
             .ok_or("stale_context")?;
-        let changed = self.registry.takeover(view, run_id, revision).map_err(failure)?;
+        let changed = self
+            .registry
+            .takeover(view, run_id, revision)
+            .map_err(failure)?;
         run.manual = true;
         run.taken_over = true;
         run.reach_tools = false;
@@ -279,7 +313,12 @@ impl Workers {
         Ok(())
     }
 
-    pub(super) fn return_run(&mut self, view: &HostView, run_id: &str, revision: u64) -> Result<(), String> {
+    pub(super) fn return_run(
+        &mut self,
+        view: &HostView,
+        run_id: &str,
+        revision: u64,
+    ) -> Result<(), String> {
         self.live
             .get(run_id)
             .filter(|r| r.space == view.scope.space_id && r.revision == revision)
@@ -287,7 +326,10 @@ impl Workers {
             .ok_or("stale_context")?;
         // A completion the coordinator prepared before the takeover is stale too.
         let seq = self.report_seq.checked_add(1).ok_or("revision_overflow")?;
-        let revision = self.registry.give_back(view, run_id, revision).map_err(failure)?;
+        let revision = self
+            .registry
+            .give_back(view, run_id, revision)
+            .map_err(failure)?;
         self.report_seq = seq;
         let run = self.live.get_mut(run_id).ok_or("stale_context")?;
         run.manual = false;

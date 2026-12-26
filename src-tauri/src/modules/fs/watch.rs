@@ -23,12 +23,12 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::blocking;
 use super::index::FileIndexState;
+use super::to_canon;
 use crate::modules::remote::registry;
 use crate::modules::remote::watch::RemoteWatches;
-use tyller_workspace_core::env::SshHost;
-use super::to_canon;
 use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
 use plan::{Batch, DirSet, FileStamp, ListingSnapshot, ListingStamp, Pending, WatchSet};
+use tyller_workspace_core::env::SshHost;
 
 // Quiet-gap before a batch flushes; MAX_WINDOW caps latency under a long stream.
 const DEBOUNCE: Duration = Duration::from_millis(150);
@@ -326,7 +326,11 @@ fn remote_watch(app: &AppHandle, host: &SshHost, add: bool, dirs: &[String], fil
         log::warn!("watching on {}: no remote watch state", host.as_str());
         return;
     };
-    let set = if add { watches.add(host, dirs, files) } else { watches.remove(host, dirs, files) };
+    let set = if add {
+        watches.add(host, dirs, files)
+    } else {
+        watches.remove(host, dirs, files)
+    };
     let Some(set) = set else { return };
     let ws = registry::global().and_then(|r| r.workspace(host));
     if let Err(error) = crate::modules::remote::watch::push(ws, set) {

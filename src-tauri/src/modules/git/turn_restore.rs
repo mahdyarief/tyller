@@ -104,7 +104,6 @@ impl UndoOutcome {
 }
 
 mod transaction;
-use transaction::Staged;
 use transaction::check_index;
 use transaction::plan;
 use transaction::put;
@@ -112,6 +111,7 @@ use transaction::read_index;
 use transaction::save;
 use transaction::settle;
 use transaction::tree_entries;
+use transaction::Staged;
 
 fn differing(
     repo: &ResolvedGitDirectory,

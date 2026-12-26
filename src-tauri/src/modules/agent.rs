@@ -310,11 +310,31 @@ const KILO_LIST_ENTRY: &str = "./tyller-notifications/tui.js";
 /// What the same files and entries were called before the rename to Tyller:
 /// (agent, old file from home, the family that marks it as ours).
 const OLD_OWNED: [(&str, &str, &str); 5] = [
-    ("pi", ".pi/agent/extensions/terax-notifications.ts", "terax-pi-notifications-v"),
-    ("opencode", ".config/opencode/plugins/terax-notifications/tui.js", "terax-opencode-notifications-v"),
-    ("opencode", ".config/opencode/plugins/terax-notifications/index.js", "terax-opencode-notifications-v"),
-    ("kilo", ".config/kilo/terax-notifications/tui.js", "terax-kilo-notifications-v"),
-    ("kilo", ".config/kilo/terax-notifications/index.js", "terax-kilo-notifications-v"),
+    (
+        "pi",
+        ".pi/agent/extensions/terax-notifications.ts",
+        "terax-pi-notifications-v",
+    ),
+    (
+        "opencode",
+        ".config/opencode/plugins/terax-notifications/tui.js",
+        "terax-opencode-notifications-v",
+    ),
+    (
+        "opencode",
+        ".config/opencode/plugins/terax-notifications/index.js",
+        "terax-opencode-notifications-v",
+    ),
+    (
+        "kilo",
+        ".config/kilo/terax-notifications/tui.js",
+        "terax-kilo-notifications-v",
+    ),
+    (
+        "kilo",
+        ".config/kilo/terax-notifications/index.js",
+        "terax-kilo-notifications-v",
+    ),
 ];
 const OLD_KILO_LIST_ENTRY: &str = "./terax-notifications/tui.js";
 /// Antigravity's top-level name for our hooks before the rename.
@@ -422,18 +442,20 @@ pub fn emit_conout_marker(agent: &str, event: &str) {
 mod hooks;
 mod plan;
 
+pub(crate) use hooks::move_to_new_name;
 use hooks::Action;
 #[cfg(test)]
-use hooks::{find, group_is_ours, hook_command, hook_group, json_after, move_to_new_name_in, pi_after};
+use hooks::{
+    find, group_is_ours, hook_command, hook_group, json_after, move_to_new_name_in, pi_after,
+};
+pub(crate) use plan::turn_on_hooks;
+#[cfg(test)]
+pub(crate) use plan::turn_on_hooks_in;
 use plan::{apply_plan, plan, run_action};
 #[cfg(test)]
 use plan::{config_path, plan_at, plan_in, read_existing};
 #[cfg(all(test, unix))]
 use plan::{create_temp, write_atomic};
-pub(crate) use hooks::move_to_new_name;
-pub(crate) use plan::turn_on_hooks;
-#[cfg(test)]
-pub(crate) use plan::turn_on_hooks_in;
 
 #[cfg(test)]
 #[path = "tests/agent.rs"]

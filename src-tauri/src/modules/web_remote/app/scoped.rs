@@ -12,9 +12,9 @@ use std::time::Duration;
 
 use tauri::Manager as _;
 
-use super::super::access::{AccessError, AccessScope};
 use super::super::super::fs::to_canon;
 use super::super::super::workspace::WorkspaceEnv;
+use super::super::access::{AccessError, AccessScope};
 use tyller_workspace_core::workspace::Workspace as WorkspaceTrait;
 
 mod confinement;
@@ -134,10 +134,7 @@ pub type DocumentMap = Mutex<HashMap<String, RemoteDocument>>;
 /// `MAX_EXPLORER_ROOTS_PER_DOC`, never touching roots with a live `explorer:*`
 /// or `explorer:*:meta` subscription. Evicted ids are returned so the caller
 /// can release relay demand for them.
-pub fn evict_explorer_roots(
-    doc: &mut RemoteDocument,
-    order: &mut VecDeque<String>,
-) -> Vec<String> {
+pub fn evict_explorer_roots(doc: &mut RemoteDocument, order: &mut VecDeque<String>) -> Vec<String> {
     let subscribed: BTreeSet<String> = doc
         .subscriptions
         .iter()
@@ -173,7 +170,14 @@ pub const GLOBAL_APP_TOPICS: &[&str] = &["settings", "themes:custom"];
 /// `explorer:<rootId>:meta`, and [`GLOBAL_APP_TOPICS`]. Anything else is
 /// `invalid_topic`.
 pub fn legal_topic(topic: &str) -> bool {
-    if matches!(topic, "workspace" | "cli-decisions" | "control-requests" | super::super::super::agent_state::SUMMARY) || GLOBAL_APP_TOPICS.contains(&topic) {
+    if matches!(
+        topic,
+        "workspace"
+            | "cli-decisions"
+            | "control-requests"
+            | super::super::super::agent_state::SUMMARY
+    ) || GLOBAL_APP_TOPICS.contains(&topic)
+    {
         return true;
     }
     if let Some(id) = topic
@@ -240,7 +244,9 @@ pub fn parse_base(base: &serde_json::Value) -> Result<(String, u64), AccessError
         .and_then(|v| v.as_str())
         .ok_or_else(|| AccessError::invalid_request("missing base.bootId"))?
         .to_string();
-    let rev_raw = base.get("rev").ok_or_else(|| AccessError::invalid_request("missing base.rev"))?;
+    let rev_raw = base
+        .get("rev")
+        .ok_or_else(|| AccessError::invalid_request("missing base.rev"))?;
     let rev = match rev_raw {
         serde_json::Value::String(s) => s
             .trim()
@@ -313,23 +319,20 @@ pub fn parse_since(args: &serde_json::Value) -> Result<u64, AccessError> {
 }
 
 /// Relay webview label for a scoped session (explorer owner identity).
-pub fn relay_label(
-    app: &tauri::AppHandle,
-    scope: &AccessScope,
-) -> Result<String, AccessError> {
+pub fn relay_label(app: &tauri::AppHandle, scope: &AccessScope) -> Result<String, AccessError> {
     let state = app.state::<super::super::WebRemoteState>();
     let Some(relay) = state.relay_sessions() else {
         return Err(AccessError::workspace_unavailable("relay unavailable"));
     };
-    relay
-        .lookup_scoped(&scope.session_id, &scope.device_id, &scope.document_id, scope.grant_epoch)
-
+    relay.lookup_scoped(
+        &scope.session_id,
+        &scope.device_id,
+        &scope.document_id,
+        scope.grant_epoch,
+    )
 }
 
-pub fn relay_webview(
-    app: &tauri::AppHandle,
-    label: &str,
-) -> Result<tauri::Webview, AccessError> {
+pub fn relay_webview(app: &tauri::AppHandle, label: &str) -> Result<tauri::Webview, AccessError> {
     let window = app
         .get_webview_window(label)
         .ok_or_else(|| AccessError::not_found("relay webview unavailable"))?;

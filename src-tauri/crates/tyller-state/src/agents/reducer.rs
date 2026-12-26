@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use specta::Type;
-use tyller_control_protocol::hook::{AgentEvent, PermissionInfo, ToolInfo};
 #[cfg(test)]
 use tyller_control_protocol::hook::HookKind;
+use tyller_control_protocol::hook::{AgentEvent, PermissionInfo, ToolInfo};
 
 pub use apply::reduce_agent;
 

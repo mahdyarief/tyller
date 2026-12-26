@@ -41,9 +41,9 @@ const COALESCE: Duration = Duration::from_millis(80);
 const MAX_WINDOW: Duration = Duration::from_millis(600);
 
 mod layout;
-pub use layout::*;
-use layout::Stamps;
 use layout::walker;
+use layout::Stamps;
+pub use layout::*;
 
 struct RepoWatch {
     layout: Layout,
@@ -248,11 +248,11 @@ pub struct GitWatchState {
 }
 
 mod engine;
+use engine::run_worker;
 #[cfg(test)]
 use engine::Engine;
 #[cfg(test)]
 use engine::Host;
-use engine::run_worker;
 
 fn layout_for(repo: &crate::modules::git::utils::ResolvedGitDirectory) -> Result<Layout> {
     let git = git_dir(repo)?;

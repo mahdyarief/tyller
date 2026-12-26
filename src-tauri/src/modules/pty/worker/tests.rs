@@ -27,7 +27,9 @@ fn a_continued_session_starts_directly_and_without_hook_settings() {
         for name in INHERITED_CONTROL_VARS {
             assert_eq!(command.get_env(name), None, "{name}");
         }
-        assert!(!command.iter_full_env_as_str().any(|(_, value)| value.contains("made-up")));
+        assert!(!command
+            .iter_full_env_as_str()
+            .any(|(_, value)| value.contains("made-up")));
     }
     assert!(continued_command(&root, None, &identity("claude", "--help")).is_err());
     assert!(continued_command(&root, None, &identity("claude", "a; b")).is_err());
@@ -44,7 +46,10 @@ fn a_worker_has_ended_only_when_its_whole_process_group_is_gone() {
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let ended = Ended { exited: Arc::default(), pid: launcher.id() };
+    let ended = Ended {
+        exited: Arc::default(),
+        pid: launcher.id(),
+    };
     let mut child = String::new();
     std::io::Read::read_to_string(launcher.stdout.as_mut().unwrap(), &mut child).unwrap();
     launcher.wait().unwrap();
@@ -54,7 +59,10 @@ fn a_worker_has_ended_only_when_its_whole_process_group_is_gone() {
     assert!(!ended.wait(short), "a child still runs");
     unsafe { libc::kill(child.trim().parse().unwrap(), libc::SIGKILL) };
     assert!(ended.wait(Duration::from_secs(5)));
-    assert!(!Ended { pid: 0, ..ended }.wait(short), "an unknown pid proves nothing");
+    assert!(
+        !Ended { pid: 0, ..ended }.wait(short),
+        "an unknown pid proves nothing"
+    );
 }
 
 #[test]
@@ -78,9 +86,15 @@ fn owner_env_is_passed_but_never_replaces_control_settings() {
         cli_bin_dir: Some(root.clone()),
     };
     let command = command_for(&agent, &root, None, Some(&env)).unwrap();
-    assert_eq!(command.get_env("TYLLER_CONTROL_TOKEN"), Some(OsStr::new("worker-token")));
+    assert_eq!(
+        command.get_env("TYLLER_CONTROL_TOKEN"),
+        Some(OsStr::new("worker-token"))
+    );
     let path = command.get_env("PATH").unwrap();
-    assert_eq!(std::env::split_paths(path).collect::<Vec<_>>(), [root, owner_path]);
+    assert_eq!(
+        std::env::split_paths(path).collect::<Vec<_>>(),
+        [root, owner_path]
+    );
 }
 
 #[test]
@@ -96,14 +110,25 @@ fn path_is_control_bin_then_owner_else_login_else_process() {
     };
     let paths = |owner: Option<&Path>, login: Option<&Path>, control| {
         let mut agent = launch(&["claude"]);
-        agent.env.extend(owner.map(|p| ("PATH".into(), p.to_str().unwrap().into())));
+        agent
+            .env
+            .extend(owner.map(|p| ("PATH".into(), p.to_str().unwrap().into())));
         let login = login.map(|p| p.to_str().unwrap());
         let command = command_for(&agent, &root, login, control).unwrap();
-        let path = command.get_env("PATH").map(ToOwned::to_owned).unwrap_or_default();
+        let path = command
+            .get_env("PATH")
+            .map(ToOwned::to_owned)
+            .unwrap_or_default();
         std::env::split_paths(&path).collect::<Vec<_>>()
     };
-    assert_eq!(paths(Some(&own), Some(&login), Some(&env)), [bin.clone(), own]);
-    assert_eq!(paths(None, Some(&login), Some(&env)), [bin.clone(), login.clone()]);
+    assert_eq!(
+        paths(Some(&own), Some(&login), Some(&env)),
+        [bin.clone(), own]
+    );
+    assert_eq!(
+        paths(None, Some(&login), Some(&env)),
+        [bin.clone(), login.clone()]
+    );
     assert_eq!(paths(None, Some(&login), None), [login]);
     // What any new terminal gets; on Windows that is read from the registry.
     let plain = CommandBuilder::new("claude");
@@ -145,7 +170,10 @@ fn watch_ended_wakes_once_at_the_end_or_at_the_limit() {
     use std::sync::atomic::AtomicUsize;
     let wakes = Arc::new(AtomicUsize::new(0));
     let exited = Arc::new(AtomicBool::new(false));
-    let ended = Ended { exited: exited.clone(), pid: i32::MAX as u32 };
+    let ended = Ended {
+        exited: exited.clone(),
+        pid: i32::MAX as u32,
+    };
     let count = wakes.clone();
     watch_ended(ended, move || {
         count.fetch_add(1, Ordering::SeqCst);
@@ -159,18 +187,29 @@ fn watch_ended_wakes_once_at_the_end_or_at_the_limit() {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(wakes.load(Ordering::SeqCst), 1, "one wake when the process ended");
+    assert_eq!(
+        wakes.load(Ordering::SeqCst),
+        1,
+        "one wake when the process ended"
+    );
     std::thread::sleep(Duration::from_millis(60));
     assert_eq!(wakes.load(Ordering::SeqCst), 1, "never twice");
 
     let wakes = Arc::new(AtomicUsize::new(0));
     let count = wakes.clone();
-    let never = Ended { exited: Arc::new(AtomicBool::new(false)), pid: i32::MAX as u32 };
+    let never = Ended {
+        exited: Arc::new(AtomicBool::new(false)),
+        pid: i32::MAX as u32,
+    };
     watch_ended_limited(never, Duration::from_millis(30), move || {
         count.fetch_add(1, Ordering::SeqCst);
     });
     std::thread::sleep(Duration::from_millis(120));
-    assert_eq!(wakes.load(Ordering::SeqCst), 1, "one wake when the limit is over");
+    assert_eq!(
+        wakes.load(Ordering::SeqCst),
+        1,
+        "one wake when the limit is over"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -257,7 +296,11 @@ fn spawn_with_starts_no_exit_watcher_and_stop_wakes_when_the_process_ends_late()
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(wakes.load(Ordering::SeqCst), 1, "woken once after the process ends");
+    assert_eq!(
+        wakes.load(Ordering::SeqCst),
+        1,
+        "woken once after the process ends"
+    );
     assert!(
         *invalidation.borrow_and_update() != base,
         "stop wakes the topic when the process ends late"
@@ -271,7 +314,10 @@ fn a_worker_without_children_still_counts_as_running_until_it_ends() {
     let mut command = CommandBuilder::new("/bin/sleep");
     command.arg("0.4");
     let ended = spawn_probe(&state, 22, 8, command);
-    assert!(!state.pane_has_process("main", 8), "as a shell it would be at its prompt");
+    assert!(
+        !state.pane_has_process("main", 8),
+        "as a shell it would be at its prompt"
+    );
     let session = state.sessions.read().unwrap()[&22].clone();
     let signal: Arc<dyn Fn(_) + Send + Sync> = Arc::new(|_| {});
     session::name_worker(&session, false, &signal);
@@ -282,7 +328,10 @@ fn a_worker_without_children_still_counts_as_running_until_it_ends() {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(!state.pane_has_process("main", 8), "nothing is left to ask about");
+    assert!(
+        !state.pane_has_process("main", 8),
+        "nothing is left to ask about"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -295,7 +344,11 @@ fn a_running_worker_makes_no_wake_and_no_thread() {
     let before = wait_threads();
     let _ended = spawn_probe(&state, 21, 7, command);
     std::thread::sleep(Duration::from_millis(120));
-    assert_eq!(wait_threads(), before, "a running worker starts no exit watcher");
+    assert_eq!(
+        wait_threads(),
+        before,
+        "a running worker starts no exit watcher"
+    );
     assert!(
         !invalidation.has_changed().unwrap(),
         "a running worker makes no wake"

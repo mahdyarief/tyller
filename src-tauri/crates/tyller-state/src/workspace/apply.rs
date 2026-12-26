@@ -21,7 +21,13 @@ impl Workspace {
                 };
                 vec![existing.map_or_else(|| space_id.clone(), id_of)]
             }
-            SwitchSpace { space_id } | FocusTabByIndex { space_id, .. } | SetSpaceRoot { space_id, .. } | SetSpaceView { space_id, .. } | SetOrchestration { space_id, .. } | ResizeCards { space_id, .. } | OpenWorkspace { space_id, .. } => vec![space_id.clone()],
+            SwitchSpace { space_id }
+            | FocusTabByIndex { space_id, .. }
+            | SetSpaceRoot { space_id, .. }
+            | SetSpaceView { space_id, .. }
+            | SetOrchestration { space_id, .. }
+            | ResizeCards { space_id, .. }
+            | OpenWorkspace { space_id, .. } => vec![space_id.clone()],
             RetargetPath { from, env, .. } => {
                 let from = normalize_path(from);
                 self.spaces.iter().filter(|space| {
@@ -31,8 +37,15 @@ impl Workspace {
                     })
                 }).map(|space| space.meta.id.clone()).collect()
             }
-            CycleSpace { step } => self.cycle_target(*step).map(str::to_owned).into_iter().collect(),
-            MoveTab { tab_id, target_space_id } => {
+            CycleSpace { step } => self
+                .cycle_target(*step)
+                .map(str::to_owned)
+                .into_iter()
+                .collect(),
+            MoveTab {
+                tab_id,
+                target_space_id,
+            } => {
                 let mut affected = vec![target_space_id.clone()];
                 if let Ok(source) = self.tab_location(*tab_id) {
                     let source = id_of(source);
@@ -42,8 +55,13 @@ impl Workspace {
                 }
                 affected
             }
-            PlaceTab { tab_id, target_tab_id, .. } => {
-                let mut affected: Vec<_> = self.tab_location(*tab_id).map(id_of).into_iter().collect();
+            PlaceTab {
+                tab_id,
+                target_tab_id,
+                ..
+            } => {
+                let mut affected: Vec<_> =
+                    self.tab_location(*tab_id).map(id_of).into_iter().collect();
                 if let Ok(target) = self.tab_location(*target_tab_id) {
                     let target = id_of(target);
                     if !affected.contains(&target) {
@@ -52,10 +70,19 @@ impl Workspace {
                 }
                 affected
             }
-            FocusTab { tab_id } | SplitCard { tab_id, .. } | JoinCard { tab_id, .. } | ReorderTabByGap { tab_id, .. } | ReorderWorkspaceByGap { tab_id, .. } | RenameTab { tab_id, .. } |
-            PinTab { tab_id } | SetEditorDirty { tab_id, .. } | SetOverrideLanguage { tab_id, .. } |
-            SetMarkdownView { tab_id, .. } | SetPreviewUrl { tab_id, .. } =>
-                self.tab_location(*tab_id).map(id_of).into_iter().collect(),
+            FocusTab { tab_id }
+            | SplitCard { tab_id, .. }
+            | JoinCard { tab_id, .. }
+            | ReorderTabByGap { tab_id, .. }
+            | ReorderWorkspaceByGap { tab_id, .. }
+            | RenameTab { tab_id, .. }
+            | PinTab { tab_id }
+            | SetEditorDirty { tab_id, .. }
+            | SetOverrideLanguage { tab_id, .. }
+            | SetMarkdownView { tab_id, .. }
+            | SetPreviewUrl { tab_id, .. } => {
+                self.tab_location(*tab_id).map(id_of).into_iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -90,7 +117,12 @@ impl Workspace {
                     meta.updated_at = now;
                 }
             }
-            SetOrchestration { space_id, enabled, expected_revision, activation_epoch } => {
+            SetOrchestration {
+                space_id,
+                enabled,
+                expected_revision,
+                activation_epoch,
+            } => {
                 validate_time(now)?;
                 let meta = self.meta_mut(&space_id)?;
                 let current = meta.orchestration;
@@ -102,8 +134,12 @@ impl Workspace {
                 if current.is_some_and(|o| o.enabled) != enabled {
                     meta.orchestration = Some(Orchestration {
                         enabled,
-                        revision: revision.checked_add(1).ok_or(WorkspaceError::InvalidValue)?,
-                        activation_epoch: epoch.checked_add(1).ok_or(WorkspaceError::InvalidValue)?,
+                        revision: revision
+                            .checked_add(1)
+                            .ok_or(WorkspaceError::InvalidValue)?,
+                        activation_epoch: epoch
+                            .checked_add(1)
+                            .ok_or(WorkspaceError::InvalidValue)?,
                     });
                     meta.updated_at = now;
                 }
@@ -152,7 +188,12 @@ impl Workspace {
             }
             OpenWorkspace { space_id, cwd } => {
                 let space = self.space_index(&space_id)?;
-                let tab = super::OpenTab::Terminal { cwd, blocks: false, private: false, shell: None };
+                let tab = super::OpenTab::Terminal {
+                    cwd,
+                    blocks: false,
+                    private: false,
+                    shell: None,
+                };
                 let id = self.open_tab(space, tab, true)?;
                 self.spaces[space].leave_group(id);
                 return Ok(Some(id));
@@ -220,7 +261,11 @@ impl Workspace {
                     self.spaces[target].place_in_group(tab_id, target_tab_id);
                 }
             }
-            SplitCard { tab_id, target_tab_id, edge } => {
+            SplitCard {
+                tab_id,
+                target_tab_id,
+                edge,
+            } => {
                 self.split_card(tab_id, target_tab_id, edge)?;
             }
             JoinCard { tab_id, activate } => {
@@ -230,7 +275,11 @@ impl Workspace {
                     self.focus_tab(space, tab_id)?;
                 }
             }
-            ResizeCards { space_id, split_id, ratios } => {
+            ResizeCards {
+                space_id,
+                split_id,
+                ratios,
+            } => {
                 self.resize_cards(&space_id, split_id, &ratios)?;
             }
             RenameTab { tab_id, title } => {

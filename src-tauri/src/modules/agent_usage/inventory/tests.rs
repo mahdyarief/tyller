@@ -120,7 +120,11 @@ fn claude_and_npm_symlinks_inside_trusted_installations_resolve() {
     let dir = temp_dir("trusted-links");
     let home = dir.join("home");
     let local_bin = home.join(".local").join("bin");
-    let versions = home.join(".local").join("share").join("claude").join("versions");
+    let versions = home
+        .join(".local")
+        .join("share")
+        .join("claude")
+        .join("versions");
     fs::create_dir_all(&local_bin).unwrap();
     fs::create_dir_all(&versions).unwrap();
     let binary = versions.join("2.1.3");
@@ -133,13 +137,20 @@ fn claude_and_npm_symlinks_inside_trusted_installations_resolve() {
     // npm global bin: <prefix>/bin/claude -> <prefix>/lib/node_modules/@anthropic-ai/claude-code/cli.js
     let prefix = home.join(".npm-global");
     let prefix_bin = prefix.join("bin");
-    let pkg = prefix.join("lib").join("node_modules").join("@anthropic-ai").join("claude-code");
+    let pkg = prefix
+        .join("lib")
+        .join("node_modules")
+        .join("@anthropic-ai")
+        .join("claude-code");
     fs::create_dir_all(&prefix_bin).unwrap();
     fs::create_dir_all(&pkg).unwrap();
     let cli = pkg.join("cli.js");
     write_script(&cli, "echo 2.1.4");
     std::os::unix::fs::symlink(&cli, prefix_bin.join("claude")).unwrap();
-    assert_eq!(find_tool("claude", &[canonical(&prefix_bin)], Some(&home)).unwrap(), canonical(&cli));
+    assert_eq!(
+        find_tool("claude", &[canonical(&prefix_bin)], Some(&home)).unwrap(),
+        canonical(&cli)
+    );
 
     // project node_modules/.bin is never an approved install location.
     let npm_bin = dir.join("node_modules").join(".bin");
@@ -172,24 +183,45 @@ fn world_writable_approved_dir_is_rejected() {
 
 #[test]
 fn version_parsing_numeric_only_and_bounded() {
-    assert_eq!(parse_version("2.1.3 (Claude Code)\n"), Some("2.1.3".to_string()));
-    assert_eq!(parse_version("\n  codex-cli 0.5.0  \nmore"), Some("0.5.0".to_string()));
+    assert_eq!(
+        parse_version("2.1.3 (Claude Code)\n"),
+        Some("2.1.3".to_string())
+    );
+    assert_eq!(
+        parse_version("\n  codex-cli 0.5.0  \nmore"),
+        Some("0.5.0".to_string())
+    );
     assert_eq!(parse_version("1.0.0-beta.1"), Some("1.0.0".to_string()));
     assert_eq!(parse_version("   \n"), None);
     assert_eq!(parse_version("no digits here"), None);
-    assert_eq!(parse_version("1.0\u{0000}\u{0007}"), Some("1.0".to_string()));
+    assert_eq!(
+        parse_version("1.0\u{0000}\u{0007}"),
+        Some("1.0".to_string())
+    );
     let long = format!("1.{}", "2".repeat(500));
     assert!(parse_version(&long).is_none());
 }
 
 #[test]
 fn auth_parsers_only_recognize_known_shapes() {
-    assert_eq!(parse_claude_auth("{\"loggedIn\":true,\"email\":\"a@b\"}"), "Authenticated");
-    assert_eq!(parse_claude_auth("{\"loggedIn\":false}"), "NotAuthenticated");
+    assert_eq!(
+        parse_claude_auth("{\"loggedIn\":true,\"email\":\"a@b\"}"),
+        "Authenticated"
+    );
+    assert_eq!(
+        parse_claude_auth("{\"loggedIn\":false}"),
+        "NotAuthenticated"
+    );
     assert_eq!(parse_claude_auth("{\"email\":\"a@b\"}"), "Unknown");
     assert_eq!(parse_claude_auth("not json"), "Unknown");
-    assert_eq!(parse_codex_auth("Logged in using ChatGPT\n"), "Authenticated");
-    assert_eq!(parse_codex_auth("Logged in using an API key - sk-secret\n"), "Authenticated");
+    assert_eq!(
+        parse_codex_auth("Logged in using ChatGPT\n"),
+        "Authenticated"
+    );
+    assert_eq!(
+        parse_codex_auth("Logged in using an API key - sk-secret\n"),
+        "Authenticated"
+    );
     assert_eq!(parse_codex_auth("Not logged in\n"), "NotAuthenticated");
     assert_eq!(parse_codex_auth("Logged out\n"), "Unknown");
     assert_eq!(parse_codex_auth(""), "Unknown");
@@ -216,11 +248,20 @@ fn probes_fake_cli_without_touching_real_accounts() {
     write_script(&agy, "echo 'agy 1.5.22'");
     let dirs = vec![canonical(&bin)];
     let claude_path = find_tool("claude", &dirs, Some(&home)).unwrap();
-    assert_eq!(probe_version(&claude_path, &dirs), Some("2.1.3".to_string()));
-    assert_eq!(probe_auth_status("claude", &claude_path, &dirs), "Authenticated");
+    assert_eq!(
+        probe_version(&claude_path, &dirs),
+        Some("2.1.3".to_string())
+    );
+    assert_eq!(
+        probe_auth_status("claude", &claude_path, &dirs),
+        "Authenticated"
+    );
     let codex_path = find_tool("codex", &dirs, Some(&home)).unwrap();
     assert_eq!(probe_version(&codex_path, &dirs), Some("0.5.0".to_string()));
-    assert_eq!(probe_auth_status("codex", &codex_path, &dirs), "NotAuthenticated");
+    assert_eq!(
+        probe_auth_status("codex", &codex_path, &dirs),
+        "NotAuthenticated"
+    );
     let agy_path = find_tool("agy", &dirs, Some(&home)).unwrap();
     assert_eq!(probe_version(&agy_path, &dirs), Some("1.5.22".to_string()));
     assert_eq!(probe_auth_status("agy", &agy_path, &dirs), "Unknown");
@@ -293,7 +334,10 @@ fn wait_idle(env: Option<OsString>, home: Option<PathBuf>, now: Instant) -> Vec<
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let values = clients_at(env.clone(), home.clone(), false, now);
-        if values.iter().all(|value| value["inventoryPending"] != json!(true)) {
+        if values
+            .iter()
+            .all(|value| value["inventoryPending"] != json!(true))
+        {
             return values;
         }
         assert!(Instant::now() < deadline, "inventory did not settle");
@@ -316,7 +360,10 @@ fn rows_appear_at_once_and_versions_fill_without_blocking_lock() {
     let started = Instant::now();
     let initial = clients_at(Some(env.clone()), Some(home.clone()), false, t0);
     assert!(started.elapsed() < Duration::from_millis(250));
-    let claude = initial.iter().find(|row| row["provider"] == json!("claude")).unwrap();
+    let claude = initial
+        .iter()
+        .find(|row| row["provider"] == json!("claude"))
+        .unwrap();
     assert_eq!(claude["installed"], json!(true));
     assert_eq!(claude["version"], Value::Null);
     assert_eq!(claude["inventoryPending"], json!(true));
@@ -329,7 +376,10 @@ fn rows_appear_at_once_and_versions_fill_without_blocking_lock() {
         t0 + Duration::from_millis(10),
     );
     assert!(second_started.elapsed() < Duration::from_millis(150));
-    let claude_again = again.iter().find(|row| row["provider"] == json!("claude")).unwrap();
+    let claude_again = again
+        .iter()
+        .find(|row| row["provider"] == json!("claude"))
+        .unwrap();
     assert_eq!(claude_again["inventoryPending"], json!(true));
 
     let settled = wait_idle(Some(env), Some(home), t0);
@@ -364,7 +414,10 @@ fn cooldown_limits_explicit_refresh_and_auth_is_probed_once() {
     let t0 = Instant::now();
     clients_at(Some(env.clone()), Some(home.clone()), false, t0);
     let settled = wait_idle(Some(env.clone()), Some(home.clone()), t0);
-    let claude = settled.iter().find(|row| row["provider"] == json!("claude")).unwrap();
+    let claude = settled
+        .iter()
+        .find(|row| row["provider"] == json!("claude"))
+        .unwrap();
     assert_eq!(claude["version"], json!("2.1.3"));
     assert_eq!(claude["auth"], json!("Unknown"));
     let lines = || fs::read_to_string(&log).unwrap().lines().count();
@@ -378,11 +431,21 @@ fn cooldown_limits_explicit_refresh_and_auth_is_probed_once() {
         t0 + Duration::from_millis(50),
     );
     assert_eq!(
-        refreshed.iter().find(|row| row["provider"] == json!("claude")).unwrap()["inventoryPending"],
+        refreshed
+            .iter()
+            .find(|row| row["provider"] == json!("claude"))
+            .unwrap()["inventoryPending"],
         json!(true)
     );
-    let settled = wait_idle(Some(env.clone()), Some(home.clone()), t0 + Duration::from_millis(50));
-    let claude = settled.iter().find(|row| row["provider"] == json!("claude")).unwrap();
+    let settled = wait_idle(
+        Some(env.clone()),
+        Some(home.clone()),
+        t0 + Duration::from_millis(50),
+    );
+    let claude = settled
+        .iter()
+        .find(|row| row["provider"] == json!("claude"))
+        .unwrap();
     assert_eq!(claude["auth"], json!("Authenticated"));
     assert_eq!(lines(), 3);
 

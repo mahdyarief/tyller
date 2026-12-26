@@ -61,8 +61,7 @@ pub async fn run(
                 if layers_mid && step == count / 2 {
                     mid = layers(&window).await?;
                 }
-                tokio::time::sleep(Duration::from_secs_f64(interval_ms.max(0.0) / 1000.0))
-                    .await;
+                tokio::time::sleep(Duration::from_secs_f64(interval_ms.max(0.0) / 1000.0)).await;
                 main(&app, move |app| {
                     let (width, height) = content_size(app);
                     set_size(app, width + dw, height + dh, true);

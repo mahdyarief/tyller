@@ -57,7 +57,9 @@ impl Workspace {
         for si in 0..self.spaces.len() {
             for ti in 0..self.spaces[si].tabs.len() {
                 let needs = matches!(&self.spaces[si].tabs[ti].kind, TabKind::Terminal(_));
-                if !needs { continue; }
+                if !needs {
+                    continue;
+                }
                 let mut tree = std::mem::replace(
                     &mut self.spaces[si].tabs[ti].kind,
                     TabKind::Preview { url: String::new() },

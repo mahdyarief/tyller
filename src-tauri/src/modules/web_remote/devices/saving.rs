@@ -4,7 +4,9 @@ use super::*;
 
 impl DeviceStore {
     pub(super) fn persist_candidate(&self, devices: &[Device]) -> Result<(), String> {
-        let Some(path) = &self.path else { return Ok(()) };
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
         let file = File {
             version: 1,
             devices: devices.to_vec(),

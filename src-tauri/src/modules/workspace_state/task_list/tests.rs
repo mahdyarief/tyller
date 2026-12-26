@@ -29,7 +29,10 @@ fn closed_tasks_are_capped_and_ids_are_never_reused() {
             &mut list,
             task.id,
             task.revision,
-            Change { status: Some(Status::Done), ..Change::default() },
+            Change {
+                status: Some(Status::Done),
+                ..Change::default()
+            },
             2000 + i,
         )
         .unwrap();
@@ -52,7 +55,14 @@ fn title_and_note_limits_and_bad_characters() {
     assert!(validate_title(&"x".repeat(81)).is_err());
     assert!(validate_note(&"x".repeat(240)).is_ok());
     assert!(validate_note(&"x".repeat(241)).is_err());
-    for bad in ["a\nb", "a\rb", "a\u{0000}b", "a\u{200e}b", "a\u{202e}b", "a\u{2066}b"] {
+    for bad in [
+        "a\nb",
+        "a\rb",
+        "a\u{0000}b",
+        "a\u{200e}b",
+        "a\u{202e}b",
+        "a\u{2066}b",
+    ] {
         let err = create(&mut list, bad, "", 1).unwrap_err();
         assert_eq!(err.code, "invalid_input", "{bad:?}");
         assert!(validate_note(bad).is_err());
@@ -64,7 +74,10 @@ fn title_and_note_limits_and_bad_characters() {
 fn stale_revision_returns_the_current_task() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Fix CSV import", "", 10).unwrap();
-    let stale = Change { status: Some(Status::Done), ..Change::default() };
+    let stale = Change {
+        status: Some(Status::Done),
+        ..Change::default()
+    };
     let err = agent_update(
         &mut list,
         task.id,
@@ -88,7 +101,10 @@ fn person_change_raises_both_revisions_and_reopens() {
         &mut list,
         task.id,
         task.revision,
-        Change { status: Some(Status::Done), ..Change::default() },
+        Change {
+            status: Some(Status::Done),
+            ..Change::default()
+        },
         20,
     )
     .unwrap();
@@ -100,7 +116,10 @@ fn person_change_raises_both_revisions_and_reopens() {
         &mut list,
         task.id,
         done.task.revision,
-        Change { status: Some(Status::Done), ..Change::default() },
+        Change {
+            status: Some(Status::Done),
+            ..Change::default()
+        },
         30,
     )
     .unwrap();
@@ -111,7 +130,10 @@ fn person_change_raises_both_revisions_and_reopens() {
         &mut list,
         task.id,
         done.task.revision,
-        Change { status: Some(Status::Planned), ..Change::default() },
+        Change {
+            status: Some(Status::Planned),
+            ..Change::default()
+        },
         40,
     )
     .unwrap();
@@ -127,16 +149,28 @@ fn a_person_closed_task_is_final_for_agents() {
         &mut list,
         task.id,
         task.revision,
-        Change { status: Some(Status::Canceled), ..Change::default() },
+        Change {
+            status: Some(Status::Canceled),
+            ..Change::default()
+        },
         20,
     )
     .unwrap();
-    for next in [Status::Planned, Status::InProgress, Status::Waiting, Status::Done, Status::Canceled] {
+    for next in [
+        Status::Planned,
+        Status::InProgress,
+        Status::Waiting,
+        Status::Done,
+        Status::Canceled,
+    ] {
         let err = agent_update(
             &mut list,
             task.id,
             closed.task.revision,
-            Change { status: Some(next), ..Change::default() },
+            Change {
+                status: Some(next),
+                ..Change::default()
+            },
             WorkerView::default(),
             30,
         )
@@ -150,25 +184,37 @@ fn a_person_closed_task_is_final_for_agents() {
 fn agent_update_respects_a_running_worker_and_requires_a_note() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Fix CSV import", "", 10).unwrap();
-    let running = WorkerView { running: true, reported_done: false };
+    let running = WorkerView {
+        running: true,
+        reported_done: false,
+    };
     for status in [Status::Done, Status::Canceled, Status::Planned] {
         let err = agent_update(
             &mut list,
             task.id,
             task.revision,
-            Change { status: Some(status), ..Change::default() },
+            Change {
+                status: Some(status),
+                ..Change::default()
+            },
             running,
             20,
         )
         .unwrap_err();
         assert_eq!(err.code, "worker_running", "{status:?}");
     }
-    let reported = WorkerView { running: true, reported_done: true };
+    let reported = WorkerView {
+        running: true,
+        reported_done: true,
+    };
     let ok = agent_update(
         &mut list,
         task.id,
         task.revision,
-        Change { status: Some(Status::Done), ..Change::default() },
+        Change {
+            status: Some(Status::Done),
+            ..Change::default()
+        },
         reported,
         30,
     )
@@ -180,7 +226,10 @@ fn agent_update_respects_a_running_worker_and_requires_a_note() {
         &mut list,
         task.id,
         task.revision,
-        Change { status: Some(Status::NeedsYou), ..Change::default() },
+        Change {
+            status: Some(Status::NeedsYou),
+            ..Change::default()
+        },
         WorkerView::default(),
         50,
     )
@@ -211,7 +260,10 @@ fn agent_update_that_changes_nothing_writes_nothing() {
         &mut list,
         task.id,
         task.revision,
-        Change { title: Some("Fix CSV import".into()), ..Change::default() },
+        Change {
+            title: Some("Fix CSV import".into()),
+            ..Change::default()
+        },
         WorkerView::default(),
         20,
     )
@@ -228,7 +280,9 @@ fn table_c_worker_started_and_progress_make_in_progress() {
     let first = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Started { run: "run-1".into() },
+        WorkerEvent::Started {
+            run: "run-1".into(),
+        },
         true,
         20,
     )
@@ -240,7 +294,9 @@ fn table_c_worker_started_and_progress_make_in_progress() {
     let second = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Progress { run: "run-1".into() },
+        WorkerEvent::Progress {
+            run: "run-1".into(),
+        },
         true,
         30,
     )
@@ -252,11 +308,22 @@ fn table_c_worker_started_and_progress_make_in_progress() {
 fn table_c_worker_done_waits_for_a_live_coordinator() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "run-1".into() }, true, 15).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started {
+            run: "run-1".into(),
+        },
+        true,
+        15,
+    )
+    .unwrap();
     let update = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::ReportedDone { run: "run-1".into() },
+        WorkerEvent::ReportedDone {
+            run: "run-1".into(),
+        },
         true,
         20,
     )
@@ -265,11 +332,22 @@ fn table_c_worker_done_waits_for_a_live_coordinator() {
     assert_eq!(update.task.note, "Reported, coordinator checks it");
 
     let other = create(&mut list, "Second", "", 30).unwrap();
-    worker_event(&mut list, other.id, WorkerEvent::Started { run: "run-2".into() }, false, 35).unwrap();
+    worker_event(
+        &mut list,
+        other.id,
+        WorkerEvent::Started {
+            run: "run-2".into(),
+        },
+        false,
+        35,
+    )
+    .unwrap();
     let update = worker_event(
         &mut list,
         other.id,
-        WorkerEvent::ReportedDone { run: "run-2".into() },
+        WorkerEvent::ReportedDone {
+            run: "run-2".into(),
+        },
         false,
         40,
     )
@@ -281,11 +359,23 @@ fn table_c_worker_done_waits_for_a_live_coordinator() {
 fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "run-1".into() }, true, 15).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started {
+            run: "run-1".into(),
+        },
+        true,
+        15,
+    )
+    .unwrap();
     let update = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Failed { run: "run-1".into(), reason: Some("Tests failed".into()) },
+        WorkerEvent::Failed {
+            run: "run-1".into(),
+            reason: Some("Tests failed".into()),
+        },
         true,
         20,
     )
@@ -294,11 +384,23 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     assert_eq!(update.task.note, "Tests failed");
 
     let second = create(&mut list, "Second", "", 30).unwrap();
-    worker_event(&mut list, second.id, WorkerEvent::Started { run: "run-2".into() }, true, 35).unwrap();
+    worker_event(
+        &mut list,
+        second.id,
+        WorkerEvent::Started {
+            run: "run-2".into(),
+        },
+        true,
+        35,
+    )
+    .unwrap();
     let update = worker_event(
         &mut list,
         second.id,
-        WorkerEvent::Ended { run: "run-2".into(), reason: None },
+        WorkerEvent::Ended {
+            run: "run-2".into(),
+            reason: None,
+        },
         true,
         40,
     )
@@ -307,11 +409,23 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     assert_eq!(update.task.note, "Result unknown");
 
     let third = create(&mut list, "Third", "", 50).unwrap();
-    worker_event(&mut list, third.id, WorkerEvent::Started { run: "run-3".into() }, false, 55).unwrap();
+    worker_event(
+        &mut list,
+        third.id,
+        WorkerEvent::Started {
+            run: "run-3".into(),
+        },
+        false,
+        55,
+    )
+    .unwrap();
     let update = worker_event(
         &mut list,
         third.id,
-        WorkerEvent::Failed { run: "run-3".into(), reason: None },
+        WorkerEvent::Failed {
+            run: "run-3".into(),
+            reason: None,
+        },
         false,
         60,
     )
@@ -320,11 +434,23 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     assert_eq!(update.task.note, "Failed");
 
     let fourth = create(&mut list, "Fourth", "", 70).unwrap();
-    worker_event(&mut list, fourth.id, WorkerEvent::Started { run: "run-4".into() }, false, 75).unwrap();
+    worker_event(
+        &mut list,
+        fourth.id,
+        WorkerEvent::Started {
+            run: "run-4".into(),
+        },
+        false,
+        75,
+    )
+    .unwrap();
     let update = worker_event(
         &mut list,
         fourth.id,
-        WorkerEvent::Ended { run: "run-4".into(), reason: Some("Exit 1".into()) },
+        WorkerEvent::Ended {
+            run: "run-4".into(),
+            reason: Some("Exit 1".into()),
+        },
         false,
         80,
     )
@@ -337,11 +463,23 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
 fn table_c_worker_stopped_leaves_a_canceled_task_alone() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "run-1".into() }, true, 15).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started {
+            run: "run-1".into(),
+        },
+        true,
+        15,
+    )
+    .unwrap();
     let update = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Stopped { run: "run-1".into(), by_coordinator: false },
+        WorkerEvent::Stopped {
+            run: "run-1".into(),
+            by_coordinator: false,
+        },
         true,
         20,
     )
@@ -350,20 +488,35 @@ fn table_c_worker_stopped_leaves_a_canceled_task_alone() {
     assert_eq!(update.task.note, "Stopped");
 
     let task = create(&mut list, "Second", "", 30).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "run-2".into() }, true, 35).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started {
+            run: "run-2".into(),
+        },
+        true,
+        35,
+    )
+    .unwrap();
     let task = list.task(task.id).unwrap().clone();
     let canceled = person_update(
         &mut list,
         task.id,
         task.revision,
-        Change { status: Some(Status::Canceled), ..Change::default() },
+        Change {
+            status: Some(Status::Canceled),
+            ..Change::default()
+        },
         40,
     )
     .unwrap();
     let update = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Stopped { run: "run-2".into(), by_coordinator: false },
+        WorkerEvent::Stopped {
+            run: "run-2".into(),
+            by_coordinator: false,
+        },
         true,
         50,
     )
@@ -381,7 +534,9 @@ fn table_c_coordinator_ended_and_agent_done() {
     worker_event(
         &mut list,
         with_worker.id,
-        WorkerEvent::Started { run: "run-1".into() },
+        WorkerEvent::Started {
+            run: "run-1".into(),
+        },
         true,
         11,
     )
@@ -391,7 +546,10 @@ fn table_c_coordinator_ended_and_agent_done() {
         &mut list,
         person_task.id,
         person_task.revision,
-        Change { title: Some("Person titled".into()), ..Change::default() },
+        Change {
+            title: Some("Person titled".into()),
+            ..Change::default()
+        },
         12,
     )
     .unwrap();
@@ -400,7 +558,10 @@ fn table_c_coordinator_ended_and_agent_done() {
         &mut list,
         done.id,
         done.revision,
-        Change { status: Some(Status::Done), ..Change::default() },
+        Change {
+            status: Some(Status::Done),
+            ..Change::default()
+        },
         WorkerView::default(),
         13,
     )
@@ -411,7 +572,10 @@ fn table_c_coordinator_ended_and_agent_done() {
     assert_eq!(own.status, Status::Waiting);
     assert_eq!(own.note, "Coordinator ended");
     assert_eq!(own.set_by, SetBy::Tyller);
-    assert_eq!(list.task(with_worker.id).unwrap().status, Status::InProgress);
+    assert_eq!(
+        list.task(with_worker.id).unwrap().status,
+        Status::InProgress
+    );
     assert_eq!(list.task(person_task.id).unwrap().status, Status::Planned);
     assert_eq!(list.task(done.id).unwrap().status, Status::Done);
     assert_eq!(coordinator_ended(&mut list, &["run-1".to_owned()], 21), 0);
@@ -424,7 +588,9 @@ fn restart_makes_in_progress_wait_and_shown_status_follows_open_needs() {
     worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Started { run: "run-1".into() },
+        WorkerEvent::Started {
+            run: "run-1".into(),
+        },
         true,
         20,
     )
@@ -459,13 +625,48 @@ fn restart_makes_in_progress_wait_and_shown_status_follows_open_needs() {
 fn import_is_repeatable_and_maps_the_old_states() {
     let mut list = TaskList::new();
     let records = vec![
-        RunRecord { run_id: "r1".into(), title: "One".into(), state: "done".into(), at: 100 },
-        RunRecord { run_id: "r2".into(), title: "Two".into(), state: "stopped".into(), at: 110 },
-        RunRecord { run_id: "r3".into(), title: "Three".into(), state: "failed".into(), at: 120 },
-        RunRecord { run_id: "r4".into(), title: "Four".into(), state: "ended".into(), at: 130 },
-        RunRecord { run_id: "r5".into(), title: "Five".into(), state: "unknown".into(), at: 140 },
-        RunRecord { run_id: "r6".into(), title: "Six".into(), state: "running".into(), at: 150 },
-        RunRecord { run_id: String::new(), title: "Ignored".into(), state: "done".into(), at: 160 },
+        RunRecord {
+            run_id: "r1".into(),
+            title: "One".into(),
+            state: "done".into(),
+            at: 100,
+        },
+        RunRecord {
+            run_id: "r2".into(),
+            title: "Two".into(),
+            state: "stopped".into(),
+            at: 110,
+        },
+        RunRecord {
+            run_id: "r3".into(),
+            title: "Three".into(),
+            state: "failed".into(),
+            at: 120,
+        },
+        RunRecord {
+            run_id: "r4".into(),
+            title: "Four".into(),
+            state: "ended".into(),
+            at: 130,
+        },
+        RunRecord {
+            run_id: "r5".into(),
+            title: "Five".into(),
+            state: "unknown".into(),
+            at: 140,
+        },
+        RunRecord {
+            run_id: "r6".into(),
+            title: "Six".into(),
+            state: "running".into(),
+            at: 150,
+        },
+        RunRecord {
+            run_id: String::new(),
+            title: "Ignored".into(),
+            state: "done".into(),
+            at: 160,
+        },
     ];
     assert_eq!(import_runs(&mut list, &records, 999), 6);
     assert_eq!(import_runs(&mut list, &records, 1000), 0);
@@ -492,9 +693,12 @@ fn import_is_repeatable_and_maps_the_old_states() {
         201,
     )
     .unwrap();
-    let more = vec![
-        RunRecord { run_id: "r7".into(), title: "Seven".into(), state: "done".into(), at: 300 },
-    ];
+    let more = vec![RunRecord {
+        run_id: "r7".into(),
+        title: "Seven".into(),
+        state: "done".into(),
+        at: 300,
+    }];
     assert_eq!(import_runs(&mut list, &more, 400), 0);
 }
 
@@ -511,7 +715,12 @@ fn import_cleans_titles_and_truncates_to_eight_runs() {
     let task = list.task(1).unwrap();
     assert!(!task.title.chars().any(forbidden));
     assert_eq!(task.title.chars().count(), MAX_TITLE);
-    let empty = vec![RunRecord { run_id: "r2".into(), title: "   ".into(), state: "done".into(), at: 2 }];
+    let empty = vec![RunRecord {
+        run_id: "r2".into(),
+        title: "   ".into(),
+        state: "done".into(),
+        at: 2,
+    }];
     import_runs(&mut list, &empty, 2);
     assert_eq!(list.task(2).unwrap().title, "Worker run");
 
@@ -520,7 +729,9 @@ fn import_cleans_titles_and_truncates_to_eight_runs() {
         let update = worker_event(
             &mut list,
             task.id,
-            WorkerEvent::Started { run: format!("run-{i}") },
+            WorkerEvent::Started {
+                run: format!("run-{i}"),
+            },
             true,
             20 + i as u64,
         )
@@ -622,7 +833,10 @@ fn later_damaged_files_keep_the_earlier_bad_files_and_three_at_most() {
                 .unwrap()
         })
         .collect();
-    assert_eq!(kept, vec!["bad1".to_owned(), "bad2".to_owned(), "bad4".to_owned()]);
+    assert_eq!(
+        kept,
+        vec!["bad1".to_owned(), "bad2".to_owned(), "bad4".to_owned()]
+    );
 }
 
 #[test]
@@ -639,7 +853,9 @@ fn load_round_trip_keeps_the_shape() {
     worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Started { run: "run-1".into() },
+        WorkerEvent::Started {
+            run: "run-1".into(),
+        },
         true,
         20,
     )
@@ -671,15 +887,38 @@ fn rate_allows_thirty_a_minute_per_pane() {
 fn older_run_events_do_not_move_a_task_with_a_newer_run() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "A".into() }, true, 20).unwrap();
-    let b = worker_event(&mut list, task.id, WorkerEvent::Started { run: "B".into() }, true, 30).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "A".into() },
+        true,
+        20,
+    )
+    .unwrap();
+    let b = worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "B".into() },
+        true,
+        30,
+    )
+    .unwrap();
     assert_eq!(b.task.runs, vec!["A", "B"]);
     let baseline = b.task.clone();
     let events = [
         WorkerEvent::ReportedDone { run: "A".into() },
-        WorkerEvent::Failed { run: "A".into(), reason: Some("old failed".into()) },
-        WorkerEvent::Ended { run: "A".into(), reason: None },
-        WorkerEvent::Stopped { run: "A".into(), by_coordinator: false },
+        WorkerEvent::Failed {
+            run: "A".into(),
+            reason: Some("old failed".into()),
+        },
+        WorkerEvent::Ended {
+            run: "A".into(),
+            reason: None,
+        },
+        WorkerEvent::Stopped {
+            run: "A".into(),
+            by_coordinator: false,
+        },
         WorkerEvent::Progress { run: "A".into() },
     ];
     for (i, event) in events.into_iter().enumerate() {
@@ -704,8 +943,22 @@ fn older_run_events_do_not_move_a_task_with_a_newer_run() {
 fn started_makes_a_known_run_the_newest_again() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "A".into() }, true, 20).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "B".into() }, true, 30).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "A".into() },
+        true,
+        20,
+    )
+    .unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "B".into() },
+        true,
+        30,
+    )
+    .unwrap();
     let again = worker_event(
         &mut list,
         task.id,
@@ -740,7 +993,10 @@ fn started_makes_a_known_run_the_newest_again() {
     let ended = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Ended { run: "A".into(), reason: None },
+        WorkerEvent::Ended {
+            run: "A".into(),
+            reason: None,
+        },
         true,
         70,
     )
@@ -754,7 +1010,14 @@ fn started_makes_a_known_run_the_newest_again() {
 fn ended_after_reported_done_changes_nothing() {
     let mut list = TaskList::new();
     let task = create(&mut list, "With coordinator", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "A".into() }, true, 20).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "A".into() },
+        true,
+        20,
+    )
+    .unwrap();
     let reported = worker_event(
         &mut list,
         task.id,
@@ -768,7 +1031,10 @@ fn ended_after_reported_done_changes_nothing() {
         let ended = worker_event(
             &mut list,
             task.id,
-            WorkerEvent::Ended { run: "A".into(), reason: None },
+            WorkerEvent::Ended {
+                run: "A".into(),
+                reason: None,
+            },
             live,
             40 + i as u64,
         )
@@ -779,7 +1045,14 @@ fn ended_after_reported_done_changes_nothing() {
     }
 
     let task = create(&mut list, "No coordinator", "", 50).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "B".into() }, false, 55).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "B".into() },
+        false,
+        55,
+    )
+    .unwrap();
     let done = worker_event(
         &mut list,
         task.id,
@@ -792,7 +1065,10 @@ fn ended_after_reported_done_changes_nothing() {
     let ended = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Ended { run: "B".into(), reason: None },
+        WorkerEvent::Ended {
+            run: "B".into(),
+            reason: None,
+        },
         false,
         65,
     )
@@ -801,7 +1077,14 @@ fn ended_after_reported_done_changes_nothing() {
     assert_eq!(ended.task.status, Status::Done);
 
     let task = create(&mut list, "Moved on", "", 70).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "C".into() }, true, 75).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "C".into() },
+        true,
+        75,
+    )
+    .unwrap();
     let reported = worker_event(
         &mut list,
         task.id,
@@ -826,7 +1109,10 @@ fn ended_after_reported_done_changes_nothing() {
     let ended = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Ended { run: "C".into(), reason: None },
+        WorkerEvent::Ended {
+            run: "C".into(),
+            reason: None,
+        },
         true,
         90,
     )
@@ -841,7 +1127,14 @@ fn ended_after_reported_done_changes_nothing() {
 fn stopped_after_reported_done_stays_reported() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Check backend", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "A".into() }, true, 20).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "A".into() },
+        true,
+        20,
+    )
+    .unwrap();
     let reported = worker_event(
         &mut list,
         task.id,
@@ -850,11 +1143,17 @@ fn stopped_after_reported_done_stays_reported() {
         30,
     )
     .unwrap();
-    assert_eq!((reported.task.status, reported.task.note.as_str()), (Status::Waiting, "Reported, coordinator checks it"));
+    assert_eq!(
+        (reported.task.status, reported.task.note.as_str()),
+        (Status::Waiting, "Reported, coordinator checks it")
+    );
     let stopped = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Stopped { run: "A".into(), by_coordinator: false },
+        WorkerEvent::Stopped {
+            run: "A".into(),
+            by_coordinator: false,
+        },
         true,
         40,
     )
@@ -875,7 +1174,9 @@ fn forgotten_run_ids_are_kept_and_skipped_on_import() {
         worker_event(
             &mut list,
             task.id,
-            WorkerEvent::Started { run: format!("run-{i}") },
+            WorkerEvent::Started {
+                run: format!("run-{i}"),
+            },
             true,
             20 + i as u64,
         )
@@ -915,7 +1216,9 @@ fn forgotten_run_ids_are_kept_and_skipped_on_import() {
         worker_event(
             &mut many,
             task.id,
-            WorkerEvent::Started { run: format!("r-{i:03}") },
+            WorkerEvent::Started {
+                run: format!("r-{i:03}"),
+            },
             true,
             10 + i as u64,
         )
@@ -934,7 +1237,9 @@ fn trimmed_and_cleared_closed_tasks_forget_their_runs() {
         worker_event(
             &mut list,
             task.id,
-            WorkerEvent::Started { run: format!("run-{i}") },
+            WorkerEvent::Started {
+                run: format!("run-{i}"),
+            },
             true,
             200 + i,
         )
@@ -944,7 +1249,10 @@ fn trimmed_and_cleared_closed_tasks_forget_their_runs() {
             &mut list,
             task.id,
             revision,
-            Change { status: Some(Status::Done), ..Change::default() },
+            Change {
+                status: Some(Status::Done),
+                ..Change::default()
+            },
             300 + i,
         )
         .unwrap();
@@ -989,8 +1297,22 @@ fn trimmed_and_cleared_closed_tasks_forget_their_runs() {
 fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "A".into() }, true, 20).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::ReportedDone { run: "A".into() }, true, 30).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "A".into() },
+        true,
+        20,
+    )
+    .unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::ReportedDone { run: "A".into() },
+        true,
+        30,
+    )
+    .unwrap();
     let progress = worker_event(
         &mut list,
         task.id,
@@ -1005,7 +1327,10 @@ fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     let ended = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Ended { run: "A".into(), reason: None },
+        WorkerEvent::Ended {
+            run: "A".into(),
+            reason: None,
+        },
         true,
         50,
     )
@@ -1015,7 +1340,14 @@ fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     assert_eq!(ended.task.note, "Result unknown");
 
     let moved = create(&mut list, "Moved on", "", 60).unwrap();
-    worker_event(&mut list, moved.id, WorkerEvent::Started { run: "B".into() }, true, 61).unwrap();
+    worker_event(
+        &mut list,
+        moved.id,
+        WorkerEvent::Started { run: "B".into() },
+        true,
+        61,
+    )
+    .unwrap();
     let reported = worker_event(
         &mut list,
         moved.id,
@@ -1028,14 +1360,20 @@ fn progress_after_reported_done_lets_a_later_exit_wait_again() {
         &mut list,
         moved.id,
         reported.task.revision,
-        Change { status: Some(Status::InProgress), ..Default::default() },
+        Change {
+            status: Some(Status::InProgress),
+            ..Default::default()
+        },
         63,
     )
     .unwrap();
     let stopped = worker_event(
         &mut list,
         moved.id,
-        WorkerEvent::Stopped { run: "B".into(), by_coordinator: false },
+        WorkerEvent::Stopped {
+            run: "B".into(),
+            by_coordinator: false,
+        },
         true,
         64,
     )
@@ -1049,11 +1387,21 @@ fn progress_after_reported_done_lets_a_later_exit_wait_again() {
 fn tyller_notes_clear_on_started_and_progress_but_agent_notes_stay() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
-    worker_event(&mut list, task.id, WorkerEvent::Started { run: "A".into() }, true, 20).unwrap();
+    worker_event(
+        &mut list,
+        task.id,
+        WorkerEvent::Started { run: "A".into() },
+        true,
+        20,
+    )
+    .unwrap();
     let failed = worker_event(
         &mut list,
         task.id,
-        WorkerEvent::Failed { run: "A".into(), reason: Some("Tests failed".into()) },
+        WorkerEvent::Failed {
+            run: "A".into(),
+            reason: Some("Tests failed".into()),
+        },
         true,
         30,
     )
@@ -1075,7 +1423,11 @@ fn tyller_notes_clear_on_started_and_progress_but_agent_notes_stay() {
         &mut list,
         noted.id,
         1,
-        Change { status: Some(Status::NeedsYou), note: Some("Which CSV?".into()), ..Default::default() },
+        Change {
+            status: Some(Status::NeedsYou),
+            note: Some("Which CSV?".into()),
+            ..Default::default()
+        },
         WorkerView::default(),
         60,
     )
@@ -1100,7 +1452,10 @@ fn a_person_sets_needs_you_without_a_note() {
         &mut list,
         task.id,
         task.revision,
-        Change { status: Some(Status::NeedsYou), ..Default::default() },
+        Change {
+            status: Some(Status::NeedsYou),
+            ..Default::default()
+        },
         20,
     )
     .unwrap();
@@ -1111,7 +1466,10 @@ fn a_person_sets_needs_you_without_a_note() {
         &mut list,
         updated.task.id,
         updated.task.revision,
-        Change { status: Some(Status::NeedsYou), ..Default::default() },
+        Change {
+            status: Some(Status::NeedsYou),
+            ..Default::default()
+        },
         WorkerView::default(),
         30,
     )
@@ -1123,15 +1481,36 @@ fn a_person_sets_needs_you_without_a_note() {
 fn coordinator_ended_takes_in_progress_tasks_without_a_live_run() {
     let mut list = TaskList::new();
     let live = create(&mut list, "Live work", "", 10).unwrap();
-    worker_event(&mut list, live.id, WorkerEvent::Started { run: "run-live".into() }, true, 11).unwrap();
+    worker_event(
+        &mut list,
+        live.id,
+        WorkerEvent::Started {
+            run: "run-live".into(),
+        },
+        true,
+        11,
+    )
+    .unwrap();
     let gone = create(&mut list, "Gone work", "", 10).unwrap();
-    worker_event(&mut list, gone.id, WorkerEvent::Started { run: "run-gone".into() }, true, 12).unwrap();
+    worker_event(
+        &mut list,
+        gone.id,
+        WorkerEvent::Started {
+            run: "run-gone".into(),
+        },
+        true,
+        12,
+    )
+    .unwrap();
     let person = create(&mut list, "Person work", "", 10).unwrap();
     person_update(
         &mut list,
         person.id,
         person.revision,
-        Change { status: Some(Status::InProgress), ..Default::default() },
+        Change {
+            status: Some(Status::InProgress),
+            ..Default::default()
+        },
         13,
     )
     .unwrap();
@@ -1140,11 +1519,17 @@ fn coordinator_ended_takes_in_progress_tasks_without_a_live_run() {
         &mut list,
         planned.id,
         planned.revision,
-        Change { title: Some("Person planned".into()), ..Default::default() },
+        Change {
+            title: Some("Person planned".into()),
+            ..Default::default()
+        },
         14,
     )
     .unwrap();
-    assert_eq!(coordinator_ended(&mut list, &["run-live".to_owned()], 20), 2);
+    assert_eq!(
+        coordinator_ended(&mut list, &["run-live".to_owned()], 20),
+        2
+    );
     let live = list.task(live.id).unwrap();
     assert_eq!(live.status, Status::InProgress, "a live run keeps its task");
     for id in [gone.id, person.id] {
@@ -1159,10 +1544,31 @@ fn coordinator_ended_takes_in_progress_tasks_without_a_live_run() {
 fn after_restart_keeps_only_tasks_with_a_live_run_in_progress() {
     let mut list = TaskList::new();
     let live = create(&mut list, "Live work", "", 10).unwrap();
-    worker_event(&mut list, live.id, WorkerEvent::Started { run: "run-live".into() }, true, 11).unwrap();
+    worker_event(
+        &mut list,
+        live.id,
+        WorkerEvent::Started {
+            run: "run-live".into(),
+        },
+        true,
+        11,
+    )
+    .unwrap();
     let old = create(&mut list, "Old work", "", 10).unwrap();
-    worker_event(&mut list, old.id, WorkerEvent::Started { run: "run-old".into() }, true, 12).unwrap();
-    assert_eq!(after_restart(&mut list, &["run-live".to_owned()], false, 20), 1);
+    worker_event(
+        &mut list,
+        old.id,
+        WorkerEvent::Started {
+            run: "run-old".into(),
+        },
+        true,
+        12,
+    )
+    .unwrap();
+    assert_eq!(
+        after_restart(&mut list, &["run-live".to_owned()], false, 20),
+        1
+    );
     assert_eq!(list.task(live.id).unwrap().status, Status::InProgress);
     let old = list.task(old.id).unwrap();
     assert_eq!(old.status, Status::Waiting);
@@ -1182,24 +1588,50 @@ fn a_coordinators_needs_you_waits_after_a_restart_and_can_still_be_moved() {
         if person {
             person_update(list, task.id, task.revision, change, 11).unwrap();
         } else {
-            agent_update(list, task.id, task.revision, change, WorkerView::default(), 11).unwrap();
+            agent_update(
+                list,
+                task.id,
+                task.revision,
+                change,
+                WorkerView::default(),
+                11,
+            )
+            .unwrap();
         }
         task.id
     };
     let mut list = TaskList::new();
     let (agent, person) = (ask(&mut list, false), ask(&mut list, true));
-    assert_eq!(after_restart(&mut list, &[], true, 20), 0, "its coordinator is bound");
+    assert_eq!(
+        after_restart(&mut list, &[], true, 20),
+        0,
+        "its coordinator is bound"
+    );
     assert_eq!(after_restart(&mut list, &[], false, 20), 1);
     let task = list.task(agent).cloned().unwrap();
-    assert_eq!((task.status, task.note.as_str()), (Status::Waiting, "spawn 1 (pending_review)"));
+    assert_eq!(
+        (task.status, task.note.as_str()),
+        (Status::Waiting, "spawn 1 (pending_review)")
+    );
     assert_eq!(list.task(person).unwrap().status, Status::NeedsYou);
 
     // A resumed coordinator and the person can both move it on.
-    let to = |status| Change { status: Some(status), ..Default::default() };
+    let to = |status| Change {
+        status: Some(status),
+        ..Default::default()
+    };
     let mut resumed = list.clone();
     for status in [Status::InProgress, Status::Done] {
         let revision = resumed.task(agent).unwrap().revision;
-        let moved = agent_update(&mut resumed, agent, revision, to(status), WorkerView::default(), 30).unwrap();
+        let moved = agent_update(
+            &mut resumed,
+            agent,
+            revision,
+            to(status),
+            WorkerView::default(),
+            30,
+        )
+        .unwrap();
         assert_eq!(moved.task.status, status);
     }
     let closed = person_update(&mut list, agent, task.revision, to(Status::Canceled), 30).unwrap();

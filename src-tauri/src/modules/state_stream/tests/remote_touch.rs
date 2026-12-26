@@ -6,7 +6,9 @@ struct FakeDocs {
     topics: Mutex<Vec<String>>,
 }
 impl RemoteDocuments for FakeDocs {
-    fn owns(&self, _label: &str, _token: &str) -> bool { false }
+    fn owns(&self, _label: &str, _token: &str) -> bool {
+        false
+    }
     fn touch_topic(&self, _label: &str, topic: &str) {
         self.topics.lock().unwrap().push(topic.to_string());
     }
@@ -15,7 +17,9 @@ impl RemoteDocuments for FakeDocs {
 #[derive(Default)]
 struct Demand;
 impl TopicDemand for Demand {
-    fn set_demand(&self, _: &str, _: &str, _: bool) -> bool { true }
+    fn set_demand(&self, _: &str, _: &str, _: bool) -> bool {
+        true
+    }
     fn close_window(&self, _: &str) {}
 }
 
@@ -28,8 +32,10 @@ fn scm_topic_touch_wakes_subscribed_poll() {
     stream.page_started("relay-1", &demand);
     let hub = stream.test_hub();
     hub.open_window("relay-1");
-    hub.set_subscribed("relay-1", "git:r1".to_owned(), true).unwrap();
-    hub.set_subscribed("relay-1", "git:r1:files".to_owned(), true).unwrap();
+    hub.set_subscribed("relay-1", "git:r1".to_owned(), true)
+        .unwrap();
+    hub.set_subscribed("relay-1", "git:r1:files".to_owned(), true)
+        .unwrap();
     // simulate scm publish then touch (the fix in scm/mod.rs)
     stream.publish("git:r1", Change::Replace(serde_json::json!({"staged":1})));
     stream.touch_remote_topic("git:r1");

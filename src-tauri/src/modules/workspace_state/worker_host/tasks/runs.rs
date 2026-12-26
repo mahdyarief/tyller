@@ -69,7 +69,9 @@ impl TaskLists {
         let _ = self.emit(
             space,
             id,
-            WorkerEvent::Started { run: run_id.to_owned() },
+            WorkerEvent::Started {
+                run: run_id.to_owned(),
+            },
             true,
             now,
         );
@@ -206,16 +208,17 @@ impl TaskLists {
                 task.id
             }
         };
-        let update = self.emit(
-            space,
-            id,
-            WorkerEvent::Started {
-                run: run_id.to_owned(),
-            },
-            true,
-            now,
-        )
-        .map_err(error_code)?;
+        let update = self
+            .emit(
+                space,
+                id,
+                WorkerEvent::Started {
+                    run: run_id.to_owned(),
+                },
+                true,
+                now,
+            )
+            .map_err(error_code)?;
         if update.changed {
             self.space_mut(space).dirty = true;
         }

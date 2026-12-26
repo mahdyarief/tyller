@@ -113,26 +113,49 @@ pub(super) fn authenticate(
 
 /// The pane a hosted pty belongs to; accepting it also records contact.
 #[cfg(unix)]
-pub(super) fn hosted_pane(ptys: &crate::modules::pty::PtyState, state: &ControlState, pty: u32) -> Option<u32> {
+pub(super) fn hosted_pane(
+    ptys: &crate::modules::pty::PtyState,
+    state: &ControlState,
+    pty: u32,
+) -> Option<u32> {
     let pane_id = ptys.session_handle(pty)?.pane_id?;
     state.record_contact(pty);
     Some(pane_id)
 }
 
 #[cfg(unix)]
-pub(crate) fn hosted_public(app:&tauri::AppHandle, pty:u32, id:&str, mut envelope:Value)->ControlResponse {
-    let Some(pane_id)=hosted_pane(&app.state::<crate::modules::pty::PtyState>(), &app.state::<ControlState>(), pty) else {
-        return ControlResponse::failure(id,"no_context","Terminal is not attached");
+pub(crate) fn hosted_public(
+    app: &tauri::AppHandle,
+    pty: u32,
+    id: &str,
+    mut envelope: Value,
+) -> ControlResponse {
+    let Some(pane_id) = hosted_pane(
+        &app.state::<crate::modules::pty::PtyState>(),
+        &app.state::<ControlState>(),
+        pty,
+    ) else {
+        return ControlResponse::failure(id, "no_context", "Terminal is not attached");
     };
     crate::modules::workspace_state::worker_host::contact_changed(app, pty);
-    let request=ControlRequest {
-        protocol:PROTOCOL_VERSION,id:id.into(),token:String::new(),
-        method:String::new(),params:envelope["args"].take(),
-        caller:tyller_control_protocol::CallerContext{pane_id:Some(pane_id)},
+    let request = ControlRequest {
+        protocol: PROTOCOL_VERSION,
+        id: id.into(),
+        token: String::new(),
+        method: String::new(),
+        params: envelope["args"].take(),
+        caller: tyller_control_protocol::CallerContext {
+            pane_id: Some(pane_id),
+        },
     };
-    match envelope["operation"].as_str(){
-        Some("capabilities")=>ControlResponse::success(id,json!({"protocol":PROTOCOL_VERSION,"host":true,"public_ops":public::operations(app,&request,Some(pty))})),
-        Some("public.call")=>public::dispatch(request,app,&app.state::<ControlState>(),Some(pty)),
-        _=>ControlResponse::failure(id,"unsupported","Invalid public request")
+    match envelope["operation"].as_str() {
+        Some("capabilities") => ControlResponse::success(
+            id,
+            json!({"protocol":PROTOCOL_VERSION,"host":true,"public_ops":public::operations(app,&request,Some(pty))}),
+        ),
+        Some("public.call") => {
+            public::dispatch(request, app, &app.state::<ControlState>(), Some(pty))
+        }
+        _ => ControlResponse::failure(id, "unsupported", "Invalid public request"),
     }
 }

@@ -15,7 +15,12 @@ fn ops_lists_and_unknown_ops_are_rejected() {
         (13, "agent_list", "task_complete")
     );
     for op in ["run_command", "role_list", "skill_list", "skill_read"] {
-        assert!(validate(op, json!({})).unwrap_err().starts_with("unsupported:"), "{op}");
+        assert!(
+            validate(op, json!({}))
+                .unwrap_err()
+                .starts_with("unsupported:"),
+            "{op}"
+        );
     }
     for op in AGENT_OPS {
         assert_invalid(op, json!(null));
@@ -28,19 +33,33 @@ fn ops_lists_and_unknown_ops_are_rejected() {
 fn titles_and_report_states_are_validated() {
     for op in ["agent_spawn", "agent_assign", "task_create"] {
         let mut args = json!({"name":"a","brief":"b","requestId":"q"});
-        if op == "agent_spawn" { args["provider"] = json!("claude"); }
+        if op == "agent_spawn" {
+            args["provider"] = json!("claude");
+        }
         args["title"] = json!("short title");
         assert_eq!(validate(op, args.clone()).unwrap(), args);
-        for bad in [json!(""), json!("   "), json!("a\nb"), json!("a".repeat(81)), json!(1)] {
+        for bad in [
+            json!(""),
+            json!("   "),
+            json!("a\nb"),
+            json!("a".repeat(81)),
+            json!(1),
+        ] {
             let mut args = args.clone();
             args["title"] = bad.clone();
             assert_invalid(op, args);
         }
         let mut long = args.clone();
         long["title"] = json!("é".repeat(80));
-        assert_eq!(validate(op, long.clone()).unwrap(), long, "80 characters, not bytes");
+        assert_eq!(
+            validate(op, long.clone()).unwrap(),
+            long,
+            "80 characters, not bytes"
+        );
         let mut args = json!({"name":"a","brief":"b","requestId":"q"});
-        if op == "agent_spawn" { args["provider"] = json!("claude"); }
+        if op == "agent_spawn" {
+            args["provider"] = json!("claude");
+        }
         assert!(validate(op, args).is_ok(), "title is optional");
     }
     for state in ["progress", "question", "done", "failed"] {
@@ -52,15 +71,24 @@ fn titles_and_report_states_are_validated() {
     }
     for direction in ["a\u{200E}b", "a\u{202E}b", "a\u{2066}b"] {
         assert_invalid("task_create", json!({"title": direction, "requestId": "q"}));
-        assert_invalid("task_create", json!({"title": "t", "note": direction, "requestId": "q"}));
+        assert_invalid(
+            "task_create",
+            json!({"title": "t", "note": direction, "requestId": "q"}),
+        );
     }
     for note in [json!("a\nb"), json!("a".repeat(241)), json!(1)] {
-        assert_invalid("task_create", json!({"title": "t", "note": note, "requestId": "q"}));
+        assert_invalid(
+            "task_create",
+            json!({"title": "t", "note": note, "requestId": "q"}),
+        );
     }
     let note = json!({"title": "t", "note": "n".repeat(240), "requestId": "q"});
     assert_eq!(validate("task_create", note.clone()).unwrap(), note);
     let empty_note = json!({"title": "t", "note": "", "requestId": "q"});
-    assert_eq!(validate("task_create", empty_note.clone()).unwrap(), empty_note);
+    assert_eq!(
+        validate("task_create", empty_note.clone()).unwrap(),
+        empty_note
+    );
 }
 
 #[test]
@@ -70,7 +98,10 @@ fn task_create_accepts_each_form_and_refuses_a_mix() {
     let old_form = json!({"name": "a", "title": "Fix", "brief": "b", "requestId": "q"});
     assert_eq!(validate("task_create", old_form.clone()).unwrap(), old_form);
     let old_without_title = json!({"name": "a", "brief": "b", "requestId": "q"});
-    assert_eq!(validate("task_create", old_without_title.clone()).unwrap(), old_without_title);
+    assert_eq!(
+        validate("task_create", old_without_title.clone()).unwrap(),
+        old_without_title
+    );
     for mixed in [
         json!({"name": "a", "brief": "b", "note": "n", "requestId": "q"}),
         json!({"name": "a", "title": "t", "requestId": "q"}),
@@ -84,9 +115,17 @@ fn task_create_accepts_each_form_and_refuses_a_mix() {
 
 #[test]
 fn task_update_needs_a_change_and_a_known_status() {
-    let full = json!({"task": 3, "revision": 5, "status": "waiting", "note": "Waiting", "title": "Fix"});
+    let full =
+        json!({"task": 3, "revision": 5, "status": "waiting", "note": "Waiting", "title": "Fix"});
     assert_eq!(validate("task_update", full.clone()).unwrap(), full);
-    for status in ["planned", "in_progress", "waiting", "needs_you", "done", "canceled"] {
+    for status in [
+        "planned",
+        "in_progress",
+        "waiting",
+        "needs_you",
+        "done",
+        "canceled",
+    ] {
         let args = json!({"task": 1, "revision": 0, "status": status});
         assert_eq!(validate("task_update", args.clone()).unwrap(), args);
     }
@@ -107,11 +146,21 @@ fn task_update_needs_a_change_and_a_known_status() {
 fn task_links_are_optional_and_positive() {
     for op in ["agent_spawn", "agent_assign"] {
         let mut args = json!({"name": "a", "brief": "b", "requestId": "q"});
-        if op == "agent_spawn" { args["provider"] = json!("claude"); }
+        if op == "agent_spawn" {
+            args["provider"] = json!("claude");
+        }
         let with = json!({"task": 3});
-        args.as_object_mut().unwrap().extend(with.as_object().unwrap().clone());
+        args.as_object_mut()
+            .unwrap()
+            .extend(with.as_object().unwrap().clone());
         assert_eq!(validate(op, args.clone()).unwrap(), args);
-        for task in [json!(0), json!(-1), json!("3"), json!(1.5), json!(4294967296u64)] {
+        for task in [
+            json!(0),
+            json!(-1),
+            json!("3"),
+            json!(1.5),
+            json!(4294967296u64),
+        ] {
             let mut bad = args.clone();
             bad["task"] = task;
             assert_invalid(op, bad);
@@ -155,11 +204,20 @@ fn valid_args_are_normalized() {
             "task_create",
             json!({"title": "Fix", "note": "Note", "requestId": "q"}),
         ),
-        ("task_update", json!({"task": 3, "revision": 5, "status": "waiting"})),
+        (
+            "task_update",
+            json!({"task": 3, "revision": 5, "status": "waiting"}),
+        ),
         ("task_list", json!({})),
-        ("agent_spawn", json!({"name": "a", "provider": "claude", "brief": "b", "task": 3, "requestId": "q"})),
+        (
+            "agent_spawn",
+            json!({"name": "a", "provider": "claude", "brief": "b", "task": 3, "requestId": "q"}),
+        ),
         ("task_report", json!({"message": "ok\n\t"})),
-        ("task_report", json!({"message": "ok", "artifact": "out/a.md"})),
+        (
+            "task_report",
+            json!({"message": "ok", "artifact": "out/a.md"}),
+        ),
         ("task_report", json!({"message": "ok", "state": "done"})),
         ("task_complete", json!({"name": "a", "revision": 3})),
     ];
@@ -245,7 +303,10 @@ fn rejects_bad_fields_and_enforces_bounds() {
         ("task_report", json!({"message": 1})),
         ("task_report", json!({"message": "a", "artifact": null})),
         ("task_report", json!({"message": "a", "artifact": "a\nb"})),
-        ("task_report", json!({"message": "a", "artifact": "a".repeat(1025)})),
+        (
+            "task_report",
+            json!({"message": "a", "artifact": "a".repeat(1025)}),
+        ),
         ("task_report", json!({"artifact": "a.md"})),
         ("task_complete", json!({"name": "a"})),
         ("task_complete", json!({"name": "a", "revision": -1})),

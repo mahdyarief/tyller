@@ -75,8 +75,13 @@ pub fn tools(id: &str, agent: &ResolvedAgent, cli: Option<&str>) -> Option<Vec<S
     let stem = Path::new(&agent.program).file_stem()?.to_str()?;
     let quoted = serde_json::to_string(cli).ok()?;
     match id {
-        "codex" if stem == "codex" && !has_flag(&agent.args, "--remote")
-            && !has_flag(&agent.args, "--cloud") => Some(codex_args(&quoted)),
+        "codex"
+            if stem == "codex"
+                && !has_flag(&agent.args, "--remote")
+                && !has_flag(&agent.args, "--cloud") =>
+        {
+            Some(codex_args(&quoted))
+        }
         "claude" | "openclaude" if stem == id => Some(claude_args(&quoted)),
         _ => None,
     }
@@ -128,7 +133,8 @@ pub const REPORT_START: &str = "When you finish, or need an answer,";
 
 /// What a slow model did instead: it looked at every tab first, and never asked
 /// for the task.
-const START_RULES: &str = "If the person names the agent, do not look around first. If they give no \
+const START_RULES: &str =
+    "If the person names the agent, do not look around first. If they give no \
     task for the worker, ask one question; never invent one.";
 
 pub fn fixed_start(reach: Reach<'_>) -> String {
@@ -242,7 +248,11 @@ pub fn set_report_line(brief: &mut String, line: &str) {
     let mut at = 0;
     loop {
         let end = brief[at..].find('\n').map_or(brief.len(), |n| at + n);
-        let content_end = if end > at && bytes[end - 1] == b'\r' { end - 1 } else { end };
+        let content_end = if end > at && bytes[end - 1] == b'\r' {
+            end - 1
+        } else {
+            end
+        };
         if own_report_line(&brief[at..content_end]) {
             own.push((at, content_end));
         }

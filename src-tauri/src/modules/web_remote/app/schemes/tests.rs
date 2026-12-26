@@ -72,10 +72,7 @@ impl Assets for NoAssets {
 }
 struct NoPtys;
 impl PtySessions for NoPtys {
-    fn terminal(
-        &self,
-        _: u32,
-    ) -> Option<Arc<dyn crate::modules::web_remote::stream::Terminal>> {
+    fn terminal(&self, _: u32) -> Option<Arc<dyn crate::modules::web_remote::stream::Terminal>> {
         None
     }
 }

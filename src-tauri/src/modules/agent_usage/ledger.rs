@@ -107,7 +107,11 @@ pub(super) struct Row {
     pub(super) cache_read: u64,
     pub(super) cache_write: u64,
     /// The part of `cache_write` kept for an hour, when the log tells.
-    #[serde(default, rename = "cacheWrite1h", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "cacheWrite1h",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub(super) cache_write_1h: Option<u64>,
     pub(super) cost_micros: Option<u64>,
 }
@@ -143,10 +147,15 @@ impl Ledger {
         if bytes.len() > MAX_BYTES {
             return Err("Usage ledger is too large".into());
         }
-        let mut ledger: Self = serde_json::from_slice(&bytes).map_err(|_| "Invalid usage ledger")?;
+        let mut ledger: Self =
+            serde_json::from_slice(&bytes).map_err(|_| "Invalid usage ledger")?;
         if ledger.version < VERSION {
             let owner = |key: &String| {
-                let row = ledger.rows.iter().rev().find(|r| owner_key(&r.provider, &r.session) == *key);
+                let row = ledger
+                    .rows
+                    .iter()
+                    .rev()
+                    .find(|r| owner_key(&r.provider, &r.session) == *key);
                 row.map(|r| Owner {
                     worker: r.worker.clone(),
                     worker_name: r.worker_name.clone(),
@@ -154,7 +163,10 @@ impl Ledger {
                     pane: r.pane.clone(),
                 })
             };
-            let all = ledger.owned.keys().map(|key| (key.clone(), owner(key).unwrap_or_default()));
+            let all = ledger
+                .owned
+                .keys()
+                .map(|key| (key.clone(), owner(key).unwrap_or_default()));
             let mut unread: BTreeMap<_, _> = all.collect();
             unread.extend(ledger.unread.take().unwrap_or_default());
             ledger.unread = Some(unread);
@@ -173,7 +185,8 @@ impl Ledger {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|_| "Cannot create usage ledger directory")?;
         }
-        super::super::fs::file::write_atomic(path, &bytes).map_err(|_| "Cannot save usage ledger".to_string())
+        super::super::fs::file::write_atomic(path, &bytes)
+            .map_err(|_| "Cannot save usage ledger".to_string())
     }
 
     /// An older ledger never said what was missing. Read its logs once more:

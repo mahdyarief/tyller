@@ -143,7 +143,9 @@ pub(super) fn scm_root_within(
 }
 
 /// `{spaceId, repoId, path, staged}` with `staged` defaulting to false.
-pub(super) fn git_diff_args(args: &serde_json::Value) -> Result<(String, String, String, bool), AccessError> {
+pub(super) fn git_diff_args(
+    args: &serde_json::Value,
+) -> Result<(String, String, String, bool), AccessError> {
     let obj = args
         .as_object()
         .ok_or_else(|| AccessError::invalid_request("unexpected argument"))?;
@@ -176,8 +178,15 @@ pub(super) fn repo_relative_path(
     path: &str,
 ) -> Result<std::path::PathBuf, AccessError> {
     let rel = std::path::Path::new(path);
-    if path.is_empty() || rel.is_absolute() || rel.components().any(|c| c == std::path::Component::ParentDir) {
-        return Err(AccessError::invalid_request("path must be repository-relative"));
+    if path.is_empty()
+        || rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(AccessError::invalid_request(
+            "path must be repository-relative",
+        ));
     }
     let joined = repo_root.join(rel);
     let real = match std::fs::canonicalize(&joined) {
@@ -205,10 +214,14 @@ pub(super) fn resolve_deleted_path(
     let mut cursor = joined;
     loop {
         let Some(name) = cursor.file_name() else {
-            return Err(AccessError::invalid_request("path must be repository-relative"));
+            return Err(AccessError::invalid_request(
+                "path must be repository-relative",
+            ));
         };
         let Some(parent) = cursor.parent() else {
-            return Err(AccessError::invalid_request("path must be repository-relative"));
+            return Err(AccessError::invalid_request(
+                "path must be repository-relative",
+            ));
         };
         tail.push(name);
         match std::fs::canonicalize(parent) {
@@ -248,13 +261,11 @@ pub(super) fn read_scoped_path(
     path: &str,
 ) -> Result<serde_json::Value, AccessError> {
     scoped::confine(display, canonical, path)?;
-    let real = std::fs::canonicalize(path)
-        .map_err(|_| AccessError::not_found("file not found"))?;
+    let real = std::fs::canonicalize(path).map_err(|_| AccessError::not_found("file not found"))?;
     if !real.starts_with(canonical) {
         return Err(AccessError::invalid_request("path escapes space root"));
     }
-    let meta = std::fs::metadata(&real)
-        .map_err(|_| AccessError::not_found("file not found"))?;
+    let meta = std::fs::metadata(&real).map_err(|_| AccessError::not_found("file not found"))?;
     if !meta.is_file() {
         return Err(AccessError::invalid_request("not a file"));
     }
@@ -272,8 +283,8 @@ pub(super) fn read_scoped_path(
     let mut bytes = Vec::with_capacity(size as usize);
     {
         use std::io::Read as _;
-        let file = std::fs::File::open(&real)
-            .map_err(|_| AccessError::not_found("file not found"))?;
+        let file =
+            std::fs::File::open(&real).map_err(|_| AccessError::not_found("file not found"))?;
         file.take(MAX_SCOPED_READ + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| AccessError::invalid_request("file unreadable"))?;

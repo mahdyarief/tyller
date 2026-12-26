@@ -55,7 +55,9 @@ pub async fn explorer_open(
         let canonical_str =
             resolve_authorized_root(&*ws, &display, &app.state::<WorkspaceRegistry>())?;
         {
-            let meta = ws.symlink_metadata(&canonical_str).map_err(|e| e.to_string())?;
+            let meta = ws
+                .symlink_metadata(&canonical_str)
+                .map_err(|e| e.to_string())?;
             if meta.kind != tyller_workspace_core::workspace::EntryKind::Dir {
                 return Err("explorer root must be a directory".into());
             }
@@ -214,11 +216,11 @@ pub async fn explorer_set_preferences(
 }
 
 mod mutations;
-pub use mutations::*;
 #[cfg(test)]
 use mutations::create_ancestor;
 #[cfg(test)]
 use mutations::plan_trash;
+pub use mutations::*;
 
 #[tauri::command]
 #[specta::specta]

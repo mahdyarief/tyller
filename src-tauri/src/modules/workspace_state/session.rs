@@ -113,13 +113,22 @@ pub(super) fn view_bytes(model: &Workspace) -> Vec<u8> {
     let mut panes = Vec::new();
     for space in model.spaces().iter() {
         for tab in &space.tabs {
-            let TabKind::Terminal(terminal) = &tab.kind else { continue };
+            let TabKind::Terminal(terminal) = &tab.kind else {
+                continue;
+            };
             collect_pane_projections(space.meta.id.as_str(), tab.id, &terminal.tree, &mut panes);
         }
     }
     view.panes = panes;
     let spaces: Vec<_> = model.spaces().iter().map(|s| s.meta.id.as_str()).collect();
-    serde_json::to_vec(&(view, spaces.iter().map(|id| model.space_view(id)).collect::<Vec<_>>())).unwrap_or_default()
+    serde_json::to_vec(&(
+        view,
+        spaces
+            .iter()
+            .map(|id| model.space_view(id))
+            .collect::<Vec<_>>(),
+    ))
+    .unwrap_or_default()
 }
 
 pub(super) fn new_boot_id() -> BootId {

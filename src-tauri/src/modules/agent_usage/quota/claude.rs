@@ -226,10 +226,7 @@ pub(super) fn fetch_claude(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
     match http_get_claude(deps, &creds.token) {
         Http::Timeout => (failure(CLAUDE_TIMEOUT_NOTE, now), None),
         Http::Network => (failure(CLAUDE_NETWORK, now), None),
-        Http::Status(401, _) => (
-            failure(CLAUDE_EXPIRED, now),
-            Some(Hold::Cred(creds.stamp)),
-        ),
+        Http::Status(401, _) => (failure(CLAUDE_EXPIRED, now), Some(Hold::Cred(creds.stamp))),
         Http::Status(403, _) => (
             failure(CLAUDE_FORBIDDEN, now),
             Some(Hold::Cred(creds.stamp)),
@@ -383,4 +380,3 @@ pub(super) fn map_claude_usage(value: &Value, at: u64) -> Option<Vec<Window>> {
     }
     Some(windows)
 }
-

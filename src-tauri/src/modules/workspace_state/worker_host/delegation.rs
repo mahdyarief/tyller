@@ -4,23 +4,23 @@ use super::super::{
     worker_roles::{Approval, Team},
 };
 use super::*;
+use crate::modules::agent_command::{self, ResolveError};
 use crate::modules::pty::worker::TypeBrief;
 use crate::modules::pty::PaneTarget;
-use crate::modules::agent_command::{self, ResolveError};
 use crate::modules::{agent_adapters::check_model, agent_resume};
 use tyller_state::settings::Settings;
 
-mod proposals;
 mod auto;
-mod replies;
 mod calls;
 mod dispatch;
+mod proposals;
+mod replies;
 
-pub(super) use proposals::*;
 pub(super) use auto::*;
-pub(super) use replies::*;
 pub(crate) use calls::*;
 use dispatch::*;
+pub(super) use proposals::*;
+pub(super) use replies::*;
 
 /// How long a proposal waits, and then again its review.
 /// A person who was away still finds the question. It ends with its coordinator.
@@ -44,7 +44,10 @@ impl Proposal {
         self.until > now && (self.revision == team.revision || !self.has_role())
     }
     fn has_role(&self) -> bool {
-        self.member.as_ref().or(self.claimed_member.as_ref()).is_some_and(|m| m.role.is_some())
+        self.member
+            .as_ref()
+            .or(self.claimed_member.as_ref())
+            .is_some_and(|m| m.role.is_some())
     }
 }
 pub(super) struct Stop {
@@ -103,16 +106,11 @@ impl Coordinator {
     /// team settings keeps the binding; proposals carry their own revision.
     fn settings_current(&self, meta: &SpaceMeta, team: &Team) -> bool {
         let pref = meta.orchestration.unwrap_or_default();
-        pref.enabled
-            && team.mcp
-            && pref.activation_epoch == self.epoch
+        pref.enabled && team.mcp && pref.activation_epoch == self.epoch
     }
     /// All checks that do not need the app state.
     pub(super) fn eligible(&self, meta: &SpaceMeta, team: &Team, attached: bool) -> bool {
-        self.live
-            && !self.talk.ended()
-            && self.settings_current(meta, team)
-            && attached
+        self.live && !self.talk.ended() && self.settings_current(meta, team) && attached
     }
     pub(super) fn valid(
         &self,
@@ -134,14 +132,22 @@ impl Coordinator {
             && owner == Some(meta.terminal_window())
     }
     fn attached(&self, app: &AppHandle, model: &Workspace, meta: &SpaceMeta) -> bool {
-        let target = app.state::<PtyState>().pane_target(self.pane, Some(self.pty));
+        let target = app
+            .state::<PtyState>()
+            .pane_target(self.pane, Some(self.pty));
         let owner = target.as_ref().map(|t| t.owner.as_ref());
         self.attached_to(model, meta, owner)
     }
     /// Follow the bound tab and drop what has expired.
     pub(super) fn refresh(&mut self, app: &AppHandle, model: &Workspace, view: &HostView) {
-        let space = model.spaces().iter().find(|s| s.meta.id == view.scope.space_id);
-        let present = app.state::<PtyState>().pane_target(self.pane, Some(self.pty)).is_some();
+        let space = model
+            .spaces()
+            .iter()
+            .find(|s| s.meta.id == view.scope.space_id);
+        let present = app
+            .state::<PtyState>()
+            .pane_target(self.pane, Some(self.pty))
+            .is_some();
         let live = u64::from(self.epoch) == view.activation_epoch
             && !self.talk.ended()
             && present
@@ -254,7 +260,11 @@ impl Coordinator {
     }
     /// When the next waiting decision expires.
     pub(super) fn next_expiry(&self) -> Option<u64> {
-        let open = self.proposals.values().filter(|p| p.member.is_some()).map(|p| p.until);
+        let open = self
+            .proposals
+            .values()
+            .filter(|p| p.member.is_some())
+            .map(|p| p.until);
         open.chain(self.stops.values().map(|s| s.until)).min()
     }
     /// What the panel lists from this binding.
@@ -296,7 +306,11 @@ impl Coordinator {
         if self.provider.is_none() {
             self.provider = Some(agent.to_owned());
         }
-        if self.provider.as_deref().is_some_and(|provider| self.talk.is_from(provider, agent)) {
+        if self
+            .provider
+            .as_deref()
+            .is_some_and(|provider| self.talk.is_from(provider, agent))
+        {
             self.talk.seen(id);
         }
     }
@@ -341,7 +355,8 @@ pub(super) fn member_view(
 impl Coordinator {
     /// Whether a next task already waits for this run.
     fn follows(&self, run: &str, now: u64) -> bool {
-        self.waiting(now, "").any(|m| m.origin.as_deref() == Some(run))
+        self.waiting(now, "")
+            .any(|m| m.origin.as_deref() == Some(run))
     }
 
     /// Whether a proposal for this task still waits for the person, also while
@@ -350,7 +365,10 @@ impl Coordinator {
         self.live
             && self.proposals.values().any(|p| {
                 p.until > now
-                    && p.member.as_ref().or(p.claimed_member.as_ref()).and_then(|m| m.task)
+                    && p.member
+                        .as_ref()
+                        .or(p.claimed_member.as_ref())
+                        .and_then(|m| m.task)
                         == Some(task)
             })
     }
@@ -372,7 +390,13 @@ impl Workers {
             .proposals
             .iter()
             .filter(|(_, p)| p.current(team, now) && p.member.is_some())
-            .map(|(id, p)| (id.clone(), p.until, p.member.clone().expect("checked above")))
+            .map(|(id, p)| {
+                (
+                    id.clone(),
+                    p.until,
+                    p.member.clone().expect("checked above"),
+                )
+            })
             .collect();
         open.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
         let members: Vec<Member> = open.iter().map(|(_, _, m)| m.clone()).collect();

@@ -223,7 +223,16 @@ pub fn run_grep(
             &|| false,
         )?;
         return Ok(GrepResponse {
-            hits: core.hits.into_iter().map(|h| GrepHit { path: h.path, rel: h.rel, line: h.line, text: h.text }).collect(),
+            hits: core
+                .hits
+                .into_iter()
+                .map(|h| GrepHit {
+                    path: h.path,
+                    rel: h.rel,
+                    line: h.line,
+                    text: h.text,
+                })
+                .collect(),
             truncated: core.truncated,
             files_scanned: core.files_scanned,
             cancelled: core.cancelled,
@@ -300,7 +309,16 @@ pub fn run_grep_interactive(
             cancel,
         )?;
         return Ok(GrepResponse {
-            hits: core.hits.into_iter().map(|h| GrepHit { path: h.path, rel: h.rel, line: h.line, text: h.text }).collect(),
+            hits: core
+                .hits
+                .into_iter()
+                .map(|h| GrepHit {
+                    path: h.path,
+                    rel: h.rel,
+                    line: h.line,
+                    text: h.text,
+                })
+                .collect(),
             truncated: core.truncated,
             files_scanned: core.files_scanned,
             cancelled: core.cancelled,
@@ -365,7 +383,14 @@ pub fn run_glob(
             max_results,
         })?;
         return Ok(GlobResponse {
-            hits: core.hits.into_iter().map(|h| GlobHit { path: h.path, rel: h.rel }).collect(),
+            hits: core
+                .hits
+                .into_iter()
+                .map(|h| GlobHit {
+                    path: h.path,
+                    rel: h.rel,
+                })
+                .collect(),
             truncated: core.truncated,
         });
     }

@@ -28,11 +28,11 @@ pub(super) fn parse_args(mut args: Vec<OsString>) -> Result<Config, CliError> {
         Some("ping") => request_without_params(args, METHOD_PING)?,
         Some("capabilities") => request_without_params(args, METHOD_CAPABILITIES)?,
         Some("identify") => request_without_params(args, METHOD_IDENTIFY)?,
-        Some("terminals") => request_without_params(args,"list_terminals")?,
-        Some("selection") => request_without_params(args,"get_selection")?,
-        Some("notify") => public::parse("notify",args)?,
-        Some("layout") => public::parse("manage_layout",args)?,
-        Some("context") => request_without_params(args,"get_context")?,
+        Some("terminals") => request_without_params(args, "list_terminals")?,
+        Some("selection") => request_without_params(args, "get_selection")?,
+        Some("notify") => public::parse("notify", args)?,
+        Some("layout") => public::parse("manage_layout", args)?,
+        Some("context") => request_without_params(args, "get_context")?,
         Some("diff") => public::parse("show_diff", args)?,
         Some("preview") => public::parse("show_preview", args)?,
         Some("diagnostics") => public::parse("get_diagnostics", args)?,
@@ -182,7 +182,9 @@ fn parse_remote(args: Vec<OsString>) -> Result<Action, CliError> {
             })
         }
         Some("assign") => parse_remote_assign(args.collect()),
-        _ => Err(usage_error("unknown remote command; expected inventory or assign")),
+        _ => Err(usage_error(
+            "unknown remote command; expected inventory or assign",
+        )),
     }
 }
 
@@ -244,8 +246,7 @@ fn parse_remote_assign(args: Vec<OsString>) -> Result<Action, CliError> {
         index += 1;
     }
     let device = device.ok_or_else(|| usage_error("remote assign requires --device ID"))?;
-    let expected_epoch =
-        epoch.ok_or_else(|| usage_error("remote assign requires --epoch N"))?;
+    let expected_epoch = epoch.ok_or_else(|| usage_error("remote assign requires --epoch N"))?;
     if clear && !spaces.is_empty() {
         return Err(usage_error("--clear cannot be combined with --space"));
     }

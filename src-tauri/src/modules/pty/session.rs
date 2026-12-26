@@ -16,30 +16,29 @@ use super::terminal_colors::{ColorState, TerminalColors};
 
 mod app_host;
 mod input;
+mod lifecycle;
 mod pipeline;
 mod spawn;
-mod lifecycle;
 
-pub(super) use app_host::{app_host, name_worker};
 pub use app_host::spawn;
+pub(super) use app_host::{app_host, name_worker};
+use input::{queue_reply, type_resume, InputMessage, InputPayload};
 pub(super) use lifecycle::drop_session;
 #[cfg(windows)]
 use lifecycle::CONPTY_LIFECYCLE_LOCK;
 #[cfg(any(windows, all(test, unix)))]
 use lifecycle::{close_pseudoconsole, lock_lifecycle};
-use input::{queue_reply, type_resume, InputMessage, InputPayload};
 pub(super) use pipeline::run;
 pub(super) use spawn::{spawn_with, spawn_with_redaction, spawn_with_resume, Parts};
 
-#[cfg(all(test, unix))]
-use app_host::model_signal;
 #[cfg(all(test, unix, feature = "native-vt"))]
 use app_host::init_native;
+#[cfg(all(test, unix))]
+use app_host::model_signal;
 #[cfg(all(test, unix))]
 use input::{entered, only_reports, only_wheel_reports};
 
 pub(super) const NATIVE_INIT_FAILURE: &str = "native terminal initialization failed:";
-
 
 #[cfg(all(test, unix))]
 #[path = "tests/agent_inputs.rs"]
@@ -201,8 +200,12 @@ impl Session {
         self.submitted.subscribe()
     }
     #[cfg(all(test, unix))]
-    pub(crate) fn replay_snapshot(&self) -> (u64, u64, Vec<u8>) { self.output.replay_snapshot() }
-    pub(crate) fn replay_since(&self, seq: u64) -> super::queue::ReplaySince { self.output.replay_since(seq) }
+    pub(crate) fn replay_snapshot(&self) -> (u64, u64, Vec<u8>) {
+        self.output.replay_snapshot()
+    }
+    pub(crate) fn replay_since(&self, seq: u64) -> super::queue::ReplaySince {
+        self.output.replay_since(seq)
+    }
     /// Output that rebuilds this terminal for a viewer that starts empty. A
     /// log that lost its front cannot do that, so the host's own model writes
     /// the terminal down; only an idle shell keeps the log, with its marks.
@@ -221,7 +224,11 @@ impl Session {
         // Only the copy is taken under the lock the reader needs. A failure
         // here must not end the terminal, as a failed `run` does.
         let frozen = self.native.as_ref()?.run("freeze", |model| {
-            Ok((model.terminal.freeze(), self.output.replay_seq(), model.grid()))
+            Ok((
+                model.terminal.freeze(),
+                self.output.replay_seq(),
+                model.grid(),
+            ))
         });
         let (frozen, seq, (cols, rows)) = frozen.ok()?;
         match frozen.and_then(|frozen| frozen.replay()) {
@@ -272,16 +279,24 @@ impl Session {
             super::foreground::shell_has_children(self.shell_pid)
         }
     }
-    pub(crate) fn replay_subscribe(&self) -> watch::Receiver<u64> { self.output.replay_subscribe() }
-    pub(crate) fn colors_now(&self) -> Option<TerminalColors> { self.colors.snapshot() }
+    pub(crate) fn replay_subscribe(&self) -> watch::Receiver<u64> {
+        self.output.replay_subscribe()
+    }
+    pub(crate) fn colors_now(&self) -> Option<TerminalColors> {
+        self.colors.snapshot()
+    }
     /// The shell's grid as the kernel has it, whoever resized it last.
     pub(crate) fn size_now(&self) -> Option<(u16, u16)> {
         let master = self.master.lock().unwrap();
         let size = master.as_ref()?.get_size().ok()?;
         Some((size.cols, size.rows))
     }
-    pub(crate) fn is_finished(&self) -> bool { self.finished.load(std::sync::atomic::Ordering::Acquire) }
-    pub(crate) fn exit_code_now(&self) -> Option<i32> { self.output.summary().exit_code }
+    pub(crate) fn is_finished(&self) -> bool {
+        self.finished.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub(crate) fn exit_code_now(&self) -> Option<i32> {
+        self.output.summary().exit_code
+    }
     pub(super) fn diagnostics(&self) -> OutputDiagnostics {
         OutputDiagnostics {
             shell_pid: self.shell_pid,
@@ -345,8 +360,13 @@ impl Session {
     pub(crate) fn resize(&self, size: PtySize) -> Result<(), String> {
         let master = self.master.lock().unwrap();
         let master = master.as_ref().ok_or("PTY has exited")?;
-        if let Some(old) = master.get_size().ok().filter(|old| (old.cols, old.rows) != (size.cols, size.rows)) {
-            self.output.record_size((old.cols, old.rows), (size.cols, size.rows));
+        if let Some(old) = master
+            .get_size()
+            .ok()
+            .filter(|old| (old.cols, old.rows) != (size.cols, size.rows))
+        {
+            self.output
+                .record_size((old.cols, old.rows), (size.cols, size.rows));
         }
         #[cfg(feature = "native-vt")]
         if let Some(native) = &self.native {
@@ -413,7 +433,6 @@ impl Session {
                 .map_err(NativeFailure::fault)
         })
     }
-
 }
 
 type CommitOpen = Box<dyn FnOnce(&Arc<Session>) -> Result<(), String> + Send>;

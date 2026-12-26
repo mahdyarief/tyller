@@ -120,7 +120,12 @@ fn an_empty_prompt_command_array_keeps_the_bash_hook() {
     else {
         return;
     };
-    if String::from_utf8_lossy(&version.stdout).trim().parse::<u32>().unwrap_or(0) < 501 {
+    if String::from_utf8_lossy(&version.stdout)
+        .trim()
+        .parse::<u32>()
+        .unwrap_or(0)
+        < 501
+    {
         return;
     }
 

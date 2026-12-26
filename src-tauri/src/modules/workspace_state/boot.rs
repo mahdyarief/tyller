@@ -65,10 +65,20 @@ pub(super) fn authorize_saved_space_roots(
         }
     }
 
-    let spaces: Vec<(String, Option<String>, tyller_state::workspace::WorkspaceEnv)> = model
+    let spaces: Vec<(
+        String,
+        Option<String>,
+        tyller_state::workspace::WorkspaceEnv,
+    )> = model
         .spaces()
         .iter()
-        .map(|space| (space.meta.id.clone(), space.meta.root.clone(), space.meta.env.clone()))
+        .map(|space| {
+            (
+                space.meta.id.clone(),
+                space.meta.root.clone(),
+                space.meta.env.clone(),
+            )
+        })
         .collect();
     for (id, root, env) in spaces {
         if remote_preserved.contains(&id) {
@@ -122,7 +132,9 @@ pub(super) fn boot(app: &AppHandle) -> Result<(), String> {
     if slot.is_some() {
         return Ok(());
     }
-    let path = app.path().resolve(WORKSPACE_STORE_NAME, tauri::path::BaseDirectory::AppData)
+    let path = app
+        .path()
+        .resolve(WORKSPACE_STORE_NAME, tauri::path::BaseDirectory::AppData)
         .map_err(|e| e.to_string())?;
     let path = dunce::simplified(&path).to_path_buf();
     let mut model = match std::fs::read(&path) {
@@ -163,7 +175,10 @@ pub(super) fn boot(app: &AppHandle) -> Result<(), String> {
     };
     let registry = app.state::<workspace::WorkspaceRegistry>();
     if let Some(restored_home) = &restored_home {
-        let _ = registry.authorize(workspace::resolve_path(restored_home, &workspace::core_env(env)));
+        let _ = registry.authorize(workspace::resolve_path(
+            restored_home,
+            &workspace::core_env(env),
+        ));
     }
     let launch_dir = Some(fs::to_canon(workspace::resolve_launch_dir()));
     {

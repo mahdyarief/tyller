@@ -17,7 +17,11 @@ fn junction(link: &Path, target: &Path) {
         ))
         .output()
         .unwrap();
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 }
 
 /// A name with an unpaired surrogate spells as `repo\u{FFFD}`, the same
@@ -29,9 +33,9 @@ fn a_path_that_cannot_be_spelled_exactly_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let ws = HostWorkspace::new(WorkspaceEnv::Local);
     let granted = dir.path().join("repo\u{FFFD}");
-    let lossy = dir
-        .path()
-        .join(std::ffi::OsString::from_wide(&[0x72, 0x65, 0x70, 0x6f, 0xD800]));
+    let lossy = dir.path().join(std::ffi::OsString::from_wide(&[
+        0x72, 0x65, 0x70, 0x6f, 0xD800,
+    ]));
     fs::create_dir(&granted).unwrap();
     fs::create_dir(&lossy).unwrap();
     fs::write(lossy.join("private.txt"), b"SECRET").unwrap();
@@ -102,6 +106,10 @@ fn confined_reads_follow_the_opened_file_through_a_junction() {
     ));
     fs::write(inside.join("a.txt"), b"ok").unwrap();
     let read = ws.read_confined(&path("a.txt"), &request).unwrap();
-    assert_eq!(read.real_path, path("a.txt"), "the stripped, forward-slash spelling");
+    assert_eq!(
+        read.real_path,
+        path("a.txt"),
+        "the stripped, forward-slash spelling"
+    );
     assert_eq!(read.bytes, b"ok");
 }

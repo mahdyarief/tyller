@@ -29,7 +29,9 @@ fn worker_still(app: &AppHandle, space: &str, run_id: &str, pty: u32) -> bool {
     let state = app.state::<Mutex<Workers>>();
     app.state::<WorkspaceService>()
         .with_session(|s| {
-            let Ok(host) = state.lock() else { return Ok(false) };
+            let Ok(host) = state.lock() else {
+                return Ok(false);
+            };
             let attached = host.live.get(run_id).is_some_and(|run| {
                 visible_leaf(app, &s.model, space, run.tab, run.pane, pty).is_ok()
             });
@@ -42,10 +44,13 @@ fn coordinator_still(app: &AppHandle, space: &str, pty: u32) -> bool {
     let state = app.state::<Mutex<Workers>>();
     app.state::<WorkspaceService>()
         .with_session(|s| {
-            let Ok(host) = state.lock() else { return Ok(false) };
-            let attached = host.coordinators.get(space).is_some_and(|c| {
-                visible_leaf(app, &s.model, space, c.tab, c.pane, pty).is_ok()
-            });
+            let Ok(host) = state.lock() else {
+                return Ok(false);
+            };
+            let attached = host
+                .coordinators
+                .get(space)
+                .is_some_and(|c| visible_leaf(app, &s.model, space, c.tab, c.pane, pty).is_ok());
             Ok(host.still_coordinator(space, pty, attached))
         })
         .unwrap_or(false)
@@ -63,12 +68,22 @@ fn type_brief_in_background(
     still: impl Fn(&AppHandle) -> bool + Send + 'static,
     store: impl FnOnce(&AppHandle, TypeBrief) + Send + 'static,
 ) -> bool {
-    type_brief_with_spawn(app, label, space, pty, text, still, store, |work| {
-        std::thread::Builder::new()
-            .name("tyller-type-brief".into())
-            .spawn(work)
-            .map(|_| ())
-    }, panel_topic::sync)
+    type_brief_with_spawn(
+        app,
+        label,
+        space,
+        pty,
+        text,
+        still,
+        store,
+        |work| {
+            std::thread::Builder::new()
+                .name("tyller-type-brief".into())
+                .spawn(work)
+                .map(|_| ())
+        },
+        panel_topic::sync,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -108,7 +123,13 @@ pub(super) fn type_brief_with_spawn<R: tauri::Runtime>(
     true
 }
 
-pub(super) fn type_worker_brief(app: &AppHandle, space: &str, run_id: &str, pty: u32, text: String) -> bool {
+pub(super) fn type_worker_brief(
+    app: &AppHandle,
+    space: &str,
+    run_id: &str,
+    pty: u32,
+    text: String,
+) -> bool {
     let still_space = space.to_owned();
     let still_run = run_id.to_owned();
     let store_space = space.to_owned();
@@ -150,19 +171,26 @@ pub(super) fn type_coordinator_brief(app: &AppHandle, space: &str, pty: u32, tex
 
 impl Workers {
     pub(super) fn still_typing(&self, run_id: &str, space: &str, pty: u32, attached: bool) -> bool {
-        attached && self.live.get(run_id).is_some_and(|run| typing_run(run, space, pty))
+        attached
+            && self
+                .live
+                .get(run_id)
+                .is_some_and(|run| typing_run(run, space, pty))
     }
 
     pub(super) fn still_coordinator(&self, space: &str, pty: u32, attached: bool) -> bool {
         attached
-            && self.coordinators.get(space).is_some_and(|c| {
-                c.live && !c.by_hand && c.pty == pty && c.paste.is_some()
-            })
+            && self
+                .coordinators
+                .get(space)
+                .is_some_and(|c| c.live && !c.by_hand && c.pty == pty && c.paste.is_some())
     }
 
     /// Records a typing result unless the run was taken over or dismissed.
     pub(super) fn worker_typed(&mut self, space: &str, run_id: &str, pty: u32, result: TypeBrief) {
-        let Some(run) = self.live.get_mut(run_id) else { return };
+        let Some(run) = self.live.get_mut(run_id) else {
+            return;
+        };
         if typing_run(run, space, pty) {
             run.type_result(result);
         }
@@ -170,13 +198,20 @@ impl Workers {
 
     /// Records a typing result for a coordinator that Tyller started.
     pub(super) fn coordinator_typed(&mut self, space: &str, pty: u32, result: TypeBrief) {
-        let Some(c) = self.coordinators.get_mut(space) else { return };
+        let Some(c) = self.coordinators.get_mut(space) else {
+            return;
+        };
         if c.pty == pty && c.live && !c.by_hand && c.paste.is_some() {
             c.type_result(result);
         }
     }
 
-    pub(super) fn dismiss_brief(&mut self, view: &HostView, run_id: &str, revision: u64) -> Result<(), String> {
+    pub(super) fn dismiss_brief(
+        &mut self,
+        view: &HostView,
+        run_id: &str,
+        revision: u64,
+    ) -> Result<(), String> {
         let run = self
             .live
             .get_mut(run_id)
@@ -193,7 +228,9 @@ impl Workers {
             if run.watched || run.paste.is_none() {
                 continue;
             }
-            let Some(session) = app.state::<PtyState>().session_handle(run.pty) else { continue };
+            let Some(session) = app.state::<PtyState>().session_handle(run.pty) else {
+                continue;
+            };
             run.watched = true;
             let (app, id, mut enter) = (app.clone(), id.clone(), session.submitted());
             tauri::async_runtime::spawn(async move {

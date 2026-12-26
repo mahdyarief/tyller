@@ -18,7 +18,6 @@ use crate::modules::web_remote::WebRemoteState;
 mod spaces;
 mod tabs;
 
-
 /// The gap among all of a space's tabs for a gap among the ones `/app/`
 /// sees (`visible`, in order, as indexes into the full list).
 pub(crate) fn full_gap(visible: &[usize], gap: usize) -> Option<usize> {
@@ -179,8 +178,10 @@ fn page_spaces(
     seen: &mut HashMap<String, String>,
     allowed: impl Fn(&str) -> bool,
 ) -> PageSpaces {
-    let mut hosted =
-        model.spaces().iter().filter(|s| s.meta.window() == page.label && allowed(&s.meta.id));
+    let mut hosted = model
+        .spaces()
+        .iter()
+        .filter(|s| s.meta.window() == page.label && allowed(&s.meta.id));
     if let Some(first) = hosted.next() {
         let id = std::iter::once(first)
             .chain(hosted)
@@ -195,14 +196,19 @@ fn page_spaces(
     }
     let elsewhere = seen.get(page.label).filter(|id| {
         allowed(id)
-            && model.spaces().iter().any(|s| {
-                &s.meta.id == *id && label_is_of_device(s.meta.window(), page.device_id)
-            })
+            && model
+                .spaces()
+                .iter()
+                .any(|s| &s.meta.id == *id && label_is_of_device(s.meta.window(), page.device_id))
     });
     if let Some(id) = elsewhere {
         return PageSpaces::Taken(id.clone());
     }
-    let from = page.headless.then_some("main").into_iter().chain(page.closed.iter().map(String::as_str));
+    let from = page
+        .headless
+        .then_some("main")
+        .into_iter()
+        .chain(page.closed.iter().map(String::as_str));
     for from in from.filter(|from| *from != page.label) {
         let ids = model.host_spaces_of(from, page.label, &allowed);
         if !ids.is_empty() {

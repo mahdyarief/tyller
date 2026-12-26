@@ -244,13 +244,10 @@ pub fn run(
             // Reused for every filtered read: no per-chunk allocation.
             let mut filtered: Vec<u8> = Vec::with_capacity(READ_BUF);
             let mut da_filter = DaFilter::with_colors(color_state);
-            let mut agent_detect = AgentDetector::with_link(link).with_facts(
-                facts_r.clone(),
-                {
-                    let events = events_r.clone();
-                    Arc::new(move || events.facts_changed())
-                },
-            );
+            let mut agent_detect = AgentDetector::with_link(link).with_facts(facts_r.clone(), {
+                let events = events_r.clone();
+                Arc::new(move || events.facts_changed())
+            });
             let mut first_byte = false;
             loop {
                 match reader.read(&mut buf) {
@@ -287,12 +284,8 @@ pub fn run(
                                 if let Some(resume) = resume.take() {
                                     let mut bytes = resume.line.into_bytes();
                                     bytes.push(b'\n');
-                                    let sent = input
-                                        .try_send(InputMessage {
-                                            bytes,
-                                            done: None,
-                                        })
-                                        .is_ok();
+                                    let sent =
+                                        input.try_send(InputMessage { bytes, done: None }).is_ok();
                                     if !sent {
                                         log::debug!("resume line dropped: input queue is full");
                                     }

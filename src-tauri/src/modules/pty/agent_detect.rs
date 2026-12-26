@@ -54,7 +54,9 @@ enum Status {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Transition {
-    Started { agent: String },
+    Started {
+        agent: String,
+    },
     Working,
     Attention,
     Finished,
@@ -366,9 +368,9 @@ impl AgentLink {
 }
 
 mod detector;
-pub use detector::{local_host_name, AgentDetector};
 #[cfg(test)]
 use detector::osc7_cwd;
+pub use detector::{local_host_name, AgentDetector};
 
 fn is_conemu_command(pt: &[u8]) -> bool {
     let digits = pt.iter().take_while(|c| c.is_ascii_digit()).count();

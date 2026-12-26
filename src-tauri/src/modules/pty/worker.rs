@@ -223,7 +223,10 @@ pub(crate) fn spawn_worker(
         )
         .map(|session| {
             session::name_worker(&session, freebuff, &signal);
-            let ended = Ended { exited: session.exited.clone(), pid: session.shell_pid };
+            let ended = Ended {
+                exited: session.exited.clone(),
+                pid: session.shell_pid,
+            };
             exit.armed(ended.clone());
             (id, ended)
         })
@@ -249,7 +252,13 @@ fn continued_command(
     let argv = AgentName::parse(&identity.agent)
         .and_then(|name| resume_argv(name, &identity.session_id))
         .ok_or("Invalid session identity.")?;
-    let launch = Launch { command: String::new(), argv, env: Vec::new(), manual: true, auto: false };
+    let launch = Launch {
+        command: String::new(),
+        argv,
+        env: Vec::new(),
+        manual: true,
+        auto: false,
+    };
     command_for(&launch, root, login_path, None)
 }
 
@@ -267,12 +276,23 @@ pub(crate) fn spawn_continued(
     let state = app.state::<PtyState>();
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     let owner: Arc<str> = Arc::from(window);
-    state.begin_open(id, owner.clone(), || app.get_webview_window(window).is_some())?;
+    state.begin_open(id, owner.clone(), || {
+        app.get_webview_window(window).is_some()
+    })?;
 
     let spawned = (|| {
         let host = session::app_host(
-            id, app.clone(), owner, state.hub.clone(), PresentationClass::Hidden,
-            WORKER_COLS, WORKER_ROWS, false, None, Some(pane_id), Some(tab_id),
+            id,
+            app.clone(),
+            owner,
+            state.hub.clone(),
+            PresentationClass::Hidden,
+            WORKER_COLS,
+            WORKER_ROWS,
+            false,
+            None,
+            Some(pane_id),
+            Some(tab_id),
             cfg!(feature = "native-vt"),
         )?;
         let signal = host.signal.clone();
@@ -281,11 +301,19 @@ pub(crate) fn spawn_continued(
         // Do not report spawn errors with argv or the agent's diagnostic text.
         session::spawn_with_redaction(
             host,
-            PtySize { rows: WORKER_ROWS, cols: WORKER_COLS, pixel_width: 0, pixel_height: 0 },
+            PtySize {
+                rows: WORKER_ROWS,
+                cols: WORKER_COLS,
+                pixel_width: 0,
+                pixel_height: 0,
+            },
             move || Ok(command),
             identity.session_id.as_bytes(),
-        ).map_err(|_| "Could not start the agent. Check that it is installed and on PATH.")?;
-        signal(super::agent_detect::Transition::Started { agent: identity.agent.clone() });
+        )
+        .map_err(|_| "Could not start the agent. Check that it is installed and on PATH.")?;
+        signal(super::agent_detect::Transition::Started {
+            agent: identity.agent.clone(),
+        });
         Ok(id)
     })();
     state.cancel_open(id);
@@ -301,11 +329,7 @@ fn watch_ended(ended: Ended, wake: impl FnOnce() + Send + 'static) {
     watch_ended_limited(ended, STOP_END_LIMIT, wake);
 }
 
-fn watch_ended_limited(
-    ended: Ended,
-    limit: Duration,
-    wake: impl FnOnce() + Send + 'static,
-) {
+fn watch_ended_limited(ended: Ended, limit: Duration, wake: impl FnOnce() + Send + 'static) {
     if ended.now() {
         wake();
         return;
@@ -333,7 +357,10 @@ fn stop_with(
     wake: impl FnOnce() + Send + 'static,
 ) -> Result<(), String> {
     let session = state.take(id).ok_or("worker exited")?;
-    let ended = Ended { exited: session.exited.clone(), pid: session.shell_pid };
+    let ended = Ended {
+        exited: session.exited.clone(),
+        pid: session.shell_pid,
+    };
     super::reap(id, session, "worker-stop");
     watch_ended(ended, wake);
     Ok(())
@@ -367,7 +394,10 @@ impl Ended {
 
     #[cfg(test)]
     pub(crate) fn fake(exited: bool) -> Self {
-        Self { exited: Arc::new(AtomicBool::new(exited)), pid: i32::MAX as u32 }
+        Self {
+            exited: Arc::new(AtomicBool::new(exited)),
+            pid: i32::MAX as u32,
+        }
     }
 
     #[cfg(test)]
@@ -402,12 +432,7 @@ fn group_gone(_pid: u32) -> bool {
 /// Spawns a hidden worker-like session into `state`, wired exactly as
 /// `spawn_worker` wires it, for real-PTY tests without the app.
 #[cfg(all(test, unix))]
-pub(crate) fn spawn_probe(
-    state: &PtyState,
-    id: u32,
-    pane: u32,
-    command: CommandBuilder,
-) -> Ended {
+pub(crate) fn spawn_probe(state: &PtyState, id: u32, pane: u32, command: CommandBuilder) -> Ended {
     use crate::modules::pty::agent_detect::AgentLink;
     use crate::modules::pty::hub::Hub;
     use crate::modules::pty::session::{spawn_with, Host};
@@ -434,7 +459,10 @@ pub(crate) fn spawn_probe(
     };
     let (host, exit) = with_exit_wake(host, state.wake_handle());
     let session = spawn_with(host, PtySize::default(), || Ok(command)).unwrap();
-    let ended = Ended { exited: session.exited.clone(), pid: session.shell_pid };
+    let ended = Ended {
+        exited: session.exited.clone(),
+        pid: session.shell_pid,
+    };
     exit.armed(ended.clone());
     state.sessions.write().unwrap().insert(id, session);
     ended

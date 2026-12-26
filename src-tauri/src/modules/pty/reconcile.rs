@@ -22,8 +22,8 @@ use std::sync::Mutex;
 #[cfg(test)]
 pub(super) use tyller_state::workspace::{BootId, LifecycleCode, PaneId};
 pub use tyller_state::workspace::{
-    DurableSpaceId, HostId, LifecycleError, PaneKey,
-    PaneProjection, PaneStatus, PtyInstanceId, SessionId, Stamp, Target,
+    DurableSpaceId, HostId, LifecycleError, PaneKey, PaneProjection, PaneStatus, PtyInstanceId,
+    SessionId, Stamp, Target,
 };
 
 // ------------------------------------------------------- trusted owners
@@ -82,7 +82,11 @@ impl ReconcileState {
         let mut old = target.clone();
         old.pane.space_id = DurableSpaceId(from.to_owned());
         let mut owners = self.owners.lock().unwrap();
-        if owners.contains_key(&target.pane) || !owners.get(&old.pane).is_some_and(|record| record.target == old && !record.exited) {
+        if owners.contains_key(&target.pane)
+            || !owners
+                .get(&old.pane)
+                .is_some_and(|record| record.target == old && !record.exited)
+        {
             return;
         }
         if let Some(mut record) = owners.remove(&old.pane) {
@@ -100,7 +104,10 @@ impl ReconcileState {
 
     pub(crate) fn remove_target(&self, pane: &PaneKey, target: &Target) {
         let mut owners = self.owners.lock().unwrap();
-        if owners.get(pane).is_some_and(|record| record.target == *target) {
+        if owners
+            .get(pane)
+            .is_some_and(|record| record.target == *target)
+        {
             owners.remove(pane);
         }
     }

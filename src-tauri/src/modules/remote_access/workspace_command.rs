@@ -42,9 +42,7 @@ impl SolidAccess {
                 if !scope.space_ids.contains(space_id) {
                     return Err(AccessError::not_found("space not granted"));
                 }
-                let meta = self
-                    .workspace_service()
-                    .remote_space_meta(space_id)?;
+                let meta = self.workspace_service().remote_space_meta(space_id)?;
                 if meta.is_none() {
                     return Err(AccessError::not_found("No such space."));
                 }
@@ -107,8 +105,12 @@ impl SolidAccess {
                     .map(|v| v.as_str().map(str::to_string))
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| AccessError::invalid_request("invalid orderedIds"))?;
-                self.workspace_service()
-                    .remote_reorder_spaces(&self.app, scope, &ordered_ids, &stamp)?;
+                self.workspace_service().remote_reorder_spaces(
+                    &self.app,
+                    scope,
+                    &ordered_ids,
+                    &stamp,
+                )?;
             }
             "retargetPath" => {
                 let from = command
@@ -173,7 +175,9 @@ impl SolidAccess {
                     .map(|state| state.devices().has_app(&scope.device_id))
                     .unwrap_or(false);
                 if !can_create {
-                    return Err(AccessError::denied("folder is outside the spaces this device can use"));
+                    return Err(AccessError::denied(
+                        "folder is outside the spaces this device can use",
+                    ));
                 }
                 if !std::path::Path::new(root).is_absolute()
                     || std::path::Path::new(root)
@@ -193,7 +197,12 @@ impl SolidAccess {
                         .map_err(|error| AccessError::invalid_request(&error.to_string()))?;
                     let label = self.relay_label_of(scope)?;
                     self.workspace_service().remote_create_space(
-                        &self.app, scope, name, (&verified, env), &label, Some(&stamp),
+                        &self.app,
+                        scope,
+                        name,
+                        (&verified, env),
+                        &label,
+                        Some(&stamp),
                     )?
                 } else {
                     let verified = std::fs::canonicalize(root)
@@ -243,10 +252,7 @@ impl SolidAccess {
                     .unwrap_or(true);
                 let terminal_info = match &tab {
                     tyller_state::workspace::OpenTab::Terminal {
-                        cwd,
-                        blocks,
-                        shell,
-                        ..
+                        cwd, blocks, shell, ..
                     } => Some((cwd.clone(), *blocks, shell.clone())),
                     _ => None,
                 };
@@ -258,7 +264,8 @@ impl SolidAccess {
                             space_id: space_id.to_string(),
                             cwd,
                         };
-                        self.workspace_service().remote_open(&self.app, space_id, command, &stamp)?
+                        self.workspace_service()
+                            .remote_open(&self.app, space_id, command, &stamp)?
                     }
                     tab => self
                         .workspace_service()
@@ -290,9 +297,13 @@ impl SolidAccess {
                 if !scope.space_ids.contains(space_id) {
                     return Err(AccessError::not_found("space not granted"));
                 }
-                let result = self
-                    .workspace_service()
-                    .remote_remove_space(&self.app, scope, space_id, command["confirmed"] == true, &stamp)?;
+                let result = self.workspace_service().remote_remove_space(
+                    &self.app,
+                    scope,
+                    space_id,
+                    command["confirmed"] == true,
+                    &stamp,
+                )?;
                 return Ok(result);
             }
             "reorderTabByGap" => {
@@ -314,10 +325,13 @@ impl SolidAccess {
                     serde_json::from_value(command.clone()).map_err(|_| {
                         AccessError::invalid_request("invalid reorderWorkspaceByGap")
                     })?;
-                let tyller_state::workspace::WorkspaceCommand::ReorderWorkspaceByGap { tab_id, .. } =
-                    parsed
+                let tyller_state::workspace::WorkspaceCommand::ReorderWorkspaceByGap {
+                    tab_id, ..
+                } = parsed
                 else {
-                    return Err(AccessError::invalid_request("invalid reorderWorkspaceByGap"));
+                    return Err(AccessError::invalid_request(
+                        "invalid reorderWorkspaceByGap",
+                    ));
                 };
                 // shortcut: a page sees every kind of tab, so its gap is the Space's;
                 // map it as `remote_reorder_tab` does once a kind is hidden from pages.
@@ -355,8 +369,14 @@ impl SolidAccess {
                 else {
                     return Err(AccessError::invalid_request("invalid placeTab"));
                 };
-                self.workspace_service()
-                    .remote_place_tab(&self.app, scope, tab_id, target_tab_id, edge, &stamp)?;
+                self.workspace_service().remote_place_tab(
+                    &self.app,
+                    scope,
+                    tab_id,
+                    target_tab_id,
+                    edge,
+                    &stamp,
+                )?;
             }
             "splitCard" => {
                 let parsed: tyller_state::workspace::WorkspaceCommand =
@@ -370,14 +390,21 @@ impl SolidAccess {
                 else {
                     return Err(AccessError::invalid_request("invalid splitCard"));
                 };
-                self.workspace_service()
-                    .remote_split_card(&self.app, scope, tab_id, target_tab_id, edge, &stamp)?;
+                self.workspace_service().remote_split_card(
+                    &self.app,
+                    scope,
+                    tab_id,
+                    target_tab_id,
+                    edge,
+                    &stamp,
+                )?;
             }
             "joinCard" => {
                 let parsed: tyller_state::workspace::WorkspaceCommand =
                     serde_json::from_value(command.clone())
                         .map_err(|_| AccessError::invalid_request("invalid joinCard"))?;
-                let tyller_state::workspace::WorkspaceCommand::JoinCard { tab_id, activate } = parsed
+                let tyller_state::workspace::WorkspaceCommand::JoinCard { tab_id, activate } =
+                    parsed
                 else {
                     return Err(AccessError::invalid_request("invalid joinCard"));
                 };
@@ -397,19 +424,25 @@ impl SolidAccess {
                     select_docs_for_scope(&mut docs, scope, space_id, tab_id)?;
                 }
                 // The tab in front of the desktop stays as it is.
-                let join = tyller_state::workspace::WorkspaceCommand::JoinCard { tab_id, activate: false };
+                let join = tyller_state::workspace::WorkspaceCommand::JoinCard {
+                    tab_id,
+                    activate: false,
+                };
                 service.remote_edit_tab(&self.app, scope, tab_id, join, &stamp)?;
             }
             "resizeCards" => {
                 let parsed: tyller_state::workspace::WorkspaceCommand =
                     serde_json::from_value(command.clone())
                         .map_err(|_| AccessError::invalid_request("invalid resizeCards"))?;
-                let tyller_state::workspace::WorkspaceCommand::ResizeCards { space_id, .. } = &parsed
+                let tyller_state::workspace::WorkspaceCommand::ResizeCards { space_id, .. } =
+                    &parsed
                 else {
                     return Err(AccessError::invalid_request("invalid resizeCards"));
                 };
                 // Refuses a Space this page may not see.
-                let view = self.workspace_service().remote_space_view(scope, space_id, None)?;
+                let view = self
+                    .workspace_service()
+                    .remote_space_view(scope, space_id, None)?;
                 let tab_id = view["activeTabId"]
                     .as_u64()
                     .and_then(|id| u32::try_from(id).ok())
@@ -417,8 +450,12 @@ impl SolidAccess {
                 self.workspace_service()
                     .remote_edit_tab(&self.app, scope, tab_id, parsed, &stamp)?;
             }
-            "setEditorDirty" | "setPreviewUrl" | "setMarkdownView" | "setOverrideLanguage"
-            | "pinTab" | "renameTab" => {
+            "setEditorDirty"
+            | "setPreviewUrl"
+            | "setMarkdownView"
+            | "setOverrideLanguage"
+            | "pinTab"
+            | "renameTab" => {
                 let tab_id = command
                     .get("tabId")
                     .and_then(|v| v.as_u64())

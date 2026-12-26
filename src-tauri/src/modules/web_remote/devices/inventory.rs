@@ -73,7 +73,9 @@ impl DeviceStore {
                 orchestration: device
                     .space_ids
                     .iter()
-                    .filter_map(|space| Some((space.clone(), device.effective_orchestration(space)?)))
+                    .filter_map(|space| {
+                        Some((space.clone(), device.effective_orchestration(space)?))
+                    })
                     .filter(|(_, grant)| *grant != OrchestrationGrant::default())
                     .collect(),
             })
@@ -156,13 +158,9 @@ impl DeviceStore {
 
     /// Whether a paired device at `epoch` holds full access (input, tabs, app).
     pub fn is_full(&self, id: &str, epoch: u64) -> bool {
-        self.devices
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|device| {
-                device.id == id && device.grant_epoch == epoch && device.grant == Grant::ALL
-            })
+        self.devices.lock().unwrap().iter().any(|device| {
+            device.id == id && device.grant_epoch == epoch && device.grant == Grant::ALL
+        })
     }
 
     pub fn name(&self, id: &str) -> Option<String> {

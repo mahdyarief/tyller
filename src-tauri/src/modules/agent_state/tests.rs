@@ -23,19 +23,36 @@ fn a_tab_shown_in_a_browser_keeps_its_agent_and_says_when_it_is_silent() {
     let _ = agents.open(7, Some(3), Some(5));
     let _ = agents.apply(
         7,
-        ModelEvent::Signal { id: 7, kind: SignalKind::Started, agent: Some("codex"), at: 1 },
+        ModelEvent::Signal {
+            id: 7,
+            kind: SignalKind::Started,
+            agent: Some("codex"),
+            at: 1,
+        },
         1,
     );
-    service.lock().windows.insert("main".into(), Owner { agents, ..Default::default() });
+    service.lock().windows.insert(
+        "main".into(),
+        Owner {
+            agents,
+            ..Default::default()
+        },
+    );
     let tab = serde_json::from_value(serde_json::json!({
         "id": 5, "title": "t", "kind": "terminal",
         "panes": [{ "leafId": 3, "ptyId": 7, "active": true }],
     }))
     .unwrap();
-    let mut entries = [RemoteTabEntry { window: "remote-1".into(), tab }];
+    let mut entries = [RemoteTabEntry {
+        window: "remote-1".into(),
+        tab,
+    }];
     service.project_tabs(entries.iter_mut());
     let agent = entries[0].tab.agent.as_ref().unwrap();
-    assert_eq!((agent.kind.as_deref(), agent.state.as_str()), (Some("codex"), "idle"));
+    assert_eq!(
+        (agent.kind.as_deref(), agent.state.as_str()),
+        (Some("codex"), "idle")
+    );
     assert!(agent.silent);
 }
 
@@ -47,32 +64,56 @@ fn a_listed_terminal_names_its_agent_its_state_and_its_last_output() {
     let _ = agents.open(7, Some(3), Some(5));
     let _ = agents.open(8, Some(4), Some(6));
     let mut signal = |kind, agent, at| {
-        let _ = agents.apply(7, ModelEvent::Signal { id: 7, kind, agent, at }, at);
+        let _ = agents.apply(
+            7,
+            ModelEvent::Signal {
+                id: 7,
+                kind,
+                agent,
+                at,
+            },
+            at,
+        );
     };
     signal(SignalKind::Started, Some("freebuff"), 1);
     signal(SignalKind::Quiet(9), None, 70);
-    service.lock().windows.insert("main".into(), Owner { agents, ..Default::default() });
+    service.lock().windows.insert(
+        "main".into(),
+        Owner {
+            agents,
+            ..Default::default()
+        },
+    );
 
     let mut rows = serde_json::json!([
         { "tabId": 5, "paneId": 3 }, { "tabId": 6, "paneId": 4 }, { "tabId": 5, "paneId": 4 },
     ]);
     service.describe_terminals(&mut rows, |pty| Some(u64::from(pty) * 100));
-    assert_eq!(rows, serde_json::json!([
-        { "tabId": 5, "paneId": 3, "agent": { "name": "freebuff", "state": "quiet" },
-          "lastOutputAt": 700 },
-        { "tabId": 6, "paneId": 4, "lastOutputAt": 800 },
-        { "tabId": 5, "paneId": 4 },
-    ]));
+    assert_eq!(
+        rows,
+        serde_json::json!([
+            { "tabId": 5, "paneId": 3, "agent": { "name": "freebuff", "state": "quiet" },
+              "lastOutputAt": 700 },
+            { "tabId": 6, "paneId": 4, "lastOutputAt": 800 },
+            { "tabId": 5, "paneId": 4 },
+        ])
+    );
 
     let tab = serde_json::from_value(serde_json::json!({
         "id": 5, "title": "t", "kind": "terminal",
         "panes": [{ "leafId": 3, "ptyId": 7, "active": true }],
     }))
     .unwrap();
-    let mut entries = [RemoteTabEntry { window: "main".into(), tab }];
+    let mut entries = [RemoteTabEntry {
+        window: "main".into(),
+        tab,
+    }];
     service.project_tabs(entries.iter_mut());
     let agent = entries[0].tab.agent.as_ref().unwrap();
-    assert_eq!((agent.kind.as_deref(), agent.state.as_str()), (Some("freebuff"), "quiet"));
+    assert_eq!(
+        (agent.kind.as_deref(), agent.state.as_str()),
+        (Some("freebuff"), "quiet")
+    );
     assert_eq!(agent.quiet_since, Some(9));
     assert!(agent.silent);
 }
@@ -86,10 +127,21 @@ fn a_split_tab_lists_the_leaf_the_agent_runs_in() {
     let _ = agents.open(8, Some(4), Some(5));
     let _ = agents.apply(
         7,
-        ModelEvent::Signal { id: 7, kind: SignalKind::Started, agent: Some("codex"), at: 1 },
+        ModelEvent::Signal {
+            id: 7,
+            kind: SignalKind::Started,
+            agent: Some("codex"),
+            at: 1,
+        },
         1,
     );
-    service.lock().windows.insert("main".into(), Owner { agents, ..Default::default() });
+    service.lock().windows.insert(
+        "main".into(),
+        Owner {
+            agents,
+            ..Default::default()
+        },
+    );
     let tab = serde_json::from_value(serde_json::json!({
         "id": 5, "title": "t", "kind": "terminal",
         "panes": [
@@ -98,7 +150,10 @@ fn a_split_tab_lists_the_leaf_the_agent_runs_in() {
         ],
     }))
     .unwrap();
-    let mut entries = [RemoteTabEntry { window: "remote-1".into(), tab }];
+    let mut entries = [RemoteTabEntry {
+        window: "remote-1".into(),
+        tab,
+    }];
     service.project_tabs(entries.iter_mut());
     let agent = entries[0].tab.agent.as_ref().unwrap();
     assert_eq!(agent.pane, Some(3));
@@ -112,23 +167,40 @@ fn a_space_window_keeps_its_agent_in_the_tab_list() {
     let _ = agents.open(7, Some(3), Some(5));
     let _ = agents.apply(
         7,
-        ModelEvent::Signal { id: 7, kind: SignalKind::Started, agent: Some("codex"), at: 1 },
+        ModelEvent::Signal {
+            id: 7,
+            kind: SignalKind::Started,
+            agent: Some("codex"),
+            at: 1,
+        },
         1,
     );
-    service.lock().windows.insert("space-s".into(), Owner { agents, ..Default::default() });
     service.lock().windows.insert(
-        "main".into(),
-        Owner::default(),
+        "space-s".into(),
+        Owner {
+            agents,
+            ..Default::default()
+        },
     );
+    service
+        .lock()
+        .windows
+        .insert("main".into(), Owner::default());
     let tab = serde_json::from_value(serde_json::json!({
         "id": 5, "title": "t", "kind": "terminal",
         "panes": [{ "leafId": 3, "ptyId": 7, "active": true }],
     }))
     .unwrap();
-    let mut entries = [RemoteTabEntry { window: "space-s".into(), tab }];
+    let mut entries = [RemoteTabEntry {
+        window: "space-s".into(),
+        tab,
+    }];
     service.project_tabs(entries.iter_mut());
     let agent = entries[0].tab.agent.as_ref().unwrap();
-    assert_eq!((agent.kind.as_deref(), agent.state.as_str()), (Some("codex"), "idle"));
+    assert_eq!(
+        (agent.kind.as_deref(), agent.state.as_str()),
+        (Some("codex"), "idle")
+    );
 }
 
 #[test]
@@ -182,9 +254,8 @@ fn scoped_bell_projects_and_changes_only_the_allowed_panes() {
     );
     assert_eq!(summary.unread_count, 1);
     assert_eq!(summary.badge, 1);
-    let act = |bell: &mut NotificationState, action| {
-        apply_bell_action(bell, "a", action, 110, allows)
-    };
+    let act =
+        |bell: &mut NotificationState, action| apply_bell_action(bell, "a", action, 110, allows);
     assert!(act(&mut bell, AgentAcknowledgement::ReadHistory).unwrap().0);
     assert!(!bell.history()[0].read);
     assert!(
@@ -244,7 +315,10 @@ fn scoped_bell_projects_and_changes_only_the_allowed_panes() {
 fn muting_an_agent_holds_for_every_space_and_names_only_known_agents() {
     let mut bell = NotificationState::default();
     let act = |bell: &mut NotificationState, agent: &str, muted| {
-        let action = AgentAcknowledgement::MuteAgent { agent: agent.into(), muted };
+        let action = AgentAcknowledgement::MuteAgent {
+            agent: agent.into(),
+            muted,
+        };
         apply_bell_action(bell, "a", action, 1, |_| false)
     };
     assert!(act(&mut bell, "claude", true).unwrap().0);
@@ -262,10 +336,21 @@ fn a_browser_decision_names_the_agent_that_asks() {
     let _ = agents.open(7, Some(3), Some(5));
     let _ = agents.apply(
         7,
-        ModelEvent::Signal { id: 7, kind: SignalKind::Started, agent: Some("codex"), at: 1 },
+        ModelEvent::Signal {
+            id: 7,
+            kind: SignalKind::Started,
+            agent: Some("codex"),
+            at: 1,
+        },
         1,
     );
-    service.lock().windows.insert("main".into(), Owner { agents, ..Default::default() });
+    service.lock().windows.insert(
+        "main".into(),
+        Owner {
+            agents,
+            ..Default::default()
+        },
+    );
     let rows = serde_json::json!([{ "tabId": 5, "leafId": 3 }, { "tabId": 5, "leafId": 4 }]);
     assert_eq!(
         service.name_deciders(rows),

@@ -147,11 +147,17 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
         // A download grant only allows paths the read policy already allows,
         // and the bytes come from the streamed route, never a preview.
         "fs_download_grant" => Some(CommandClass::Read),
-        "fs_write_file" | "fs_create_file" | "fs_create_dir" | "fs_rename" | "fs_move"
-        | "fs_delete" | "fs_delete_batch" | "fs_upload_file" | "fs_copy" | "fs_extract_zip"
-        | "explorer_extract_zip" => {
-            Some(CommandClass::Control)
-        }
+        "fs_write_file"
+        | "fs_create_file"
+        | "fs_create_dir"
+        | "fs_rename"
+        | "fs_move"
+        | "fs_delete"
+        | "fs_delete_batch"
+        | "fs_upload_file"
+        | "fs_copy"
+        | "fs_extract_zip"
+        | "explorer_extract_zip" => Some(CommandClass::Control),
         // Desktop export saves (table PNG beside a document). A browser
         // downloads with its own `<a download>` and never needs this.
         "fs_save_export" => Some(CommandClass::Native),
@@ -242,15 +248,24 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
 
         // Scoped Solid remote table (contract): routed directly to
         // SolidAccess::app_invoke, never to the generic relay.
-        "state_stream_open" | "state_subscribe" | "state_unsubscribe" | "state_poll"
-        | "explorer_open" | "explorer_set_expanded" | "explorer_refresh"
-        | "explorer_set_preferences" | "fs_read_file_scoped"
-        | "sys_resource_snapshot" | "scm_open_scoped" | "git_diff_scoped"
-        | "fs_list_dirs_scoped" | "workspace_path_open" => Some(CommandClass::Read),
-        "workspace_command" | "orchestration_workers" | "agent_usage_snapshot"
-        | "control_page_turn" => {
-            Some(CommandClass::Control)
-        }
+        "state_stream_open"
+        | "state_subscribe"
+        | "state_unsubscribe"
+        | "state_poll"
+        | "explorer_open"
+        | "explorer_set_expanded"
+        | "explorer_refresh"
+        | "explorer_set_preferences"
+        | "fs_read_file_scoped"
+        | "sys_resource_snapshot"
+        | "scm_open_scoped"
+        | "git_diff_scoped"
+        | "fs_list_dirs_scoped"
+        | "workspace_path_open" => Some(CommandClass::Read),
+        "workspace_command"
+        | "orchestration_workers"
+        | "agent_usage_snapshot"
+        | "control_page_turn" => Some(CommandClass::Control),
 
         // Settings in /app/: the same store the desktop writes.
         "settings_update"
@@ -296,10 +311,10 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
         }
 
         // Agent hooks
-        "agent_command_available" | "agent_installing" | "agent_hooks_plan"
-        | "agent_hooks_status" => {
-            Some(CommandClass::Read)
-        }
+        "agent_command_available"
+        | "agent_installing"
+        | "agent_hooks_plan"
+        | "agent_hooks_status" => Some(CommandClass::Read),
         "agent_enable_hooks" | "agent_disable_hooks" | "agent_hooks_apply" | "agent_install" => {
             Some(CommandClass::Control)
         }
@@ -334,9 +349,10 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
         // Updater.
         "updater_check_now" => Some(CommandClass::Control),
         // Desktop-affecting / React disallowed from browser: keep closed.
-        "updater_download_and_install" | "workspace_boot" | "workspace_close" | "workspace_switch_environment" => {
-            Some(CommandClass::Native)
-        }
+        "updater_download_and_install"
+        | "workspace_boot"
+        | "workspace_close"
+        | "workspace_switch_environment" => Some(CommandClass::Native),
         "workspace_set_space_view" | "workspace_leave_page" => Some(CommandClass::Control),
         "updater_dismiss" => Some(CommandClass::Write),
         // Workspace lifecycle.

@@ -1,8 +1,8 @@
 use super::*;
 use portable_pty::CommandBuilder;
+use std::sync::mpsc as std_mpsc;
 use std::time::Duration;
 use tyller_state::agents::reducer::SignalKind;
-use std::sync::mpsc as std_mpsc;
 
 #[test]
 fn pty_reader_supplies_agent_inputs_before_session_close() {

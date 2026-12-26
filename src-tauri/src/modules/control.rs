@@ -173,7 +173,12 @@ impl Drop for AskpassGrant {
             .unwrap_or_else(|e| e.into_inner())
             .remove(&self.token);
         if let Some(entry) = entry {
-            let mut pending = self.state.0.pending.lock().unwrap_or_else(|e| e.into_inner());
+            let mut pending = self
+                .state
+                .0
+                .pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             for id in entry.pending {
                 pending.remove(&id);
             }
@@ -359,20 +364,20 @@ impl ControlState {
 }
 
 mod server;
-pub use server::*;
-#[cfg(test)]
-use server::ReadRequestError;
 #[cfg(test)]
 use server::read_request;
 #[cfg(test)]
 use server::serve_connection;
+#[cfg(test)]
+use server::ReadRequestError;
+pub use server::*;
 
 mod auth;
-#[cfg(unix)]
-pub(crate) use auth::hosted_public;
 use auth::authenticate;
 #[cfg(all(test, unix))]
 use auth::hosted_pane;
+#[cfg(unix)]
+pub(crate) use auth::hosted_public;
 
 pub(crate) mod page;
 mod public;
@@ -386,18 +391,23 @@ use routing::require_remote_owner;
 use routing::route_request;
 
 mod frontend;
-pub use frontend::*;
 use frontend::askpass_request;
 use frontend::forward_in_context;
 use frontend::forward_to_frontend;
 use frontend::park;
 use frontend::settle;
+pub use frontend::*;
 
 fn write_response(stream: &mut TcpStream, response: &ControlResponse) -> std::io::Result<()> {
     let mut bytes = serde_json::to_vec(response).map_err(std::io::Error::other)?;
     bytes.push(b'\n');
     if bytes.len() > MAX_MESSAGE_BYTES {
-        bytes = serde_json::to_vec(&ControlResponse::failure(&response.id, "message_too_large", "Response exceeds control frame limit")).map_err(std::io::Error::other)?;
+        bytes = serde_json::to_vec(&ControlResponse::failure(
+            &response.id,
+            "message_too_large",
+            "Response exceeds control frame limit",
+        ))
+        .map_err(std::io::Error::other)?;
         bytes.push(b'\n');
     }
     stream.write_all(&bytes)

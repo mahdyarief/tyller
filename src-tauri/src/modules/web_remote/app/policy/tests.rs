@@ -197,8 +197,14 @@ fn pairing_needs_the_app_grant() {
         Transport::Https,
         Transport::PlainRemote,
     ] {
-        assert!(allowed("remote_pairing_start", true, transport), "{transport:?}");
-        assert!(!allowed("remote_pairing_start", false, transport), "{transport:?}");
+        assert!(
+            allowed("remote_pairing_start", true, transport),
+            "{transport:?}"
+        );
+        assert!(
+            !allowed("remote_pairing_start", false, transport),
+            "{transport:?}"
+        );
     }
 }
 
@@ -277,7 +283,9 @@ fn workspace_pick_folder_is_native_and_registered() {
     assert_eq!(class("workspace_pick_folder"), Some(CommandClass::Native));
     assert!(!allowed("workspace_pick_folder", true, Transport::Loopback));
     let lib_rs = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src").join("lib.rs"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src")
+            .join("lib.rs"),
     )
     .unwrap();
     assert!(lib_rs.contains("modules::workspace::workspace_pick_folder"));
@@ -290,8 +298,16 @@ fn policy_sys_star_still_native() {
     // Read candidate on the positive allowlist.
     assert_eq!(class("sys_resource_usage"), Some(CommandClass::Read));
     assert_eq!(class("sys_resource_snapshot"), Some(CommandClass::Read));
-    assert!(allowed("sys_resource_snapshot", true, Transport::PlainRemote));
-    assert!(!allowed("sys_resource_snapshot", false, Transport::PlainRemote));
+    assert!(allowed(
+        "sys_resource_snapshot",
+        true,
+        Transport::PlainRemote
+    ));
+    assert!(!allowed(
+        "sys_resource_snapshot",
+        false,
+        Transport::PlainRemote
+    ));
     assert_eq!(class("fs_read_file_scoped"), Some(CommandClass::Read));
     assert!(allowed("fs_read_file_scoped", true, Transport::Https));
     assert_eq!(class("fs_write_file"), Some(CommandClass::Control));
@@ -336,11 +352,7 @@ fn a_browser_with_app_access_can_control_global_host_settings_only() {
 
 #[test]
 fn a_browser_without_app_access_never_reaches_the_terminal_host() {
-    for cmd in [
-        "host_status",
-        "host_set_enabled",
-        "host_stop_all",
-    ] {
+    for cmd in ["host_status", "host_set_enabled", "host_stop_all"] {
         for transport in [
             Transport::Loopback,
             Transport::Https,

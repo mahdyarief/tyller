@@ -50,7 +50,11 @@ impl Workspace {
         })
     }
 
-    pub(super) fn focus_tab(&mut self, space_index: usize, tab_id: TabId) -> Result<(), WorkspaceError> {
+    pub(super) fn focus_tab(
+        &mut self,
+        space_index: usize,
+        tab_id: TabId,
+    ) -> Result<(), WorkspaceError> {
         let space = &mut self.spaces[space_index];
         space.select_tab(tab_id);
         let space_id = space.meta.id.clone();
@@ -135,8 +139,7 @@ impl Workspace {
             .filter(|id| tabs.iter().any(|tab| tab.id == *id))
             .or(space.active_tab_id);
         // Only a preview in the row in use gives its place to the next one.
-        let in_row =
-            |id: TabId| in_use.is_some_and(|used| used == id || space.same_card(used, id));
+        let in_row = |id: TabId| in_use.is_some_and(|used| used == id || space.same_card(used, id));
         let tab = match input {
             OpenTab::Terminal {
                 cwd,
@@ -167,8 +170,12 @@ impl Workspace {
                 let id = self.alloc_tab_id()?;
                 let mut leaf_ids: Vec<crate::workspace::LeafId> = Vec::new();
                 let mut pane_ids: Vec<crate::workspace::PaneId> = Vec::new();
-                for _ in 0..(instances as usize + 3) { leaf_ids.push(self.alloc_leaf_id()?); }
-                for _ in 0..instances { pane_ids.push(self.alloc_pane_id()?); }
+                for _ in 0..(instances as usize + 3) {
+                    leaf_ids.push(self.alloc_leaf_id()?);
+                }
+                for _ in 0..instances {
+                    pane_ids.push(self.alloc_pane_id()?);
+                }
                 let mut li = leaf_ids.into_iter();
                 let mut pi = pane_ids.into_iter();
                 let tree = pane::create_agent_pane_plan(
@@ -207,9 +214,9 @@ impl Workspace {
                     return Ok(id);
                 }
                 if !pin {
-                    replace = tabs
-                        .iter()
-                        .position(|tab| matches!(tab.kind, TabKind::Editor { preview: true, .. }) && in_row(tab.id));
+                    replace = tabs.iter().position(|tab| {
+                        matches!(tab.kind, TabKind::Editor { preview: true, .. }) && in_row(tab.id)
+                    });
                 }
                 self.make_tab(
                     basename(&path).to_owned(),
@@ -267,9 +274,9 @@ impl Workspace {
                 }));
                 let preview = !pin && existing.is_none_or(|index| tabs[index].is_preview());
                 if !pin && existing.is_none() {
-                    replace = tabs
-                        .iter()
-                        .position(|tab| matches!(tab.kind, TabKind::GitDiff { preview: true, .. }) && in_row(tab.id));
+                    replace = tabs.iter().position(|tab| {
+                        matches!(tab.kind, TabKind::GitDiff { preview: true, .. }) && in_row(tab.id)
+                    });
                 }
                 self.make_or_update_tab(
                     space_index,
@@ -402,7 +409,10 @@ impl Workspace {
         }
     }
 
-    pub(super) fn find_tab(&self, mut matches: impl FnMut(&TabKind) -> bool) -> Option<(usize, usize)> {
+    pub(super) fn find_tab(
+        &self,
+        mut matches: impl FnMut(&TabKind) -> bool,
+    ) -> Option<(usize, usize)> {
         self.spaces.iter().enumerate().find_map(|(space, item)| {
             item.tabs
                 .iter()

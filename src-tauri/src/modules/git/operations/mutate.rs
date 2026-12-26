@@ -1,6 +1,5 @@
 use super::*;
 
-
 pub fn stage(
     registry: &WorkspaceRegistry,
     repo_root: &str,

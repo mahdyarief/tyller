@@ -84,9 +84,12 @@ fn rig() -> Rig {
     };
     let service = WorkspaceService::default();
     *service.0.session.lock().unwrap() = Some(session);
-    let team_path =
-        team_store::path(&dir.path().join("workspace.json"), &space, root.to_str().unwrap())
-            .unwrap();
+    let team_path = team_store::path(
+        &dir.path().join("workspace.json"),
+        &space,
+        root.to_str().unwrap(),
+    )
+    .unwrap();
     let exe = std::env::current_exe().unwrap();
     let command = format!("'{}'", exe.display());
     let mut settings = Settings::default();
@@ -96,7 +99,9 @@ fn rig() -> Rig {
         "codex": {"command": command},
         "freebuff": {"command": command}
     }}}});
-    settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     Rig {
         _dir: dir,
         root,
@@ -228,23 +233,25 @@ impl Rig {
 impl Rig {
     /// Makes provider claude a real path named claude, so resume argv works.
     fn use_claude_program(&mut self) {
-        let program = self._dir.path().join(if cfg!(windows) { "claude.exe" } else { "claude" });
+        let program = self._dir.path().join(if cfg!(windows) {
+            "claude.exe"
+        } else {
+            "claude"
+        });
         std::fs::write(&program, b"#!/bin/sh\n").unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(
-                &program,
-                std::fs::Permissions::from_mode(0o755),
-            )
-            .unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         let command = format!("'{}'", program.display());
         let mut settings = Settings::default();
         let patch = json!({"cliAgents": {"stored": {"overrides": {
             "claude": {"command": command}
         }}}});
-        settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+        settings
+            .apply_patch(patch.as_object().unwrap().clone())
+            .unwrap();
         self.settings = settings;
         self.command = command;
     }
@@ -258,7 +265,9 @@ fn all_authorized(_: &Path) -> bool {
     true
 }
 
-fn fake_spawn(counter: Arc<AtomicUsize>) -> impl Fn(&str, u32, u32, &Path, &Launch) -> Result<(u32, Ended), String> {
+fn fake_spawn(
+    counter: Arc<AtomicUsize>,
+) -> impl Fn(&str, u32, u32, &Path, &Launch) -> Result<(u32, Ended), String> {
     move |_, _, _, _, _| {
         let pty = 40 + counter.fetch_add(1, Ordering::SeqCst) as u32;
         Ok((pty, Ended::fake(false)))
@@ -307,11 +316,23 @@ fn old_team_file_loads_and_coordinator_is_validated() {
     let saved = serde_json::to_value(&team).unwrap();
     assert!(saved.get("coordinator").is_none());
     for bad in [
-        CoordinatorSettings { instructions: Some("x".repeat(8193)), ..Default::default() },
-        CoordinatorSettings { provider: Some("Bad Id".into()), ..Default::default() },
-        CoordinatorSettings { model: Some("-bad".into()), ..Default::default() },
+        CoordinatorSettings {
+            instructions: Some("x".repeat(8193)),
+            ..Default::default()
+        },
+        CoordinatorSettings {
+            provider: Some("Bad Id".into()),
+            ..Default::default()
+        },
+        CoordinatorSettings {
+            model: Some("-bad".into()),
+            ..Default::default()
+        },
     ] {
-        let team = Team { coordinator: Some(bad), ..Default::default() };
+        let team = Team {
+            coordinator: Some(bad),
+            ..Default::default()
+        };
         assert!(team.validate().is_err());
     }
     let ok = Team {
@@ -336,7 +357,10 @@ fn start_text_has_fixed_and_editable_parts_and_names_enabled_agents() {
     assert!(text.contains(
         "`agent spawn --tab <name> --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>]"
     ));
-    assert!(text.contains("`tyller task create"), "without a bundled CLI");
+    assert!(
+        text.contains("`tyller task create"),
+        "without a bundled CLI"
+    );
     assert!(text.contains("`agent wait`"));
     assert!(text.contains("`agent list`"));
     assert!(text.contains("`task complete`"));
@@ -347,7 +371,9 @@ fn start_text_has_fixed_and_editable_parts_and_names_enabled_agents() {
     let patch = json!({"cliAgents": {"stored": {"custom": [
         {"id": "custom-5a3i2f3v2v0p", "label": "Command Code", "command": "cmd"},
         {"id": "custom-9z", "label": "Night Shift", "command": "freebuff-auth run auto"}]}}});
-    named.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    named
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     let text = start_text(&team, &named, Reach::Cli(None)).unwrap();
     let pastes = "(the person pastes its task, no setting changes that)";
     let line = format!(
@@ -382,15 +408,12 @@ fn a_coordinator_gets_exact_arguments_for_new_model_resume_and_owner_arguments()
         }),
         ..Default::default()
     };
-    let go = |settings: &Settings,
-              team: &Team,
-              provider: &str,
-              command: &str,
-              resume: Option<&str>| {
-        prepare_launch(settings, team, provider, command, &text, resume, Some(cli))
-            .unwrap()
-            .argv
-    };
+    let go =
+        |settings: &Settings, team: &Team, provider: &str, command: &str, resume: Option<&str>| {
+            prepare_launch(settings, team, provider, command, &text, resume, Some(cli))
+                .unwrap()
+                .argv
+        };
 
     let (claude_settings, claude, claude_command) =
         named_settings(dir.path(), "claude", "--verbose --permission-mode plan");
@@ -399,7 +422,13 @@ fn a_coordinator_gets_exact_arguments_for_new_model_resume_and_owner_arguments()
     );
     let allowed = format!("--allowedTools={}", reach::claude_tools().join(","));
     assert_eq!(
-        go(&claude_settings, &team("claude", None), "claude", &claude_command, None),
+        go(
+            &claude_settings,
+            &team("claude", None),
+            "claude",
+            &claude_command,
+            None
+        ),
         [
             claude.as_str(),
             claude_config.as_str(),
@@ -411,7 +440,13 @@ fn a_coordinator_gets_exact_arguments_for_new_model_resume_and_owner_arguments()
         ]
     );
     assert_eq!(
-        go(&claude_settings, &team("claude", Some("m")), "claude", &claude_command, None),
+        go(
+            &claude_settings,
+            &team("claude", Some("m")),
+            "claude",
+            &claude_command,
+            None
+        ),
         [
             claude.as_str(),
             claude_config.as_str(),
@@ -453,7 +488,13 @@ fn a_coordinator_gets_exact_arguments_for_new_model_resume_and_owner_arguments()
         "mcp_servers.tyller_pane={{command={quoted},args=[\"mcp\"],env_vars=[\"TYLLER_CONTROL_ADDR\",\"TYLLER_CONTROL_TOKEN\",\"TYLLER_PANE_ID\"]}}"
     );
     assert_eq!(
-        go(&codex_settings, &team("codex", None), "codex", &codex_command, None),
+        go(
+            &codex_settings,
+            &team("codex", None),
+            "codex",
+            &codex_command,
+            None
+        ),
         [
             codex.as_str(),
             "-c",
@@ -465,7 +506,13 @@ fn a_coordinator_gets_exact_arguments_for_new_model_resume_and_owner_arguments()
         ]
     );
     assert_eq!(
-        go(&codex_settings, &team("codex", Some("m")), "codex", &codex_command, None),
+        go(
+            &codex_settings,
+            &team("codex", Some("m")),
+            "codex",
+            &codex_command,
+            None
+        ),
         [
             codex.as_str(),
             "-c",
@@ -519,7 +566,8 @@ fn start_coordinator_gives_claude_the_server_arguments_and_the_tool_text() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r1", "claude", &rig.command.clone(), false, deps).unwrap();
+    rig.run("r1", "claude", &rig.command.clone(), false, deps)
+        .unwrap();
     let launches = launches.lock().unwrap();
     let launch = &launches[0];
     let quoted = serde_json::to_string("/opt/tyller-cli").unwrap();
@@ -535,7 +583,10 @@ fn start_coordinator_gives_claude_the_server_arguments_and_the_tool_text() {
     );
     let text = launch.argv.last().unwrap();
     assert!(text.contains("MCP server tyller_pane"), "{text}");
-    assert!(text.contains(&format!("run the program {quoted} with agent spawn")), "{text}");
+    assert!(
+        text.contains(&format!("run the program {quoted} with agent spawn")),
+        "{text}"
+    );
     assert!(!text.contains("`agent spawn"));
 }
 
@@ -545,9 +596,21 @@ fn a_manual_agent_has_paste_and_an_argv_without_the_text() {
     let settings = rig.settings.clone();
     let team = Team::default();
     let text = start_text(&team, &settings, Reach::Cli(None)).unwrap();
-    let launch = prepare_launch(&settings, &team, "freebuff", &rig.command, &text, None, None).unwrap();
+    let launch = prepare_launch(
+        &settings,
+        &team,
+        "freebuff",
+        &rig.command,
+        &text,
+        None,
+        None,
+    )
+    .unwrap();
     assert!(launch.manual && !launch.auto);
-    assert!(!launch.argv.join("\0").contains(&reach::fixed_start(Reach::Cli(None))));
+    assert!(!launch
+        .argv
+        .join("\0")
+        .contains(&reach::fixed_start(Reach::Cli(None))));
     let spawned = Arc::new(AtomicUsize::new(0));
     let spawn = fake_spawn(spawned.clone());
     let deps = Deps {
@@ -557,10 +620,15 @@ fn a_manual_agent_has_paste_and_an_argv_without_the_text() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r-manual", "freebuff", &rig.command.clone(), false, deps).unwrap();
+    rig.run("r-manual", "freebuff", &rig.command.clone(), false, deps)
+        .unwrap();
     let model = rig.model();
     let coordinator = &rig.host.coordinators[&rig.space];
-    assert!(coordinator.paste.as_deref().unwrap().contains("You coordinate CLI workers"));
+    assert!(coordinator
+        .paste
+        .as_deref()
+        .unwrap()
+        .contains("You coordinate CLI workers"));
     assert!(coordinator.paste_state.is_none());
     let shown = state(&StateCtx {
         coordinator,
@@ -572,7 +640,10 @@ fn a_manual_agent_has_paste_and_an_argv_without_the_text() {
         permissions: full(),
         pane_present: &|_, _| true,
     });
-    assert!(shown["paste"].as_str().unwrap().contains("You coordinate CLI workers"));
+    assert!(shown["paste"]
+        .as_str()
+        .unwrap()
+        .contains("You coordinate CLI workers"));
     let hidden = state(&StateCtx {
         coordinator,
         model: &model,
@@ -595,7 +666,9 @@ fn an_automatic_coordinator_types_only_from_start_coordinator() {
         "id": "autoagent", "label": "Auto", "command": command,
         "brief": {"kind": "manual", "auto": true}
     }]}}});
-    rig.settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    rig.settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     let spawned = Arc::new(AtomicUsize::new(0));
     let spawn = fake_spawn(spawned.clone());
     let deps = || Deps {
@@ -605,7 +678,8 @@ fn an_automatic_coordinator_types_only_from_start_coordinator() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r1", "autoagent", &rig.command.clone(), false, deps()).unwrap();
+    rig.run("r1", "autoagent", &rig.command.clone(), false, deps())
+        .unwrap();
     let model = rig.model();
     {
         let coordinator = &rig.host.coordinators[&rig.space];
@@ -638,8 +712,13 @@ fn an_automatic_coordinator_types_only_from_start_coordinator() {
     assert_eq!(briefs.len(), 1);
     assert_eq!(briefs[0].0, 40);
     assert!(briefs[0].1.contains("You coordinate CLI workers"));
-    rig.run("r1", "autoagent", &rig.command.clone(), false, deps()).unwrap();
-    assert_eq!(rig.briefs.lock().unwrap().len(), 1, "a replay types nothing");
+    rig.run("r1", "autoagent", &rig.command.clone(), false, deps())
+        .unwrap();
+    assert_eq!(
+        rig.briefs.lock().unwrap().len(),
+        1,
+        "a replay types nothing"
+    );
 }
 
 #[test]
@@ -649,24 +728,40 @@ fn missing_rights_refuse_and_do_not_start() {
     let spawn = fake_spawn(spawned.clone());
     let before = rig.tabs();
     assert_eq!(
-        rig.run_with("r1", "claude", &rig.command.clone(), false, (false, full()), Deps {
-            spawn: &spawn,
-            record_target: &ok_record,
-            rollback: &noop_rollback,
-            pane_present: &|_, _| true,
-            authorized: &all_authorized,
-        }).unwrap_err(),
+        rig.run_with(
+            "r1",
+            "claude",
+            &rig.command.clone(),
+            false,
+            (false, full()),
+            Deps {
+                spawn: &spawn,
+                record_target: &ok_record,
+                rollback: &noop_rollback,
+                pane_present: &|_, _| true,
+                authorized: &all_authorized,
+            }
+        )
+        .unwrap_err(),
         "permission denied"
     );
     let no_approve = Permissions::none().allow(Permission::Assign);
     assert_eq!(
-        rig.run_with("r2", "claude", &rig.command.clone(), false, (true, no_approve), Deps {
-            spawn: &spawn,
-            record_target: &ok_record,
-            rollback: &noop_rollback,
-            pane_present: &|_, _| true,
-            authorized: &all_authorized,
-        }).unwrap_err(),
+        rig.run_with(
+            "r2",
+            "claude",
+            &rig.command.clone(),
+            false,
+            (true, no_approve),
+            Deps {
+                spawn: &spawn,
+                record_target: &ok_record,
+                rollback: &noop_rollback,
+                pane_present: &|_, _| true,
+                authorized: &all_authorized,
+            }
+        )
+        .unwrap_err(),
         "permission denied"
     );
     assert_eq!(spawned.load(Ordering::SeqCst), 0);
@@ -688,16 +783,19 @@ fn changed_command_and_a_second_start_are_refused() {
     };
     let before = rig.tabs();
     assert_eq!(
-        rig.run("bad", "claude", "changed command", false, deps()).unwrap_err(),
+        rig.run("bad", "claude", "changed command", false, deps())
+            .unwrap_err(),
         "stale_context"
     );
     assert_eq!(spawned.load(Ordering::SeqCst), 0);
     assert_eq!(rig.tabs(), before);
-    rig.run("good", "claude", &rig.command.clone(), false, deps()).unwrap();
+    rig.run("good", "claude", &rig.command.clone(), false, deps())
+        .unwrap();
     assert_eq!(spawned.load(Ordering::SeqCst), 1);
     let tabs_after = rig.tabs().len();
     assert_eq!(
-        rig.run("second", "claude", &rig.command.clone(), false, deps()).unwrap_err(),
+        rig.run("second", "claude", &rig.command.clone(), false, deps())
+            .unwrap_err(),
         "coordinator_running"
     );
     assert_eq!(spawned.load(Ordering::SeqCst), 1);
@@ -716,13 +814,24 @@ fn one_process_for_the_same_request_id() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    let first = rig.run("same", "claude", &rig.command.clone(), false, deps()).unwrap();
-    let second = rig.run("same", "claude", &rig.command.clone(), false, deps()).unwrap();
+    let first = rig
+        .run("same", "claude", &rig.command.clone(), false, deps())
+        .unwrap();
+    let second = rig
+        .run("same", "claude", &rig.command.clone(), false, deps())
+        .unwrap();
     assert_eq!(first["tabId"], second["tabId"]);
     assert_eq!(spawned.load(Ordering::SeqCst), 1);
-    assert_eq!(rig.tabs().iter().filter(|(_, t, _)| t.starts_with("coordinator")).count(), 1);
     assert_eq!(
-        rig.run("same", "codex", &rig.command.clone(), false, deps()).unwrap_err(),
+        rig.tabs()
+            .iter()
+            .filter(|(_, t, _)| t.starts_with("coordinator"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        rig.run("same", "codex", &rig.command.clone(), false, deps())
+            .unwrap_err(),
         "request_conflict"
     );
 }
@@ -739,12 +848,19 @@ fn from_a_new_space_one_start_is_enough_for_agent_spawn_pending_review() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    let reply = rig.run("r1", "claude", &rig.command.clone(), false, deps).unwrap();
+    let reply = rig
+        .run("r1", "claude", &rig.command.clone(), false, deps)
+        .unwrap();
     assert!(reply["tabId"].as_u64().is_some());
     assert!(reply["runs"].is_array());
     let team = rig.team();
     assert!(team.mcp);
-    assert_eq!(team.coordinator.as_ref().and_then(|c| c.provider.as_deref()), Some("claude"));
+    assert_eq!(
+        team.coordinator
+            .as_ref()
+            .and_then(|c| c.provider.as_deref()),
+        Some("claude")
+    );
     let coordinator = rig.host.coordinators.get_mut(&rig.space).unwrap();
     assert!(coordinator.eligible(&rig.meta, &team, true));
     assert!(!coordinator.by_hand);
@@ -757,7 +873,10 @@ fn from_a_new_space_one_start_is_enough_for_agent_spawn_pending_review() {
         .unwrap();
     assert_eq!(result["status"], "pending_review");
     let tabs = rig.tabs();
-    let new_tab = tabs.iter().find(|(_, title, _)| title.starts_with("coordinator")).unwrap();
+    let new_tab = tabs
+        .iter()
+        .find(|(_, title, _)| title.starts_with("coordinator"))
+        .unwrap();
     assert_eq!(new_tab.1, "coordinator");
     assert!(!new_tab.2, "the coordinator tab is ordinary, not private");
 }
@@ -770,8 +889,12 @@ fn a_coordinator_has_a_main_tab_of_its_own_beside_workers_of_its_agent() {
     let worker = |title: &str| {
         service
             .with_session(|state| {
-                let staged =
-                    super::super::super::worker_tabs::stage(&state.model, &space, title, Some("codex"))?;
+                let staged = super::super::super::worker_tabs::stage(
+                    &state.model,
+                    &space,
+                    title,
+                    Some("codex"),
+                )?;
                 state.model = staged.model;
                 Ok(staged.tab)
             })
@@ -786,7 +909,8 @@ fn a_coordinator_has_a_main_tab_of_its_own_beside_workers_of_its_agent() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r1", "codex", &rig.command.clone(), false, deps).unwrap();
+    rig.run("r1", "codex", &rig.command.clone(), false, deps)
+        .unwrap();
     let two = worker("two");
     let model = rig.model();
     let own = rig.host.coordinators[&rig.space].tab;
@@ -816,19 +940,38 @@ fn a_failed_spawn_leaves_the_model_as_it_was() {
     assert!(rig.host.coordinator_starts.is_empty());
     let team = rig.team();
     assert!(team.mcp, "team.mcp may stay on");
-    assert_eq!(team.coordinator, None, "provider is saved only after a successful start");
+    assert_eq!(
+        team.coordinator, None,
+        "provider is saved only after a successful start"
+    );
 }
 
 #[test]
 fn a_freebuff_terminal_gets_its_start_text_from_the_person() {
     let mut rig = rig();
     let model = rig.model();
-    let space = model.spaces().iter().find(|s| s.meta.id == rig.space).unwrap();
+    let space = model
+        .spaces()
+        .iter()
+        .find(|s| s.meta.id == rig.space)
+        .unwrap();
     let TabKind::Terminal(terminal) = &space.tabs[0].kind else {
         panic!("initial tab is a terminal");
     };
-    let target = PaneTarget { pty_id: 31, owner: Arc::from("main"), link: AgentLink::new() };
-    let Rig { service, space: id, team_path, settings, host, meta, .. } = &mut rig;
+    let target = PaneTarget {
+        pty_id: 31,
+        owner: Arc::from("main"),
+        link: AgentLink::new(),
+    };
+    let Rig {
+        service,
+        space: id,
+        team_path,
+        settings,
+        host,
+        meta,
+        ..
+    } = &mut rig;
     let typed = service
         .with_session(|state| {
             adopt(Adopt {
@@ -855,7 +998,11 @@ fn a_freebuff_terminal_gets_its_start_text_from_the_person() {
 fn bind_with_enable_turns_mcp_on_and_answers_agent_spawn() {
     let mut rig = rig();
     let model = rig.model();
-    let space = model.spaces().iter().find(|s| s.meta.id == rig.space).unwrap();
+    let space = model
+        .spaces()
+        .iter()
+        .find(|s| s.meta.id == rig.space)
+        .unwrap();
     let tab = &space.tabs[0];
     let TabKind::Terminal(terminal) = &tab.kind else {
         panic!("initial tab is a terminal");
@@ -917,24 +1064,25 @@ fn bind_with_enable_turns_mcp_on_and_answers_agent_spawn() {
     let space_id = rig.space.clone();
     let permissions = full();
     let host = &mut rig.host;
-    let error = rig
-        .service
-        .with_session(|session| {
-            stop(Stops {
-                state: session,
-                space_id: &space_id,
-                host,
-                tab_id: tab.id,
-                manage: true,
-                permissions,
-                pane_present: &|_, _| true,
-                stop_pty: &stop_pty,
-            })
-        });
+    let error = rig.service.with_session(|session| {
+        stop(Stops {
+            state: session,
+            space_id: &space_id,
+            host,
+            tab_id: tab.id,
+            manage: true,
+            permissions,
+            pane_present: &|_, _| true,
+            stop_pty: &stop_pty,
+        })
+    });
     assert_eq!(error.unwrap_err(), "stale_context");
     assert_eq!(stopped.load(Ordering::SeqCst), 0);
     assert!(rig.host.coordinators[&rig.space].live);
-    assert!(rig.briefs.lock().unwrap().is_empty(), "bindCoordinator types nothing");
+    assert!(
+        rig.briefs.lock().unwrap().is_empty(),
+        "bindCoordinator types nothing"
+    );
 }
 
 #[test]
@@ -949,7 +1097,8 @@ fn stop_refuses_missing_rights_hand_bound_private_and_other_space() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r1", "claude", &rig.command.clone(), false, deps).unwrap();
+    rig.run("r1", "claude", &rig.command.clone(), false, deps)
+        .unwrap();
     let tab = rig.host.coordinators[&rig.space].tab;
     let stopped = Arc::new(AtomicUsize::new(0));
     let present = Arc::new(AtomicBool::new(true));
@@ -1004,7 +1153,10 @@ fn stop_refuses_missing_rights_hand_bound_private_and_other_space() {
         .unwrap();
     assert_eq!(stopped.load(Ordering::SeqCst), 1);
     assert!(!rig.host.coordinators[&rig.space].live);
-    assert!(rig.host.live.contains_key("worker-1"), "workers keep running");
+    assert!(
+        rig.host.live.contains_key("worker-1"),
+        "workers keep running"
+    );
 
     // A private tab or a tab of another Space is refused.
     let mut rig2 = self::rig();
@@ -1017,7 +1169,8 @@ fn stop_refuses_missing_rights_hand_bound_private_and_other_space() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig2.run("r1", "claude", &rig2.command.clone(), false, deps).unwrap();
+    rig2.run("r1", "claude", &rig2.command.clone(), false, deps)
+        .unwrap();
     let tab2 = rig2.host.coordinators[&rig2.space].tab;
     rig2.service
         .with_session(|session| {
@@ -1037,20 +1190,18 @@ fn stop_refuses_missing_rights_hand_bound_private_and_other_space() {
     let space_id = rig2.space.clone();
     let host = &mut rig2.host;
     let stop_pty = |_| Ok(());
-    let error = rig2
-        .service
-        .with_session(|session| {
-            stop(Stops {
-                state: session,
-                space_id: &space_id,
-                host,
-                tab_id: tab2,
-                manage: true,
-                permissions: full(),
-                pane_present: &|_, _| true,
-                stop_pty: &stop_pty,
-            })
-        });
+    let error = rig2.service.with_session(|session| {
+        stop(Stops {
+            state: session,
+            space_id: &space_id,
+            host,
+            tab_id: tab2,
+            manage: true,
+            permissions: full(),
+            pane_present: &|_, _| true,
+            stop_pty: &stop_pty,
+        })
+    });
     assert_eq!(error.unwrap_err(), "stale_context");
     assert!(rig2.host.coordinators[&rig2.space].live);
 
@@ -1065,7 +1216,8 @@ fn stop_refuses_missing_rights_hand_bound_private_and_other_space() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig3.run("r1", "claude", &rig3.command.clone(), false, deps).unwrap();
+    rig3.run("r1", "claude", &rig3.command.clone(), false, deps)
+        .unwrap();
     let other_tab = rig3
         .service
         .with_session(|session| {
@@ -1080,7 +1232,12 @@ fn stop_refuses_missing_rights_hand_bound_private_and_other_space() {
                     3.0,
                 )
                 .unwrap();
-            let space = session.model.spaces().iter().find(|s| s.meta.name == "B").unwrap();
+            let space = session
+                .model
+                .spaces()
+                .iter()
+                .find(|s| s.meta.name == "B")
+                .unwrap();
             Ok(space.tabs[0].id)
         })
         .unwrap();
@@ -1088,20 +1245,18 @@ fn stop_refuses_missing_rights_hand_bound_private_and_other_space() {
     let space_id = rig3.space.clone();
     let host = &mut rig3.host;
     let stop_pty = |_| Ok(());
-    let error = rig3
-        .service
-        .with_session(|session| {
-            stop(Stops {
-                state: session,
-                space_id: &space_id,
-                host,
-                tab_id: other_tab,
-                manage: true,
-                permissions: full(),
-                pane_present: &|_, _| true,
-                stop_pty: &stop_pty,
-            })
-        });
+    let error = rig3.service.with_session(|session| {
+        stop(Stops {
+            state: session,
+            space_id: &space_id,
+            host,
+            tab_id: other_tab,
+            manage: true,
+            permissions: full(),
+            pane_present: &|_, _| true,
+            stop_pty: &stop_pty,
+        })
+    });
     assert_eq!(error.unwrap_err(), "stale_context");
     assert!(rig3.host.coordinators[&rig3.space].live);
 }
@@ -1118,7 +1273,8 @@ fn a_started_coordinator_restarts_after_end_with_next_tab_name() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r1", "claude", &rig.command.clone(), false, deps()).unwrap();
+    rig.run("r1", "claude", &rig.command.clone(), false, deps())
+        .unwrap();
     let tab = rig.host.coordinators[&rig.space].tab;
     let space_id = rig.space.clone();
     let host = &mut rig.host;
@@ -1154,7 +1310,8 @@ fn a_started_coordinator_restarts_after_end_with_next_tab_name() {
         pane_present: &|_, _| false,
     });
     assert_eq!(ended["state"], "ended");
-    rig.run("r2", "claude", &rig.command.clone(), false, deps()).unwrap();
+    rig.run("r2", "claude", &rig.command.clone(), false, deps())
+        .unwrap();
     assert_eq!(spawned.load(Ordering::SeqCst), 2);
     let tab2 = rig.host.coordinators[&rig.space].tab;
     assert_ne!(tab, tab2);
@@ -1174,7 +1331,11 @@ fn a_started_coordinator_restarts_after_end_with_next_tab_name() {
 fn bind_keeps_its_checks_and_only_enables_on_success() {
     let mut rig = rig();
     let model = rig.model();
-    let space = model.spaces().iter().find(|s| s.meta.id == rig.space).unwrap();
+    let space = model
+        .spaces()
+        .iter()
+        .find(|s| s.meta.id == rig.space)
+        .unwrap();
     let TabKind::Terminal(terminal) = &space.tabs[0].kind else {
         panic!("initial tab is a terminal");
     };
@@ -1279,7 +1440,8 @@ fn unauthorized_root_refuses_start() {
     };
     let before = rig.tabs();
     assert_eq!(
-        rig.run("r1", "claude", &rig.command.clone(), false, deps).unwrap_err(),
+        rig.run("r1", "claude", &rig.command.clone(), false, deps)
+            .unwrap_err(),
         "workspace root is no longer authorized"
     );
     assert_eq!(spawned.load(Ordering::SeqCst), 0);
@@ -1303,10 +1465,14 @@ fn session_seen_feeds_the_coordinator_talk() {
 #[test]
 fn an_ended_coordinator_is_refused_for_commands() {
     let mut rig = rig();
-    rig.host
-        .coordinators
-        .insert(rig.space.clone(), coordinator("claude", rig.root.to_str().unwrap(), false, 7));
-    let team = Team { mcp: true, ..Default::default() };
+    rig.host.coordinators.insert(
+        rig.space.clone(),
+        coordinator("claude", rig.root.to_str().unwrap(), false, 7),
+    );
+    let team = Team {
+        mcp: true,
+        ..Default::default()
+    };
     let ended = &mut rig.host.coordinators.get_mut(&rig.space).unwrap();
     assert!(!ended.eligible(&rig.meta, &team, true));
     ended.live = true;
@@ -1315,7 +1481,7 @@ fn an_ended_coordinator_is_refused_for_commands() {
     ended.talk = continuation::Talk::new(rig.root.to_str().unwrap(), Ended::fake(false));
     ended.live = true;
     assert!(ended.eligible(&rig.meta, &team, true));
-  }
+}
 
 #[test]
 fn a_start_in_a_space_with_its_own_window_is_live_and_refuses_a_second_start() {
@@ -1349,7 +1515,8 @@ fn a_start_in_a_space_with_its_own_window_is_live_and_refuses_a_second_start() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r1", "claude", &rig.command.clone(), false, deps()).unwrap();
+    rig.run("r1", "claude", &rig.command.clone(), false, deps())
+        .unwrap();
     let got = windows.lock().unwrap();
     assert_eq!(got.len(), 1);
     assert_eq!(got[0], view);
@@ -1359,7 +1526,8 @@ fn a_start_in_a_space_with_its_own_window_is_live_and_refuses_a_second_start() {
     assert!(coordinator.attached_to(&model, &rig.meta, Some(&view)));
     assert!(!coordinator.attached_to(&model, &rig.meta, Some("main")));
     assert_eq!(
-        rig.run("r2", "claude", &rig.command.clone(), false, deps()).unwrap_err(),
+        rig.run("r2", "claude", &rig.command.clone(), false, deps())
+            .unwrap_err(),
         "coordinator_running"
     );
     assert_eq!(windows.lock().unwrap().len(), 1);
@@ -1405,10 +1573,15 @@ fn resume_waits_for_the_old_process_to_end() {
         authorized: &all_authorized,
     };
     assert_eq!(
-        rig.run("resume", "claude", &rig.command.clone(), true, deps()).unwrap_err(),
+        rig.run("resume", "claude", &rig.command.clone(), true, deps())
+            .unwrap_err(),
         "stale_context"
     );
-    assert_eq!(spawned.load(Ordering::SeqCst), 0, "the old agent still runs");
+    assert_eq!(
+        spawned.load(Ordering::SeqCst),
+        0,
+        "the old agent still runs"
+    );
 
     rig.host.coordinators.get_mut(&rig.space).unwrap().talk = {
         let mut talk = continuation::Talk::new(&root, Ended::fake(true));
@@ -1417,7 +1590,8 @@ fn resume_waits_for_the_old_process_to_end() {
     };
     assert_eq!(shown(&rig.host, false)["state"], "ended");
     assert_eq!(shown(&rig.host, false)["canResume"], true);
-    rig.run("resume", "claude", &rig.command.clone(), true, deps()).unwrap();
+    rig.run("resume", "claude", &rig.command.clone(), true, deps())
+        .unwrap();
     assert_eq!(spawned.load(Ordering::SeqCst), 1);
 }
 
@@ -1453,7 +1627,8 @@ fn a_hand_bound_coordinator_resumes_after_its_terminal_is_gone() {
         pane_present: &|_, _| false,
         authorized: &all_authorized,
     };
-    rig.run("resume", "claude", &rig.command.clone(), true, deps).unwrap();
+    rig.run("resume", "claude", &rig.command.clone(), true, deps)
+        .unwrap();
     assert_eq!(spawned.load(Ordering::SeqCst), 1);
 }
 
@@ -1482,9 +1657,11 @@ fn another_agent_starts_without_the_saved_model_and_same_agent_keeps_it() {
         instructions: None,
     });
     team_store::save(&rig.team_path, team).unwrap();
-    rig.run("first", "claude", &rig.command.clone(), false, deps()).unwrap();
+    rig.run("first", "claude", &rig.command.clone(), false, deps())
+        .unwrap();
     rig.host.coordinators.get_mut(&rig.space).unwrap().live = false;
-    rig.run("second", "codex", &rig.command.clone(), false, deps()).unwrap();
+    rig.run("second", "codex", &rig.command.clone(), false, deps())
+        .unwrap();
     let launches = launches.lock().unwrap();
     assert!(
         !launches[1].argv.iter().any(|arg| arg == "gpt-5"),
@@ -1522,10 +1699,14 @@ fn the_same_agent_keeps_its_saved_model() {
         instructions: None,
     });
     team_store::save(&rig.team_path, team).unwrap();
-    rig.run("first", "claude", &rig.command.clone(), false, deps()).unwrap();
+    rig.run("first", "claude", &rig.command.clone(), false, deps())
+        .unwrap();
     let launches = launches.lock().unwrap();
     assert!(launches[0].argv.iter().any(|arg| arg == "gpt-5"));
-    assert_eq!(rig.team().coordinator.unwrap().model.as_deref(), Some("gpt-5"));
+    assert_eq!(
+        rig.team().coordinator.unwrap().model.as_deref(),
+        Some("gpt-5")
+    );
 }
 
 #[test]
@@ -1537,10 +1718,22 @@ fn resume_refuses_lost_or_foreign_sessions() {
     old.talk = talk;
     let model = Workspace::new();
     assert_eq!(resume_id(&old, &model, root, "claude"), Some("sess-1"));
-    assert_eq!(resume_id(&old, &model, "/other", "claude"), None, "foreign root");
-    assert_eq!(resume_id(&old, &model, root, "codex"), None, "foreign provider");
+    assert_eq!(
+        resume_id(&old, &model, "/other", "claude"),
+        None,
+        "foreign root"
+    );
+    assert_eq!(
+        resume_id(&old, &model, root, "codex"),
+        None,
+        "foreign provider"
+    );
     old.talk.seen("sess-2");
-    assert_eq!(resume_id(&old, &model, root, "claude"), None, "lost session");
+    assert_eq!(
+        resume_id(&old, &model, root, "claude"),
+        None,
+        "lost session"
+    );
 
     let mut rig = rig();
     let mut lost = coordinator("claude", rig.root.to_str().unwrap(), false, 9);
@@ -1549,7 +1742,10 @@ fn resume_refuses_lost_or_foreign_sessions() {
     lost.talk.seen("s2");
     rig.host.coordinators.insert(rig.space.clone(), lost);
     let settings = Settings::default();
-    assert_eq!(settings.agent_launch("claude", "local").map(|a| a.command), Some("claude".into()));
+    assert_eq!(
+        settings.agent_launch("claude", "local").map(|a| a.command),
+        Some("claude".into())
+    );
     rig.settings = settings;
     let spawned = Arc::new(AtomicUsize::new(0));
     let spawn = fake_spawn(spawned.clone());
@@ -1578,12 +1774,22 @@ fn the_129th_coordinator_start_is_not_refused() {
         authorized: &all_authorized,
     };
     for i in 0..129 {
-        rig.run(&format!("r{i}"), "claude", &rig.command.clone(), false, deps())
-            .unwrap();
+        rig.run(
+            &format!("r{i}"),
+            "claude",
+            &rig.command.clone(),
+            false,
+            deps(),
+        )
+        .unwrap();
         rig.host.coordinators.get_mut(&rig.space).unwrap().live = false;
     }
     assert_eq!(spawned.load(Ordering::SeqCst), 129);
-    assert_eq!(rig.host.coordinator_starts.len(), 128, "oldest entries dropped");
+    assert_eq!(
+        rig.host.coordinator_starts.len(),
+        128,
+        "oldest entries dropped"
+    );
     // A recent requestId still answers with its own tab.
     let recent = rig
         .run("r128", "claude", &rig.command.clone(), false, deps())
@@ -1604,7 +1810,8 @@ fn list_reports_can_start_last_provider_and_coordinator_state_and_child() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r1", "claude", &rig.command.clone(), false, deps).unwrap();
+    rig.run("r1", "claude", &rig.command.clone(), false, deps)
+        .unwrap();
     let team = rig.team();
     let model = rig.model();
     let present = |_, _| true;
@@ -1664,10 +1871,7 @@ fn list_reports_can_start_last_provider_and_coordinator_state_and_child() {
     assert_eq!(rig.host.snapshot(&view)["runs"][0]["child"], true);
     rig.host.coordinators.get_mut(&rig.space).unwrap().live = false;
     assert_eq!(
-        rig.host
-            .coordinators
-            .get(&rig.space)
-            .map(|c| c.live),
+        rig.host.coordinators.get(&rig.space).map(|c| c.live),
         Some(false)
     );
     assert_eq!(rig.host.snapshot(&view)["runs"][0]["child"], false);
@@ -1682,18 +1886,38 @@ fn the_list_while_agents_are_off_names_the_added_options_and_who_asks_about_the_
     assert_eq!(off["added"], added_options(&settings));
     assert_eq!(off["added"]["claude"], "--dangerously-skip-permissions");
     assert_eq!(off["canStart"], true);
-    let keys: Vec<_> = off.as_object().unwrap().keys().map(String::as_str).collect();
-    assert_eq!(keys, ["added", "canManage", "canStart", "runs", "trustAsked"]);
+    let keys: Vec<_> = off
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        ["added", "canManage", "canStart", "runs", "trustAsked"]
+    );
     for (manage, rights) in [(false, full()), (true, Permissions::none())] {
-        assert_eq!(list_off(&settings, &meta, manage, rights)["canStart"], false);
+        assert_eq!(
+            list_off(&settings, &meta, manage, rights)["canStart"],
+            false
+        );
     }
     meta.root = dirs::home_dir().map(|home| home.to_str().unwrap().to_owned());
     let home = list_off(&settings, &meta, true, full());
     // No agent is asked about trust on Windows (`asks_for_home`).
-    let asked = if cfg!(windows) { json!([]) } else { json!(["claude", "antigravity"]) };
+    let asked = if cfg!(windows) {
+        json!([])
+    } else {
+        json!(["claude", "antigravity"])
+    };
     assert_eq!(home["trustAsked"], asked);
-    meta.env = WorkspaceEnv::Ssh { host: "h".to_owned().try_into().unwrap() };
-    assert_eq!(list_off(&settings, &meta, true, full())["trustAsked"], json!([]));
+    meta.env = WorkspaceEnv::Ssh {
+        host: "h".to_owned().try_into().unwrap(),
+    };
+    assert_eq!(
+        list_off(&settings, &meta, true, full())["trustAsked"],
+        json!([])
+    );
 }
 
 #[test]
@@ -1708,7 +1932,8 @@ fn coordinator_state_reports_reach_waiting_missing_connected_and_stopped_early()
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r1", "claude", &rig.command.clone(), false, deps).unwrap();
+    rig.run("r1", "claude", &rig.command.clone(), false, deps)
+        .unwrap();
     let team = rig.team();
     let model = rig.model();
     let present = |_, _| true;
@@ -1740,8 +1965,11 @@ fn coordinator_state_reports_reach_waiting_missing_connected_and_stopped_early()
     rig.host.contacts.insert(pty, clock());
     assert_eq!(look(&rig.host)["reach"], "connected");
     rig.host.contacts.clear();
-    rig.host.coordinators.get_mut(&rig.space).unwrap().started_at =
-        clock().saturating_sub(REACH_WAIT_MS + 1_000);
+    rig.host
+        .coordinators
+        .get_mut(&rig.space)
+        .unwrap()
+        .started_at = clock().saturating_sub(REACH_WAIT_MS + 1_000);
     assert_eq!(look(&rig.host)["reach"], "missing");
 
     {
@@ -1757,10 +1985,7 @@ fn coordinator_state_reports_reach_waiting_missing_connected_and_stopped_early()
         c.reach_tools = true;
         c.started_at = started;
         c.ended_at = Some(started + 5_000);
-        c.talk = continuation::Talk::new(
-            "",
-            crate::modules::pty::worker::Ended::fake(true),
-        );
+        c.talk = continuation::Talk::new("", crate::modules::pty::worker::Ended::fake(true));
     }
     rig.host.contacts.clear();
     assert_eq!(look(&rig.host)["reach"], "stopped_early");
@@ -1785,9 +2010,13 @@ fn a_contact_during_spawn_counts_as_connected() {
         pane_present: &|_, _| true,
         authorized: &all_authorized,
     };
-    rig.run("r-time", "claude", &rig.command.clone(), false, deps).unwrap();
+    rig.run("r-time", "claude", &rig.command.clone(), false, deps)
+        .unwrap();
     let (pty, at) = seen.lock().unwrap().unwrap();
     rig.host.contacts.insert(pty, at);
     let c = &rig.host.coordinators[&rig.space];
-    assert_eq!(c.reach(&rig.host.contacts, clock(), true), Some("connected"));
+    assert_eq!(
+        c.reach(&rig.host.contacts, clock(), true),
+        Some("connected")
+    );
 }

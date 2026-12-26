@@ -165,8 +165,12 @@ fn fake_remote_ws(
             &caps_vec.iter().map(String::as_str).collect::<Vec<_>>(),
         );
         reply.protocol = hello.protocol;
-        write_frame(&mut agent_write, &encode(&Envelope::Hello(reply)).expect("envelope"), MAX_FRAME)
-            .unwrap();
+        write_frame(
+            &mut agent_write,
+            &encode(&Envelope::Hello(reply)).expect("envelope"),
+            MAX_FRAME,
+        )
+        .unwrap();
         match decode(
             &read_frame(&mut agent_read, MAX_FRAME)
                 .expect("setroots frame")
@@ -174,17 +178,27 @@ fn fake_remote_ws(
         )
         .expect("setroots")
         {
-            Envelope::Request { id, call: Call::SetRoots { .. } } => {
+            Envelope::Request {
+                id,
+                call: Call::SetRoots { .. },
+            } => {
                 write_frame(
                     &mut agent_write,
-                    &encode(&Envelope::Response { id, result: Ok(Reply::Unit) }).expect("envelope"),
+                    &encode(&Envelope::Response {
+                        id,
+                        result: Ok(Reply::Unit),
+                    })
+                    .expect("envelope"),
                     MAX_FRAME,
                 )
                 .unwrap();
             }
             other => panic!("expected SetRoots, got {other:?}"),
         }
-        let mut agent = FakeAgent { from_client: agent_read, to_client: agent_write };
+        let mut agent = FakeAgent {
+            from_client: agent_read,
+            to_client: agent_write,
+        };
         script(&mut agent);
     });
     let options = Options {
@@ -220,8 +234,15 @@ fn detached_lists_host_shell_and_stop_detached_closes_exact_identity() {
         agent.reply(id, Reply::HostPtys(vec![expected.clone()]));
         let (id, call) = agent.request();
         match call {
-            Call::PtyCloseDetached { id: shell_id, started_ms, instance } => {
-                assert_eq!((shell_id, started_ms, instance), (7, 1234, "inst-test".to_string()));
+            Call::PtyCloseDetached {
+                id: shell_id,
+                started_ms,
+                instance,
+            } => {
+                assert_eq!(
+                    (shell_id, started_ms, instance),
+                    (7, 1234, "inst-test".to_string())
+                );
             }
             other => panic!("expected PtyCloseDetached, got {other:?}"),
         }

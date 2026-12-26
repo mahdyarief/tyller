@@ -176,7 +176,13 @@ fn move_entry(
 ) -> Result<FsMoveResult, String> {
     let source = root.check_mutation(app, from)?;
     let destination = root.check_mutation(app, to)?;
-    let moved = fs_move_impl_path(&source, &destination, &root.canonical, expected, &root.workspace)?;
+    let moved = fs_move_impl_path(
+        &source,
+        &destination,
+        &root.canonical,
+        expected,
+        &root.workspace,
+    )?;
     if moved == FsMoveResult::Moved {
         let index = app.state::<FileIndexState>();
         note_changed(&index, &source);

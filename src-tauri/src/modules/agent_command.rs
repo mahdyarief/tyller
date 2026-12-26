@@ -44,7 +44,9 @@ impl ResolveError {
 impl std::fmt::Display for ResolveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::UnknownAgent => "This agent is not in Settings > CLI Agents, or it is turned off.",
+            Self::UnknownAgent => {
+                "This agent is not in Settings > CLI Agents, or it is turned off."
+            }
             Self::UnsupportedCommand => {
                 "This agent's command needs a shell (a pipe, variable, substitution or alias). \
                  It still works in an agent tab; a worker needs a plain program and arguments."

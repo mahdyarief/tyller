@@ -31,16 +31,30 @@ pub(super) fn handle(
         Call::PtyOpen { .. } => Err(WireError::Protocol("PtyOpen runs in order".into())),
         Call::HostList => Err(WireError::Protocol("HostList runs in order".into())),
         Call::PtyAttach { .. } => Err(WireError::Protocol("PtyAttach runs in order".into())),
-        Call::PtyAttachDetached { .. } => Err(WireError::Protocol("PtyAttachDetached runs in order".into())),
+        Call::PtyAttachDetached { .. } => Err(WireError::Protocol(
+            "PtyAttachDetached runs in order".into(),
+        )),
         Call::PtyClaimSize { .. } => Err(WireError::Protocol("PtyClaimSize runs in order".into())),
-        Call::PtyCloseDetached { .. } => Err(WireError::Protocol("PtyCloseDetached runs in order".into())),
+        Call::PtyCloseDetached { .. } => {
+            Err(WireError::Protocol("PtyCloseDetached runs in order".into()))
+        }
         #[cfg(unix)]
         Call::ListShells => {
-            let mut shells=Vec::new();
+            let mut shells = Vec::new();
             {
                 use std::os::unix::fs::PermissionsExt;
-                for path in ["/bin/bash","/bin/zsh","/usr/bin/fish","/bin/sh","/usr/bin/zsh","/usr/local/bin/fish","/usr/bin/nu"] {
-                    if std::fs::metadata(path).is_ok_and(|m|m.is_file() && m.permissions().mode()&0o111!=0) {
+                for path in [
+                    "/bin/bash",
+                    "/bin/zsh",
+                    "/usr/bin/fish",
+                    "/bin/sh",
+                    "/usr/bin/zsh",
+                    "/usr/local/bin/fish",
+                    "/usr/bin/nu",
+                ] {
+                    if std::fs::metadata(path)
+                        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                    {
                         shells.push(path.to_string());
                     }
                 }
@@ -174,7 +188,11 @@ pub(super) fn handle(
 
 /// Where a terminal starts: `cwd` when it is inside the roots, else the
 /// first root.
-pub(super) fn pty_cwd(ws: &dyn Workspace, roots: &Roots, cwd: Option<&str>) -> Result<String, WireError> {
+pub(super) fn pty_cwd(
+    ws: &dyn Workspace,
+    roots: &Roots,
+    cwd: Option<&str>,
+) -> Result<String, WireError> {
     let refused = |r: Refusal| WireError::Protocol(r.to_string());
     match cwd {
         Some(cwd) => {

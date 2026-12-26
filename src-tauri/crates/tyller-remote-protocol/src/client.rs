@@ -34,16 +34,16 @@ use tyller_workspace_core::grep::{GlobRequest, GrepRequest, GrepResponse};
 #[cfg(test)]
 use tyller_workspace_core::workspace::{Meta, Workspace};
 
-use crate::frame::{write_frame, FrameError, MAX_FRAME};
 #[cfg(test)]
 use crate::frame::read_frame;
+use crate::frame::{write_frame, FrameError, MAX_FRAME};
 use crate::handshake::{
-    negotiate, Hello, Session, CAP_HOST, CAP_HOST_DETACHED, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY, CAP_PTY,
-    CAP_WORKSPACE,
+    negotiate, Hello, Session, CAP_HOST, CAP_HOST_DETACHED, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY,
+    CAP_PTY, CAP_WORKSPACE,
 };
-use crate::message::{encode, Browse, Call, CallId, Envelope, PtyId, Reply, WireError};
 #[cfg(test)]
 use crate::message::{decode, PtySpec, PTY_CHUNK, PTY_WINDOW};
+use crate::message::{encode, Browse, Call, CallId, Envelope, PtyId, Reply, WireError};
 
 use reader::read_loop;
 
@@ -236,10 +236,12 @@ impl RemoteWorkspace {
     }
 
     pub fn shells(&self) -> io::Result<Vec<String>> {
-        if !self.session.has(crate::handshake::CAP_SHELLS) {return Ok(Vec::new())}
+        if !self.session.has(crate::handshake::CAP_SHELLS) {
+            return Ok(Vec::new());
+        }
         match self.op(Call::ListShells)? {
             Reply::Shells(paths) => Ok(paths),
-            other=> Err(unexpected(&other)),
+            other => Err(unexpected(&other)),
         }
     }
 
@@ -273,19 +275,6 @@ impl RemoteWorkspace {
     pub fn on_changed(&self, callback: OnChanged) {
         *self.shared.on_changed.lock().unwrap() = Some(callback);
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     /// Whether the stream has ended; every call fails from then on.
     pub fn is_closed(&self) -> bool {

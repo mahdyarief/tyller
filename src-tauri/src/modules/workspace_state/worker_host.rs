@@ -8,29 +8,29 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Component;
 
+mod actions;
+mod approve;
+mod auto_start;
+mod caller;
+mod changes;
+mod execute;
+mod files;
 mod live;
 mod reach;
-mod files;
-mod typing;
-mod changes;
-mod snapshot;
-mod caller;
-mod auto_start;
 mod reserve;
-mod approve;
-mod actions;
-mod execute;
+mod snapshot;
+mod typing;
 
+use actions::*;
+use approve::*;
+use auto_start::*;
+pub(crate) use caller::*;
+use execute::*;
+use files::*;
 use live::*;
 pub(crate) use reach::*;
-use files::*;
-use typing::*;
-pub(crate) use caller::*;
-use auto_start::*;
 use reserve::*;
-use approve::*;
-use actions::*;
-use execute::*;
+use typing::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum TicketState {
@@ -258,8 +258,11 @@ pub(crate) struct Workers {
 /// The exit of a worker's terminal closes no tab in a window: the host closes
 /// it, or it stays and says what happened.
 pub(crate) fn keeps_exited_tab(app: &AppHandle, model: &Workspace, pane: u32) -> bool {
-    app.try_state::<Mutex<Workers>>()
-        .is_some_and(|state| state.lock().is_ok_and(|host| host.keeps_exited(model, pane)))
+    app.try_state::<Mutex<Workers>>().is_some_and(|state| {
+        state
+            .lock()
+            .is_ok_and(|host| host.keeps_exited(model, pane))
+    })
 }
 
 /// The word a caller and the panel get for how a run starts.

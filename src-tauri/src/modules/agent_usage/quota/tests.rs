@@ -12,10 +12,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn temp_home(tag: &str) -> PathBuf {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "tyller-quota-{}-{tag}-{id}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("tyller-quota-{}-{tag}-{id}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -146,7 +143,13 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        let _ = std::net::TcpStream::connect(self.url.trim_start_matches("http://").split('/').next().unwrap());
+        let _ = std::net::TcpStream::connect(
+            self.url
+                .trim_start_matches("http://")
+                .split('/')
+                .next()
+                .unwrap(),
+        );
     }
 }
 
@@ -164,7 +167,9 @@ fn wait_done(deps: &Deps, provider: &str, now: u64) -> Reading {
 
 fn assert_no_token(reading: &Reading, token: &str) {
     assert!(!format!("{reading:?}").contains(token));
-    assert!(!serde_json::to_string(&reading.quotas).unwrap().contains(token));
+    assert!(!serde_json::to_string(&reading.quotas)
+        .unwrap()
+        .contains(token));
     assert!(!format!("{:?}", reading.note).contains(token));
 }
 
@@ -172,7 +177,10 @@ fn assert_no_token(reading: &Reading, token: &str) {
 fn claude_request_headers_and_window_mapping() {
     let home = temp_home("claude-request");
     let token = "sk-ant-oat-secret-123";
-    write_file(&home.join(".claude").join(".credentials.json"), &credential(token, 9_000_000_000_000));
+    write_file(
+        &home.join(".claude").join(".credentials.json"),
+        &credential(token, 9_000_000_000_000),
+    );
     let body = json!({
         "five_hour": { "utilization": 42.5, "resets_at": "2027-01-15T08:00:00Z" },
         "seven_day": { "used_percentage": 10, "resets_at": 1_800_000_000u64 },
@@ -234,7 +242,10 @@ fn claude_mapping_missing_null_and_out_of_range() {
 fn claude_expired_and_refused_holds_until_credentials_change() {
     let home = temp_home("claude-expired");
     let token = "token-expired-abc";
-    write_file(&home.join(".claude").join(".credentials.json"), &credential(token, 9_000_000_000_000));
+    write_file(
+        &home.join(".claude").join(".credentials.json"),
+        &credential(token, 9_000_000_000_000),
+    );
     let server = Server::start(vec![
         (401, vec![], String::new(), 0),
         (
@@ -257,7 +268,10 @@ fn claude_expired_and_refused_holds_until_credentials_change() {
 
     // Renewed credentials lift the hold and are fetched with the new token.
     let fresh = "token-renewed-xyz";
-    write_file(&home.join(".claude").join(".credentials.json"), &credential(fresh, 9_000_000_000_000));
+    write_file(
+        &home.join(".claude").join(".credentials.json"),
+        &credential(fresh, 9_000_000_000_000),
+    );
     let retried = reading_with(&deps, "claude", false, now + 700_000);
     assert!(retried.pending);
     let done = wait_done(&deps, "claude", now + 700_001);
@@ -269,7 +283,10 @@ fn claude_expired_and_refused_holds_until_credentials_change() {
 
     // Locally expired token never reaches the server.
     let local = temp_home("claude-local-expired");
-    write_file(&local.join(".claude").join(".credentials.json"), &credential("tok", 1_000));
+    write_file(
+        &local.join(".claude").join(".credentials.json"),
+        &credential("tok", 1_000),
+    );
     let local_deps = config(&local, &server.url);
     let expired = wait_done(&local_deps, "claude", now);
     assert_eq!(expired.note.as_deref(), Some(CLAUDE_EXPIRED));
@@ -284,10 +301,23 @@ fn claude_rate_limit_timeout_garbage_and_signed_out() {
 
     // 429 waits for Retry-After before asking again.
     let home = temp_home("claude-429");
-    write_file(&home.join(".claude").join(".credentials.json"), &credential("t429", 9_000_000_000_000));
+    write_file(
+        &home.join(".claude").join(".credentials.json"),
+        &credential("t429", 9_000_000_000_000),
+    );
     let server = Server::start(vec![
-        (429, vec![("Retry-After".into(), "2".into())], "{}".into(), 0),
-        (200, vec![], json!({ "five_hour": { "utilization": 7 } }).to_string(), 0),
+        (
+            429,
+            vec![("Retry-After".into(), "2".into())],
+            "{}".into(),
+            0,
+        ),
+        (
+            200,
+            vec![],
+            json!({ "five_hour": { "utilization": 7 } }).to_string(),
+            0,
+        ),
     ]);
     let deps = config(&home, &server.url);
     let limited = wait_done(&deps, "claude", now);
@@ -307,7 +337,10 @@ fn claude_rate_limit_timeout_garbage_and_signed_out() {
     // Timeout maps to a fixed sentence and never raw detail.
     let slow = Server::start(vec![(200, vec![], "{}".into(), 1_500)]);
     let timeout_home = temp_home("claude-timeout");
-    write_file(&timeout_home.join(".claude").join(".credentials.json"), &credential("tt", 9_000_000_000_000));
+    write_file(
+        &timeout_home.join(".claude").join(".credentials.json"),
+        &credential("tt", 9_000_000_000_000),
+    );
     let mut timeout_deps = config(&timeout_home, &slow.url);
     timeout_deps.claude_timeout = Duration::from_millis(120);
     let timed = wait_done(&timeout_deps, "claude", now);
@@ -316,7 +349,10 @@ fn claude_rate_limit_timeout_garbage_and_signed_out() {
     // Garbage 200 body maps to a fixed sentence.
     let garbage = Server::start(vec![(200, vec![], "not json at all".into(), 0)]);
     let garbage_home = temp_home("claude-garbage");
-    write_file(&garbage_home.join(".claude").join(".credentials.json"), &credential("tg", 9_000_000_000_000));
+    write_file(
+        &garbage_home.join(".claude").join(".credentials.json"),
+        &credential("tg", 9_000_000_000_000),
+    );
     let garbage_deps = config(&garbage_home, &garbage.url);
     let bad = wait_done(&garbage_deps, "claude", now);
     assert_eq!(bad.note.as_deref(), Some(CLAUDE_GARBAGE));
@@ -328,7 +364,10 @@ fn claude_rate_limit_timeout_garbage_and_signed_out() {
     let signed_out = wait_done(&none_deps, "claude", now);
     assert_eq!(signed_out.note.as_deref(), Some(CLAUDE_SIGNED_OUT));
     assert_eq!(none_server.count(), 0);
-    write_file(&none_home.join(".claude").join(".credentials.json"), "{\"claudeAiOauth\":{}}");
+    write_file(
+        &none_home.join(".claude").join(".credentials.json"),
+        "{\"claudeAiOauth\":{}}",
+    );
     let api_key = wait_done(&none_deps, "claude", now);
     assert_eq!(api_key.note.as_deref(), Some(CLAUDE_SIGNED_OUT));
     assert_eq!(none_server.count(), 0);
@@ -341,11 +380,22 @@ fn claude_rate_limit_timeout_garbage_and_signed_out() {
 #[test]
 fn claude_redirects_are_not_followed() {
     let home = temp_home("claude-redirect");
-    write_file(&home.join(".claude").join(".credentials.json"), &credential("tok", 9_000_000_000_000));
-    let target = Server::start(vec![(200, vec![], json!({ "five_hour": { "utilization": 1 } }).to_string(), 0)]);
-    let redirector = Server::start(vec![
-        (302, vec![("Location".into(), target.url.clone())], "".into(), 0)
-    ]);
+    write_file(
+        &home.join(".claude").join(".credentials.json"),
+        &credential("tok", 9_000_000_000_000),
+    );
+    let target = Server::start(vec![(
+        200,
+        vec![],
+        json!({ "five_hour": { "utilization": 1 } }).to_string(),
+        0,
+    )]);
+    let redirector = Server::start(vec![(
+        302,
+        vec![("Location".into(), target.url.clone())],
+        "".into(),
+        0,
+    )]);
     let deps = config(&home, &redirector.url);
     let reading = wait_done(&deps, "claude", 1_700_000_000_000);
     assert_eq!(reading.note.as_deref(), Some(CLAUDE_GARBAGE));
@@ -357,7 +407,10 @@ fn claude_redirects_are_not_followed() {
 #[test]
 fn two_callers_cause_one_request_and_refresh_is_capped() {
     let home = temp_home("claude-flight");
-    write_file(&home.join(".claude").join(".credentials.json"), &credential("t", 9_000_000_000_000));
+    write_file(
+        &home.join(".claude").join(".credentials.json"),
+        &credential("t", 9_000_000_000_000),
+    );
     let body = json!({ "five_hour": { "utilization": 11 } }).to_string();
     let server = Server::start(vec![
         (200, vec![], body.clone(), 150),
@@ -426,10 +479,21 @@ fn codex_probe_maps_windows_and_kills_child() {
     assert_eq!(reading.quotas[0]["usedPercent"], json!(25.0));
     assert_eq!(reading.quotas[1]["windowMinutes"], json!(10080));
     assert_eq!(reading.quotas[1]["resetsAt"], json!(Value::Null));
-    let pid: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
-    let child: i32 = fs::read_to_string(&child_file).unwrap().trim().parse().unwrap();
+    let pid: i32 = fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let child: i32 = fs::read_to_string(&child_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     assert!(wait_pid_gone(pid), "codex child {pid} is still running");
-    assert!(wait_pid_gone(child), "codex group child {child} is still running");
+    assert!(
+        wait_pid_gone(child),
+        "codex group child {child} is still running"
+    );
     let _ = fs::remove_dir_all(&home);
 }
 
@@ -457,10 +521,24 @@ fn codex_timeout_kills_child_and_maps_sentence() {
     let reading = wait_done(&cfg, "codex", 1_700_000_000_000);
     assert_eq!(reading.note.as_deref(), Some(CODEX_TIMEOUT_NOTE));
     assert!(started.elapsed() < Duration::from_secs(5));
-    let pid: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
-    let child: i32 = fs::read_to_string(&child_file).unwrap().trim().parse().unwrap();
-    assert!(wait_pid_gone(pid), "timed out codex child {pid} is still running");
-    assert!(wait_pid_gone(child), "timed out codex group child {child} is still running");
+    let pid: i32 = fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let child: i32 = fs::read_to_string(&child_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(
+        wait_pid_gone(pid),
+        "timed out codex child {pid} is still running"
+    );
+    assert!(
+        wait_pid_gone(child),
+        "timed out codex group child {child} is still running"
+    );
     let _ = fs::remove_dir_all(&home);
 }
 
@@ -536,7 +614,11 @@ fn agy_old_version_is_not_called() {
         let mut cfg = config(&home, "http://127.0.0.1:1/unused");
         cfg.path_env = Some(path_env);
         let reading = wait_done(&cfg, "agy", 1_700_000_000_000);
-        assert_eq!(reading.note.as_deref(), Some(AGY_UPDATE), "version {version}");
+        assert_eq!(
+            reading.note.as_deref(),
+            Some(AGY_UPDATE),
+            "version {version}"
+        );
         let log = fs::read_to_string(home.join("agy.log")).unwrap();
         assert_eq!(log.trim(), "--version", "version {version}");
         let _ = fs::remove_dir_all(&home);
@@ -607,7 +689,12 @@ fn agy_version_rule_and_missing_envelope() {
         Some(&["usage", "--output-format", "json"][..])
     );
     assert!(parse_agy_stdout("{\"status\":\"ERROR\",\"error\":\"boom\"}", 1).is_none());
-    assert!(parse_agy_stdout("noise\n{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[]}}}", 1).unwrap().is_empty());
+    assert!(parse_agy_stdout(
+        "noise\n{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[]}}}",
+        1
+    )
+    .unwrap()
+    .is_empty());
 }
 
 #[test]
@@ -642,7 +729,9 @@ fn agy_labels_are_fixed_or_cleaned_and_bounded() {
         let label = window.label.as_deref().unwrap_or("");
         assert!(!label.is_empty());
         assert!(label.chars().count() <= MAX_LABEL_CHARS, "{label:?}");
-        assert!(!label.chars().any(|ch| ch.is_control() || is_direction_char(ch)));
+        assert!(!label
+            .chars()
+            .any(|ch| ch.is_control() || is_direction_char(ch)));
     }
     assert!(!windows[1].label.as_deref().unwrap().contains('\u{202e}'));
     let too_long = "x".repeat(MAX_LABEL_CHARS + 1);
@@ -654,8 +743,14 @@ fn absurd_reset_times_are_dropped() {
     assert_eq!(parse_reset_number(1e16), None);
     assert_eq!(parse_resets_at(&json!(1e16)), None);
     assert_eq!(parse_resets_at(&json!("10000000000000000")), None);
-    assert_eq!(parse_resets_at(&json!(1_800_000_000u64)), Some(1_800_000_000_000));
-    assert_eq!(parse_reset_number(1_800_000_000_000.0), Some(1_800_000_000_000));
+    assert_eq!(
+        parse_resets_at(&json!(1_800_000_000u64)),
+        Some(1_800_000_000_000)
+    );
+    assert_eq!(
+        parse_reset_number(1_800_000_000_000.0),
+        Some(1_800_000_000_000)
+    );
 }
 
 #[test]
@@ -688,7 +783,12 @@ fn retry_after_is_clamped_to_five_minutes_and_24_hours() {
     );
     let ok = json!({ "five_hour": { "utilization": 8 } }).to_string();
     let server = Server::start(vec![
-        (429, vec![("Retry-After".into(), "1".into())], "{}".into(), 0),
+        (
+            429,
+            vec![("Retry-After".into(), "1".into())],
+            "{}".into(),
+            0,
+        ),
         (
             429,
             vec![("Retry-After".into(), "1e300".into())],
@@ -758,9 +858,12 @@ fn token_header_is_marked_sensitive() {
     tauri::async_runtime::block_on(async {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = reqwest::Client::builder().build().unwrap();
-        let request =
-            claude_request(&client, "https://example.invalid/api/oauth/usage", "tok-sensitive")
-                .unwrap();
+        let request = claude_request(
+            &client,
+            "https://example.invalid/api/oauth/usage",
+            "tok-sensitive",
+        )
+        .unwrap();
         let header = request
             .headers()
             .get(reqwest::header::AUTHORIZATION)
@@ -999,7 +1102,11 @@ fn codex_output_is_capped() {
     assert!(reading.quotas.is_empty());
     assert!(reading.note.is_some());
     assert!(started.elapsed() < Duration::from_secs(5));
-    let pid: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let pid: i32 = fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     assert!(wait_pid_gone(pid), "codex child {pid} survived output cap");
     let _ = fs::remove_dir_all(&home);
 }
@@ -1104,7 +1211,10 @@ fn keychain_is_scoped_and_fresher_login_wins() {
             .lines()
             .map(str::to_string)
             .collect();
-        assert_eq!(lines, vec![scoped.clone(), "Claude Code-credentials".to_string()]);
+        assert_eq!(
+            lines,
+            vec![scoped.clone(), "Claude Code-credentials".to_string()]
+        );
         let _ = fs::remove_dir_all(&home);
 
         let home = temp_home("keychain-explicit");
@@ -1167,7 +1277,11 @@ fn keychain_program_times_out_and_is_killed() {
     let reading = wait_done(&cfg, "claude", 1_700_000_000_000);
     assert_eq!(reading.quotas[0]["usedPercent"], json!(4.0));
     assert!(started.elapsed() < Duration::from_secs(3));
-    let pid: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let pid: i32 = fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     assert!(wait_pid_gone(pid), "security child {pid} still running");
     let _ = fs::remove_dir_all(&home);
 }

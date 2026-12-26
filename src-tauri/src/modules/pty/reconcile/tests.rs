@@ -259,7 +259,11 @@ fn boot_with_stored_target_pty_id_is_disconnected_not_error() {
     let probe = pane("sp1", "p1", None);
     let t = target(&probe.pane, "local", 42);
     let stored = pane("sp1", "p1", Some(t.clone()));
-    let out = s.classify(std::slice::from_ref(&stored), &HashMap::new(), &HashMap::new());
+    let out = s.classify(
+        std::slice::from_ref(&stored),
+        &HashMap::new(),
+        &HashMap::new(),
+    );
     assert_eq!(out[0].status, PaneStatus::Disconnected);
     let stamp = Stamp {
         boot_id: BootId("b1".into()),

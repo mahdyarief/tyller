@@ -3,7 +3,10 @@
 use super::*;
 
 impl SolidAccess {
-    pub(super) fn host_detached(&self, scope: &AccessScope) -> Result<serde_json::Value, AccessError> {
+    pub(super) fn host_detached(
+        &self,
+        scope: &AccessScope,
+    ) -> Result<serde_json::Value, AccessError> {
         browser_host_detached(&self.app, scope)
     }
 
@@ -75,7 +78,10 @@ pub(super) fn browser_host_detached<R: tauri::Runtime>(
     browser_full_access(app, scope)?;
     let detached = super::super::pty::hosted_client::detached(&app.state::<PtyState>());
     serde_json::to_value(detached).map_err(|_| {
-        AccessError::new("workspace_unavailable", "could not serialize detached terminals")
+        AccessError::new(
+            "workspace_unavailable",
+            "could not serialize detached terminals",
+        )
     })
 }
 
@@ -123,8 +129,9 @@ pub(super) fn browser_host_stop_all_detached<R: tauri::Runtime>(
     let selected: Vec<super::super::pty::hosted_client::DetachedSelection> =
         serde_json::from_value(selected)
             .map_err(|_| AccessError::invalid_request("invalid selected"))?;
-    let stopped = super::super::pty::hosted_client::stop_all_detached(&app.state::<PtyState>(), selected)
-        .map_err(|error| AccessError::new("workspace_unavailable", &error))?;
+    let stopped =
+        super::super::pty::hosted_client::stop_all_detached(&app.state::<PtyState>(), selected)
+            .map_err(|error| AccessError::new("workspace_unavailable", &error))?;
     Ok(serde_json::json!(stopped))
 }
 

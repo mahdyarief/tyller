@@ -51,8 +51,12 @@ pub async fn fs_write_file(
         let workspace = WorkspaceEnv::from_option(workspace);
         if workspace.is_ssh() {
             let ws = backend_for(&workspace);
-            let written = ws.write_atomic(&path, content.as_bytes()).map_err(|e| e.to_string())?;
-            if written.created { note_changed_in(&index, &workspace, &path); }
+            let written = ws
+                .write_atomic(&path, content.as_bytes())
+                .map_err(|e| e.to_string())?;
+            if written.created {
+                note_changed_in(&index, &workspace, &path);
+            }
             return Ok((path, written.mtime_ms));
         }
         let target = resolve_path(&path, &workspace);

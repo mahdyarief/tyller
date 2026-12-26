@@ -62,11 +62,12 @@ pub(super) fn record_leaf_session(app: &AppHandle, event: &AgentEvent, _instance
                 .set_leaf_session(app, event.pty_id, None);
         }
         LeafSessionAction::Set { agent, session_id } => {
-            app.state::<super::super::workspace_state::WorkspaceService>().set_leaf_session(
-                app,
-                event.pty_id,
-                Some(tyller_state::workspace::AgentSessionRef { agent, session_id }),
-            );
+            app.state::<super::super::workspace_state::WorkspaceService>()
+                .set_leaf_session(
+                    app,
+                    event.pty_id,
+                    Some(tyller_state::workspace::AgentSessionRef { agent, session_id }),
+                );
         }
     }
 }

@@ -1,5 +1,5 @@
-use super::*;
 use super::input::MAX_WRITE_BYTES;
+use super::*;
 use std::io::Write;
 use tokio::sync::oneshot;
 

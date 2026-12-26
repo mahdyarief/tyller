@@ -22,9 +22,10 @@ pub(super) fn changes_agent_commands(cmd: &str, body: &InvokeRequestBody) -> boo
     };
     match cmd {
         "settings_update" => KEYS.iter().any(|key| args["patch"].get(key).is_some()),
-        "settings_reset" => args["keys"]
-            .as_array()
-            .is_some_and(|keys| keys.iter().any(|k| k.as_str().is_some_and(|k| KEYS.contains(&k)))),
+        "settings_reset" => args["keys"].as_array().is_some_and(|keys| {
+            keys.iter()
+                .any(|k| k.as_str().is_some_and(|k| KEYS.contains(&k)))
+        }),
         _ => false,
     }
 }
@@ -125,7 +126,8 @@ pub(crate) fn check_invoke_permission(
         let ws_val = args.get("workspace").cloned();
         let ws: tyller_workspace_core::env::WorkspaceEnv = match ws_val {
             Some(v) if v.is_null() => tyller_workspace_core::env::WorkspaceEnv::Local,
-            Some(v) => serde_json::from_value(v).map_err(|_| AccessError::invalid_request("invalid workspace"))?,
+            Some(v) => serde_json::from_value(v)
+                .map_err(|_| AccessError::invalid_request("invalid workspace"))?,
             None => tyller_workspace_core::env::WorkspaceEnv::Local,
         };
         match ws {
@@ -140,7 +142,9 @@ pub(crate) fn check_invoke_permission(
                     .ok_or_else(|| AccessError::invalid_request("missing paths"))?;
                 let mut to_check: Vec<String> = Vec::new();
                 for p in arr {
-                    let s = p.as_str().ok_or_else(|| AccessError::invalid_request("invalid path"))?;
+                    let s = p
+                        .as_str()
+                        .ok_or_else(|| AccessError::invalid_request("invalid path"))?;
                     to_check.push(s.to_string());
                 }
                 if to_check.is_empty() {
@@ -152,11 +156,10 @@ pub(crate) fn check_invoke_permission(
                         return Err(AccessError::denied("path outside granted space"));
                     }
                     let allowed = ssh_roots.iter().any(|(h, root)| {
-                        h == &host_s
-                            && {
-                                let root_norm = root.trim_end_matches('/');
-                                p == *root_norm || p.starts_with(&format!("{root_norm}/"))
-                            }
+                        h == &host_s && {
+                            let root_norm = root.trim_end_matches('/');
+                            p == *root_norm || p.starts_with(&format!("{root_norm}/"))
+                        }
                     });
                     if !allowed {
                         return Err(AccessError::denied("path outside granted space"));

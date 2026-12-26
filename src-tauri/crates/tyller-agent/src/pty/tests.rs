@@ -117,7 +117,11 @@ fn reads_of_any_size_never_go_past_the_window() {
         let pty = pty.clone();
         thread::spawn(move || pump(OddFlood, &pty))
     };
-    assert_eq!(settle(&sent), PTY_WINDOW, "exactly the window, never past it");
+    assert_eq!(
+        settle(&sent),
+        PTY_WINDOW,
+        "exactly the window, never past it"
+    );
     pty.window.credit(10_000);
     assert_eq!(settle(&sent), PTY_WINDOW + 10_000);
     pty.window.end();
@@ -150,7 +154,10 @@ fn a_flood_stops_at_the_window_and_moves_on_with_credit() {
     assert_eq!(settle(&sent), PTY_WINDOW + 3 * PTY_CHUNK as u64);
     pty.window.end();
     pumping.join().unwrap();
-    assert_eq!(sent.load(Ordering::SeqCst), PTY_WINDOW + 3 * PTY_CHUNK as u64);
+    assert_eq!(
+        sent.load(Ordering::SeqCst),
+        PTY_WINDOW + 3 * PTY_CHUNK as u64
+    );
 }
 
 #[test]

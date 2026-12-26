@@ -41,9 +41,8 @@ pub fn run_unix(opts: HostOptions) -> io::Result<()> {
     let dir = opts.runtime_dir();
     prepare_dir(&dir)?;
     remove_stale(&socket);
-    let listener = UnixListener::bind(&socket).map_err(|e| {
-        io::Error::new(e.kind(), format!("bind {}: {e}", socket.display()))
-    })?;
+    let listener = UnixListener::bind(&socket)
+        .map_err(|e| io::Error::new(e.kind(), format!("bind {}: {e}", socket.display())))?;
     fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))
         .map_err(|e| io::Error::new(e.kind(), format!("chmod {}: {e}", socket.display())))?;
     listener.set_nonblocking(true)?;
@@ -81,7 +80,10 @@ pub fn run_unix(opts: HostOptions) -> io::Result<()> {
     let descriptor = opts.descriptor_path();
     let _ = fs::remove_file(&control_socket);
     let control_listener = control::listen(&control_socket, control.clone()).map_err(|e| {
-        io::Error::new(e.kind(), format!("bind control {}: {e}", control_socket.display()))
+        io::Error::new(
+            e.kind(),
+            format!("bind control {}: {e}", control_socket.display()),
+        )
     })?;
     if let Err(error) = control::write_descriptor_with(
         &descriptor,
@@ -95,8 +97,7 @@ pub fn run_unix(opts: HostOptions) -> io::Result<()> {
     let ws = Arc::new(HostWorkspace::new(WorkspaceEnv::Local));
     let stop = Arc::new(AtomicBool::new(false));
     let (done_tx, done_rx) = mpsc::channel::<()>();
-    let idle_since: Arc<std::sync::Mutex<Option<Instant>>> =
-        Arc::new(std::sync::Mutex::new(None));
+    let idle_since: Arc<std::sync::Mutex<Option<Instant>>> = Arc::new(std::sync::Mutex::new(None));
     // Client threads report when they end so the idle watcher can notice
     // the last client leaving.
     let (ended_tx, ended_rx) = mpsc::channel::<()>();
@@ -106,29 +107,27 @@ pub fn run_unix(opts: HostOptions) -> io::Result<()> {
         let idle_since = idle_since.clone();
         let stop = stop.clone();
         let grace = opts.idle_exit;
-        std::thread::spawn(move || {
-            loop {
-                std::thread::sleep(POLL);
-                if stop.load(Ordering::Relaxed) {
+        std::thread::spawn(move || loop {
+            std::thread::sleep(POLL);
+            if stop.load(Ordering::Relaxed) {
+                return;
+            }
+            if grace.is_zero() {
+                *idle_since.lock().unwrap() = None;
+                continue;
+            }
+            let busy = has_live_shell(&ptys);
+            let mut since = idle_since.lock().unwrap();
+            match (*since, busy) {
+                (None, false) => *since = Some(Instant::now()),
+                (Some(t), false) if t.elapsed() >= grace => {
+                    drop(since);
+                    stop.store(true, Ordering::Relaxed);
+                    let _ = done_tx.send(());
                     return;
                 }
-                if grace.is_zero() {
-                    *idle_since.lock().unwrap() = None;
-                    continue;
-                }
-                let busy = has_live_shell(&ptys);
-                let mut since = idle_since.lock().unwrap();
-                match (*since, busy) {
-                    (None, false) => *since = Some(Instant::now()),
-                    (Some(t), false) if t.elapsed() >= grace => {
-                        drop(since);
-                        stop.store(true, Ordering::Relaxed);
-                        let _ = done_tx.send(());
-                        return;
-                    }
-                    (_, true) => *since = None,
-                    _ => {}
-                }
+                (_, true) => *since = None,
+                _ => {}
             }
         })
     };
@@ -202,11 +201,7 @@ pub fn run_unix(opts: HostOptions) -> io::Result<()> {
     result
 }
 
-fn serve_one(
-    stream: UnixStream,
-    ptys: Ptys,
-    ws: Arc<HostWorkspace>,
-) -> io::Result<()> {
+fn serve_one(stream: UnixStream, ptys: Ptys, ws: Arc<HostWorkspace>) -> io::Result<()> {
     let options = Options {
         host_mode: true,
         ..Options::default()
@@ -224,12 +219,16 @@ fn prepare_dir(dir: &Path) -> io::Result<()> {
     match fs::metadata(dir) {
         Ok(meta) => {
             if !meta.is_dir() {
-                return Err(io::Error::new(io::ErrorKind::NotADirectory,
-                    format!("{} is not a directory", dir.display())));
+                return Err(io::Error::new(
+                    io::ErrorKind::NotADirectory,
+                    format!("{} is not a directory", dir.display()),
+                ));
             }
             if meta.uid() != current_uid() {
-                return Err(io::Error::new(io::ErrorKind::PermissionDenied,
-                    format!("{} is not owned by uid {}", dir.display(), current_uid())));
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!("{} is not owned by uid {}", dir.display(), current_uid()),
+                ));
             }
             if meta.permissions().mode() & 0o077 != 0 {
                 fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;

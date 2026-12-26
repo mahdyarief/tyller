@@ -46,7 +46,9 @@ pub(super) fn reattach_model_step(
                     return Err("the original terminal window is unavailable".into());
                 }
                 if caller != "settings" && caller != space_window {
-                    return Err("the original terminal belongs to a different workspace window".into());
+                    return Err(
+                        "the original terminal belongs to a different workspace window".into(),
+                    );
                 }
             }
             ReattachOrigin::Browser { space_ids, .. } => {
@@ -63,21 +65,30 @@ pub(super) fn reattach_model_step(
                 model
                     .apply_in_window(
                         &space_window,
-                        WorkspaceCommand::SwitchSpace { space_id: space_id.clone() },
+                        WorkspaceCommand::SwitchSpace {
+                            space_id: space_id.clone(),
+                        },
                         now,
                     )
                     .map_err(|error| format!("{error:?}"))?;
                 model
                     .apply_in_window(
                         &space_window,
-                        WorkspaceCommand::FocusTab { tab_id: leaf.tab_id },
+                        WorkspaceCommand::FocusTab {
+                            tab_id: leaf.tab_id,
+                        },
                         now,
                     )
                     .map_err(|error| format!("{error:?}"))?;
             }
             ReattachOrigin::Browser { .. } => {
                 model
-                    .apply_for_browser(WorkspaceCommand::FocusTab { tab_id: leaf.tab_id }, now)
+                    .apply_for_browser(
+                        WorkspaceCommand::FocusTab {
+                            tab_id: leaf.tab_id,
+                        },
+                        now,
+                    )
                     .map_err(|error| format!("{error:?}"))?;
             }
         }
@@ -93,14 +104,28 @@ pub(super) fn reattach_model_step(
     let space = match origin {
         ReattachOrigin::Window(caller) => {
             if let Some(space_id) = crate::space_id_from_label(caller) {
-                model.spaces().iter().find(|space| space.meta.id == space_id)
+                model
+                    .spaces()
+                    .iter()
+                    .find(|space| space.meta.id == space_id)
             } else if caller == "main" {
                 model
                     .active_id()
-                    .and_then(|id| model.spaces().iter().find(|space| space.meta.id == id && space.meta.terminal_window() == "main"))
-                    .or_else(|| model.spaces().iter().find(|space| space.meta.terminal_window() == "main"))
+                    .and_then(|id| {
+                        model.spaces().iter().find(|space| {
+                            space.meta.id == id && space.meta.terminal_window() == "main"
+                        })
+                    })
+                    .or_else(|| {
+                        model
+                            .spaces()
+                            .iter()
+                            .find(|space| space.meta.terminal_window() == "main")
+                    })
             } else {
-                model.active_id().and_then(|id| model.spaces().iter().find(|space| space.meta.id == id))
+                model
+                    .active_id()
+                    .and_then(|id| model.spaces().iter().find(|space| space.meta.id == id))
             }
             .filter(|space| window_exists(space.meta.terminal_window()))
             .or_else(|| {
@@ -111,7 +136,10 @@ pub(super) fn reattach_model_step(
             })
             .ok_or("no local workspace space is available to reattach this terminal")?
         }
-        ReattachOrigin::Browser { space_id, space_ids } => {
+        ReattachOrigin::Browser {
+            space_id,
+            space_ids,
+        } => {
             if !space_ids.contains(space_id) {
                 return Err("space not granted".into());
             }
@@ -139,7 +167,12 @@ pub(super) fn reattach_model_step(
     let open = WorkspaceCommand::OpenTab {
         space_id: space_id.clone(),
         activate: true,
-        tab: OpenTab::Terminal { cwd: root, blocks: false, private: false, shell: None },
+        tab: OpenTab::Terminal {
+            cwd: root,
+            blocks: false,
+            private: false,
+            shell: None,
+        },
     };
     let opened = match origin {
         ReattachOrigin::Window(_) => model.apply_in_window(&space_window, open, now),
@@ -149,12 +182,20 @@ pub(super) fn reattach_model_step(
         .map_err(|error| format!("{error:?}"))?
         .ok_or("workspace did not create a terminal tab")?;
     let mut panes = Vec::new();
-    for tab in model.spaces().iter().flat_map(|space| &space.tabs).filter(|tab| tab.id == tab_id) {
+    for tab in model
+        .spaces()
+        .iter()
+        .flat_map(|space| &space.tabs)
+        .filter(|tab| tab.id == tab_id)
+    {
         if let TabKind::Terminal(terminal) = &tab.kind {
             collect_pane_projections(&space_id, tab_id, &terminal.tree, &mut panes);
         }
     }
-    let pane = panes.into_iter().next().ok_or("new terminal tab has no pane")?;
+    let pane = panes
+        .into_iter()
+        .next()
+        .ok_or("new terminal tab has no pane")?;
     let target = Target {
         pane: pane.pane,
         host_id: HostId(HOSTED_HOST.to_owned()),
@@ -252,7 +293,9 @@ impl WorkspaceService {
             let saved = existing.into_iter().next();
             if let Some(leaf) = &saved {
                 if leaf.private {
-                    return Err("private terminal sessions cannot be listed or reattached here".into());
+                    return Err(
+                        "private terminal sessions cannot be listed or reattached here".into(),
+                    );
                 }
                 if leaf.target.pty_instance.as_str() != instance {
                     return Err("saved pane belongs to a different terminal host instance".into());
@@ -275,7 +318,12 @@ impl WorkspaceService {
             )?;
 
             if let Err(error) = crate::modules::pty::hosted_client::attach_detached(
-                ptys, app, "main", app_id, (Some(leaf_id), Some(tab_id)), blocks,
+                ptys,
+                app,
+                "main",
+                app_id,
+                (Some(leaf_id), Some(tab_id)),
+                blocks,
                 (started_ms, instance),
             ) {
                 session.model = original;

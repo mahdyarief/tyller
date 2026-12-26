@@ -28,14 +28,20 @@ pub(super) fn description(op: &str) -> &'static str {
 
 pub(super) fn schema(op: &str) -> Value {
     match op {
-        "notify" => json!({"type":"object","properties":{"message":{"type":"string","maxLength":256}},"required":["message"],"additionalProperties":false}),
-        "manage_layout"=>json!({"type":"object","properties":{"action":{"enum":["focus","split","resize","restore"]},"tabId":{"type":"integer","minimum":1},"percent":{"type":"integer","minimum":20,"maximum":80}},"required":["action"],"additionalProperties":false}),
+        "notify" => {
+            json!({"type":"object","properties":{"message":{"type":"string","maxLength":256}},"required":["message"],"additionalProperties":false})
+        }
+        "manage_layout" => {
+            json!({"type":"object","properties":{"action":{"enum":["focus","split","resize","restore"]},"tabId":{"type":"integer","minimum":1},"percent":{"type":"integer","minimum":20,"maximum":80}},"required":["action"],"additionalProperties":false})
+        }
         "get_context" | "get_selection" | "list_terminals" => json!({
             "type": "object",
             "properties": {},
             "additionalProperties": false,
         }),
-        "show_diff" => json!({"type":"object","properties":{"path":{"type":"string"},"staged":{"type":"boolean"},"focus":{"type":"boolean"}},"additionalProperties":false,"required":["path"]}),
+        "show_diff" => {
+            json!({"type":"object","properties":{"path":{"type":"string"},"staged":{"type":"boolean"},"focus":{"type":"boolean"}},"additionalProperties":false,"required":["path"]})
+        }
         "open_file" => json!({
             "type": "object",
             "properties": {

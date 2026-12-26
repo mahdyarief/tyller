@@ -32,7 +32,10 @@ fn home_of(path: &Path, agent: &str) -> PathBuf {
         "opencode" => 5,
         _ => return PathBuf::new(),
     };
-    path.ancestors().nth(depth).map(Path::to_path_buf).unwrap_or_default()
+    path.ancestors()
+        .nth(depth)
+        .map(Path::to_path_buf)
+        .unwrap_or_default()
 }
 
 pub(super) fn read_existing(path: &Path) -> Result<Option<String>, String> {
@@ -53,9 +56,21 @@ pub(super) fn plan_at(
     let after = if agent == "pi" {
         pi_after(existing.as_deref(), action, path)?
     } else if agent == "opencode" {
-        owned_after(existing.as_deref(), action, path, OPENCODE_FAMILY, OPENCODE_TUI.to_string())?
+        owned_after(
+            existing.as_deref(),
+            action,
+            path,
+            OPENCODE_FAMILY,
+            OPENCODE_TUI.to_string(),
+        )?
     } else if agent == "kilo" {
-        owned_after(existing.as_deref(), action, path, KILO_FAMILY, KILO_TUI.to_string())?
+        owned_after(
+            existing.as_deref(),
+            action,
+            path,
+            KILO_FAMILY,
+            KILO_TUI.to_string(),
+        )?
     } else {
         json_after(find(agent)?, existing.as_deref(), action, windows, path)?
     };
@@ -190,8 +205,13 @@ pub(crate) fn turn_on_hooks(program: &str) {
 }
 
 pub(crate) fn turn_on_hooks_in(home: &Path, program: &str) -> Result<(), String> {
-    let stem = Path::new(program).file_stem().and_then(|stem| stem.to_str());
-    match TURNED_ON_AT_START.into_iter().find(|agent| Some(*agent) == stem) {
+    let stem = Path::new(program)
+        .file_stem()
+        .and_then(|stem| stem.to_str());
+    match TURNED_ON_AT_START
+        .into_iter()
+        .find(|agent| Some(*agent) == stem)
+    {
         Some(agent) => apply_plan(&plan_in(home, agent, Action::Install)?),
         None => Ok(()),
     }

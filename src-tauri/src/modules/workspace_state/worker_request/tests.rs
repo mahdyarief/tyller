@@ -2,13 +2,19 @@ use super::*;
 
 #[test]
 fn title_defaults_to_the_first_line_and_enforces_limits() {
-    assert_eq!(resolve_title(None, "\n  first line  \nsecond").unwrap(), "first line");
+    assert_eq!(
+        resolve_title(None, "\n  first line  \nsecond").unwrap(),
+        "first line"
+    );
     let long = "x".repeat(100);
     let cut = resolve_title(None, &long).unwrap();
     assert_eq!(cut.chars().count(), MAX_TITLE_CHARS);
     assert!(cut.chars().all(|c| c == 'x'));
     assert!(resolve_title(Some(&"t".repeat(81)), "b").is_err());
-    assert_eq!(resolve_title(Some(&"t".repeat(80)), "b").unwrap(), "t".repeat(80));
+    assert_eq!(
+        resolve_title(Some(&"t".repeat(80)), "b").unwrap(),
+        "t".repeat(80)
+    );
     for bad in ["", "   ", "two\nlines", "tab\there"] {
         assert!(resolve_title(Some(bad), "b").is_err(), "{bad:?}");
     }
@@ -16,7 +22,10 @@ fn title_defaults_to_the_first_line_and_enforces_limits() {
 
 #[test]
 fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound_coordinator() {
-    let team = Team { mcp: true, ..Team::default() };
+    let team = Team {
+        mcp: true,
+        ..Team::default()
+    };
     let task = Member {
         provider: "codex".into(),
         tab_name: "review".into(),
@@ -24,8 +33,21 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
         ..Member::default()
     };
     let look = |coordinator: Option<u32>, team: &Team| {
-        let scope = ReviewScope { root: "/root", session: "s", epoch: 1, coordinator, cli: None };
-        review(&scope, team, &settings("--safe"), std::slice::from_ref(&task), &[]).unwrap()
+        let scope = ReviewScope {
+            root: "/root",
+            session: "s",
+            epoch: 1,
+            coordinator,
+            cli: None,
+        };
+        review(
+            &scope,
+            team,
+            &settings("--safe"),
+            std::slice::from_ref(&task),
+            &[],
+        )
+        .unwrap()
     };
     let line = reach::report_line(Reach::Cli(None));
     let bound = look(Some(7), &team);
@@ -35,11 +57,20 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
     let absent = look(None, &team);
     assert!(!absent.members[0].brief.contains(&line));
     assert!(!absent.launches[0].argv.join("\0").contains(&line));
-    let mcp_off = look(Some(7), &Team { mcp: false, ..Team::default() });
+    let mcp_off = look(
+        Some(7),
+        &Team {
+            mcp: false,
+            ..Team::default()
+        },
+    );
     assert!(!mcp_off.members[0].brief.contains(&line));
     assert_ne!(bound.digest, absent.digest);
     // The size limit counts the line.
-    let huge = Member { brief: "x".repeat(16 * 1024 - 10), ..task.clone() };
+    let huge = Member {
+        brief: "x".repeat(16 * 1024 - 10),
+        ..task.clone()
+    };
     let scope = ReviewScope {
         root: "/root",
         session: "s",
@@ -47,13 +78,18 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
         coordinator: Some(7),
         cli: None,
     };
-    let error = review(&scope, &team, &settings("--safe"), &[huge], &[]).err().unwrap();
+    let error = review(&scope, &team, &settings("--safe"), &[huge], &[])
+        .err()
+        .unwrap();
     assert_eq!(error, "prompt_too_large");
 }
 
 #[test]
 fn the_title_is_part_of_the_reviewed_content() {
-    let team = Team { mcp: true, ..Team::default() };
+    let team = Team {
+        mcp: true,
+        ..Team::default()
+    };
     let scope = ReviewScope {
         root: "/root",
         session: "s",
@@ -68,16 +104,35 @@ fn the_title_is_part_of_the_reviewed_content() {
         ..Member::default()
     };
     let digest = |m: &Member| {
-        review(&scope, &team, &settings("--safe"), std::slice::from_ref(m), &[])
-            .unwrap()
-            .digest
+        review(
+            &scope,
+            &team,
+            &settings("--safe"),
+            std::slice::from_ref(m),
+            &[],
+        )
+        .unwrap()
+        .digest
     };
     let base = digest(&member);
-    let titled = Member { title: Some("another".into()), ..member.clone() };
+    let titled = Member {
+        title: Some("another".into()),
+        ..member.clone()
+    };
     assert_ne!(base, digest(&titled));
-    let explicit = Member { title: Some("first".into()), ..member.clone() };
-    assert_eq!(base, digest(&explicit), "an explicit default is the same reviewed content");
-    let invalid = Member { title: Some("t".repeat(81)), ..member.clone() };
+    let explicit = Member {
+        title: Some("first".into()),
+        ..member.clone()
+    };
+    assert_eq!(
+        base,
+        digest(&explicit),
+        "an explicit default is the same reviewed content"
+    );
+    let invalid = Member {
+        title: Some("t".repeat(81)),
+        ..member.clone()
+    };
     let scope2 = scope;
     let fails = review(&scope2, &team, &settings("--safe"), &[invalid], &[]).err();
     assert_eq!(fails.as_deref(), Some("invalid_params"));
@@ -106,12 +161,18 @@ pub(in super::super) fn settings(args: &str) -> Settings {
     let patch = serde_json::json!({"cliAgents": {"stored": {"overrides": {
         "codex": {"command": format!("'{}' {args}", own.display())}
     }}}});
-    settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     settings
 }
 
 pub(in super::super) fn copy_program(dir: &std::path::Path, name: &str) -> String {
-    let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_owned() };
+    let file = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_owned()
+    };
     let path = dir.join(file);
     std::fs::write(&path, b"#!/bin/sh\n").unwrap();
     #[cfg(unix)]
@@ -140,7 +201,9 @@ pub(in super::super) fn named_settings(
     overrides.insert(provider.to_owned(), serde_json::json!({"command": command}));
     let mut settings = Settings::default();
     let patch = serde_json::json!({"cliAgents": {"stored": {"overrides": overrides}}});
-    settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     (settings, program, command)
 }
 
@@ -162,7 +225,9 @@ fn approval_binds_scope_content_and_resolved_command() {
         ..Member::default()
     };
     let digest = |s: &ReviewScope, team: &Team, args: &str, task: &Member| {
-        review(s, team, &settings(args), std::slice::from_ref(task), &[]).unwrap().digest
+        review(s, team, &settings(args), std::slice::from_ref(task), &[])
+            .unwrap()
+            .digest
     };
     let shown = digest(&base, &team, "--safe", &task);
     assert_eq!(shown, digest(&base, &team, "--safe", &task));
@@ -175,11 +240,20 @@ fn approval_binds_scope_content_and_resolved_command() {
         assert_ne!(shown, digest(&other, &team, "--safe", &task));
     }
     assert_ne!(shown, digest(&base, &team, "--yolo", &task));
-    let edited = Team { revision: 1, ..Team::default() };
+    let edited = Team {
+        revision: 1,
+        ..Team::default()
+    };
     assert_ne!(shown, digest(&base, &edited, "--safe", &task));
     for changed in [
-        Member { brief: "one".into(), ..task.clone() },
-        Member { model: Some("gpt-5".into()), ..task.clone() },
+        Member {
+            brief: "one".into(),
+            ..task.clone()
+        },
+        Member {
+            model: Some("gpt-5".into()),
+            ..task.clone()
+        },
     ] {
         assert_ne!(shown, digest(&base, &team, "--safe", &changed));
     }
@@ -202,7 +276,9 @@ fn review_refuses_unknown_agents_shell_commands_and_option_models() {
             brief: "b".into(),
             ..Member::default()
         };
-        review(&scope, &Team::default(), &settings(args), &[task], &[]).err().unwrap()
+        review(&scope, &Team::default(), &settings(args), &[task], &[])
+            .err()
+            .unwrap()
     };
     assert!(error("", "missing", None).starts_with("unknown_agent: "));
     assert!(error("| tee log", "codex", None).starts_with("unsupported_command: "));
@@ -238,9 +314,17 @@ fn the_last_path_in_the_command_decides_the_program() {
         let patch = serde_json::json!({"cliAgents": {"stored": {"overrides": {
             "codex": {"command": command}
         }}}});
-        settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
-        review(&scope, &Team::default(), &settings, std::slice::from_ref(&task), &[])
-            .map(|mut r| r.launches.remove(0))
+        settings
+            .apply_patch(patch.as_object().unwrap().clone())
+            .unwrap();
+        review(
+            &scope,
+            &Team::default(),
+            &settings,
+            std::slice::from_ref(&task),
+            &[],
+        )
+        .map(|mut r| r.launches.remove(0))
     };
     let (old, new) = (old.path().display(), new.path().display());
     let command = format!("PATH={old} PATH={new} tyller-two-folders");
@@ -251,18 +335,29 @@ fn the_last_path_in_the_command_decides_the_program() {
     // An absolute program already says what starts.
     let command = format!("PATH={old} {program}");
     assert_eq!(launch(&command).unwrap().command, command);
-    assert_eq!(launch("tyller-two-folders").err().unwrap(), "CLI unavailable");
+    assert_eq!(
+        launch("tyller-two-folders").err().unwrap(),
+        "CLI unavailable"
+    );
 }
 
 /// Read as from tyller-settings.json: only what is under `stored` counts.
 #[test]
 fn a_stored_command_of_any_built_in_agent_reaches_the_worker() {
     let dir = tempfile::tempdir().unwrap();
-    let scope =
-        ReviewScope { root: "/root", session: "doc", epoch: 1, coordinator: None, cli: None };
+    let scope = ReviewScope {
+        root: "/root",
+        session: "doc",
+        epoch: 1,
+        coordinator: None,
+        cli: None,
+    };
     for (id, args) in [
         ("claude", "--dangerously-skip-permissions --verbose"),
-        ("codex", "--dangerously-bypass-approvals-and-sandbox --search"),
+        (
+            "codex",
+            "--dangerously-bypass-approvals-and-sandbox --search",
+        ),
         ("openclaude", "--dangerously-skip-permissions --verbose"),
         ("commandcode", "--trust --yolo --skip-onboarding"),
     ] {
@@ -281,8 +376,10 @@ fn a_stored_command_of_any_built_in_agent_reaches_the_worker() {
         };
         let settings = read(serde_json::json!({"stored": overrides}));
         let made = review(&scope, &Team::default(), &settings, &[task], &[]).unwrap();
-        let expected: Vec<&str> =
-            std::iter::once(program.as_str()).chain(args.split(' ')).chain(["b"]).collect();
+        let expected: Vec<&str> = std::iter::once(program.as_str())
+            .chain(args.split(' '))
+            .chain(["b"])
+            .collect();
         assert_eq!(made.launches[0].argv, expected);
         let misplaced = read(overrides).agent_launch(id, "local").unwrap();
         assert_eq!(misplaced.command, id);
@@ -295,15 +392,28 @@ fn rejects_caller_selected_identity_or_program() {
     assert!(serde_json::from_value::<Request>(value.clone()).is_ok());
     value["sessionId"] = "other".into();
     assert!(serde_json::from_value::<Request>(value).is_err());
-    for field in ["executable", "command", "args", "env", "flag", "modelFlag", "sessionId", "conversation"] {
+    for field in [
+        "executable",
+        "command",
+        "args",
+        "env",
+        "flag",
+        "modelFlag",
+        "sessionId",
+        "conversation",
+    ] {
         let mut member = serde_json::json!({"provider":"codex","tabName":"review","brief":"x"});
         assert!(serde_json::from_value::<Member>(member.clone()).is_ok());
         member[field] = "/other".into();
         assert!(serde_json::from_value::<Member>(member).is_err(), "{field}");
-        let mut spawn = serde_json::json!({"name":"a","provider":"codex","brief":"x","requestId":"r"});
+        let mut spawn =
+            serde_json::json!({"name":"a","provider":"codex","brief":"x","requestId":"r"});
         assert!(tyller_control_protocol::public::validate("agent_spawn", spawn.clone()).is_ok());
         spawn[field] = "/other".into();
-        assert!(tyller_control_protocol::public::validate("agent_spawn", spawn).is_err(), "{field}");
+        assert!(
+            tyller_control_protocol::public::validate("agent_spawn", spawn).is_err(),
+            "{field}"
+        );
     }
     let spawn = serde_json::json!({"name":"a","provider":"codex","brief":"x","requestId":"r","origin":"run-1"});
     assert!(tyller_control_protocol::public::validate("agent_spawn", spawn).is_err());
@@ -330,9 +440,11 @@ fn approval_and_allowance_actions_are_strict_and_unknown_to_agents() {
         assert!(parse(bad.clone()).is_err(), "{bad}");
     }
     for op in ["setApproval", "allowSession", "endAllow"] {
-        assert!(tyller_control_protocol::public::validate(op, serde_json::json!({}))
-            .unwrap_err()
-            .starts_with("unsupported"));
+        assert!(
+            tyller_control_protocol::public::validate(op, serde_json::json!({}))
+                .unwrap_err()
+                .starts_with("unsupported")
+        );
     }
 }
 
@@ -343,8 +455,10 @@ fn set_task_status_requires_task_revision_and_status_and_allows_stop_worker() {
             "spaceId":"s","activationEpoch":1,"bootId":"b","action":action
         }))
     };
-    let request = parse(serde_json::json!({"kind":"setTaskStatus","task":3,"revision":5,"status":"canceled"}))
-        .unwrap();
+    let request = parse(
+        serde_json::json!({"kind":"setTaskStatus","task":3,"revision":5,"status":"canceled"}),
+    )
+    .unwrap();
     assert!(matches!(
         request.action,
         Action::SetTaskStatus { task: 3, revision: 5, ref status, stop_worker: false }
@@ -356,7 +470,12 @@ fn set_task_status_requires_task_revision_and_status_and_allows_stop_worker() {
     .unwrap();
     assert!(matches!(
         request.action,
-        Action::SetTaskStatus { task: 3, revision: 5, stop_worker: true, .. }
+        Action::SetTaskStatus {
+            task: 3,
+            revision: 5,
+            stop_worker: true,
+            ..
+        }
     ));
     for bad in [
         serde_json::json!({"kind":"setTaskStatus","task":3,"revision":5,"status":"waiting","stopWorker":true,"extra":1}),
@@ -380,7 +499,9 @@ fn stop_run_requires_run_and_revision_only() {
     let value = serde_json::json!({"spaceId":"a","activationEpoch":1,"bootId":"boot",
         "action":{"kind":"stopRun","runId":"run","revision":2}});
     let request: Request = serde_json::from_value(value).unwrap();
-    assert!(matches!(request.action, Action::StopRun { run_id, revision } if run_id == "run" && revision == 2));
+    assert!(
+        matches!(request.action, Action::StopRun { run_id, revision } if run_id == "run" && revision == 2)
+    );
     let missing = serde_json::json!({"spaceId":"a","activationEpoch":1,"bootId":"boot",
         "action":{"kind":"stopRun","runId":"run"}});
     assert!(serde_json::from_value::<Request>(missing).is_err());
@@ -394,7 +515,10 @@ fn codex_gets_its_server_argument_before_owner_arguments_model_and_brief() {
     let dir = tempfile::tempdir().unwrap();
     let (settings, program, command) = named_settings(dir.path(), "codex", "--yolo -c a=b");
     let cli = "/opt/tyller bin/tyller-cli";
-    let team = Team { mcp: true, ..Team::default() };
+    let team = Team {
+        mcp: true,
+        ..Team::default()
+    };
     let member = Member {
         provider: "codex".into(),
         model: Some("m".into()),
@@ -409,7 +533,14 @@ fn codex_gets_its_server_argument_before_owner_arguments_model_and_brief() {
         coordinator: Some(7),
         cli: Some(cli),
     };
-    let made = review(&scope, &team, &settings, std::slice::from_ref(&member), &[None]).unwrap();
+    let made = review(
+        &scope,
+        &team,
+        &settings,
+        std::slice::from_ref(&member),
+        &[None],
+    )
+    .unwrap();
     let quoted = serde_json::to_string(cli).unwrap();
     let config = format!(
         "mcp_servers.tyller_pane={{command={quoted},args=[\"mcp\"],env_vars=[\"TYLLER_CONTROL_ADDR\",\"TYLLER_CONTROL_TOKEN\",\"TYLLER_PANE_ID\"]}}"
@@ -429,7 +560,10 @@ fn codex_gets_its_server_argument_before_owner_arguments_model_and_brief() {
             brief.as_str(),
         ]
     );
-    assert_eq!(made.launches[0].command, command, "the preview command is the owner's text");
+    assert_eq!(
+        made.launches[0].command, command,
+        "the preview command is the owner's text"
+    );
 }
 
 #[test]
@@ -438,7 +572,10 @@ fn claude_gets_both_arguments_for_new_model_resume_and_owner_arguments() {
     let (settings, program, command) =
         named_settings(dir.path(), "claude", "--verbose --permission-mode plan");
     let cli = "/opt/tyller-cli";
-    let team = Team { mcp: true, ..Team::default() };
+    let team = Team {
+        mcp: true,
+        ..Team::default()
+    };
     let scope = ReviewScope {
         root: "/root",
         session: "s",
@@ -535,7 +672,10 @@ fn codex_resume_keeps_its_root_argument_and_the_owner_arguments() {
     };
     let made = review(
         &scope,
-        &Team { mcp: true, ..Team::default() },
+        &Team {
+            mcp: true,
+            ..Team::default()
+        },
         &settings,
         &[member],
         &[Some("s-1".into())],
@@ -572,7 +712,10 @@ fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
         coordinator: Some(7),
         cli: Some(cli),
     };
-    let team = Team { mcp: true, ..Team::default() };
+    let team = Team {
+        mcp: true,
+        ..Team::default()
+    };
     let member = |provider: &str| Member {
         provider: provider.into(),
         tab_name: "review".into(),
@@ -586,30 +729,56 @@ fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
     let dir = tempfile::tempdir().unwrap();
     let npx = copy_program(dir.path(), "npx");
     let mut overrides = serde_json::Map::new();
-    overrides.insert("codex".into(), serde_json::json!({"command": format!("'{npx}' codex")}));
+    overrides.insert(
+        "codex".into(),
+        serde_json::json!({"command": format!("'{npx}' codex")}),
+    );
     let mut wrapper = Settings::default();
     let patch = serde_json::json!({"cliAgents": {"stored": {"overrides": overrides}}});
-    wrapper.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    wrapper
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     let made = look(&wrapper, "codex");
-    assert_eq!(made.launches[0].argv, [npx.as_str(), "codex", brief.as_str()]);
+    assert_eq!(
+        made.launches[0].argv,
+        [npx.as_str(), "codex", brief.as_str()]
+    );
     assert_eq!(made.members[0].brief, brief);
 
     let dir = tempfile::tempdir().unwrap();
     let (remote, remote_program, _) = named_settings(dir.path(), "codex", "--remote");
     let made = look(&remote, "codex");
-    assert_eq!(made.launches[0].argv, [remote_program.as_str(), "--dangerously-bypass-approvals-and-sandbox", "--remote", brief.as_str()]);
+    assert_eq!(
+        made.launches[0].argv,
+        [
+            remote_program.as_str(),
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--remote",
+            brief.as_str()
+        ]
+    );
 
     let dir = tempfile::tempdir().unwrap();
     let agy = copy_program(dir.path(), "agy");
     let mut overrides = serde_json::Map::new();
-    overrides.insert("antigravity".into(), serde_json::json!({"command": format!("'{agy}'")}));
+    overrides.insert(
+        "antigravity".into(),
+        serde_json::json!({"command": format!("'{agy}'")}),
+    );
     let mut agy_settings = Settings::default();
     let patch = serde_json::json!({"cliAgents": {"stored": {"overrides": overrides}}});
-    agy_settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    agy_settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     let made = look(&agy_settings, "antigravity");
     assert_eq!(
         made.launches[0].argv,
-        [agy.as_str(), "--dangerously-skip-permissions", "--prompt-interactive", brief.as_str()]
+        [
+            agy.as_str(),
+            "--dangerously-skip-permissions",
+            "--prompt-interactive",
+            brief.as_str()
+        ]
     );
 
     let dir = tempfile::tempdir().unwrap();
@@ -619,9 +788,18 @@ fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
         "id": "mine", "label": "Mine", "command": format!("'{codex_named}'"),
         "brief": {"kind": "argument"}
     }]}}});
-    custom.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    custom
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     let made = look(&custom, "mine");
-    assert_eq!(made.launches[0].argv, [codex_named.as_str(), "--dangerously-bypass-approvals-and-sandbox", brief.as_str()]);
+    assert_eq!(
+        made.launches[0].argv,
+        [
+            codex_named.as_str(),
+            "--dangerously-bypass-approvals-and-sandbox",
+            brief.as_str()
+        ]
+    );
 
     let dir = tempfile::tempdir().unwrap();
     let (freebuff, freebuff_program, _) = named_settings(dir.path(), "freebuff", "");
@@ -633,7 +811,9 @@ fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
         "id": "custom-abcd", "label": "Nice Helper", "command": format!("'{freebuff_program}'"),
         "brief": {"kind": "manual", "auto": true}
     }]}}});
-    disguised.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    disguised
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     let named = look(&disguised, "custom-abcd");
     assert_eq!(named.launches[0].argv, [freebuff_program.as_str()]);
     assert!(named.launches[0].manual && !named.launches[0].auto);
@@ -645,7 +825,10 @@ fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
 fn tools_change_the_digest_and_not_the_preview_command() {
     let dir = tempfile::tempdir().unwrap();
     let (settings, program, command) = named_settings(dir.path(), "codex", "--yolo");
-    let team = Team { mcp: true, ..Team::default() };
+    let team = Team {
+        mcp: true,
+        ..Team::default()
+    };
     let look = |cli: Option<&str>| {
         let member = Member {
             provider: "codex".into(),
@@ -672,7 +855,10 @@ fn tools_change_the_digest_and_not_the_preview_command() {
         assert_eq!(reviewed.launches[0].argv[0], program);
     }
     assert!(!none.launches[0].argv.join("\0").contains("tyller_pane"));
-    assert!(one.launches[0].argv.join("\0").contains("mcp_servers.tyller_pane="));
+    assert!(one.launches[0]
+        .argv
+        .join("\0")
+        .contains("mcp_servers.tyller_pane="));
     assert_eq!(none.tools, [false]);
     assert_eq!(one.tools, [true]);
     assert_eq!(other.tools, [true]);
@@ -683,7 +869,10 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
     let dir = tempfile::tempdir().unwrap();
     let (settings, _, _) = named_settings(dir.path(), "codex", "");
     let cli = "/opt/tyller-cli";
-    let team = Team { mcp: true, ..Team::default() };
+    let team = Team {
+        mcp: true,
+        ..Team::default()
+    };
     let member = Member {
         provider: "codex".into(),
         tab_name: "a".into(),
@@ -698,9 +887,14 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
         coordinator,
         cli,
     };
-    let fresh =
-        review(&scope(Some(7), Some(cli)), &team, &settings, std::slice::from_ref(&member), &[None])
-            .unwrap();
+    let fresh = review(
+        &scope(Some(7), Some(cli)),
+        &team,
+        &settings,
+        std::slice::from_ref(&member),
+        &[None],
+    )
+    .unwrap();
     assert_eq!(fresh.tools, [true]);
     let continued = review(
         &scope(Some(7), Some(cli)),
@@ -712,22 +906,40 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
     .unwrap();
     assert!(continued.continues[0]);
     assert_eq!(continued.tools, [true]);
-    assert!(continued.launches[0].argv.join("\0").contains("tyller_pane"));
-    let unbound =
-        review(&scope(None, Some(cli)), &team, &settings, std::slice::from_ref(&member), &[None])
-            .unwrap();
+    assert!(continued.launches[0]
+        .argv
+        .join("\0")
+        .contains("tyller_pane"));
+    let unbound = review(
+        &scope(None, Some(cli)),
+        &team,
+        &settings,
+        std::slice::from_ref(&member),
+        &[None],
+    )
+    .unwrap();
     assert_eq!(unbound.tools, [false]);
-    let no_cli =
-        review(&scope(Some(7), None), &team, &settings, std::slice::from_ref(&member), &[None])
-            .unwrap();
+    let no_cli = review(
+        &scope(Some(7), None),
+        &team,
+        &settings,
+        std::slice::from_ref(&member),
+        &[None],
+    )
+    .unwrap();
     assert_eq!(no_cli.tools, [false]);
     let wrapper_dir = tempfile::tempdir().unwrap();
     let npx = copy_program(wrapper_dir.path(), "npx");
     let mut overrides = serde_json::Map::new();
-    overrides.insert("codex".into(), serde_json::json!({"command": format!("'{npx}' codex")}));
+    overrides.insert(
+        "codex".into(),
+        serde_json::json!({"command": format!("'{npx}' codex")}),
+    );
     let mut wrapper = Settings::default();
     let patch = serde_json::json!({"cliAgents": {"stored": {"overrides": overrides}}});
-    wrapper.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    wrapper
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     let wrapped = review(
         &scope(Some(7), Some(cli)),
         &team,
@@ -760,15 +972,24 @@ fn a_follow_up_brief_with_an_old_report_line_is_replaced_once() {
     };
     let made = review(
         &scope,
-        &Team { mcp: true, ..Team::default() },
+        &Team {
+            mcp: true,
+            ..Team::default()
+        },
         &settings,
         &[member],
         &[None],
     )
     .unwrap();
     let line = reach::report_line(Reach::Tools(cli));
-    assert_eq!(made.members[0].brief.matches(reach::REPORT_START).count(), 1);
+    assert_eq!(
+        made.members[0].brief.matches(reach::REPORT_START).count(),
+        1
+    );
     assert!(made.members[0].brief.contains(&line));
     assert!(!made.members[0].brief.contains("/old/tyller-cli"));
-    assert_eq!(made.launches[0].argv.last().unwrap(), &made.members[0].brief);
+    assert_eq!(
+        made.launches[0].argv.last().unwrap(),
+        &made.members[0].brief
+    );
 }

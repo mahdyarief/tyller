@@ -175,12 +175,16 @@ impl Root {
         }
         session.tried_repo = true;
         drop(session);
-        let repo =
-            super::super::scm::subscribe_decorations(app, &self.display, &self.workspace, &self.owner)
-                .unwrap_or_else(|error| {
-                    log::debug!("explorer git discovery failed: {error}");
-                    None
-                });
+        let repo = super::super::scm::subscribe_decorations(
+            app,
+            &self.display,
+            &self.workspace,
+            &self.owner,
+        )
+        .unwrap_or_else(|error| {
+            log::debug!("explorer git discovery failed: {error}");
+            None
+        });
         let mut session = lock(&self.session);
         let needed = self.needs_git(&session);
         if let Some(repo) = session.finish_repo_discovery(needed, repo) {
@@ -295,7 +299,11 @@ impl Root {
         self.refresh_with(app, |_| dirs.into_iter().collect());
     }
 
-    pub(super) fn refresh_with(&self, app: &AppHandle, targets: impl FnOnce(&Explorer) -> BTreeSet<String>) {
+    pub(super) fn refresh_with(
+        &self,
+        app: &AppHandle,
+        targets: impl FnOnce(&Explorer) -> BTreeSet<String>,
+    ) {
         let mut session = lock(&self.session);
         if !session.active {
             return;
@@ -307,7 +315,11 @@ impl Root {
         self.publish(app, &session, delta, session.tree.meta != before);
     }
 
-    pub(super) fn set_preferences(self: &Arc<Self>, app: &AppHandle, preferences: model::Preferences) {
+    pub(super) fn set_preferences(
+        self: &Arc<Self>,
+        app: &AppHandle,
+        preferences: model::Preferences,
+    ) {
         let mut session = lock(&self.session);
         let mut delta = Entities::default();
         let refresh_git =

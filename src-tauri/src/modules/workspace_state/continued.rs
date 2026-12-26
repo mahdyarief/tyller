@@ -31,11 +31,18 @@ impl WorkspaceService {
                     authorized: &|path| registry.is_authorized(path),
                     spawn: &|window, tab, leaf| {
                         super::super::pty::worker::spawn_continued(
-                            app, window, tab, leaf, request.cwd, request.identity,
+                            app,
+                            window,
+                            tab,
+                            leaf,
+                            request.cwd,
+                            request.identity,
                         )
                     },
                     record_target: &|target| ptys.record_workspace_target(target.clone()),
-                    rollback: &|pty, target| super::super::pty::worker::rollback(&ptys, pty, target),
+                    rollback: &|pty, target| {
+                        super::super::pty::worker::rollback(&ptys, pty, target)
+                    },
                 },
             )?;
             self.changed(session);

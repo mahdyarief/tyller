@@ -12,7 +12,14 @@ pub(super) fn send_message(
     message: &str,
     artifact: Option<&str>,
 ) -> Result<Value, String> {
-    let Admission { app, req, meta, permissions, view, .. } = admission;
+    let Admission {
+        app,
+        req,
+        meta,
+        permissions,
+        view,
+        ..
+    } = admission;
     if !permissions.allows(Permission::Assign) {
         return Err("permission denied".into());
     }
@@ -57,14 +64,23 @@ pub(super) fn list_response(
     host: &mut Workers,
     mut response: Value,
 ) -> Result<Value, String> {
-    let Admission { app, req, meta, root, session, permissions, manage, team_path, cli, .. } = admission;
+    let Admission {
+        app,
+        req,
+        meta,
+        root,
+        session,
+        permissions,
+        manage,
+        team_path,
+        cli,
+        ..
+    } = admission;
     let team = super::super::team_store::load(&team_path)?;
     let settings = agent_settings(app);
     host.prune_allow(app, meta, &team, &settings, root, &req.space_id);
     let ptys = app.state::<PtyState>();
-    let pane_present = |pane: u32, pty: u32| {
-        ptys.pane_target(pane, Some(pty)).is_some()
-    };
+    let pane_present = |pane: u32, pty: u32| ptys.pane_target(pane, Some(pty)).is_some();
     let extra = coordinator::list_extra(&coordinator::ListCtx {
         host,
         space_id: &req.space_id,
@@ -106,9 +122,7 @@ pub(super) fn list_response(
             .filter(|c| c.valid(app, &s.model, meta, &team))
         {
             response["coordinator"] = json!(c.pane);
-            if permissions.allows(Permission::Assign)
-                && permissions.allows(Permission::Approve)
-            {
+            if permissions.allows(Permission::Assign) && permissions.allows(Permission::Approve) {
                 let place = continuation::Place {
                     model: &s.model,
                     space: &req.space_id,
@@ -116,14 +130,8 @@ pub(super) fn list_response(
                     epoch: req.activation_epoch,
                     coordinator: Some(c.pty),
                 };
-                response["proposals"] = json!(host.pending_view(
-                    &place,
-                    c,
-                    &team,
-                    &settings,
-                    clock(),
-                    cli
-                ));
+                response["proposals"] =
+                    json!(host.pending_view(&place, c, &team, &settings, clock(), cli));
             }
         }
     }
@@ -138,7 +146,18 @@ pub(super) fn allow_session(
     (ids, commands): (&[String], &[String]),
     (at_once, total): (u32, u32),
 ) -> Result<Value, String> {
-    let Admission { app, caller, req, meta, root, session, permissions, view, team_path, .. } = admission;
+    let Admission {
+        app,
+        caller,
+        req,
+        meta,
+        root,
+        session,
+        permissions,
+        view,
+        team_path,
+        ..
+    } = admission;
     if !allow::may_allow(permissions) {
         return Err("permission denied".into());
     }
@@ -147,15 +166,11 @@ pub(super) fn allow_session(
     if team.approval_mode() != Approval::Ask {
         return Err("invalid_params".into());
     }
-    if !(1..=allow::MAX_AT_ONCE).contains(&at_once)
-        || !(1..=allow::MAX_TOTAL).contains(&total)
-    {
+    if !(1..=allow::MAX_AT_ONCE).contains(&at_once) || !(1..=allow::MAX_TOTAL).contains(&total) {
         return Err("invalid_params".into());
     }
     let distinct: std::collections::HashSet<_> = ids.iter().collect();
-    if !(1..=MAX_BATCH_MEMBERS).contains(&ids.len())
-        || distinct.len() != ids.len()
-    {
+    if !(1..=MAX_BATCH_MEMBERS).contains(&ids.len()) || distinct.len() != ids.len() {
         return Err("invalid_params".into());
     }
     if ids.len() != commands.len() {
@@ -177,8 +192,7 @@ pub(super) fn allow_session(
                     .ok_or("expired")
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let providers =
-            allow::allow_providers(ids, commands, &members, &settings)?;
+        let providers = allow::allow_providers(ids, commands, &members, &settings)?;
         (providers, c.allow.take())
     };
     if let Some(old) = replaced {
@@ -216,24 +230,36 @@ pub(super) fn start_coordinator(
     (provider, command): (&str, &str),
     resume: bool,
 ) -> Result<Value, String> {
-    let Admission { app, req, meta, root, session, permissions, manage, view, team_path, cli, .. } = admission;
+    let Admission {
+        app,
+        req,
+        meta,
+        root,
+        session,
+        permissions,
+        manage,
+        view,
+        team_path,
+        cli,
+        ..
+    } = admission;
     let service = app.state::<WorkspaceService>();
     let settings = agent_settings(app);
     let registry = app.state::<workspace::WorkspaceRegistry>();
     let ptys = app.state::<PtyState>();
     let stream = app.state::<StateStream>();
-    let spawn = |window: &str, tab: u32, leaf: u32, root: &std::path::Path, launch: &crate::modules::agent_adapters::Launch| {
-        crate::modules::pty::worker::spawn_worker(
-            app, window, tab, leaf, root, launch,
-        )
+    let spawn = |window: &str,
+                 tab: u32,
+                 leaf: u32,
+                 root: &std::path::Path,
+                 launch: &crate::modules::agent_adapters::Launch| {
+        crate::modules::pty::worker::spawn_worker(app, window, tab, leaf, root, launch)
     };
     let record_target = |target: &Target| ptys.record_workspace_target(target.clone());
     let rollback = |pty: u32, target: Option<&Target>| {
         crate::modules::pty::worker::rollback(&ptys, pty, target);
     };
-    let pane_present = |pane: u32, pty: u32| {
-        ptys.pane_target(pane, Some(pty)).is_some()
-    };
+    let pane_present = |pane: u32, pty: u32| ptys.pane_target(pane, Some(pty)).is_some();
     let authorized = |path: &std::path::Path| registry.is_authorized(path);
     coordinator::start_run(coordinator::Start {
         state: s,
@@ -254,9 +280,7 @@ pub(super) fn start_coordinator(
         command,
         resume,
         cli,
-        brief: &|pty, text| {
-            type_coordinator_brief(app, &req.space_id, pty, text.to_owned())
-        },
+        brief: &|pty, text| type_coordinator_brief(app, &req.space_id, pty, text.to_owned()),
         deps: coordinator::Deps {
             spawn: &spawn,
             record_target: &record_target,
@@ -275,7 +299,16 @@ pub(super) fn bind_coordinator(
     pane: Option<u32>,
     enable: bool,
 ) -> Result<Value, String> {
-    let Admission { app, req, meta, manage, view, team_path, cli, .. } = admission;
+    let Admission {
+        app,
+        req,
+        meta,
+        manage,
+        view,
+        team_path,
+        cli,
+        ..
+    } = admission;
     if !manage {
         return Err("permission denied".into());
     }

@@ -79,7 +79,9 @@ pub(super) fn adopt(ctx: Adopt<'_>) -> Result<Option<String>, String> {
         let saved = team_store::save(ctx.team_path, updated)?;
         ctx.host.settings_saved(ctx.space_id, saved.mcp);
     }
-    ctx.host.coordinators.insert(ctx.space_id.to_owned(), coordinator);
+    ctx.host
+        .coordinators
+        .insert(ctx.space_id.to_owned(), coordinator);
     if was_live {
         ctx.host.coordinator_ended(ctx.space_id, clock());
     }
@@ -184,10 +186,8 @@ pub(super) fn state(ctx: &StateCtx<'_>) -> Value {
         && ctx.permissions.allows(Permission::Stop)
         && tab_ok
         && present;
-    let can_resume = ended
-        && ctx.manage
-        && ctx.permissions.allows(Permission::Approve)
-        && resumable(ctx, ended);
+    let can_resume =
+        ended && ctx.manage && ctx.permissions.allows(Permission::Approve) && resumable(ctx, ended);
     let mut value = json!({
         "state": if running {"running"} else {"ended"},
         "tabId": c.tab,
@@ -247,7 +247,12 @@ fn trust_asked(settings: &Settings, meta: &SpaceMeta) -> Vec<String> {
         agent_command::resolve(settings, id, WORKER_SCOPE)
             .is_ok_and(|agent| asks_for_home(&agent.program, Path::new(root)))
     };
-    settings.agent_names().into_iter().map(|(id, _)| id).filter(asks).collect()
+    settings
+        .agent_names()
+        .into_iter()
+        .map(|(id, _)| id)
+        .filter(asks)
+        .collect()
 }
 
 /// The list while agents are off: only what the page shows before a first start.
@@ -274,7 +279,12 @@ pub(super) fn list_extra(ctx: &ListCtx<'_>) -> Value {
     });
     value["added"] = added_options(ctx.settings);
     value["trustAsked"] = json!(trust_asked(ctx.settings, ctx.meta));
-    if let Some(provider) = ctx.team.coordinator.as_ref().and_then(|c| c.provider.as_deref()) {
+    if let Some(provider) = ctx
+        .team
+        .coordinator
+        .as_ref()
+        .and_then(|c| c.provider.as_deref())
+    {
         value["lastProvider"] = json!(provider);
     }
     if let Some(coordinator) = ctx.host.coordinators.get(ctx.space_id) {

@@ -9,12 +9,18 @@ impl Coordinator {
 
     /// Saved settings void open reviews and what was asked for with a role.
     pub(in super::super) fn settings_changed(&mut self) {
-        self.proposals.retain(|_, p| p.member.is_some() && !p.has_role());
+        self.proposals
+            .retain(|_, p| p.member.is_some() && !p.has_role());
     }
 
     /// Oldest first, so "the first four" is the same set on every list.
     #[cfg(test)]
-    pub(in super::super) fn pending(&self, team: &Team, settings: &Settings, now: u64) -> Vec<Value> {
+    pub(in super::super) fn pending(
+        &self,
+        team: &Team,
+        settings: &Settings,
+        now: u64,
+    ) -> Vec<Value> {
         let mut open: Vec<_> = self
             .proposals
             .iter()
@@ -48,7 +54,10 @@ impl Coordinator {
                     .get(id)
                     .filter(|p| p.current(team, now))
                     .ok_or("expired")?;
-                Ok((id.clone(), proposal.member.clone().ok_or("already claimed")?))
+                Ok((
+                    id.clone(),
+                    proposal.member.clone().ok_or("already claimed")?,
+                ))
             })
             .collect::<Result<Vec<_>, String>>()?;
         let mut members = Vec::with_capacity(taken.len());
@@ -70,9 +79,7 @@ impl Coordinator {
         now: u64,
         permissions: Permissions,
     ) -> Result<Vec<u32>, String> {
-        if !permissions.allows(Permission::Assign)
-            || !permissions.allows(Permission::Approve)
-        {
+        if !permissions.allows(Permission::Assign) || !permissions.allows(Permission::Approve) {
             return Err("permission denied".into());
         }
         let distinct: std::collections::HashSet<_> = ids.iter().collect();
@@ -95,7 +102,8 @@ impl Coordinator {
             .filter(|value| Self::started_marker(value).is_none())
             .count();
         if declined + taken.len() > 64 {
-            self.declined.retain(|_, value| Self::started_marker(value).is_some());
+            self.declined
+                .retain(|_, value| Self::started_marker(value).is_some());
         }
         let mut tasks = Vec::new();
         for (id, digest) in taken {
@@ -153,7 +161,8 @@ impl Coordinator {
                 started.iter().map(|(_, seq)| *seq).max().unwrap_or(0) + 1
             }
         };
-        self.declined.insert(id.to_owned(), format!("\u{1}s\u{1}{seq}\u{1}{digest}"));
+        self.declined
+            .insert(id.to_owned(), format!("\u{1}s\u{1}{seq}\u{1}{digest}"));
     }
 
     /// Remember a request once a worker of its claimed proposal has started.
@@ -177,10 +186,18 @@ impl Coordinator {
     }
 
     /// Whether this request id is already answered by a decision.
-    pub(in super::super) fn known_request(&self, request: &Value, team: &Team, now: u64) -> Option<String> {
+    pub(in super::super) fn known_request(
+        &self,
+        request: &Value,
+        team: &Team,
+        now: u64,
+    ) -> Option<String> {
         let id = self.proposal_id(request).ok()?;
         let known = self.declined.contains_key(&id)
-            || self.proposals.get(&id).is_some_and(|p| p.current(team, now));
+            || self
+                .proposals
+                .get(&id)
+                .is_some_and(|p| p.current(team, now));
         known.then_some(id)
     }
 
@@ -213,7 +230,12 @@ impl Coordinator {
     ) -> Result<Value, String> {
         // Only a follow-up of a run from an older version still names a role.
         let role = match request["role"].as_str() {
-            Some(id) => Some(team.roles.iter().find(|r| r.id == id).ok_or("unknown_role")?),
+            Some(id) => Some(
+                team.roles
+                    .iter()
+                    .find(|r| r.id == id)
+                    .ok_or("unknown_role")?,
+            ),
             None => None,
         };
         let provider = request["provider"]
@@ -226,7 +248,9 @@ impl Coordinator {
                 )
             })?;
         // From here on only the id counts: a later rename changes nothing.
-        let provider = settings.agent_id(provider).unwrap_or_else(|| provider.to_owned());
+        let provider = settings
+            .agent_id(provider)
+            .unwrap_or_else(|| provider.to_owned());
         let id = fingerprint((&request["requestId"], self.pty, self.epoch))?;
         let mut member = Member {
             provider,
@@ -291,13 +315,18 @@ impl Coordinator {
         if self.proposals.len() >= 16 {
             return Err("queue_full".into());
         }
-        let agent = agent_command::resolve(settings, &member.provider, WORKER_SCOPE)
-            .map_err(|e| match e {
+        let agent = agent_command::resolve(settings, &member.provider, WORKER_SCOPE).map_err(
+            |e| match e {
                 ResolveError::UnknownAgent => {
-                    format!("{}:Agents turned on: {}.", e.code(), coordinator::agents_line(settings))
+                    format!(
+                        "{}:Agents turned on: {}.",
+                        e.code(),
+                        coordinator::agents_line(settings)
+                    )
                 }
                 ResolveError::UnsupportedCommand => e.code().to_owned(),
-            })?;
+            },
+        )?;
         team_store::compose(team, std::slice::from_ref(&member))?;
         check_model(&agent, member.model.as_deref()).map_err(|e| e.to_string())?;
         self.proposals.insert(
@@ -313,7 +342,11 @@ impl Coordinator {
         Ok(json!({"proposalId":id,"status":"pending_review"}))
     }
 
-    pub(super) fn waiting<'a>(&'a self, now: u64, except: &'a str) -> impl Iterator<Item = &'a Member> {
+    pub(super) fn waiting<'a>(
+        &'a self,
+        now: u64,
+        except: &'a str,
+    ) -> impl Iterator<Item = &'a Member> {
         self.proposals
             .iter()
             .filter(move |(id, p)| p.until > now && *id != except)
@@ -353,7 +386,10 @@ pub(in super::super) fn resolve_proposal_task(
     if op != "agent_spawn" {
         if let Some(id) = origin_run.and_then(|run| lists.run_task(space, run)) {
             use super::super::super::task_list::Status;
-            if lists.task(space, id).is_none_or(|task| task.status != Status::Done) {
+            if lists
+                .task(space, id)
+                .is_none_or(|task| task.status != Status::Done)
+            {
                 closed_by_person(id)?;
                 return Ok(Some((id, false)));
             }
@@ -374,7 +410,9 @@ pub(in super::super) fn resolve_proposal_task(
 }
 
 /// Formats one `task_update` error; a stale revision carries the current task.
-pub(in super::super) fn task_update_error(error: super::super::super::task_list::TaskError) -> String {
+pub(in super::super) fn task_update_error(
+    error: super::super::super::task_list::TaskError,
+) -> String {
     if error.code == "stale_context" {
         if let Some(task) = &error.task {
             return format!(
@@ -410,7 +448,10 @@ pub(in super::super) fn submit_agent_task(
     };
     match c.submit_agent(request, team, settings, capacity) {
         Ok((result, fresh)) => {
-            let kept = matches!(result["status"].as_str(), Some("pending_review" | "claimed"));
+            let kept = matches!(
+                result["status"].as_str(),
+                Some("pending_review" | "claimed")
+            );
             if !kept {
                 remove(tasklists, created);
             }

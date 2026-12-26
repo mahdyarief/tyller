@@ -87,7 +87,12 @@ fn dedup_candidates(candidates: Vec<String>) -> Vec<String> {
             let dir = candidate
                 .parent()
                 .and_then(|parent| fs::canonicalize(parent).ok())
-                .unwrap_or_else(|| candidate.parent().map(Path::to_path_buf).unwrap_or_default());
+                .unwrap_or_else(|| {
+                    candidate
+                        .parent()
+                        .map(Path::to_path_buf)
+                        .unwrap_or_default()
+                });
             dir.join(candidate.file_name().unwrap_or_default())
         };
         if seen.insert(key) {

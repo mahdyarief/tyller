@@ -68,7 +68,10 @@ impl Launch {
     /// of environment variables, also those given to `env`.
     pub(crate) fn ran(&self, brief: &str) -> String {
         let words = self.argv.iter().filter(|word| *word != brief).map(|word| {
-            let name = word.split_once('=').map(|(name, _)| name).filter(|name| is_env_name(name));
+            let name = word
+                .split_once('=')
+                .map(|(name, _)| name)
+                .filter(|name| is_env_name(name));
             match name {
                 Some(name) => format!("{name}=..."),
                 None if word.contains(char::is_whitespace) => format!("'{word}'"),
@@ -115,23 +118,40 @@ pub fn launch(
 /// sees in a worker's tab: (program, option, what counts as the person's own
 /// choice, so that the option is not added). Freebuff has none.
 const FULL_ACCESS: &[(&str, &str, &[&str])] = &[
-    ("claude", CLAUDE_SKIP, &["--permission-mode", "--allow-dangerously-skip-permissions"]),
+    (
+        "claude",
+        CLAUDE_SKIP,
+        &["--permission-mode", "--allow-dangerously-skip-permissions"],
+    ),
     (
         "openclaude",
         CLAUDE_SKIP,
-        &["--yolo", "--permission-mode", "--allow-dangerously-skip-permissions"],
+        &[
+            "--yolo",
+            "--permission-mode",
+            "--allow-dangerously-skip-permissions",
+        ],
     ),
     (
         "codex",
         "--dangerously-bypass-approvals-and-sandbox",
         &[
-            "--yolo", "--approve-for-me", "--full-auto", "-a", "--ask-for-approval", "-s",
+            "--yolo",
+            "--approve-for-me",
+            "--full-auto",
+            "-a",
+            "--ask-for-approval",
+            "-s",
             "--sandbox",
         ],
     ),
     ("agy", CLAUDE_SKIP, &["--sandbox", "--mode"]),
     ("commandcode", "--trust", &["-t"]),
-    ("commandcode", "--yolo", &[CLAUDE_SKIP, "--permission-mode", "--plan", "--accept-edits"]),
+    (
+        "commandcode",
+        "--yolo",
+        &[CLAUDE_SKIP, "--permission-mode", "--plan", "--accept-edits"],
+    ),
     ("commandcode", "--skip-onboarding", &[]),
     ("grok", "--permission-mode bypassPermissions", &[]),
     ("opencode", "--auto", &[]),
@@ -167,7 +187,17 @@ pub(crate) fn without_questions(program: &str, args: &[String]) -> Vec<String> {
 /// Freebuff blocks input from other programs, and a shell would run the task
 /// as commands, so neither is ever typed into by Tyller.
 const SHELLS: [&str; 12] = [
-    "sh", "bash", "dash", "zsh", "fish", "pwsh", "powershell", "cmd", "ksh", "csh", "tcsh",
+    "sh",
+    "bash",
+    "dash",
+    "zsh",
+    "fish",
+    "pwsh",
+    "powershell",
+    "cmd",
+    "ksh",
+    "csh",
+    "tcsh",
     "nu",
 ];
 
@@ -193,9 +223,7 @@ fn words(value: &str) -> impl Iterator<Item = &str> {
 }
 
 fn never_auto(program: &str, args: &[String]) -> bool {
-    if is_shell(program)
-        || (is_env(program) && args.iter().any(|arg| words(arg).any(is_shell)))
-    {
+    if is_shell(program) || (is_env(program) && args.iter().any(|arg| words(arg).any(is_shell))) {
         return true;
     }
     names_freebuff(program) || args.iter().any(|arg| names_freebuff(arg))

@@ -45,17 +45,17 @@ impl SolidAccess {
         let sampled = tauri::async_runtime::spawn_blocking(move || {
             sysmon::sample_for_remote(&app.state::<sysmon::SysMonState>())
         })
-            .await
-            .unwrap_or_else(|_| super::super::sysmon::ResourceUsage {
-                cpu_percent: 0.0,
-                mem_used_bytes: 0,
-                mem_total_bytes: 0,
-                tyller_bytes: 0,
-                load1: None,
-                cpu_count: 0,
-                host_name: None,
-                disks: Vec::new(),
-            });
+        .await
+        .unwrap_or_else(|_| super::super::sysmon::ResourceUsage {
+            cpu_percent: 0.0,
+            mem_used_bytes: 0,
+            mem_total_bytes: 0,
+            tyller_bytes: 0,
+            load1: None,
+            cpu_count: 0,
+            host_name: None,
+            disks: Vec::new(),
+        });
         let at = now_ms();
         self.resources
             .lock()
@@ -83,16 +83,19 @@ impl SolidAccess {
             }
             cache.walks.insert(
                 space_id.to_string(),
-                FolderWalk { started: Instant::now(), done: false, bytes: None, truncated: false },
+                FolderWalk {
+                    started: Instant::now(),
+                    done: false,
+                    bytes: None,
+                    truncated: false,
+                },
             );
         }
         let shared = Arc::clone(&self.resources);
         let key = space_id.to_string();
         tauri::async_runtime::spawn_blocking(move || {
-            let result = sysmon::folder_size(
-                &canonical,
-                Instant::now() + sysmon::FOLDER_WALK_LIMIT,
-            );
+            let result =
+                sysmon::folder_size(&canonical, Instant::now() + sysmon::FOLDER_WALK_LIMIT);
             let mut cache = shared.lock().unwrap();
             if let Some(walk) = cache.walks.get_mut(&key) {
                 walk.done = true;
@@ -107,7 +110,10 @@ impl SolidAccess {
 }
 
 /// Cached walk younger than the window, else nothing (caller starts a walk).
-pub(super) fn folder_walk_hit(walks: &HashMap<String, FolderWalk>, space_id: &str) -> Option<(Option<u64>, bool)> {
+pub(super) fn folder_walk_hit(
+    walks: &HashMap<String, FolderWalk>,
+    space_id: &str,
+) -> Option<(Option<u64>, bool)> {
     let walk = walks.get(space_id)?;
     (walk.started.elapsed() < RESOURCE_WALK_WINDOW).then_some((walk.bytes, walk.truncated))
 }

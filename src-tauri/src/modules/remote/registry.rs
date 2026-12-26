@@ -176,13 +176,21 @@ impl Registry {
         let shared = self.shared(host)?;
         let generation = *shared.generation.lock().unwrap_or_else(|p| p.into_inner());
         let client = self.workspace(host)?;
-        Some(RemoteLease { host: host.clone(), generation, client })
+        Some(RemoteLease {
+            host: host.clone(),
+            generation,
+            client,
+        })
     }
 
     pub fn is_current(&self, lease: &RemoteLease) -> bool {
-        let Some(shared) = self.shared(&lease.host) else { return false };
+        let Some(shared) = self.shared(&lease.host) else {
+            return false;
+        };
         let generation = *shared.generation.lock().unwrap_or_else(|p| p.into_inner());
-        if generation != lease.generation { return false; }
+        if generation != lease.generation {
+            return false;
+        }
         match self.workspace(&lease.host) {
             Some(current) => Arc::ptr_eq(&current, &lease.client),
             None => false,

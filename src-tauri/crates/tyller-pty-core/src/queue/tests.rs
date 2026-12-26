@@ -1,5 +1,5 @@
-use crate::output::{MAX_IN_FLIGHT_BYTES, MAX_IN_FLIGHT_CHUNKS};
 use super::*;
+use crate::output::{MAX_IN_FLIGHT_BYTES, MAX_IN_FLIGHT_CHUNKS};
 use std::sync::mpsc;
 use std::thread;
 

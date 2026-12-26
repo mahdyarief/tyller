@@ -14,7 +14,10 @@ fn a_rewrite_keeps_the_file_mode() {
     ws.write_atomic(&path, b"#!/bin/sh").unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o750)).unwrap();
     ws.write_atomic(&path, b"#!/bin/sh\necho hi").unwrap();
-    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o750);
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o750
+    );
 }
 
 #[test]
@@ -28,9 +31,15 @@ fn symlinks_report_themselves_or_their_target() {
     assert_eq!(ws.metadata(&link).unwrap().kind, EntryKind::File);
     assert_eq!(ws.read_link(&link).unwrap(), target);
     std::os::unix::fs::symlink("missing", format!("{root}/dangling")).unwrap();
-    assert_eq!(ws.read_link(&format!("{root}/dangling")).unwrap(), "missing");
+    assert_eq!(
+        ws.read_link(&format!("{root}/dangling")).unwrap(),
+        "missing"
+    );
     let listed = ws.read_dir(&root).unwrap();
-    assert!(listed.contains(&DirEntry { name: "link.txt".into(), kind: EntryKind::Symlink }));
+    assert!(listed.contains(&DirEntry {
+        name: "link.txt".into(),
+        kind: EntryKind::Symlink
+    }));
 }
 
 #[test]
@@ -72,7 +81,8 @@ fn confined_reads_follow_the_opened_file() {
     fs::write(format!("{root}/outside/b.txt"), b"nope").unwrap();
     fs::write(format!("{inside}/.env"), b"SECRET").unwrap();
     fs::write(format!("{inside}/a.txt"), b"ok").unwrap();
-    std::os::unix::fs::symlink(format!("{root}/outside/b.txt"), format!("{inside}/escape")).unwrap();
+    std::os::unix::fs::symlink(format!("{root}/outside/b.txt"), format!("{inside}/escape"))
+        .unwrap();
     std::os::unix::fs::symlink(format!("{inside}/.env"), format!("{inside}/innocent.txt")).unwrap();
     std::os::unix::fs::symlink(format!("{inside}/a.txt"), format!("{inside}/alias.txt")).unwrap();
 
@@ -85,7 +95,9 @@ fn confined_reads_follow_the_opened_file() {
         ws.read_confined(&format!("{inside}/innocent.txt"), &request),
         Err(ConfinedError::Refused(_))
     ));
-    let read = ws.read_confined(&format!("{inside}/alias.txt"), &request).unwrap();
+    let read = ws
+        .read_confined(&format!("{inside}/alias.txt"), &request)
+        .unwrap();
     assert_eq!(read.real_path, format!("{inside}/a.txt"));
     assert_eq!(read.bytes, b"ok");
 }
@@ -122,7 +134,10 @@ fn confined_reads_never_open_a_fifo_or_a_device() {
     let c = std::ffi::CString::new(fifo.clone()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
     let mut request = confined_to(&root);
-    assert!(matches!(ws.read_confined(&fifo, &request), Err(ConfinedError::NotAFile)));
+    assert!(matches!(
+        ws.read_confined(&fifo, &request),
+        Err(ConfinedError::NotAFile)
+    ));
     request.roots.push(crate::confined::Confine {
         path: "/dev".into(),
         subtree: true,
@@ -139,7 +154,15 @@ fn a_fifo_is_refused_without_blocking() {
     let fifo = format!("{root}/pipe");
     let c = std::ffi::CString::new(fifo.clone()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
-    let err = ws.read(&fifo, ReadRequest { offset: 0, limit: 10 }).unwrap_err();
+    let err = ws
+        .read(
+            &fifo,
+            ReadRequest {
+                offset: 0,
+                limit: 10,
+            },
+        )
+        .unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
     assert_eq!(ws.metadata(&fifo).unwrap().kind, EntryKind::Other);
 }

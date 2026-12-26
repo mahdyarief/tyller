@@ -10,7 +10,13 @@ use super::{ClientId, Emit, Ptys};
 impl Ptys {
     /// A resize from the controller (or from anyone while nobody controls
     /// it); another client's is refused with the size in effect.
-    pub fn resize(&self, id: PtyId, client: ClientId, cols: u16, rows: u16) -> Option<PtySizeReply> {
+    pub fn resize(
+        &self,
+        id: PtyId,
+        client: ClientId,
+        cols: u16,
+        rows: u16,
+    ) -> Option<PtySizeReply> {
         let pty = self.get(id)?;
         let mut info = pty.info.lock().unwrap();
         let allowed = info.controller.is_none() || info.controller == Some(client);
@@ -92,16 +98,25 @@ impl Ptys {
         after_seq: u64,
     ) -> io::Result<PtySnapshot> {
         if instance != self.instance_id() {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "terminal host identity changed"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "terminal host identity changed",
+            ));
         }
         let inventory = self.inner.lock().unwrap();
-        let pty = inventory.get(&id).cloned().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "terminal no longer exists"))?;
+        let pty = inventory
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "terminal no longer exists"))?;
         let matches_live_session = {
             let info = pty.info.lock().unwrap();
             info.started_ms == started_ms && info.exit.is_none()
         };
         if !matches_live_session || !pty.clients.lock().unwrap().is_empty() {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "terminal identity changed or terminal is already in use"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "terminal identity changed or terminal is already in use",
+            ));
         }
         let log = pty.replay.lock().unwrap();
         let snapshot = pty.snapshot_locked(&log, after_seq);
@@ -123,7 +138,14 @@ impl Ptys {
     /// Detaches `client` from every terminal it is attached to (a
     /// connection ended in host mode); the shells keep running.
     pub fn detach_all(&self, client: ClientId) {
-        for pty in self.inner.lock().unwrap().values().cloned().collect::<Vec<_>>() {
+        for pty in self
+            .inner
+            .lock()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect::<Vec<_>>()
+        {
             pty.clients.lock().unwrap().remove(&client);
             let mut info = pty.info.lock().unwrap();
             if info.controller == Some(client) {

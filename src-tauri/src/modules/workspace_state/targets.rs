@@ -61,7 +61,10 @@ impl WorkspaceService {
         let out = self.with_session(|session| {
             match bind_target(session, &base, &target)? {
                 TargetWrite::Changed => {
-                    let _next = session.stamp.bumped().map_err(|e| LifecycleError::invalid(e.message).to_string())?;
+                    let _next = session
+                        .stamp
+                        .bumped()
+                        .map_err(|e| LifecycleError::invalid(e.message).to_string())?;
                     bump_stamp(session)?;
                     // Publish before returning so projections never lag the
                     // mutation, then schedule persistence via changed().
@@ -137,9 +140,9 @@ fn clear_target_into(node: &mut tyller_state::workspace::PaneNode, target: &Targ
             *pty_id = None;
             true
         }
-        tyller_state::workspace::PaneNode::Split { children, .. } => {
-            children.iter_mut().any(|child| clear_target_into(child, target))
-        }
+        tyller_state::workspace::PaneNode::Split { children, .. } => children
+            .iter_mut()
+            .any(|child| clear_target_into(child, target)),
     }
 }
 
@@ -210,7 +213,11 @@ pub(super) enum TargetWrite {
 
 /// The shell starts without the lock, so a tab switch or a rename may come in
 /// between. Only the pane itself decides whether the shell still belongs there.
-pub(super) fn bind_target(session: &mut Session, base: &Stamp, target: &Target) -> Result<TargetWrite, String> {
+pub(super) fn bind_target(
+    session: &mut Session,
+    base: &Stamp,
+    target: &Target,
+) -> Result<TargetWrite, String> {
     if session.stamp.boot_id != base.boot_id {
         check_base(&session.stamp, base)?;
     }

@@ -56,7 +56,9 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
             None => new_tasks += 1,
         }
     }
-    call.host.tasklists.check_queue_room(call.space_id, new_tasks)?;
+    call.host
+        .tasklists
+        .check_queue_room(call.space_id, new_tasks)?;
     let coordinator = valid.map(|c| c.pty);
     let scope = ReviewScope {
         root: call.root,
@@ -73,8 +75,13 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         coordinator,
     };
     let resumes = call.host.resumes(&place, call.members);
-    let Review { members: effective, continues, tools, digest, .. } =
-        review(&scope, &team, call.settings, call.members, &resumes)?;
+    let Review {
+        members: effective,
+        continues,
+        tools,
+        digest,
+        ..
+    } = review(&scope, &team, call.settings, call.members, &resumes)?;
     let seats = call.host.seats(&place, call.members);
     if call.auto_start.is_some_and(|s| s.allow_id.is_some()) {
         for (i, member) in call.members.iter().enumerate() {
@@ -110,7 +117,12 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
             )
         })
         .collect();
-    let key = fingerprint((&call.session, &call.space_id, call.activation_epoch, call.request_id))?;
+    let key = fingerprint((
+        &call.session,
+        &call.space_id,
+        call.activation_epoch,
+        call.request_id,
+    ))?;
     let deadline = call.view.now_ms + delegation::REVIEW_TTL_MS;
     let owner = ticket_owner(call.caller, call.auto_start.map(|s| s.owner_key.as_str()));
     call.host
@@ -123,7 +135,10 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         .zip(&seats)
         .map(|(m, seat)| {
             let used = |name: &str| {
-                call.host.live.values().any(|r| r.space == call.space_id && r.name == name)
+                call.host
+                    .live
+                    .values()
+                    .any(|r| r.space == call.space_id && r.name == name)
             };
             Ok(MemberSpec {
                 // The old worker may have been taken over since the proposal.
@@ -158,22 +173,35 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         .iter()
         .filter_map(|member| member.task)
         .filter(|id| {
-            call.host.tasklists.task(call.space_id, *id).is_some_and(|task| {
-                task.status.is_closed() && task.set_by == super::super::task_list::SetBy::Person
-            })
+            call.host
+                .tasklists
+                .task(call.space_id, *id)
+                .is_some_and(|task| {
+                    task.status.is_closed() && task.set_by == super::super::task_list::SetBy::Person
+                })
         })
         .collect();
-    call.host.tickets.entry(approval_id.clone()).or_insert(Ticket {
-        space: call.space_id.to_owned(),
-        owner,
-        key,
-        digest,
-        batch,
-        deadline,
-        state: TicketState::Pending,
-        resumes,
-        seats: seats.iter().map(|s| s.as_ref().map(|p| p.run.clone())).collect(),
-        task_closed,
-    });
-    Ok(ReservedReply { members: members_view, approval_id, briefs })
+    call.host
+        .tickets
+        .entry(approval_id.clone())
+        .or_insert(Ticket {
+            space: call.space_id.to_owned(),
+            owner,
+            key,
+            digest,
+            batch,
+            deadline,
+            state: TicketState::Pending,
+            resumes,
+            seats: seats
+                .iter()
+                .map(|s| s.as_ref().map(|p| p.run.clone()))
+                .collect(),
+            task_closed,
+        });
+    Ok(ReservedReply {
+        members: members_view,
+        approval_id,
+        briefs,
+    })
 }

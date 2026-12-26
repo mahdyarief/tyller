@@ -15,7 +15,11 @@ use tyller_state::agents::{Update, WindowAgents};
 use tyller_state::settings_store::SettingsStore;
 use tyller_state::Change;
 
-use super::{agent_notification::{self, Panes}, agent_resume, state_stream::StateStream};
+use super::{
+    agent_notification::{self, Panes},
+    agent_resume,
+    state_stream::StateStream,
+};
 
 const ENTITIES: &str = "agents";
 pub(super) const SUMMARY: &str = "agents:summary";
@@ -105,22 +109,28 @@ impl AgentService {
         for entry in tabs {
             let tab = &mut entry.tab;
             let Some((owner, owned)) = registry.windows.values().find_map(|owner| {
-                let owned: Vec<_> = tab.panes.iter().filter_map(|pane| {
-                    pane.pty_id
-                        .filter(|&id| owner.agents.owns_pane(id, pane.leaf_id, tab.id))
-                        .map(|id| (id, pane.leaf_id))
-                }).collect();
+                let owned: Vec<_> = tab
+                    .panes
+                    .iter()
+                    .filter_map(|pane| {
+                        pane.pty_id
+                            .filter(|&id| owner.agents.owns_pane(id, pane.leaf_id, tab.id))
+                            .map(|id| (id, pane.leaf_id))
+                    })
+                    .collect();
                 (!owned.is_empty()).then_some((owner, owned))
             }) else {
                 continue;
             };
             let ids: Vec<_> = owned.iter().map(|(id, _)| *id).collect();
             tab.agent = owner.agents.tab_activity(&ids).map(|(activity, name)| {
-                let pane = owned.iter()
+                let pane = owned
+                    .iter()
                     .find(|(id, _)| {
-                        owner.agents.tab_activity(&[*id]).is_some_and(|single| {
-                            single.0 == activity && single.1 == name
-                        })
+                        owner
+                            .agents
+                            .tab_activity(&[*id])
+                            .is_some_and(|single| single.0 == activity && single.1 == name)
                     })
                     .map(|(_, leaf)| *leaf);
                 let quiet_since = name
@@ -136,7 +146,8 @@ impl AgentService {
                         Activity::Finished => "finished",
                         Activity::Working => "working",
                         Activity::Attention => "attention",
-                    }.into(),
+                    }
+                    .into(),
                     pane,
                 }
             });
@@ -152,9 +163,10 @@ impl AgentService {
             let (Some(tab), Some(leaf)) = (number(&row["tabId"]), number(&row["leafId"])) else {
                 continue;
             };
-            let agent = registry.windows.values().find_map(|owner| {
-                owner.agents.agent(owner.agents.pty_in(leaf, tab)?)
-            });
+            let agent = registry
+                .windows
+                .values()
+                .find_map(|owner| owner.agents.agent(owner.agents.pty_in(leaf, tab)?));
             if let Some(agent) = agent {
                 row["agent"] = agent.agent.as_str().into();
             }
@@ -274,7 +286,12 @@ fn durable_panes(app: &AppHandle) -> Option<Panes> {
     Some(
         panes
             .into_iter()
-            .map(|row| (row.pane.pane_id.as_str().to_owned(), (row.tab_id, row.leaf_id)))
+            .map(|row| {
+                (
+                    row.pane.pane_id.as_str().to_owned(),
+                    (row.tab_id, row.leaf_id),
+                )
+            })
             .collect(),
     )
 }
@@ -344,14 +361,17 @@ impl Owner {
 
 /// A notice about a custom agent carries the owner's label, not its id.
 fn name_custom(app: &AppHandle, update: &mut Update) {
-    let Some(intent) = &mut update.notification else { return };
+    let Some(intent) = &mut update.notification else {
+        return;
+    };
     app.state::<SettingsStore>().read_settings(|settings| {
         if let Some(label) = settings.custom_label(&intent.target.agent) {
-            intent.title = intent.title.replacen(&display_agent(&intent.target.agent), label, 1);
+            intent.title = intent
+                .title
+                .replacen(&display_agent(&intent.target.agent), label, 1);
         }
     });
 }
-
 
 #[tauri::command]
 #[specta::specta]
@@ -383,16 +403,16 @@ mod bell;
 mod leaf;
 mod updates;
 
+use bell::acknowledge_bell;
 pub use bell::AgentAcknowledgement;
-pub use updates::update_window;
+#[cfg(test)]
+use bell::{allows_pane, apply_bell_action};
 pub(super) use bell::{browser_acknowledge, browser_summary};
-pub(super) use updates::{hook, pty_closed, pty_opened, signal};
 pub(crate) use leaf::{close_window, move_terminal, reset_focus};
 #[cfg(test)]
 pub(crate) use leaf::{leaf_session_action, LeafSessionAction};
-use bell::acknowledge_bell;
-#[cfg(test)]
-use bell::{allows_pane, apply_bell_action};
+pub use updates::update_window;
+pub(super) use updates::{hook, pty_closed, pty_opened, signal};
 
 #[tauri::command]
 #[specta::specta]

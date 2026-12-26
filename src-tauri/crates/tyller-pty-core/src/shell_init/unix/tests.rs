@@ -28,7 +28,11 @@ fn the_same_shell_through_a_linked_directory_is_listed_once() {
         real.join("rbash").to_string_lossy().into_owned(),
     ];
     let kept = dedup_candidates(candidates);
-    assert_eq!(kept.len(), 2, "bash once (first spelling), rbash separate: {kept:?}");
+    assert_eq!(
+        kept.len(),
+        2,
+        "bash once (first spelling), rbash separate: {kept:?}"
+    );
     assert_eq!(kept[0], link.join("bash").to_string_lossy().into_owned());
     assert!(kept[1].ends_with("rbash"));
 }

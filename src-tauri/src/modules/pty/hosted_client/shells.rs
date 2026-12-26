@@ -1,5 +1,5 @@
-use super::*;
 use super::super::{hosted_session, session, PresentationClass};
+use super::*;
 use crate::modules::control::ShellControlEnv;
 use portable_pty::PtySize;
 use tyller_remote_protocol::message::{PtyEvent as WireEvent, PtySpec};
@@ -25,11 +25,18 @@ pub(in crate::modules::pty) struct Open {
 /// same ones `shell_init` sets on a local shell (React passed the host's
 /// socket instead, which nothing in the app follows).
 fn control_env(control: Option<&ShellControlEnv>) -> Vec<(String, String)> {
-        let Some(control) = control else { return Vec::new(); };
-    let Ok(config) = config() else { return Vec::new(); };
+    let Some(control) = control else {
+        return Vec::new();
+    };
+    let Ok(config) = config() else {
+        return Vec::new();
+    };
     let address = config.spec.socket.with_file_name("control.sock");
     let mut env = vec![
-        ("TYLLER_CONTROL_ADDR".to_string(), address.to_string_lossy().into_owned()),
+        (
+            "TYLLER_CONTROL_ADDR".to_string(),
+            address.to_string_lossy().into_owned(),
+        ),
         ("TYLLER_CONTROL_TOKEN".to_string(), control.token.clone()),
         ("TYLLER_PANE_ID".to_string(), control.pane_id.to_string()),
     ];
@@ -38,8 +45,8 @@ fn control_env(control: Option<&ShellControlEnv>) -> Vec<(String, String)> {
     }
     if let Some(bin_dir) = &control.cli_bin_dir {
         let path = std::env::var_os("PATH");
-        let paths = std::iter::once(bin_dir.clone())
-            .chain(path.iter().flat_map(std::env::split_paths));
+        let paths =
+            std::iter::once(bin_dir.clone()).chain(path.iter().flat_map(std::env::split_paths));
         if let Ok(path) = std::env::join_paths(paths) {
             env.push(("PATH".to_string(), path.to_string_lossy().into_owned()));
         }
@@ -82,30 +89,70 @@ fn grant(wire: u64, token: &str) {
 /// Opens a shell in the host and runs it through the app's session, like
 /// a local one. The host mints the id: `pending` (the local id `pty_open`
 /// reserved) is re-keyed to the hosted app id, which is returned.
-pub(in crate::modules::pty) fn open_remote(state:&PtyState,id:u32,host:&tyller_workspace_core::env::SshHost, request:Open)->Result<u32,String>{
-    let registry=crate::modules::remote::registry::global().ok_or("SSH unavailable")?;
-    let lease=registry.lease(host).ok_or("SSH disconnected")?;
-    let ws=&lease.client;
-    let command=match request.shell.filter(|s| !s.is_empty()){
-        Some(path) if ws.shells().map_err(|e|e.to_string())?.contains(&path)=>Some(vec![path]),
-        Some(_)=>return Err("Shell unavailable on this SSH host".into()),
-        None=>None,
+pub(in crate::modules::pty) fn open_remote(
+    state: &PtyState,
+    id: u32,
+    host: &tyller_workspace_core::env::SshHost,
+    request: Open,
+) -> Result<u32, String> {
+    let registry = crate::modules::remote::registry::global().ok_or("SSH unavailable")?;
+    let lease = registry.lease(host).ok_or("SSH disconnected")?;
+    let ws = &lease.client;
+    let command = match request.shell.filter(|s| !s.is_empty()) {
+        Some(path) if ws.shells().map_err(|e| e.to_string())?.contains(&path) => Some(vec![path]),
+        Some(_) => return Err("Shell unavailable on this SSH host".into()),
+        None => None,
     };
-    let (wire,program,events)=ws.pty_open(PtySpec{cwd:request.cwd,cols:request.cols,rows:request.rows,command,env:vec![],blocks:request.blocks}).map_err(|e|e.to_string())?;
-    let result=(||{
-        if !registry.is_current(&lease){return Err("SSH connection changed".into())}
-        let mut owner=session::app_host(id,request.app,request.owner,state.hub.clone(),request.class,request.cols,request.rows,request.blocks,request.colors,request.pane_id,request.tab_id,request.native_vt)?;
-        let size=PtySize{cols:request.cols,rows:request.rows,pixel_width:0,pixel_height:0};
-        owner.local_host=None;
-        let mut parts=hosted_session::parts(ws.clone(),wire,events,Vec::new(),size,program);
-        parts.hosted=false;
-        session::run(owner,parts,None).map(|_|id)
+    let (wire, program, events) = ws
+        .pty_open(PtySpec {
+            cwd: request.cwd,
+            cols: request.cols,
+            rows: request.rows,
+            command,
+            env: vec![],
+            blocks: request.blocks,
+        })
+        .map_err(|e| e.to_string())?;
+    let result = (|| {
+        if !registry.is_current(&lease) {
+            return Err("SSH connection changed".into());
+        }
+        let mut owner = session::app_host(
+            id,
+            request.app,
+            request.owner,
+            state.hub.clone(),
+            request.class,
+            request.cols,
+            request.rows,
+            request.blocks,
+            request.colors,
+            request.pane_id,
+            request.tab_id,
+            request.native_vt,
+        )?;
+        let size = PtySize {
+            cols: request.cols,
+            rows: request.rows,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        owner.local_host = None;
+        let mut parts = hosted_session::parts(ws.clone(), wire, events, Vec::new(), size, program);
+        parts.hosted = false;
+        session::run(owner, parts, None).map(|_| id)
     })();
-    if result.is_err(){let _=ws.pty_close(wire);}
+    if result.is_err() {
+        let _ = ws.pty_close(wire);
+    }
     result
 }
 
-pub(in crate::modules::pty) fn open(state: &PtyState, pending: u32, request: Open) -> Result<u32, String> {
+pub(in crate::modules::pty) fn open(
+    state: &PtyState,
+    pending: u32,
+    request: Open,
+) -> Result<u32, String> {
     let ws = connection()?;
     let (wire, program, events) = ws
         .pty_open(PtySpec {
@@ -212,9 +259,17 @@ fn attach_inner(
     let wire =
         hosted_ids::wire_id(id).ok_or_else(|| format!("terminal {id} is not a hosted terminal"))?;
     if state.session_handle(id).is_some() {
-        return if detached_identity.is_some() { Err("terminal is already attached in this app".into()) } else { Ok(()) };
+        return if detached_identity.is_some() {
+            Err("terminal is already attached in this app".into())
+        } else {
+            Ok(())
+        };
     }
-    let ws = if detached_identity.is_some() { existing_connection()? } else { connection()? };
+    let ws = if detached_identity.is_some() {
+        existing_connection()?
+    } else {
+        connection()?
+    };
     if detached_identity.is_some() && !ws.session().has(CAP_HOST_DETACHED) {
         return Err("terminal host does not support safe detached sessions".into());
     }
@@ -224,11 +279,15 @@ fn attach_inner(
         Ok(events) => events,
         Err(error) => {
             state.cancel_open(id);
-            return Err(format!("the terminal host did not attach terminal {id}: {error}"));
+            return Err(format!(
+                "the terminal host did not attach terminal {id}: {error}"
+            ));
         }
     };
     let attached = match detached_identity {
-        Some((started_ms, instance)) => ws.pty_attach_detached(wire, started_ms, instance.to_owned(), 0),
+        Some((started_ms, instance)) => {
+            ws.pty_attach_detached(wire, started_ms, instance.to_owned(), 0)
+        }
         None => ws.pty_attach(wire, 0),
     };
     let snapshot = match attached {
@@ -236,7 +295,9 @@ fn attach_inner(
         Err(error) => {
             let _ = ws.pty_detach(wire);
             state.cancel_open(id);
-            return Err(format!("the terminal host did not replay terminal {id}: {error}"));
+            return Err(format!(
+                "the terminal host did not replay terminal {id}: {error}"
+            ));
         }
     };
     let first: Vec<u8> = snapshot

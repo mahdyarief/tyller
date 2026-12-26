@@ -357,9 +357,6 @@ impl NotificationState {
         &self.history
     }
 
-
-
-
     pub fn mark_read(&mut self, allows: impl Fn(&AgentNotification) -> bool) -> bool {
         let mut changed = false;
         for entry in self.history.iter_mut().filter(|line| allows(line)) {
@@ -386,7 +383,6 @@ impl NotificationState {
     pub fn dismiss(&mut self, id: &str, allows: impl Fn(&AgentNotification) -> bool) -> bool {
         self.clear(|line| allows(line) && line.id == id)
     }
-
 
     /// Skip the news; live approvals and other requests still need the user.
     pub fn skip(

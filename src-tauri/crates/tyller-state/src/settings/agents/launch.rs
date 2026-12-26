@@ -8,7 +8,11 @@ impl Settings {
     /// Every agent as (id, short name), built-ins first. The id is the key
     /// everywhere inside; agents read and write the short name.
     pub fn agent_names(&self) -> Vec<(String, String)> {
-        let custom = self.cli_agents.stored.iter().flat_map(|stored| &stored.custom);
+        let custom = self
+            .cli_agents
+            .stored
+            .iter()
+            .flat_map(|stored| &stored.custom);
         let ids: Vec<&String> = self
             .cli_agents
             .builtins
@@ -44,8 +48,13 @@ impl Settings {
         let mut agents = Vec::new();
         for base in &self.cli_agents.builtins {
             let change = stored.overrides.get(&base.id).cloned().unwrap_or_default();
-            let older = self.older_command(&base.id).filter(|_| self.cli_agents.stored.is_none());
-            let command = change.command.or(older).unwrap_or_else(|| base.command.clone());
+            let older = self
+                .older_command(&base.id)
+                .filter(|_| self.cli_agents.stored.is_none());
+            let command = change
+                .command
+                .or(older)
+                .unwrap_or_else(|| base.command.clone());
             agents.push((base.id.clone(), command, change.workspace_commands));
         }
         for agent in stored.custom {

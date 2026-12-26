@@ -136,7 +136,11 @@ impl Driver {
         // In place before `Ready` is announced, so whoever reacts to it can
         // use the connection; taken back if the attempt no longer counts.
         {
-            let mut generation = self.shared.generation.lock().unwrap_or_else(|p| p.into_inner());
+            let mut generation = self
+                .shared
+                .generation
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             *generation += 1;
         }
         let previous = self
@@ -160,7 +164,11 @@ impl Driver {
 
     fn close(&mut self) {
         {
-            let mut generation = self.shared.generation.lock().unwrap_or_else(|p| p.into_inner());
+            let mut generation = self
+                .shared
+                .generation
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             *generation += 1;
         }
         *self

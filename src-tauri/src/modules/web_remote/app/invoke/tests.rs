@@ -77,7 +77,11 @@ fn every_web_command_is_relayed_or_excepted() {
                 let p = e.path();
                 if p.is_dir() {
                     walk(&p, out);
-                } else if p.extension().map(|x| x == "ts" || x == "tsx").unwrap_or(false) {
+                } else if p
+                    .extension()
+                    .map(|x| x == "ts" || x == "tsx")
+                    .unwrap_or(false)
+                {
                     out.push(p);
                 }
             }
@@ -125,7 +129,9 @@ fn every_web_command_is_relayed_or_excepted() {
                 if let Some(q2) = after_q.find('"') {
                     let name = &after_q[..q2];
                     if !name.is_empty()
-                        && name.chars().all(|c| c == '_' || c.is_ascii_lowercase() || c.is_ascii_digit())
+                        && name
+                            .chars()
+                            .all(|c| c == '_' || c.is_ascii_lowercase() || c.is_ascii_digit())
                     {
                         cmds.insert(name.to_string());
                     }
@@ -135,7 +141,11 @@ fn every_web_command_is_relayed_or_excepted() {
         }
     }
     assert!(!cmds.is_empty(), "no commands extracted");
-    assert!(cmds.len() > 200, "too few commands extracted: {}", cmds.len());
+    assert!(
+        cmds.len() > 200,
+        "too few commands extracted: {}",
+        cmds.len()
+    );
     // Closed (Native / secrets_get) exceptions with reasons.
     let exceptions: std::collections::BTreeSet<&str> = [
         "pty_native_tick",
@@ -174,10 +184,11 @@ fn every_web_command_is_relayed_or_excepted() {
     ]
     .into_iter()
     .collect();
-    let scoped: std::collections::BTreeSet<&str> =
-        super::super::scoped::SCOPED_COMMANDS.iter().copied().collect();
-    let relay: std::collections::BTreeSet<&str> =
-        RELAY_ALLOWLIST.iter().copied().collect();
+    let scoped: std::collections::BTreeSet<&str> = super::super::scoped::SCOPED_COMMANDS
+        .iter()
+        .copied()
+        .collect();
+    let relay: std::collections::BTreeSet<&str> = RELAY_ALLOWLIST.iter().copied().collect();
     let mut missing = Vec::new();
     for cmd in &cmds {
         if exceptions.contains(cmd.as_str()) {
@@ -196,19 +207,54 @@ fn every_web_command_is_relayed_or_excepted() {
 }
 
 #[derive(Clone)]
-struct RootedAccess(std::vec::Vec<std::path::PathBuf>, std::vec::Vec<(String, String)>);
+struct RootedAccess(
+    std::vec::Vec<std::path::PathBuf>,
+    std::vec::Vec<(String, String)>,
+);
 impl crate::modules::web_remote::access::AccessProvider for RootedAccess {
-    fn current(&self, _s: &crate::modules::web_remote::access::AccessScope) -> bool { true }
-    fn snapshot(&self, _s: &crate::modules::web_remote::access::AccessScope) -> Result<crate::modules::web_remote::tabs::TabSnapshot, crate::modules::web_remote::access::AccessError> { Ok(crate::modules::web_remote::tabs::TabSnapshot{version:1,tabs:vec![]}) }
-    fn authorize_pty(&self, _s: &crate::modules::web_remote::access::AccessScope, _p: u32) -> Result<(), crate::modules::web_remote::access::AccessError> { Ok(()) }
-    fn granted_space_roots(&self, _scope: &crate::modules::web_remote::access::AccessScope) -> std::vec::Vec<std::path::PathBuf> { self.0.clone() }
-    fn granted_ssh_space_roots(&self, _scope: &crate::modules::web_remote::access::AccessScope) -> std::vec::Vec<(String, String)> { self.1.clone() }
+    fn current(&self, _s: &crate::modules::web_remote::access::AccessScope) -> bool {
+        true
+    }
+    fn snapshot(
+        &self,
+        _s: &crate::modules::web_remote::access::AccessScope,
+    ) -> Result<
+        crate::modules::web_remote::tabs::TabSnapshot,
+        crate::modules::web_remote::access::AccessError,
+    > {
+        Ok(crate::modules::web_remote::tabs::TabSnapshot {
+            version: 1,
+            tabs: vec![],
+        })
+    }
+    fn authorize_pty(
+        &self,
+        _s: &crate::modules::web_remote::access::AccessScope,
+        _p: u32,
+    ) -> Result<(), crate::modules::web_remote::access::AccessError> {
+        Ok(())
+    }
+    fn granted_space_roots(
+        &self,
+        _scope: &crate::modules::web_remote::access::AccessScope,
+    ) -> std::vec::Vec<std::path::PathBuf> {
+        self.0.clone()
+    }
+    fn granted_ssh_space_roots(
+        &self,
+        _scope: &crate::modules::web_remote::access::AccessScope,
+    ) -> std::vec::Vec<(String, String)> {
+        self.1.clone()
+    }
 }
 
 #[test]
 fn a_browser_follows_only_the_ssh_state_event() {
     let ask = |cmd: &str, event: &str| {
-        is_browser_event(cmd, &InvokeRequestBody::Json(serde_json::json!({ "event": event })))
+        is_browser_event(
+            cmd,
+            &InvokeRequestBody::Json(serde_json::json!({ "event": event })),
+        )
     };
     assert!(ask("plugin:event|listen", "remote://state"));
     assert!(ask("plugin:event|unlisten", "remote://state"));
@@ -231,7 +277,12 @@ fn every_relayed_command_is_classified_and_never_native() {
             "{cmd} is native-only"
         );
     }
-    for cmd in ["secrets_get", "secrets_get_all", "remote_access_start", "remote_device_revoke"] {
+    for cmd in [
+        "secrets_get",
+        "secrets_get_all",
+        "remote_access_start",
+        "remote_device_revoke",
+    ] {
         assert!(!RELAY_ALLOWLIST.contains(&cmd), "{cmd} must not be relayed");
     }
     for cmd in super::super::policy::BUILTIN_ASSISTANT_COMMANDS {
@@ -241,8 +292,16 @@ fn every_relayed_command_is_classified_and_never_native() {
             "{cmd} must not be scoped"
         );
     }
-    for cmd in ["settings_update", "palette_query", "explorer_create", "fs_save_editor_file"] {
-        assert!(RELAY_ALLOWLIST.contains(&cmd), "{cmd} is part of /app/ parity");
+    for cmd in [
+        "settings_update",
+        "palette_query",
+        "explorer_create",
+        "fs_save_editor_file",
+    ] {
+        assert!(
+            RELAY_ALLOWLIST.contains(&cmd),
+            "{cmd} is part of /app/ parity"
+        );
     }
 }
 
@@ -351,7 +410,8 @@ async fn invoke_enforces_grant_policy_and_forwards_json_and_raw() {
     };
     tokio::spawn(accept_loop(listener, deps, stop_rx));
 
-    let client = reqwest_free_post(port, &token); let _ = &client;
+    let client = reqwest_free_post(port, &token);
+    let _ = &client;
 
     // No app grant -> 403
     let (status, _) = client("/api/app/session", &[], b"{}").await;
@@ -367,9 +427,17 @@ async fn invoke_enforces_grant_policy_and_forwards_json_and_raw() {
         }
     ));
     let doc = crate::modules::web_remote::access::mint_document_nonce();
-    let epoch = devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
+    let epoch = devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
     assert!(documents.bind(&doc, &info.id, epoch));
-    let (status, body) = client("/api/app/session", &[("x-tyller-document", doc.as_str())], b"{}").await;
+    let (status, body) = client(
+        "/api/app/session",
+        &[("x-tyller-document", doc.as_str())],
+        b"{}",
+    )
+    .await;
     assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
     let sess: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let session_id = sess["id"].as_str().unwrap().to_string();
@@ -409,12 +477,18 @@ async fn invoke_enforces_grant_policy_and_forwards_json_and_raw() {
 
     // App on carries Type and Tabs, so this device may change agent commands.
     for (cmd, args) in [
-        ("settings_update", serde_json::json!({"patch": {"cliAgents": {"stored": null}}})),
+        (
+            "settings_update",
+            serde_json::json!({"patch": {"cliAgents": {"stored": null}}}),
+        ),
         (
             "settings_update",
             serde_json::json!({"patch": {"showHidden": true, "agentLaunchCommands": {}}}),
         ),
-        ("settings_reset", serde_json::json!({"keys": ["showHidden", "cliAgents"]})),
+        (
+            "settings_reset",
+            serde_json::json!({"keys": ["showHidden", "cliAgents"]}),
+        ),
     ] {
         let save = serde_json::json!({"session": session_id, "cmd": cmd, "args": args});
         let (status, _) = client(
@@ -485,9 +559,17 @@ async fn invoke_enforces_grant_policy_and_forwards_json_and_raw() {
     let reloaded: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(reloaded["tab"], serde_json::json!(tab));
     let doc = crate::modules::web_remote::access::mint_document_nonce();
-    let epoch = devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
+    let epoch = devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
     assert!(documents.bind(&doc, &info.id, epoch));
-    let (status, body) = client("/api/app/session", &[("x-tyller-document", doc.as_str())], b"{}").await;
+    let (status, body) = client(
+        "/api/app/session",
+        &[("x-tyller-document", doc.as_str())],
+        b"{}",
+    )
+    .await;
     assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
     let second: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_ne!(second["tab"], serde_json::json!(tab));
@@ -499,7 +581,12 @@ async fn invoke_enforces_grant_policy_and_forwards_json_and_raw() {
     let _b = sessions
         .subscribe(second["id"].as_str().unwrap(), &info.id, None)
         .unwrap();
-    let (status, body) = client("/api/app/session", &[("x-tyller-document", doc.as_str())], b"{}").await;
+    let (status, body) = client(
+        "/api/app/session",
+        &[("x-tyller-document", doc.as_str())],
+        b"{}",
+    )
+    .await;
     assert_eq!(status, 409, "{}", String::from_utf8_lossy(&body));
 }
 
@@ -579,7 +666,10 @@ async fn agent_settings_need_full_access_from_the_current_device_grant() {
         token: &str,
     ) -> (String, String) {
         let doc = crate::modules::web_remote::access::mint_document_nonce();
-        let epoch = devices.authenticate(token).map(|c| c.grant_epoch).unwrap_or(0);
+        let epoch = devices
+            .authenticate(token)
+            .map(|c| c.grant_epoch)
+            .unwrap_or(0);
         assert!(documents.bind(&doc, device_id, epoch));
         let client = reqwest_free_post(port, token);
         let (status, body) = client(
@@ -630,8 +720,7 @@ async fn agent_settings_need_full_access_from_the_current_device_grant() {
     };
 
     let (full, full_token) = devices.add_with_grant("full", Grant::ALL);
-    let (doc, session) =
-        open_session(port, &devices, &documents, &full.id, &full_token).await;
+    let (doc, session) = open_session(port, &devices, &documents, &full.id, &full_token).await;
     for (cmd, args) in agent_requests() {
         let (status, body) = invoke(port, &full_token, &doc, &session, cmd, args).await;
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
@@ -649,14 +738,21 @@ async fn agent_settings_need_full_access_from_the_current_device_grant() {
 
     // App on carries Type and Tabs: {app:true, input:false} from an old
     // page is full access.
-    let (no_input, no_input_token) =
-        devices.add_with_grant("no-input", Grant { input: false, ..Grant::ALL });
-    let (no_tabs, no_tabs_token) =
-        devices.add_with_grant("no-tabs", Grant { tabs: false, ..Grant::ALL });
-    for (id, token) in [
-        (no_input.id, no_input_token),
-        (no_tabs.id, no_tabs_token),
-    ] {
+    let (no_input, no_input_token) = devices.add_with_grant(
+        "no-input",
+        Grant {
+            input: false,
+            ..Grant::ALL
+        },
+    );
+    let (no_tabs, no_tabs_token) = devices.add_with_grant(
+        "no-tabs",
+        Grant {
+            tabs: false,
+            ..Grant::ALL
+        },
+    );
+    for (id, token) in [(no_input.id, no_input_token), (no_tabs.id, no_tabs_token)] {
         let (doc, session) = open_session(port, &devices, &documents, &id, &token).await;
         for (cmd, args) in agent_requests() {
             let (status, body) = invoke(port, &token, &doc, &session, cmd, args).await;
@@ -668,7 +764,11 @@ async fn agent_settings_need_full_access_from_the_current_device_grant() {
     // open is refused at the next request.
     assert!(devices.update(
         &full.id,
-        Grant { input: true, tabs: true, app: false }
+        Grant {
+            input: true,
+            tabs: true,
+            app: false
+        }
     ));
     let (status, body) = invoke(
         port,
@@ -758,7 +858,10 @@ async fn invoke_rereads_device_grant_after_body_arrives() {
 
     let (full, full_token) = devices.add_with_grant("full", Grant::ALL);
     let doc = crate::modules::web_remote::access::mint_document_nonce();
-    let epoch = devices.authenticate(&full_token).map(|c| c.grant_epoch).unwrap_or(0);
+    let epoch = devices
+        .authenticate(&full_token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
     assert!(documents.bind(&doc, &full.id, epoch));
     let client = reqwest_free_post(port, &full_token);
     let (status, body) = client(
@@ -790,7 +893,14 @@ async fn invoke_rereads_device_grant_after_body_arrives() {
     stream.flush().await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
 
-    assert!(devices.update(&full.id, Grant { input: true, tabs: true, app: false }));
+    assert!(devices.update(
+        &full.id,
+        Grant {
+            input: true,
+            tabs: true,
+            app: false
+        }
+    ));
     stream.write_all(&payload[split..]).await.unwrap();
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).await.unwrap();
@@ -822,19 +932,43 @@ async fn invoke_rereads_device_grant_after_body_arrives() {
 /// Answers with one refusal, as the host does before and after its boot.
 struct RefusingAccess(&'static str);
 impl crate::modules::web_remote::access::AccessProvider for RefusingAccess {
-    fn current(&self, _s: &crate::modules::web_remote::access::AccessScope) -> bool { false }
-    fn refusal(&self, _s: &crate::modules::web_remote::access::AccessScope) -> Option<crate::modules::web_remote::access::AccessError> {
-        Some(crate::modules::web_remote::access::AccessError::new(self.0, "refused"))
+    fn current(&self, _s: &crate::modules::web_remote::access::AccessScope) -> bool {
+        false
     }
-    fn snapshot(&self, _s: &crate::modules::web_remote::access::AccessScope) -> Result<crate::modules::web_remote::tabs::TabSnapshot, crate::modules::web_remote::access::AccessError> { unreachable!() }
-    fn authorize_pty(&self, _s: &crate::modules::web_remote::access::AccessScope, _p: u32) -> Result<(), crate::modules::web_remote::access::AccessError> { unreachable!() }
+    fn refusal(
+        &self,
+        _s: &crate::modules::web_remote::access::AccessScope,
+    ) -> Option<crate::modules::web_remote::access::AccessError> {
+        Some(crate::modules::web_remote::access::AccessError::new(
+            self.0, "refused",
+        ))
+    }
+    fn snapshot(
+        &self,
+        _s: &crate::modules::web_remote::access::AccessScope,
+    ) -> Result<
+        crate::modules::web_remote::tabs::TabSnapshot,
+        crate::modules::web_remote::access::AccessError,
+    > {
+        unreachable!()
+    }
+    fn authorize_pty(
+        &self,
+        _s: &crate::modules::web_remote::access::AccessScope,
+        _p: u32,
+    ) -> Result<(), crate::modules::web_remote::access::AccessError> {
+        unreachable!()
+    }
 }
 
 #[tokio::test]
 async fn a_host_still_loading_its_spaces_does_not_say_unassigned() {
     use crate::modules::web_remote::devices::Grant;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    for (code, status, assigned) in [("workspace_unavailable", 503, true), ("unassigned", 403, false)] {
+    for (code, status, assigned) in [
+        ("workspace_unavailable", 503, true),
+        ("unassigned", 403, false),
+    ] {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let mut deps = crate::modules::web_remote::server::tests::deps(port);
@@ -842,18 +976,25 @@ async fn a_host_still_loading_its_spaces_does_not_say_unassigned() {
         deps.access = Arc::new(RefusingAccess(code));
         let (_, token) = deps.devices.add_with_grant("browser", Grant::ALL);
         let (_stop, stopped) = tokio::sync::watch::channel(false);
-        tokio::spawn(crate::modules::web_remote::server::accept_loop(listener, deps, stopped));
+        tokio::spawn(crate::modules::web_remote::server::accept_loop(
+            listener, deps, stopped,
+        ));
 
         let (got, body) = reqwest_free_post(port, &token)("/api/app/session", &[], b"{}").await;
         let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!((got, body["code"].as_str()), (status, Some(code)));
 
-        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
         let head = format!("GET /api/me HTTP/1.1\r\nHost: localhost:{port}\r\nCookie: tyller_remote={token}\r\nConnection: close\r\n\r\n");
         stream.write_all(head.as_bytes()).await.unwrap();
         let mut me = String::new();
         stream.read_to_string(&mut me).await.unwrap();
-        assert!(me.contains(&format!("\"assigned\":{assigned}")), "{code}: {me}");
+        assert!(
+            me.contains(&format!("\"assigned\":{assigned}")),
+            "{code}: {me}"
+        );
     }
 }
 
@@ -933,7 +1074,10 @@ async fn a_full_browser_manages_paired_devices_within_its_own_scope() {
         token: &str,
     ) -> (String, String) {
         let doc = crate::modules::web_remote::access::mint_document_nonce();
-        let epoch = devices.authenticate(token).map(|c| c.grant_epoch).unwrap_or(0);
+        let epoch = devices
+            .authenticate(token)
+            .map(|c| c.grant_epoch)
+            .unwrap_or(0);
         assert!(documents.bind(&doc, device_id, epoch));
         let client = reqwest_free_post(port, token);
         let (status, body) = client(
@@ -965,22 +1109,18 @@ async fn a_full_browser_manages_paired_devices_within_its_own_scope() {
         .await
     }
 
-    let spaces_s1: std::collections::BTreeSet<String> =
-        ["s1".to_string()].into_iter().collect();
+    let spaces_s1: std::collections::BTreeSet<String> = ["s1".to_string()].into_iter().collect();
     let (caller, caller_token) =
         devices.add_with_grant_and_spaces("full", Grant::ALL, spaces_s1.clone());
-    let (doc, session) =
-        open_session(port, &devices, &documents, &caller.id, &caller_token).await;
+    let (doc, session) = open_session(port, &devices, &documents, &caller.id, &caller_token).await;
 
-    let (other, _other_token) = devices.add_with_grant_and_spaces(
-        "other",
-        Grant::ALL,
-        spaces_s1.clone(),
-    );
+    let (other, _other_token) =
+        devices.add_with_grant_and_spaces("other", Grant::ALL, spaces_s1.clone());
     let (target, _target_token) =
         devices.add_with_grant_and_spaces("target", Grant::default(), spaces_s1.clone());
-    let hidden: std::collections::BTreeSet<String> =
-        ["s1".to_string(), "hidden".to_string()].into_iter().collect();
+    let hidden: std::collections::BTreeSet<String> = ["s1".to_string(), "hidden".to_string()]
+        .into_iter()
+        .collect();
     let (hidden_target, hidden_token) =
         devices.add_with_grant_and_spaces("hidden", Grant::ALL, hidden);
 
@@ -1022,9 +1162,21 @@ async fn a_full_browser_manages_paired_devices_within_its_own_scope() {
         ),
     ];
     for grant in [
-        Grant { input: false, tabs: true, app: false },
-        Grant { input: true, tabs: false, app: false },
-        Grant { input: true, tabs: true, app: false },
+        Grant {
+            input: false,
+            tabs: true,
+            app: false,
+        },
+        Grant {
+            input: true,
+            tabs: false,
+            app: false,
+        },
+        Grant {
+            input: true,
+            tabs: true,
+            app: false,
+        },
     ] {
         let (weak, weak_token) =
             devices.add_with_grant_and_spaces("weak", grant, spaces_s1.clone());
@@ -1064,8 +1216,7 @@ async fn a_full_browser_manages_paired_devices_within_its_own_scope() {
             serde_json::json!({"id": caller.id, "expectedEpoch": 1, "spaceId": "s1", "grant": {}}),
         ),
     ] {
-        let (status, body) =
-            invoke(port, &caller_token, &doc, &session, cmd, args).await;
+        let (status, body) = invoke(port, &caller_token, &doc, &session, cmd, args).await;
         assert_eq!(status, 403, "{cmd}: {}", String::from_utf8_lossy(&body));
     }
 
@@ -1199,7 +1350,14 @@ async fn a_full_browser_manages_paired_devices_within_its_own_scope() {
     );
 
     // A grant lowered during the session is refused on the next request.
-    assert!(devices.update(&caller.id, Grant { input: true, tabs: true, app: false }));
+    assert!(devices.update(
+        &caller.id,
+        Grant {
+            input: true,
+            tabs: true,
+            app: false
+        }
+    ));
     let (status, body) = invoke(
         port,
         &caller_token,

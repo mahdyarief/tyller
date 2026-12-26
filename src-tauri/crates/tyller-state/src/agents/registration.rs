@@ -45,7 +45,8 @@ impl WindowAgents {
 
     /// The live terminal shown in this pane of this tab.
     pub fn pty_in(&self, leaf: u32, tab: u32) -> Option<u32> {
-        self.pty_for_leaf(leaf).filter(|&pty| self.owns_pane(pty, leaf, tab))
+        self.pty_for_leaf(leaf)
+            .filter(|&pty| self.owns_pane(pty, leaf, tab))
     }
 
     pub fn accepts_claude_prompt(&self, pty: u32, leaf: u32, tab: u32) -> bool {

@@ -14,14 +14,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
-mod pairing;
 mod grants;
-mod spaces;
 mod inventory;
+mod pairing;
 mod saving;
+mod spaces;
 
-pub use pairing::*;
 use grants::*;
+pub use pairing::*;
 use spaces::*;
 
 /// A paired device can always watch. These three are off for a stored device
@@ -367,10 +367,7 @@ impl DeviceStore {
             .devices
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let full = full_code
-            && !devices
-                .iter()
-                .any(|device| device.grant == Grant::ALL);
+        let full = full_code && !devices.iter().any(|device| device.grant == Grant::ALL);
         let device = Device {
             id: random_hex(8),
             name: name.trim().chars().take(64).collect(),

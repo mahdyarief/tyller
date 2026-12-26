@@ -127,7 +127,10 @@ fn list_entries(repo: &ResolvedGitDirectory) -> Result<Vec<WorktreeEntry>> {
 /// looked up.
 fn entry_exists(workspace: &WorkspaceEnv, path: &str) -> bool {
     if workspace.is_ssh() {
-        return crate::modules::workspace::backend_for(workspace).metadata(path).map(|m| m.kind == tyller_workspace_core::workspace::EntryKind::Dir).unwrap_or(false);
+        return crate::modules::workspace::backend_for(workspace)
+            .metadata(path)
+            .map(|m| m.kind == tyller_workspace_core::workspace::EntryKind::Dir)
+            .unwrap_or(false);
     }
     resolve_path(path, workspace).is_dir()
 }
@@ -383,25 +386,25 @@ fn existing_prefix(path: &Path) -> PathBuf {
 }
 
 mod add;
-pub use add::*;
 pub(crate) use add::add_claimed;
 use add::open_new;
+pub use add::*;
 
 mod includes;
-pub use includes::*;
-pub(crate) use includes::create_dirs_confined;
 pub(crate) use includes::copy_ignored_included;
+pub(crate) use includes::create_dirs_confined;
+pub use includes::*;
 
 mod ignored;
-pub use ignored::*;
 pub(crate) use ignored::probe_conclusive;
 #[cfg(test)]
 use ignored::MAX_IGNORED_SAMPLE;
 use ignored::REGENERABLE;
+pub use ignored::*;
 
 mod remove;
-pub use remove::*;
 pub(crate) use remove::inspect_removal;
+pub use remove::*;
 
 #[cfg(test)]
 #[path = "tests/worktree.rs"]

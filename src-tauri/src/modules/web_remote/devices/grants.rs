@@ -134,7 +134,9 @@ impl DeviceStore {
         let caller = full_caller(&devices, caller_id, caller_epoch)?.clone();
         refuse_self(caller_id, target_id)?;
         let Some(index) = devices.iter().position(|device| device.id == target_id) else {
-            return Err(format!("unknown_device: no paired device has id {target_id}"));
+            return Err(format!(
+                "unknown_device: no paired device has id {target_id}"
+            ));
         };
         if devices[index].grant_epoch != expected_epoch {
             return Err(format!(

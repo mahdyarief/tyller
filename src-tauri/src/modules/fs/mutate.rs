@@ -133,11 +133,7 @@ pub(crate) fn resolve_authorized_root_path(
 
 pub(crate) fn authorize_mutation_entry_path(path: &Path, root: &Path) -> Result<(), String> {
     let ws = backend_for(&WorkspaceEnv::Local);
-    authorize_mutation_entry(
-        &*ws,
-        &path.to_string_lossy(),
-        &super::to_canon(root),
-    )
+    authorize_mutation_entry(&*ws, &path.to_string_lossy(), &super::to_canon(root))
 }
 
 fn move_conflict(metadata: &Meta, replaceable: bool) -> FsMoveResult {
@@ -339,14 +335,14 @@ pub(crate) fn create_dir(ws: &dyn Workspace, path: &str) -> Result<(), String> {
 }
 
 mod relocate;
-pub use relocate::*;
-#[cfg(test)]
-pub(crate) use relocate::rename;
-pub(crate) use relocate::fs_move_impl;
 #[cfg(test)]
 pub(crate) use relocate::delete_path;
 #[cfg(test)]
 pub(crate) use relocate::fs_delete_batch_impl;
+pub(crate) use relocate::fs_move_impl;
+#[cfg(test)]
+pub(crate) use relocate::rename;
+pub use relocate::*;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn c_path(path: &Path) -> io::Result<std::ffi::CString> {
@@ -434,11 +430,23 @@ pub(crate) fn create_dir_path(pth: &Path) -> Result<(), String> {
     let ws = backend_for(&WorkspaceEnv::Local);
     create_dir(&*ws, &pth.to_string_lossy())
 }
-pub(crate) fn fs_move_impl_path(from: &Path, to: &Path, root: &Path, expected: Option<&str>, workspace: &WorkspaceEnv) -> Result<FsMoveResult, String> {
+pub(crate) fn fs_move_impl_path(
+    from: &Path,
+    to: &Path,
+    root: &Path,
+    expected: Option<&str>,
+    workspace: &WorkspaceEnv,
+) -> Result<FsMoveResult, String> {
     // Host spelling only; SSH callers use fs_move_impl with the backend.
     let _ = workspace;
     let ws = backend_for(&WorkspaceEnv::Local);
-    fs_move_impl(&*ws, &from.to_string_lossy(), &to.to_string_lossy(), &root.to_string_lossy(), expected)
+    fs_move_impl(
+        &*ws,
+        &from.to_string_lossy(),
+        &to.to_string_lossy(),
+        &root.to_string_lossy(),
+        expected,
+    )
 }
 
 #[cfg(test)]

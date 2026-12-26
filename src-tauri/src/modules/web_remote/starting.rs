@@ -202,9 +202,7 @@ pub async fn start_listener(
             let code = state.pairing.start_full();
             // Lost the only full-access device? Its owner removes it from
             // remote-devices.json while Tyller is stopped, then restarts.
-            println!(
-                "Pair the first device: {url}#pair={code} (full access, once, 10 minutes)"
-            );
+            println!("Pair the first device: {url}#pair={code} (full access, once, 10 minutes)");
         }
     }
     log::info!("remote access listening on port {}", info.port.unwrap_or(0));

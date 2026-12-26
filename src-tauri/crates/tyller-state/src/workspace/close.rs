@@ -157,14 +157,20 @@ impl Workspace {
     /// this window. The other tabs (including busy shells) remain live.
     pub fn focus_window_plan(&self, id: &str) -> ClosePlan {
         let mut plan = ClosePlan {
-            target: CloseTarget::Window, close_tab_ids: Vec::new(), leaf_ids: Vec::new(),
-            dirty_tab_ids: Vec::new(), busy_leaf_ids: Vec::new(), affected_space_ids: Vec::new(),
-            close_window: true, base: None,
+            target: CloseTarget::Window,
+            close_tab_ids: Vec::new(),
+            leaf_ids: Vec::new(),
+            dirty_tab_ids: Vec::new(),
+            busy_leaf_ids: Vec::new(),
+            affected_space_ids: Vec::new(),
+            close_window: true,
+            base: None,
         };
         if let Some(space) = self.spaces.iter().find(|s| s.meta.id == id) {
             for tab in &space.tabs {
                 if matches!(&tab.kind, TabKind::Terminal(t) if t.private)
-                    || matches!(tab.kind, TabKind::Editor { dirty: true, .. }) {
+                    || matches!(tab.kind, TabKind::Editor { dirty: true, .. })
+                {
                     plan.add_tab(space, tab);
                 }
             }
@@ -172,7 +178,11 @@ impl Workspace {
         plan
     }
 
-    pub fn close_focus_window(&mut self, id: &str, plan: &ClosePlan) -> Result<CloseOutcome, WorkspaceError> {
+    pub fn close_focus_window(
+        &mut self,
+        id: &str,
+        plan: &ClosePlan,
+    ) -> Result<CloseOutcome, WorkspaceError> {
         let current = self.focus_window_plan(id);
         if !plan.accepts(&current) {
             return Err(WorkspaceError::StaleClosePlan);
@@ -207,7 +217,12 @@ impl Workspace {
                 let (space, index) = self.tab_location(tab_id)?;
                 let space = &self.spaces[space];
                 let tab = &space.tabs[index];
-                if space.tabs.len() == 1 && !matches!(tab.kind, TabKind::GitHistory { .. } | TabKind::Review { .. }) {
+                if space.tabs.len() == 1
+                    && !matches!(
+                        tab.kind,
+                        TabKind::GitHistory { .. } | TabKind::Review { .. }
+                    )
+                {
                     return Err(WorkspaceError::LastTab);
                 }
                 plan.add_tab(space, tab);
@@ -251,7 +266,10 @@ impl Workspace {
                 // As when they close one by one: the last tab of a Space stays.
                 if members.len() == space.tabs.len()
                     && !space.tabs.iter().all(|tab| {
-                        matches!(tab.kind, TabKind::GitHistory { .. } | TabKind::Review { .. })
+                        matches!(
+                            tab.kind,
+                            TabKind::GitHistory { .. } | TabKind::Review { .. }
+                        )
                     })
                 {
                     return Err(WorkspaceError::LastTab);

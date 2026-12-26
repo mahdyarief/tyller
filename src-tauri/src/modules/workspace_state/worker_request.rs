@@ -214,9 +214,11 @@ pub(super) struct Review {
 /// counts. Windows variable names ignore case. Returns the display command,
 /// with the options Tyller adds.
 pub(super) fn with_program(agent: &mut agent_command::ResolvedAgent) -> Result<String, String> {
-    let path = agent.env.iter().rev().find(|(name, _)| {
-        name == "PATH" || cfg!(windows) && name.eq_ignore_ascii_case("PATH")
-    });
+    let path = agent
+        .env
+        .iter()
+        .rev()
+        .find(|(name, _)| name == "PATH" || cfg!(windows) && name.eq_ignore_ascii_case("PATH"));
     let program = executable(&agent.program, path.map(|(_, value)| value.as_str()))
         .map_err(|e| e.to_string())?;
     for option in without_questions(&program, &agent.args) {

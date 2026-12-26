@@ -15,9 +15,7 @@ pub fn confine_workspace(
     if !p.is_absolute() {
         return Err(AccessError::invalid_request("path must be absolute"));
     }
-    if p.components()
-        .any(|c| c == std::path::Component::ParentDir)
-    {
+    if p.components().any(|c| c == std::path::Component::ParentDir) {
         return Err(AccessError::invalid_request("path escapes explorer root"));
     }
 
@@ -37,7 +35,10 @@ pub fn confine_workspace(
                     }
                     Err(e2) if e2.kind() == std::io::ErrorKind::NotFound => {
                         // There, but resolving to nothing: a dangling link, whose target may be outside.
-                        if workspace.symlink_metadata(cur.to_string_lossy().as_ref()).is_ok() {
+                        if workspace
+                            .symlink_metadata(cur.to_string_lossy().as_ref())
+                            .is_ok()
+                        {
                             return Err(AccessError::invalid_request("path escapes explorer root"));
                         }
                         if let Some(name) = cur.file_name() {
@@ -86,7 +87,11 @@ pub fn space_workspace(
 /// Confines `path` under `root`: absolute paths only, `..` components
 /// rejected, and canonical (symlink-resolved) result must stay inside the
 /// canonical root. Returns the display path to hand to native explorer.
-pub fn confine(root_display: &str, root_canonical: &Path, path: &str) -> Result<String, AccessError> {
+pub fn confine(
+    root_display: &str,
+    root_canonical: &Path,
+    path: &str,
+) -> Result<String, AccessError> {
     // On Windows a verbatim path hides `..` behind forward slashes.
     let clean = to_canon(path);
     let p = Path::new(&clean);
@@ -123,7 +128,9 @@ pub fn confine(root_display: &str, root_canonical: &Path, path: &str) -> Result<
             std::path::Component::CurDir => Step::Cur,
             std::path::Component::ParentDir => Step::Parent,
             std::path::Component::Normal(n) => Step::Normal(n.to_string_lossy().into_owned()),
-            std::path::Component::Prefix(_) => Step::Normal(c.as_os_str().to_string_lossy().into_owned()),
+            std::path::Component::Prefix(_) => {
+                Step::Normal(c.as_os_str().to_string_lossy().into_owned())
+            }
         })
         .collect();
     let mut idx = 0usize;
@@ -163,7 +170,9 @@ pub fn confine(root_display: &str, root_canonical: &Path, path: &str) -> Result<
                             std::path::Component::RootDir => Step::Root,
                             std::path::Component::CurDir => Step::Cur,
                             std::path::Component::ParentDir => Step::Parent,
-                            std::path::Component::Normal(n) => Step::Normal(n.to_string_lossy().into_owned()),
+                            std::path::Component::Normal(n) => {
+                                Step::Normal(n.to_string_lossy().into_owned())
+                            }
                             std::path::Component::Prefix(_) => {
                                 Step::Normal(c.as_os_str().to_string_lossy().into_owned())
                             }

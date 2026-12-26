@@ -138,8 +138,8 @@ fn local_remote_admin(
             Ok(json!({ "devices": devices, "spaces": spaces }))
         }
         METHOD_REMOTE_ASSIGN => {
-            let params: RemoteAssignParams =
-                serde_json::from_value(request.params.clone()).map_err(|error| {
+            let params: RemoteAssignParams = serde_json::from_value(request.params.clone())
+                .map_err(|error| {
                     (
                         "invalid_params".to_string(),
                         format!("invalid remote.assign parameters: {error}"),
@@ -152,7 +152,11 @@ fn local_remote_admin(
                 ));
             }
             let store = state.devices();
-            if !store.inventory().iter().any(|device| device.id == params.device_id) {
+            if !store
+                .inventory()
+                .iter()
+                .any(|device| device.id == params.device_id)
+            {
                 return Err((
                     "unknown_device".to_string(),
                     format!("no paired device has id {}", params.device_id),
@@ -176,8 +180,7 @@ fn local_remote_admin(
                 })?
                 .remote_inventory()
                 .map_err(|message| ("workspace_unavailable".to_string(), message))?;
-            let live_ids: HashSet<&str> =
-                live.iter().map(|space| space.id.as_str()).collect();
+            let live_ids: HashSet<&str> = live.iter().map(|space| space.id.as_str()).collect();
             let mut requested = BTreeSet::new();
             for space in params.space_ids {
                 if !live_ids.contains(space.as_str()) {

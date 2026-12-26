@@ -44,10 +44,8 @@ const MAX_RETRY_HOLD_MS: u64 = 24 * 60 * 60 * 1000;
 const MAX_RESET_MS: f64 = 8_640_000_000_000_000.0;
 const MAX_LABEL_CHARS: usize = 40;
 
-pub(super) const CLAUDE_EXPIRED: &str =
-    "Claude's login has expired. Open Claude once to renew it.";
-pub(super) const CLAUDE_FORBIDDEN: &str =
-    "Claude's login is not allowed to read its quota.";
+pub(super) const CLAUDE_EXPIRED: &str = "Claude's login has expired. Open Claude once to renew it.";
+pub(super) const CLAUDE_FORBIDDEN: &str = "Claude's login is not allowed to read its quota.";
 pub(super) const CLAUDE_SIGNED_OUT: &str =
     "Claude is not signed in with a Claude account, so there is no quota to show.";
 pub(super) const CLAUDE_RATE_LIMITED: &str =
@@ -55,8 +53,7 @@ pub(super) const CLAUDE_RATE_LIMITED: &str =
 pub(super) const CLAUDE_TIMEOUT_NOTE: &str = "Claude did not answer in time.";
 pub(super) const CLAUDE_GARBAGE: &str = "Claude's quota reply could not be read.";
 pub(super) const CLAUDE_NETWORK: &str = "Claude's quota could not be reached.";
-pub(super) const CODEX_SIGNED_OUT: &str =
-    "Codex is not signed in. Run codex login once.";
+pub(super) const CODEX_SIGNED_OUT: &str = "Codex is not signed in. Run codex login once.";
 pub(super) const CODEX_TIMEOUT_NOTE: &str = "Codex did not answer in time.";
 pub(super) const CODEX_FAILED: &str = "Codex did not report its quota.";
 pub(super) const AGY_UPDATE: &str = "Update agy to see its quota.";
@@ -282,7 +279,10 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
     let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
 
     // A credential-scoped hold lifts only once the credentials change.
-    let credential_hold = matches!(guard.get(&key).and_then(|s| s.hold.as_ref()), Some(Hold::Cred(_)));
+    let credential_hold = matches!(
+        guard.get(&key).and_then(|s| s.hold.as_ref()),
+        Some(Hold::Cred(_))
+    );
     if credential_hold {
         let denied = match guard.get(&key).and_then(|s| s.hold.as_ref()) {
             Some(Hold::Cred(stamp)) => stamp.clone(),
@@ -368,7 +368,10 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
     }
 
     Reading {
-        quotas: previous.as_ref().map(|r| r.quotas.clone()).unwrap_or_default(),
+        quotas: previous
+            .as_ref()
+            .map(|r| r.quotas.clone())
+            .unwrap_or_default(),
         note: previous.and_then(|r| r.note),
         pending: true,
     }
@@ -443,10 +446,12 @@ fn fetch(provider: &str, deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
         "claude" => fetch_claude(deps, now),
         "codex" => (fetch_codex(deps, now), None),
         "agy" => (fetch_agy(deps, now), None),
-        _ => (failure("No quota is available for this provider.", now), None),
+        _ => (
+            failure("No quota is available for this provider.", now),
+            None,
+        ),
     }
 }
-
 
 #[cfg(test)]
 mod tests;

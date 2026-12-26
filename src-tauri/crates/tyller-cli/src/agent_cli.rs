@@ -38,11 +38,19 @@ pub(super) fn parse(args: &[String]) -> Result<Parsed, String> {
     }
     let op = op(group, sub).map_err(|error| format!("{error}. {}", usage(group)))?;
     let command = format!("{group} {sub}");
-    let parsed = if op == "agent_wait" { wait_args(rest) } else { call_args(op, rest) };
+    let parsed = if op == "agent_wait" {
+        wait_args(rest)
+    } else {
+        call_args(op, rest)
+    };
     match parsed {
         Ok(Some(params)) => Ok(Parsed::Call(op.to_string(), params)),
         Ok(None) => Ok(Parsed::Help(command)),
-        Err(problems) => Err(format!("invalid_params: {}. {}", problems.join("; "), usage(&command))),
+        Err(problems) => Err(format!(
+            "invalid_params: {}. {}",
+            problems.join("; "),
+            usage(&command)
+        )),
     }
 }
 
@@ -52,7 +60,9 @@ pub(super) fn is_help(arg: &str) -> bool {
 
 /// Without the name of this program: a model ran the word it read here.
 fn usage(command: &str) -> String {
-    let forms: Vec<_> = super::help::forms(command).map(|form| format!("`{form}`")).collect();
+    let forms: Vec<_> = super::help::forms(command)
+        .map(|form| format!("`{form}`"))
+        .collect();
     format!("Use: {}", forms.join(" or "))
 }
 
@@ -105,11 +115,16 @@ fn call_args(op: &str, rest: &[String]) -> Result<Option<Value>, Vec<String>> {
             problems.push(format!("duplicate option: {typed}"));
         }
     }
-    let no_provider = op == "agent_spawn" && !params.contains_key("provider") && !wrong.contains(&"provider");
+    let no_provider =
+        op == "agent_spawn" && !params.contains_key("provider") && !wrong.contains(&"provider");
     let checked = agents::check(op, Value::Object(params), &flag);
     if let Err(more) = &checked {
         // An option typed with a bad value is there, only wrong.
-        let told = |problem: &String| wrong.iter().any(|key| *problem == format!("{} is required", flag(key)));
+        let told = |problem: &String| {
+            wrong
+                .iter()
+                .any(|key| *problem == format!("{} is required", flag(key)))
+        };
         problems.extend(more.iter().filter(|problem| !told(problem)).cloned());
     }
     match checked {

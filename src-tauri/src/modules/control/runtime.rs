@@ -183,7 +183,11 @@ pub(super) fn prepare_cli_launcher(descriptor: &Path, cli_path: &Path) -> Result
             .map_err(|error| format!("secure CLI bin directory: {error}"))?;
     }
 
-    let launcher = bin_dir.join(if cfg!(windows) { "tyller.exe" } else { "tyller" });
+    let launcher = bin_dir.join(if cfg!(windows) {
+        "tyller.exe"
+    } else {
+        "tyller"
+    });
     if std::fs::symlink_metadata(&launcher).is_ok() {
         std::fs::remove_file(&launcher)
             .map_err(|error| format!("replace stale CLI launcher: {error}"))?;
@@ -202,7 +206,11 @@ pub(super) fn prepare_cli_launcher(descriptor: &Path, cli_path: &Path) -> Result
 }
 
 pub(super) fn remove_launcher_dir(bin_dir: &Path) {
-    let launcher = bin_dir.join(if cfg!(windows) { "tyller.exe" } else { "tyller" });
+    let launcher = bin_dir.join(if cfg!(windows) {
+        "tyller.exe"
+    } else {
+        "tyller"
+    });
     let _ = std::fs::remove_file(launcher);
     let _ = std::fs::remove_dir(bin_dir);
     if let Some(run_dir) = bin_dir.parent() {

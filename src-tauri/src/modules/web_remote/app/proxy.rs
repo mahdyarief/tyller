@@ -84,8 +84,7 @@ fn strip_device_cookie(name: &str, value: &str) -> Option<String> {
             .split(';')
             .map(str::trim)
             .filter(|pair| {
-                !pair.is_empty()
-                    && !is_device_cookie(pair.split('=').next().unwrap_or("").trim())
+                !pair.is_empty() && !is_device_cookie(pair.split('=').next().unwrap_or("").trim())
             })
             .collect();
         if kept.is_empty() {
@@ -176,7 +175,11 @@ pub(crate) async fn handle_proxy(deps: &Deps, mut request: Request<ReqBody>) -> 
             continue;
         }
         if k == COOKIE {
-            if let Some(clean) = v.to_str().ok().and_then(|v| strip_device_cookie("cookie", v)) {
+            if let Some(clean) = v
+                .to_str()
+                .ok()
+                .and_then(|v| strip_device_cookie("cookie", v))
+            {
                 out_req = out_req.header(COOKIE, clean);
             }
             continue;

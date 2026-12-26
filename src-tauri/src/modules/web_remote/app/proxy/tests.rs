@@ -24,10 +24,7 @@ impl Assets for NoAssets {
 }
 struct NoPtys;
 impl PtySessions for NoPtys {
-    fn terminal(
-        &self,
-        _: u32,
-    ) -> Option<Arc<dyn crate::modules::web_remote::stream::Terminal>> {
+    fn terminal(&self, _: u32) -> Option<Arc<dyn crate::modules::web_remote::stream::Terminal>> {
         None
     }
 }
@@ -168,8 +165,14 @@ async fn proxy_enforces_app_grant_allowlist_and_forwards_http_and_ws() {
 }
 #[test]
 fn the_old_device_cookie_never_reaches_a_proxied_server() {
-    assert_eq!(strip_device_cookie("cookie", "terax_remote=t; a=1; tyller_remote=u").as_deref(), Some("a=1"));
-    assert_eq!(strip_device_cookie("set-cookie", "terax_remote=evil; Path=/"), None);
+    assert_eq!(
+        strip_device_cookie("cookie", "terax_remote=t; a=1; tyller_remote=u").as_deref(),
+        Some("a=1")
+    );
+    assert_eq!(
+        strip_device_cookie("set-cookie", "terax_remote=evil; Path=/"),
+        None
+    );
 }
 #[tokio::test]
 async fn proxy_strips_device_cookie_from_requests_and_responses() {

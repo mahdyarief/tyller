@@ -14,12 +14,20 @@ pub fn worker_event(
     let index = lookup(list, id)?;
     let old = list.tasks[index].clone();
     if old.status.is_closed() {
-        return Ok(Update { task: old, changed: false });
+        return Ok(Update {
+            task: old,
+            changed: false,
+        });
     }
     let mut task = old.clone();
     let mut explicit_note: Option<String> = None;
     let dropped: Vec<String>;
-    let unchanged = |task: Task| Ok(Update { task, changed: false });
+    let unchanged = |task: Task| {
+        Ok(Update {
+            task,
+            changed: false,
+        })
+    };
     match event {
         WorkerEvent::Started { run } => {
             dropped = start_run(&mut task, &run);
@@ -58,7 +66,11 @@ pub fn worker_event(
             }
             dropped = record_run(&mut task, &run);
             let note = clean_note_or(reason.as_deref(), "Failed");
-            task.status = if coordinator_live { Status::Waiting } else { Status::NeedsYou };
+            task.status = if coordinator_live {
+                Status::Waiting
+            } else {
+                Status::NeedsYou
+            };
             explicit_note = Some(note);
         }
         WorkerEvent::Ended { run, reason } => {
@@ -70,10 +82,17 @@ pub fn worker_event(
             }
             dropped = record_run(&mut task, &run);
             let note = clean_note_or(reason.as_deref(), "Result unknown");
-            task.status = if coordinator_live { Status::Waiting } else { Status::NeedsYou };
+            task.status = if coordinator_live {
+                Status::Waiting
+            } else {
+                Status::NeedsYou
+            };
             explicit_note = Some(note);
         }
-        WorkerEvent::Stopped { run, by_coordinator } => {
+        WorkerEvent::Stopped {
+            run,
+            by_coordinator,
+        } => {
             if !is_newest_run(&task, &run)
                 || (task.reported_run.as_deref() == Some(run.as_str())
                     && task.status != Status::InProgress)
@@ -82,7 +101,11 @@ pub fn worker_event(
             }
             dropped = record_run(&mut task, &run);
             task.status = Status::Waiting;
-            let note = if by_coordinator { "Stopped by the coordinator" } else { "Stopped" };
+            let note = if by_coordinator {
+                "Stopped by the coordinator"
+            } else {
+                "Stopped"
+            };
             explicit_note = Some(note.to_owned());
         }
     }
@@ -90,7 +113,10 @@ pub fn worker_event(
         task.note = note;
     }
     if task == old {
-        return Ok(Update { task: old, changed: false });
+        return Ok(Update {
+            task: old,
+            changed: false,
+        });
     }
     task.set_by = SetBy::Tyller;
     task.revision = old.revision.saturating_add(1);
@@ -100,7 +126,10 @@ pub fn worker_event(
     }
     list.tasks[index] = task.clone();
     trim_closed(list);
-    Ok(Update { task, changed: true })
+    Ok(Update {
+        task,
+        changed: true,
+    })
 }
 
 /// A run that failed before it started is linked to its task and fails it.
@@ -115,14 +144,24 @@ pub fn link_failed(
     let index = lookup(list, id)?;
     let old = list.tasks[index].clone();
     if old.status.is_closed() {
-        return Ok(Update { task: old, changed: false });
+        return Ok(Update {
+            task: old,
+            changed: false,
+        });
     }
     let mut task = old.clone();
     let dropped = record_run(&mut task, run);
     task.note = clean_note_or(reason, "Failed");
-    task.status = if coordinator_live { Status::Waiting } else { Status::NeedsYou };
+    task.status = if coordinator_live {
+        Status::Waiting
+    } else {
+        Status::NeedsYou
+    };
     if task == old {
-        return Ok(Update { task: old, changed: false });
+        return Ok(Update {
+            task: old,
+            changed: false,
+        });
     }
     task.set_by = SetBy::Tyller;
     task.revision = old.revision.saturating_add(1);
@@ -132,7 +171,10 @@ pub fn link_failed(
     }
     list.tasks[index] = task.clone();
     trim_closed(list);
-    Ok(Update { task, changed: true })
+    Ok(Update {
+        task,
+        changed: true,
+    })
 }
 
 /// Clears the closed tasks, keeping their run ids so import cannot bring

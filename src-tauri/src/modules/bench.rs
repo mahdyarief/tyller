@@ -166,7 +166,6 @@ pub fn bench_exit(app: AppHandle) {
     app.exit(0);
 }
 
-
 #[cfg(target_os = "macos")]
 mod platform;
 

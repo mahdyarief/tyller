@@ -41,7 +41,10 @@ impl crate::modules::web_remote::access::AccessProvider for OpenTestAccess {
     fn snapshot(
         &self,
         _scope: &crate::modules::web_remote::access::AccessScope,
-    ) -> Result<crate::modules::web_remote::tabs::TabSnapshot, crate::modules::web_remote::access::AccessError> {
+    ) -> Result<
+        crate::modules::web_remote::tabs::TabSnapshot,
+        crate::modules::web_remote::access::AccessError,
+    > {
         Ok(crate::modules::web_remote::tabs::TabSnapshot {
             version: 1,
             tabs: Vec::new(),
@@ -140,21 +143,40 @@ struct RegistryAccess {
 impl RegistryAccess {
     fn new(tabs: std::sync::Arc<super::super::tabs::TabRegistry>) -> Self {
         let (tx, _rx) = tokio::sync::watch::channel(0u64);
-        Self { tabs, changes_tx: std::sync::Arc::new(std::sync::Mutex::new(tx)) }
+        Self {
+            tabs,
+            changes_tx: std::sync::Arc::new(std::sync::Mutex::new(tx)),
+        }
     }
     fn bump_changes(&self) {
         self.changes_tx.lock().unwrap().send_modify(|v| *v += 1);
     }
 }
 impl crate::modules::web_remote::access::AccessProvider for RegistryAccess {
-    fn current(&self, _scope: &crate::modules::web_remote::access::AccessScope) -> bool { true }
-    fn snapshot(&self, _scope: &crate::modules::web_remote::access::AccessScope)
-        -> Result<crate::modules::web_remote::tabs::TabSnapshot, crate::modules::web_remote::access::AccessError> {
+    fn current(&self, _scope: &crate::modules::web_remote::access::AccessScope) -> bool {
+        true
+    }
+    fn snapshot(
+        &self,
+        _scope: &crate::modules::web_remote::access::AccessScope,
+    ) -> Result<
+        crate::modules::web_remote::tabs::TabSnapshot,
+        crate::modules::web_remote::access::AccessError,
+    > {
         Ok((*self.tabs.snapshot()).clone())
     }
-    fn authorize_pty(&self, _scope: &crate::modules::web_remote::access::AccessScope, pty_id: u32)
-        -> Result<(), crate::modules::web_remote::access::AccessError> {
-        if pty_id == 7 { Ok(()) } else { Err(crate::modules::web_remote::access::AccessError::not_found("no such terminal")) }
+    fn authorize_pty(
+        &self,
+        _scope: &crate::modules::web_remote::access::AccessScope,
+        pty_id: u32,
+    ) -> Result<(), crate::modules::web_remote::access::AccessError> {
+        if pty_id == 7 {
+            Ok(())
+        } else {
+            Err(crate::modules::web_remote::access::AccessError::not_found(
+                "no such terminal",
+            ))
+        }
     }
     fn subscribe_changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.changes_tx.lock().unwrap().clone().subscribe()
@@ -165,7 +187,11 @@ fn serve_for_test() -> (u16, watch::Sender<bool>, Deps) {
     let (port, pair, stop) = serve_registry();
     (port, stop, pair.0)
 }
-fn serve_registry() -> (u16, (Deps, std::sync::Arc<RegistryAccess>), watch::Sender<bool>) {
+fn serve_registry() -> (
+    u16,
+    (Deps, std::sync::Arc<RegistryAccess>),
+    watch::Sender<bool>,
+) {
     // Pasang RegistryAccess sebelum accept_loop di-spawn; deps yang
     // di-clone spawn tidak melihat perubahan sesudahnya.
     let listener =
@@ -291,8 +317,7 @@ impl stream::Terminal for RecordingTerminal {
     fn write_remote<'a>(
         &'a self,
         bytes: Vec<u8>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>>
-    {
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
         self.writes.lock().unwrap().extend_from_slice(&bytes);
         Box::pin(async { Ok(()) })
     }
@@ -472,7 +497,11 @@ fn a_page_socket_carries_requests_and_streams_and_refuses_other_origins() {
     let tabs_doc = crate::modules::web_remote::access::mint_document_nonce();
     socket
         .send(Message::Text(
-            format!(r#"{{"t":"req","id":8,"method":"GET","path":"/api/tabs?document={}"}}"#, tabs_doc).into(),
+            format!(
+                r#"{{"t":"req","id":8,"method":"GET","path":"/api/tabs?document={}"}}"#,
+                tabs_doc
+            )
+            .into(),
         ))
         .unwrap();
     let head = socket.read().unwrap().into_text().unwrap();
@@ -739,7 +768,10 @@ fn pairing_sets_a_cookie_and_revoking_the_device_ends_its_access() {
 
     // A device paired before the new name, also beside a new cookie that no longer counts.
     let old_cookie = device_cookie.replacen("tyller_remote=", "terax_remote=", 1);
-    for sent in [old_cookie.clone(), format!("tyller_remote=gone; {old_cookie}")] {
+    for sent in [
+        old_cookie.clone(),
+        format!("tyller_remote=gone; {old_cookie}"),
+    ] {
         let me = raw_request(
             port,
             &format!("GET /api/me HTTP/1.1\r\nHost: {host}\r\nCookie: {sent}\r\nConnection: close\r\n\r\n"),
@@ -781,12 +813,19 @@ fn qa_fixture_pairing_is_born_with_authorized_spaces_plain_pairing_is_not() {
     let body = "{\"code\":\"ab39xk\",\"deviceName\":\"qa-device\"}";
     let response = post(port, &host, "/api/pair", &[], body);
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-    assert!(response.contains("\"grant\":{\"input\":true,\"tabs\":true,\"app\":true}"), "{response}");
+    assert!(
+        response.contains("\"grant\":{\"input\":true,\"tabs\":true,\"app\":true}"),
+        "{response}"
+    );
     let cookie = set_cookie(&response).expect("a device cookie");
     let token = cookie.split('=').nth(1).unwrap().split(';').next().unwrap();
-    let caller = deps.devices.authenticate(token).expect("paired fixture device");
-    let expected: std::collections::BTreeSet<String> =
-        ["qa-fixture-space".into(), "other".into()].into_iter().collect();
+    let caller = deps
+        .devices
+        .authenticate(token)
+        .expect("paired fixture device");
+    let expected: std::collections::BTreeSet<String> = ["qa-fixture-space".into(), "other".into()]
+        .into_iter()
+        .collect();
     assert_eq!(caller.space_ids, expected);
     let _ = stop.send(true);
 }
@@ -823,7 +862,12 @@ fn the_first_full_pairing_code_grants_all_spaces_once_and_later_codes_are_watch_
     );
     let cookie = set_cookie(&response).expect("a device cookie");
     let token = cookie.split('=').nth(1).unwrap().split(';').next().unwrap();
-    assert!(deps.devices.authenticate(token).unwrap().space_ids.is_empty());
+    assert!(deps
+        .devices
+        .authenticate(token)
+        .unwrap()
+        .space_ids
+        .is_empty());
 
     // The full code gives Grant::ALL and all Spaces once.
     let full_code = deps.pairing.start_full();
@@ -841,11 +885,11 @@ fn the_first_full_pairing_code_grants_all_spaces_once_and_later_codes_are_watch_
     );
     let cookie = set_cookie(&response).expect("a device cookie");
     let token = cookie.split('=').nth(1).unwrap().split(';').next().unwrap();
-    let first = deps.devices.authenticate(token).expect("paired first device");
-    assert_eq!(
-        first.grant,
-        crate::modules::web_remote::devices::Grant::ALL
-    );
+    let first = deps
+        .devices
+        .authenticate(token)
+        .expect("paired first device");
+    assert_eq!(first.grant, crate::modules::web_remote::devices::Grant::ALL);
     assert_eq!(first.space_ids, all_spaces);
 
     let again = post(
@@ -873,7 +917,10 @@ fn the_first_full_pairing_code_grants_all_spaces_once_and_later_codes_are_watch_
     );
     let cookie = set_cookie(&response).expect("a device cookie");
     let token = cookie.split('=').nth(1).unwrap().split(';').next().unwrap();
-    let later_device = deps.devices.authenticate(token).expect("paired later device");
+    let later_device = deps
+        .devices
+        .authenticate(token)
+        .expect("paired later device");
     assert!(later_device.space_ids.is_empty());
     let _ = stop.send(true);
 }
@@ -937,13 +984,12 @@ fn a_full_first_device_code_waits_until_a_space_exists_and_a_normal_code_still_p
     );
     let cookie = set_cookie(&response).expect("a device cookie");
     let token = cookie.split('=').nth(1).unwrap().split(';').next().unwrap();
-    let first = deps.devices.authenticate(token).expect("paired first device");
-    assert_eq!(
-        first.grant,
-        crate::modules::web_remote::devices::Grant::ALL
-    );
-    let expected: std::collections::BTreeSet<String> =
-        ["s1".to_string()].into_iter().collect();
+    let first = deps
+        .devices
+        .authenticate(token)
+        .expect("paired first device");
+    assert_eq!(first.grant, crate::modules::web_remote::devices::Grant::ALL);
+    let expected: std::collections::BTreeSet<String> = ["s1".to_string()].into_iter().collect();
     assert_eq!(first.space_ids, expected);
     let _ = stop.send(true);
 }
@@ -1116,33 +1162,53 @@ fn a_tab_publish_reaches_a_connected_viewer() {
 /// One terminal tab for each space of the scope, as the real list filters.
 struct ScopedTabs(watch::Sender<u64>);
 impl crate::modules::web_remote::access::AccessProvider for ScopedTabs {
-    fn current(&self, _scope: &crate::modules::web_remote::access::AccessScope) -> bool { true }
-    fn snapshot(&self, scope: &crate::modules::web_remote::access::AccessScope)
-        -> Result<crate::modules::web_remote::tabs::TabSnapshot, crate::modules::web_remote::access::AccessError> {
+    fn current(&self, _scope: &crate::modules::web_remote::access::AccessScope) -> bool {
+        true
+    }
+    fn snapshot(
+        &self,
+        scope: &crate::modules::web_remote::access::AccessScope,
+    ) -> Result<
+        crate::modules::web_remote::tabs::TabSnapshot,
+        crate::modules::web_remote::access::AccessError,
+    > {
         let registry = super::super::tabs::TabRegistry::new();
-        let mut snapshot = (*registry.publish("main", scope.space_ids.iter().map(|space| {
-            crate::modules::web_remote::tabs::RemoteTab {
-                id: 1,
-                title: format!("tab of {space}"),
-                kind: "terminal".into(),
-                space_id: Some(space.clone()),
-                workspace: None,
-                space_name: None,
-                space_color: None,
-                cwd: None,
-                mode: Some("terminal".into()),
-                panes: Vec::new(),
-                agent: None,
-            }
-        }).collect())).clone();
+        let mut snapshot = (*registry.publish(
+            "main",
+            scope
+                .space_ids
+                .iter()
+                .map(|space| crate::modules::web_remote::tabs::RemoteTab {
+                    id: 1,
+                    title: format!("tab of {space}"),
+                    kind: "terminal".into(),
+                    space_id: Some(space.clone()),
+                    workspace: None,
+                    space_name: None,
+                    space_color: None,
+                    cwd: None,
+                    mode: Some("terminal".into()),
+                    panes: Vec::new(),
+                    agent: None,
+                })
+                .collect(),
+        ))
+        .clone();
         snapshot.version = scope.space_ids.len() as u64;
         Ok(snapshot)
     }
-    fn authorize_pty(&self, _scope: &crate::modules::web_remote::access::AccessScope, _pty_id: u32)
-        -> Result<(), crate::modules::web_remote::access::AccessError> {
-        Err(crate::modules::web_remote::access::AccessError::not_found("no such terminal"))
+    fn authorize_pty(
+        &self,
+        _scope: &crate::modules::web_remote::access::AccessScope,
+        _pty_id: u32,
+    ) -> Result<(), crate::modules::web_remote::access::AccessError> {
+        Err(crate::modules::web_remote::access::AccessError::not_found(
+            "no such terminal",
+        ))
     }
-    fn subscribe_changes(&self) -> watch::Receiver<u64> { self.0.subscribe() }
+    fn subscribe_changes(&self) -> watch::Receiver<u64> {
+        self.0.subscribe()
+    }
 }
 
 #[test]
@@ -1160,7 +1226,9 @@ fn a_space_granted_while_the_page_is_open_reaches_its_tab_list() {
 
     let doc = crate::modules::web_remote::access::mint_document_nonce();
     let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
     {
         use std::io::Write;
         write!(
@@ -1175,7 +1243,10 @@ fn a_space_granted_while_the_page_is_open_reaches_its_tab_list() {
     // The page made a space: the grant comes after the tab was published.
     deps.devices.add_space(&info.id, "sp-new", epoch).unwrap();
     let second = read_until(&mut stream, "tab of sp-new");
-    assert!(second.contains("tab of sp-new"), "the new space never came: {second}");
+    assert!(
+        second.contains("tab of sp-new"),
+        "the new space never came: {second}"
+    );
     let _ = stop.send(true);
 }
 
@@ -1205,7 +1276,11 @@ fn an_unlisted_or_missing_terminal_is_not_found() {
     let host = format!("localhost:{port}");
     let (_info, token) = deps.devices.add("phone");
     let doc = crate::modules::web_remote::access::mint_document_nonce();
-    let epoch0 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
+    let epoch0 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
     assert!(deps.documents.bind(&doc, &_info.id, epoch0));
     let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
@@ -1232,7 +1307,11 @@ fn input_needs_the_grant_and_arrives_in_order() {
     publish_pty(&deps, 7);
     let (info, token) = deps.devices.add("phone");
     let doc = crate::modules::web_remote::access::mint_document_nonce();
-    let epoch0 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
+    let epoch0 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
     assert!(deps.documents.bind(&doc, &info.id, epoch0));
     let doc_hdr = ("x-tyller-document", doc.as_str());
 
@@ -1240,7 +1319,11 @@ fn input_needs_the_grant_and_arrives_in_order() {
         port,
         &host,
         "/api/pty/7/input",
-        &[("Cookie", &format!("tyller_remote={token}")), ("x-tyller-version", "1"), doc_hdr],
+        &[
+            ("Cookie", &format!("tyller_remote={token}")),
+            ("x-tyller-version", "1"),
+            doc_hdr,
+        ],
         "abc",
     );
     assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
@@ -1254,14 +1337,23 @@ fn input_needs_the_grant_and_arrives_in_order() {
             app: false,
         }
     ));
-    let epoch1 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
-    deps.documents.expire(&doc); assert!(deps.documents.bind(&doc, &info.id, epoch1));
+    let epoch1 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
+    deps.documents.expire(&doc);
+    assert!(deps.documents.bind(&doc, &info.id, epoch1));
     for chunk in ["abc", "def"] {
         let response = post(
             port,
             &host,
             "/api/pty/7/input",
-            &[("Cookie", &format!("tyller_remote={token}")), ("x-tyller-version", "1"), doc_hdr],
+            &[
+                ("Cookie", &format!("tyller_remote={token}")),
+                ("x-tyller-version", "1"),
+                doc_hdr,
+            ],
             chunk,
         );
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
@@ -1272,7 +1364,11 @@ fn input_needs_the_grant_and_arrives_in_order() {
         port,
         &host,
         "/api/pty/8/input",
-        &[("Cookie", &format!("tyller_remote={token}")), ("x-tyller-version", "1"), doc_hdr],
+        &[
+            ("Cookie", &format!("tyller_remote={token}")),
+            ("x-tyller-version", "1"),
+            doc_hdr,
+        ],
         "x",
     );
     assert!(unlisted.starts_with("HTTP/1.1 404"), "{unlisted}");
@@ -1288,11 +1384,19 @@ fn resize_needs_the_input_grant_and_a_sane_size() {
     let (info, token) = deps.devices.add("phone");
     let cookie = format!("tyller_remote={token}");
     let doc = crate::modules::web_remote::access::mint_document_nonce();
-    let epoch0 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
+    let epoch0 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
     assert!(deps.documents.bind(&doc, &info.id, epoch0));
     let size = "{\"cols\":45,\"rows\":30}";
     let resize = "/api/pty/7/resize";
-    let h = [("Cookie", cookie.as_str()), ("x-tyller-version", "1"), ("x-tyller-document", doc.as_str())];
+    let h = [
+        ("Cookie", cookie.as_str()),
+        ("x-tyller-version", "1"),
+        ("x-tyller-document", doc.as_str()),
+    ];
 
     // A watch-only device is refused and the shell keeps its size.
     let refused = post(port, &host, resize, &h, size);
@@ -1307,8 +1411,13 @@ fn resize_needs_the_input_grant_and_a_sane_size() {
             app: false,
         }
     ));
-    let epoch1 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
-    deps.documents.expire(&doc); assert!(deps.documents.bind(&doc, &info.id, epoch1));
+    let epoch1 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
+    deps.documents.expire(&doc);
+    assert!(deps.documents.bind(&doc, &info.id, epoch1));
     let resized = post(port, &host, resize, &h, size);
     assert!(resized.starts_with("HTTP/1.1 200"), "{resized}");
     assert_eq!(*terminal.resizes.lock().unwrap(), vec![(45, 30)]);
@@ -1318,7 +1427,9 @@ fn resize_needs_the_input_grant_and_a_sane_size() {
     let used = post(port, &host, resize, &h, ahead);
     assert!(used.starts_with("HTTP/1.1 409"), "{used}");
     assert_eq!(terminal.resizes.lock().unwrap().len(), 1);
-    terminal.unused.store(true, std::sync::atomic::Ordering::Relaxed);
+    terminal
+        .unused
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     let free = post(port, &host, resize, &h, ahead);
     assert!(free.starts_with("HTTP/1.1 200"), "{free}");
     assert_eq!(terminal.resizes.lock().unwrap().pop(), Some((50, 31)));
@@ -1345,13 +1456,23 @@ fn tab_actions_are_performed_by_the_process_not_relayed_to_a_window() {
     let (info, token) = deps.devices.add("phone");
     let cookie = format!("tyller_remote={token}");
     let doc = crate::modules::web_remote::access::mint_document_nonce();
-    let epoch0 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
+    let epoch0 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
     assert!(deps.documents.bind(&doc, &info.id, epoch0));
     deps.documents.note_delivered(&doc, 1);
     let doc_hdr = ("x-tyller-document", doc.as_str());
     let new_tab = "{\"action\":\"new\",\"spaceId\":\"space-b\",\"mode\":\"blocks\"}";
 
-    let denied = post(port, &host, "/api/tabs", &[("Cookie", &cookie), ("x-tyller-version", "1"), doc_hdr], new_tab);
+    let denied = post(
+        port,
+        &host,
+        "/api/tabs",
+        &[("Cookie", &cookie), ("x-tyller-version", "1"), doc_hdr],
+        new_tab,
+    );
     assert!(denied.starts_with("HTTP/1.1 403"), "{denied}");
     assert!(events.sent.lock().unwrap().is_empty());
 
@@ -1363,9 +1484,21 @@ fn tab_actions_are_performed_by_the_process_not_relayed_to_a_window() {
             app: false,
         }
     ));
-    let epoch1 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
-    deps.documents.expire(&doc); assert!(deps.documents.bind(&doc, &info.id, epoch1)); deps.documents.note_delivered(&doc, 1);
-    let created = post(port, &host, "/api/tabs", &[("Cookie", &cookie), ("x-tyller-version", "1"), doc_hdr], new_tab);
+    let epoch1 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
+    deps.documents.expire(&doc);
+    assert!(deps.documents.bind(&doc, &info.id, epoch1));
+    deps.documents.note_delivered(&doc, 1);
+    let created = post(
+        port,
+        &host,
+        "/api/tabs",
+        &[("Cookie", &cookie), ("x-tyller-version", "1"), doc_hdr],
+        new_tab,
+    );
     assert!(created.starts_with("HTTP/1.1 200"), "{created}");
     // The id the store minted comes back, so the monitor can name the tab.
     assert!(created.contains("4242"), "{created}");
@@ -1433,7 +1566,11 @@ fn a_close_needs_no_window_to_name() {
     let (info, token) = deps.devices.add("phone");
     let cookie = format!("tyller_remote={token}");
     let doc = crate::modules::web_remote::access::mint_document_nonce();
-    let epoch0 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
+    let epoch0 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
     assert!(deps.documents.bind(&doc, &info.id, epoch0));
     deps.documents.note_delivered(&doc, 1);
     let doc_hdr = ("x-tyller-document", doc.as_str());
@@ -1445,8 +1582,14 @@ fn a_close_needs_no_window_to_name() {
             app: false,
         }
     ));
-    let epoch1 = deps.devices.authenticate(&token).map(|c| c.grant_epoch).unwrap_or(0);
-    deps.documents.expire(&doc); assert!(deps.documents.bind(&doc, &info.id, epoch1)); deps.documents.note_delivered(&doc, 1);
+    let epoch1 = deps
+        .devices
+        .authenticate(&token)
+        .map(|c| c.grant_epoch)
+        .unwrap_or(0);
+    deps.documents.expire(&doc);
+    assert!(deps.documents.bind(&doc, &info.id, epoch1));
+    deps.documents.note_delivered(&doc, 1);
     // Ids are process-wide: a tab of a space no window shows closes too.
     let closed = post(
         port,
@@ -1457,7 +1600,10 @@ fn a_close_needs_no_window_to_name() {
     );
     assert!(closed.starts_with("HTTP/1.1 200"), "{closed}");
     let _ = events.closed.lock().unwrap().is_empty();
-    assert!(events.closed.lock().unwrap().is_empty(), "close performed by provider, not relayed");
+    assert!(
+        events.closed.lock().unwrap().is_empty(),
+        "close performed by provider, not relayed"
+    );
     let _ = stop.send(true);
 }
 
@@ -1558,12 +1704,9 @@ fn pty_stream_query_identity_exact_binding_and_generation_pin() {
     tauri::async_runtime::spawn(accept_loop(listener, d.clone(), stopped));
     publish_pty(&d, 7);
     // Pre-bind app doc exactly (as tabs/open would).
-    assert!(d.documents.bind_for(
-        &app_doc,
-        &info.id,
-        epoch,
-        Some(session_info.id.as_str())
-    ));
+    assert!(d
+        .documents
+        .bind_for(&app_doc, &info.id, epoch, Some(session_info.id.as_str())));
     let cookie_hdr = format!("tyller_remote={token}");
 
     // (a) valid app session via query -> 200 SSE head.
@@ -1578,7 +1721,10 @@ fn pty_stream_query_identity_exact_binding_and_generation_pin() {
     )
     .unwrap();
     let head = read_until(&mut stream, "\r\n\r\n");
-    assert!(head.starts_with("HTTP/1.1 200"), "(a) valid query stream: {head}");
+    assert!(
+        head.starts_with("HTTP/1.1 200"),
+        "(a) valid query stream: {head}"
+    );
     drop(stream);
 
     // (b) no session for app-bound doc -> 403.
@@ -1588,7 +1734,10 @@ fn pty_stream_query_identity_exact_binding_and_generation_pin() {
         &cookie_hdr,
         &format!("/api/pty/7/stream?document={app_doc}"),
     );
-    assert!(denied.starts_with("HTTP/1.1 403"), "(b) omitted session: {denied}");
+    assert!(
+        denied.starts_with("HTTP/1.1 403"),
+        "(b) omitted session: {denied}"
+    );
 
     // (c) POST input, app doc header, omitted X-Tyller-Session -> 403.
     let refused = post(
@@ -1621,7 +1770,10 @@ fn pty_stream_query_identity_exact_binding_and_generation_pin() {
         ],
         "abc",
     );
-    assert!(accepted.starts_with("HTTP/1.1 200"), "control write: {accepted}");
+    assert!(
+        accepted.starts_with("HTTP/1.1 200"),
+        "control write: {accepted}"
+    );
     assert_eq!(&*terminal.writes.lock().unwrap(), b"abc");
 
     // (d) Rollover: handler captures gen at lookup, live gen changed
@@ -1629,7 +1781,10 @@ fn pty_stream_query_identity_exact_binding_and_generation_pin() {
     // The stream of (a) reads the generation too: wait until it ended.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while d.viewers.load(std::sync::atomic::Ordering::Relaxed) > 0 {
-        assert!(std::time::Instant::now() < deadline, "(a) stream never ended");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "(a) stream never ended"
+        );
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     {

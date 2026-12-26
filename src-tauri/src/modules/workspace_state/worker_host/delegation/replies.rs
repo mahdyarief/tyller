@@ -114,7 +114,9 @@ pub(super) fn no_worker(
         }
     };
     let name = args["name"].as_str();
-    if c.waiting(clock(), "").any(|m| name.is_none_or(|name| m.tab_name == name)) {
+    if c.waiting(clock(), "")
+        .any(|m| name.is_none_or(|name| m.tab_name == name))
+    {
         let name = name.unwrap_or("A worker");
         return format!(
             "{name} is proposed but not started. Do not propose it again: a person must \
@@ -129,7 +131,9 @@ pub(super) fn no_worker(
         Some(_) => String::new(),
         None => format!(" Agents turned on: {}.", coordinator::agents_line(settings)),
     };
-    let task = args["task"].as_u64().map_or(String::new(), |n| format!(" --task {n}"));
+    let task = args["task"]
+        .as_u64()
+        .map_or(String::new(), |n| format!(" --task {n}"));
     let approves = match team.approval_mode() {
         Approval::Ask => " A person approves it.",
         Approval::Always => "",
@@ -161,11 +165,9 @@ pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
     if let Some(state) = run.paste_state {
         value["pasteState"] = json!(state);
     }
-    if run.paste.is_some()
-        && run.paste_state != Some("typing")
-        && run.is_freebuff()
-    {
-        value["note"] = json!("The person pastes the task into this Freebuff tab. No setting changes that.");
+    if run.paste.is_some() && run.paste_state != Some("typing") && run.is_freebuff() {
+        value["note"] =
+            json!("The person pastes the task into this Freebuff tab. No setting changes that.");
     }
     if let Some(model) = &run.model {
         value["model"] = json!(model);

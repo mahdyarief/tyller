@@ -74,7 +74,15 @@ impl WorkspaceService {
         confirmed: bool,
     ) -> Result<(), AccessError> {
         let target = CloseTarget::Tab { tab_id };
-        self.remote_close(app, scope, space_id, tab_id, target, expected_stamp, confirmed)
+        self.remote_close(
+            app,
+            scope,
+            space_id,
+            tab_id,
+            target,
+            expected_stamp,
+            confirmed,
+        )
     }
 
     /// Closes `target`, which is `tab_id` or the main tab that holds it.
@@ -91,74 +99,73 @@ impl WorkspaceService {
     ) -> Result<(), AccessError> {
         let service = self.clone();
         let ptys = app.state::<PtyState>();
-        let policy = app.state::<SettingsStore>().read_settings(|settings| ClosePolicy {
-            confirm_running_terminal: settings.confirm_close_running_terminal,
-        });
-        let dispose = self
-            .with_session_access(|session| {
-                if &session.stamp != expected_stamp {
-                    return Err(AccessError::stale_revision("Workspace changed."));
-                }
-                let actual_space = session
-                    .model
-                    .space_for_tab(tab_id)
-                    .map(|space| space.meta.id.clone())
-                    .ok_or_else(|| remote_spaces::missing_tab(&session.model, tab_id))?;
-                if let Some(requested) = space_id {
-                    if requested != actual_space {
-                        return Err(remote_spaces::missing_tab(&session.model, tab_id));
-                    }
-                }
-                if !scope.space_ids.contains(&actual_space) {
+        let policy = app
+            .state::<SettingsStore>()
+            .read_settings(|settings| ClosePolicy {
+                confirm_running_terminal: settings.confirm_close_running_terminal,
+            });
+        let dispose = self.with_session_access(|session| {
+            if &session.stamp != expected_stamp {
+                return Err(AccessError::stale_revision("Workspace changed."));
+            }
+            let actual_space = session
+                .model
+                .space_for_tab(tab_id)
+                .map(|space| space.meta.id.clone())
+                .ok_or_else(|| remote_spaces::missing_tab(&session.model, tab_id))?;
+            if let Some(requested) = space_id {
+                if requested != actual_space {
                     return Err(remote_spaces::missing_tab(&session.model, tab_id));
                 }
-                let plan = session
-                    .model
-                    .close_plan(target, policy, |leaf| {
-                        ptys.pane_has_process("main", leaf)
-                    })
-                    .map_err(|e| match e {
-                        tyller_state::workspace::WorkspaceError::UnknownTab
-                        | tyller_state::workspace::WorkspaceError::UnknownSpace => {
-                            AccessError::tab_gone()
-                        }
-                        tyller_state::workspace::WorkspaceError::LastTab => {
-                            AccessError::denied("Closing the last tab would close the window.")
-                        }
-                        other => AccessError::new("workspace_unavailable", &format!("{other:?}")),
-                    })?;
-                if plan.requires_confirmation() && !confirmed {
-                    return Err(AccessError::confirmation_required(
-                        "The tab needs local confirmation to close.",
-                    ));
-                }
-                if plan.close_window {
-                    return Err(AccessError::denied(
-                        "Closing the window is not allowed remotely.",
-                    ));
-                }
-                let before = view_bytes(&session.model);
-                let outcome = session
-                    .model
-                    .apply_close(plan, policy, |leaf| ptys.pane_has_process("main", leaf))
-                    .map_err(|e| AccessError::new("workspace_unavailable", &format!("{e:?}")))?;
-                if outcome.close_window {
-                    return Err(AccessError::denied(
-                        "Closing the window is not allowed remotely.",
-                    ));
-                }
-                if session
-                    .commit_publish(
-                        &app.state::<StateStream>(),
-                        &outcome.affected_space_ids,
-                        &before,
-                    )
-                    .map_err(|e| AccessError::new("workspace_unavailable", &e))?
-                {
-                    service.changed(session);
-                }
-                Ok(outcome.dispose_leaf_ids)
-            })?;
+            }
+            if !scope.space_ids.contains(&actual_space) {
+                return Err(remote_spaces::missing_tab(&session.model, tab_id));
+            }
+            let plan = session
+                .model
+                .close_plan(target, policy, |leaf| ptys.pane_has_process("main", leaf))
+                .map_err(|e| match e {
+                    tyller_state::workspace::WorkspaceError::UnknownTab
+                    | tyller_state::workspace::WorkspaceError::UnknownSpace => {
+                        AccessError::tab_gone()
+                    }
+                    tyller_state::workspace::WorkspaceError::LastTab => {
+                        AccessError::denied("Closing the last tab would close the window.")
+                    }
+                    other => AccessError::new("workspace_unavailable", &format!("{other:?}")),
+                })?;
+            if plan.requires_confirmation() && !confirmed {
+                return Err(AccessError::confirmation_required(
+                    "The tab needs local confirmation to close.",
+                ));
+            }
+            if plan.close_window {
+                return Err(AccessError::denied(
+                    "Closing the window is not allowed remotely.",
+                ));
+            }
+            let before = view_bytes(&session.model);
+            let outcome = session
+                .model
+                .apply_close(plan, policy, |leaf| ptys.pane_has_process("main", leaf))
+                .map_err(|e| AccessError::new("workspace_unavailable", &format!("{e:?}")))?;
+            if outcome.close_window {
+                return Err(AccessError::denied(
+                    "Closing the window is not allowed remotely.",
+                ));
+            }
+            if session
+                .commit_publish(
+                    &app.state::<StateStream>(),
+                    &outcome.affected_space_ids,
+                    &before,
+                )
+                .map_err(|e| AccessError::new("workspace_unavailable", &e))?
+            {
+                service.changed(session);
+            }
+            Ok(outcome.dispose_leaf_ids)
+        })?;
         for leaf in dispose {
             ptys.stop_leaf("main", leaf);
         }

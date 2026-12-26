@@ -21,10 +21,14 @@ fn clear_local_pane_targets_in_tree(
             pty_id,
             ..
         } => {
-            let hosted_shell = pty_id.and_then(crate::modules::pty::hosted_ids::wire_id).is_some()
+            let hosted_shell = pty_id
+                .and_then(crate::modules::pty::hosted_ids::wire_id)
+                .is_some()
                 && pty_instance.is_some()
                 && (host_id.is_none()
-                    || host_id.as_ref().is_some_and(|h| crate::modules::pty::hosted_client::is_hosted(h.as_str())));
+                    || host_id.as_ref().is_some_and(|h| {
+                        crate::modules::pty::hosted_client::is_hosted(h.as_str())
+                    }));
             if hosted_shell {
                 let gone = hosted.is_some_and(|shells| {
                     pty_instance.as_ref().map(|p| p.as_str()) != Some(shells.instance.as_str())
@@ -93,13 +97,15 @@ pub(crate) fn hosted_leaves(model: &Workspace) -> Vec<HostedLeaf> {
             collect_pane_projections(space.meta.id.as_str(), tab.id, &terminal.tree, &mut panes);
             out.extend(panes.into_iter().filter_map(|pane| {
                 let target = pane.target?;
-                crate::modules::pty::hosted_client::is_hosted(target.host_id.as_str()).then_some(HostedLeaf {
-                    target,
-                    tab_id: tab.id,
-                    leaf_id: pane.leaf_id,
-                    blocks: terminal.blocks,
-                    private: terminal.private,
-                })
+                crate::modules::pty::hosted_client::is_hosted(target.host_id.as_str()).then_some(
+                    HostedLeaf {
+                        target,
+                        tab_id: tab.id,
+                        leaf_id: pane.leaf_id,
+                        blocks: terminal.blocks,
+                        private: terminal.private,
+                    },
+                )
             }));
         }
     }
@@ -108,9 +114,13 @@ pub(crate) fn hosted_leaves(model: &Workspace) -> Vec<HostedLeaf> {
 
 impl WorkspaceService {
     pub(crate) fn protected_hosted_ids(&self) -> std::collections::HashSet<u64> {
-        self.with_session(|session| Ok(hosted_leaves(&session.model).into_iter()
-            .map(|leaf| u64::from(leaf.target.pty_id))
-            .collect())).unwrap_or_default()
+        self.with_session(|session| {
+            Ok(hosted_leaves(&session.model)
+                .into_iter()
+                .map(|leaf| u64::from(leaf.target.pty_id))
+                .collect())
+        })
+        .unwrap_or_default()
     }
 
     /// Where a saved hosted pane shows, to join its shell.

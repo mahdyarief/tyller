@@ -16,7 +16,9 @@ use tauri::Manager;
 use crate::modules::proc::capture::{self, Limits};
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
-use crate::modules::workspace::{authorize_spawn_cwd, backend_for, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::workspace::{
+    authorize_spawn_cwd, backend_for, WorkspaceEnv, WorkspaceRegistry,
+};
 use tyller_workspace_core::exec::{capture::Limits as WsLimits, ExecSpec};
 use tyller_workspace_core::workspace::EntryKind;
 
@@ -141,9 +143,7 @@ pub(crate) fn spawn_background(
         let cwd = authorize_server_cwd(registry, cwd.as_deref(), &workspace)?;
         let ws = crate::modules::remote::registry::global()
             .and_then(|r| r.workspace(host))
-            .ok_or_else(|| {
-                crate::modules::remote::registry::not_connected(host).to_string()
-            })?;
+            .ok_or_else(|| crate::modules::remote::registry::not_connected(host).to_string())?;
         return background::spawn_on_server(command, cwd, ws);
     }
     authorize_spawn_cwd(registry, cwd.as_deref(), &workspace)?;
@@ -166,11 +166,41 @@ pub(crate) fn run_blocking_inner(
     cancelled: Option<&dyn Fn() -> bool>,
 ) -> Result<CommandOutput, String> {
     if workspace.is_ssh() {
-        if cancelled.is_some_and(|check| check()) { return Err("turn cancelled".into()); }
+        if cancelled.is_some_and(|check| check()) {
+            return Err("turn cancelled".into());
+        }
         let ws = backend_for(&workspace);
-        let spec = ExecSpec { program: "/bin/sh".into(), args: vec![std::ffi::OsString::from("-c"), std::ffi::OsString::from(command.clone())], cwd: cwd.clone().filter(|s| !s.is_empty()), env: vec![(std::ffi::OsString::from("GIT_TERMINAL_PROMPT"), std::ffi::OsString::from("0"))], env_remove: Vec::new(), stdin: None, timeout: dur, limits: WsLimits { stdout: MAX_OUTPUT_BYTES, stderr: MAX_OUTPUT_BYTES, stop_on_stdout_cap: false } };
-        let out = ws.exec(spec).map_err(|e| { log::warn!("shell_run_command ssh failed: {e}"); e.to_string() })?;
-        return Ok(CommandOutput { stdout: String::from_utf8_lossy(&out.stdout).into_owned(), stderr: String::from_utf8_lossy(&out.stderr).into_owned(), exit_code: out.exit_code, timed_out: out.timed_out, truncated: out.stdout_truncated || out.stderr_truncated });
+        let spec = ExecSpec {
+            program: "/bin/sh".into(),
+            args: vec![
+                std::ffi::OsString::from("-c"),
+                std::ffi::OsString::from(command.clone()),
+            ],
+            cwd: cwd.clone().filter(|s| !s.is_empty()),
+            env: vec![(
+                std::ffi::OsString::from("GIT_TERMINAL_PROMPT"),
+                std::ffi::OsString::from("0"),
+            )],
+            env_remove: Vec::new(),
+            stdin: None,
+            timeout: dur,
+            limits: WsLimits {
+                stdout: MAX_OUTPUT_BYTES,
+                stderr: MAX_OUTPUT_BYTES,
+                stop_on_stdout_cap: false,
+            },
+        };
+        let out = ws.exec(spec).map_err(|e| {
+            log::warn!("shell_run_command ssh failed: {e}");
+            e.to_string()
+        })?;
+        return Ok(CommandOutput {
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            exit_code: out.exit_code,
+            timed_out: out.timed_out,
+            truncated: out.stdout_truncated || out.stderr_truncated,
+        });
     }
     let mut cmd = build_oneshot_command(&command, &workspace, cwd.as_deref())?;
     if let (WorkspaceEnv::Local, Some(dir)) = (&workspace, cwd) {

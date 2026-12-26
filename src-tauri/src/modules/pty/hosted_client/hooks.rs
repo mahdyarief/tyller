@@ -62,8 +62,8 @@ fn follow_host_hooks(app: &AppHandle) -> Result<(), String> {
     reader
         .read_line(&mut first)
         .map_err(|error| format!("read follow reply: {error}"))?;
-    let reply: Value = serde_json::from_str(&first)
-        .map_err(|error| format!("parse follow reply: {error}"))?;
+    let reply: Value =
+        serde_json::from_str(&first).map_err(|error| format!("parse follow reply: {error}"))?;
     if reply.get("ok") != Some(&serde_json::Value::Bool(true)) {
         return Err("host control refused the follower".to_string());
     }
@@ -84,12 +84,17 @@ fn follow_host_hooks(app: &AppHandle) -> Result<(), String> {
                     continue;
                 };
                 if let Some(id) = value.get("public_id").and_then(Value::as_str) {
-                    let Ok(pty)=hosted_ids::app_id(wire) else {continue;};
-                    let id=id.to_string();
-                    let app=app.clone();
+                    let Ok(pty) = hosted_ids::app_id(wire) else {
+                        continue;
+                    };
+                    let id = id.to_string();
+                    let app = app.clone();
                     tauri::async_runtime::spawn_blocking(move || {
-                        let response=crate::modules::control::hosted_public(&app, pty, &id, value);
-                        if let Ok(result)=serde_json::to_value(response){send_host_result(&id,&result);}
+                        let response =
+                            crate::modules::control::hosted_public(&app, pty, &id, value);
+                        if let Ok(result) = serde_json::to_value(response) {
+                            send_host_result(&id, &result);
+                        }
                     });
                     continue;
                 }
@@ -119,7 +124,8 @@ fn follow_host_hooks(_app: &AppHandle) -> Result<(), String> {
 static HOST_DECISIONS: std::sync::Mutex<Option<std::collections::HashMap<String, String>>> =
     std::sync::Mutex::new(None);
 
-fn host_decisions() -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<String, String>>> {
+fn host_decisions(
+) -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<String, String>>> {
     let mut guard = HOST_DECISIONS.lock().unwrap();
     if guard.is_none() {
         *guard = Some(std::collections::HashMap::new());
@@ -128,7 +134,10 @@ fn host_decisions() -> std::sync::MutexGuard<'static, Option<std::collections::H
 }
 
 pub fn remember_host_decision(broker_id: String, host_id: String) {
-    host_decisions().as_mut().unwrap().insert(broker_id, host_id);
+    host_decisions()
+        .as_mut()
+        .unwrap()
+        .insert(broker_id, host_id);
 }
 
 pub fn take_host_decision(broker_id: &str) -> Option<String> {
@@ -136,7 +145,8 @@ pub fn take_host_decision(broker_id: &str) -> Option<String> {
 }
 
 #[cfg(not(unix))]
-pub fn send_host_decision(_host_id: &str, _decision: &tyller_control_protocol::hook::HookDecision) {}
+pub fn send_host_decision(_host_id: &str, _decision: &tyller_control_protocol::hook::HookDecision) {
+}
 
 #[cfg(unix)]
 pub fn send_host_decision(host_id: &str, decision: &tyller_control_protocol::hook::HookDecision) {
@@ -147,11 +157,13 @@ pub fn send_host_decision(host_id: &str, decision: &tyller_control_protocol::hoo
             map.retain(|_, value| value != host_id);
         }
     }
-    if let Ok(result)=serde_json::to_value(decision){send_host_result(host_id,&result);}
+    if let Ok(result) = serde_json::to_value(decision) {
+        send_host_result(host_id, &result);
+    }
 }
 
 #[cfg(unix)]
-fn send_host_result(host_id:&str, decision:&serde_json::Value){
+fn send_host_result(host_id: &str, decision: &serde_json::Value) {
     let Ok(config) = config() else {
         return;
     };

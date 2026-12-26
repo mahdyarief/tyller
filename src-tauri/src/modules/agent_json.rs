@@ -4,7 +4,6 @@
 
 use serde_json::{Map, Value};
 
-
 struct Edit {
     start: usize,
     end: usize,
@@ -426,7 +425,6 @@ pub fn validate(text: &str) -> Result<(), String> {
         _ => Err("the top-level value is not an object".to_string()),
     }
 }
-
 
 mod parse;
 

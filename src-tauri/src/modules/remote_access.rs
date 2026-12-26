@@ -16,38 +16,38 @@ use tokio::sync::watch;
 
 use super::explorer;
 use super::pty::PtyState;
-use super::sysmon;
 use super::state_stream::{StateStream, TopicDemand};
+use super::sysmon;
 use super::web_remote::access::{AccessError, AccessProvider, AccessScope};
 use super::web_remote::app::scoped;
-use super::workspace::WorkspaceEnv;
 use super::web_remote::tabs::TabSnapshot;
 use super::web_remote::WebRemoteState;
+use super::workspace::WorkspaceEnv;
 use super::workspace_state::remote_spaces::{PageLooks, PageSpaces};
 use super::workspace_state::WorkspaceService;
 
-mod grants;
 mod documents;
-mod topics;
-mod invoke;
-mod hosted;
-mod workspace_command;
-mod spaces;
-mod folders;
-mod resources;
 mod files;
+mod folders;
+mod grants;
+mod hosted;
+mod invoke;
+mod resources;
+mod spaces;
+mod topics;
+mod workspace_command;
 
-pub(crate) use grants::*;
 use documents::*;
-use topics::*;
-use invoke::*;
-#[cfg(test)]
-use hosted::*;
+use files::*;
 #[cfg(test)]
 use folders::*;
+pub(crate) use grants::*;
+#[cfg(test)]
+use hosted::*;
+use invoke::*;
 #[cfg(test)]
 use resources::*;
-use files::*;
+use topics::*;
 
 pub fn web_remote_state() -> WebRemoteState {
     WebRemoteState::default()
@@ -75,7 +75,8 @@ pub fn attach(app: &tauri::AppHandle) {
     let state = app.state::<WebRemoteState>();
     state.attach_access(access.clone());
     let docs_holder: Arc<dyn super::state_stream::RemoteDocuments> = access.clone();
-    app.state::<super::state_stream::StateStream>().attach_remote_docs(docs_holder);
+    app.state::<super::state_stream::StateStream>()
+        .attach_remote_docs(docs_holder);
     // Session teardown releases this document's explorer roots.
     let hook_target = access.clone();
     state.hook_sessions_on_retire(move |label: &str| hook_target.drop_by_label_public(label));
@@ -207,10 +208,11 @@ impl AccessProvider for SolidAccess {
     }
 
     fn refusal(&self, scope: &AccessScope) -> Option<AccessError> {
-        self.scope_error(scope).map(|error| match error.code.as_str() {
-            "workspace_unavailable" => error,
-            _ => AccessError::unassigned(),
-        })
+        self.scope_error(scope)
+            .map(|error| match error.code.as_str() {
+                "workspace_unavailable" => error,
+                _ => AccessError::unassigned(),
+            })
     }
 
     fn boot_id(&self) -> Option<String> {
@@ -241,9 +243,9 @@ impl AccessProvider for SolidAccess {
         let live = pty.session_handle(pty_id).is_some_and(|session| {
             session.owner.as_ref() == "main" && session.pane_id == Some(leaf_id)
         }) && pty.owner_panes().iter().any(|pane| {
-            let session_ok = pty.session_handle(pty_id).is_some_and(|session| {
-                session.pane_id == Some(leaf_id)
-            });
+            let session_ok = pty
+                .session_handle(pty_id)
+                .is_some_and(|session| session.pane_id == Some(leaf_id));
             session_ok
                 && pty.owner_target(pane).is_some_and(|target| {
                     target.pane.pane_id.0 == pane.pane_id.0 && target_names_pty(&target, pty_id)
@@ -265,11 +267,15 @@ impl AccessProvider for SolidAccess {
             let Some((root, env)) = self.workspace_service().space_root_env(space_id) else {
                 continue;
             };
-            let Some(root) = root else { continue; };
+            let Some(root) = root else {
+                continue;
+            };
             if !matches!(env, WorkspaceEnv::Local) {
                 continue;
             }
-            let Ok(canon) = std::fs::canonicalize(&root) else { continue; };
+            let Ok(canon) = std::fs::canonicalize(&root) else {
+                continue;
+            };
             roots.push(canon);
         }
         roots
@@ -293,7 +299,10 @@ impl AccessProvider for SolidAccess {
         shell: &str,
         expected_version: u64,
     ) -> Result<u32, AccessError> {
-        if !super::pty::pty_list_shells().iter().any(|s| s.path == shell) {
+        if !super::pty::pty_list_shells()
+            .iter()
+            .any(|s| s.path == shell)
+        {
             return Err(AccessError::invalid_request("Unknown shell."));
         }
         let (snapshot, stamp) = self.cached_snapshot(scope)?;
@@ -311,7 +320,14 @@ impl AccessProvider for SolidAccess {
             Some(shell.to_string()),
             &stamp,
         )?;
-        self.open_vacant_leaves(&workspace, space_id, tab_id, false, None, (Some(shell.to_string()), None));
+        self.open_vacant_leaves(
+            &workspace,
+            space_id,
+            tab_id,
+            false,
+            None,
+            (Some(shell.to_string()), None),
+        );
         Ok(tab_id)
     }
 
@@ -338,7 +354,14 @@ impl AccessProvider for SolidAccess {
         let workspace = self.app.state::<WorkspaceService>();
         let tab_id = workspace
             .remote_open_agent_group(&self.app, scope, space_id, title, instances, &stamp)?;
-        self.open_vacant_leaves(&workspace, space_id, tab_id, false, Some(command), (None, None));
+        self.open_vacant_leaves(
+            &workspace,
+            space_id,
+            tab_id,
+            false,
+            Some(command),
+            (None, None),
+        );
         Ok(tab_id)
     }
 
@@ -359,7 +382,8 @@ impl AccessProvider for SolidAccess {
         let workspace = self.app.state::<WorkspaceService>();
         match action {
             "new" => {
-                let space_id = space_id.ok_or_else(|| AccessError::invalid_request("Missing spaceId."))?;
+                let space_id =
+                    space_id.ok_or_else(|| AccessError::invalid_request("Missing spaceId."))?;
                 self.check_device(scope)?;
                 self.use_shown_tab(scope, space_id)?;
                 let tab_id =
@@ -372,7 +396,8 @@ impl AccessProvider for SolidAccess {
             }
             "close" => {
                 self.check_device(scope)?;
-                let tab_id = tab_id.ok_or_else(|| AccessError::invalid_request("Missing tabId."))?;
+                let tab_id =
+                    tab_id.ok_or_else(|| AccessError::invalid_request("Missing tabId."))?;
                 if mode == "group" {
                     let all = tyller_state::workspace::close::CloseTarget::Group { tab_id };
                     return workspace
@@ -405,7 +430,8 @@ impl AccessProvider for SolidAccess {
 /// the desktop launcher's `validateAgentLaunchCommand` allows.
 fn agent_command(command: &str) -> Result<String, AccessError> {
     let command = command.trim();
-    if command.is_empty() || command.chars().count() > 256 || command.chars().any(char::is_control) {
+    if command.is_empty() || command.chars().count() > 256 || command.chars().any(char::is_control)
+    {
         return Err(AccessError::invalid_request("Invalid agent command."));
     }
     Ok(command.to_string())

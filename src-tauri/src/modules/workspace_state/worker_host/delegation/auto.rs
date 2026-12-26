@@ -88,13 +88,7 @@ pub(in super::super) fn admit_auto(
         super::super::super::worker_roles::Approval::Ask => {
             let allow = c.allow.as_ref()?;
             let checked = allow
-                .check(
-                    ctx.meta,
-                    ctx.team,
-                    ctx.settings,
-                    ctx.root,
-                    ctx.verify,
-                )
+                .check(ctx.meta, ctx.team, ctx.settings, ctx.root, ctx.verify)
                 .map(|_| allow.id);
             let id = match checked {
                 Ok(id) => id,

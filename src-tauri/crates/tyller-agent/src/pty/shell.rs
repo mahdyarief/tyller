@@ -32,7 +32,11 @@ fn on_path(program: &str) -> std::ffi::OsString {
 
 /// The command a terminal runs, with the environment the app gives its own
 /// terminals (no control endpoint: the app is not on this machine).
-pub(super) fn command(spec: &PtySpec, cwd: &str, home: Option<&str>) -> io::Result<(CommandBuilder, String)> {
+pub(super) fn command(
+    spec: &PtySpec,
+    cwd: &str,
+    home: Option<&str>,
+) -> io::Result<(CommandBuilder, String)> {
     let (mut cmd, program) = match &spec.command {
         // A single program is the Terminal submenu's chosen shell: run it
         // with Tyller's integration (OSC prompt marks, cwd) instead of as a

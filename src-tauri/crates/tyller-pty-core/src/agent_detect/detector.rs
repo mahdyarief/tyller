@@ -8,7 +8,11 @@ struct NotificationLimiter {
 
 impl NotificationLimiter {
     fn new() -> Self {
-        Self { window_start: None, count: 0, last: None }
+        Self {
+            window_start: None,
+            count: 0,
+            last: None,
+        }
     }
 
     fn allow(&mut self, now: Instant, notification: &TerminalNotification) -> bool {
@@ -299,7 +303,9 @@ impl AgentDetector {
                     return;
                 }
                 let cmd = pt.strip_prefix(b"C;").unwrap_or(b"");
-                if let Some(agent) = command_agent(&String::from_utf8_lossy(cmd), &registered_agents()) {
+                if let Some(agent) =
+                    command_agent(&String::from_utf8_lossy(cmd), &registered_agents())
+                {
                     self.ensure_armed(&agent, emit);
                 }
             }
@@ -315,7 +321,9 @@ impl AgentDetector {
         if self.link.arm() {
             self.status = Status::Working;
             self.last_attention = None;
-            emit(Signal::Transition(Transition::Started { agent: agent.to_string() }));
+            emit(Signal::Transition(Transition::Started {
+                agent: agent.to_string(),
+            }));
         }
     }
 
@@ -402,7 +410,10 @@ impl AgentDetector {
         };
         let text = String::from_utf8_lossy(&bytes);
         if self.kitty.id != id {
-            self.kitty = KittyPending { id, ..KittyPending::default() };
+            self.kitty = KittyPending {
+                id,
+                ..KittyPending::default()
+            };
         }
         let target = if part == "body" {
             &mut self.kitty.body
@@ -416,6 +427,10 @@ impl AgentDetector {
             return None;
         }
         let KittyPending { title, body, .. } = std::mem::take(&mut self.kitty);
-        notification(NotificationKind::Osc99, Some(title.as_bytes()), body.as_bytes())
+        notification(
+            NotificationKind::Osc99,
+            Some(title.as_bytes()),
+            body.as_bytes(),
+        )
     }
 }

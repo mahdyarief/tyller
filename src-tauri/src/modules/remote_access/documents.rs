@@ -2,7 +2,10 @@
 
 use super::*;
 
-pub(super) fn bump_docs_for_topic(docs: &mut std::collections::HashMap<String, scoped::RemoteDocument>, topic: &str) -> bool {
+pub(super) fn bump_docs_for_topic(
+    docs: &mut std::collections::HashMap<String, scoped::RemoteDocument>,
+    topic: &str,
+) -> bool {
     let mut touched = false;
     for doc in docs.values_mut() {
         if doc.subscriptions.contains(topic) {
@@ -47,9 +50,10 @@ pub(super) fn space_with_tab<'a>(
     view: impl Fn(&str) -> Result<serde_json::Value, AccessError>,
 ) -> Result<Option<(&'a str, serde_json::Value)>, AccessError> {
     let has_tab = |view: &serde_json::Value| {
-        view["tabs"]
-            .as_array()
-            .is_some_and(|tabs| tabs.iter().any(|tab| tab["id"].as_u64() == Some(tab_id.into())))
+        view["tabs"].as_array().is_some_and(|tabs| {
+            tabs.iter()
+                .any(|tab| tab["id"].as_u64() == Some(tab_id.into()))
+        })
     };
     let first = view(shown)?;
     if has_tab(&first) {
@@ -121,7 +125,12 @@ impl SolidAccess {
         token
     }
 
-    pub(super) fn select_for_scope(&self, scope: &AccessScope, space_id: &str, tab_id: u32) -> Result<(), AccessError> {
+    pub(super) fn select_for_scope(
+        &self,
+        scope: &AccessScope,
+        space_id: &str,
+        tab_id: u32,
+    ) -> Result<(), AccessError> {
         select_docs_for_scope(&mut self.documents.lock().unwrap(), scope, space_id, tab_id)?;
         self.touch();
         Ok(())
@@ -129,7 +138,9 @@ impl SolidAccess {
 
     /// The page goes on with the space its workspace frame names instead.
     pub(super) fn space_deleted(&self, topic: &str) -> bool {
-        topic.strip_prefix("space:").is_some_and(|id| self.workspace_service().is_deleted(id))
+        topic
+            .strip_prefix("space:")
+            .is_some_and(|id| self.workspace_service().is_deleted(id))
     }
 
     pub(super) fn newest_poll(&self, token: &str, poll: u64) -> bool {
@@ -145,10 +156,16 @@ impl SolidAccess {
     /// Live documents bound to scope (exact session + device + document + epoch when present).
     /// Used by token-less workspace/explorer commands (contract wire payload has no token).
     /// The Space this page shows: the one it picked, else the active one.
-    pub(super) fn shown_space(&self, scope: &AccessScope, tokens: &[String]) -> Result<String, AccessError> {
+    pub(super) fn shown_space(
+        &self,
+        scope: &AccessScope,
+        tokens: &[String],
+    ) -> Result<String, AccessError> {
         let selected = {
             let docs = self.documents.lock().unwrap();
-            tokens.iter().find_map(|t| docs.get(t).and_then(|d| d.selected_space.clone()))
+            tokens
+                .iter()
+                .find_map(|t| docs.get(t).and_then(|d| d.selected_space.clone()))
         };
         if let Some(space) = selected {
             return Ok(space);
@@ -161,16 +178,26 @@ impl SolidAccess {
                 scoped::relay_label(&self.app, scope).ok().as_deref(),
             )
             .ok()
-            .and_then(|view| view.get("activeId").and_then(|v| v.as_str()).map(str::to_string))
+            .and_then(|view| {
+                view.get("activeId")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+            })
             .ok_or_else(|| AccessError::not_found("no active space"))
     }
 
     /// A new tab of this page joins the main tab the page shows, not the one the
     /// desktop or another page used last.
-    pub(super) fn use_shown_tab(&self, scope: &AccessScope, space_id: &str) -> Result<(), AccessError> {
+    pub(super) fn use_shown_tab(
+        &self,
+        scope: &AccessScope,
+        space_id: &str,
+    ) -> Result<(), AccessError> {
         let shown = {
             let docs = self.documents.lock().unwrap();
-            docs.values().filter(|doc| doc.matches_scope(scope)).find_map(|doc| doc.focused_tab)
+            docs.values()
+                .filter(|doc| doc.matches_scope(scope))
+                .find_map(|doc| doc.focused_tab)
         };
         match shown {
             Some(tab_id) => self.workspace_service().remote_use_card(space_id, tab_id),
@@ -178,7 +205,10 @@ impl SolidAccess {
         }
     }
 
-    pub(super) fn scoped_doc_tokens(&self, scope: &AccessScope) -> Result<Vec<String>, AccessError> {
+    pub(super) fn scoped_doc_tokens(
+        &self,
+        scope: &AccessScope,
+    ) -> Result<Vec<String>, AccessError> {
         let docs = self.documents.lock().unwrap();
         let toks: Vec<String> = docs
             .iter()
@@ -195,9 +225,13 @@ impl SolidAccess {
     /// roots and demand. `is_newer` keeps a scope that another document already
     /// carries current (a reloaded tab).
     pub(super) fn drop_document(&self, key: &str, doc: &scoped::RemoteDocument, is_newer: bool) {
-        let label = self.labels.lock().unwrap().get(key).cloned().or_else(|| {
-            scoped::relay_label(&self.app, &doc_scope(doc)).ok()
-        });
+        let label = self
+            .labels
+            .lock()
+            .unwrap()
+            .get(key)
+            .cloned()
+            .or_else(|| scoped::relay_label(&self.app, &doc_scope(doc)).ok());
         let Some(label) = label else { return };
         if is_newer {
             return;

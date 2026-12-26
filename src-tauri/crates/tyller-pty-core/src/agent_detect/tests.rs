@@ -34,7 +34,9 @@ fn osc(body: &str) -> Vec<u8> {
 }
 
 fn started(agent: &str) -> Transition {
-    Transition::Started { agent: agent.into() }
+    Transition::Started {
+        agent: agent.into(),
+    }
 }
 
 #[test]
@@ -48,7 +50,10 @@ fn a_prompt_mark_tells_a_restore_the_shell_can_take_input() {
 #[test]
 fn arms_on_agent_command() {
     let mut d = AgentDetector::new();
-    assert_eq!(run(&mut d, &osc("133;C;claude -p hello")), vec![started("claude")]);
+    assert_eq!(
+        run(&mut d, &osc("133;C;claude -p hello")),
+        vec![started("claude")]
+    );
 }
 
 #[test]
@@ -76,13 +81,19 @@ fn arms_on_pathed_and_wrapped_command() {
         vec![started("codex")]
     );
     let mut d2 = AgentDetector::new();
-    assert_eq!(run(&mut d2, &osc("133;C;npx claude")), vec![started("claude")]);
+    assert_eq!(
+        run(&mut d2, &osc("133;C;npx claude")),
+        vec![started("claude")]
+    );
 }
 
 #[test]
 fn arms_on_dash_suffixed_alias() {
     let mut d = AgentDetector::new();
-    assert_eq!(run(&mut d, &osc("133;C;claude-enigma")), vec![started("claude")]);
+    assert_eq!(
+        run(&mut d, &osc("133;C;claude-enigma")),
+        vec![started("claude")]
+    );
 }
 
 #[test]
@@ -105,10 +116,19 @@ fn ignores_bell_and_plain_output() {
 fn tyller_marker_drives_status() {
     let mut d = AgentDetector::new();
     run(&mut d, &osc("133;C;claude"));
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;attention")), vec![Transition::Attention]);
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;working")), vec![Transition::Working]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;attention")),
+        vec![Transition::Attention]
+    );
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;working")),
+        vec![Transition::Working]
+    );
     assert!(run(&mut d, &osc("777;notify;Terax;working")).is_empty());
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;finished")), vec![Transition::Finished]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;finished")),
+        vec![Transition::Finished]
+    );
 }
 
 #[test]
@@ -124,7 +144,10 @@ fn tyller_marker_auto_arms_without_preexec() {
 fn four_field_marker_self_arms_named_agent() {
     // Fresh arm already implies Working, so `working` emits only Started.
     let mut d = AgentDetector::new();
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;codex;working")), vec![started("codex")]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;codex;working")),
+        vec![started("codex")]
+    );
     let mut g = AgentDetector::new();
     assert_eq!(
         run(&mut g, &osc("777;notify;Terax;gemini;finished")),
@@ -160,9 +183,18 @@ fn four_field_marker_ignores_unknown_agent() {
 fn four_field_marker_drives_status_after_preexec() {
     let mut d = AgentDetector::new();
     run(&mut d, &osc("133;C;gemini"));
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;gemini;attention")), vec![Transition::Attention]);
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;gemini;working")), vec![Transition::Working]);
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;gemini;finished")), vec![Transition::Finished]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;gemini;attention")),
+        vec![Transition::Attention]
+    );
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;gemini;working")),
+        vec![Transition::Working]
+    );
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;gemini;finished")),
+        vec![Transition::Finished]
+    );
 }
 
 thread_local! {
@@ -182,10 +214,7 @@ fn advance(by: Duration) {
 }
 
 fn timed() -> AgentDetector {
-    AgentDetector::with_clock(
-        AgentLink::new(),
-        fake_now,
-    )
+    AgentDetector::with_clock(AgentLink::new(), fake_now)
 }
 
 #[test]
@@ -194,9 +223,15 @@ fn generic_osc777_and_osc9_attention_only_when_armed() {
     assert!(run(&mut d, &osc("777;notify;Other;ready")).is_empty());
     assert!(run(&mut d, &osc("9;needs you")).is_empty());
     run(&mut d, &osc("133;C;codex"));
-    assert_eq!(run(&mut d, &osc("777;notify;Codex;ready")), vec![Transition::Attention]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Codex;ready")),
+        vec![Transition::Attention]
+    );
     advance(ATTENTION_REPEAT);
-    assert_eq!(run(&mut d, &osc("9;needs you")), vec![Transition::Attention]);
+    assert_eq!(
+        run(&mut d, &osc("9;needs you")),
+        vec![Transition::Attention]
+    );
     assert!(run(&mut d, &osc("9;4;1;50")).is_empty());
 }
 
@@ -204,7 +239,10 @@ fn generic_osc777_and_osc9_attention_only_when_armed() {
 fn repeated_generic_attention_is_one_transition_until_the_window_passes() {
     let mut d = timed();
     run(&mut d, &osc("133;C;codex"));
-    assert_eq!(run(&mut d, &osc("9;turn complete")), vec![Transition::Attention]);
+    assert_eq!(
+        run(&mut d, &osc("9;turn complete")),
+        vec![Transition::Attention]
+    );
     // A TUI that rings OSC 9 on every redraw must not flood the frontend.
     for _ in 0..500 {
         advance(Duration::from_millis(5));
@@ -212,7 +250,10 @@ fn repeated_generic_attention_is_one_transition_until_the_window_passes() {
     }
     // The next turn of an agent without hooks arrives much later.
     advance(ATTENTION_REPEAT);
-    assert_eq!(run(&mut d, &osc("9;turn complete")), vec![Transition::Attention]);
+    assert_eq!(
+        run(&mut d, &osc("9;turn complete")),
+        vec![Transition::Attention]
+    );
 }
 
 #[test]
@@ -220,18 +261,30 @@ fn a_new_turn_after_working_is_a_fresh_transition() {
     let mut d = timed();
     run(&mut d, &osc("133;C;claude"));
     assert_eq!(run(&mut d, &osc("9;done")), vec![Transition::Attention]);
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;working")), vec![Transition::Working]);
-    assert_eq!(run(&mut d, &osc("9;done again")), vec![Transition::Attention]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;working")),
+        vec![Transition::Working]
+    );
+    assert_eq!(
+        run(&mut d, &osc("9;done again")),
+        vec![Transition::Attention]
+    );
 }
 
 #[test]
 fn a_hook_marker_and_its_generic_twin_are_one_attention() {
     let mut d = timed();
     run(&mut d, &osc("133;C;codex"));
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;codex;finished")), vec![Transition::Finished]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;codex;finished")),
+        vec![Transition::Finished]
+    );
     assert!(run(&mut d, &osc("9;Agent turn complete")).is_empty());
     advance(ATTENTION_REPEAT);
-    assert_eq!(run(&mut d, &osc("9;Agent turn complete")), vec![Transition::Attention]);
+    assert_eq!(
+        run(&mut d, &osc("9;Agent turn complete")),
+        vec![Transition::Attention]
+    );
 }
 
 #[test]
@@ -271,7 +324,10 @@ fn a_body_that_ends_exactly_at_the_limit_still_terminates() {
     let too_long = format!("9;{}", "x".repeat(OSC_MAX - 1));
     assert!(run(&mut d, &osc(&too_long)).is_empty());
     // The decoder resynchronises on the next sequence.
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;attention")), vec![Transition::Attention]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;attention")),
+        vec![Transition::Attention]
+    );
 }
 
 #[test]
@@ -322,7 +378,10 @@ fn oversized_osc_does_not_panic() {
     seq.extend(std::iter::repeat_n(b'x', OSC_MAX + 100));
     seq.extend_from_slice(&[ESC, ST_FINAL]);
     assert!(run(&mut d, &seq).is_empty());
-    assert_eq!(run(&mut d, &osc("777;notify;Terax;attention")), vec![Transition::Attention]);
+    assert_eq!(
+        run(&mut d, &osc("777;notify;Terax;attention")),
+        vec![Transition::Attention]
+    );
 }
 
 fn note(kind: NotificationKind, title: Option<&str>, body: &str) -> TerminalNotification {
@@ -348,19 +407,38 @@ fn arms_on_windows_command_forms() {
         "pwsh -NoProfile -Command claude.exe",
     ] {
         let mut d = AgentDetector::new();
-        assert_eq!(run(&mut d, &osc(&format!("133;C;{command}"))), vec![started("claude")], "{command}");
+        assert_eq!(
+            run(&mut d, &osc(&format!("133;C;{command}"))),
+            vec![started("claude")],
+            "{command}"
+        );
     }
     let mut d = AgentDetector::new();
-    assert_eq!(run(&mut d, &osc("133;C;codex.cmd exec")), vec![started("codex")]);
+    assert_eq!(
+        run(&mut d, &osc("133;C;codex.cmd exec")),
+        vec![started("codex")]
+    );
     let mut d = AgentDetector::new();
-    assert_eq!(run(&mut d, &osc("133;C;gemini.ps1")), vec![started("gemini")]);
+    assert_eq!(
+        run(&mut d, &osc("133;C;gemini.ps1")),
+        vec![started("gemini")]
+    );
 }
 
 #[test]
 fn windows_forms_do_not_arm_on_lookalikes() {
-    for command in ["claude.txt", "notepad claude.md", "claudexyz.exe", "type claude.log", "dir C:\\docs\\claude.bak"] {
+    for command in [
+        "claude.txt",
+        "notepad claude.md",
+        "claudexyz.exe",
+        "type claude.log",
+        "dir C:\\docs\\claude.bak",
+    ] {
         let mut d = AgentDetector::new();
-        assert!(run(&mut d, &osc(&format!("133;C;{command}"))).is_empty(), "{command}");
+        assert!(
+            run(&mut d, &osc(&format!("133;C;{command}"))).is_empty(),
+            "{command}"
+        );
     }
 }
 
@@ -430,7 +508,11 @@ fn osc777_notify_splits_title_and_body() {
     let mut d = timed();
     assert_eq!(
         notifications(&mut d, &osc("777;notify;Deploy;prod; 2 of 3 done")),
-        vec![note(NotificationKind::Osc777, Some("Deploy"), "prod; 2 of 3 done")]
+        vec![note(
+            NotificationKind::Osc777,
+            Some("Deploy"),
+            "prod; 2 of 3 done"
+        )]
     );
     advance(NOTIFY_DUPLICATE);
     assert!(notifications(&mut d, &osc("777;precmd")).is_empty());
@@ -516,10 +598,19 @@ fn hooks_self_arm_then_track_turns() {
     assert_eq!(hooked(&link, HookIntent::Start), vec![started("claude")]);
     assert!(hooked(&link, HookIntent::Working).is_empty());
     assert!(hooked(&link, HookIntent::Activity).is_empty());
-    assert_eq!(hooked(&link, HookIntent::Attention), vec![Transition::Attention]);
+    assert_eq!(
+        hooked(&link, HookIntent::Attention),
+        vec![Transition::Attention]
+    );
     assert!(hooked(&link, HookIntent::Attention).is_empty());
-    assert_eq!(hooked(&link, HookIntent::Finished), vec![Transition::Finished]);
-    assert_eq!(hooked(&link, HookIntent::Working), vec![Transition::Working]);
+    assert_eq!(
+        hooked(&link, HookIntent::Finished),
+        vec![Transition::Finished]
+    );
+    assert_eq!(
+        hooked(&link, HookIntent::Working),
+        vec![Transition::Working]
+    );
     assert!(hooked(&link, HookIntent::Quiet).is_empty());
 }
 
@@ -527,7 +618,10 @@ fn hooks_self_arm_then_track_turns() {
 fn tool_activity_never_hides_a_pending_attention() {
     let link = AgentLink::new();
     hooked(&link, HookIntent::Working);
-    assert_eq!(hooked(&link, HookIntent::Attention), vec![Transition::Attention]);
+    assert_eq!(
+        hooked(&link, HookIntent::Attention),
+        vec![Transition::Attention]
+    );
     // A background tool hook that lost the race against the permission
     // request arrives afterwards, and so does tool traffic for another tool.
     for _ in 0..3 {
@@ -535,7 +629,10 @@ fn tool_activity_never_hides_a_pending_attention() {
     }
     // Still waiting: another attention is the same moment, not a new one.
     assert!(hooked(&link, HookIntent::Attention).is_empty());
-    assert_eq!(hooked(&link, HookIntent::Working), vec![Transition::Working]);
+    assert_eq!(
+        hooked(&link, HookIntent::Working),
+        vec![Transition::Working]
+    );
 }
 
 #[test]
@@ -593,10 +690,7 @@ fn a_hook_after_the_process_exited_starts_a_fresh_run() {
 }
 
 fn timed_with(link: Arc<AgentLink>) -> AgentDetector {
-    AgentDetector::with_clock(
-        link,
-        fake_now,
-    )
+    AgentDetector::with_clock(link, fake_now)
 }
 
 #[test]
@@ -615,12 +709,27 @@ fn only_a_program_names_an_agent() {
         ("& 'C:\\Program Files\\claude.exe'", "claude"),
         ("pi", "pi"),
     ] {
-        assert_eq!(command_agent(line, &agents).as_deref(), Some(agent), "{line}");
+        assert_eq!(
+            command_agent(line, &agents).as_deref(),
+            Some(agent),
+            "{line}"
+        );
     }
     for line in [
-        "", "ls codex", "echo codex", "git commit -m claude", "git commit -m 'a; codex'",
-        "vim ~/.codex/config.toml", "cd claude", "which codex", "rg \"x|codex\"",
-        "make >& codex", "npm install codex", "pi-hole status", "claudexyz", "npx cowsay codex",
+        "",
+        "ls codex",
+        "echo codex",
+        "git commit -m claude",
+        "git commit -m 'a; codex'",
+        "vim ~/.codex/config.toml",
+        "cd claude",
+        "which codex",
+        "rg \"x|codex\"",
+        "make >& codex",
+        "npm install codex",
+        "pi-hole status",
+        "claudexyz",
+        "npx cowsay codex",
     ] {
         assert_eq!(command_agent(line, &agents), None, "{line}");
     }
@@ -629,17 +738,35 @@ fn only_a_program_names_an_agent() {
 fn freebuff_counts_only_when_it_starts_a_session() {
     let agents = default_agents();
     for line in [
-        "freebuff", "/home/me/bin/freebuff", "freebuff --model x", "npx -y freebuff@latest",
-        "freebuff-auth run auto", "/opt/x/freebuff-auth run auto", "A=1 freebuff-auth run",
-        "node /usr/lib/freebuff-auth.js run auto", "cd /tmp && freebuff-auth run auto",
+        "freebuff",
+        "/home/me/bin/freebuff",
+        "freebuff --model x",
+        "npx -y freebuff@latest",
+        "freebuff-auth run auto",
+        "/opt/x/freebuff-auth run auto",
+        "A=1 freebuff-auth run",
+        "node /usr/lib/freebuff-auth.js run auto",
+        "cd /tmp && freebuff-auth run auto",
         "C:\\tools\\freebuff-auth.cmd run auto",
     ] {
-        assert_eq!(command_agent(line, &agents).as_deref(), Some("freebuff"), "{line}");
+        assert_eq!(
+            command_agent(line, &agents).as_deref(),
+            Some("freebuff"),
+            "{line}"
+        );
     }
     for line in [
-        "freebuff-auth", "freebuff-auth list", "freebuff-auth monitor", "freebuff-auth --help",
-        "freebuff-auth run --help", "freebuff --version", "freebuff -h", "vim freebuff",
-        "node /usr/lib/freebuff-auth.js list", "freebuffer", "echo freebuff-auth run auto",
+        "freebuff-auth",
+        "freebuff-auth list",
+        "freebuff-auth monitor",
+        "freebuff-auth --help",
+        "freebuff-auth run --help",
+        "freebuff --version",
+        "freebuff -h",
+        "vim freebuff",
+        "node /usr/lib/freebuff-auth.js list",
+        "freebuffer",
+        "echo freebuff-auth run auto",
     ] {
         assert_eq!(command_agent(line, &agents), None, "{line}");
     }
@@ -648,26 +775,69 @@ fn freebuff_counts_only_when_it_starts_a_session() {
 #[test]
 fn a_registered_command_counts_up_to_its_first_own_word() {
     let cases: [(&str, &[&str], &[&str]); 5] = [
-        ("aider --model x", &["aider", "aider --y", "/opt/bin/aider", "sudo aider", "python3.12 -m aider"],
-            &["aider-chat", "vim aider", "aiderx"]),
-        ("python /opt/my/main.py --fast", &["python3 /opt/my/main.py"],
-            &["python", "python main.py", "python3 manage.py", "/opt/my/main.py.bak"]),
-        ("node ~/x/index.js", &["node ~/x/index.js -v"], &["node", "node index.js", "node server.js"]),
-        ("npx -y @me/robot@latest", &["npx @me/robot", "robot"], &["npx", "npx cowsay robot"]),
-        ("cd ~/x && MODE=1 robot", &["robot"], &["cd ~/x", "cd ~/x && ls"]),
+        (
+            "aider --model x",
+            &[
+                "aider",
+                "aider --y",
+                "/opt/bin/aider",
+                "sudo aider",
+                "python3.12 -m aider",
+            ],
+            &["aider-chat", "vim aider", "aiderx"],
+        ),
+        (
+            "python /opt/my/main.py --fast",
+            &["python3 /opt/my/main.py"],
+            &[
+                "python",
+                "python main.py",
+                "python3 manage.py",
+                "/opt/my/main.py.bak",
+            ],
+        ),
+        (
+            "node ~/x/index.js",
+            &["node ~/x/index.js -v"],
+            &["node", "node index.js", "node server.js"],
+        ),
+        (
+            "npx -y @me/robot@latest",
+            &["npx @me/robot", "robot"],
+            &["npx", "npx cowsay robot"],
+        ),
+        (
+            "cd ~/x && MODE=1 robot",
+            &["robot"],
+            &["cd ~/x", "cd ~/x && ls"],
+        ),
     ];
     for (command, typed, others) in cases {
         let agents = [KnownAgent::new("mine", command).expect(command)];
         for line in typed {
-            assert_eq!(command_agent(line, &agents).as_deref(), Some("mine"), "{command}: {line}");
+            assert_eq!(
+                command_agent(line, &agents).as_deref(),
+                Some("mine"),
+                "{command}: {line}"
+            );
         }
         for line in others {
             assert_eq!(command_agent(line, &agents), None, "{command}: {line}");
         }
     }
     for command in [
-        "", "node", "python3", "bash", "npx", "npx -y", "ssh box claude", "docker run robot",
-        "npm start", "npm run agent", "sudo -u me robot", "git agent",
+        "",
+        "node",
+        "python3",
+        "bash",
+        "npx",
+        "npx -y",
+        "ssh box claude",
+        "docker run robot",
+        "npm start",
+        "npm run agent",
+        "sudo -u me robot",
+        "git agent",
     ] {
         assert_eq!(KnownAgent::new("mine", command), None, "{command}");
     }
@@ -676,11 +846,21 @@ fn a_registered_command_counts_up_to_its_first_own_word() {
 #[test]
 fn the_first_agent_of_a_program_counts_and_an_exact_name_before_a_family() {
     let known = |id, command| KnownAgent::new(id, command).unwrap();
-    let mut agents = vec![known("a", "robot --x"), known("b", "robot"), known("claude", "claude"),
-        known("enigma", "claude-enigma")];
+    let mut agents = vec![
+        known("a", "robot --x"),
+        known("b", "robot"),
+        known("claude", "claude"),
+        known("enigma", "claude-enigma"),
+    ];
     assert_eq!(command_agent("robot", &agents).as_deref(), Some("a"));
-    assert_eq!(command_agent("claude-enigma", &agents).as_deref(), Some("enigma"));
-    assert_eq!(command_agent("claude-code", &agents).as_deref(), Some("claude"));
+    assert_eq!(
+        command_agent("claude-enigma", &agents).as_deref(),
+        Some("enigma")
+    );
+    assert_eq!(
+        command_agent("claude-code", &agents).as_deref(),
+        Some("claude")
+    );
     agents.swap(0, 1);
     assert_eq!(command_agent("robot", &agents).as_deref(), Some("b"));
 }

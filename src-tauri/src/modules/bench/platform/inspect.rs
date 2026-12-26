@@ -51,12 +51,7 @@ pub(super) async fn snapshot(window: &WebviewWindow) -> Result<Value, String> {
 }
 
 /// One mirrored layer, depth first. Only what decides memory and compositing cost.
-fn describe_layers(
-    layer: &AnyObject,
-    depth: u32,
-    out: &mut Vec<Value>,
-    totals: &mut LayerTotals,
-) {
+fn describe_layers(layer: &AnyObject, depth: u32, out: &mut Vec<Value>, totals: &mut LayerTotals) {
     let bounds: NSRect = unsafe { msg_send![layer, bounds] };
     let scale: f64 = unsafe { msg_send![layer, contentsScale] };
     let contents: Option<Retained<AnyObject>> = unsafe { msg_send![layer, contents] };

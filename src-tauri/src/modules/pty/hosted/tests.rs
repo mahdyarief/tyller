@@ -2,7 +2,7 @@ use super::*;
 use std::io::{PipeReader, PipeWriter};
 use std::time::Duration;
 use tyller_remote_protocol::client::Options;
-use tyller_remote_protocol::frame::{MAX_FRAME,read_frame, write_frame};
+use tyller_remote_protocol::frame::{read_frame, write_frame, MAX_FRAME};
 use tyller_remote_protocol::handshake::{
     Hello, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY, CAP_WORKSPACE,
 };
@@ -25,12 +25,19 @@ pub(in super::super) struct Agent {
 
 impl Agent {
     pub(in super::super) fn recv(&mut self) -> Envelope {
-        let frame = read_frame(&mut self.from_client, MAX_FRAME).expect("client frame").expect("client frame present");
+        let frame = read_frame(&mut self.from_client, MAX_FRAME)
+            .expect("client frame")
+            .expect("client frame present");
         decode(&frame).expect("client envelope")
     }
 
     fn send(&mut self, envelope: &Envelope) {
-        write_frame(&mut self.to_client, &encode(envelope).expect("envelope"), MAX_FRAME).expect("agent frame");
+        write_frame(
+            &mut self.to_client,
+            &encode(envelope).expect("envelope"),
+            MAX_FRAME,
+        )
+        .expect("agent frame");
     }
 
     fn request(&mut self) -> (u64, Call) {
@@ -87,15 +94,35 @@ pub(in super::super) fn connect_agent(
     let (client_read, mut agent_write) = io::pipe().unwrap();
     let (mut agent_read, client_write) = io::pipe().unwrap();
     let join = std::thread::spawn(move || {
-        let hello =
-            match decode(&read_frame(&mut agent_read, MAX_FRAME).expect("hello frame").expect("hello frame present")).expect("hello") {
-                Envelope::Hello(hello) => hello,
-                other => panic!("expected Hello, got {other:?}"),
-            };
-        let mut reply = Hello::local("fake-host", "0.0.0-test", &caps.iter().map(String::as_str).collect::<Vec<_>>());
+        let hello = match decode(
+            &read_frame(&mut agent_read, MAX_FRAME)
+                .expect("hello frame")
+                .expect("hello frame present"),
+        )
+        .expect("hello")
+        {
+            Envelope::Hello(hello) => hello,
+            other => panic!("expected Hello, got {other:?}"),
+        };
+        let mut reply = Hello::local(
+            "fake-host",
+            "0.0.0-test",
+            &caps.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
         reply.protocol = hello.protocol;
-        write_frame(&mut agent_write, &encode(&Envelope::Hello(reply)).expect("envelope"), MAX_FRAME).unwrap();
-        match decode(&read_frame(&mut agent_read, MAX_FRAME).expect("setroots frame").expect("setroots frame present")).expect("setroots") {
+        write_frame(
+            &mut agent_write,
+            &encode(&Envelope::Hello(reply)).expect("envelope"),
+            MAX_FRAME,
+        )
+        .unwrap();
+        match decode(
+            &read_frame(&mut agent_read, MAX_FRAME)
+                .expect("setroots frame")
+                .expect("setroots frame present"),
+        )
+        .expect("setroots")
+        {
             Envelope::Request {
                 id,
                 call: Call::SetRoots { .. },
@@ -415,13 +442,30 @@ fn hosted_instance_change_after_connect_is_refused() {
         let (stream, _) = listener.accept().expect("accept");
         let mut reader = stream.try_clone().unwrap();
         let mut writer = stream;
-        let _hello = match decode(&read_frame(&mut reader, MAX_FRAME).expect("hello").expect("hello present")).expect("hello") {
+        let _hello = match decode(
+            &read_frame(&mut reader, MAX_FRAME)
+                .expect("hello")
+                .expect("hello present"),
+        )
+        .expect("hello")
+        {
             Envelope::Hello(hello) => hello,
             other => panic!("expected Hello, got {other:?}"),
         };
         let reply = Hello::local("fake-host", "0.0.0-test", &HOST_CAPS);
-        write_frame(&mut writer, &encode(&Envelope::Hello(reply)).expect("envelope"), MAX_FRAME).unwrap();
-        match decode(&read_frame(&mut reader, MAX_FRAME).expect("setroots").expect("setroots present")).expect("setroots") {
+        write_frame(
+            &mut writer,
+            &encode(&Envelope::Hello(reply)).expect("envelope"),
+            MAX_FRAME,
+        )
+        .unwrap();
+        match decode(
+            &read_frame(&mut reader, MAX_FRAME)
+                .expect("setroots")
+                .expect("setroots present"),
+        )
+        .expect("setroots")
+        {
             Envelope::Request {
                 id,
                 call: Call::SetRoots { .. },

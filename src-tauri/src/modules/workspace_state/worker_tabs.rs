@@ -37,7 +37,12 @@ pub(super) fn again(
     if terminal.private || meta.id != space_id {
         return Err("worker tab is not in the target workspace".into());
     }
-    Ok(StagedTab { model: original.clone(), tab, leaf, root })
+    Ok(StagedTab {
+        model: original.clone(),
+        tab,
+        leaf,
+        root,
+    })
 }
 
 impl StagedTab {
@@ -49,8 +54,14 @@ impl StagedTab {
             .model
             .renew_leaf(self.tab, self.leaf, cwd)
             .map_err(|e| format!("{e:?}"))?;
-        let mut tabs = self.model.spaces_mut().iter_mut().flat_map(|s| s.tabs.iter_mut());
-        tabs.find(|t| t.id == self.tab).ok_or("missing worker tab")?.cold = false;
+        let mut tabs = self
+            .model
+            .spaces_mut()
+            .iter_mut()
+            .flat_map(|s| s.tabs.iter_mut());
+        tabs.find(|t| t.id == self.tab)
+            .ok_or("missing worker tab")?
+            .cold = false;
         Ok(())
     }
 }
@@ -65,7 +76,10 @@ pub(super) fn stage(
 ) -> Result<StagedTab, String> {
     let cwd = worker_root(original, space_id)?;
     let mut staged = stage_local(original, space_id, title, cwd, false)?;
-    staged.model.place_agent_tab(staged.tab, agent).map_err(|e| format!("{e:?}"))?;
+    staged
+        .model
+        .place_agent_tab(staged.tab, agent)
+        .map_err(|e| format!("{e:?}"))?;
     Ok(staged)
 }
 
@@ -85,7 +99,12 @@ pub(super) fn admit_continued(
     request: &ContinuedTerminal<'_>,
     deps: ContinueDeps<'_>,
 ) -> Result<(TabId, u32), String> {
-    let ContinuedTerminal { space_id, cwd, granted_root, identity } = *request;
+    let ContinuedTerminal {
+        space_id,
+        cwd,
+        granted_root,
+        identity,
+    } = *request;
     let meta = session
         .model
         .spaces()

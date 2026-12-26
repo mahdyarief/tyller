@@ -42,7 +42,16 @@ fn a_stale_task_update_keeps_the_current_task_in_the_cli_error_output() {
     let message = "task 3 is at revision 6, status in_progress";
     let error = CliError::new("stale_context", message, EXIT_REQUEST);
     let line = failure_line(
-        words(&["task", "update", "--task", "3", "--revision", "5", "--status", "waiting"]),
+        words(&[
+            "task",
+            "update",
+            "--task",
+            "3",
+            "--revision",
+            "5",
+            "--status",
+            "waiting",
+        ]),
         &error,
     );
     let parsed: Value = serde_json::from_str(&line).expect("agent errors are JSON");

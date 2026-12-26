@@ -120,7 +120,8 @@ fn wait_returns_on_a_report_on_an_exit_and_at_the_end_of_time() {
 }
 
 #[test]
-fn a_first_wait_without_a_cursor_returns_at_once_for_settled_workers_and_always_lists_current_items() {
+fn a_first_wait_without_a_cursor_returns_at_once_for_settled_workers_and_always_lists_current_items(
+) {
     let task_now = task("in_progress", 2, 0);
     for agents in [
         json!([{"runId":"r","name":"w","revision":1,"report":"done","complete":false,"status":"reported"}]),
@@ -142,7 +143,11 @@ fn a_first_wait_without_a_cursor_returns_at_once_for_settled_workers_and_always_
         assert_eq!(result["changed"], true, "{agents}");
         assert_eq!(result["agents"], agents);
         assert_eq!(result["tasks"][0]["id"], 3);
-        assert_eq!(sleeps.get(), 0, "a settled worker answers at the first look");
+        assert_eq!(
+            sleeps.get(),
+            0,
+            "a settled worker answers at the first look"
+        );
     }
 
     let calls = Cell::new(0);
@@ -159,7 +164,10 @@ fn a_first_wait_without_a_cursor_returns_at_once_for_settled_workers_and_always_
         .unwrap(),
     );
     assert_eq!(result["changed"], false);
-    assert_eq!(result["agents"], running, "a first wait with no cursor never hides current runs");
+    assert_eq!(
+        result["agents"], running,
+        "a first wait with no cursor never hides current runs"
+    );
     assert_eq!(result["tasks"][0]["id"], 3, "nor current tasks");
     assert_eq!(calls.get(), 2);
 }
@@ -200,7 +208,10 @@ fn a_worker_report_returns_its_task_with_the_current_revision() {
     assert_eq!(tasks[0]["id"], 3);
     assert_eq!(tasks[0]["revision"], 3);
     assert_eq!(tasks[0]["status"], "waiting");
-    assert!(!result["cursor"].as_str().unwrap().contains("[3,"), "the cursor stays as it is");
+    assert!(
+        !result["cursor"].as_str().unwrap().contains("[3,"),
+        "the cursor stays as it is"
+    );
 }
 
 #[test]
@@ -241,14 +252,21 @@ fn a_run_that_left_the_list_is_returned_as_gone_from_the_cursor() {
         json!([{"runId":"r1","name":"backend","status":"gone"}])
     );
     let tasks = result["tasks"].as_array().unwrap();
-    assert_eq!(tasks.len(), 1, "the gone run's task is returned with its revision: {tasks:?}");
+    assert_eq!(
+        tasks.len(),
+        1,
+        "the gone run's task is returned with its revision: {tasks:?}"
+    );
     assert_eq!(tasks[0]["revision"], 4);
 }
 
 #[test]
 fn wait_wakes_on_a_persons_task_change_and_not_the_coordinators() {
     let since = cursor_of(&json!([]), &task("in_progress", 2, 0));
-    assert_eq!(since, "[]", "a task a person never touched stays out of the cursor");
+    assert_eq!(
+        since, "[]",
+        "a task a person never touched stays out of the cursor"
+    );
     // A coordinator update raises revision and changes status, not personRevision.
     let result = done(
         wait_loop(
@@ -299,7 +317,10 @@ fn wait_ignores_coordinator_changes_to_a_task_a_person_already_touched() {
         )
         .unwrap(),
     );
-    assert_eq!(result["changed"], false, "only personRevision wakes the wait");
+    assert_eq!(
+        result["changed"], false,
+        "only personRevision wakes the wait"
+    );
     assert_eq!(result["cursor"], json!(since));
     assert!(result.get("tasks").is_none());
 }
@@ -316,7 +337,10 @@ fn wait_accepts_a_cursor_without_tasks_and_ones_holding_untouched_tasks() {
         )
         .unwrap(),
     );
-    assert_eq!(result["changed"], false, "an old cursor does not wake for existing tasks");
+    assert_eq!(
+        result["changed"], false,
+        "an old cursor does not wake for existing tasks"
+    );
     assert!(result.get("tasks").is_none());
     let since = result["cursor"].as_str().unwrap().to_string();
 
@@ -330,7 +354,10 @@ fn wait_accepts_a_cursor_without_tasks_and_ones_holding_untouched_tasks() {
         )
         .unwrap(),
     );
-    assert_eq!(result["changed"], false, "an old task tuple with personRevision 0 is ignored");
+    assert_eq!(
+        result["changed"], false,
+        "an old task tuple with personRevision 0 is ignored"
+    );
 
     // A person's change wakes it and the returned cursor carries the task.
     let result = done(
@@ -358,7 +385,10 @@ fn wait_returns_only_the_agents_and_tasks_changed_since_the_cursor() {
     ]);
     let since = cursor_of(&agents_before, &tasks_before);
     assert!(since.contains("[1,1]"));
-    assert!(!since.contains("[2,0]"), "an untouched task stays out of the cursor");
+    assert!(
+        !since.contains("[2,0]"),
+        "an untouched task stays out of the cursor"
+    );
     let agents_after = json!([
         {"runId":"a","name":"a","revision":1,"report":"working","complete":false,"status":"running"},
         {"runId":"b","name":"b","revision":2,"report":"finished","complete":true,"status":"done"},
@@ -381,10 +411,16 @@ fn wait_returns_only_the_agents_and_tasks_changed_since_the_cursor() {
     let agents = result["agents"].as_array().unwrap();
     assert_eq!(agents.len(), 2, "unchanged run a is left out: {agents:?}");
     assert!(agents.iter().all(|run| run["runId"] != "a"));
-    assert!(agents.iter().any(|run| run["runId"] == "b" && run["report"] == "finished"));
+    assert!(agents
+        .iter()
+        .any(|run| run["runId"] == "b" && run["report"] == "finished"));
     assert!(agents.iter().any(|run| run["runId"] == "c"));
     let tasks = result["tasks"].as_array().unwrap();
-    assert_eq!(tasks.len(), 1, "only the person-changed task is returned: {tasks:?}");
+    assert_eq!(
+        tasks.len(),
+        1,
+        "only the person-changed task is returned: {tasks:?}"
+    );
     assert_eq!(tasks[0]["id"], 3);
     assert_eq!(tasks[0]["personRevision"], 1);
 }
@@ -403,17 +439,17 @@ fn a_first_wait_without_a_cursor_gives_all_current_items_on_a_change() {
         {"runId":"b","name":"b","revision":1,"report":"working","complete":false,"status":"running"}
     ]);
     let after = state(after_agents.clone(), task("in_progress", 2, 0));
-    let result = done(
-        wait_loop(
-            &json!({"seconds": 1}),
-            steps(vec![before, after]),
-            |_| None,
-        )
-        .unwrap(),
-    );
+    let result =
+        done(wait_loop(&json!({"seconds": 1}), steps(vec![before, after]), |_| None).unwrap());
     assert_eq!(result["changed"], true);
-    assert_eq!(result["agents"], after_agents, "without a cursor every current run is shown");
-    assert_eq!(result["tasks"][0]["id"], 3, "without a cursor every listed task is shown");
+    assert_eq!(
+        result["agents"], after_agents,
+        "without a cursor every current run is shown"
+    );
+    assert_eq!(
+        result["tasks"][0]["id"], 3,
+        "without a cursor every listed task is shown"
+    );
     let cursor = result["cursor"].as_str().unwrap().to_string();
     assert!(cursor.contains("\"a\""));
     assert!(!cursor.contains("[3,0]"));
@@ -422,7 +458,8 @@ fn a_first_wait_without_a_cursor_gives_all_current_items_on_a_change() {
 #[test]
 fn a_wait_after_a_new_proposal_holds_although_another_worker_is_complete() {
     let agents = json!([{"runId":"r","name":"w","revision":1,"report":"done","complete":true,"status":"complete"}]);
-    let proposed = json!([{"id":4,"status":"needs_you","stored":"planned","proposed":true,"runs":[]}]);
+    let proposed =
+        json!([{"id":4,"status":"needs_you","stored":"planned","proposed":true,"runs":[]}]);
     let slept = Cell::new(0);
     let result = done(
         wait_loop(
@@ -436,7 +473,11 @@ fn a_wait_after_a_new_proposal_holds_although_another_worker_is_complete() {
         .unwrap(),
     );
     assert_eq!(result["changed"], false);
-    assert_eq!(slept.get(), 50_000, "the default stays under a 60 second tool limit");
+    assert_eq!(
+        slept.get(),
+        50_000,
+        "the default stays under a 60 second tool limit"
+    );
 }
 
 #[test]

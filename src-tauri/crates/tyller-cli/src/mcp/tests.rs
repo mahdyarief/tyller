@@ -94,7 +94,11 @@ impl Write for Lines {
 
 fn live<B: Backend + Send + 'static>(
     mut backend: B,
-) -> (mpsc::Sender<Frame>, Receiver<Vec<u8>>, std::thread::JoinHandle<io::Result<()>>) {
+) -> (
+    mpsc::Sender<Frame>,
+    Receiver<Vec<u8>>,
+    std::thread::JoinHandle<io::Result<()>>,
+) {
     let (input, incoming) = mpsc::channel();
     let (lines, output) = mpsc::channel();
     let handle = std::thread::spawn(move || {
@@ -426,22 +430,42 @@ fn tools_are_listed_with_honest_annotations_and_wait_only_for_coordinators() {
     assert_eq!(wait["annotations"], json!({"readOnlyHint": true}));
     assert_eq!(wait["inputSchema"]["properties"]["seconds"]["maximum"], 50);
     assert_eq!(wait["inputSchema"]["properties"]["seconds"]["minimum"], 1);
-    assert_eq!(find("agent_list")["annotations"], json!({"readOnlyHint": true}));
-    assert_eq!(find("agent_status")["annotations"], json!({"readOnlyHint": true}));
-    assert_eq!(find("agent_stop")["annotations"], json!({"destructiveHint": true}));
+    assert_eq!(
+        find("agent_list")["annotations"],
+        json!({"readOnlyHint": true})
+    );
+    assert_eq!(
+        find("agent_status")["annotations"],
+        json!({"readOnlyHint": true})
+    );
+    assert_eq!(
+        find("agent_stop")["annotations"],
+        json!({"destructiveHint": true})
+    );
     assert_eq!(
         find("task_report")["annotations"],
         json!({"destructiveHint": false, "openWorldHint": false})
     );
     for op in ["list_terminals", "get_context", "get_diagnostics"] {
-        assert_eq!(find(op)["annotations"], json!({"readOnlyHint": true}), "{op}");
+        assert_eq!(
+            find(op)["annotations"],
+            json!({"readOnlyHint": true}),
+            "{op}"
+        );
         assert!(find(op).get("annotations").is_some(), "{op}");
     }
     let description = find("list_terminals")["description"].as_str().unwrap();
     assert!(description.contains("agent_list"), "{description}");
     assert!(description.contains("open terminal tabs"), "{description}");
 
-    let worker = ["list_terminals", "get_context", "get_diagnostics", "agent_list", "task_report", "task_inbox"];
+    let worker = [
+        "list_terminals",
+        "get_context",
+        "get_diagnostics",
+        "agent_list",
+        "task_report",
+        "task_inbox",
+    ];
     let (responses, mut backend) = exchange(Fake::new(&worker), &input);
     let tools = responses[1]["result"]["tools"].as_array().expect("tools");
     assert!(
@@ -463,11 +487,26 @@ fn tools_are_listed_with_honest_annotations_and_wait_only_for_coordinators() {
 fn agent_wait_validates_its_arguments_and_accepts_no_other_fields() {
     let mut backend = Fake::new(&COORDINATOR);
     for (args, message) in [
-        (json!({"seconds": 0}), "invalid_params: seconds must be from 1 to 50"),
-        (json!({"seconds": 51}), "invalid_params: seconds must be from 1 to 50"),
-        (json!({"seconds": "5"}), "invalid_params: seconds must be from 1 to 50"),
-        (json!({"since": 1}), "invalid_params: since must be a string"),
-        (json!({"token": "x"}), "invalid_params: unexpected field: token"),
+        (
+            json!({"seconds": 0}),
+            "invalid_params: seconds must be from 1 to 50",
+        ),
+        (
+            json!({"seconds": 51}),
+            "invalid_params: seconds must be from 1 to 50",
+        ),
+        (
+            json!({"seconds": "5"}),
+            "invalid_params: seconds must be from 1 to 50",
+        ),
+        (
+            json!({"since": 1}),
+            "invalid_params: since must be a string",
+        ),
+        (
+            json!({"token": "x"}),
+            "invalid_params: unexpected field: token",
+        ),
     ] {
         let line = json!({
             "jsonrpc": "2.0", "id": 4, "method": "tools/call",
@@ -533,7 +572,10 @@ fn agent_wait_polls_until_the_time_ends_or_the_status_changes() {
     );
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     let elapsed = started.elapsed();
-    assert!(elapsed >= Duration::from_millis(900) && elapsed < Duration::from_secs(5), "{elapsed:?}");
+    assert!(
+        elapsed >= Duration::from_millis(900) && elapsed < Duration::from_secs(5),
+        "{elapsed:?}"
+    );
 
     drop(input);
     handle.join().unwrap().expect("serve exits cleanly");
@@ -568,7 +610,10 @@ fn agent_wait_ends_at_once_on_cancel_without_an_answer() {
 
     drop(input);
     handle.join().unwrap().expect("serve exits cleanly");
-    assert!(output.try_recv().is_err(), "no response was sent for the cancelled wait");
+    assert!(
+        output.try_recv().is_err(),
+        "no response was sent for the cancelled wait"
+    );
 }
 
 struct TaskBackend {
@@ -639,7 +684,9 @@ fn answers_carry_next_while_work_is_left() {
     struct Host(Value);
     impl Backend for Host {
         fn operations(&mut self) -> Result<Vec<String>, Error> {
-            Ok(["agent_list", "agent_spawn", "task_list", "task_complete"].map(String::from).to_vec())
+            Ok(["agent_list", "agent_spawn", "task_list", "task_complete"]
+                .map(String::from)
+                .to_vec())
         }
         fn call(&mut self, op: &str, _args: Value) -> Result<Value, Error> {
             Ok(match op {
@@ -654,20 +701,34 @@ fn answers_carry_next_while_work_is_left() {
         let (input, output, handle) = live(Host(tasks));
         send(&input, &init());
         response(&output, Duration::from_secs(5));
-        send(&input, &request(2, "tools/call", json!({"name": name, "arguments": args})));
+        send(
+            &input,
+            &request(2, "tools/call", json!({"name": name, "arguments": args})),
+        );
         let reply = response(&output, Duration::from_secs(5));
         drop(input);
         handle.join().unwrap().expect("serve exits cleanly");
-        let text = reply["result"]["content"][0]["text"].as_str().unwrap().to_string();
+        let text = reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_string();
         serde_json::from_str::<Value>(&text).unwrap()["next"].clone()
     };
     let proposed = json!([{"id": 1, "status": "needs_you", "stored": "planned", "proposed": true, "runs": []}]);
     let spawn = json!({"name": "a", "provider": "claude", "brief": "b", "requestId": "q"});
     let wait = json!({"since": "[]", "seconds": 1});
     let complete = json!({"name": "a", "revision": 1});
-    for (name, args) in [("agent_spawn", spawn), ("agent_wait", wait.clone()), ("task_complete", complete.clone())] {
+    for (name, args) in [
+        ("agent_spawn", spawn),
+        ("agent_wait", wait.clone()),
+        ("task_complete", complete.clone()),
+    ] {
         let next = ask(proposed.clone(), name, args);
-        assert!(next.as_str().is_some_and(|next| next.contains("agent_wait")), "{name}: {next}");
+        assert!(
+            next.as_str()
+                .is_some_and(|next| next.contains("agent_wait")),
+            "{name}: {next}"
+        );
     }
     for (name, args) in [("agent_wait", wait), ("task_complete", complete)] {
         assert_eq!(ask(json!([]), name, args), Value::Null, "{name}");
@@ -702,7 +763,10 @@ fn agent_wait_reports_tasks_and_wakes_on_a_persons_change() {
         "a first wait without a cursor always lists current tasks"
     );
     let cursor = result["cursor"].as_str().unwrap().to_string();
-    assert_eq!(cursor, "[]", "a task a person never touched stays out of the cursor");
+    assert_eq!(
+        cursor, "[]",
+        "a task a person never touched stays out of the cursor"
+    );
     drop(input);
     handle.join().unwrap().expect("serve exits cleanly");
 
@@ -740,30 +804,51 @@ fn agent_wait_reports_tasks_and_wakes_on_a_persons_change() {
 #[test]
 fn task_tools_are_listed_only_when_the_host_offers_them() {
     let input = format!("{}{}", init(), request(2, "tools/list", json!({})));
-    let ops = ["agent_list", "agent_spawn", "task_create", "task_update", "task_list"];
+    let ops = [
+        "agent_list",
+        "agent_spawn",
+        "task_create",
+        "task_update",
+        "task_list",
+    ];
     let (responses, _) = exchange(Fake::new(&ops), &input);
     let tools = responses[1]["result"]["tools"].as_array().expect("tools");
-    let names: Vec<&str> = tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = tools
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
     assert_eq!(
         names,
-        vec!["agent_list", "agent_spawn", "task_create", "task_update", "task_list", "agent_wait"]
+        vec![
+            "agent_list",
+            "agent_spawn",
+            "task_create",
+            "task_update",
+            "task_list",
+            "agent_wait"
+        ]
     );
     let find = |name: &str| tools.iter().find(|tool| tool["name"] == name).unwrap();
-    assert_eq!(find("task_list")["annotations"], json!({"readOnlyHint": true}));
+    assert_eq!(
+        find("task_list")["annotations"],
+        json!({"readOnlyHint": true})
+    );
     assert_eq!(
         find("task_update")["annotations"],
         json!({"destructiveHint": false, "openWorldHint": false})
     );
     let status = &find("task_update")["inputSchema"]["properties"]["status"];
     assert_eq!(status["enum"].as_array().unwrap().len(), 6);
-    assert!(status["description"].as_str().unwrap().contains("needs_you"));
+    assert!(status["description"]
+        .as_str()
+        .unwrap()
+        .contains("needs_you"));
 
     let (responses, _) = exchange(Fake::new(&["agent_list", "agent_spawn"]), &input);
     let tools = responses[1]["result"]["tools"].as_array().expect("tools");
-    assert!(tools.iter().all(|tool| !matches!(
-        tool["name"].as_str(),
-        Some("task_update" | "task_list")
-    )));
+    assert!(tools
+        .iter()
+        .all(|tool| !matches!(tool["name"].as_str(), Some("task_update" | "task_list"))));
 }
 
 #[test]

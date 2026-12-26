@@ -85,8 +85,7 @@ pub(super) fn tabs_stream_doc(
             let snap = match access.snapshot(&scope) {
                 Ok(snap) => snap,
                 Err(error) => {
-                    let data = serde_json::json!({"code": error.code})
-                        .to_string();
+                    let data = serde_json::json!({"code": error.code}).to_string();
                     sse::send(tx, sse::event(None, "access", &data));
                     return false;
                 }
@@ -109,39 +108,39 @@ pub(super) fn tabs_stream_doc(
         } else {
             loop {
                 tokio::select! {
-                    _ = tx.closed() => { break },
-                    _ = heartbeat.tick() => {
-                        if !access.current(&scope_owned) {
-                            let data = serde_json::json!({"code":"grant_changed"}).to_string();
-                            sse::send(&tx, sse::event(None, "access", &data));
-                            break;
+                            _ = tx.closed() => { break },
+                            _ = heartbeat.tick() => {
+                                if !access.current(&scope_owned) {
+                                    let data = serde_json::json!({"code":"grant_changed"}).to_string();
+                                    sse::send(&tx, sse::event(None, "access", &data));
+                                    break;
+                                }
+                                let _ = sse::send(&tx, sse::comment("ping"));
+                            },
+                            changed = changes.changed() => {
+                                if changed.is_err() {
+                                    break;
+                                }
+                                if !access.current(&scope_owned) {
+                                    let data = serde_json::json!({"code":"grant_changed"}).to_string();
+                                    sse::send(&tx, sse::event(None, "access", &data));
+                                    break;
+                                }
+                if !send_snapshot(&tx, &mut last_version) {
+                                    break;
+                                }
+                            }
+                            _ = device_updates.changed() => {
+                                if !devices.contains(&device_id) || !access.current(&scope_owned) {
+                                    let data = serde_json::json!({"code":"grant_changed"}).to_string();
+                                    sse::send(&tx, sse::event(None, "access", &data));
+                                    break;
+                                }
+                                if !send_snapshot(&tx, &mut last_version) {
+                                    break;
+                                }
+                            }
                         }
-                        let _ = sse::send(&tx, sse::comment("ping"));
-                    },
-                    changed = changes.changed() => {
-                        if changed.is_err() {
-                            break;
-                        }
-                        if !access.current(&scope_owned) {
-                            let data = serde_json::json!({"code":"grant_changed"}).to_string();
-                            sse::send(&tx, sse::event(None, "access", &data));
-                            break;
-                        }
-        if !send_snapshot(&tx, &mut last_version) {
-                            break;
-                        }
-                    }
-                    _ = device_updates.changed() => {
-                        if !devices.contains(&device_id) || !access.current(&scope_owned) {
-                            let data = serde_json::json!({"code":"grant_changed"}).to_string();
-                            sse::send(&tx, sse::event(None, "access", &data));
-                            break;
-                        }
-                        if !send_snapshot(&tx, &mut last_version) {
-                            break;
-                        }
-                    }
-                }
             }
         }
         if let Some(gen) = generation {
@@ -202,7 +201,11 @@ pub(super) fn scope_from(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_string();
-    let session_hdr = headers.get("x-tyller-session").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let session_hdr = headers
+        .get("x-tyller-session")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
     super::super::access::AccessScope {
         device_id: caller.id.clone(),
         tab: String::new(),
@@ -227,9 +230,12 @@ pub(super) fn check_document(
     };
     if scope.document_id.is_empty()
         || !crate::modules::web_remote::access::valid_document_nonce(&scope.document_id)
-        || !deps
-            .documents
-            .valid(&scope.document_id, &caller.id, caller.grant_epoch, session_opt)
+        || !deps.documents.valid(
+            &scope.document_id,
+            &caller.id,
+            caller.grant_epoch,
+            session_opt,
+        )
     {
         return Some(secure(text(
             StatusCode::FORBIDDEN,
@@ -252,9 +258,7 @@ fn scoped_current(
     deps.access.snapshot(scope).ok()
 }
 
-fn version_value(
-    headers: &hyper::header::HeaderMap,
-) -> Result<Option<u64>, ()> {
+fn version_value(headers: &hyper::header::HeaderMap) -> Result<Option<u64>, ()> {
     let Some(raw) = headers
         .get(crate::modules::web_remote::http_rules::VERSION_HEADER)
         .and_then(|v| v.to_str().ok())
@@ -284,7 +288,11 @@ pub(super) async fn tabs_action(deps: &Deps, request: Request<ReqBody>) -> Respo
     };
     // Ids and versions start again with the host, and it knows no page from
     // before: such a page may name a tab it never saw.
-    if let TabActionRequest::Close { boot_id: Some(seen), .. } = &action {
+    if let TabActionRequest::Close {
+        boot_id: Some(seen),
+        ..
+    } = &action
+    {
         if deps.access.boot_id().as_ref() != Some(seen) {
             return access_error_response(super::super::access::AccessError::tab_gone(), 0);
         }
@@ -296,14 +304,14 @@ pub(super) async fn tabs_action(deps: &Deps, request: Request<ReqBody>) -> Respo
     // Header must equal BOTH the document-delivered version and the
     // current scoped version (contract). Missing header -> 400.
     let presented = match version_value(&headers) {
-        Ok(Some(0)) => return secure(json(StatusCode::CONFLICT, &serde_json::json!({"code":"stale_revision","message":"Tab snapshot is stale.","version":0}))),
-        Ok(Some(v)) => v,
-        Ok(None) => {
-            return secure(text(
-                StatusCode::BAD_REQUEST,
-                "Missing X-Tyller-Version.",
+        Ok(Some(0)) => {
+            return secure(json(
+                StatusCode::CONFLICT,
+                &serde_json::json!({"code":"stale_revision","message":"Tab snapshot is stale.","version":0}),
             ))
         }
+        Ok(Some(v)) => v,
+        Ok(None) => return secure(text(StatusCode::BAD_REQUEST, "Missing X-Tyller-Version.")),
         Err(()) => {
             return secure(text(StatusCode::BAD_REQUEST, "Invalid X-Tyller-Version."));
         }
@@ -394,7 +402,13 @@ pub(super) async fn tabs_action(deps: &Deps, request: Request<ReqBody>) -> Respo
                 Err(error) => access_error_response(error, current.version),
             }
         }
-        TabActionRequest::Close { window, tab_id, confirmed, group, .. } => {
+        TabActionRequest::Close {
+            window,
+            tab_id,
+            confirmed,
+            group,
+            ..
+        } => {
             log::debug!("monitor close of tab {tab_id} (reported from {window})");
             let result = deps.access.tab_action(
                 &scope,

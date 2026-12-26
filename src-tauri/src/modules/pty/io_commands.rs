@@ -140,8 +140,10 @@ pub(super) fn takes_colors(label: &str, headless: bool, known: bool) -> bool {
 }
 
 pub(super) fn can_present(state: &PtyState, session: &Session, label: &str, id: u32) -> bool {
-    session.owner.as_ref() == label || (session.owner.as_ref() == "main"
-        && label.starts_with("space-") && state.views.has_view(label, id))
+    session.owner.as_ref() == label
+        || (session.owner.as_ref() == "main"
+            && label.starts_with("space-")
+            && state.views.has_view(label, id))
 }
 
 #[cfg(feature = "native-vt")]

@@ -80,13 +80,25 @@ const CONTINUE: &[Continue] = &[
         give: Give::Option("--resume"),
         follow_up: Some(FollowUp {
             flags: &[
-                "--allow-dangerously-skip-permissions", "--chrome",
-                "--dangerously-skip-permissions", "--disable-slash-commands", "--ide",
-                "--no-chrome", "--strict-mcp-config", "--verbose",
+                "--allow-dangerously-skip-permissions",
+                "--chrome",
+                "--dangerously-skip-permissions",
+                "--disable-slash-commands",
+                "--ide",
+                "--no-chrome",
+                "--strict-mcp-config",
+                "--verbose",
             ],
             valued: &[
-                "--agent", "--append-system-prompt", "--effort", "--fallback-model", "--model",
-                "--permission-mode", "--plugin-dir", "--setting-sources", "--settings",
+                "--agent",
+                "--append-system-prompt",
+                "--effort",
+                "--fallback-model",
+                "--model",
+                "--permission-mode",
+                "--plugin-dir",
+                "--setting-sources",
+                "--settings",
             ],
             brief: None,
         }),
@@ -97,12 +109,27 @@ const CONTINUE: &[Continue] = &[
         give: Give::Subcommand("resume"),
         follow_up: Some(FollowUp {
             flags: &[
-                "--approve-for-me", "--dangerously-bypass-approvals-and-sandbox",
-                "--no-alt-screen", "--oss", "--search", "--strict-config", "--yolo",
+                "--approve-for-me",
+                "--dangerously-bypass-approvals-and-sandbox",
+                "--no-alt-screen",
+                "--oss",
+                "--search",
+                "--strict-config",
+                "--yolo",
             ],
             valued: &[
-                "-a", "--ask-for-approval", "-c", "--config", "--disable", "--enable", "-m",
-                "--model", "-p", "--profile", "-s", "--sandbox",
+                "-a",
+                "--ask-for-approval",
+                "-c",
+                "--config",
+                "--disable",
+                "--enable",
+                "-m",
+                "--model",
+                "-p",
+                "--profile",
+                "-s",
+                "--sandbox",
             ],
             brief: None,
         }),
@@ -131,7 +158,11 @@ const CONTINUE: &[Continue] = &[
         agent: AgentName::Pi,
         program: "pi",
         give: Give::Option("--session"),
-        follow_up: Some(FollowUp { flags: &[], valued: &["--model"], brief: None }),
+        follow_up: Some(FollowUp {
+            flags: &[],
+            valued: &["--model"],
+            brief: None,
+        }),
     },
     Continue {
         agent: AgentName::Gemini,
@@ -151,13 +182,26 @@ const CONTINUE: &[Continue] = &[
         give: Give::Option("--resume"),
         follow_up: Some(FollowUp {
             flags: &[
-                "--allow-dangerously-skip-permissions", "--chrome",
-                "--dangerously-skip-permissions", "--disable-slash-commands", "--ide",
-                "--no-chrome", "--strict-mcp-config", "--verbose", "--yolo",
+                "--allow-dangerously-skip-permissions",
+                "--chrome",
+                "--dangerously-skip-permissions",
+                "--disable-slash-commands",
+                "--ide",
+                "--no-chrome",
+                "--strict-mcp-config",
+                "--verbose",
+                "--yolo",
             ],
             valued: &[
-                "--agent", "--append-system-prompt", "--effort", "--fallback-model", "--model",
-                "--permission-mode", "--plugin-dir", "--provider", "--setting-sources",
+                "--agent",
+                "--append-system-prompt",
+                "--effort",
+                "--fallback-model",
+                "--model",
+                "--permission-mode",
+                "--plugin-dir",
+                "--provider",
+                "--setting-sources",
                 "--settings",
             ],
             brief: None,
@@ -170,8 +214,15 @@ const CONTINUE: &[Continue] = &[
         give: Give::Option("--session"),
         follow_up: Some(FollowUp {
             flags: &[
-                "--accept-edits", "--dangerously-skip-permissions", "--local-only",
-                "--no-auto-update", "--plan", "--skip-onboarding", "-t", "--trust", "--yolo",
+                "--accept-edits",
+                "--dangerously-skip-permissions",
+                "--local-only",
+                "--no-auto-update",
+                "--plan",
+                "--skip-onboarding",
+                "-t",
+                "--trust",
+                "--yolo",
             ],
             valued: &["--effort", "-m", "--model", "--permission-mode", "--theme"],
             brief: None,
@@ -192,8 +243,11 @@ const CONTINUE: &[Continue] = &[
 pub fn resume_argv(agent: AgentName, session_id: &str) -> Option<Vec<String>> {
     let entry = CONTINUE.iter().find(|entry| entry.agent == agent)?;
     let (Give::Option(word) | Give::Subcommand(word)) = entry.give;
-    valid_session_id(session_id)
-        .then(|| [entry.program, word, session_id].map(str::to_owned).to_vec())
+    valid_session_id(session_id).then(|| {
+        [entry.program, word, session_id]
+            .map(str::to_owned)
+            .to_vec()
+    })
 }
 
 /// The entry of agent `id` that starts `program`. A custom agent is whatever
@@ -226,8 +280,9 @@ pub fn continue_args(id: &str, agent: &ResolvedAgent, session_id: &str) -> Optio
     }
     let mut words = agent.args.iter().map(String::as_str);
     while let Some(word) = words.next() {
-        let inline =
-            word.split_once('=').is_some_and(|(flag, _)| follow_up.valued.contains(&flag));
+        let inline = word
+            .split_once('=')
+            .is_some_and(|(flag, _)| follow_up.valued.contains(&flag));
         let known = inline
             || follow_up.flags.contains(&word)
             || follow_up.valued.contains(&word)

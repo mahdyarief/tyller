@@ -72,7 +72,10 @@ pub(super) fn result_file(root: &str, artifact: &str) -> Result<mailbox::ResultR
         return Err("too_large".into());
     }
     let (root, path) = confine_to_root(root, artifact)?;
-    Ok(mailbox::ResultRef { root, path: Some(path) })
+    Ok(mailbox::ResultRef {
+        root,
+        path: Some(path),
+    })
 }
 
 impl Workers {

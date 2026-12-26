@@ -9,7 +9,10 @@ impl Ledger {
         worker: Option<&str>,
         sample: Sample,
     ) {
-        let owner = Owner { worker: worker.map(str::to_string), ..Owner::default() };
+        let owner = Owner {
+            worker: worker.map(str::to_string),
+            ..Owner::default()
+        };
         self.ingest_bound(provider, session, &owner, sample);
     }
 

@@ -77,7 +77,11 @@ pub(super) fn hydrate_disk_tab(
             "private",
         ],
     );
-    let deferred_extras = if tab_extras.is_empty() { None } else { Some(tab_extras) };
+    let deferred_extras = if tab_extras.is_empty() {
+        None
+    } else {
+        Some(tab_extras)
+    };
     if let Some(id_value) = map.get("id") {
         let numeric = id_value.as_u64();
         match numeric {
@@ -251,11 +255,12 @@ fn hydrate_pane(
                 Some(_) => return Err(invalid("\"paneId\" must be a nonempty string")),
             };
 
-            let host_id = opt_string(map, "hostId")?.and_then(|h| super::super::HostId::new(h).ok());
+            let host_id =
+                opt_string(map, "hostId")?.and_then(|h| super::super::HostId::new(h).ok());
             let session_id =
                 opt_string(map, "sessionId")?.and_then(|h| super::super::SessionId::new(h).ok());
-            let pty_instance =
-                opt_string(map, "ptyInstance")?.and_then(|h| super::super::PtyInstanceId::new(h).ok());
+            let pty_instance = opt_string(map, "ptyInstance")?
+                .and_then(|h| super::super::PtyInstanceId::new(h).ok());
             let pty_id = match map.get("ptyId") {
                 None | Some(Value::Null) => None,
                 Some(value) => Some(
@@ -345,7 +350,9 @@ fn hydrate_pane(
                     let sizes_value = f64_vec(map, "sizes")?;
                     let ratios = if !ratios_value.is_empty() {
                         if ratios_value.len() != count {
-                            return Err(invalid("\"ratios\" must be positive and match \"children\""));
+                            return Err(invalid(
+                                "\"ratios\" must be positive and match \"children\"",
+                            ));
                         }
                         normalized_ratios(&ratios_value, count)
                             .unwrap_or_else(|| super::super::pane::equal_ratios(count))
@@ -356,12 +363,13 @@ fn hydrate_pane(
                     } else {
                         super::super::pane::equal_ratios(count)
                     };
-                    let sizes =
-                        if !sizes_value.is_empty() && (ratios_equivalent(&ratios_value, &ratios) || ratios_value.is_empty()) {
-                            normalized_sizes(&sizes_value, count)
-                        } else {
-                            None
-                        };
+                    let sizes = if !sizes_value.is_empty()
+                        && (ratios_equivalent(&ratios_value, &ratios) || ratios_value.is_empty())
+                    {
+                        normalized_sizes(&sizes_value, count)
+                    } else {
+                        None
+                    };
                     let node = PaneNode::Split {
                         id: split_id,
                         dir,

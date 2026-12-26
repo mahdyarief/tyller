@@ -22,24 +22,24 @@ use tyller_control_protocol::{
 };
 
 use args::{extract_json_flag, parse_args};
-use connection::{
-    connect_control, load_endpoint, parse_loopback_address, read_response, request_id, send_request,
-    validate_endpoint, write_request,
-};
 #[cfg(test)]
 use connection::process_is_alive;
-use wait::{wait_command, wait_error, wait_loop, wait_state, WaitOutcome, WaitState, WaitStop};
+use connection::{
+    connect_control, load_endpoint, parse_loopback_address, read_response, request_id,
+    send_request, validate_endpoint, write_request,
+};
 #[cfg(test)]
 use wait::{cursor_of, Snapshot};
+use wait::{wait_command, wait_error, wait_loop, wait_state, WaitOutcome, WaitState, WaitStop};
 
+mod agent_cli;
 pub mod askpass;
 mod help;
 pub mod hook;
-pub mod serve;
-mod public;
-mod agent_cli;
 mod mcp;
 mod next;
+mod public;
+pub mod serve;
 // Trusted profile-specific app resolution is supplied by the integrator
 // (deliverable 5); until that file lands this declaration is the exact
 // seam I fills. `pub(crate)` keeps the resolver off the public API.
@@ -139,7 +139,8 @@ pub fn cli_code(args: Vec<OsString>) -> u8 {
 pub fn main_entry() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     // OpenSSH starts this binary as SSH_ASKPASS with a one-attempt token.
-    if env::var_os(tyller_control_protocol::askpass::ENV_ASKPASS).is_some_and(|value| value == "1") {
+    if env::var_os(tyller_control_protocol::askpass::ENV_ASKPASS).is_some_and(|value| value == "1")
+    {
         return askpass::main(&args);
     }
     ExitCode::from(cli_code(args))
@@ -148,7 +149,11 @@ pub fn main_entry() -> ExitCode {
 /// The command `help ...` or a `--help` asks about. Agent and task commands
 /// look for `--help` themselves, as it may also be a value there.
 fn help_wanted(args: &[OsString]) -> Option<String> {
-    let words: Vec<_> = args.iter().map_while(|arg| arg.to_str()).take_while(|arg| *arg != "--").collect();
+    let words: Vec<_> = args
+        .iter()
+        .map_while(|arg| arg.to_str())
+        .take_while(|arg| *arg != "--")
+        .collect();
     let (first, rest) = words.split_first()?;
     if *first == "help" {
         return (!rest.is_empty() && !rest.contains(&"--json")).then(|| rest.join(" "));
@@ -156,7 +161,11 @@ fn help_wanted(args: &[OsString]) -> Option<String> {
     let asks = rest.iter().any(|arg| agent_cli::is_help(arg));
     (asks && !CLI_GROUPS.contains(first)).then(|| {
         let two = format!("{first} {}", rest[0]);
-        if help::forms(&two).next().is_some() { two } else { (*first).to_owned() }
+        if help::forms(&two).next().is_some() {
+            two
+        } else {
+            (*first).to_owned()
+        }
     })
 }
 
@@ -166,7 +175,10 @@ fn run(args: Vec<OsString>) -> Result<(), CliError> {
         return Ok(());
     }
     if is_agent_command(&args) {
-        let words = args.into_iter().map(|arg| arg.into_string().map_err(|_| usage_error("Expected UTF-8"))).collect::<Result<Vec<_>,_>>()?;
+        let words = args
+            .into_iter()
+            .map(|arg| arg.into_string().map_err(|_| usage_error("Expected UTF-8")))
+            .collect::<Result<Vec<_>, _>>()?;
         let (op, params) = match agent_cli::parse(&words).map_err(usage_error)? {
             agent_cli::Parsed::Call(op, params) => (op, params),
             agent_cli::Parsed::Help(command) => {
@@ -177,7 +189,7 @@ fn run(args: Vec<OsString>) -> Result<(), CliError> {
         if op == "agent_wait" {
             return wait_command(params);
         }
-        return public::run(&op,params,true).map_err(|mut error| {
+        return public::run(&op, params, true).map_err(|mut error| {
             // Tyller names the field, the caller typed the option.
             if op == "agent_spawn" && error.message.starts_with("provider is required") {
                 error.message.insert_str(0, "--");
@@ -185,15 +197,26 @@ fn run(args: Vec<OsString>) -> Result<(), CliError> {
             error
         });
     }
-    if args.first().is_some_and(|arg| arg=="mcp") {
-        if args.len()!=1 { return Err(usage_error("Usage: tyller mcp")); }
+    if args.first().is_some_and(|arg| arg == "mcp") {
+        if args.len() != 1 {
+            return Err(usage_error("Usage: tyller mcp"));
+        }
         return mcp::run().map_err(io_error);
     }
     // P2-D: --remote-serve is parsed before normal launch routing and
     // hands off to the verified Solid app; never auto-starts otherwise.
-    if let Some(opts) = serve::parse_serve_args(args.iter()).map_err(|e| CliError::new("usage", e, EXIT_USAGE))? {
-        let status = serve::run_serve_resolved(&opts).map_err(|e| CliError::new("io", e.to_string(), EXIT_UNAVAILABLE))?;
-        if !status.success() { return Err(CliError::new("io", "Solid app exited unsuccessfully", EXIT_UNAVAILABLE)); }
+    if let Some(opts) =
+        serve::parse_serve_args(args.iter()).map_err(|e| CliError::new("usage", e, EXIT_USAGE))?
+    {
+        let status = serve::run_serve_resolved(&opts)
+            .map_err(|e| CliError::new("io", e.to_string(), EXIT_UNAVAILABLE))?;
+        if !status.success() {
+            return Err(CliError::new(
+                "io",
+                "Solid app exited unsuccessfully",
+                EXIT_UNAVAILABLE,
+            ));
+        }
         return Ok(());
     }
     let config = parse_args(args)?;
@@ -242,7 +265,8 @@ fn run(args: Vec<OsString>) -> Result<(), CliError> {
 /// Agent commands print JSON without a flag, so their refusals keep the code too.
 fn failure_line(mut args: Vec<OsString>, error: &CliError) -> String {
     if extract_json_flag(&mut args) || is_agent_command(&args) {
-        json!({ "ok": false, "error": { "code": error.code, "message": error.message } }).to_string()
+        json!({ "ok": false, "error": { "code": error.code, "message": error.message } })
+            .to_string()
     } else {
         format!("tyller: {}", error.message)
     }

@@ -382,7 +382,9 @@ pub fn remote_device_set_orchestration(
     space_id: String,
     grant: devices::OrchestrationGrant,
 ) -> Result<(), String> {
-    state.devices().set_orchestration_grant(&id, expected_epoch, &space_id, grant)
+    state
+        .devices()
+        .set_orchestration_grant(&id, expected_epoch, &space_id, grant)
 }
 
 /// Owner-only CAS replacement of a device's spaces. Bumps epoch (kills older

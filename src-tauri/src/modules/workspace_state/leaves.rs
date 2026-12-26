@@ -4,21 +4,45 @@ use super::*;
 
 /// Sole writer for a leaf's durable `session:{agent,sessionId}` identity
 /// (pty_id-keyed). Returns true when the identity changed.
-pub(super) fn set_leaf_session_in(model: &mut Workspace, pty_id: u32, value: Option<tyller_state::workspace::AgentSessionRef>) -> bool {
-    fn walk(node: &mut tyller_state::workspace::PaneNode, pty_id: u32, value: &Option<tyller_state::workspace::AgentSessionRef>) -> bool {
+pub(super) fn set_leaf_session_in(
+    model: &mut Workspace,
+    pty_id: u32,
+    value: Option<tyller_state::workspace::AgentSessionRef>,
+) -> bool {
+    fn walk(
+        node: &mut tyller_state::workspace::PaneNode,
+        pty_id: u32,
+        value: &Option<tyller_state::workspace::AgentSessionRef>,
+    ) -> bool {
         match node {
-            tyller_state::workspace::PaneNode::Leaf { pty_id: pid, session, .. } if *pid == Some(pty_id) => {
-                if session == value { return true }
+            tyller_state::workspace::PaneNode::Leaf {
+                pty_id: pid,
+                session,
+                ..
+            } if *pid == Some(pty_id) => {
+                if session == value {
+                    return true;
+                }
                 *session = value.clone();
                 true
             }
             tyller_state::workspace::PaneNode::Leaf { .. } => false,
-            tyller_state::workspace::PaneNode::Split { children, .. } => children.iter_mut().any(|c| walk(c, pty_id, value)),
+            tyller_state::workspace::PaneNode::Split { children, .. } => {
+                children.iter_mut().any(|c| walk(c, pty_id, value))
+            }
         }
     }
-    model.spaces_mut().iter_mut().flat_map(|s| &mut s.tabs).any(|tab| {
-        if let TabKind::Terminal(term) = &mut tab.kind { walk(&mut term.tree, pty_id, &value) } else { false }
-    })
+    model
+        .spaces_mut()
+        .iter_mut()
+        .flat_map(|s| &mut s.tabs)
+        .any(|tab| {
+            if let TabKind::Terminal(term) = &mut tab.kind {
+                walk(&mut term.tree, pty_id, &value)
+            } else {
+                false
+            }
+        })
 }
 
 /// Read a leaf's durable session id by pty_id (None when unwritten).
@@ -41,23 +65,39 @@ pub(super) fn leaf_ref_in(
             }
         }
     }
-    model.spaces().iter().flat_map(|s| &s.tabs).find_map(|tab| match &tab.kind {
-        TabKind::Terminal(term) => walk(&term.tree, pty_id),
-        _ => None,
-    })
+    model
+        .spaces()
+        .iter()
+        .flat_map(|s| &s.tabs)
+        .find_map(|tab| match &tab.kind {
+            TabKind::Terminal(term) => walk(&term.tree, pty_id),
+            _ => None,
+        })
 }
 
 fn leaf_session_id_in(model: &Workspace, pty_id: u32) -> Option<String> {
     fn walk(node: &tyller_state::workspace::PaneNode, pty_id: u32) -> Option<String> {
         match node {
-            tyller_state::workspace::PaneNode::Leaf { pty_id: pid, session, .. } => (*pid == Some(pty_id)).then(|| session.as_ref().map(|s| s.session_id.clone())).flatten(),
-            tyller_state::workspace::PaneNode::Split { children, .. } => children.iter().find_map(|c| walk(c, pty_id)),
+            tyller_state::workspace::PaneNode::Leaf {
+                pty_id: pid,
+                session,
+                ..
+            } => (*pid == Some(pty_id))
+                .then(|| session.as_ref().map(|s| s.session_id.clone()))
+                .flatten(),
+            tyller_state::workspace::PaneNode::Split { children, .. } => {
+                children.iter().find_map(|c| walk(c, pty_id))
+            }
         }
     }
-    model.spaces().iter().flat_map(|s| &s.tabs).find_map(|tab| match &tab.kind {
-        TabKind::Terminal(term) => walk(&term.tree, pty_id),
-        _ => None,
-    })
+    model
+        .spaces()
+        .iter()
+        .flat_map(|s| &s.tabs)
+        .find_map(|tab| match &tab.kind {
+            TabKind::Terminal(term) => walk(&term.tree, pty_id),
+            _ => None,
+        })
 }
 
 pub(super) fn terminal_leaf(
@@ -95,19 +135,35 @@ pub(crate) fn with_terminal_leaf<T>(
 }
 
 impl WorkspaceService {
-    pub(crate) fn with_space_window(&self, id: &str, label: &str, action: impl FnOnce()) -> Result<(), LifecycleError> {
+    pub(crate) fn with_space_window(
+        &self,
+        id: &str,
+        label: &str,
+        action: impl FnOnce(),
+    ) -> Result<(), LifecycleError> {
         self.with_session(|session| {
-            if !session.model.spaces().iter().any(|s| s.meta.id == id && s.meta.terminal_window() == label) {
+            if !session
+                .model
+                .spaces()
+                .iter()
+                .any(|s| s.meta.id == id && s.meta.terminal_window() == label)
+            {
                 return Err("space belongs to another window".into());
             }
             action();
             Ok(())
-        }).map_err(LifecycleError::forbidden)
+        })
+        .map_err(LifecycleError::forbidden)
     }
 
     /// Sole writer for durable leaf session identity; publishes and
     /// schedules persistence only when the identity actually changes.
-    pub(crate) fn set_leaf_session(&self, app: &AppHandle, pty_id: u32, value: Option<tyller_state::workspace::AgentSessionRef>) -> bool {
+    pub(crate) fn set_leaf_session(
+        &self,
+        app: &AppHandle,
+        pty_id: u32,
+        value: Option<tyller_state::workspace::AgentSessionRef>,
+    ) -> bool {
         let service = self.clone();
         let mut changed_flag = false;
         let mut usage_changes = Vec::new();
@@ -117,14 +173,31 @@ impl WorkspaceService {
                 let workers = app.state::<Mutex<worker_host::Workers>>();
                 let workers = workers.lock().unwrap_or_else(|e| e.into_inner());
                 let at = usage::change_time();
-                usage::replace_leaf_session(&mut session.model, &session.path, pty_id, value, &workers, at)
+                usage::replace_leaf_session(
+                    &mut session.model,
+                    &session.path,
+                    pty_id,
+                    value,
+                    &workers,
+                    at,
+                )
             };
-            let Some(changes) = changes else { return Ok(()); };
+            let Some(changes) = changes else {
+                return Ok(());
+            };
             usage_changes = changes;
             // Determine affected space for topic; publish all spaces' topics via space ids list
             changed_flag = true;
-            let ids: Vec<String> = session.model.spaces().iter().map(|s| s.meta.id.clone()).collect();
-            if session.commit_publish(&app.state::<StateStream>(), &ids, &before).unwrap_or(false) {
+            let ids: Vec<String> = session
+                .model
+                .spaces()
+                .iter()
+                .map(|s| s.meta.id.clone())
+                .collect();
+            if session
+                .commit_publish(&app.state::<StateStream>(), &ids, &before)
+                .unwrap_or(false)
+            {
                 service.changed(session);
             }
             Ok(())
@@ -147,9 +220,18 @@ impl WorkspaceService {
                 return Ok(None);
             }
         }
-        let space = s.model.space_for_tab(tab_id).ok_or("UnknownTab")?.meta.id.clone();
+        let space = s
+            .model
+            .space_for_tab(tab_id)
+            .ok_or("UnknownTab")?
+            .meta
+            .id
+            .clone();
         let before = view_bytes(&s.model);
-        let result = s.model.apply_pane(tab_id, action).map_err(|e| format!("{e:?}"))?;
+        let result = s
+            .model
+            .apply_pane(tab_id, action)
+            .map_err(|e| format!("{e:?}"))?;
         if s.commit_publish(stream, &[space], &before)? {
             self.changed(s);
         }
@@ -168,7 +250,15 @@ impl WorkspaceService {
                 .find(|tab| matches!(&tab.kind, TabKind::Terminal(t) if t.tree.has_leaf(leaf_id)))
                 .map(|tab| tab.id)
                 .ok_or("UnknownPane")?;
-            self.apply_pane(s, stream, tab_id, PaneAction::SetCwd { leaf_id, cwd: cwd.to_owned() })
+            self.apply_pane(
+                s,
+                stream,
+                tab_id,
+                PaneAction::SetCwd {
+                    leaf_id,
+                    cwd: cwd.to_owned(),
+                },
+            )
         })
         .inspect_err(|error| log::debug!("pane {leaf_id} folder not recorded: {error}"))
         .is_ok()
@@ -195,7 +285,9 @@ impl WorkspaceService {
     }
 
     pub(crate) fn current_leaf_session(&self, pty_id: u32) -> Option<String> {
-        self.with_session(|s| Ok(leaf_session_id_in(&s.model, pty_id))).ok().flatten()
+        self.with_session(|s| Ok(leaf_session_id_in(&s.model, pty_id)))
+            .ok()
+            .flatten()
     }
 
     /// The stored agent-session ref for the leaf currently bound to
@@ -216,7 +308,10 @@ impl WorkspaceService {
             return Ok(id.to_string());
         }
         self.with_session(|s| {
-            s.model.active_id().map(str::to_owned).ok_or_else(|| "No workspace is open.".into())
+            s.model
+                .active_id()
+                .map(str::to_owned)
+                .ok_or_else(|| "No workspace is open.".into())
         })
     }
 
@@ -235,18 +330,22 @@ impl WorkspaceService {
                 tab,
                 activate: true,
             };
-            let id = s.model.apply(command, now()).map_err(|e| format!("{e:?}"))?;
-            if s.commit_publish(&app.state::<StateStream>(), &[space_id.to_string()], &before)? {
+            let id = s
+                .model
+                .apply(command, now())
+                .map_err(|e| format!("{e:?}"))?;
+            if s.commit_publish(
+                &app.state::<StateStream>(),
+                &[space_id.to_string()],
+                &before,
+            )? {
                 self.changed(s);
             }
             id.ok_or_else(|| "No tab was opened.".into())
         })
     }
 
-    pub(crate) fn space_root_env(
-        &self,
-        space_id: &str,
-    ) -> Option<(Option<String>, WorkspaceEnv)> {
+    pub(crate) fn space_root_env(&self, space_id: &str) -> Option<(Option<String>, WorkspaceEnv)> {
         self.with_session(|s| {
             Ok(s.model
                 .spaces()

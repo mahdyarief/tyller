@@ -9,7 +9,11 @@ struct FileWrite {
 
 /// `changes` is a list of `{agent, revision, set: {name: entry}, remove: [name]}`.
 /// Every file is prepared and checked before the first one is written.
-pub(super) fn save_with_backup(root: &Path, backup: &Path, changes: &Value) -> Result<Value, String> {
+pub(super) fn save_with_backup(
+    root: &Path,
+    backup: &Path,
+    changes: &Value,
+) -> Result<Value, String> {
     check_root(root)?;
     let changes = changes.as_array().ok_or("changes must be a list")?;
     let mut writes: Vec<FileWrite> = Vec::new();
@@ -70,7 +74,10 @@ fn prepare(root: &Path, agent: Agent, change: &Value) -> Result<Option<FileWrite
         let entry = merge_object(existing.get(name).and_then(Value::as_object), entry, name)?;
         let next = agent.to_file(&entry, stored.get(name));
         // What the page leaves out of a plain entry is no change.
-        if stored.get(name).is_some_and(|old| agent.to_page(old) == entry) {
+        if stored
+            .get(name)
+            .is_some_and(|old| agent.to_page(old) == entry)
+        {
             continue;
         }
         apply(&mut doc, &mut place(name), stored.get(name), &next)

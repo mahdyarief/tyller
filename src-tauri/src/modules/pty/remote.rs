@@ -40,9 +40,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tyller_remote_protocol::client::{PtyEvent as ClientPtyEvent, RemoteWorkspace};
-use tyller_remote_protocol::message::{
-    PtyEvent as SnapshotEvent, PtySnapshot,
-};
+use tyller_remote_protocol::message::{PtyEvent as SnapshotEvent, PtySnapshot};
 use tyller_workspace_core::env::SshHost;
 
 use crate::modules::remote::registry::RemoteLease;

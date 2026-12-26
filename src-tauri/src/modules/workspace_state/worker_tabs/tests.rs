@@ -46,8 +46,19 @@ fn strip(model: &Workspace) -> Vec<Vec<String>> {
             mains.push(members);
         }
     }
-    let title = |id| space.tabs.iter().find(|tab| tab.id == id).unwrap().title.clone();
-    mains.into_iter().map(|ids| ids.into_iter().map(title).collect()).collect()
+    let title = |id| {
+        space
+            .tabs
+            .iter()
+            .find(|tab| tab.id == id)
+            .unwrap()
+            .title
+            .clone()
+    };
+    mains
+        .into_iter()
+        .map(|ids| ids.into_iter().map(title).collect())
+        .collect()
 }
 
 fn reload(model: &Workspace) -> Workspace {
@@ -55,8 +66,12 @@ fn reload(model: &Workspace) -> Workspace {
 }
 
 fn close(model: &mut Workspace, tab_id: TabId) {
-    let policy = ClosePolicy { confirm_running_terminal: false };
-    let plan = model.close_plan(CloseTarget::Tab { tab_id }, policy, |_| false).unwrap();
+    let policy = ClosePolicy {
+        confirm_running_terminal: false,
+    };
+    let plan = model
+        .close_plan(CloseTarget::Tab { tab_id }, policy, |_| false)
+        .unwrap();
     model.apply_close(plan, policy, |_| false).unwrap();
 }
 
@@ -65,7 +80,10 @@ fn workers_of_one_provider_share_a_main_tab_and_the_coordinator_has_its_own() {
     let (mut model, space, _) = local_workspace();
     let person = model.spaces()[0].active_tab_id;
     let own = "person".to_owned();
-    let rename = WorkspaceCommand::RenameTab { tab_id: person.unwrap(), title: own.clone() };
+    let rename = WorkspaceCommand::RenameTab {
+        tab_id: person.unwrap(),
+        title: own.clone(),
+    };
     model.apply(rename, 2.).unwrap();
     let start = |model: &mut Workspace, title: &str, agent: Option<&str>| {
         let staged = stage(model, &space, title, agent).unwrap();
@@ -83,12 +101,18 @@ fn workers_of_one_provider_share_a_main_tab_and_the_coordinator_has_its_own() {
     // An owner's command that runs opencode has an id, and a main tab, of its own.
     start(&mut model, "mine", Some("custom-1"));
     let shown = |rows: &[&[&str]]| -> Vec<Vec<String>> {
-        let rows = rows.iter().map(|row| row.iter().map(|t| t.to_string()).collect());
+        let rows = rows
+            .iter()
+            .map(|row| row.iter().map(|t| t.to_string()).collect());
         std::iter::once(vec![own.clone()]).chain(rows).collect()
     };
     let all = shown(&[&["coordinator"], &["one", "two"], &["review"], &["mine"]]);
     assert_eq!(strip(&model), all);
-    assert_eq!(model.spaces()[0].active_tab_id, person, "nothing comes to the front");
+    assert_eq!(
+        model.spaces()[0].active_tab_id,
+        person,
+        "nothing comes to the front"
+    );
 
     // The runs are gone after a restart, the main tabs of the agents are not.
     let mut again = reload(&model);
@@ -98,7 +122,10 @@ fn workers_of_one_provider_share_a_main_tab_and_the_coordinator_has_its_own() {
 
     // It goes with its last tab, and the next worker makes a new one at the end.
     close(&mut model, codex);
-    assert_eq!(strip(&model), shown(&[&["coordinator"], &["one", "two"], &["mine"]]));
+    assert_eq!(
+        strip(&model),
+        shown(&[&["coordinator"], &["one", "two"], &["mine"]])
+    );
     start(&mut model, "next", Some("codex"));
     let after = shown(&[&["coordinator"], &["one", "two"], &["mine"], &["next"]]);
     assert_eq!(strip(&model), after);
@@ -112,13 +139,21 @@ fn a_start_joins_neither_the_main_tab_in_use_nor_a_page_s() {
     let first = stage(&model, &space, "one", Some("codex")).unwrap();
     model = first.model;
     // The person looks at the codex tab; the coordinator still stands alone.
-    model.apply(WorkspaceCommand::FocusTab { tab_id: first.tab }, 2.).unwrap();
+    model
+        .apply(WorkspaceCommand::FocusTab { tab_id: first.tab }, 2.)
+        .unwrap();
     model = stage(&model, &space, "coordinator", None).unwrap().model;
     model.spaces_mut()[0].use_card_of(person);
     model = stage(&model, &space, "two", Some("codex")).unwrap().model;
     let strip = strip(&model);
     assert_eq!(strip.len(), 3);
-    assert_eq!(strip[1..], [vec!["one".to_owned(), "two".into()], vec!["coordinator".into()]]);
+    assert_eq!(
+        strip[1..],
+        [
+            vec!["one".to_owned(), "two".into()],
+            vec!["coordinator".into()]
+        ]
+    );
     assert_eq!(model.spaces()[0].active_tab_id, Some(first.tab));
 }
 
@@ -128,15 +163,30 @@ fn the_next_task_gets_a_new_pane_in_the_same_tab() {
     let mut first = stage(&model, &space, "worker", Some("codex")).unwrap();
     bind(&mut first, &space, 42).unwrap();
     let mut next = again(&first.model, &space, first.tab, first.leaf).unwrap();
-    assert_eq!((next.tab, next.leaf, &next.root), (first.tab, first.leaf, &root));
+    assert_eq!(
+        (next.tab, next.leaf, &next.root),
+        (first.tab, first.leaf, &root)
+    );
     next.renew().unwrap();
     assert_ne!(next.leaf, first.leaf);
     bind(&mut next, &space, 43).unwrap();
     let tabs = |m: &Workspace| {
-        m.spaces()[0].tabs.iter().map(|t| (t.id, t.title.clone())).collect::<Vec<_>>()
+        m.spaces()[0]
+            .tabs
+            .iter()
+            .map(|t| (t.id, t.title.clone()))
+            .collect::<Vec<_>>()
     };
-    assert_eq!(tabs(&next.model), tabs(&first.model), "no tab comes or goes");
-    assert_eq!(strip(&next.model), strip(&first.model), "in the same main tab");
+    assert_eq!(
+        tabs(&next.model),
+        tabs(&first.model),
+        "no tab comes or goes"
+    );
+    assert_eq!(
+        strip(&next.model),
+        strip(&first.model),
+        "in the same main tab"
+    );
     assert!(terminal_leaf(&next.model, first.tab, first.leaf).is_none());
     let (terminal, _) = terminal_leaf(&next.model, next.tab, next.leaf).unwrap();
     assert_eq!(terminal.active_leaf_id, next.leaf);
@@ -178,7 +228,6 @@ fn bind_projects_local_target_and_rebinds_idempotently() {
         tyller_state::workspace::PtyInstanceId("local-42".into())
     );
     assert_eq!(target.pty_id, 42);
-
 }
 
 #[test]
@@ -232,8 +281,12 @@ fn run(
         session_id: ID.into(),
     };
     let space = session.model.active_id().unwrap().to_owned();
-    let request =
-        ContinuedTerminal { space_id: &space, cwd, granted_root, identity: &identity };
+    let request = ContinuedTerminal {
+        space_id: &space,
+        cwd,
+        granted_root,
+        identity: &identity,
+    };
     let checks = std::cell::Cell::new(0);
     let taken_back = std::cell::RefCell::new(Vec::new());
     let result = admit_continued(
@@ -243,7 +296,11 @@ fn run(
         ContinueDeps {
             check_grant: &|| {
                 let at = checks.replace(checks.get() + 1);
-                if grants[at] { Ok(()) } else { Err("revoked".into()) }
+                if grants[at] {
+                    Ok(())
+                } else {
+                    Err("revoked".into())
+                }
             },
             authorized: &|_| true,
             spawn: &|_, _, _| spawn.clone(),
@@ -261,13 +318,26 @@ fn a_continued_session_is_published_with_its_terminal_and_without_its_id() {
     for granted in [Some(root.as_path()), None] {
         let mut session = continuing(Some(&fs::to_canon(&root)));
         let stream = StateStream::default();
-        let (result, taken_back) =
-            run(&mut session, &stream, &root, granted, &[true, true], Ok(42), Ok(()));
+        let (result, taken_back) = run(
+            &mut session,
+            &stream,
+            &root,
+            granted,
+            &[true, true],
+            Ok(42),
+            Ok(()),
+        );
         let (tab, pty) = result.unwrap();
         assert_eq!((pty, taken_back), (42, vec![]));
-        let shown = session.model.spaces()[0].tabs.iter().find(|t| t.id == tab).unwrap();
+        let shown = session.model.spaces()[0]
+            .tabs
+            .iter()
+            .find(|t| t.id == tab)
+            .unwrap();
         assert_eq!(shown.title, "Claude Code");
-        let TabKind::Terminal(terminal) = &shown.kind else { panic!("terminal") };
+        let TabKind::Terminal(terminal) = &shown.kind else {
+            panic!("terminal")
+        };
         assert_eq!(terminal.private, granted.is_none());
         assert!(leaf_ref_in(&session.model, pty).is_none());
 
@@ -277,7 +347,10 @@ fn a_continued_session_is_published_with_its_terminal_and_without_its_id() {
             stream.topic_value("workspace").unwrap(),
             stream.topic_value(&format!("space:{space}")).unwrap()
         );
-        assert!(page.contains("local-42"), "the page gets the tab with its terminal");
+        assert!(
+            page.contains("local-42"),
+            "the page gets the tab with its terminal"
+        );
         let saved = persistence::save_workspace(&session.model).unwrap();
         let saved = String::from_utf8(saved).unwrap();
         assert!(saved.contains("Claude Code"));
@@ -293,7 +366,13 @@ fn a_failed_continue_leaves_no_tab_and_no_terminal() {
     let no = |why: &str| why.to_owned();
     let cases = [
         ("spawn", vec![true, true], Err(no("spawn")), ok(), vec![]),
-        ("record", vec![true, true], Ok(42), Err(no("record")), vec![42]),
+        (
+            "record",
+            vec![true, true],
+            Ok(42),
+            Err(no("record")),
+            vec![42],
+        ),
         ("revoked", vec![false], Ok(42), ok(), vec![]),
         ("revoked", vec![true, false], Ok(42), ok(), vec![42]),
     ];
@@ -301,13 +380,23 @@ fn a_failed_continue_leaves_no_tab_and_no_terminal() {
         let mut session = continuing(Some(&fs::to_canon(&root)));
         let (before, stamp) = (view_bytes(&session.model), session.stamp.clone());
         let stream = StateStream::default();
-        let (result, taken_back) =
-            run(&mut session, &stream, &root, Some(&root), &grants, spawn, record);
+        let (result, taken_back) = run(
+            &mut session,
+            &stream,
+            &root,
+            Some(&root),
+            &grants,
+            spawn,
+            record,
+        );
         assert_eq!(result.unwrap_err(), why);
         assert_eq!(taken_back, expected);
         assert_eq!(view_bytes(&session.model), before);
         assert_eq!(session.stamp, stamp);
-        assert!(stream.topic_value("workspace").is_none(), "nothing was published");
+        assert!(
+            stream.topic_value("workspace").is_none(),
+            "nothing was published"
+        );
     }
 }
 
@@ -322,7 +411,15 @@ fn a_continue_outside_the_granted_root_starts_nothing() {
     let stream = StateStream::default();
     let mut refused = |cwd: &Path, granted: &Path| {
         let spawn = Err("started".into());
-        let run = run(&mut session, &stream, cwd, Some(granted), &[true, true], spawn, Ok(()));
+        let run = run(
+            &mut session,
+            &stream,
+            cwd,
+            Some(granted),
+            &[true, true],
+            spawn,
+            Ok(()),
+        );
         assert_eq!(run.0.unwrap_err(), "Session access has changed.");
     };
     refused(&other, &root);

@@ -58,7 +58,12 @@ type Cache = HashMap<String, Entry>;
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 
 pub(super) fn clients(refresh: bool) -> Vec<Value> {
-    clients_at(std::env::var_os("PATH"), home_dir(), refresh, Instant::now())
+    clients_at(
+        std::env::var_os("PATH"),
+        home_dir(),
+        refresh,
+        Instant::now(),
+    )
 }
 
 fn clients_at(
@@ -205,7 +210,13 @@ fn client(
     installed: Option<bool>,
     auth: Option<&'static str>,
 ) -> Value {
-    client_with_pending(provider, installed.unwrap_or(version.is_some()), version.as_deref(), auth.unwrap_or("Unknown"), false)
+    client_with_pending(
+        provider,
+        installed.unwrap_or(version.is_some()),
+        version.as_deref(),
+        auth.unwrap_or("Unknown"),
+        false,
+    )
 }
 
 fn client_with_pending(
@@ -253,11 +264,17 @@ pub(super) fn run_command(
     for (is_stderr, pipe) in [
         (
             false,
-            child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
+            child
+                .stdout
+                .take()
+                .map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
         ),
         (
             true,
-            child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
+            child
+                .stderr
+                .take()
+                .map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
         ),
     ] {
         let Some(pipe) = pipe else {
@@ -320,7 +337,13 @@ fn run_bounded(
 }
 
 fn probe_version(path: &Path, dirs: &[PathBuf]) -> Option<String> {
-    let (stdout, stderr) = run_bounded(path, dirs, &["--version"], VERSION_TIMEOUT, MAX_VERSION_BYTES)?;
+    let (stdout, stderr) = run_bounded(
+        path,
+        dirs,
+        &["--version"],
+        VERSION_TIMEOUT,
+        MAX_VERSION_BYTES,
+    )?;
     parse_version(&stdout).or_else(|| parse_version(&stderr))
 }
 
@@ -367,7 +390,11 @@ fn parse_claude_auth(text: &str) -> &'static str {
         }
         if let Ok(value) = serde_json::from_str::<Value>(line) {
             if let Some(logged_in) = value.get("loggedIn").and_then(Value::as_bool) {
-                return if logged_in { "Authenticated" } else { "NotAuthenticated" };
+                return if logged_in {
+                    "Authenticated"
+                } else {
+                    "NotAuthenticated"
+                };
             }
         }
     }
@@ -377,7 +404,11 @@ fn parse_claude_auth(text: &str) -> &'static str {
 /// Recognize only the exact known `codex login status` positive and negative
 /// lines; raw output is never returned or logged.
 fn parse_codex_auth(text: &str) -> &'static str {
-    let line = text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
     let lower = line.to_ascii_lowercase();
     if lower == "not logged in" {
         "NotAuthenticated"
@@ -416,11 +447,10 @@ pub(super) fn parse_version(text: &str) -> Option<String> {
     None
 }
 
-
 mod paths;
 
-pub(super) use paths::{find_tool, trusted_paths};
 use paths::{cli_command, home_dir, read_bounded};
+pub(super) use paths::{find_tool, trusted_paths};
 
 #[cfg(test)]
 mod tests;

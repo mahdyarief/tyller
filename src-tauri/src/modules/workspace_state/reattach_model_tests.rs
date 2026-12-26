@@ -27,7 +27,12 @@ fn first_tab(model: &Workspace, space_id: &str) -> u32 {
 
 fn hosted_leaf_at(model: &Workspace, space_id: &str, tab_id: u32) -> HostedLeaf {
     let mut panes = Vec::new();
-    for tab in model.spaces().iter().flat_map(|space| &space.tabs).filter(|tab| tab.id == tab_id) {
+    for tab in model
+        .spaces()
+        .iter()
+        .flat_map(|space| &space.tabs)
+        .filter(|tab| tab.id == tab_id)
+    {
         if let TabKind::Terminal(terminal) = &tab.kind {
             collect_pane_projections(space_id, tab_id, &terminal.tree, &mut panes);
         }
@@ -60,7 +65,10 @@ fn browser_reattach_focuses_saved_pane_in_space_shown_by_page() {
     let ids = BTreeSet::from([a.clone()]);
     let step = reattach_model_step(
         &mut model,
-        ReattachOrigin::Browser { space_id: &a, space_ids: &ids },
+        ReattachOrigin::Browser {
+            space_id: &a,
+            space_ids: &ids,
+        },
         Some(&leaf),
         7,
         "inst",
@@ -81,7 +89,10 @@ fn browser_reattach_in_main_space_keeps_active_space() {
     let ids = BTreeSet::from([a.clone(), b.clone()]);
     let step = reattach_model_step(
         &mut model,
-        ReattachOrigin::Browser { space_id: &a, space_ids: &ids },
+        ReattachOrigin::Browser {
+            space_id: &a,
+            space_ids: &ids,
+        },
         None,
         7,
         "inst",
@@ -100,13 +111,18 @@ fn browser_reattach_refuses_ssh_space_without_changes() {
     let ssh = add_space(
         &mut model,
         "Remote",
-        WorkspaceEnv::Ssh { host: tyller_state::workspace::SshHost::try_from("box").unwrap() },
+        WorkspaceEnv::Ssh {
+            host: tyller_state::workspace::SshHost::try_from("box").unwrap(),
+        },
     );
     let ids = BTreeSet::from([ssh.clone()]);
     let before = view_bytes(&model);
     let err = reattach_model_step(
         &mut model,
-        ReattachOrigin::Browser { space_id: &ssh, space_ids: &ids },
+        ReattachOrigin::Browser {
+            space_id: &ssh,
+            space_ids: &ids,
+        },
         None,
         7,
         "inst",
@@ -114,7 +130,10 @@ fn browser_reattach_refuses_ssh_space_without_changes() {
         2.0,
     )
     .unwrap_err();
-    assert_eq!(err, "a terminal of this computer opens only in a local space");
+    assert_eq!(
+        err,
+        "a terminal of this computer opens only in a local space"
+    );
     assert_eq!(view_bytes(&model), before);
 }
 

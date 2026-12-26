@@ -53,7 +53,9 @@ impl SolidAccess {
         let effective_env = scoped::space_workspace(workspace, &meta.env)?;
         let anchor = meta.root.clone().unwrap_or_else(|| root.to_string());
         let (canonical_root, confined) = if meta.env.is_local() {
-            let registry = self.app.state::<super::super::workspace::WorkspaceRegistry>();
+            let registry = self
+                .app
+                .state::<super::super::workspace::WorkspaceRegistry>();
             let canonical_root = trusted_root(&registry, &anchor)?;
             let confined = scoped::confine(&anchor, &canonical_root, root)?;
             (canonical_root, confined)
@@ -143,12 +145,14 @@ impl SolidAccess {
         let tokens = self.scoped_doc_tokens(scope)?;
         let (rec, label, owner_token) = {
             let docs = self.documents.lock().unwrap();
-            let found = tokens
-                .iter()
-                .find_map(|t| {
-                    docs.get(t)
-                        .and_then(|d| d.explorer_roots.get(root_id).cloned().map(|r| (t.clone(), r)))
-                });
+            let found = tokens.iter().find_map(|t| {
+                docs.get(t).and_then(|d| {
+                    d.explorer_roots
+                        .get(root_id)
+                        .cloned()
+                        .map(|r| (t.clone(), r))
+                })
+            });
             let Some((owner_token, rec)) = found else {
                 return Err(AccessError::not_found("explorer root not owned"));
             };
@@ -227,13 +231,8 @@ impl SolidAccess {
                     .await
                     .map_err(|_| AccessError::workspace_unavailable("explorer task failed"))??
                 };
-                explorer::explorer_refresh(
-                    self.app.clone(),
-                    webview,
-                    root_id.to_string(),
-                    confined,
-                )
-                .await
+                explorer::explorer_refresh(self.app.clone(), webview, root_id.to_string(), confined)
+                    .await
             }
             "explorer_set_preferences" => {
                 let prefs = Self::explorer_prefs(args)?;
@@ -268,10 +267,7 @@ impl SolidAccess {
         let obj = args
             .as_object()
             .ok_or_else(|| AccessError::invalid_request("unexpected argument"))?;
-        if obj
-            .keys()
-            .any(|k| k != "spaceId" && k != "path")
-        {
+        if obj.keys().any(|k| k != "spaceId" && k != "path") {
             return Err(AccessError::invalid_request("unexpected argument"));
         }
         let space_id = obj
@@ -324,9 +320,10 @@ impl SolidAccess {
                     // Inside the granted space: accept (and keep canonical
                     // confinement for the initial/root case). Outside: absolute only.
                     if scoped::confine(&display, &canonical, p).is_err()
-                        && !std::path::Path::new(p).is_absolute() {
-                            return Err(AccessError::invalid_request("path must be absolute"));
-                        }
+                        && !std::path::Path::new(p).is_absolute()
+                    {
+                        return Err(AccessError::invalid_request("path must be absolute"));
+                    }
                     p.to_string()
                 }
             };
@@ -353,9 +350,17 @@ pub(super) fn list_scoped_dirs(
     path: Option<&str>,
 ) -> Result<serde_json::Value, AccessError> {
     let display_root = display.trim_end_matches('/');
-    let display_root = if display_root.is_empty() { "/" } else { display_root };
+    let display_root = if display_root.is_empty() {
+        "/"
+    } else {
+        display_root
+    };
     let dir_display = path.unwrap_or(display_root).trim_end_matches('/');
-    let dir_display = if dir_display.is_empty() { display_root } else { dir_display };
+    let dir_display = if dir_display.is_empty() {
+        display_root
+    } else {
+        dir_display
+    };
     if dir_display != display_root {
         scoped::confine(display_root, canonical, dir_display)?;
     }
@@ -364,13 +369,12 @@ pub(super) fn list_scoped_dirs(
     if !real.starts_with(canonical) {
         return Err(AccessError::invalid_request("path escapes space root"));
     }
-    let meta = std::fs::metadata(&real)
-        .map_err(|_| AccessError::not_found("folder not found"))?;
+    let meta = std::fs::metadata(&real).map_err(|_| AccessError::not_found("folder not found"))?;
     if !meta.is_dir() {
         return Err(AccessError::invalid_request("not a folder"));
     }
-    let entries = std::fs::read_dir(&real)
-        .map_err(|_| AccessError::not_found("folder not found"))?;
+    let entries =
+        std::fs::read_dir(&real).map_err(|_| AccessError::not_found("folder not found"))?;
     let mut dirs: Vec<(String, String)> = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();

@@ -15,9 +15,9 @@ mod shell;
 mod terminal;
 
 use std::collections::BTreeMap;
-use std::io::{self, Write};
 #[cfg(test)]
 use std::io::Read;
+use std::io::{self, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread;
@@ -286,12 +286,6 @@ impl Ptys {
         }
     }
 
-
-
-
-
-
-
     /// Every terminal, running and exited, as `HostList` shows them.
     pub fn list(&self) -> Vec<PtyInfo> {
         self.inner
@@ -342,16 +336,25 @@ impl Ptys {
         expected_instance: &str,
     ) -> io::Result<()> {
         if instance != expected_instance {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "terminal host identity changed"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "terminal host identity changed",
+            ));
         }
         let mut inventory = self.inner.lock().unwrap();
-        let pty = inventory.get(&id).cloned().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "terminal no longer exists"))?;
+        let pty = inventory
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "terminal no longer exists"))?;
         let matches_live_session = {
             let info = pty.info.lock().unwrap();
             info.started_ms == started_ms && info.exit.is_none()
         };
         if !matches_live_session || !pty.clients.lock().unwrap().is_empty() {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "terminal identity changed or terminal is in use"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "terminal identity changed or terminal is in use",
+            ));
         }
         inventory.remove(&id);
         drop(inventory);
@@ -368,7 +371,6 @@ impl Ptys {
             pty.kill(reason);
         }
     }
-
 
     fn get(&self, id: PtyId) -> Option<Arc<Pty>> {
         self.inner.lock().unwrap().get(&id).cloned()

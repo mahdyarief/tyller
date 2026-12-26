@@ -88,7 +88,9 @@ impl Registry {
     }
 
     pub fn human_controlled(&self, run_id: &str) -> bool {
-        self.runs.get(run_id).is_some_and(|run| run.control == Control::Human)
+        self.runs
+            .get(run_id)
+            .is_some_and(|run| run.control == Control::Human)
     }
 
     /// Ends an explicit takeover. The new revision keeps every request made
@@ -103,14 +105,20 @@ impl Registry {
         if !view.permissions.allows(Permission::Takeover) {
             return Err(RegistryError::MissingPermission);
         }
-        let run = self.runs.get_mut(run_id).ok_or(RegistryError::WorkerNotFound)?;
+        let run = self
+            .runs
+            .get_mut(run_id)
+            .ok_or(RegistryError::WorkerNotFound)?;
         if run.scope != key {
             return Err(RegistryError::CrossScope);
         }
         if run.worker_revision != expected_revision || run.control != Control::Human {
             return Err(RegistryError::StaleContext);
         }
-        run.worker_revision = run.worker_revision.checked_add(1).ok_or(RegistryError::Capacity)?;
+        run.worker_revision = run
+            .worker_revision
+            .checked_add(1)
+            .ok_or(RegistryError::Capacity)?;
         run.control = Control::Agent;
         Ok(run.worker_revision)
     }

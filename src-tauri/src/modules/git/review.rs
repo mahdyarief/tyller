@@ -233,7 +233,11 @@ pub(super) fn head_or_empty(repo: &ResolvedGitDirectory) -> Result<String> {
     }
 }
 
-pub(super) fn merge_base_of(repo: &ResolvedGitDirectory, a: &str, b: &str) -> Result<Option<String>> {
+pub(super) fn merge_base_of(
+    repo: &ResolvedGitDirectory,
+    a: &str,
+    b: &str,
+) -> Result<Option<String>> {
     let output = run(repo, os_args(["merge-base", a, b]))?;
     if output.timed_out {
         return Err(GitError::TimedOut("git merge-base"));
@@ -264,7 +268,11 @@ pub fn merge_base(
     merge_base_of(&repo, &a, &b)
 }
 
-pub(super) fn diff_command(flags: &[&str], scope: &ResolvedScope, pathspecs: &[String]) -> Vec<OsString> {
+pub(super) fn diff_command(
+    flags: &[&str],
+    scope: &ResolvedScope,
+    pathspecs: &[String],
+) -> Vec<OsString> {
     let mut args = os_args([
         "--literal-pathspecs",
         "-c",
@@ -450,8 +458,6 @@ impl<'a> ReviewRead<'a> {
 }
 
 mod summary;
-pub use summary::*;
-use summary::UntrackedRead;
 #[cfg(test)]
 use summary::list_untracked;
 use summary::read_review_file;
@@ -461,12 +467,10 @@ use summary::separate_scopes;
 use summary::summarize_untracked;
 use summary::tracked_summary;
 use summary::untracked_entry;
+use summary::UntrackedRead;
+pub use summary::*;
 
 mod file;
-pub use file::*;
-use file::FileFacts;
-#[cfg(test)]
-use file::SideContent;
 use file::fetch_parsed;
 use file::file_facts;
 use file::incomplete_diff;
@@ -478,6 +482,10 @@ use file::read_rev_side;
 use file::review_facts;
 #[cfg(test)]
 use file::review_patch;
+use file::FileFacts;
+#[cfg(test)]
+use file::SideContent;
+pub use file::*;
 
 mod apply;
 pub use apply::*;

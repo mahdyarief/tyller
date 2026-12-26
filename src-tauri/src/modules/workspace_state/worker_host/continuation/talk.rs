@@ -24,8 +24,9 @@ impl Hands {
                 self.prompt_at = now;
                 self.working = true;
             }
-            HookKind::Stop | HookKind::StopFailure | HookKind::Interrupt
-            | HookKind::SessionEnd => self.working = false,
+            HookKind::Stop | HookKind::StopFailure | HookKind::Interrupt | HookKind::SessionEnd => {
+                self.working = false
+            }
             _ => {}
         }
     }
@@ -47,11 +48,18 @@ pub(in super::super) struct Talk {
 
 impl Talk {
     pub(in super::super) fn new(root: &str, ended: Ended) -> Self {
-        Self { root: root.into(), ended, ..Self::default() }
+        Self {
+            root: root.into(),
+            ended,
+            ..Self::default()
+        }
     }
     /// A custom agent's hooks carry the name of the program it runs.
     pub(in super::super) fn run_by(mut self, provider: &str, launch: &Launch) -> Self {
-        let name = launch.argv.first().map(|program| agent_resume::hook_name(provider, program));
+        let name = launch
+            .argv
+            .first()
+            .map(|program| agent_resume::hook_name(provider, program));
         self.reports_as = name.filter(|name| *name != provider).map(str::to_owned);
         self
     }

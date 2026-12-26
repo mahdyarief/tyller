@@ -1,18 +1,23 @@
-use super::*;
 use super::io_commands::can_present;
+use super::*;
 use tauri::Manager;
 
 // ── Wave 1 lifecycle: reconcile, attach, detach, stop, open_view ──────
 // Register these in lib.rs (integrator, Wave 2) alongside removing the
 // startup close-all. Signatures use single named arguments per contract.
 
-fn route_view(webview: &tauri::Webview, state: &PtyState, target: &reconcile::Target)
-    -> Result<(), reconcile::LifecycleError>
-{
+fn route_view(
+    webview: &tauri::Webview,
+    state: &PtyState,
+    target: &reconcile::Target,
+) -> Result<(), reconcile::LifecycleError> {
     let app = webview.app_handle();
     app.state::<crate::modules::workspace_state::WorkspaceService>()
         .with_space_window(&target.pane.space_id.0, webview.label(), || {
-            state.hub.submit(Command::MoveView { id: target.pty_id, label: Arc::from(webview.label()) });
+            state.hub.submit(Command::MoveView {
+                id: target.pty_id,
+                label: Arc::from(webview.label()),
+            });
             crate::modules::agent_state::move_terminal(app, target.pty_id, webview.label());
         })
 }
@@ -35,8 +40,7 @@ pub async fn pty_attach(
     // A saved hosted pane this run has not joined yet (a Retry, or a host
     // that was down at boot): join it now, or free the pane when its shell
     // is gone so it reopens fresh. Host IO stays off the async workers.
-    if state.reconcile.owner(&target.pane).is_none()
-        && hosted_client::is_hosted(&target.host_id.0)
+    if state.reconcile.owner(&target.pane).is_none() && hosted_client::is_hosted(&target.host_id.0)
     {
         let app = webview.app_handle().clone();
         let wanted = target.clone();
@@ -122,7 +126,10 @@ pub(crate) fn adopt_saved(
     let state = app.state::<PtyState>();
     for leaf in leaves {
         if let Err(error) = adopt(app, &state, &leaf) {
-            log::warn!("could not join hosted terminal {}: {error}", leaf.target.pty_id);
+            log::warn!(
+                "could not join hosted terminal {}: {error}",
+                leaf.target.pty_id
+            );
         }
     }
 }
@@ -328,12 +335,7 @@ pub async fn pty_open_view(
             // Setting disabled: do not type, leave the id stored.
             if resume_enabled {
                 if let Some(line) = crate::modules::agent_resume::resume_line_for(&session_ref) {
-                    let session = state
-                        .sessions
-                        .read()
-                        .unwrap()
-                        .get(&spawned_id)
-                        .cloned();
+                    let session = state.sessions.read().unwrap().get(&spawned_id).cloned();
                     if let Some(session) = session {
                         let clear_app = app.clone();
                         let clear_id = spawned_id;

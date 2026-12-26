@@ -1,5 +1,5 @@
-use super::{fs, write_if_changed, CommandBuilder, PathBuf};
 use super::super::FISH_REINSTALL_PROMPT;
+use super::{fs, write_if_changed, CommandBuilder, PathBuf};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ShellKind {

@@ -21,8 +21,8 @@ use std::thread;
 
 use tyller_remote_protocol::frame::{read_frame, write_frame, FrameError, MAX_FRAME};
 use tyller_remote_protocol::handshake::{
-    negotiate, Hello, CAP_HOST, CAP_HOST_DETACHED, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY,
-    CAP_PTY, CAP_WORKSPACE,
+    negotiate, Hello, CAP_HOST, CAP_HOST_DETACHED, CAP_HOST_EXIT_MEMORY, CAP_HOST_REPLAY, CAP_PTY,
+    CAP_WORKSPACE,
 };
 use tyller_remote_protocol::message::{decode, encode, Call, CallId, Envelope, Reply, WireError};
 use tyller_workspace_core::workspace::Workspace;
@@ -102,7 +102,11 @@ pub fn serve_with_ptys(
             CAP_HOST_DETACHED,
         ]
     } else {
-        &[CAP_WORKSPACE, CAP_PTY, tyller_remote_protocol::handshake::CAP_SHELLS]
+        &[
+            CAP_WORKSPACE,
+            CAP_PTY,
+            tyller_remote_protocol::handshake::CAP_SHELLS,
+        ]
     };
     let ours = Hello::local(PROGRAM, &options.version, caps);
     send(&output, &Envelope::Hello(ours.clone()))?;
@@ -271,7 +275,13 @@ fn read_loop(input: &mut impl Read, session: &Session) -> io::Result<()> {
                 call: Call::HostList,
             } => {
                 if !host_mode {
-                    respond(output, id, Err(WireError::Protocol("this peer has no host mode (host.v1)".into())))?;
+                    respond(
+                        output,
+                        id,
+                        Err(WireError::Protocol(
+                            "this peer has no host mode (host.v1)".into(),
+                        )),
+                    )?;
                 } else {
                     respond(output, id, Ok(Reply::HostPtys(ptys.list())))?;
                 }
@@ -281,7 +291,13 @@ fn read_loop(input: &mut impl Read, session: &Session) -> io::Result<()> {
                 call: Call::PtyAttach { id: pty, after_seq },
             } => {
                 if !host_mode {
-                    respond(output, id, Err(WireError::Protocol("this peer has no host mode (host.v1)".into())))?;
+                    respond(
+                        output,
+                        id,
+                        Err(WireError::Protocol(
+                            "this peer has no host mode (host.v1)".into(),
+                        )),
+                    )?;
                 } else {
                     let result = ptys
                         .attach_at(pty, client_id, emit.clone(), after_seq)
@@ -292,23 +308,49 @@ fn read_loop(input: &mut impl Read, session: &Session) -> io::Result<()> {
             }
             Envelope::Request {
                 id,
-                call: Call::PtyAttachDetached { id: pty, started_ms, instance, after_seq },
+                call:
+                    Call::PtyAttachDetached {
+                        id: pty,
+                        started_ms,
+                        instance,
+                        after_seq,
+                    },
             } => {
                 let result = if host_mode {
-                    ptys.attach_detached(pty, started_ms, &instance, client_id, emit.clone(), after_seq)
-                        .map(Reply::PtySnapshot)
-                        .map_err(|error| WireError::from_io(&error))
+                    ptys.attach_detached(
+                        pty,
+                        started_ms,
+                        &instance,
+                        client_id,
+                        emit.clone(),
+                        after_seq,
+                    )
+                    .map(Reply::PtySnapshot)
+                    .map_err(|error| WireError::from_io(&error))
                 } else {
-                    Err(WireError::Protocol("this peer has no host mode (host.v1)".into()))
+                    Err(WireError::Protocol(
+                        "this peer has no host mode (host.v1)".into(),
+                    ))
                 };
                 respond(output, id, result)?;
             }
             Envelope::Request {
                 id,
-                call: Call::PtyClaimSize { id: pty, cols, rows },
+                call:
+                    Call::PtyClaimSize {
+                        id: pty,
+                        cols,
+                        rows,
+                    },
             } => {
                 if !host_mode {
-                    respond(output, id, Err(WireError::Protocol("this peer has no host mode (host.v1)".into())))?;
+                    respond(
+                        output,
+                        id,
+                        Err(WireError::Protocol(
+                            "this peer has no host mode (host.v1)".into(),
+                        )),
+                    )?;
                 } else {
                     let result = ptys
                         .claim_size(pty, client_id, cols, rows)
@@ -319,14 +361,21 @@ fn read_loop(input: &mut impl Read, session: &Session) -> io::Result<()> {
             }
             Envelope::Request {
                 id,
-                call: Call::PtyCloseDetached { id: pty, started_ms, instance },
+                call:
+                    Call::PtyCloseDetached {
+                        id: pty,
+                        started_ms,
+                        instance,
+                    },
             } => {
                 let result = if host_mode {
                     ptys.close_detached(pty, started_ms, &instance, ptys.instance_id())
                         .map(|()| Reply::Unit)
                         .map_err(|error| WireError::from_io(&error))
                 } else {
-                    Err(WireError::Protocol("this peer has no host mode (host.v1)".into()))
+                    Err(WireError::Protocol(
+                        "this peer has no host mode (host.v1)".into(),
+                    ))
                 };
                 respond(output, id, result)?;
             }

@@ -19,8 +19,10 @@ impl StateHub {
         let inner = self.inner.lock().unwrap();
         match inner.topics.get(topic)? {
             TopicValue::Object(map) => {
-                let obj: serde_json::Map<String, Value> =
-                    map.iter().map(|(k, v)| (k.clone(), (**v).clone())).collect();
+                let obj: serde_json::Map<String, Value> = map
+                    .iter()
+                    .map(|(k, v)| (k.clone(), (**v).clone()))
+                    .collect();
                 Some(Value::Object(obj))
             }
             TopicValue::Other(value) => Some((**value).clone()),
@@ -33,8 +35,10 @@ impl StateHub {
         let tv = inner.private_topics.get(label)?.get(topic)?;
         match tv {
             TopicValue::Object(map) => {
-                let obj: serde_json::Map<String, Value> =
-                    map.iter().map(|(k, v)| (k.clone(), (**v).clone())).collect();
+                let obj: serde_json::Map<String, Value> = map
+                    .iter()
+                    .map(|(k, v)| (k.clone(), (**v).clone()))
+                    .collect();
                 Some(Value::Object(obj))
             }
             TopicValue::Other(value) => Some((**value).clone()),

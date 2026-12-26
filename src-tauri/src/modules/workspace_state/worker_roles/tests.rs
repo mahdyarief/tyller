@@ -58,13 +58,18 @@ fn old_and_damaged_approval_values_mean_ask() {
     ] {
         let mut value = serde_json::to_value(sample()).unwrap();
         value["approval"] = raw.clone();
-        let team: Team = serde_json::from_value(value)
-            .unwrap_or_else(|e| panic!("{raw}: {e}"));
+        let team: Team = serde_json::from_value(value).unwrap_or_else(|e| panic!("{raw}: {e}"));
         assert_eq!(team.approval_mode(), expected, "{raw}");
     }
-    let always = Team { approval: Some(Approval::Always), ..sample() };
+    let always = Team {
+        approval: Some(Approval::Always),
+        ..sample()
+    };
     assert_eq!(serde_json::to_value(&always).unwrap()["approval"], "always");
-    let ask = Team { approval: Some(Approval::Ask), ..sample() };
+    let ask = Team {
+        approval: Some(Approval::Ask),
+        ..sample()
+    };
     assert_eq!(serde_json::to_value(&ask).unwrap()["approval"], "ask");
 }
 
@@ -76,13 +81,19 @@ fn allowed_models_limit_named_models_only() {
     };
     let mut team = sample();
     assert!(team.check_model("codex", Some("anything")).is_ok());
-    assert_eq!(team.check_model("codex", Some("-m")), Err("invalid_params".into()));
+    assert_eq!(
+        team.check_model("codex", Some("-m")),
+        Err("invalid_params".into())
+    );
     team.models = vec![entry("codex", "gpt-5")];
     assert!(team.validate().is_ok());
     assert!(team.check_model("codex", None).is_ok());
     assert!(team.check_model("codex", Some("gpt-5")).is_ok());
     for (provider, model) in [("codex", "gpt-6"), ("claude", "gpt-5")] {
-        assert_eq!(team.check_model(provider, Some(model)), Err("model_not_allowed".into()));
+        assert_eq!(
+            team.check_model(provider, Some(model)),
+            Err("model_not_allowed".into())
+        );
     }
     team.models = vec![entry("codex", "--yolo")];
     assert_eq!(team.validate(), Err("invalid_model".into()));

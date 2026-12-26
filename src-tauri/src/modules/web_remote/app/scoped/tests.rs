@@ -31,23 +31,34 @@ fn confine_workspace_allows_inside_root_and_rejects_escapes() {
     // symlink out rejected
     #[cfg(unix)]
     for link in ["linkout", "dangling", "dangling/new.txt"] {
-        assert!(confine_workspace(&ws, root_path, &root.join(link).to_string_lossy()).is_err(), "{link}");
+        assert!(
+            confine_workspace(&ws, root_path, &root.join(link).to_string_lossy()).is_err(),
+            "{link}"
+        );
     }
     // outside root rejected
     assert!(confine_workspace(&ws, root_path, &outside.to_string_lossy()).is_err());
     // .. rejected
-    assert!(confine_workspace(&ws, root_path, &format!("{}/../outside.txt", root.display())).is_err());
+    assert!(confine_workspace(
+        &ws,
+        root_path,
+        &format!("{}/../outside.txt", root.display())
+    )
+    .is_err());
     // not absolute rejected
     assert!(confine_workspace(&ws, root_path, "relative.txt").is_err());
     // an unreachable server is refused, even for a path inside the root
-    let offline = tyller_workspace_core::unavailable::Unavailable::new(WorkspaceEnv::Local, "offline");
+    let offline =
+        tyller_workspace_core::unavailable::Unavailable::new(WorkspaceEnv::Local, "offline");
     assert!(confine_workspace(&offline, root_path, &file.to_string_lossy()).is_err());
     // a root opened through a symlink is accepted
     #[cfg(unix)]
     {
         let alias = dir.path().join("alias");
         std::os::unix::fs::symlink(&root, &alias).unwrap();
-        assert!(confine_workspace(&ws, root_path, &alias.join("file.txt").to_string_lossy()).is_ok());
+        assert!(
+            confine_workspace(&ws, root_path, &alias.join("file.txt").to_string_lossy()).is_ok()
+        );
     }
 }
 
@@ -71,7 +82,10 @@ fn workers_topic_needs_the_space_and_its_view_grant() {
     let state = crate::modules::web_remote::WebRemoteState::default();
     let devices = state.devices();
     let spaces: std::collections::BTreeSet<String> = ["a".into(), "b".into()].into();
-    let app_only = Grant { app: true, ..Default::default() };
+    let app_only = Grant {
+        app: true,
+        ..Default::default()
+    };
     let (device, _) = devices.add_with_grant_and_spaces("browser", app_only, spaces.clone());
     let epoch = || devices.inventory()[0].grant_epoch;
     let scope = || AccessScope {
@@ -85,16 +99,30 @@ fn workers_topic_needs_the_space_and_its_view_grant() {
     // App is full access: every assigned Space shows workers until switched off.
     assert!(may_view_workers(&devices, &scope(), "a"));
     assert!(may_view_workers(&devices, &scope(), "b"));
-    let view = OrchestrationGrant { view: true, ..Default::default() };
+    let view = OrchestrationGrant {
+        view: true,
+        ..Default::default()
+    };
     devices
         .set_orchestration_grant(&device.id, epoch(), "b", OrchestrationGrant::default())
         .unwrap();
-    devices.set_orchestration_grant(&device.id, epoch(), "a", view).unwrap();
+    devices
+        .set_orchestration_grant(&device.id, epoch(), "a", view)
+        .unwrap();
     let subscribed = scope();
     assert!(may_view_workers(&devices, &subscribed, "a"));
-    assert!(!may_view_workers(&devices, &subscribed, "b"), "switched off");
-    let elsewhere = AccessScope { space_ids: ["b".into()].into(), ..scope() };
-    assert!(!may_view_workers(&devices, &elsewhere, "a"), "Space not granted");
+    assert!(
+        !may_view_workers(&devices, &subscribed, "b"),
+        "switched off"
+    );
+    let elsewhere = AccessScope {
+        space_ids: ["b".into()].into(),
+        ..scope()
+    };
+    assert!(
+        !may_view_workers(&devices, &elsewhere, "a"),
+        "Space not granted"
+    );
     // Revoked while subscribed: the same check runs again for every frame.
     devices
         .set_orchestration_grant(&device.id, epoch(), "a", OrchestrationGrant::default())
@@ -120,13 +148,27 @@ fn workers_topic_needs_the_space_and_its_view_grant() {
     };
     let current = watcher_scope();
     devices
-        .set_orchestration_grant(&watcher.id, current.grant_epoch, "a", OrchestrationGrant::default())
+        .set_orchestration_grant(
+            &watcher.id,
+            current.grant_epoch,
+            "a",
+            OrchestrationGrant::default(),
+        )
         .unwrap();
     let after = watcher_scope();
     assert!(may_view_workers(&devices, &after, "b"));
     assert!(!may_view_workers(&devices, &after, "a"), "switched off");
-    assert!(devices.update(&watcher.id, Grant { app: false, ..Grant::ALL }));
-    assert!(!may_view_workers(&devices, &watcher_scope(), "b"), "revoked while connected");
+    assert!(devices.update(
+        &watcher.id,
+        Grant {
+            app: false,
+            ..Grant::ALL
+        }
+    ));
+    assert!(
+        !may_view_workers(&devices, &watcher_scope(), "b"),
+        "revoked while connected"
+    );
 }
 
 #[test]
@@ -335,7 +377,10 @@ fn unsubscribe_keeps_the_root_record() {
     assert!(doc.explorer_roots.contains_key("7"));
     assert!(doc.subscriptions.contains("explorer:7"));
     doc.subscriptions.remove("explorer:7");
-    assert!(doc.explorer_roots.contains_key("7"), "record survives unsubscribe");
+    assert!(
+        doc.explorer_roots.contains_key("7"),
+        "record survives unsubscribe"
+    );
     doc.subscriptions.insert("explorer:7:meta".into());
     assert!(legal_topic("explorer:7:meta"));
 }
@@ -366,7 +411,10 @@ fn app_grant_opens_mutating_git_space_limits_hold() {
     let roots = vec![(display.clone(), canon.clone())];
     let inside = format!("{}/repo", display);
     assert!(repo_allowed_by_granted_roots(&roots, &inside));
-    assert!(!repo_allowed_by_granted_roots(&roots, "/definitely/not/granted"));
+    assert!(!repo_allowed_by_granted_roots(
+        &roots,
+        "/definitely/not/granted"
+    ));
     let empty: Vec<(String, std::path::PathBuf)> = vec![];
     assert!(!repo_allowed_by_granted_roots(&empty, &inside));
     // confine itself rejects escape outside a granted root.

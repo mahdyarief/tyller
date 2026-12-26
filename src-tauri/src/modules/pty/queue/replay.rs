@@ -140,13 +140,21 @@ impl OutputQueue {
         let skipped = if base == 0 { 0 } else { safe_start(&bytes) };
         bytes.drain(..skipped);
         let base_now = base + skipped as u64;
-        let first = sizes.iter().rposition(|size| size.0 <= base_now).unwrap_or(0);
+        let first = sizes
+            .iter()
+            .rposition(|size| size.0 <= base_now)
+            .unwrap_or(0);
         let sizes = sizes
             .iter()
             .skip(first)
             .map(|&(at, cols, rows)| (at.saturating_sub(base_now) as usize, cols, rows))
             .collect();
-        ReplayLog { seq, bytes, sizes, cut: base > 0 || sizes_cut }
+        ReplayLog {
+            seq,
+            bytes,
+            sizes,
+            cut: base > 0 || sizes_cut,
+        }
     }
     /// The output from here on is written for this grid; `before` is the one
     /// it replaces, for the first change.
@@ -173,5 +181,7 @@ impl OutputQueue {
     pub fn unwatched(&self) -> bool {
         !self.shown.load(Ordering::Acquire) && self.replay_watch.receiver_count() == 0
     }
-    pub fn replay_subscribe(&self) -> tokio::sync::watch::Receiver<u64> { self.replay_watch.subscribe() }
+    pub fn replay_subscribe(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.replay_watch.subscribe()
+    }
 }

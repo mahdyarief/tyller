@@ -12,7 +12,10 @@ fn tempdir(label: &str) -> PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    p.push(format!("tyller-auth-{label}-{nanos}-{}", std::process::id()));
+    p.push(format!(
+        "tyller-auth-{label}-{nanos}-{}",
+        std::process::id()
+    ));
     fs::create_dir_all(&p).expect("create tempdir");
     fs::canonicalize(&p).expect("canonicalize tempdir")
 }
@@ -55,7 +58,10 @@ fn a_non_unicode_sibling_cannot_alias_an_authorized_root() {
     let reg = WorkspaceRegistry::default();
     reg.authorize(&root).unwrap();
     assert!(reg.is_authorized(&root.join("file.txt")));
-    assert!(!reg.is_authorized(&outside), "a look-alike sibling is not the root");
+    assert!(
+        !reg.is_authorized(&outside),
+        "a look-alike sibling is not the root"
+    );
     assert!(!reg.is_authorized(&outside.join("secret.txt")));
     assert!(
         reg.authorize(&outside).is_err(),
@@ -104,19 +110,37 @@ fn host_paths_name_a_location_in_their_workspace() {
         env: WorkspaceEnv::Local,
         path: path.into(),
     };
-    assert_eq!(location_of_canon("//wsl.localhost/Ubuntu/home/u", true), wsl("Ubuntu", "/home/u"));
-    assert_eq!(location_of_canon("//WSL$/Ubuntu/home/u", true), wsl("Ubuntu", "/home/u"));
-    assert_eq!(location_of_canon("//wsl.localhost/Ubuntu", true), wsl("Ubuntu", "/"));
+    assert_eq!(
+        location_of_canon("//wsl.localhost/Ubuntu/home/u", true),
+        wsl("Ubuntu", "/home/u")
+    );
+    assert_eq!(
+        location_of_canon("//WSL$/Ubuntu/home/u", true),
+        wsl("Ubuntu", "/home/u")
+    );
+    assert_eq!(
+        location_of_canon("//wsl.localhost/Ubuntu", true),
+        wsl("Ubuntu", "/")
+    );
     assert_eq!(location_of_canon("C:/Users/u", true), local("C:/Users/u"));
-    assert_eq!(location_of_canon("//server/share/x", true), local("//server/share/x"));
+    assert_eq!(
+        location_of_canon("//server/share/x", true),
+        local("//server/share/x")
+    );
     // Elsewhere there is no WSL; the same text is a local path.
     assert_eq!(
         location_of_canon("//wsl.localhost/Ubuntu/home/u", false),
         local("//wsl.localhost/Ubuntu/home/u")
     );
     assert_eq!(
-        Location::of_host(Path::new(r"\\?\C:\Users\u")).unwrap().path,
-        if cfg!(windows) { "C:/Users/u" } else { r"\\?\C:\Users\u" }
+        Location::of_host(Path::new(r"\\?\C:\Users\u"))
+            .unwrap()
+            .path,
+        if cfg!(windows) {
+            "C:/Users/u"
+        } else {
+            r"\\?\C:\Users\u"
+        }
     );
 }
 
@@ -136,10 +160,20 @@ fn containment_is_by_component_and_never_crosses_workspaces() {
     assert!(!root.contains(&at(ubuntu(), "/home/user")));
     assert!(!root.contains(&at(ubuntu(), "/home")));
     assert!(
-        root.contains(&at(WorkspaceEnv::Wsl { distro: "ubuntu".into() }, "/home/u/x")),
+        root.contains(&at(
+            WorkspaceEnv::Wsl {
+                distro: "ubuntu".into()
+            },
+            "/home/u/x"
+        )),
         "distro names are case-insensitive"
     );
-    assert!(!root.contains(&at(WorkspaceEnv::Wsl { distro: "Debian".into() }, "/home/u")));
+    assert!(!root.contains(&at(
+        WorkspaceEnv::Wsl {
+            distro: "Debian".into()
+        },
+        "/home/u"
+    )));
     assert!(
         !root.contains(&at(WorkspaceEnv::Local, "/home/u")),
         "a WSL root does not cover the identical local path"
@@ -149,8 +183,18 @@ fn containment_is_by_component_and_never_crosses_workspaces() {
     assert!(at(WorkspaceEnv::Local, "C:/").contains(&at(WorkspaceEnv::Local, "C:/Users")));
 
     let roots: HashSet<Location> = [root.clone()].into();
-    assert!(covered(&at(ubuntu(), "/home/u/x"), &roots, &HashMap::new(), 0));
-    assert!(!covered(&at(WorkspaceEnv::Local, "/home/u/x"), &roots, &HashMap::new(), 0));
+    assert!(covered(
+        &at(ubuntu(), "/home/u/x"),
+        &roots,
+        &HashMap::new(),
+        0
+    ));
+    assert!(!covered(
+        &at(WorkspaceEnv::Local, "/home/u/x"),
+        &roots,
+        &HashMap::new(),
+        0
+    ));
 }
 
 #[test]
@@ -162,7 +206,10 @@ fn drvfs_paths_inside_a_distro_are_the_local_drive() {
         env: WorkspaceEnv::Local,
         path: path.into(),
     };
-    assert_eq!(location_in_workspace(&ubuntu, "/mnt/c/proj", true), local("C:/proj"));
+    assert_eq!(
+        location_in_workspace(&ubuntu, "/mnt/c/proj", true),
+        local("C:/proj")
+    );
     assert_eq!(location_in_workspace(&ubuntu, "/mnt/d", true), local("D:/"));
     for not_a_drive in ["/mnt/cd/x", "/mnt/", "/mnt", "/home/u", "/mnt/1/x"] {
         assert_eq!(
@@ -218,8 +265,16 @@ fn workspace_paths_are_covered_by_component_within_their_workspace() {
     assert!(reg.covers(&WorkspaceEnv::Local, &canonical));
     assert!(reg.covers(&WorkspaceEnv::Local, &format!("{canonical}/src/a.rs")));
     assert!(!reg.covers(&WorkspaceEnv::Local, &format!("{canonical}-sibling")));
-    assert!(within(&WorkspaceEnv::Local, &format!("{canonical}/a"), &canonical));
-    assert!(!within(&WorkspaceEnv::Local, &canonical, &format!("{canonical}/a")));
+    assert!(within(
+        &WorkspaceEnv::Local,
+        &format!("{canonical}/a"),
+        &canonical
+    ));
+    assert!(!within(
+        &WorkspaceEnv::Local,
+        &canonical,
+        &format!("{canonical}/a")
+    ));
 }
 
 #[test]
@@ -329,7 +384,10 @@ fn a_child_that_is_already_authorized_keeps_its_grant() {
     // from the task; that must not replace `task -> main`.
     reg.authorize_derived(&task, &task).unwrap();
     assert!(reg.is_authorized(&task), "the grant still reaches a root");
-    assert_eq!(reg.derived.lock().unwrap().get(&loc(&task)), Some(&loc(&main)));
+    assert_eq!(
+        reg.derived.lock().unwrap().get(&loc(&task)),
+        Some(&loc(&main))
+    );
     assert!(reg.revoke_derived(&task));
     assert!(!reg.is_authorized(&task));
 
@@ -338,7 +396,10 @@ fn a_child_that_is_already_authorized_keeps_its_grant() {
     reg.authorize(&other).unwrap();
     reg.authorize_derived(&task, &main).unwrap();
     reg.authorize_derived(&task, &other).unwrap();
-    assert_eq!(reg.derived.lock().unwrap().get(&loc(&task)), Some(&loc(&main)));
+    assert_eq!(
+        reg.derived.lock().unwrap().get(&loc(&task)),
+        Some(&loc(&main))
+    );
 }
 
 #[test]
@@ -377,7 +438,10 @@ fn concurrent_authorizations_never_leave_a_self_parented_grant() {
     }
     for task in &tasks {
         assert!(reg.is_authorized(task), "{task:?}");
-        assert_eq!(reg.derived.lock().unwrap().get(&loc(task)), Some(&loc(&main)));
+        assert_eq!(
+            reg.derived.lock().unwrap().get(&loc(task)),
+            Some(&loc(&main))
+        );
     }
 }
 

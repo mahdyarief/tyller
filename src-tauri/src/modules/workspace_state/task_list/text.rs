@@ -19,7 +19,10 @@ pub fn validate_title(title: &str) -> Result<(), TaskError> {
         return Err(TaskError::new("invalid_input", "title is too long"));
     }
     if title.chars().any(forbidden) {
-        return Err(TaskError::new("invalid_input", "title has forbidden characters"));
+        return Err(TaskError::new(
+            "invalid_input",
+            "title has forbidden characters",
+        ));
     }
     Ok(())
 }
@@ -29,7 +32,10 @@ pub fn validate_note(note: &str) -> Result<(), TaskError> {
         return Err(TaskError::new("invalid_input", "note is too long"));
     }
     if note.chars().any(forbidden) {
-        return Err(TaskError::new("invalid_input", "note has forbidden characters"));
+        return Err(TaskError::new(
+            "invalid_input",
+            "note has forbidden characters",
+        ));
     }
     Ok(())
 }
@@ -53,7 +59,9 @@ pub(super) fn clean_title(title: &str) -> Option<String> {
 }
 
 pub(super) fn clean_note_or(note: Option<&str>, fallback: &str) -> String {
-    let cleaned = note.map(|text| clean_text(text, MAX_NOTE)).unwrap_or_default();
+    let cleaned = note
+        .map(|text| clean_text(text, MAX_NOTE))
+        .unwrap_or_default();
     if cleaned.trim().is_empty() {
         fallback.to_owned()
     } else {

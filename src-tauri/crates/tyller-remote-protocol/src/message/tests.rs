@@ -467,7 +467,8 @@ fn exec_specs_cross_and_come_back_whole() {
 fn a_non_unicode_argument_is_refused_before_it_is_sent() {
     use std::os::unix::ffi::OsStringExt;
     let mut spec = ExecSpec::from(exec_spec());
-    spec.args.push(std::ffi::OsString::from_vec(b"repo\xff".to_vec()));
+    spec.args
+        .push(std::ffi::OsString::from_vec(b"repo\xff".to_vec()));
     let error = WireExecSpec::try_from(&spec).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
 }
@@ -507,7 +508,10 @@ fn a_file_index_with_bad_offsets_is_refused() {
     })
     .unwrap();
     let packed: tyller_workspace_core::index::Packed = rmp_serde::from_slice(&good).unwrap();
-    assert_eq!(packed.iter().collect::<Vec<_>>(), [("a", false), ("é", true)]);
+    assert_eq!(
+        packed.iter().collect::<Vec<_>>(),
+        [("a", false), ("é", true)]
+    );
 }
 
 #[test]

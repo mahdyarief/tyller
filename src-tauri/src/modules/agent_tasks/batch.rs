@@ -77,7 +77,9 @@ impl Registry {
             .filter_map(|spec| spec.replaces.as_deref())
             .filter(|run| self.holds_slot(&key, run))
             .collect();
-        if self.active_slots(&key) + request.members.len() - freed.len() > MAX_ACTIVE_WORKERS_PER_SPACE {
+        if self.active_slots(&key) + request.members.len() - freed.len()
+            > MAX_ACTIVE_WORKERS_PER_SPACE
+        {
             return Err(RegistryError::SlotLimit);
         }
         self.ensure_record_capacity(2)?;

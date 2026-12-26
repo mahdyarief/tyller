@@ -33,7 +33,10 @@ pub async fn scm_open(
                 .state::<super::super::web_remote::WebRemoteState>()
                 .access()
                 .granted_space_roots_for_token(&token);
-            if !info.as_ref().is_some_and(|i| repo_allowed_by_granted_roots(&roots, &i.repo_root)) {
+            if !info
+                .as_ref()
+                .is_some_and(|i| repo_allowed_by_granted_roots(&roots, &i.repo_root))
+            {
                 return Err("repository is outside the granted space".into());
             }
         }

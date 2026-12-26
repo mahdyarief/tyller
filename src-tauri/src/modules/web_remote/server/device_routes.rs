@@ -96,11 +96,8 @@ pub(super) async fn pair(deps: &Deps, request: Request<ReqBody>) -> Response<Bod
     // here by request data.
     let grant_all = qa_grant_all(deps, peer_loopback, &pairing.code);
     let (info, token) = if grant_all {
-        deps.devices.add_with_grant_and_spaces(
-            name,
-            Grant::ALL,
-            deps.qa_space_ids.clone(),
-        )
+        deps.devices
+            .add_with_grant_and_spaces(name, Grant::ALL, deps.qa_space_ids.clone())
     } else if code_full {
         deps.devices.add_first_full(name, true, all_spaces)
     } else {

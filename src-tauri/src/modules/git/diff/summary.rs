@@ -14,7 +14,12 @@ pub enum FileStatus {
 }
 
 impl FileStatus {
-    pub(in crate::modules::git) fn allows_hunks(self, binary: bool, submodule: bool, symlink: bool) -> bool {
+    pub(in crate::modules::git) fn allows_hunks(
+        self,
+        binary: bool,
+        submodule: bool,
+        symlink: bool,
+    ) -> bool {
         self == Self::Modified && !binary && !submodule && !symlink
     }
 

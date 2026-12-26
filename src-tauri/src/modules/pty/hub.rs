@@ -73,7 +73,10 @@ pub(super) enum Command {
     RemoveWebview {
         label: Arc<str>,
     },
-    MoveView { id: u32, label: Arc<str> },
+    MoveView {
+        id: u32,
+        label: Arc<str>,
+    },
     Register {
         id: u32,
         label: Arc<str>,

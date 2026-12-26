@@ -151,7 +151,12 @@ impl Registry {
         }
     }
 
-    pub(super) fn set_member_state(&mut self, batch_id: &str, member_id: &str, state: MemberStatus) {
+    pub(super) fn set_member_state(
+        &mut self,
+        batch_id: &str,
+        member_id: &str,
+        state: MemberStatus,
+    ) {
         if let Some(batch) = self.batches.get_mut(batch_id) {
             if let Some(member) = batch.members.iter_mut().find(|m| m.id == member_id) {
                 member.state = state;
@@ -183,10 +188,17 @@ impl Registry {
     }
 
     pub(super) fn holds_slot(&self, scope: &ScopeKey, run_id: &str) -> bool {
-        self.runs.get(run_id).is_some_and(|run| &run.scope == scope && run.slot_held)
+        self.runs
+            .get(run_id)
+            .is_some_and(|run| &run.scope == scope && run.slot_held)
     }
 
-    pub(super) fn tab_name_in_use(&self, scope: &ScopeKey, tab_name: &str, except: Option<&str>) -> bool {
+    pub(super) fn tab_name_in_use(
+        &self,
+        scope: &ScopeKey,
+        tab_name: &str,
+        except: Option<&str>,
+    ) -> bool {
         for batch in self.batches.values() {
             if &batch.scope != scope {
                 continue;

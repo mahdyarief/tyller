@@ -9,8 +9,12 @@ use std::os::windows::fs::symlink_dir as create_test_dir_link;
 #[test]
 fn only_the_granted_app_document_can_move_a_space_to_itself_or_main() {
     let scope = AccessScope {
-        session_id: "s1".into(), device_id: "d1".into(), document_id: "doc1".into(),
-        grant_epoch: 1, tab: "tab1".into(), space_ids: ["sp1".to_string()].into_iter().collect(),
+        session_id: "s1".into(),
+        device_id: "d1".into(),
+        document_id: "doc1".into(),
+        grant_epoch: 1,
+        tab: "tab1".into(),
+        space_ids: ["sp1".to_string()].into_iter().collect(),
     };
     let own = "remote-d1-tab1";
     for label in [own, "main"] {
@@ -60,7 +64,10 @@ fn cli_decision_touch_bumps_only_subscribed_doc() {
     docs.insert("t2".into(), other);
     assert!(super::bump_docs_for_topic(&mut docs, "cli-decisions"));
     assert!(docs["t1"].rev > owner_rev);
-    assert_eq!(docs["t2"].rev, other_rev, "unrelated doc must not be bumped");
+    assert_eq!(
+        docs["t2"].rev, other_rev,
+        "unrelated doc must not be bumped"
+    );
     assert!(!super::bump_docs_for_topic(&mut docs, "other"));
 }
 
@@ -79,11 +86,22 @@ fn a_pty_is_streamed_only_as_the_target_it_was_opened_or_joined_as() {
         pty_instance: PtyInstanceId(instance.into()),
         pty_id: id,
     };
-    assert!(target_names_pty(&target("local", "sess-7", "local-7", 7), 7));
-    assert!(!target_names_pty(&target("local", "sess-7", "local-7", 7), 8));
+    assert!(target_names_pty(
+        &target("local", "sess-7", "local-7", 7),
+        7
+    ));
+    assert!(!target_names_pty(
+        &target("local", "sess-7", "local-7", 7),
+        8
+    ));
     let hosted = 1_073_741_948;
     assert!(target_names_pty(
-        &target("tyller-host", &format!("host-{hosted}"), "ec65510ff1a06e47", hosted),
+        &target(
+            "tyller-host",
+            &format!("host-{hosted}"),
+            "ec65510ff1a06e47",
+            hosted
+        ),
         hosted
     ));
     assert!(!target_names_pty(
@@ -94,7 +112,10 @@ fn a_pty_is_streamed_only_as_the_target_it_was_opened_or_joined_as() {
 
 #[test]
 fn agent_command_is_one_short_line() {
-    assert_eq!(agent_command("  claude --resume ").unwrap(), "claude --resume");
+    assert_eq!(
+        agent_command("  claude --resume ").unwrap(),
+        "claude --resume"
+    );
     assert!(agent_command("").is_err());
     assert!(agent_command("claude\nrm -rf ~").is_err());
     assert!(agent_command("a\u{1b}[2J").is_err());
@@ -143,16 +164,22 @@ fn poll_woken_by_switch_space_returns_fresh_snapshot() {
         doc.needs_snapshot = true;
         doc.bump();
         tx.send_modify(|v| *v += 1);
-        assert!(tokio::time::timeout(std::time::Duration::from_secs(5), waiter)
-            .await
-            .is_ok());
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), waiter)
+                .await
+                .is_ok()
+        );
 
         // Post-wake contract (same block as poll's Ok(Ok(())) branch):
         // bump once more cleared the snapshot flag at the NEW rev and
         // frames built from this live doc carry that rev, snapshot:true.
         doc.needs_snapshot = false;
         doc.bump();
-        assert!(doc.rev > rev0, "woken poll rev must exceed since: {}", doc.rev);
+        assert!(
+            doc.rev > rev0,
+            "woken poll rev must exceed since: {}",
+            doc.rev
+        );
         assert_eq!(doc.selected_space.as_deref(), Some("sp-2"));
         let _ = &mut rx;
     });
@@ -198,11 +225,7 @@ fn subscribe_and_explorer_bump_plus_touch_wake_parked_poll_fast() {
             doc.bump();
             tx.send_modify(|v| *v += 1); // == Self::touch()
             assert_eq!(doc.rev, rev0 + 1);
-            let woke = tokio::time::timeout(
-                std::time::Duration::from_millis(100),
-                waiter,
-            )
-            .await;
+            let woke = tokio::time::timeout(std::time::Duration::from_millis(100), waiter).await;
             assert!(
                 woke.is_ok(),
                 "parked poll must wake <100ms after bump+touch (toggle={toggle})"
@@ -213,8 +236,8 @@ fn subscribe_and_explorer_bump_plus_touch_wake_parked_poll_fast() {
 
 #[test]
 fn snapshot_args_reject_extra_and_missing_keys() {
-    let err = only_string_arg(&serde_json::json!({"spaceId":"s","path":"/etc"}), "spaceId")
-        .unwrap_err();
+    let err =
+        only_string_arg(&serde_json::json!({"spaceId":"s","path":"/etc"}), "spaceId").unwrap_err();
     assert_eq!(err.code, "invalid_request");
     assert_eq!(
         only_string_arg(&serde_json::json!({}), "spaceId")
@@ -269,7 +292,12 @@ fn folder_walk_is_cached_inside_60s() {
     assert!(folder_walk_hit(&walks, "sp-1").is_none());
     walks.insert(
         "sp-1".to_string(),
-        FolderWalk { started: Instant::now(), done: true, bytes: Some(42), truncated: false },
+        FolderWalk {
+            started: Instant::now(),
+            done: true,
+            bytes: Some(42),
+            truncated: false,
+        },
     );
     assert_eq!(folder_walk_hit(&walks, "sp-1"), Some((Some(42), false)));
     assert_eq!(folder_walk_hit(&walks, "sp-2"), None);
@@ -380,7 +408,10 @@ fn scm_open_scoped_repo_above_space_unavailable() {
     // A monorepo root above the space root must not be exposed.
     let parent = granted.parent().unwrap();
     let value = scm_root_within(&granted, parent.to_str().unwrap()).unwrap_err();
-    assert_eq!(value["unavailable"], "repository root is outside this space");
+    assert_eq!(
+        value["unavailable"],
+        "repository root is outside this space"
+    );
 }
 
 #[test]
@@ -611,8 +642,14 @@ fn list_dirs_host_root_allows_absolute_path_and_walks_to_root() {
     std::fs::create_dir(&child).unwrap();
     let host = std::path::Path::new("/");
     let value = list_scoped_dirs("/", host, Some(child.to_str().unwrap())).unwrap();
-    assert_eq!(value["path"], serde_json::Value::String(child.to_string_lossy().into_owned()));
-    assert_eq!(value["parent"], serde_json::Value::String(canonical.to_string_lossy().into_owned()));
+    assert_eq!(
+        value["path"],
+        serde_json::Value::String(child.to_string_lossy().into_owned())
+    );
+    assert_eq!(
+        value["parent"],
+        serde_json::Value::String(canonical.to_string_lossy().into_owned())
+    );
     // Walking up to / yields null parent.
     let top = list_scoped_dirs("/", host, Some("/")).unwrap();
     assert_eq!(top["parent"], serde_json::Value::Null);
@@ -743,7 +780,10 @@ fn decide_local_folder_access_cases() {
 
     // all-spaces device (can create): may open any real folder
     let ok = decide_local_folder_access(true, &outside.to_string_lossy(), &[]).unwrap();
-    assert_eq!(ok, crate::modules::fs::to_canon(std::fs::canonicalize(&outside).unwrap()));
+    assert_eq!(
+        ok,
+        crate::modules::fs::to_canon(std::fs::canonicalize(&outside).unwrap())
+    );
 
     // limited device: only its own space folder
     let ok = decide_local_folder_access(false, &inside.to_string_lossy(), &granted).unwrap();
@@ -914,8 +954,14 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     let shown = view.to_string();
     assert!(!shown.contains("sk-real"), "{shown}");
     assert!(!shown.contains("Bearer real"), "{shown}");
-    assert_eq!(view["files"][0]["servers"]["local"]["env"]["API_KEY"], "********");
-    assert_eq!(view["files"][0]["servers"]["remote"]["headers"]["Authorization"], "********");
+    assert_eq!(
+        view["files"][0]["servers"]["local"]["env"]["API_KEY"],
+        "********"
+    );
+    assert_eq!(
+        view["files"][0]["servers"]["remote"]["headers"]["Authorization"],
+        "********"
+    );
 
     let saved = browser_mcp_config_save(
         fixture.app.handle(),
@@ -931,9 +977,16 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     )
     .await
     .unwrap();
-    assert_eq!(saved["files"][0]["servers"]["local"]["env"]["API_KEY"], "********");
-    assert_eq!(saved["files"][0]["servers"]["remote"]["headers"]["Authorization"], "********");
-    let raw = std::fs::read_to_string(std::path::Path::new(&fixture.root).join(".mcp.json")).unwrap();
+    assert_eq!(
+        saved["files"][0]["servers"]["local"]["env"]["API_KEY"],
+        "********"
+    );
+    assert_eq!(
+        saved["files"][0]["servers"]["remote"]["headers"]["Authorization"],
+        "********"
+    );
+    let raw =
+        std::fs::read_to_string(std::path::Path::new(&fixture.root).join(".mcp.json")).unwrap();
     assert!(raw.contains("sk-real"));
     assert!(raw.contains("Bearer real"));
 
@@ -961,7 +1014,11 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
 
     // Full access needs App; App carries Type and Tabs, so an old page's
     // {app:true, input:false} is full while {app:false} is refused.
-    let old_page = scoped_host_fixture(Grant { input: false, tabs: false, app: true });
+    let old_page = scoped_host_fixture(Grant {
+        input: false,
+        tabs: false,
+        app: true,
+    });
     let read = browser_mcp_config_read(
         old_page.app.handle(),
         &old_page.scope,
@@ -970,7 +1027,10 @@ async fn browser_mcp_read_save_mask_secrets_and_require_granted_local_root() {
     .await
     .unwrap();
     assert!(read.is_object(), "{read}");
-    let refused = scoped_host_fixture(Grant { app: false, ..Grant::ALL });
+    let refused = scoped_host_fixture(Grant {
+        app: false,
+        ..Grant::ALL
+    });
     for cmd in ["read", "save"] {
         let args = if cmd == "read" {
             serde_json::json!({"root": refused.root})
@@ -1044,10 +1104,17 @@ fn browser_host_commands_need_full_access_and_granted_reattach_space() {
     .unwrap_err();
     assert_eq!(missing.code, "invalid_request");
 
-    let old_page = scoped_host_fixture(Grant { input: false, tabs: false, app: true });
+    let old_page = scoped_host_fixture(Grant {
+        input: false,
+        tabs: false,
+        app: true,
+    });
     let detached = browser_host_detached(old_page.app.handle(), &old_page.scope).unwrap();
     assert!(detached.is_array(), "{detached}");
-    let refused = scoped_host_fixture(Grant { app: false, ..Grant::ALL });
+    let refused = scoped_host_fixture(Grant {
+        app: false,
+        ..Grant::ALL
+    });
     assert_eq!(
         browser_host_detached(refused.app.handle(), &refused.scope)
             .unwrap_err()
@@ -1101,7 +1168,10 @@ fn reattach_selects_space_and_tab_only_for_calling_page_documents() {
         tab: "tab1".into(),
         space_ids: ["sp-1".to_string()].into_iter().collect(),
     };
-    let other_scope = AccessScope { document_id: "doc2".into(), ..scope.clone() };
+    let other_scope = AccessScope {
+        document_id: "doc2".into(),
+        ..scope.clone()
+    };
     let mut docs = std::collections::HashMap::new();
     let mut owner = scoped::RemoteDocument::new(&scope);
     owner.rev = 40;
@@ -1124,6 +1194,9 @@ fn reattach_selects_space_and_tab_only_for_calling_page_documents() {
     assert!(!docs["other"].needs_snapshot);
     assert_eq!(docs["other"].rev, 10);
 
-    let missing = AccessScope { document_id: "doc3".into(), ..scope };
+    let missing = AccessScope {
+        document_id: "doc3".into(),
+        ..scope
+    };
     assert!(select_docs_for_scope(&mut docs, &missing, "sp-2", 1).is_err());
 }

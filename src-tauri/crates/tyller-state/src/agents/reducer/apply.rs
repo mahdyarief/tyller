@@ -96,10 +96,9 @@ fn apply_signal(
             agent.quiet();
             agent.set_state(State::Done, None, at);
         }
-        SignalKind::Started
-        | SignalKind::Exited
-        | SignalKind::Quiet(_)
-        | SignalKind::Output => unreachable!(),
+        SignalKind::Started | SignalKind::Exited | SignalKind::Quiet(_) | SignalKind::Output => {
+            unreachable!()
+        }
     }
     true
 }

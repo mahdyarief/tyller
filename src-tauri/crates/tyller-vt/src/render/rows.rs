@@ -7,8 +7,8 @@ use tyller_vt_sys::*;
 
 use super::cells::CellInfo;
 use super::{
-    ATTR_SHIFT, DECORATIONS, KITTY_PLACEHOLDER, MAX_CLUSTER, RenderBridge, RenderError, RowMetadata,
-    check, out, rgba,
+    ATTR_SHIFT, DECORATIONS, KITTY_PLACEHOLDER, MAX_CLUSTER, RenderBridge, RenderError,
+    RowMetadata, check, out, rgba,
 };
 
 impl RenderBridge {

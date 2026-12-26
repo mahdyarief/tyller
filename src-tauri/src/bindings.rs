@@ -1,17 +1,16 @@
-use crate::modules::{
-    self, agent, control, fs, git, history, live_server, lsp, pty, remote, shell, sysmon,
-    vibrancy, web_remote, workspace,
-};
 use super::{
-    focus_space_window, get_launch_dir, get_launch_files, open_settings_window, open_space_window,
     __cmd__focus_space_window, __cmd__get_launch_dir, __cmd__get_launch_files,
-    __cmd__open_settings_window, __cmd__open_space_window,
-    __specta__fn__focus_space_window, __specta__fn__get_launch_dir,
-    __specta__fn__get_launch_files, __specta__fn__open_settings_window,
-    __specta__fn__open_space_window,
+    __cmd__open_settings_window, __cmd__open_space_window, __specta__fn__focus_space_window,
+    __specta__fn__get_launch_dir, __specta__fn__get_launch_files,
+    __specta__fn__open_settings_window, __specta__fn__open_space_window,
     __tauri_command_name_focus_space_window, __tauri_command_name_get_launch_dir,
     __tauri_command_name_get_launch_files, __tauri_command_name_open_settings_window,
-    __tauri_command_name_open_space_window,
+    __tauri_command_name_open_space_window, focus_space_window, get_launch_dir, get_launch_files,
+    open_settings_window, open_space_window,
+};
+use crate::modules::{
+    self, agent, control, fs, git, history, live_server, lsp, pty, remote, shell, sysmon, vibrancy,
+    web_remote, workspace,
 };
 
 pub(super) fn command_bindings() -> tauri_specta::Builder<tauri::Wry> {
@@ -273,7 +272,6 @@ pub(super) fn command_bindings() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<tyller_state::scm::ScmFile>()
         .typ::<tyller_state::updater::UpdaterSnapshot>()
 }
-
 
 pub(super) fn editor_bindings() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::new().commands(tauri_specta::collect_commands![

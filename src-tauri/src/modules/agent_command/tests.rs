@@ -4,9 +4,7 @@ use serde_json::{json, Value};
 #[test]
 fn terminals_know_the_agents_in_settings() {
     use tyller_pty_core::agent_detect::command_agent;
-    let found = |stored: Value, line: &str| {
-        command_agent(line, &known_agents(&settings(stored)))
-    };
+    let found = |stored: Value, line: &str| command_agent(line, &known_agents(&settings(stored)));
     let custom = |id: &str, command: &str| json!({"id": id, "label": id, "command": command});
     let is = |stored: &Value, line: &str, id: &str| {
         assert_eq!(found(stored.clone(), line).as_deref(), Some(id), "{line}");
@@ -20,8 +18,12 @@ fn terminals_know_the_agents_in_settings() {
             custom("custom-3", "node"), custom("custom-4", "freebuff-auth run auto")],
     });
     for (line, id) in [
-        ("my-agy", "antigravity"), ("agy-box", "antigravity"), ("agy", "antigravity"),
-        ("grok", "grok"), ("aider --y", "custom-1"), ("freebuff-auth run auto", "freebuff"),
+        ("my-agy", "antigravity"),
+        ("agy-box", "antigravity"),
+        ("agy", "antigravity"),
+        ("grok", "grok"),
+        ("aider --y", "custom-1"),
+        ("freebuff-auth run auto", "freebuff"),
         ("gemini", "gemini"),
     ] {
         is(&stored, line, id);
@@ -38,7 +40,9 @@ fn a_saved_setting_reaches_the_terminals_and_the_windows() {
     let sent = std::sync::Arc::new(AtomicUsize::new(0));
     let seen = sent.clone();
     let directory = tempfile::tempdir().unwrap();
-    let publish = follow_settings(move |_, _| { seen.fetch_add(1, Ordering::Relaxed); });
+    let publish = follow_settings(move |_, _| {
+        seen.fetch_add(1, Ordering::Relaxed);
+    });
     let store = SettingsStore::load(directory.path(), publish).unwrap();
     let known = |line: &str| {
         use tyller_pty_core::agent_detect::{command_agent, registered_agents};
@@ -56,7 +60,9 @@ fn a_saved_setting_reaches_the_terminals_and_the_windows() {
 fn settings(stored: Value) -> Settings {
     let mut settings = Settings::default();
     let patch = json!({"cliAgents": {"stored": stored}});
-    settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     settings
 }
 
@@ -70,16 +76,27 @@ fn claude(command: &str) -> Result<ResolvedAgent, ResolveError> {
 fn resolves_builtin_agents_without_any_stored_change() {
     let agent = resolve(&Settings::default(), "antigravity", "local").unwrap();
     assert_eq!((agent.program.as_str(), agent.args.len()), ("agy", 0));
-    assert_eq!(agent.brief, AgentBrief::Flag { flag: "--prompt-interactive".into() });
+    assert_eq!(
+        agent.brief,
+        AgentBrief::Flag {
+            flag: "--prompt-interactive".into()
+        }
+    );
     assert_eq!(agent.model_flag.as_deref(), Some("--model"));
     let agent = resolve(&Settings::default(), "freebuff", "local").unwrap();
-    assert_eq!((agent.brief, agent.model_flag), (AgentBrief::Manual { auto: false }, None));
+    assert_eq!(
+        (agent.brief, agent.model_flag),
+        (AgentBrief::Manual { auto: false }, None)
+    );
 }
 
 #[test]
 fn a_stored_brief_never_reaches_the_arguments_of_freebuff() {
     use crate::modules::agent_adapters::{check_model, launch, reach};
-    for brief in [json!({"kind": "argument"}), json!({"kind": "flag", "flag": "--prompt"})] {
+    for brief in [
+        json!({"kind": "argument"}),
+        json!({"kind": "flag", "flag": "--prompt"}),
+    ] {
         let auth = "freebuff-auth run auto";
         let settings = settings(json!({
             "overrides": {
@@ -94,7 +111,10 @@ fn a_stored_brief_never_reaches_the_arguments_of_freebuff() {
             ("mine", vec!["freebuff-auth", "run", "auto"]),
         ] {
             let agent = resolve(&settings, id, "local").unwrap();
-            assert!(check_model(&agent, Some("m")).is_err(), "{id} takes no model");
+            assert!(
+                check_model(&agent, Some("m")).is_err(),
+                "{id} takes no model"
+            );
             assert_eq!(reach::tools(id, &agent, Some("/opt/tyller-cli")), None);
             let made = launch(agent, None, "do it", &[]).unwrap();
             assert_eq!(made.argv, argv, "{id} {brief}");
@@ -120,7 +140,11 @@ fn freebuff_auth_in_local_bin_is_found_with_the_path_of_a_service() {
     for shell in ["/bin/sh", "/bin/bash", ""] {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
         child
-            .args(["--ignored", "--exact", "modules::agent_command::tests::service_child"])
+            .args([
+                "--ignored",
+                "--exact",
+                "modules::agent_command::tests::service_child",
+            ])
             .env_clear()
             .env("HOME", home.path())
             .env("PATH", "/usr/bin:/bin")
@@ -130,7 +154,10 @@ fn freebuff_auth_in_local_bin_is_found_with_the_path_of_a_service() {
         }
         let out = child.output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
-        assert!(out.status.success() && text.contains("1 passed"), "{shell}: {text}");
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{shell}: {text}"
+        );
     }
 }
 
@@ -146,8 +173,14 @@ fn a_workspace_command_wins_only_in_that_workspace() {
     let settings = settings(json!({"overrides": {"claude": {
         "command": "claude --a", "workspaceCommands": {"ssh:box": "/opt/claude --b"}
     }}}));
-    assert_eq!(resolve(&settings, "claude", "ssh:box").unwrap().program, "/opt/claude");
-    assert_eq!(resolve(&settings, "claude", "ssh:other").unwrap().args, ["--a"]);
+    assert_eq!(
+        resolve(&settings, "claude", "ssh:box").unwrap().program,
+        "/opt/claude"
+    );
+    assert_eq!(
+        resolve(&settings, "claude", "ssh:other").unwrap().args,
+        ["--a"]
+    );
 }
 
 #[test]
@@ -161,10 +194,17 @@ fn unknown_and_disabled_agents_are_refused() {
 
 #[test]
 fn splits_quotes_and_leading_environment_values() {
-    let agent = claude(r#"A=1 B="two words" ccr code 'it is' "say \"hi\"" x=y '' '$HOME|' a\ b"#).unwrap();
-    assert_eq!(agent.env, [("A".into(), "1".into()), ("B".into(), "two words".into())]);
+    let agent =
+        claude(r#"A=1 B="two words" ccr code 'it is' "say \"hi\"" x=y '' '$HOME|' a\ b"#).unwrap();
+    assert_eq!(
+        agent.env,
+        [("A".into(), "1".into()), ("B".into(), "two words".into())]
+    );
     assert_eq!(agent.program, "ccr");
-    assert_eq!(agent.args, ["code", "it is", "say \"hi\"", "x=y", "", "$HOME|", "a b"]);
+    assert_eq!(
+        agent.args,
+        ["code", "it is", "say \"hi\"", "x=y", "", "$HOME|", "a b"]
+    );
     // A quoted name is a program, as in a shell.
     assert_eq!(claude("'A=1' x").unwrap().program, "A=1");
     assert_eq!(
@@ -176,13 +216,41 @@ fn splits_quotes_and_leading_environment_values() {
 #[test]
 fn refuses_every_form_that_needs_a_shell() {
     for bad in [
-        "claude | tee log", "claude && ls", "claude || ls", "claude; ls", "claude &",
-        "claude > out", "claude < in", "$AGENT", "claude $HOME", "claude \"$HOME\"",
-        "claude ${A}", "$(which claude)", "claude `id`", "claude \"`id`\"", "(claude)",
-        "{ claude; }", "claude *.md", "claude a?", "claude [ab]", "~/bin/claude",
-        "A=~/x claude", "claude # note", "! claude", "claude 'open", "claude \"open",
-        "claude \\", "A=1", "''", "exec claude", "command claude", "source x", ". x",
-        "eval claude", "alias a", "cd x",
+        "claude | tee log",
+        "claude && ls",
+        "claude || ls",
+        "claude; ls",
+        "claude &",
+        "claude > out",
+        "claude < in",
+        "$AGENT",
+        "claude $HOME",
+        "claude \"$HOME\"",
+        "claude ${A}",
+        "$(which claude)",
+        "claude `id`",
+        "claude \"`id`\"",
+        "(claude)",
+        "{ claude; }",
+        "claude *.md",
+        "claude a?",
+        "claude [ab]",
+        "~/bin/claude",
+        "A=~/x claude",
+        "claude # note",
+        "! claude",
+        "claude 'open",
+        "claude \"open",
+        "claude \\",
+        "A=1",
+        "''",
+        "exec claude",
+        "command claude",
+        "source x",
+        ". x",
+        "eval claude",
+        "alias a",
+        "cd x",
     ] {
         let error = claude(bad).expect_err(bad);
         assert_eq!(error.code(), "unsupported_command", "{bad}");

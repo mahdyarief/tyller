@@ -3,16 +3,29 @@
 use super::*;
 
 impl SolidAccess {
-    pub(super) fn bell_panes(&self, scope: &AccessScope) -> Result<BTreeSet<(u32, u32)>, AccessError> {
+    pub(super) fn bell_panes(
+        &self,
+        scope: &AccessScope,
+    ) -> Result<BTreeSet<(u32, u32)>, AccessError> {
         let mut scope = scope.clone();
-        scope.space_ids = self.app.state::<WebRemoteState>().devices()
+        scope.space_ids = self
+            .app
+            .state::<WebRemoteState>()
+            .devices()
             .granted_spaces(&scope.device_id, scope.grant_epoch)
             .ok_or_else(AccessError::grant_changed)?;
         let (_, entries, private) = self.workspace_service().remote_snapshot(&scope)?;
         self.check_device(&scope)?;
-        Ok(entries.into_iter()
+        Ok(entries
+            .into_iter()
             .filter(|entry| !private.contains(&entry.tab.id))
-            .flat_map(|entry| entry.tab.panes.into_iter().map(move |pane| (entry.tab.id, pane.leaf_id)))
+            .flat_map(|entry| {
+                entry
+                    .tab
+                    .panes
+                    .into_iter()
+                    .map(move |pane| (entry.tab.id, pane.leaf_id))
+            })
             .collect())
     }
 
@@ -26,15 +39,27 @@ impl SolidAccess {
             super::super::agent_state::SUMMARY => {
                 let panes = self.bell_panes(scope)?;
                 let label = self.relay_label_of(scope)?;
-                Ok(super::super::agent_state::browser_summary(&self.app, &label, &panes))
+                Ok(super::super::agent_state::browser_summary(
+                    &self.app, &label, &panes,
+                ))
             }
             "cli-decisions" => super::super::workspace_state::cli_decision::pending(
-                &self.app, scope, &self.relay_label_of(scope)?,
+                &self.app,
+                scope,
+                &self.relay_label_of(scope)?,
             )
-            .map(|rows| self.app.state::<super::super::agent_state::AgentService>().name_deciders(rows)),
+            .map(|rows| {
+                self.app
+                    .state::<super::super::agent_state::AgentService>()
+                    .name_deciders(rows)
+            }),
             super::super::control::page::TOPIC => {
-                let client = super::super::control::page::client(scope, self.relay_label_of(scope)?);
-                Ok(self.app.state::<super::super::control::ControlState>().page_requests(&client))
+                let client =
+                    super::super::control::page::client(scope, self.relay_label_of(scope)?);
+                Ok(self
+                    .app
+                    .state::<super::super::control::ControlState>()
+                    .page_requests(&client))
             }
             "workspace" => self
                 .workspace_service()
@@ -57,8 +82,12 @@ impl SolidAccess {
                 .unwrap_or(serde_json::Value::Null)),
             _ if topic.starts_with("space:") => {
                 let space_id = topic.strip_prefix("space:").unwrap_or_default();
-                self.workspace_service()
-                    .remote_page_view(scope, space_id, doc.focused_tab, &doc.shown_tabs)
+                self.workspace_service().remote_page_view(
+                    scope,
+                    space_id,
+                    doc.focused_tab,
+                    &doc.shown_tabs,
+                )
             }
             // Null, not an error: losing this grant must not stop the page.
             _ if topic.starts_with("workers:") => {
@@ -223,10 +252,7 @@ impl SolidAccess {
                 // whole stream dying (`stream.ts` treats null as "reload").
                 let data = match access.scoped_topic_frame(scope, doc, topic) {
                     Ok(data) => data,
-                    Err(_) if null_on_topic_error(topic) =>
-                    {
-                        serde_json::Value::Null
-                    }
+                    Err(_) if null_on_topic_error(topic) => serde_json::Value::Null,
                     Err(err)
                         if err.code == "not_found"
                             && (names_other_space(topic, doc) || access.space_deleted(topic)) =>
@@ -278,7 +304,10 @@ impl SolidAccess {
                     return Err(scoped::stream_expired("scoped document expired"));
                 }
                 if !self.newest_poll(token, poll) {
-                    return Err(AccessError::new("poll_replaced", "a newer state poll took over"));
+                    return Err(AccessError::new(
+                        "poll_replaced",
+                        "a newer state poll took over",
+                    ));
                 }
                 match changed {
                     Err(_) => {
@@ -331,7 +360,10 @@ impl SolidAccess {
         result
     }
 
-    pub(super) fn cached_snapshot(&self, scope: &AccessScope) -> Result<(TabSnapshot, tyller_state::workspace::Stamp), AccessError> {
+    pub(super) fn cached_snapshot(
+        &self,
+        scope: &AccessScope,
+    ) -> Result<(TabSnapshot, tyller_state::workspace::Stamp), AccessError> {
         self.check_scope(scope)?;
         let (stamp, mut entries, private_tabs) = self
             .app
@@ -344,8 +376,7 @@ impl SolidAccess {
             for pane in &mut entry.tab.panes {
                 if let Some(id) = pane.pty_id {
                     let verified = pty.session_handle(id).is_some_and(|session| {
-                        session.owner.as_ref() == "main"
-                            && session.pane_id == Some(pane.leaf_id)
+                        session.owner.as_ref() == "main" && session.pane_id == Some(pane.leaf_id)
                     });
                     if !verified {
                         pane.ended = true;
@@ -356,7 +387,11 @@ impl SolidAccess {
         }
         self.app
             .state::<super::super::agent_state::AgentService>()
-            .project_tabs(entries.iter_mut().filter(|e| !private_tabs.contains(&e.tab.id)));
+            .project_tabs(
+                entries
+                    .iter_mut()
+                    .filter(|e| !private_tabs.contains(&e.tab.id)),
+            );
         let key = (scope.device_id.clone(), scope.grant_epoch);
         let mut cache = self.cache.lock().unwrap();
         let version = match cache.get_mut(&key) {
@@ -381,7 +416,10 @@ impl SolidAccess {
             }
         };
         Ok((
-            TabSnapshot { version, tabs: entries },
+            TabSnapshot {
+                version,
+                tabs: entries,
+            },
             stamp,
         ))
     }

@@ -54,7 +54,9 @@ pub(super) fn valid_label(label: &str) -> Result<String, String> {
         || label.encode_utf16().count() > MAX_LABEL
         || label.chars().any(|c| c.is_ascii_control())
     {
-        return Err(format!("An agent needs a single-line name of 1 to {MAX_LABEL} characters"));
+        return Err(format!(
+            "An agent needs a single-line name of 1 to {MAX_LABEL} characters"
+        ));
     }
     Ok(label.to_owned())
 }
@@ -65,7 +67,10 @@ pub(super) fn valid_command(command: &str) -> Result<String, String> {
         .ok_or_else(|| "An agent needs a single-line command of 1 to 256 characters".into())
 }
 
-pub(super) fn valid_options(brief: Option<&AgentBrief>, model_flag: Option<&String>) -> Result<(), String> {
+pub(super) fn valid_options(
+    brief: Option<&AgentBrief>,
+    model_flag: Option<&String>,
+) -> Result<(), String> {
     let brief_flag = match brief {
         Some(AgentBrief::Flag { flag }) => Some(flag),
         _ => None,
@@ -88,7 +93,9 @@ pub(super) fn valid_workspaces(
     commands: BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, String>, String> {
     if commands.len() > MAX_WORKSPACES {
-        return Err(format!("At most {MAX_WORKSPACES} workspace commands per agent"));
+        return Err(format!(
+            "At most {MAX_WORKSPACES} workspace commands per agent"
+        ));
     }
     commands
         .into_iter()

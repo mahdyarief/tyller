@@ -27,7 +27,10 @@ pub(super) fn left_out_lines(paths: &[String]) -> String {
 
 /// What the tree of a checkpoint or safety snapshot does not hold. Empty for
 /// any other commit and for checkpoints made before this was recorded.
-pub(in crate::modules::git) fn left_out_of(repo: &ResolvedGitDirectory, commit: &str) -> Result<Vec<String>> {
+pub(in crate::modules::git) fn left_out_of(
+    repo: &ResolvedGitDirectory,
+    commit: &str,
+) -> Result<Vec<String>> {
     let output = run_ok(
         repo,
         os_args(["cat-file", "commit", commit]),
@@ -38,7 +41,9 @@ pub(in crate::modules::git) fn left_out_of(repo: &ResolvedGitDirectory, commit: 
         return Ok(Vec::new());
     };
     let subject = message.split('\n').next().unwrap_or_default();
-    if !(subject.starts_with("tyller ") || subject.starts_with("terax ")) || subject_worktree_id(subject).is_none() {
+    if !(subject.starts_with("tyller ") || subject.starts_with("terax "))
+        || subject_worktree_id(subject).is_none()
+    {
         return Ok(Vec::new());
     }
     if output.truncated {

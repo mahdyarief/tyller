@@ -132,7 +132,11 @@ pub(super) fn dispatch_scoped(
         }
         let mut row = public_run(id, run, &settings);
         if let Some(target) = state.pane_target(run.pane, Some(run.pty)) {
-            add_output(&mut row, target.link.last_output(), target.link.quiet_since().is_some());
+            add_output(
+                &mut row,
+                target.link.last_output(),
+                target.link.quiet_since().is_some(),
+            );
         }
         runs.push(row);
     }
@@ -178,8 +182,7 @@ pub(super) fn dispatch_scoped(
             let revision = args["revision"].as_u64().ok_or("invalid_params")?;
             let status = match args["status"].as_str() {
                 Some(value) => Some(
-                    super::super::super::task_list::Status::parse(value)
-                        .ok_or("invalid_params")?,
+                    super::super::super::task_list::Status::parse(value).ok_or("invalid_params")?,
                 ),
                 None => None,
             };
@@ -193,23 +196,11 @@ pub(super) fn dispatch_scoped(
             }
             let worker = tasklists.worker(&meta.id, task_id, live);
             let task = tasklists
-                .agent_update_detail(
-                    &meta.id,
-                    pane,
-                    task_id,
-                    revision,
-                    change,
-                    worker,
-                    clock(),
-                )
+                .agent_update_detail(&meta.id, pane, task_id, revision, change, worker, clock())
                 .map_err(task_update_error)?;
             if task.status.is_closed() {
                 c.proposals.retain(|_, proposal| {
-                    proposal
-                        .member
-                        .as_ref()
-                        .and_then(|member| member.task)
-                        != Some(task_id)
+                    proposal.member.as_ref().and_then(|member| member.task) != Some(task_id)
                 });
             }
             Ok(json!({
@@ -237,7 +228,9 @@ pub(super) fn dispatch_scoped(
                 .filter(|r| current(r) && !r.complete && r.coordinator == Some(pty))
                 .ok_or("not_found")?;
             let root = meta.root.as_deref().ok_or("no_context")?;
-            let file = args["artifact"].as_str().map(|path| confine_to_root(root, path));
+            let file = args["artifact"]
+                .as_str()
+                .map(|path| confine_to_root(root, path));
             let file = file.transpose().map_err(file_refused)?;
             run.inbox
                 .send(
@@ -310,19 +303,13 @@ pub(super) fn dispatch_scoped(
                 Some(allow::limit_reached(finished, cli))
             };
             let (result, fresh) = submit_agent_task(
-                c,
-                tasklists,
-                &meta.id,
-                &request,
-                created,
-                &team,
-                &settings,
-                capacity,
+                c, tasklists, &meta.id, &request, created, &team, &settings, capacity,
             )?;
             if fresh {
                 if let Some(id) = result["proposalId"].as_str() {
-                    let verify =
-                        |proof: &allow::CallerProof, meta: &SpaceMeta| proof.caller().context(app, meta);
+                    let verify = |proof: &allow::CallerProof, meta: &SpaceMeta| {
+                        proof.caller().context(app, meta)
+                    };
                     *pending = admit_auto(
                         c,
                         id,
@@ -345,29 +332,27 @@ pub(super) fn dispatch_scoped(
             }
             Ok(result)
         }
-        "task_create" | "agent_assign" => {
-            next_task(
-                NextTask {
-                    s,
-                    app,
-                    meta,
-                    team: &team,
-                    settings: &settings,
-                    cli,
-                    state: &state,
-                    pty,
-                    op,
-                    args,
-                    live,
-                    exited,
-                },
-                current,
-                c,
-                tasklists,
-                auto_seq,
-                pending,
-            )
-        }
+        "task_create" | "agent_assign" => next_task(
+            NextTask {
+                s,
+                app,
+                meta,
+                team: &team,
+                settings: &settings,
+                cli,
+                state: &state,
+                pty,
+                op,
+                args,
+                live,
+                exited,
+            },
+            current,
+            c,
+            tasklists,
+            auto_seq,
+            pending,
+        ),
         "agent_status" | "task_complete" | "agent_stop" => {
             let mut matching = runs.iter().filter(|r| r["name"] == args["name"]);
             let item = matching.next().ok_or("not_found")?;
@@ -382,14 +367,8 @@ pub(super) fn dispatch_scoped(
                 let epoch = u64::from(pref.activation_epoch);
                 let host_session = Caller::host_session(meta)?;
                 let own = live.get(&run_id).is_some_and(|r| {
-                    allow::auto_stop(
-                        team.approval_mode(),
-                        r,
-                        pty,
-                        &meta.id,
-                        epoch,
-                        &host_session,
-                    ) && current(r)
+                    allow::auto_stop(team.approval_mode(), r, pty, &meta.id, epoch, &host_session)
+                        && current(r)
                         && state.pane_target(r.pane, Some(r.pty)).is_some()
                 });
                 if own {
@@ -398,9 +377,8 @@ pub(super) fn dispatch_scoped(
                         (r.pty, r.provider.clone())
                     };
                     crate::modules::pty::worker::stop(app, &state, pty_id)?;
-                    let scope =
-                        SpaceScope::new(s.stamp.boot_id.as_str(), &meta.id, "worker")
-                            .map_err(failure)?;
+                    let scope = SpaceScope::new(s.stamp.boot_id.as_str(), &meta.id, "worker")
+                        .map_err(failure)?;
                     let view = HostView {
                         scope: &scope,
                         enabled: true,

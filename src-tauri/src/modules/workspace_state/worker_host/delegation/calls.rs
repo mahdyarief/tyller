@@ -74,7 +74,11 @@ pub(super) fn worker_call(
         "task_report" => {
             let message = args["message"].as_str().ok_or("invalid_params")?;
             let root = meta.root.as_deref().ok_or("no_context")?;
-            let file = args["artifact"].as_str().map(|f| result_file(root, f)).transpose().map_err(file_refused)?;
+            let file = args["artifact"]
+                .as_str()
+                .map(|f| result_file(root, f))
+                .transpose()
+                .map_err(file_refused)?;
             let state = args["state"].as_str().unwrap_or("progress");
             if !matches!(state, "progress" | "question" | "failed" | "done") {
                 return Err("invalid_params".into());
@@ -102,14 +106,7 @@ pub(super) fn worker_call(
             };
             match event {
                 Some(event) => {
-                    tasklists.run_event(
-                        &meta.id,
-                        &run_id,
-                        &title,
-                        event,
-                        coordinator_live,
-                        now,
-                    );
+                    tasklists.run_event(&meta.id, &run_id, &title, event, coordinator_live, now);
                 }
                 None => {
                     tasklists.link_run(&meta.id, &run_id, &title, now);
@@ -146,7 +143,20 @@ pub(super) fn next_task(
     auto_seq: &mut u64,
     pending: &mut Option<PendingStart>,
 ) -> Result<Value, String> {
-    let NextTask { s, app, meta, team, settings, cli, state, pty, op, args, live, exited } = call;
+    let NextTask {
+        s,
+        app,
+        meta,
+        team,
+        settings,
+        cli,
+        state,
+        pty,
+        op,
+        args,
+        live,
+        exited,
+    } = call;
     let model = &s.model;
     let pref = meta.orchestration.unwrap_or_default();
     let named = |p: &continuation::Past| {
@@ -166,9 +176,9 @@ pub(super) fn next_task(
     if found.is_empty() {
         found.extend(exited.iter().filter(|p| named(p)).cloned());
     }
-    let past = found.pop().ok_or_else(|| {
-        format!("not_found:{}", no_worker(args, c, team, settings, cli))
-    })?;
+    let past = found
+        .pop()
+        .ok_or_else(|| format!("not_found:{}", no_worker(args, c, team, settings, cli)))?;
     if !found.is_empty() {
         return Err("ambiguous_name".into());
     }
@@ -176,15 +186,9 @@ pub(super) fn next_task(
     let epoch = u64::from(pref.activation_epoch);
     let mut args_with_task = args.clone();
     let mut created = None;
-    if let Some((id, new_task)) = resolve_proposal_task(
-        tasklists,
-        &*c,
-        &meta.id,
-        op,
-        args,
-        Some(&past.run),
-        clock(),
-    )? {
+    if let Some((id, new_task)) =
+        resolve_proposal_task(tasklists, &*c, &meta.id, op, args, Some(&past.run), clock())?
+    {
         args_with_task["task"] = json!(id);
         if new_task {
             created = Some(id);
@@ -194,7 +198,9 @@ pub(super) fn next_task(
     let own_id = c.proposal_id(args)?;
     let now = clock();
     let same_tab = past.gives_tab(model)
-        && !c.waiting(now, &own_id).any(|m| m.origin.as_deref() == Some(&past.run))
+        && !c
+            .waiting(now, &own_id)
+            .any(|m| m.origin.as_deref() == Some(&past.run))
         && (!past.freebuff || live.contains_key(&past.run));
     let open = live.contains_key(&past.run);
     let name = continuation::free_name(&past.name, |name| {
@@ -214,14 +220,7 @@ pub(super) fn next_task(
         Some(allow::limit_reached(finished, cli))
     };
     let (mut result, fresh) = submit_agent_task(
-        c,
-        tasklists,
-        &meta.id,
-        &request,
-        created,
-        team,
-        settings,
-        capacity,
+        c, tasklists, &meta.id, &request, created, team, settings, capacity,
     )?;
     if result["status"] == "limit_reached" {
         return Ok(result);
@@ -259,8 +258,7 @@ pub(super) fn next_task(
                     space_id: &meta.id,
                     boot_id: s.stamp.boot_id.as_str(),
                     epoch,
-                    followup_ends_live: live_process
-                        && (continues || same_tab && !past.freebuff),
+                    followup_ends_live: live_process && (continues || same_tab && !past.freebuff),
                     followup_own,
                     verify: &verify,
                     seq: auto_seq,

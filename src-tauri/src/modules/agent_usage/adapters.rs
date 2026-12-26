@@ -100,7 +100,10 @@ fn parse_claude(session: &str, value: &Value) -> (Option<Sample>, Vec<Quota>) {
     let output = as_count(usage.get("output_tokens")).unwrap_or(0);
     let cache_read = as_count(usage.get("cache_read_input_tokens")).unwrap_or(0);
     let written = |kind: &str| as_count(usage.get("cache_creation").and_then(|c| c.get(kind)));
-    let split = match (written("ephemeral_5m_input_tokens"), written("ephemeral_1h_input_tokens")) {
+    let split = match (
+        written("ephemeral_5m_input_tokens"),
+        written("ephemeral_1h_input_tokens"),
+    ) {
         (None, None) => None,
         (short, hour) => Some((short.unwrap_or(0), hour.unwrap_or(0))),
     };
@@ -236,7 +239,9 @@ fn parse_codex(session: &str, value: &Value) -> (Option<Sample>, Vec<Quota>) {
                 cache_write,
                 cache_write_1h: None,
                 cumulative: true,
-                last: payload_info.and_then(|i| i.get("last_token_usage")).map(codex_tokens),
+                last: payload_info
+                    .and_then(|i| i.get("last_token_usage"))
+                    .map(codex_tokens),
                 cost_micros: cost,
             })
         });
@@ -259,7 +264,12 @@ fn codex_tokens(usage: &Value) -> [u64; 4] {
     let raw_input = count("input_tokens");
     let read = count("cached_input_tokens").min(raw_input);
     let write = count("cache_write_input_tokens").min(raw_input - read);
-    [raw_input - read - write, count("output_tokens"), read, write]
+    [
+        raw_input - read - write,
+        count("output_tokens"),
+        read,
+        write,
+    ]
 }
 
 /// The model a Codex record names for the `token_count` events after it, which
@@ -267,7 +277,9 @@ fn codex_tokens(usage: &Value) -> [u64; 4] {
 pub(super) fn codex_context_model(session: &str, value: &Value) -> Option<String> {
     let payload = value.get("payload")?;
     let is = |kind: &str| {
-        [value, payload].iter().any(|v| v.get("type").and_then(Value::as_str) == Some(kind))
+        [value, payload]
+            .iter()
+            .any(|v| v.get("type").and_then(Value::as_str) == Some(kind))
     };
     if !is("turn_context") && !is("token_usage_record") {
         return None;
@@ -341,12 +353,11 @@ fn reset_ms(value: &Value) -> Option<u64> {
     timestamp_ms(text)
 }
 
-
 mod discovery;
 
-pub(super) use discovery::{discover, find_sessions, subagent_logs};
 #[cfg(test)]
 use discovery::{claude_project_dir_name, uuid_v7_day};
+pub(super) use discovery::{discover, find_sessions, subagent_logs};
 
 #[cfg(test)]
 mod tests;

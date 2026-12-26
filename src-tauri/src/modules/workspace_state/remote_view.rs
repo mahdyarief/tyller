@@ -23,7 +23,8 @@ impl WorkspaceService {
     /// Sanitized space meta for remote projections: no SSH host labels,
     /// returnTo or legacy host metadata. The menu needs the current view.
     fn scoped_space_json(meta: &SpaceMeta) -> serde_json::Value {
-        let mut env = serde_json::to_value(&meta.env).unwrap_or(serde_json::json!({"kind":"local"}));
+        let mut env =
+            serde_json::to_value(&meta.env).unwrap_or(serde_json::json!({"kind":"local"}));
         if meta.env.is_ssh() {
             // Omit host label; kind alone carries the remote nature.
             env = serde_json::json!({"kind":"ssh"});
@@ -420,14 +421,15 @@ fn collect_remote_panes(
 /// the editor, Markdown, preview, Git graph, AI diff and Git diff tabs it
 /// may open itself (owner decisions 2026-12-17).
 pub(crate) fn remote_visible(kind: &TabKind) -> bool {
-    matches!(kind,
+    matches!(
+        kind,
         TabKind::Terminal(_)
-        | TabKind::Editor { .. }
-        | TabKind::Markdown { .. }
-        | TabKind::Preview { .. }
-        | TabKind::GitHistory { .. }
-        | TabKind::Review { .. }
-        | TabKind::GitCommitFile { .. }
-        | TabKind::GitDiff { .. }
+            | TabKind::Editor { .. }
+            | TabKind::Markdown { .. }
+            | TabKind::Preview { .. }
+            | TabKind::GitHistory { .. }
+            | TabKind::Review { .. }
+            | TabKind::GitCommitFile { .. }
+            | TabKind::GitDiff { .. }
     )
 }

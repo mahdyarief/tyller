@@ -2,9 +2,7 @@ use super::*;
 use crate::modules::web_remote::access::AccessScope;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tyller_state::workspace::pane::SplitDir;
-use tyller_state::workspace::{
-    HostId, PaneId, WorkspaceCommand, WorkspaceEnv,
-};
+use tyller_state::workspace::{HostId, PaneId, WorkspaceCommand, WorkspaceEnv};
 
 #[test]
 fn request_is_strict() {
@@ -55,11 +53,11 @@ fn ledger_sits_next_to_team_store_with_the_same_fingerprint() {
     let usage_name = usage.file_name().unwrap().to_str().unwrap();
     assert!(team_name.starts_with("workers-"));
     assert!(usage_name.starts_with("usage-"));
-    assert_eq!(&team_name["workers-".len()..], &usage_name["usage-".len()..]);
-    assert_ne!(
-        ledger_path(workspace, "sp-b", "/repo").unwrap(),
-        usage
+    assert_eq!(
+        &team_name["workers-".len()..],
+        &usage_name["usage-".len()..]
     );
+    assert_ne!(ledger_path(workspace, "sp-b", "/repo").unwrap(), usage);
     assert_ne!(ledger_path(workspace, "sp-a", "/other").unwrap(), usage);
 }
 
@@ -123,7 +121,11 @@ fn bindings_follow_live_leaf_sessions_and_worker_runs() {
         &|_: &str, _: u32| -> Option<String> { None },
         &mut out,
     );
-    assert_eq!(out.len(), 1, "same workspace/provider/session/worker deduped");
+    assert_eq!(
+        out.len(),
+        1,
+        "same workspace/provider/session/worker deduped"
+    );
 }
 
 #[test]
@@ -136,13 +138,24 @@ fn ambiguous_session_across_spaces_or_workers_is_marked() {
     assert!(bindings_for(&across_spaces, "sp-b")[0].shared);
 
     let across_workers = vec![
-        ("sp-a".to_string(), test_binding("claude", "sess-1", Some("run-1"))),
-        ("sp-a".to_string(), test_binding("claude", "sess-1", Some("run-2"))),
+        (
+            "sp-a".to_string(),
+            test_binding("claude", "sess-1", Some("run-1")),
+        ),
+        (
+            "sp-a".to_string(),
+            test_binding("claude", "sess-1", Some("run-2")),
+        ),
     ];
-    assert!(bindings_for(&across_workers, "sp-a").iter().all(|b| b.shared));
+    assert!(bindings_for(&across_workers, "sp-a")
+        .iter()
+        .all(|b| b.shared));
 
     let distinct = vec![
-        ("sp-a".to_string(), test_binding("claude", "sess-1", Some("run-1"))),
+        (
+            "sp-a".to_string(),
+            test_binding("claude", "sess-1", Some("run-1")),
+        ),
         ("sp-b".to_string(), test_binding("claude", "sess-2", None)),
     ];
     assert!(matches!(&bindings_for(&distinct, "sp-a")[..], [b] if !b.shared));
@@ -181,9 +194,16 @@ fn ending_leaf_only_returns_the_cleared_pty_session() {
         ("sp-a".to_string(), test_binding("claude", "sess-1", None)),
         ("sp-b".to_string(), test_binding("claude", "sess-1", None)),
     ];
-    assert!(ambiguous(&all, "sp-a", &test_binding("claude", "sess-1", None)));
+    assert!(ambiguous(
+        &all,
+        "sp-a",
+        &test_binding("claude", "sess-1", None)
+    ));
     assert!(!ambiguous(
-        &[("sp-a".to_string(), test_binding("claude", "sess-1", Some("run-1")))],
+        &[(
+            "sp-a".to_string(),
+            test_binding("claude", "sess-1", Some("run-1"))
+        )],
         "sp-a",
         &test_binding("claude", "sess-1", Some("run-1"))
     ));
@@ -348,7 +368,11 @@ fn two_workers_same_provider_are_kept_apart_by_run_id() {
     }
     let workers = Workers::default();
     let bindings = collect_bindings(&model, &space, &workers);
-    assert_eq!(bindings.len(), 2, "same provider, distinct sessions both attributed");
+    assert_eq!(
+        bindings.len(),
+        2,
+        "same provider, distinct sessions both attributed"
+    );
     assert_eq!(bindings[0].provider, "claude");
     assert_eq!(bindings[1].provider, "claude");
     assert_ne!(bindings[0].session, bindings[1].session);
@@ -363,8 +387,12 @@ fn reused_session_id_alone_does_not_merge_two_workspaces() {
     bind_leaf(&mut model, &a, 11, "claude", "same-id", "pane-a");
     bind_leaf(&mut model, &b, 22, "claude", "same-id", "pane-b");
     let workers = Workers::default();
-    assert!(collect_bindings(&model, &a, &workers).iter().all(|x| x.shared));
-    assert!(collect_bindings(&model, &b, &workers).iter().all(|x| x.shared));
+    assert!(collect_bindings(&model, &a, &workers)
+        .iter()
+        .all(|x| x.shared));
+    assert!(collect_bindings(&model, &b, &workers)
+        .iter()
+        .all(|x| x.shared));
 }
 
 #[test]
@@ -436,14 +464,29 @@ impl Rig {
         let root = dir.join("root");
         std::fs::create_dir_all(&root).unwrap();
         let mut model = Workspace::new();
-        let spaces = ["A", "B"].map(|name| space_with_tab(&mut model, name, root.to_str().unwrap()));
+        let spaces =
+            ["A", "B"].map(|name| space_with_tab(&mut model, name, root.to_str().unwrap()));
         for (space, pty) in spaces.iter().zip([1, 2]) {
             // A new space already has a tab; keep one leaf per pty.
-            model.spaces_mut().iter_mut().find(|s| &s.meta.id == space).unwrap().tabs.truncate(1);
+            model
+                .spaces_mut()
+                .iter_mut()
+                .find(|s| &s.meta.id == space)
+                .unwrap()
+                .tabs
+                .truncate(1);
             bind_leaf(&mut model, space, pty, provider, S1, "pane");
             assert!(super::super::set_leaf_session_in(&mut model, pty, None));
         }
-        let rig = Rig { provider, dir, root, model, spaces, totals: Default::default(), workers: Workers::default() };
+        let rig = Rig {
+            provider,
+            dir,
+            root,
+            model,
+            spaces,
+            totals: Default::default(),
+            workers: Workers::default(),
+        };
         for space in [0, 1] {
             rig.run(space, "enable", 0);
         }
@@ -452,10 +495,20 @@ impl Rig {
 
     fn run(&self, space: usize, action: &str, at: u64) -> Value {
         let id = &self.spaces[space];
-        let path = ledger_path(&self.dir.join("workspace.json"), id, self.root.to_str().unwrap()).unwrap();
+        let path = ledger_path(
+            &self.dir.join("workspace.json"),
+            id,
+            self.root.to_str().unwrap(),
+        )
+        .unwrap();
         let live = collect_bindings(&self.model, id, &self.workers);
         crate::modules::agent_usage::execute_in(
-            &self.dir.join("home"), &path, &self.root, live, action, START + at * 1000,
+            &self.dir.join("home"),
+            &path,
+            &self.root,
+            live,
+            action,
+            START + at * 1000,
         )
     }
 
@@ -478,7 +531,14 @@ impl Rig {
     fn record(&self, changes: Vec<LeafChange>) {
         for c in changes {
             let home = self.dir.join("home");
-            crate::modules::agent_usage::execute_in(&home, &c.path, &c.root, vec![c.binding], c.action, c.at);
+            crate::modules::agent_usage::execute_in(
+                &home,
+                &c.path,
+                &c.root,
+                vec![c.binding],
+                c.action,
+                c.at,
+            );
         }
     }
 
@@ -509,7 +569,13 @@ impl Rig {
                 "requestId": format!("req_{at}"), "type": "assistant",
                 "uuid": format!("uuid-{at}"), "timestamp": time
             });
-            (home.join(".claude/projects").join(project).join(format!("{session}.jsonl")), None, line)
+            (
+                home.join(".claude/projects")
+                    .join(project)
+                    .join(format!("{session}.jsonl")),
+                None,
+                line,
+            )
         } else {
             let header = serde_json::json!({
                 "timestamp": "2027-01-15T08:00:00.000Z", "type": "session_meta",
@@ -521,10 +587,12 @@ impl Rig {
             });
             let total = self.totals.entry(session.into()).or_default();
             *total += input;
-            let usage = |tokens: u64| serde_json::json!({
-                "input_tokens": tokens, "cached_input_tokens": 0, "output_tokens": 1,
-                "reasoning_output_tokens": 0, "total_tokens": tokens + 1
-            });
+            let usage = |tokens: u64| {
+                serde_json::json!({
+                    "input_tokens": tokens, "cached_input_tokens": 0, "output_tokens": 1,
+                    "reasoning_output_tokens": 0, "total_tokens": tokens + 1
+                })
+            };
             let line = serde_json::json!({
                 "timestamp": time, "type": "event_msg",
                 "payload": {
@@ -537,11 +605,19 @@ impl Rig {
                 }
             });
             let name = format!("rollout-2027-01-15T08-00-00-{session}.jsonl");
-            (home.join(".codex/sessions/2027/01/15").join(name), Some(header), line)
+            (
+                home.join(".codex/sessions/2027/01/15").join(name),
+                Some(header),
+                line,
+            )
         };
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         let fresh = !file.exists();
-        let mut out = std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap();
+        let mut out = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(file)
+            .unwrap();
         if let Some(header) = header.filter(|_| fresh) {
             writeln!(out, "{header}").unwrap();
         }
@@ -576,7 +652,14 @@ fn replaced_session_counts_once_across_two_spaces() {
             (1, Some(S1), 12),
             (1, Some(S1), 14),
         ];
-        let samples = [(S1, 3, 10), (S1, 5, 1), (S2, 7, 100), (S1, 9, 20), (S1, 11, 5000), (S1, 13, 40)];
+        let samples = [
+            (S1, 3, 10),
+            (S1, 5, 1),
+            (S2, 7, 100),
+            (S1, 9, 20),
+            (S1, 11, 5000),
+            (S1, 13, 40),
+        ];
         for (index, (pty, session, at)) in steps.into_iter().enumerate() {
             let changes = rig.set(pty, session, at);
             rig.record(changes);
@@ -588,7 +671,11 @@ fn replaced_session_counts_once_across_two_spaces() {
         let b = rig.run(1, "refresh", 20);
         assert_eq!(input_total(&a), 10 + 1 + 100 + 40, "{provider} A");
         assert_eq!(input_total(&b), 20, "{provider} B");
-        assert_eq!((&a["partial"], &b["partial"]), (&false.into(), &false.into()), "{provider}");
+        assert_eq!(
+            (&a["partial"], &b["partial"]),
+            (&false.into(), &false.into()),
+            "{provider}"
+        );
     }
 }
 
@@ -649,7 +736,11 @@ fn queued_changes_give_the_same_totals_in_either_order() {
             }
             queue.into_iter().for_each(|changes| rig.record(changes));
             let snap = rig.run(0, "refresh", 9);
-            assert_eq!(input_total(&snap), 50, "{provider} rebind, reversed {reversed}");
+            assert_eq!(
+                input_total(&snap),
+                50,
+                "{provider} rebind, reversed {reversed}"
+            );
 
             // Bind then clear, both queued: nothing else will read the log.
             let mut rig = Rig::new(provider);
@@ -662,7 +753,11 @@ fn queued_changes_give_the_same_totals_in_either_order() {
                 queue.reverse();
             }
             queue.into_iter().for_each(|changes| rig.record(changes));
-            assert_eq!(input_total(&rig.run(0, "read", 9)), 10, "{provider} clear, reversed {reversed}");
+            assert_eq!(
+                input_total(&rig.run(0, "read", 9)),
+                10,
+                "{provider} clear, reversed {reversed}"
+            );
         }
     }
 }
@@ -692,8 +787,12 @@ fn clearing_a_shared_session_stops_counting_without_guessing() {
 }
 
 fn set_pty(model: &mut Workspace, space: usize, pty: Option<u32>) {
-    let TabKind::Terminal(terminal) = &mut model.spaces_mut()[space].tabs[0].kind else { panic!() };
-    let PaneNode::Leaf { pty_id, .. } = &mut terminal.tree else { panic!() };
+    let TabKind::Terminal(terminal) = &mut model.spaces_mut()[space].tabs[0].kind else {
+        panic!()
+    };
+    let PaneNode::Leaf { pty_id, .. } = &mut terminal.tree else {
+        panic!()
+    };
     *pty_id = pty;
 }
 
@@ -710,7 +809,12 @@ fn a_session_resumed_after_a_host_restart_is_recorded() {
             rig.record(bind);
             rig.log(S1, 3, 10);
             // The host goes away unannounced; its pane is not open yet.
-            let space = rig.model.spaces().iter().position(|s| s.meta.id == rig.spaces[0]).unwrap();
+            let space = rig
+                .model
+                .spaces()
+                .iter()
+                .position(|s| s.meta.id == rig.spaces[0])
+                .unwrap();
             set_pty(&mut rig.model, space, None);
             assert_eq!(input_total(&rig.run(0, "read", 4)), 10, "{provider}");
             set_pty(&mut rig.model, space, Some(7));
@@ -779,9 +883,9 @@ fn authorize_fixture(
     use tauri::test::{mock_builder, mock_context, noop_assets};
 
     let web = WebRemoteState::default();
-    let (device, token) = web
-        .devices()
-        .add_with_grant_and_spaces("browser", grant, ["sp-a".to_string()].into());
+    let (device, token) =
+        web.devices()
+            .add_with_grant_and_spaces("browser", grant, ["sp-a".to_string()].into());
     let mut epoch = web.devices().authenticate(&token).unwrap().grant_epoch;
     if grant.app && usage_read {
         web.devices()
@@ -789,7 +893,11 @@ fn authorize_fixture(
                 &device.id,
                 epoch,
                 "sp-a",
-                OrchestrationGrant { usage_read, usage_quota, ..Default::default() },
+                OrchestrationGrant {
+                    usage_read,
+                    usage_quota,
+                    ..Default::default()
+                },
             )
             .unwrap();
         epoch = web.devices().inventory()[0].grant_epoch;
@@ -816,7 +924,13 @@ fn browser_usage_writes_need_full_access_and_usage_read() {
     let space = meta("sp-a");
     // Full access alone includes usage read and quota without a choice.
     let (app, scope) = authorize_fixture(Grant::ALL, false, false);
-    for action in [Action::Read, Action::Refresh, Action::Enable, Action::Disable, Action::Clear] {
+    for action in [
+        Action::Read,
+        Action::Refresh,
+        Action::Enable,
+        Action::Disable,
+        Action::Clear,
+    ] {
         let auth = authorize(
             app.handle(),
             &Caller::Browser(scope.clone()),
@@ -841,8 +955,13 @@ fn browser_usage_writes_need_full_access_and_usage_read() {
     scope.grant_epoch += 1;
     for action in [Action::Read, Action::Enable] {
         assert_eq!(
-            authorize(app.handle(), &Caller::Browser(scope.clone()), &space, action)
-                .unwrap_err(),
+            authorize(
+                app.handle(),
+                &Caller::Browser(scope.clone()),
+                &space,
+                action
+            )
+            .unwrap_err(),
             "usage permission required",
             "{action:?}"
         );
@@ -858,13 +977,23 @@ fn browser_usage_writes_need_full_access_and_usage_read() {
         false,
     );
     for action in [Action::Enable, Action::Disable, Action::Clear] {
-        let err = authorize(app.handle(), &Caller::Browser(scope.clone()), &space, action)
-            .unwrap_err();
+        let err = authorize(
+            app.handle(),
+            &Caller::Browser(scope.clone()),
+            &space,
+            action,
+        )
+        .unwrap_err();
         assert_eq!(err, "permission denied", "{action:?}");
     }
     assert_eq!(
-        authorize(app.handle(), &Caller::Browser(scope.clone()), &space, Action::Read)
-            .unwrap_err(),
+        authorize(
+            app.handle(),
+            &Caller::Browser(scope.clone()),
+            &space,
+            Action::Read
+        )
+        .unwrap_err(),
         "usage permission required"
     );
     // Space not granted.
@@ -873,8 +1002,13 @@ fn browser_usage_writes_need_full_access_and_usage_read() {
         space_ids: ["sp-b".to_string()].into(),
         ..scope.clone()
     };
-    let err = authorize(app.handle(), &Caller::Browser(other), &meta("sp-a"), Action::Read)
-        .unwrap_err();
+    let err = authorize(
+        app.handle(),
+        &Caller::Browser(other),
+        &meta("sp-a"),
+        Action::Read,
+    )
+    .unwrap_err();
     assert_eq!(err, "not granted");
 }
 
@@ -897,13 +1031,7 @@ fn full_access_reads_usage_in_its_space_and_explicit_all_off_refuses() {
         ..scope.clone()
     };
     assert_eq!(
-        authorize(
-            app.handle(),
-            &Caller::Browser(other),
-            &space,
-            Action::Read,
-        )
-        .unwrap_err(),
+        authorize(app.handle(), &Caller::Browser(other), &space, Action::Read,).unwrap_err(),
         "not granted"
     );
     let devices = app.state::<WebRemoteState>().devices();
@@ -918,13 +1046,7 @@ fn full_access_reads_usage_in_its_space_and_explicit_all_off_refuses() {
         .unwrap();
     scope.grant_epoch += 1;
     assert_eq!(
-        authorize(
-            app.handle(),
-            &Caller::Browser(scope),
-            &space,
-            Action::Read,
-        )
-        .unwrap_err(),
+        authorize(app.handle(), &Caller::Browser(scope), &space, Action::Read,).unwrap_err(),
         "usage permission required"
     );
 }
@@ -972,18 +1094,19 @@ async fn browser_full_access_with_usage_read_can_enable_disable_and_clear() {
     let service = WorkspaceService::default();
     *service.0.session.lock().unwrap() = Some(session);
     let web = WebRemoteState::default();
-    let (device, token) = web.devices().add_with_grant_and_spaces(
-        "browser",
-        Grant::ALL,
-        [space_id.clone()].into(),
-    );
+    let (device, token) =
+        web.devices()
+            .add_with_grant_and_spaces("browser", Grant::ALL, [space_id.clone()].into());
     let epoch = web.devices().authenticate(&token).unwrap().grant_epoch;
     web.devices()
         .set_orchestration_grant(
             &device.id,
             epoch,
             &space_id,
-            OrchestrationGrant { usage_read: true, ..Default::default() },
+            OrchestrationGrant {
+                usage_read: true,
+                ..Default::default()
+            },
         )
         .unwrap();
     let epoch = web.devices().inventory()[0].grant_epoch;

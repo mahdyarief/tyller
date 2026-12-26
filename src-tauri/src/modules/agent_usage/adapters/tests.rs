@@ -1,6 +1,6 @@
 use super::*;
-use std::fs;
 use serde_json::json;
+use std::fs;
 
 const SESSION: &str = "12345678-1234-1234-1234-123456789abc";
 
@@ -43,7 +43,12 @@ fn claude_transcript_sample_is_parsed_and_key_stable() {
     assert_eq!(sample.at, at);
     assert_eq!(sample.model, "claude-sonnet-4-5");
     assert_eq!(
-        (sample.input, sample.output, sample.cache_read, sample.cache_write),
+        (
+            sample.input,
+            sample.output,
+            sample.cache_read,
+            sample.cache_write
+        ),
         (120, 45, 300, 20)
     );
     assert!(!sample.cumulative);
@@ -67,7 +72,11 @@ fn claude_transcript_rejects_mismatch_non_assistant_and_empty_usage() {
         "timestamp": "2026-01-02T03:04:05Z",
         "message": { "model": "claude-sonnet-4-5", "usage": { "input_tokens": 1 } }
     });
-    assert!(parse("claude", "00000000-0000-0000-0000-000000000000", &record).0.is_none());
+    assert!(
+        parse("claude", "00000000-0000-0000-0000-000000000000", &record)
+            .0
+            .is_none()
+    );
     record["sessionId"] = json!(SESSION);
     record["type"] = json!("user");
     assert!(parse("claude", SESSION, &record).0.is_none());
@@ -104,7 +113,15 @@ fn codex_token_count_yields_cumulative_sample_and_quotas() {
     let (sample, quotas) = parse("codex", SESSION, &record);
     let sample = sample.expect("sample");
     assert_eq!(sample.at, at);
-    assert_eq!((sample.input, sample.output, sample.cache_read, sample.cache_write), (600, 50, 400, 0));
+    assert_eq!(
+        (
+            sample.input,
+            sample.output,
+            sample.cache_read,
+            sample.cache_write
+        ),
+        (600, 50, 400, 0)
+    );
     assert!(sample.cumulative);
     assert_eq!(sample.model, "");
     assert_eq!(sample.cost_micros, None);
@@ -171,7 +188,12 @@ fn discover_rejects_untrusted_sessions() {
     let home = temp_home("untrusted");
     let root = home.join("work").join("proj");
     fs::create_dir_all(&root).unwrap();
-    for session in ["../secret", "abc", "", "12345678-1234-1234-1234-123456789abc/.."] {
+    for session in [
+        "../secret",
+        "abc",
+        "",
+        "12345678-1234-1234-1234-123456789abc/..",
+    ] {
         assert_eq!(discover("claude", &home, &root, session), None);
         assert_eq!(discover("codex", &home, &root, session), None);
     }
@@ -224,7 +246,12 @@ fn discover_rejects_symlinks_and_out_of_tree_paths() {
     symlink(&outside_file, project.join(format!("{SESSION}.jsonl"))).unwrap();
     assert_eq!(discover("claude", &home, &root, SESSION), None);
 
-    let codex_dir = home.join(".codex").join("sessions").join("2026").join("01").join("02");
+    let codex_dir = home
+        .join(".codex")
+        .join("sessions")
+        .join("2026")
+        .join("01")
+        .join("02");
     fs::create_dir_all(&codex_dir).unwrap();
     symlink(
         &outside_file,
@@ -260,16 +287,28 @@ fn claude_and_codex_explicit_cost_fields_are_validated() {
     });
     let mut record = base.clone();
     record["costUSD"] = json!(0.012345);
-    assert_eq!(parse("claude", SESSION, &record).0.unwrap().cost_micros, Some(12345));
+    assert_eq!(
+        parse("claude", SESSION, &record).0.unwrap().cost_micros,
+        Some(12345)
+    );
     let mut record = base.clone();
     record["cost_usd"] = json!(0.5);
-    assert_eq!(parse("claude", SESSION, &record).0.unwrap().cost_micros, Some(500_000));
+    assert_eq!(
+        parse("claude", SESSION, &record).0.unwrap().cost_micros,
+        Some(500_000)
+    );
     let mut record = base.clone();
     record["cost_usd"] = json!(0);
-    assert_eq!(parse("claude", SESSION, &record).0.unwrap().cost_micros, Some(0));
+    assert_eq!(
+        parse("claude", SESSION, &record).0.unwrap().cost_micros,
+        Some(0)
+    );
     let mut record = base.clone();
     record["message"]["usage"]["costUSD"] = json!(0.001);
-    assert_eq!(parse("claude", SESSION, &record).0.unwrap().cost_micros, Some(1000));
+    assert_eq!(
+        parse("claude", SESSION, &record).0.unwrap().cost_micros,
+        Some(1000)
+    );
     for bad in [
         json!("0.5"),
         json!(-0.5),
@@ -280,11 +319,18 @@ fn claude_and_codex_explicit_cost_fields_are_validated() {
     ] {
         let mut record = base.clone();
         record["costUSD"] = bad.clone();
-        assert_eq!(parse("claude", SESSION, &record).0.unwrap().cost_micros, None, "{bad}");
+        assert_eq!(
+            parse("claude", SESSION, &record).0.unwrap().cost_micros,
+            None,
+            "{bad}"
+        );
     }
     let mut record = base.clone();
     record["message"]["content"] = json!([{ "type": "text", "text": "costUSD 9.99" }]);
-    assert_eq!(parse("claude", SESSION, &record).0.unwrap().cost_micros, None);
+    assert_eq!(
+        parse("claude", SESSION, &record).0.unwrap().cost_micros,
+        None
+    );
     assert_eq!(usd_to_micros(f64::NAN), None);
     assert_eq!(usd_to_micros(f64::INFINITY), None);
     assert_eq!(usd_to_micros(f64::NEG_INFINITY), None);
@@ -335,7 +381,12 @@ fn cache_tokens_are_counted_and_invalid_counts_ignored() {
     let (sample, _) = parse("claude", SESSION, &record);
     let sample = sample.unwrap();
     assert_eq!(
-        (sample.input, sample.output, sample.cache_read, sample.cache_write),
+        (
+            sample.input,
+            sample.output,
+            sample.cache_read,
+            sample.cache_write
+        ),
         (10, 7, 500, 60)
     );
 
@@ -357,7 +408,12 @@ fn cache_tokens_are_counted_and_invalid_counts_ignored() {
     let (sample, _) = parse("claude", SESSION, &bad);
     let sample = sample.unwrap();
     assert_eq!(
-        (sample.input, sample.output, sample.cache_read, sample.cache_write),
+        (
+            sample.input,
+            sample.output,
+            sample.cache_read,
+            sample.cache_write
+        ),
         (0, 7, 0, 0)
     );
 
@@ -482,7 +538,11 @@ fn discover_rejects_symlinked_parent_boundaries() {
     fs::create_dir_all(&root2).unwrap();
     let projects2 = home2.join(".claude").join("projects");
     fs::create_dir_all(&projects2).unwrap();
-    symlink(&outside_project, projects2.join(claude_project_dir_name(&root2))).unwrap();
+    symlink(
+        &outside_project,
+        projects2.join(claude_project_dir_name(&root2)),
+    )
+    .unwrap();
     assert_eq!(discover("claude", &home2, &root2, SESSION), None);
 
     let home3 = temp_home("parentcodex");
@@ -508,7 +568,11 @@ fn discover_rejects_symlinked_parent_boundaries() {
     fs::create_dir_all(&root4).unwrap();
     let sessions = home4.join(".codex").join("sessions");
     fs::create_dir_all(&sessions).unwrap();
-    symlink(outside_codex.join("sessions").join("2026"), sessions.join("2026")).unwrap();
+    symlink(
+        outside_codex.join("sessions").join("2026"),
+        sessions.join("2026"),
+    )
+    .unwrap();
     assert_eq!(discover("codex", &home4, &root4, SESSION), None);
 
     fs::remove_dir_all(&home).ok();
@@ -519,12 +583,7 @@ fn discover_rejects_symlinked_parent_boundaries() {
 }
 
 fn uuid_v7_session(ms: u64) -> String {
-    format!(
-        "{:08x}-{:04x}-7000-8000-{:012x}",
-        ms >> 16,
-        ms & 0xffff,
-        0
-    )
+    format!("{:08x}-{:04x}-7000-8000-{:012x}", ms >> 16, ms & 0xffff, 0)
 }
 
 #[test]

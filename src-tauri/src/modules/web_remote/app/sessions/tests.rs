@@ -163,8 +163,7 @@ async fn two_tabs_of_one_device_run_side_by_side() {
     assert!(mgr.lookup(&a.id, "dev-a").is_some());
     assert!(mgr.lookup(&b.id, "dev-a").is_some());
 
-    let ReplayResult::Events { mut rx, .. } = mgr.subscribe(&a.id, "dev-a", None).unwrap()
-    else {
+    let ReplayResult::Events { mut rx, .. } = mgr.subscribe(&a.id, "dev-a", None).unwrap() else {
         panic!("expected a live stream");
     };
     assert!(mgr.push_callback(&b.label, 7, serde_json::json!("b")));
@@ -289,10 +288,20 @@ async fn closed_tabs_are_the_device_s_own_without_connected_or_reloading_ones() 
     let _ = mgr.subscribe(&c.id, "dev-b", None).unwrap();
     mgr.unsubscribe(&c.id);
     let closed = || mgr.closed_tabs("dev-a", Instant::now());
-    assert!(mgr.closed_tabs("dev-b", Instant::now() + Duration::from_secs(3)).contains(&c.label));
-    assert_eq!(closed(), std::slice::from_ref(&a.label), "b has no stream yet");
+    assert!(mgr
+        .closed_tabs("dev-b", Instant::now() + Duration::from_secs(3))
+        .contains(&c.label));
+    assert_eq!(
+        closed(),
+        std::slice::from_ref(&a.label),
+        "b has no stream yet"
+    );
     closed_ago(&mgr, &b.id, Duration::from_millis(100));
-    assert_eq!(closed(), std::slice::from_ref(&a.label), "b may be reloading");
+    assert_eq!(
+        closed(),
+        std::slice::from_ref(&a.label),
+        "b may be reloading"
+    );
     let _back = mgr.subscribe(&a.id, "dev-a", None).unwrap();
     assert!(closed().is_empty());
 }

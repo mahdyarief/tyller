@@ -1,15 +1,15 @@
-use super::*;
 use super::super::agent_detect::{local_host_name, Silence};
+use super::super::shell_init;
 #[cfg(unix)]
 use super::pipeline::WAITER_STACK;
-use std::time::Duration;
-use super::super::shell_init;
+use super::*;
 use crate::modules::agent_state;
 use crate::modules::workspace::WorkspaceEnv;
-use tauri::{AppHandle, Emitter, Manager};
-use tyller_state::agents::reducer::SignalKind;
 #[cfg(unix)]
 use std::thread;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager};
+use tyller_state::agents::reducer::SignalKind;
 
 const AGENT_EVENT: &str = "tyller:agent-signal";
 const NOTIFICATION_EVENT: &str = "tyller:terminal-notification";
@@ -73,7 +73,9 @@ pub(super) fn look_for_agent(
                 if !link.is_current_command(command) || link.is_armed() {
                     return;
                 }
-                let Some(master) = master.upgrade() else { return };
+                let Some(master) = master.upgrade() else {
+                    return;
+                };
                 let Some(agent) = group(&master)
                     .and_then(super::super::foreground::group_agent)
                     .filter(|agent| wanted(agent))
@@ -138,12 +140,16 @@ pub(in crate::modules::pty) fn name_worker(
 ) {
     session.is_agent.store(true, Ordering::Release);
     if armed {
-        signal(Transition::Started { agent: "freebuff".into() });
+        signal(Transition::Started {
+            agent: "freebuff".into(),
+        });
         return;
     }
     // A script with another name can start it.
     #[cfg(unix)]
-    look_for_agent(&session.master, &session.link, 0, signal, |agent| agent == "freebuff");
+    look_for_agent(&session.master, &session.link, 0, signal, |agent| {
+        agent == "freebuff"
+    });
     #[cfg(not(unix))]
     let _ = session;
 }
@@ -172,7 +178,10 @@ pub(in crate::modules::pty) fn app_host(
     native_vt: bool,
 ) -> Result<Host, String> {
     let colors = colors.or_else(|| {
-        *app.try_state::<super::super::PtyState>()?.last_colors.lock().unwrap()
+        *app.try_state::<super::super::PtyState>()?
+            .last_colors
+            .lock()
+            .unwrap()
     });
     #[cfg(feature = "native-vt")]
     let native = if native_vt {
@@ -221,17 +230,22 @@ pub(in crate::modules::pty) fn app_host(
                 Transition::Output => true,
                 _ => false,
             };
-            if let Some(run) =
-                freebuff.then(|| signal_link.watch_freebuff(agent_state::now_ms())).flatten()
+            if let Some(run) = freebuff
+                .then(|| signal_link.watch_freebuff(agent_state::now_ms()))
+                .flatten()
             {
                 let (app, link) = (emitter.clone(), signal_link.clone());
-                watch_silence(signal_link.clone(), run, move |quiet| tell(&app, id, &link, &quiet));
+                watch_silence(signal_link.clone(), run, move |quiet| {
+                    tell(&app, id, &link, &quiet)
+                });
             }
             let _ = emitter.emit(AGENT_EVENT, transition.into_signal(id));
         }),
         agent_exited: Arc::new(move |pty_id| {
             if !crate::modules::workspace_state::session_ending() {
-                if let Some(service) = agent_exited_emitter.try_state::<crate::modules::workspace_state::WorkspaceService>() {
+                if let Some(service) = agent_exited_emitter
+                    .try_state::<crate::modules::workspace_state::WorkspaceService>(
+                ) {
                     service.set_leaf_session(&agent_exited_emitter, pty_id, None);
                 }
             }
@@ -271,7 +285,9 @@ pub(in crate::modules::pty) fn app_host(
 }
 
 #[cfg(feature = "native-vt")]
-pub(super) fn init_native(init: impl FnOnce() -> Result<NativeModel, String>) -> Result<NativeModel, String> {
+pub(super) fn init_native(
+    init: impl FnOnce() -> Result<NativeModel, String>,
+) -> Result<NativeModel, String> {
     catch_native(init)
         .map_err(native_init_error)?
         .map_err(native_init_error)

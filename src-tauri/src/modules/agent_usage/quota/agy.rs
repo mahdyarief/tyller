@@ -80,18 +80,12 @@ pub(super) fn fetch_agy(deps: &Deps, now: u64) -> Stored {
     let env = agy_env(deps);
     // No shutdown hook is available to this module when Tyller exits; agy keeps
     // the same outer limit as before (killed with its group at this deadline).
-    let (_, stdout, _) = match inventory::run_command(
-        &path,
-        &dirs,
-        args,
-        deps.agy_timeout,
-        MAX_AGY_OUTPUT,
-        &env,
-    ) {
-        Ok(result) => result,
-        Err(inventory::RunError::Spawn) => return failure(AGY_CANNOT_START, now),
-        Err(inventory::RunError::Timeout) => return failure(AGY_TIMEOUT_NOTE, now),
-    };
+    let (_, stdout, _) =
+        match inventory::run_command(&path, &dirs, args, deps.agy_timeout, MAX_AGY_OUTPUT, &env) {
+            Ok(result) => result,
+            Err(inventory::RunError::Spawn) => return failure(AGY_CANNOT_START, now),
+            Err(inventory::RunError::Timeout) => return failure(AGY_TIMEOUT_NOTE, now),
+        };
     let Some(windows) = parse_agy_stdout(&stdout, now) else {
         return failure(AGY_FAILED, now);
     };
@@ -244,4 +238,3 @@ pub(super) fn map_agy_envelope(value: &Value, at: u64) -> Option<Vec<Window>> {
     }
     Some(windows)
 }
-

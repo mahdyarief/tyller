@@ -174,8 +174,7 @@ impl Terminal for FakeTerminal {
     fn write_remote<'a>(
         &'a self,
         bytes: Vec<u8>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>>
-    {
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
         self.writes.lock().unwrap().extend_from_slice(&bytes);
         Box::pin(async { Ok(()) })
     }
@@ -234,14 +233,20 @@ fn a_resize_outside_the_log_reaches_the_viewer_once() {
     wait();
     let first = collect(&mut rx);
     assert!(first.contains("event: snapshot"), "{first}");
-    assert!(!first.contains("event: resize"), "size already in meta: {first}");
+    assert!(
+        !first.contains("event: resize"),
+        "size already in meta: {first}"
+    );
 
     *terminal.live.lock().unwrap() = Some((140, 45));
     terminal.push(b"!");
     wait();
     let next = collect(&mut rx);
     assert_eq!(next.matches("event: resize").count(), 1, "{next}");
-    assert!(next.contains("\"cols\":140") && next.contains("\"rows\":45"), "{next}");
+    assert!(
+        next.contains("\"cols\":140") && next.contains("\"rows\":45"),
+        "{next}"
+    );
 
     terminal.push(b"?");
     wait();

@@ -1,12 +1,12 @@
-use super::*;
-#[cfg(unix)]
-use super::app_host::look_for_agent;
-use super::input::queue_reply;
 use super::super::agent_detect::{AgentDetector, Signal};
 use super::super::da_filter::DaFilter;
 use super::super::hub::Command;
-use std::thread;
+#[cfg(unix)]
+use super::app_host::look_for_agent;
+use super::input::queue_reply;
+use super::*;
 use crate::modules::agent_state;
+use std::thread;
 use std::time::{Duration, Instant};
 
 const READ_BUF: usize = 16 * 1024;
@@ -50,7 +50,11 @@ impl Drop for ChildKillGuard {
 
 /// Runs a terminal's pieces: the output queue, and the writer, reader and
 /// waiter threads.
-pub(in crate::modules::pty) fn run(host: Host, parts: Parts, resume: Option<ResumeLine>) -> Result<Arc<Session>, String> {
+pub(in crate::modules::pty) fn run(
+    host: Host,
+    parts: Parts,
+    resume: Option<ResumeLine>,
+) -> Result<Arc<Session>, String> {
     run_filtered(host, parts, resume, None)
 }
 

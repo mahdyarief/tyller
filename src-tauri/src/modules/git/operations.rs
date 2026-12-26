@@ -319,23 +319,22 @@ pub fn diff_content(
     })
 }
 mod mutate;
-pub use mutate::*;
 #[cfg(test)]
 use mutate::looks_like_no_head;
 #[cfg(test)]
 use mutate::set_upstream_args;
+pub use mutate::*;
 
 mod history;
-pub use history::*;
 #[cfg(test)]
 use history::parse_shortstat;
 #[cfg(test)]
 use history::sha_is_safe;
+pub use history::*;
 
 mod branches;
-pub use branches::*;
-pub(crate) use branches::fetch_if;
 use branches::apply_numstat;
+pub(crate) use branches::fetch_if;
 #[cfg(test)]
 use branches::is_remote_name_char;
 use branches::nothing_to_commit;
@@ -345,6 +344,7 @@ use branches::pathspec_from_input;
 use branches::resolve_pathspecs;
 #[cfg(test)]
 use branches::status_label_for;
+pub use branches::*;
 
 #[cfg(test)]
 #[path = "tests/history.rs"]

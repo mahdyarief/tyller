@@ -191,15 +191,15 @@ pub(super) struct OutputQueue {
 }
 
 mod replay;
-pub(super) use replay::{safe_start, ReplayTap};
 #[cfg(any(feature = "native-vt", test))]
 pub(super) use replay::idle_shell;
-pub(crate) use replay::{ReplayLog, ReplaySince};
 #[cfg(test)]
 use replay::REPLAY_BYTES;
+pub(super) use replay::{safe_start, ReplayTap};
+pub(crate) use replay::{ReplayLog, ReplaySince};
 
-mod native;
 mod diagnostics;
+mod native;
 pub(super) use diagnostics::QueueDiagnostics;
 
 impl OutputQueue {

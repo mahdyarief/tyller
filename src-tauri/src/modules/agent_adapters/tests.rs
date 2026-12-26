@@ -1,10 +1,6 @@
 use super::*;
 
-fn launch(
-    agent: ResolvedAgent,
-    model: Option<&str>,
-    brief: &str,
-) -> Result<Launch, AdapterError> {
+fn launch(agent: ResolvedAgent, model: Option<&str>, brief: &str) -> Result<Launch, AdapterError> {
     super::launch(agent, model, brief, &[])
 }
 
@@ -27,7 +23,11 @@ fn what_ran_is_shown_without_the_task_or_environment_values() {
         agent.args = vec!["KEY=hidden".into(), "run".into(), "two words".into()];
         agent.env = vec![("TOKEN".into(), "hidden".into())];
         let ran = launch(agent, None, brief).unwrap().ran(brief);
-        let flag = if how == AgentBrief::Argument { "" } else { " -p" };
+        let flag = if how == AgentBrief::Argument {
+            ""
+        } else {
+            " -p"
+        };
         assert_eq!(ran, format!("/opt/agent KEY=... run 'two words'{flag}"));
     }
 }
@@ -35,11 +35,22 @@ fn what_ran_is_shown_without_the_task_or_environment_values() {
 #[test]
 fn argument_brief_is_last_and_the_model_is_two_arguments_before_it() {
     let brief = "line one\nline two\n\tindented; $(x) | y";
-    let made = launch(agent(AgentBrief::Argument, Some("--model")), Some("gpt-5/high[1m]"), brief);
+    let made = launch(
+        agent(AgentBrief::Argument, Some("--model")),
+        Some("gpt-5/high[1m]"),
+        brief,
+    );
     let made = made.unwrap();
     assert_eq!(
         made.argv,
-        ["/opt/agent", "--auto", "two words", "--model", "gpt-5/high[1m]", brief]
+        [
+            "/opt/agent",
+            "--auto",
+            "two words",
+            "--model",
+            "gpt-5/high[1m]",
+            brief
+        ]
     );
     assert_eq!(made.env, [("A".to_string(), "1".to_string())]);
     assert!(!made.manual);
@@ -59,7 +70,16 @@ fn tool_arguments_follow_the_program_and_come_before_the_owner_arguments() {
     .unwrap();
     assert_eq!(
         made.argv,
-        ["/opt/agent", "-c", "x=y", "--auto", "two words", "--model", "m", "do it"]
+        [
+            "/opt/agent",
+            "-c",
+            "x=y",
+            "--auto",
+            "two words",
+            "--model",
+            "m",
+            "do it"
+        ]
     );
 }
 
@@ -76,12 +96,18 @@ fn commandcode_runs_without_questions_and_no_option_twice() {
         (&[][..], format!("{all} do it")),
         (&["--session", "s-1"], format!("{all} --session s-1 do it")),
         (&["--yolo"], "--trust --skip-onboarding --yolo do it".into()),
-        (&["--skip-onboarding", "--yolo", "--trust"],
-            "--skip-onboarding --yolo --trust do it".into()),
-        (&["-t", "--dangerously-skip-permissions"],
-            "--skip-onboarding -t --dangerously-skip-permissions do it".into()),
-        (&["--permission-mode=plan"],
-            "--trust --skip-onboarding --permission-mode=plan do it".into()),
+        (
+            &["--skip-onboarding", "--yolo", "--trust"],
+            "--skip-onboarding --yolo --trust do it".into(),
+        ),
+        (
+            &["-t", "--dangerously-skip-permissions"],
+            "--skip-onboarding -t --dangerously-skip-permissions do it".into(),
+        ),
+        (
+            &["--permission-mode=plan"],
+            "--trust --skip-onboarding --permission-mode=plan do it".into(),
+        ),
     ] {
         assert_eq!(argv("/opt/commandcode", args), expected);
     }
@@ -96,16 +122,51 @@ fn each_program_gets_its_full_access_option_once_unless_the_person_chose() {
         super::without_questions(program, &args).join(" ")
     };
     for (program, option, own) in [
-        ("claude", skip, &["--permission-mode plan", "--allow-dangerously-skip-permissions"][..]),
-        ("openclaude", skip, &["--yolo", "--permission-mode=plan", "--allow-dangerously-skip-permissions"]),
-        ("codex", codex, &["--yolo", "--approve-for-me", "--full-auto", "-a never", "-anever",
-            "--ask-for-approval=never", "-s read-only", "--sandbox read-only"]),
+        (
+            "claude",
+            skip,
+            &[
+                "--permission-mode plan",
+                "--allow-dangerously-skip-permissions",
+            ][..],
+        ),
+        (
+            "openclaude",
+            skip,
+            &[
+                "--yolo",
+                "--permission-mode=plan",
+                "--allow-dangerously-skip-permissions",
+            ],
+        ),
+        (
+            "codex",
+            codex,
+            &[
+                "--yolo",
+                "--approve-for-me",
+                "--full-auto",
+                "-a never",
+                "-anever",
+                "--ask-for-approval=never",
+                "-s read-only",
+                "--sandbox read-only",
+            ],
+        ),
         ("agy", skip, &["--sandbox", "--mode plan"]),
-        ("grok", "--permission-mode bypassPermissions", &["--permission-mode=default"]),
+        (
+            "grok",
+            "--permission-mode bypassPermissions",
+            &["--permission-mode=default"],
+        ),
         ("opencode", "--auto", &[]),
         ("kilo", "--auto", &[]),
     ] {
-        for path in [program.to_owned(), format!("/opt/{program}"), format!("{program}.exe")] {
+        for path in [
+            program.to_owned(),
+            format!("/opt/{program}"),
+            format!("{program}.exe"),
+        ] {
             assert_eq!(added(&path, &["--model", "m"]), option, "{path}");
         }
         for own in own.iter().chain([&option]) {
@@ -113,8 +174,20 @@ fn each_program_gets_its_full_access_option_once_unless_the_person_chose() {
             assert_eq!(added(program, &own), "", "{program} {own:?}");
         }
     }
-    for other in ["pi", "freebuff", "/bin/bash", "env", "npx", "my-claude", "/opt/agent"] {
-        assert_eq!(added(other, &["claude", "codex", "-c", "opencode"]), "", "{other}");
+    for other in [
+        "pi",
+        "freebuff",
+        "/bin/bash",
+        "env",
+        "npx",
+        "my-claude",
+        "/opt/agent",
+    ] {
+        assert_eq!(
+            added(other, &["claude", "codex", "-c", "opencode"]),
+            "",
+            "{other}"
+        );
     }
     assert_eq!(added("opencode", &["freebuff"]), "");
 }
@@ -127,19 +200,41 @@ fn the_option_stands_between_the_tools_and_a_resume() {
     let tools = ["-c".to_string(), "x=y".to_string()];
     let made = super::launch(codex, None, "more", &tools).unwrap();
     let option = "--dangerously-bypass-approvals-and-sandbox";
-    assert_eq!(made.argv, ["/opt/codex", "-c", "x=y", option, "resume", "--search", "s-0", "more"]);
+    assert_eq!(
+        made.argv,
+        [
+            "/opt/codex",
+            "-c",
+            "x=y",
+            option,
+            "resume",
+            "--search",
+            "s-0",
+            "more"
+        ]
+    );
 }
 
 #[test]
 fn flag_brief_follows_its_flag() {
-    let brief = AgentBrief::Flag { flag: "--prompt-interactive".into() };
+    let brief = AgentBrief::Flag {
+        flag: "--prompt-interactive".into(),
+    };
     let made = launch(agent(brief, Some("-m")), Some("pro"), "do it").unwrap();
-    assert_eq!(made.argv[3..], ["-m", "pro", "--prompt-interactive", "do it"]);
+    assert_eq!(
+        made.argv[3..],
+        ["-m", "pro", "--prompt-interactive", "do it"]
+    );
 }
 
 #[test]
 fn manual_brief_never_reaches_argv() {
-    let made = launch(agent(AgentBrief::Manual { auto: false }, None), None, "- a list").unwrap();
+    let made = launch(
+        agent(AgentBrief::Manual { auto: false }, None),
+        None,
+        "- a list",
+    )
+    .unwrap();
     assert!(made.manual);
     assert!(!made.auto);
     assert_eq!(made.argv, ["/opt/agent", "--auto", "two words"]);
@@ -147,11 +242,21 @@ fn manual_brief_never_reaches_argv() {
 
 #[test]
 fn automatic_brief_changes_the_digest_but_never_reaches_argv() {
-    let automatic = launch(agent(AgentBrief::Manual { auto: true }, None), None, "do it").unwrap();
+    let automatic = launch(
+        agent(AgentBrief::Manual { auto: true }, None),
+        None,
+        "do it",
+    )
+    .unwrap();
     assert!(automatic.manual, "manual stays true for both");
     assert!(automatic.auto);
     assert_eq!(automatic.argv, ["/opt/agent", "--auto", "two words"]);
-    let by_hand = launch(agent(AgentBrief::Manual { auto: false }, None), None, "do it").unwrap();
+    let by_hand = launch(
+        agent(AgentBrief::Manual { auto: false }, None),
+        None,
+        "do it",
+    )
+    .unwrap();
     assert!(by_hand.manual);
     assert!(!by_hand.auto);
     assert_ne!(
@@ -164,8 +269,21 @@ fn automatic_brief_changes_the_digest_but_never_reaches_argv() {
 #[test]
 fn a_shell_or_freebuff_is_never_automatic() {
     for program in [
-        "freebuff", "/usr/bin/freebuff", "/opt/FreeBuff", "freebuff.exe", "sh", "/bin/sh",
-        "bash", "/bin/bash", "dash", "zsh", "fish", "pwsh", "powershell", "cmd", "cmd.exe",
+        "freebuff",
+        "/usr/bin/freebuff",
+        "/opt/FreeBuff",
+        "freebuff.exe",
+        "sh",
+        "/bin/sh",
+        "bash",
+        "/bin/bash",
+        "dash",
+        "zsh",
+        "fish",
+        "pwsh",
+        "powershell",
+        "cmd",
+        "cmd.exe",
     ] {
         let mut custom = agent(AgentBrief::Manual { auto: true }, None);
         custom.program = program.into();
@@ -240,7 +358,10 @@ fn freebuff_and_shells_through_other_commands_are_never_automatic() {
         let made = launch(custom, None, "do it").unwrap();
         assert!(made.manual, "{program} {args:?}");
         assert!(!made.auto, "{program} {args:?}");
-        assert!(!made.argv.iter().any(|arg| arg == "do it"), "{program} {args:?}");
+        assert!(
+            !made.argv.iter().any(|arg| arg == "do it"),
+            "{program} {args:?}"
+        );
     }
     let mut ordinary = agent(AgentBrief::Manual { auto: true }, None);
     ordinary.program = "npx".into();
@@ -280,9 +401,23 @@ fn pi_and_grok_get_the_text_as_the_last_argument() {
 #[test]
 fn a_model_is_never_an_option_and_needs_a_model_flag() {
     let long = "a".repeat(65);
-    for bad in ["", "-m", "--yolo", "a b", "a\n", "a;b", "$(x)", "é", long.as_str()] {
+    for bad in [
+        "",
+        "-m",
+        "--yolo",
+        "a b",
+        "a\n",
+        "a;b",
+        "$(x)",
+        "é",
+        long.as_str(),
+    ] {
         assert_eq!(
-            launch(agent(AgentBrief::Argument, Some("--model")), Some(bad), "do it"),
+            launch(
+                agent(AgentBrief::Argument, Some("--model")),
+                Some(bad),
+                "do it"
+            ),
             Err(AdapterError::InvalidModel),
             "accepted {bad:?}"
         );
@@ -319,7 +454,16 @@ fn agent_ids_are_a_shape_only() {
         assert!(valid_agent_id(id), "{id}");
     }
     let long = "a".repeat(65);
-    for id in ["", "Claude", "2a", "-a", "a b", "/bin/sh", "a_b", long.as_str()] {
+    for id in [
+        "",
+        "Claude",
+        "2a",
+        "-a",
+        "a b",
+        "/bin/sh",
+        "a_b",
+        long.as_str(),
+    ] {
         assert!(!valid_agent_id(id), "{id}");
     }
 }
@@ -332,7 +476,10 @@ fn a_program_only_on_the_login_path_is_found() {
     let program = dir.path().join("tyller-login-only");
     std::fs::write(&program, "#!/bin/sh\n").unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(executable_in("tyller-login-only", None), Err(AdapterError::Unavailable));
+    assert_eq!(
+        executable_in("tyller-login-only", None),
+        Err(AdapterError::Unavailable)
+    );
     let found = executable_in("tyller-login-only", dir.path().to_str()).unwrap();
     assert_eq!(Path::new(&found), program);
     // A relative path stays refused, also where it would be found.
@@ -360,7 +507,14 @@ fn executable_is_absolute_and_found() {
     let own = own.to_str().unwrap();
     assert!(Path::new(&executable(own, None).unwrap()).is_absolute());
     for relative in ["./claude", "../claude", "bin/claude"] {
-        assert_eq!(executable(relative, None), Err(AdapterError::InvalidExecutable), "{relative}");
+        assert_eq!(
+            executable(relative, None),
+            Err(AdapterError::InvalidExecutable),
+            "{relative}"
+        );
     }
-    assert_eq!(executable("tyller-no-such-agent", None), Err(AdapterError::Unavailable));
+    assert_eq!(
+        executable("tyller-no-such-agent", None),
+        Err(AdapterError::Unavailable)
+    );
 }

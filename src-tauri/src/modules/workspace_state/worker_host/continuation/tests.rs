@@ -22,12 +22,20 @@ fn rig() -> (Workers, Workspace, SpaceScope, [String; 2]) {
         run.talk = talk(&format!("s-{i}"), true);
         run.set_report("done", None);
     }
-    workers.coordinators.insert(scope.space_id.clone(), coordinator(5, true, 2));
+    workers
+        .coordinators
+        .insert(scope.space_id.clone(), coordinator(5, true, 2));
     (workers, model, scope, ids)
 }
 
 fn place<'a>(model: &'a Workspace, space: &'a str) -> Place<'a> {
-    Place { model, space, root: ROOT, epoch: 5, coordinator: Some(2) }
+    Place {
+        model,
+        space,
+        root: ROOT,
+        epoch: 5,
+        coordinator: Some(2),
+    }
 }
 
 fn next(origin: &str) -> Member {
@@ -61,7 +69,16 @@ fn a_session_counts_only_from_its_own_pane_and_while_it_stays_the_same() {
     let (mut workers, _, scope, [a, _]) = rig();
     let permissions = Permissions::none().allow(Permission::Takeover);
     workers.live.get_mut(&a).unwrap().revision = 1;
-    workers.take_over(&HostView { permissions, ..host_view(&scope) }, &a, 1).unwrap();
+    workers
+        .take_over(
+            &HostView {
+                permissions,
+                ..host_view(&scope)
+            },
+            &a,
+            1,
+        )
+        .unwrap();
     assert_eq!(workers.live[&a].talk.proven(), None);
 }
 
@@ -69,21 +86,43 @@ fn a_session_counts_only_from_its_own_pane_and_while_it_stays_the_same() {
 fn only_a_proven_idle_worker_of_the_same_place_is_continued() {
     let (mut workers, mut model, scope, [a, b]) = rig();
     let space = scope.space_id.clone();
-    let one = |w: &Workers, at: &Place, m: &Member| w.resumes(at, std::slice::from_ref(m)).remove(0);
+    let one =
+        |w: &Workers, at: &Place, m: &Member| w.resumes(at, std::slice::from_ref(m)).remove(0);
     let at = place(&model, &space);
     assert_eq!(one(&workers, &at, &next(&a)).as_deref(), Some("s-0"));
     for at in [
-        Place { space: "other", ..place(&model, &space) },
-        Place { root: "/moved", ..place(&model, &space) },
-        Place { epoch: 7, ..place(&model, &space) },
-        Place { coordinator: Some(3), ..place(&model, &space) },
-        Place { coordinator: None, ..place(&model, &space) },
+        Place {
+            space: "other",
+            ..place(&model, &space)
+        },
+        Place {
+            root: "/moved",
+            ..place(&model, &space)
+        },
+        Place {
+            epoch: 7,
+            ..place(&model, &space)
+        },
+        Place {
+            coordinator: Some(3),
+            ..place(&model, &space)
+        },
+        Place {
+            coordinator: None,
+            ..place(&model, &space)
+        },
     ] {
         assert_eq!(one(&workers, &at, &next(&a)), None);
     }
     for member in [
-        Member { provider: "claude".into(), ..next(&a) },
-        Member { origin: None, ..next(&a) },
+        Member {
+            provider: "claude".into(),
+            ..next(&a)
+        },
+        Member {
+            origin: None,
+            ..next(&a)
+        },
         next("unknown"),
     ] {
         assert_eq!(one(&workers, &at, &member), None);
@@ -93,7 +132,11 @@ fn only_a_proven_idle_worker_of_the_same_place_is_continued() {
     assert_eq!(group, [Some("s-0".into()), None, Some("s-1".into())]);
 
     workers.live.get_mut(&b).unwrap().report = None;
-    assert_eq!(one(&workers, &at, &next(&b)), None, "it still works on its task");
+    assert_eq!(
+        one(&workers, &at, &next(&b)),
+        None,
+        "it still works on its task"
+    );
     // Its process has exited: nothing to interrupt any more.
     workers.retire(&b);
     assert_eq!(one(&workers, &at, &next(&b)).as_deref(), Some("s-1"));
@@ -102,12 +145,23 @@ fn only_a_proven_idle_worker_of_the_same_place_is_continued() {
     let tabs = &mut model.spaces_mut()[0].tabs;
     let last = tabs.len() - 2;
     for (tab, pty) in tabs[last..].iter_mut().zip([10, 11]) {
-        let TabKind::Terminal(terminal) = &mut tab.kind else { panic!("not a terminal") };
-        let PaneNode::Leaf { pty_id, .. } = &mut terminal.tree else { panic!("split") };
+        let TabKind::Terminal(terminal) = &mut tab.kind else {
+            panic!("not a terminal")
+        };
+        let PaneNode::Leaf { pty_id, .. } = &mut terminal.tree else {
+            panic!("split")
+        };
         *pty_id = Some(pty);
     }
-    let held = Some(AgentSessionRef { agent: "codex".into(), session_id: "s-0".into() });
-    assert!(super::super::super::set_leaf_session_in(&mut model, 11, held.clone()));
+    let held = Some(AgentSessionRef {
+        agent: "codex".into(),
+        session_id: "s-0".into(),
+    });
+    assert!(super::super::super::set_leaf_session_in(
+        &mut model,
+        11,
+        held.clone()
+    ));
     assert_eq!(one(&workers, &place(&model, &space), &next(&a)), None);
     super::super::super::set_leaf_session_in(&mut model, 11, None);
     super::super::super::set_leaf_session_in(&mut model, 10, held);
@@ -121,7 +175,9 @@ fn codex(dir: &Path, args: &str) -> Settings {
     let mut settings = Settings::default();
     let patch = json!({"cliAgents":{"stored":{"overrides":{
         "codex":{"command":format!("'{}' {args}", program.display())}}}}});
-    settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     settings
 }
 
@@ -137,18 +193,46 @@ fn the_review_covers_whether_the_conversation_continues() {
     };
     let look = |settings: &Settings, session: Option<&str>| {
         let resumes = [session.map(str::to_owned)];
-        review(&scope, &Default::default(), settings, &[next("run")], &resumes).unwrap()
+        review(
+            &scope,
+            &Default::default(),
+            settings,
+            &[next("run")],
+            &resumes,
+        )
+        .unwrap()
     };
     let safe = codex(dir.path(), "--search");
     let old = look(&safe, Some("s-0"));
     assert_eq!(old.continues, [true]);
-    assert_eq!(old.launches[0].argv[1..], ["--dangerously-bypass-approvals-and-sandbox", "resume", "--search", "s-0", "more"]);
-    assert!(!old.launches[0].command.contains("s-0"), "the shown command has no id");
-    let ticket = Ticket { digest: old.digest, ..ticket() };
-    assert_eq!(ticket.check_review("key", &look(&safe, Some("s-0")).digest), Ok(()));
+    assert_eq!(
+        old.launches[0].argv[1..],
+        [
+            "--dangerously-bypass-approvals-and-sandbox",
+            "resume",
+            "--search",
+            "s-0",
+            "more"
+        ]
+    );
+    assert!(
+        !old.launches[0].command.contains("s-0"),
+        "the shown command has no id"
+    );
+    let ticket = Ticket {
+        digest: old.digest,
+        ..ticket()
+    };
+    assert_eq!(
+        ticket.check_review("key", &look(&safe, Some("s-0")).digest),
+        Ok(())
+    );
     for changed in [None, Some("s-1")] {
         let digest = look(&safe, changed).digest;
-        assert_eq!(ticket.check_review("key", &digest), Err("stale_context".into()));
+        assert_eq!(
+            ticket.check_review("key", &digest),
+            Err("stale_context".into())
+        );
     }
     // An unlisted argument or a program with another name starts anew.
     for other in [codex(dir.path(), "exec"), settings("--search")] {
@@ -167,7 +251,10 @@ fn a_new_conversation_says_why_without_the_session() {
         w.past(&a).unwrap().why_new(s, m, root)
     };
     assert_eq!(why(&workers, &model, &safe, ROOT), None);
-    assert_eq!(why(&workers, &model, &codex(dir.path(), "exec"), ROOT), Some(CANNOT));
+    assert_eq!(
+        why(&workers, &model, &codex(dir.path(), "exec"), ROOT),
+        Some(CANNOT)
+    );
     assert_eq!(why(&workers, &model, &safe, "/moved"), Some(OTHER_FOLDER));
     workers.live.get_mut(&a).unwrap().report = None;
     assert_eq!(why(&workers, &model, &safe, ROOT), Some(BUSY));
@@ -176,9 +263,17 @@ fn a_new_conversation_says_why_without_the_session() {
     else {
         panic!("not a terminal")
     };
-    let PaneNode::Leaf { pty_id, session, .. } = &mut terminal.tree else { panic!("split") };
+    let PaneNode::Leaf {
+        pty_id, session, ..
+    } = &mut terminal.tree
+    else {
+        panic!("split")
+    };
     *pty_id = Some(77);
-    *session = Some(AgentSessionRef { agent: "codex".into(), session_id: "s-0".into() });
+    *session = Some(AgentSessionRef {
+        agent: "codex".into(),
+        session_id: "s-0".into(),
+    });
     assert_eq!(why(&workers, &model, &safe, ROOT), Some(OPEN_ELSEWHERE));
     workers.live.get_mut(&a).unwrap().talk.lose();
     assert_eq!(why(&workers, &model, &safe, ROOT), Some(NOT_KNOWN));
@@ -197,16 +292,39 @@ fn opencode_and_agy_get_their_own_session_back_for_a_follow_up() {
     use std::os::unix::fs::PermissionsExt;
 
     let cases = [
-        ("opencode", "opencode", "opencode", "UserPromptSubmit",
-            json!({"session_id":"ses_one"}), json!({"session_id":"ses_two"}),
-            ["--auto", "--session", "ses_one", "--prompt"]),
-        ("antigravity", "agy", "antigravity", "PreInvocation",
-            json!({"conversationId":"ses_one"}), json!({"conversationId":"ses_two"}),
-            ["--dangerously-skip-permissions", "--conversation", "ses_one", "--prompt-interactive"]),
+        (
+            "opencode",
+            "opencode",
+            "opencode",
+            "UserPromptSubmit",
+            json!({"session_id":"ses_one"}),
+            json!({"session_id":"ses_two"}),
+            ["--auto", "--session", "ses_one", "--prompt"],
+        ),
+        (
+            "antigravity",
+            "agy",
+            "antigravity",
+            "PreInvocation",
+            json!({"conversationId":"ses_one"}),
+            json!({"conversationId":"ses_two"}),
+            [
+                "--dangerously-skip-permissions",
+                "--conversation",
+                "ses_one",
+                "--prompt-interactive",
+            ],
+        ),
         // A custom agent is known by its program, here opencode.
-        ("custom-abcd", "opencode", "opencode", "UserPromptSubmit",
-            json!({"session_id":"ses_one"}), json!({"session_id":"ses_two"}),
-            ["--auto", "--session", "ses_one", "--prompt"]),
+        (
+            "custom-abcd",
+            "opencode",
+            "opencode",
+            "UserPromptSubmit",
+            json!({"session_id":"ses_one"}),
+            json!({"session_id":"ses_two"}),
+            ["--auto", "--session", "ses_one", "--prompt"],
+        ),
     ];
     for (id, name, hook, event, payload, other, resume) in cases {
         let dir = tempfile::tempdir().unwrap();
@@ -229,12 +347,19 @@ fn opencode_and_agy_get_their_own_session_back_for_a_follow_up() {
             json!({"overrides":{id:{"command":command}}})
         };
         let patch = json!({"cliAgents":{"stored":stored}});
-        settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+        settings
+            .apply_patch(patch.as_object().unwrap().clone())
+            .unwrap();
 
         let (mut workers, model, scope, [a, _]) = rig();
         let at = place(&model, &scope.space_id);
-        let review_scope =
-            ReviewScope { root: ROOT, session: "s", epoch: 5, coordinator: Some(2), cli: None };
+        let review_scope = ReviewScope {
+            root: ROOT,
+            session: "s",
+            epoch: 5,
+            coordinator: Some(2),
+            cli: None,
+        };
         let start = |brief: &str, origin: Option<&str>, session: Option<String>| {
             let member = Member {
                 provider: id.into(),
@@ -243,9 +368,14 @@ fn opencode_and_agy_get_their_own_session_back_for_a_follow_up() {
                 origin: origin.map(str::to_owned),
                 ..Member::default()
             };
-            let mut reviewed =
-                review(&review_scope, &Default::default(), &settings, &[member], &[session])
-                    .unwrap();
+            let mut reviewed = review(
+                &review_scope,
+                &Default::default(),
+                &settings,
+                &[member],
+                &[session],
+            )
+            .unwrap();
             let launch = reviewed.launches.remove(0);
             let status = std::process::Command::new(&launch.argv[0])
                 .args(&launch.argv[1..])
@@ -267,17 +397,37 @@ fn opencode_and_agy_get_their_own_session_back_for_a_follow_up() {
             invoke(&environment(&server, token), hook, event, payload);
             for event in server.host.events.lock().unwrap().drain(..) {
                 let session = event.facts.session_id.as_deref().unwrap();
-                workers.session_seen(event.pane_id, event.pty_id, event.agent.as_str(), session, event.facts.kind);
+                workers.session_seen(
+                    event.pane_id,
+                    event.pty_id,
+                    event.agent.as_str(),
+                    session,
+                    event.facts.kind,
+                );
             }
         };
-        let follow = Member { provider: id.into(), ..next(&a) };
+        let follow = Member {
+            provider: id.into(),
+            ..next(&a)
+        };
         let session = |w: &Workers| w.resumes(&at, std::slice::from_ref(&follow)).remove(0);
         let said: Value = serde_json::from_slice(&std::fs::read(&sent).unwrap()).unwrap();
         deliver(&mut workers, &"0".repeat(64), said.clone());
-        assert_eq!(session(&workers), None, "{id}: a hook without the pane's credential");
-        assert_eq!(workers.past(&a).unwrap().why_new(&settings, &model, ROOT), Some(NOT_KNOWN));
+        assert_eq!(
+            session(&workers),
+            None,
+            "{id}: a hook without the pane's credential"
+        );
+        assert_eq!(
+            workers.past(&a).unwrap().why_new(&settings, &model, ROOT),
+            Some(NOT_KNOWN)
+        );
         deliver(&mut workers, &server.token, said);
-        assert_eq!(workers.past(&a).unwrap().why_new(&settings, &model, ROOT), None, "{id}");
+        assert_eq!(
+            workers.past(&a).unwrap().why_new(&settings, &model, ROOT),
+            None,
+            "{id}"
+        );
 
         let (_, argv) = start("second", Some(&a), session(&workers));
         assert_eq!(argv, [&resume[..], &["second"]].concat(), "{id}");
@@ -300,18 +450,36 @@ fn a_worker_started_by_tyller_continues_without_anyone_enabling_alerts() {
     use std::os::unix::fs::PermissionsExt;
 
     for (id, settings_file, event, resume, first) in [
-        ("opencode", ".config/opencode/plugins/tyller-notifications/tui.js",
-            "UserPromptSubmit", "--session", &["--auto", "--prompt", "first"][..]),
-        ("openclaude", ".openclaude/settings.json", "UserPromptSubmit", "--resume",
-            &["--dangerously-skip-permissions", "first"]),
-        ("commandcode", ".commandcode/settings.json", "Stop", "--session",
-            &["--trust", "--yolo", "--skip-onboarding", "first"]),
+        (
+            "opencode",
+            ".config/opencode/plugins/tyller-notifications/tui.js",
+            "UserPromptSubmit",
+            "--session",
+            &["--auto", "--prompt", "first"][..],
+        ),
+        (
+            "openclaude",
+            ".openclaude/settings.json",
+            "UserPromptSubmit",
+            "--resume",
+            &["--dangerously-skip-permissions", "first"],
+        ),
+        (
+            "commandcode",
+            ".commandcode/settings.json",
+            "Stop",
+            "--session",
+            &["--trust", "--yolo", "--skip-onboarding", "first"],
+        ),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
         std::fs::create_dir(&home).unwrap();
-        let (program, seen, sent) =
-            (dir.path().join(id), dir.path().join("argv"), dir.path().join("hook"));
+        let (program, seen, sent) = (
+            dir.path().join(id),
+            dir.path().join("argv"),
+            dir.path().join("hook"),
+        );
         let script = format!(
             "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nif grep -q '{event}' '{}' 2>/dev/null; \
              then echo yes > '{}'; fi\n",
@@ -324,14 +492,20 @@ fn a_worker_started_by_tyller_continues_without_anyone_enabling_alerts() {
         let mut settings = Settings::default();
         let patch = json!({"cliAgents":{"stored":{"overrides":{
             id:{"command":program.display().to_string()}}}}});
-        settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+        settings
+            .apply_patch(patch.as_object().unwrap().clone())
+            .unwrap();
 
         let server = serve();
         for on in [false, true] {
             let (mut workers, model, scope, [a, _]) = rig();
             let at = place(&model, &scope.space_id);
             let review_scope = ReviewScope {
-                root: ROOT, session: "s", epoch: 5, coordinator: Some(2), cli: None,
+                root: ROOT,
+                session: "s",
+                epoch: 5,
+                coordinator: Some(2),
+                cli: None,
             };
             let start = |brief: &str, session: Option<String>| {
                 let member = Member {
@@ -341,9 +515,14 @@ fn a_worker_started_by_tyller_continues_without_anyone_enabling_alerts() {
                     origin: session.is_some().then(|| a.clone()),
                     ..Member::default()
                 };
-                let mut reviewed =
-                    review(&review_scope, &Default::default(), &settings, &[member], &[session])
-                        .unwrap();
+                let mut reviewed = review(
+                    &review_scope,
+                    &Default::default(),
+                    &settings,
+                    &[member],
+                    &[session],
+                )
+                .unwrap();
                 let launch = reviewed.launches.remove(0);
                 if on {
                     turn_on_hooks_in(&home, &launch.argv[0]).unwrap();
@@ -370,13 +549,22 @@ fn a_worker_started_by_tyller_continues_without_anyone_enabling_alerts() {
             for event in server.host.events.lock().unwrap().drain(..) {
                 let session = event.facts.session_id.as_deref().unwrap();
                 workers.session_seen(
-                    event.pane_id, event.pty_id, event.agent.as_str(), session, event.facts.kind,
+                    event.pane_id,
+                    event.pty_id,
+                    event.agent.as_str(),
+                    session,
+                    event.facts.kind,
                 );
             }
             let why = workers.past(&a).unwrap().why_new(&settings, &model, ROOT);
             assert_eq!(why, (!on).then_some(NOT_KNOWN), "{id}");
-            let follow = Member { provider: id.into(), ..next(&a) };
-            let session = workers.resumes(&at, std::slice::from_ref(&follow)).remove(0);
+            let follow = Member {
+                provider: id.into(),
+                ..next(&a)
+            };
+            let session = workers
+                .resumes(&at, std::slice::from_ref(&follow))
+                .remove(0);
             assert_eq!(session.is_some(), on, "{id}");
             if on {
                 let (_, continues, argv) = start("second", session);
@@ -406,29 +594,56 @@ fn an_idle_kilo_worker_gets_its_next_job_in_the_same_tab() {
     let mut settings = Settings::default();
     let patch = json!({"cliAgents":{"stored":{"overrides":{
         "kilo":{"command":program.display().to_string()}}}}});
-    settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
 
     let (mut workers, model, scope, [a, _]) = open_rig();
     let run = workers.live.get_mut(&a).unwrap();
     run.provider = "kilo".into();
     run.set_report_state("done", None, Some("done"));
     let at = place(&model, &scope.space_id);
-    let follow = Member { provider: "kilo".into(), ..next(&a) };
+    let follow = Member {
+        provider: "kilo".into(),
+        ..next(&a)
+    };
     // Its session is known and it is idle.
-    let session = workers.resumes(&at, std::slice::from_ref(&follow)).remove(0);
+    let session = workers
+        .resumes(&at, std::slice::from_ref(&follow))
+        .remove(0);
     assert_eq!(session.as_deref(), Some("s-0"));
-    assert_eq!(workers.past(&a).unwrap().why_new(&settings, &model, ROOT), Some(CANNOT));
+    assert_eq!(
+        workers.past(&a).unwrap().why_new(&settings, &model, ROOT),
+        Some(CANNOT)
+    );
     let tab = workers.live[&a].tab;
-    let seat = workers.seats(&at, std::slice::from_ref(&follow)).remove(0).unwrap();
+    let seat = workers
+        .seats(&at, std::slice::from_ref(&follow))
+        .remove(0)
+        .unwrap();
     assert_eq!(seat.tab, tab);
 
-    let review_scope =
-        ReviewScope { root: ROOT, session: "s", epoch: 5, coordinator: Some(2), cli: None };
-    let reviewed =
-        review(&review_scope, &Default::default(), &settings, &[follow], &[session]).unwrap();
+    let review_scope = ReviewScope {
+        root: ROOT,
+        session: "s",
+        epoch: 5,
+        coordinator: Some(2),
+        cli: None,
+    };
+    let reviewed = review(
+        &review_scope,
+        &Default::default(),
+        &settings,
+        &[follow],
+        &[session],
+    )
+    .unwrap();
     assert_eq!(reviewed.continues, [false]);
     let argv = &reviewed.launches[0].argv;
-    let out = std::process::Command::new(&argv[0]).args(&argv[1..]).output().unwrap();
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .unwrap();
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "more", "{argv:?}");
 }
 
@@ -446,7 +661,9 @@ fn a_commandcode_worker_continues_though_its_hooks_never_see_the_token() {
     let mut settings = Settings::default();
     let patch = json!({"cliAgents":{"stored":{"overrides":{
         "commandcode":{"command":program.display().to_string()}}}}});
-    settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+    settings
+        .apply_patch(patch.as_object().unwrap().clone())
+        .unwrap();
     let launch = Launch {
         command: "commandcode".into(),
         argv: vec![program.display().to_string(), "first".into()],
@@ -458,9 +675,17 @@ fn a_commandcode_worker_continues_though_its_hooks_never_see_the_token() {
     let server = serve();
     let command = command_for(&launch, dir.path(), None, Some(&server.shell())).unwrap();
     let hidden = |name: &str| {
-        ["API_KEY", "SECRET", "TOKEN", "PASSWORD", "OAUTH", "CREDENTIAL", "PRIVATE_KEY"]
-            .iter()
-            .any(|part| name.to_uppercase().contains(part))
+        [
+            "API_KEY",
+            "SECRET",
+            "TOKEN",
+            "PASSWORD",
+            "OAUTH",
+            "CREDENTIAL",
+            "PRIVATE_KEY",
+        ]
+        .iter()
+        .any(|part| name.to_uppercase().contains(part))
     };
     let environment = HookEnvironment::from_lookup(|name| {
         let value = command.get_env(name).filter(|_| !hidden(name))?;
@@ -487,24 +712,48 @@ fn a_commandcode_worker_continues_though_its_hooks_never_see_the_token() {
     ] {
         let mut payload = json!({"session_id":id,"transcript_path":"/t/x.jsonl","cwd":ROOT,
             "hook_event_name":event,"permission_mode":"bypass"});
-        payload.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-        assert_eq!(invoke(&environment, "commandcode", event, payload), "{}\n", "{event}");
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        assert_eq!(
+            invoke(&environment, "commandcode", event, payload),
+            "{}\n",
+            "{event}"
+        );
     }
     let events: Vec<_> = server.host.events.lock().unwrap().drain(..).collect();
     let kinds: Vec<_> = events.iter().map(|event| event.facts.kind).collect();
     assert_eq!(
         kinds,
-        [HookKind::SessionStart, HookKind::ToolStart, HookKind::ToolEnd, HookKind::Stop]
+        [
+            HookKind::SessionStart,
+            HookKind::ToolStart,
+            HookKind::ToolEnd,
+            HookKind::Stop
+        ]
     );
     assert_eq!(events[1].facts.tool.as_ref().unwrap().name, "shell_command");
     for event in &events {
         let session = event.facts.session_id.as_deref().unwrap();
         let agent = event.agent.as_str();
-        workers.session_seen(event.pane_id, event.pty_id, agent, session, event.facts.kind);
+        workers.session_seen(
+            event.pane_id,
+            event.pty_id,
+            agent,
+            session,
+            event.facts.kind,
+        );
     }
-    assert_eq!(workers.past(&a).unwrap().why_new(&settings, &model, ROOT), None);
+    assert_eq!(
+        workers.past(&a).unwrap().why_new(&settings, &model, ROOT),
+        None
+    );
     let at = place(&model, &scope.space_id);
-    let follow = Member { provider: "commandcode".into(), ..next(&a) };
+    let follow = Member {
+        provider: "commandcode".into(),
+        ..next(&a)
+    };
     let resumes = workers.resumes(&at, std::slice::from_ref(&follow));
     assert_eq!(resumes, [Some(id.to_owned())]);
 }
@@ -516,30 +765,54 @@ fn a_custom_freebuff_never_gets_a_follow_up_task_from_tyller() {
     let id = "custom-abcd";
     // `opencode` could continue a session; Freebuff behind it may not.
     for (name, args) in [("freebuff-auth", "run auto"), ("opencode", "freebuff")] {
-        let program = dir.path().join(if cfg!(windows) { format!("{name}.exe") } else { name.into() });
+        let program = dir.path().join(if cfg!(windows) {
+            format!("{name}.exe")
+        } else {
+            name.into()
+        });
         std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
-        for brief in [json!({"kind":"argument"}), json!({"kind":"flag","flag":"--prompt"})] {
+        for brief in [
+            json!({"kind":"argument"}),
+            json!({"kind":"flag","flag":"--prompt"}),
+        ] {
             let mut settings = Settings::default();
             let patch = json!({"cliAgents":{"stored":{"custom":[{"id":id,"label":"Night Shift",
                 "command":format!("'{}' {args}", program.display()),
                 "brief":brief,"modelFlag":"--model"}]}}});
-            settings.apply_patch(patch.as_object().unwrap().clone()).unwrap();
+            settings
+                .apply_patch(patch.as_object().unwrap().clone())
+                .unwrap();
             assert_eq!(settings.agent_id("night-shift").as_deref(), Some(id));
 
             // Even a session that was proven for it is not continued.
             workers.live.get_mut(&a).unwrap().provider = id.into();
-            let member = Member { provider: id.into(), ..next(&a) };
+            let member = Member {
+                provider: id.into(),
+                ..next(&a)
+            };
             let at = place(&model, &scope.space_id);
             let session = workers.resumes(&at, std::slice::from_ref(&member));
             assert_eq!(session, [Some("s-0".into())]);
-            assert_eq!(workers.past(&a).unwrap().why_new(&settings, &model, ROOT), Some(CANNOT));
-            let scope =
-                ReviewScope { root: ROOT, session: "s", epoch: 5, coordinator: Some(2), cli: None };
+            assert_eq!(
+                workers.past(&a).unwrap().why_new(&settings, &model, ROOT),
+                Some(CANNOT)
+            );
+            let scope = ReviewScope {
+                root: ROOT,
+                session: "s",
+                epoch: 5,
+                coordinator: Some(2),
+                cli: None,
+            };
             let made = review(&scope, &Default::default(), &settings, &[member], &session).unwrap();
             assert_eq!(made.continues, [false]);
             let launch = &made.launches[0];
             assert!(launch.manual && !launch.auto, "{name} {brief}");
-            assert_eq!(launch.argv[1..], *args.split(' ').collect::<Vec<_>>(), "{name} {brief}");
+            assert_eq!(
+                launch.argv[1..],
+                *args.split(' ').collect::<Vec<_>>(),
+                "{name} {brief}"
+            );
         }
     }
 }
@@ -560,7 +833,9 @@ fn a_claim_stops_the_exact_process_once() {
         assert!(workers.claim(&view, &at, &member, session, stop).is_err());
     }
     assert!(stopped.borrow().is_empty() && workers.live.contains_key(&a));
-    let (pty, ended) = workers.claim(&view, &at, &member, Some("s-0"), stop).unwrap();
+    let (pty, ended) = workers
+        .claim(&view, &at, &member, Some("s-0"), stop)
+        .unwrap();
     assert_eq!((pty, stopped.borrow().as_slice()), (10, &[10][..]));
     assert!(ended.wait(Duration::ZERO) && !workers.live.contains_key(&a));
     let finished = workers.tasks.finished(&scope.space_id);
@@ -573,7 +848,9 @@ fn a_claim_stops_the_exact_process_once() {
 
     // A second follow-up that was reviewed at the same time is refused.
     assert_eq!(workers.resumes(&at, std::slice::from_ref(&member)), [None]);
-    assert!(workers.claim(&view, &at, &member, Some("s-0"), stop).is_err());
+    assert!(workers
+        .claim(&view, &at, &member, Some("s-0"), stop)
+        .is_err());
     assert_eq!(stopped.borrow().len(), 1);
 }
 
@@ -583,9 +860,13 @@ fn a_process_that_does_not_end_uses_the_conversation_up() {
     let at = place(&model, &scope.space_id);
     workers.live.get_mut(&a).unwrap().talk = talk("s-0", false);
     let member = next(&a);
-    let (_, ended) =
-        workers.claim(&host_view(&scope), &at, &member, Some("s-0"), |_| Ok(())).unwrap();
-    assert!(!ended.wait(Duration::from_millis(30)), "so nothing is started");
+    let (_, ended) = workers
+        .claim(&host_view(&scope), &at, &member, Some("s-0"), |_| Ok(()))
+        .unwrap();
+    assert!(
+        !ended.wait(Duration::from_millis(30)),
+        "so nothing is started"
+    );
     assert_eq!(workers.resumes(&at, &[member]), [None]);
     // A stop that is refused leaves the worker as it was.
     let refused = workers.claim(&host_view(&scope), &at, &next(&b), Some("s-1"), |_| {
@@ -600,9 +881,27 @@ fn a_repeated_approval_is_checked_with_the_reviewed_sessions() {
     let at = place(&model, &scope.space_id);
     let members = [next(&a)];
     let resumes = workers.resumes(&at, &members);
-    workers.tickets.insert("approval".into(), Ticket { resumes: resumes.clone(), ..ticket() });
-    workers.claim(&host_view(&scope), &at, &members[0], Some("s-0"), |_| Ok(())).unwrap();
-    assert_eq!(workers.approval_resumes("approval", &at, &members), [None], "not begun");
+    workers.tickets.insert(
+        "approval".into(),
+        Ticket {
+            resumes: resumes.clone(),
+            ..ticket()
+        },
+    );
+    workers
+        .claim(
+            &host_view(&scope),
+            &at,
+            &members[0],
+            Some("s-0"),
+            |_| Ok(()),
+        )
+        .unwrap();
+    assert_eq!(
+        workers.approval_resumes("approval", &at, &members),
+        [None],
+        "not begun"
+    );
     for state in [TicketState::InFlight, TicketState::Committed] {
         workers.tickets.get_mut("approval").unwrap().state = state;
         assert_eq!(workers.approval_resumes("approval", &at, &members), resumes);
@@ -632,15 +931,35 @@ fn records_of_exited_workers_are_bounded_and_end_with_their_binding() {
         assert!(workers.exited.is_empty());
         workers.exited = kept;
         workers.live.clear();
-        workers.coordinators.insert(space.into(), coordinator(5, true, 2));
+        workers
+            .coordinators
+            .insert(space.into(), coordinator(5, true, 2));
     };
     again(&|_| (), 7);
     again(&|w| drop(w.coordinators.remove(space)), 5);
-    again(&|w| drop(w.coordinators.insert(space.into(), coordinator(5, true, 9))), 5);
-    again(&|w| drop(w.live.insert("n".into(), Live { name: "alpha".into(), ..live(space) })), 5);
+    again(
+        &|w| drop(w.coordinators.insert(space.into(), coordinator(5, true, 9))),
+        5,
+    );
+    again(
+        &|w| {
+            drop(w.live.insert(
+                "n".into(),
+                Live {
+                    name: "alpha".into(),
+                    ..live(space)
+                },
+            ))
+        },
+        5,
+    );
 
     for i in 0..MAX_EXITED + 2 {
-        let run = Live { name: format!("w{i}"), coordinator: Some(2), ..live(space) };
+        let run = Live {
+            name: format!("w{i}"),
+            coordinator: Some(2),
+            ..live(space)
+        };
         workers.live.insert(format!("r{i}"), run);
         workers.retire(&format!("r{i}"));
     }
@@ -650,7 +969,11 @@ fn records_of_exited_workers_are_bounded_and_end_with_their_binding() {
 
 #[test]
 fn typing_after_the_report_keeps_a_worker_until_the_prompt_is_answered() {
-    let mut hands = Hands { typed_at: 5, reported_at: 10, ..Hands::default() };
+    let mut hands = Hands {
+        typed_at: 5,
+        reported_at: 10,
+        ..Hands::default()
+    };
     assert!(!hands.in_use(), "older than the report");
     hands.typed_at = 20;
     assert!(hands.in_use(), "text that is not sent yet");
@@ -663,7 +986,10 @@ fn typing_after_the_report_keeps_a_worker_until_the_prompt_is_answered() {
     hands.typed_at = 31;
     assert!(hands.in_use());
     // The end of the turn that reported says nothing about a person.
-    let mut own = Hands { reported_at: 10, ..Hands::default() };
+    let mut own = Hands {
+        reported_at: 10,
+        ..Hands::default()
+    };
     own.event(HookKind::Prompt, 1);
     assert!(!own.in_use());
 }
@@ -685,7 +1011,11 @@ fn a_worker_keeps_its_tab_and_name_over_many_tasks() {
     let (mut workers, mut model, scope, [_, beta]) = open_rig();
     let space = scope.space_id.clone();
     let titles = |model: &Workspace| -> Vec<_> {
-        model.spaces()[0].tabs.iter().map(|t| (t.id, t.title.clone())).collect()
+        model.spaces()[0]
+            .tabs
+            .iter()
+            .map(|t| (t.id, t.title.clone()))
+            .collect()
     };
     let before = titles(&model);
     let mut run_id = beta;
@@ -698,9 +1028,15 @@ fn a_worker_keeps_its_tab_and_name_over_many_tasks() {
         }
         let run = workers.live.get_mut(&run_id).unwrap();
         run.set_report_state("done", None, Some("done"));
-        let member = Member { tab_name: old.name.clone(), ..next(&run_id) };
+        let member = Member {
+            tab_name: old.name.clone(),
+            ..next(&run_id)
+        };
         let at = place(&model, &space);
-        let seat = workers.seats(&at, std::slice::from_ref(&member)).remove(0).unwrap();
+        let seat = workers
+            .seats(&at, std::slice::from_ref(&member))
+            .remove(0)
+            .unwrap();
         assert_eq!((&seat.run, seat.tab), (&run_id, old.tab));
         assert!(workers.ends_live(&member, continues, Some(&seat)));
 
@@ -710,35 +1046,55 @@ fn a_worker_keeps_its_tab_and_name_over_many_tasks() {
             Ok(())
         };
         if continues {
-            let session = workers.resumes(&at, std::slice::from_ref(&member)).remove(0);
+            let session = workers
+                .resumes(&at, std::slice::from_ref(&member))
+                .remove(0);
             assert_eq!(session.as_deref(), Some("s-1"));
-            workers.claim(&host_view(&scope), &at, &member, session.as_deref(), stop).unwrap();
+            workers
+                .claim(&host_view(&scope), &at, &member, session.as_deref(), stop)
+                .unwrap();
         } else {
             assert_eq!(workers.resumes(&at, std::slice::from_ref(&member)), [None]);
             workers.vacate(&host_view(&scope), &run_id, stop).unwrap();
         }
-        assert_eq!(stopped, [old.pty], "one process ends before the next one starts");
-        assert!(workers.tasks.sweep_ended(&model).is_empty(), "its tab is not closed");
+        assert_eq!(
+            stopped,
+            [old.pty],
+            "one process ends before the next one starts"
+        );
+        assert!(
+            workers.tasks.sweep_ended(&model).is_empty(),
+            "its tab is not closed"
+        );
         assert!(seat.gives_tab(&model));
 
-        let mut staged = super::super::super::worker_tabs::again(
-            &model, &space, seat.tab, seat.pane,
-        )
-        .unwrap();
+        let mut staged =
+            super::super::super::worker_tabs::again(&model, &space, seat.tab, seat.pane).unwrap();
         staged.renew().unwrap();
         let pty = 50 + n;
         super::super::super::worker_tabs::bind(&mut staged, &space, pty).unwrap();
         let new_id = format!("next-{n}");
         let mut talk = Talk::new(ROOT, Ended::fake(true));
         talk.seen("s-1");
-        workers.live.insert(new_id.clone(), Live {
-            tab: staged.tab, pane: staged.leaf, pty, name: seat.name.clone(),
-            coordinator: Some(2), talk, ..live(&space)
-        });
+        workers.live.insert(
+            new_id.clone(),
+            Live {
+                tab: staged.tab,
+                pane: staged.leaf,
+                pty,
+                name: seat.name.clone(),
+                coordinator: Some(2),
+                talk,
+                ..live(&space)
+            },
+        );
         model = staged.model;
         workers.forget_exited(&space, 5);
         assert!(workers.tasks.sweep_ended(&model).is_empty());
-        assert!(workers.tasks.ended_tabs().is_empty(), "the old end is not shown any more");
+        assert!(
+            workers.tasks.ended_tabs().is_empty(),
+            "the old end is not shown any more"
+        );
         assert_eq!(titles(&model), before, "no tab comes or goes");
         assert!(workers.exited.is_empty(), "one worker of that name");
         run_id = new_id;
@@ -752,7 +1108,10 @@ fn a_worker_a_person_uses_took_or_keeps_busy_is_left_alone() {
     let look = |workers: &Workers, model: &Workspace| {
         let at = place(model, &space);
         let members = [next(&alpha)];
-        (workers.seats(&at, &members)[0].is_some(), workers.resumes(&at, &members)[0].is_some())
+        (
+            workers.seats(&at, &members)[0].is_some(),
+            workers.resumes(&at, &members)[0].is_some(),
+        )
     };
     let set = |workers: &mut Workers, change: &dyn Fn(&mut Live)| {
         let run = workers.live.get_mut(&alpha).unwrap();
@@ -766,10 +1125,15 @@ fn a_worker_a_person_uses_took_or_keeps_busy_is_left_alone() {
     let both = workers.seats(&at, &[next(&alpha), next(&alpha)]);
     assert!(both[0].is_some() && both[1].is_none());
 
-    set(&mut workers, &|r| r.hands.typed_at = r.hands.reported_at + 1);
+    set(&mut workers, &|r| {
+        r.hands.typed_at = r.hands.reported_at + 1
+    });
     assert_eq!(look(&workers, &model), (false, false));
     let past = workers.past(&alpha).unwrap();
-    assert_eq!(past.why_new(&settings("--safe"), &model, ROOT), Some(IN_USE));
+    assert_eq!(
+        past.why_new(&settings("--safe"), &model, ROOT),
+        Some(IN_USE)
+    );
     set(&mut workers, &|r| {
         r.hands = Hands::default();
         r.taken_over = true;
@@ -783,11 +1147,16 @@ fn a_worker_a_person_uses_took_or_keeps_busy_is_left_alone() {
     set(&mut workers, &|_| {});
     let tab = workers.live[&alpha].tab;
     let mut closed = model.clone();
-    let policy = super::super::super::ClosePolicy { confirm_running_terminal: false };
+    let policy = super::super::super::ClosePolicy {
+        confirm_running_terminal: false,
+    };
     let target = super::super::super::CloseTarget::Tab { tab_id: tab };
     let plan = closed.close_plan(target, policy, |_| false).unwrap();
     closed.apply_close(plan, policy, |_| false).unwrap();
-    assert!(!look(&workers, &closed).0, "a closed tab does not come back");
+    assert!(
+        !look(&workers, &closed).0,
+        "a closed tab does not come back"
+    );
 
     // Freebuff keeps its process; an ended one keeps what it left.
     set(&mut workers, &|r| {
@@ -795,7 +1164,9 @@ fn a_worker_a_person_uses_took_or_keeps_busy_is_left_alone() {
         r.report = Some("done".into());
     });
     let member = next(&alpha);
-    let seat = workers.seats(&place(&model, &space), std::slice::from_ref(&member)).remove(0);
+    let seat = workers
+        .seats(&place(&model, &space), std::slice::from_ref(&member))
+        .remove(0);
     assert!(seat.is_some());
     assert!(!workers.ends_live(&member, false, seat.as_ref()));
     workers.retire(&alpha);

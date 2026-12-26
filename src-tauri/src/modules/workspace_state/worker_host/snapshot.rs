@@ -32,8 +32,14 @@ impl Workers {
             terminal_leaf(model, tab, pane)
                 .is_some_and(|(t, _)| continuation::shows(&t.tree, pane, pty))
         };
-        self.live.values().any(|r| r.pane == pane && shown(r.tab, r.pty))
-            || self.tasks.ended_tabs().iter().any(|e| e.pane == pane && shown(e.tab, e.pty))
+        self.live
+            .values()
+            .any(|r| r.pane == pane && shown(r.tab, r.pty))
+            || self
+                .tasks
+                .ended_tabs()
+                .iter()
+                .any(|e| e.pane == pane && shown(e.tab, e.pty))
     }
 
     pub(super) fn refresh_runs(&mut self, state: &PtyState, view: &HostView, model: &Workspace) {
@@ -101,9 +107,11 @@ impl Workers {
                         run.space == space
                             && stop.matches(run, session.unwrap_or(&run.owner_session), c.pty)
                     })
-                    && !self.tasklists.tasks(space).iter().any(|task| {
-                        !task.status.is_closed() && task.runs.contains(&stop.run)
-                    })
+                    && !self
+                        .tasklists
+                        .tasks(space)
+                        .iter()
+                        .any(|task| !task.status.is_closed() && task.runs.contains(&stop.run))
             })
             .map(|(_, stop)| &stop.run)
             .collect();
@@ -131,9 +139,10 @@ impl Workers {
                 continue;
             }
             let child = run.coordinator.is_some()
-                && self.coordinators.get(&run.space).is_some_and(|c| {
-                    c.live && Some(c.pty) == run.coordinator
-                });
+                && self
+                    .coordinators
+                    .get(&run.space)
+                    .is_some_and(|c| c.live && Some(c.pty) == run.coordinator);
             let mut row = json!({"runId":id,"tabId":run.tab,"tabName":run.name,"revision":run.revision,
                 "title":run.title,"startedAt":run.started_at,"updatedAt":run.updated_at,
                 "provider":run.provider,"report":run.report,"complete":run.complete,

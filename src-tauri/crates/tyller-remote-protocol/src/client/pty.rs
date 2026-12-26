@@ -22,10 +22,7 @@ impl RemoteWorkspace {
         let (tx, rx) = mpsc::channel();
         self.register(|shared| shared.ptys.lock().unwrap().opening += 1)?;
         match self.op(Call::PtyOpen { id, spec }) {
-            Ok(Reply::PtyOpened {
-                program,
-                id: given,
-            }) => {
+            Ok(Reply::PtyOpened { program, id: given }) => {
                 // A host mints the id; a connection-scoped agent keeps the
                 // one the client chose.
                 let id = given.unwrap_or(id);
@@ -80,7 +77,11 @@ impl RemoteWorkspace {
         started_ms: u64,
         instance: String,
     ) -> io::Result<()> {
-        match self.op(Call::PtyCloseDetached { id, started_ms, instance })? {
+        match self.op(Call::PtyCloseDetached {
+            id,
+            started_ms,
+            instance,
+        })? {
             Reply::Unit => Ok(()),
             other => Err(unexpected(&other)),
         }
@@ -126,14 +127,24 @@ impl RemoteWorkspace {
         after_seq: u64,
     ) -> io::Result<crate::message::PtySnapshot> {
         self.require_host()?;
-        match self.op(Call::PtyAttachDetached { id, started_ms, instance, after_seq })? {
+        match self.op(Call::PtyAttachDetached {
+            id,
+            started_ms,
+            instance,
+            after_seq,
+        })? {
             Reply::PtySnapshot(snapshot) => Ok(snapshot),
             other => Err(unexpected(&other)),
         }
     }
 
     /// Claims the size for this client (protocol 5).
-    pub fn pty_claim_size(&self, id: PtyId, cols: u16, rows: u16) -> io::Result<crate::message::PtySizeReply> {
+    pub fn pty_claim_size(
+        &self,
+        id: PtyId,
+        cols: u16,
+        rows: u16,
+    ) -> io::Result<crate::message::PtySizeReply> {
         match self.op(Call::PtyClaimSize { id, cols, rows })? {
             Reply::PtySize(reply) => Ok(reply),
             other => Err(unexpected(&other)),

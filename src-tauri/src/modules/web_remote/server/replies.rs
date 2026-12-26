@@ -69,9 +69,7 @@ pub(crate) fn access_error_response(
         "unauthenticated" => StatusCode::UNAUTHORIZED,
         "unassigned" | "forbidden" | "grant_changed" => StatusCode::FORBIDDEN,
         "not_found" | "tab_gone" => StatusCode::NOT_FOUND,
-        "stale_revision" | "confirmation_required" | "session_superseded" => {
-            StatusCode::CONFLICT
-        }
+        "stale_revision" | "confirmation_required" | "session_superseded" => StatusCode::CONFLICT,
         "stream_expired" => StatusCode::GONE,
         "rate_limited" => StatusCode::TOO_MANY_REQUESTS,
         "workspace_unavailable" => StatusCode::SERVICE_UNAVAILABLE,

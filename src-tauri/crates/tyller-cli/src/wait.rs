@@ -111,13 +111,7 @@ pub(super) fn wait_loop(
     let mut baseline = match params.get("since") {
         None => None,
         Some(Value::String(since)) => Some(Snapshot::parse(since)),
-        Some(_) => {
-            return Err(CliError::new(
-                "usage",
-                "since must be a string",
-                EXIT_USAGE,
-            ))
-        }
+        Some(_) => return Err(CliError::new("usage", "since must be a string", EXIT_USAGE)),
     };
     let fresh = baseline.is_none();
     let total = seconds * 1000;
@@ -131,21 +125,27 @@ pub(super) fn wait_loop(
         let cursor = current.encode();
         if fresh {
             if baseline.is_none() && settled_agent(&state) {
-                return Ok(WaitOutcome::Done(json!({
-                    "changed":true,
-                    "cursor":cursor,
-                    "agents":state.agents,
-                    "tasks":state.tasks,
-                }), state));
-            }
-            match &baseline {
-                Some(base) if *base != current => {
-                    return Ok(WaitOutcome::Done(json!({
+                return Ok(WaitOutcome::Done(
+                    json!({
                         "changed":true,
                         "cursor":cursor,
                         "agents":state.agents,
                         "tasks":state.tasks,
-                    }), state));
+                    }),
+                    state,
+                ));
+            }
+            match &baseline {
+                Some(base) if *base != current => {
+                    return Ok(WaitOutcome::Done(
+                        json!({
+                            "changed":true,
+                            "cursor":cursor,
+                            "agents":state.agents,
+                            "tasks":state.tasks,
+                        }),
+                        state,
+                    ));
                 }
                 Some(_) => {}
                 None => baseline = Some(current),
@@ -160,12 +160,15 @@ pub(super) fn wait_loop(
                     .filter_map(|run| run["runId"].as_str().map(str::to_owned))
                     .collect();
                 let tasks = base.changed_tasks(&state.tasks, &run_ids);
-                return Ok(WaitOutcome::Done(json!({
-                    "changed":true,
-                    "cursor":cursor,
-                    "agents":agents,
-                    "tasks":tasks,
-                }), state));
+                return Ok(WaitOutcome::Done(
+                    json!({
+                        "changed":true,
+                        "cursor":cursor,
+                        "agents":agents,
+                        "tasks":tasks,
+                    }),
+                    state,
+                ));
             }
         }
         if elapsed >= total {
@@ -197,10 +200,12 @@ fn settled_agent(state: &WaitState) -> bool {
         if run["complete"] == true {
             return !busy;
         }
-         run.get("report").is_some_and(|report| !report.is_null())
+        run.get("report").is_some_and(|report| !report.is_null())
             || matches!(
                 run["status"].as_str(),
-                Some("reported" | "question" | "failed" | "complete" | "done" | "ended" | "stopped")
+                Some(
+                    "reported" | "question" | "failed" | "complete" | "done" | "ended" | "stopped"
+                )
             )
     })
 }
@@ -239,7 +244,9 @@ impl Snapshot {
             .and_then(|value| value.as_array().cloned())
             .unwrap_or_default()
         {
-            let Some(tuple) = item.as_array() else { continue };
+            let Some(tuple) = item.as_array() else {
+                continue;
+            };
             if tuple.len() == 6 {
                 snapshot.agents.push(item);
             } else if tuple.len() == 2 && tuple[1].as_u64().unwrap_or(0) > 0 {
@@ -270,7 +277,9 @@ impl Snapshot {
             .map(|run| (*run).clone())
             .collect();
         for tuple in &self.agents {
-            let Some(run_id) = tuple[0].as_str() else { continue };
+            let Some(run_id) = tuple[0].as_str() else {
+                continue;
+            };
             if !current
                 .iter()
                 .any(|run| run["runId"].as_str() == Some(run_id))
@@ -293,7 +302,9 @@ impl Snapshot {
                 .flatten()
                 .filter(|task| {
                     let person_changed = task["personRevision"].as_u64().unwrap_or(0) > 0
-                        && !self.tasks.contains(&json!([task["id"], task["personRevision"]]));
+                        && !self
+                            .tasks
+                            .contains(&json!([task["id"], task["personRevision"]]));
                     let shares_run = task["runs"]
                         .as_array()
                         .into_iter()
