@@ -55,7 +55,7 @@ try {
   );
   const compiled = spawnSync(
     "swiftc",
-    ["-O", resolve("scripts/ghostty-webkit-memory/host.swift"), "-o", join(temporary, "host")],
+    ["-O", resolve("scripts/ghostty-webkit-memory/Host.swift"), "-o", join(temporary, "host")],
     { encoding: "utf8" },
   );
   if (compiled.status !== 0) throw new Error(`swiftc failed: ${compiled.stderr}`);
