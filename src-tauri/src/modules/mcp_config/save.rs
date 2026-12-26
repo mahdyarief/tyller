@@ -14,6 +14,8 @@ struct Change {
     remove: Vec<String>,
     #[serde(default)]
     allow_shared: bool,
+    #[serde(default)]
+    allow_global: bool,
 }
 
 fn agent_by_id(id: &str) -> Result<Agent, String> {
@@ -61,9 +63,25 @@ pub(super) fn save_authorized(
     changes: &Value,
     authorize: &impl Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
+    save_at_scope(
+        root,
+        backup,
+        changes,
+        authorize,
+        adapters::is_home(root, dirs::home_dir().as_deref()),
+    )
+}
+
+pub(super) fn save_at_scope(
+    root: &Path,
+    backup: &Path,
+    changes: &Value,
+    authorize: &impl Fn() -> Result<(), String>,
+    home: bool,
+) -> Result<Value, String> {
     check_root(root)?;
     if changes.get("undo").is_some() {
-        return restore(root, backup, changes, authorize);
+        return restore(root, backup, changes, authorize, home);
     }
     let changes: Vec<Change> =
         serde_json::from_value(changes.clone()).map_err(|_| "Invalid MCP changes")?;
@@ -82,6 +100,7 @@ pub(super) fn save_authorized(
         {
             return Err("Invalid MCP changes".into());
         }
+        agent.require_confirmation(home, change.allow_global)?;
         seen.push(agent);
         let file = agent.file(root);
         let write = prepare(root, agent, change)?;
@@ -167,7 +186,7 @@ fn prepare(root: &Path, agent: Agent, change: &Change) -> Result<Option<FileWrit
             return Err("Invalid tool name".into());
         }
         let previous = existing.get(name);
-        let copied = edit
+        let mut copied = edit
             .source
             .as_ref()
             .map(|reference| source(root, reference, name))
@@ -175,14 +194,25 @@ fn prepare(root: &Path, agent: Agent, change: &Change) -> Result<Option<FileWrit
         if previous.is_some() && copied.is_some() {
             return Err("Target already has this tool".into());
         }
+        if let Some(source) = &mut copied {
+            agent.prepare_copy(source)?;
+        }
         let entry = edit.apply(previous.or(copied.as_ref()))?;
         if previous == Some(&entry) {
             continue;
         }
-        if previous.is_none() && agent == Agent::Freebuff && entry.get("url").is_some() {
-            return Err("Freebuff takes only tools that start with a command".into());
+        if agent == Agent::Freebuff
+            && entry.get("params").is_some()
+            && previous
+                .or(copied.as_ref())
+                .is_some_and(|old| old["url"] != entry["url"])
+        {
+            return Err(
+                "Edit the remote parameters in the Freebuff terminal before changing the endpoint."
+                    .into(),
+            );
         }
-        let next = agent.to_file(&entry, stored.get(name));
+        let next = agent.encode(&entry, stored.get(name))?;
         expected.insert(name.clone(), next.clone());
         apply(&mut doc, &mut place(name), stored.get(name), &next)
             .map_err(|_| format!("{file} cannot be edited"))?;
@@ -313,6 +343,8 @@ struct Restore {
     v: u8,
     agent: String,
     undo: Undo,
+    #[serde(default, rename = "allowGlobal")]
+    allow_global: bool,
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -326,12 +358,14 @@ fn restore(
     backup: &Path,
     changes: &Value,
     authorize: &impl Fn() -> Result<(), String>,
+    home: bool,
 ) -> Result<Value, String> {
     let request: Restore = serde_json::from_value(changes.clone()).map_err(|_| "Invalid undo")?;
     if request.v != 2 {
         return Err("Invalid undo".into());
     }
     let agent = agent_by_id(&request.agent)?;
+    agent.require_confirmation(home, request.allow_global)?;
     let file = agent.file(root);
     let path = config_path(root, file)?;
     let old = file_io::read_private(&file_io::backup_file(backup, file), file)?;
