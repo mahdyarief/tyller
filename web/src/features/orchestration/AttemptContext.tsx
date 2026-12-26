@@ -23,6 +23,7 @@ export function AttemptContext(props: Props) {
     const item = current ?? (!props.opened && history[0]);
     if (!item) return "";
     const parts = [conversationLabel(item.conversation)];
+    if (item.retryOf) parts.unshift("Retry");
     if (!current) parts.unshift("Last available");
     if (item.run && item.updatedAt !== undefined)
       parts.push(`Updated ${formatTaskTime(item.updatedAt, now(), false)}`);
@@ -44,6 +45,7 @@ export function AttemptContext(props: Props) {
               <div class="min-w-0 break-words py-1">
                 <p class="text-koma-dim">
                   {[
+                    item().retryOf && "Retry",
                     item().tabName,
                     item().provider && agentName(item().provider ?? ""),
                     conversationLabel(item().conversation),

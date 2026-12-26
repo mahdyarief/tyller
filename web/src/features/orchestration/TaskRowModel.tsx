@@ -5,6 +5,7 @@ import type { Allowed, CoordinatorState, FinishedTask, PasteState, Reach, Run, W
 
 export type TaskRowData = {
   kind: "run" | "finished";
+  retryOf?: string;
   conversation?: Run["conversation"];
   id: string;
   title?: string;
@@ -43,6 +44,7 @@ export function runTask(run: Run): TaskRowData {
     kind: "run",
     conversation: run.conversation,
     id: run.runId,
+    retryOf: run.retryOf,
     title: run.title,
     tabName: run.tabName,
     provider: run.provider,
@@ -73,6 +75,7 @@ export function finishedTask(task: FinishedTask): TaskRowData {
   return {
     kind: "finished",
     id: task.taskId,
+    retryOf: task.retryOf,
     title: task.title,
     tabName: name,
     provider: task.provider,

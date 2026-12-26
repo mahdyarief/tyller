@@ -37,6 +37,7 @@ export type Member = {
   sameTab?: boolean;
   // The run this task follows up, kept for the host.
   origin?: string;
+  retryOf?: string;
   model?: string;
   title?: string;
   tabName: string;
@@ -122,6 +123,8 @@ export type PasteState =
   | "pasted";
 
 export type Run = {
+  canRetry?: boolean;
+  retryOf?: string;
   conversation?: "new" | "continues";
   wait?: {
     reason: "input" | "trust" | "sign_in" | "timeout" | "clear" | "unknown";
@@ -189,6 +192,7 @@ export type WorkerMessage = {
 };
 
 export type FinishedTask = {
+  retryOf?: string;
   taskId: string;
   title?: string;
   tabName?: string;
