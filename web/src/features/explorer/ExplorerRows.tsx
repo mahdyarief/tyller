@@ -1,5 +1,5 @@
 import { isPrimaryModifierPressed } from "@/core/platform";
-import { FileIcon, FolderIcon } from "@/ui/FileIcon";
+import { FileIcon, FolderIcon } from "@/ui/file-icon";
 import { Icon } from "@/ui/Icon";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, Show } from "solid-js";

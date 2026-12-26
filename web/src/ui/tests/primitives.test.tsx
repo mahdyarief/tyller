@@ -19,7 +19,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/ui/collapsible";
-import { FileIcon, FolderIcon } from "@/ui/FileIcon";
+import { FileIcon, FolderIcon } from "@/ui/file-icon";
 import { Icon } from "@/ui/Icon";
 import { Input } from "@/ui/input";
 import { Kbd, KbdGroup } from "@/ui/kbd";

@@ -1,4 +1,4 @@
-import { FileIcon } from "@/ui/FileIcon";
+import { FileIcon } from "@/ui/file-icon";
 import { ArrowTurnBackwardIcon, TerminalIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 import { FilePath } from "./FilePath";

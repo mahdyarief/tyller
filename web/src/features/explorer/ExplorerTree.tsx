@@ -2,7 +2,7 @@ import type { SearchHit } from "@/core/commands";
 import { parentDir } from "@/core/pathParent";
 import { isWithinRoot } from "@/features/explorer/lib/cwdFollow";
 import { Button } from "@/ui/button";
-import { FolderIcon } from "@/ui/FileIcon";
+import { FolderIcon } from "@/ui/file-icon";
 import { Icon } from "@/ui/Icon";
 import { MenuActions } from "@/ui/menu-items";
 import { MenuPopup } from "@/ui/menu-popup";

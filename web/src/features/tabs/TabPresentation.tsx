@@ -4,7 +4,7 @@ import type {
   PaneNode_Serialize,
   Tab_Serialize,
 } from "@/core/commands";
-import { FileIcon } from "@/ui/FileIcon";
+import { FileIcon } from "@/ui/file-icon";
 import { Icon } from "@/ui/Icon";
 import {
   BotIcon,
