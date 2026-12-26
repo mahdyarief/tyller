@@ -1,6 +1,6 @@
 import { deleteBgImage, importBgImageFromFile } from "@/features/theme";
 import { Button } from "@/ui/button";
-import { Slider } from "@/ui/Slider";
+import { Slider } from "@/ui/slider";
 import { createSignal, flush, Show } from "solid-js";
 import {
   SettingGroup,

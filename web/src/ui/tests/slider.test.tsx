@@ -1,4 +1,4 @@
-import { Slider } from "@/ui/Slider";
+import { Slider } from "@/ui/slider";
 import { quietSolid } from "@/ui/tests/quietSolid";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";

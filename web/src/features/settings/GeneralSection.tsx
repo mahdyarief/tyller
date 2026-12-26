@@ -22,7 +22,7 @@ import {
 import { createGeneralSettings } from "./generalSettings";
 import type { NotificationTestState } from "./generalSettings";
 
-const Slider = lazy(() => import("@/ui/Slider"), { export: "Slider" });
+const Slider = lazy(() => import("@/ui/slider"), { export: "Slider" });
 const ResumeAgents = lazy(() =>
   import("./ResumeAgents").then((m) => ({ default: m.ResumeAgents })),
 );
