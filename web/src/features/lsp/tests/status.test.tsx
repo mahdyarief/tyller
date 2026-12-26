@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "@/ui/toast";
-import { LspProvider } from "../editorLsp";
+import { LspProvider } from "../LspProvider";
 import { LspStatusPill } from "../LspStatusPill";
 
 vi.mock("@/core/editorBindings", () => ({ commands: { lspProbe: vi.fn() } }));

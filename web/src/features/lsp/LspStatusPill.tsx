@@ -24,7 +24,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { useLspRuntime } from "./editorLsp";
+import { useLspRuntime } from "./LspProvider";
 import catalogue from "virtual:tyller-editor-language-catalog";
 
 const PILL_CLASS =

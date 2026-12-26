@@ -56,7 +56,7 @@ vi.mock("@/core/platform", async (original) => ({
 vi.mock("@/features/editor/editorPreferences", () => ({
   useEditorPreferences: () => () => ({}),
 }));
-vi.mock("@/features/lsp/editorLsp", () => ({
+vi.mock("@/features/lsp/LspProvider", () => ({
   createEditorLsp: () => ({ extension: () => null, saved() {} }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({
