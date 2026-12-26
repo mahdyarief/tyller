@@ -12,6 +12,7 @@ import { Dialog } from "@/ui/dialog";
 import { Progress } from "@/ui/progress";
 import { toast } from "@/ui/toast";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { ReleaseNotes } from "./ReleaseNotes";
 import {
   createMemo,
   createSignal,
@@ -83,6 +84,7 @@ export function UpdaterNotice() {
     <Show when={status()}>
       <Dialog
         wide
+        class={available() ? "grid-rows-[auto_minmax(0,1fr)_auto]" : undefined}
         title={title()}
         onDismiss={dismiss}
         showCloseButton={canDismiss()}
@@ -91,9 +93,7 @@ export function UpdaterNotice() {
           <Match when={available()}>
             {(update) => (
               <>
-                <p class="text-xs text-muted-foreground">
-                  {update().body || "A new version is ready to install."}
-                </p>
+                <ReleaseNotes body={update().body} />
                 {/* The host refuses an install asked for by a browser. */}
                 <Show when={isRemoteWorkspace()}>
                   <p class="text-xs text-muted-foreground">
