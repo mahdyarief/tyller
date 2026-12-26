@@ -46,7 +46,8 @@ const NOTES: &[(&str, &str)] = &[
 /// The forms of `command`, such as `agent spawn`, or of its whole group.
 pub(super) fn forms(command: &str) -> impl Iterator<Item = &'static str> + '_ {
     FORMS.iter().copied().filter(move |form| {
-        form.strip_prefix(command).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        form.strip_prefix(command)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
     })
 }
 
@@ -54,7 +55,11 @@ pub(super) fn forms(command: &str) -> impl Iterator<Item = &'static str> + '_ {
 pub(super) fn text(command: &str) -> String {
     let known: Vec<_> = forms(command).collect();
     let all = known.is_empty();
-    let mut out = String::from(if all { "Tyller command line interface\n\n" } else { "" });
+    let mut out = String::from(if all {
+        "Tyller command line interface\n\n"
+    } else {
+        ""
+    });
     out.push_str("Usage:\n");
     if all {
         out.push_str("  tyller <file> [--line <n>] [--no-focus] [--json]\n");
@@ -80,7 +85,10 @@ mod tests {
 
     #[test]
     fn help_for_one_command_is_short_and_the_rest_is_complete() {
-        assert_eq!(text("agent stop"), "Usage:\n  tyller agent stop --tab <name> --request-id <id>\n");
+        assert_eq!(
+            text("agent stop"),
+            "Usage:\n  tyller agent stop --tab <name> --request-id <id>\n"
+        );
         assert_eq!(text("agent spawn").lines().count(), 3);
         assert_eq!(text("task").lines().count(), 10);
         assert!(!text("open").contains("open-file"));

@@ -16,10 +16,23 @@ fn public_code(error: &str) -> &str {
         return "not_found";
     }
     match error {
-        "stale_context" | "unsupported" | "not_found" | "ambiguous_name" | "unknown_role"
-        | "queue_full" | "rate_limited" | "request_conflict" | "unknown_agent" | "unsupported_command"
-        | "model_unsupported" | "model_not_allowed" | "provider_mismatch" | "invalid_params"
-        | "task_closed" | "worker_running" | "too_large" => error,
+        "stale_context"
+        | "unsupported"
+        | "not_found"
+        | "ambiguous_name"
+        | "unknown_role"
+        | "queue_full"
+        | "rate_limited"
+        | "request_conflict"
+        | "unknown_agent"
+        | "unsupported_command"
+        | "model_unsupported"
+        | "model_not_allowed"
+        | "provider_mismatch"
+        | "invalid_params"
+        | "task_closed"
+        | "worker_running"
+        | "too_large" => error,
         _ => "permission_denied",
     }
 }
@@ -160,13 +173,15 @@ pub(super) fn dispatch(
     let mut response = forward_in_context(request, app, state, FRONTEND_TIMEOUT, context);
     if let Some(rows) = response.result.as_mut().filter(|_| listing) {
         let ptys = app.state::<crate::modules::pty::PtyState>();
-        app.state::<AgentService>().describe_terminals(rows, |pty| {
-            ptys.session_handle(pty)?.link.last_output()
-        });
+        app.state::<AgentService>()
+            .describe_terminals(rows, |pty| ptys.session_handle(pty)?.link.last_output());
         // The short name, as in agent_list: a custom agent's id says nothing.
         app.state::<SettingsStore>().read_settings(|settings| {
             for row in rows.as_array_mut().into_iter().flatten() {
-                if let Some(name) = row["agent"]["name"].as_str().map(|id| settings.agent_name(id)) {
+                if let Some(name) = row["agent"]["name"]
+                    .as_str()
+                    .map(|id| settings.agent_name(id))
+                {
                     row["agent"]["name"] = name.into();
                 }
             }
@@ -223,8 +238,14 @@ mod tests {
         assert_eq!(public_code("stale_context:{\"task\":3}"), "stale_context");
         assert_eq!(public_message("stale_context:{\"task\":3}"), "{\"task\":3}");
         assert_eq!(public_message("stale_context"), "Public operation rejected");
-        assert_eq!(public_code("unknown_agent:Agents turned on: claude."), "unknown_agent");
-        assert_eq!(public_message("unknown_agent:Agents turned on: claude."), "Agents turned on: claude.");
+        assert_eq!(
+            public_code("unknown_agent:Agents turned on: claude."),
+            "unknown_agent"
+        );
+        assert_eq!(
+            public_message("unknown_agent:Agents turned on: claude."),
+            "Agents turned on: claude."
+        );
         assert_eq!(public_code("not_found:Save it."), "not_found");
         assert_eq!(public_message("not_found:Save it."), "Save it.");
         assert_eq!(public_message("not_found"), "Public operation rejected");
@@ -238,7 +259,11 @@ mod tests {
         ] {
             assert_eq!(public_code(code), code);
         }
-        for private in ["Cannot open team settings", "unsupported_command: /opt/x --key", ""] {
+        for private in [
+            "Cannot open team settings",
+            "unsupported_command: /opt/x --key",
+            "",
+        ] {
             assert_eq!(public_code(private), "permission_denied");
         }
     }

@@ -386,9 +386,15 @@ fn archive_restore_preserves_complete_working_tree_and_committed_history() {
     #[cfg(unix)]
     {
         for executable in ["committed.sh", "enable.sh", "new.sh"] {
-            assert!(expected[executable].1, "{executable} lost its executable bit");
+            assert!(
+                expected[executable].1,
+                "{executable} lost its executable bit"
+            );
         }
-        assert!(!expected["disable.sh"].1, "disable.sh gained an executable bit");
+        assert!(
+            !expected["disable.sh"].1,
+            "disable.sh gained an executable bit"
+        );
     }
 }
 

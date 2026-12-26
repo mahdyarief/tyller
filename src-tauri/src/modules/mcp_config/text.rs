@@ -38,8 +38,10 @@ impl Doc {
 
     pub(super) fn value(&self) -> Result<Map<String, Value>, String> {
         let value: Value = match self {
-            Self::Json(text) => serde_json::from_str(&without_trailing_commas(&blank_comments(text)))
-                .map_err(|e| e.to_string())?,
+            Self::Json(text) => {
+                serde_json::from_str(&without_trailing_commas(&blank_comments(text)))
+                    .map_err(|e| e.to_string())?
+            }
             Self::Toml(doc) => {
                 toml::from_str(&doc.to_string()).map_err(|e| e.message().to_string())?
             }
@@ -236,7 +238,9 @@ fn pretty(value: &Value, unit: &str, indent: &str) -> Result<String, String> {
     let mut out = Vec::new();
     let format = serde_json::ser::PrettyFormatter::with_indent(unit.as_bytes());
     value
-        .serialize(&mut serde_json::Serializer::with_formatter(&mut out, format))
+        .serialize(&mut serde_json::Serializer::with_formatter(
+            &mut out, format,
+        ))
         .map_err(|e| e.to_string())?;
     let text = String::from_utf8(out).map_err(|e| e.to_string())?;
     Ok(text.replace('\n', &format!("\n{indent}")))
@@ -278,7 +282,11 @@ fn insert(
 ) -> Result<String, String> {
     let outer = indent_at(text, object.open);
     let indent = match object.members.last() {
-        Some(m) if text[..m.start].trim_end_matches([' ', '\t']).ends_with('\n') => {
+        Some(m)
+            if text[..m.start]
+                .trim_end_matches([' ', '\t'])
+                .ends_with('\n') =>
+        {
             indent_at(text, m.start).to_string()
         }
         _ => format!("{outer}{unit}"),
@@ -321,7 +329,8 @@ fn json_remove(text: &str, path: &[&str]) -> Option<String> {
     }
     // A line of its own goes with its line break.
     let lead = text[..member.start].trim_end_matches([' ', '\t']);
-    let rest = text[member.comma.map_or(member.value.end, |c| c + 1)..].trim_start_matches([' ', '\t']);
+    let rest =
+        text[member.comma.map_or(member.value.end, |c| c + 1)..].trim_start_matches([' ', '\t']);
     let start = if lead.ends_with('\n') && rest.starts_with(['\n', '\r']) {
         let lead = &lead[..lead.len() - 1];
         lead.strip_suffix('\r').unwrap_or(lead).len()

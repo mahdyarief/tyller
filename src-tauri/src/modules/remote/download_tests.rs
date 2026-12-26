@@ -55,12 +55,7 @@ impl Remote {
 }
 
 fn grant(r: &Remote, paths: &[String]) -> Result<DownloadGrantInfo, String> {
-    DownloadGrants::default().grant(
-        paths,
-        &r.env,
-        "device",
-        std::time::Instant::now(),
-    )
+    DownloadGrants::default().grant(paths, &r.env, "device", std::time::Instant::now())
 }
 
 fn zip_entry_names(bytes: &[u8]) -> Vec<String> {

@@ -233,7 +233,10 @@ fn scoped_index_and_left_first_neighbor_exclude_other_spaces() {
     assert_eq!(space.fallback(first, &[first]), Some(second));
     assert_eq!(space.fallback(second, &[second]), Some(first));
     let only = ids(&ws, &a)[0];
-    assert_eq!(ws.space_for_tab(only).unwrap().fallback(only, &[only]), None);
+    assert_eq!(
+        ws.space_for_tab(only).unwrap().fallback(only, &[only]),
+        None
+    );
     assert!(ws.space_for_tab(u32::MAX).is_none());
     apply(
         &mut ws,
@@ -978,5 +981,9 @@ fn an_id_of_a_deleted_space_never_comes_back_after_a_restart() {
     let mut restarted = Workspace::default();
     let first = make(&mut restarted, 2000.0);
     assert_ne!(first, deleted);
-    assert_ne!(make(&mut restarted, 2000.0), first, "two in one millisecond");
+    assert_ne!(
+        make(&mut restarted, 2000.0),
+        first,
+        "two in one millisecond"
+    );
 }

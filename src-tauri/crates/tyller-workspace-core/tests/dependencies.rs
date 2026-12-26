@@ -43,10 +43,9 @@ fn dependency_names(manifest: &str) -> Vec<String> {
 }
 
 fn forbidden(name: &str) -> bool {
-    FORBIDDEN
-        .iter()
-        .any(|bad| name == *bad || name.starts_with(&format!("{bad}-")) || name.starts_with(&format!("{bad}_")))
-        && !ALLOWED.contains(&name)
+    FORBIDDEN.iter().any(|bad| {
+        name == *bad || name.starts_with(&format!("{bad}-")) || name.starts_with(&format!("{bad}_"))
+    }) && !ALLOWED.contains(&name)
 }
 
 /// The agent's own crates.
@@ -63,12 +62,19 @@ fn check(crate_name: &str, manifest: &str, expected: &str) {
         "{crate_name}: the parse found {names:?}"
     );
     let bad: Vec<_> = names.iter().filter(|n| forbidden(n)).collect();
-    assert!(bad.is_empty(), "forbidden {crate_name} dependencies: {bad:?}");
+    assert!(
+        bad.is_empty(),
+        "forbidden {crate_name} dependencies: {bad:?}"
+    );
 }
 
 #[test]
 fn the_core_depends_on_neither_the_app_nor_tauri_nor_tokio() {
-    check("tyller-workspace-core", include_str!("../Cargo.toml"), "ignore");
+    check(
+        "tyller-workspace-core",
+        include_str!("../Cargo.toml"),
+        "ignore",
+    );
 }
 
 #[test]

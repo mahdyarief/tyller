@@ -182,7 +182,12 @@ fn workspace_topics_are_readable_only_by_main() {
     state.page_started("settings", &demand);
     let main = open(&state, "main", &demand);
     let settings = open(&state, "settings", &demand);
-    for topic in ["workspace", "space:default", "workers:default", "workspace-diff:1"] {
+    for topic in [
+        "workspace",
+        "space:default",
+        "workers:default",
+        "workspace-diff:1",
+    ] {
         assert_eq!(
             state.set_subscribed("settings", topic.into(), &settings, true, &demand),
             Err("workspace topics belong to the main window"),

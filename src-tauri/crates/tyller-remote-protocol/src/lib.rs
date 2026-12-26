@@ -2,10 +2,10 @@
 //! session's stdio, or local pipes in tests). Pure apart from the client: no
 //! Tauri, no async runtime, so the agent can link it.
 
-pub mod client;
 pub mod bootstrap;
+pub mod client;
 pub mod frame;
 pub mod handshake;
 pub mod host;
-pub mod transport;
 pub mod message;
+pub mod transport;

@@ -55,7 +55,11 @@ impl KnownAgent {
     /// `None` when the command has no word of its own, such as `node` or `ssh box`.
     pub fn new(id: &str, command: &str) -> Option<Self> {
         let (program, script) = commands(command, own_program)?;
-        Some(Self { id: id.to_owned(), program, script })
+        Some(Self {
+            id: id.to_owned(),
+            program,
+            script,
+        })
     }
 
     fn runs(&self, word: &str, base: &str, runner: bool) -> bool {
@@ -71,13 +75,20 @@ impl KnownAgent {
     /// has no such family.
     fn is_family_of(&self, base: &str) -> bool {
         self.program.len() > 2
-            && DEFAULT_AGENTS.iter().any(|(_, program)| *program == self.program)
-            && base.strip_prefix(self.program.as_str()).is_some_and(|rest| rest.starts_with('-'))
+            && DEFAULT_AGENTS
+                .iter()
+                .any(|(_, program)| *program == self.program)
+            && base
+                .strip_prefix(self.program.as_str())
+                .is_some_and(|rest| rest.starts_with('-'))
     }
 }
 
 pub fn default_agents() -> Vec<KnownAgent> {
-    DEFAULT_AGENTS.iter().filter_map(|(id, program)| KnownAgent::new(id, program)).collect()
+    DEFAULT_AGENTS
+        .iter()
+        .filter_map(|(id, program)| KnownAgent::new(id, program))
+        .collect()
 }
 
 static REGISTERED: LazyLock<RwLock<Arc<[KnownAgent]>>> =
@@ -90,17 +101,20 @@ pub fn register_agents(agents: Vec<KnownAgent>) {
 }
 
 pub fn registered_agents() -> Arc<[KnownAgent]> {
-    REGISTERED.read().unwrap_or_else(PoisonError::into_inner).clone()
+    REGISTERED
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 /// Extensions of a Windows launcher shim or binary, or of a script `node` runs.
-const LAUNCHER_EXTENSIONS: &[&str] =
-    &[".exe", ".cmd", ".bat", ".ps1", ".com", ".js", ".mjs", ".cjs"];
+const LAUNCHER_EXTENSIONS: &[&str] = &[
+    ".exe", ".cmd", ".bat", ".ps1", ".com", ".js", ".mjs", ".cjs",
+];
 
 // OSC 777 marker older agent hooks emit. Legacy 3-field `notify;Terax;<event>`
 // (Claude) or 4-field `notify;Terax;<agent>;<event>` (Codex/Gemini/Pi).
 const TYLLER_MARKER: &[u8] = b"notify;Terax;";
-
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum State {
@@ -135,13 +149,31 @@ pub struct AgentSignal {
 impl Transition {
     pub fn into_signal(self, id: u32) -> AgentSignal {
         match self {
-            Transition::Started { agent } => {
-                AgentSignal { id, kind: "started", agent: Some(agent) }
-            }
-            Transition::Working => AgentSignal { id, kind: "working", agent: None },
-            Transition::Attention => AgentSignal { id, kind: "attention", agent: None },
-            Transition::Finished => AgentSignal { id, kind: "finished", agent: None },
-            Transition::Exited => AgentSignal { id, kind: "exited", agent: None },
+            Transition::Started { agent } => AgentSignal {
+                id,
+                kind: "started",
+                agent: Some(agent),
+            },
+            Transition::Working => AgentSignal {
+                id,
+                kind: "working",
+                agent: None,
+            },
+            Transition::Attention => AgentSignal {
+                id,
+                kind: "attention",
+                agent: None,
+            },
+            Transition::Finished => AgentSignal {
+                id,
+                kind: "finished",
+                agent: None,
+            },
+            Transition::Exited => AgentSignal {
+                id,
+                kind: "exited",
+                agent: None,
+            },
         }
     }
 }
@@ -262,7 +294,9 @@ impl AgentLink {
             return out;
         }
         if self.arm() {
-            out.push(Transition::Started { agent: agent.to_string() });
+            out.push(Transition::Started {
+                agent: agent.to_string(),
+            });
         }
         self.hooked.store(true, Ordering::Release);
         match intent {
@@ -291,9 +325,43 @@ pub use detector::{AgentDetector, KittyPending, NotificationLimiter};
 
 /// Words that run the command after them.
 const RUNNERS: &[&str] = &[
-    "sudo", "env", "command", "exec", "nohup", "time", "npx", "bunx", "pnpx", "npm", "pnpm", "yarn",
-    "bun", "node", "deno", "sh", "bash", "zsh", "fish", "python", "ruby", "perl", "php", "tsx", "ts-node",
-    "uv", "uvx", "pipx", "cmd", "powershell", "pwsh", "winpty", "then", "do", "else", "!", "{",
+    "sudo",
+    "env",
+    "command",
+    "exec",
+    "nohup",
+    "time",
+    "npx",
+    "bunx",
+    "pnpx",
+    "npm",
+    "pnpm",
+    "yarn",
+    "bun",
+    "node",
+    "deno",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "python",
+    "ruby",
+    "perl",
+    "php",
+    "tsx",
+    "ts-node",
+    "uv",
+    "uvx",
+    "pipx",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "winpty",
+    "then",
+    "do",
+    "else",
+    "!",
+    "{",
 ];
 /// Subcommands of those runners.
 const RUNNER_VERBS: &[&str] = &["exec", "x", "dlx", "run"];
@@ -301,11 +369,14 @@ const RUNNER_VERBS: &[&str] = &["exec", "x", "dlx", "run"];
 /// Programs people use for much else. An agent registered behind one of them
 /// (`ssh box claude`) is not recognised, or every use of it would be that agent.
 const NOT_OWN: &[&str] = &[
-    "ssh", "mosh", "docker", "podman", "kubectl", "wsl", "git", "make", "just", "cargo", "go", "java",
-    "poetry", "brew", "tmux", "screen", "cd", "source", ".", "eval", "xargs", "export", "set", "test",
-    "[", "[[", "true", "echo", "printf", "sleep", "clear", "cat", "ls", "vi", "vim", "nvim", "nano", "code",
+    "ssh", "mosh", "docker", "podman", "kubectl", "wsl", "git", "make", "just", "cargo", "go",
+    "java", "poetry", "brew", "tmux", "screen", "cd", "source", ".", "eval", "xargs", "export",
+    "set", "test", "[", "[[", "true", "echo", "printf", "sleep", "clear", "cat", "ls", "vi", "vim",
+    "nvim", "nano", "code",
 ];
-const SCRIPTS: &[&str] = &[".js", ".mjs", ".cjs", ".ts", ".py", ".rb", ".pl", ".php", ".sh", ".ps1"];
+const SCRIPTS: &[&str] = &[
+    ".js", ".mjs", ".cjs", ".ts", ".py", ".rb", ".pl", ".php", ".sh", ".ps1",
+];
 
 /// The first of a line's commands that `find` knows, each as its words.
 fn commands<T>(line: &str, find: impl Fn(&[String]) -> Option<T>) -> Option<T> {
@@ -341,7 +412,11 @@ fn own_program(words: &[String]) -> Option<(String, bool)> {
     let mut rest = words.iter().map(String::as_str);
     let (word, runner) = program_word(&mut rest)?;
     let before = &words[..words.len() - rest.len() - 1];
-    let ran = |names: &[&str]| before.iter().any(|w| names.contains(&program_name(w).as_str()));
+    let ran = |names: &[&str]| {
+        before
+            .iter()
+            .any(|w| names.contains(&program_name(w).as_str()))
+    };
     let lower = word.to_ascii_lowercase();
     let script = runner && SCRIPTS.iter().any(|extension| lower.ends_with(extension));
     // `npm start` and `npm run dev` name a script of whatever project is open,
@@ -363,7 +438,9 @@ fn own_program(words: &[String]) -> Option<(String, bool)> {
 /// The agent a typed command line starts: the program of one of its commands,
 /// never a word that is only an argument (`cat codex`, `git commit -m claude`).
 pub fn command_agent(line: &str, agents: &[KnownAgent]) -> Option<String> {
-    commands(line, |words| program_agent(words.iter().map(String::as_str), agents))
+    commands(line, |words| {
+        program_agent(words.iter().map(String::as_str), agents)
+    })
 }
 
 /// The agent one command runs, from its words: the program itself, or what a
@@ -400,7 +477,9 @@ pub fn program_word<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<(&'
         let assignment = word.split_once('=').is_some_and(|(name, _)| {
             !name.is_empty() && name.bytes().all(|b| b == b'_' || b.is_ascii_alphanumeric())
         });
-        if word.is_empty() || assignment || runner && word.starts_with('-')
+        if word.is_empty()
+            || assignment
+            || runner && word.starts_with('-')
             || runner && word.eq_ignore_ascii_case("/c")
         {
             continue;
@@ -408,7 +487,10 @@ pub fn program_word<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<(&'
         let base = program_name(word);
         // `python3.12` too.
         let plain = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-        if RUNNERS.contains(&base.as_str()) || plain == "python" || runner && RUNNER_VERBS.contains(&base.as_str()) {
+        if RUNNERS.contains(&base.as_str())
+            || plain == "python"
+            || runner && RUNNER_VERBS.contains(&base.as_str())
+        {
             runner = true;
             continue;
         }
@@ -448,7 +530,11 @@ pub fn notification(
     let body = text(body, MAX_NOTIFY_BODY);
     match (title, body) {
         (None, None) => None,
-        (Some(only), None) => Some(TerminalNotification { kind, title: None, body: only }),
+        (Some(only), None) => Some(TerminalNotification {
+            kind,
+            title: None,
+            body: only,
+        }),
         (title, Some(body)) => Some(TerminalNotification { kind, title, body }),
     }
 }

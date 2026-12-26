@@ -59,7 +59,9 @@ mod export {
     }
 
     fn is_sensitive_root_name(name: &str) -> bool {
-        name.starts_with("terax-settings") || name.starts_with("tyller-settings") || name.starts_with("secrets")
+        name.starts_with("terax-settings")
+            || name.starts_with("tyller-settings")
+            || name.starts_with("secrets")
     }
 
     enum SourceKind {

@@ -19,7 +19,9 @@ fn main() -> ExitCode {
             Ok(opts) => opts,
             Err(error) => {
                 eprintln!("{PROGRAM} host: {error}");
-                eprintln!("usage: {PROGRAM} host [--socket <path>] [--log <path>] [--idle-exit <secs>]");
+                eprintln!(
+                    "usage: {PROGRAM} host [--socket <path>] [--log <path>] [--idle-exit <secs>]"
+                );
                 return ExitCode::from(2);
             }
         };

@@ -354,7 +354,10 @@ fn a_tool_begins_the_work_only_for_commandcode() {
         let mut run = working();
         run.hook(before);
         let mut event = run.event(Hook::ToolStart, |facts| {
-            facts.tool = Some(ToolInfo { name: "shell".into(), ..ToolInfo::default() });
+            facts.tool = Some(ToolInfo {
+                name: "shell".into(),
+                ..ToolInfo::default()
+            });
         });
         event.agent = name;
         reduce_agent(&mut run.entry, ModelEvent::Hook(&event));

@@ -14,13 +14,13 @@ use super::sessions::{
 };
 use crate::modules::web_remote::devices::{Caller, Grant, OrchestrationGrant};
 
+mod device_commands;
 mod permission;
 mod session;
-mod device_commands;
 
+use device_commands::*;
 pub(crate) use permission::*;
 pub(crate) use session::*;
-use device_commands::*;
 
 /// Positive allowlist: only the scoped contract table and the commands
 /// listed here reach the app; each still passes `policy::allowed` (app
@@ -304,7 +304,13 @@ pub(crate) async fn handle_invoke(deps: &Deps, mut request: Request<ReqBody>) ->
                 Ok(caller) => caller,
                 Err(response) => return *response,
             };
-            (session_id, cmd, class, InvokeRequestBody::Raw(bytes), caller)
+            (
+                session_id,
+                cmd,
+                class,
+                InvokeRequestBody::Raw(bytes),
+                caller,
+            )
         } else {
             let bytes = match read_limited(request.into_body(), MAX_CONTROL_BYTES).await {
                 Ok(b) => b,
@@ -355,7 +361,8 @@ pub(crate) async fn handle_invoke(deps: &Deps, mut request: Request<ReqBody>) ->
 
     // Mandatory scoped binding before ANY dispatch, raw or JSON, scoped
     // or relayed: the session must be live for (device, document, epoch).
-    if let Err(e) = relay.lookup_scoped(&session_id, &caller.id, &doc_hdr_early, caller.grant_epoch) {
+    if let Err(e) = relay.lookup_scoped(&session_id, &caller.id, &doc_hdr_early, caller.grant_epoch)
+    {
         return super::super::server::access_error_response(e, 0);
     }
 
@@ -484,9 +491,28 @@ async fn read_limited(body: ReqBody, limit: usize) -> Result<Vec<u8>, Box<Respon
 #[cfg_attr(not(test), allow(dead_code))]
 struct AllowAllAccess;
 impl crate::modules::web_remote::access::AccessProvider for AllowAllAccess {
-    fn current(&self, _s: &crate::modules::web_remote::access::AccessScope) -> bool { true }
-    fn snapshot(&self, _s: &crate::modules::web_remote::access::AccessScope) -> Result<crate::modules::web_remote::tabs::TabSnapshot, crate::modules::web_remote::access::AccessError> { Ok(crate::modules::web_remote::tabs::TabSnapshot{version:1,tabs:vec![]}) }
-    fn authorize_pty(&self, _s: &crate::modules::web_remote::access::AccessScope, _p: u32) -> Result<(), crate::modules::web_remote::access::AccessError> { Ok(()) }
+    fn current(&self, _s: &crate::modules::web_remote::access::AccessScope) -> bool {
+        true
+    }
+    fn snapshot(
+        &self,
+        _s: &crate::modules::web_remote::access::AccessScope,
+    ) -> Result<
+        crate::modules::web_remote::tabs::TabSnapshot,
+        crate::modules::web_remote::access::AccessError,
+    > {
+        Ok(crate::modules::web_remote::tabs::TabSnapshot {
+            version: 1,
+            tabs: vec![],
+        })
+    }
+    fn authorize_pty(
+        &self,
+        _s: &crate::modules::web_remote::access::AccessScope,
+        _p: u32,
+    ) -> Result<(), crate::modules::web_remote::access::AccessError> {
+        Ok(())
+    }
 }
 #[cfg(test)]
 mod tests;

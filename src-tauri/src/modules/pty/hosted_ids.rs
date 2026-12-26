@@ -29,7 +29,9 @@ pub(crate) fn app_id(wire: u64) -> Result<u32, String> {
 
 /// App -> wire, only for ids inside the hosted range.
 pub(crate) fn wire_id(id: u32) -> Option<u64> {
-    (HOST_ID_BASE..RESUME_FLAG).contains(&id).then(|| u64::from(id - HOST_ID_BASE))
+    (HOST_ID_BASE..RESUME_FLAG)
+        .contains(&id)
+        .then(|| u64::from(id - HOST_ID_BASE))
 }
 
 /// True when `id` is an in-process id (below the hosted base, nonzero).

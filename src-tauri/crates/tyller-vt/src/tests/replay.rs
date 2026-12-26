@@ -33,7 +33,12 @@ fn program(enter: &str) -> Vec<u8> {
     out += "\x1b[48;2;20;30;40m\x1b[2J\x1b[H\x1b[38;2;255;255;255mtitle \u{4f60}\u{597d}";
     out += "\x1b[8;1H\x1b[48;2;90;0;0m\x1b[K status\x1b[0m\x1b[2;7r";
     for step in 0..200 {
-        out += &format!("\x1b[{};{}H\x1b[38;2;{};9;9mx{step}\x1b[0m", 2 + step % 6, 1 + step % 30, step);
+        out += &format!(
+            "\x1b[{};{}H\x1b[38;2;{};9;9mx{step}\x1b[0m",
+            2 + step % 6,
+            1 + step % 30,
+            step
+        );
     }
     out.into_bytes()
 }
@@ -49,7 +54,11 @@ fn a_full_screen_program_comes_back_whole_and_leaves_to_its_shell() {
         let mut back = returned(&stayed);
         assert_eq!(seen(&back), seen(&stayed), "{enter:?}");
         for mode in [1, 25, 1000, 1002, 1004, 1006, 2004] {
-            assert_eq!(back.mode(mode, false), stayed.mode(mode, false), "mode {mode}");
+            assert_eq!(
+                back.mode(mode, false),
+                stayed.mode(mode, false),
+                "mode {mode}"
+            );
         }
         assert!(!back.mode(25, false).unwrap() && back.mode(1000, false).unwrap());
         // It goes on with changes only, then ends.

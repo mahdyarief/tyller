@@ -18,7 +18,9 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Variables kept by name.
-const KEPT: &[&str] = &["HOME", "USER", "LOGNAME", "PATH", "LANG", "SHELL", "TERM", "TZ"];
+const KEPT: &[&str] = &[
+    "HOME", "USER", "LOGNAME", "PATH", "LANG", "SHELL", "TERM", "TZ",
+];
 
 /// Whether `key` survives the scrub.
 pub fn kept(key: &str) -> bool {
@@ -50,7 +52,9 @@ pub fn cleaned_path(path: &OsString, bundles: &[OsString]) -> OsString {
         .filter(|entry| {
             let text = entry.to_string_lossy();
             !text.contains("/.mount_")
-                && !bundles.iter().any(|bundle| entry.starts_with(Path::new(bundle)))
+                && !bundles
+                    .iter()
+                    .any(|bundle| entry.starts_with(Path::new(bundle)))
         })
         .collect();
     std::env::join_paths(kept).unwrap_or_else(|_| path.clone())
@@ -124,8 +128,21 @@ mod tests {
         ]);
         let env = scrub(&source);
         assert_eq!(
-            env.iter().map(|(k, _)| k.to_str().unwrap()).collect::<Vec<_>>(),
-            ["HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "XDG_RUNTIME_DIR", "SHELL", "TERM", "TZ"]
+            env.iter()
+                .map(|(k, _)| k.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "HOME",
+                "USER",
+                "LOGNAME",
+                "PATH",
+                "LANG",
+                "LC_ALL",
+                "XDG_RUNTIME_DIR",
+                "SHELL",
+                "TERM",
+                "TZ"
+            ]
         );
         assert_eq!(get(&env, "HOME"), Some("/home/ada"));
         assert_eq!(get(&env, "PATH"), Some("/usr/bin:/bin"));

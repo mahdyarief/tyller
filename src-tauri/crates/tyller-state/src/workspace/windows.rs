@@ -50,7 +50,11 @@ impl Workspace {
 
     /// Shows main's spaces in a browser page. Only for a headless host, where
     /// nobody sees main: tabs stay in their space, main keeps its selection.
-    pub fn host_main_spaces(&mut self, label: &str, allowed: impl Fn(&str) -> bool) -> Vec<SpaceId> {
+    pub fn host_main_spaces(
+        &mut self,
+        label: &str,
+        allowed: impl Fn(&str) -> bool,
+    ) -> Vec<SpaceId> {
         self.host_spaces_of("main", label, allowed)
     }
 
@@ -114,7 +118,13 @@ impl Workspace {
             CreateSpace { .. } | ReorderSpaces { .. } if label != "main" => {
                 return Err(WorkspaceError::InvalidValue)
             }
-            SetOrchestration { .. } | SwitchSpace { .. } | FocusTab { .. } | FocusTabByIndex { .. } | OpenTab { .. } | OpenWorkspace { .. } | JoinCard { .. } => {
+            SetOrchestration { .. }
+            | SwitchSpace { .. }
+            | FocusTab { .. }
+            | FocusTabByIndex { .. }
+            | OpenTab { .. }
+            | OpenWorkspace { .. }
+            | JoinCard { .. } => {
                 for id in self.affected_spaces(&command) {
                     if self.spaces[self.space_index(&id)?].meta.window() != label {
                         return Err(WorkspaceError::InvalidValue);
@@ -233,12 +243,20 @@ mod tests {
         let b = add(&mut w, "B");
         let c = add(&mut w, "C");
         let page = "remote-d-t";
-        w.transfer_space(&c, &format!("space-{c}"), true, 2.).unwrap();
-        assert_eq!(w.host_main_spaces(page, |id| id != c), [a.clone(), b.clone()]);
+        w.transfer_space(&c, &format!("space-{c}"), true, 2.)
+            .unwrap();
+        assert_eq!(
+            w.host_main_spaces(page, |id| id != c),
+            [a.clone(), b.clone()]
+        );
         assert!(w.host_main_spaces(page, |_| true).is_empty());
         let delete = |w: &mut Workspace, id: &str| {
-            let policy = ClosePolicy { confirm_running_terminal: false };
-            let target = CloseTarget::Space { space_id: id.into() };
+            let policy = ClosePolicy {
+                confirm_running_terminal: false,
+            };
+            let target = CloseTarget::Space {
+                space_id: id.into(),
+            };
             let plan = w.close_plan(target, policy, |_| false)?;
             w.apply_close(plan, policy, |_| false)
         };
@@ -247,19 +265,35 @@ mod tests {
         delete(&mut w, &active).unwrap();
         assert_eq!(w.active_id(), Some(other.as_str()));
         // Only the focus window's space is left beside it: main keeps one.
-        assert!(matches!(delete(&mut w, &other), Err(WorkspaceError::LastSpace)));
-        let private = OpenTab::Terminal { cwd: None, blocks: false, private: true, shell: None };
+        assert!(matches!(
+            delete(&mut w, &other),
+            Err(WorkspaceError::LastSpace)
+        ));
+        let private = OpenTab::Terminal {
+            cwd: None,
+            blocks: false,
+            private: true,
+            shell: None,
+        };
         let tab = w
             .apply_for_browser(
-                WorkspaceCommand::OpenTab { space_id: other.clone(), tab: private, activate: true },
+                WorkspaceCommand::OpenTab {
+                    space_id: other.clone(),
+                    tab: private,
+                    activate: true,
+                },
                 3.,
             )
             .unwrap()
             .unwrap();
         assert_eq!(w.leave_page(page), Err(1));
         assert!(w.active_for_window("main").is_none());
-        let policy = ClosePolicy { confirm_running_terminal: false };
-        let plan = w.close_plan(CloseTarget::Tab { tab_id: tab }, policy, |_| false).unwrap();
+        let policy = ClosePolicy {
+            confirm_running_terminal: false,
+        };
+        let plan = w
+            .close_plan(CloseTarget::Tab { tab_id: tab }, policy, |_| false)
+            .unwrap();
         w.apply_close(plan, policy, |_| false).unwrap();
         assert_eq!(w.leave_page(page), Ok(vec![other.clone()]));
         assert_eq!(w.active_for_window("main"), Some(other.as_str()));

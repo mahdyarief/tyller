@@ -275,7 +275,6 @@ mod tests {
         writes: Mutex<Vec<Vec<u8>>>,
         detached: Mutex<Vec<u32>>,
         stopped: Mutex<Vec<u32>>,
-
     }
 
     impl Upstream for Fake {
@@ -383,7 +382,9 @@ mod tests {
         let reg = ViewRegistry::new();
         let view = reg.attach(&fake, 7, "doc", 1);
         fake.write(7, b"ls");
-        fake.live.lock().unwrap().push(LiveEvent::Failed { reason: "offline".into() });
+        fake.live.lock().unwrap().push(LiveEvent::Failed {
+            reason: "offline".into(),
+        });
         reg.push_live(&fake, 7, &fake.live_events(7));
         assert!(reg.drain(&view).is_empty());
         assert_eq!(reg.apply_snapshot(&view), fake.live_events(7));

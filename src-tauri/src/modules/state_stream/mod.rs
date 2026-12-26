@@ -134,7 +134,9 @@ impl StateStream {
     /// Current retained value for a topic that may be private to `label`
     /// (e.g. `agents`), falling back to the global topic value.
     pub(crate) fn topic_value_for(&self, label: &str, topic: &str) -> Option<serde_json::Value> {
-        self.hub.value_for(label, topic).or_else(|| self.hub.value(topic))
+        self.hub
+            .value_for(label, topic)
+            .or_else(|| self.hub.value(topic))
     }
 
     #[cfg(test)]
@@ -220,7 +222,8 @@ impl StateStream {
             return Err("state stream is closed");
         }
         if subscribed
-            && label != "main" && crate::space_id_from_label(label).is_none()
+            && label != "main"
+            && crate::space_id_from_label(label).is_none()
             && (topic == "workspace"
                 || topic.starts_with("space:")
                 || topic.starts_with("workers:")

@@ -9,7 +9,8 @@ use crate::modules::agent_command;
 use crate::modules::web_remote::access::AccessScope;
 use tyller_state::settings::Settings;
 
-pub(super) const MAX_AT_ONCE: u32 = crate::modules::agent_tasks::MAX_ACTIVE_WORKERS_PER_SPACE as u32;
+pub(super) const MAX_AT_ONCE: u32 =
+    crate::modules::agent_tasks::MAX_ACTIVE_WORKERS_PER_SPACE as u32;
 pub(super) const MAX_TOTAL: u32 = 10;
 
 /// The resolved command of a provider that an allowance remembers. Any saved
@@ -106,7 +107,13 @@ impl Allowance {
         })
     }
     pub(super) fn listed(&self) -> impl serde::Serialize + '_ {
-        (self.id, self.at_once, self.total, self.used, self.provider_names())
+        (
+            self.id,
+            self.at_once,
+            self.total,
+            self.used,
+            self.provider_names(),
+        )
     }
     /// Checks that this allowance still fits this Space, settings and caller.
     pub(super) fn validate(
@@ -291,9 +298,7 @@ pub(super) fn finished_own(
     live.values().any(|run| {
         own_worker(run, pty, space, epoch, host_session)
             && run.report_state.as_deref() != Some("question")
-            && (run.report.is_some()
-                || run.complete
-                || run.report_state.as_deref() == Some("done"))
+            && (run.report.is_some() || run.complete || run.report_state.as_deref() == Some("done"))
     })
 }
 
@@ -355,15 +360,24 @@ mod tests {
         let quoted = serde_json::to_string(cli).unwrap();
         let stop = limit_reached(true, Some(cli));
         let advice = stop["advice"].as_str().unwrap();
-        assert!(advice.contains("same program with `agent stop --tab"), "{advice}");
+        assert!(
+            advice.contains("same program with `agent stop --tab"),
+            "{advice}"
+        );
         let assign = advice
             .find(&format!("run `{quoted} agent assign --tab"))
             .unwrap();
-        assert!(assign < advice.find("agent stop").unwrap(), "the free worker first: {advice}");
+        assert!(
+            assign < advice.find("agent stop").unwrap(),
+            "the free worker first: {advice}"
+        );
         assert_eq!(advice.matches(cli).count(), 1, "{advice}");
         let wait = limit_reached(false, Some(cli));
         let advice = wait["advice"].as_str().unwrap();
-        assert!(advice.contains(&format!("run `{quoted} agent wait`")), "{advice}");
+        assert!(
+            advice.contains(&format!("run `{quoted} agent wait`")),
+            "{advice}"
+        );
         let bare = limit_reached(false, None);
         assert_eq!(
             bare["advice"],

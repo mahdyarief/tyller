@@ -3,11 +3,11 @@ use std::time::{Duration, Instant};
 use tauri::Manager;
 use tyller_control_protocol::hook::{normalize, AgentEvent, HookFacts, HookKind};
 
-use crate::modules::agent_state::now_ms;
 use super::{
     await_decision, droppable, intent_for, AgentHost, Cancel, TauriAgentHost, Verdict,
     DECISION_POLL,
 };
+use crate::modules::agent_state::now_ms;
 
 /// Processes one hook event forwarded by the terminal host's control socket,
 /// so a hosted shell's agent event is displayed while the app is running.

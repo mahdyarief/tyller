@@ -155,7 +155,10 @@ fn remote_search_and_read_are_confined_to_the_authorized_folder() {
     let read = read_file_in(&registry, &env, &format!("{root}/src/lib.rs"), 1024).unwrap();
     assert!(matches!(read, ReadResult::Text { ref content, .. } if content.contains("needle")));
     let secret = read_file_in(&registry, &env, &format!("{root}/server.key"), 1024);
-    assert_eq!(secret.err().as_deref(), Some("refused a file that may hold secrets"));
+    assert_eq!(
+        secret.err().as_deref(),
+        Some("refused a file that may hold secrets")
+    );
     // Outside the authorized folder.
     assert!(run_glob(&registry, "*".into(), base.clone(), None, &env).is_err());
 }

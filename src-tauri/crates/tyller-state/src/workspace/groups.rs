@@ -21,7 +21,12 @@ pub struct TabGroup {
 
 impl TabGroup {
     pub(super) fn of(tabs: Vec<TabId>, active_tab_id: TabId) -> Self {
-        Self { tabs, active_tab_id, layout: None, agent: None }
+        Self {
+            tabs,
+            active_tab_id,
+            layout: None,
+            agent: None,
+        }
     }
 
     fn map_ids(&mut self, to: &impl Fn(u32) -> u32) {
@@ -39,7 +44,9 @@ impl Space {
     }
 
     pub(super) fn group(&self, tab: TabId) -> Option<&TabGroup> {
-        self.tab_groups.iter().find(|group| group.tabs.contains(&tab))
+        self.tab_groups
+            .iter()
+            .find(|group| group.tabs.contains(&tab))
     }
 
     /// The groups with only the tabs in `tabs`, in the order of the strip. `active`
@@ -64,7 +71,9 @@ impl Space {
                     .find(|id| group.tabs.contains(id))
                     .unwrap_or(first);
                 let front = Some(group.active_tab_id);
-                group.layout = group.layout.and_then(|tree| self.repair_cards(tree, &group.tabs, front));
+                group.layout = group
+                    .layout
+                    .and_then(|tree| self.repair_cards(tree, &group.tabs, front));
                 Some(group)
             })
             .collect();
@@ -80,7 +89,8 @@ impl Space {
 
     /// Every tab of the main tab that holds `tab`.
     pub fn main_tab_members(&self, tab: TabId) -> Vec<TabId> {
-        self.group(tab).map_or_else(|| vec![tab], |group| group.tabs.clone())
+        self.group(tab)
+            .map_or_else(|| vec![tab], |group| group.tabs.clone())
     }
 
     /// The tab that shows when the main tab of `tab` is chosen.
@@ -94,7 +104,8 @@ impl Space {
     }
 
     pub(super) fn set_order(&mut self, order: &[TabId]) {
-        self.tabs.sort_by_key(|tab| order.iter().position(|id| *id == tab.id));
+        self.tabs
+            .sort_by_key(|tab| order.iter().position(|id| *id == tab.id));
     }
 
     fn sync_groups(&mut self) {
@@ -103,12 +114,17 @@ impl Space {
         }
         self.tab_groups = self.groups(&self.tab_ids(), self.active_tab_id);
         // The tabs of a group stand together, where its first one is.
-        let order: Vec<_> =
-            self.main_tabs().into_iter().flat_map(|tab| self.main_tab_members(tab)).collect();
+        let order: Vec<_> = self
+            .main_tabs()
+            .into_iter()
+            .flat_map(|tab| self.main_tab_members(tab))
+            .collect();
         self.set_order(&order);
         // Tabs in front of the other cards of the main tab in use are on screen with
         // the active one. A Space that is not shown yet keeps its shells asleep.
-        let Some(active) = self.active_tab_id else { return };
+        let Some(active) = self.active_tab_id else {
+            return;
+        };
         if !self.tabs.iter().any(|tab| tab.id == active && !tab.cold) {
             return;
         }
@@ -139,13 +155,18 @@ impl Space {
         else {
             return;
         };
-        let group = self.tab_groups.iter().position(|group| group.tabs.contains(&anchor));
+        let group = self
+            .tab_groups
+            .iter()
+            .position(|group| group.tabs.contains(&anchor));
         if self.is_private(tab) || (group.is_none() && self.is_private(anchor)) {
             return;
         }
         match group {
             Some(at) => self.tab_groups[at].tabs.push(tab),
-            None => self.tab_groups.push(TabGroup::of(vec![anchor, tab], anchor)),
+            None => self
+                .tab_groups
+                .push(TabGroup::of(vec![anchor, tab], anchor)),
         }
     }
 
@@ -162,9 +183,13 @@ impl Space {
     /// Puts `tab` in the card of `target` when they share a main tab. Dropped beside
     /// another main tab it becomes one of its own there, as upstream.
     pub(super) fn place_in_group(&mut self, tab: TabId, target: TabId) {
-        let both = |group: &&mut TabGroup| group.tabs.contains(&tab) && group.tabs.contains(&target);
+        let both =
+            |group: &&mut TabGroup| group.tabs.contains(&tab) && group.tabs.contains(&target);
         if let Some(group) = self.tab_groups.iter_mut().find(both) {
-            group.layout = group.layout.take().and_then(|tree| tree.with_tab_beside(tab, target));
+            group.layout = group
+                .layout
+                .take()
+                .and_then(|tree| tree.with_tab_beside(tab, target));
         } else {
             self.leave_group(tab);
         }
@@ -174,7 +199,10 @@ impl Space {
     pub(super) fn same_card(&self, tab: TabId, other: TabId) -> bool {
         self.group(tab).is_some_and(|group| {
             group.tabs.contains(&other)
-                && group.layout.as_ref().is_none_or(|tree| tree.same_card(tab, other))
+                && group
+                    .layout
+                    .as_ref()
+                    .is_none_or(|tree| tree.same_card(tab, other))
         })
     }
 
@@ -192,7 +220,11 @@ impl Space {
             // The first of the nearest wins.
             .min_by_key(|id| (!own.contains(id), !self.same_card(closing, *id)))?;
         let front = self.front_of(next);
-        Some(if own.contains(&next) || gone.contains(&front) { next } else { front })
+        Some(if own.contains(&next) || gone.contains(&front) {
+            next
+        } else {
+            front
+        })
     }
 
     /// Moves a tab within its card. `false` for a tab without a group.
@@ -219,7 +251,10 @@ impl Space {
     fn reorder_main_tab(&mut self, tab: TabId, gap: usize) {
         let mut mains = self.main_tabs();
         shift(&mut mains, self.main_tab_members(tab)[0], gap);
-        let order: Vec<_> = mains.into_iter().flat_map(|id| self.main_tab_members(id)).collect();
+        let order: Vec<_> = mains
+            .into_iter()
+            .flat_map(|id| self.main_tab_members(id))
+            .collect();
         self.set_order(&order);
     }
 
@@ -230,14 +265,17 @@ impl Space {
         for group in &mut groups {
             group.map_ids(&|id| saved.iter().position(|tab| *tab == id).unwrap_or(0) as u32);
         }
-        (!groups.is_empty()).then(|| serde_json::json!({ "tabCount": saved.len(), "groups": groups }))
+        (!groups.is_empty())
+            .then(|| serde_json::json!({ "tabCount": saved.len(), "groups": groups }))
     }
 
     /// `false` when the groups are of another list of tabs. What is damaged is left
     /// out, and its tabs are main tabs.
     pub(super) fn load_groups(&mut self, saved: &Value) -> bool {
         let ids = self.tab_ids();
-        let Some(groups) = saved["groups"].as_array() else { return false };
+        let Some(groups) = saved["groups"].as_array() else {
+            return false;
+        };
         if saved["tabCount"].as_u64() != Some(ids.len() as u64) {
             return false;
         }
@@ -245,9 +283,12 @@ impl Space {
         let mut seen = HashSet::new();
         let mut splits = HashSet::new();
         for group in groups {
-            let tabs: Option<Vec<_>> =
-                group["tabs"].as_array().and_then(|tabs| tabs.iter().map(tab_at).collect());
-            let Some(tabs) = tabs.filter(|tabs| !tabs.is_empty()) else { continue };
+            let tabs: Option<Vec<_>> = group["tabs"]
+                .as_array()
+                .and_then(|tabs| tabs.iter().map(tab_at).collect());
+            let Some(tabs) = tabs.filter(|tabs| !tabs.is_empty()) else {
+                continue;
+            };
             let mut with_these = seen.clone();
             if !tabs.iter().all(|id| with_these.insert(*id)) {
                 continue;
@@ -256,7 +297,10 @@ impl Space {
             self.tab_groups.push(TabGroup {
                 active_tab_id: tab_at(&group["activeTabId"]).unwrap_or(tabs[0]),
                 layout: WorkspaceLayout::load(&group["layout"], &ids, &mut splits),
-                agent: group["agent"].as_str().filter(|id| !id.is_empty()).map(str::to_owned),
+                agent: group["agent"]
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_owned),
                 tabs,
             });
         }
@@ -269,7 +313,10 @@ impl Space {
         let ids = self.tab_ids();
         let layout = WorkspaceLayout::load(saved, &ids, &mut HashSet::new());
         if let (Some(layout), Some(active)) = (layout, self.active_tab_id) {
-            self.tab_groups = vec![TabGroup { layout: Some(layout), ..TabGroup::of(ids, active) }];
+            self.tab_groups = vec![TabGroup {
+                layout: Some(layout),
+                ..TabGroup::of(ids, active)
+            }];
             self.sync_groups();
         }
     }
@@ -319,7 +366,11 @@ impl Workspace {
 
     /// Puts a tab opened for an agent in the main tab of `agent`, made at the end of
     /// the strip when there is none. With `None` it is a main tab of its own there.
-    pub fn place_agent_tab(&mut self, tab: TabId, agent: Option<&str>) -> Result<(), WorkspaceError> {
+    pub fn place_agent_tab(
+        &mut self,
+        tab: TabId,
+        agent: Option<&str>,
+    ) -> Result<(), WorkspaceError> {
         let (index, at) = self.tab_location(tab)?;
         let space = &mut self.spaces[index];
         space.leave_group(tab);
@@ -345,7 +396,10 @@ impl Workspace {
 impl From<&TabGroup> for WorkspaceLayout {
     fn from(group: &TabGroup) -> Self {
         group.layout.clone().unwrap_or_else(|| {
-            Self::Card(Card { tabs: group.tabs.clone(), active_tab_id: group.active_tab_id })
+            Self::Card(Card {
+                tabs: group.tabs.clone(),
+                active_tab_id: group.active_tab_id,
+            })
         })
     }
 }

@@ -112,7 +112,11 @@ pub fn ensure(data_dir: &Path, version: &str, source: &Path) -> io::Result<Copy>
     if destination.is_file() {
         if let Ok((_, current)) = sha256(&destination) {
             if current == wanted {
-                return Ok(Copy { path: destination, sha256: wanted, copied: false });
+                return Ok(Copy {
+                    path: destination,
+                    sha256: wanted,
+                    copied: false,
+                });
             }
         }
         // A corrupt or older copy: the rename below replaces it. Never
@@ -143,7 +147,11 @@ pub fn ensure(data_dir: &Path, version: &str, source: &Path) -> io::Result<Copy>
         let _ = fs::remove_file(&temp);
         return Err(error);
     }
-    Ok(Copy { path: destination, sha256: wanted, copied: true })
+    Ok(Copy {
+        path: destination,
+        sha256: wanted,
+        copied: true,
+    })
 }
 
 #[cfg(any(unix, test))]
@@ -174,7 +182,12 @@ pub fn record_started(data_dir: &Path, version: &str, started: &StartedHost) -> 
 
 /// The record for a host just started.
 #[cfg(any(unix, test))]
-pub fn started_for(socket: &Path, sha256: &str, pid: Option<u32>, unit: Option<String>) -> StartedHost {
+pub fn started_for(
+    socket: &Path,
+    sha256: &str,
+    pid: Option<u32>,
+    unit: Option<String>,
+) -> StartedHost {
     StartedHost {
         pid,
         unit,
@@ -236,7 +249,12 @@ mod tests {
     fn the_started_record_names_the_socket_and_the_hash() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("data");
-        let record = started_for(Path::new("/run/user/1000/tyller/host.sock"), "abc", None, Some("tyller-host-abc".into()));
+        let record = started_for(
+            Path::new("/run/user/1000/tyller/host.sock"),
+            "abc",
+            None,
+            Some("tyller-host-abc".into()),
+        );
         record_started(&data, "0.9.9", &record).unwrap();
         let text = fs::read_to_string(version_dir(&data, "0.9.9").join(STARTED)).unwrap();
         assert!(text.contains("\"sourceSha256\": \"abc\""), "{text}");

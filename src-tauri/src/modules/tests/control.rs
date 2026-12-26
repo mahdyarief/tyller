@@ -170,7 +170,11 @@ fn launcher_exposes_the_public_command() {
     let descriptor = temp.path().join("control.json");
 
     let bin_dir = prepare_cli_launcher(&descriptor, &cli).expect("prepare launcher");
-    let launcher = bin_dir.join(if cfg!(windows) { "tyller.exe" } else { "tyller" });
+    let launcher = bin_dir.join(if cfg!(windows) {
+        "tyller.exe"
+    } else {
+        "tyller"
+    });
     assert_eq!(std::fs::read(&launcher).expect("read launcher"), b"cli");
 
     remove_launcher_dir(&bin_dir);
@@ -321,7 +325,9 @@ pub(crate) mod hook_end_to_end {
                 token: token.into(),
                 method: method.into(),
                 params: json!({}),
-                caller: tyller_control_protocol::CallerContext { pane_id: Some(pane) },
+                caller: tyller_control_protocol::CallerContext {
+                    pane_id: Some(pane),
+                },
             };
             authenticate(&request, &server.state, server.host.as_ref()).ok()
         };

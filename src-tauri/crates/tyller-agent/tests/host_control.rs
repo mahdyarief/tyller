@@ -26,7 +26,13 @@ impl Host {
         let control = socket.with_file_name("control.sock");
         let descriptor = socket.with_file_name("control.json");
         let child = Command::new(env!("CARGO_BIN_EXE_tyller-agent"))
-            .args(["host", "--socket", socket.to_str().unwrap(), "--idle-exit", "60"])
+            .args([
+                "host",
+                "--socket",
+                socket.to_str().unwrap(),
+                "--idle-exit",
+                "60",
+            ])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -34,14 +40,23 @@ impl Host {
             .expect("the host starts");
         let deadline = Instant::now() + Duration::from_secs(10);
         while !descriptor.exists() {
-            assert!(Instant::now() < deadline, "the host never wrote control.json");
+            assert!(
+                Instant::now() < deadline,
+                "the host never wrote control.json"
+            );
             std::thread::sleep(Duration::from_millis(20));
         }
-        Host { child, socket, control, descriptor }
+        Host {
+            child,
+            socket,
+            control,
+            descriptor,
+        }
     }
 
     fn token(&self) -> String {
-        let body: Value = serde_json::from_slice(&std::fs::read(&self.descriptor).unwrap()).unwrap();
+        let body: Value =
+            serde_json::from_slice(&std::fs::read(&self.descriptor).unwrap()).unwrap();
         body["token"].as_str().unwrap().to_string()
     }
 }
@@ -56,7 +71,9 @@ impl Drop for Host {
 /// One request, one reply, on a fresh connection.
 fn call(path: &Path, request: Value) -> Value {
     let stream = UnixStream::connect(path).expect("control socket");
-    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
     let mut writer = stream.try_clone().unwrap();
     writer.write_all(format!("{request}\n").as_bytes()).unwrap();
     writer.flush().unwrap();
@@ -66,17 +83,23 @@ fn call(path: &Path, request: Value) -> Value {
 }
 
 fn grant(host: &Host, pty: u32, token: &str) -> Value {
-    call(&host.control, json!({
-        "protocol": 1, "id": "g", "token": host.token(), "method": "grant",
-        "params": { "pty": pty, "token": token },
-    }))
+    call(
+        &host.control,
+        json!({
+            "protocol": 1, "id": "g", "token": host.token(), "method": "grant",
+            "params": { "pty": pty, "token": token },
+        }),
+    )
 }
 
 fn hook(host: &Host, token: &str, n: u64) -> Value {
-    call(&host.control, json!({
-        "protocol": 1, "id": format!("h{n}"), "token": token, "method": "hook",
-        "params": { "agent": "claude", "event": "working", "n": n },
-    }))
+    call(
+        &host.control,
+        json!({
+            "protocol": 1, "id": format!("h{n}"), "token": token, "method": "hook",
+            "params": { "agent": "claude", "event": "working", "n": n },
+        }),
+    )
 }
 
 #[test]
@@ -85,9 +108,17 @@ fn a_hook_needs_a_granted_pane_and_waits_for_the_next_follower() {
     let host = Host::start(dir.path());
 
     // The endpoint is a 0600 Unix socket beside the host's own.
-    let mode = std::fs::metadata(&host.control).unwrap().permissions().mode() & 0o777;
+    let mode = std::fs::metadata(&host.control)
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
     assert_eq!(mode, 0o600, "the control socket is 0600");
-    let descriptor = std::fs::metadata(&host.descriptor).unwrap().permissions().mode() & 0o777;
+    let descriptor = std::fs::metadata(&host.descriptor)
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
     assert_eq!(descriptor, 0o600, "control.json is 0600");
     assert!(!host.socket.to_string_lossy().is_empty());
 
@@ -101,14 +132,17 @@ fn a_hook_needs_a_granted_pane_and_waits_for_the_next_follower() {
     assert_eq!(granted["ok"], true, "{granted}");
     let accepted = hook(&host, "pane-five", 2);
     assert_eq!(accepted["ok"], true, "{accepted}");
-    assert!(accepted["result"].get("decision").is_none()
-        || accepted["result"]["decision"].is_null());
+    assert!(
+        accepted["result"].get("decision").is_none() || accepted["result"]["decision"].is_null()
+    );
     assert_eq!(accepted["result"]["pty"], 5);
 
     // A follower arrives later and receives what happened while it was away,
     // in order and exactly once.
     let stream = UnixStream::connect(&host.control).unwrap();
-    stream.set_read_timeout(Some(Duration::from_millis(800))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_millis(800)))
+        .unwrap();
     let mut writer = stream.try_clone().unwrap();
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     writer
@@ -150,9 +184,12 @@ fn a_hook_needs_a_granted_pane_and_waits_for_the_next_follower() {
     assert_eq!(live_event["event"]["n"], 3);
 
     // `follow` needs the host token, not a pane's.
-    let wrong = call(&host.control, json!({
-        "protocol": 1, "id": "f2", "token": "pane-five", "method": "follow",
-    }));
+    let wrong = call(
+        &host.control,
+        json!({
+            "protocol": 1, "id": "f2", "token": "pane-five", "method": "follow",
+        }),
+    );
     assert_eq!(wrong["ok"], false);
     assert_eq!(wrong["error"]["code"], "unauthorized");
 }
@@ -161,10 +198,16 @@ fn a_hook_needs_a_granted_pane_and_waits_for_the_next_follower() {
 fn the_endpoint_answers_ping_and_identifies_itself_as_the_host() {
     let dir = tempfile::tempdir().unwrap();
     let host = Host::start(dir.path());
-    let ping = call(&host.control, json!({ "protocol": 1, "id": "p", "token": "", "method": "ping" }));
+    let ping = call(
+        &host.control,
+        json!({ "protocol": 1, "id": "p", "token": "", "method": "ping" }),
+    );
     assert_eq!(ping["ok"], true, "{ping}");
     assert_eq!(ping["result"]["host"], true);
-    let identify = call(&host.control, json!({ "protocol": 1, "id": "i", "token": "", "method": "identify" }));
+    let identify = call(
+        &host.control,
+        json!({ "protocol": 1, "id": "i", "token": "", "method": "identify" }),
+    );
     assert_eq!(identify["result"]["instance"], "host");
     // A port-shaped address is not what this endpoint is.
     assert!(host.control.to_string_lossy().ends_with("control.sock"));
@@ -182,7 +225,9 @@ fn a_held_hook_receives_its_decision_from_a_follower() {
     let host_token = host.token();
     let follower = std::thread::spawn(move || {
         let stream = UnixStream::connect(&control).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
         let mut writer = stream.try_clone().unwrap();
         let mut reader = BufReader::new(stream.try_clone().unwrap());
         writer

@@ -37,8 +37,8 @@ use tokio::sync::watch;
 
 use hub::{Command, Hub};
 pub use presentation::PresentationClass;
-pub use protocol::stream_protocol;
 pub(crate) use protocol::relay_dispatch;
+pub use protocol::stream_protocol;
 use session::Session;
 use terminal_colors::TerminalColors;
 
@@ -103,19 +103,36 @@ impl Default for PtyState {
 
 impl PtyState {
     pub(crate) fn record_workspace_target(&self, target: reconcile::Target) -> Result<(), String> {
-        self.reconcile.record_target(reconcile::OwnerRecord { target, generation: 0, exited: false })
+        self.reconcile
+            .record_target(reconcile::OwnerRecord {
+                target,
+                generation: 0,
+                exited: false,
+            })
             .map_err(|error| error.message)
     }
 
     pub(crate) fn forget_hosted_attachment(&self, id: u32, target: &reconcile::Target) {
         self.reconcile.remove_target(&target.pane, target);
-        if self.sessions.read().unwrap().get(&id).is_some_and(|session| session.hosted) {
+        if self
+            .sessions
+            .read()
+            .unwrap()
+            .get(&id)
+            .is_some_and(|session| session.hosted)
+        {
             drop(self.take(id));
         }
     }
 
     pub(crate) fn discard_hosted_session(&self, id: u32) {
-        if self.sessions.read().unwrap().get(&id).is_some_and(|session| session.hosted) {
+        if self
+            .sessions
+            .read()
+            .unwrap()
+            .get(&id)
+            .is_some_and(|session| session.hosted)
+        {
             drop(self.take(id));
         }
     }
@@ -301,8 +318,17 @@ impl PtyState {
     /// Native window occlusion or system sleep: every terminal of the window
     /// drops to the occluded cadence without a frontend round trip.
     // -- reconcile_app adapters (owned file, exclusive paths) ----------
-    pub(crate) fn session_handle(&self, id: u32) -> Option<Arc<session::Session>> { self.sessions.read().unwrap().get(&id).cloned().filter(|s| !s.is_finished()) }
-    pub(crate) fn pty_ids(&self) -> Vec<u32> { self.sessions.read().unwrap().keys().copied().collect() }
+    pub(crate) fn session_handle(&self, id: u32) -> Option<Arc<session::Session>> {
+        self.sessions
+            .read()
+            .unwrap()
+            .get(&id)
+            .cloned()
+            .filter(|s| !s.is_finished())
+    }
+    pub(crate) fn pty_ids(&self) -> Vec<u32> {
+        self.sessions.read().unwrap().keys().copied().collect()
+    }
     pub(crate) fn reconcile_flight(&self, stamp: &reconcile::Stamp) -> bool {
         self.reconcile.flight_key("local", stamp)
     }
@@ -350,8 +376,8 @@ impl PtyState {
         if socket.trim().is_empty() {
             return;
         }
-        let profile = std::env::var("TYLLER_HOSTED_PROFILE")
-            .unwrap_or_else(|_| "hosted".to_string());
+        let profile =
+            std::env::var("TYLLER_HOSTED_PROFILE").unwrap_or_else(|_| "hosted".to_string());
         let generation: u64 = std::env::var("TYLLER_HOSTED_GENERATION")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -476,10 +502,10 @@ mod open;
 pub use open::*;
 
 mod io_commands;
-pub(crate) use io_commands::write_session;
-pub use io_commands::*;
 #[cfg(all(test, unix))]
 use io_commands::takes_colors;
+pub(crate) use io_commands::write_session;
+pub use io_commands::*;
 
 mod status;
 pub use status::*;

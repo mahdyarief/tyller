@@ -36,7 +36,9 @@ mod tests {
         l.local_addr().unwrap().port()
     }
 
-    fn doc_nonce() -> String { crate::modules::web_remote::access::mint_document_nonce() }
+    fn doc_nonce() -> String {
+        crate::modules::web_remote::access::mint_document_nonce()
+    }
 
     fn http_req_doc(
         port: u16,
@@ -52,29 +54,55 @@ mod tests {
         s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         let bytes = body.unwrap_or(&[]);
         let mut req = format!("{method} {path} HTTP/1.1\r\nHost: localhost:{port}\r\nOrigin: http://localhost:{port}\r\nX-Tyller-Remote: 1\r\nCookie: tyller_remote={token}\r\nX-Tyller-Document: {doc}\r\n");
-        if !session.is_empty() { req.push_str(&format!("X-Tyller-Session: {session}\r\n")); }
-        if let Some(v) = version { req.push_str(&format!("X-Tyller-Version: {v}\r\n")); }
+        if !session.is_empty() {
+            req.push_str(&format!("X-Tyller-Session: {session}\r\n"));
+        }
+        if let Some(v) = version {
+            req.push_str(&format!("X-Tyller-Version: {v}\r\n"));
+        }
         req.push_str("Connection: close\r\n");
-        if body.is_some() { req.push_str(&format!("Content-Type: application/json\r\nContent-Length: {}\r\n", bytes.len())); }
+        if body.is_some() {
+            req.push_str(&format!(
+                "Content-Type: application/json\r\nContent-Length: {}\r\n",
+                bytes.len()
+            ));
+        }
         req.push_str("\r\n");
         s.write_all(req.as_bytes()).unwrap();
-        if body.is_some() { s.write_all(bytes).unwrap(); }
-        let mut buf = Vec::new(); let _ = s.read_to_end(&mut buf);
+        if body.is_some() {
+            s.write_all(bytes).unwrap();
+        }
+        let mut buf = Vec::new();
+        let _ = s.read_to_end(&mut buf);
         let head = String::from_utf8_lossy(&buf);
-        let status: u16 = head.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+        let status: u16 = head
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
         let body_start = head.find("\r\n\r\n").map(|i| i + 4).unwrap_or(buf.len());
         (status, buf[body_start..].to_vec())
     }
 
-
     fn raw_post_doc(
-        port: u16, path: &str, token: &str, doc: &str, session: &str, version: Option<u64>, extra_headers: &[(&str, &str)], body: &[u8],
+        port: u16,
+        path: &str,
+        token: &str,
+        doc: &str,
+        session: &str,
+        version: Option<u64>,
+        extra_headers: &[(&str, &str)],
+        body: &[u8],
     ) -> (u16, Vec<u8>) {
         let mut all: Vec<(&str, &str)> = vec![];
         all.push(("X-Tyller-Document", doc));
-        if !session.is_empty() { all.push(("X-Tyller-Session", session)); }
+        if !session.is_empty() {
+            all.push(("X-Tyller-Session", session));
+        }
         let ver = version.map(|v| v.to_string());
-        if let Some(ref v) = ver { all.push(("X-Tyller-Version", v.as_str())); }
+        if let Some(ref v) = ver {
+            all.push(("X-Tyller-Version", v.as_str()));
+        }
         all.extend_from_slice(extra_headers);
         raw_post(port, path, token, &all, body)
     }
@@ -215,7 +243,16 @@ mod tests {
 
         // 1. Create relay session.
         let doc = doc_nonce();
-        let (status, body) = http_req_doc(port, "POST", "/api/app/session", token, &doc, "", None, Some(b"{}"));
+        let (status, body) = http_req_doc(
+            port,
+            "POST",
+            "/api/app/session",
+            token,
+            &doc,
+            "",
+            None,
+            Some(b"{}"),
+        );
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
         let sess: serde_json::Value = serde_json::from_slice(&body).unwrap();
         let session_id = sess["id"].as_str().unwrap().to_string();
@@ -225,7 +262,10 @@ mod tests {
             port,
             "POST",
             "/api/app/invoke",
-            token, &doc, &session_id, Some(1),
+            token,
+            &doc,
+            &session_id,
+            Some(1),
             Some(
                 serde_json::to_vec(&serde_json::json!({
                     "session": session_id,
@@ -244,7 +284,10 @@ mod tests {
             port,
             "POST",
             "/api/app/invoke",
-            token, &doc, &session_id, Some(1),
+            token,
+            &doc,
+            &session_id,
+            Some(1),
             Some(
                 serde_json::to_vec(&serde_json::json!({
                     "session": session_id,
@@ -269,7 +312,10 @@ mod tests {
             port,
             "POST",
             "/api/app/invoke",
-            token, &doc, &session_id, Some(1),
+            token,
+            &doc,
+            &session_id,
+            Some(1),
             Some(
                 serde_json::to_vec(&serde_json::json!({
                     "session": session_id,
@@ -291,7 +337,10 @@ mod tests {
             port,
             "POST",
             "/api/app/invoke",
-            token, &doc, &session_id, Some(1),
+            token,
+            &doc,
+            &session_id,
+            Some(1),
             Some(
                 serde_json::to_vec(&serde_json::json!({
                     "session": session_id,
@@ -310,7 +359,10 @@ mod tests {
             port,
             "POST",
             "/api/app/invoke",
-            token, &doc, &session_id, Some(1),
+            token,
+            &doc,
+            &session_id,
+            Some(1),
             Some(
                 serde_json::to_vec(&serde_json::json!({
                     "session": session_id,
@@ -484,7 +536,16 @@ mod tests {
         }
 
         let doc = doc_nonce();
-        let (status, body) = http_req_doc(port, "POST", "/api/app/session", token, &doc, "", None, Some(b"{}"));
+        let (status, body) = http_req_doc(
+            port,
+            "POST",
+            "/api/app/session",
+            token,
+            &doc,
+            "",
+            None,
+            Some(b"{}"),
+        );
         assert_eq!(status, 200);
         let sess: serde_json::Value = serde_json::from_slice(&body).unwrap();
         let session_id = sess["id"].as_str().unwrap().to_string();
@@ -493,7 +554,10 @@ mod tests {
             port,
             "POST",
             "/api/app/invoke",
-            token, &doc, &session_id, Some(1),
+            token,
+            &doc,
+            &session_id,
+            Some(1),
             Some(
                 serde_json::to_vec(&serde_json::json!({
                     "session": session_id,
@@ -514,7 +578,10 @@ mod tests {
             port,
             "POST",
             "/api/app/invoke",
-            token, &doc, &session_id, Some(1),
+            token,
+            &doc,
+            &session_id,
+            Some(1),
             Some(
                 serde_json::to_vec(&serde_json::json!({
                     "session": session_id,
@@ -533,7 +600,19 @@ mod tests {
         let (status, _) = http_req_doc(port, "POST", "/api/app/invoke", token, &wrong_doc, &session_id, Some(1),
             Some(serde_json::to_vec(&serde_json::json!({"session": session_id, "cmd": "pty_list_shells", "args": {}})).unwrap().as_slice()));
         assert_ne!(status, 200, "stale/wrong document scope must not invoke");
-        let (status, _) = http_req_doc(port, "GET", "/api/tabs?document=", token, &wrong_doc, "", Some(0), None);
-        assert!(status == 400 || status == 403 || status == 409, "empty document/version gate, got {status}");
+        let (status, _) = http_req_doc(
+            port,
+            "GET",
+            "/api/tabs?document=",
+            token,
+            &wrong_doc,
+            "",
+            Some(0),
+            None,
+        );
+        assert!(
+            status == 400 || status == 403 || status == 409,
+            "empty document/version gate, got {status}"
+        );
     }
 }

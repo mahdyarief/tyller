@@ -15,7 +15,10 @@ pub fn at_start(identifier: &str) {
     let mut bases: Vec<PathBuf> = Vec::new();
     // Data first: the named folder stands for it. Config and local data follow
     // where the system keeps them apart.
-    for base in [dirs::data_dir(), dirs::config_dir(), dirs::data_local_dir()].into_iter().flatten() {
+    for base in [dirs::data_dir(), dirs::config_dir(), dirs::data_local_dir()]
+        .into_iter()
+        .flatten()
+    {
         if !bases.contains(&base) {
             bases.push(base);
         }
@@ -30,7 +33,11 @@ pub fn at_start(identifier: &str) {
     }
     // The task records beside the worktrees. The worktrees stay where git knows them.
     if let Some(home) = dirs::home_dir().filter(|_| product) {
-        jobs.push((home.join(".tyller"), vec![home.join(".terax")], &["worktrees"]));
+        jobs.push((
+            home.join(".tyller"),
+            vec![home.join(".terax")],
+            &["worktrees"],
+        ));
     }
     for (new, from, skip) in jobs {
         match import(&new, &from, skip) {
@@ -116,10 +123,22 @@ mod tests {
     }
 
     fn old_profile(dir: &Path) {
-        write(&dir.join("terax-settings.json"), r#"{"themeId":"terax-default"}"#);
-        write(&dir.join("terax-spaces.json"), r#"{"spaces":[{"name":"Work"}]}"#);
-        write(&dir.join("remote-devices.json"), r#"{"devices":[{"id":"phone"}]}"#);
-        write(&dir.join("tasks/space-1.json"), r#"{"tasks":[{"id":1,"setBy":"terax"}]}"#);
+        write(
+            &dir.join("terax-settings.json"),
+            r#"{"themeId":"terax-default"}"#,
+        );
+        write(
+            &dir.join("terax-spaces.json"),
+            r#"{"spaces":[{"name":"Work"}]}"#,
+        );
+        write(
+            &dir.join("remote-devices.json"),
+            r#"{"devices":[{"id":"phone"}]}"#,
+        );
+        write(
+            &dir.join("tasks/space-1.json"),
+            r#"{"tasks":[{"id":1,"setBy":"terax"}]}"#,
+        );
         write(&dir.join("WebKitCache/blob"), "rebuilt anyway");
     }
 
@@ -138,19 +157,37 @@ mod tests {
         let expected: BTreeMap<_, _> = before
             .iter()
             .filter(|(name, _)| !name.starts_with("WebKitCache"))
-            .map(|(name, bytes)| (PathBuf::from(name.to_string_lossy().replace("terax", "tyller")), bytes.clone()))
+            .map(|(name, bytes)| {
+                (
+                    PathBuf::from(name.to_string_lossy().replace("terax", "tyller")),
+                    bytes.clone(),
+                )
+            })
             .collect();
         assert!(expected.contains_key(Path::new("tyller-spaces.json")));
-        assert_eq!(snapshot(&new), expected, "pairing, Spaces, settings and task lists, no cache");
+        assert_eq!(
+            snapshot(&new),
+            expected,
+            "pairing, Spaces, settings and task lists, no cache"
+        );
         assert_eq!(snapshot(&old), before, "the old folder is unchanged");
 
         // What the new program writes afterwards is never overwritten by a later start.
         write(&new.join("tyller-settings.json"), "changed since");
-        write(&old.join("late.json"), "written by the old program afterwards");
+        write(
+            &old.join("late.json"),
+            "written by the old program afterwards",
+        );
         assert_eq!(import(&new, &from, &[]).unwrap(), None);
-        assert_eq!(fs::read_to_string(new.join("tyller-settings.json")).unwrap(), "changed since");
+        assert_eq!(
+            fs::read_to_string(new.join("tyller-settings.json")).unwrap(),
+            "changed since"
+        );
         assert!(!new.join("late.json").exists());
-        let left: Vec<_> = fs::read_dir(base.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let left: Vec<_> = fs::read_dir(base.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         assert_eq!(left.len(), 2, "no staging folder stays: {left:?}");
     }
 
@@ -171,7 +208,10 @@ mod tests {
         assert!(!new.join("worktrees").exists());
         // Nothing to copy from is not an error, and makes no folder.
         let other = base.path().join("other");
-        assert_eq!(import(&other, &[base.path().join("missing")], &[]).unwrap(), None);
+        assert_eq!(
+            import(&other, &[base.path().join("missing")], &[]).unwrap(),
+            None
+        );
         assert!(!other.exists());
     }
 
@@ -194,7 +234,14 @@ mod tests {
             return; // root reads everything; nothing fails to copy
         }
         assert!(result.is_err());
-        let left: Vec<_> = fs::read_dir(base.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
-        assert_eq!(left, [std::ffi::OsString::from("app.crynta.terax")], "neither the new folder nor a half one");
+        let left: Vec<_> = fs::read_dir(base.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(
+            left,
+            [std::ffi::OsString::from("app.crynta.terax")],
+            "neither the new folder nor a half one"
+        );
     }
 }

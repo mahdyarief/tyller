@@ -13,44 +13,40 @@ use tyller_state::workspace::pane::PaneAction;
 use tyller_state::workspace::persistence::{self, BootOptions, WORKSPACE_STORE_NAME};
 use tyller_state::workspace::{
     BootId, DurableSpaceId, HostId, LifecycleError, OpenTab, PaneKey, PaneProjection, PaneStatus,
-    SessionId,
-    SpaceMeta, Stamp, TabId, TabKind, Target, Workspace,
-    WorkspaceCommand, WorkspaceEnv,
+    SessionId, SpaceMeta, Stamp, TabId, TabKind, Target, Workspace, WorkspaceCommand, WorkspaceEnv,
 };
 
-use crate::modules::web_remote::access::{AccessError, AccessScope};
-use crate::modules::web_remote::tabs::{
-    RemotePane, RemoteTab, RemoteTabEntry, RemoteWorkspace,
-};
 use crate::modules::pty::hosted_client::{HostedShells, HOSTED_HOST};
+use crate::modules::web_remote::access::{AccessError, AccessScope};
+use crate::modules::web_remote::tabs::{RemotePane, RemoteTab, RemoteTabEntry, RemoteWorkspace};
 use crate::modules::{fs, pty::PtyState, state_stream::StateStream, workspace};
 use crate::{LaunchInbox, LaunchOwner};
 
-mod session;
-mod saving;
-mod remote_view;
-mod remote_tabs;
-mod leaves;
-mod continued;
-mod context;
 mod boot;
-mod transfer;
-mod targets;
+mod context;
+mod continued;
 mod hosted;
+mod leaves;
 mod reattach;
+mod remote_tabs;
+mod remote_view;
+mod saving;
+mod session;
+mod targets;
+mod transfer;
 
-use session::*;
-pub(crate) use saving::*;
-pub(crate) use remote_view::*;
-pub(crate) use leaves::*;
-pub(crate) use continued::*;
-pub(crate) use context::*;
 pub use boot::*;
-use transfer::*;
-use targets::*;
+pub(crate) use context::*;
+pub(crate) use continued::*;
 pub(crate) use hosted::*;
+pub(crate) use leaves::*;
 #[cfg(test)]
 use reattach::*;
+pub(crate) use remote_view::*;
+pub(crate) use saving::*;
+use session::*;
+use targets::*;
+use transfer::*;
 
 struct Session {
     model: Workspace,
@@ -111,7 +107,9 @@ fn close_policy(app: &AppHandle) -> ClosePolicy {
 
 /// Settings receives no terminal, root, environment or editor metadata.
 #[tauri::command]
-pub(crate) fn orchestration_settings_snapshot(webview: Webview) -> Result<serde_json::Value, String> {
+pub(crate) fn orchestration_settings_snapshot(
+    webview: Webview,
+) -> Result<serde_json::Value, String> {
     if webview.label() != "settings" {
         return Err("Requires the settings window".into());
     }
@@ -132,12 +130,20 @@ pub(crate) fn settings_project(webview: &Webview, root: &str) -> Result<(), Stri
     if webview.label() != "settings" {
         return Err("Requires the settings window".into());
     }
-    webview.app_handle().state::<WorkspaceService>().with_session(|s| {
-        if s.model.spaces().iter().any(|space| {
-            space.meta.env.is_local() && !s.model.is_remote_preserved(&space.meta.id)
-                && space.meta.root.as_deref() == Some(root)
-        }) { Ok(()) } else { Err("Workspace no longer available".into()) }
-    })
+    webview
+        .app_handle()
+        .state::<WorkspaceService>()
+        .with_session(|s| {
+            if s.model.spaces().iter().any(|space| {
+                space.meta.env.is_local()
+                    && !s.model.is_remote_preserved(&space.meta.id)
+                    && space.meta.root.as_deref() == Some(root)
+            }) {
+                Ok(())
+            } else {
+                Err("Workspace no longer available".into())
+            }
+        })
 }
 
 fn workspace_app(webview: &Webview) -> Result<AppHandle, String> {
@@ -150,7 +156,9 @@ fn workspace_app(webview: &Webview) -> Result<AppHandle, String> {
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn workspace_boot(webview: Webview) -> Result<(), String> {
-    if webview.label() != "main" { return Err("only main can boot the workspace".into()); }
+    if webview.label() != "main" {
+        return Err("only main can boot the workspace".into());
+    }
     let app = webview.app_handle().clone();
     fs::blocking(move || boot(&app)).await
 }
@@ -179,16 +187,17 @@ pub(crate) async fn workspace_command(
             let mut affected = s.model.affected_spaces(&command);
             let create = matches!(command, WorkspaceCommand::CreateSpace { .. });
             let moved_from = match &command {
-                WorkspaceCommand::MoveTab { tab_id, .. } | WorkspaceCommand::PlaceTab { tab_id, .. } =>
-                    s.model.space_for_tab(*tab_id).map(|space| (*tab_id, space.meta.id.clone())),
+                WorkspaceCommand::MoveTab { tab_id, .. }
+                | WorkspaceCommand::PlaceTab { tab_id, .. } => s
+                    .model
+                    .space_for_tab(*tab_id)
+                    .map(|space| (*tab_id, space.meta.id.clone())),
                 _ => None,
             };
             // Store a canonical root for locally-created spaces, so a symlink
             // alias picked in the UI cannot be retargeted later.
             let command = match command {
-                WorkspaceCommand::CreateSpace { name, root, env }
-                    if env.is_local() =>
-                {
+                WorkspaceCommand::CreateSpace { name, root, env } if env.is_local() => {
                     let root = root.map(|r| {
                         std::fs::canonicalize(&r)
                             .map(|p| crate::modules::fs::to_canon(&p))
@@ -211,7 +220,8 @@ pub(crate) async fn workspace_command(
                 s.model.apply(command, now())
             } else {
                 s.model.apply_in_window(&label, command, now())
-            }.map_err(|e| format!("{e:?}"))?;
+            }
+            .map_err(|e| format!("{e:?}"))?;
             if let Some((tab_id, from)) = moved_from {
                 if let Some(space) = s.model.space_for_tab(tab_id).filter(|s| s.meta.id != from) {
                     move_pane_records(&app, space, &from, Some(tab_id));
@@ -244,7 +254,9 @@ pub(crate) async fn workspace_set_space_view(
     base: Stamp,
 ) -> Result<u32, String> {
     let app = workspace_app(&webview)?;
-    if webview.label() != "main" || (label != "main" && label != crate::space_window_label(&space_id)) {
+    if webview.label() != "main"
+        || (label != "main" && label != crate::space_window_label(&space_id))
+    {
         return Err("invalid window label".into());
     }
     let service = app.state::<WorkspaceService>();
@@ -256,7 +268,8 @@ pub(crate) async fn workspace_set_space_view(
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(Duration::from_secs(5)).await;
             if app.get_webview_window(&label).is_none() {
-                app.state::<WorkspaceService>().reset_space_views_of(&app, &label);
+                app.state::<WorkspaceService>()
+                    .reset_space_views_of(&app, &label);
             }
         });
     }
@@ -292,7 +305,9 @@ pub(crate) async fn workspace_switch_environment(
                 .map(fs::to_canon)
                 .ok_or("could not resolve home directory")?,
             WorkspaceEnv::Wsl { distro } => workspace::wsl_home(distro.clone())?,
-            WorkspaceEnv::Ssh { .. } => return Err("SSH workspaces resolve their home on the remote host".into()),
+            WorkspaceEnv::Ssh { .. } => {
+                return Err("SSH workspaces resolve their home on the remote host".into())
+            }
         };
         service.with_session(|s| {
             check_base(&s.stamp, &base)?;
@@ -362,11 +377,14 @@ pub(crate) async fn workspace_close_plan(
             }
             let mut plan = match (webview.label().strip_prefix("space-"), &target) {
                 (Some(id), CloseTarget::Window) => s.model.focus_window_plan(id),
-                _ => s.model.close_plan(target, policy, |leaf| ptys.pane_has_process("main", leaf))
+                _ => s
+                    .model
+                    .close_plan(target, policy, |leaf| ptys.pane_has_process("main", leaf))
                     .map_err(|e| format!("{e:?}"))?,
             };
             plan.base = Some(s.stamp.clone());
-            s.pending_plans.insert(webview.label().to_owned(), plan.clone());
+            s.pending_plans
+                .insert(webview.label().to_owned(), plan.clone());
             Ok(plan)
         })
     })
@@ -393,9 +411,18 @@ pub(crate) async fn workspace_close(
             }
             s.pending_plans.remove(webview.label());
             let before = view_bytes(&s.model);
-            if let (Some(id), CloseTarget::Window) = (webview.label().strip_prefix("space-"), &confirmed.target) {
-                let result = s.model.close_focus_window(id, &confirmed).map_err(|e| format!("{e:?}"))?;
-                if s.commit_publish(&app.state::<StateStream>(), &result.affected_space_ids, &before)? {
+            if let (Some(id), CloseTarget::Window) =
+                (webview.label().strip_prefix("space-"), &confirmed.target)
+            {
+                let result = s
+                    .model
+                    .close_focus_window(id, &confirmed)
+                    .map_err(|e| format!("{e:?}"))?;
+                if s.commit_publish(
+                    &app.state::<StateStream>(),
+                    &result.affected_space_ids,
+                    &before,
+                )? {
                     service.changed(s);
                 }
                 for leaf in &result.dispose_leaf_ids {
@@ -405,8 +432,13 @@ pub(crate) async fn workspace_close(
             }
             let last_exit = matches!(confirmed.target, CloseTarget::ExitedLeaf { .. })
                 && confirmed.close_tab_ids.len() == 1
-                && s.model.space_for_tab(confirmed.close_tab_ids[0]).is_some_and(|space|
-                    webview.label().starts_with("space-") && space.meta.window() == webview.label() && space.tabs.len() == 1);
+                && s.model
+                    .space_for_tab(confirmed.close_tab_ids[0])
+                    .is_some_and(|space| {
+                        webview.label().starts_with("space-")
+                            && space.meta.window() == webview.label()
+                            && space.tabs.len() == 1
+                    });
             let mut result = s
                 .model
                 .apply_close(confirmed, policy, |leaf| {
@@ -465,16 +497,16 @@ pub(crate) mod remote_spaces;
 #[cfg(test)]
 mod remote_visible_tests;
 
-mod worker_tabs;
-mod worker_roles;
+pub(crate) mod cli_decision;
 mod skill_import;
-mod team_store;
-mod worker_request;
 #[allow(dead_code)] // S4 wires the task list.
 mod task_list;
-pub(crate) mod worker_host;
+mod team_store;
 pub(crate) mod usage;
-pub(crate) mod cli_decision;
+pub(crate) mod worker_host;
+mod worker_request;
+mod worker_roles;
+mod worker_tabs;
 
 #[cfg(test)]
 mod reattach_model_tests;

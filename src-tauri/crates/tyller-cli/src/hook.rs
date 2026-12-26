@@ -18,8 +18,8 @@ use tyller_control_protocol::{
 };
 
 use crate::{
-    connect_control, read_response, request_id, validate_endpoint, write_request,
-    CliError, Timeouts,
+    connect_control, read_response, request_id, validate_endpoint, write_request, CliError,
+    Timeouts,
 };
 
 const STDIN_DEADLINE: Duration = Duration::from_secs(2);

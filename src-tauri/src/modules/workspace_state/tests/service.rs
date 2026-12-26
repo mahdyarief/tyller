@@ -117,11 +117,9 @@ fn failed_autosave_retries_without_another_change_or_explicit_flush() {
     // Hold the obstruction past the initial deadline. The old timer stops
     // after that attempt and has no reason to write after the path recovers.
     std::thread::sleep(DEBOUNCE + FIRST_RETRY);
-    assert!(
-        service
-            .with_session(|s| Ok(s.scheduled && s.saved == 0))
-            .unwrap()
-    );
+    assert!(service
+        .with_session(|s| Ok(s.scheduled && s.saved == 0))
+        .unwrap());
     std::fs::remove_file(parent).unwrap();
 
     let timeout = Instant::now() + Duration::from_secs(10);
@@ -215,8 +213,12 @@ fn timed_remote_tab_open_close_no_deadlock() {
         let stamp = sess.stamp.clone();
         *service.0.session.lock().unwrap() = Some(sess);
         let scope = crate::modules::web_remote::access::AccessScope {
-            device_id: "dev".into(), tab: "".into(), session_id: "".into(), document_id: "".into(),
-            grant_epoch: 0, space_ids: std::collections::BTreeSet::from([space_id.clone()]),
+            device_id: "dev".into(),
+            tab: "".into(),
+            session_id: "".into(),
+            document_id: "".into(),
+            grant_epoch: 0,
+            space_ids: std::collections::BTreeSet::from([space_id.clone()]),
         };
         // AppHandle is unavailable in unit test context; verify the lock discipline
         // directly: holding session lock then calling remote_inventory would deadlock
@@ -225,7 +227,8 @@ fn timed_remote_tab_open_close_no_deadlock() {
         let _ = tx.send(inv.map(|v| v.len()).unwrap_or(usize::MAX));
         let _ = (scope, stamp);
     });
-    rx.recv_timeout(std::time::Duration::from_secs(2)).expect("timed out: deadlock in remote tab path");
+    rx.recv_timeout(std::time::Duration::from_secs(2))
+        .expect("timed out: deadlock in remote tab path");
 }
 
 #[test]
@@ -327,7 +330,10 @@ fn alias_root_migrates_once_then_stays_stable_after_retarget() {
     let changed2 = authorize_saved_space_roots(&registry2, &mut model);
     assert!(changed2.is_empty(), "migration must not run again");
     let root_after = model.spaces().last().unwrap().meta.root.clone().unwrap();
-    assert_eq!(root_after, migrated_root, "retargeted alias must not rewrite root");
+    assert_eq!(
+        root_after, migrated_root,
+        "retargeted alias must not rewrite root"
+    );
     assert!(registry2.is_authorized(&target_canon));
     assert!(
         !registry2.is_authorized(&outsider_canon),
@@ -453,7 +459,9 @@ fn local_pane_target_is_cleared_at_boot_and_projects_as_new() {
     let service = WorkspaceService::default();
     *service.0.session.lock().unwrap() = Some(Session {
         model,
-        stamp: tyller_state::workspace::Stamp::new(tyller_state::workspace::BootId("test-boot".into())),
+        stamp: tyller_state::workspace::Stamp::new(tyller_state::workspace::BootId(
+            "test-boot".into(),
+        )),
         ..session("unused".into())
     });
 
@@ -508,7 +516,9 @@ fn first_leaf(model: &mut Workspace) -> &mut tyller_state::workspace::PaneNode {
     }
 }
 
-fn leaf_identity(model: &mut Workspace) -> (Option<String>, Option<String>, Option<String>, Option<u32>) {
+fn leaf_identity(
+    model: &mut Workspace,
+) -> (Option<String>, Option<String>, Option<String>, Option<u32>) {
     match first_leaf(model) {
         tyller_state::workspace::PaneNode::Leaf {
             host_id,
@@ -567,7 +577,10 @@ fn react_era_hosted_identity_becomes_a_hosted_target_while_the_host_holds_it() {
 
 #[test]
 fn hosted_identity_the_host_no_longer_holds_reopens_fresh() {
-    for alive in [shells("ec65510ff1a06e47", &[]), shells("another-instance", &[HOSTED_ID])] {
+    for alive in [
+        shells("ec65510ff1a06e47", &[]),
+        shells("another-instance", &[HOSTED_ID]),
+    ] {
         let mut model = react_era_leaf(HOSTED_ID);
         clear_local_pane_targets(&mut model, Some(&alive));
         assert_eq!(leaf_identity(&mut model), (None, None, None, None));
@@ -727,10 +740,10 @@ fn wsl_space_root_stays_authorized_after_boot() {
 
 #[test]
 fn granted_ssh_space_roots_only_granted() {
-    use crate::modules::web_remote::access::AccessScope;
     use crate::modules::remote_access::ssh_space_roots_for_scope;
-    use tyller_state::workspace::WorkspaceCommand;
+    use crate::modules::web_remote::access::AccessScope;
     use tyller_state::workspace::SshHost;
+    use tyller_state::workspace::WorkspaceCommand;
     let mut sess = session(std::path::PathBuf::from("unused"));
     sess.model
         .apply(
@@ -757,7 +770,13 @@ fn granted_ssh_space_roots_only_granted() {
     let service = WorkspaceService::default();
     *service.0.session.lock().unwrap() = Some(sess);
     let ids: Vec<String> = service
-        .with_session(|s| Ok(s.model.spaces().iter().map(|sp| sp.meta.id.clone()).collect()))
+        .with_session(|s| {
+            Ok(s.model
+                .spaces()
+                .iter()
+                .map(|sp| sp.meta.id.clone())
+                .collect())
+        })
         .unwrap();
     let scope = AccessScope {
         device_id: "dev".into(),
@@ -777,41 +796,97 @@ fn browser_workspace_only_projects_orchestration_with_a_live_space_grant() {
     let service = WorkspaceService::default();
     let mut current = session(PathBuf::new());
     let id = current.model.active_id().unwrap().to_owned();
-    current.model.apply(WorkspaceCommand::SetOrchestration {
-        space_id: id.clone(), enabled: true, expected_revision: 0, activation_epoch: 0,
-    }, 2.).unwrap();
+    current
+        .model
+        .apply(
+            WorkspaceCommand::SetOrchestration {
+                space_id: id.clone(),
+                enabled: true,
+                expected_revision: 0,
+                activation_epoch: 0,
+            },
+            2.,
+        )
+        .unwrap();
     *service.0.session.lock().unwrap() = Some(current);
     let devices = DeviceStore::load(None);
-    let (device, _) = devices.add_with_grant_and_spaces("browser",
-        Grant {app: true, ..Default::default()}, [id.clone()].into());
+    let (device, _) = devices.add_with_grant_and_spaces(
+        "browser",
+        Grant {
+            app: true,
+            ..Default::default()
+        },
+        [id.clone()].into(),
+    );
     let mut scope = AccessScope {
-        space_ids: [id.clone()].into(), device_id: device.id,
+        space_ids: [id.clone()].into(),
+        device_id: device.id,
         grant_epoch: devices.inventory()[0].grant_epoch,
-        session_id: "session".into(), document_id: "document".into(), tab: "tab".into(),
+        session_id: "session".into(),
+        document_id: "document".into(),
+        tab: "tab".into(),
     };
     let project = |scope: &AccessScope| {
-        service.remote_workspace_view(scope, &devices, None, None).unwrap()["spaces"][0].clone()
+        service
+            .remote_workspace_view(scope, &devices, None, None)
+            .unwrap()["spaces"][0]
+            .clone()
     };
-    devices.set_orchestration_grant(&scope.device_id, scope.grant_epoch, &id,
-        OrchestrationGrant::default()).unwrap();
+    devices
+        .set_orchestration_grant(
+            &scope.device_id,
+            scope.grant_epoch,
+            &id,
+            OrchestrationGrant::default(),
+        )
+        .unwrap();
     scope.grant_epoch += 1;
     assert!(project(&scope).get("orchestration").is_none());
-    devices.set_orchestration_grant(&scope.device_id, scope.grant_epoch, &id,
-        OrchestrationGrant {view: true, ..Default::default()}).unwrap();
+    devices
+        .set_orchestration_grant(
+            &scope.device_id,
+            scope.grant_epoch,
+            &id,
+            OrchestrationGrant {
+                view: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
     assert!(project(&scope).get("orchestration").is_none());
     scope.grant_epoch += 1;
     assert_eq!(project(&scope)["orchestration"]["enabled"], true);
     assert_eq!(project(&scope)["orchestrationManage"], false);
-    devices.set_orchestration_grant(&scope.device_id, scope.grant_epoch, &id,
-        OrchestrationGrant {manage: true, ..Default::default()}).unwrap();
+    devices
+        .set_orchestration_grant(
+            &scope.device_id,
+            scope.grant_epoch,
+            &id,
+            OrchestrationGrant {
+                manage: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
     scope.grant_epoch += 1;
     assert_eq!(project(&scope)["orchestrationManage"], true);
 
     // Full access without a desktop choice projects it too, until app goes.
     let (full, _) = devices.add_with_grant_and_spaces("full", Grant::ALL, [id.clone()].into());
-    let mut scope = AccessScope {device_id: full.id.clone(), grant_epoch: 1, ..scope};
+    let mut scope = AccessScope {
+        device_id: full.id.clone(),
+        grant_epoch: 1,
+        ..scope
+    };
     assert_eq!(project(&scope)["orchestrationManage"], true);
-    assert!(devices.update(&full.id, Grant {input: true, tabs: true, app: false}));
+    assert!(devices.update(
+        &full.id,
+        Grant {
+            input: true,
+            tabs: true,
+            app: false
+        }
+    ));
     assert!(project(&scope).get("orchestration").is_none());
     scope.grant_epoch += 1;
     assert!(project(&scope).get("orchestration").is_none());
@@ -823,29 +898,62 @@ fn a_space_taken_from_a_device_sends_no_tabs_or_name() {
     let service = WorkspaceService::default();
     let mut current = session(PathBuf::new());
     let kept = current.model.active_id().unwrap().to_owned();
-    current.model.apply(WorkspaceCommand::CreateSpace {
-        name: "Taken away".into(), root: None, env: WorkspaceEnv::Local,
-    }, 2.).unwrap();
-    let taken = current.model.spaces().iter().map(|s| s.meta.id.clone()).find(|id| *id != kept).unwrap();
+    current
+        .model
+        .apply(
+            WorkspaceCommand::CreateSpace {
+                name: "Taken away".into(),
+                root: None,
+                env: WorkspaceEnv::Local,
+            },
+            2.,
+        )
+        .unwrap();
+    let taken = current
+        .model
+        .spaces()
+        .iter()
+        .map(|s| s.meta.id.clone())
+        .find(|id| *id != kept)
+        .unwrap();
     *service.0.session.lock().unwrap() = Some(current);
     let devices = DeviceStore::memory();
     let mut scope = AccessScope {
-        space_ids: [kept, taken.clone()].into(), device_id: "d".into(), grant_epoch: 1,
-        session_id: "session".into(), document_id: "document".into(), tab: "tab".into(),
+        space_ids: [kept, taken.clone()].into(),
+        device_id: "d".into(),
+        grant_epoch: 1,
+        session_id: "session".into(),
+        document_id: "document".into(),
+        tab: "tab".into(),
     };
     let listed = |scope: &AccessScope| {
-        service.remote_workspace_view(scope, &devices, Some(&taken), None).unwrap().to_string()
+        service
+            .remote_workspace_view(scope, &devices, Some(&taken), None)
+            .unwrap()
+            .to_string()
     };
     assert!(service.remote_space_view(&scope, &taken, None).is_ok());
     assert!(listed(&scope).contains("Taken away"));
     scope.space_ids.remove(&taken);
-    assert_eq!(service.remote_space_view(&scope, &taken, None).unwrap_err().code, "not_found");
+    assert_eq!(
+        service
+            .remote_space_view(&scope, &taken, None)
+            .unwrap_err()
+            .code,
+        "not_found"
+    );
     let after = listed(&scope);
-    assert!(!after.contains("Taken away") && !after.contains(&format!("\"{taken}\"")), "{after}");
+    assert!(
+        !after.contains("Taken away") && !after.contains(&format!("\"{taken}\"")),
+        "{after}"
+    );
 }
 
 fn mk_stamp(boot: &str, rev: &str) -> Stamp {
-    Stamp { boot_id: BootId(boot.into()), rev: rev.into() }
+    Stamp {
+        boot_id: BootId(boot.into()),
+        rev: rev.into(),
+    }
 }
 
 #[test]
@@ -905,7 +1013,10 @@ fn orchestration_toggles_widen_pty_base_to_earliest_compatible_stamp() {
     assert!(!accepts_pty_base(&s, &mk_stamp("other-boot", "0")));
     assert!(!accepts_pty_base(&s, &mk_stamp("other-boot", "2")));
     for bad in ["01", "+1", "-1", "abc", "", "2 "] {
-        assert!(!accepts_pty_base(&s, &mk_stamp("test-boot", bad)), "{bad:?}");
+        assert!(
+            !accepts_pty_base(&s, &mk_stamp("test-boot", bad)),
+            "{bad:?}"
+        );
     }
 
     bump_stamp(&mut s).unwrap();
@@ -983,7 +1094,9 @@ fn a_shell_that_started_during_a_tab_switch_still_gets_its_pane() {
     let base = s.stamp.clone();
     s.model.ensure_pane_ids().unwrap();
     let space = s.model.spaces()[0].meta.id.clone();
-    let TabKind::Terminal(terminal) = &s.model.spaces()[0].tabs[0].kind else { panic!("terminal") };
+    let TabKind::Terminal(terminal) = &s.model.spaces()[0].tabs[0].kind else {
+        panic!("terminal")
+    };
     let mut panes = Vec::new();
     collect_pane_projections(&space, 1, &terminal.tree, &mut panes);
     let target = |id: u32| Target {
@@ -997,10 +1110,19 @@ fn a_shell_that_started_during_a_tab_switch_still_gets_its_pane() {
     bump_stamp(&mut s).unwrap();
     let other_boot = mk_stamp("other-boot", "0");
     assert!(bind_target(&mut s, &other_boot, &target(1)).is_err());
-    assert!(matches!(bind_target(&mut s, &base, &target(1)), Ok(TargetWrite::Changed)));
-    assert!(matches!(bind_target(&mut s, &base, &target(2)), Ok(TargetWrite::Conflict)));
+    assert!(matches!(
+        bind_target(&mut s, &base, &target(1)),
+        Ok(TargetWrite::Changed)
+    ));
+    assert!(matches!(
+        bind_target(&mut s, &base, &target(2)),
+        Ok(TargetWrite::Conflict)
+    ));
     s.model.spaces_mut()[0].tabs.clear();
-    assert!(matches!(bind_target(&mut s, &base, &target(1)), Ok(TargetWrite::NotFound)));
+    assert!(matches!(
+        bind_target(&mut s, &base, &target(1)),
+        Ok(TargetWrite::NotFound)
+    ));
 }
 
 #[test]
@@ -1013,8 +1135,17 @@ fn a_folder_from_the_output_is_one_revision_with_topics_and_autosave() {
         service
             .with_session(|s| {
                 let tab = &s.model.spaces()[0].tabs[0];
-                let TabKind::Terminal(t) = &tab.kind else { panic!("terminal") };
-                Ok((s.stamp.rev.clone(), s.generation, tab.id, t.active_leaf_id, t.cwd.clone(), t.private))
+                let TabKind::Terminal(t) = &tab.kind else {
+                    panic!("terminal")
+                };
+                Ok((
+                    s.stamp.rev.clone(),
+                    s.generation,
+                    tab.id,
+                    t.active_leaf_id,
+                    t.cwd.clone(),
+                    t.private,
+                ))
             })
             .unwrap()
     };
@@ -1025,8 +1156,13 @@ fn a_folder_from_the_output_is_one_revision_with_topics_and_autosave() {
     assert_eq!(first.4.as_deref(), Some("/launch/src"));
     // Again from the output, then from the desktop page: nothing new.
     assert!(service.record_pane_cwd(&stream, leaf_id, "/launch/src"));
-    let page = PaneAction::SetCwd { leaf_id, cwd: "/launch/src".into() };
-    service.with_session(|s| service.apply_pane(s, &stream, tab_id, page)).unwrap();
+    let page = PaneAction::SetCwd {
+        leaf_id,
+        cwd: "/launch/src".into(),
+    };
+    service
+        .with_session(|s| service.apply_pane(s, &stream, tab_id, page))
+        .unwrap();
     assert_eq!(now(), first);
     // A terminal that is gone is not recorded, so its reader may try again.
     assert!(!service.record_pane_cwd(&stream, leaf_id + 100, "/x"));
@@ -1034,14 +1170,19 @@ fn a_folder_from_the_output_is_one_revision_with_topics_and_autosave() {
     // A private terminal follows as it does from the desktop page.
     service
         .with_session(|s| {
-            let TabKind::Terminal(t) = &mut s.model.spaces_mut()[0].tabs[0].kind else { panic!("terminal") };
+            let TabKind::Terminal(t) = &mut s.model.spaces_mut()[0].tabs[0].kind else {
+                panic!("terminal")
+            };
             t.private = true;
             Ok(())
         })
         .unwrap();
     assert!(service.record_pane_cwd(&stream, leaf_id, "/launch/private"));
     let last = now();
-    assert_eq!((last.0.as_str(), last.4.as_deref(), last.5), ("2", Some("/launch/private"), true));
+    assert_eq!(
+        (last.0.as_str(), last.4.as_deref(), last.5),
+        ("2", Some("/launch/private"), true)
+    );
 }
 
 #[test]
@@ -1081,15 +1222,22 @@ fn a_deleted_space_takes_its_files_along_once_that_is_saved() {
     }
     service
         .with_session(|s| {
-            let policy = ClosePolicy { confirm_running_terminal: false };
-            let target = CloseTarget::Space { space_id: gone.clone() };
+            let policy = ClosePolicy {
+                confirm_running_terminal: false,
+            };
+            let target = CloseTarget::Space {
+                space_id: gone.clone(),
+            };
             let plan = s.model.close_plan(target, policy, |_| false).unwrap();
             s.model.apply_close(plan, policy, |_| false).unwrap();
             s.generation += 1;
             Ok(())
         })
         .unwrap();
-    assert!(files(&gone).iter().all(|file| file.exists()), "not before it is saved");
+    assert!(
+        files(&gone).iter().all(|file| file.exists()),
+        "not before it is saved"
+    );
     service.flush().unwrap();
     assert!(files(&gone).iter().all(|file| !file.exists()));
     assert!(files(&kept).iter().all(|file| file.exists()));

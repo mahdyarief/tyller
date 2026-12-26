@@ -115,7 +115,9 @@ pub(crate) fn relay_dispatch(
         )
     });
     let slot = Arc::new(std::sync::Mutex::new(None));
-    let parsed_method = method.parse::<tauri::http::Method>().unwrap_or(tauri::http::Method::POST);
+    let parsed_method = method
+        .parse::<tauri::http::Method>()
+        .unwrap_or(tauri::http::Method::POST);
     let incoming = Incoming {
         label,
         method: &parsed_method,
@@ -125,9 +127,9 @@ pub(crate) fn relay_dispatch(
     };
     match admit(origins, state.hub.tokens(), &incoming) {
         Admission::Preflight { .. } => Some((StatusCode::NO_CONTENT.as_u16(), Vec::new())),
-        Admission::Reject { status, message, .. } => {
-            Some((status.as_u16(), message.as_bytes().to_vec()))
-        }
+        Admission::Reject {
+            status, message, ..
+        } => Some((status.as_u16(), message.as_bytes().to_vec())),
         Admission::Forward {
             endpoint,
             request,

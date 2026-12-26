@@ -10,9 +10,7 @@ use tyller_workspace_core::env::WorkspaceEnv;
 use super::testing::connected;
 #[cfg(unix)]
 use crate::modules::git::{branch, types::DiscardEntry};
-use crate::modules::git::{
-    checkpoint, operations, project_config, task_worktree, worktree,
-};
+use crate::modules::git::{checkpoint, operations, project_config, task_worktree, worktree};
 use crate::modules::workspace::WorkspaceRegistry;
 
 struct Repo {

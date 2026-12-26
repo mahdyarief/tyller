@@ -48,19 +48,30 @@ pub const PTY_CHUNK: usize = 64 * 1024;
 pub enum Envelope {
     /// Each side's first message; see `handshake`.
     Hello(Hello),
-    Request { id: CallId, call: Call },
+    Request {
+        id: CallId,
+        call: Call,
+    },
     Response {
         id: CallId,
         result: Result<Reply, WireError>,
     },
     /// Asks the agent to stop working on a request; it still answers it.
-    Cancel { id: CallId },
-    Ping { nonce: u64 },
-    Pong { nonce: u64 },
+    Cancel {
+        id: CallId,
+    },
+    Ping {
+        nonce: u64,
+    },
+    Pong {
+        nonce: u64,
+    },
     /// From the agent, unasked: watched directories whose listing changed
     /// and watched files whose stamp moved (debounced), as `SetWatch` named
     /// them in canonical form.
-    Changed { paths: Vec<String> },
+    Changed {
+        paths: Vec<String>,
+    },
     /// To the agent, unanswered (an unknown id is ignored: the terminal may
     /// have just ended): keystrokes, in order.
     PtyWrite {
@@ -205,41 +216,84 @@ pub struct PtySizeReply {
 pub enum Call {
     /// The directories this session may touch; every later path is checked
     /// against them on the agent.
-    SetRoots { roots: Vec<String> },
-    Metadata { path: String },
-    SymlinkMetadata { path: String },
-    Canonicalize { path: String },
-    ReadLink { path: String },
-    ReadDir { path: String },
-    Read { path: String, request: ReadRequest },
-    ReadConfined { path: String, request: ConfinedRead },
+    SetRoots {
+        roots: Vec<String>,
+    },
+    Metadata {
+        path: String,
+    },
+    SymlinkMetadata {
+        path: String,
+    },
+    Canonicalize {
+        path: String,
+    },
+    ReadLink {
+        path: String,
+    },
+    ReadDir {
+        path: String,
+    },
+    Read {
+        path: String,
+        request: ReadRequest,
+    },
+    ReadConfined {
+        path: String,
+        request: ConfinedRead,
+    },
     WriteAtomic {
         path: String,
         #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
     },
-    CreateFile { path: String },
-    CreateDirAll { path: String },
-    Rename { from: String, to: String },
-    ReplaceFile { from: String, to: String },
-    RemoveFile { path: String },
-    RemoveDirAll { path: String },
-    CopyFile { from: String, to: String },
-    Grep { request: GrepRequest },
-    Glob { request: GlobRequest },
+    CreateFile {
+        path: String,
+    },
+    CreateDirAll {
+        path: String,
+    },
+    Rename {
+        from: String,
+        to: String,
+    },
+    ReplaceFile {
+        from: String,
+        to: String,
+    },
+    RemoveFile {
+        path: String,
+    },
+    RemoveDirAll {
+        path: String,
+    },
+    CopyFile {
+        from: String,
+        to: String,
+    },
+    Grep {
+        request: GrepRequest,
+    },
+    Glob {
+        request: GlobRequest,
+    },
     ListFiles {
         root: String,
         show_hidden: bool,
         max_depth: Option<u64>,
     },
-    Exec { spec: WireExecSpec },
+    Exec {
+        spec: WireExecSpec,
+    },
     /// The agent user's home directory, canonical. Outside the roots: it is
     /// where a folder picker starts.
     Home,
     /// A directory's canonical path and the names of its subdirectories,
     /// outside the roots, as a folder dialog shows them: no file names, no
     /// contents. What a remote folder is picked (and authorized) with.
-    BrowseDirs { path: String },
+    BrowseDirs {
+        path: String,
+    },
     /// Replaces the whole watched set: directories (inside the roots) and
     /// files (whose parent is inside them). Empty stops watching. Changes
     /// arrive as `Envelope::Changed`.
@@ -331,7 +385,10 @@ pub enum Reply {
 /// with the same text, so callers keep producing today's messages.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WireError {
-    Io { kind: WireErrorKind, message: String },
+    Io {
+        kind: WireErrorKind,
+        message: String,
+    },
     Confined(WireConfinedError),
     /// Search engines report errors as text (`Result<_, String>`).
     Message(String),

@@ -12,7 +12,6 @@ use tyller_control_protocol::{
 
 use super::{io_error, CliError, Timeouts, EXIT_PROTOCOL, EXIT_UNAVAILABLE};
 
-
 pub(super) enum ControlConnection {
     Tcp(TcpStream),
     #[cfg(unix)]

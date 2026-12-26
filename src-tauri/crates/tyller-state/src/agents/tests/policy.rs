@@ -399,7 +399,10 @@ fn a_muted_agent_adds_no_line_until_it_is_unmuted_and_stays_muted_after_a_reload
     ] {
         assert!(route(&mut state, event(kind, 12), UNFOCUSED, 5_000).is_none());
     }
-    let request = NotificationIntent { permission: true, ..attention(14) };
+    let request = NotificationIntent {
+        permission: true,
+        ..attention(14)
+    };
     let asked = route(&mut state, request, UNFOCUSED, 5_000).unwrap();
     assert!(asked.sound && asked.delivery == NotificationDelivery::Native);
     assert_eq!(state.history().len(), 1, "its live request is the row");

@@ -10,9 +10,7 @@ use serde_json::{Map, Value};
 use specta::Type;
 use tempfile::NamedTempFile;
 
-use crate::settings::{
-    FieldErrors, LspActivation, Settings, SCHEMA_VERSION,
-};
+use crate::settings::{FieldErrors, LspActivation, Settings, SCHEMA_VERSION};
 use crate::themes::{validate_theme, Theme};
 use crate::Change;
 
@@ -405,7 +403,10 @@ fn settings_snapshot(settings: &Settings, revision: u64) -> Value {
         .expect("serializable settings snapshot");
     // Unknown keys survive on disk for rollback but are never broadcast.
     if let Some(fields) = snapshot.as_object_mut() {
-        fields.retain(|key, _| matches!(key.as_str(), "schemaVersion" | "revision") || Settings::KEYS.contains(&key.as_str()));
+        fields.retain(|key, _| {
+            matches!(key.as_str(), "schemaVersion" | "revision")
+                || Settings::KEYS.contains(&key.as_str())
+        });
     }
     snapshot
 }

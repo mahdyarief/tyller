@@ -127,5 +127,6 @@ pub async fn remote_shells(host: String) -> Result<Vec<String>, String> {
             return Err("Stale SSH connection".into());
         }
         Ok(paths)
-    }).await
+    })
+    .await
 }

@@ -49,7 +49,13 @@ impl WorkspaceLayout {
     }
 
     fn ratios_mut(&mut self, split: u32) -> Option<&mut Vec<f64>> {
-        let Self::Split { id, children, ratios, .. } = self else {
+        let Self::Split {
+            id,
+            children,
+            ratios,
+            ..
+        } = self
+        else {
             return None;
         };
         if *id == split {
@@ -59,7 +65,9 @@ impl WorkspaceLayout {
     }
 
     pub(super) fn same_card(&self, tab: TabId, other: TabId) -> bool {
-        self.cards().iter().any(|c| c.tabs.contains(&tab) && c.tabs.contains(&other))
+        self.cards()
+            .iter()
+            .any(|c| c.tabs.contains(&tab) && c.tabs.contains(&other))
     }
 
     /// Moves `tab` to the card of `target`.
@@ -76,8 +84,15 @@ impl WorkspaceLayout {
     /// again counts as its first card, which is the one it held before. Returns the
     /// card and a tab of the other one.
     fn take_card(&mut self, tab: TabId) -> Option<(Card, TabId)> {
-        let Self::Split { children, ratios, .. } = self else { return None };
-        let at = children.iter_mut().position(|c| c.card_mut(tab).is_some())?;
+        let Self::Split {
+            children, ratios, ..
+        } = self
+        else {
+            return None;
+        };
+        let at = children
+            .iter_mut()
+            .position(|c| c.card_mut(tab).is_some())?;
         if matches!(children[at], Self::Split { .. }) {
             return children[at].take_card(tab);
         }
@@ -85,7 +100,9 @@ impl WorkspaceLayout {
         let target = children.get(beside)?.cards()[0].tabs[0];
         ratios[beside] += ratios[at];
         ratios.remove(at);
-        let Self::Card(card) = children.remove(at) else { return None };
+        let Self::Card(card) = children.remove(at) else {
+            return None;
+        };
         if children.len() == 1 {
             *self = children.remove(0);
         }
@@ -95,9 +112,12 @@ impl WorkspaceLayout {
     fn max_split_id(&self) -> u32 {
         match self {
             Self::Card(_) => 0,
-            Self::Split { id, children, .. } => {
-                children.iter().map(Self::max_split_id).max().unwrap_or(0).max(*id)
-            }
+            Self::Split { id, children, .. } => children
+                .iter()
+                .map(Self::max_split_id)
+                .max()
+                .unwrap_or(0)
+                .max(*id),
         }
     }
 
@@ -108,7 +128,9 @@ impl WorkspaceLayout {
                 card.tabs.retain(|id| keep(*id));
                 (!card.tabs.is_empty()).then_some(self)
             }
-            Self::Split { children, ratios, .. } => {
+            Self::Split {
+                children, ratios, ..
+            } => {
                 let mut weights = Vec::new();
                 *children = std::mem::take(children)
                     .into_iter()
@@ -137,8 +159,17 @@ impl WorkspaceLayout {
             PaneDirection::Up | PaneDirection::Down => SplitDir::Col,
         };
         let after = matches!(edge, PaneDirection::Right | PaneDirection::Down);
-        if let Self::Split { dir: own, children, ratios, .. } = self {
-            let Some(at) = children.iter_mut().position(|c| c.card_mut(target).is_some()) else {
+        if let Self::Split {
+            dir: own,
+            children,
+            ratios,
+            ..
+        } = self
+        {
+            let Some(at) = children
+                .iter_mut()
+                .position(|c| c.card_mut(target).is_some())
+            else {
                 return;
             };
             if *own == dir && matches!(children[at], Self::Card(_)) {
@@ -153,7 +184,12 @@ impl WorkspaceLayout {
         }
         let mut children = vec![self.clone()];
         children.insert(usize::from(after), Self::Card(card));
-        *self = Self::Split { id: new_id, dir, children, ratios: equal_ratios(2) };
+        *self = Self::Split {
+            id: new_id,
+            dir,
+            children,
+            ratios: equal_ratios(2),
+        };
     }
 }
 
@@ -175,7 +211,11 @@ impl Space {
             .chain(self.tab_mru.iter().copied())
             .find(|id| known.contains(id))
             .unwrap_or(layout.cards()[0].tabs[0]);
-        let joined: Vec<_> = tabs.iter().copied().filter(|id| !known.contains(id)).collect();
+        let joined: Vec<_> = tabs
+            .iter()
+            .copied()
+            .filter(|id| !known.contains(id))
+            .collect();
         layout.card_mut(home)?.tabs.extend(joined);
         self.settle(&mut layout, tabs, active);
         matches!(layout, WorkspaceLayout::Split { .. }).then_some(layout)
@@ -189,11 +229,16 @@ impl Space {
     fn settle(&self, layout: &mut WorkspaceLayout, order: &[TabId], active: Option<TabId>) {
         match layout {
             WorkspaceLayout::Card(card) => {
-                card.tabs.sort_by_key(|id| order.iter().position(|tab| tab == id));
+                card.tabs
+                    .sort_by_key(|id| order.iter().position(|tab| tab == id));
                 if let Some(id) = active.filter(|id| card.tabs.contains(id)) {
                     card.active_tab_id = id;
                 } else if !card.tabs.contains(&card.active_tab_id) {
-                    let recent = self.tab_mru.iter().copied().find(|id| card.tabs.contains(id));
+                    let recent = self
+                        .tab_mru
+                        .iter()
+                        .copied()
+                        .find(|id| card.tabs.contains(id));
                     card.active_tab_id = recent.unwrap_or(card.tabs[0]);
                 }
             }
@@ -205,9 +250,16 @@ impl Space {
         }
     }
 
-    fn split_card(&mut self, tab: TabId, target: TabId, edge: PaneDirection) -> Result<(), WorkspaceError> {
-        let mut group =
-            self.group(target).cloned().unwrap_or_else(|| TabGroup::of(vec![target], target));
+    fn split_card(
+        &mut self,
+        tab: TabId,
+        target: TabId,
+        edge: PaneDirection,
+    ) -> Result<(), WorkspaceError> {
+        let mut group = self
+            .group(target)
+            .cloned()
+            .unwrap_or_else(|| TabGroup::of(vec![target], target));
         let layout = WorkspaceLayout::from(&group);
         // Its own card moves whole, so the anchor must be a tab that stays.
         let anchor = layout
@@ -218,18 +270,32 @@ impl Space {
             .ok_or(WorkspaceError::InvalidValue)?;
         // `ResizeCards` names a split by its id alone, so it is unique in the Space.
         let highest = self.tab_groups.iter().filter_map(|g| g.layout.as_ref());
-        let highest = highest.map(WorkspaceLayout::max_split_id).max().unwrap_or(0);
+        let highest = highest
+            .map(WorkspaceLayout::max_split_id)
+            .max()
+            .unwrap_or(0);
         let id = highest.checked_add(1).ok_or(WorkspaceError::IdExhausted)?;
-        let mut layout = layout.retain(&|id| id != tab).ok_or(WorkspaceError::InvalidValue)?;
+        let mut layout = layout
+            .retain(&|id| id != tab)
+            .ok_or(WorkspaceError::InvalidValue)?;
         if layout.cards().len() >= MAX_CARDS {
             return Err(WorkspaceError::InvalidValue);
         }
-        layout.insert(anchor, id, Card { tabs: vec![tab], active_tab_id: tab }, edge);
+        layout.insert(
+            anchor,
+            id,
+            Card {
+                tabs: vec![tab],
+                active_tab_id: tab,
+            },
+            edge,
+        );
         group.layout = Some(layout);
         if !group.tabs.contains(&tab) {
             group.tabs.push(tab);
         }
-        self.tab_groups.retain(|other| !other.tabs.contains(&target));
+        self.tab_groups
+            .retain(|other| !other.tabs.contains(&target));
         self.leave_group(tab);
         self.tab_groups.push(group);
         Ok(())
@@ -244,10 +310,15 @@ impl Space {
             .and_then(|group| group.layout.as_mut())
             .ok_or(WorkspaceError::InvalidValue)?;
         let (card, target) = layout.take_card(tab).ok_or(WorkspaceError::InvalidValue)?;
-        let beside = layout.card_mut(target).ok_or(WorkspaceError::InvalidValue)?;
+        let beside = layout
+            .card_mut(target)
+            .ok_or(WorkspaceError::InvalidValue)?;
         // A card lists its tabs in the order of the Space.
         order.retain(|id| !card.tabs.contains(id));
-        let end = order.iter().rposition(|id| beside.tabs.contains(id)).map_or(0, |at| at + 1);
+        let end = order
+            .iter()
+            .rposition(|id| beside.tabs.contains(id))
+            .map_or(0, |at| at + 1);
         order.splice(end..end, card.tabs.iter().copied());
         beside.tabs.extend(card.tabs);
         beside.active_tab_id = card.active_tab_id;
@@ -259,7 +330,11 @@ impl Space {
 impl WorkspaceLayout {
     /// A saved tree, with positions among the tabs. One this build cannot use is
     /// ignored: the tabs then share one card.
-    pub(super) fn load(saved: &serde_json::Value, ids: &[TabId], splits: &mut HashSet<u32>) -> Option<Self> {
+    pub(super) fn load(
+        saved: &serde_json::Value,
+        ids: &[TabId],
+        splits: &mut HashSet<u32>,
+    ) -> Option<Self> {
         let mut layout = Self::deserialize(saved).ok()?;
         layout.map_ids(&|index| ids.get(index as usize).copied().unwrap_or(0));
         let mut with_these = splits.clone();
@@ -283,7 +358,12 @@ impl WorkspaceLayout {
     pub(super) fn valid(&self, tabs: &mut HashSet<TabId>, splits: &mut HashSet<u32>) -> bool {
         match self {
             Self::Card(card) => card.tabs.iter().all(|id| tabs.insert(*id)),
-            Self::Split { id, children, ratios, .. } => {
+            Self::Split {
+                id,
+                children,
+                ratios,
+                ..
+            } => {
                 splits.insert(*id)
                     && children.len() >= 2
                     && normalized_ratios(ratios, children.len()).is_some()

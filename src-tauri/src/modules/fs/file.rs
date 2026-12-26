@@ -5,18 +5,18 @@ use std::{
     io::{self, Read, Write},
 };
 
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use base64::Engine;
 use tauri::{Emitter, Manager};
 use tempfile::NamedTempFile;
 
 use super::blocking;
-use super::FILE_MUTATIONS;
 use super::index::FileIndexState;
 use super::mutate::{note_changed, note_changed_in, resolve_authorized_root_path};
-use crate::modules::workspace::backend_for;
 use super::read_policy::readable;
+use super::FILE_MUTATIONS;
+use crate::modules::workspace::backend_for;
 use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
 #[cfg(windows)]
 use tyller_workspace_core::paths::canonical_wsl_path;
@@ -52,14 +52,8 @@ pub enum ReadResult {
 #[derive(Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum ReadResultWithBytes {
-    Binary {
-        content: String,
-        size: u64,
-    },
-    TooLarge {
-        size: u64,
-        limit: u64,
-    },
+    Binary { content: String, size: u64 },
+    TooLarge { size: u64, limit: u64 },
 }
 
 #[derive(Serialize, specta::Type)]
@@ -142,21 +136,59 @@ fn read_file_sync(p: &Path, force: bool) -> Result<ReadResult, String> {
     }
 }
 
-pub(crate) fn read_file_sync_backend(ws: &dyn tyller_workspace_core::workspace::Workspace, path: &str, force: bool) -> Result<ReadResult, String> {
+pub(crate) fn read_file_sync_backend(
+    ws: &dyn tyller_workspace_core::workspace::Workspace,
+    path: &str,
+    force: bool,
+) -> Result<ReadResult, String> {
     use tyller_workspace_core::workspace::{EntryKind, ReadRequest};
     let before = ws.metadata(path).map_err(|e| e.to_string())?;
-    if before.kind != EntryKind::File { return Err("only regular files can be opened in the editor".into()); }
-    let limit = if force { FORCE_MAX_READ_BYTES } else { MAX_READ_BYTES };
-    if before.len > limit { return Ok(ReadResult::TooLarge { size: before.len, limit }); }
-    let read = ws.read(path, ReadRequest { offset: 0, limit }).map_err(|e| e.to_string())?;
-    if read.size > limit { return Ok(ReadResult::TooLarge { size: read.size, limit }); }
-    let bytes = read.bytes; let size = bytes.len() as u64;
-    if size > limit { return Ok(ReadResult::TooLarge { size, limit }); }
+    if before.kind != EntryKind::File {
+        return Err("only regular files can be opened in the editor".into());
+    }
+    let limit = if force {
+        FORCE_MAX_READ_BYTES
+    } else {
+        MAX_READ_BYTES
+    };
+    if before.len > limit {
+        return Ok(ReadResult::TooLarge {
+            size: before.len,
+            limit,
+        });
+    }
+    let read = ws
+        .read(path, ReadRequest { offset: 0, limit })
+        .map_err(|e| e.to_string())?;
+    if read.size > limit {
+        return Ok(ReadResult::TooLarge {
+            size: read.size,
+            limit,
+        });
+    }
+    let bytes = read.bytes;
+    let size = bytes.len() as u64;
+    if size > limit {
+        return Ok(ReadResult::TooLarge { size, limit });
+    }
     let sniff_len = bytes.len().min(BINARY_SNIFF_BYTES);
-    if bytes[..sniff_len].contains(&0) { return Ok(ReadResult::Binary { size }); }
-    match String::from_utf8(bytes) { Ok(content) => Ok(ReadResult::Text { content, size, mtime: read.mtime_ms }), Err(_) => Ok(ReadResult::Binary { size }) }
+    if bytes[..sniff_len].contains(&0) {
+        return Ok(ReadResult::Binary { size });
+    }
+    match String::from_utf8(bytes) {
+        Ok(content) => Ok(ReadResult::Text {
+            content,
+            size,
+            mtime: read.mtime_ms,
+        }),
+        Err(_) => Ok(ReadResult::Binary { size }),
+    }
 }
-fn read_file_backend(workspace: &WorkspaceEnv, path: &str, force: bool) -> Result<ReadResult, String> {
+fn read_file_backend(
+    workspace: &WorkspaceEnv,
+    path: &str,
+    force: bool,
+) -> Result<ReadResult, String> {
     let ws = backend_for(workspace);
     read_file_sync_backend(&*ws, path, force)
 }
@@ -202,14 +234,14 @@ pub(super) struct FileWrittenEvent {
 }
 
 mod write;
-pub use write::*;
-pub(crate) use write::write_atomic;
 use write::publish_write;
 use write::stage_write;
+pub(crate) use write::write_atomic;
+pub use write::*;
 
 mod editor_read;
-pub use editor_read::*;
 use editor_read::content_version;
+pub use editor_read::*;
 
 fn version_matches(file: fs::File, expected: &EditorFileVersion) -> io::Result<bool> {
     // Bound the read even if the file grows after checking its metadata.
@@ -336,7 +368,9 @@ pub async fn fs_canonicalize(
             return Err(tyller_workspace_core::env::not_on_this_machine().to_string());
         }
         if workspace.is_ssh() {
-            return backend_for(&workspace).canonicalize(&path).map_err(|e| e.to_string());
+            return backend_for(&workspace)
+                .canonicalize(&path)
+                .map_err(|e| e.to_string());
         }
         #[cfg(windows)]
         if local_only == Some(true) {
@@ -409,9 +443,24 @@ fn stat_path(path: String, workspace: Option<WorkspaceEnv>) -> Result<FileStat, 
         use tyller_workspace_core::workspace::EntryKind;
         let ws = backend_for(&workspace);
         let meta = ws.metadata(&path).map_err(|e| e.to_string())?;
-        if meta.kind != EntryKind::File && meta.kind != EntryKind::Dir { return Err("only regular files and directories can be opened".into()); }
-        let kind = if ws.symlink_metadata(&path).is_ok_and(|m| m.kind == EntryKind::Symlink) { StatKind::Symlink } else if meta.kind == EntryKind::Dir { StatKind::Dir } else { StatKind::File };
-        return Ok(FileStat { size: meta.len, mtime: meta.mtime_ms, kind });
+        if meta.kind != EntryKind::File && meta.kind != EntryKind::Dir {
+            return Err("only regular files and directories can be opened".into());
+        }
+        let kind = if ws
+            .symlink_metadata(&path)
+            .is_ok_and(|m| m.kind == EntryKind::Symlink)
+        {
+            StatKind::Symlink
+        } else if meta.kind == EntryKind::Dir {
+            StatKind::Dir
+        } else {
+            StatKind::File
+        };
+        return Ok(FileStat {
+            size: meta.len,
+            mtime: meta.mtime_ms,
+            kind,
+        });
     }
     let p = resolve_path(&path, &workspace);
     let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;

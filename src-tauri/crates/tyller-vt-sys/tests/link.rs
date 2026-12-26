@@ -1,8 +1,8 @@
 use std::{ffi::CStr, ptr};
 
 use tyller_vt_sys::{
-    ghostty_terminal_free, ghostty_terminal_new, ghostty_terminal_resize,
-    ghostty_terminal_vt_write, ghostty_version, GHOSTTY_SUCCESS, GHOSTTY_VT_VERSION,
+    GHOSTTY_SUCCESS, GHOSTTY_VT_VERSION, ghostty_terminal_free, ghostty_terminal_new,
+    ghostty_terminal_resize, ghostty_terminal_vt_write, ghostty_version,
 };
 
 #[test]

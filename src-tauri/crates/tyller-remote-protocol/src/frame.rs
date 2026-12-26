@@ -14,9 +14,15 @@ const HEADER: usize = 4;
 #[derive(Debug)]
 pub enum FrameError {
     /// A frame announced (or was asked to carry) more than the maximum.
-    TooLarge { len: usize, max: usize },
+    TooLarge {
+        len: usize,
+        max: usize,
+    },
     /// The stream ended inside a frame.
-    Truncated { expected: usize, got: usize },
+    Truncated {
+        expected: usize,
+        got: usize,
+    },
     Io(io::Error),
 }
 
@@ -195,7 +201,10 @@ mod tests {
 
     #[test]
     fn a_frame_is_a_big_endian_length_then_the_body() {
-        assert_eq!(encode(b"abc", MAX_FRAME).unwrap(), [0, 0, 0, 3, b'a', b'b', b'c']);
+        assert_eq!(
+            encode(b"abc", MAX_FRAME).unwrap(),
+            [0, 0, 0, 3, b'a', b'b', b'c']
+        );
         assert_eq!(encode(b"", MAX_FRAME).unwrap(), [0, 0, 0, 0]);
     }
 
@@ -206,9 +215,16 @@ mod tests {
         reader.push(&stream[..3]);
         assert_eq!(reader.next_frame().unwrap(), None, "half a header");
         reader.push(&stream[3..7]);
-        assert_eq!(reader.next_frame().unwrap(), None, "header without the body");
+        assert_eq!(
+            reader.next_frame().unwrap(),
+            None,
+            "header without the body"
+        );
         reader.push(&stream[7..]);
-        assert_eq!(drain(&mut reader), [b"hello".to_vec(), Vec::new(), b"world!".to_vec()]);
+        assert_eq!(
+            drain(&mut reader),
+            [b"hello".to_vec(), Vec::new(), b"world!".to_vec()]
+        );
         reader.finish().unwrap();
     }
 
@@ -240,17 +256,26 @@ mod tests {
         assert_eq!(reader.next_frame().unwrap(), None);
         assert!(matches!(
             reader.finish(),
-            Err(FrameError::Truncated { expected: 9, got: 6 })
+            Err(FrameError::Truncated {
+                expected: 9,
+                got: 6
+            })
         ));
         let mut header_only = &stream[..2];
         assert!(matches!(
             read_frame(&mut header_only, MAX_FRAME),
-            Err(FrameError::Truncated { expected: 4, got: 2 })
+            Err(FrameError::Truncated {
+                expected: 4,
+                got: 2
+            })
         ));
         let mut body_short = &stream[..6];
         assert!(matches!(
             read_frame(&mut body_short, MAX_FRAME),
-            Err(FrameError::Truncated { expected: 5, got: 2 })
+            Err(FrameError::Truncated {
+                expected: 5,
+                got: 2
+            })
         ));
     }
 
@@ -285,7 +310,10 @@ mod tests {
     fn a_blocking_read_assembles_a_frame_from_short_reads() {
         let stream = frames(&[b"slowly"]);
         let mut reader = Trickle(&stream);
-        assert_eq!(read_frame(&mut reader, MAX_FRAME).unwrap().unwrap(), b"slowly");
+        assert_eq!(
+            read_frame(&mut reader, MAX_FRAME).unwrap().unwrap(),
+            b"slowly"
+        );
         assert_eq!(read_frame(&mut reader, MAX_FRAME).unwrap(), None);
     }
 

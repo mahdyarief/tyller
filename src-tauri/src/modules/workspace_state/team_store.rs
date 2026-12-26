@@ -55,7 +55,10 @@ pub(super) fn save_settings(path: &Path, mut incoming: Team) -> Result<Team, Str
 
 /// Writes only the approval mode, beside the other team fields, without
 /// changing the team revision or any proposal in flight.
-pub(super) fn set_approval(path: &Path, approval: super::worker_roles::Approval) -> Result<Team, String> {
+pub(super) fn set_approval(
+    path: &Path,
+    approval: super::worker_roles::Approval,
+) -> Result<Team, String> {
     let mut team = load(path)?;
     team.approval = Some(approval);
     let bytes = serde_json::to_vec(&team).map_err(|_| "Invalid team")?;
@@ -103,7 +106,14 @@ mod tests {
         use super::super::worker_roles::Approval;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("team.json");
-        let saved = save(&path, Team { mcp: true, ..Team::default() }).unwrap();
+        let saved = save(
+            &path,
+            Team {
+                mcp: true,
+                ..Team::default()
+            },
+        )
+        .unwrap();
         assert_eq!(saved.revision, 1);
         let set = set_approval(&path, Approval::Always).unwrap();
         assert_eq!(set.revision, 1, "setApproval does not invalidate proposals");
@@ -128,7 +138,10 @@ mod tests {
         let mut team = Team {
             mcp: true,
             skills: (0..4)
-                .map(|i| Skill { id: format!("s{i}"), text: String::new() })
+                .map(|i| Skill {
+                    id: format!("s{i}"),
+                    text: String::new(),
+                })
                 .collect(),
             ..Team::default()
         };

@@ -45,7 +45,9 @@ static SAID: AtomicBool = AtomicBool::new(false);
 
 #[cfg(test)]
 pub(crate) fn lock_host_test() -> std::sync::MutexGuard<'static, ()> {
-    tests::SERIAL.lock().unwrap_or_else(|error| error.into_inner())
+    tests::SERIAL
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
 }
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -138,7 +140,8 @@ fn existing_connection() -> Result<Arc<RemoteWorkspace>, String> {
         let ws = tyller_remote_protocol::host::find::connect_workspace_existing(
             &config.spec,
             vec!["/".to_string()],
-        ).map_err(|error| format!("the existing terminal host did not answer: {error}"))?;
+        )
+        .map_err(|error| format!("the existing terminal host did not answer: {error}"))?;
         let ws = Arc::new(ws);
         *slot = Some(ws.clone());
         Ok(ws)
@@ -259,7 +262,10 @@ pub struct DetachedSelection {
 
 fn protected_hosted_ids() -> HashSet<u64> {
     APP.get()
-        .map(|app| app.state::<crate::modules::workspace_state::WorkspaceService>().protected_hosted_ids())
+        .map(|app| {
+            app.state::<crate::modules::workspace_state::WorkspaceService>()
+                .protected_hosted_ids()
+        })
         .unwrap_or_default()
 }
 
@@ -346,7 +352,9 @@ pub fn detached(state: &PtyState) -> Vec<Detached> {
         .into_iter()
         .filter_map(hosted_ids::wire_id)
         .collect();
-    let Some(host_instance) = instance() else { return Vec::new() };
+    let Some(host_instance) = instance() else {
+        return Vec::new();
+    };
     existing_connection()
         .and_then(|ws| {
             if !ws.session().has(CAP_HOST_DETACHED) {
@@ -356,9 +364,18 @@ pub fn detached(state: &PtyState) -> Vec<Detached> {
         })
         .unwrap_or_default()
         .into_iter()
-        .filter(|shell| shell.exit.is_none() && shell.clients == 0 && !viewed.contains(&shell.id) && !protected.contains(&shell.id))
+        .filter(|shell| {
+            shell.exit.is_none()
+                && shell.clients == 0
+                && !viewed.contains(&shell.id)
+                && !protected.contains(&shell.id)
+        })
         .map(|shell| {
-            let activity = if shell.agent.is_some() { DetachedActivity::Running } else { DetachedActivity::Unknown };
+            let activity = if shell.agent.is_some() {
+                DetachedActivity::Running
+            } else {
+                DetachedActivity::Unknown
+            };
             Detached {
                 id: shell.id,
                 cwd: shell.cwd,
@@ -374,35 +391,66 @@ pub fn detached(state: &PtyState) -> Vec<Detached> {
 
 /// Stops a detached shell only after a fresh inventory confirms that it is
 /// live, unobserved by every host client, and not attached in this process.
-pub fn stop_detached(state: &PtyState, protected: &HashSet<u64>, id: u64, started_ms: u64, expected_instance: &str) -> Result<bool, String> {
+pub fn stop_detached(
+    state: &PtyState,
+    protected: &HashSet<u64>,
+    id: u64,
+    started_ms: u64,
+    expected_instance: &str,
+) -> Result<bool, String> {
     let ws = existing_connection()?;
-    if !ws.session().has(CAP_HOST_DETACHED) { return Err("terminal host does not support safe detached sessions".into()); }
-    let viewed: HashSet<u64> = state.pty_ids().into_iter().filter_map(hosted_ids::wire_id).collect();
+    if !ws.session().has(CAP_HOST_DETACHED) {
+        return Err("terminal host does not support safe detached sessions".into());
+    }
+    let viewed: HashSet<u64> = state
+        .pty_ids()
+        .into_iter()
+        .filter_map(hosted_ids::wire_id)
+        .collect();
     let list = ws.host_list().map_err(|e| e.to_string())?;
-    let Some(shell) = list.iter().find(|shell| shell.id == id) else { return Ok(false) };
-    if shell.started_ms != started_ms || shell.exit.is_some() || shell.clients != 0 || viewed.contains(&id) || protected.contains(&id) {
+    let Some(shell) = list.iter().find(|shell| shell.id == id) else {
+        return Ok(false);
+    };
+    if shell.started_ms != started_ms
+        || shell.exit.is_some()
+        || shell.clients != 0
+        || viewed.contains(&id)
+        || protected.contains(&id)
+    {
         return Err("terminal is no longer detached or is in use".into());
     }
     if instance().as_deref() != Some(expected_instance) {
         return Err("terminal host identity changed".into());
     }
-    ws.pty_close_detached(id, started_ms, expected_instance.to_owned()).map_err(|e| e.to_string())?;
+    ws.pty_close_detached(id, started_ms, expected_instance.to_owned())
+        .map_err(|e| e.to_string())?;
     Ok(true)
 }
 
 /// The detached stop path is deliberately separate from the global host stop.
-pub fn stop_all_detached(state: &PtyState, selected: Vec<DetachedSelection>) -> Result<usize, String> {
+pub fn stop_all_detached(
+    state: &PtyState,
+    selected: Vec<DetachedSelection>,
+) -> Result<usize, String> {
     let protected = protected_hosted_ids();
     let mut stopped = 0;
     for selection in selected {
-        if stop_detached(state, &protected, selection.id, selection.started_ms, &selection.instance)? { stopped += 1; }
+        if stop_detached(
+            state,
+            &protected,
+            selection.id,
+            selection.started_ms,
+            &selection.instance,
+        )? {
+            stopped += 1;
+        }
     }
     Ok(stopped)
 }
 
 mod shells;
-pub(super) use shells::{open, open_remote, Open};
 pub(crate) use shells::{attach, attach_detached, detach_all};
+pub(super) use shells::{open, open_remote, Open};
 
 mod hooks;
 use hooks::start_host_hook_follower;
@@ -437,14 +485,25 @@ pub fn host_detached(state: tauri::State<'_, PtyState>) -> Vec<Detached> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn host_stop_detached(app: tauri::AppHandle, state: tauri::State<'_, PtyState>, id: u64, started_ms: u64, instance: String) -> Result<bool, String> {
-    let protected = app.state::<crate::modules::workspace_state::WorkspaceService>().protected_hosted_ids();
+pub fn host_stop_detached(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, PtyState>,
+    id: u64,
+    started_ms: u64,
+    instance: String,
+) -> Result<bool, String> {
+    let protected = app
+        .state::<crate::modules::workspace_state::WorkspaceService>()
+        .protected_hosted_ids();
     stop_detached(&state, &protected, id, started_ms, &instance)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn host_stop_all_detached(state: tauri::State<'_, PtyState>, selected: Vec<DetachedSelection>) -> Result<usize, String> {
+pub fn host_stop_all_detached(
+    state: tauri::State<'_, PtyState>,
+    selected: Vec<DetachedSelection>,
+) -> Result<usize, String> {
     stop_all_detached(&state, selected)
 }
 

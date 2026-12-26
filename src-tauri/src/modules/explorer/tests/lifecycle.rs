@@ -156,7 +156,10 @@ fn a_change_wakes_the_browser_once_the_registry_is_free() {
         }
         fn touch_topic(&self, _: &str, topic: &str) {
             // A subscribing browser takes the registry while it holds its documents.
-            assert!(self.registry.try_lock().is_ok(), "the registry is still held");
+            assert!(
+                self.registry.try_lock().is_ok(),
+                "the registry is still held"
+            );
             lock(&self.woken).push(topic.to_owned());
         }
     }
@@ -182,6 +185,9 @@ fn a_repository_that_appears_is_told_and_looked_for_again() {
     assert_eq!(session.note_repository(true, &mut delta), None);
     assert!(session.tree.meta.repository && !session.tried_repo);
     session.repo = Some("repo".into());
-    assert_eq!(session.note_repository(false, &mut delta).as_deref(), Some("repo"));
+    assert_eq!(
+        session.note_repository(false, &mut delta).as_deref(),
+        Some("repo")
+    );
     assert!(!session.tree.meta.repository);
 }

@@ -171,7 +171,10 @@ pub(crate) fn execute_in(
     action: &str,
     at: u64,
 ) -> Value {
-    execute_inner(path, root, Some(home), bindings, action, false, at, &|_| Vec::new()).unwrap()
+    execute_inner(path, root, Some(home), bindings, action, false, at, &|_| {
+        Vec::new()
+    })
+    .unwrap()
 }
 
 /// Cheap outside-lock check before spawning a background finish scan. A
@@ -225,7 +228,14 @@ fn execute_inner(
         }
         let mut unfinished = false;
         if let (Some(targets), Some(_)) = (&mut targets, ledger.enabled_since) {
-            let piece = scan_piece(&mut ledger, path, root, targets, left.min(SCAN_PIECE_BYTES), now);
+            let piece = scan_piece(
+                &mut ledger,
+                path,
+                root,
+                targets,
+                left.min(SCAN_PIECE_BYTES),
+                now,
+            );
             left = left.saturating_sub(piece.read);
             save |= piece.changed;
             unfinished = !targets.is_empty();
@@ -397,7 +407,6 @@ fn attach_quotas(
     }
 }
 
-
 fn quota_cache() -> &'static Mutex<QuotaCache> {
     QUOTA_CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
@@ -491,7 +500,6 @@ fn home_dir() -> Option<PathBuf> {
     }
     None
 }
-
 
 #[cfg(test)]
 mod tests;
