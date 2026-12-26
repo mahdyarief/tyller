@@ -106,7 +106,7 @@ Use these goals to judge each feature.
 ### Engineering
 
 - [x] Regression tests for PTYs, access controls, the editor, explorer, themes and native commands
-- [x] CI checks source file size and naming. Contributors run `cargo fmt` locally.
+- [x] CI checks source file size, naming and Rust formatting (`cargo fmt`).
 - [x] The release workflow takes the changelog and release text from the annotated tag message. Merging into `main` requires passing CI.
 
 ### Download sizes
