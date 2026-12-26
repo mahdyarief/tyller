@@ -12,6 +12,7 @@ import {
   setHostEnabled,
 } from "@/features/terminal/lib/host";
 import { Button } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
 import type { Switch } from "@/ui/switch";
 import { toast } from "@/ui/toast";
 import { createSignal, For, onSettled, Show } from "solid-js";
@@ -30,6 +31,13 @@ export function BackgroundTerminalsRow(props: { Switch: typeof Switch }) {
   const activeSpaceId = () => workspace.value?.activeId ?? null;
   const [host, setHost] = createSignal<HostRowState>({ kind: "loading" });
   const [detached, setDetached] = createSignal<DetachedShell[]>([]);
+  const [pendingStop, setPendingStop] = createSignal<{
+    title: string;
+    description: string;
+    action: string;
+    trigger: HTMLElement;
+    stop: () => Promise<void>;
+  } | null>(null);
 
   async function refreshHost() {
     try {
@@ -66,17 +74,21 @@ export function BackgroundTerminalsRow(props: { Switch: typeof Switch }) {
     }
   }
 
-  async function stopDetached(shell: DetachedShell) {
+  function confirmStop(shell: DetachedShell, trigger: HTMLElement) {
     const active =
       shell.activity === "running"
-        ? " A foreground agent may be active."
-        : " Activity is unknown; work may be interrupted.";
-    if (
-      !window.confirm(
-        `Stop detached terminal ${shell.title ?? shell.id}?${active} This ends its shell and processes.`,
-      )
-    )
-      return;
+        ? "A foreground agent may be active."
+        : "Activity is unknown; work may be interrupted.";
+    setPendingStop({
+      title: `Stop detached terminal ${shell.title ?? shell.id}?`,
+      description: `${active} This ends its shell and processes.`,
+      action: "Stop",
+      trigger,
+      stop: () => stopDetached(shell),
+    });
+  }
+
+  async function stopDetached(shell: DetachedShell) {
     try {
       await hostStopDetached(shell);
     } catch (error) {
@@ -102,7 +114,7 @@ export function BackgroundTerminalsRow(props: { Switch: typeof Switch }) {
     }
   }
 
-  async function stopAllDetached() {
+  function confirmStopAll(trigger: HTMLElement) {
     const shells = detached();
     if (!shells.length) return;
     const active = shells.filter(
@@ -111,12 +123,16 @@ export function BackgroundTerminalsRow(props: { Switch: typeof Switch }) {
     const risks = active
       ? `${active} show an active foreground agent`
       : "activity is unknown for every session";
-    if (
-      !window.confirm(
-        `Stop all ${shells.length} detached terminals? ${risks}. This ends their shells and any running processes. Terminals shown in another window or browser are excluded.`,
-      )
-    )
-      return;
+    setPendingStop({
+      title: `Stop all ${shells.length} detached terminals?`,
+      description: `${risks}. This ends their shells and any running processes. Terminals shown in another window or browser are excluded.`,
+      action: `Stop all detached (${shells.length})`,
+      trigger,
+      stop: () => stopAllDetached(shells),
+    });
+  }
+
+  async function stopAllDetached(shells: DetachedShell[]) {
     try {
       const stopped = await hostStopAllDetached(shells);
       toast.message(
@@ -167,7 +183,10 @@ export function BackgroundTerminalsRow(props: { Switch: typeof Switch }) {
           label={`Detached terminals (${detached().length})`}
           description="Shells that no window or browser shows. Those in use elsewhere are hidden."
         >
-          <Button variant="destructive" onClick={() => void stopAllDetached()}>
+          <Button
+            variant="destructive"
+            onClick={(event) => confirmStopAll(event.currentTarget)}
+          >
             Stop all detached ({detached().length})
           </Button>
         </SettingRow>
@@ -192,7 +211,7 @@ export function BackgroundTerminalsRow(props: { Switch: typeof Switch }) {
                   </Button>
                   <Button
                     variant="destructive"
-                    onClick={() => void stopDetached(shell)}
+                    onClick={(event) => confirmStop(shell, event.currentTarget)}
                   >
                     Stop
                   </Button>
@@ -201,6 +220,38 @@ export function BackgroundTerminalsRow(props: { Switch: typeof Switch }) {
             )}
           </For>
         </ul>
+      </Show>
+      <Show when={pendingStop()}>
+        {(pending) => (
+          <Dialog
+            title={pending().title}
+            description={pending().description}
+            class="break-words"
+            showCloseButton={false}
+            returnFocus={pending().trigger}
+            onDismiss={() => setPendingStop(null)}
+          >
+            <div class="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                data-dialog-initial-focus
+                onClick={() => setPendingStop(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  const stop = pending().stop;
+                  setPendingStop(null);
+                  void stop();
+                }}
+              >
+                {pending().action}
+              </Button>
+            </div>
+          </Dialog>
+        )}
       </Show>
     </>
   );
