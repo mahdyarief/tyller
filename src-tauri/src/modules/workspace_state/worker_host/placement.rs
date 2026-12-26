@@ -301,6 +301,7 @@ mod tests {
         let (_dir, root) = scratch();
         let registry = WorkspaceRegistry::default();
         registry.authorize(&root).unwrap();
+        let space_root = crate::modules::fs::to_canon(&root);
         let lists = tasks::TaskLists::default();
         let mut batch = [
             Member {
@@ -315,7 +316,7 @@ mod tests {
         let review = |members: &[Member]| {
             super::review(
                 Some(&registry),
-                root.to_str().unwrap(),
+                &space_root,
                 "space",
                 "owner",
                 members,
@@ -329,7 +330,7 @@ mod tests {
         assert!(review(&batch)
             .unwrap()
             .iter()
-            .all(|p| p.path() == root.to_str().unwrap()));
+            .all(|p| p.path() == space_root));
         batch[1].task = Some(1);
         assert_eq!(review(&batch).unwrap_err(), "task_busy");
         assert!(!root.join(".git").exists());
@@ -339,7 +340,7 @@ mod tests {
     fn competing_approvals_cannot_claim_the_same_writer() {
         let repo = TestRepo::new();
         let (_tmp, home) = scratch();
-        let root = repo.path();
+        let root = repo.space_root();
         let batch = Batch::review(&repo.registry, &root, &home)
             .unwrap()
             .unwrap();
@@ -360,9 +361,10 @@ mod tests {
     fn detached_dirty_batch_and_retry_after_spawn_failure() {
         let repo = TestRepo::new();
         let (_tmp, home) = scratch();
+        let root = repo.space_root();
         repo.git(&["switch", "--detach"]);
         repo.write("README.md", "private edits");
-        let batch = Batch::review(&repo.registry, &repo.path(), &home)
+        let batch = Batch::review(&repo.registry, &root, &home)
             .unwrap()
             .unwrap();
         assert!(batch.plan("s", 1, "A", "one", "owner", None).is_err());
@@ -370,28 +372,25 @@ mod tests {
             .plan("s", 1, "A", "one", "owner", Some("main"))
             .unwrap();
         assert!(plan.dirty);
-        let first = plan
-            .reserve(&repo.registry, &repo.path(), &home, "first")
-            .unwrap();
+        let first = plan.reserve(&repo.registry, &root, &home, "first").unwrap();
         assert_ne!(
             std::fs::read_to_string(Path::new(&first.path).join("README.md")).unwrap(),
             "private edits"
         );
-        task_worktree::placement::failed(&repo.registry, &repo.path(), &home, &first.id, "first")
-            .unwrap();
-        let batch = Batch::review(&repo.registry, &repo.path(), &home)
+        task_worktree::placement::failed(&repo.registry, &root, &home, &first.id, "first").unwrap();
+        let batch = Batch::review(&repo.registry, &root, &home)
             .unwrap()
             .unwrap();
         let retry = batch.plan("s", 1, "Renamed", "two", "owner", None).unwrap();
         assert_eq!(retry.path, first.path);
         assert!(retry
-            .reserve(&WorkspaceRegistry::default(), &repo.path(), &home, "retry")
+            .reserve(&WorkspaceRegistry::default(), &root, &home, "retry")
             .is_err());
         retry
-            .reserve(&repo.registry, &repo.path(), &home, "retry")
+            .reserve(&repo.registry, &root, &home, "retry")
             .unwrap();
         assert!(retry
-            .reserve(&repo.registry, &repo.path(), &home, "parallel")
+            .reserve(&repo.registry, &root, &home, "parallel")
             .is_err());
         assert!(super::super::files::confine_to_root(
             &retry.path,
@@ -431,7 +430,7 @@ mod tests {
                     .clone(),
             )
             .unwrap();
-        let root = repo.path();
+        let root = repo.space_root();
         let scope = ReviewScope {
             root: &root,
             session: "owner",

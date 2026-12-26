@@ -11,7 +11,7 @@ fn confirmed_checkout_rejects_stale_tip_and_missing_folder_that_returns() {
     let root = open(&repo.registry, &repo.path(), &repo.ws).unwrap();
     let common = common_dir(&root).unwrap();
     let request = TreeRequest {
-        path: path.into(),
+        path: to_canon(&tree),
         id: None,
         branch: Some("review".into()),
         tip: Some(repo.git(&["rev-parse", "HEAD"]).trim().into()),
@@ -40,7 +40,7 @@ fn joins_manual_record_once_and_retains_missing_metadata_without_grants() {
     let path = tree.to_str().unwrap();
     repo.git(&["worktree", "add", "-b", "review", path]);
     let task: TaskRecord = serde_json::from_value(serde_json::json!({
-        "root": repo.path(), "id":"one", "name":"manual", "path":path, "status":"active",
+        "root": repo.space_root(), "id":"one", "name":"manual", "path":to_canon(&tree), "status":"active",
         "branch":"review", "port":0, "portCount":0, "archiveScript":"", "include":[], "shared":[]
     }))
     .unwrap();

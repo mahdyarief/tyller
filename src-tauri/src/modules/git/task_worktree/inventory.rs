@@ -198,7 +198,12 @@ pub fn reconcile(
     // a record. Enumerate only the host-owned project directory, never grant
     // access and never infer ownership from a filename.
     let project = home.join(assignment::project_dir(&repo, &to_canon(&common)));
-    if project.canonicalize().ok().as_ref() == Some(&project) {
+    // Windows canonicalization adds a verbatim prefix to an ordinary home
+    // path. Remove only that prefix, still rejecting redirected directories.
+    if project
+        .canonicalize()
+        .is_ok_and(|actual| dunce::simplified(&actual) == dunce::simplified(&project))
+    {
         if let Ok(dirs) = project.read_dir() {
             let known: std::collections::HashSet<String> = rows
                 .iter()

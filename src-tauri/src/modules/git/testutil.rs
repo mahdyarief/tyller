@@ -130,6 +130,12 @@ impl TestRepo {
         self.root.to_string_lossy().into_owned()
     }
 
+    /// Space roots and persisted task records use display spelling, even
+    /// when the native path passed to the Git fixture uses backslashes.
+    pub fn space_root(&self) -> String {
+        crate::modules::fs::to_canon(&self.root)
+    }
+
     pub fn git(&self, args: &[&str]) -> String {
         git_in(&self.root, args)
     }

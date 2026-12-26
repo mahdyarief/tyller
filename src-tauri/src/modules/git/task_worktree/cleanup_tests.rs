@@ -8,7 +8,7 @@ const RELEASED: Evidence = Evidence {
 };
 
 fn worker(repo: &TestRepo, home: &Path, id: u32) -> TaskRecord {
-    let root = repo.path();
+    let root = repo.space_root();
     let batch = placement::Batch::review(&repo.registry, &root, home)
         .unwrap()
         .unwrap();
@@ -23,7 +23,7 @@ fn worker(repo: &TestRepo, home: &Path, id: u32) -> TaskRecord {
 fn check(repo: &TestRepo, home: &Path, task: &TaskRecord, evidence: Evidence) -> CleanupReceipt {
     let latest = Store::open(home)
         .unwrap()
-        .by_id(&repo.path(), &task.id)
+        .by_id(&repo.space_root(), &task.id)
         .unwrap();
     inspect(&repo.registry, home, &latest, evidence, 100, |remove| {
         remove()
@@ -55,7 +55,7 @@ fn two_tasks_remove_only_the_integrated_checkout_and_branch() {
     let kept = check(&repo, &home, &dirty, RELEASED);
     eprintln!(
         "root={} clean={} {} dirty={} {}",
-        repo.path(),
+        repo.space_root(),
         clean.branch,
         removed.reason,
         dirty.branch,
@@ -122,7 +122,7 @@ fn holds_are_specific_and_do_not_duplicate_history() {
         assert!(!held.removed && held.reason.contains(word), "{held:?}");
         check(&repo, &home, &task, evidence);
     }
-    set_pin(&home, &repo.path(), "space", &task.id, "run-1", true).unwrap();
+    set_pin(&home, &repo.space_root(), "space", &task.id, "run-1", true).unwrap();
     assert!(check(&repo, &home, &task, RELEASED)
         .reason
         .contains("Pinned"));
@@ -204,7 +204,7 @@ fn changed_tip_or_new_reservation_during_review_blocks_removal() {
     assert!(Path::new(&task.path).exists());
     let next = worker(&repo, &home, 2);
     let result = inspect(&repo.registry, &home, &next, RELEASED, 101, |remove| {
-        set_pin(&home, &repo.path(), "space", &next.id, "run-2", true).unwrap();
+        set_pin(&home, &repo.space_root(), "space", &next.id, "run-2", true).unwrap();
         remove()
     });
     assert!(result.is_err());
@@ -223,7 +223,7 @@ fn missing_directory_is_marked_but_unclaimed_checkout_is_never_adopted() {
     assert!(!receipt.removed && receipt.reason.contains("missing"));
     let extra = Path::new(&owned.path).parent().unwrap().join("interrupted");
     std::fs::create_dir(&extra).unwrap();
-    let rows = reconcile(&repo.registry, &repo.path(), &home, |_, _| None).unwrap();
+    let rows = reconcile(&repo.registry, &repo.space_root(), &home, |_, _| None).unwrap();
     assert!(rows.iter().any(|r| r.reason == InventoryReason::Unclaimed));
     assert!(rows
         .iter()

@@ -157,6 +157,18 @@ fn collisions_never_pick_an_alternate_path_or_branch() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].orphan_path.as_ref(), Some(&task.path));
     assert!(rows[0].task.is_none());
+
+    // Windows supplies a verbatim prefix only on the canonical spelling.
+    let canonical = home.canonicalize().unwrap();
+    let again = inventory(&repo, &canonical);
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].orphan_path.as_ref(), Some(&task.path));
+    assert!(again[0].task.is_none());
+
+    // A home alias that traverses another component is still rejected.
+    let alias = home.join(".tyller").join("..");
+    assert!(inventory(&repo, &alias).is_empty());
+    assert!(Path::new(&task.path).is_dir());
 }
 
 #[test]
