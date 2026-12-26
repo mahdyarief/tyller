@@ -9,7 +9,7 @@ import { lazy } from "solid-js";
 import { LiveMarkdownPreview } from "@/features/markdown/MarkdownSourcePreview";
 import { Dialog } from "@/ui/dialog";
 import { Input } from "@/ui/input";
-import { MarkdownViewToggle } from "@/ui/MarkdownViewToggle";
+import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
 import { CsvPreview } from "@/features/editor/CsvPreview";
 import { HtmlPreview } from "@/features/editor/HtmlPreview";
 import { delimitedTextKind } from "@/features/editor/lib/csvPreview";
