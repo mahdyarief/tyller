@@ -1,3 +1,9 @@
+import {
+  AlertCircleIcon,
+  Copy01Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
+import { Icon } from "@/ui/icon";
 import { createEffect, createSignal, Show } from "solid-js";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
@@ -32,6 +38,22 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
   let box!: HTMLDivElement;
   const [expanded, setExpanded] = createSignal(false);
   const [copied, setCopied] = createSignal("");
+  const copyLabel = () =>
+    copied() || (props.report ? "Copy report" : "Copy answer");
+  let resetTimer: ReturnType<typeof setTimeout> | undefined;
+  let attempt = 0;
+  async function copy() {
+    const current = ++attempt;
+    clearTimeout(resetTimer);
+    try {
+      await writeClipboardText(props.text);
+      if (attempt !== current) return;
+      setCopied("Copied");
+      resetTimer = setTimeout(() => setCopied(""), 1500);
+    } catch {
+      if (attempt === current) setCopied("Copy failed");
+    }
+  }
   const [long, setLong] = createSignal(false);
   createEffect(
     () => props.text,
@@ -69,11 +91,15 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
           observer?.disconnect(),
         );
       }
-      return () => controller.abort();
+      return () => {
+        attempt++;
+        clearTimeout(resetTimer);
+        controller.abort();
+      };
     },
   );
   return (
-    <div class="group/reply min-w-0 max-w-full text-xs">
+    <div class="min-w-0 max-w-full text-xs">
       <div
         ref={box}
         class={
@@ -81,29 +107,37 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
           (long() && !expanded() ? " max-h-24 overflow-hidden" : "")
         }
       />
-      <Show when={long()}>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={expanded() ? "true" : "false"}
-          onClick={() => setExpanded(!expanded())}
+      <div class="flex items-center">
+        <Show when={long()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded() ? "true" : "false"}
+            onClick={() => setExpanded(!expanded())}
+          >
+            {expanded() ? "Collapse report" : "Expand report"}
+          </Button>
+        </Show>
+        <button
+          type="button"
+          class="hit-area relative ml-auto grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-foreground"
+          aria-label={copyLabel()}
+          title={copyLabel()}
+          onClick={copy}
         >
-          {expanded() ? "Collapse report" : "Expand report"}
-        </Button>
-      </Show>
-      <Button
-        size="sm"
-        variant="ghost"
-        class="h-5 text-xs [@media(hover:hover)]:opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100"
-        onClick={() =>
-          void writeClipboardText(props.text).then(
-            () => setCopied("Copied"),
-            () => setCopied("Copy failed"),
-          )
-        }
-      >
-        {copied() || (props.report ? "Copy report" : "Copy answer")}
-      </Button>
+          <Icon
+            icon={
+              copied() === "Copied"
+                ? Tick02Icon
+                : copied() === "Copy failed"
+                  ? AlertCircleIcon
+                  : Copy01Icon
+            }
+            size={15}
+            strokeWidth={2}
+          />
+        </button>
+      </div>
     </div>
   );
 }
