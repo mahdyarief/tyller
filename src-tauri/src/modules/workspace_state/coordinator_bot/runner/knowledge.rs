@@ -16,6 +16,8 @@ struct Seen {
     handover_without_memory: Option<u64>,
     #[serde(default)]
     editor_digest: Option<String>,
+    #[serde(default)]
+    authors: HashMap<String, (String, MemoryAuthor)>,
 }
 struct Undo {
     token: String,
@@ -36,10 +38,32 @@ pub(super) struct State {
     removed: std::collections::HashSet<String>,
 }
 
+impl Job {
+    // Tools can change documents. Apply the same manage gate as editor saves,
+    // even when a paired browser can send messages or inspect memory.
+    pub(super) fn memory_permission(&self) -> ChatAction {
+        ChatAction::MemorySave {
+            generation: self.key.generation,
+            document: "index".into(),
+            revision: String::new(),
+            text: String::new(),
+        }
+    }
+}
+
 impl State {
+    fn reply(&self, dir: &Path, doc: Document) -> Result<ChatReply, String> {
+        let author = match self.seen.authors.get(&doc.name) {
+            Some((revision, by)) if *revision == doc.revision => Some(*by),
+            None if doc.text.is_empty() => None,
+            _ => Some(MemoryAuthor::Outside),
+        };
+        doc.reply(dir, author)
+    }
+
     pub(super) fn load(c: &Context) -> Result<Self, String> {
         let dir = memory::dir(c)?;
-        let seen = match memory::read(&dir.join(memory::STATE), 4096)? {
+        let seen = match memory::read(&dir.join(memory::STATE), 8192)? {
             Some(data) => serde_json::from_str(&data).map_err(|_| IO)?,
             None => Seen::default(),
         };
@@ -89,21 +113,17 @@ impl State {
             return Err(CONFLICT.into());
         }
         if !self.seen.digest.is_empty() && self.seen.digest != digest {
-            notes.insert_str(0,"Memory changed outside this chat since you last saw it. Use only the current notes.\n");
+            notes.insert_str(
+                0,
+                "Memory changed outside this chat since you last saw it. Use only the current notes.\n",
+            );
         }
         Ok((digest, notes))
     }
     pub(super) fn begin(&mut self, job: &Job, host: &dyn Host, digest: String, include: bool) {
         self.removed.clear();
         self.include = include;
-        self.allowed = include
-            && host.current(
-                &job.context,
-                &ChatAction::MemoryRead {
-                    generation: job.key.generation,
-                    document: "index".into(),
-                },
-            );
+        self.allowed = include && host.current(&job.context, &job.memory_permission());
         self.automatic = job.automatic;
         self.owner_text = if job.automatic {
             String::new()
@@ -159,7 +179,7 @@ impl Writer {
         let dir = memory::dir(c)?;
         let (doc, text, undo) = match action {
             ChatAction::MemoryRead { document, .. } => {
-                return Document::load(&dir, &document)?.reply(&dir)
+                return self.memory.reply(&dir, Document::load(&dir, &document)?)
             }
             ChatAction::MemorySave {
                 document,
@@ -188,8 +208,8 @@ impl Writer {
             }
             _ => return Err(INVALID.into()),
         };
-        self.save_document(&dir, doc, &text, false, undo)?
-            .reply(&dir)
+        let saved = self.save_document(&dir, doc, &text, false, undo)?;
+        self.memory.reply(&dir, saved)
     }
 
     fn save_document(
@@ -212,6 +232,28 @@ impl Writer {
         let after = new.text.lines().collect::<std::collections::HashSet<_>>();
         let added = new.text.lines().find(|line| !before.contains(line));
         let removed = !before.is_subset(&after);
+        let author = if bot {
+            MemoryAuthor::Bot
+        } else {
+            MemoryAuthor::You
+        };
+        let change = if undo {
+            MemoryChange::Undone
+        } else if removed && added.is_none() {
+            MemoryChange::Forgotten
+        } else if removed || (!index && !old.text.is_empty()) {
+            MemoryChange::Corrected
+        } else {
+            MemoryChange::Added
+        };
+        let topics = memory::topics(dir)?;
+        self.memory.seen.authors.retain(|name, _| {
+            matches!(name.as_str(), "index" | "instructions") || topics.contains(name)
+        });
+        self.memory
+            .seen
+            .authors
+            .insert(new.name.clone(), (new.revision.clone(), author));
         let turn = self.active.as_ref().map(|a| a.key.turn.clone());
         let first = index && !new.text.is_empty() && !self.memory.seen.first_saved;
         self.memory.seen.first_saved |= first;
@@ -263,6 +305,8 @@ impl Writer {
                 fact,
                 undo: token,
                 first,
+                author: Some(author),
+                change: Some(change),
             },
             Durability::Sync,
         )?;
@@ -335,8 +379,14 @@ impl Writer {
                 return Err(INVALID.into());
             }
             let value = get("fact")?;
-            if !self.journal.page(None)?.records.iter().any(|r|r.seq>self.memory.floor() && r.source!="automatic" && matches!(&r.item,ChatItem::User{text,..} if text.lines().any(|s|s.trim()==value))){
-                return Err(INVALID.into())
+            let from_owner = self.journal.page(None)?.records.iter().any(|r| {
+                r.seq > self.memory.floor()
+                    && matches!(r.source.as_str(), "desktop" | "browser")
+                    && matches!(&r.item, ChatItem::User { text, .. }
+                        if text.lines().any(|s| s.trim() == value))
+            });
+            if !from_owner {
+                return Err(INVALID.into());
             }
         }
         let text = if op == "memory_write" {
@@ -346,9 +396,12 @@ impl Writer {
             let text = get("text")?;
             if name == "instructions" {
                 let request = self.memory.owner_text.to_lowercase();
-                if !["instructions", "instruksi", "soul.md", "cara kerja"]
+                if ["don't", "do not", "never", "jangan", "tidak boleh"]
                     .iter()
                     .any(|k| request.contains(k))
+                    || !["instructions", "instruksi", "soul.md", "cara kerja"]
+                        .iter()
+                        .any(|k| request.contains(k))
                     || ![
                         "set", "edit", "change", "update", "write", "add", "remove", "delete",
                         "ubah", "tulis", "tambah", "hapus", "atur",

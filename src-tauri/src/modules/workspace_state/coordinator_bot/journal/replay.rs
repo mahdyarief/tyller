@@ -11,11 +11,17 @@ impl Index {
             document,
             fact,
             undo,
+            author,
             ..
         } = &r.item
         {
             return r.request.is_none()
-                && r.source == "bot"
+                && r.source
+                    == if *author == Some(MemoryAuthor::You) {
+                        "you"
+                    } else {
+                        "bot"
+                    }
                 && document.len() <= 40
                 && fact.len() <= 512
                 && undo.len() <= 32

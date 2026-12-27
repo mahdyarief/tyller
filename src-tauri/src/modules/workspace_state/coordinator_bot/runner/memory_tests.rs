@@ -172,6 +172,12 @@ fn outside_change_invalidates_preview_and_tool_never_echoes_secrets() {
         json!({"document":"build","text":"cargo test"}),
     )
     .unwrap();
+    call(
+        &mut w,
+        "write",
+        json!({"document":"build","text":"cargo test"}),
+    )
+    .unwrap();
     assert_eq!(
         call(&mut w, "read", json!({"document":"build"})).unwrap()["notes"],
         "cargo test"
@@ -236,4 +242,82 @@ fn unticked_memory_survives_restart_for_the_handover_only() {
     let j = start(&mut w, &h, p, "c", "Second");
     assert!(j.extra.contains("style sentinel"));
     finish(&mut w, j);
+}
+
+#[test]
+fn author_tracks_only_the_saved_revision_and_receipts_classify_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let p = temp.path();
+    let h = Fake::default();
+    let mut w = reopen(p);
+    let read = |writer: &mut Writer| {
+        let action = ChatAction::MemoryRead {
+            generation: 1,
+            document: "index".into(),
+        };
+        let (
+            ChatReply::Memory {
+                author, revision, ..
+            },
+            _,
+        ) = writer.apply(&h, fresh(p), action).unwrap()
+        else {
+            panic!()
+        };
+        (author, revision)
+    };
+    let job = start(&mut w, &h, p, "record", "Save this");
+    call(&mut w, "remember", json!({"fact":"first"})).unwrap();
+    call(
+        &mut w,
+        "update",
+        json!({"previous":"first","fact":"second"}),
+    )
+    .unwrap();
+    call(&mut w, "forget", json!({"fact":"second"})).unwrap();
+    finish(&mut w, job);
+    drop(w);
+    let mut w = reopen(p);
+    let (by, revision) = read(&mut w);
+    assert_eq!(by, Some(MemoryAuthor::Bot));
+    let changes = w
+        .journal
+        .page(None)
+        .unwrap()
+        .records
+        .into_iter()
+        .filter_map(|r| match r.item {
+            ChatItem::MemoryUpdated {
+                author: Some(MemoryAuthor::Bot),
+                change,
+                ..
+            } => change,
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        changes,
+        [
+            MemoryChange::Added,
+            MemoryChange::Corrected,
+            MemoryChange::Forgotten
+        ]
+    );
+    let save = ChatAction::MemorySave {
+        generation: 1,
+        document: "index".into(),
+        revision,
+        text: "edited by owner".into(),
+    };
+    w.apply(&h, fresh(p), save).unwrap();
+    drop(w);
+    let mut w = reopen(p);
+    assert_eq!(read(&mut w).0, Some(MemoryAuthor::You));
+    std::fs::write(
+        memory::dir(&fresh(p)).unwrap().join("MEMORY.md"),
+        "edited outside",
+    )
+    .unwrap();
+    w.blocked = true;
+    assert_eq!(read(&mut w).0, Some(MemoryAuthor::Outside));
 }

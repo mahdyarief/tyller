@@ -203,11 +203,16 @@ impl Disk {
                 }
                 sync(&dest)?;
             }
-            if name == "MEMORY.md"
-                || name == "SOUL.md"
-                || name == "notes.md"
-                || name.to_string_lossy().ends_with(".jsonl")
-            {
+            if name == "MEMORY.md" || name == "SOUL.md" || name == "notes.md" {
+                // External edits must pass the same checks before making another copy.
+                let text = super::super::memory::read(&entry.path(), super::super::CONTEXT_BYTES)
+                    .map_err(io::Error::other)?
+                    .ok_or(io::ErrorKind::NotFound)?;
+                super::super::memory::check(&text).map_err(io::Error::other)?;
+                let mut out = private(&archive.path().join(name))?;
+                out.write_all(text.as_bytes())?;
+                out.sync_all()?;
+            } else if name.to_string_lossy().ends_with(".jsonl") {
                 let mut out = private(&archive.path().join(name))?;
                 io::copy(&mut File::open(entry.path())?, &mut out)?;
                 out.sync_all()?;

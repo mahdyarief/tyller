@@ -26,7 +26,7 @@ pub struct Context {
 // still allows history, but cannot authorize a new turn or background work.
 fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
     match action {
-        ChatAction::Snapshot {} | ChatAction::Page { .. } => true,
+        ChatAction::Snapshot {} | ChatAction::Page { .. } | ChatAction::MemoryRead { .. } => true,
         ChatAction::ConfigureWake { .. }
         | ChatAction::AssignWake { .. }
         | ChatAction::Policy { .. } => pref.is_some_and(|p| p.enabled),
@@ -39,12 +39,13 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
         && match action {
             ChatAction::Archive {} => false,
             ChatAction::Policy { .. } => grant.manage && grant.approve && grant.assign,
-            ChatAction::Snapshot {} | ChatAction::Page { .. } => true,
+            ChatAction::Snapshot {} | ChatAction::Page { .. } | ChatAction::MemoryRead { .. } => {
+                true
+            }
             ChatAction::ConfigureWake { enabled, .. } => grant.manage && (!enabled || grant.assign),
             ChatAction::AssignWake { .. } | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
-            ChatAction::MemoryRead { .. }
-            | ChatAction::MemorySave { .. }
+            ChatAction::MemorySave { .. }
             | ChatAction::MemoryUndo { .. }
             | ChatAction::ConfirmEngine { .. }
             | ChatAction::SelectEngine { .. }

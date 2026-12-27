@@ -142,7 +142,16 @@ impl Document {
         } else {
             None
         };
-        let revision = fingerprint((dir, name, &data, &legacy))?;
+        let modified = if data.is_some() {
+            Some(
+                file.symlink_metadata()
+                    .and_then(|m| m.modified())
+                    .map_err(|_| IO)?,
+            )
+        } else {
+            None
+        };
+        let revision = fingerprint((dir, name, &data, &legacy, modified))?;
         let old = legacy.is_some();
         let text = data.or(legacy).unwrap_or_default();
         check(&text)?;
@@ -153,8 +162,9 @@ impl Document {
             legacy: old,
         })
     }
-    pub fn reply(self, dir: &Path) -> Result<ChatReply, String> {
+    pub fn reply(self, dir: &Path, author: Option<MemoryAuthor>) -> Result<ChatReply, String> {
         Ok(ChatReply::Memory {
+            author,
             document: self.name,
             text: self.text,
             revision: self.revision,
@@ -192,8 +202,13 @@ impl Document {
                 builder.create(root).map_err(|_| IO)?;
             }
         }
-        if Self::load(dir, &self.name)?.revision != self.revision {
+        let current = Self::load(dir, &self.name)?;
+        if current.revision != self.revision {
             return Err(CONFLICT.into());
+        }
+        // A retry must not advance the topic mtime and invalidate this turn.
+        if !self.legacy && !value.is_empty() && current.text == value {
+            return Ok(current);
         }
         if topic(&self.name) && value.is_empty() {
             if file.try_exists().map_err(|_| IO)? {

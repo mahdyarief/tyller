@@ -123,13 +123,7 @@ impl Host for AppHandle {
             job.automatic,
             job.include_memory
                 && self.bridge_available()
-                && self.current(
-                    &job.context,
-                    &ChatAction::MemoryRead {
-                        generation: job.key.generation,
-                        document: "index".into(),
-                    },
-                ),
+                && self.current(&job.context, &job.memory_permission()),
         )?;
         (entry.adapter)(Start {
             app: Some(self.clone()),
@@ -217,7 +211,18 @@ impl Writer {
             revision: 0,
             turn: turn.map(String::from),
             request: None,
-            source: "bot".into(),
+            source: if matches!(
+                item,
+                ChatItem::MemoryUpdated {
+                    author: Some(MemoryAuthor::You),
+                    ..
+                }
+            ) {
+                "you"
+            } else {
+                "bot"
+            }
+            .into(),
             engine: self.selection.engine,
             model: self.selection.model.clone(),
             item,
@@ -351,15 +356,15 @@ impl Writer {
                 ));
             }
         }
+        if matches!(action, ChatAction::MemoryRead { .. }) {
+            return Ok((self.document(&c, action)?, false));
+        }
         if self.blocked {
             return Err(BLOCKED.into());
         }
         match action {
-            ChatAction::MemoryRead { .. }
-            | ChatAction::MemorySave { .. }
-            | ChatAction::MemoryUndo { .. } => {
-                let changed = !matches!(action, ChatAction::MemoryRead { .. });
-                return Ok((self.document(&c, action)?, changed));
+            ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
+                return Ok((self.document(&c, action)?, true));
             }
             ChatAction::SendMessage { request, text, .. } => {
                 memory::check(&text)?;

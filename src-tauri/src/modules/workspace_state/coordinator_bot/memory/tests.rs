@@ -122,3 +122,17 @@ fn links_cannot_escape() {
         assert!(Document::load(d, name).is_err())
     }
 }
+
+#[test]
+fn externally_added_secrets_are_not_archived() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().join("w");
+    let key = SpaceKey {
+        id: "s".into(),
+        root: "r".into(),
+    };
+    let _handle = journal::open(&workspace, &key).unwrap();
+    let dir = journal::directory(&workspace, &key).unwrap();
+    disk::write(dir.join("SOUL.md"), "password=synthetic").unwrap();
+    assert!(journal::archive(&workspace, &key, temp.path()).is_err());
+}
