@@ -164,20 +164,19 @@ impl Stream for FakeStream {
         }
     }
 }
+fn alternatives() -> impl Iterator<Item = ChatEngine> {
+    registry::entries()
+        .filter(|entry| entry.tools && entry.id != ChatEngine::Codex)
+        .map(|entry| entry.id)
+}
 impl Host for Fake {
     fn bridge_available(&self) -> bool {
         !self.missing_bridge.load(SeqCst)
     }
     fn catalog(&self) -> Vec<ChatEngine> {
-        vec![
-            ChatEngine::Claude,
-            ChatEngine::Codex,
-            ChatEngine::OpenCode,
-            ChatEngine::OpenClaude,
-            ChatEngine::CommandCode,
-            ChatEngine::Antigravity,
-            ChatEngine::Kilo,
-        ]
+        std::iter::once(ChatEngine::Codex)
+            .chain(alternatives())
+            .collect()
     }
     fn policy(&self, c: &Context, _: ChatEngine) -> Result<context::Policy, String> {
         Ok(context::Policy {

@@ -166,6 +166,15 @@ fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
         ));
         Box::new(s).end(WAIT).unwrap();
         let mut s = for_engine(engine, "cancel", model);
+        for method in [
+            "session/request_permission",
+            "terminal/create",
+            "fs/write_text_file",
+            "web/fetch",
+        ] {
+            let request = json!({"jsonrpc":"2.0","id":42,"method":method});
+            assert!(matches!(s.handle(request), Err(e) if e == DENIED));
+        }
         s.cancel().unwrap();
         Box::new(s).end(WAIT).unwrap();
         for (mode, reason) in [("denied", DENIED), ("error", "login_required")] {

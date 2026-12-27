@@ -95,3 +95,25 @@ with tempfile.TemporaryDirectory() as d:
         .unwrap();
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn missing_login_and_changed_install_fail_closed_for_each_layout() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for engine in [
+        ChatEngine::OpenClaude,
+        ChatEngine::CommandCode,
+        ChatEngine::Antigravity,
+        ChatEngine::Kilo,
+    ] {
+        let layout = mounts(engine).unwrap();
+        let local = Mounts {
+            package: layout.package,
+            login: layout.login,
+            changed: AtomicBool::new(false),
+        };
+        assert_eq!(local.ready(root), engine == ChatEngine::Kilo);
+        local.mark_changed();
+        assert!(!local.ready(root));
+    }
+}

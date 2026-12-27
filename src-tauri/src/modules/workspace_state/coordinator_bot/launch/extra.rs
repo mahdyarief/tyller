@@ -154,8 +154,8 @@ pub(in super::super) fn reason(engine: ChatEngine) -> ChatReason {
         if m.changed.load(Ordering::Relaxed) {
             return ChatReason::InstallChanged;
         }
-        if let Some(home) = dirs::home_dir() {
-            if !m.login_ok(&home) {
+        if let Some(profile) = Profile::installed(engine) {
+            if profile.binary.is_file() && !m.login_ok(&profile.profile) {
                 return ChatReason::LoginRequired;
             }
         }
@@ -231,7 +231,8 @@ fn fingerprint(node: &Path, package: &Path) -> io::Result<String> {
         }
         Ok(())
     }
-    if !node.symlink_metadata()?.is_file()
+    if node.canonicalize()? != node
+        || !node.symlink_metadata()?.is_file()
         || node.metadata()?.mode() & 0o111 == 0
         || package.canonicalize()? != package
         || !package.is_dir()
