@@ -10,6 +10,7 @@ use std::{
 mod drive;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
+mod selection;
 mod teardown;
 pub(super) use teardown::recover;
 pub(in super::super) use teardown::remove;
@@ -23,7 +24,11 @@ type Slot = Arc<Mutex<Option<Writer>>>;
 static SPACES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Default::default);
 
 trait Host: Send + Sync {
-    fn available(&self) -> bool;
+    fn available(&self, engine: ChatEngine) -> bool;
+    fn catalog(&self) -> Vec<ChatEngine>;
+    fn policy(&self, c: &Context, engine: ChatEngine) -> Result<context::Policy, String>;
+    fn work(&self, c: &Context) -> Result<context::Work, String>;
+    fn notes(&self, c: &Context) -> Result<String, String>;
     fn current(&self, c: &Context, action: &ChatAction) -> bool;
     fn begin(&self, _job: &Job) -> Result<(), String> {
         Ok(())
@@ -34,8 +39,23 @@ trait Host: Send + Sync {
 }
 
 impl Host for AppHandle {
-    fn available(&self) -> bool {
-        codex::Codex.available()
+    fn catalog(&self) -> Vec<ChatEngine> {
+        context::catalog(self)
+    }
+    fn policy(&self, c: &Context, engine: ChatEngine) -> Result<context::Policy, String> {
+        context::policy(self, c, engine)
+    }
+    fn work(&self, c: &Context) -> Result<context::Work, String> {
+        context::work(self, c)
+    }
+    fn notes(&self, c: &Context) -> Result<String, String> {
+        context::notes(c)
+    }
+    fn available(&self, engine: ChatEngine) -> bool {
+        match engine {
+            ChatEngine::Codex => codex::Codex.available(),
+            ChatEngine::Claude => claude::Claude.available(),
+        }
     }
     fn current(&self, c: &Context, action: &ChatAction) -> bool {
         !super::super::session_ending()
@@ -79,26 +99,20 @@ impl Host for AppHandle {
                 expires: Instant::now() + Duration::from_secs(620),
             },
         )?;
-        let settings = super::super::team_store::load(&super::super::team_store::path(
-            &job.context.workspace,
-            &job.key.space.id,
-            &job.key.space.root,
-        )?)?
-        .coordinator
-        .filter(|s| s.provider.as_deref().is_none_or(|p| p == "codex"));
-        let context = settings
-            .as_ref()
-            .and_then(|s| s.instructions.clone())
-            .unwrap_or_default();
-        if context.len() > CONTEXT_BYTES {
-            return Err(BLOCKED.into());
+        if self.policy(&job.context, job.engine)? != job.policy {
+            return Err(STALE.into());
         }
-        codex::Codex.start(Start {
+        let adapter: &dyn Adapter = match job.engine {
+            ChatEngine::Codex => &codex::Codex,
+            ChatEngine::Claude => &claude::Claude,
+        };
+        adapter.start(Start {
             app: self.clone(),
             key: job.key.clone(),
-            model: settings.and_then(|s| s.model),
+            model: job.policy.model.clone(),
             input: job.input.clone(),
-            context,
+            context: job.extra.clone(),
+            resume: job.resume.clone(),
             bridge,
         })
     }
@@ -110,29 +124,14 @@ impl Host for AppHandle {
     }
 }
 
-struct Job {
-    key: TurnKey,
-    context: Context,
-    input: String,
-}
-impl Job {
-    fn authorized(&self, host: &dyn Host) -> bool {
-        host.current(
-            &self.context,
-            &ChatAction::SendMessage {
-                generation: self.key.generation,
-                request: String::new(),
-                text: String::new(),
-            },
-        )
-    }
-}
+use selection::Job;
 
 struct Active {
     key: TurnKey,
     stopped: bool,
 }
 struct Writer {
+    selection: selection::Selection,
     workspace: PathBuf,
     space: SpaceKey,
     journal: Box<dyn Journal>,
@@ -152,6 +151,7 @@ impl Writer {
             return Err(STALE.into());
         }
         let mut writer = Self {
+            selection: selection::Selection::recover(&*journal, &snapshot)?,
             workspace: c.workspace.clone(),
             space: c.space.clone(),
             journal,
@@ -189,8 +189,8 @@ impl Writer {
             turn: turn.map(String::from),
             request: None,
             source: "bot".into(),
-            engine: ChatEngine::Codex,
-            model: None,
+            engine: self.selection.engine,
+            model: self.selection.model.clone(),
             item,
         };
         match self.journal.append(record, durability) {
@@ -252,6 +252,7 @@ impl Writer {
         }
         if self.change.activation_epoch != c.activation {
             self.invalidate(host)?;
+            self.selection.clear();
             self.change.activation_epoch = c.activation;
         }
         let generation = match action {
@@ -272,9 +273,22 @@ impl Writer {
                         generation: snapshot.change.generation,
                     },
                 );
-                snapshot.available = host.available() && !self.blocked;
+                snapshot.engine = self.selection.engine;
+                let catalog = host.catalog();
+                snapshot.available = catalog.contains(&snapshot.engine)
+                    && host.available(snapshot.engine)
+                    && !self.blocked;
+                let engines = host
+                    .current(
+                        &c,
+                        &ChatAction::SelectEngine {
+                            engine: snapshot.engine,
+                            generation: snapshot.change.generation,
+                        },
+                    )
+                    .then_some(catalog);
                 snapshot.read_only |= self.blocked;
-                return Ok((ChatReply::Snapshot { snapshot }, false));
+                return Ok((ChatReply::Snapshot { snapshot, engines }, false));
             }
             ChatAction::Archive {} => {
                 if !matches!(c.caller, Caller::Desktop(_)) {
@@ -298,6 +312,7 @@ impl Writer {
                 ))
             }
             ChatAction::SendMessage { generation, .. }
+            | ChatAction::ConfirmEngine { generation, .. }
             | ChatAction::SelectEngine { generation, .. }
             | ChatAction::Stop { generation, .. } => generation,
         };
@@ -324,9 +339,11 @@ impl Writer {
         }
         match action {
             ChatAction::SendMessage { request, text, .. } => {
-                if !host.available() {
+                let engine = self.selection.engine;
+                if !host.available(engine) {
                     return Err("engine_unavailable".into());
                 }
+                let policy = host.policy(&c, engine)?;
                 let mut bytes = [0; 16];
                 getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
                 let key = TurnKey {
@@ -339,9 +356,14 @@ impl Writer {
                     Caller::Desktop(_) => "desktop",
                     Caller::Browser(_) => "browser",
                 };
-                let receipt =
-                    self.journal
-                        .accept(&request, &text, &key, source, ChatEngine::Codex, None)?;
+                let receipt = self.journal.accept(
+                    &request,
+                    &text,
+                    &key,
+                    source,
+                    engine,
+                    policy.model.as_deref(),
+                )?;
                 if receipt.duplicate {
                     let original = self.journal.read(receipt.seq)?.ok_or(BLOCKED)?;
                     if original.request.as_ref() != Some(&request)
@@ -351,6 +373,11 @@ impl Writer {
                     }
                 } else {
                     self.queue.push_back(Job {
+                        engine,
+                        seq: receipt.seq,
+                        policy,
+                        extra: String::new(),
+                        resume: None,
                         key: TurnKey {
                             turn: receipt.turn.clone(),
                             ..key
@@ -378,24 +405,14 @@ impl Writer {
                 self.queue.remove(index);
             }
             ChatAction::SelectEngine { engine, .. } => {
-                let ChatEngine::Codex = engine;
-                let snapshot = self.journal.snapshot(c.activation)?;
-                if self.active.is_some()
-                    || !self.queue.is_empty()
-                    || snapshot.active_turn.is_some()
-                    || snapshot.state == Some(TurnState::AwaitingApproval)
-                {
-                    return Err("turn_busy".into());
-                }
-                // Active is only cleared after the last grant has been revoked.
-                self.append(
-                    None,
-                    ChatItem::EngineChanged {
-                        generation: generation.checked_add(1).ok_or(BLOCKED)?,
-                    },
-                    Durability::Sync,
-                )?;
+                return Ok((self.preview(host, &c, engine)?, false))
             }
+            ChatAction::ConfirmEngine {
+                engine,
+                review,
+                sharing,
+                ..
+            } => self.confirm(host, &c, engine, &review, sharing)?,
             _ => unreachable!(),
         }
         Ok((

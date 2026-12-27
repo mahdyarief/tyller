@@ -6,6 +6,8 @@ use crate::modules::{
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, Webview};
 
+mod claude;
+mod context;
 mod contract;
 pub use contract::*;
 
@@ -23,7 +25,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::Snapshot {} | ChatAction::Page { .. } => true,
             ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
-            ChatAction::SelectEngine { .. } => grant.manage,
+            ChatAction::ConfirmEngine { .. } | ChatAction::SelectEngine { .. } => grant.manage,
         }
 }
 

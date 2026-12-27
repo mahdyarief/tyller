@@ -35,6 +35,7 @@ pub struct TurnKey {
 #[serde(rename_all = "camelCase")]
 pub enum ChatEngine {
     Codex,
+    Claude,
 }
 
 #[derive(Debug, Deserialize, Type)]
@@ -61,6 +62,12 @@ pub enum ChatAction {
     Stop {
         turn: String,
         generation: u64,
+    },
+    ConfirmEngine {
+        engine: ChatEngine,
+        generation: u64,
+        review: String,
+        sharing: Sharing,
     },
     SelectEngine {
         engine: ChatEngine,
@@ -185,9 +192,37 @@ pub struct ChatSnapshot {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
-    Archived { path: String },
-    Snapshot { snapshot: ChatSnapshot },
-    Page { page: ChatPage },
-    Accepted { request: String, turn: String },
-    Changed { change: ChatChanged },
+    Preview {
+        review: String,
+        cursor: u64,
+        full: String,
+        without_notes: String,
+        model: Option<String>,
+    },
+    Archived {
+        path: String,
+    },
+    Snapshot {
+        snapshot: ChatSnapshot,
+        #[specta(optional)]
+        engines: Option<Vec<ChatEngine>>,
+    },
+    Page {
+        page: ChatPage,
+    },
+    Accepted {
+        request: String,
+        turn: String,
+    },
+    Changed {
+        change: ChatChanged,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Sharing {
+    Full,
+    WithoutNotes,
+    Empty,
 }
