@@ -1,46 +1,168 @@
-import { For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
-import { historyLabel } from "./Engine";
-import { EventLinks } from "./Events";
-import { type rows, turnStatus } from "./history";
+import { historyLabel, name } from "./Engine";
+import { TaskCard } from "./Events";
+import { type HistoryEntry, turnStatus } from "./history";
 import { directTitle } from "./Policy";
 import { wakeLabel } from "./Wake";
 
+function recovery(reason: string | null | undefined, agent: string) {
+  switch (reason) {
+    case "login_required":
+      return `Sign in to ${agent} in a terminal, then send a new message.`;
+    case "quota_exhausted":
+      return "Quota reached. Wait for it to reset or choose another agent.";
+    case "model_unavailable":
+      return "Model unavailable. Choose the CLI default or another model.";
+    case "stale_context":
+      return "Settings changed. Check the agent and send a new message.";
+    case "engine_operation_denied":
+      return "An action was blocked. Review permissions before continuing.";
+    case "engine_version_failed":
+      return `Unsupported ${agent} version. Check the installation or choose another agent.`;
+    case "engine_grant_failed":
+      return "Agent access was denied. Check Space permissions.";
+    case "engine_stage_failed":
+      return "Couldn’t prepare the working folder. Check storage and permissions.";
+    case "engine_bridge_missing":
+    case "engine_bridge_spawn":
+    case "engine_bridge_failed":
+      return "Couldn’t connect to the local tools. Restart Tyller.";
+    case "engine_spawn_failed":
+      return "Couldn’t start the agent. Check that Python 3 is installed.";
+    case "engine_code_host_failed":
+      return "Codex couldn’t start its tools. Check the Codex installation.";
+    case "engine_launch_failed":
+    case "engine_startup_failed":
+    case "engine_unavailable":
+      return `${agent} couldn’t start. Check its installation or choose another agent.`;
+    default:
+      return `${agent} couldn’t finish. Check the details before sending another message.`;
+  }
+}
+
+function Progress(props: { row: HistoryEntry }) {
+  const [now, setNow] = createSignal(Date.now());
+  createEffect(
+    () => props.row.started,
+    (started) => {
+      if (!started) return;
+      const timer = setInterval(() => setNow(Date.now()), 1000);
+      onCleanup(() => clearInterval(timer));
+    },
+  );
+  const seconds = () =>
+    props.row.started ? Math.floor((now() - props.row.started) / 1000) : 0;
+  return (
+    <p role="status" class="text-koma-dim">
+      {props.row.state === "running"
+        ? "Working…"
+        : `Waiting for ${name(props.row.record.engine)}…`}
+      <Show when={seconds() > 0}> · {seconds()}s</Show>
+    </p>
+  );
+}
+
+function Details(props: { row: HistoryEntry }) {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <details
+      class="text-koma-dim"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary class="cursor-pointer">
+        {props.row.previousFailure
+          ? "Earlier reply failed"
+          : "Technical details"}
+      </summary>
+      <Show when={open()}>
+        <For each={props.row.events} keyed={(event) => event.seq}>
+          {(event) => (
+            <p class="whitespace-pre-wrap">
+              {historyLabel(event()).filter(Boolean).join(" · ")}
+            </p>
+          )}
+        </For>
+      </Show>
+    </details>
+  );
+}
+
 export function HistoryRow(props: {
-  row: ReturnType<typeof rows>[number];
+  row: HistoryEntry;
   session?: WorkerSession;
 }) {
-  const record = () => props.row.record;
-  const status = () => {
-    const item = record().item;
-    if (item.kind === "turn") return turnStatus[item.state];
-    if (item.kind === "effectEnded") return item.success ? "Done" : "Failed";
-    return "Working";
+  const row = () => props.row;
+  const agent = () => name(row().record.engine);
+  const waiting = () =>
+    !row().answer &&
+    (row().state === "queued" ||
+      row().state === "accepted" ||
+      row().state === "running");
+  const notice = () => {
+    const { record } = row();
+    if (record.item.kind === "worker" && !row().worker)
+      return record.item.summary;
+    if (record.item.kind === "tool" && directTitle(record.item))
+      return record.item.summary;
   };
   return (
-    <article class="border-b border-koma-border py-2 [overflow-wrap:anywhere]">
-      <Show when={props.row.events} fallback={
-        <>
-          <strong class="text-koma-dim">
-            {wakeLabel(record()) ?? directTitle(record().item) ?? historyLabel(record())[0]}
-          </strong>
-          <p class="whitespace-pre-wrap">{historyLabel(record())[1]}</p>
-          <EventLinks item={record().item} session={props.session} />
-        </>
-      }>
-        {(events) => (
-          <details>
-            <summary class="cursor-pointer">
-              <strong>{status()}</strong>
-              <Show when={record().item.kind === "turn" && historyLabel(record())[1]}>
-                {(reason) => <span> · {reason()}</span>}
-              </Show>
-            </summary>
-            <For each={events()} keyed={event => event.seq}>
-              {(event) => <p class="text-koma-dim">{historyLabel(event()).filter(Boolean).join(" · ")}</p>}
-            </For>
-          </details>
+    <article class="flex min-w-0 flex-col gap-1 py-2 [overflow-wrap:anywhere]">
+      <Show when={row().user}>
+        {(message) => (
+          <p class="max-w-[90%] self-end rounded-xl bg-koma-active px-3 py-2 whitespace-pre-wrap">
+            <Show when={wakeLabel(row().record)}>
+              {(label) => <strong>{label()} · </strong>}
+            </Show>
+            {message()}
+          </p>
         )}
+      </Show>
+      <Show when={row().worker}>
+        <TaskCard row={row()} session={props.session} />
+      </Show>
+      <Show when={notice()}>
+        {(text) => <p class="text-koma-dim">{text()}</p>}
+      </Show>
+      <Show when={row().answer}>
+        {(answer) => (
+          <>
+            <Show when={row().showAgent}>
+              <strong class="text-koma-dim">{agent()}</strong>
+            </Show>
+            <p class="whitespace-pre-wrap">
+              <For each={answer()} keyed={false}>
+                {(part) => <span>{part()}</span>}
+              </For>
+            </p>
+            <Show when={row().truncated}>
+              <p class="text-koma-dim">Reply shortened</p>
+            </Show>
+          </>
+        )}
+      </Show>
+      <Show when={waiting()}>
+        <Progress row={row()} />
+      </Show>
+      <Show when={row().state === "failed" && !row().previousFailure}>
+        <p role="alert">{recovery(row().reason, agent())}</p>
+      </Show>
+      <Show when={row().state === "uncertain"}>
+        <p role="alert">
+          {turnStatus.uncertain}. Check history and tasks before trying again.
+        </p>
+      </Show>
+      <Show
+        when={row().state === "cancelled" || row().state === "awaitingApproval"}
+      >
+        <p class="text-koma-dim">
+          {row().state === "cancelled"
+            ? "Reply stopped"
+            : "Waiting for approval"}
+        </p>
+      </Show>
+      <Show when={row().events.length}>
+        <Details row={row()} />
       </Show>
     </article>
   );
