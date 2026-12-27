@@ -212,7 +212,7 @@ impl TaskLists {
                 return Ok(task.clone());
             }
         }
-        if !s.rates.entry(pane.into()).or_default().allow(now) {
+        if !s.rates.entry(pane).or_default().allow(now) {
             return Err("rate_limited".into());
         }
         let task = task_list::create_with_criteria(&mut s.list, title, note, criteria, now)

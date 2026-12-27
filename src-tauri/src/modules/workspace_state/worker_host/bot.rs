@@ -105,6 +105,31 @@ impl Workers {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+impl Workers {
+    pub(crate) fn install_test_worker(&mut self, owner: Owner) {
+        let mut run = super::tests::live("s");
+        run.epoch = 1;
+        run.coordinator = Some(owner.clone());
+        self.live.insert("worker-1".into(), run);
+        self.bots
+            .insert("s".into(), delegation::Board::new(owner, 1));
+    }
+    pub(crate) fn test_agents(&self, owner: &Owner) -> Value {
+        agents(self.live.iter(), owner, None).unwrap()
+    }
+    pub(crate) fn test_report(
+        &mut self,
+        path: &std::path::Path,
+        message: &str,
+    ) -> super::super::coordinator_bot::events::Batch {
+        let board = self.bots.get_mut("s").unwrap();
+        assert!(visible(&self.live["worker-1"], &board.owner));
+        board.events.push("worker-1", Some(5), message.into());
+        board.events.take(path, &board.owner).unwrap()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,30 +196,5 @@ mod tests {
         std::fs::write(&path, b"bad").unwrap();
         assert!(lists.bot_tasks("s", &path).is_err());
         assert_eq!(std::fs::read(path).unwrap(), b"bad");
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-impl Workers {
-    pub(crate) fn install_test_worker(&mut self, owner: Owner) {
-        let mut run = super::tests::live("s");
-        run.epoch = 1;
-        run.coordinator = Some(owner.clone());
-        self.live.insert("worker-1".into(), run);
-        self.bots
-            .insert("s".into(), delegation::Board::new(owner, 1));
-    }
-    pub(crate) fn test_agents(&self, owner: &Owner) -> Value {
-        agents(self.live.iter(), owner, None).unwrap()
-    }
-    pub(crate) fn test_report(
-        &mut self,
-        path: &std::path::Path,
-        message: &str,
-    ) -> super::super::coordinator_bot::events::Batch {
-        let board = self.bots.get_mut("s").unwrap();
-        assert!(visible(&self.live["worker-1"], &board.owner));
-        board.events.push("worker-1", Some(5), message.into());
-        board.events.take(path, &board.owner).unwrap()
     }
 }
