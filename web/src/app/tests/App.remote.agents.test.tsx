@@ -215,6 +215,23 @@ function headerAgents(view: ReturnType<typeof render>) {
   return button;
 }
 
+function togglePanel() {
+  fireEvent.keyDown(document.body, { key: "y", ctrlKey: true, shiftKey: true });
+  flush();
+}
+
+async function openControls(view: ReturnType<typeof render>) {
+  fireEvent.click(headerAgents(view));
+  expect(commands.workspaceCommand).toHaveBeenCalledWith({
+    kind: "openTab", spaceId: "a", activate: true,
+    tab: { kind: "preview", url: "tyller://Coordinator" },
+  });
+  const old = store()["space:a"] as { tabs: unknown[]; tabMru: number[] };
+  const chat = { id: 99, title: "Coordinator", kind: "preview", cold: true, url: "tyller://Coordinator" };
+  publish({ ...store(), "space:a": { ...old, activeTabId: 99, tabMru: [99, ...old.tabMru], tabs: [...old.tabs, chat] } });
+  fireEvent.click(await view.findByLabelText("Chat settings"));
+}
+
 async function mount() {
   const view = render(() => <App tabs={fakeTabs} />);
   await Promise.resolve();
@@ -265,6 +282,11 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
   const button = await view.findByRole("button", { name: /Agents.*1 waiting/ });
   await vi.dynamicImportSettled();
   fireEvent.click(button);
+  expect(commands.workspaceCommand).toHaveBeenCalledWith({
+    kind: "openTab", spaceId: "a", activate: true, tab: { kind: "preview", url: "tyller://Coordinator" },
+  });
+  expect(view.queryByRole("complementary", { name: "Agents" })).toBeNull();
+  togglePanel();
   await view.findByRole("complementary", { name: "Agents" });
   update(false, 5);
   expect(header()).toBeNull();
@@ -444,7 +466,7 @@ it("offers no adopt button for a split tab when the host names no pane", async (
     return { runs: [] };
   };
   const view = await mount();
-  fireEvent.click(headerAgents(view));
+  await openControls(view);
   await view.findByRole("button", { name: "Start" });
   expect(view.queryByRole("button", { name: "Let it use workers" })).toBeNull();
   expect(bound).toEqual([]);
@@ -540,7 +562,7 @@ it("adopts an agent in an inactive split pane and pastes into its pane without E
     return { runs: [] };
   };
   const view = await mount();
-  fireEvent.click(headerAgents(view));
+  await openControls(view);
   const adopt = await view.findByRole("button", {
     name: "Let it use workers",
   });
@@ -606,6 +628,9 @@ it("sends nothing from adopt when bracketed paste is off in /app", async () => {
       panes: [{ leafId: 21, ptyId: 52, active: true }],
     },
   ];
+  helpers.focusTab.mockImplementation((id) => {
+    if (id === 6) publish({ ...store(), "space:a": spaceView });
+  });
   registerRemotePty(21, { ptyId: 52, documentNonce: "n", session: "s" });
   setRemotePtyModel(21, { mode: () => false } as never);
   helpers.worker = (request) => {
@@ -616,7 +641,7 @@ it("sends nothing from adopt when bracketed paste is off in /app", async () => {
     return { runs: [] };
   };
   const view = await mount();
-  fireEvent.click(headerAgents(view));
+  await openControls(view);
   const adopt = await view.findByRole("button", { name: "Let it use workers" });
   fireEvent.click(adopt);
   await vi.advanceTimersByTimeAsync(3100);
@@ -837,7 +862,7 @@ it.each([
         : { runs: [] };
     const view = await mount();
     const bar = await view.findByRole("region", { name: "Approval" });
-    fireEvent.click(headerAgents(view));
+    togglePanel();
     const frame = await vi.waitFor(() => {
       const found = view.container.querySelector("[data-panel-frame]");
       expect(found).toBeTruthy();
@@ -850,7 +875,7 @@ it.each([
     );
     expect(view.getAllByRole("region", { name: "Approval" })).toEqual([bar]);
     expect(frame.contains(bar)).toBe(inPanel);
-    fireEvent.click(headerAgents(view));
+    togglePanel();
     await vi.waitFor(() =>
       expect(view.container.querySelector("[data-panel-frame]")).toBeNull(),
     );
@@ -885,15 +910,13 @@ it.each([
     const view = await mount();
     const frame = () => view.container.querySelector("[data-panel-frame]");
     const ways = {
-      coordinator: async () =>
-        fireEvent.click(await view.findByRole("button", { name: "Open tab" })),
       menu: async () => {
         fireEvent.click(await view.findByRole("button", { name: "More: Fix CSV" }));
         fireEvent.click(await screen.findByRole("menuitem", { name: "Open tab" }));
       },
     };
     for (const [name, openTab] of Object.entries(ways)) {
-      if (!frame()) fireEvent.click(headerAgents(view));
+      if (!frame()) togglePanel();
       await openTab();
       flush();
       if (stays) expect(frame(), name).toBeTruthy();
@@ -938,7 +961,7 @@ it.each([
     const { setRemotePtyFocus } = await import("@/web/terminal/remoteFileDrop");
     for (const id of [1, 10, 11]) setRemotePtyFocus(id, () => leaf.focus());
     if (!view.container.querySelector("[data-panel-frame]"))
-      fireEvent.click(headerAgents(view));
+      togglePanel();
     fireEvent.click(await view.findByRole("button", { name: "Copy & open tab" }));
     await vi.waitFor(() => expect(document.activeElement).toBe(leaf));
     expect(helpers.sendInput).not.toHaveBeenCalled();
@@ -973,7 +996,7 @@ it.each([
     "space:a": { activeTabId: null, tabMru: [], tabs: [] },
   });
   const view = await mount();
-  fireEvent.click(headerAgents(view));
+  await openControls(view);
   expect(
     await view.findByText(
       name === "refuses"
@@ -1014,7 +1037,7 @@ it("puts the panel in a 360 px column from 1100 px, one panel at a time, and res
   const view = await mount();
   const agents = headerAgents(view);
   agents.focus();
-  fireEvent.click(agents);
+  togglePanel();
   const column = await vi.waitFor(() => {
     const found = view.container.querySelector('[data-panel-frame="column"]');
     expect(found).toBeTruthy();
@@ -1029,7 +1052,7 @@ it("puts the panel in a 360 px column from 1100 px, one panel at a time, and res
     expect(view.queryByRole("complementary", { name: "Agents" })).toBeNull(),
   );
   expect(await view.findByRole("heading", { name: "Usage" })).toBeTruthy();
-  fireEvent.click(headerAgents(view));
+  togglePanel();
   const close = await view.findByRole("button", { name: "Close" });
   fireEvent.click(close);
   await Promise.resolve();
@@ -1065,7 +1088,7 @@ it("shows the panel full width in drawer mode below 1100 px", async () => {
     return { runs: [] };
   };
   const view = await mount();
-  fireEvent.click(headerAgents(view));
+  togglePanel();
   const frame = await vi.waitFor(() => {
     const found = view.container.querySelector('[data-panel-frame="full"]');
     expect(found).toBeTruthy();
@@ -1198,7 +1221,7 @@ it("shows the options the host adds when agents are on", async () => {
         }
       : undefined;
   const view = await mount();
-  fireEvent.click(headerAgents(view));
+  await openControls(view);
   expect(
     (await view.findByText("claude --dangerously-skip-permissions")).tagName,
   ).toBe("CODE");
@@ -1208,8 +1231,8 @@ it("names no command when the host may not tell its options", async () => {
   enabledSpace();
   helpers.worker = () => Promise.reject(new Error("View permission is missing"));
   const view = await mount();
-  fireEvent.click(headerAgents(view));
-  await view.findByRole("alert");
+  await openControls(view);
+  await view.findByText("That did not work. Try again.");
   expect(view.queryByText(/Runs:/)).toBeNull();
 });
 
@@ -1230,8 +1253,8 @@ it("keeps the open panel when the host sends the same Space again", async () => 
     return { runs: [], canStart: true, canManage: true };
   };
   const view = await mount();
-  fireEvent.click(headerAgents(view));
-  await view.findByRole("button", { name: "Start" });
+  togglePanel();
+  await view.findByRole("button", { name: "Open Coordinator" });
   const panel = view.getByRole("complementary", { name: "Agents" });
   const initialLists = lists;
   // Every topic a panel subscribes to makes the host send all topics again.
@@ -1240,4 +1263,35 @@ it("keeps the open panel when the host sends the same Space again", async () => 
   flush();
   expect(view.getByRole("complementary", { name: "Agents" })).toBe(panel);
   expect(lists).toBe(initialLists);
+});
+
+it("focuses the restored Coordinator in its own Space without opening a duplicate", async () => {
+  enabledSpace();
+  const chat = { id: 99, title: "Coordinator", kind: "preview", cold: true, url: "tyller://Coordinator" };
+  publish({ ...store(), "space:a": { activeTabId: 1, tabMru: [1, 99], tabs: [tab(1, 11), chat] } });
+  const view = await mount();
+  fireEvent.click(headerAgents(view));
+  expect(helpers.focusTab).toHaveBeenCalledWith(99);
+  expect(commands.workspaceCommand).not.toHaveBeenCalledWith(expect.objectContaining({kind: "openTab"}));
+});
+
+it("coalesces rapid Agents requests while the tab topic catches up", async () => {
+  enabledSpace();
+  vi.mocked(commands.workspaceCommand).mockResolvedValue(99);
+  const view = await mount();
+  fireEvent.click(headerAgents(view));
+  await Promise.resolve();
+  fireEvent.click(headerAgents(view));
+  const requests = () => vi.mocked(commands.workspaceCommand).mock.calls.filter(([c]) => c.kind === "openTab");
+  expect(requests()).toHaveLength(1);
+  const chat = { id: 99, title: "Coordinator", kind: "preview", cold: false, url: "tyller://Coordinator" };
+  publish({ ...store(), "space:a": { activeTabId: 99, tabMru: [99], tabs: [chat] } });
+  await view.findByLabelText("Chat settings");
+  fireEvent.click(view.getByText("Agents & tasks"));
+  expect(await view.findByText("Open Coordinator")).toBeTruthy();
+  fireEvent.click(view.getByText("Open Coordinator"));
+  expect(requests()).toHaveLength(1);
+  enabledSpace();
+  fireEvent.click(headerAgents(view));
+  expect(requests()).toHaveLength(2);
 });
