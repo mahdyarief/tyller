@@ -13,6 +13,7 @@ import WorkerPanel, {
   type WorkerRequest,
   type WorkerResult,
 } from "../WorkerPanel";
+import { ApprovalMode } from "../ApprovalMode";
 import { DISPLAY_FIELDS, HOST_KEYS, refuseUnknown } from "./hostMember";
 
 const topics = vi.hoisted(() => ({
@@ -555,4 +556,18 @@ it("continues without sending the host's display fields", async () => {
         Object.keys(member).filter((key) => !HOST_KEYS.includes(key)),
       ).toEqual([]);
   }
+});
+
+it.each([true, false])("shows the live host rule for Ask first (compact %s)", (compact) => {
+  const view = render(() => (
+    <ApprovalMode compact={compact} approval="ask" onChange={async () => {}} />
+  ));
+  topics.publish({ autoApproveWorkerRequests: true });
+  flush();
+  expect(view.getByText(/clean local worktrees start without asking/).textContent)
+    .toContain("turn off Auto-approve worker requests in Settings");
+  topics.publish({ autoApproveWorkerRequests: false });
+  flush();
+  expect(view.getByText("You approve each worker before it starts.")).toBeTruthy();
+  expect(view.queryByText(/clean local worktrees/)).toBeNull();
 });
