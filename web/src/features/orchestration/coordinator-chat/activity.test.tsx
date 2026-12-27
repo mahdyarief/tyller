@@ -16,7 +16,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("renders safe Markdown and copies the original reply", () => {
+it("renders safe Markdown and copies the original reply", async () => {
+  vi.useFakeTimers();
   const text = [
     "## Result",
     "**checked** and *ready* and `path`",
@@ -51,8 +52,32 @@ it("renders safe Markdown and copies the original reply", () => {
   expect(
     container.querySelector("script,img,[onerror],a[href^='javascript:']"),
   ).toBeNull();
-  fireEvent.click(screen.getByText("Copy answer"));
+  const button = screen.getByRole("button", { name: "Copy answer" });
+  const icon = button.innerHTML;
+  expect(button.textContent).toBe("");
+  fireEvent.click(button);
   expect(writeClipboardText).toHaveBeenCalledWith(text);
+  await vi.advanceTimersByTimeAsync(0);
+  flush();
+  expect(screen.getByRole("button", { name: "Copied" })).toBe(button);
+  expect(button.innerHTML).not.toBe(icon);
+  await vi.advanceTimersByTimeAsync(1500);
+  flush();
+  expect(button.title).toBe("Copy answer");
+  expect(button.innerHTML).toBe(icon);
+});
+
+it("shows a warning icon when copying a report fails", async () => {
+  vi.mocked(writeClipboardText).mockRejectedValueOnce(new Error("denied"));
+  render(() => <ChatMarkdown report text="Report" />);
+  const button = screen.getByRole("button", { name: "Copy report" });
+  const icon = button.innerHTML;
+  fireEvent.click(button);
+  expect(await screen.findByRole("button", { name: "Copy failed" })).toBe(
+    button,
+  );
+  expect(button.title).toBe("Copy failed");
+  expect(button.innerHTML).not.toBe(icon);
 });
 
 it("keeps an unfinished fence scrollable inside a phone column", () => {
