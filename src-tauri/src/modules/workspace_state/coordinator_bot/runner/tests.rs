@@ -11,6 +11,10 @@ struct Data {
     calls: Vec<&'static str>,
     changes: Vec<u64>,
     approval: bool,
+    starts: Vec<(ChatEngine, String)>,
+    resumes: Vec<Option<String>>,
+    rules: String,
+    workers: Vec<Owner>,
 }
 
 type Store = Arc<Mutex<Data>>;
@@ -27,10 +31,10 @@ impl Journal for Memory {
     fn accept(
         &mut self,
         request: &str,
-        _: &str,
+        text: &str,
         key: &TurnKey,
         _: &str,
-        _: ChatEngine,
+        engine: ChatEngine,
         _: Option<&str>,
     ) -> Result<Receipt, String> {
         let mut d = self.0.lock().unwrap();
@@ -41,18 +45,19 @@ impl Journal for Memory {
             .or_insert_with(|| key.turn.clone())
             .clone();
         if !duplicate {
+            let seq = d.records.len() as u64 + 1;
             d.records.push(ChatRecord {
                 version: 1,
-                seq: 1,
+                seq,
                 timestamp_ms: 0,
                 revision: 1,
                 turn: Some(turn.clone()),
                 request: Some(request.into()),
                 source: "test".into(),
-                engine: ChatEngine::Codex,
+                engine,
                 model: None,
                 item: ChatItem::User {
-                    text: String::new(),
+                    text: text.into(),
                     fingerprint: String::new(),
                 },
             });
@@ -69,7 +74,7 @@ impl Journal for Memory {
             seq,
         })
     }
-    fn append(&mut self, r: ChatRecord, d: Durability) -> Result<u64, String> {
+    fn append(&mut self, mut r: ChatRecord, d: Durability) -> Result<u64, String> {
         let mut data = self.0.lock().unwrap();
         match r.item {
             ChatItem::EffectStarted { .. } => {
@@ -79,6 +84,7 @@ impl Journal for Memory {
             ChatItem::EngineChanged { generation } => data.generation = generation,
             _ => (),
         }
+        r.seq = data.records.len() as u64 + 1;
         data.records.push(r);
         Ok(data.records.len() as u64)
     }
@@ -91,9 +97,17 @@ impl Journal for Memory {
             .get(seq as usize - 1)
             .cloned())
     }
-    fn page(&self, _: Option<u64>) -> Result<ChatPage, String> {
+    fn page(&self, before: Option<u64>) -> Result<ChatPage, String> {
         Ok(ChatPage {
-            records: self.0.lock().unwrap().records.clone(),
+            records: self
+                .0
+                .lock()
+                .unwrap()
+                .records
+                .iter()
+                .filter(|r| before.is_none_or(|n| r.seq < n))
+                .cloned()
+                .collect(),
             next_before: None,
         })
     }
@@ -106,7 +120,7 @@ impl Journal for Memory {
             change: ChatChanged {
                 activation_epoch: activation,
                 generation: d.generation,
-                revision: (d.accepted.len() + d.records.len()) as u64,
+                revision: d.records.len() as u64,
             },
             engine: ChatEngine::Codex,
             available: true,
@@ -147,13 +161,39 @@ impl Stream for FakeStream {
     }
 }
 impl Host for Fake {
-    fn available(&self) -> bool {
+    fn catalog(&self) -> Vec<ChatEngine> {
+        vec![ChatEngine::Claude, ChatEngine::Codex]
+    }
+    fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
+        Ok(context::Policy {
+            instructions: self.data.lock().unwrap().rules.clone(),
+            ..Default::default()
+        })
+    }
+    fn work(&self, c: &Context) -> Result<context::Work, String> {
+        let owner = Owner::Bot(c.space.clone(), c.activation);
+        let live = self.data.lock().unwrap().workers.contains(&owner);
+        Ok(context::Work {
+            workers: serde_json::json!(if live { "live tester" } else { "none" }),
+            ..Default::default()
+        })
+    }
+    fn notes(&self, _: &Context) -> Result<String, String> {
+        Ok("approved note".into())
+    }
+    fn available(&self, _: ChatEngine) -> bool {
         !self.unavailable.load(SeqCst)
     }
     fn current(&self, c: &Context, _: &ChatAction) -> bool {
         !self.revoked.load(SeqCst) && c.space.root == "root" && c.activation == 1
     }
     fn start(&self, j: &Job) -> Result<Box<dyn Stream>, String> {
+        self.data.lock().unwrap().resumes.push(j.resume.clone());
+        self.data
+            .lock()
+            .unwrap()
+            .starts
+            .push((j.engine, j.extra.clone()));
         self.data.lock().unwrap().calls.push("start");
         let mut events = VecDeque::from([
             Event::Started {
@@ -244,7 +284,7 @@ fn reads_do_not_schedule_or_require_executable() {
     let (s, h) = setup();
     h.unavailable.store(true, SeqCst);
     let reply = dispatch_slot(s.clone(), h.clone(), context(), ChatAction::Snapshot {}).unwrap();
-    assert!(matches!(reply,ChatReply::Snapshot{snapshot} if !snapshot.available));
+    assert!(matches!(reply,ChatReply::Snapshot{snapshot,..} if !snapshot.available));
     dispatch_slot(
         s.clone(),
         h.clone(),
@@ -338,7 +378,23 @@ fn switch_rejects_unresolved_approval_and_stale_generation() {
     h.data.lock().unwrap().approval = true;
     assert!(dispatch_slot(s.clone(), h.clone(), context(), switch()).is_err());
     h.data.lock().unwrap().approval = false;
-    dispatch_slot(s.clone(), h.clone(), context(), switch()).unwrap();
+    let ChatReply::Preview { review, .. } =
+        dispatch_slot(s.clone(), h.clone(), context(), switch()).unwrap()
+    else {
+        panic!()
+    };
+    dispatch_slot(
+        s.clone(),
+        h.clone(),
+        context(),
+        ChatAction::ConfirmEngine {
+            engine: ChatEngine::Codex,
+            generation: 0,
+            review,
+            sharing: Sharing::Empty,
+        },
+    )
+    .unwrap();
     assert!(dispatch_slot(s, h.clone(), context(), switch()).is_err());
     assert_eq!(h.data.lock().unwrap().generation, 1);
 }
@@ -386,3 +442,6 @@ fn stale_root_and_activation_are_denied_before_acceptance() {
     }
     assert!(h.data.lock().unwrap().accepted.is_empty());
 }
+
+#[path = "switch_tests.rs"]
+mod switching;

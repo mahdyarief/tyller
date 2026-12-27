@@ -4,7 +4,6 @@ use engine::{EngineEvent as Event, Outcome};
 const PERIOD: Duration = Duration::from_millis(150);
 const POLL: Duration = Duration::from_millis(40);
 const GRACE: Duration = Duration::from_millis(400);
-const OP: &str = "codex_turn";
 
 fn with_writer<T>(
     slot: &Slot,
@@ -16,8 +15,8 @@ fn with_writer<T>(
 
 fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
     if !w.blocked {
-        if let Some(job) = w.queue.pop_front() {
-            if !job.authorized(host) {
+        if let Some(mut job) = w.queue.pop_front() {
+            if !job.authorized(host) || w.prepare(host, &mut job).is_err() {
                 w.state(&job.key.turn, TurnState::Cancelled, Some(STALE.into()))?;
             } else {
                 let turn = &job.key.turn;
@@ -25,11 +24,12 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                 w.append(
                     Some(turn),
                     ChatItem::EffectStarted {
-                        operation: OP.into(),
+                        operation: format!("{}_turn", job.engine.id()),
                     },
                     Durability::Sync,
                 )?;
                 host.begin(&job)?;
+                w.selection.clear();
                 w.active = Some(Active {
                     key: job.key.clone(),
                     stopped: false,
@@ -42,9 +42,9 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
     Ok(None)
 }
 
-fn live(w: &mut Writer, job: &Job, host: &dyn Host) -> Result<bool, String> {
+pub(super) fn live(w: &mut Writer, job: &Job, host: &dyn Host) -> Result<bool, String> {
     let active = w.active.as_ref().ok_or(STALE)?;
-    if active.key != job.key {
+    if active.key != job.key || w.change.generation != job.key.generation {
         return Err(STALE.into());
     }
     if active.stopped {
@@ -124,7 +124,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 w.append(
                     Some(turn),
                     ChatItem::EffectEnded {
-                        operation: OP.into(),
+                        operation: format!("{}_turn", job.engine.id()),
                         success: state == TurnState::Completed,
                     },
                     Durability::Sync,
@@ -132,7 +132,12 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             }
             w.state(turn, state, reason)?;
             w.active = None;
-            w.refresh()
+            let change = w.refresh()?;
+            if state == TurnState::Completed && w.queue.is_empty() {
+                w.selection
+                    .completed(&job, change.revision, output.thread.take());
+            }
+            Ok(change)
         });
         match result {
             Ok(change) => host.notify(&job.key.space, &change),
@@ -175,6 +180,7 @@ fn pump(
             Ok(Some(Event::Started { thread, turn }))
                 if !started && !thread.is_empty() && !turn.is_empty() =>
             {
+                output.thread = Some(thread);
                 started = true
             }
             Ok(Some(Event::Delta { item, text })) if started => output.update(item, text, false)?,
@@ -209,6 +215,7 @@ fn pump(
 
 #[derive(Default)]
 struct Output {
+    thread: Option<String>,
     items: Vec<(String, String, bool)>,
     dirty: bool,
     bytes: usize,

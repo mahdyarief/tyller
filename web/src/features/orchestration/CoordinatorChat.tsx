@@ -10,12 +10,14 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { EngineSelector, historyLabel, name } from "./coordinator-chat/engine";
 import { newRequestId } from "./approveGroup";
 import { EventLinks } from "./coordinator-chat/events";
 import type { WorkerSession } from "./WorkerPanel";
 import { describe, latest, prepend, visible } from "./coordinator-chat/history";
 import type {
   ChatChanged,
+  ChatEngine,
   ChatSnapshot_Serialize,
   ChatPage_Serialize,
 } from "@/core/bindings";
@@ -65,6 +67,7 @@ function Conversation(props: CoordinatorChatProps) {
     (id) => state.useTopic(`chat:${id}`) as { value?: ChatChanged },
   );
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
+  const [catalog, setCatalog] = createSignal<ChatEngine[]>([]);
   const [history, setHistory] = createSignal<ChatPage_Serialize>({
     records: [],
     nextBefore: null,
@@ -118,6 +121,7 @@ function Conversation(props: CoordinatorChatProps) {
         !log || log.scrollHeight - log.scrollTop - log.clientHeight < 32;
       setHistory((old) => latest(old, next.page));
       setSnapshot(next);
+      setCatalog(result.engines ?? []);
       setReady(true);
       setFailed(false);
       if (follow)
@@ -248,7 +252,20 @@ function Conversation(props: CoordinatorChatProps) {
   return (
     <section aria-label="Space chat" class="flex min-w-0 flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
-        <strong>Space chat · Codex</strong>
+        <Show
+          when={active() && snapshot()}
+          fallback={<strong>Space chat</strong>}
+        >
+          {(current) => (
+            <EngineSelector
+              catalog={catalog()}
+              snapshot={current()}
+              disabled={busy()}
+              request={(action) => chatRequest(scope, action)}
+              refresh={refresh}
+            />
+          )}
+        </Show>
         <Show when={canStop()}>
           <Button
             variant="outline"
@@ -278,7 +295,8 @@ function Conversation(props: CoordinatorChatProps) {
           <>
             <Show when={!current().available}>
               <p role="status">
-                Codex is unavailable. You can still read history.
+                {name(current().engine)} is unavailable. You can still read
+                history. Check the CLI installation and verified launcher.
               </p>
             </Show>
             <Show when={current().readOnly}>
@@ -335,10 +353,10 @@ function Conversation(props: CoordinatorChatProps) {
                 {(r) => (
                   <article class="border-b border-koma-border py-2">
                     <strong class="break-words text-koma-dim">
-                      {describe(r().item)[0]}
+                      {historyLabel(r())[0]}
                     </strong>
                     <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                      {describe(r().item)[1]}
+                      {historyLabel(r())[1]}
                     </p>
                     <EventLinks item={r().item} session={props.session} />
                   </article>

@@ -1,0 +1,126 @@
+use super::super::{
+    codex::launcher::Bridge,
+    engine::{EngineEvent as Event, Outcome},
+};
+use super::{process, protocol::Protocol, Stream};
+use serde_json::json;
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+
+const FAKE: &str = r#"#!/usr/bin/python3 -I
+import json,sys,os,time
+args=sys.argv[1:]
+def option(key):return args[args.index(key)+1]
+assert option('--tools')=='' and option('--setting-sources')==''
+assert option('--permission-mode')=='dontAsk' and option('--permission-prompts')=='none'
+assert '--strict-mcp-config' in args and '--bare' in args and '--no-session-persistence' in args
+assert list(json.loads(option('--mcp-config'))['mcpServers'])==['tyller']
+assert option('--model')=='local-model'
+assert set(os.environ)<= {'LC_CTYPE'}
+assert 'private text' not in str(args)
+os.write(4,b'ping\n')
+assert os.read(3,10)==b'ping\n'
+p=json.load(sys.stdin)
+assert p['context']=='private text'
+assert ('--continue' in args)==(p['user']=='resume')
+def send(kind,**v):
+ print(json.dumps(dict(type=kind,session_id='s',**v)),flush=True)
+send('system',subtype='init',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list'])
+send('stream_event',event=dict(type='content_block_delta',index=0,delta=dict(type='text_delta',text='part')))
+if p['user']=='hold':time.sleep(30)
+send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
+send('result',subtype='success',is_error=False,result='complete')
+"#;
+
+fn fake(input: &str) -> Box<dyn Stream> {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("fake");
+    fs::write(&file, FAKE).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+    let bridge = Bridge(
+        Command::new("/bin/cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let stream = process::launch(
+        &file,
+        tempfile::tempdir().unwrap(),
+        bridge,
+        Some("local-model".into()),
+        "private text".into(),
+        input.into(),
+        (input == "resume").then(|| "s".into()),
+    )
+    .unwrap();
+    let mut stream = stream;
+    assert!(matches!(
+        stream.next(Duration::from_secs(3)),
+        Ok(Some(Event::Started { .. }))
+    ));
+    stream
+}
+#[test]
+fn isolated_fake_reconciles_partial_and_final() {
+    let mut stream = fake("finish");
+    let next = |s: &mut dyn Stream| s.next(Duration::from_secs(1)).unwrap().unwrap();
+    assert!(matches!(next(&mut *stream),Event::Delta{item,text} if item=="0-0" && text=="part"));
+    assert!(
+        matches!(next(&mut *stream),Event::FinalText{item,text} if item=="0-0" && text=="complete")
+    );
+    assert!(matches!(
+        next(&mut *stream),
+        Event::Ended(Outcome::Completed)
+    ));
+    stream.end(Duration::from_millis(400)).unwrap();
+}
+#[test]
+fn stop_during_partial_reaps_silent_process() {
+    let mut stream = fake("hold");
+    assert!(matches!(
+        stream.next(Duration::from_secs(1)),
+        Ok(Some(Event::Delta { .. }))
+    ));
+    let start = Instant::now();
+    stream.cancel().unwrap();
+    stream.end(Duration::from_millis(400)).unwrap();
+    assert!(start.elapsed() < Duration::from_secs(2));
+}
+#[test]
+fn rejects_ambient_tools_approvals_and_wrong_session() {
+    let mut p = Protocol::default();
+    for frame in [
+        json!({"type":"system","subtype":"init","session_id":"s","permissionMode":"dontAsk","plugins":[],"mcp_servers":[{"name":"tyller","status":"connected"}],"tools":["Bash"]}),
+        json!({"type":"control_request"}),
+        json!({"type":"result","session_id":"other","is_error":false,"subtype":"success"}),
+    ] {
+        assert!(p.frame(frame).is_err());
+    }
+    assert!(p.events.is_empty());
+}
+#[test]
+fn quota_and_login_never_expose_diagnostics() {
+    for (error, reason) in [
+        ("authentication_failed", "login_required"),
+        ("rate_limit", "quota_exhausted"),
+    ] {
+        let mut p = Protocol::default();
+        assert_eq!(
+            p.frame(json!({"type":"assistant","error":error,"message":{"content":"private"}}))
+                .unwrap_err(),
+            reason
+        );
+        assert!(p.events.is_empty());
+    }
+}
+
+#[test]
+fn verified_single_transcript_resumes_without_session_argv() {
+    let stream = fake("resume");
+    stream.end(Duration::from_millis(400)).unwrap();
+}

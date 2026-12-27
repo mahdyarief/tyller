@@ -848,7 +848,7 @@ export type ChangedPath = {
 	status: FileStatus,
 };
 
-export type ChatAction = { kind: "snapshot" } | { kind: "archive" } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+export type ChatAction = { kind: "snapshot" } | { kind: "archive" } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
 
 export type ChatChanged = {
 	activationEpoch: number,
@@ -856,7 +856,7 @@ export type ChatChanged = {
 	revision: number,
 };
 
-export type ChatEngine = "codex";
+export type ChatEngine = "codex" | "claude";
 
 export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 
@@ -906,9 +906,9 @@ export type ChatRecord_Serialize = {
 
 export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
 
-export type ChatReply_Deserialize = { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Deserialize = { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
-export type ChatReply_Serialize = { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Serialize = { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
 export type ChatRequest = {
 	spaceId: string,
@@ -3682,6 +3682,8 @@ export type Settings_Serialize = {
 	lspActivation: { [key in string]: LspActivation },
 	lspCustomServers: LspCustomServer[],
 };
+
+export type Sharing = "full" | "withoutNotes" | "empty";
 
 export type ShellInfo = {
 	name: string,

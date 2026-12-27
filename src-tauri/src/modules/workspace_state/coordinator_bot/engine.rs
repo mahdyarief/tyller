@@ -7,6 +7,8 @@ pub struct Start {
     pub model: Option<String>,
     pub context: String,
     pub input: String,
+    /// In-memory provider reference, never accepted over IPC or persisted.
+    pub resume: Option<String>,
     pub bridge: LaunchProof,
 }
 

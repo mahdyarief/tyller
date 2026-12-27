@@ -50,7 +50,19 @@ struct Fixture {
 }
 
 impl Host for Fixture {
-    fn available(&self) -> bool {
+    fn catalog(&self) -> Vec<ChatEngine> {
+        vec![ChatEngine::Claude, ChatEngine::Codex]
+    }
+    fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
+        Ok(Default::default())
+    }
+    fn work(&self, _: &Context) -> Result<context::Work, String> {
+        Ok(Default::default())
+    }
+    fn notes(&self, _: &Context) -> Result<String, String> {
+        Ok(String::new())
+    }
+    fn available(&self, _: ChatEngine) -> bool {
         self.dir.path().join("fake").exists()
     }
     fn current(&self, c: &Context, _: &ChatAction) -> bool {
@@ -152,7 +164,8 @@ impl Fixture {
         turn
     }
     fn snapshot(self: &Arc<Self>, browser: bool) -> ChatSnapshot {
-        let ChatReply::Snapshot { snapshot } = self.call(browser, ChatAction::Snapshot {}) else {
+        let ChatReply::Snapshot { snapshot, .. } = self.call(browser, ChatAction::Snapshot {})
+        else {
             panic!()
         };
         snapshot
