@@ -96,6 +96,9 @@ export function TaskCard(props: {
       <p class="text-koma-dim">
         {[current().provider, current().status].filter(Boolean).join(" · ")}
       </p>
+      <Show when={current().status === "Running" && current().tab != null && !current().report}>
+        <p class="text-koma-dim">If progress stalls, open the terminal to check for a folder trust prompt.</p>
+      </Show>
       <Show when={current().report}>
         {(report) => (
           <>

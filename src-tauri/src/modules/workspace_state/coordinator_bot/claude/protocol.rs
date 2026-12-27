@@ -11,6 +11,10 @@ pub(super) struct Protocol {
     session: Option<String>,
     expected: Option<String>,
     chat_only: bool,
+    // Partial events use the position in the whole stream. Claude may then
+    // finalize each block separately, with text at position zero every time.
+    streaming: Option<u64>,
+    pending: VecDeque<String>,
     message: usize,
     text: bool,
 }
@@ -93,6 +97,9 @@ impl Protocol {
         match kind {
             "stream_event" => {
                 let e = &v["event"];
+                if e["type"] == "content_block_start" || e["type"] == "content_block_stop" {
+                    self.streaming = None;
+                }
                 if e["type"] == "content_block_start"
                     && e["content_block"]["type"] == "tool_use"
                     && (self.chat_only || !tool(&e["content_block"]["name"]))
@@ -101,8 +108,13 @@ impl Protocol {
                 }
                 if e["type"] == "content_block_delta" && e["delta"]["type"] == "text_delta" {
                     self.text = true;
+                    let index = e["index"].as_u64().ok_or(INVALID)?;
+                    if self.streaming != Some(index) {
+                        self.pending.push_back(item(index));
+                        self.streaming = Some(index);
+                    }
                     self.events.push_back(Event::Delta {
-                        item: item(e["index"].as_u64().ok_or(INVALID)?),
+                        item: self.pending.back().ok_or(INVALID)?.clone(),
                         text: e["delta"]["text"].as_str().ok_or(INVALID)?.into(),
                     });
                 }
@@ -118,7 +130,10 @@ impl Protocol {
                         Some("text") => {
                             self.text = true;
                             self.events.push_back(Event::FinalText {
-                                item: item(index as u64),
+                                item: self
+                                    .pending
+                                    .pop_front()
+                                    .unwrap_or_else(|| item(index as u64)),
                                 text: block["text"].as_str().ok_or(INVALID)?.into(),
                             })
                         }
@@ -127,6 +142,7 @@ impl Protocol {
                         _ => return Err(DENIED.into()),
                     }
                 }
+                self.streaming = None;
                 self.message += 1;
             }
             "result" => {

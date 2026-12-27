@@ -881,3 +881,18 @@ it("shows wrapping acceptance criteria above progress only when expanded", async
   expect(criteria?.className).toContain("overflow-wrap:anywhere");
   expect(criteria?.nextElementSibling?.textContent).toBe("Review");
 });
+
+it("groups a worker report awaiting review under Needs you", async () => {
+  const { view } = await mount({
+    initial: {
+      runs: [],
+      tasks: [{
+        id: 1, title: "Read marker", status: "waiting", revision: 1,
+        runs: ["worker"], note: "Reported, coordinator checks it", setBy: "tyller",
+      }],
+    },
+  });
+  await settle();
+  expect(view.getByRole("heading", { name: /Needs you/ })).toBeTruthy();
+  expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
+});

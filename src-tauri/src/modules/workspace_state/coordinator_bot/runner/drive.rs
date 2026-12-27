@@ -171,6 +171,7 @@ fn known_reason(reason: &str) -> Option<&str> {
         | "engine_bridge_spawn"
         | "engine_bridge_failed"
         | "engine_grant_failed"
+        | "engine_tool_mismatch"
         | "engine_stage_failed"
         | "engine_spawn_failed"
         | "engine_startup_failed"

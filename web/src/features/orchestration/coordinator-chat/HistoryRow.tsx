@@ -34,9 +34,11 @@ function recovery(reason: string | null | undefined, agent: string) {
       return "Couldn’t start the agent. Check that Python 3 is installed.";
     case "engine_code_host_failed":
       return `${agent} couldn’t start its tools. Check its installation.`;
+    case "engine_tool_mismatch":
+      return "Agent commands are incompatible. Install matching versions of Tyller and tyller-cli, then restart.";
     case "engine_launch_failed":
     case "engine_startup_failed":
-      return `${agent} did not finish starting. Try again or choose another agent.`;
+      return `${agent} did not finish starting. Check that its CLI runs in a terminal or choose another agent.`;
     case "engine_unavailable":
       return `${agent} couldn’t start. Check its installation or choose another agent.`;
     default:
