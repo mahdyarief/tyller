@@ -2196,6 +2196,8 @@ fn desktop_session(caller: &Caller) -> String {
     }
 }
 
+mod clean_requests;
+
 struct AutoRig {
     _dir: tempfile::TempDir,
     space: String,
@@ -2214,7 +2216,8 @@ impl AutoRig {
         let root = dir.path().join("root");
         std::fs::create_dir_all(&root).unwrap();
         let root = std::fs::canonicalize(&root).unwrap();
-        let root_s = root.to_string_lossy().into_owned();
+        // Match local CreateSpace, including Windows prefix and slash normalization.
+        let root_s = crate::modules::fs::to_canon(&root);
         let workspace_path = dir.path().join("workspace.json");
         let mut model = Workspace::new();
         model
@@ -2327,6 +2330,16 @@ impl AutoRig {
         followup_ends_live: bool,
         followup_own: bool,
     ) -> Option<delegation::PendingStart> {
+        self.admit_op("agent_spawn", args, followup_ends_live, followup_own)
+    }
+
+    fn admit_op(
+        &self,
+        op: &str,
+        args: &Value,
+        followup_ends_live: bool,
+        followup_own: bool,
+    ) -> Option<delegation::PendingStart> {
         let team = self.team();
         let meta = &self.meta;
         let root = meta.root.as_deref().unwrap_or_default();
@@ -2348,6 +2361,7 @@ impl AutoRig {
             c,
             &id,
             delegation::AdmitCtx {
+                op,
                 meta,
                 team: &team,
                 settings: &self.settings,
@@ -2378,8 +2392,12 @@ impl AutoRig {
         };
         let members = vec![start.member.clone()];
         let mut host = self.workers.lock().unwrap();
+        let registry = workspace::WorkspaceRegistry::default();
+        if start.clean_only {
+            registry.authorize(Path::new(root)).unwrap();
+        }
         let reply = reserve_action(ReserveCall {
-            registry: None,
+            registry: start.clean_only.then_some(&registry),
             host: &mut host,
             view: &view,
             space_id: &meta.id,

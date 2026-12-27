@@ -378,6 +378,11 @@ export function GeneralSection() {
 
       <SettingGroup title="Agents">
         <ToggleRow
+          label="Auto-approve worker requests"
+          description="Start coordinator requests in clean local worktrees automatically, but ask for shared folders, Freebuff or placement warnings."
+          field="autoApproveWorkerRequests"
+        />
+        <ToggleRow
           label="Remove finished worker worktrees automatically"
           description="Remove clean, integrated worktrees and their eligible branches after workers exit. Turn off to remove them manually."
           field="autoRemoveWorkerWorktrees"

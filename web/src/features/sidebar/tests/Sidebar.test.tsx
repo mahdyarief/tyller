@@ -21,6 +21,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("selects Mind maps next to Diagrams and persists the view", () => {
+  const ui = render(() => (
+    <Sidebar controller={createSidebar()} renderView={(view) => <div>{view}</div>}>
+      <div />
+    </Sidebar>
+  ));
+  const maps = ui.getByRole("button", { name: "Mind maps" });
+  expect(maps.previousElementSibling).toBe(ui.getByRole("button", { name: "Diagrams" }));
+  fireEvent.click(maps);
+  flush();
+  expect(ui.getByText("mind-maps")).toBeTruthy();
+  expect(localStorage.getItem("tyller.sidebar.view")).toBe("mind-maps");
+});
+
 it("restores persisted view, collapse and width; saves only user width changes", async () => {
   vi.useFakeTimers();
   localStorage.setItem("tyller.sidebar.width", "310");

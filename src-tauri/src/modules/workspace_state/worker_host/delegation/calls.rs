@@ -268,6 +268,7 @@ pub(super) fn next_task(
                 c,
                 id,
                 AdmitCtx {
+                    op,
                     meta,
                     team,
                     settings,

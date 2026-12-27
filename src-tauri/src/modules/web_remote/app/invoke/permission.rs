@@ -15,7 +15,11 @@ pub(super) fn is_browser_event(cmd: &str, body: &InvokeRequestBody) -> bool {
 /// type any command in a terminal. Every other device reads them for its
 /// picker and is refused.
 pub(super) fn changes_agent_commands(cmd: &str, body: &InvokeRequestBody) -> bool {
-    const KEYS: [&str; 2] = ["cliAgents", "agentLaunchCommands"];
+    const KEYS: [&str; 3] = [
+        "autoApproveWorkerRequests",
+        "cliAgents",
+        "agentLaunchCommands",
+    ];
     let InvokeRequestBody::Json(args) = body else {
         return false;
     };

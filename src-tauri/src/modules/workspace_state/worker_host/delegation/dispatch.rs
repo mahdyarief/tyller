@@ -352,6 +352,7 @@ pub(super) fn dispatch_scoped(
                         c,
                         id,
                         AdmitCtx {
+                            op,
                             meta,
                             team: &team,
                             settings: &settings,

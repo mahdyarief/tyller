@@ -10,6 +10,7 @@ export default function Checkout(props: { value?: CheckoutSummary; session?: Wor
         <div class="flex min-w-0 flex-col gap-0.5 text-xs leading-4">
           <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <strong>Task #{value().task}</strong>
+            <Show when={value().approvedAutomatically}><span>Approved automatically</span></Show>
             <Show when={value().state === "bound"}><span>Bound</span></Show>
             <Show when={value().branch} fallback={<span>Shared folder · Workers edit the same files</span>}>
               <span class="text-koma-dim">Worktree</span>

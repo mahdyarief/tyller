@@ -32,6 +32,7 @@ pub fn cargo_target(platform: &str) -> String {
 
 /// Where to look, in order: in a debug build (`dev_root` being `src-tauri`)
 /// the prepared copy and cargo's own output, then the installed resource.
+/// Linux folder installs can also carry the resources beside the executable.
 /// A debug build's resource directory is `target/debug`, where an earlier
 /// bundling build may have left an agent of an older protocol; the dev tree
 /// is what `pnpm build:agent` just made.
@@ -61,8 +62,31 @@ pub fn find(
     resource_dir: Option<&Path>,
     dev_root: Option<&Path>,
 ) -> Option<PathBuf> {
+    find_with_exe(platform, resource_dir, dev_root, || {
+        std::env::current_exe().ok()
+    })
+}
+
+fn find_with_exe(
+    platform: &str,
+    resource_dir: Option<&Path>,
+    dev_root: Option<&Path>,
+    current_exe: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    let beside_exe = || {
+        if !cfg!(target_os = "linux") {
+            return None;
+        }
+        let exe = current_exe()?.canonicalize().ok()?;
+        Some(
+            exe.parent()?
+                .join(RESOURCE_SUBDIR)
+                .join(file_name(platform)),
+        )
+    };
     candidates(platform, resource_dir, dev_root)
         .into_iter()
+        .chain(std::iter::once_with(beside_exe).flatten())
         .find(|path| std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0))
 }
 
@@ -205,9 +229,29 @@ mod tests {
             super::find(X86, Some(resources.path()), None),
             Some(resource)
         );
-        // Without a dev root (a release build), only the resource counts.
+        // A release build must ignore the dev tree.
         assert_eq!(super::find(X86, None, Some(dev.path())), Some(prepared));
         assert_eq!(super::find(X86, Some(dev.path()), None), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_install_resolves_the_launcher_and_prefers_the_resource() {
+        let dir = tempfile::tempdir().unwrap();
+        let install = dir.path().join("install");
+        let resources = dir.path().join("resources");
+        let exe = install.join("tyller");
+        let launcher = dir.path().join("tyller");
+        put(&exe, b"app");
+        std::os::unix::fs::symlink(&exe, &launcher).unwrap();
+        let find = || find_with_exe(X86, Some(&resources), None, || Some(launcher.clone()));
+
+        let adjacent = install.join("agents").join(file_name(X86));
+        put(&adjacent, b"agent");
+        assert_eq!(find(), Some(adjacent.canonicalize().unwrap()));
+        let resource = resources.join("agents").join(file_name(X86));
+        put(&resource, b"resource");
+        assert_eq!(find(), Some(resource));
     }
 
     #[test]
