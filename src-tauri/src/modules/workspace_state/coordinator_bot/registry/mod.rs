@@ -178,7 +178,8 @@ pub(super) fn bridge(
                     }
                 })
                 .map(grant::ReadTool::parse)
-                .collect::<Result<_, _>>()?,
+                .collect::<Result<_, _>>()
+                .map_err(|_| "engine_tool_mismatch")?,
             expires: std::time::Instant::now() + std::time::Duration::from_secs(620),
         },
     )
@@ -189,6 +190,14 @@ pub(super) fn bridge(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn every_local_command_has_a_host_grant() {
+        for tool in tyller_control_protocol::bot::TOOLS {
+            assert!(grant::ReadTool::parse(tool).is_ok(), "unknown tool {tool}");
+        }
+        assert!(grant::ReadTool::parse("unknown").is_err());
+    }
+
     #[test]
     fn legacy_and_unknown_journal_ids_roundtrip_but_only_registered_commands_decode() {
         for id in ["codex", "claude", "former-agent"] {

@@ -32,6 +32,7 @@ const actions: Record<string, string> = {
   engine_stage_failed:
     "Tyller could not prepare the isolated engine directory.",
   engine_spawn_failed: "The Python 3 engine supervisor could not start.",
+  engine_tool_mismatch: "The local tool list does not match this version of Tyller.",
   engine_startup_failed: "The engine did not complete its startup handshake.",
   engine_launch_failed: "Tyller could not initialize the engine process.",
   engine_version_failed:

@@ -111,6 +111,13 @@ it("shows agent changes once and handles interleaved turns", () => {
   expect(screen.queryByRole("status")).toBeNull();
 });
 
+it("distinguishes incompatible commands from a CLI startup failure", () => {
+  const update = mount([turn(1, "failed", "engine_tool_mismatch")]);
+  expect(screen.getByRole("alert").textContent).toContain("matching versions");
+  update([turn(1, "failed", "engine_launch_failed")]);
+  expect(screen.getByRole("alert").textContent).toContain("CLI runs in a terminal");
+});
+
 it("keeps recovery next to the failed reply and collapses it on a later turn", () => {
   const failure = [turn(1, "failed", "login_required")];
   const update = mount(failure);

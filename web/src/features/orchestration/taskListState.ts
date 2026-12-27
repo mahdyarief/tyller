@@ -12,6 +12,15 @@ const DONE_RUN_STATES = new Set([
   "complete",
 ]);
 
+function awaitingReview(task: TaskItem) {
+  return (task.setBy === "tyller" || task.setBy === "terax") &&
+    task.note === "Reported, coordinator checks it";
+}
+
+export function taskGroup(task: TaskItem) {
+  return task.status === "waiting" && awaitingReview(task) ? "needs_you" : task.status;
+}
+
 export function taskNextAction(
   task: TaskItem,
   run: Run | undefined,
@@ -40,7 +49,7 @@ export function taskNextAction(
 
   // A live "reported" can be progress. Only the host's review note or
   // a finished done record identifies a result awaiting review.
-  const reviewNote = automatic && task.note === "Reported, coordinator checks it";
+  const reviewNote = awaitingReview(task);
   if (status === "waiting" && id && (reviewNote || finished?.state === "done")) {
     const source = run ?? finished;
     const review = !!(source?.report || source?.artifact);
@@ -178,7 +187,7 @@ export function createTaskListState(props: TasksPageProps) {
   const openGroup = (status: string) => {
     const list = liveTasks().filter(
       (task) =>
-        task.status === status &&
+        taskGroup(task) === status &&
         task.status !== "done" &&
         task.status !== "canceled",
     );
