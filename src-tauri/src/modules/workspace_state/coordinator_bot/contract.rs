@@ -51,6 +51,17 @@ pub struct ChatRequest {
 pub enum ChatAction {
     Snapshot {},
     Archive {},
+    ConfigureWake {
+        enabled: bool,
+        hourly: u32,
+        daily: u32,
+        generation: u64,
+    },
+    AssignWake {
+        task: u32,
+        revision: u64,
+        generation: u64,
+    },
     Page {
         before: u64,
     },
@@ -207,6 +218,8 @@ pub enum ChatReply {
     Snapshot {
         snapshot: ChatSnapshot,
         #[specta(optional)]
+        wake: Option<WakeStatus>,
+        #[specta(optional)]
         engines: Option<Vec<ChatEngine>>,
     },
     Page {
@@ -227,4 +240,16 @@ pub enum Sharing {
     Full,
     WithoutNotes,
     Empty,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WakeStatus {
+    pub enabled: bool,
+    pub hourly: u32,
+    pub daily: u32,
+    pub hour_used: u32,
+    pub day_used: u32,
+    pub paused: Option<String>,
+    pub can_manage: bool,
 }

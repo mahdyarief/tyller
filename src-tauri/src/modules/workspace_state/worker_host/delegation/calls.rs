@@ -102,6 +102,17 @@ pub(super) fn worker_call(
             *report_seq = report_seq.checked_add(1).ok_or("revision_overflow")?;
             run.set_report_state(message, file, (state != "progress").then_some(state));
             run.task_revision = *report_seq;
+            if let Some(Owner::Bot(space, activation)) = &run.coordinator {
+                if coordinator_live && *activation == run.epoch {
+                    crate::modules::workspace_state::coordinator_bot::wake_report(
+                        space,
+                        *activation,
+                        &run_id,
+                        run.task_revision,
+                        state == "progress",
+                    );
+                }
+            }
             if state == "question" {
                 run.ask(args, coordinator_live);
             }

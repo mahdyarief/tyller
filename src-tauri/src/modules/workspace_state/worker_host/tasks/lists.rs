@@ -276,6 +276,7 @@ impl TaskLists {
         let update = task_list::person_update(&mut s.list, id, revision, change, now)?;
         if update.changed {
             s.dirty = true;
+            crate::modules::workspace_state::coordinator_bot::wake_signal(space);
         }
         Ok(update)
     }

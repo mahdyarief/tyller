@@ -398,6 +398,7 @@ pub fn run() {
                         state.destroy_webview(&label);
                     }
                     lifetime.destroyed(app, &label);
+                    lifetime.reconcile_if_windowless(app);
                 }
                 // Servers exit on stdin EOF, but destructors are not guaranteed
                 // on process exit; kill explicitly.

@@ -12,9 +12,11 @@ mod drive;
 mod integration;
 mod selection;
 mod teardown;
-pub(super) use teardown::recover;
+#[path = "wake/mod.rs"]
+pub(in super::super) mod wake;
 pub(in super::super) use teardown::remove;
-pub(crate) use teardown::{permissions_changed, shutdown};
+pub(super) use wake::recover;
+
 #[cfg(test)]
 mod tests;
 
@@ -140,6 +142,7 @@ struct Active {
     stopped: bool,
 }
 struct Writer {
+    wake: wake::State,
     selection: selection::Selection,
     workspace: PathBuf,
     space: SpaceKey,
@@ -160,6 +163,7 @@ impl Writer {
             return Err(STALE.into());
         }
         let mut writer = Self {
+            wake: wake::State::load(c)?,
             selection: selection::Selection::recover(&*journal, &snapshot)?,
             workspace: c.workspace.clone(),
             space: c.space.clone(),
@@ -217,6 +221,7 @@ impl Writer {
         state: TurnState,
         reason: Option<String>,
     ) -> Result<(), String> {
+        self.wake_transition(turn, state, reason.as_deref())?;
         self.append(
             Some(turn),
             ChatItem::Turn { state, reason },
@@ -262,42 +267,12 @@ impl Writer {
         if self.change.activation_epoch != c.activation {
             self.invalidate(host)?;
             self.selection.clear();
+            self.wake = wake::State::load(&c)?;
             self.change.activation_epoch = c.activation;
         }
         let generation = match action {
             ChatAction::Snapshot {} => {
-                let mut snapshot = self.journal.snapshot(c.activation)?;
-                snapshot.can_assign = host.current(
-                    &c,
-                    &ChatAction::SendMessage {
-                        request: String::new(),
-                        text: String::new(),
-                        generation: snapshot.change.generation,
-                    },
-                );
-                snapshot.can_stop = host.current(
-                    &c,
-                    &ChatAction::Stop {
-                        turn: String::new(),
-                        generation: snapshot.change.generation,
-                    },
-                );
-                snapshot.engine = self.selection.engine;
-                let catalog = host.catalog();
-                snapshot.available = catalog.contains(&snapshot.engine)
-                    && host.available(snapshot.engine)
-                    && !self.blocked;
-                let engines = host
-                    .current(
-                        &c,
-                        &ChatAction::SelectEngine {
-                            engine: snapshot.engine,
-                            generation: snapshot.change.generation,
-                        },
-                    )
-                    .then_some(catalog);
-                snapshot.read_only |= self.blocked;
-                return Ok((ChatReply::Snapshot { snapshot, engines }, false));
+                return Ok((self.snapshot_reply(host, &c)?, false));
             }
             ChatAction::Archive {} => {
                 if !matches!(c.caller, Caller::Desktop(_)) {
@@ -321,6 +296,8 @@ impl Writer {
                 ))
             }
             ChatAction::SendMessage { generation, .. }
+            | ChatAction::ConfigureWake { generation, .. }
+            | ChatAction::AssignWake { generation, .. }
             | ChatAction::ConfirmEngine { generation, .. }
             | ChatAction::SelectEngine { generation, .. }
             | ChatAction::Stop { generation, .. } => generation,
@@ -361,9 +338,13 @@ impl Writer {
                     generation,
                     turn: format!("{:032x}", u128::from_be_bytes(bytes)),
                 };
-                let source = match c.caller {
-                    Caller::Desktop(_) => "desktop",
-                    Caller::Browser(_) => "browser",
+                let source = if request.starts_with("wake/") {
+                    "automatic"
+                } else {
+                    match c.caller {
+                        Caller::Desktop(_) => "desktop",
+                        Caller::Browser(_) => "browser",
+                    }
                 };
                 let receipt = self.journal.accept(
                     &request,
@@ -422,6 +403,9 @@ impl Writer {
                 sharing,
                 ..
             } => self.confirm(host, &c, engine, &review, sharing)?,
+            ChatAction::ConfigureWake { .. } | ChatAction::AssignWake { .. } => {
+                self.configure(host, &c, action)?
+            }
             _ => unreachable!(),
         }
         Ok((
@@ -473,25 +457,6 @@ fn dispatch_slot(
     let (reply, changed) = writer.apply(&*host, c, action)?;
     let change = writer.change.clone();
     let space = writer.space.clone();
-    let schedule = !writer.scheduled && !writer.queue.is_empty() && !writer.blocked;
-    if schedule {
-        writer.host = Some(Arc::downgrade(&host));
-    }
-    writer.scheduled |= schedule;
-    drop(guard);
-    if changed {
-        host.notify(&space, &change)
-    }
-    if schedule {
-        let worker = slot.clone();
-        let service = host.clone();
-        if std::thread::Builder::new()
-            .name("coordinator-turn".into())
-            .spawn(move || drive::run(worker, service))
-            .is_err()
-        {
-            drive::run(slot, host);
-        }
-    }
+    wake::finish(slot.clone(), guard, host, space, change, changed);
     Ok(reply)
 }
