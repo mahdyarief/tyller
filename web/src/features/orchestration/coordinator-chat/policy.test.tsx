@@ -65,9 +65,7 @@ it("withholds task approval without a task and disables decisions without assign
 it("sends fixed recipe fields and defaults to ask", async () => {
   const request = mount();
   await screen.findByText("Read a");
-  fireEvent.change(screen.getByLabelText("Grant type"), {
-    target: { value: "recipe" },
-  });
+  fireEvent.click(screen.getByLabelText("Named recipe"));
   const button = await screen.findByText("Add recipe");
   for (const [label, value] of [
     ["Space-relative path", "src"],

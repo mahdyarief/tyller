@@ -4,6 +4,7 @@ import type {
   ChatReply_Serialize,
   ChatSnapshot_Serialize,
 } from "@/core/bindings";
+import { Select } from "@/ui/select";
 import { Button } from "@/ui/button";
 import { createEffect, createSignal, For, Show, onCleanup } from "solid-js";
 
@@ -42,6 +43,7 @@ export function PolicyPanel(props: {
   const [rows, setRows] = createSignal<Row[]>([]);
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal("");
+  const [program, setProgram] = createSignal("/usr/bin/make");
   const [recipe, setRecipe] = createSignal(false);
   const [open, setOpen] = createSignal(false);
   const [now, setNow] = createSignal(Date.now());
@@ -114,7 +116,7 @@ export function PolicyPanel(props: {
         ? {
             kind: "recipe",
             name: get("name"),
-            program: get("program"),
+            program: program(),
             args: get("args").split(/\s+/).filter(Boolean),
             seconds: Number(get("seconds")),
             cwd: path,
@@ -198,14 +200,11 @@ export function PolicyPanel(props: {
           )}
         </For>
         <form onSubmit={submit} class="mt-2 grid min-w-0 gap-2">
-          <select
-            class={field}
-            aria-label="Grant type"
-            onChange={(e) => setRecipe(e.currentTarget.value === "recipe")}
-          >
-            <option value="files">Read and replace existing files</option>
-            <option value="recipe">Named recipe</option>
-          </select>
+          <fieldset class="flex flex-wrap gap-2">
+            <legend>Grant type</legend>
+            <label><input type="radio" name="grant" checked={!recipe()} onChange={() => setRecipe(false)} /> Read and replace existing files</label>
+            <label><input type="radio" name="grant" checked={recipe()} onChange={() => setRecipe(true)} /> Named recipe</label>
+          </fieldset>
           <input
             class={field}
             required
@@ -225,11 +224,15 @@ export function PolicyPanel(props: {
               aria-label="Recipe name"
               placeholder="Recipe name"
             />
-            <select class={field} name="program" aria-label="Program">
-              <For each={programs}>
-                {(p) => <option value={`/usr/bin/${p}`}>/usr/bin/{p}</option>}
-              </For>
-            </select>
+            <Select
+              label="Program"
+              value={program()}
+              options={programs.map((name) => ({
+                label: "/usr/bin/" + name,
+                value: "/usr/bin/" + name,
+              }))}
+              onChange={(value) => setProgram(value)}
+            />
             <input
               class={field}
               name="args"
