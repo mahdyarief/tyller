@@ -3,6 +3,7 @@ use std::time::Duration;
 
 fn grant() -> Grant {
     Grant {
+        #[cfg(unix)]
         review: None,
         key: TurnKey {
             space: SpaceKey {

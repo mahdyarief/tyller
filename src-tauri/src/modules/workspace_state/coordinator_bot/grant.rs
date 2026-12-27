@@ -34,6 +34,7 @@ impl ReadTool {
 }
 
 pub struct Grant {
+    #[cfg(unix)]
     pub review: Option<(u32, String)>,
     pub key: TurnKey,
     pub tools: Vec<ReadTool>,

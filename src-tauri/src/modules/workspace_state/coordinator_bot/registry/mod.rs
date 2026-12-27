@@ -191,6 +191,7 @@ pub(super) fn bridge(
                 .map(grant::ReadTool::parse)
                 .collect::<Result<_, _>>()
                 .map_err(|_| "engine_tool_mismatch")?,
+            #[cfg(unix)]
             review,
             expires: std::time::Instant::now() + std::time::Duration::from_secs(620),
         },
