@@ -1858,7 +1858,7 @@ fn list_reports_can_start_last_provider_and_coordinator_state_and_child() {
 
     let coordinator_pty = rig.host.coordinators[&rig.space].pty;
     let mut worker = super::super::tests::live(&rig.space);
-    worker.coordinator = Some(coordinator_pty);
+    worker.coordinator = Some(Owner::Terminal(coordinator_pty));
     rig.host.live.insert("child".into(), worker);
     let scope = SpaceScope::new("boot", &rig.space, "sess").unwrap();
     let view = HostView {

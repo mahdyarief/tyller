@@ -131,7 +131,7 @@ impl Workers {
             && self
                 .coordinators
                 .get(&run.space)
-                .is_some_and(|c| c.live && run.coordinator == Some(c.pty))
+                .is_some_and(|c| c.live && run.coordinator == Some(Owner::Terminal(c.pty)))
     }
 
     pub(super) fn snapshot(&self, view: &HostView) -> Value {
@@ -145,7 +145,7 @@ impl Workers {
                 && self
                     .coordinators
                     .get(&run.space)
-                    .is_some_and(|c| c.live && Some(c.pty) == run.coordinator);
+                    .is_some_and(|c| c.live && Some(Owner::Terminal(c.pty)) == run.coordinator);
             let mut row = json!({"runId":id,"tabId":run.tab,"tabName":run.name,"revision":run.revision,
                 "title":run.title,"startedAt":run.started_at,"updatedAt":run.updated_at,
                 "provider":run.provider,"report":run.report,"complete":run.complete,

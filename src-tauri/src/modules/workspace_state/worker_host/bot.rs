@@ -1,0 +1,132 @@
+use super::super::coordinator_bot::grant::ReadTool;
+use super::*;
+
+fn visible(run: &Live, owner: &Owner) -> bool {
+    matches!(owner,Owner::Bot(key,activation) if key.id==run.space && *activation==run.epoch)
+        && run.coordinator.as_ref() == Some(owner)
+        && !run.hidden
+        && !run.manual
+        && !run.taken_over
+}
+
+fn agents<'a>(
+    runs: impl Iterator<Item = (&'a String, &'a Live)>,
+    owner: &Owner,
+    name: Option<&str>,
+) -> Result<Value, String> {
+    let mut rows=runs.filter(|(_,r)|visible(r,owner) && name.is_none_or(|n|n==r.name))
+        .map(|(id,r)|json!({"runId":id,"name":r.name,"title":r.title,"status":run_status(r),
+            "revision":r.task_revision,"report":r.report,"complete":r.complete,"reportState":r.report_state}));
+    if name.is_some() {
+        let row = rows.next().ok_or("not_found")?;
+        if rows.next().is_some() {
+            return Err("ambiguous_name".into());
+        }
+        return Ok(row);
+    }
+    Ok(Value::Array(rows.collect()))
+}
+
+pub(in super::super) fn bot_read(
+    app: &AppHandle,
+    session: &Session,
+    owner: Owner,
+    tool: ReadTool,
+    args: &Value,
+) -> Result<Value, String> {
+    let Owner::Bot(key, _) = &owner else {
+        return Err("not granted".into());
+    };
+    let registry = app.state::<Mutex<Workers>>();
+    let host = registry.lock().map_err(|_| "unavailable")?;
+    if tool == ReadTool::TaskList {
+        let path = super::super::task_list::tasklist_path(&session.path, &key.id, &key.root)?;
+        return host.tasklists.bot_tasks(&key.id, &path);
+    }
+    let state = app.state::<PtyState>();
+    let runs = host.live.iter().filter(|(_, r)| {
+        visible(r, &owner)
+            && terminal_leaf(&session.model, r.tab, r.pane).is_some_and(|(t, m)| {
+                !t.private
+                    && m.id == key.id
+                    && m.root.as_ref() == Some(&key.root)
+                    && state
+                        .pane_target(r.pane, Some(r.pty))
+                        .is_some_and(|p| p.owner.as_ref() == m.terminal_window())
+            })
+    });
+    let name = match tool {
+        ReadTool::AgentStatus => Some(args["name"].as_str().ok_or("invalid_params")?),
+        _ => None,
+    };
+    agents(runs, &owner, name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::workspace_state::coordinator_bot::SpaceKey;
+    #[test]
+    fn status_never_adopts_terminal_or_other_space() {
+        let key = SpaceKey {
+            id: "s".into(),
+            root: "/root".into(),
+        };
+        let owner = Owner::Bot(key.clone(), 5);
+        let mut runs = HashMap::new();
+        for (id, scope) in [
+            ("terminal", Owner::Terminal(5)),
+            (
+                "other",
+                Owner::Bot(
+                    SpaceKey {
+                        id: "x".into(),
+                        ..key.clone()
+                    },
+                    5,
+                ),
+            ),
+            ("old", Owner::Bot(key.clone(), 4)),
+            (
+                "root",
+                Owner::Bot(
+                    SpaceKey {
+                        root: "/other".into(),
+                        ..key
+                    },
+                    5,
+                ),
+            ),
+            ("ours", owner.clone()),
+        ] {
+            let mut run = super::super::tests::live("s");
+            run.coordinator = Some(scope);
+            runs.insert(id.to_string(), run);
+        }
+        assert_eq!(
+            agents(runs.iter(), &owner, Some("tab")).unwrap()["runId"],
+            "ours"
+        );
+        assert_eq!(
+            agents(runs.iter(), &owner, None)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        runs.get_mut("ours").unwrap().taken_over = true;
+        assert!(agents(runs.iter(), &owner, Some("tab")).is_err());
+    }
+
+    #[test]
+    fn task_reads_never_quarantine_corrupt_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("synthetic.json");
+        let lists = tasks::TaskLists::default();
+        assert_eq!(lists.bot_tasks("s", &path).unwrap(), json!({"tasks":[]}));
+        std::fs::write(&path, b"bad").unwrap();
+        assert!(lists.bot_tasks("s", &path).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"bad");
+    }
+}

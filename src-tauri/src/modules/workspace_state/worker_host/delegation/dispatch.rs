@@ -93,10 +93,11 @@ pub(super) fn dispatch_scoped(
             run.called();
         }
         let bound = coordinator_live
+            && !matches!(run.coordinator, Some(Owner::Bot(..)))
             && (args["state"] != "question"
                 || coordinators
                     .get(&meta.id)
-                    .is_some_and(|c| run.coordinator == Some(c.pty)));
+                    .is_some_and(|c| run.coordinator == Some(Owner::Terminal(c.pty))));
         return worker_call(
             op,
             args,
@@ -107,6 +108,7 @@ pub(super) fn dispatch_scoped(
             bound,
         );
     }
+    let owner = Owner::Terminal(pty);
     let c = coordinator_for_caller(coordinators, &meta.id, pane, pty)?;
     if !c.valid(app, model, meta, &team) {
         let was_live = c.live;
@@ -132,7 +134,7 @@ pub(super) fn dispatch_scoped(
     let mut runs = Vec::new();
     for (id, run) in live
         .iter_mut()
-        .filter(|(_, r)| current(r) && r.coordinator == Some(pty))
+        .filter(|(_, r)| current(r) && r.coordinator.as_ref() == Some(&owner))
     {
         if let Some(tab) = model
             .spaces()
@@ -216,7 +218,7 @@ pub(super) fn dispatch_scoped(
                 for id in &task.runs {
                     if let Some(run) = live
                         .get_mut(id)
-                        .filter(|r| current(r) && r.coordinator == Some(pty))
+                        .filter(|r| current(r) && r.coordinator.as_ref() == Some(&owner))
                     {
                         run.escalate_question();
                     }
@@ -254,7 +256,7 @@ pub(super) fn dispatch_scoped(
             let key = args["id"].as_str().ok_or("invalid_params")?;
             let run = live
                 .get_mut(key)
-                .filter(|r| current(r) && !r.complete && r.coordinator == Some(pty))
+                .filter(|r| current(r) && !r.complete && r.coordinator.as_ref() == Some(&owner))
                 .ok_or("not_found")?;
             let root = placement::file_root(run, root)?;
             if !app
@@ -337,7 +339,7 @@ pub(super) fn dispatch_scoped(
                     return None;
                 }
                 let finished = Caller::host_session(meta)
-                    .is_ok_and(|host| allow::finished_own(live, pty, &meta.id, epoch, &host));
+                    .is_ok_and(|host| allow::finished_own(live, &owner, &meta.id, epoch, &host));
                 Some(allow::limit_reached(finished, cli))
             };
             let (result, fresh) = submit_agent_task(
@@ -380,7 +382,7 @@ pub(super) fn dispatch_scoped(
                 settings: &settings,
                 cli,
                 state: &state,
-                pty,
+                owner,
                 op,
                 args,
                 live,
@@ -406,8 +408,14 @@ pub(super) fn dispatch_scoped(
                 let epoch = u64::from(pref.activation_epoch);
                 let host_session = Caller::host_session(meta)?;
                 let own = live.get(&run_id).is_some_and(|r| {
-                    allow::auto_stop(team.approval_mode(), r, pty, &meta.id, epoch, &host_session)
-                        && current(r)
+                    allow::auto_stop(
+                        team.approval_mode(),
+                        r,
+                        &owner,
+                        &meta.id,
+                        epoch,
+                        &host_session,
+                    ) && current(r)
                         && state.pane_target(r.pane, Some(r.pty)).is_some()
                 });
                 if own {
@@ -439,7 +447,7 @@ pub(super) fn dispatch_scoped(
                     return Ok(json!({"status":"stopped","runId":run_id}));
                 }
                 let r = live.get_mut(&run_id).ok_or("not_found")?;
-                let key = fingerprint((&args["requestId"], pty, c.epoch, &run_id, r.revision))?;
+                let key = fingerprint((&args["requestId"], &owner, c.epoch, &run_id, r.revision))?;
                 let now = clock();
                 c.stops.retain(|_, v| v.until > now);
                 if let Some(old) = c.stops.get(&key) {

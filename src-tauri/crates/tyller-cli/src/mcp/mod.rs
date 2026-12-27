@@ -1,3 +1,5 @@
+#[cfg(unix)]
+mod bot;
 mod tools;
 
 use std::collections::VecDeque;
@@ -20,25 +22,17 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 const MAX_WAIT_SECONDS: u64 = 50;
 
 pub(super) fn run() -> io::Result<()> {
-    let (sender, receiver) = mpsc::channel();
-    let _reader = std::thread::spawn(move || {
-        let stdin = io::stdin();
-        let mut reader = BufReader::new(stdin.lock());
-        loop {
-            match read_frame(&mut reader) {
-                Ok(Frame::Eof) | Err(_) => break,
-                Ok(frame) => {
-                    if sender.send(frame).is_err() {
-                        break;
-                    }
-                }
-            }
-        }
-    });
-    let stdout = io::stdout();
-    let mut writer = stdout.lock();
-    serve(&mut Live::default(), receiver, &mut writer)
+    if std::env::var_os(tyller_control_protocol::bot::MODE).is_some() {
+        #[cfg(unix)]
+        return run_backend(bot::Bridge::open()?);
+        #[cfg(not(unix))]
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    run_backend(Live::default())
 }
+
+mod stdio;
+use stdio::run_backend;
 
 trait Backend {
     fn operations(&mut self) -> Result<Vec<String>, Error>;

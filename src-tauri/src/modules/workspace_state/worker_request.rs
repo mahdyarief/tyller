@@ -1,4 +1,5 @@
 //! Private 0P messages. Identity, permissions, executable and root are host-owned.
+use super::coordinator_bot::Owner;
 use super::worker_roles::Team;
 use crate::modules::agent_adapters::reach::{self, Reach};
 use crate::modules::agent_adapters::{executable, launch, without_questions, Launch};
@@ -285,7 +286,7 @@ pub(super) struct ReviewScope<'a> {
     pub root: &'a str,
     pub session: &'a str,
     pub epoch: u64,
-    pub coordinator: Option<u32>,
+    pub coordinator: Option<Owner>,
     pub cli: Option<&'a str>,
 }
 
@@ -339,7 +340,7 @@ pub(super) fn review(
         );
     }
     let digest = fingerprint((
-        scope.coordinator,
+        &scope.coordinator,
         team.revision,
         scope.root,
         &members,
@@ -364,6 +365,17 @@ pub(super) fn shown(member: &Member, command: Option<&str>) -> serde_json::Value
         value["command"] = command.into();
     }
     value
+}
+
+impl Serialize for Owner {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Terminal(pty) => ("terminal", pty).serialize(serializer),
+            Self::Bot(space, activation) => {
+                ("bot", &space.id, &space.root, activation).serialize(serializer)
+            }
+        }
+    }
 }
 
 #[cfg(test)]

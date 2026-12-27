@@ -122,7 +122,7 @@ impl Coordinator {
     }
 
     pub(in super::super) fn proposal_id(&self, request: &Value) -> Result<String, String> {
-        fingerprint((&request["requestId"], self.pty, self.epoch))
+        fingerprint((&request["requestId"], Owner::Terminal(self.pty), self.epoch))
     }
 
     /// Starts entries in `declined` are marked with a sequence so the oldest
@@ -251,7 +251,7 @@ impl Coordinator {
         let provider = settings
             .agent_id(provider)
             .unwrap_or_else(|| provider.to_owned());
-        let id = fingerprint((&request["requestId"], self.pty, self.epoch))?;
+        let id = self.proposal_id(request)?;
         let mut member = Member {
             placement: request["placement"].as_str().map(str::to_owned),
             target: request["target"].as_str().map(str::to_owned),

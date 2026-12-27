@@ -5,7 +5,7 @@ pub(in super::super) fn start_run(workers: &mut Workers, space: &str, id: &str, 
     let run = Live {
         pty,
         name: id.into(),
-        coordinator: Some(2),
+        coordinator: Some(Owner::Terminal(2)),
         ..live(space)
     };
     workers.live.insert(id.into(), run);
@@ -247,7 +247,7 @@ fn clear_tasks_refuses_without_assign_and_empties_finished() {
 fn a_question_report_raises_waiting_and_a_progress_report_clears_it() {
     let mut workers = Workers::default();
     let mut run = live("space");
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     run.title = "Ask".into();
     run.started_at = 100;
     run.set_report_state("need a choice", None, Some("question"));
@@ -1438,7 +1438,7 @@ fn typing_stops_on_a_private_tab_takeover_dismiss_or_report() {
     let (mut workers, mut model, scope, [a, b]) = two_live_workers();
     let space = scope.space_id.clone();
     for run in workers.live.values_mut() {
-        run.coordinator = Some(2);
+        run.coordinator = Some(Owner::Terminal(2));
         run.revision = 1;
         run.paste = Some("task".into());
         run.paste_state = Some("typing");
@@ -1532,7 +1532,7 @@ fn returning_a_taken_over_run_revives_nothing_older() {
     let (mut workers, model, scope, [a, b]) = two_live_workers();
     let space = scope.space_id.clone();
     for run in workers.live.values_mut() {
-        run.coordinator = Some(2);
+        run.coordinator = Some(Owner::Terminal(2));
         run.revision = 1;
     }
     let bind = |live, pty| delegation::tests::coordinator(5, live, pty);
@@ -1596,11 +1596,17 @@ fn returning_a_taken_over_run_revives_nothing_older() {
         run.taken_over,
         "a taken-over worker never counts as own again"
     );
-    assert!(!allow::own_worker(run, 2, &space, 5, "sess"));
+    assert!(!allow::own_worker(
+        run,
+        &Owner::Terminal(2),
+        &space,
+        5,
+        "sess"
+    ));
     assert!(!allow::auto_stop(
         Approval::Always,
         run,
-        2,
+        &Owner::Terminal(2),
         &space,
         5,
         "sess"
@@ -1625,7 +1631,7 @@ fn waiting_counts_only_what_the_caller_may_decide() {
     let mut tasklists = tasks::TaskLists::default();
     let now = clock();
     let run = Live {
-        coordinator: Some(2),
+        coordinator: Some(Owner::Terminal(2)),
         ..live("space")
     };
     let with_task = tasklists.create("space", "Stop me", "", now).unwrap();
@@ -2521,7 +2527,7 @@ fn four_completed_open_workers_give_limit_reached_and_no_proposal() {
         for (i, tab) in ["a", "b", "c", "d"].iter().enumerate() {
             let mut run = live(&rig.space);
             run.name = (*tab).into();
-            run.coordinator = Some(2);
+            run.coordinator = Some(Owner::Terminal(2));
             run.epoch = rig.epoch;
             run.pty = 0;
             run.owner_session = host_session.clone();
@@ -2928,7 +2934,7 @@ fn a_worker_that_reports_in_the_gap_is_not_ended() {
     {
         let mut host = rig.workers.lock().unwrap();
         let mut run = live(&rig.space);
-        run.coordinator = Some(2);
+        run.coordinator = Some(Owner::Terminal(2));
         run.epoch = rig.epoch;
         run.provider = "codex".into();
         run.name = "alpha".into();
@@ -2988,7 +2994,7 @@ fn a_worker_and_an_unbound_terminal_get_nothing_in_always() {
     let mut run = live(&rig.space);
     run.pane = 9;
     run.pty = 9;
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     host.live.insert("run-1".into(), run);
     assert!(delegation::matching_worker(&mut host.live, 9, 9, |_| true).is_some());
     for op in ["agent_spawn", "agent_assign", "task_create"] {
@@ -3278,7 +3284,7 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
     let mut run = live(&space);
     run.title = "Write tests".into();
     run.name = "backend".into();
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     host.live.insert(run_id.clone(), run);
     assert_eq!(
         host.tasklists.task(&space, task_id).unwrap().status,
@@ -3362,7 +3368,13 @@ fn the_whole_task_life_runs_through_the_real_host_operations() {
         (reported.status, reported.note.as_str()),
         (Status::Waiting, "Reported, coordinator checks it")
     );
-    assert!(allow::finished_own(&host.live, 2, &space, 5, "sess"));
+    assert!(allow::finished_own(
+        &host.live,
+        &Owner::Terminal(2),
+        &space,
+        5,
+        "sess"
+    ));
 
     host.live.get_mut(&run_id).unwrap().complete = true;
     host.tasklists
@@ -3386,7 +3398,7 @@ fn the_person_cancels_a_running_task_with_and_without_stopping() {
         .unwrap();
     let mut run = live(&space);
     run.title = "Build backend".into();
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     host.live.insert("run-1".into(), run);
     let revision = host.tasklists.task(&space, task.id).unwrap().revision;
     let assign = Permissions::none().allow(Permission::Assign);
@@ -3471,7 +3483,7 @@ fn the_person_cancels_a_running_task_with_and_without_stopping() {
         .unwrap();
     let mut taken = live(&space);
     taken.title = "Ours".into();
-    taken.coordinator = Some(2);
+    taken.coordinator = Some(Owner::Terminal(2));
     taken.manual = true;
     taken.taken_over = true;
     host.live.insert("run-2".into(), taken);
@@ -3516,7 +3528,7 @@ fn closing_a_task_closes_its_question_and_withdraws_its_open_proposal() {
         .unwrap();
     let mut run = live(&space);
     run.title = "Check logs".into();
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     run.set_report_state("which log?", None, Some("question"));
     host.live.insert("run-1".into(), run);
     let args = json!({
@@ -3709,7 +3721,7 @@ fn waiting_counts_a_task_once_without_a_coordinator_and_never_twice() {
         .unwrap();
     let mut run = live(&space);
     run.title = "Two reasons".into();
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     run.set_report_state("why?", None, Some("question"));
     host.live.insert("run-2".into(), run);
     let args = json!({
@@ -3871,15 +3883,27 @@ fn finished_reach_keeps_only_runs_still_in_the_finished_list() {
 #[test]
 fn a_done_report_counts_as_finished_for_the_allowance_limit() {
     let mut run = live("space");
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     run.epoch = 5;
     run.owner_session = "host-session".into();
     run.report = Some("done".into());
     run.report_state = Some("done".into());
     let mut live = HashMap::from([("r".to_string(), run)]);
-    assert!(allow::finished_own(&live, 2, "space", 5, "host-session"));
+    assert!(allow::finished_own(
+        &live,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     live.get_mut("r").unwrap().report_state = Some("question".into());
-    assert!(!allow::finished_own(&live, 2, "space", 5, "host-session"));
+    assert!(!allow::finished_own(
+        &live,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
 }
 
 #[test]
@@ -4224,7 +4248,7 @@ fn spawning_with_a_task_keeps_its_number_in_the_review_digest() {
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(2),
+        coordinator: Some(Owner::Terminal(2)),
         cli: None,
     };
     let member = |task: u32| Member {
@@ -4389,7 +4413,7 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
         .unwrap();
     let mut run = live(&space);
     run.title = "Running".into();
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     host.live.insert("run-x".into(), run);
     let worker = host.tasklists.worker(&space, second.id, &host.live);
     assert!(worker.running && !worker.reported_done);
@@ -4500,7 +4524,7 @@ fn the_token_address_and_pane_never_enter_argv_the_digest_the_preview_or_a_log()
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(7),
+        coordinator: Some(Owner::Terminal(7)),
         cli: Some("/opt/tyller-cli"),
     };
     let made = review(
@@ -4542,7 +4566,7 @@ fn a_failed_report_counts_as_reported_for_agent_canceled() {
         .unwrap();
     let mut run = live(&space);
     run.title = "Failed work".into();
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     run.set_report_state("cannot go on", None, Some("failed"));
     host.live.insert("run-fail".into(), run);
     let worker = host.tasklists.worker(&space, task.id, &host.live);
@@ -4584,7 +4608,7 @@ fn every_live_run_guards_agent_status_and_cancel_stops_all_not_taken_over() {
         run.title = "Two".into();
         run.name = name.into();
         run.pty = pty;
-        run.coordinator = Some(2);
+        run.coordinator = Some(Owner::Terminal(2));
         run.manual = taken;
         run.taken_over = taken;
         host.live.insert(id.into(), run);
@@ -4655,7 +4679,7 @@ fn every_live_run_guards_agent_status_and_cancel_stops_all_not_taken_over() {
         let mut run = live(&space);
         run.title = "Stop both".into();
         run.pty = pty;
-        run.coordinator = Some(2);
+        run.coordinator = Some(Owner::Terminal(2));
         run.manual = taken;
         run.taken_over = taken;
         host.live.insert(id.into(), run);

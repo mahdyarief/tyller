@@ -19,7 +19,7 @@ fn routed_questions_are_pending_until_the_right_inbox_receives_one_answer() {
     let mut host = Workers::default();
     let space = &meta.id;
     let mut run = live(space);
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     host.live.insert("r".into(), run);
     host.coordinators
         .insert(space.clone(), tests::coordinator(5, true, 2));

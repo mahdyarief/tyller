@@ -28,7 +28,7 @@ impl Workers {
             || !self
                 .coordinators
                 .get(space)
-                .is_some_and(|c| c.live && Some(c.pty) == run.coordinator)
+                .is_some_and(|c| c.live && Some(Owner::Terminal(c.pty)) == run.coordinator)
         {
             return None;
         }
@@ -103,7 +103,7 @@ mod tests {
             .start_run(space, None, &id, "Fix", true, 1)
             .unwrap();
         let run = workers.live.get_mut(&id).unwrap();
-        run.coordinator = Some(2);
+        run.coordinator = Some(Owner::Terminal(2));
         run.talk = Talk::new("/root", Ended::fake(false));
         run.talk.seen("s-1");
         run.set_report_state("failed check", None, Some("failed"));

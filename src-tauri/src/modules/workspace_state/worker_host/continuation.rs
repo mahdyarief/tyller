@@ -60,7 +60,7 @@ pub(super) struct Past {
     pub(super) run: String,
     pub(super) space: String,
     pub(super) epoch: u64,
-    pub(super) coordinator: Option<u32>,
+    pub(super) coordinator: Option<Owner>,
     pub(super) tab: u32,
     pub(super) pane: u32,
     pub(super) pty: u32,
@@ -96,7 +96,7 @@ impl Past {
             run: run_id.to_owned(),
             space: run.space.clone(),
             epoch: run.epoch,
-            coordinator: run.coordinator,
+            coordinator: run.coordinator.clone(),
             tab: run.tab,
             pane: run.pane,
             pty: run.pty,
@@ -197,7 +197,7 @@ pub(super) struct Place<'a> {
     pub(super) space: &'a str,
     pub(super) root: &'a str,
     pub(super) epoch: u64,
-    pub(super) coordinator: Option<u32>,
+    pub(super) coordinator: Option<Owner>,
 }
 
 mod leave;
@@ -246,12 +246,12 @@ impl Workers {
             .coordinators
             .get(space)
             .filter(|c| c.live)
-            .map(|c| c.pty);
+            .map(|c| Owner::Terminal(c.pty));
         let live = &self.live;
         self.exited.retain(|p| {
             p.space != space
                 || p.epoch == epoch
-                    && p.coordinator == bound
+                    && (p.coordinator == bound || matches!(&p.coordinator, Some(Owner::Bot(key, activation)) if key.id == space && *activation == epoch))
                     && !live.values().any(|r| r.space == space && r.name == p.name)
         });
     }
@@ -271,6 +271,7 @@ impl Workers {
                 && past.epoch == at.epoch
                 && past.coordinator.is_some()
                 && past.coordinator == at.coordinator
+                && !matches!(&at.coordinator,Some(Owner::Bot(key,activation)) if key.id!=at.space || key.root!=at.root || *activation!=at.epoch)
                 && past.provider == member.provider
         })
     }

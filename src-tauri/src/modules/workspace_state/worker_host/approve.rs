@@ -67,12 +67,12 @@ pub(super) fn approve_member(
     if let Some(start) = auto {
         delegation::auto_guard(start, &team, valid)?;
     }
-    let coordinator = valid.map(|c| c.pty);
+    let coordinator = valid.map(|c| Owner::Terminal(c.pty));
     let scope = ReviewScope {
         root,
         session: &session,
         epoch: req.activation_epoch,
-        coordinator,
+        coordinator: coordinator.clone(),
         cli,
     };
     let place = continuation::Place {
@@ -80,7 +80,7 @@ pub(super) fn approve_member(
         space: &req.space_id,
         root,
         epoch: req.activation_epoch,
-        coordinator,
+        coordinator: coordinator.clone(),
     };
     let resumes = host.approval_resumes(approval_id, &place, members);
     let Review {

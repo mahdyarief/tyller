@@ -71,7 +71,8 @@ pub(in super::super) fn reasons(
     }
     if runs.iter().any(|(_, run)| {
         run_status(run) == "question"
-            && !run.to_coordinator(c.is_some_and(|c| Some(c.pty) == run.coordinator))
+            && !run
+                .to_coordinator(c.is_some_and(|c| Some(Owner::Terminal(c.pty)) == run.coordinator))
     }) {
         found.push(Reason::Question);
     }

@@ -74,7 +74,7 @@ pub(super) fn free_worker<'a>(
             r.is_free()
                 && r.space == space
                 && r.epoch == epoch
-                && r.coordinator == Some(c.pty)
+                && r.coordinator == Some(Owner::Terminal(c.pty))
                 && (r.provider.as_str(), r.model.as_deref()) == agent
                 && (r.talk.ran_in(root) || r.talk.checkout.as_ref().is_some_and(|p| p.root == root))
                 && host_session.is_none_or(|host| r.owner_session == host)

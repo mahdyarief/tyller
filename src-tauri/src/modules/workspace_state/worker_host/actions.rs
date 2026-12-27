@@ -56,7 +56,7 @@ pub(super) fn send_message(
     if run.to_coordinator(
         host.coordinators
             .get(&req.space_id)
-            .is_some_and(|c| c.live && Some(c.pty) == run.coordinator),
+            .is_some_and(|c| c.live && Some(Owner::Terminal(c.pty)) == run.coordinator),
     ) {
         return Err("stale_context".into());
     }
@@ -154,7 +154,7 @@ pub(super) fn list_response(
                     space: &req.space_id,
                     root,
                     epoch: req.activation_epoch,
-                    coordinator: Some(c.pty),
+                    coordinator: Some(Owner::Terminal(c.pty)),
                 };
                 let mut proposals = host.pending_view(&place, c, &team, &settings, clock(), cli);
                 let open: Vec<_> = proposals

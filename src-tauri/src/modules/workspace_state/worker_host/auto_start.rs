@@ -61,7 +61,7 @@ pub(super) fn auto_start_with(
             if let Some(c) = host
                 .coordinators
                 .get_mut(&start.space_id)
-                .filter(|c| c.pty == start.coordinator_pty && c.live)
+                .filter(|c| Owner::Terminal(c.pty) == start.owner && c.live)
             {
                 c.remember_started(&start.proposal_id, &start.digest);
             }
@@ -75,7 +75,7 @@ pub(super) fn auto_start_with(
         let advice = match workers.lock() {
             Ok(host) => allow::finished_own(
                 &host.live,
-                start.coordinator_pty,
+                &start.owner,
                 &start.space_id,
                 start.activation_epoch,
                 &start.host_session,
@@ -136,7 +136,7 @@ pub(super) fn auto_start_with(
                     let coordinator_live = host
                         .coordinators
                         .get(&start.space_id)
-                        .is_some_and(|c| c.live);
+                        .is_some_and(|c| c.live && Owner::Terminal(c.pty) == start.owner);
                     let _ = host.tasklists.link_failed(
                         &start.space_id,
                         task_id,
@@ -147,16 +147,20 @@ pub(super) fn auto_start_with(
                     );
                 }
             }
-            if let Some(c) = host.coordinators.get_mut(&start.space_id) {
+            if let Some(c) = host
+                .coordinators
+                .get_mut(&start.space_id)
+                .filter(|c| Owner::Terminal(c.pty) == start.owner)
+            {
                 c.proposals.remove(&start.proposal_id);
             }
         } else {
             let same = host
                 .coordinators
                 .get(&start.space_id)
-                .is_some_and(|c| c.pty == start.coordinator_pty && c.live);
+                .is_some_and(|c| Owner::Terminal(c.pty) == start.owner && c.live);
             if let Some(c) = host.coordinators.get_mut(&start.space_id) {
-                if c.pty == start.coordinator_pty {
+                if Owner::Terminal(c.pty) == start.owner {
                     if let Some(allow) = c.allow.as_mut().filter(|a| Some(a.id) == start.allow_id) {
                         if start.clean_only {
                             // A warning must not drop the narrower session limits.

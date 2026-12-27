@@ -18,7 +18,7 @@ fn rig() -> (Workers, Workspace, SpaceScope, [String; 2]) {
     let (mut workers, model, scope, ids) = two_live_workers();
     for (i, id) in ids.iter().enumerate() {
         let run = workers.live.get_mut(id).unwrap();
-        run.coordinator = Some(2);
+        run.coordinator = Some(Owner::Terminal(2));
         run.talk = talk(&format!("s-{i}"), true);
         run.set_report("done", None);
     }
@@ -34,7 +34,7 @@ fn place<'a>(model: &'a Workspace, space: &'a str) -> Place<'a> {
         space,
         root: ROOT,
         epoch: 5,
-        coordinator: Some(2),
+        coordinator: Some(Owner::Terminal(2)),
     }
 }
 
@@ -104,7 +104,7 @@ fn only_a_proven_idle_worker_of_the_same_place_is_continued() {
             ..place(&model, &space)
         },
         Place {
-            coordinator: Some(3),
+            coordinator: Some(Owner::Terminal(3)),
             ..place(&model, &space)
         },
         Place {
@@ -188,7 +188,7 @@ fn the_review_covers_whether_the_conversation_continues() {
         root: ROOT,
         session: "s",
         epoch: 5,
-        coordinator: Some(2),
+        coordinator: Some(Owner::Terminal(2)),
         cli: None,
     };
     let look = |settings: &Settings, session: Option<&str>| {
@@ -357,7 +357,7 @@ fn opencode_and_agy_get_their_own_session_back_for_a_follow_up() {
             root: ROOT,
             session: "s",
             epoch: 5,
-            coordinator: Some(2),
+            coordinator: Some(Owner::Terminal(2)),
             cli: None,
         };
         let start = |brief: &str, origin: Option<&str>, session: Option<String>| {
@@ -504,7 +504,7 @@ fn a_worker_started_by_tyller_continues_without_anyone_enabling_alerts() {
                 root: ROOT,
                 session: "s",
                 epoch: 5,
-                coordinator: Some(2),
+                coordinator: Some(Owner::Terminal(2)),
                 cli: None,
             };
             let start = |brief: &str, session: Option<String>| {
@@ -627,7 +627,7 @@ fn an_idle_kilo_worker_gets_its_next_job_in_the_same_tab() {
         root: ROOT,
         session: "s",
         epoch: 5,
-        coordinator: Some(2),
+        coordinator: Some(Owner::Terminal(2)),
         cli: None,
     };
     let reviewed = review(
@@ -801,7 +801,7 @@ fn a_custom_freebuff_never_gets_a_follow_up_task_from_tyller() {
                 root: ROOT,
                 session: "s",
                 epoch: 5,
-                coordinator: Some(2),
+                coordinator: Some(Owner::Terminal(2)),
                 cli: None,
             };
             let made = review(&scope, &Default::default(), &settings, &[member], &session).unwrap();
@@ -957,7 +957,7 @@ fn records_of_exited_workers_are_bounded_and_end_with_their_binding() {
     for i in 0..MAX_EXITED + 2 {
         let run = Live {
             name: format!("w{i}"),
-            coordinator: Some(2),
+            coordinator: Some(Owner::Terminal(2)),
             ..live(space)
         };
         workers.live.insert(format!("r{i}"), run);
@@ -1083,7 +1083,7 @@ fn a_worker_keeps_its_tab_and_name_over_many_tasks() {
                 pane: staged.leaf,
                 pty,
                 name: seat.name.clone(),
-                coordinator: Some(2),
+                coordinator: Some(Owner::Terminal(2)),
                 talk,
                 ..live(&space)
             },
@@ -1209,4 +1209,35 @@ fn reuse_keeps_the_tab_but_only_the_same_task_keeps_the_session() {
         .unwrap()
         .set_report_state("done", None, Some("done"));
     assert!(workers.seats(&at, &[follow])[0].is_some());
+}
+
+#[test]
+fn bot_continuation_survives_idle_without_inheriting_terminal_workers() {
+    let (mut workers, model, scope, [a, b]) = rig();
+    let space = &scope.space_id;
+    let owner = Owner::Bot(
+        super::super::super::coordinator_bot::SpaceKey {
+            id: space.clone(),
+            root: ROOT.into(),
+        },
+        5,
+    );
+    workers.live.get_mut(&a).unwrap().coordinator = Some(owner.clone());
+    workers.coordinators.clear();
+    let bot = Place {
+        coordinator: Some(owner),
+        ..place(&model, space)
+    };
+    assert!(workers.follows(&place(&model, space), &next(&a)).is_none());
+    assert!(workers.follows(&bot, &next(&b)).is_none());
+    workers.retire(&a);
+    workers.forget_exited(space, 5);
+    assert!(workers.follows(&bot, &next(&a)).is_some());
+    let moved = Place {
+        root: "/elsewhere",
+        ..bot
+    };
+    assert!(workers.follows(&moved, &next(&a)).is_none());
+    workers.forget_exited(space, 6);
+    assert!(workers.past(&a).is_none());
 }

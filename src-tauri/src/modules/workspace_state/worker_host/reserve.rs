@@ -60,12 +60,12 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
     call.host
         .tasklists
         .check_queue_room(call.space_id, new_tasks)?;
-    let coordinator = valid.map(|c| c.pty);
+    let coordinator = valid.map(|c| Owner::Terminal(c.pty));
     let scope = ReviewScope {
         root: call.root,
         session: call.session,
         epoch: call.activation_epoch,
-        coordinator,
+        coordinator: coordinator.clone(),
         cli: call.cli,
     };
     let place = continuation::Place {
@@ -73,7 +73,7 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         space: call.space_id,
         root: call.root,
         epoch: call.activation_epoch,
-        coordinator,
+        coordinator: coordinator.clone(),
     };
     let resumes = call.host.resumes(&place, call.members);
     let Review {

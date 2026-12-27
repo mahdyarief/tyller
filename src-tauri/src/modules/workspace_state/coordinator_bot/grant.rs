@@ -25,35 +25,307 @@ pub struct Grant {
     pub expires: Instant,
 }
 
-/// Only the bridge launcher consumes this value. Never serialize it into chat.
-pub struct LaunchProof(Vec<u8>);
+use super::super::{team_store, worker_host};
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
+use tyller_control_protocol::bot;
+
+const DENIED: &str = "not granted";
+
+/// Integration supplies a live runner lookup. Return None on permission loss,
+/// cancellation or a non-running turn. Never acquire the workspace lock here.
+pub type CurrentTurn = fn(&AppHandle, &SpaceKey) -> Option<(TurnKey, u64)>;
+
+pub struct Registry {
+    current: CurrentTurn,
+    entries: Arc<Mutex<Entries>>,
+}
+
+impl Registry {
+    pub fn new(current: CurrentTurn) -> Self {
+        Self {
+            current,
+            entries: Default::default(),
+        }
+    }
+}
+
+#[derive(PartialEq, Eq)]
+struct Revision {
+    authorization: u64,
+    team: u32,
+}
+
+struct Entry {
+    grant: Grant,
+    revision: Revision,
+    binding: Binding,
+}
+
+enum Binding {
+    Pending([u8; 32]),
+    Connected(u64),
+}
+
+#[derive(Default)]
+struct Entries(HashMap<String, Entry>);
+
+pub struct LaunchProof([u8; 32]);
+
+impl Drop for LaunchProof {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
+
 pub struct VerifiedConnection {
     key: TurnKey,
     connection: u64,
+    entries: Arc<Mutex<Entries>>,
 }
 
-pub fn issue(_app: &AppHandle, _grant: Grant) -> Result<LaunchProof, String> {
-    Err("bot grant issuance unimplemented".into())
+impl Drop for VerifiedConnection {
+    fn drop(&mut self) {
+        drop_binding(self);
+    }
+}
+
+impl VerifiedConnection {
+    fn matches(&self, entry: &Entry) -> bool {
+        entry.grant.key == self.key
+            && matches!(entry.binding, Binding::Connected(id) if id == self.connection)
+    }
+}
+
+impl Entries {
+    fn issue(&mut self, grant: Grant, revision: Revision) -> Result<LaunchProof, String> {
+        let now = Instant::now();
+        self.0.retain(|_, e| e.grant.expires > now);
+        if grant.expires <= now || grant.tools.is_empty() || grant.key.turn.is_empty() {
+            return Err(DENIED.into());
+        }
+        let mut proof = [0; 32];
+        getrandom::fill(&mut proof).map_err(|_| DENIED)?;
+        self.0.insert(
+            grant.key.space.id.clone(),
+            Entry {
+                grant,
+                revision,
+                binding: Binding::Pending(proof),
+            },
+        );
+        Ok(LaunchProof(proof))
+    }
+
+    fn consume(&mut self, proof: &[u8], connection: u64) -> Result<TurnKey, String> {
+        let entry = self
+            .0
+            .values_mut()
+            .find(|e| matches!(&e.binding, Binding::Pending(p) if p == proof))
+            .ok_or(DENIED)?;
+        if entry.grant.expires <= Instant::now() {
+            return Err(DENIED.into());
+        }
+        entry.binding = Binding::Connected(connection);
+        Ok(entry.grant.key.clone())
+    }
+
+    fn validate(
+        &self,
+        identity: &VerifiedConnection,
+        current: &TurnKey,
+        revision: &Revision,
+        tool: Option<ReadTool>,
+    ) -> Result<Owner, String> {
+        self.0
+            .get(&current.space.id)
+            .filter(|e| {
+                identity.matches(e)
+                    && &e.grant.key == current
+                    && &e.revision == revision
+                    && e.grant.expires > Instant::now()
+                    && tool.is_none_or(|t| e.grant.tools.contains(&t))
+            })
+            .ok_or(DENIED)?;
+        Ok(Owner::Bot(current.space.clone(), current.activation))
+    }
+
+    fn revoke(&mut self, key: &TurnKey) {
+        self.0.retain(|_, e| &e.grant.key != key);
+    }
+}
+
+fn scoped<T>(
+    app: &AppHandle,
+    key: &TurnKey,
+    f: impl FnOnce(&Registry, &super::super::Session, Revision) -> Result<T, String>,
+) -> Result<T, String> {
+    let registry = app.try_state::<Registry>().ok_or(DENIED)?;
+    app.try_state::<WorkspaceService>()
+        .ok_or(DENIED)?
+        .with_session(|session| {
+            let (meta, root) = local_root(&session.model, &key.space.id)?;
+            let pref = meta.orchestration.unwrap_or_default();
+            if !pref.enabled
+                || u64::from(pref.activation_epoch) != key.activation
+                || root != key.space.root
+            {
+                return Err(DENIED.into());
+            }
+            let team = team_store::load(&team_store::path(&session.path, &meta.id, &root)?)?;
+            let (current, authorization) = (registry.current)(app, &key.space).ok_or(DENIED)?;
+            if !team.mcp || &current != key {
+                return Err(DENIED.into());
+            }
+            f(
+                &registry,
+                session,
+                Revision {
+                    authorization,
+                    team: team.revision,
+                },
+            )
+        })
+}
+
+pub fn issue(app: &AppHandle, grant: Grant) -> Result<LaunchProof, String> {
+    scoped(app, &grant.key.clone(), |registry, _, revision| {
+        registry
+            .entries
+            .lock()
+            .map_err(|_| DENIED)?
+            .issue(grant, revision)
+    })
 }
 
 pub fn exchange(
-    _app: &AppHandle,
-    _proof: &[u8],
-    _connection: u64,
+    app: &AppHandle,
+    proof: &[u8],
+    connection: u64,
 ) -> Result<VerifiedConnection, String> {
-    Err("bot bridge exchange unimplemented".into())
+    let entries = app.try_state::<Registry>().ok_or(DENIED)?.entries.clone();
+    let key = entries
+        .lock()
+        .map_err(|_| DENIED)?
+        .consume(proof, connection)?;
+    let identity = VerifiedConnection {
+        key,
+        connection,
+        entries,
+    };
+    authorized(app, &identity, None, |_, _| Ok(()))?;
+    Ok(identity)
 }
 
-/// Supply the current host turn and operation after authenticating the socket.
+fn authorized<T>(
+    app: &AppHandle,
+    identity: &VerifiedConnection,
+    tool: Option<ReadTool>,
+    f: impl FnOnce(&super::super::Session, Owner) -> Result<T, String>,
+) -> Result<T, String> {
+    let result = scoped(app, &identity.key, |registry, session, revision| {
+        if !Arc::ptr_eq(&registry.entries, &identity.entries) {
+            return Err(DENIED.into());
+        }
+        let owner = registry.entries.lock().map_err(|_| DENIED)?.validate(
+            identity,
+            &identity.key,
+            &revision,
+            tool,
+        )?;
+        let value = f(session, owner)?;
+        let (current, authorization) =
+            (registry.current)(app, &identity.key.space).ok_or(DENIED)?;
+        if authorization != revision.authorization {
+            return Err(DENIED.into());
+        }
+        registry
+            .entries
+            .lock()
+            .map_err(|_| DENIED)?
+            .validate(identity, &current, &revision, tool)?;
+        Ok(value)
+    });
+    if result.is_err() {
+        drop_binding(identity);
+    }
+    result
+}
+
+fn drop_binding(identity: &VerifiedConnection) {
+    if let Ok(mut entries) = identity.entries.lock() {
+        entries.0.retain(|_, e| !identity.matches(e));
+    }
+}
+
 pub fn check(
-    _app: &AppHandle,
-    _identity: &VerifiedConnection,
-    _current: &TurnKey,
-    _tool: ReadTool,
+    app: &AppHandle,
+    identity: &VerifiedConnection,
+    current: &TurnKey,
+    tool: ReadTool,
 ) -> Result<Owner, String> {
-    Err("bot grant validation unimplemented".into())
+    if &identity.key != current {
+        return Err(DENIED.into());
+    }
+    authorized(app, identity, Some(tool), |_, owner| Ok(owner))
 }
 
-pub fn revoke(_app: &AppHandle, _key: &TurnKey) -> Result<(), String> {
-    Err("bot grant revocation unimplemented".into())
+pub fn revoke(app: &AppHandle, key: &TurnKey) -> Result<(), String> {
+    app.try_state::<Registry>()
+        .ok_or(DENIED)?
+        .entries
+        .lock()
+        .map_err(|_| DENIED)?
+        .revoke(key);
+    Ok(())
 }
+
+pub(crate) fn operations(identity: &VerifiedConnection) -> Vec<&'static str> {
+    let Ok(entries) = identity.entries.lock() else {
+        return vec![];
+    };
+    let Some(entry) = entries
+        .0
+        .get(&identity.key.space.id)
+        .filter(|e| identity.matches(e) && e.grant.expires > Instant::now())
+    else {
+        return vec![];
+    };
+    bot::READS
+        .iter()
+        .copied()
+        .filter(|name| ReadTool::parse(name).is_ok_and(|tool| entry.grant.tools.contains(&tool)))
+        .collect()
+}
+
+pub(crate) fn dispatch(
+    app: &AppHandle,
+    identity: &VerifiedConnection,
+    call: bot::Call,
+) -> Result<Value, String> {
+    let tool = ReadTool::parse(&call.name)?;
+    let args = tyller_control_protocol::public::agents::validate(&call.name, call.arguments)?;
+    authorized(app, identity, Some(tool), |session, owner| {
+        Ok(worker_host::bot_read(app, session, owner, tool, &args))
+    })?
+}
+
+impl LaunchProof {
+    pub fn launch(self, app: &AppHandle) -> Result<std::process::Child, String> {
+        #[cfg(unix)]
+        {
+            crate::modules::control::bot::launch(app, &self.0)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = app;
+            Err(DENIED.into())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
