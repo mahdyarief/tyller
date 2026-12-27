@@ -115,7 +115,7 @@ fn login_quota_and_version() {
 #[test]
 fn denies_requests_and_ambient_tools() {
     assert_eq!(
-        error(&["send(id=9,method='item/commandExecution/requestApproval')"]),
+        error(&["os.close(0)\nsend(id=9,method='item/commandExecution/requestApproval')"]),
         "engine_operation_denied"
     );
     for kind in [

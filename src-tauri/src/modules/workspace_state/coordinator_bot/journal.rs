@@ -57,7 +57,7 @@ type Slot = OnceLock<Result<Mutex<Writer>, String>>;
 type Writers = HashMap<PathBuf, Weak<Slot>>;
 static WRITERS: LazyLock<Mutex<Writers>> = LazyLock::new(Default::default);
 
-pub(super) fn directory(workspace: &Path, space: &SpaceKey) -> Result<PathBuf, String> {
+pub(in super::super) fn directory(workspace: &Path, space: &SpaceKey) -> Result<PathBuf, String> {
     let key = fingerprint((&space.id, &space.root))?;
     Ok(workspace.with_file_name(format!("coordinator-{key}")))
 }
@@ -314,4 +314,9 @@ impl Writer {
             next_before,
         })
     }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+pub(super) fn simulate_full(workspace: &Path, space: &SpaceKey) {
+    connect(workspace, space).unwrap().lock().unwrap().disk.full = true;
 }

@@ -20,6 +20,7 @@ fn revision() -> Revision {
     Revision {
         authorization: 4,
         team: 9,
+        policy: 2,
     }
 }
 
@@ -103,6 +104,10 @@ fn stale_identity_revision_expiry_and_tool() {
         assert!(state.validate(&id, &stale, &revision(), None).is_err());
     }
     for stale in [
+        Revision {
+            policy: 3,
+            ..revision()
+        },
         Revision {
             authorization: 5,
             ..revision()

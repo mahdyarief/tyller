@@ -9,6 +9,7 @@ fn parse(action: Value) -> Result<ChatRequest, serde_json::Error> {
 fn wire_rejects_identity_and_process_overrides() {
     for action in [
         json!({"kind":"snapshot","owner":"host"}),
+        json!({"kind":"archive","path":"/tmp/other"}),
         json!({"kind":"sendMessage","request":"1","text":"ok","generation":1,"command":"sh"}),
         json!({"kind":"selectEngine","engine":"codex","generation":1,"program":"/tmp/x"}),
         json!({"kind":"selectEngine","engine":"freebuff","generation":1}),
@@ -56,6 +57,7 @@ fn view_is_required_and_each_additional_right_is_independent() {
             approve: true,
             ..Default::default()
         };
+        assert!(!permitted(&grant, &ChatAction::Archive {}));
         assert_eq!(
             actions.each_ref().map(|a| permitted(&grant, a)),
             [1, 1, 3, 5, 9].map(|mask| bits & mask == mask)

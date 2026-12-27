@@ -258,3 +258,45 @@ fn stop_and_quiescent_deletion() {
     journal::remove(&c.workspace, &c.space).unwrap();
     assert!(!dir.exists());
 }
+
+#[test]
+fn a_recovered_queue_never_inherits_a_new_caller() {
+    let f = Fixture::new();
+    let c = f.context(true);
+    let mut writer = journal::open(&c.workspace, &c.space).unwrap();
+    let key = TurnKey {
+        space: c.space.clone(),
+        activation: 1,
+        generation: 1,
+        turn: "queued".into(),
+    };
+    writer
+        .accept("q", "finish", &key, "browser", ChatEngine::Codex, None)
+        .unwrap();
+    drop(writer);
+    let snapshot = f.snapshot(false);
+    assert_eq!(snapshot.state, Some(TurnState::Cancelled));
+    assert_eq!(f.starts.load(SeqCst), 0);
+    assert_eq!(f.send(false, "q", "finish"), "queued");
+    assert_eq!(f.starts.load(SeqCst), 0);
+}
+
+#[test]
+fn disk_full_prevents_dispatch_and_cross_root_never_opens() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut wrong = f.context(false);
+    wrong.space.root = "/other".into();
+    assert!(dispatch_slot(f.slot.clone(), f.clone(), wrong, ChatAction::Snapshot {}).is_err());
+    assert!(f.slot.lock().unwrap().is_none());
+    f.snapshot(false);
+    journal::simulate_full(&c.workspace, &c.space);
+    let action = ChatAction::SendMessage {
+        request: "key".into(),
+        text: "finish".into(),
+        generation: 1,
+    };
+    assert!(dispatch_slot(f.slot.clone(), f.clone(), c, action).is_err());
+    assert!(f.snapshot(false).read_only);
+    assert_eq!(f.starts.load(SeqCst), 0);
+}

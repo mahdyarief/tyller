@@ -147,8 +147,10 @@ impl Session {
         }
         if let Some(request) = v.get("id") {
             if request.is_number() || request.as_str().is_some_and(|s| s.len() <= 128) {
-                self.io
-                    .send(json!({"id":request,"error":{"code":-32601,"message":"Denied"}}))?;
+                // A peer that already closed stdin cannot change the denial into a transport error.
+                let _ = self
+                    .io
+                    .send(json!({"id":request,"error":{"code":-32601,"message":"Denied"}}));
             }
             return Err(DENIED.into());
         }

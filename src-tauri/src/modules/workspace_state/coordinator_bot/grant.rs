@@ -62,6 +62,7 @@ impl Registry {
 struct Revision {
     authorization: u64,
     team: u32,
+    policy: u32,
 }
 
 struct Entry {
@@ -192,6 +193,7 @@ fn scoped<T>(
                 Revision {
                     authorization,
                     team: team.revision,
+                    policy: pref.revision,
                 },
             )
         })
