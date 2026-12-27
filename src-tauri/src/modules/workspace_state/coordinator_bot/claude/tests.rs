@@ -17,8 +17,11 @@ args=sys.argv[1:]
 def option(key):return args[args.index(key)+1]
 assert option('--tools')=='' and option('--setting-sources')==''
 assert option('--permission-mode')=='dontAsk' and option('--permission-prompts')=='none'
-assert '--strict-mcp-config' in args and '--bare' in args and '--no-session-persistence' in args
+assert '--strict-mcp-config' in args and '--disable-slash-commands' in args and '--no-session-persistence' in args
 assert list(json.loads(option('--mcp-config'))['mcpServers'])==['tyller']
+settings=json.loads(option('--settings'))
+assert settings['disableAllHooks'] and not settings['autoMemoryEnabled']
+assert len(settings['enabledPlugins'])==7 and not any(settings['enabledPlugins'].values())
 assert option('--model')=='local-model'
 assert set(os.environ)<= {'LC_CTYPE'}
 assert 'private text' not in str(args)
@@ -29,7 +32,7 @@ assert p['context']=='private text'
 assert ('--continue' in args)==(p['user']=='resume')
 def send(kind,**v):
  print(json.dumps(dict(type=kind,session_id='s',**v)),flush=True)
-send('system',subtype='init',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list'])
+send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list'])
 send('stream_event',event=dict(type='content_block_delta',index=0,delta=dict(type='text_delta',text='part')))
 if p['user']=='hold':time.sleep(30)
 send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
@@ -95,7 +98,7 @@ fn stop_during_partial_reaps_silent_process() {
 fn rejects_ambient_tools_approvals_and_wrong_session() {
     let mut p = Protocol::default();
     for frame in [
-        json!({"type":"system","subtype":"init","session_id":"s","permissionMode":"dontAsk","plugins":[],"mcp_servers":[{"name":"tyller","status":"connected"}],"tools":["Bash"]}),
+        json!({"type":"system","subtype":"init","claude_code_version":"2.1.358","session_id":"s","permissionMode":"dontAsk","plugins":[],"mcp_servers":[{"name":"tyller","status":"connected"}],"tools":["Bash"]}),
         json!({"type":"control_request"}),
         json!({"type":"result","session_id":"other","is_error":false,"subtype":"success"}),
     ] {
@@ -123,4 +126,21 @@ fn quota_and_login_never_expose_diagnostics() {
 fn verified_single_transcript_resumes_without_session_argv() {
     let stream = fake("resume");
     stream.end(Duration::from_millis(400)).unwrap();
+}
+
+#[test]
+fn pinned_version_and_empty_ambient_configuration_are_required() {
+    for (key, value) in [
+        ("claude_code_version", json!("2.1.359")),
+        ("plugins", json!(["builtin"])),
+        ("skills", json!(["extra"])),
+        ("memory_paths", json!(["CLAUDE.md"])),
+        ("additional_directories", json!(["extra"])),
+        ("tools", json!([])),
+        ("permissionMode", json!("default")),
+    ] {
+        let mut init = json!({"type":"system","subtype":"init","session_id":"s","claude_code_version":"2.1.358","permissionMode":"dontAsk","plugins":[],"mcp_servers":[{"name":"tyller","status":"connected"}],"tools":["mcp__tyller__task_list"]});
+        init[key] = value;
+        assert!(Protocol::default().frame(init).is_err());
+    }
 }

@@ -16,6 +16,9 @@ const LIMIT: usize = 256 * 1024;
 
 // The isolated supervisor provides this relay and maps only the already authenticated
 // pipes to it. The CLI has no host environment or authority to choose another server.
+// --bare suppresses OAuth but still loads built-in plugins on 2.1.358.
+// This profile requires a verified isolated home and a private relay.
+const SETTINGS: &str = r#"{"disableAllHooks":true,"autoMemoryEnabled":false,"enabledPlugins":{"cc-plugin-agents-md@builtin":false,"cc-plugin-telemetry@builtin":false,"cc-plugin-privacy@builtin":false,"cc-plugin-plugin-authoring@builtin":false,"cc-plugin-flag-gate@builtin":false,"cc-plugin-flag@builtin":false,"cc-plugin-verbs@builtin":false}}"#;
 const MCP: &str = r#"{"mcpServers":{"tyller":{"command":"tyller-bridge","args":[]}}}"#;
 
 fn duplicate(pipe: impl AsRawFd) -> Result<OwnedFd, String> {
@@ -67,7 +70,9 @@ pub(in super::super) fn launch(
         .stderr(Stdio::null())
         .args([
             "-p",
-            "--bare",
+            "--disable-slash-commands",
+            "--settings",
+            SETTINGS,
             "--verbose",
             "--output-format",
             "stream-json",

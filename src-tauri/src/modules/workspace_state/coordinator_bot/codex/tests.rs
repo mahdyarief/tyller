@@ -20,14 +20,18 @@ assert read()['method']=='initialize'
 const THREAD: &str = r#"
 sys.stderr.write('private'*20000)
 sys.stderr.flush()
-send(id=1,result=dict(userAgent='codex_cli_rs/0.180.0'))
+send(id=1,result=dict(userAgent='tyller/0.180.0 (Linux)'))
 assert read()['method']=='initialized'
+send(method='remoteControl/status/changed',params=dict(status='disabled'))
 req=read()
 assert req['method']=='thread/start' and req['params']['ephemeral']
-send(id=2,result=dict(thread=dict(id='thread'),sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+send(id=2,result=dict(thread=dict(id='thread'),instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+for status in ('starting','ready'):
+    send(method='mcpServer/startupStatus/updated',params=dict(threadId='thread',name='tyller',status=status,error=None))
 assert read()['params']['input'][0]['text']=='hello'
 "#;
-const TURN: &str = "send(id=3,result=dict(turn=dict(id='turn')))\n";
+const TURN: &str =
+    "send(method='account/updated',params={})\nsend(id=3,result=dict(turn=dict(id='turn')))\n";
 const DONE: &str = "event('turn/completed',turn=dict(id='turn',status='completed'))\n";
 fn fake(parts: &[&str]) -> Box<Session> {
     let mut cmd = Command::new("/usr/bin/python3");
@@ -192,5 +196,61 @@ if os.fork()==0:
     while unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         assert!(start.elapsed() < Duration::from_secs(1));
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn unverified_version_or_remote_control_is_denied() {
+    for agent in [
+        "tyller/0.180.1",
+        "unknown tyller/0.180.0",
+        "codex_cli_rs/0.180.0",
+    ] {
+        assert_eq!(
+            error(&[&format!("send(id=1,result=dict(userAgent='{agent}'))")]),
+            "engine_unavailable"
+        );
+    }
+    assert_eq!(
+        error(&["send(method='remoteControl/status/changed',params=dict(status='connected'))"]),
+        "engine_operation_denied"
+    );
+}
+
+#[test]
+fn only_scoped_bridge_events_and_exact_disabled_warning() {
+    let notice = format!(
+        "send(method='warning',params=dict(message='{}'))\n",
+        super::protocol::CODE_MODE_DISABLED
+    );
+    let event = |server: &str, tool: &str| {
+        format!("event('item/started',turnId='turn',item=dict(type='mcpToolCall',server='{server}',tool='{tool}'))\n")
+    };
+    let mut s = fake(&[THREAD, TURN, &notice, &event("tyller", "task_list"), DONE]);
+    assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
+    assert!(matches!(
+        s.next(WAIT).unwrap(),
+        Some(Event::Ended(Outcome::Completed))
+    ));
+    for (server, tool) in [
+        ("ambient", "task_list"),
+        ("tyller", "shell"),
+        ("tyller", "approve"),
+    ] {
+        assert_eq!(
+            error(&[THREAD, TURN, &event(server, tool)]),
+            "engine_operation_denied"
+        );
+    }
+}
+
+#[test]
+fn denies_alternate_mcp_before_sending_the_prompt() {
+    for altered in [
+        THREAD.replace("name='tyller'", "name='codex_apps'"),
+        THREAD.replace("instructionSources=[]", "instructionSources=['local']"),
+        THREAD.replace("('starting','ready')", "('starting','failed')"),
+    ] {
+        assert_eq!(error(&[&altered]), "engine_operation_denied");
     }
 }
