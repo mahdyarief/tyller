@@ -138,7 +138,7 @@ fn stop_cancels_once_then_reaps_the_turn() {
 fn rejects_client_operations_and_redacts_errors() {
     terminal_error(session("error"));
     assert!(matches!(session("denied").next(WAIT),Err(e) if e==DENIED));
-    assert!(update(&json!({"sessionUpdate":"tool_call"}), false).is_err());
+    assert!(update(&json!({"sessionUpdate":"tool_call"}), false, &mut 0).is_err());
     let mut s = session("chat");
     assert!(s
         .handle(json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"wrong"}}))
@@ -299,4 +299,27 @@ fn acp_rate_limits_are_actionable_without_provider_details() {
             "engine_failed"
         );
     }
+}
+
+#[test]
+fn only_tool_calls_split_streamed_paragraphs() {
+    let mut paragraph = 0;
+    let chunk =
+        json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"part"}});
+    let item = |n: &mut u64| match update(&chunk, true, n).unwrap() {
+        Some(Event::Delta { item, .. }) => item,
+        _ => panic!("missing text"),
+    };
+    let first = item(&mut paragraph);
+    assert_eq!(first, item(&mut paragraph));
+    update(&json!({"sessionUpdate":"tool_call"}), true, &mut paragraph).unwrap();
+    let second = item(&mut paragraph);
+    assert_ne!(first, second);
+    update(
+        &json!({"sessionUpdate":"tool_call_update"}),
+        true,
+        &mut paragraph,
+    )
+    .unwrap();
+    assert_eq!(second, item(&mut paragraph));
 }
