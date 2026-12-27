@@ -1,6 +1,6 @@
 import { createContext } from "solid-js";
 
-export const OpenCoordinator = createContext<(() => void) | null>(null);
+export const OpenCoordinator = createContext<() => (() => void) | undefined>(() => undefined);
 
 // An opaque preview address survives workspace save/hydrate. Never navigate to it.
 export const coordinatorUrl = "tyller://Coordinator";

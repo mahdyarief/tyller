@@ -97,7 +97,7 @@ export function TabBar(props: TabBarProps) {
       class={[
         "min-w-0 shrink scroll-pe-8 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] pointer-coarse:scroll-pe-10 [&::-webkit-scrollbar]:hidden",
         // On a phone the strip can be narrower than one name: see the tabs.
-        // Preserve the Space switcher beside the permanent Coordinator entry.
+        // Preserve the Space switcher when Coordinator is visible.
         !!props.groups && "max-md:@container max-md:min-w-16 max-md:flex-1",
       ]}
     >
