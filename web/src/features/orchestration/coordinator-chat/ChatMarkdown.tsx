@@ -4,7 +4,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { Icon } from "@/ui/icon";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
 import { parseMarkdown } from "@/features/markdown/markdownContent";
@@ -55,8 +55,9 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
     }
   }
   const [long, setLong] = createSignal(false);
+  const markdown = createMemo(() => props.text);
   createEffect(
-    () => props.text,
+    markdown,
     (text) => {
       const controller = new AbortController();
       setCopied("");
