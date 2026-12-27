@@ -138,6 +138,23 @@ impl TurnState {
     }
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum MemoryAuthor {
+    You,
+    Bot,
+    Outside,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum MemoryChange {
+    Added,
+    Corrected,
+    Forgotten,
+    Undone,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatItem {
@@ -146,6 +163,10 @@ pub enum ChatItem {
         fact: String,
         undo: String,
         first: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        author: Option<MemoryAuthor>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change: Option<MemoryChange>,
     },
     User {
         text: String,
@@ -331,6 +352,8 @@ pub enum ChatReply {
         revision: String,
         topics: Vec<String>,
         legacy: bool,
+        #[specta(optional)]
+        author: Option<MemoryAuthor>,
     },
     Models {
         engine: ChatEngine,

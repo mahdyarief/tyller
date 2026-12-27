@@ -10,6 +10,7 @@ use std::{
 mod drive;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
+pub(super) mod knowledge;
 mod selection;
 mod teardown;
 #[path = "wake/mod.rs"]
@@ -114,7 +115,16 @@ impl Host for AppHandle {
         {
             return Err(STALE.into());
         }
-        let bridge = registry::bridge(self, &job.key, entry, job.policy.mcp, job.automatic)?;
+        let bridge = registry::bridge(
+            self,
+            &job.key,
+            entry,
+            job.policy.mcp,
+            job.automatic,
+            job.include_memory
+                && self.bridge_available()
+                && self.current(&job.context, &job.memory_permission()),
+        )?;
         (entry.adapter)(Start {
             app: Some(self.clone()),
             key: job.key.clone(),
@@ -140,6 +150,7 @@ struct Active {
     stopped: bool,
 }
 struct Writer {
+    memory: knowledge::State,
     wake: wake::State,
     selection: selection::Selection,
     workspace: PathBuf,
@@ -161,6 +172,7 @@ impl Writer {
             return Err(STALE.into());
         }
         let mut writer = Self {
+            memory: knowledge::State::load(c)?,
             wake: wake::State::load(c)?,
             selection: selection::Selection::recover(&*journal, &snapshot)?,
             workspace: c.workspace.clone(),
@@ -199,7 +211,18 @@ impl Writer {
             revision: 0,
             turn: turn.map(String::from),
             request: None,
-            source: "bot".into(),
+            source: if matches!(
+                item,
+                ChatItem::MemoryUpdated {
+                    author: Some(MemoryAuthor::You),
+                    ..
+                }
+            ) {
+                "you"
+            } else {
+                "bot"
+            }
+            .into(),
             engine: self.selection.engine,
             model: self.selection.model.clone(),
             item,
@@ -303,7 +326,10 @@ impl Writer {
                     false,
                 ))
             }
-            ChatAction::SendMessage { generation, .. }
+            ChatAction::MemoryRead { generation, .. }
+            | ChatAction::MemorySave { generation, .. }
+            | ChatAction::MemoryUndo { generation, .. }
+            | ChatAction::SendMessage { generation, .. }
             | ChatAction::ConfigureWake { generation, .. }
             | ChatAction::AssignWake { generation, .. }
             | ChatAction::ConfirmEngine { generation, .. }
@@ -330,11 +356,18 @@ impl Writer {
                 ));
             }
         }
+        if matches!(action, ChatAction::MemoryRead { .. }) {
+            return Ok((self.document(&c, action)?, false));
+        }
         if self.blocked {
             return Err(BLOCKED.into());
         }
         match action {
+            ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
+                return Ok((self.document(&c, action)?, true));
+            }
             ChatAction::SendMessage { request, text, .. } => {
+                memory::check(&text)?;
                 let engine = self.selection.engine;
                 let policy = self.next_policy(host, &c, request.starts_with("wake/"))?;
                 let mut bytes = [0; 16];
@@ -371,6 +404,7 @@ impl Writer {
                 } else {
                     self.selection.accepted(engine, policy.model.clone());
                     self.queue.push_back(Job {
+                        include_memory: true,
                         automatic: source == "automatic",
                         engine,
                         seq: receipt.seq,

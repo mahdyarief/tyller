@@ -9,6 +9,7 @@ fn parse(action: Value) -> Result<ChatRequest, serde_json::Error> {
 fn wire_rejects_identity_and_process_overrides() {
     for action in [
         json!({"kind":"snapshot","owner":"host"}),
+        json!({"kind":"memoryRead","generation":1,"document":"index","path":"/private"}),
         json!({"kind":"archive","path":"/tmp/other"}),
         json!({"kind":"sendMessage","request":"1","text":"ok","generation":1,"command":"sh"}),
         json!({"kind":"selectEngine","engine":"codex","generation":1,"program":"/tmp/x"}),
@@ -32,6 +33,20 @@ fn input_is_bounded_in_bytes() {
 #[test]
 fn view_is_required_and_each_additional_right_is_independent() {
     let actions = [
+        ChatAction::MemoryRead {
+            generation: 1,
+            document: "index".into(),
+        },
+        ChatAction::MemorySave {
+            generation: 1,
+            document: "index".into(),
+            revision: "r".into(),
+            text: "".into(),
+        },
+        ChatAction::MemoryUndo {
+            generation: 1,
+            undo: "u".into(),
+        },
         ChatAction::Snapshot {},
         ChatAction::Page { before: 8 },
         ChatAction::SendMessage {
@@ -60,7 +75,7 @@ fn view_is_required_and_each_additional_right_is_independent() {
         assert!(!permitted(&grant, &ChatAction::Archive {}));
         assert_eq!(
             actions.each_ref().map(|a| permitted(&grant, a)),
-            [1, 1, 3, 5, 9].map(|mask| bits & mask == mask)
+            [1, 9, 9, 1, 1, 3, 5, 9].map(|mask| bits & mask == mask)
         );
     }
 }

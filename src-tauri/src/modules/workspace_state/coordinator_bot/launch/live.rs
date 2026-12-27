@@ -6,6 +6,28 @@ use std::time::{Duration, Instant};
 #[test]
 #[ignore = "uses paid CLI accounts, run explicitly with owner consent"]
 fn manual_isolated_reply() {
+    isolated("Reply only with OK.", "", None);
+}
+
+#[test]
+#[ignore = "uses paid CLI accounts, run explicitly with owner consent"]
+fn manual_isolated_memory() {
+    use super::super::{context, memory};
+    let temp = tempfile::tempdir().unwrap();
+    memory::Document::load(temp.path(), "index")
+        .unwrap()
+        .save(temp.path(), "The synthetic project mascot is Amaranth-742.")
+        .unwrap();
+    let notes = memory::notes(temp.path()).unwrap();
+    let context = context::empty(&context::Policy::default(), &notes);
+    isolated(
+        "What is the project mascot? Reply with its name alone.",
+        &context,
+        Some("Amaranth-742"),
+    );
+}
+
+fn isolated(question: &str, context: &str, expected: Option<&str>) {
     assert_eq!(std::env::var("TYLLER_MANUAL_REPLY").as_deref(), Ok("1"));
     let mut passed = 0;
     for engine in [ChatEngine::Codex, ChatEngine::Claude] {
@@ -18,13 +40,13 @@ fn manual_isolated_reply() {
         let (program, dir) = profile
             .stage(if mode == Mode::Cli { "cli" } else { "confined" })
             .unwrap();
-        let input = "Reply only with OK.".to_owned();
+        let input = question.to_owned();
         let stream = match engine {
             ChatEngine::Codex => {
-                codex::launcher::launch(&program, dir, None, None, String::new(), input)
+                codex::launcher::launch(&program, dir, None, None, context.to_owned(), input)
             }
             ChatEngine::Claude => {
-                claude::process::launch(&program, dir, None, None, String::new(), input, None)
+                claude::process::launch(&program, dir, None, None, context.to_owned(), input, None)
             }
             _ => unreachable!(),
         };
@@ -35,7 +57,8 @@ fn manual_isolated_reply() {
         while Instant::now() < deadline {
             match stream.next(Duration::from_millis(100)) {
                 Ok(Some(EngineEvent::FinalText { text, .. })) => {
-                    answered |= !text.trim().is_empty()
+                    answered |=
+                        expected.map_or(!text.trim().is_empty(), |answer| text.contains(answer))
                 }
                 Ok(Some(EngineEvent::Ended(Outcome::Completed))) => {
                     completed = true;

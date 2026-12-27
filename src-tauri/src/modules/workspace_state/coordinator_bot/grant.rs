@@ -12,6 +12,7 @@ pub enum ReadTool {
     AgentAssign,
     TaskSend,
     Direct,
+    Memory,
 }
 
 impl ReadTool {
@@ -25,6 +26,7 @@ impl ReadTool {
             "agent_spawn" => Ok(Self::AgentSpawn),
             "agent_assign" => Ok(Self::AgentAssign),
             "task_send" => Ok(Self::TaskSend),
+            n if bot::MEMORY.contains(&n) => Ok(Self::Memory),
             n if bot::DIRECT.contains(&n) => Ok(Self::Direct),
             _ => Err("not granted".into()),
         }
@@ -194,7 +196,7 @@ impl Entries {
 fn scoped<T>(
     app: &AppHandle,
     key: &TurnKey,
-    f: impl FnOnce(&Registry, &super::super::Session, Revision) -> Result<T, String>,
+    f: impl FnOnce(&Registry, &super::super::Session, Revision, bool) -> Result<T, String>,
 ) -> Result<T, String> {
     let registry = app.try_state::<Registry>().ok_or(DENIED)?;
     app.try_state::<WorkspaceService>()
@@ -202,7 +204,7 @@ fn scoped<T>(
         .with_session(|session| {
             let (meta, root) = local_root(&session.model, &key.space.id)?;
             let pref = meta.orchestration.unwrap_or_default();
-            if !pref.enabled
+            if meta.orchestration.is_some() && !pref.enabled
                 || u64::from(pref.activation_epoch) != key.activation
                 || root != key.space.root
             {
@@ -211,7 +213,7 @@ fn scoped<T>(
             let team = team_store::load(&team_store::path(&session.path, &meta.id, &root)?)?;
             let (current, authorization) =
                 (registry.current)(app, session, &key.space).ok_or(DENIED)?;
-            if !team.mcp || &current != key {
+            if &current != key {
                 return Err(DENIED.into());
             }
             f(
@@ -222,12 +224,16 @@ fn scoped<T>(
                     team: team.revision,
                     policy: pref.revision,
                 },
+                pref.enabled && team.mcp,
             )
         })
 }
 
 pub fn issue(app: &AppHandle, grant: Grant) -> Result<LaunchProof, String> {
-    scoped(app, &grant.key.clone(), |registry, _, revision| {
+    scoped(app, &grant.key.clone(), |registry, _, revision, enabled| {
+        if !enabled && grant.tools.iter().any(|t| *t != ReadTool::Memory) {
+            return Err(DENIED.into());
+        }
         registry
             .entries
             .lock()
@@ -263,28 +269,35 @@ pub(super) fn authorized<T>(
     tool: Option<ReadTool>,
     f: impl FnOnce(&super::super::Session, Owner) -> Result<T, String>,
 ) -> Result<T, String> {
-    let result = scoped(app, &identity.key, |registry, session, revision| {
-        if !Arc::ptr_eq(&registry.entries, &identity.entries) {
-            return Err(DENIED.into());
-        }
-        // Serialize admission and effects with Stop / disconnect. Pending starts
-        // leave this section before Reserve takes the session lock again.
-        let entries = registry.entries.lock().map_err(|_| DENIED)?;
-        let owner = entries.validate(identity, &identity.key, &revision, tool)?;
-        let value = f(session, owner)?;
-        drop(entries);
-        let (current, authorization) =
-            (registry.current)(app, session, &identity.key.space).ok_or(DENIED)?;
-        if authorization != revision.authorization {
-            return Err(DENIED.into());
-        }
-        registry
-            .entries
-            .lock()
-            .map_err(|_| DENIED)?
-            .validate(identity, &current, &revision, tool)?;
-        Ok(value)
-    });
+    let result = scoped(
+        app,
+        &identity.key,
+        |registry, session, revision, enabled| {
+            if !enabled && tool.is_some_and(|t| t != ReadTool::Memory) {
+                return Err(DENIED.into());
+            }
+            if !Arc::ptr_eq(&registry.entries, &identity.entries) {
+                return Err(DENIED.into());
+            }
+            // Serialize admission and effects with Stop / disconnect. Pending starts
+            // leave this section before Reserve takes the session lock again.
+            let entries = registry.entries.lock().map_err(|_| DENIED)?;
+            let owner = entries.validate(identity, &identity.key, &revision, tool)?;
+            let value = f(session, owner)?;
+            drop(entries);
+            let (current, authorization) =
+                (registry.current)(app, session, &identity.key.space).ok_or(DENIED)?;
+            if authorization != revision.authorization {
+                return Err(DENIED.into());
+            }
+            registry
+                .entries
+                .lock()
+                .map_err(|_| DENIED)?
+                .validate(identity, &current, &revision, tool)?;
+            Ok(value)
+        },
+    );
     if result.is_err() {
         drop_binding(identity);
     }
@@ -349,6 +362,9 @@ pub(crate) fn dispatch(
 ) -> Result<Value, String> {
     let tool = ReadTool::parse(&call.name)?;
     check(app, identity, &identity.key, tool)?;
+    if tool == ReadTool::Memory {
+        return runner::knowledge::dispatch(app, identity, &identity.key, call);
+    }
     if tool == ReadTool::Direct {
         return policy::call(app, identity, &identity.key, call, connected);
     }

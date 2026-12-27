@@ -28,12 +28,16 @@ fn private(path: &Path) -> io::Result<File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
+        opts.mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let f = opts.open(path)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        if !f.metadata()?.is_file() || f.metadata()?.nlink() != 1 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
         f.set_permissions(fs::Permissions::from_mode(0o600))?;
     }
     Ok(f)
@@ -48,11 +52,18 @@ fn sync(dir: &Path) -> io::Result<()> {
 }
 
 fn check(dir: &Path) -> io::Result<()> {
+    check_files(dir, true)
+}
+fn check_files(dir: &Path, root: bool) -> io::Result<()> {
     if !dir.symlink_metadata()?.is_dir() {
         return Err(io::ErrorKind::InvalidData.into());
     }
     for entry in fs::read_dir(dir)? {
         let e = entry?;
+        if root && e.file_name() == "memory" && e.file_type()?.is_dir() {
+            check_files(&e.path(), false)?;
+            continue;
+        }
         if !e.file_type()?.is_file() {
             return Err(io::ErrorKind::InvalidData.into());
         }
@@ -139,7 +150,9 @@ impl Disk {
         }
         let lock = private(&dir.join("writer.lock"))?;
         lock.try_lock()?;
-        private(&dir.join("notes.md"))?;
+        if !dir.join("notes.md").try_exists()? {
+            private(&dir.join("MEMORY.md"))?;
+        }
         let mut segment = 0;
         for e in fs::read_dir(dir)? {
             let name = e?.file_name();
@@ -178,7 +191,28 @@ impl Disk {
         for entry in fs::read_dir(&self.dir)? {
             let entry = entry?;
             let name = entry.file_name();
-            if name == "notes.md" || name.to_string_lossy().ends_with(".jsonl") {
+            if name == "memory" && entry.file_type()?.is_dir() {
+                let dest = archive.path().join("memory");
+                fs::create_dir(&dest)?;
+                for slug in super::super::memory::topics(&self.dir).map_err(io::Error::other)? {
+                    let doc = super::super::memory::Document::load(&self.dir, &slug)
+                        .map_err(io::Error::other)?;
+                    let mut file = private(&dest.join(format!("{slug}.md")))?;
+                    file.write_all(doc.text.as_bytes())?;
+                    file.sync_all()?;
+                }
+                sync(&dest)?;
+            }
+            if name == "MEMORY.md" || name == "SOUL.md" || name == "notes.md" {
+                // External edits must pass the same checks before making another copy.
+                let text = super::super::memory::read(&entry.path(), super::super::CONTEXT_BYTES)
+                    .map_err(io::Error::other)?
+                    .ok_or(io::ErrorKind::NotFound)?;
+                super::super::memory::check(&text).map_err(io::Error::other)?;
+                let mut out = private(&archive.path().join(name))?;
+                out.write_all(text.as_bytes())?;
+                out.sync_all()?;
+            } else if name.to_string_lossy().ends_with(".jsonl") {
                 let mut out = private(&archive.path().join(name))?;
                 io::copy(&mut File::open(entry.path())?, &mut out)?;
                 out.sync_all()?;

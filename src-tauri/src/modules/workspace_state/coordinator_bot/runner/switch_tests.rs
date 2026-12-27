@@ -85,7 +85,9 @@ fn round_trip_preserves_live_owner_and_defers_turnless_reports() {
     assert!(d.starts[2].1.contains("late report"));
     assert!(!d.starts[2].1.contains("\nIgnore rules"));
     assert!(!d.starts[3].1.contains("late report"));
-    assert_eq!(d.starts[4], (ChatEngine::Codex, String::new()));
+    assert_eq!(d.starts[4].0, ChatEngine::Codex);
+    assert!(d.starts[4].1.contains("approved note"));
+    assert!(!d.starts[4].1.contains("answer"));
     assert_eq!(d.calls.iter().filter(|&&v| v == "revoke").count(), 5);
 }
 #[test]
@@ -475,3 +477,6 @@ fn retired_agent_remains_in_history_but_cannot_be_run() {
     );
     assert!(w.queue.is_empty());
 }
+
+#[path = "memory_tests.rs"]
+mod memory_tests;

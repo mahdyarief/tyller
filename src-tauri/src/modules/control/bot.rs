@@ -120,6 +120,11 @@ fn public_error(reason: String) -> String {
     match reason.as_str() {
         "effect_uncertain"
         | "request_conflict"
+        | "memory_invalid"
+        | "memory_conflict"
+        | "memory_secret"
+        | "memory_review_required"
+        | "memory_unavailable"
         | "not_found"
         | "ambiguous_name"
         | "task_closed"

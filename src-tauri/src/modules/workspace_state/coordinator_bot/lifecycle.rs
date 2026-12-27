@@ -49,8 +49,11 @@ pub(crate) fn current_turn(
     let active = state.0.lock().ok()?;
     let (key, caller, automatic) = active.get(space)?;
     let (meta, root) = local_root(&session.model, &space.id).ok()?;
-    let pref = meta.orchestration?;
-    if !pref.enabled || u64::from(pref.activation_epoch) != key.activation || root != space.root {
+    let pref = meta.orchestration.unwrap_or_default();
+    if (meta.orchestration.is_some() && !pref.enabled)
+        || u64::from(pref.activation_epoch) != key.activation
+        || root != space.root
+    {
         return None;
     }
     let epoch = match caller {

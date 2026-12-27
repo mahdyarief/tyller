@@ -55,6 +55,7 @@ export const memoryFixture = {
   text: "- 2026-01-01 Prefer concise answers",
   topics: ["build"],
   legacy: false,
+  author: "bot",
 } satisfies import("@/core/bindings").ChatReply_Serialize;
 
 export const memoryUpdateFixture = {
@@ -64,6 +65,8 @@ export const memoryUpdateFixture = {
     document: "index",
     fact: "Prefer concise answers",
     first: true,
+    author: "bot",
+    change: "added",
     undo: "undo1",
   },
 } satisfies ChatRecord_Serialize;

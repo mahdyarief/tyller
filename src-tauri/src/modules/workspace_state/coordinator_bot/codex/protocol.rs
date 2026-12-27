@@ -206,7 +206,8 @@ impl Session {
                             || servers[0]["runtimeStatus"] != "connected"
                             || !servers[0]["toolsError"].is_null()
                             || servers[0]["tools"].as_object().is_none_or(|tools| {
-                                !tools.contains_key("task_list")
+                                (!tools.contains_key("task_list")
+                                    && !tools.contains_key("memory_list"))
                                     || tools.iter().any(|(name, t)| {
                                         t["name"] != *name
                                             || !super::super::policy::bridge_tools()
