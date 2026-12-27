@@ -28,6 +28,13 @@ static SPACES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Default::d
 trait Host: Send + Sync {
     fn available(&self, engine: ChatEngine) -> bool;
     fn catalog(&self) -> Vec<ChatEngine>;
+    fn bridge_available(&self) -> bool {
+        true
+    }
+    fn ready(&self, c: &Context, engine: ChatEngine) -> bool {
+        self.available(engine)
+            && (self.bridge_available() || self.policy(c, engine).is_ok_and(|p| !p.mcp))
+    }
     fn cli_only(&self, _engine: ChatEngine) -> bool {
         false
     }
@@ -44,6 +51,10 @@ trait Host: Send + Sync {
 }
 
 impl Host for AppHandle {
+    #[cfg(unix)]
+    fn bridge_available(&self) -> bool {
+        crate::modules::control::bot::executable(self).is_some()
+    }
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     fn cli_only(&self, engine: ChatEngine) -> bool {
         launch::cli_only(engine)
@@ -99,16 +110,26 @@ impl Host for AppHandle {
         lifecycle::begin(self, &job.key, &job.context.caller, job.automatic)
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
-        let bridge = grant::issue(
-            self,
-            grant::Grant {
-                key: job.key.clone(),
-                tools: policy::tools()
-                    .map(grant::ReadTool::parse)
-                    .collect::<Result<_, _>>()?,
-                expires: Instant::now() + Duration::from_secs(620),
-            },
-        )?;
+        // A new Space has agent commands off. Manual chat needs no tool grant.
+        let bridge = if job.policy.mcp {
+            Some(
+                grant::issue(
+                    self,
+                    grant::Grant {
+                        key: job.key.clone(),
+                        tools: policy::tools()
+                            .map(grant::ReadTool::parse)
+                            .collect::<Result<_, _>>()?,
+                        expires: Instant::now() + Duration::from_secs(620),
+                    },
+                )
+                .map_err(|_| "engine_grant_failed")?,
+            )
+        } else if job.automatic {
+            return Err("engine_grant_failed".into());
+        } else {
+            None
+        };
         if self.policy(&job.context, job.engine)? != job.policy {
             return Err(STALE.into());
         }
@@ -334,7 +355,7 @@ impl Writer {
         match action {
             ChatAction::SendMessage { request, text, .. } => {
                 let engine = self.selection.engine;
-                if !host.available(engine) {
+                if !host.ready(&c, engine) {
                     return Err("engine_unavailable".into());
                 }
                 let policy = host.policy(&c, engine)?;

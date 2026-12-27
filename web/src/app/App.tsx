@@ -1,3 +1,5 @@
+import { isCoordinator } from "@/features/orchestration/coordinatorTab";
+import { createCoordinatorTab } from "./coordinatorTab";
 import { createAppAgentActions } from "@/app/appAgentActions";
 import { createAppAgents } from "@/app/appAgents";
 import { type AppProps, createAppBase } from "@/app/appBase";
@@ -42,6 +44,7 @@ import {
   Loading,
   lazy,
   onCleanup,
+  untrack,
   Show,
 } from "solid-js";
 import { Portal } from "@solidjs/web";
@@ -207,6 +210,59 @@ export function App(props: AppProps) {
       </Portal>
     </Show>
   );
+  const { openChat, focusRequest, lastTerminalPane } = createCoordinatorTab(app, panelCovers);
+  const workerView = (current: NonNullable<ReturnType<typeof panelContext>>, chat = false, focused = () => 0) => (
+    <div class="agents-ui contents">
+      <Loading>
+        <WorkerPanel
+          name={current.name}
+          spaceId={current.spaceId}
+          key={current.key}
+          activationEpoch={current.activationEpoch}
+          bootId={current.bootId}
+          worktreeRoot={localSpace() ? meta()?.root ?? undefined : undefined}
+          onOpenWorktree={(path)=>
+            act({
+              kind: "createSpace",
+              root: path,
+              name: pathBasename(path, IS_WINDOWS) || "Worktree",
+              env: { kind: "local" },
+            })
+          }
+          activePane={chat ? lastTerminalPane() : activeTerminal()?.activeLeafId}
+          onOpenFile={(path) => openFile(path, true)}
+          rules={rulesPlace()}
+          send={workersRequest}
+          focus={(tabId) => void openTabToType(tabId)}
+          insert={(tabId, text) => void insert(tabId, text)}
+          agents={localSpace() ? detectedAgents() : []}
+          start={startWorkers}
+          adopt={adopt}
+          setApprovalMode={setApprovalMode}
+          close={closePanel}
+          openRun={openRun()}
+          openChatTask={app.openChatTask}
+          barInPanel={!chat && panelCovers()}
+          chat={chat}
+          focused={focused()}
+          openChat={openChat}
+          toggleTasks={toggleAgentsPanel}
+        />
+      </Loading>
+    </div>
+  );
+  const Preview = app.registry.preview ?? app.previews.registry.preview;
+  app.registry.preview = (pane) => (
+    <Show when={isCoordinator(pane.tab)} fallback={<Preview {...pane} />}>
+      <Show keyed when={agentsContext()?.key} fallback={<p class="p-3 text-xs">Enable Agents in this Space to use Coordinator.</p>}>
+        {(_key: string) => {
+          const context = untrack(agentsContext);
+          return context && workerView(context, true, () =>
+            pane.visible && space()?.activeTabId === pane.tab.id && !panelCovers() ? focusRequest() : 0);
+        }}
+      </Show>
+    </Show>
+  );
   const panelView = () => {
     const kind = panelKind();
     const context = panelContext();
@@ -216,42 +272,7 @@ export function App(props: AppProps) {
         {(_key: string) => {
           const current = panelContext();
           if (!current) return null;
-          if (kind === "agents")
-            return (
-              <div class="agents-ui contents">
-                <Loading>
-                  <WorkerPanel
-                    name={current.name}
-                    spaceId={current.spaceId}
-                    key={current.key}
-                    activationEpoch={current.activationEpoch}
-                    bootId={current.bootId}
-                    worktreeRoot={localSpace() ? meta()?.root ?? undefined : undefined}
-                    onOpenWorktree={(path)=>
-                      act({
-                        kind: "createSpace",
-                        root: path,
-                        name: pathBasename(path, IS_WINDOWS) || "Worktree",
-                        env: { kind: "local" },
-                      })
-                    }
-                    activePane={activeTerminal()?.activeLeafId}
-                    onOpenFile={(path) => openFile(path, true)}
-                    rules={rulesPlace()}
-                    send={workersRequest}
-                    focus={(tabId) => void openTabToType(tabId)}
-                    insert={(tabId, text) => void insert(tabId, text)}
-                    agents={localSpace() ? detectedAgents() : []}
-                    start={startWorkers}
-                    adopt={adopt}
-                    setApprovalMode={setApprovalMode}
-                    close={closePanel}
-                    openRun={openRun()}
-                    barInPanel={panelCovers()}
-                  />
-                </Loading>
-              </div>
-            );
+          if (kind === "agents") return workerView(current);
           const spaceId = meta()?.id;
           if (!spaceId) return null;
           return (
@@ -304,7 +325,7 @@ export function App(props: AppProps) {
                   spaceId={context().spaceId}
                   activationEpoch={context().activationEpoch}
                   bootId={context().bootId}
-                  toggle={toggleAgentsPanel}
+                  toggle={openChat}
                   send={(request) =>
                     workersRequest<{ waiting?: number }>(request)
                   }

@@ -32,6 +32,13 @@ fn offered(available: bool) -> impl Iterator<Item = &'static str> {
         .filter(move |name| available || !bot::DIRECT.contains(name))
 }
 
+// The bundled MCP server implements agent_wait locally by polling granted reads.
+// It is never a host operation or an additional grant.
+#[cfg(unix)]
+pub(super) fn bridge_tools() -> impl Iterator<Item = &'static str> {
+    tools().chain(["agent_wait"])
+}
+
 pub(super) fn tools() -> impl Iterator<Item = &'static str> {
     offered(capability().is_ok())
 }

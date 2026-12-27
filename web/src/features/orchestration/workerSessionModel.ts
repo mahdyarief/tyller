@@ -323,12 +323,17 @@ export type WorkerSessionProps = {
   adopt?: (tabId: number, pane: number) => void | Promise<void>;
   setApprovalMode?: (mode: "ask" | "always") => void | Promise<void>;
   /** A task to show opened, by its run; a new object asks again. */
-  openRun?: { runId: string };
+  openRun?: { runId: string } | { taskId: number; key: string };
+  openChatTask?: (taskId: number) => void;
   /** The approval bar is at the foot of this panel, not below the terminal. */
   barInPanel?: boolean;
 };
 
 export type WorkerPanelProps = WorkerSessionProps & {
+  chat?: boolean;
+  focused?: number;
+  openChat?: () => void;
+  toggleTasks?: () => void;
   name: string;
   focus: (tabId: number) => void;
   close: () => void;

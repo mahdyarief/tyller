@@ -1,4 +1,4 @@
-import { directTitle, PolicyPanel } from "./coordinator-chat/Policy";
+import { PolicyPanel } from "./coordinator-chat/Policy";
 import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
@@ -11,12 +11,15 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { EngineSelector, historyLabel, name } from "./coordinator-chat/Engine";
-import { newRequestId } from "./approveGroup";
-import { WakeSettings, wakeLabel } from "./coordinator-chat/Wake";
-import { EventLinks } from "./coordinator-chat/Events";
+import { EngineSelector, name } from "./coordinator-chat/Engine";
+import { errorText, newRequestId } from "./approveGroup";
+import { WakeSettings } from "./coordinator-chat/Wake";
+import { HistoryRow } from "./coordinator-chat/HistoryRow";
+import { Icon } from "@/ui/icon";
+import { Settings01Icon } from "@hugeicons/core-free-icons";
+import type { Element } from "solid-js";
 import type { WorkerSession } from "./WorkerPanel";
-import { describe, latest, prepend, visible } from "./coordinator-chat/history";
+import { latest, prepend, rows, turnStatus } from "./coordinator-chat/history";
 import type {
   ChatChanged,
   WakeStatus_Serialize,
@@ -32,6 +35,9 @@ import {
 
 export interface CoordinatorChatProps {
   session?: WorkerSession;
+  controls?: () => Element;
+  focused?: number;
+  toggleTasks?: () => void;
   openTerminal?: () => void;
   spaceId: string;
   activationEpoch: number;
@@ -126,6 +132,7 @@ function Conversation(props: CoordinatorChatProps) {
       const follow =
         !log || log.scrollHeight - log.scrollTop - log.clientHeight < 32;
       setHistory((old) => latest(old, next.page));
+      if (next.state === "awaitingApproval" && snapshot()?.state !== next.state && result.policy_access) setSettings(true);
       setSnapshot(next);
       setWake(result.wake ?? undefined);
       setCatalog(result.engines ?? []);
@@ -257,22 +264,20 @@ function Conversation(props: CoordinatorChatProps) {
       refresh();
     }
   }
+  const [settings, setSettings] = createSignal(false);
+  let composer: HTMLTextAreaElement | undefined;
+  createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
+    if (focus) queueMicrotask(() => {
+      composer?.focus({ preventScroll: true });
+      if (log) log.scrollTop = log.scrollHeight;
+    });
+  });
   return (
-    <section aria-label="Space chat" class="flex min-w-0 flex-col gap-2">
-      <div class="flex items-center justify-between gap-2">
-        <Show
-          when={active() && snapshot()}
-          fallback={<strong>Space chat</strong>}
-        >
-          {(current) => (
-            <EngineSelector
-              catalog={catalog()}
-              snapshot={current()}
-              disabled={busy()}
-              request={(action) => chatRequest(scope, action)}
-              refresh={refresh}
-            />
-          )}
+    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-hidden bg-koma-panel p-3 text-xs text-koma-fg">
+      <header class="flex flex-wrap items-center gap-2">
+        <strong class="mr-auto">Coordinator</strong>
+        <Show when={props.toggleTasks}>
+          <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Agents &amp; tasks</Button>
         </Show>
         <Show when={canStop()}>
           <Button
@@ -283,27 +288,41 @@ function Conversation(props: CoordinatorChatProps) {
             Stop
           </Button>
         </Show>
-      </div>
-      <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
-        {(status) => (
-          <WakeSettings
-            status={status()}
-            generation={snapshot()!.change.generation}
-            disabled={!writable() || busy()}
-            canAssign={!!canSend() && !!snapshot()?.available}
-            tasks={props.session?.catalog()?.tasks}
-            request={(action) => chatRequest(scope, action)}
-            refresh={refresh}
-          />
-        )}
+        <Show when={props.controls || (snapshot()?.available && (wake() || manager())) || wake()?.enabled}>
+          <Button variant="ghost" size="icon-sm" aria-label="Chat settings"
+            aria-expanded={settings() ? "true" : "false"} onClick={() => setSettings(!settings())}>
+            <Icon icon={Settings01Icon} size={16} />
+          </Button>
+        </Show>
+      </header>
+      <Show when={settings()}>
+        <div class="max-h-[50%] min-w-0 space-y-2 overflow-auto rounded-lg border border-koma-border p-3">
+          <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
+            {(status) => (
+              <WakeSettings
+                status={status()}
+                generation={snapshot()!.change.generation}
+                disabled={!writable() || busy()}
+                canAssign={!!canSend() && !!snapshot()?.available}
+                tasks={props.session?.catalog()?.tasks}
+                request={(action) => chatRequest(scope, action)}
+                refresh={refresh}
+              />
+            )}
+          </Show>
+          <Show when={active() && manager() && writable() && snapshot()?.available && snapshot()}>
+            {(current) => (
+              <PolicyPanel
+                snapshot={current()}
+                request={(action) => chatRequest(scope, action)}
+              />
+            )}
+          </Show>
+          {props.controls?.()}
+        </div>
       </Show>
-      <Show when={active() && manager() && writable() && snapshot()?.available && snapshot()}>
-        {(current) => (
-          <PolicyPanel
-            snapshot={current()}
-            request={(action) => chatRequest(scope, action)}
-          />
-        )}
+      <Show when={props.session?.error?.()}>
+        {(error) => <p role="alert">{errorText(error())}</p>}
       </Show>
       <Show when={!active()}>
         <div aria-live="polite">
@@ -333,7 +352,7 @@ function Conversation(props: CoordinatorChatProps) {
                 {" "}You can still read history and use the manual terminal coordinator.
               </p>
               <Show when={props.openTerminal}>
-                <Button variant="outline" onClick={() => props.openTerminal?.()}>Open terminal coordinator</Button>
+                <Button variant="outline" onClick={() => { setSettings(true); queueMicrotask(() => props.openTerminal?.()); }}>Open terminal coordinator</Button>
               </Show>
             </Show>
             <Show when={current().available && current().cliOnly}>
@@ -359,25 +378,12 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
-            <Show when={current().state}>
-              {(turnState) => (
-                <p role="status">
-                  {
-                    describe({
-                      kind: "turn",
-                      state: turnState(),
-                      reason: null,
-                    })[0]
-                  }
-                </p>
-              )}
-            </Show>
             <div
               ref={log}
               role="log"
               aria-label="Chat history"
               aria-live="off"
-              class="max-h-[45vh] min-w-0 select-text overflow-y-auto [overflow-anchor:none]"
+              class="min-h-0 min-w-0 flex-1 select-text overflow-y-auto [overflow-anchor:none]"
             >
               <Show when={history().nextBefore !== null}>
                 <Button
@@ -389,31 +395,24 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
               <For
-                each={visible(history().records)}
+                each={rows(history().records)}
                 keyed={(r) => r.seq}
-                fallback={<p class="text-koma-dim">No messages yet.</p>}
+                fallback={<p class="text-koma-dim">Send a message to start coordinating this Space.</p>}
               >
-                {(r) => (
-                  <article class="border-b border-koma-border py-2">
-                    <strong class="break-words text-koma-dim">
-                      {wakeLabel(r()) ?? directTitle(r().item) ?? historyLabel(r())[0]}
-                    </strong>
-                    <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                      {historyLabel(r())[1]}
-                    </p>
-                    <EventLinks item={r().item} session={props.session} />
-                  </article>
-                )}
+                {(row) => <HistoryRow row={row()} session={props.session} />}
               </For>
+              <Show when={!history().records.some(r => r.item.kind === "turn" && (!current().activeTurn || r.turn === current().activeTurn)) && current().state}>
+                {(state) => <p role="status">{turnStatus[state()]}</p>}
+              </Show>
             </div>
             <Show when={notice()}>
               <p role="alert">{notice()}</p>
             </Show>
             <Show when={canSend() && current().available}>
-              <textarea
+              <textarea ref={composer}
                 aria-label="Message coordinator"
                 rows={3}
-                class="w-full resize-y rounded border border-koma-border bg-transparent p-2"
+                class="max-h-32 w-full shrink-0 resize-none rounded-lg border border-koma-border bg-transparent p-3 text-xs placeholder:text-xs"
                 placeholder="Message coordinator…"
                 value={draft()}
                 readonly={busy() || !!retry()}
@@ -440,10 +439,25 @@ function Conversation(props: CoordinatorChatProps) {
                   Discard draft
                 </Button>
               </Show>
-              <Button disabled={!enabled()} onClick={() => void mutate(false)}>
-                {retry() ? "Retry message" : "Send"}
-              </Button>
             </Show>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <Show when={active() && snapshot()}>
+                {(current) => (
+                  <EngineSelector
+                    catalog={catalog()}
+                    snapshot={current()}
+                    disabled={busy()}
+                    request={(action) => chatRequest(scope, action)}
+                    refresh={refresh}
+                  />
+                )}
+              </Show>
+              <Show when={canSend() && current().available}>
+                <Button disabled={!enabled()} onClick={() => void mutate(false)}>
+                  {retry() ? "Retry message" : "Send"}
+                </Button>
+              </Show>
+            </div>
           </>
         )}
       </Show>

@@ -49,7 +49,14 @@ impl Adapter for Claude {
                 Some(thread) if launcher.restore_private(&request.key, &thread)? => Some(thread),
                 _ => None,
             };
-            let bridge = super::codex::launcher::Bridge(request.bridge.launch(&request.app)?);
+            let bridge = request
+                .bridge
+                .map(|proof| {
+                    proof
+                        .launch(&request.app)
+                        .map(super::codex::launcher::Bridge)
+                })
+                .transpose()?;
             process::launch(
                 &program,
                 dir,

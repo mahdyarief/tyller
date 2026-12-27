@@ -1,3 +1,4 @@
+import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import type {
   Activity,
   AgentEntity_Serialize,
@@ -101,6 +102,7 @@ export const TabDot = (props: { mark: "attention" | "finished" }) => (
 );
 
 export function tabLabel(tab: Tab_Serialize) {
+  if (isCoordinator(tab)) return "Coordinator";
   if (tab.kind !== "terminal") return tab.title;
   return (
     tab.customTitle ||
@@ -137,7 +139,7 @@ export function TabIcon(props: { tab: Tab_Serialize; agents?: TabAgents }) {
   const icon = () => {
     switch (props.tab.kind) {
       case "preview":
-        return Globe02Icon;
+        return isCoordinator(props.tab) ? BotIcon : Globe02Icon;
       case "git-history":
         return Clock01Icon;
       case "terminal":

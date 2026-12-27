@@ -20,10 +20,18 @@ fn command(path: &Path, peer: UnixStream) -> Command {
     cmd
 }
 
+pub(crate) fn executable(app: &tauri::AppHandle) -> Option<PathBuf> {
+    // Only the bundled CLI may receive the proof. Never search PATH for it.
+    let cli = app.try_state::<ControlState>()?.cli_path()?;
+    if !Path::new(&cli).is_absolute() {
+        return None;
+    }
+    crate::modules::lsp::resolve_binary_in(&cli, None)
+}
+
 pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, String> {
-    let fail = "bridge unavailable";
-    let state = app.try_state::<ControlState>().ok_or(fail)?;
-    let cli = state.cli_path().ok_or(fail)?;
+    let fail = "engine_bridge_failed";
+    let cli = executable(app).ok_or("engine_bridge_missing")?;
     let (mut socket, peer) = UnixStream::pair().map_err(|_| fail)?;
     socket
         .set_read_timeout(Some(IO_TIMEOUT))
@@ -31,7 +39,9 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
     socket
         .set_write_timeout(Some(IO_TIMEOUT))
         .map_err(|_| fail)?;
-    let mut child = command(Path::new(&cli), peer).spawn().map_err(|_| fail)?;
+    let mut child = command(&cli, peer)
+        .spawn()
+        .map_err(|_| "engine_bridge_spawn")?;
     let start = || -> Result<(), String> {
         child
             .stdin
@@ -45,7 +55,8 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
             return Err(fail.into());
         }
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        let identity = grant::exchange(app, &returned, NEXT.fetch_add(1, Ordering::Relaxed))?;
+        let identity = grant::exchange(app, &returned, NEXT.fetch_add(1, Ordering::Relaxed))
+            .map_err(|_| "engine_grant_failed")?;
         returned.fill(0);
         bot::send(&mut socket, &grant::operations(&identity)).map_err(|_| fail)?;
         let app = app.clone();

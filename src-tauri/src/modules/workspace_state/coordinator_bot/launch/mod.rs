@@ -37,6 +37,29 @@ struct Profile {
     profile: PathBuf,
     version: &'static str,
     digest: String,
+    helper_digest: String,
+}
+
+// Prefer the audited native install, including when a service has no login PATH.
+// Never execute a JS wrapper or start a login shell under the writer lock.
+fn resolve(engine: ChatEngine, native: PathBuf) -> PathBuf {
+    use crate::modules::lsp;
+    if native.exists() {
+        return native;
+    }
+    let Some(path) =
+        lsp::resolve_binary_in(engine.id(), lsp::cached_path()).and_then(|p| p.canonicalize().ok())
+    else {
+        return native;
+    };
+    if engine == ChatEngine::Codex && path.ends_with("bin/codex.js") {
+        if let Some(package) = path.parent().and_then(std::path::Path::parent) {
+            return package.join(
+                "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
+            );
+        }
+    }
+    path
 }
 
 impl Profile {
@@ -62,10 +85,12 @@ impl Profile {
         };
         Some(Self {
             engine,
-            binary: home.join(program),
+            binary: resolve(engine, home.join(program)),
             profile: home.join(format!(".{}", engine.id())),
             version,
             digest: digest.to_owned(),
+            helper_digest: "9bfdaf2e6b076332cef23bc463e7546688400a5cb2ea9ccce45d31c0be907012"
+                .into(),
         })
     }
 
@@ -76,7 +101,7 @@ impl Profile {
             };
             if !Self::matches(
                 &binary.with_file_name("codex-code-mode-host"),
-                "9bfdaf2e6b076332cef23bc463e7546688400a5cb2ea9ccce45d31c0be907012",
+                &self.helper_digest,
             ) {
                 return false;
             }
@@ -162,13 +187,14 @@ fn file_stamp(path: &std::path::Path) -> Option<FileStamp> {
     let m = path.metadata().ok()?;
     Some((m.dev(), m.ino(), m.ctime(), m.ctime_nsec()))
 }
-fn status(engine: ChatEngine) -> Option<Mode> {
+fn status(engine: ChatEngine) -> Option<(Profile, Mode)> {
     static CLAUDE: OnceLock<(Stamp, Option<Mode>)> = OnceLock::new();
     static CODEX: OnceLock<(Stamp, Option<Mode>)> = OnceLock::new();
     let cache = match engine {
         ChatEngine::Claude => &CLAUDE,
         ChatEngine::Codex => &CODEX,
     };
+    crate::modules::lsp::resolve_binary_in("/usr/bin/python3", None)?;
     let profile = Profile::installed(engine)?;
     let binary = profile.binary.canonicalize().ok()?;
     let helper = if engine == ChatEngine::Codex {
@@ -178,11 +204,17 @@ fn status(engine: ChatEngine) -> Option<Mode> {
     };
     let current = (file_stamp(&binary)?, helper);
     let (stamp, mode) = cache.get_or_init(|| (current, profile.probe()));
-    (*stamp == current).then_some(*mode).flatten()
+    if *stamp != current {
+        return None;
+    }
+    if *mode == Some(Mode::Confined) {
+        crate::modules::lsp::resolve_binary_in("/usr/bin/bwrap", None)?;
+    }
+    Some((profile, (*mode)?))
 }
 
 pub(super) fn cli_only(engine: ChatEngine) -> bool {
-    status(engine) == Some(Mode::Cli)
+    matches!(status(engine), Some((_, Mode::Cli)))
 }
 
 impl codex::IsolatedLauncher for Provider {
@@ -190,16 +222,16 @@ impl codex::IsolatedLauncher for Provider {
         status(self.0).is_some()
     }
     fn prepare(&self, _: &TurnKey) -> Result<(PathBuf, TempDir), String> {
-        let mode = status(self.0).ok_or(ERROR)?;
-        let profile = Profile::installed(self.0)
-            .filter(Profile::verify)
-            .ok_or(ERROR)?;
+        let (profile, mode) = status(self.0).ok_or(ERROR)?;
+        if !profile.verify() {
+            return Err(ERROR.into());
+        }
         profile
             .stage(match mode {
                 Mode::Confined => "confined",
                 Mode::Cli => "cli",
             })
-            .map_err(|_| ERROR.into())
+            .map_err(|_| "engine_stage_failed".into())
     }
 }
 impl claude::Launcher for Provider {

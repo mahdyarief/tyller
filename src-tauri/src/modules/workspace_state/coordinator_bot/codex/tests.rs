@@ -48,6 +48,7 @@ fn fake_model(parts: &[&str], model: Option<String>) -> Box<Session> {
     Box::new(
         Session::open(
             Transport::spawn(cmd).unwrap(),
+            false,
             model,
             String::new(),
             "hello".into(),
@@ -120,7 +121,7 @@ fn login_quota_and_version() {
     }
     assert_eq!(
         error(&["send(id=1,result=dict(userAgent='old'))"]),
-        "engine_unavailable"
+        "engine_version_failed"
     );
     assert!(Transport::spawn(Command::new("/nonexistent/tyller-test")).is_err());
 }
@@ -216,7 +217,7 @@ fn unverified_version_or_remote_control_is_denied() {
     ] {
         assert_eq!(
             error(&[&format!("send(id=1,result=dict(userAgent='{agent}'))")]),
-            "engine_unavailable"
+            "engine_version_failed"
         );
     }
     assert_eq!(
@@ -234,7 +235,7 @@ fn only_scoped_bridge_events_and_missing_host_fails_closed() {
     let event = |server: &str, tool: &str| {
         format!("event('item/started',turnId='turn',item=dict(type='mcpToolCall',server='{server}',tool='{tool}'))\n")
     };
-    assert_eq!(error(&[THREAD, TURN, &notice]), "engine_unavailable");
+    assert_eq!(error(&[THREAD, TURN, &notice]), "engine_code_host_failed");
     let mut s = fake(&[THREAD, TURN, &event("tyller", "task_list"), DONE]);
     assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
     assert!(matches!(
@@ -301,4 +302,21 @@ fn only_listed_overrides_and_the_reported_default_are_usable() {
     );
     let mut ok = fake_model(&[&fixture, TURN, DONE], Some("listed".into()));
     assert!(matches!(ok.next(WAIT), Ok(Some(Event::Started { .. }))));
+}
+
+#[test]
+fn chat_only_rejects_a_connected_bridge_before_sending_input() {
+    let thread = THREAD.split("for status").next().unwrap();
+    let mut cmd = Command::new("/usr/bin/python3");
+    let script=format!("{START}{thread}\nassert read()['method']=='mcpServerStatus/list'\nsend(id=6,result=dict(data=[dict(name='tyller',runtimeStatus='connected',tools=dict(task_list=dict(name='task_list')))]))");
+    cmd.args(["-I", "-S", "-c", &script]);
+    let mut session = Session::open(
+        Transport::spawn(cmd).unwrap(),
+        true,
+        None,
+        String::new(),
+        "hello".into(),
+    )
+    .unwrap();
+    assert!(matches!(session.next(WAIT),Err(e) if e=="engine_operation_denied"));
 }

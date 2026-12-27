@@ -4,6 +4,12 @@ import type {
   ChatRecord_Serialize,
 } from "@/core/bindings";
 
+export const turnStatus = {
+  accepted: "Waiting", queued: "Waiting", running: "Working",
+  awaitingApproval: "Awaiting approval", completed: "Done",
+  failed: "Failed", cancelled: "Cancelled", uncertain: "Interrupted · outcome unknown",
+};
+
 export function describe(item: ChatItem_Serialize) {
   switch (item.kind) {
     case "user":
@@ -86,4 +92,27 @@ export function visible(records: ChatRecord_Serialize[]) {
       item.batch == null ||
       batches.get(turn) === item.batch,
   );
+}
+
+// Keep the first row stable as the turn advances, including across page boundaries.
+export function rows(records: ChatRecord_Serialize[]) {
+  type Row = { seq: number; record: ChatRecord_Serialize; events?: ChatRecord_Serialize[] };
+  const groups = new Map<string, Row>();
+  const result: Row[] = [];
+  for (const record of visible(records)) {
+    const { seq, item, turn } = record;
+    if (!turn || !(item.kind === "turn" || item.kind === "effectStarted" || item.kind === "effectEnded")) {
+      result.push({ seq, record });
+      continue;
+    }
+    let row = groups.get(turn);
+    if (!row) {
+      row = { seq, record, events: [] };
+      groups.set(turn, row);
+      result.push(row);
+    }
+    row.events?.push(record);
+    if (item.kind === "turn" || row.record.item.kind !== "turn") row.record = record;
+  }
+  return result;
 }

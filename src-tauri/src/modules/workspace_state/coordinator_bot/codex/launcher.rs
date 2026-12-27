@@ -30,7 +30,7 @@ fn duplicate(pipe: &impl AsRawFd) -> Result<OwnedFd, String> {
 pub(in super::super) fn launch(
     executable: &Path,
     directory: tempfile::TempDir,
-    mut bridge: Bridge,
+    mut bridge: Option<Bridge>,
     model: Option<String>,
     context: String,
     input: String,
@@ -46,20 +46,32 @@ pub(in super::super) fn launch(
     {
         return Err(UNAVAILABLE.into());
     }
-    let read = duplicate(&bridge.0.stdout.take().ok_or(UNAVAILABLE)?)?;
-    let write = duplicate(&bridge.0.stdin.take().ok_or(UNAVAILABLE)?)?;
     let mut cmd = Command::new(executable);
     cmd.current_dir(work);
-    // Only async-signal-safe operations between fork and exec.
-    unsafe {
-        cmd.pre_exec(move || {
-            if libc::dup2(read.as_raw_fd(), 3) < 0 || libc::dup2(write.as_raw_fd(), 4) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
+    if let Some(b) = &mut bridge {
+        b.attach(&mut cmd)?;
     }
+    let chat_only = bridge.is_none();
     let mut transport = Transport::spawn(cmd)?;
     transport.bridge = Some((bridge, directory));
-    Ok(Box::new(Session::open(transport, model, context, input)?))
+    Ok(Box::new(Session::open(
+        transport, chat_only, model, context, input,
+    )?))
+}
+
+impl Bridge {
+    pub(in super::super) fn attach(&mut self, cmd: &mut Command) -> Result<(), String> {
+        let read = duplicate(&self.0.stdout.take().ok_or(UNAVAILABLE)?)?;
+        let write = duplicate(&self.0.stdin.take().ok_or(UNAVAILABLE)?)?;
+        // Only async-signal-safe operations between fork and exec.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::dup2(read.as_raw_fd(), 3) < 0 || libc::dup2(write.as_raw_fd(), 4) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        Ok(())
+    }
 }

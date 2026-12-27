@@ -54,7 +54,10 @@ impl Adapter for Codex {
                 .filter(|l| l.available())
                 .ok_or(UNAVAILABLE)?;
             let (executable, directory) = launcher.prepare(&request.key)?;
-            let bridge = launcher::Bridge(request.bridge.launch(&request.app)?);
+            let bridge = request
+                .bridge
+                .map(|proof| proof.launch(&request.app).map(launcher::Bridge))
+                .transpose()?;
             launcher::launch(
                 &executable,
                 directory,

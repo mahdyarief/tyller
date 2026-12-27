@@ -125,7 +125,13 @@ export function createAppWorkers(app: AppBase) {
   const [workerEnds, setWorkerEnds] = createSignal<WorkerEnd[]>([]);
   const workerEnd = (leafId: number) =>
     agentsContext() && workerEnds().find((end) => end.pane === leafId);
-  const [openRun, setOpenRun] = createSignal<{ runId: string }>();
+  const [openRun, setOpenRun] = createSignal<{ runId: string } | { taskId: number; key: string }>();
+  const openChatTask = (taskId: number) => {
+    const context = agentsContext();
+    if (!context) return;
+    setOpenRun({ taskId, key: context.key });
+    openPanel("agents");
+  };
   const openTask = (runId: string) => {
     if (!agentsContext()) return;
     setOpenRun({ runId });
@@ -230,6 +236,7 @@ export function createAppWorkers(app: AppBase) {
     toggleUsagePanel,
     closePanel,
     openRun,
+    openChatTask,
   };
 }
 

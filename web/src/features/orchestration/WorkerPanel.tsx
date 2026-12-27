@@ -35,6 +35,10 @@ function Panel(props: WorkerPanelProps) {
     if (props.adopt) return props.adopt(tabId, pane);
     return session.adopt(pane);
   };
+  if (props.chat) return (
+    <CoordinatorPage session={session} start={start} adopt={adopt}
+      chat focused={props.focused} toggleTasks={props.toggleTasks} />
+  );
   return (
     <aside
       aria-label="Agents"
@@ -70,7 +74,9 @@ function Panel(props: WorkerPanelProps) {
         </Button>
       </nav>
       <div class={showSessions() ? "hidden" : "contents"}>
-        <CoordinatorPage session={session} start={start} adopt={adopt} />
+        <Show when={props.openChat} fallback={<CoordinatorPage session={session} start={start} adopt={adopt} />}>
+          <Button variant="outline" onClick={() => props.openChat?.()}>Open Coordinator</Button>
+        </Show>
       </div>
       {/* Claimed workers wait only in this window, and the app may drop its bar. */}
       <Show when={session.group()?.claimed && !bars().includes(session.key)}>

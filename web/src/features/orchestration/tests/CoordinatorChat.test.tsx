@@ -9,7 +9,6 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatRequest } from "@/core/bindings";
-import { taskLinks } from "../coordinator-chat/Events";
 import { CoordinatorChat } from "../CoordinatorChat";
 import CoordinatorPage from "../CoordinatorPage";
 import type { WorkerSession } from "../WorkerPanel";
@@ -74,7 +73,7 @@ it("pages backward and replaces partial text without moving composer focus", asy
     action: { kind: "page", before: 2 },
   });
   const input = screen.getByRole("textbox");
-  input.focus();
+  expect(document.activeElement).toBe(input);
   publish(9);
   flush();
   await screen.findByText("complete");
@@ -169,15 +168,15 @@ it("keeps history without Codex and opens terminal mode only by hand", async () 
     runs: () => [],
   } as unknown as WorkerSession;
   render(() => (
-    <CoordinatorPage session={session} start={start} adopt={vi.fn()} />
+    <CoordinatorPage chat session={session} start={start} adopt={vi.fn()} />
   ));
   await screen.findByText("Hello");
   expect(screen.getByText(/Codex is unavailable/)).toBeTruthy();
   expect(screen.getByText(/Codex 0.180.0 and its code-mode host/)).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
-  const summary = screen.getByText("Terminal mode");
-  expect(summary.closest("details")?.open).toBe(false);
+  expect(screen.queryByText("Terminal mode")).toBeNull();
   fireEvent.click(screen.getByText("Open terminal coordinator"));
+  const summary = await screen.findByText("Terminal mode");
   expect(summary.closest("details")?.open).toBe(true);
   expect(start).not.toHaveBeenCalled();
 });
@@ -199,7 +198,7 @@ it("accepts a stop receipt and refreshes the active turn", async () => {
   });
   mount();
   fireEvent.click(await screen.findByText("Stop"));
-  await screen.findByText("Turn · cancelled");
+  await screen.findByText("Cancelled");
   expect(screen.queryByText("Stop")).toBeNull();
 });
 
@@ -260,11 +259,11 @@ it("links offline reports to the current task and worker without starting a turn
   const focus = vi.fn();
   const open = vi.fn();
   const session = {
+    props: { openChatTask: open },
     catalog: () => ({tasks: [{id: 3}]}),
     runs: () => [{runId: "ours", tabId: 81}],
     focus,
   } as unknown as WorkerSession;
-  taskLinks.set(session, open);
   api.request.mockResolvedValue(reply({
     available: false,
     page: {
@@ -294,7 +293,7 @@ it("opens empty history without inactive chat controls or launching a terminal",
     wake: { enabled: false, canManage: true },
   });
   mount();
-  await screen.findByText("No messages yet.");
+  await screen.findByText(/Send a message to start/);
   expect(screen.getByText(/verified launcher/)).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.queryByLabelText("Direct actions")).toBeNull();
@@ -327,6 +326,40 @@ it("shows the Codex fallback and the available Claude switch", async () => {
   });
   mount();
   await screen.findByText(/CLI restrictions only/);
-  expect(screen.getByRole("button", { name: "Switch to Claude Code" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Chat engine Codex" })).toBeTruthy();
   expect(screen.getByRole("textbox")).toBeTruthy();
+});
+
+it("keeps all four sections behind the chat gear", async () => {
+  api.request.mockResolvedValue({
+    ...reply(), policy_access: true,
+    wake: { enabled: false, hourly: 2, daily: 4, hourUsed: 0, dayUsed: 0 },
+  });
+  const session = {
+    props: { spaceId: "a", activationEpoch: 4 },
+    catalog: () => ({ approval: "ask" }), busy: () => false,
+    config: () => undefined, runs: () => [],
+  } as unknown as WorkerSession;
+  render(() => <CoordinatorPage chat session={session} start={vi.fn()} adopt={vi.fn()} />);
+  await screen.findByRole("textbox");
+  const sections = [/Automatic turns off/, "Direct action permissions", "Worker approval", "Terminal mode"];
+  for (const section of sections) expect(screen.queryByText(section)).toBeNull();
+  fireEvent.click(screen.getByLabelText("Chat settings"));
+  for (const section of sections) expect(await screen.findByText(section)).toBeTruthy();
+});
+
+it.each([
+  ["queued", "Waiting"], ["running", "Working"], ["completed", "Done"], ["failed", "Failed"],
+] as const)("groups %s and effects under one status", async (state, label) => {
+  api.request.mockResolvedValue(reply({ state, page: { nextBefore: null, records: [
+    { ...record(1, ""), item: { kind: "turn", state: "accepted", reason: null } },
+    { ...record(2, ""), item: { kind: "effectStarted", operation: "codex_turn" } },
+    { ...record(3, ""), item: { kind: "turn", state, reason: state === "failed" ? "login_required" : null } },
+  ] } }));
+  mount();
+  const summary = (await screen.findByText(label)).closest("summary")!;
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  if (state === "failed") expect(summary.textContent).toContain("Sign in");
+  fireEvent.click(summary);
+  expect(screen.getByText(/Started · codex_turn/)).toBeTruthy();
 });

@@ -202,7 +202,7 @@ impl Writer {
         snapshot.engine = self.selection.engine;
         let catalog = host.catalog();
         snapshot.available =
-            catalog.contains(&snapshot.engine) && host.available(snapshot.engine) && !self.blocked;
+            catalog.contains(&snapshot.engine) && host.ready(c, snapshot.engine) && !self.blocked;
         if snapshot.available {
             snapshot.cli_only = Some(host.cli_only(snapshot.engine));
         }
@@ -217,7 +217,7 @@ impl Writer {
             .then(|| {
                 catalog
                     .into_iter()
-                    .filter(|engine| host.available(*engine))
+                    .filter(|engine| host.ready(c, *engine))
                     .collect()
             });
         snapshot.read_only |= self.blocked;
@@ -364,15 +364,16 @@ impl Writer {
             }
             TurnState::Failed
                 if automatic
-                    || matches!(
-                        reason,
-                        Some(
+                    || reason.is_some_and(|r| {
+                        matches!(
+                            r,
                             "quota_exhausted"
                                 | "login_required"
                                 | "model_unavailable"
                                 | "engine_unavailable"
-                        )
-                    ) =>
+                        ) || (r.starts_with("engine_")
+                            && (r.ends_with("_failed") || r == "engine_bridge_missing"))
+                    }) =>
             {
                 self.pause(match reason {
                     Some("quota_exhausted") => "Quota exhausted",

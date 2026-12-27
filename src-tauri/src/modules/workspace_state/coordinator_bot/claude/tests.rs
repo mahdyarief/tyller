@@ -32,7 +32,7 @@ assert p['context']=='private text'
 assert ('--continue' in args)==(p['user']=='resume')
 def send(kind,**v):
  print(json.dumps(dict(type=kind,session_id='s',**v)),flush=True)
-send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list'])
+send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list','mcp__tyller__agent_wait'])
 send('stream_event',event=dict(type='content_block_delta',index=0,delta=dict(type='text_delta',text='part')))
 if p['user']=='hold':time.sleep(30)
 send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
@@ -54,7 +54,7 @@ fn fake(input: &str) -> Box<dyn Stream> {
     let stream = process::launch(
         &file,
         tempfile::tempdir().unwrap(),
-        bridge,
+        Some(bridge),
         Some("local-model".into()),
         "private text".into(),
         input.into(),
@@ -143,4 +143,14 @@ fn pinned_version_and_empty_ambient_configuration_are_required() {
         init[key] = value;
         assert!(Protocol::default().frame(init).is_err());
     }
+}
+
+#[test]
+fn chat_only_rejects_even_tyller_tools() {
+    let mut protocol = Protocol::new(None, true);
+    let mut init = json!({"type":"system","subtype":"init","session_id":"s","claude_code_version":"2.1.358","permissionMode":"dontAsk","plugins":[],"mcp_servers":[],"tools":["mcp__tyller__task_list"]});
+    assert!(protocol.frame(init.clone()).is_err());
+    init["tools"] = json!([]);
+    protocol.frame(init).unwrap();
+    assert!(protocol.frame(json!({"type":"assistant","session_id":"s","message":{"content":[{"type":"tool_use","name":"mcp__tyller__task_list"}]}})).is_err());
 }

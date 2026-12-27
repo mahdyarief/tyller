@@ -1,4 +1,6 @@
-import { createSignal, For, Show } from "solid-js";
+import { Dialog } from "@/ui/dialog";
+import { Select } from "@/ui/select";
+import { createSignal, Show } from "solid-js";
 import type {
   ChatAction,
   ChatEngine,
@@ -23,6 +25,16 @@ const actions: Record<string, string> = {
     "Quota exhausted. Wait for the limit to reset or select another engine.",
   login_required: "Sign in using the CLI, then send a new message.",
   model_unavailable: "Model not available for this CLI. Clear the Coordinator model setting to use the CLI default.",
+  engine_bridge_missing: "The bundled tyller-cli executable is missing or cannot run.",
+  engine_bridge_spawn: "Tyller could not start the bundled tyller-cli bridge.",
+  engine_bridge_failed: "The private tyller-cli bridge handshake failed.",
+  engine_grant_failed: "Tyller could not authorize agent commands for this turn.",
+  engine_stage_failed: "Tyller could not prepare the isolated engine directory.",
+  engine_spawn_failed: "The Python 3 engine supervisor could not start.",
+  engine_startup_failed: "The engine did not complete its startup handshake.",
+  engine_launch_failed: "Tyller could not initialize the engine process.",
+  engine_version_failed: "The CLI reported an unexpected version during startup.",
+  engine_code_host_failed: "Codex could not start codex-code-mode-host.",
   engine_unavailable:
     "Check the CLI installation and verified launcher, or select another engine.",
   stale_context: "Settings changed. Review the engine and send a new message.",
@@ -117,40 +129,30 @@ export function EngineSelector(props: {
   }
   return (
     <div class="min-w-0">
-      <fieldset
-        aria-label="Chat engine"
-        class="flex flex-wrap items-center gap-2"
-      >
-        <strong>Space chat · {name(props.snapshot.engine)}</strong>
-        <For each={options().filter((e) => e !== props.snapshot.engine)}>
-          {(engine) => (
-            <Button
-              variant="outline"
-              disabled={blocked()}
-              onClick={() => void select(engine)}
-            >
-              Switch to {name(engine)}
-            </Button>
-          )}
-        </For>
-      </fieldset>
+      <Show when={options().some((e) => e !== props.snapshot.engine)} fallback={<span>{name(props.snapshot.engine)}</span>}>
+        <Select<ChatEngine>
+          label="Chat engine"
+          value={props.snapshot.engine}
+          disabled={blocked()}
+          options={[...new Set([props.snapshot.engine, ...options()])].map(value => ({
+            value, label: name(value),
+          }))}
+          onChange={(value) => {
+            if (value !== props.snapshot.engine) void select(value);
+          }}
+        />
+      </Show>
       <Show when={notice()}>
         <p role="alert">{notice()}</p>
       </Show>
       <Show when={current()}>
         {(p) => (
-          <section
-            aria-label="Review engine switch"
-            class="mt-2 grid min-w-0 gap-2 rounded border border-koma-border p-3"
+          <Dialog
+            title={`Switch to ${name(p().engine)} · ${p().data.model ?? "default model"}`}
+            onDismiss={() => { if (!pending()) setPreview(undefined); }}
+            description="Your next message will include the context you choose here."
           >
-            <strong>
-              Share with {name(p().engine)} ·{" "}
-              {p().data.model ?? "default model"}
-            </strong>
-            <p>
-              The next turn sends your message and the context below. Workers
-              stay with this Space. New reports wait for the following turn.
-            </p>
+            <div class="grid min-w-0 gap-3 text-xs">
             <label>
               <input
                 type="checkbox"
@@ -173,6 +175,8 @@ export function EngineSelector(props: {
               />{" "}
               Start with empty context
             </label>
+            <details>
+              <summary class="cursor-pointer">Show context</summary>
             <pre class="max-h-52 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
               {sharing() === "empty"
                 ? "No previous context."
@@ -180,6 +184,7 @@ export function EngineSelector(props: {
                   ? p().data.full
                   : p().data.without_notes}
             </pre>
+            </details>
             <div class="flex flex-wrap gap-2">
               <Button disabled={blocked()} onClick={() => void confirm()}>
                 Confirm switch to {name(p().engine)}
@@ -192,7 +197,8 @@ export function EngineSelector(props: {
                 Cancel
               </Button>
             </div>
-          </section>
+            </div>
+          </Dialog>
         )}
       </Show>
     </div>

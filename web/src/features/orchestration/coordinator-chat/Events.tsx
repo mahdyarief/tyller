@@ -5,7 +5,6 @@ import type { WorkerSession } from "../WorkerPanel";
 
 // Resolve links against the active panel. A journal record never supplies a
 // tab number or a path, and stale records cannot open a different Space.
-export const taskLinks = new WeakMap<WorkerSession, (id: number) => void>();
 
 export function EventLinks(props: {
   item: ChatItem_Serialize;
@@ -25,7 +24,7 @@ export function EventLinks(props: {
           <Show when={task()} keyed>
             {(row) => (
               <Button size="sm" variant="ghost"
-                onClick={() => taskLinks.get(session)?.(row.id)}>
+                onClick={() => session.props.openChatTask?.(row.id)}>
                 Open task #{row.id}
               </Button>
             )}

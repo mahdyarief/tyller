@@ -61,7 +61,11 @@ it("requires confirmation of the selected preview and can omit all context", asy
       refresh={refresh}
     />
   ));
-  fireEvent.click(screen.getByText("Switch to Claude Code"));
+  fireEvent.click(screen.getByLabelText("Chat engine Codex"));
+  fireEvent.click(await screen.findByText("Claude Code"));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.querySelector("details")?.open).toBe(false);
+  fireEvent.click(screen.getByText("Show context"));
   await screen.findByText("just tasks");
   expect(request).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByLabelText("Include approved notes"));
@@ -89,6 +93,6 @@ it("blocks selection while an approval is unresolved", () => {
     />
   ));
   expect(
-    screen.getByText("Switch to Claude Code").closest("button")?.disabled,
+    screen.getByLabelText("Chat engine Codex").closest("button")?.disabled,
   ).toBe(true);
 });
