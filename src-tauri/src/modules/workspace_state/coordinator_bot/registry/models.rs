@@ -8,7 +8,7 @@ use std::{
 
 const FAILED: &str = "models_unavailable";
 const STALE: &str = "model_unavailable";
-type Key = (PathBuf, &'static str);
+pub(super) type Key = (PathBuf, &'static str);
 struct Cached {
     key: Key,
     at: Instant,
@@ -24,12 +24,12 @@ fn safe(id: &str) -> bool {
         && !id.contains(['/', ':'])
 }
 
-type Discover = fn(ChatEngine) -> Result<Vec<ChatModel>, String>;
+pub(super) type Discover = fn(ChatEngine) -> Result<Vec<ChatModel>, String>;
 fn discover(engine: ChatEngine) -> Result<(Key, Discover), String> {
-    #[cfg(test)]
-    if engine == fixture::ENTRY.id {
-        return Ok(((PathBuf::from("fixture"), "1"), fixture::models));
-    }
+    (engine.entry().ok_or(FAILED)?.catalog)(engine)
+}
+
+pub(super) fn native(engine: ChatEngine) -> Result<(Key, Discover), String> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     if let Some(key) = launch::model_key(engine) {
         return Ok((key, launch::discover));
@@ -38,7 +38,7 @@ fn discover(engine: ChatEngine) -> Result<(Key, Discover), String> {
     Err(FAILED.into())
 }
 
-fn list(engine: ChatEngine) -> Result<Vec<ChatModel>, String> {
+pub(in super::super) fn list(engine: ChatEngine) -> Result<Vec<ChatModel>, String> {
     let index = entries().position(|e| e.id == engine).ok_or(FAILED)?;
     // A waiter only shares discovery for this registered adapter. The launcher
     // invalidates changed binary/helper stamps before any cached result is used.

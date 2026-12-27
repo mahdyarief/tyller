@@ -60,6 +60,7 @@ pub(super) struct Entry {
     pub id: ChatEngine,
     pub label: &'static str,
     pub available: fn() -> bool,
+    catalog: fn(ChatEngine) -> Result<(models::Key, models::Discover), String>,
     pub adapter: fn(engine::Request) -> Result<Box<dyn engine::Stream>, String>,
     pub resume: bool,
     pub tools: bool,
@@ -79,6 +80,7 @@ static ENTRIES: &[Entry] = &[
     Entry {
         id: ChatEngine::Codex,
         label: "Codex",
+        catalog: models::native,
         available: || codex::Codex.available(),
         adapter: |r| engine::native(&codex::Codex, r),
         resume: false,
@@ -95,6 +97,7 @@ static ENTRIES: &[Entry] = &[
     Entry {
         id: ChatEngine::Claude,
         label: "Claude Code",
+        catalog: models::native,
         available: || claude::Claude.available(),
         adapter: |r| engine::native(&claude::Claude, r),
         resume: true,

@@ -110,6 +110,7 @@ impl Host for AppHandle {
         let entry = job.engine.entry().ok_or(STALE)?;
         if selection::policy(self, &job.context, job.engine, job.policy.model.clone())?
             != job.policy
+            || !job.authorized(self)
         {
             return Err(STALE.into());
         }
@@ -335,9 +336,6 @@ impl Writer {
         match action {
             ChatAction::SendMessage { request, text, .. } => {
                 let engine = self.selection.engine;
-                if !host.ready(&c, engine) {
-                    return Err("engine_unavailable".into());
-                }
                 let policy = self.next_policy(host, &c, request.starts_with("wake/"))?;
                 let mut bytes = [0; 16];
                 getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
@@ -472,7 +470,25 @@ fn dispatch_slot(
     if guard.is_none() {
         *guard = Some(Writer::open(&c, journal::open(&c.workspace, &c.space)?)?)
     }
-    let writer = guard.as_mut().unwrap();
+    let writer = guard.as_ref().ok_or(BLOCKED)?;
+    // Never hold the writer across a picker probe. Stop and stream updates must
+    // still run. Admission below rechecks principal, generation and selection.
+    if let Some(engine) = writer.probe_for(&action) {
+        let revision = writer.selection.revision;
+        drop(guard);
+        if host.catalog().contains(&engine) && host.available(engine) {
+            let _ = registry::models::list(engine);
+        }
+        guard = slot.lock().map_err(|_| BLOCKED)?;
+        let current = guard.as_ref().ok_or(STALE)?;
+        if current.space != c.space
+            || current.workspace != c.workspace
+            || current.selection.revision != revision
+        {
+            return Err(STALE.into());
+        }
+    }
+    let writer = guard.as_mut().ok_or(STALE)?;
     let (reply, changed) = writer.apply(&*host, c, action)?;
     let change = writer.change.clone();
     let space = writer.space.clone();

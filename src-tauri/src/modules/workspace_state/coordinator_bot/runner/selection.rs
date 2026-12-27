@@ -324,6 +324,31 @@ impl Selection {
 }
 
 impl Writer {
+    pub(super) fn probe_for(&self, action: &ChatAction) -> Option<ChatEngine> {
+        let s = &self.selection;
+        match action {
+            ChatAction::ListModels { engine, .. }
+            | ChatAction::SetChoice {
+                engine,
+                model: Some(_),
+                ..
+            } => Some(*engine),
+            ChatAction::SendMessage { .. } => {
+                if let Some(p) = &s.pending {
+                    return (p.agent_id == s.engine && p.model_id.is_some()).then_some(s.engine);
+                }
+                s.remembered.get(&s.engine)?.as_ref().map(|_| s.engine)
+            }
+            ChatAction::SelectEngine { engine, .. } => {
+                s.remembered.get(engine)?.as_ref().map(|_| *engine)
+            }
+            ChatAction::ConfirmEngine { engine, .. } => {
+                s.review.as_ref()?.policy.model.as_ref().map(|_| *engine)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn models(
         &self,
         host: &dyn Host,

@@ -283,12 +283,13 @@ impl Writer {
                 model_id: self.selection.model.clone(),
             },
             pending: self.selection.pending.clone().or_else(|| {
-                self.queue
-                    .back()
-                    .filter(|j| j.policy.model != self.selection.model)
-                    .map(|j| ChatChoice {
-                        agent_id: j.engine,
-                        model_id: j.policy.model.clone(),
+                self.selection
+                    .remembered
+                    .get(&snapshot.engine)
+                    .filter(|model| **model != self.selection.model)
+                    .map(|model| ChatChoice {
+                        agent_id: snapshot.engine,
+                        model_id: model.clone(),
                     })
             }),
             agents,

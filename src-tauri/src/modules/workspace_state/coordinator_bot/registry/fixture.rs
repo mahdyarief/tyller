@@ -6,6 +6,7 @@ pub(in super::super) const ENTRY: Entry = Entry {
     id: ChatEngine::new("test-agent"),
     label: "Fixture",
     available: || true,
+    catalog: |_| Ok(((PathBuf::from("fixture"), "1"), models)),
     adapter: |r| {
         if r.bridge.is_some() || r.resume.is_some() {
             return Err("invalid_params".into());

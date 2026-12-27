@@ -407,3 +407,71 @@ fn two_clients_cannot_confirm_each_others_review_or_reuse_a_revision() {
     w.apply(&Registered, fresh(path), confirm()).unwrap();
     assert!(w.apply(&Registered, fresh(path), confirm()).is_err());
 }
+
+#[test]
+fn cached_catalog_refilters_team_and_always_allows_cli_default() {
+    use crate::modules::workspace_state::{
+        team_store,
+        worker_roles::{AllowedModel, Team},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let c = fresh(path);
+    let mut w = switch_fixture(path);
+    let engine = registry::fixture::ENTRY.id;
+    let file = team_store::path(&c.workspace, &c.space.id, &c.space.root).unwrap();
+    let team = Team {
+        models: vec![AllowedModel {
+            provider: engine.id().into(),
+            model: "large".into(),
+        }],
+        ..Default::default()
+    };
+    std::fs::write(&file, serde_json::to_vec(&team).unwrap()).unwrap();
+    let action = ChatAction::ListModels {
+        engine,
+        generation: w.change.generation,
+    };
+    let (
+        ChatReply::Models {
+            remembered, models, ..
+        },
+        _,
+    ) = w.apply(&Registered, c, action).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(remembered.as_deref(), Some("small"));
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0].id, "large");
+    assert_eq!(
+        queue(&mut w, path, "stale").unwrap_err(),
+        "model_unavailable"
+    );
+    choose(&mut w, path, engine, None).unwrap();
+    queue(&mut w, path, "default").unwrap();
+    assert!(w.queue[0].policy.model.is_none());
+}
+
+#[test]
+fn retired_agent_remains_in_history_but_cannot_be_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut w = reopen(path);
+    let record: ChatRecord = serde_json::from_value(serde_json::json!({
+        "version":1,"seq":0,"timestampMs":0,"revision":0,
+        "turn":null,"request":null,"source":"host","engine":"retired","model":null,
+        "item":{"kind":"engineChanged","generation":2}
+    }))
+    .unwrap();
+    w.journal.append(record, Durability::Sync).unwrap();
+    drop(w);
+    let mut w = reopen(path);
+    assert!(!w.blocked);
+    assert_eq!(w.selection.engine.id(), "retired");
+    assert_eq!(
+        queue(&mut w, path, "denied").unwrap_err(),
+        "engine_unavailable"
+    );
+    assert!(w.queue.is_empty());
+}
