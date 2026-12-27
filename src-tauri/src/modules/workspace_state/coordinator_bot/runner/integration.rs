@@ -11,7 +11,7 @@ use std::{
 
 const PROOF: &[u8; 32] = b"synthetic-bridge-proof-012345678";
 const FAKE: &str = r#"#!/usr/bin/python3 -I
-import sys,os,json,time,subprocess
+import sys,os,json,fcntl,subprocess
 assert sys.argv[1:]==['app-server','--stdio']
 assert set(os.environ)<= {'LC_CTYPE'}
 assert not os.listdir('.')
@@ -52,7 +52,8 @@ send(method='item/agentMessage/delta',params=dict(threadId='thread',turnId='turn
 if text=='hold':
     assert read()['method']=='turn/interrupt'
 else:
-    time.sleep(0.22)
+    with open(__file__, 'rb') as gate:
+        fcntl.flock(gate, fcntl.LOCK_SH)
 send(method='turn/completed',params=dict(threadId='thread',turn=dict(id='turn',status='interrupted' if text=='hold' else 'completed')))
 "#;
 
@@ -205,23 +206,16 @@ impl Fixture {
         };
         snapshot
     }
-    fn wait(&self, ready: impl Fn() -> bool) {
-        let until = Instant::now() + Duration::from_secs(6);
-        while !ready() {
-            assert!(Instant::now() < until);
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
     fn idle(&self) {
-        self.wait(|| !self.slot.lock().unwrap().as_ref().unwrap().scheduled);
+        super::tests::idle(&self.slot);
     }
     fn streaming(self: &Arc<Self>) {
-        self.wait(|| {
+        super::tests::wait_for("visible partial reply", || {
             self.snapshot(false)
                 .page
                 .records
                 .iter()
-                .any(|r| matches!(&r.item,ChatItem::Assistant{text,..} if text=="visible"))
+                .any(|r| matches!(&r.item,ChatItem::Assistant { text, partial: true, .. } if text == "visible"))
         });
     }
 }
@@ -229,9 +223,13 @@ impl Fixture {
 #[test]
 fn two_clients_disconnect_restart_without_engine() {
     let f = Fixture::new();
+    // Hold completion until the other client has observed the streaming delta.
+    let gate = fs::File::open(f.dir.path().join("fake")).unwrap();
+    gate.lock().unwrap();
     let id = f.send(true, "one", "finish");
     assert_eq!(id, f.send(false, "one", "finish"));
     f.streaming();
+    drop(gate);
     f.idle();
     let original = f.snapshot(false);
     assert_eq!(original.state, Some(TurnState::Completed));

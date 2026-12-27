@@ -263,15 +263,24 @@ fn send(slot: &Slot, h: &Arc<Fake>, request: &str, input: &str) -> String {
     };
     turn
 }
-fn wait(check: impl Fn() -> bool) {
+pub(super) const HANG_GUARD: Duration = Duration::from_secs(60);
+
+#[track_caller]
+pub(super) fn wait_for(condition: &str, check: impl Fn() -> bool) {
     let start = Instant::now();
     while !check() {
-        assert!(start.elapsed() < Duration::from_secs(3));
+        assert!(
+            start.elapsed() < HANG_GUARD,
+            "timed out waiting for {condition}"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
 }
-fn idle(slot: &Slot) {
-    wait(|| !slot.lock().unwrap().as_ref().unwrap().scheduled)
+#[track_caller]
+pub(super) fn idle(slot: &Slot) {
+    wait_for("runner to drain", || {
+        !slot.lock().unwrap().as_ref().unwrap().scheduled
+    })
 }
 fn switch() -> ChatAction {
     ChatAction::SelectEngine {
@@ -319,7 +328,7 @@ fn retries_and_authoritative_final_text() {
 fn revoke_precedes_interrupt_timeout_is_uncertain() {
     let (s, h) = setup();
     let turn = send(&s, &h, "1", "silent");
-    wait(|| {
+    wait_for("partial assistant message", || {
         h.data
             .lock()
             .unwrap()
@@ -353,7 +362,9 @@ fn revoke_precedes_interrupt_timeout_is_uncertain() {
 fn queued_revocation_never_starts_second_process() {
     let (s, h) = setup();
     send(&s, &h, "1", "wait");
-    wait(|| h.data.lock().unwrap().calls.contains(&"start"));
+    wait_for("engine start", || {
+        h.data.lock().unwrap().calls.contains(&"start")
+    });
     send(&s, &h, "2", "finish");
     h.revoked.store(true, SeqCst);
     idle(&s);
@@ -404,7 +415,9 @@ fn switch_rejects_unresolved_approval_and_stale_generation() {
 fn stop_only_targets_requested_queued_turn() {
     let (s, h) = setup();
     let first = send(&s, &h, "1", "wait");
-    wait(|| h.data.lock().unwrap().calls.contains(&"start"));
+    wait_for("engine start", || {
+        h.data.lock().unwrap().calls.contains(&"start")
+    });
     let second = send(&s, &h, "2", "finish");
     let stop = |turn, generation| {
         dispatch_slot(
