@@ -291,3 +291,12 @@ it("blocks Kilo selection if its anonymous catalogue is empty", async () => {
   expect((screen.getByText("Review context").closest("button"))?.disabled).toBe(true);
   expect(screen.queryByLabelText("Model CLI default")).toBeNull();
 });
+
+it.each(["opencode", "kilo", "commandcode", "antigravity"])("explains 429 limits for %s", engine => {
+  const [, text] = historyLabel({
+    ...record(1, "hello"), engine,
+    item: { kind: "turn", state: "failed", reason: "quota_exhausted" },
+  });
+  expect(text).toContain("(429). Try later or choose another agent.");
+  expect(text?.includes("free public")).toBe(["opencode", "kilo"].includes(engine));
+});

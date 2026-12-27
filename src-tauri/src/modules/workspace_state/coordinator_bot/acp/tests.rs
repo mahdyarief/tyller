@@ -221,3 +221,36 @@ fn commandcode_qualified_model_ids_are_two_safe_names() {
         assert!(!registry::models::valid(engine, id));
     }
 }
+
+#[test]
+fn acp_rate_limits_are_actionable_without_provider_details() {
+    for engine in [
+        ENGINE,
+        ChatEngine::Kilo,
+        ChatEngine::Antigravity,
+        ChatEngine::CommandCode,
+    ] {
+        let failure = engine.entry().unwrap().failure;
+        for error in [
+            json!({"code":429}),
+            json!({"code":-32603,"message":"Provider Error: 429 Too Many Requests"}),
+            json!({"code":-32603,"data":{"statusCode":"429"}}),
+        ] {
+            assert_eq!(failure(&error), "quota_exhausted");
+        }
+        assert_eq!(
+            failure(&json!({"message":"request 1429 failed"})),
+            "engine_failed"
+        );
+        assert_eq!(
+            failure(
+                &json!({"code":-32603,"message":"403: This model is not available on your current plan."})
+            ),
+            "model_unavailable"
+        );
+        assert_eq!(
+            failure(&json!({"code":403,"message":"Forbidden"})),
+            "engine_failed"
+        );
+    }
+}

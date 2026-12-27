@@ -78,7 +78,7 @@ def command(confined, probe):
             cmd.extend(['--ro-bind', str(marker), '/home/test/' + LOGIN + '-session'])
     if ENGINE == 'commandcode':
         config = root / 'settings.json'
-        config.write_text(json.dumps({'permissions': {
+        config.write_text(json.dumps({'tasteLearning': False, 'permissions': {
             'defaultMode': 'dont-ask',
             'allow': ['mcp__tyller__*'],
             'deny': [

@@ -79,6 +79,7 @@ with tempfile.TemporaryDirectory() as d:
     rules=json.loads((root/'settings.json').read_text())['permissions']
     assert rules['defaultMode']=='dont-ask' and rules['allow']==['mcp__tyller__*']
     assert {'Shell','PowerShell','WebFetch','WebSearch','Edit','Write','Read'}<=set(rules['deny'])
+    assert json.loads((root/'settings.json').read_text())['tasteLearning'] is False
     assert endpoints=={b'api.commandcode.ai:443'}
 "#;
     use std::io::Write;

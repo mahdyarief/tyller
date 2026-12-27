@@ -19,6 +19,12 @@ import { describe } from "./history";
 export function name(engine: ChatEngine, agents?: Agent[]) {
   return agents?.find((agent) => agent.id === engine)?.label ?? engine;
 }
+export function rateLimitMessage(engine: ChatEngine) {
+  if (engine === "opencode" || engine === "kilo")
+    return "The free public models are at their limit (429). Try later or choose another agent.";
+  if (engine === "commandcode" || engine === "antigravity")
+    return "The provider is at its request limit (429). Try later or choose another agent.";
+}
 const actions: Record<string, string> = {
   quota_exhausted:
     "Quota exhausted. Wait for the limit to reset or select another engine.",
@@ -50,6 +56,8 @@ export function historyLabel(record: ChatRecord_Serialize, agents?: Agent[]) {
   const label = choiceLabel(agents ?? [], { agentId: engine, modelId: model });
   const [title, body] = describe(item, label);
   if (item.kind === "user") return [`You → ${label}`, body];
+  if (item.kind === "turn" && item.reason === "quota_exhausted")
+    return [title, rateLimitMessage(engine) ?? actions[item.reason]];
   if (item.kind === "turn" && item.reason)
     return [title, actions[item.reason] ?? body];
   return [title, body];

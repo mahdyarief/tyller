@@ -4,7 +4,7 @@ import { type Memory, MemoryRow } from "./Memory";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
-import { historyLabel, name } from "./Engine";
+import { historyLabel, name, rateLimitMessage } from "./Engine";
 import { reviewing } from "../ApprovalBar";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { TaskCard, activeWorker } from "./Events";
@@ -192,7 +192,8 @@ export function HistoryRow(
     if (reason === "effect_uncertain") return recovery(reason, agent());
     if (row().state === "uncertain")
       return "Reply interrupted. Check history and Tasks before continuing.";
-    const detail = recovery(reason, agent());
+    const detail = (reason === "quota_exhausted" ? rateLimitMessage(row().record.engine) : undefined)
+      ?? recovery(reason, agent());
     return !row().answer &&
       ((row().state === "cancelled" && reason === "stale_context") ||
         /^engine_(launch_failed|stage_failed|spawn_failed|bridge_.*|grant_failed|version_failed|tool_mismatch|unavailable)$/.test(
