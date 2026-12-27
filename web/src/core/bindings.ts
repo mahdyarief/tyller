@@ -848,13 +848,69 @@ export type ChangedPath = {
 	status: FileStatus,
 };
 
+export type ChatAccess = ChatAccess_Serialize | ChatAccess_Deserialize;
+
+export type ChatAccess_Deserialize = {
+	ready: boolean,
+	reason?: ChatReason | null,
+	action?: ChatRemedy | null,
+	rights: ChatRights,
+	delegation: ChatDelegation,
+	active: ChatChoice_Deserialize,
+	pending?: ChatChoice_Deserialize | null,
+	agents: ChatAgent_Deserialize[],
+};
+
+export type ChatAccess_Serialize = {
+	ready: boolean,
+	reason: ChatReason | null,
+	action: ChatRemedy | null,
+	rights: ChatRights,
+	delegation: ChatDelegation,
+	active: ChatChoice_Serialize,
+	pending: ChatChoice_Serialize | null,
+	agents: ChatAgent_Serialize[],
+};
+
 export type ChatAction = { kind: "policy"; generation: number; edit: PolicyEdit } | { kind: "snapshot" } | { kind: "archive" } | { kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number } | { kind: "assignWake"; task: number; revision: number; generation: number } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+
+export type ChatAgent = ChatAgent_Serialize | ChatAgent_Deserialize;
+
+export type ChatAgent_Deserialize = {
+	id: ChatEngine,
+	label: string,
+	available: boolean,
+	reason?: ChatReason | null,
+	models: ChatModel[],
+};
+
+export type ChatAgent_Serialize = {
+	id: ChatEngine,
+	label: string,
+	available: boolean,
+	reason: ChatReason | null,
+	models: ChatModel[],
+};
 
 export type ChatChanged = {
 	activationEpoch: number,
 	generation: number,
 	revision: number,
 };
+
+export type ChatChoice = ChatChoice_Serialize | ChatChoice_Deserialize;
+
+export type ChatChoice_Deserialize = {
+	agentId: ChatEngine,
+	modelId?: string | null,
+};
+
+export type ChatChoice_Serialize = {
+	agentId: ChatEngine,
+	modelId: string | null,
+};
+
+export type ChatDelegation = "allowWorkers" | "allowCommands" | "askOwner" | "disabled" | "notPermitted" | "available";
 
 export type ChatEngine = "codex" | "claude";
 
@@ -863,6 +919,11 @@ export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 export type ChatItem_Deserialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason?: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
 
 export type ChatItem_Serialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
+
+export type ChatModel = {
+	id: string,
+	label: string,
+};
 
 export type ChatPage = ChatPage_Serialize | ChatPage_Deserialize;
 
@@ -875,6 +936,8 @@ export type ChatPage_Serialize = {
 	records: ChatRecord_Serialize[],
 	nextBefore: number | null,
 };
+
+export type ChatReason = "disabled" | "viewOnly" | "readOnly" | "agentDisabled" | "launcherUnavailable" | "bridgeUnavailable" | "settingsUnavailable";
 
 export type ChatRecord = ChatRecord_Serialize | ChatRecord_Deserialize;
 
@@ -904,16 +967,28 @@ export type ChatRecord_Serialize = {
 	item: ChatItem_Serialize,
 };
 
+export type ChatRemedy = "askOwner" | "chooseAgent" | "checkSettings" | "checkStorage" | "restartApp";
+
 export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
 
-export type ChatReply_Deserialize = { kind: "policy"; rows: PolicyRow_Deserialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Deserialize = { kind: "policy"; rows: PolicyRow_Deserialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; access?: ChatAccess_Deserialize | null; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
-export type ChatReply_Serialize = { kind: "policy"; rows: PolicyRow_Serialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Serialize = { kind: "policy"; rows: PolicyRow_Serialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; access?: ChatAccess_Serialize | null; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
 export type ChatRequest = {
 	spaceId: string,
 	activationEpoch: number,
 	action: ChatAction,
+};
+
+export type ChatRights = {
+	view: boolean,
+	send: boolean,
+	manage: boolean,
+	approve: boolean,
+	stop: boolean,
+	delegate: boolean,
+	terminalMcp: boolean,
 };
 
 export type ChatSnapshot = ChatSnapshot_Serialize | ChatSnapshot_Deserialize;

@@ -231,6 +231,7 @@ impl Writer {
         ));
         Ok(ChatReply::Snapshot {
             snapshot,
+            access: None,
             engines,
             policy_access,
             wake,
