@@ -1,0 +1,117 @@
+//! The only peer is a host-launched bundled bridge. Its stdin becomes MCP
+//! only after the fixed-size prelude. No listener or descriptor file.
+use super::*;
+use crate::modules::workspace_state::coordinator_bot::grant;
+use std::{
+    os::{fd::OwnedFd, unix::net::UnixStream},
+    process::{Child, Command, Stdio},
+    sync::atomic::AtomicU64,
+};
+use tyller_control_protocol::bot;
+
+fn command(path: &Path, peer: UnixStream) -> Command {
+    let mut cmd = Command::new(path);
+    cmd.env_clear()
+        .env(bot::MODE, "1")
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::from(OwnedFd::from(peer)));
+    cmd
+}
+
+pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, String> {
+    let fail = "bridge unavailable";
+    let state = app.try_state::<ControlState>().ok_or(fail)?;
+    let cli = state.cli_path().ok_or(fail)?;
+    let (mut socket, peer) = UnixStream::pair().map_err(|_| fail)?;
+    socket
+        .set_read_timeout(Some(IO_TIMEOUT))
+        .map_err(|_| fail)?;
+    socket
+        .set_write_timeout(Some(IO_TIMEOUT))
+        .map_err(|_| fail)?;
+    let mut child = command(Path::new(&cli), peer).spawn().map_err(|_| fail)?;
+    let start = || -> Result<(), String> {
+        child
+            .stdin
+            .as_mut()
+            .ok_or(fail)?
+            .write_all(proof)
+            .map_err(|_| fail)?;
+        let mut returned = [0; 32];
+        socket.read_exact(&mut returned).map_err(|_| fail)?;
+        if &returned != proof {
+            return Err(fail.into());
+        }
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let identity = grant::exchange(app, &returned, NEXT.fetch_add(1, Ordering::Relaxed))?;
+        returned.fill(0);
+        bot::send(&mut socket, &grant::operations(&identity)).map_err(|_| fail)?;
+        let app = app.clone();
+        thread::Builder::new()
+            .name("tyller-bot-bridge".into())
+            .spawn(move || {
+                let mut socket = BufReader::new(socket);
+                loop {
+                    match socket.fill_buf() {
+                        Ok([]) => break,
+                        Ok(_) => {}
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                            ) =>
+                        {
+                            if grant::operations(&identity).is_empty() {
+                                break;
+                            }
+                            continue;
+                        }
+                        Err(_) => break,
+                    }
+                    let Ok(call) = bot::receive(&mut socket) else {
+                        break;
+                    };
+                    let response = grant::dispatch(&app, &identity, call).ok();
+                    if bot::send(socket.get_mut(), &response).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|_| fail)?;
+        Ok(())
+    };
+    if let Err(error) = start() {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    }
+    Ok(child)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    #[test]
+    fn only_private_stdin_receives_prelude() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = dir.path().join("fake");
+        std::fs::write(&fake,b"#!/bin/sh\n[ \"$#\" = 1 ] && [ \"$1\" = mcp ] && [ \"$TYLLER_PRIVATE_MCP\" = 1 ] && [ -z \"$CARGO_TARGET_DIR\" ] || exit 1\nIFS= read -r frame || exit 1\n[ \"$frame\" = synthetic ] || exit 1\nprintf ok >&2\n").unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let (mut socket, peer) = UnixStream::pair().unwrap();
+        let mut child = command(&fake, peer).spawn().unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"synthetic\n")
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success() && output.stdout.is_empty());
+        let mut reply = String::new();
+        socket.read_to_string(&mut reply).unwrap();
+        assert_eq!(reply, "ok");
+    }
+}

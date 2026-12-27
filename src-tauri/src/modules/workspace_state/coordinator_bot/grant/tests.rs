@@ -1,0 +1,178 @@
+use super::*;
+use std::time::Duration;
+
+fn grant() -> Grant {
+    Grant {
+        key: TurnKey {
+            space: SpaceKey {
+                id: "s".into(),
+                root: "/root".into(),
+            },
+            activation: 5,
+            generation: 6,
+            turn: "t".into(),
+        },
+        tools: vec![ReadTool::AgentStatus],
+        expires: Instant::now() + Duration::from_secs(60),
+    }
+}
+fn revision() -> Revision {
+    Revision {
+        authorization: 4,
+        team: 9,
+    }
+}
+
+fn connect(entries: Arc<Mutex<Entries>>, g: Grant, connection: u64) -> VerifiedConnection {
+    let key = {
+        let mut state = entries.lock().unwrap();
+        let proof = state.issue(g, revision()).unwrap();
+        assert!(state.consume(&[0; 32], connection).is_err());
+        let key = state.consume(&proof.0, connection).unwrap();
+        assert!(state.consume(&proof.0, connection + 1).is_err());
+        key
+    };
+    VerifiedConnection {
+        key,
+        connection,
+        entries,
+    }
+}
+
+fn owner(id: &VerifiedConnection) -> Result<Owner, String> {
+    id.entries
+        .lock()
+        .unwrap()
+        .validate(id, &id.key, &revision(), Some(ReadTool::AgentStatus))
+}
+
+#[test]
+fn fabricated_replayed_restarted_and_disconnected() {
+    let entries = Arc::new(Mutex::new(Entries::default()));
+    let proof = entries.lock().unwrap().issue(grant(), revision()).unwrap();
+    assert!(Entries::default().consume(&proof.0, 2).is_err());
+    let id = connect(entries.clone(), grant(), 7);
+    let wrong = VerifiedConnection {
+        connection: 8,
+        key: id.key.clone(),
+        entries: entries.clone(),
+    };
+    assert!(owner(&wrong).is_err());
+    drop(wrong);
+    assert!(owner(&id).is_ok());
+    assert_eq!(operations(&id), ["agent_status"]);
+    drop(id);
+    assert!(entries.lock().unwrap().0.is_empty());
+    let fresh = connect(entries, grant(), 9);
+    assert!(owner(&fresh).is_ok());
+}
+
+#[test]
+fn stale_identity_revision_expiry_and_tool() {
+    let id = connect(Default::default(), grant(), 1);
+    let mut state = id.entries.lock().unwrap();
+    let key = id.key.clone();
+    for stale in [
+        TurnKey {
+            space: SpaceKey {
+                root: "/other".into(),
+                ..key.space.clone()
+            },
+            ..key.clone()
+        },
+        TurnKey {
+            space: SpaceKey {
+                id: "x".into(),
+                ..key.space.clone()
+            },
+            ..key.clone()
+        },
+        TurnKey {
+            activation: 6,
+            ..key.clone()
+        },
+        TurnKey {
+            generation: 7,
+            ..key.clone()
+        },
+        TurnKey {
+            turn: "other".into(),
+            ..key.clone()
+        },
+    ] {
+        assert!(state.validate(&id, &stale, &revision(), None).is_err());
+    }
+    for stale in [
+        Revision {
+            authorization: 5,
+            ..revision()
+        },
+        Revision {
+            team: 10,
+            ..revision()
+        },
+    ] {
+        assert!(state.validate(&id, &key, &stale, None).is_err());
+    }
+    assert!(state
+        .validate(&id, &key, &revision(), Some(ReadTool::TaskList))
+        .is_err());
+    state.0.get_mut("s").unwrap().grant.expires = Instant::now();
+    assert!(state.validate(&id, &key, &revision(), None).is_err());
+    assert!(state
+        .issue(
+            Grant {
+                expires: Instant::now(),
+                ..grant()
+            },
+            revision()
+        )
+        .is_err());
+}
+
+#[test]
+fn reconnect_and_engine_change_preserve_owner_only() {
+    let entries = Arc::new(Mutex::new(Entries::default()));
+    let old = connect(entries.clone(), grant(), 1);
+    let stable = owner(&old).unwrap();
+    let fresh = connect(entries.clone(), grant(), 2);
+    drop(old);
+    assert_eq!(owner(&fresh).unwrap(), stable);
+    let mut next = grant();
+    next.key.generation += 1;
+    next.key.turn = "next".into();
+    let new = connect(entries.clone(), next, 3);
+    assert!(owner(&fresh).is_err());
+    entries.lock().unwrap().revoke(&fresh.key);
+    assert_eq!(owner(&new).unwrap(), stable);
+    assert_ne!(stable, Owner::Terminal(5));
+}
+
+#[test]
+fn queued_call_denied_after_revoke() {
+    let id = connect(Default::default(), grant(), 1);
+    std::thread::scope(|scope| {
+        let mut entries = id.entries.lock().unwrap();
+        let waiting = scope.spawn(|| owner(&id));
+        entries.revoke(&id.key);
+        drop(entries);
+        assert!(waiting.join().unwrap().is_err());
+    });
+}
+
+#[test]
+fn writes_and_identity_arguments_denied() {
+    for name in tyller_control_protocol::public::agents::AGENT_OPS
+        .iter()
+        .chain(["takeover", "switch", "settings", "approve", "agent_wait"].iter())
+    {
+        assert_eq!(ReadTool::parse(name).is_ok(), bot::READS.contains(name));
+    }
+    for name in bot::READS {
+        assert!(tyller_control_protocol::public::agents::validate(
+            name,
+            serde_json::json!({"name":"x","owner":"desktop"})
+        )
+        .is_err());
+    }
+}

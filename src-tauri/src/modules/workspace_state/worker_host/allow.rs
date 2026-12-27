@@ -249,13 +249,13 @@ pub(super) fn may_set_approval(manage: bool, permissions: Permissions) -> bool {
 /// is not ours, also after it was returned.
 pub(super) fn own_worker(
     run: &Live,
-    pty: u32,
+    owner: &Owner,
     space: &str,
     epoch: u64,
     host_session: &str,
 ) -> bool {
     run.space == space
-        && run.coordinator == Some(pty)
+        && run.coordinator.as_ref() == Some(owner)
         && run.epoch == epoch
         && run.owner_session == host_session
         && !run.manual
@@ -267,12 +267,12 @@ pub(super) fn own_worker(
 pub(super) fn auto_stop(
     approval: Approval,
     run: &Live,
-    pty: u32,
+    owner: &Owner,
     space: &str,
     epoch: u64,
     host_session: &str,
 ) -> bool {
-    approval == Approval::Always && own_worker(run, pty, space, epoch, host_session)
+    approval == Approval::Always && own_worker(run, owner, space, epoch, host_session)
 }
 
 /// The 4-worker limit of a Space and activation, counted from live runs. A
@@ -290,13 +290,13 @@ pub(super) fn at_capacity(live: &HashMap<String, Live>, space: &str, epoch: u64)
 /// alone can never free one.
 pub(super) fn finished_own(
     live: &HashMap<String, Live>,
-    pty: u32,
+    owner: &Owner,
     space: &str,
     epoch: u64,
     host_session: &str,
 ) -> bool {
     live.values().any(|run| {
-        own_worker(run, pty, space, epoch, host_session)
+        own_worker(run, owner, space, epoch, host_session)
             && run.report_state.as_deref() != Some("question")
             && (run.report.is_some() || run.complete || run.report_state.as_deref() == Some("done"))
     })

@@ -63,7 +63,7 @@ pub(super) struct Stop {
 impl Stop {
     pub(super) fn matches(&self, r: &Live, session: &str, pty: u32) -> bool {
         r.owner_session == session
-            && r.coordinator == Some(pty)
+            && r.coordinator == Some(Owner::Terminal(pty))
             && !r.hidden
             && !r.manual
             && r.name == self.name

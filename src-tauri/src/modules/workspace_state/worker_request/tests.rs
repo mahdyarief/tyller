@@ -32,7 +32,7 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
         brief: "do the work".into(),
         ..Member::default()
     };
-    let look = |coordinator: Option<u32>, team: &Team| {
+    let look = |coordinator: Option<Owner>, team: &Team| {
         let scope = ReviewScope {
             root: "/root",
             session: "s",
@@ -50,7 +50,7 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
         .unwrap()
     };
     let line = reach::report_line(Reach::Cli(None));
-    let bound = look(Some(7), &team);
+    let bound = look(Some(Owner::Terminal(7)), &team);
     assert_eq!(bound.members[0].brief.matches(&line).count(), 1);
     let argv = bound.launches[0].argv.join("\0");
     assert_eq!(argv.matches(&line).count(), 1);
@@ -58,7 +58,7 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
     assert!(!absent.members[0].brief.contains(&line));
     assert!(!absent.launches[0].argv.join("\0").contains(&line));
     let mcp_off = look(
-        Some(7),
+        Some(Owner::Terminal(7)),
         &Team {
             mcp: false,
             ..Team::default()
@@ -75,7 +75,7 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(7),
+        coordinator: Some(Owner::Terminal(7)),
         cli: None,
     };
     let error = review(&scope, &team, &settings("--safe"), &[huge], &[])
@@ -216,7 +216,7 @@ fn approval_binds_scope_content_and_resolved_command() {
         coordinator,
         cli: None,
     };
-    let base = scope("/root", "doc", 1, Some(7));
+    let base = scope("/root", "doc", 1, Some(Owner::Terminal(7)));
     let team = Team::default();
     let task = Member {
         provider: "codex".into(),
@@ -230,11 +230,24 @@ fn approval_binds_scope_content_and_resolved_command() {
             .digest
     };
     let shown = digest(&base, &team, "--safe", &task);
+    let bot = scope(
+        "/root",
+        "doc",
+        1,
+        Some(Owner::Bot(
+            super::super::coordinator_bot::SpaceKey {
+                id: "space".into(),
+                root: "/root".into(),
+            },
+            1,
+        )),
+    );
+    assert_ne!(shown, digest(&bot, &team, "--safe", &task));
     assert_eq!(shown, digest(&base, &team, "--safe", &task));
     for other in [
-        scope("/other", "doc", 1, Some(7)),
-        scope("/root", "other", 1, Some(7)),
-        scope("/root", "doc", 3, Some(7)),
+        scope("/other", "doc", 1, Some(Owner::Terminal(7))),
+        scope("/root", "other", 1, Some(Owner::Terminal(7))),
+        scope("/root", "doc", 3, Some(Owner::Terminal(7))),
         scope("/root", "doc", 1, None),
     ] {
         assert_ne!(shown, digest(&other, &team, "--safe", &task));
@@ -530,7 +543,7 @@ fn codex_gets_its_server_argument_before_owner_arguments_model_and_brief() {
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(7),
+        coordinator: Some(Owner::Terminal(7)),
         cli: Some(cli),
     };
     let made = review(
@@ -580,7 +593,7 @@ fn claude_gets_both_arguments_for_new_model_resume_and_owner_arguments() {
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(7),
+        coordinator: Some(Owner::Terminal(7)),
         cli: Some(cli),
     };
     let quoted = serde_json::to_string(cli).unwrap();
@@ -667,7 +680,7 @@ fn codex_resume_keeps_its_root_argument_and_the_owner_arguments() {
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(7),
+        coordinator: Some(Owner::Terminal(7)),
         cli: Some(cli),
     };
     let made = review(
@@ -709,7 +722,7 @@ fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(7),
+        coordinator: Some(Owner::Terminal(7)),
         cli: Some(cli),
     };
     let team = Team {
@@ -840,7 +853,7 @@ fn tools_change_the_digest_and_not_the_preview_command() {
             root: "/root",
             session: "s",
             epoch: 1,
-            coordinator: Some(7),
+            coordinator: Some(Owner::Terminal(7)),
             cli,
         };
         review(&scope, &team, &settings, &[member], &[None]).unwrap()
@@ -888,7 +901,7 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
         cli,
     };
     let fresh = review(
-        &scope(Some(7), Some(cli)),
+        &scope(Some(Owner::Terminal(7)), Some(cli)),
         &team,
         &settings,
         std::slice::from_ref(&member),
@@ -897,7 +910,7 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
     .unwrap();
     assert_eq!(fresh.tools, [true]);
     let continued = review(
-        &scope(Some(7), Some(cli)),
+        &scope(Some(Owner::Terminal(7)), Some(cli)),
         &team,
         &settings,
         std::slice::from_ref(&member),
@@ -920,7 +933,7 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
     .unwrap();
     assert_eq!(unbound.tools, [false]);
     let no_cli = review(
-        &scope(Some(7), None),
+        &scope(Some(Owner::Terminal(7)), None),
         &team,
         &settings,
         std::slice::from_ref(&member),
@@ -941,7 +954,7 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
         .apply_patch(patch.as_object().unwrap().clone())
         .unwrap();
     let wrapped = review(
-        &scope(Some(7), Some(cli)),
+        &scope(Some(Owner::Terminal(7)), Some(cli)),
         &team,
         &wrapper,
         std::slice::from_ref(&member),
@@ -967,7 +980,7 @@ fn a_follow_up_brief_with_an_old_report_line_is_replaced_once() {
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(7),
+        coordinator: Some(Owner::Terminal(7)),
         cli: Some(cli),
     };
     let made = review(

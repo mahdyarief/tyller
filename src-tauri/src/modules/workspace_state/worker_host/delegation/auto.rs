@@ -14,7 +14,7 @@ pub(in super::super) struct PendingStart {
     pub(in super::super) caller: Caller,
     pub(in super::super) clean_only: bool,
     pub(in super::super) allow_id: Option<u64>,
-    pub(in super::super) coordinator_pty: u32,
+    pub(in super::super) owner: Owner,
     pub(in super::super) team_revision: u32,
     pub(in super::super) host_session: String,
 }
@@ -30,7 +30,7 @@ pub(in super::super) fn auto_guard(
     let Some(coordinator) = valid_coordinator else {
         return Err("stale_context".into());
     };
-    if coordinator.pty != start.coordinator_pty || team.revision != start.team_revision {
+    if Owner::Terminal(coordinator.pty) != start.owner || team.revision != start.team_revision {
         return Err("stale_context".into());
     }
     if let Some(id) = start.allow_id {
@@ -73,7 +73,7 @@ pub(in super::super) fn admit_auto(
     ctx: AdmitCtx<'_>,
     now: u64,
 ) -> Option<PendingStart> {
-    let coordinator_pty = c.pty;
+    let owner = Owner::Terminal(c.pty);
     let proposal = c.proposals.get(proposal_id)?;
     if !proposal.current(ctx.team, now) {
         return None;
@@ -152,7 +152,7 @@ pub(in super::super) fn admit_auto(
         caller,
         clean_only,
         allow_id,
-        coordinator_pty,
+        owner,
         team_revision: ctx.team.revision,
         host_session: Caller::host_session(ctx.meta).unwrap_or_default(),
     })

@@ -336,3 +336,33 @@ impl TaskLists {
         writes
     }
 }
+
+impl TaskLists {
+    pub(in super::super) fn bot_tasks(&self, space: &str, path: &Path) -> Result<Value, String> {
+        let loaded;
+        let tasks = match self.spaces.get(space).filter(|s| s.path == path) {
+            Some(s) => &s.list.tasks,
+            None => {
+                // The standard loader quarantines corrupt files. A bot read must never write.
+                use std::io::Read;
+                loaded = match std::fs::File::open(path) {
+                    Ok(file) => {
+                        let mut bytes = Vec::new();
+                        file.take(MAX_BYTES as u64 + 1)
+                            .read_to_end(&mut bytes)
+                            .map_err(|_| "unavailable")?;
+                        if bytes.len() > MAX_BYTES {
+                            return Err("unavailable".into());
+                        }
+                        serde_json::from_slice::<TaskList>(&bytes).map_err(|_| "unavailable")?
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => TaskList::new(),
+                    Err(_) => return Err("unavailable".into()),
+                };
+                &loaded.tasks
+            }
+        };
+        let rows:Vec<_>=tasks.iter().map(|t|json!({"id":t.id,"title":t.title,"status":t.status.as_str(),"revision":t.revision,"personRevision":t.person_revision})).collect();
+        Ok(json!({"tasks":rows}))
+    }
+}

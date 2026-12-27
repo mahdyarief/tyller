@@ -35,11 +35,11 @@ impl Workers {
         can_set_approval: bool,
     ) -> Result<String, String> {
         let now = clock();
-        let coordinator_pty = self
+        let coordinator_owner = self
             .coordinators
             .get(space)
             .filter(|c| c.live)
-            .map(|c| c.pty);
+            .map(|c| Owner::Terminal(c.pty));
         let mut runs: Vec<_> = self
             .live
             .iter()
@@ -47,7 +47,7 @@ impl Workers {
             .map(|(id, r)| {
                 let mail = r.inbox.list(id).map_or(0, |m| m.len());
                 let file = r.artifact.as_ref().and_then(|a| a.path.as_ref());
-                let child = r.coordinator.is_some() && coordinator_pty == r.coordinator;
+                let child = r.coordinator.is_some() && coordinator_owner == r.coordinator;
                 (
                     id,
                     &r.name,

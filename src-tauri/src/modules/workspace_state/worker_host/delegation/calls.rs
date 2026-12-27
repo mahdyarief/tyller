@@ -138,7 +138,7 @@ pub(super) struct NextTask<'a> {
     pub(super) settings: &'a Settings,
     pub(super) cli: Option<&'a str>,
     pub(super) state: &'a PtyState,
-    pub(super) pty: u32,
+    pub(super) owner: Owner,
     pub(super) op: &'a str,
     pub(super) args: &'a Value,
     pub(super) live: &'a HashMap<String, Live>,
@@ -162,7 +162,7 @@ pub(super) fn next_task(
         settings,
         cli,
         state,
-        pty,
+        owner,
         op,
         args,
         live,
@@ -173,7 +173,7 @@ pub(super) fn next_task(
     let named = |p: &continuation::Past| {
         p.space == meta.id
             && p.epoch == u64::from(pref.activation_epoch)
-            && p.coordinator == Some(pty)
+            && p.coordinator.as_ref() == Some(&owner)
             && args["name"] == p.name
     };
     // A process that has just exited may not be recorded yet.
@@ -227,7 +227,7 @@ pub(super) fn next_task(
             return None;
         }
         let finished = Caller::host_session(meta)
-            .is_ok_and(|host| allow::finished_own(live, pty, &meta.id, epoch, &host));
+            .is_ok_and(|host| allow::finished_own(live, &owner, &meta.id, epoch, &host));
         Some(allow::limit_reached(finished, cli))
     };
     let (mut result, fresh) = submit_agent_task(
