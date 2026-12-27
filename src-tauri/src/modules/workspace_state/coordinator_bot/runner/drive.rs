@@ -85,7 +85,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 pump(&slot, &job, &*host, &mut **s, &mut output).unwrap_or(Outcome::Uncertain)
             }
             Ok(None) => Outcome::Interrupted,
-            Err(_) => Outcome::Failed("engine_unavailable".into()),
+            Err(e) => Outcome::Failed(known_reason(e).unwrap_or("engine_launch_failed").into()),
         };
         let stopped = with_writer(&slot, |w| {
             let was_live = live(w, &job, &*host)?;
@@ -116,7 +116,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             let (state, reason) = match outcome {
                 Outcome::Completed => (TurnState::Completed, None),
                 Outcome::Interrupted => (TurnState::Cancelled, None),
-                Outcome::Failed(reason) => (TurnState::Failed, Some(safe_reason(&reason))),
+                Outcome::Failed(reason) => {
+                    let reason = known_reason(&reason).unwrap_or("engine_failed");
+                    log::warn!("Coordinator {} turn failed: {}", job.engine.id(), reason);
+                    (TurnState::Failed, Some(reason.into()))
+                }
                 Outcome::Uncertain => (TurnState::Uncertain, None),
             };
             output.write(w, turn, state != TurnState::Completed)?;
@@ -154,14 +158,25 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
     });
 }
 
-fn safe_reason(reason: &str) -> String {
+fn known_reason(reason: &str) -> Option<&str> {
     match reason {
         "quota_exhausted"
         | "login_required"
         | "model_unavailable"
+        | "engine_version_failed"
+        | "engine_code_host_failed"
         | "engine_unavailable"
-        | "engine_operation_denied" => reason.into(),
-        _ => "engine_failed".into(),
+        | "engine_launch_failed"
+        | "engine_bridge_missing"
+        | "engine_bridge_spawn"
+        | "engine_bridge_failed"
+        | "engine_grant_failed"
+        | "engine_stage_failed"
+        | "engine_spawn_failed"
+        | "engine_startup_failed"
+        | "stale_context"
+        | "engine_operation_denied" => Some(reason),
+        _ => None,
     }
 }
 
@@ -192,18 +207,8 @@ fn pump(
             }
             Ok(Some(Event::Ended(outcome))) => return Ok(outcome),
             Ok(None) => (),
-            Err(e)
-                if matches!(
-                    e.as_str(),
-                    "quota_exhausted"
-                        | "login_required"
-                        | "model_unavailable"
-                        | "engine_unavailable"
-                        | "engine_operation_denied"
-                ) =>
-            {
-                return Ok(Outcome::Failed(e))
-            }
+            Err(e) if known_reason(&e).is_some() => return Ok(Outcome::Failed(e)),
+            Err(_) if !started => return Ok(Outcome::Failed("engine_startup_failed".into())),
             _ => return Ok(Outcome::Uncertain),
         }
         if last.elapsed() >= PERIOD && output.dirty {

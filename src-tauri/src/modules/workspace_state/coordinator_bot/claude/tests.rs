@@ -54,7 +54,7 @@ fn fake(input: &str) -> Box<dyn Stream> {
     let stream = process::launch(
         &file,
         tempfile::tempdir().unwrap(),
-        bridge,
+        Some(bridge),
         Some("local-model".into()),
         "private text".into(),
         input.into(),
@@ -143,4 +143,14 @@ fn pinned_version_and_empty_ambient_configuration_are_required() {
         init[key] = value;
         assert!(Protocol::default().frame(init).is_err());
     }
+}
+
+#[test]
+fn chat_only_rejects_even_tyller_tools() {
+    let mut protocol = Protocol::new(None, true);
+    let mut init = json!({"type":"system","subtype":"init","session_id":"s","claude_code_version":"2.1.358","permissionMode":"dontAsk","plugins":[],"mcp_servers":[],"tools":["mcp__tyller__task_list"]});
+    assert!(protocol.frame(init.clone()).is_err());
+    init["tools"] = json!([]);
+    protocol.frame(init).unwrap();
+    assert!(protocol.frame(json!({"type":"assistant","session_id":"s","message":{"content":[{"type":"tool_use","name":"mcp__tyller__task_list"}]}})).is_err());
 }

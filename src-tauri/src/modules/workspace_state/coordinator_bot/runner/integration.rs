@@ -120,7 +120,7 @@ sys.stdin.buffer.read()
             return super::super::claude::process::launch(
                 &self.dir.path().join("claude"),
                 tempfile::tempdir().unwrap(),
-                bridge,
+                Some(bridge),
                 None,
                 job.extra.clone(),
                 job.input.clone(),
@@ -130,7 +130,7 @@ sys.stdin.buffer.read()
         launch(
             &self.dir.path().join("fake"),
             tempfile::tempdir().unwrap(),
-            bridge,
+            Some(bridge),
             None,
             String::new(),
             job.input.clone(),

@@ -5,6 +5,7 @@ use std::io::Read;
 
 #[derive(Default, Clone, PartialEq)]
 pub(super) struct Policy {
+    pub mcp: bool,
     pub model: Option<String>,
     pub instructions: String,
     pub revision: u32,
@@ -48,6 +49,7 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
         Ok(u64::from(meta.orchestration.unwrap_or_default().revision))
     })?;
     Ok(Policy {
+        mcp: team.mcp,
         model,
         instructions: settings.instructions.unwrap_or_default(),
         revision: team.revision,

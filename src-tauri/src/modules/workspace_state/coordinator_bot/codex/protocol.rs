@@ -25,6 +25,7 @@ enum Phase {
 pub(super) struct Session {
     io: Transport,
     phase: Phase,
+    chat_only: bool,
     pages: u8,
     expected_model: String,
     thread: String,
@@ -74,6 +75,7 @@ fn failure(error: &Value) -> String {
 impl Session {
     pub(super) fn open(
         mut io: Transport,
+        chat_only: bool,
         model: Option<String>,
         context: String,
         input: String,
@@ -84,6 +86,7 @@ impl Session {
         }}))?;
         Ok(Self {
             io,
+            chat_only,
             model,
             context,
             input,
@@ -121,7 +124,7 @@ impl Session {
             Phase::Init => {
                 let agent = id(&r["userAgent"])?;
                 if agent.split_whitespace().next() != Some("tyller/0.180.0") {
-                    return Err(super::UNAVAILABLE.into());
+                    return Err("engine_version_failed".into());
                 }
                 self.io.send(json!({"method":"initialized","params":{}}))?;
                 self.phase = Phase::Models;
@@ -146,9 +149,6 @@ impl Session {
                 let mut params = json!({
                     "threadSource":"user","ephemeral":true,"sandbox":"read-only","approvalPolicy":"never",
                     "config":{
-                        "mcp_servers.tyller.command":"tyller-bridge",
-                        "mcp_servers.tyller.args":[],
-                        "mcp_servers.tyller.required":true,
                         "apps":{"_default":{"enabled":false}},
                         "plugins":{},"web_search":"disabled",
                         "features":{"shell_tool":false,"apps":false,"plugins":false,"unified_exec":false,"hooks":false}
@@ -158,11 +158,23 @@ impl Session {
                 if let Some(model) = &self.model {
                     params["model"] = json!(model);
                 }
-                // Only the private bridge can admit these calls. The host checks
-                // each grant and any human decision before an effect.
-                for tool in super::super::policy::bridge_tools() {
-                    params["config"][format!("mcp_servers.tyller.tools.{tool}.approval_mode")] =
-                        json!("approve");
+                if self.chat_only {
+                    params["developerInstructions"] = json!(format!(
+                        "Answer without tools. Never use native agents or file edits.\n{}",
+                        self.context
+                    ));
+                    params["config"]["mcp_servers"] = json!({});
+                } else {
+                    params["config"]["mcp_servers.tyller.command"] = json!("tyller-bridge");
+                    params["config"]["mcp_servers.tyller.args"] = json!([]);
+                    params["config"]["mcp_servers.tyller.required"] = json!(true);
+                    // Only the private bridge can admit these calls. The host checks
+                    // each grant and any human decision before an effect.
+                    for tool in super::super::policy::bridge_tools() {
+                        params["config"]
+                            [format!("mcp_servers.tyller.tools.{tool}.approval_mode")] =
+                            json!("approve");
+                    }
                 }
                 self.phase = Phase::Thread;
                 self.io
@@ -183,21 +195,29 @@ impl Session {
                 {
                     return Err(DENIED.into());
                 }
+                if self.chat_only {
+                    return self.inventory();
+                }
             }
             Phase::Inventory => {
                 let servers = r["data"].as_array().ok_or(INVALID)?;
                 if !r["nextCursor"].is_null()
-                    || servers.len() != 1
-                    || servers[0]["name"] != "tyller"
-                    || servers[0]["runtimeStatus"] != "connected"
-                    || !servers[0]["toolsError"].is_null()
-                    || servers[0]["tools"].as_object().is_none_or(|tools| {
-                        !tools.contains_key("task_list")
-                            || tools.iter().any(|(name, t)| {
-                                t["name"] != *name
-                                    || !super::super::policy::bridge_tools().any(|tool| tool == name)
+                    || if self.chat_only {
+                        !servers.is_empty()
+                    } else {
+                        servers.len() != 1
+                            || servers[0]["name"] != "tyller"
+                            || servers[0]["runtimeStatus"] != "connected"
+                            || !servers[0]["toolsError"].is_null()
+                            || servers[0]["tools"].as_object().is_none_or(|tools| {
+                                !tools.contains_key("task_list")
+                                    || tools.iter().any(|(name, t)| {
+                                        t["name"] != *name
+                                            || !super::super::policy::bridge_tools()
+                                                .any(|tool| tool == name)
+                                    })
                             })
-                    })
+                    }
                 {
                     return Err(DENIED.into());
                 }
@@ -221,6 +241,14 @@ impl Session {
         Ok(())
     }
 
+    fn inventory(&mut self) -> Result<(), String> {
+        self.phase = Phase::Inventory;
+        self.io
+            .send(json!({"id":6,"method":"mcpServerStatus/list","params":{
+                "threadId":self.thread,"detail":"toolsAndAuthOnly"
+            }}))
+    }
+
     fn item(&mut self, item: &Value, done: bool) -> Result<(), String> {
         match item["type"].as_str() {
             Some("agentMessage") if done => {
@@ -236,7 +264,7 @@ impl Session {
                 }
             }
             Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
-            _ if bridge_item(item) => (),
+            _ if !self.chat_only && bridge_item(item) => (),
             _ => return Err(DENIED.into()),
         }
         Ok(())
@@ -268,17 +296,12 @@ impl Session {
                 }
                 match p["status"].as_str() {
                     Some("starting") => return Ok(()),
-                    Some("ready") => self.phase = Phase::Inventory,
+                    Some("ready") => return self.inventory(),
                     _ => return Err(DENIED.into()),
                 }
-                return self
-                    .io
-                    .send(json!({"id":6,"method":"mcpServerStatus/list","params":{
-                        "threadId":self.thread,"detail":"toolsAndAuthOnly"
-                    }}));
             }
             "warning" if p["message"] == CODE_MODE_DISABLED => {
-                return Err(super::UNAVAILABLE.into())
+                return Err("engine_code_host_failed".into())
             }
             // A fallback model description can change which tools are exposed.
             "warning"
@@ -304,7 +327,7 @@ impl Session {
             | "account/updated"
             | "account/rateLimits/updated" => return Ok(()),
             "item/started" | "item/completed"
-                if !bridge_item(&p["item"])
+                if (self.chat_only || !bridge_item(&p["item"]))
                     && !matches!(
                         p["item"]["type"].as_str(),
                         Some("agentMessage" | "userMessage" | "reasoning" | "plan")

@@ -139,6 +139,8 @@ struct Fake {
     data: Store,
     revoked: AtomicBool,
     unavailable: AtomicBool,
+    missing_bridge: AtomicBool,
+    mcp: AtomicBool,
 }
 struct FakeStream(Store, VecDeque<Event>, bool);
 impl Stream for FakeStream {
@@ -162,11 +164,15 @@ impl Stream for FakeStream {
     }
 }
 impl Host for Fake {
+    fn bridge_available(&self) -> bool {
+        !self.missing_bridge.load(SeqCst)
+    }
     fn catalog(&self) -> Vec<ChatEngine> {
         vec![ChatEngine::Claude, ChatEngine::Codex]
     }
     fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
         Ok(context::Policy {
+            mcp: self.mcp.load(SeqCst),
             instructions: self.data.lock().unwrap().rules.clone(),
             ..Default::default()
         })
@@ -189,6 +195,12 @@ impl Host for Fake {
         !self.revoked.load(SeqCst) && c.space.root == "root" && c.activation == 1
     }
     fn start(&self, j: &Job) -> Result<Box<dyn Stream>, String> {
+        if j.input == "launch failure" {
+            return Err("engine_bridge_spawn".into());
+        }
+        if j.input == "unknown failure" {
+            return Err("arbitrary diagnostic".into());
+        }
         self.data.lock().unwrap().resumes.push(j.resume.clone());
         self.data
             .lock()
@@ -459,3 +471,41 @@ fn stale_root_and_activation_are_denied_before_acceptance() {
 
 #[path = "switch_tests.rs"]
 mod switching;
+
+#[test]
+fn missing_bridge_blocks_tool_turns_before_acceptance_but_not_manual_chat() {
+    let (s, h) = setup();
+    h.missing_bridge.store(true, SeqCst);
+    h.mcp.store(true, SeqCst);
+    let snapshot =
+        || dispatch_slot(s.clone(), h.clone(), context(), ChatAction::Snapshot {}).unwrap();
+    assert!(matches!(snapshot(), ChatReply::Snapshot{snapshot,..} if !snapshot.available));
+    let action = ChatAction::SendMessage {
+        request: "blocked".into(),
+        text: "finish".into(),
+        generation: 0,
+    };
+    let result = dispatch_slot(s.clone(), h.clone(), context(), action);
+    assert!(matches!(result, Err(e) if e=="engine_unavailable"));
+    assert!(h.data.lock().unwrap().records.is_empty());
+    h.mcp.store(false, SeqCst);
+    assert!(matches!(snapshot(), ChatReply::Snapshot{snapshot,..} if snapshot.available));
+    send(&s, &h, "new", "finish");
+    idle(&s);
+    assert_eq!(h.data.lock().unwrap().starts.len(), 1);
+}
+
+#[test]
+fn launch_failures_record_only_known_steps() {
+    for (input, expected) in [
+        ("launch failure", "engine_bridge_spawn"),
+        ("unknown failure", "engine_launch_failed"),
+    ] {
+        let (s, h) = setup();
+        send(&s, &h, "1", input);
+        idle(&s);
+        assert!(
+            matches!(&h.data.lock().unwrap().records.last().unwrap().item, ChatItem::Turn {state:TurnState::Failed,reason:Some(reason)} if reason==expected)
+        );
+    }
+}

@@ -2,10 +2,7 @@ use super::super::{codex::launcher::Bridge, engine::EngineEvent};
 use super::{protocol::Protocol, Stream, UNAVAILABLE};
 use std::{
     io::{ErrorKind, Read, Write},
-    os::{
-        fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::process::CommandExt,
-    },
+    os::{fd::AsRawFd, unix::process::CommandExt},
     path::Path,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
@@ -45,13 +42,6 @@ pub(in super::super) const FLAGS: &[&str] = &[
     "--allowedTools",
 ];
 
-fn duplicate(pipe: impl AsRawFd) -> Result<OwnedFd, String> {
-    let fd = unsafe { libc::fcntl(pipe.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 5) };
-    if fd < 0 {
-        return Err(UNAVAILABLE.into());
-    }
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-}
 fn nonblocking(pipe: &impl AsRawFd) -> Result<(), String> {
     let fd = pipe.as_raw_fd();
     unsafe {
@@ -66,7 +56,7 @@ fn nonblocking(pipe: &impl AsRawFd) -> Result<(), String> {
 pub(in super::super) fn launch(
     program: &Path,
     dir: tempfile::TempDir,
-    mut bridge: Bridge,
+    mut bridge: Option<Bridge>,
     model: Option<String>,
     context: String,
     input: String,
@@ -83,17 +73,23 @@ pub(in super::super) fn launch(
     {
         return Err(UNAVAILABLE.into());
     }
-    let read = duplicate(bridge.0.stdout.take().ok_or(UNAVAILABLE)?)?;
-    let write = duplicate(bridge.0.stdin.take().ok_or(UNAVAILABLE)?)?;
     let mut cmd = Command::new(program);
     cmd.env_clear()
         .current_dir(work)
         .process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .args(FLAGS)
-        .args(super::super::policy::bridge_tools().map(|name| format!("mcp__tyller__{name}")));
+        .stderr(Stdio::null());
+    let chat_only = bridge.is_none();
+    if let Some(b) = &mut bridge {
+        b.attach(&mut cmd)?;
+        cmd.args(FLAGS)
+            .args(super::super::policy::bridge_tools().map(|name| format!("mcp__tyller__{name}")));
+    } else {
+        // Retain --strict-mcp-config, replace the server map and omit --allowedTools.
+        cmd.args(&FLAGS[..FLAGS.len() - 2])
+            .arg(r#"{"mcpServers":{}}"#);
+    }
     // Never put a session reference in argv. The supervisor has mounted exactly
     // one matching private transcript, or none for a fresh turn.
     if resume.is_some() {
@@ -105,18 +101,9 @@ pub(in super::super) fn launch(
         }
         cmd.args(["--model", &model]);
     }
-    // Only async-signal-safe descriptor operations in the child.
-    unsafe {
-        cmd.pre_exec(move || {
-            if libc::dup2(read.as_raw_fd(), 3) < 0 || libc::dup2(write.as_raw_fd(), 4) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
     let input = serde_json::to_vec(&serde_json::json!({"context":context,"user":input}))
         .map_err(|_| BROKEN)?;
-    let child = cmd.spawn().map_err(|_| UNAVAILABLE)?;
+    let child = cmd.spawn().map_err(|_| "engine_spawn_failed")?;
     let session = Session {
         child,
         _dir: dir,
@@ -124,7 +111,7 @@ pub(in super::super) fn launch(
         input,
         offset: 0,
         output: Vec::new(),
-        protocol: Protocol::new(resume),
+        protocol: Protocol::new(resume, chat_only),
         started: Instant::now(),
     };
     nonblocking(session.child.stdin.as_ref().unwrap())?;
@@ -135,7 +122,7 @@ pub(in super::super) fn launch(
 struct Session {
     child: Child,
     _dir: tempfile::TempDir,
-    _bridge: Bridge,
+    _bridge: Option<Bridge>,
     input: Vec<u8>,
     offset: usize,
     output: Vec<u8>,

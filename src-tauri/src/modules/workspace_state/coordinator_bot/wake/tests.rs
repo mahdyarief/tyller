@@ -37,7 +37,10 @@ impl Host for Fake {
         vec![ChatEngine::Codex]
     }
     fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
-        Ok(Default::default())
+        Ok(context::Policy {
+            mcp: true,
+            ..Default::default()
+        })
     }
     fn work(&self, _: &Context) -> Result<context::Work, String> {
         Ok(context::Work {

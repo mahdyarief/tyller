@@ -16,7 +16,7 @@ pub struct Start {
     pub input: String,
     /// In-memory provider reference, never accepted over IPC or persisted.
     pub resume: Option<String>,
-    pub bridge: LaunchProof,
+    pub bridge: Option<LaunchProof>,
 }
 
 #[cfg_attr(

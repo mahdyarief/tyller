@@ -10,6 +10,7 @@ pub(super) struct Protocol {
     pub events: VecDeque<Event>,
     session: Option<String>,
     expected: Option<String>,
+    chat_only: bool,
     message: usize,
     text: bool,
 }
@@ -31,9 +32,10 @@ fn failure(v: &Value) -> String {
     .into()
 }
 impl Protocol {
-    pub fn new(expected: Option<String>) -> Self {
+    pub fn new(expected: Option<String>, chat_only: bool) -> Self {
         Self {
             expected,
+            chat_only,
             ..Self::default()
         }
     }
@@ -57,7 +59,7 @@ impl Protocol {
             .ok_or(INVALID)?;
         if kind == "system" && v["subtype"] == "init" {
             if v["claude_code_version"] != "2.1.358" {
-                return Err(super::UNAVAILABLE.into());
+                return Err("engine_version_failed".into());
             }
             if ["skills", "memory_paths", "additional_directories"]
                 .iter()
@@ -69,8 +71,11 @@ impl Protocol {
                 || self.session.is_some()
                 || v["tools"]
                     .as_array()
-                    .is_none_or(|a| a.is_empty() || a.iter().any(|t| !tool(t)))
+                    .is_none_or(|a| a.is_empty() != self.chat_only || a.iter().any(|t| !tool(t)))
                 || v["mcp_servers"].as_array().is_none_or(|a| {
+                    if self.chat_only {
+                        return !a.is_empty();
+                    }
                     a.len() != 1 || a[0]["name"] != "tyller" || a[0]["status"] != "connected"
                 })
                 || v["plugins"].as_array().is_none_or(|a| !a.is_empty())
@@ -94,7 +99,7 @@ impl Protocol {
                 let e = &v["event"];
                 if e["type"] == "content_block_start"
                     && e["content_block"]["type"] == "tool_use"
-                    && !tool(&e["content_block"]["name"])
+                    && (self.chat_only || !tool(&e["content_block"]["name"]))
                 {
                     return Err(DENIED.into());
                 }
@@ -122,7 +127,7 @@ impl Protocol {
                             })
                         }
                         Some("thinking" | "redacted_thinking") => (),
-                        Some("tool_use") if tool(&block["name"]) => (),
+                        Some("tool_use") if !self.chat_only && tool(&block["name"]) => (),
                         _ => return Err(DENIED.into()),
                     }
                 }

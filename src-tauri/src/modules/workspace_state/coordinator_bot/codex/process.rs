@@ -9,7 +9,7 @@ const BROKEN: &str = "engine_transport";
 
 pub(super) struct Transport {
     child: Child,
-    pub(super) bridge: Option<(super::launcher::Bridge, tempfile::TempDir)>,
+    pub(super) bridge: Option<(Option<super::launcher::Bridge>, tempfile::TempDir)>,
     input: Vec<u8>,
     output: Vec<u8>,
 }
@@ -36,7 +36,7 @@ impl Transport {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|_| super::UNAVAILABLE)?;
+            .map_err(|_| "engine_spawn_failed")?;
         let this = Self {
             child,
             bridge: None,
