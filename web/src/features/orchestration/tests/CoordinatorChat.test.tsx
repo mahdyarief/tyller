@@ -329,11 +329,11 @@ it("offers a remedy when the launcher is unavailable", async () => {
 it("shows the Codex fallback and the available Claude switch", async () => {
   api.request.mockResolvedValue({
     ...reply({ engine: "codex", cliOnly: true }),
-    engines: ["codex", "claude"],
+    access: coordinatorReply({ agents: pendingReply.access.agents }).access,
   });
   mount();
   await screen.findByText(/CLI restrictions only/);
-  expect(screen.getByRole("button", { name: "Chat engine Codex" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Codex · CLI default" })).toBeTruthy();
   expect(screen.getByRole("textbox")).toBeTruthy();
 });
 

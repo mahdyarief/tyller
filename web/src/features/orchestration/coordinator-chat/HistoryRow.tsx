@@ -1,3 +1,4 @@
+import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
 import { historyLabel, name } from "./Engine";
@@ -32,7 +33,7 @@ function recovery(reason: string | null | undefined, agent: string) {
     case "engine_spawn_failed":
       return "Couldn’t start the agent. Check that Python 3 is installed.";
     case "engine_code_host_failed":
-      return "Codex couldn’t start its tools. Check the Codex installation.";
+      return `${agent} couldn’t start its tools. Check its installation.`;
     case "engine_launch_failed":
     case "engine_startup_failed":
     case "engine_unavailable":
@@ -42,7 +43,7 @@ function recovery(reason: string | null | undefined, agent: string) {
   }
 }
 
-function Progress(props: { row: HistoryEntry }) {
+function Progress(props: { agent: string; row: HistoryEntry }) {
   const [now, setNow] = createSignal(Date.now());
   createEffect(
     () => props.row.started,
@@ -58,13 +59,13 @@ function Progress(props: { row: HistoryEntry }) {
     <p role="status" class="text-koma-dim">
       {props.row.state === "running"
         ? "Working…"
-        : `Waiting for ${name(props.row.record.engine)}…`}
+        : `Waiting for ${props.agent}…`}
       <Show when={seconds() > 0}> · {seconds()}s</Show>
     </p>
   );
 }
 
-function Details(props: { row: HistoryEntry }) {
+function Details(props: { agents?: Agent[]; row: HistoryEntry }) {
   const [open, setOpen] = createSignal(false);
   return (
     <details
@@ -80,7 +81,7 @@ function Details(props: { row: HistoryEntry }) {
         <For each={props.row.events} keyed={(event) => event.seq}>
           {(event) => (
             <p class="whitespace-pre-wrap">
-              {historyLabel(event()).filter(Boolean).join(" · ")}
+              {historyLabel(event(), props.agents).filter(Boolean).join(" · ")}
             </p>
           )}
         </For>
@@ -92,9 +93,10 @@ function Details(props: { row: HistoryEntry }) {
 export function HistoryRow(props: {
   row: HistoryEntry;
   session?: WorkerSession;
+  agents?: Agent[];
 }) {
   const row = () => props.row;
-  const agent = () => name(row().record.engine);
+  const agent = () => name(row().record.engine, props.agents);
   const covered = () => {
     const worker = row().worker;
     if (!worker || (row().report && row().status !== "question")) return false;
@@ -125,7 +127,7 @@ export function HistoryRow(props: {
         )}
       </Show>
       <Show when={row().worker && !covered()}>
-        <TaskCard row={row()} session={props.session} />
+        <TaskCard agents={props.agents} row={row()} session={props.session} />
       </Show>
       <Show when={notice()}>
         {(text) => <p class="text-koma-dim">{text()}</p>}
@@ -148,7 +150,7 @@ export function HistoryRow(props: {
         )}
       </Show>
       <Show when={waiting()}>
-        <Progress row={row()} />
+        <Progress agent={agent()} row={row()} />
       </Show>
       <Show when={row().state === "failed" && !row().previousFailure}>
         <p role="alert">{recovery(row().reason, agent())}</p>
@@ -168,7 +170,7 @@ export function HistoryRow(props: {
         </p>
       </Show>
       <Show when={row().events.some(event => event.item.kind !== "turn" && event.item.kind !== "worker") || row().state === "failed" || row().state === "uncertain"}>
-        <Details row={row()} />
+        <Details agents={props.agents} row={row()} />
       </Show>
     </article>
   );

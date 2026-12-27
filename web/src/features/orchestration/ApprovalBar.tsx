@@ -1,3 +1,4 @@
+import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { Portal } from "@solidjs/web";
 import { OpenCoordinator } from "./coordinatorTab";
 import { MessageForm } from "./WorkerHandoff";
@@ -29,12 +30,12 @@ export function reviewing(key: string | undefined, task: string | null, run: str
     (current.tasks.some(id => String(id) === task) || (!!run && current.question === run));
 }
 
-const [destination, setDestination] = createSignal<{ key: string; node: HTMLDivElement }>();
-export function DecisionSlot(props: { sessionKey: string; visible: boolean }) {
+const [destination, setDestination] = createSignal<{ key: string; node: HTMLDivElement; agents: () => Agent[] | undefined }>();
+export function DecisionSlot(props: { agents?: Agent[]; sessionKey: string; visible: boolean }) {
   let node!: HTMLDivElement;
   createEffect(() => props.visible, (visible) => {
     if (!visible) return;
-    setDestination({ key: props.sessionKey, node });
+    setDestination({ key: props.sessionKey, node, agents: () => props.agents });
     return () => { setDestination((old) => old?.node === node ? undefined : old); };
   });
   return <div ref={node} class="empty:hidden" />;
@@ -192,7 +193,7 @@ function Bar(props: ApprovalBarProps) {
           <For each={shown()}>
             {(member) => (
               <div class="min-w-0 [overflow-wrap:anywhere]">
-                <strong class="text-sm">Start {member.provider === "claude" ? "Claude Code" : agentName(member.provider)} for {member.title?.trim() || member.tabName}?</strong>
+                <strong class="text-sm">Start {destination()?.agents()?.find(a => a.id === member.provider)?.label ?? agentName(member.provider)} for {member.title?.trim() || member.tabName}?</strong>
                 <p class="truncate">{member.checkout?.path || member.target || props.name || "This Space"}
                   {member.placement === "worktree" ? " · Worktree" : member.placement === "shared" ? " · Shared folder" : ""}
                 </p>

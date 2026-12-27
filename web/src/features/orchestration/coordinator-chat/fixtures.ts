@@ -1,3 +1,4 @@
+import { coordinatorReply } from "../tests/fixtures/coordinator";
 import type {
   ChatRecord_Serialize,
   ChatSnapshot_Serialize,
@@ -23,6 +24,14 @@ export function record(
 export function reply(options: Partial<ChatSnapshot_Serialize> = {}) {
   return {
     kind: "snapshot" as const,
+    access: coordinatorReply({
+      active: { agentId: options.engine ?? "codex", modelId: null },
+      delegation: "notPermitted",
+      ready: options.available ?? true,
+      agents: coordinatorReply().access.agents.map(a => ({
+        ...a, available: a.id === (options.engine ?? "codex") && options.available !== false,
+      })),
+    }).access,
     snapshot: {
       change: { activationEpoch: 4, revision: 1, generation: 2 },
       engine: "codex" as const,

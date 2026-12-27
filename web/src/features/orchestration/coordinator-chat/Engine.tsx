@@ -2,7 +2,6 @@ import type {
   ChatAccess_Serialize as Access,
   ChatChoice_Serialize as Choice,
   ChatAgent_Serialize as Agent,
-  ChatChanged,
   ChatAction,
   ChatEngine,
   ChatRecord_Serialize,
@@ -10,20 +9,14 @@ import type {
   ChatSnapshot_Serialize,
   Sharing,
 } from "@/core/bindings";
-import type { Team } from "../workerSessionModel";
 import { AgentPicker, choiceLabel } from "./AgentPicker";
 import { Dialog } from "@/ui/dialog";
 import { createSignal, createEffect, For, Show, untrack } from "solid-js";
 import { Button } from "@/ui/button";
 import { describe } from "./history";
 
-export function engines(profiles: { id: string }[]) {
-  return profiles
-    .map((p) => p.id)
-    .filter((id): id is ChatEngine => id === "codex" || id === "claude");
-}
-export function name(engine: ChatEngine) {
-  return engine === "claude" ? "Claude Code" : "Codex";
+export function name(engine: ChatEngine, agents?: Agent[]) {
+  return agents?.find((agent) => agent.id === engine)?.label ?? engine;
 }
 const actions: Record<string, string> = {
   quota_exhausted:
@@ -43,28 +36,24 @@ const actions: Record<string, string> = {
   engine_launch_failed: "Tyller could not initialize the engine process.",
   engine_version_failed:
     "The CLI reported an unexpected version during startup.",
-  engine_code_host_failed: "Codex could not start codex-code-mode-host.",
+  engine_code_host_failed: "The agent could not start its tools.",
   engine_unavailable:
     "Check the CLI installation and verified launcher, or select another engine.",
   stale_context: "Settings changed. Review the engine and send a new message.",
   engine_operation_denied:
     "An operation was blocked. Check engine isolation before retrying.",
 };
-export function historyLabel(record: ChatRecord_Serialize) {
+export function historyLabel(record: ChatRecord_Serialize, agents?: Agent[]) {
   const { item, engine, model } = record;
-  const provider = name(engine);
-  const label = `${provider} · ${model || "default model"}`;
-  const [title, body] = describe(item);
-  if (item.kind === "assistant") return [title?.replace("Codex", label), body];
+  const label = choiceLabel(agents ?? [], { agentId: engine, modelId: model });
+  const [title, body] = describe(item, label);
   if (item.kind === "user") return [`You → ${label}`, body];
-  if (item.kind === "engineChanged") return [title, label];
   if (item.kind === "turn" && item.reason)
     return [title, actions[item.reason] ?? body];
   return [title, body];
 }
 
 type Preview = Extract<ChatReply_Serialize, { kind: "preview" }>;
-type Changed = Extract<ChatReply_Serialize, { kind: "changed" }>;
 const stale = "The agent changed on another device. Review before sending.";
 const sharingOptions: [Sharing, string][] = [
   ["withoutNotes", "Recent conversation and tasks"],
@@ -72,47 +61,12 @@ const sharingOptions: [Sharing, string][] = [
   ["empty", "Start without prior context"],
 ];
 
-// Before setChoice, only an idle change to another CLI default can be sent.
-// Busy choices stay local for review. Never translate a model into a CLI default.
-export function idleChoice(
-  snapshot: ChatSnapshot_Serialize,
-  access: Access | undefined,
-  request: (action: ChatAction) => Promise<ChatReply_Serialize>,
-) {
-  if (!access || access.pending || snapshot.activeTurn ||
-    ["awaitingApproval", "queued", "running", "accepted"].includes(snapshot.state ?? "") ||
-    access.active.modelId || access.agents.some(a => a.models.length)) return;
-  return async (choice: Choice, expected: ChatChanged) => {
-    if (choice.modelId !== null || choice.agentId === snapshot.engine ||
-      expected.activationEpoch !== snapshot.change.activationEpoch ||
-      expected.generation !== snapshot.change.generation ||
-      expected.revision !== snapshot.change.revision) throw Error();
-    return selectAgent(request, choice, expected);
-  };
-}
-
-async function selectAgent(
-  request: (action: ChatAction) => Promise<ChatReply_Serialize>,
-  choice: Choice,
-  expected: ChatChanged,
-) {
-  const reply = await request({ kind: "selectEngine", engine: choice.agentId, generation: expected.generation });
-  if (reply.kind !== "changed" && reply.kind !== "preview") throw Error();
-  return reply;
-}
-
 export function EngineSelector(props: {
   snapshot: ChatSnapshot_Serialize;
-  catalog: ChatEngine[];
   disabled: boolean;
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
   refresh: () => void;
   access?: Access | null;
-  legacyCoordinator?: Team["coordinator"];
-  choose?: (
-    choice: Choice,
-    expected: ChatChanged,
-  ) => Promise<Preview | Changed>;
   onHold?: (hold: boolean) => void;
 }) {
   const [review, setReview] = createSignal<{
@@ -123,36 +77,11 @@ export function EngineSelector(props: {
   const [sharing, setSharing] = createSignal<Sharing>("withoutNotes");
   const [saving, setSaving] = createSignal(false);
   const [notice, setNotice] = createSignal("");
-  const [later, setLater] = createSignal<Choice>();
-  const legacyModel = (id: ChatEngine) =>
-    (props.legacyCoordinator?.provider ?? "codex") === id
-      ? props.legacyCoordinator?.model || null
-      : null;
   const active = (): Choice =>
-    props.access?.active ?? {
-      agentId: props.snapshot.engine,
-      modelId: legacyModel(props.snapshot.engine),
-    };
-  const next = () => later() ?? props.access?.pending ?? null;
-  const agents = (): Agent[] =>
-    props.access?.agents ??
-    [...new Set([props.snapshot.engine, ...props.catalog])].map((id) => ({
-      id,
-      label: name(id),
-      models: [legacyModel(id)].flatMap((model) =>
-        model ? [{ id: model, label: model }] : [],
-      ),
-      available:
-        id === props.snapshot.engine
-          ? props.snapshot.available
-          : props.catalog.includes(id),
-      reason: null,
-    }));
+    props.access?.active ?? { agentId: props.snapshot.engine, modelId: null };
+  const agents = () => props.access?.agents ?? [];
   const editable = () =>
-    !props.snapshot.readOnly &&
-    (props.access
-      ? props.access.rights.manage && props.access.rights.send
-      : props.snapshot.canAssign && props.catalog.length > 0);
+    !props.snapshot.readOnly && !!props.access?.rights.manage && props.access.rights.send;
   const busy = () =>
     !!props.snapshot.activeTurn ||
     ["awaitingApproval", "queued", "running", "accepted"].includes(
@@ -162,17 +91,16 @@ export function EngineSelector(props: {
     JSON.stringify([
       props.snapshot.change.activationEpoch,
       props.snapshot.change.generation,
-      active(),
-      props.access?.pending,
+      props.access?.choiceRevision,
+      // Consuming a same-agent pending model keeps the next recipient unchanged.
+      props.access?.pending ?? active(),
       editable(),
     ]);
-  const blocked = () => props.disabled || saving() || !editable();
   const [expected, setExpected] = createSignal<Choice>();
-  const remembered = new Map<ChatEngine, Choice>();
+  const blocked = () => props.disabled || saving() || !!expected() || !editable();
   let previous = untrack(stamp);
   createEffect(stamp, (value) => {
     const selected = untrack(active);
-    remembered.set(selected.agentId, selected);
     if (value === previous) return;
     previous = value;
     const target = untrack(() => props.access?.pending) ?? selected;
@@ -184,19 +112,17 @@ export function EngineSelector(props: {
       target.modelId === requested.modelId;
     setExpected(undefined);
     setReview(undefined);
-    setLater(undefined);
     setNotice(own ? "" : stale);
   });
   createEffect(
     () =>
       (!!props.access?.pending && props.access.pending.agentId !== active().agentId) ||
-      !!expected() || !!later() || !!review() || saving() || notice() === stale,
+      !!expected() || !!review() || saving() || notice() === stale,
     (hold) => { props.onHold?.(hold); },
   );
   function failed() {
     setExpected(undefined);
     setReview(undefined);
-    setLater(undefined);
     setNotice(stale);
     props.refresh();
   }
@@ -215,26 +141,19 @@ export function EngineSelector(props: {
       choice.agentId === active().agentId &&
       choice.modelId === active().modelId
     ) {
-      setLater(undefined);
       return;
     }
-    if (!props.choose && busy()) {
-      setLater(choice);
-      return;
-    }
-    if (!props.choose && choice.agentId === active().agentId) {
-      setNotice("Update Tyller to change this model.");
-      return;
-    }
-    const choose = props.choose;
     setSaving(true);
     try {
       setExpected(choice);
-      const data = choose
-        ? await choose(choice, change)
-        : await selectAgent(props.request, choice, change);
+      const data = await props.request({
+        kind: "setChoice",
+        engine: choice.agentId,
+        model: choice.modelId,
+        generation: change.generation,
+        revision: change.revision,
+      });
       if (data.kind === "changed") {
-        setLater(undefined);
         props.refresh();
         return;
       }
@@ -243,13 +162,13 @@ export function EngineSelector(props: {
         data.kind !== "preview" ||
         before !== stamp() ||
         busy() ||
-        (choose && data.model !== choice.modelId)
+        data.model !== choice.modelId
       )
         return failed();
       setSharing("withoutNotes");
       setReview({
         data,
-        choice: { ...choice, modelId: data.model ?? null },
+        choice,
         stamp: before,
       });
     } catch {
@@ -274,7 +193,6 @@ export function EngineSelector(props: {
       });
       if (result.kind !== "changed") return failed();
       setReview(undefined);
-      setLater(undefined);
       props.refresh();
     } catch {
       failed();
@@ -289,7 +207,8 @@ export function EngineSelector(props: {
         when={editable() && stamp()}
         fallback={
           <span>
-            {choiceLabel(agents(), active())} ·{" "}
+            {props.access?.pending ? "Next message · " : ""}
+            {choiceLabel(agents(), props.access?.pending ?? active())} ·{" "}
             {props.snapshot.canAssign && props.access?.rights.send !== false
               ? "Changes not permitted"
               : "View only"}
@@ -298,34 +217,27 @@ export function EngineSelector(props: {
       >
         {(_stamp) => (
           <AgentPicker
-            remembered={remembered}
             agents={agents()}
             active={active()}
-            next={next()}
+            next={props.access?.pending ?? null}
             busy={busy()}
             disabled={blocked()}
-            reviewLater={busy() && !props.choose}
-            legacyLabel={
-              !props.access && !active().modelId
-                ? `Chat engine ${name(active().agentId)}`
-                : undefined
-            }
             select={select}
-            refresh={props.refresh}
+            discover={(engine) => props.request({
+              kind: "listModels", engine, generation: props.snapshot.change.generation,
+            })}
           />
         )}
       </Show>
       <Show when={props.access?.pending && props.access.pending.agentId !== active().agentId}>
-        <p role="status">{busy() ? "Review after this reply." : "Review the next agent before sending."}</p>
-      </Show>
-      <Show when={later()}>
-        <p role="status">
-          {busy() ? "Review after this reply" : "Review before sending."}
-        </p>
+        <p role="status">{!editable() ? "A Space manager must confirm the next agent." : busy() ? "Review after this reply." : "Review the next agent before sending."}</p>
       </Show>
       <Show when={expected() && !review()}><p role="status">Waiting for the agent change…</p></Show>
       <Show when={notice()}>
         <p role="alert">{notice()}</p>
+        <Show when={props.access?.rights.send}>
+          <Button variant="ghost" onClick={() => setNotice("")}>Keep current choice</Button>
+        </Show>
       </Show>
       <Show when={review()}>
         {(p) => (

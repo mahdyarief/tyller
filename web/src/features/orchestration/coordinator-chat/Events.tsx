@@ -1,3 +1,4 @@
+import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createMemo, Show } from "solid-js";
 import { Button } from "@/ui/button";
 import type {
@@ -46,6 +47,7 @@ function taskStatus(
 }
 
 export function TaskCard(props: {
+  agents?: Agent[];
   row: HistoryEntry;
   session?: WorkerSession;
 }) {
@@ -78,12 +80,7 @@ export function TaskCard(props: {
         finished?.title ||
         row.title ||
         "Worker task",
-      provider:
-        provider === "claude"
-          ? "Claude Code"
-          : provider === "codex"
-            ? "Codex"
-            : provider,
+      provider: props.agents?.find((a) => a.id === provider)?.label ?? provider,
       status:
         status && Object.hasOwn(states, status)
           ? states[status]

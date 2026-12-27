@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ChatAction } from "@/core/bindings";
 import {
   coordinatorReply,
   pendingReply,
@@ -14,18 +15,20 @@ import {
   waitFor,
 } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
-import { EngineSelector, engines, historyLabel } from "./Engine";
+import { EngineSelector, historyLabel } from "./Engine";
 import { record, reply } from "./fixtures";
 
 afterEach(cleanup);
-it("only offers catalog entries with adapters", () => {
-  expect(
-    engines(
-      ["freebuff", "claude", "openclaude", "codex", "custom"].map((id) => ({
-        id,
-      })),
-    ),
-  ).toEqual(["claude", "codex"]);
+
+function models(engine: string) {
+  return {
+    kind: "models" as const, engine, remembered: null, reason: null,
+    models: pendingReply.access.agents.find(a => a.id === engine)?.models ?? [],
+  };
+}
+it("retains retired agent IDs in history", () => {
+  expect(historyLabel({ ...record(1, "hello"), engine: "retired" }, ready.access.agents)[0])
+    .toBe("retired · CLI default");
 });
 it("labels history and explains recovery without raw engine diagnostics", () => {
   const r = {
@@ -33,7 +36,7 @@ it("labels history and explains recovery without raw engine diagnostics", () => 
     engine: "claude" as const,
     model: "model-a",
   };
-  expect(historyLabel(r)).toEqual(["Claude Code · model-a", "hello"]);
+  expect(historyLabel(r, ready.access.agents)).toEqual(["Claude Code · model-a", "hello"]);
   for (const [reason, action] of [
     ["quota_exhausted", "Wait"],
     ["login_required", "Sign in"],
@@ -51,8 +54,10 @@ it("labels history and explains recovery without raw engine diagnostics", () => 
 it("requires confirmation of the selected preview and can omit all context", async () => {
   const request = vi
     .fn()
+    .mockResolvedValueOnce(models("codex"))
+    .mockResolvedValueOnce(models("claude"))
     .mockResolvedValueOnce({
-      kind: "preview",
+      kind: "preview", model: null,
       review: "r",
       full: "notes included",
       without_notes: "just tasks",
@@ -61,14 +66,14 @@ it("requires confirmation of the selected preview and can omit all context", asy
   const refresh = vi.fn();
   render(() => (
     <EngineSelector
-      catalog={["codex", "claude"]}
+      access={coordinatorReply({ agents: ready.access.agents }).access}
       snapshot={reply().snapshot}
       disabled={false}
       request={request}
       refresh={refresh}
     />
   ));
-  fireEvent.click(screen.getByLabelText("Chat engine Codex"));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
   fireEvent.click(await screen.findByLabelText("Agent Codex"));
   fireEvent.click(await screen.findByText("Claude Code"));
   fireEvent.click(await screen.findByText("Review context"));
@@ -76,7 +81,7 @@ it("requires confirmation of the selected preview and can omit all context", asy
   expect(dialog?.open).toBe(false);
   fireEvent.click(screen.getByText("Show context"));
   await screen.findByText("just tasks");
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(3);
   fireEvent.click(screen.getByLabelText("Also include approved notes"));
   await screen.findByText("notes included");
   fireEvent.click(screen.getByLabelText("Start without prior context"));
@@ -103,9 +108,7 @@ function mount(initial = ready, running = false) {
     <EngineSelector
       snapshot={{ ...data().snapshot, activeTurn: running ? "turn" : null }}
       access={data().access}
-      catalog={[]}
-      request={vi.fn()}
-      choose={choose}
+      request={(action) => action.kind === "listModels" ? Promise.resolve(models(action.engine)) : choose(action)}
       refresh={refresh}
       disabled={false}
     />
@@ -132,8 +135,7 @@ it.each([false, true])(
     fireEvent.click(await screen.findByText("Use for next message"));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(choose).toHaveBeenCalledWith(
-      { agentId: "claude", modelId: null },
-      ready.snapshot.change,
+      { kind: "setChoice", engine: "claude", model: null, generation: 1, revision: 0 },
     );
   },
 );
@@ -159,46 +161,33 @@ it("dismisses an open picker on a change from another device", async () => {
   expect(screen.queryByLabelText("Model Sonnet")).toBeNull();
   expect(choose).not.toHaveBeenCalled();
 });
-it("defers review during approval on an older host without interrupting work", async () => {
-  const request = vi.fn();
-  const hold = vi.fn();
+it("ignores a late catalog and remembers a permitted model for another agent", async () => {
+  let resolve!: (value: ReturnType<typeof models>) => void;
+  const late = new Promise<ReturnType<typeof models>>(done => { resolve = done; });
+  const request = vi.fn(async (action: ChatAction) => {
+    if (action.kind !== "listModels") throw Error();
+    return action.engine === "codex" ? late : { ...models(action.engine), remembered: "sonnet" };
+  });
   render(() => (
-    <EngineSelector
-      snapshot={reply({ state: "awaitingApproval" }).snapshot}
-      catalog={["codex", "claude"]}
-      disabled={false}
-      request={request}
-      refresh={vi.fn()}
-      onHold={hold}
-    />
+    <EngineSelector snapshot={reply().snapshot}
+      access={coordinatorReply({ agents: ready.access.agents }).access}
+      disabled={false} request={request} refresh={vi.fn()} />
   ));
   fireEvent.click(screen.getByText("Codex · CLI default"));
   fireEvent.click(await screen.findByLabelText("Agent Codex"));
   fireEvent.click(await screen.findByText("Claude Code"));
-  fireEvent.click(await screen.findByText("Review after this reply"));
-  await screen.findByText("Next message · Claude Code · CLI default");
-  expect(request).not.toHaveBeenCalled();
-  await waitFor(() => expect(hold).toHaveBeenLastCalledWith(true));
+  await screen.findByLabelText("Model Sonnet");
+  resolve(models("codex"));
+  await late;
+  expect(screen.getByLabelText("Model Sonnet")).toBeTruthy();
 });
-
-it("reads the old provider-specific setting without writing terminal settings", async () => {
-  const request = vi.fn();
-  render(() => (
-    <EngineSelector
-      snapshot={reply().snapshot}
-      legacyCoordinator={{ model: "saved" }}
-      catalog={["codex", "claude"]}
-      disabled={false}
-      request={request}
-      refresh={vi.fn()}
-    />
-  ));
-  fireEvent.click(screen.getByText("Codex · saved"));
-  await screen.findByLabelText("Model saved");
-  fireEvent.click(screen.getByLabelText("Agent Codex"));
-  fireEvent.click(await screen.findByText("Claude Code"));
-  await screen.findByLabelText("Model CLI default");
-  expect(request).not.toHaveBeenCalled();
+it("invalidates an open picker even if another device restores the same pair", async () => {
+  const { setData } = mount();
+  fireEvent.click(screen.getByText("Claude Code · Sonnet"));
+  await screen.findByLabelText("Model Sonnet");
+  setData(coordinatorReply({ ...ready.access, choiceRevision: 4 }));
+  await screen.findByRole("alert");
+  expect(screen.queryByLabelText("Model Sonnet")).toBeNull();
 });
 it("holds the draft until the new choice arrives in a snapshot", async () => {
   const hold = vi.fn();
@@ -208,10 +197,8 @@ it("holds the draft until the new choice arrives in a snapshot", async () => {
     <EngineSelector
       snapshot={data().snapshot}
       access={data().access}
-      catalog={[]}
       disabled={false}
-      request={vi.fn()}
-      choose={choose}
+      request={(action) => action.kind === "listModels" ? Promise.resolve(models(action.engine)) : choose(action)}
       refresh={vi.fn()}
       onHold={hold}
     />
@@ -228,5 +215,17 @@ it("holds the draft until the new choice arrives in a snapshot", async () => {
     }),
   );
   await waitFor(() => expect(hold).toHaveBeenLastCalledWith(false));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("accepts a queued model becoming active without reporting a remote change", async () => {
+  const { setData } = mount(coordinatorReply({
+    ...ready.access,
+    active: { agentId: "claude", modelId: null },
+    pending: ready.access.active,
+  }));
+  expect(screen.getByText("Next message · Claude Code · Sonnet")).toBeTruthy();
+  setData(ready);
+  await screen.findByText("Claude Code · Sonnet");
   expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -28,13 +28,13 @@ export function fallbackStatus(snapshot: ChatSnapshot_Serialize, page: ChatPage_
   return turnStatus[state];
 }
 
-export function describe(item: ChatItem_Serialize) {
+export function describe(item: ChatItem_Serialize, label: string) {
   switch (item.kind) {
     case "user":
       return ["You", item.text];
     case "assistant":
       return [
-        `Codex${item.partial ? " · responding" : ""}${item.truncated ? " · truncated" : ""}`,
+        `${label}${item.partial ? " · responding" : ""}${item.truncated ? " · truncated" : ""}`,
         item.text,
       ];
     case "turn":
@@ -57,7 +57,7 @@ export function describe(item: ChatItem_Serialize) {
         item.summary,
       ];
     case "engineChanged":
-      return ["Engine changed", "Codex"];
+      return ["Engine changed", label];
     case "effectStarted":
       return ["Started", item.operation];
     case "effectEnded":

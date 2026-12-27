@@ -1,3 +1,4 @@
+import { pendingReply } from "../tests/fixtures/coordinator";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush, For } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -34,7 +35,7 @@ function mount(initial: ChatRecord_Serialize[], session?: WorkerSession) {
   const [records, set] = createSignal(initial);
   render(() => (
     <For each={rows(records())} keyed={(r) => r.seq}>
-      {(row) => <HistoryRow row={row()} session={session} />}
+      {(row) => <HistoryRow agents={pendingReply.access.agents} row={row()} session={session} />}
     </For>
   ));
   return (next: ChatRecord_Serialize[]) => {

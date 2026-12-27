@@ -13,7 +13,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { EngineSelector, idleChoice, name } from "./coordinator-chat/Engine";
+import { EngineSelector, name } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
 import { WakeSettings } from "./coordinator-chat/Wake";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
@@ -25,7 +25,6 @@ import { fallbackStatus, latest, prepend, rows } from "./coordinator-chat/histor
 import type {
   ChatAccess_Serialize, ChatChanged,
   WakeStatus_Serialize,
-  ChatEngine,
   ChatSnapshot_Serialize,
   ChatPage_Serialize,
 } from "@/core/bindings";
@@ -37,7 +36,6 @@ import {
 
 export interface CoordinatorChatProps {
   session?: WorkerSession;
-  choose?: Parameters<typeof EngineSelector>[0]["choose"];
   controls?: () => Element;
   focused?: number;
   toggleTasks?: () => void;
@@ -82,7 +80,6 @@ function Conversation(props: CoordinatorChatProps) {
   const [access, setAccess] = createSignal<ChatAccess_Serialize>();
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [wake, setWake] = createSignal<WakeStatus_Serialize>();
-  const [catalog, setCatalog] = createSignal<ChatEngine[]>([]);
   const [manager, setManager] = createSignal(false);
   const [history, setHistory] = createSignal<ChatPage_Serialize>({
     records: [],
@@ -140,7 +137,6 @@ function Conversation(props: CoordinatorChatProps) {
       setAccess(result.access ?? undefined);
       setSnapshot(next);
       setWake(result.wake ?? undefined);
-      setCatalog(result.engines ?? []);
       setManager(result.policy_access === true);
       setReady(true);
       setFailed(false);
@@ -390,7 +386,7 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <HistoryRow row={row()} session={props.session} />}
+                {(row) => <HistoryRow agents={access()?.agents} row={row()} session={props.session} />}
               </For>
               <Show when={fallbackStatus(current(), history())}>
                 {(status) => <p role="status">{status()}</p>}
@@ -398,7 +394,7 @@ function Conversation(props: CoordinatorChatProps) {
             </div>
             <div class="mx-auto max-h-[42%] w-full max-w-3xl shrink-0 overflow-y-auto empty:hidden">
               <Show when={props.session?.key}>
-                {(key) => <DecisionSlot sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
+                {(key) => <DecisionSlot agents={access()?.agents} sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
               </Show>
               <Show when={active() && manager() && writable() && current().state === "awaitingApproval"}>
                 <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
@@ -414,7 +410,7 @@ function Conversation(props: CoordinatorChatProps) {
             </Show>
             <div class="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-2 rounded-2xl border border-koma-border bg-koma-bg p-2 shadow-xs focus-within:border-koma-accent">
             <Show when={canSend()} fallback={
-              <Readiness agent={name(current().engine)} access={access()} snapshot={current()} refresh={refresh} />
+              <Readiness agent={name(current().engine, access()?.agents)} access={access()} snapshot={current()} refresh={refresh} />
             }>
               <textarea ref={composer}
                 aria-label="Message coordinator"
@@ -463,10 +459,7 @@ function Conversation(props: CoordinatorChatProps) {
               <Show when={active() && snapshot()}>
                 {(current) => (
                   <EngineSelector
-                    catalog={catalog()}
                     access={access()}
-                    legacyCoordinator={props.session?.config?.()?.coordinator}
-                    choose={props.choose ?? idleChoice(current(), access(), request)}
                     onHold={setHold}
                     snapshot={current()}
                     disabled={busy()}
