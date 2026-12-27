@@ -227,7 +227,7 @@ export function EngineSelector(props: {
     }
   }
   return (
-    <div class="min-w-0 max-w-full text-xs">
+    <div class="min-w-0 max-w-full [overflow-wrap:anywhere] text-xs">
       <Show when={props.notReady}>
         <Readiness agent={name(props.snapshot.engine, agents())} access={props.access ?? undefined}
           snapshot={props.snapshot} refresh={props.refresh} first={alternative()} disabled={blocked()}
@@ -280,7 +280,7 @@ export function EngineSelector(props: {
             }}
             description="Choose what to share with your next message."
           >
-            <div class="grid min-w-0 gap-3 text-xs">
+            <div class="grid min-w-0 gap-1.5 text-xs">
               <For each={sharingOptions}>
                 {([value, label]) => (
                   <label class="flex items-center gap-2 max-sm:min-h-11">
@@ -309,7 +309,7 @@ export function EngineSelector(props: {
                     : memory() ? p().data.empty : p().data.empty_without_memory) || "No previous context."}
                 </pre>
               </details>
-              <div class="flex flex-wrap gap-2">
+              <div class="flex flex-wrap gap-1">
                 <Button disabled={blocked()} onClick={() => void confirm()}>
                   Confirm switch
                 </Button>
