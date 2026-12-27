@@ -182,8 +182,8 @@ function Bar(props: ApprovalBarProps) {
         <Show when={props.elsewhere}>
           <span class="truncate text-koma-dim">In Space {props.name}</span>
         </Show>
-        <Show when={!target() && !props.elsewhere && openChat}>
-          <Button size="sm" variant="ghost" class="self-start" onClick={() => openChat?.()}>Review in Coordinator</Button>
+        <Show when={!target() && !props.elsewhere && openChat()}>
+          <Button size="sm" variant="ghost" class="self-start" onClick={() => openChat()?.()}>Review in Coordinator</Button>
         </Show>
         <Show when={target() && activeGroup()}>
           <For each={shown()}>

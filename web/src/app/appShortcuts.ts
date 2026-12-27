@@ -44,7 +44,7 @@ export function createAppShortcuts(app: AppTabs, openChat: () => void) {
     summary,
     entities,
     activateAgent,
-    panelContext,
+    agentsContext,
     close,
     refs,
     later,
@@ -214,7 +214,7 @@ export function createAppShortcuts(app: AppTabs, openChat: () => void) {
   });
   const handlers = createMemo(() => ({
     ...shellHandlers,
-    "agents.togglePanel": panelContext() ? openChat : undefined,
+    "agents.togglePanel": agentsContext() ? openChat : undefined,
     ...runtimeHandlers(),
   }));
   const overrides = () => prefs?.value?.shortcuts;

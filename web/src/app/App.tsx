@@ -306,7 +306,7 @@ export function App(props: AppProps) {
             refs.focusSearch = fn;
           }}
           agentsButton={(compact) => (
-            <Show when={panelContext()}>
+            <Show when={agentsContext()}>
               {(context) => (
                 <AgentsButton
                   compact={compact}
@@ -437,7 +437,7 @@ export function App(props: AppProps) {
       settings={(native ? prefs?.value : remotePrefs?.value) ?? undefined}
       environment={environment()}
     >
-      <OpenCoordinator value={openChat}>{shell()}</OpenCoordinator>
+      <OpenCoordinator value={() => agentsContext() && openChat}>{shell()}</OpenCoordinator>
     </LspProvider>
   );
 }

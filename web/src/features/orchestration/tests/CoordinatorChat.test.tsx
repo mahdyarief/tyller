@@ -445,7 +445,7 @@ it("moves the same worker approval between chat and fallback", async () => {
     { id: "p", member: { provider: "codex", tabName: "csv", title: "Fix CSV", brief: "Only src" } },
   ] }));
   const open = vi.fn(() => focus(2));
-  render(() => <OpenCoordinator value={open}>
+  render(() => <OpenCoordinator value={() => open}>
     <CoordinatorChat spaceId="a" activationEpoch={4} session={session} focused={focused()} />
     <ApprovalBar key={session.key} elsewhere={false} spaceId="a" name="Atlas" bootId="boot" activationEpoch={4} send={send} />
   </OpenCoordinator>);

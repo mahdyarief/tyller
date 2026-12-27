@@ -528,7 +528,6 @@ it("anchors the agent launcher to the plus menu and restores its keyboard flow",
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     fireEvent.keyDown(menu, { key: "ArrowDown" });
-    fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(document.activeElement).toBe(item);
     fireEvent.keyDown(item, { key: "Enter" });
     await vi.dynamicImportSettled();
@@ -764,7 +763,7 @@ it("names an unsaved editor in an inactive space and blocks global shortcuts dur
   );
 });
 
-it("opens Coordinator from the desktop shortcut, menu and header across permission changes", async () => {
+it("updates the Coordinator shortcut, menu, header and palette when orchestration changes", async () => {
   saveAgentSettings({ ...DEFAULT_AGENT_SETTINGS, builtins: hostBuiltins });
   const initial = {
     activeId: "a",
@@ -807,20 +806,33 @@ it("opens Coordinator from the desktop shortcut, menu and header across permissi
   render(() => <App registry={{ explorer: () => null, editor: () => null }} />);
   const button = () => screen.getByRole("button", { name: "Open Coordinator" });
   const open = { kind: "openTab", spaceId: "a", tab: { kind: "preview", url: "tyller://Coordinator" }, activate: true };
-  expect(button().hasAttribute("aria-expanded")).toBe(false);
+  expect(screen.queryByTitle("Open Coordinator")).toBeNull();
+  fireEvent.keyDown(document.body, { key: "y", ctrlKey: true, shiftKey: true });
+  expect(commands.workspaceCommand).not.toHaveBeenCalledWith(open);
+  fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+  await screen.findByRole("menuitem", { name: "Blocks" });
+  expect(screen.queryByRole("menuitem", { name: "Coordinator" })).toBeNull();
+  setEnabled(true, 3);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Coordinator" }));
+  await vi.waitFor(() => expect(commands.workspaceCommand).toHaveBeenCalledWith(open));
+  vi.mocked(commands.workspaceCommand).mockClear();
   fireEvent.keyDown(document.body, { key: "y", ctrlKey: true, shiftKey: true });
   expect(commands.workspaceCommand).toHaveBeenCalledWith(open);
   await Promise.resolve();
   vi.mocked(commands.workspaceCommand).mockClear();
-  fireEvent.click(screen.getByRole("button", { name: "New tab" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Coordinator" }));
-  await vi.waitFor(() => expect(commands.workspaceCommand).toHaveBeenCalledWith(open));
-  setEnabled(true, 3);
-  vi.mocked(commands.workspaceCommand).mockClear();
   fireEvent.click(button());
   expect(commands.workspaceCommand).toHaveBeenCalledWith(open);
+  let listed: boolean | undefined;
+  vi.mocked(commands.paletteQuery).mockImplementation(async (query, _scope, generation) => {
+    if (query) listed = query.commands?.some((item) => item.id === "agents.togglePanel");
+    return { generation, rows: null };
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Command palette" }));
+  await screen.findByRole("combobox");
+  await vi.waitFor(() => expect(listed).toBe(true));
   setEnabled(false, 4);
-  expect(button()).toBeTruthy();
+  await vi.waitFor(() => expect(listed).toBe(false));
+  expect(screen.queryByTitle("Open Coordinator")).toBeNull();
   expect(document.querySelector("[data-panel-frame]")).toBeNull();
 });
 
