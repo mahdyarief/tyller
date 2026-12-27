@@ -3,9 +3,14 @@ use super::*;
 use std::{collections::HashMap, sync::Mutex};
 
 #[derive(Default)]
-pub(crate) struct Running(Mutex<HashMap<SpaceKey, (TurnKey, Caller)>>);
+pub(crate) struct Running(Mutex<HashMap<SpaceKey, (TurnKey, Caller, bool)>>);
 
-pub(super) fn begin(app: &AppHandle, key: &TurnKey, caller: &Caller) -> Result<(), String> {
+pub(super) fn begin(
+    app: &AppHandle,
+    key: &TurnKey,
+    caller: &Caller,
+    automatic: bool,
+) -> Result<(), String> {
     if session_ending() {
         return Err("host shutting down".into());
     }
@@ -18,7 +23,7 @@ pub(super) fn begin(app: &AppHandle, key: &TurnKey, caller: &Caller) -> Result<(
         Caller::Desktop(label) => Caller::Desktop(label.clone()),
         Caller::Browser(scope) => Caller::Browser(scope.clone()),
     };
-    map.insert(key.space.clone(), (key.clone(), caller));
+    map.insert(key.space.clone(), (key.clone(), caller, automatic));
     Ok(())
 }
 
@@ -27,7 +32,7 @@ pub(super) fn end(app: &AppHandle, key: &TurnKey) -> Result<(), String> {
         .0
         .lock()
         .map_err(|_| "chat unavailable")?
-        .retain(|_, (current, _)| current != key);
+        .retain(|_, (current, _, _)| current != key);
     grant::revoke(app, key)
 }
 
@@ -42,7 +47,7 @@ pub(crate) fn current_turn(
     }
     let state = app.try_state::<Running>()?;
     let active = state.0.lock().ok()?;
-    let (key, caller) = active.get(space)?;
+    let (key, caller, automatic) = active.get(space)?;
     let (meta, root) = local_root(&session.model, &space.id).ok()?;
     let pref = meta.orchestration?;
     if !pref.enabled || u64::from(pref.activation_epoch) != key.activation || root != space.root {
@@ -55,7 +60,7 @@ pub(crate) fn current_turn(
                 .state::<WebRemoteState>()
                 .devices()
                 .orchestration_grant(&scope.device_id, scope.grant_epoch, &space.id)?;
-            if !rights.view || !rights.assign {
+            if !rights.view || !rights.assign || (*automatic && !rights.manage) {
                 return None;
             }
             scope.grant_epoch

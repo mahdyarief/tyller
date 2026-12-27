@@ -22,9 +22,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
     grant.view
         && match action {
             ChatAction::Archive {} => false,
-            ChatAction::Policy { edit, .. } => {
-                grant.manage && (!matches!(edit, PolicyEdit::Decide { .. }) || grant.assign)
-            }
+            ChatAction::Policy { .. } => grant.manage && grant.approve && grant.assign,
             ChatAction::Snapshot {} | ChatAction::Page { .. } => true,
             ChatAction::ConfigureWake { enabled, .. } => grant.manage && (!enabled || grant.assign),
             ChatAction::AssignWake { .. } | ChatAction::SendMessage { .. } => grant.assign,

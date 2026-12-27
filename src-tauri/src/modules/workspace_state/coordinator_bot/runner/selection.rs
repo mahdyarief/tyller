@@ -11,6 +11,7 @@ impl ChatEngine {
 }
 
 pub(super) struct Job {
+    pub(super) automatic: bool,
     pub(super) resume: Option<String>,
     pub(super) engine: ChatEngine,
     pub(super) seq: u64,
@@ -22,6 +23,9 @@ pub(super) struct Job {
 }
 impl Job {
     pub(super) fn authorized(&self, host: &dyn Host) -> bool {
+        if self.automatic && !host.current(&self.context, &wake::manage(true)) {
+            return false;
+        }
         host.current(
             &self.context,
             &ChatAction::SendMessage {

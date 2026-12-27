@@ -38,6 +38,9 @@ pub(super) fn finish(
     }
 }
 mod reconcile;
+mod review;
+#[cfg(target_os = "linux")]
+pub(in super::super) use review::request_review;
 #[cfg(test)]
 mod tests;
 
@@ -95,6 +98,8 @@ pub(super) struct State {
     tasks: HashMap<u64, Task>,
     #[serde(skip)]
     pending: Option<String>,
+    #[serde(skip)]
+    review: Option<String>,
 }
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -105,7 +110,7 @@ fn now() -> u64 {
 fn path(workspace: &std::path::Path, space: &SpaceKey) -> Result<PathBuf, String> {
     Ok(journal::directory(workspace, space)?.join("wake.json"))
 }
-fn manage(enabled: bool) -> ChatAction {
+pub(super) fn manage(enabled: bool) -> ChatAction {
     ChatAction::ConfigureWake {
         enabled,
         hourly: 12,
@@ -125,6 +130,7 @@ impl State {
             cursor: 0,
             tasks: HashMap::new(),
             pending: None,
+            review: None,
         };
         match std::fs::read(path(&c.workspace, &c.space)?) {
             Ok(bytes) => {
@@ -205,12 +211,28 @@ impl Writer {
                     generation: snapshot.change.generation,
                 },
             )
-            .then_some(catalog);
+            .then(|| {
+                catalog
+                    .into_iter()
+                    .filter(|engine| host.available(*engine))
+                    .collect()
+            });
         snapshot.read_only |= self.blocked;
         let wake = Some(self.wake.status(host, c));
+        let policy_access = Some(
+            cfg!(target_os = "linux")
+                && host.current(
+                    c,
+                    &ChatAction::Policy {
+                        generation: snapshot.change.generation,
+                        edit: PolicyEdit::List {},
+                    },
+                ),
+        );
         Ok(ChatReply::Snapshot {
             snapshot,
             engines,
+            policy_access,
             wake,
         })
     }
@@ -249,6 +271,10 @@ impl Writer {
             self.wake.pending = None;
             self.state(&job.key.turn, TurnState::Cancelled, None)?;
         }
+        if self.wake.review.is_some() && self.active.is_some() {
+            return Err("turn_busy".into());
+        }
+        self.wake.review = None;
         let mut next = self.wake.clone();
         let summary = match action {
             ChatAction::ConfigureWake {
@@ -309,6 +335,22 @@ impl Writer {
         state: TurnState,
         reason: Option<&str>,
     ) -> Result<(), String> {
+        if self.wake.review.is_some()
+            && matches!(
+                state,
+                TurnState::Cancelled
+                    | TurnState::Failed
+                    | TurnState::Uncertain
+                    | TurnState::Completed
+            )
+            && self
+                .active
+                .as_ref()
+                .is_some_and(|active| active.key.turn == turn)
+        {
+            self.wake.review = None;
+            return self.pause("Review expired or interrupted. Check the request before resuming");
+        }
         if !self.wake.watching() {
             return Ok(());
         }

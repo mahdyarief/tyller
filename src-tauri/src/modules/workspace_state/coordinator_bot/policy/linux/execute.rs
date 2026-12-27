@@ -113,7 +113,32 @@ fn valid(rows: &[Entry], id: &str, r: &Request) -> bool {
                 && e.request.task.is_none()
                 && matches!(e.state, State::Ask | State::Granted)
                 && e.request.action == r.action
+                && e.request.target.path == r.target.path
+                && e.request.target.current()
         }))
+}
+
+fn reserve(key: &TurnKey, r: &Request) -> Result<(Pending, bool), String> {
+    {
+        let rows = rules()?;
+        if let Some(e) = rows.iter().find(|e| e.allows(r)) {
+            return Ok((Pending(e.id.clone()), false));
+        }
+        if rows.len() >= 128 {
+            return Err(DENY.into());
+        }
+    }
+    let entry = Entry::new(r.clone(), State::Pending, 90)?;
+    let id = entry.id.clone();
+    // Persist the pause before making a decision possible. No policy lock while
+    // acquiring the writer, which is also used by the human decision path.
+    runner::wake::request_review(key, &id)?;
+    let mut rows = rules()?;
+    if rows.len() >= 128 {
+        return Err(DENY.into());
+    }
+    rows.push(entry);
+    Ok((Pending(id), true))
 }
 
 enum Started {
@@ -128,8 +153,29 @@ fn perform(
     name: &str,
     connected: &dyn Fn() -> bool,
 ) -> Result<(bool, String), String> {
+    let check_task =
+        |session: &crate::modules::workspace_state::Session, owner: Owner| -> Result<(), String> {
+            if let Some(id) = r.task {
+                let board = crate::modules::workspace_state::worker_host::bot_read(
+                    app,
+                    session,
+                    owner,
+                    grant::ReadTool::TaskList,
+                    &json!({}),
+                )?;
+                if !board["tasks"].as_array().is_some_and(|tasks| {
+                    tasks.iter().any(|t| {
+                        t["id"] == id && !matches!(t["status"].as_str(), Some("done" | "canceled"))
+                    })
+                }) {
+                    return Err(DENY.into());
+                }
+            }
+            Ok(())
+        };
     let current = || {
-        authorized(app, identity, Some(Direct), |session, _| {
+        authorized(app, identity, Some(Direct), |session, owner| {
+            check_task(session, owner)?;
             if connected() && session.path == r.scope.workspace {
                 Ok(())
             } else {
@@ -138,20 +184,7 @@ fn perform(
         })
     };
     current()?;
-    let (permit, wait) = {
-        let mut rows = rules()?;
-        if let Some(e) = rows.iter().find(|e| e.allows(r)) {
-            (Pending(e.id.clone()), false)
-        } else {
-            if rows.len() >= 128 {
-                return Err(DENY.into());
-            }
-            let entry = Entry::new(r.clone(), State::Pending, 90)?;
-            let id = entry.id.clone();
-            rows.push(entry);
-            (Pending(id), true)
-        }
-    };
+    let (permit, wait) = reserve(key, r)?;
     if wait {
         record(
             app,
@@ -189,22 +222,7 @@ fn perform(
         true,
     )?;
     let start = authorized(app, identity, Some(Direct), |session, owner| {
-        if let Some(id) = r.task {
-            let board = crate::modules::workspace_state::worker_host::bot_read(
-                app,
-                session,
-                owner,
-                grant::ReadTool::TaskList,
-                &json!({}),
-            )?;
-            if !board["tasks"].as_array().is_some_and(|tasks| {
-                tasks.iter().any(|t| {
-                    t["id"] == id && !matches!(t["status"].as_str(), Some("done" | "canceled"))
-                })
-            }) {
-                return Err(DENY.into());
-            }
-        }
+        check_task(session, owner)?;
         let rows = rules()?;
         if !connected()
             || session.path != r.scope.workspace
@@ -253,19 +271,14 @@ pub(in super::super::super) fn call(
         .as_ref()
         .map(|r| r.detail(false))
         .unwrap_or_else(|_| "Invalid request".into());
-    let (ok, output) = result
-        .as_ref()
-        .map(|(ok, s)| (*ok, s))
-        .unwrap_or_else(|e| (false, e));
+    let ok = result.as_ref().is_ok_and(|(ok, _)| *ok);
+    // Raw files and process output belong to the authorized call, never the shared log.
     record(
         app,
         key,
         &scope,
         &name,
-        format!(
-            "{} · {detail}\n{output}",
-            if ok { "Completed" } else { "Failed" }
-        ),
+        format!("{} · {detail}", if ok { "Completed" } else { "Failed" }),
         ok,
     )?;
     result.map(|(success, output)| json!({"success":success,"output":output}))
@@ -300,4 +313,41 @@ fn one_time_review_cannot_be_reused_or_redirected() {
         assert!(!rules().unwrap().iter().any(|e| e.id == id));
         r.task = Some(3);
     }
+}
+
+#[cfg(test)]
+pub(in super::super::super) fn exercise_review(
+    c: &Context,
+    key: &TurnKey,
+    decide: impl FnOnce(&str),
+) {
+    let scope = Scope {
+        workspace: c.workspace.clone(),
+        space: c.space.clone(),
+        activation: c.activation,
+        generation: key.generation,
+    };
+    let r = prepare(
+        scope,
+        Call {
+            name: "recipe_run".into(),
+            arguments: json!({"name":"check"}),
+        },
+    )
+    .unwrap();
+    let (permit, wait) = reserve(key, &r).unwrap();
+    assert!(wait);
+    assert!(!valid(&rules().unwrap(), &permit.0, &r));
+    decide(&permit.0);
+    assert!(valid(&rules().unwrap(), &permit.0, &r));
+    let Action::Run(recipe) = &r.action else {
+        panic!()
+    };
+    let p = recipe::launch(recipe, recipe::snapshot(&r.target).unwrap()).unwrap();
+    let (ok, text) = p
+        .finish(|| valid(&rules().unwrap(), &permit.0, &r))
+        .unwrap();
+    assert!(ok && text.contains("recipe worked"), "{text}");
+    drop(permit);
+    assert!(!rules().unwrap().iter().any(|e| e.allows(&r)));
 }

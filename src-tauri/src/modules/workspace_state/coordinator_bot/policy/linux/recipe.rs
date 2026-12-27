@@ -103,6 +103,10 @@ pub(super) fn launch(r: &Recipe, copy: TempDir) -> Result<Running, String> {
         .current_dir("/")
         .args([
             "--unshare-all",
+            "--new-session",
+            "--unshare-user",
+            "--unshare-pid",
+            "--unshare-net",
             "--die-with-parent",
             "--cap-drop",
             "ALL",
@@ -126,6 +130,8 @@ pub(super) fn launch(r: &Recipe, copy: TempDir) -> Result<Running, String> {
             "lib64",
             "--dev",
             "/dev",
+            "--size",
+            "67108864",
             "--tmpfs",
             "/tmp",
             "--ro-bind",
@@ -138,6 +144,27 @@ pub(super) fn launch(r: &Recipe, copy: TempDir) -> Result<Running, String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // Per-process ceilings supplement the wall clock timeout and bounded pipes.
+    // SAFETY: the child only sets numeric limits before exec.
+    unsafe {
+        cmd.pre_exec(|| {
+            for (resource, limit) in [
+                (libc::RLIMIT_CORE, 0),
+                (libc::RLIMIT_NOFILE, 256),
+                (libc::RLIMIT_AS, 2_u64 << 30),
+                (libc::RLIMIT_FSIZE, 64 << 20),
+            ] {
+                let r = libc::rlimit {
+                    rlim_cur: limit as _,
+                    rlim_max: limit as _,
+                };
+                if libc::setrlimit(resource, &r) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        });
+    }
     let child = cmd.spawn().map_err(|_| "recipe isolation unavailable")?;
     Ok(Running {
         child,

@@ -101,7 +101,7 @@ fn task_grant_exact_expiring_and_scoped() {
 }
 
 #[test]
-fn remote_decision_needs_view_manage_and_assign() {
+fn remote_decision_needs_view_manage_assign_and_approve() {
     let decision = ChatAction::Policy {
         generation: 1,
         edit: PolicyEdit::Decide {
@@ -109,14 +109,15 @@ fn remote_decision_needs_view_manage_and_assign() {
             choice: PolicyChoice::Once,
         },
     };
-    for n in 0..8 {
+    for n in 0..16 {
         let g = OrchestrationGrant {
             view: n & 1 != 0,
             manage: n & 2 != 0,
             assign: n & 4 != 0,
+            approve: n & 8 != 0,
             ..Default::default()
         };
-        assert_eq!(permitted(&g, &decision), n == 7);
+        assert_eq!(permitted(&g, &decision), n == 15);
     }
 }
 

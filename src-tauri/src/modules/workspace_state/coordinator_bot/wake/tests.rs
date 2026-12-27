@@ -7,9 +7,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 struct Fake {
     unavailable: AtomicBool,
     revoked: AtomicBool,
+    manage_revoked: AtomicBool,
     starts: AtomicUsize,
     tasks: Mutex<Vec<serde_json::Value>>,
     failure: Mutex<Option<String>>,
+    #[cfg(target_os = "linux")]
+    recipe: bool,
 }
 struct StreamEnd(Option<String>);
 impl Stream for StreamEnd {
@@ -44,11 +47,18 @@ impl Host for Fake {
     fn notes(&self, _: &Context) -> Result<String, String> {
         Ok(String::new())
     }
-    fn current(&self, c: &Context, _: &ChatAction) -> bool {
+    fn current(&self, c: &Context, action: &ChatAction) -> bool {
+        if matches!(action, ChatAction::ConfigureWake { .. }) && self.manage_revoked.load(SeqCst) {
+            return false;
+        }
         !matches!(c.caller, Caller::Browser(_)) || !self.revoked.load(SeqCst)
     }
-    fn start(&self, _: &Job) -> Result<Box<dyn Stream>, String> {
+    fn start(&self, _job: &Job) -> Result<Box<dyn Stream>, String> {
         self.starts.fetch_add(1, SeqCst);
+        #[cfg(target_os = "linux")]
+        if self.recipe {
+            self.check_recipe(_job);
+        }
         Ok(Box::new(StreamEnd(self.failure.lock().unwrap().take())))
     }
     fn revoke(&self, _: &TurnKey) -> Result<(), String> {
@@ -315,4 +325,122 @@ fn real_dispatch_loop_coalesces_concurrent_hints_without_clients() {
     assert_eq!(writer.wake.spent.len(), 1);
     writer.configure(&*h, &c, manage(false)).unwrap();
     scheduler::register(&slot, writer, &host, false);
+}
+
+#[cfg(target_os = "linux")]
+impl Fake {
+    fn check_recipe(&self, job: &Job) {
+        policy::exercise_review(&job.context, &job.key, |id| {
+            let slot = SPACES.lock().unwrap()[&job.key.space.id].clone();
+            let mut guard = slot.lock().unwrap();
+            let w = guard.as_mut().unwrap();
+            let ChatReply::Snapshot {
+                wake: Some(status),
+                snapshot,
+                ..
+            } = w.snapshot_reply(self, &job.context).unwrap()
+            else {
+                panic!()
+            };
+            assert_eq!((status.hour_used, status.day_used), (1, 1));
+            assert!(status.paused.unwrap().contains("Waiting for a person"));
+            assert!(snapshot.page.records.iter().any(|r|matches!(&r.item,ChatItem::Worker{summary,..} if summary.contains("Waiting for a person"))));
+            assert!(w.configure(self, &job.context, manage(true)).is_err());
+            let decision = ChatAction::Policy {
+                generation: 1,
+                edit: PolicyEdit::Decide {
+                    id: id.into(),
+                    choice: PolicyChoice::Once,
+                },
+            };
+            let view = OrchestrationGrant {
+                view: true,
+                ..Default::default()
+            };
+            assert!(!permitted(&view, &decision) && !permitted(&view, &manage(true)));
+            w.apply(self, w.wake.owner.as_ref().unwrap().context(w), decision)
+                .unwrap();
+            assert_eq!(w.wake.paused.as_deref(), Some("Hourly limit reached"));
+        });
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn worker_wake_waits_for_human_recipe_decision_and_counts_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = Context {
+        workspace: dir.path().join("workspace.json"),
+        activation: 1,
+        space: SpaceKey {
+            id: "review-test".into(),
+            root: dir.path().to_str().unwrap().into(),
+        },
+        caller: Caller::Desktop("main".into()),
+    };
+    std::fs::create_dir(dir.path().join("src")).unwrap();
+    std::fs::write(
+        dir.path().join("src/Makefile"),
+        "all:\n\t@echo recipe worked\n",
+    )
+    .unwrap();
+    let mut w = open(&c);
+    let h = Arc::new(Fake {
+        recipe: true,
+        ..Default::default()
+    });
+    w.configure(
+        &*h,
+        &c,
+        ChatAction::ConfigureWake {
+            enabled: true,
+            hourly: 1,
+            daily: 2,
+            generation: 1,
+        },
+    )
+    .unwrap();
+    policy::edit(
+        &c,
+        1,
+        &PolicyEdit::Recipe {
+            name: "check".into(),
+            program: "/usr/bin/make".into(),
+            args: vec![],
+            cwd: "src".into(),
+            seconds: 4,
+            minutes: 1,
+            automatic: false,
+        },
+    )
+    .unwrap();
+    report(&mut w, "run", None);
+    w.reconcile(&*h, false).unwrap();
+    let slot = Arc::new(Mutex::new(Some(w)));
+    SPACES
+        .lock()
+        .unwrap()
+        .insert(c.space.id.clone(), slot.clone());
+    drive::run(slot.clone(), h.clone());
+    SPACES.lock().unwrap().remove(&c.space.id);
+    let mut w = slot.lock().unwrap().take().unwrap();
+    report(&mut w, "later", None);
+    w.reconcile(&*h, false).unwrap();
+    assert!(w.queue.is_empty());
+    assert_eq!(h.starts.load(SeqCst), 1);
+    assert_eq!(State::load(&c).unwrap().spent.len(), 1);
+}
+
+#[test]
+fn automatic_job_loses_authority_if_manage_alone_is_revoked() {
+    let (_d, c, mut w, h) = setup(true);
+    report(&mut w, "first", None);
+    w.reconcile(&*h, false).unwrap();
+    assert!(w.queue[0].authorized(&*h));
+    h.manage_revoked.store(true, SeqCst);
+    assert!(!w.queue[0].authorized(&*h));
+    let w = run(w, &h);
+    assert_eq!(h.starts.load(SeqCst), 0);
+    assert!(State::load(&c).unwrap().spent.is_empty());
+    assert!(w.wake.paused.is_some());
 }

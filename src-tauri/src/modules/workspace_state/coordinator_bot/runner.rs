@@ -89,7 +89,7 @@ impl Host for AppHandle {
                 .unwrap_or(false)
     }
     fn begin(&self, job: &Job) -> Result<(), String> {
-        lifecycle::begin(self, &job.key, &job.context.caller)
+        lifecycle::begin(self, &job.key, &job.context.caller, job.automatic)
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
         let bridge = grant::issue(
@@ -271,7 +271,9 @@ impl Writer {
                 generation,
                 ref edit,
             } if generation == self.change.generation && !self.blocked => {
-                return policy::edit(&c, generation, edit).map(|reply| (reply, false))
+                let reply = policy::edit(&c, generation, edit)?;
+                let changed = self.review_decided(edit)?;
+                return Ok((reply, changed));
             }
             ChatAction::Policy { .. } => return Err(STALE.into()),
             ChatAction::Archive {} => {
@@ -363,6 +365,7 @@ impl Writer {
                     }
                 } else {
                     self.queue.push_back(Job {
+                        automatic: source == "automatic",
                         engine,
                         seq: receipt.seq,
                         policy,

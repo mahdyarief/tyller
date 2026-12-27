@@ -23,3 +23,6 @@ pub(super) fn call(
 
 #[cfg(target_os = "linux")]
 pub(super) use linux::{call, edit};
+
+#[cfg(all(test, target_os = "linux"))]
+pub(super) use linux::exercise_review;

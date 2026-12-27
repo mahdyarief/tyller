@@ -63,9 +63,12 @@ impl Target {
     pub fn new(root: &str, rel: &str) -> Result<Self, String> {
         if rel.len() > 512
             || rel != "."
-                && rel
-                    .split('/')
-                    .any(|p| matches!(p, "" | ".." | "." | ".git") || p.contains('\\'))
+                && rel.split('/').any(|p| {
+                    matches!(p, "" | ".." | "." | ".git")
+                        || p.starts_with('.')
+                        || p.chars().any(char::is_control)
+                        || p.contains('\\')
+                })
         {
             return Err(DENY.into());
         }

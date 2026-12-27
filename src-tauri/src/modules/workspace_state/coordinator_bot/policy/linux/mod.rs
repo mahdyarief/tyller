@@ -6,6 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 mod execute;
+#[cfg(test)]
+pub(in super::super) use execute::exercise_review;
 mod files;
 mod recipe;
 pub(in super::super) use execute::call;

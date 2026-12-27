@@ -227,6 +227,8 @@ pub enum ChatReply {
         #[specta(optional)]
         wake: Option<WakeStatus>,
         #[specta(optional)]
+        policy_access: Option<bool>,
+        #[specta(optional)]
         engines: Option<Vec<ChatEngine>>,
     },
     Page {
