@@ -180,3 +180,53 @@ it("defers review during approval on an older host without interrupting work", a
   expect(request).not.toHaveBeenCalled();
   await waitFor(() => expect(hold).toHaveBeenLastCalledWith(true));
 });
+
+it("reads the old provider-specific setting without writing terminal settings", async () => {
+  const request = vi.fn();
+  render(() => (
+    <EngineSelector
+      snapshot={reply().snapshot}
+      legacyCoordinator={{ model: "saved" }}
+      catalog={["codex", "claude"]}
+      disabled={false}
+      request={request}
+      refresh={vi.fn()}
+    />
+  ));
+  fireEvent.click(screen.getByText("Codex · saved"));
+  await screen.findByLabelText("Model saved");
+  fireEvent.click(screen.getByLabelText("Agent Codex"));
+  fireEvent.click(await screen.findByText("Claude Code"));
+  await screen.findByLabelText("Model CLI default");
+  expect(request).not.toHaveBeenCalled();
+});
+it("holds the draft until the new choice arrives in a snapshot", async () => {
+  const hold = vi.fn();
+  const choose = vi.fn().mockResolvedValue({ kind: "changed" });
+  const [data, setData] = createSignal(ready);
+  render(() => (
+    <EngineSelector
+      snapshot={data().snapshot}
+      access={data().access}
+      catalog={[]}
+      disabled={false}
+      request={vi.fn()}
+      choose={choose}
+      refresh={vi.fn()}
+      onHold={hold}
+    />
+  ));
+  fireEvent.click(screen.getByText("Claude Code · Sonnet"));
+  fireEvent.click(await screen.findByLabelText("Model Sonnet"));
+  fireEvent.click(await screen.findByText("CLI default"));
+  fireEvent.click(await screen.findByText("Use for next message"));
+  await waitFor(() => expect(hold).toHaveBeenLastCalledWith(true));
+  setData(
+    coordinatorReply({
+      agents: ready.access.agents,
+      active: { agentId: "claude", modelId: null },
+    }),
+  );
+  await waitFor(() => expect(hold).toHaveBeenLastCalledWith(false));
+  expect(screen.queryByRole("alert")).toBeNull();
+});

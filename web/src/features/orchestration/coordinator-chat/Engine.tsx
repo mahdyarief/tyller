@@ -3,12 +3,6 @@ import type {
   ChatChoice_Serialize as Choice,
   ChatAgent_Serialize as Agent,
   ChatChanged,
-} from "@/core/bindings";
-import { AgentPicker, choiceLabel } from "./AgentPicker";
-
-import { Dialog } from "@/ui/dialog";
-import { createSignal, createEffect, For, Show } from "solid-js";
-import type {
   ChatAction,
   ChatEngine,
   ChatRecord_Serialize,
@@ -16,6 +10,10 @@ import type {
   ChatSnapshot_Serialize,
   Sharing,
 } from "@/core/bindings";
+import type { Team } from "../workerSessionModel";
+import { AgentPicker, choiceLabel } from "./AgentPicker";
+import { Dialog } from "@/ui/dialog";
+import { createSignal, createEffect, For, Show } from "solid-js";
 import { Button } from "@/ui/button";
 import { describe } from "./history";
 
@@ -81,6 +79,7 @@ export function EngineSelector(props: {
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
   refresh: () => void;
   access?: Access | null;
+  legacyCoordinator?: Team["coordinator"];
   choose?: (
     choice: Choice,
     expected: ChatChanged,
@@ -96,15 +95,24 @@ export function EngineSelector(props: {
   const [saving, setSaving] = createSignal(false);
   const [notice, setNotice] = createSignal("");
   const [later, setLater] = createSignal<Choice>();
+  const legacyModel = (id: ChatEngine) =>
+    (props.legacyCoordinator?.provider ?? "codex") === id
+      ? props.legacyCoordinator?.model || null
+      : null;
   const active = (): Choice =>
-    props.access?.active ?? { agentId: props.snapshot.engine, modelId: null };
+    props.access?.active ?? {
+      agentId: props.snapshot.engine,
+      modelId: legacyModel(props.snapshot.engine),
+    };
   const next = () => later() ?? props.access?.pending ?? null;
   const agents = (): Agent[] =>
     props.access?.agents ??
     [...new Set([props.snapshot.engine, ...props.catalog])].map((id) => ({
       id,
       label: name(id),
-      models: [],
+      models: [legacyModel(id)].flatMap((model) =>
+        model ? [{ id: model, label: model }] : [],
+      ),
       available:
         id === props.snapshot.engine
           ? props.snapshot.available
@@ -130,7 +138,7 @@ export function EngineSelector(props: {
       editable(),
     ]);
   const blocked = () => props.disabled || saving() || !editable();
-  let expected: Choice | undefined;
+  const [expected, setExpected] = createSignal<Choice>();
   const remembered = new Map<ChatEngine, Choice>();
   let previous = stamp();
   createEffect(stamp, (value) => {
@@ -138,22 +146,24 @@ export function EngineSelector(props: {
     if (value === previous) return;
     previous = value;
     const target = props.access?.pending ?? active();
+    const requested = expected();
     const own =
-      expected &&
+      requested &&
       editable() &&
-      target.agentId === expected.agentId &&
-      target.modelId === expected.modelId;
-    expected = undefined;
+      target.agentId === requested.agentId &&
+      target.modelId === requested.modelId;
+    setExpected(undefined);
     setReview(undefined);
     setLater(undefined);
     setNotice(own ? "" : stale);
   });
   createEffect(
-    () => !!later() || !!review() || saving() || notice() === stale,
+    () =>
+      !!expected() || !!later() || !!review() || saving() || notice() === stale,
     (hold) => props.onHold?.(hold),
   );
   function failed() {
-    expected = undefined;
+    setExpected(undefined);
     setReview(undefined);
     setLater(undefined);
     setNotice(stale);
@@ -168,6 +178,7 @@ export function EngineSelector(props: {
     const before = stamp();
     const change = props.snapshot.change;
     setNotice("");
+    setExpected(undefined);
     if (
       !props.access?.pending &&
       choice.agentId === active().agentId &&
@@ -186,7 +197,7 @@ export function EngineSelector(props: {
     }
     setSaving(true);
     try {
-      expected = choice;
+      setExpected(choice);
       const data = props.choose
         ? await props.choose(choice, change)
         : await props.request({
@@ -199,7 +210,7 @@ export function EngineSelector(props: {
         props.refresh();
         return;
       }
-      expected = undefined;
+      setExpected(undefined);
       if (
         data.kind !== "preview" ||
         before !== stamp() ||
@@ -224,7 +235,7 @@ export function EngineSelector(props: {
     if (!p || blocked()) return;
     if (p.stamp !== stamp() || busy()) return failed();
     setSaving(true);
-    expected = p.choice;
+    setExpected(p.choice);
     try {
       const result = await props.request({
         kind: "confirmEngine",
@@ -248,7 +259,14 @@ export function EngineSelector(props: {
       <Show
         keyed
         when={editable() && stamp()}
-        fallback={<span>{choiceLabel(agents(), active())} · View only</span>}
+        fallback={
+          <span>
+            {choiceLabel(agents(), active())} ·{" "}
+            {props.snapshot.canAssign && props.access?.rights.send !== false
+              ? "Changes not permitted"
+              : "View only"}
+          </span>
+        }
       >
         {(_stamp) => (
           <AgentPicker
@@ -260,7 +278,7 @@ export function EngineSelector(props: {
             disabled={blocked()}
             reviewLater={busy() && !props.choose}
             legacyLabel={
-              !props.access
+              !props.access && !active().modelId
                 ? `Chat engine ${name(active().agentId)}`
                 : undefined
             }
