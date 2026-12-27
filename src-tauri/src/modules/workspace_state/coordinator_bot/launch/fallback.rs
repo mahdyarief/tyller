@@ -165,6 +165,7 @@ fn service_path_probe_and_manual_chat_agree() {
                 "hello".into(),
                 None,
             ),
+            _ => unreachable!(),
         }
         .unwrap();
         let wait = Duration::from_secs(4);

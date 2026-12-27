@@ -1,0 +1,57 @@
+use super::*;
+use engine::{EngineEvent, Outcome, Stream};
+use std::{collections::VecDeque, time::Duration};
+
+pub(in super::super) const ENTRY: Entry = Entry {
+    id: ChatEngine::new("test-agent"),
+    label: "Fixture",
+    available: || true,
+    adapter: |r| {
+        if r.bridge.is_some() || r.resume.is_some() {
+            return Err("invalid_params".into());
+        }
+        Ok(Box::new(Fixture(VecDeque::from([
+            EngineEvent::Started {
+                thread: "fixture".into(),
+                turn: "one".into(),
+            },
+            EngineEvent::FinalText {
+                item: "answer".into(),
+                text: format!("{} {}", r.model.as_deref().unwrap_or("default"), r.input),
+            },
+            EngineEvent::Ended(Outcome::Completed),
+        ]))))
+    },
+    resume: false,
+    tools: false,
+    stream: true,
+    destination: "fixture",
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    profile: None,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    discover: |_| models(ChatEngine::new("test-agent")),
+    #[cfg(unix)]
+    failure: |_| "engine_failed".into(),
+};
+
+pub(super) fn models(_: ChatEngine) -> Result<Vec<ChatModel>, String> {
+    Ok(["small", "large"]
+        .into_iter()
+        .map(|id| ChatModel {
+            id: id.into(),
+            label: id.into(),
+        })
+        .collect())
+}
+struct Fixture(VecDeque<EngineEvent>);
+impl Stream for Fixture {
+    fn next(&mut self, _: Duration) -> Result<Option<EngineEvent>, String> {
+        Ok(self.0.pop_front())
+    }
+    fn end(self: Box<Self>, _: Duration) -> Result<(), String> {
+        Ok(())
+    }
+    fn cancel(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+}

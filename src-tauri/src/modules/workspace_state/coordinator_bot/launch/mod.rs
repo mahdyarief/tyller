@@ -31,6 +31,32 @@ fn verified_flags(flags: &[&str]) -> bool {
         == "415f1b9c356fbee48384fc52306c86c60bcf37f1abee24768960b47ae01332dd"
 }
 
+pub(super) struct Spec {
+    program: &'static str,
+    version: &'static str,
+    digest: &'static str,
+    helper: bool,
+    audit: fn() -> bool,
+    cache: OnceLock<(Stamp, Option<Mode>)>,
+}
+
+pub(super) static CODEX: Spec = Spec {
+    program: ".local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
+    version: "codex-cli 0.180.0",
+    digest: "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
+    helper: true,
+    audit: || verified_codex_config(include_bytes!("supervisor.py")),
+    cache: OnceLock::new(),
+};
+pub(super) static CLAUDE: Spec = Spec {
+    program: ".local/bin/claude",
+    version: "2.1.358 (Claude Code)",
+    digest: "b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5",
+    helper: false,
+    audit: || verified_flags(claude::process::FLAGS),
+    cache: OnceLock::new(),
+};
+
 struct Profile {
     engine: ChatEngine,
     binary: PathBuf,
@@ -64,31 +90,17 @@ fn resolve(engine: ChatEngine, native: PathBuf) -> PathBuf {
 
 impl Profile {
     fn installed(engine: ChatEngine) -> Option<Self> {
-        if engine == ChatEngine::Claude && !verified_flags(claude::process::FLAGS) {
-            return None;
-        }
-        if engine == ChatEngine::Codex && !verified_codex_config(include_bytes!("supervisor.py")) {
+        let spec = engine.entry()?.profile?;
+        if !(spec.audit)() {
             return None;
         }
         let home = dirs::home_dir()?;
-        let (program, version, digest) = match engine {
-            ChatEngine::Codex => (
-                ".local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
-                "codex-cli 0.180.0",
-                "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
-            ),
-            ChatEngine::Claude => (
-                ".local/bin/claude",
-                "2.1.358 (Claude Code)",
-                "b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5",
-            ),
-        };
         Some(Self {
             engine,
-            binary: resolve(engine, home.join(program)),
+            binary: resolve(engine, home.join(spec.program)),
             profile: home.join(format!(".{}", engine.id())),
-            version,
-            digest: digest.to_owned(),
+            version: spec.version,
+            digest: spec.digest.to_owned(),
             helper_digest: "9bfdaf2e6b076332cef23bc463e7546688400a5cb2ea9ccce45d31c0be907012"
                 .into(),
         })
@@ -188,16 +200,12 @@ fn file_stamp(path: &std::path::Path) -> Option<FileStamp> {
     Some((m.dev(), m.ino(), m.ctime(), m.ctime_nsec()))
 }
 fn status(engine: ChatEngine) -> Option<(Profile, Mode)> {
-    static CLAUDE: OnceLock<(Stamp, Option<Mode>)> = OnceLock::new();
-    static CODEX: OnceLock<(Stamp, Option<Mode>)> = OnceLock::new();
-    let cache = match engine {
-        ChatEngine::Claude => &CLAUDE,
-        ChatEngine::Codex => &CODEX,
-    };
+    let spec = engine.entry()?.profile?;
+    let cache = &spec.cache;
     crate::modules::lsp::resolve_binary_in("/usr/bin/python3", None)?;
     let profile = Profile::installed(engine)?;
     let binary = profile.binary.canonicalize().ok()?;
-    let helper = if engine == ChatEngine::Codex {
+    let helper = if spec.helper {
         Some(file_stamp(&binary.with_file_name("codex-code-mode-host"))?)
     } else {
         None
@@ -211,6 +219,28 @@ fn status(engine: ChatEngine) -> Option<(Profile, Mode)> {
         crate::modules::lsp::resolve_binary_in("/usr/bin/bwrap", None)?;
     }
     Some((profile, (*mode)?))
+}
+
+// The stamp and exact version are rechecked even on a cache hit.
+pub(super) fn model_key(engine: ChatEngine) -> Option<(PathBuf, &'static str)> {
+    let (profile, _) = status(engine)?;
+    Some((profile.binary.canonicalize().ok()?, profile.version))
+}
+
+pub(super) fn discover(engine: ChatEngine) -> Result<Vec<super::ChatModel>, String> {
+    let (profile, mode) = status(engine).ok_or(ERROR)?;
+    if !profile.verify() {
+        return Err(ERROR.into());
+    }
+    let (program, dir) = profile
+        .stage(match mode {
+            Mode::Confined => "confined",
+            Mode::Cli => "cli",
+        })
+        .map_err(|_| ERROR)?;
+    let mut cmd = Command::new(program);
+    cmd.current_dir(dir.path().join("work")).env_clear();
+    (engine.entry().ok_or(ERROR)?.discover)(cmd)
 }
 
 pub(super) fn cli_only(engine: ChatEngine) -> bool {

@@ -1,0 +1,115 @@
+//! Discovery never starts a conversation or attaches a bridge.
+use super::*;
+use crate::modules::workspace_state::team_store;
+use std::{
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant},
+};
+
+const FAILED: &str = "models_unavailable";
+const STALE: &str = "model_unavailable";
+type Key = (PathBuf, &'static str);
+struct Cached {
+    key: Key,
+    at: Instant,
+    rows: Result<Vec<ChatModel>, String>,
+}
+static CACHE: LazyLock<Vec<Mutex<Option<Cached>>>> =
+    LazyLock::new(|| entries().map(|_| Mutex::new(None)).collect());
+
+fn safe(id: &str) -> bool {
+    crate::modules::agent_adapters::valid_model(id)
+        && id.as_bytes()[0].is_ascii_alphanumeric()
+        && !id.contains("..")
+        && !id.contains(['/', ':'])
+}
+
+type Discover = fn(ChatEngine) -> Result<Vec<ChatModel>, String>;
+fn discover(engine: ChatEngine) -> Result<(Key, Discover), String> {
+    #[cfg(test)]
+    if engine == fixture::ENTRY.id {
+        return Ok(((PathBuf::from("fixture"), "1"), fixture::models));
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if let Some(key) = launch::model_key(engine) {
+        return Ok((key, launch::discover));
+    }
+    let _ = engine;
+    Err(FAILED.into())
+}
+
+fn list(engine: ChatEngine) -> Result<Vec<ChatModel>, String> {
+    let index = entries().position(|e| e.id == engine).ok_or(FAILED)?;
+    // A waiter only shares discovery for this registered adapter. The launcher
+    // invalidates changed binary/helper stamps before any cached result is used.
+    let mut slot = CACHE[index].lock().map_err(|_| FAILED)?;
+    let (key, probe) = discover(engine)?;
+    if let Some(cached) = slot.as_ref() {
+        let ttl = if cached.rows.is_ok() { 45 } else { 5 };
+        if cached.key == key && cached.at.elapsed() < Duration::from_secs(ttl) {
+            return cached.rows.clone();
+        }
+    }
+    let rows = probe(engine).map_err(|_| FAILED.to_owned());
+    *slot = Some(Cached {
+        key,
+        at: Instant::now(),
+        rows: rows.clone(),
+    });
+    rows
+}
+
+pub(in super::super) fn cached(c: &Context, engine: ChatEngine) -> Vec<ChatModel> {
+    let Some(index) = entries().position(|e| e.id == engine) else {
+        return vec![];
+    };
+    let Ok(slot) = CACHE[index].try_lock() else {
+        return vec![];
+    };
+    let Some(hit) = slot
+        .as_ref()
+        .filter(|v| v.at.elapsed() < Duration::from_secs(45))
+    else {
+        return vec![];
+    };
+    if !discover(engine).is_ok_and(|(key, _)| key == hit.key) {
+        return vec![];
+    }
+    let rows = hit.rows.clone().unwrap_or_default();
+    drop(slot);
+    filter(c, engine, rows).unwrap_or_default()
+}
+
+pub(in super::super) fn allowed(c: &Context, engine: ChatEngine) -> Result<Vec<ChatModel>, String> {
+    filter(c, engine, list(engine)?)
+}
+
+fn filter(
+    c: &Context,
+    engine: ChatEngine,
+    mut rows: Vec<ChatModel>,
+) -> Result<Vec<ChatModel>, String> {
+    let path = team_store::path(&c.workspace, &c.space.id, &c.space.root)?;
+    let team = team_store::load(&path).map_err(|_| FAILED)?;
+    rows.retain(|m| safe(&m.id) && team.check_model(engine.id(), Some(&m.id)).is_ok());
+    Ok(rows)
+}
+
+pub(in super::super) fn validate(
+    c: &Context,
+    engine: ChatEngine,
+    model: Option<&str>,
+) -> Result<(), String> {
+    engine.entry().ok_or("engine_unavailable")?;
+    if let Some(id) = model {
+        if !safe(id) || !allowed(c, engine).is_ok_and(|rows| rows.iter().any(|r| r.id == id)) {
+            return Err(STALE.into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod wire;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(super) use wire::{claude, codex};

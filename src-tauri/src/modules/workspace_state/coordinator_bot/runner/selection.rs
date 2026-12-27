@@ -1,15 +1,6 @@
 use super::*;
 use context::Policy;
 
-impl ChatEngine {
-    pub(in super::super) fn id(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-        }
-    }
-}
-
 pub(super) struct Job {
     pub(super) automatic: bool,
     pub(super) resume: Option<String>,
@@ -38,6 +29,7 @@ impl Job {
 }
 
 struct Checkpoint {
+    engine: ChatEngine,
     key: TurnKey,
     caller: String,
     policy: Policy,
@@ -47,7 +39,8 @@ struct Checkpoint {
 
 impl Checkpoint {
     fn matches(&self, job: &Job) -> bool {
-        job.engine == ChatEngine::Claude
+        job.engine.entry().is_some_and(|e| e.resume)
+            && self.engine == job.engine
             && self.key.space == job.key.space
             && self.key.activation == job.key.activation
             && self.key.generation == job.key.generation
@@ -70,6 +63,9 @@ struct Review {
 pub(super) struct Selection {
     pub engine: ChatEngine,
     pub model: Option<String>,
+    pub pending: Option<ChatChoice>,
+    pub remembered: HashMap<ChatEngine, Option<String>>,
+    pub revision: u64,
     checkpoint: Option<Checkpoint>,
     floor: u64,
     delivered: u64,
@@ -79,11 +75,18 @@ pub(super) struct Selection {
 
 impl Selection {
     pub fn recover(journal: &dyn Journal, snapshot: &ChatSnapshot) -> Result<Self, String> {
+        let saved = journal.choices()?;
         let mut selection = Self {
             engine: snapshot.engine,
-            model: None,
+            model: saved.remembered.get(&snapshot.engine).cloned().flatten(),
+            pending: saved
+                .pending
+                .filter(|(a, _)| *a == snapshot.change.activation_epoch)
+                .map(|(_, p)| p),
+            remembered: saved.remembered,
+            revision: saved.revision,
             checkpoint: None,
-            floor: 0,
+            floor: saved.floor,
             delivered: 0,
             review: None,
             frozen: None,
@@ -95,35 +98,16 @@ impl Selection {
             .rev()
             .find(|r| r.source != "tool" && matches!(r.item, ChatItem::EffectStarted { .. }))
             .map_or(0, |r| r.seq);
-        if snapshot.change.generation <= 1 {
-            return Ok(selection);
-        }
-        let mut before = None;
-        loop {
-            let page = journal.page(before)?;
-            if let Some(r) = page
-                .records
-                .iter()
-                .rev()
-                .find(|r| matches!(r.item, ChatItem::EngineChanged { .. }))
-            {
-                selection.engine = r.engine;
-                selection.model = r.model.clone();
-                selection.floor = r.seq;
-                break;
-            }
-            let Some(next) = page.next_before else { break };
-            before = Some(next);
-        }
         Ok(selection)
     }
 
     pub fn completed(&mut self, job: &Job, boundary: u64, thread: Option<String>) {
-        if job.engine != ChatEngine::Claude {
+        if !job.engine.entry().is_some_and(|e| e.resume) {
             return;
         }
         if let (Some(thread), Ok(caller)) = (thread, context::principal(&job.context)) {
             self.checkpoint = Some(Checkpoint {
+                engine: job.engine,
                 key: job.key.clone(),
                 caller,
                 policy: job.policy.clone(),
@@ -168,9 +152,10 @@ impl Writer {
         host: &dyn Host,
         c: &Context,
         engine: ChatEngine,
+        model: Option<String>,
     ) -> Result<ChatReply, String> {
         let snapshot = self.idle_snapshot(c)?;
-        let policy = host.policy(c, engine)?;
+        let policy = policy(host, c, engine, model)?;
         let work = host.work(c)?;
         let notes = host.notes(c)?;
         let goal = self.goal(0)?;
@@ -223,7 +208,7 @@ impl Writer {
             || review.engine != engine
             || review.caller != context::principal(c)?
             || snapshot.change.revision < review.cursor
-            || host.policy(c, engine)? != review.policy
+            || policy(host, c, engine, review.policy.model.clone())? != review.policy
         {
             return Err(STALE.into());
         }
@@ -261,13 +246,16 @@ impl Writer {
             Durability::Sync,
         )?;
         self.selection.floor = self.journal.page(None)?.records.last().ok_or(BLOCKED)?.seq;
+        self.selection.revision = self.selection.floor;
+        self.selection
+            .accepted(engine, self.selection.model.clone());
         Ok(())
     }
 
     pub(super) fn prepare(&mut self, host: &dyn Host, job: &mut Job) -> Result<(), String> {
         if job.key.generation != self.change.generation
             || job.engine != self.selection.engine
-            || job.policy != host.policy(&job.context, job.engine)?
+            || job.policy != policy(host, &job.context, job.engine, job.policy.model.clone())?
         {
             return Err(STALE.into());
         }
@@ -310,5 +298,163 @@ impl Writer {
             self.selection.delivered = cursor;
         }
         Ok(())
+    }
+}
+
+pub(super) fn policy(
+    host: &dyn Host,
+    c: &Context,
+    engine: ChatEngine,
+    model: Option<String>,
+) -> Result<Policy, String> {
+    if !host.catalog().contains(&engine) || !host.ready(c, engine) {
+        return Err("engine_unavailable".into());
+    }
+    registry::models::validate(c, engine, model.as_deref())?;
+    let mut policy = host.policy(c, engine)?;
+    policy.model = model;
+    Ok(policy)
+}
+
+impl Selection {
+    pub(super) fn accepted(&mut self, engine: ChatEngine, model: Option<String>) {
+        self.remembered.insert(engine, model);
+        self.pending = None;
+    }
+}
+
+impl Writer {
+    pub(super) fn models(
+        &self,
+        host: &dyn Host,
+        c: &Context,
+        engine: ChatEngine,
+    ) -> Result<(ChatReply, bool), String> {
+        if !host.catalog().contains(&engine) || !host.available(engine) {
+            return Err("engine_unavailable".into());
+        }
+        let models = registry::models::allowed(c, engine).unwrap_or_default();
+        if !host.current(
+            c,
+            &ChatAction::ListModels {
+                engine,
+                generation: self.change.generation,
+            },
+        ) {
+            return Err(STALE.into());
+        }
+        Ok((
+            ChatReply::Models {
+                engine,
+                remembered: self.selection.remembered.get(&engine).cloned().flatten(),
+                reason: models
+                    .is_empty()
+                    .then(|| "Models unavailable. Use CLI default.".into()),
+                models,
+            },
+            false,
+        ))
+    }
+
+    pub(super) fn next_policy(
+        &self,
+        host: &dyn Host,
+        c: &Context,
+        automatic: bool,
+    ) -> Result<Policy, String> {
+        let s = &self.selection;
+        let model = if let Some(p) = &s.pending {
+            if p.agent_id != s.engine || automatic {
+                return Err("review_required".into());
+            }
+            p.model_id.clone()
+        } else {
+            s.remembered
+                .get(&s.engine)
+                .cloned()
+                .unwrap_or_else(|| s.model.clone())
+        };
+        policy(host, c, s.engine, model)
+    }
+
+    pub(super) fn choose(
+        &mut self,
+        host: &dyn Host,
+        c: &Context,
+        engine: ChatEngine,
+        model: Option<String>,
+        revision: u64,
+    ) -> Result<(ChatReply, bool), String> {
+        let snapshot = self.journal.snapshot(c.activation)?;
+        if revision != snapshot.change.revision || snapshot.read_only {
+            return Err(STALE.into());
+        }
+        let pending = self.active.is_some()
+            || !self.queue.is_empty()
+            || snapshot.active_turn.is_some()
+            || snapshot.state == Some(TurnState::AwaitingApproval);
+        let entry = engine.entry().ok_or(STALE)?;
+        let handover = self
+            .selection
+            .engine
+            .entry()
+            .is_none_or(|e| e.destination != entry.destination)
+            || self.selection.engine != engine;
+        if handover && !pending {
+            return Ok((self.preview(host, c, engine, model)?, false));
+        }
+        let selected = policy(host, c, engine, model.clone())?;
+        let action = ChatAction::SetChoice {
+            engine,
+            model: model.clone(),
+            generation: self.change.generation,
+            revision,
+        };
+        if !host.current(c, &action)
+            || self.journal.snapshot(c.activation)?.change.revision != revision
+        {
+            return Err(STALE.into());
+        }
+        let seq = self.journal.append(
+            ChatRecord {
+                version: 1,
+                seq: 0,
+                timestamp_ms: 0,
+                revision: 0,
+                source: "host".into(),
+                request: None,
+                turn: None,
+                engine,
+                model: model.clone(),
+                item: ChatItem::Choice {
+                    pending,
+                    activation: c.activation,
+                },
+            },
+            Durability::Sync,
+        )?;
+        let s = &mut self.selection;
+        s.review = None;
+        s.checkpoint = None;
+        s.revision = seq;
+        if pending {
+            s.pending = Some(ChatChoice {
+                agent_id: engine,
+                model_id: model,
+            });
+        } else {
+            if let Some((frozen, _)) = &mut s.frozen {
+                // Preserve the confirmed context, without relaxing the policy checks.
+                frozen.model = selected.model;
+            }
+            s.model = model.clone();
+            s.accepted(engine, model);
+        }
+        Ok((
+            ChatReply::Changed {
+                change: self.refresh()?,
+            },
+            true,
+        ))
     }
 }

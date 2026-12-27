@@ -20,7 +20,18 @@ pub struct Recovery {
 }
 
 /// One writer per Space. Assign sequence, revision and timestamp inside the writer.
+#[derive(Clone, Default)]
+pub struct Choices {
+    pub revision: u64,
+    pub remembered: HashMap<ChatEngine, Option<String>>,
+    pub pending: Option<(u64, ChatChoice)>,
+    pub floor: u64,
+}
+
 pub trait Journal: Send {
+    fn choices(&self) -> Result<Choices, String> {
+        Ok(Choices::default())
+    }
     fn recover(&mut self) -> Result<Recovery, String>;
     /// Sync before returning. Reject a reused request key with a different payload.
     fn accept(
@@ -116,6 +127,8 @@ pub fn remove(workspace: &Path, space: &SpaceKey) -> Result<(), String> {
 
 #[derive(Default, serde::Serialize)]
 struct Index {
+    #[serde(skip)]
+    choices: Choices,
     revision: u64,
     generation: u64,
     requests: HashMap<String, (String, String, u64)>,
@@ -154,6 +167,9 @@ impl Handle {
 }
 
 impl Journal for Handle {
+    fn choices(&self) -> Result<Choices, String> {
+        Ok(self.lock()?.index.choices.clone())
+    }
     fn recover(&mut self) -> Result<Recovery, String> {
         let w = self.lock()?;
         let i = &w.index;
@@ -269,7 +285,7 @@ impl Journal for Handle {
                 generation: i.generation,
                 revision: i.revision,
             },
-            engine: i.engine.unwrap_or(ChatEngine::Codex),
+            engine: i.engine.unwrap_or(registry::DEFAULT),
             available: false,
             active_turn: i.active.clone(),
             state: i
@@ -300,6 +316,9 @@ impl Writer {
                 break;
             }
             let record = self.disk.read(*pos).map_err(|_| ERROR)?;
+            if matches!(record.item, ChatItem::Choice { .. }) {
+                continue;
+            }
             if let (
                 Some(turn),
                 ChatItem::Assistant {

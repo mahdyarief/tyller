@@ -42,7 +42,10 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::ConfigureWake { enabled, .. } => grant.manage && (!enabled || grant.assign),
             ChatAction::AssignWake { .. } | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
-            ChatAction::ConfirmEngine { .. } | ChatAction::SelectEngine { .. } => grant.manage,
+            ChatAction::ConfirmEngine { .. }
+            | ChatAction::SelectEngine { .. }
+            | ChatAction::ListModels { .. }
+            | ChatAction::SetChoice { .. } => grant.manage,
         }
 }
 
@@ -146,6 +149,7 @@ pub mod grant;
 pub mod journal;
 pub(crate) mod lifecycle;
 mod policy;
+mod registry;
 mod runner;
 pub(super) use runner::remove;
 pub(crate) use runner::wake::{permissions_changed, recheck, shutdown};

@@ -8,8 +8,8 @@ use std::time::Duration;
         reason = "Only Unix engine adapters have a process transport"
     )
 )]
-pub struct Start {
-    pub app: tauri::AppHandle,
+pub struct Start<A = tauri::AppHandle> {
+    pub app: A,
     pub key: TurnKey,
     pub model: Option<String>,
     pub context: String,
@@ -56,4 +56,19 @@ pub trait Stream: Send {
     fn next(&mut self, timeout: Duration) -> Result<Option<EngineEvent>, String>;
     fn cancel(&mut self) -> Result<(), String>;
     fn end(self: Box<Self>, timeout: Duration) -> Result<(), String>;
+}
+
+// The pure fixture transport needs no GUI runtime. Native adapters require the
+// application handle to exchange a proof and never receive a fabricated one.
+pub(super) type Request = Start<Option<tauri::AppHandle>>;
+pub(super) fn native(adapter: &dyn Adapter, request: Request) -> Result<Box<dyn Stream>, String> {
+    adapter.start(Start {
+        app: request.app.ok_or("engine_unavailable")?,
+        key: request.key,
+        model: request.model,
+        context: request.context,
+        input: request.input,
+        resume: request.resume,
+        bridge: request.bridge,
+    })
 }

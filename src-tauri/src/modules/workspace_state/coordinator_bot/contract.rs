@@ -31,12 +31,7 @@ pub struct TurnKey {
     pub turn: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum ChatEngine {
-    Codex,
-    Claude,
-}
+pub use super::registry::ChatEngine;
 
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -83,6 +78,16 @@ pub enum ChatAction {
         generation: u64,
         review: String,
         sharing: Sharing,
+    },
+    ListModels {
+        engine: ChatEngine,
+        generation: u64,
+    },
+    SetChoice {
+        engine: ChatEngine,
+        model: Option<String>,
+        generation: u64,
+        revision: u64,
     },
     SelectEngine {
         engine: ChatEngine,
@@ -147,6 +152,11 @@ pub enum ChatItem {
         task: Option<String>,
         summary: String,
     },
+    #[specta(skip)]
+    Choice {
+        pending: bool,
+        activation: u64,
+    },
     EngineChanged {
         generation: u64,
     },
@@ -171,6 +181,8 @@ pub struct ChatRecord {
     pub turn: Option<String>,
     pub request: Option<String>,
     pub source: String,
+    #[serde(deserialize_with = "ChatEngine::historical")]
+    #[specta(type = ChatEngine)]
     pub engine: ChatEngine,
     pub model: Option<String>,
     pub item: ChatItem,
@@ -208,14 +220,14 @@ pub struct ChatSnapshot {
     pub page: ChatPage,
 }
 
-#[derive(Debug, Serialize, Type)]
+#[derive(Clone, Debug, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatChoice {
     pub agent_id: ChatEngine,
     pub model_id: Option<String>,
 }
 
-#[derive(Debug, Serialize, Type)]
+#[derive(Clone, Debug, Serialize, Type)]
 pub struct ChatModel {
     pub id: String,
     pub label: String,
@@ -278,6 +290,8 @@ pub struct ChatRights {
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatAccess {
+    #[specta(optional)]
+    pub choice_revision: Option<u64>,
     pub ready: bool,
     pub reason: Option<ChatReason>,
     pub action: Option<ChatRemedy>,
@@ -291,6 +305,12 @@ pub struct ChatAccess {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    Models {
+        engine: ChatEngine,
+        models: Vec<ChatModel>,
+        remembered: Option<String>,
+        reason: Option<String>,
+    },
     Policy {
         rows: Vec<PolicyRow>,
         #[specta(optional)]

@@ -205,36 +205,37 @@ impl Writer {
         let catalog = host.catalog();
         let policy = host.policy(c, snapshot.engine).ok();
         let bridge = host.bridge_available();
-        let agents: Vec<_> = [
-            (ChatEngine::Codex, "Codex"),
-            (ChatEngine::Claude, "Claude Code"),
-        ]
-        .into_iter()
-        .map(|(id, label)| {
-            let reason = if !catalog.contains(&id) {
-                Some(ChatReason::AgentDisabled)
-            } else if !host.available(id) {
-                Some(ChatReason::LauncherUnavailable)
-            } else if policy.is_none() && catalog.contains(&snapshot.engine) {
-                Some(ChatReason::SettingsUnavailable)
-            } else if !bridge
-                && policy
-                    .as_ref()
-                    .map_or_else(|| !host.policy(c, id).is_ok_and(|p| !p.mcp), |p| p.mcp)
-            {
-                Some(ChatReason::BridgeUnavailable)
-            } else {
-                None
-            };
-            ChatAgent {
-                id,
-                label: label.into(),
-                available: reason.is_none(),
-                reason,
-                models: vec![],
-            }
-        })
-        .collect();
+        let agents: Vec<_> = registry::entries()
+            .map(|entry| {
+                let id = entry.id;
+                let reason = if !catalog.contains(&id) {
+                    Some(ChatReason::AgentDisabled)
+                } else if !host.available(id) {
+                    Some(ChatReason::LauncherUnavailable)
+                } else if policy.is_none() && catalog.contains(&snapshot.engine) {
+                    Some(ChatReason::SettingsUnavailable)
+                } else if !bridge
+                    && policy
+                        .as_ref()
+                        .map_or_else(|| !host.policy(c, id).is_ok_and(|p| !p.mcp), |p| p.mcp)
+                {
+                    Some(ChatReason::BridgeUnavailable)
+                } else {
+                    None
+                };
+                ChatAgent {
+                    id,
+                    label: entry.label.into(),
+                    available: reason.is_none(),
+                    reason,
+                    models: if reason.is_none() {
+                        registry::models::cached(c, id)
+                    } else {
+                        vec![]
+                    },
+                }
+            })
+            .collect();
         snapshot.read_only |= self.blocked;
         let reason = if snapshot.read_only {
             Some(ChatReason::ReadOnly)
@@ -263,6 +264,7 @@ impl Writer {
                 .collect()
         });
         let access = ChatAccess {
+            choice_revision: Some(self.selection.revision),
             ready: reason.is_none(),
             reason,
             action: None,
@@ -278,9 +280,17 @@ impl Writer {
             delegation: ChatDelegation::NotPermitted,
             active: ChatChoice {
                 agent_id: snapshot.engine,
-                model_id: policy.map_or_else(|| self.selection.model.clone(), |p| p.model),
+                model_id: self.selection.model.clone(),
             },
-            pending: None,
+            pending: self.selection.pending.clone().or_else(|| {
+                self.queue
+                    .back()
+                    .filter(|j| j.policy.model != self.selection.model)
+                    .map(|j| ChatChoice {
+                        agent_id: j.engine,
+                        model_id: j.policy.model.clone(),
+                    })
+            }),
             agents,
         };
         let wake = Some(self.wake.status(host, c));

@@ -19,11 +19,7 @@ pub(super) fn catalog(app: &AppHandle) -> Vec<ChatEngine> {
                 .builtins
                 .iter()
                 .filter_map(|a| {
-                    let engine = match a.id.as_str() {
-                        "codex" => ChatEngine::Codex,
-                        "claude" => ChatEngine::Claude,
-                        _ => return None,
-                    };
+                    let engine = registry::entries().find(|e| e.id.id() == a.id)?.id;
                     let launch = s.agent_launch(engine.id(), "local")?;
                     (!tyller_state::settings::starts_freebuff(engine.id(), &launch.command))
                         .then_some(engine)
@@ -38,9 +34,6 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
     }
     let team = team_store::load(&team_store::path(&c.workspace, &c.space.id, &c.space.root)?)?;
     let settings = team.coordinator.unwrap_or_default();
-    let model = settings
-        .model
-        .filter(|_| settings.provider.as_deref().unwrap_or("codex") == engine.id());
     let (permissions, enabled) = app.state::<WorkspaceService>().with_session(|s| {
         let (meta, root) = local_root(&s.model, &c.space.id)?;
         if root != c.space.root || s.path != c.workspace {
@@ -54,7 +47,7 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
     })?;
     Ok(Policy {
         mcp: enabled && team.mcp,
-        model,
+        model: None,
         instructions: settings.instructions.unwrap_or_default(),
         revision: team.revision,
         permissions,
