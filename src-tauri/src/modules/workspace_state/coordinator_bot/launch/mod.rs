@@ -12,7 +12,11 @@ use std::{
 use tempfile::TempDir;
 
 const ERROR: &str = "engine_unavailable";
-const CODEX_VERIFIED: bool = false;
+// Audit the launch flags together with the pinned code-mode helper.
+fn verified_codex_config(script: &[u8]) -> bool {
+    format!("{:x}", Sha256::digest(script))
+        == "b1a68992f74ddd33ec0c7e96574ee75c236b04b3d7fc9171831c34d652a97fce"
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Mode {
@@ -40,6 +44,9 @@ impl Profile {
         if engine == ChatEngine::Claude && !verified_flags(claude::process::FLAGS) {
             return None;
         }
+        if engine == ChatEngine::Codex && !verified_codex_config(include_bytes!("supervisor.py")) {
+            return None;
+        }
         let home = dirs::home_dir()?;
         let (program, version, digest) = match engine {
             ChatEngine::Codex => (
@@ -63,18 +70,32 @@ impl Profile {
     }
 
     fn verify(&self) -> bool {
-        let Ok(mut file) = fs::File::open(&self.binary) else {
+        if self.engine == ChatEngine::Codex {
+            let Ok(binary) = self.binary.canonicalize() else {
+                return false;
+            };
+            if !Self::matches(
+                &binary.with_file_name("codex-code-mode-host"),
+                "9bfdaf2e6b076332cef23bc463e7546688400a5cb2ea9ccce45d31c0be907012",
+            ) {
+                return false;
+            }
+        }
+        Self::matches(&self.binary, &self.digest)
+    }
+
+    fn matches(path: &std::path::Path, digest: &str) -> bool {
+        let Ok(mut file) = fs::File::open(path) else {
             return false;
         };
         if !file
             .metadata()
-            .is_ok_and(|m| m.is_file() && m.mode() & 0o022 == 0)
+            .is_ok_and(|m| m.is_file() && m.mode() & 0o022 == 0 && m.mode() & 0o111 != 0)
         {
             return false;
         }
         let mut hash = Sha256::new();
-        std::io::copy(&mut file, &mut hash).is_ok()
-            && format!("{:x}", hash.finalize()) == self.digest
+        std::io::copy(&mut file, &mut hash).is_ok() && format!("{:x}", hash.finalize()) == digest
     }
 
     fn stage(&self, mode: &str) -> std::io::Result<(PathBuf, TempDir)> {
@@ -135,18 +156,27 @@ impl Profile {
 }
 
 struct Provider(ChatEngine);
-type Stamp = (u64, u64, i64, i64);
+type FileStamp = (u64, u64, i64, i64);
+type Stamp = (FileStamp, Option<FileStamp>);
+fn file_stamp(path: &std::path::Path) -> Option<FileStamp> {
+    let m = path.metadata().ok()?;
+    Some((m.dev(), m.ino(), m.ctime(), m.ctime_nsec()))
+}
 fn status(engine: ChatEngine) -> Option<Mode> {
     static CLAUDE: OnceLock<(Stamp, Option<Mode>)> = OnceLock::new();
     static CODEX: OnceLock<(Stamp, Option<Mode>)> = OnceLock::new();
     let cache = match engine {
         ChatEngine::Claude => &CLAUDE,
-        ChatEngine::Codex if CODEX_VERIFIED => &CODEX,
-        _ => return None,
+        ChatEngine::Codex => &CODEX,
     };
     let profile = Profile::installed(engine)?;
-    let m = profile.binary.metadata().ok()?;
-    let current = (m.dev(), m.ino(), m.ctime(), m.ctime_nsec());
+    let binary = profile.binary.canonicalize().ok()?;
+    let helper = if engine == ChatEngine::Codex {
+        Some(file_stamp(&binary.with_file_name("codex-code-mode-host"))?)
+    } else {
+        None
+    };
+    let current = (file_stamp(&binary)?, helper);
     let (stamp, mode) = cache.get_or_init(|| (current, profile.probe()));
     (*stamp == current).then_some(*mode).flatten()
 }
@@ -179,9 +209,7 @@ impl claude::Launcher for Provider {
 }
 pub(super) fn register() {
     claude::LAUNCHER.get_or_init(|| Box::new(Provider(ChatEngine::Claude)));
-    if CODEX_VERIFIED {
-        codex::LAUNCHER.get_or_init(|| Box::new(Provider(ChatEngine::Codex)));
-    }
+    codex::LAUNCHER.get_or_init(|| Box::new(Provider(ChatEngine::Codex)));
 }
 
 #[cfg(test)]
@@ -204,7 +232,26 @@ mod tests {
         }
         register();
         assert!(claude::LAUNCHER.get().is_some());
-        assert!(codex::LAUNCHER.get().is_none());
+    }
+
+    #[test]
+    fn codex_requires_the_tested_configuration_and_companion() {
+        register();
+        assert!(codex::LAUNCHER.get().is_some());
+        let script = include_str!("supervisor.py");
+        assert!(verified_codex_config(script.as_bytes()));
+        assert!(!verified_codex_config(
+            script.replace("read-only", "workspace-write").as_bytes()
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        let mut profile = Profile::installed(ChatEngine::Codex).unwrap();
+        profile.binary = dir.path().join("codex");
+        fs::write(&profile.binary, b"fake").unwrap();
+        fs::set_permissions(&profile.binary, fs::Permissions::from_mode(0o700)).unwrap();
+        profile.digest = format!("{:x}", Sha256::digest(b"fake"));
+        assert!(!profile.verify());
+        fs::copy(&profile.binary, dir.path().join("codex-code-mode-host")).unwrap();
+        assert!(!profile.verify());
     }
 
     #[test]

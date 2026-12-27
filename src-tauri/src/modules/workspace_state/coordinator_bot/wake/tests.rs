@@ -9,6 +9,7 @@ struct Fake {
     revoked: AtomicBool,
     manage_revoked: AtomicBool,
     starts: AtomicUsize,
+    started: Option<std::sync::mpsc::Sender<()>>,
     tasks: Mutex<Vec<serde_json::Value>>,
     failure: Mutex<Option<String>>,
     #[cfg(target_os = "linux")]
@@ -55,6 +56,9 @@ impl Host for Fake {
     }
     fn start(&self, _job: &Job) -> Result<Box<dyn Stream>, String> {
         self.starts.fetch_add(1, SeqCst);
+        if let Some(started) = &self.started {
+            started.send(()).unwrap();
+        }
         #[cfg(target_os = "linux")]
         if self.recipe {
             self.check_recipe(_job);
@@ -75,7 +79,8 @@ fn setup(on: bool) -> (tempfile::TempDir, Context, Writer, Arc<Fake>) {
         workspace: dir.path().join("workspace.json"),
         activation: 1,
         space: SpaceKey {
-            id: "test".into(),
+            // The dispatch registry keys all parallel fixtures by Space ID.
+            id: format!("wake-{}", dir.path().file_name().unwrap().to_string_lossy()),
             root: "/synthetic".into(),
         },
         caller: Caller::Desktop("main".into()),
@@ -307,7 +312,11 @@ fn revoke_after_acceptance_before_drive_cancels_launch() {
 
 #[test]
 fn real_dispatch_loop_coalesces_concurrent_hints_without_clients() {
-    let (_d, c, mut w, h) = setup(true);
+    use super::super::tests::{idle, HANG_GUARD};
+
+    let (_d, c, mut w, mut h) = setup(true);
+    let (started, rx) = std::sync::mpsc::channel();
+    Arc::get_mut(&mut h).unwrap().started = Some(started);
     report(&mut w, "run", None);
     let host: Arc<dyn Host> = h.clone();
     let slot = Arc::new(Mutex::new(Some(w)));
@@ -315,11 +324,11 @@ fn real_dispatch_loop_coalesces_concurrent_hints_without_clients() {
     for _ in 0..20 {
         signal(&c.space.id);
     }
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while h.starts.load(SeqCst) == 0 || slot.lock().unwrap().as_ref().unwrap().scheduled {
-        assert!(Instant::now() < deadline);
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    // An idle slot before the debounce fires is not a completed dispatch.
+    rx.recv_timeout(HANG_GUARD)
+        .expect("automatic turn did not start");
+    idle(&slot);
+    assert_eq!(h.starts.load(SeqCst), 1);
     let mut guard = slot.lock().unwrap();
     let writer = guard.as_mut().unwrap();
     assert_eq!(writer.wake.spent.len(), 1);

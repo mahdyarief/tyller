@@ -325,12 +325,11 @@ function Conversation(props: CoordinatorChatProps) {
             <Show when={!current().available}>
               <p role="status">
                 {name(current().engine)} is unavailable.{" "}
+                Chat requires the verified launcher on Linux x64 with{" "}
                 {current().engine === "codex"
-                  ? "Codex 0.180.0 could not call Tyller tools during verification. "
-                  : ""}
-                {catalog().includes("claude") && current().engine !== "claude"
-                  ? "Switch to Claude Code to chat."
-                  : "Chat requires the verified launcher for Claude Code 2.1.358 on Linux x64. Restart Tyller after installation."}
+                  ? "Codex 0.180.0 and its code-mode host"
+                  : "Claude Code 2.1.358"}.
+                Restart Tyller after installation or switch to another available engine.
                 {" "}You can still read history and use the manual terminal coordinator.
               </p>
               <Show when={props.openTerminal}>
