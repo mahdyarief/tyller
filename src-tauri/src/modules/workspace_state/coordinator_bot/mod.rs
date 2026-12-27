@@ -9,6 +9,8 @@ use tauri::{AppHandle, Manager, Webview};
 mod claude;
 mod context;
 mod contract;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod launch;
 pub use contract::*;
 
 pub struct Context {

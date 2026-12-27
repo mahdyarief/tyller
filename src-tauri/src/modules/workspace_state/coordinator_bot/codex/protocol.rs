@@ -63,6 +63,12 @@ impl Session {
         context: String,
         input: String,
     ) -> Result<Self, String> {
+        // The default model may require code mode for third-party tools.
+        // Only this profile exposed the direct Tyller namespace without it.
+        if model.as_deref().is_some_and(|m| m != "gpt-5.4") {
+            return Err(super::UNAVAILABLE.into());
+        }
+        let model = Some("gpt-5.4".to_owned());
         io.send(json!({"id":1,"method":"initialize","params":{
             "clientInfo":{"name":"tyller","version":env!("CARGO_PKG_VERSION")},
             "capabilities":{"experimentalApi":false}
@@ -103,17 +109,20 @@ impl Session {
                 self.io.send(json!({"id":2,"method":"thread/start","params":{
                     "ephemeral":true,"model":self.model,"sandbox":"read-only","approvalPolicy":"never",
                     "config":{
-                        "mcp_servers":{"tyller":{"command":"/bin/tyller-bridge","required":true}},
+                        "mcp_servers.tyller.command":"tyller-bridge",
+                        "mcp_servers.tyller.args":[],
+                        "mcp_servers.tyller.required":true,
                         "apps":{"_default":{"enabled":false}},
                         "plugins":{},"web_search":"disabled",
                         "features":{"shell_tool":false,"apps":false,"plugins":false,"unified_exec":false,"hooks":false}
                     },
-                    "developerInstructions":self.context
+                    "developerInstructions":format!("Use the direct mcp__tyller namespace for authorized tools, e.g. mcp__tyller.task_list. Do not use code mode.\n{}",self.context)
                 }}))?;
             }
             2 => {
                 self.thread = id(&r["thread"]["id"])?.into();
-                if r["sandbox"]["type"] != "readOnly"
+                if r["model"] != "gpt-5.4"
+                    || r["sandbox"]["type"] != "readOnly"
                     || r["sandbox"]["networkAccess"] != false
                     || r["approvalPolicy"] != "never"
                     || r["instructionSources"]
@@ -195,6 +204,14 @@ impl Session {
                 return Ok(());
             }
             "warning" if p["message"] == CODE_MODE_DISABLED => return Ok(()),
+            // A fallback model description can change which tools are exposed.
+            "warning"
+                if p["message"]
+                    .as_str()
+                    .is_some_and(|m| m.starts_with("Model metadata for ")) =>
+            {
+                return Err(super::UNAVAILABLE.into())
+            }
             "remoteControl/status/changed" => {
                 return if p["status"] == "disabled" {
                     Ok(())

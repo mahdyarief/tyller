@@ -261,6 +261,7 @@ impl Journal for Handle {
         let w = self.lock()?;
         let i = &w.index;
         Ok(ChatSnapshot {
+            cli_only: None,
             can_assign: false,
             can_stop: false,
             change: ChatChanged {

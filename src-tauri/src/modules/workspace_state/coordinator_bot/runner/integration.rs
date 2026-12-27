@@ -28,9 +28,9 @@ assert read()['method']=='initialized'
 send(method='remoteControl/status/changed',params=dict(status='disabled'))
 p=read()['params']
 assert p['ephemeral'] and p['approvalPolicy']=='never' and p['sandbox']=='read-only'
-assert p['config']==dict(mcp_servers={'tyller':dict(command='/bin/tyller-bridge',required=True)},apps={'_default':dict(enabled=False)},plugins={},web_search='disabled',features=dict(shell_tool=False,apps=False,plugins=False,unified_exec=False,hooks=False))
-assert p['developerInstructions']==''
-send(id=2,result=dict(thread=dict(id='thread'),instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+assert p['config']==dict({'mcp_servers.tyller.command':'tyller-bridge','mcp_servers.tyller.args':[],'mcp_servers.tyller.required':True},apps={'_default':dict(enabled=False)},plugins={},web_search='disabled',features=dict(shell_tool=False,apps=False,plugins=False,unified_exec=False,hooks=False))
+assert p['developerInstructions'].endswith('Do not use code mode.\n')
+send(id=2,result=dict(thread=dict(id='thread'),model='gpt-5.4',instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
 for status in ('starting','ready'):
     send(method='mcpServer/startupStatus/updated',params=dict(threadId='thread',name='tyller',status=status,error=None))
 req=read()

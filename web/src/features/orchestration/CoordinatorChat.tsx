@@ -324,12 +324,24 @@ function Conversation(props: CoordinatorChatProps) {
           <>
             <Show when={!current().available}>
               <p role="status">
-                {name(current().engine)} is unavailable. Chat requires a verified launcher. You can still read
-                history and use the manual terminal coordinator.
+                {name(current().engine)} is unavailable.{" "}
+                {current().engine === "codex"
+                  ? "Codex 0.180.0 could not call Tyller tools during verification. "
+                  : ""}
+                {catalog().includes("claude") && current().engine !== "claude"
+                  ? "Switch to Claude Code to chat."
+                  : "Chat requires the verified launcher for Claude Code 2.1.358 on Linux x64. Restart Tyller after installation."}
+                {" "}You can still read history and use the manual terminal coordinator.
               </p>
               <Show when={props.openTerminal}>
                 <Button variant="outline" onClick={() => props.openTerminal?.()}>Open terminal coordinator</Button>
               </Show>
+            </Show>
+            <Show when={current().available && current().cliOnly}>
+              <p role="status">
+                CLI restrictions only. The host sandbox is unavailable. Shell, file edits and
+                approval prompts are disabled. Only Tyller tools are connected.
+              </p>
             </Show>
             <Show when={current().readOnly}>
               <p role="alert">

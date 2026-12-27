@@ -23,6 +23,8 @@ pub(super) static LAUNCHER: std::sync::OnceLock<Box<dyn Launcher>> = std::sync::
 
 impl Claude {
     pub(super) fn available(&self) -> bool {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        super::launch::register();
         #[cfg(unix)]
         {
             LAUNCHER.get().is_some_and(|l| l.available())

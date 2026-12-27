@@ -24,8 +24,9 @@ send(id=1,result=dict(userAgent='tyller/0.180.0 (Linux)'))
 assert read()['method']=='initialized'
 send(method='remoteControl/status/changed',params=dict(status='disabled'))
 req=read()
+assert req['params']['model']=='gpt-5.4'
 assert req['method']=='thread/start' and req['params']['ephemeral']
-send(id=2,result=dict(thread=dict(id='thread'),instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+send(id=2,result=dict(thread=dict(id='thread'),model='gpt-5.4',instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
 for status in ('starting','ready'):
     send(method='mcpServer/startupStatus/updated',params=dict(threadId='thread',name='tyller',status=status,error=None))
 assert read()['params']['input'][0]['text']=='hello'
@@ -247,10 +248,16 @@ fn only_scoped_bridge_events_and_exact_disabled_warning() {
 #[test]
 fn denies_alternate_mcp_before_sending_the_prompt() {
     for altered in [
+        THREAD.replace("model='gpt-5.4'", "model='gpt-5.5'"),
         THREAD.replace("name='tyller'", "name='codex_apps'"),
         THREAD.replace("instructionSources=[]", "instructionSources=['local']"),
         THREAD.replace("('starting','ready')", "('starting','failed')"),
     ] {
         assert_eq!(error(&[&altered]), "engine_operation_denied");
     }
+}
+
+#[test]
+fn rejects_missing_model_metadata() {
+    assert_eq!(error(&[THREAD, TURN, "send(method='warning',params=dict(threadId='thread',message='Model metadata for default not found.'))"]), "engine_unavailable");
 }
