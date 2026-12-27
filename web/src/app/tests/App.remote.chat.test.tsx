@@ -12,9 +12,11 @@ import { setRemoteContext } from "@/core/remoteWorkspace";
 import { CoordinatorChat } from "@/features/orchestration/CoordinatorChat";
 import {
   record,
-  reply,
-} from "@/features/orchestration/coordinatorChat/fixtures";
+  reply as snapshot,
+} from "@/features/orchestration/coordinator-chat/fixtures";
 
+const reply = (options: Parameters<typeof snapshot>[0] = {}) =>
+  snapshot({ canAssign: false, canStop: false, ...options });
 const api = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", async (original) => ({
   ...(await original<typeof import("@tauri-apps/api/core")>()),

@@ -8,6 +8,12 @@ use std::{
 };
 
 mod drive;
+#[cfg(all(test, target_os = "linux"))]
+mod integration;
+mod teardown;
+pub(super) use teardown::recover;
+pub(in super::super) use teardown::remove;
+pub(crate) use teardown::{permissions_changed, shutdown};
 #[cfg(test)]
 mod tests;
 
@@ -19,6 +25,9 @@ static SPACES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Default::d
 trait Host: Send + Sync {
     fn available(&self) -> bool;
     fn current(&self, c: &Context, action: &ChatAction) -> bool;
+    fn begin(&self, _job: &Job) -> Result<(), String> {
+        Ok(())
+    }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String>;
     fn revoke(&self, key: &TurnKey) -> Result<(), String>;
     fn notify(&self, space: &SpaceKey, change: &ChatChanged);
@@ -29,31 +38,36 @@ impl Host for AppHandle {
         codex::Codex.available()
     }
     fn current(&self, c: &Context, action: &ChatAction) -> bool {
-        self.state::<WorkspaceService>()
-            .with_session(|session| {
-                let (meta, root) = local_root(&session.model, &c.space.id)?;
-                let pref = meta.orchestration.unwrap_or_default();
-                Ok(session.path == c.workspace
-                    && root == c.space.root
-                    && pref.enabled
-                    && u64::from(pref.activation_epoch) == c.activation
-                    && match &c.caller {
-                        Caller::Desktop(label) => meta.window() == label,
-                        Caller::Browser(scope) => {
-                            scope.space_ids.contains(&meta.id)
-                                && self
-                                    .state::<WebRemoteState>()
-                                    .devices()
-                                    .orchestration_grant(
-                                        &scope.device_id,
-                                        scope.grant_epoch,
-                                        &meta.id,
-                                    )
-                                    .is_some_and(|g| permitted(&g, action))
-                        }
-                    })
-            })
-            .unwrap_or(false)
+        !super::super::session_ending()
+            && self
+                .state::<WorkspaceService>()
+                .with_session(|session| {
+                    let (meta, root) = local_root(&session.model, &c.space.id)?;
+                    let pref = meta.orchestration.unwrap_or_default();
+                    Ok(session.path == c.workspace
+                        && root == c.space.root
+                        && pref.enabled
+                        && u64::from(pref.activation_epoch) == c.activation
+                        && match &c.caller {
+                            Caller::Desktop(label) => meta.window() == label,
+                            Caller::Browser(scope) => {
+                                scope.space_ids.contains(&meta.id)
+                                    && self
+                                        .state::<WebRemoteState>()
+                                        .devices()
+                                        .orchestration_grant(
+                                            &scope.device_id,
+                                            scope.grant_epoch,
+                                            &meta.id,
+                                        )
+                                        .is_some_and(|g| permitted(&g, action))
+                            }
+                        })
+                })
+                .unwrap_or(false)
+    }
+    fn begin(&self, job: &Job) -> Result<(), String> {
+        lifecycle::begin(self, &job.key, &job.context.caller)
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
         use grant::ReadTool::*;
@@ -65,16 +79,31 @@ impl Host for AppHandle {
                 expires: Instant::now() + Duration::from_secs(620),
             },
         )?;
+        let settings = super::super::team_store::load(&super::super::team_store::path(
+            &job.context.workspace,
+            &job.key.space.id,
+            &job.key.space.root,
+        )?)?
+        .coordinator
+        .filter(|s| s.provider.as_deref().is_none_or(|p| p == "codex"));
+        let context = settings
+            .as_ref()
+            .and_then(|s| s.instructions.clone())
+            .unwrap_or_default();
+        if context.len() > CONTEXT_BYTES {
+            return Err(BLOCKED.into());
+        }
         codex::Codex.start(Start {
+            app: self.clone(),
             key: job.key.clone(),
-            model: job.model.clone(),
+            model: settings.and_then(|s| s.model),
             input: job.input.clone(),
-            context: String::new(),
+            context,
             bridge,
         })
     }
     fn revoke(&self, key: &TurnKey) -> Result<(), String> {
-        grant::revoke(self, key)
+        lifecycle::end(self, key)
     }
     fn notify(&self, space: &SpaceKey, change: &ChatChanged) {
         publish(self, space, change)
@@ -85,7 +114,6 @@ struct Job {
     key: TurnKey,
     context: Context,
     input: String,
-    model: Option<String>,
 }
 impl Job {
     fn authorized(&self, host: &dyn Host) -> bool {
@@ -112,15 +140,18 @@ struct Writer {
     queue: VecDeque<Job>,
     active: Option<Active>,
     scheduled: bool,
+    host: Option<std::sync::Weak<dyn Host>>,
     blocked: bool,
-    recovered: Vec<String>,
 }
 
 impl Writer {
     fn open(c: &Context, mut journal: Box<dyn Journal>) -> Result<Self, String> {
         let recovery = journal.recover()?;
         let snapshot = journal.snapshot(c.activation)?;
-        Ok(Self {
+        if recovery.generation != snapshot.change.generation {
+            return Err(STALE.into());
+        }
+        let mut writer = Self {
             workspace: c.workspace.clone(),
             space: c.space.clone(),
             journal,
@@ -128,9 +159,20 @@ impl Writer {
             queue: VecDeque::new(),
             active: None,
             scheduled: false,
+            host: None,
             blocked: recovery.read_only,
-            recovered: recovery.queued,
-        })
+        };
+        if !writer.blocked && !recovery.queued.is_empty() {
+            for turn in recovery.queued {
+                if recovery.uncertain.binary_search(&turn).is_ok() {
+                    writer.blocked = true;
+                    break;
+                }
+                writer.state(&turn, TurnState::Cancelled, Some(STALE.into()))?;
+            }
+            writer.refresh()?;
+        }
+        Ok(writer)
     }
 
     fn append(
@@ -215,9 +257,37 @@ impl Writer {
         let generation = match action {
             ChatAction::Snapshot {} => {
                 let mut snapshot = self.journal.snapshot(c.activation)?;
+                snapshot.can_assign = host.current(
+                    &c,
+                    &ChatAction::SendMessage {
+                        request: String::new(),
+                        text: String::new(),
+                        generation: snapshot.change.generation,
+                    },
+                );
+                snapshot.can_stop = host.current(
+                    &c,
+                    &ChatAction::Stop {
+                        turn: String::new(),
+                        generation: snapshot.change.generation,
+                    },
+                );
                 snapshot.available = host.available() && !self.blocked;
                 snapshot.read_only |= self.blocked;
                 return Ok((ChatReply::Snapshot { snapshot }, false));
+            }
+            ChatAction::Archive {} => {
+                if !matches!(c.caller, Caller::Desktop(_)) {
+                    return Err(STALE.into());
+                }
+                let parent = self.workspace.parent().ok_or(BLOCKED)?;
+                let path = journal::archive(&self.workspace, &self.space, parent)?;
+                return Ok((
+                    ChatReply::Archived {
+                        path: path.to_string_lossy().into_owned(),
+                    },
+                    false,
+                ));
             }
             ChatAction::Page { before } => {
                 return Ok((
@@ -252,10 +322,6 @@ impl Writer {
         if self.blocked {
             return Err(BLOCKED.into());
         }
-        // A recovered queue has no live caller proof. Never replay it under another caller.
-        for turn in std::mem::take(&mut self.recovered) {
-            self.state(&turn, TurnState::Cancelled, Some(STALE.into()))?;
-        }
         match action {
             ChatAction::SendMessage { request, text, .. } => {
                 if !host.available() {
@@ -276,7 +342,14 @@ impl Writer {
                 let receipt =
                     self.journal
                         .accept(&request, &text, &key, source, ChatEngine::Codex, None)?;
-                if !receipt.duplicate {
+                if receipt.duplicate {
+                    let original = self.journal.read(receipt.seq)?.ok_or(BLOCKED)?;
+                    if original.request.as_ref() != Some(&request)
+                        || original.turn.as_ref() != Some(&receipt.turn)
+                    {
+                        return Err(BLOCKED.into());
+                    }
+                } else {
                     self.queue.push_back(Job {
                         key: TurnKey {
                             turn: receipt.turn.clone(),
@@ -284,7 +357,6 @@ impl Writer {
                         },
                         context: c,
                         input: text,
-                        model: None,
                     });
                 }
                 self.refresh()?;
@@ -305,7 +377,8 @@ impl Writer {
                 self.state(&turn, TurnState::Cancelled, None)?;
                 self.queue.remove(index);
             }
-            ChatAction::SelectEngine { .. } => {
+            ChatAction::SelectEngine { engine, .. } => {
+                let ChatEngine::Codex = engine;
                 let snapshot = self.journal.snapshot(c.activation)?;
                 if self.active.is_some()
                     || !self.queue.is_empty()
@@ -375,6 +448,9 @@ fn dispatch_slot(
     let change = writer.change.clone();
     let space = writer.space.clone();
     let schedule = !writer.scheduled && !writer.queue.is_empty() && !writer.blocked;
+    if schedule {
+        writer.host = Some(Arc::downgrade(&host));
+    }
     writer.scheduled |= schedule;
     drop(guard);
     if changed {
@@ -392,19 +468,4 @@ fn dispatch_slot(
         }
     }
     Ok(reply)
-}
-
-pub(super) fn quiesce(app: &AppHandle, space: &SpaceKey) -> Result<(), String> {
-    let slot = SPACES.lock().map_err(|_| BLOCKED)?.get(&space.id).cloned();
-    if let Some(slot) = slot {
-        let mut guard = slot.lock().map_err(|_| BLOCKED)?;
-        if let Some(writer) = guard.as_mut().filter(|w| &w.space == space) {
-            writer.invalidate(app)?;
-            if writer.scheduled {
-                return Err("turn_busy".into());
-            }
-            *guard = None;
-        }
-    }
-    Ok(())
 }

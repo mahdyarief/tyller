@@ -12,7 +12,7 @@ import type { ChatRequest } from "@/core/bindings";
 import { CoordinatorChat } from "../CoordinatorChat";
 import CoordinatorPage from "../CoordinatorPage";
 import type { WorkerSession } from "../WorkerPanel";
-import { record, reply } from "../coordinatorChat/fixtures";
+import { record, reply } from "../coordinator-chat/fixtures";
 
 const api = vi.hoisted(() => ({ request: vi.fn(), topic: vi.fn() }));
 vi.mock("@/core/bindings", () => ({
@@ -208,4 +208,48 @@ it("counts UTF-8 bytes before sending", async () => {
   flush();
   expect(screen.getByText("Send").closest("button")?.disabled).toBe(true);
   expect(screen.getByText(/32 KiB/)).toBeTruthy();
+});
+
+it("keeps split fragments of only the newest cumulative answer", async () => {
+  const part = (seq: number, text: string, batch: number) => ({
+    ...record(seq, text),
+    item: {
+      kind: "assistant" as const,
+      text,
+      batch,
+      partial: true,
+      truncated: false,
+    },
+  });
+  api.request.mockResolvedValue(
+    reply({
+      page: {
+        records: [
+          part(2, "discarded", 2),
+          part(3, "first part", 3),
+          part(4, "second part", 3),
+        ],
+        nextBefore: null,
+      },
+    }),
+  );
+  mount();
+  await screen.findByText("first part");
+  expect(screen.getByText("second part")).toBeTruthy();
+  expect(screen.queryByText("discarded")).toBeNull();
+});
+
+it("requests a host-chosen archive without sending a path", async () => {
+  api.request.mockImplementation(async ({ action }: ChatRequest) =>
+    action.kind === "archive"
+      ? { kind: "archived", path: "private-copy" }
+      : reply({ storageWarning: true }),
+  );
+  mount();
+  fireEvent.click(await screen.findByText("Archive a local copy"));
+  await screen.findByText(/private-copy/);
+  expect(
+    api.request.mock.calls.find(([v]) => v.action.kind === "archive")?.[0]
+      .action,
+  ).toEqual({ kind: "archive" });
 });

@@ -2,6 +2,7 @@ use super::{grant::LaunchProof, TurnKey};
 use std::time::Duration;
 
 pub struct Start {
+    pub app: tauri::AppHandle,
     pub key: TurnKey,
     pub model: Option<String>,
     pub context: String,
@@ -20,8 +21,6 @@ pub enum EngineEvent {
     Started { thread: String, turn: String },
     Delta { item: String, text: String },
     FinalText { item: String, text: String },
-    Tool { name: String, summary: String },
-    ApprovalDenied { operation: String },
     Ended(Outcome),
 }
 

@@ -75,6 +75,7 @@ fn state(state: TurnState) -> ChatItem {
 }
 fn answer(text: &str, partial: bool) -> ChatItem {
     ChatItem::Assistant {
+        batch: None,
         text: text.into(),
         partial,
         truncated: false,

@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use crate::modules::workspace_state::coordinator_bot;
 use tauri::Manager;
 #[cfg(target_os = "macos")]
 use tauri::{Emitter, WindowEvent};
@@ -305,6 +306,10 @@ pub fn run() {
             ..Default::default()
         }))
         .manage(modules::workspace_state::WorkspaceService::default())
+        .manage(coordinator_bot::lifecycle::Running::default())
+        .manage(coordinator_bot::grant::Registry::new(
+            coordinator_bot::lifecycle::current_turn,
+        ))
         .manage(Mutex::new(
             modules::workspace_state::worker_host::Workers::default(),
         ))
@@ -398,6 +403,7 @@ pub fn run() {
                 // on process exit; kill explicitly.
                 tauri::RunEvent::Exit => {
                     modules::workspace_state::mark_session_ending();
+                    coordinator_bot::shutdown(app);
                     // Hosted shells outlive the app: let go, never close.
                     if let Some(state) = app.try_state::<pty::PtyState>() {
                         pty::hosted_client::detach_all(&state);

@@ -848,7 +848,7 @@ export type ChangedPath = {
 	status: FileStatus,
 };
 
-export type ChatAction = { kind: "snapshot" } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+export type ChatAction = { kind: "snapshot" } | { kind: "archive" } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
 
 export type ChatChanged = {
 	activationEpoch: number,
@@ -860,9 +860,9 @@ export type ChatEngine = "codex";
 
 export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 
-export type ChatItem_Deserialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason?: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; operation: string; success: boolean };
+export type ChatItem_Deserialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason?: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; operation: string; success: boolean };
 
-export type ChatItem_Serialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; operation: string; success: boolean };
+export type ChatItem_Serialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; operation: string; success: boolean };
 
 export type ChatPage = ChatPage_Serialize | ChatPage_Deserialize;
 
@@ -906,9 +906,9 @@ export type ChatRecord_Serialize = {
 
 export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
 
-export type ChatReply_Deserialize = { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Deserialize = { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
-export type ChatReply_Serialize = { kind: "snapshot"; snapshot: ChatSnapshot_Serialize } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Serialize = { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
 export type ChatRequest = {
 	spaceId: string,
@@ -922,6 +922,8 @@ export type ChatSnapshot_Deserialize = {
 	change: ChatChanged,
 	engine: ChatEngine,
 	available: boolean,
+	canAssign: boolean,
+	canStop: boolean,
 	activeTurn?: string | null,
 	state?: TurnState | null,
 	readOnly: boolean,
@@ -933,6 +935,8 @@ export type ChatSnapshot_Serialize = {
 	change: ChatChanged,
 	engine: ChatEngine,
 	available: boolean,
+	canAssign: boolean,
+	canStop: boolean,
 	activeTurn: string | null,
 	state: TurnState | null,
 	readOnly: boolean,

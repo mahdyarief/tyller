@@ -37,7 +37,7 @@ const DENIED: &str = "not granted";
 
 /// Integration supplies a live runner lookup. Return None on permission loss,
 /// cancellation or a non-running turn. Never acquire the workspace lock here.
-pub type CurrentTurn = fn(&AppHandle, &SpaceKey) -> Option<(TurnKey, u64)>;
+pub type CurrentTurn = fn(&AppHandle, &super::super::Session, &SpaceKey) -> Option<(TurnKey, u64)>;
 
 pub struct Registry {
     current: CurrentTurn,
@@ -45,6 +45,11 @@ pub struct Registry {
 }
 
 impl Registry {
+    pub(super) fn clear(&self) {
+        if let Ok(mut entries) = self.entries.lock() {
+            entries.0.clear();
+        }
+    }
     pub fn new(current: CurrentTurn) -> Self {
         Self {
             current,
@@ -176,7 +181,8 @@ fn scoped<T>(
                 return Err(DENIED.into());
             }
             let team = team_store::load(&team_store::path(&session.path, &meta.id, &root)?)?;
-            let (current, authorization) = (registry.current)(app, &key.space).ok_or(DENIED)?;
+            let (current, authorization) =
+                (registry.current)(app, session, &key.space).ok_or(DENIED)?;
             if !team.mcp || &current != key {
                 return Err(DENIED.into());
             }
@@ -238,7 +244,7 @@ fn authorized<T>(
         )?;
         let value = f(session, owner)?;
         let (current, authorization) =
-            (registry.current)(app, &identity.key.space).ok_or(DENIED)?;
+            (registry.current)(app, session, &identity.key.space).ok_or(DENIED)?;
         if authorization != revision.authorization {
             return Err(DENIED.into());
         }
@@ -307,6 +313,7 @@ pub(crate) fn dispatch(
     call: bot::Call,
 ) -> Result<Value, String> {
     let tool = ReadTool::parse(&call.name)?;
+    check(app, identity, &identity.key, tool)?;
     let args = tyller_control_protocol::public::agents::validate(&call.name, call.arguments)?;
     authorized(app, identity, Some(tool), |session, owner| {
         Ok(worker_host::bot_read(app, session, owner, tool, &args))

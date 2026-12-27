@@ -29,6 +29,7 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                     },
                     Durability::Sync,
                 )?;
+                host.begin(&job)?;
                 w.active = Some(Active {
                     key: job.key.clone(),
                     stopped: false,
@@ -74,12 +75,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             continue;
         }
         let mut output = Output::default();
-        let mut stream = with_writer(&slot, |w| {
-            if !live(w, &job, &*host)? {
-                return Ok(None);
-            }
-            host.start(&job).map(Some)
-        });
+        let mut stream = match with_writer(&slot, |w| live(w, &job, &*host)) {
+            Ok(true) => host.start(&job).map(Some),
+            Ok(false) => Ok(None),
+            Err(e) => Err(e),
+        };
         let mut outcome = match &mut stream {
             Ok(Some(s)) => {
                 pump(&slot, &job, &*host, &mut **s, &mut output).unwrap_or(Outcome::Uncertain)
@@ -172,7 +172,11 @@ fn pump(
             return Ok(Outcome::Interrupted);
         }
         match event {
-            Ok(Some(Event::Started { .. })) if !started => started = true,
+            Ok(Some(Event::Started { thread, turn }))
+                if !started && !thread.is_empty() && !turn.is_empty() =>
+            {
+                started = true
+            }
             Ok(Some(Event::Delta { item, text })) if started => output.update(item, text, false)?,
             Ok(Some(Event::FinalText { item, text })) if started => {
                 output.update(item, text, true)?
@@ -250,6 +254,7 @@ impl Output {
         w.append(
             Some(turn),
             ChatItem::Assistant {
+                batch: Some(w.change.revision + 1),
                 text,
                 partial,
                 truncated: false,

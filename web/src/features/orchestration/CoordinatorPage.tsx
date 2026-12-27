@@ -1,4 +1,4 @@
-import { CoordinatorSettings } from "./coordinatorChat/CoordinatorSettings";
+import { CoordinatorSettings } from "./coordinator-chat/CoordinatorSettings";
 import { CoordinatorChat } from "./CoordinatorChat";
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { Button } from "@/ui/button";

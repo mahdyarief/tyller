@@ -283,11 +283,13 @@ fn merge_delta(prev: &mut ChatRecord, next: &ChatRecord) -> bool {
     }
     let (
         ChatItem::Assistant {
+            batch: left,
             text: a,
             partial: true,
             truncated: false,
         },
         ChatItem::Assistant {
+            batch: right,
             text: b,
             partial: true,
             truncated: false,
@@ -296,6 +298,9 @@ fn merge_delta(prev: &mut ChatRecord, next: &ChatRecord) -> bool {
     else {
         return false;
     };
+    if left != right {
+        return false;
+    }
     a.push_str(b);
     prev.seq = next.seq;
     prev.revision = next.revision;

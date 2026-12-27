@@ -57,7 +57,7 @@ type Slot = OnceLock<Result<Mutex<Writer>, String>>;
 type Writers = HashMap<PathBuf, Weak<Slot>>;
 static WRITERS: LazyLock<Mutex<Writers>> = LazyLock::new(Default::default);
 
-fn directory(workspace: &Path, space: &SpaceKey) -> Result<PathBuf, String> {
+pub(super) fn directory(workspace: &Path, space: &SpaceKey) -> Result<PathBuf, String> {
     let key = fingerprint((&space.id, &space.root))?;
     Ok(workspace.with_file_name(format!("coordinator-{key}")))
 }
@@ -123,6 +123,8 @@ struct Index {
     effects: BTreeMap<String, Vec<String>>,
     active: Option<String>,
     latest: Option<TurnState>,
+    #[serde(skip)]
+    latest_answer: HashMap<String, u64>,
     #[serde(skip)]
     positions: BTreeMap<u64, Position>,
 }
@@ -254,6 +256,8 @@ impl Journal for Handle {
         let w = self.lock()?;
         let i = &w.index;
         Ok(ChatSnapshot {
+            can_assign: false,
+            can_stop: false,
             change: ChatChanged {
                 activation_epoch: activation,
                 generation: i.generation,
@@ -289,8 +293,20 @@ impl Writer {
                 next_before = records.last().map(|r: &ChatRecord| r.seq);
                 break;
             }
+            let record = self.disk.read(*pos).map_err(|_| ERROR)?;
+            if let (
+                Some(turn),
+                ChatItem::Assistant {
+                    batch: Some(batch), ..
+                },
+            ) = (&record.turn, &record.item)
+            {
+                if self.index.latest_answer.get(turn) != Some(batch) {
+                    continue;
+                }
+            }
             bytes += pos.len;
-            records.push(self.disk.read(*pos).map_err(|_| ERROR)?);
+            records.push(record);
         }
         records.reverse();
         Ok(ChatPage {

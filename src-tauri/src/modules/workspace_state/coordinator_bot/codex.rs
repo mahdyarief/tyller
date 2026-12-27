@@ -1,6 +1,8 @@
 use super::engine::{Adapter, Start, Stream};
 
 #[cfg(unix)]
+pub(super) mod launcher;
+#[cfg(unix)]
 mod process;
 #[cfg(unix)]
 mod protocol;
@@ -17,8 +19,7 @@ pub(super) trait IsolatedLauncher: Send + Sync {
     fn prepare(
         &self,
         key: &super::TurnKey,
-        proof: super::grant::LaunchProof,
-    ) -> Result<std::process::Command, String>;
+    ) -> Result<(std::path::PathBuf, tempfile::TempDir), String>;
 }
 
 #[cfg(unix)]
@@ -50,24 +51,16 @@ impl Adapter for Codex {
                 .get()
                 .filter(|l| l.available())
                 .ok_or(UNAVAILABLE)?;
-            let command = launcher
-                .prepare(&request.key, request.bridge)
-                .map_err(|_| UNAVAILABLE)?;
-            if !std::path::Path::new(command.get_program()).is_absolute()
-                || !command
-                    .get_current_dir()
-                    .is_some_and(std::path::Path::is_absolute)
-                || command.get_args().next().is_some()
-            {
-                return Err(UNAVAILABLE.into());
-            }
-            let transport = process::Transport::spawn(command)?;
-            Ok(Box::new(protocol::Session::open(
-                transport,
+            let (executable, directory) = launcher.prepare(&request.key)?;
+            let bridge = launcher::Bridge(request.bridge.launch(&request.app)?);
+            launcher::launch(
+                &executable,
+                directory,
+                bridge,
                 request.model,
                 request.context,
                 request.input,
-            )?))
+            )
         }
         #[cfg(not(unix))]
         {

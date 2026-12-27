@@ -20,6 +20,7 @@ const topics = vi.hoisted(() => ({
   value: (() => undefined) as () => unknown,
 }));
 vi.mock("@/core/state", () => ({
+  useStateStreamToken: () => () => undefined,
   useTopic: (name: string) => {
     topics.names.push(name);
     onCleanup(() => topics.names.splice(topics.names.indexOf(name), 1));

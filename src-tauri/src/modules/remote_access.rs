@@ -85,6 +85,7 @@ pub fn attach(app: &tauri::AppHandle) {
     let workspace = app.state::<WorkspaceService>().subscribe_invalidation();
     let pty = app.state::<PtyState>().subscribe_invalidation();
     let devices = state.devices().subscribe();
+    let chat_app = app.clone();
     // Settings change outside the workspace model; a cheap fingerprint of
     // the global topics wakes /app/ polls when the desktop edits them.
     let settings_access = access.clone();
@@ -118,7 +119,14 @@ pub fn attach(app: &tauri::AppHandle) {
             tokio::select! {
                 changed = workspace.changed() => { if changed.is_err() { break; } }
                 changed = pty.changed() => { if changed.is_err() { break; } }
-                changed = devices.changed() => { if changed.is_err() { break; } }
+                changed = devices.changed() => {
+                    if changed.is_err() { break; }
+                    let app = chat_app.clone();
+                    let _ = crate::modules::fs::blocking(move || {
+                        super::workspace_state::coordinator_bot::permissions_changed(&app);
+                        Ok(())
+                    }).await;
+                }
             }
             access.touch();
         }

@@ -49,7 +49,7 @@ use session::*;
 use targets::*;
 use transfer::*;
 
-struct Session {
+pub(crate) struct Session {
     model: Workspace,
     path: PathBuf,
     pending_plans: std::collections::HashMap<String, ClosePlan>,

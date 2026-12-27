@@ -17,21 +17,18 @@ export function record(
     engine: "codex",
     request: null,
     model: null,
-    item: { kind: "assistant", text, partial, truncated: false },
+    item: { kind: "assistant", batch: null, text, partial, truncated: false },
   };
 }
-export function reply(
-  options: Partial<ChatSnapshot_Serialize> & {
-    canAssign?: boolean;
-    canStop?: boolean;
-  } = {},
-) {
+export function reply(options: Partial<ChatSnapshot_Serialize> = {}) {
   return {
     kind: "snapshot" as const,
     snapshot: {
       change: { activationEpoch: 4, revision: 1, generation: 2 },
       engine: "codex" as const,
       available: true,
+      canAssign: true,
+      canStop: true,
       readOnly: false,
       storageWarning: false,
       activeTurn: null,

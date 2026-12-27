@@ -1,0 +1,260 @@
+use super::super::codex::launcher::{launch, Bridge};
+use super::*;
+use crate::modules::web_remote::access::AccessScope;
+use std::{
+    fs,
+    io::Write,
+    os::unix::fs::PermissionsExt,
+    process::{Command, Stdio},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+};
+
+const PROOF: &[u8; 32] = b"synthetic-bridge-proof-012345678";
+const FAKE: &str = r#"#!/usr/bin/python3 -I
+import sys,os,json,time,subprocess
+assert sys.argv[1:]==['app-server','--stdio']
+assert set(os.environ)<= {'LC_CTYPE'}
+assert not os.listdir('.')
+assert not subprocess.check_output(['/usr/bin/env']).strip().replace(b'LC_CTYPE=C.UTF-8',b'')
+os.write(4,b'task_list\n')
+assert os.read(3,128)==b'allowed\n'
+def read():
+    return json.loads(input())
+def send(**v):
+    print(json.dumps(v),flush=True)
+assert read()['method']=='initialize'
+send(id=1,result=dict(userAgent='codex_cli_rs/0.180.0'))
+assert read()['method']=='initialized'
+p=read()['params']
+assert p['ephemeral'] and p['approvalPolicy']=='never' and p['sandbox']=='read-only'
+assert p['config']==dict(mcp_servers={},plugins={},web_search='disabled',features=dict(shell_tool=False))
+assert p['developerInstructions']==''
+send(id=2,result=dict(thread=dict(id='thread'),sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+req=read()
+text=req['params']['input'][0]['text']
+assert text in ('hold','finish')
+send(id=3,result=dict(turn=dict(id='turn')))
+send(method='item/agentMessage/delta',params=dict(threadId='thread',turnId='turn',itemId='a',delta='visible'))
+if text=='hold':
+    assert read()['method']=='turn/interrupt'
+else:
+    time.sleep(0.22)
+send(method='turn/completed',params=dict(threadId='thread',turn=dict(id='turn',status='interrupted' if text=='hold' else 'completed')))
+"#;
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    starts: AtomicUsize,
+    revoked: AtomicBool,
+    slot: Slot,
+}
+
+impl Host for Fixture {
+    fn available(&self) -> bool {
+        self.dir.path().join("fake").exists()
+    }
+    fn current(&self, c: &Context, _: &ChatAction) -> bool {
+        c.space.root == "/project"
+            && (!matches!(c.caller, Caller::Browser(_)) || !self.revoked.load(SeqCst))
+    }
+    fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
+        self.starts.fetch_add(1, SeqCst);
+        let mut bridge = Bridge(
+            Command::new("/usr/bin/python3")
+                .args([
+                    "-I",
+                    "-c",
+                    r#"
+import sys
+proof=sys.stdin.buffer.read(32)
+assert len(proof)==32 and proof.startswith(b'synthetic-')
+assert sys.stdin.buffer.readline()==b'task_list\n'
+print('allowed',flush=True)
+sys.stdin.buffer.read()
+"#,
+                ])
+                .env_clear()
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        bridge.0.stdin.as_mut().unwrap().write_all(PROOF).unwrap();
+        launch(
+            &self.dir.path().join("fake"),
+            tempfile::tempdir().unwrap(),
+            bridge,
+            None,
+            String::new(),
+            job.input.clone(),
+        )
+    }
+    fn revoke(&self, _: &TurnKey) -> Result<(), String> {
+        Ok(())
+    }
+    fn notify(&self, _: &SpaceKey, _: &ChatChanged) {}
+}
+impl Fixture {
+    fn new() -> Arc<Self> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fake");
+        fs::write(&path, FAKE).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        Arc::new(Self {
+            dir,
+            starts: 0.into(),
+            revoked: false.into(),
+            slot: Default::default(),
+        })
+    }
+    fn context(&self, browser: bool) -> Context {
+        Context {
+            workspace: self.dir.path().join("workspace.json"),
+            space: SpaceKey {
+                id: "s".into(),
+                root: "/project".into(),
+            },
+            activation: 1,
+            caller: if browser {
+                Caller::Browser(AccessScope {
+                    device_id: "device".into(),
+                    grant_epoch: 1,
+                    space_ids: ["s".into()].into(),
+                    tab: "tab".into(),
+                    session_id: "test".into(),
+                    document_id: "doc".into(),
+                })
+            } else {
+                Caller::Desktop("main".into())
+            },
+        }
+    }
+    fn call(self: &Arc<Self>, browser: bool, action: ChatAction) -> ChatReply {
+        dispatch_slot(
+            self.slot.clone(),
+            self.clone(),
+            self.context(browser),
+            action,
+        )
+        .unwrap()
+    }
+    fn send(self: &Arc<Self>, browser: bool, key: &str, text: &str) -> String {
+        let ChatReply::Accepted { turn, .. } = self.call(
+            browser,
+            ChatAction::SendMessage {
+                generation: 1,
+                request: key.into(),
+                text: text.into(),
+            },
+        ) else {
+            panic!()
+        };
+        turn
+    }
+    fn snapshot(self: &Arc<Self>, browser: bool) -> ChatSnapshot {
+        let ChatReply::Snapshot { snapshot } = self.call(browser, ChatAction::Snapshot {}) else {
+            panic!()
+        };
+        snapshot
+    }
+    fn wait(&self, ready: impl Fn() -> bool) {
+        let until = Instant::now() + Duration::from_secs(6);
+        while !ready() {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    fn idle(&self) {
+        self.wait(|| !self.slot.lock().unwrap().as_ref().unwrap().scheduled);
+    }
+    fn streaming(self: &Arc<Self>) {
+        self.wait(|| {
+            self.snapshot(false)
+                .page
+                .records
+                .iter()
+                .any(|r| matches!(&r.item,ChatItem::Assistant{text,..} if text=="visible"))
+        });
+    }
+}
+
+#[test]
+fn two_clients_disconnect_restart_without_engine() {
+    let f = Fixture::new();
+    let id = f.send(true, "one", "finish");
+    assert_eq!(id, f.send(false, "one", "finish"));
+    f.streaming();
+    f.idle();
+    let original = f.snapshot(false);
+    assert_eq!(original.state, Some(TurnState::Completed));
+    assert_eq!(
+        original
+            .page
+            .records
+            .iter()
+            .filter(|r| matches!(r.item, ChatItem::Assistant { .. }))
+            .count(),
+        1
+    );
+    let history = serde_json::to_vec(&original.page).unwrap();
+    assert_eq!(history, serde_json::to_vec(&f.snapshot(true).page).unwrap());
+    assert_eq!(f.starts.load(SeqCst), 1);
+    *f.slot.lock().unwrap() = None;
+    fs::remove_file(f.dir.path().join("fake")).unwrap();
+    let reopened = f.snapshot(true);
+    assert!(!reopened.available);
+    assert_eq!(history, serde_json::to_vec(&reopened.page).unwrap());
+    let c = f.context(false);
+    for entry in fs::read_dir(journal::directory(&c.workspace, &c.space).unwrap()).unwrap() {
+        let data = fs::read(entry.unwrap().path()).unwrap();
+        assert!(!data.windows(PROOF.len()).any(|s| s == PROOF));
+    }
+}
+
+#[test]
+fn revoked_device_interrupts_running_and_cancels_queued() {
+    let f = Fixture::new();
+    f.send(true, "a", "hold");
+    f.streaming();
+    f.send(true, "b", "finish");
+    f.revoked.store(true, SeqCst);
+    f.idle();
+    assert_eq!(f.starts.load(SeqCst), 1);
+    assert_eq!(
+        f.snapshot(false)
+            .page
+            .records
+            .iter()
+            .filter(|r| matches!(
+                r.item,
+                ChatItem::Turn {
+                    state: TurnState::Cancelled,
+                    ..
+                }
+            ))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn stop_and_quiescent_deletion() {
+    let f = Fixture::new();
+    let turn = f.send(true, "a", "hold");
+    f.streaming();
+    f.call(
+        false,
+        ChatAction::Stop {
+            turn,
+            generation: 1,
+        },
+    );
+    f.idle();
+    assert_eq!(f.snapshot(false).state, Some(TurnState::Cancelled));
+    f.send(true, "b", "hold");
+    let c = f.context(false);
+    teardown::quiesce(&f.slot, Some((&c.workspace, &c.space))).unwrap();
+    let dir = journal::directory(&c.workspace, &c.space).unwrap();
+    journal::remove(&c.workspace, &c.space).unwrap();
+    assert!(!dir.exists());
+}

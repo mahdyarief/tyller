@@ -49,6 +49,7 @@ pub struct ChatRequest {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ChatAction {
     Snapshot {},
+    Archive {},
     Page {
         before: u64,
     },
@@ -104,6 +105,8 @@ pub enum ChatItem {
         fingerprint: String,
     },
     Assistant {
+        #[serde(default)]
+        batch: Option<u64>,
         text: String,
         partial: bool,
         truncated: bool,
@@ -170,6 +173,8 @@ pub struct ChatSnapshot {
     pub change: ChatChanged,
     pub engine: ChatEngine,
     pub available: bool,
+    pub can_assign: bool,
+    pub can_stop: bool,
     pub active_turn: Option<String>,
     pub state: Option<TurnState>,
     pub read_only: bool,
@@ -180,6 +185,7 @@ pub struct ChatSnapshot {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    Archived { path: String },
     Snapshot { snapshot: ChatSnapshot },
     Page { page: ChatPage },
     Accepted { request: String, turn: String },

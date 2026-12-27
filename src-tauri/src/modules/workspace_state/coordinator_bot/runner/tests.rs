@@ -40,10 +40,33 @@ impl Journal for Memory {
             .entry(request.into())
             .or_insert_with(|| key.turn.clone())
             .clone();
+        if !duplicate {
+            d.records.push(ChatRecord {
+                version: 1,
+                seq: 1,
+                timestamp_ms: 0,
+                revision: 1,
+                turn: Some(turn.clone()),
+                request: Some(request.into()),
+                source: "test".into(),
+                engine: ChatEngine::Codex,
+                model: None,
+                item: ChatItem::User {
+                    text: String::new(),
+                    fingerprint: String::new(),
+                },
+            });
+        }
+        let seq = d
+            .records
+            .iter()
+            .position(|r| r.request.as_deref() == Some(request))
+            .unwrap() as u64
+            + 1;
         Ok(Receipt {
             turn,
             duplicate,
-            seq: d.accepted.len() as u64,
+            seq,
         })
     }
     fn append(&mut self, r: ChatRecord, d: Durability) -> Result<u64, String> {
@@ -78,6 +101,8 @@ impl Journal for Memory {
         let page = self.page(None)?;
         let d = self.0.lock().unwrap();
         Ok(ChatSnapshot {
+            can_assign: false,
+            can_stop: false,
             change: ChatChanged {
                 activation_epoch: activation,
                 generation: d.generation,

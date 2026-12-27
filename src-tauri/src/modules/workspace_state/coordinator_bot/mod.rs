@@ -1,6 +1,3 @@
-// Interfaces are consumed by the four stage-one implementations.
-#![allow(dead_code)]
-
 use super::{usage::local_root, worker_host::Caller, workspace_app, WorkspaceService};
 use crate::modules::{
     fs,
@@ -22,6 +19,7 @@ pub struct Context {
 fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
     grant.view
         && match action {
+            ChatAction::Archive {} => false,
             ChatAction::Snapshot {} | ChatAction::Page { .. } => true,
             ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
@@ -105,7 +103,10 @@ pub mod codex;
 pub mod engine;
 pub mod grant;
 pub mod journal;
+pub(crate) mod lifecycle;
 mod runner;
+pub(super) use runner::remove;
+pub(crate) use runner::{permissions_changed, shutdown};
 
 pub fn publish(app: &AppHandle, space: &SpaceKey, change: &ChatChanged) {
     app.state::<super::StateStream>().publish(

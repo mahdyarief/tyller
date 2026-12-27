@@ -11,7 +11,7 @@ import {
   untrack,
 } from "solid-js";
 import { newRequestId } from "./approveGroup";
-import { describe, latest, prepend } from "./coordinatorChat/history";
+import { describe, latest, prepend, visible } from "./coordinator-chat/history";
 import type {
   ChatChanged,
   ChatSnapshot_Serialize,
@@ -39,11 +39,7 @@ export function chatRequest(
   });
 }
 
-// Integration must project per-caller grants on each snapshot.
-type Snapshot = ChatSnapshot_Serialize & {
-  canAssign?: boolean;
-  canStop?: boolean;
-};
+type Snapshot = ChatSnapshot_Serialize;
 type Send = Extract<ChatAction, { kind: "sendMessage" }>;
 
 export function CoordinatorChat(props: CoordinatorChatProps) {
@@ -60,10 +56,7 @@ function Conversation(props: CoordinatorChatProps) {
     activationEpoch: props.activationEpoch,
   }));
   const remote = isRemoteWorkspace();
-  const connection =
-    "useStateStreamToken" in state
-      ? state.useStateStreamToken()
-      : () => undefined;
+  const connection = state.useStateStreamToken();
   const topic = keyedTopic(
     () => scope.spaceId,
     (id) => state.useTopic(`chat:${id}`) as { value?: ChatChanged },
@@ -145,6 +138,10 @@ function Conversation(props: CoordinatorChatProps) {
     fetching = false;
     again = false;
     setReady(false);
+    if (remote) {
+      setSnapshot(undefined);
+      setHistory({ records: [], nextBefore: null });
+    }
     refresh();
   });
   createEffect(
@@ -178,13 +175,25 @@ function Conversation(props: CoordinatorChatProps) {
       setPaging(false);
     }
   }
+  async function archive() {
+    if (remote || pending || !active()) return;
+    pending = true;
+    setBusy(true);
+    try {
+      const result = await chatRequest(scope, { kind: "archive" });
+      if (result.kind !== "archived") throw Error();
+      setNotice("Saved a private copy in " + result.path);
+    } catch {
+      setNotice("Could not archive this chat.");
+    } finally {
+      pending = false;
+      setBusy(false);
+    }
+  }
   const writable = () => snapshot() && !snapshot()?.readOnly;
-  const canSend = () =>
-    writable() && (!remote || snapshot()?.canAssign === true);
+  const canSend = () => writable() && snapshot()?.canAssign === true;
   const canStop = () =>
-    writable() &&
-    (!remote || snapshot()?.canStop === true) &&
-    snapshot()?.activeTurn;
+    writable() && snapshot()?.canStop === true && snapshot()?.activeTurn;
   const tooLong = () => new TextEncoder().encode(draft()).length > 32768;
   const stale = () =>
     retry() && retry()?.generation !== snapshot()?.change.generation;
@@ -276,6 +285,15 @@ function Conversation(props: CoordinatorChatProps) {
             </Show>
             <Show when={current().storageWarning}>
               <p role="alert">Chat storage is nearly full.</p>
+              <Show when={!remote}>
+                <Button
+                  variant="outline"
+                  disabled={busy() || !active()}
+                  onClick={() => void archive()}
+                >
+                  Archive a local copy
+                </Button>
+              </Show>
             </Show>
             <Show when={current().state}>
               {(turnState) => (
@@ -307,7 +325,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
               <For
-                each={history().records}
+                each={visible(history().records)}
                 keyed={(r) => r.seq}
                 fallback={<p class="text-koma-dim">No messages yet.</p>}
               >

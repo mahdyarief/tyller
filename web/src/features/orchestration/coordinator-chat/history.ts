@@ -71,3 +71,19 @@ export function prepend(
     nextBefore: page.nextBefore,
   };
 }
+
+// A cumulative answer may span pages. Keep every fragment of its newest batch.
+export function visible(records: ChatRecord_Serialize[]) {
+  const batches = new Map<string, number>();
+  for (const { turn, item } of records) {
+    if (turn && item.kind === "assistant" && item.batch != null)
+      batches.set(turn, item.batch);
+  }
+  return records.filter(
+    ({ turn, item }) =>
+      !turn ||
+      item.kind !== "assistant" ||
+      item.batch == null ||
+      batches.get(turn) === item.batch,
+  );
+}

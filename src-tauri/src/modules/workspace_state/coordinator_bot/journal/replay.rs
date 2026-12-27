@@ -47,6 +47,11 @@ impl Index {
             return;
         };
         match &r.item {
+            ChatItem::Assistant {
+                batch: Some(batch), ..
+            } => {
+                self.latest_answer.insert(turn.clone(), *batch);
+            }
             ChatItem::User { fingerprint, .. } => {
                 self.requests
                     .entry(r.request.clone().unwrap())
