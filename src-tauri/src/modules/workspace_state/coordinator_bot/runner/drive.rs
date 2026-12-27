@@ -115,6 +115,9 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             let turn = &job.key.turn;
             let (state, reason) = match outcome {
                 Outcome::Completed => (TurnState::Completed, None),
+                Outcome::Interrupted if stopped == Ok(false) => {
+                    (TurnState::Failed, Some("interrupted".into()))
+                }
                 Outcome::Interrupted => (TurnState::Cancelled, None),
                 Outcome::Failed(reason) => {
                     let reason = known_reason(&reason).unwrap_or("engine_failed");

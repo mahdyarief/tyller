@@ -1,3 +1,5 @@
+import { Button } from "@/ui/button";
+import { choiceLabel } from "./AgentPicker";
 import { type Memory, MemoryRow } from "./Memory";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createEffect, createSignal, For, Show } from "solid-js";
@@ -5,12 +7,18 @@ import type { WorkerSession } from "../WorkerPanel";
 import { historyLabel, name } from "./Engine";
 import { reviewing } from "../ApprovalBar";
 import { TaskCard } from "./Events";
-import { type HistoryEntry, turnStatus } from "./history";
+import type { HistoryEntry } from "./history";
 import { directTitle } from "./Policy";
 import { wakeLabel } from "./Wake";
 
 function recovery(reason: string | null | undefined, agent: string) {
   switch (reason) {
+    case "not_delivered":
+      return "Your message was not delivered.";
+    case "effect_uncertain":
+      return "An action was in progress. Its outcome is unknown. Check history and Tasks before taking further action.";
+    case "interrupted":
+      return "Reply interrupted. Check history before continuing.";
     case "login_required":
       return `Sign in to ${agent} in a terminal, then send a new message.`;
     case "quota_exhausted":
@@ -82,7 +90,12 @@ function Details(props: { agents?: Agent[]; row: HistoryEntry }) {
           : "Technical details"}
       </summary>
       <Show when={open()}>
-        <For each={props.row.events.filter(event => event.item.kind !== "memoryUpdated")} keyed={(event) => event.seq}>
+        <For
+          each={props.row.events.filter(
+            (event) => event.item.kind !== "memoryUpdated",
+          )}
+          keyed={(event) => event.seq}
+        >
           {(event) => (
             <p class="whitespace-pre-wrap">
               {historyLabel(event(), props.agents).filter(Boolean).join(" · ")}
@@ -100,15 +113,23 @@ function Answer(props: { text: string }) {
   return (
     <p class="w-full min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
       <For each={parts()} keyed={false}>
-        {(part, index) => index % 2
-          ? <code class="rounded bg-koma-active px-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{part()}</code>
-          : <span>{part()}</span>}
+        {(part, index) =>
+          index % 2 ? (
+            <code class="rounded bg-koma-active px-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {part()}
+            </code>
+          ) : (
+            <span>{part()}</span>
+          )
+        }
       </For>
     </p>
   );
 }
 
 export function HistoryRow(props: {
+  compose?: () => void;
+  switchAgent?: () => void;
   memory?: Memory;
   row: HistoryEntry;
   session?: WorkerSession;
@@ -116,6 +137,48 @@ export function HistoryRow(props: {
 }) {
   const row = () => props.row;
   const agent = () => name(row().record.engine, props.agents);
+  const marker = () => {
+    const { item, engine, model } = row().record;
+    if (item.kind !== "engineChanged") return;
+    const to = choiceLabel(props.agents ?? [], {
+      agentId: engine,
+      modelId: model,
+    });
+    const info = item.handover;
+    if (!info) return { title: `Switched to ${to}` };
+    const from = choiceLabel(props.agents ?? [], {
+      agentId: info.from,
+      modelId: info.model,
+    });
+    const amount = info.excerpts
+      ? info.excerpts +
+        (info.excerpts === 1 ? " history excerpt" : " history excerpts")
+      : "No history excerpts";
+    return {
+      title: `${from} → ${to}`,
+      amount,
+      memory: info.memory,
+      cut: info.cut,
+    };
+  };
+  const failure = () =>
+    row().state === "failed" ||
+    row().state === "uncertain" ||
+    (row().state === "cancelled" && !!row().reason);
+  const explanation = () => {
+    const reason = row().reason;
+    if (reason === "effect_uncertain") return recovery(reason, agent());
+    if (row().state === "uncertain")
+      return "Reply interrupted. Check history and Tasks before continuing.";
+    const detail = recovery(reason, agent());
+    return !row().answer &&
+      ((row().state === "cancelled" && reason === "stale_context") ||
+        /^engine_(launch_failed|stage_failed|spawn_failed|bridge_.*|grant_failed|version_failed|tool_mismatch|unavailable)$/.test(
+          reason ?? "",
+        ))
+      ? `Your message was not delivered. ${detail}`
+      : detail;
+  };
   const covered = () => {
     const worker = row().worker;
     if (!worker || (row().report && row().status !== "question")) return false;
@@ -134,7 +197,23 @@ export function HistoryRow(props: {
       return record.item.summary;
   };
   return (
-    <article class="flex min-w-0 flex-col gap-3 py-3 text-sm leading-relaxed [overflow-wrap:anywhere] empty:hidden">
+    <article class="flex min-w-0 flex-col gap-3 py-3 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden">
+      <Show when={marker()}>
+        {(change) => (
+          <div class="border-y border-koma-border py-2 text-center text-xs text-koma-dim">
+            <strong>{change().title}</strong>
+            <Show when={change().amount}>
+              <p>
+                Next message · {change().amount} ·{" "}
+                {change().memory ? "Memory included" : "No memory"}
+              </p>
+              <Show when={change().cut}>
+                <p class="text-koma-fg">Some context was cut to fit.</p>
+              </Show>
+            </Show>
+          </div>
+        )}
+      </Show>
       <Show when={row().user}>
         {(message) => (
           <p class="max-w-[90%] self-end rounded-xl bg-koma-active px-3 py-2 whitespace-pre-wrap">
@@ -167,16 +246,36 @@ export function HistoryRow(props: {
       <Show when={waiting()}>
         <Progress agent={agent()} row={row()} />
       </Show>
-      <Show when={row().state === "failed" && !row().previousFailure}>
-        <p role="alert">{recovery(row().reason, agent())}</p>
-      </Show>
-      <Show when={row().state === "uncertain"}>
-        <p role="alert">
-          {turnStatus.uncertain}. Check history and tasks before trying again.
-        </p>
+      <Show when={failure() && !row().previousFailure}>
+        <div class="rounded-lg border border-koma-border p-2">
+          <p role="alert">{explanation()}</p>
+          <div class="flex flex-wrap gap-1">
+            <Show when={props.compose}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => props.compose?.()}
+              >
+                Send a new message
+              </Button>
+            </Show>
+            <Show when={props.switchAgent}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => props.switchAgent?.()}
+              >
+                Switch agent
+              </Button>
+            </Show>
+          </div>
+        </div>
       </Show>
       <Show
-        when={row().state === "cancelled" || row().state === "awaitingApproval"}
+        when={
+          (row().state === "cancelled" && !failure()) ||
+          row().state === "awaitingApproval"
+        }
       >
         <p class="text-koma-dim">
           {row().state === "cancelled"
@@ -184,12 +283,19 @@ export function HistoryRow(props: {
             : "Waiting for approval"}
         </p>
       </Show>
-      <Show when={props.memory}>{(memory) =>
-        <For each={row().events.filter(event => event.item.kind === "memoryUpdated")} keyed={event => event.seq}>
-          {(event) => <MemoryRow memory={memory()} record={event()} />}
-        </For>
-      }</Show>
-      <Show when={row().state === "failed" || row().state === "uncertain"}>
+      <Show when={props.memory}>
+        {(memory) => (
+          <For
+            each={row().events.filter(
+              (event) => event.item.kind === "memoryUpdated",
+            )}
+            keyed={(event) => event.seq}
+          >
+            {(event) => <MemoryRow memory={memory()} record={event()} />}
+          </For>
+        )}
+      </Show>
+      <Show when={failure()}>
         <Details agents={props.agents} row={row()} />
       </Show>
     </article>

@@ -289,9 +289,38 @@ pub(super) fn build(
     out
 }
 
+// Section bodies are JSON strings, so user text cannot inject a line or
+// truncation suffix. Count actual excerpts in the selected frozen preview,
+// not entire turns (a long answer can occupy several records).
+pub(super) fn handover(text: &str, from: ChatEngine, model: Option<String>) -> ChatHandover {
+    let excerpts = text
+        .split_once("\nRecent turns")
+        .map_or(0, |(_, tail)| tail.lines().skip(1).count() as u32);
+    ChatHandover {
+        from,
+        model,
+        excerpts,
+        memory: text.contains("\nMemory: "),
+        cut: text.lines().any(|line| line.ends_with(CUT)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn handover_counts_only_actual_sections_and_cut_markers() {
+        let mut text = empty(
+            &Policy::default(),
+            "Memory\nRecent turns\nUser: fake … [truncated]",
+        );
+        let meta = handover(&text, ChatEngine::Claude, None);
+        assert!(meta.memory && !meta.cut && meta.excerpts == 0);
+        text.push_str("\nRecent turns … [truncated]\nUser: \"hello\"\nPartial answer: \"ok\"");
+        let meta = handover(&text, ChatEngine::Claude, None);
+        assert!(meta.cut && meta.excerpts == 2);
+    }
+
     #[test]
     fn enabled_workers_do_not_request_setup() {
         let policy = Policy {

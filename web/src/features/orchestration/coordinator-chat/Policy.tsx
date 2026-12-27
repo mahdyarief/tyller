@@ -324,6 +324,9 @@ export function PolicyPanel(props: {
 }
 
 export function Readiness(props: {
+  first?: { id: string; label: string };
+  disabled?: boolean;
+  choose?: (id: string) => void;
   access?: ChatAccess_Serialize;
   agent: string;
   snapshot: ChatSnapshot_Serialize;
@@ -355,11 +358,18 @@ export function Readiness(props: {
   return (
     <div role="status" class="rounded-lg border border-koma-border p-2">
       {reasons()[reason()]}{" "}
+      <Show when={props.first} fallback={<>
       {action() === "chooseAgent" && !alternative()
         ? `Install or sign in to ${props.agent} on the host.`
         : remedies[action()]}
       <Show when={action() !== "askOwner" && !(action() === "chooseAgent" && alternative())}>
         <Button size="sm" variant="ghost" onClick={props.refresh}>Check again</Button>
+      </Show>
+      </>}>
+        {agent => <>
+          <Button size="sm" disabled={props.disabled} onClick={() => props.choose?.(agent().id)}>Use {agent().label}</Button>
+          <p>Your first message won’t include memory.</p>
+        </>}
       </Show>
     </div>
   );

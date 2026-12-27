@@ -4,6 +4,8 @@ use engine::{EngineEvent, Outcome};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 struct Profile {
+    missing_default: bool,
+    alternate: bool,
     pref: Option<Orchestration>,
     grant: OrchestrationGrant,
     revoked: AtomicBool,
@@ -13,6 +15,8 @@ impl Default for Profile {
     fn default() -> Self {
         Self {
             pref: None,
+            missing_default: false,
+            alternate: false,
             grant: OrchestrationGrant {
                 view: true,
                 assign: true,
@@ -43,14 +47,18 @@ fn team_path(c: &Context) -> PathBuf {
 }
 
 impl Host for Profile {
-    fn available(&self, _: ChatEngine) -> bool {
-        true
+    fn available(&self, engine: ChatEngine) -> bool {
+        engine != registry::DEFAULT || !self.missing_default
     }
     fn bridge_available(&self) -> bool {
         false
     }
     fn catalog(&self) -> Vec<ChatEngine> {
-        vec![ChatEngine::Codex]
+        if self.alternate {
+            vec![ChatEngine::Codex, ChatEngine::Claude]
+        } else {
+            vec![ChatEngine::Codex]
+        }
     }
     fn policy(&self, c: &Context, _: ChatEngine) -> Result<context::Policy, String> {
         let team = team_store::load(&team_path(c))?;
@@ -221,4 +229,22 @@ fn enabling_workers_does_not_silently_enable_commands() {
     assert!(a.ready && !a.rights.delegate && !a.rights.terminal_mcp);
     assert!(matches!(a.delegation, ChatDelegation::AllowCommands));
     assert!(!team_path(&c).exists());
+}
+
+#[test]
+fn unavailable_default_reports_alternatives_without_switching() {
+    for alternate in [false, true] {
+        let (_dir, c, w) = setup();
+        let h = Profile {
+            missing_default: true,
+            alternate,
+            ..Default::default()
+        };
+        let a = access(&w, &h, &c);
+        assert!(!a.ready && a.rights.manage && a.rights.send);
+        assert!(matches!(a.reason, Some(ChatReason::LauncherUnavailable)));
+        assert_eq!(a.active.agent_id, registry::DEFAULT);
+        assert_eq!(a.agents.iter().any(|agent| agent.available), alternate);
+        assert!(w.journal.page(None).unwrap().records.is_empty());
+    }
 }

@@ -79,6 +79,17 @@ fn round_trip_preserves_live_owner_and_defers_turnless_reports() {
     .unwrap();
     run(&s, &h, 2, "five");
     let d = h.data.lock().unwrap();
+    let switches: Vec<_> = d
+        .records
+        .iter()
+        .filter_map(|r| match &r.item {
+            ChatItem::EngineChanged { handover, .. } => handover.as_ref(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(switches[0].from, ChatEngine::Codex);
+    assert!(!switches[0].memory && switches[0].excerpts > 0);
+    assert!(switches[1].memory && switches[1].excerpts == 0);
     assert_eq!(d.workers, [owner]);
     assert_eq!(d.starts[1], (ChatEngine::Claude, shown));
     assert!(!d.starts[1].1.contains("late report"));

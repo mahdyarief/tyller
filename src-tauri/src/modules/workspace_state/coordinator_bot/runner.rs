@@ -100,7 +100,7 @@ impl Writer {
                     writer.blocked = true;
                     break;
                 }
-                writer.state(&turn, TurnState::Cancelled, Some(STALE.into()))?;
+                writer.state(&turn, TurnState::Cancelled, Some("not_delivered".into()))?;
             }
             writer.refresh()?;
         }

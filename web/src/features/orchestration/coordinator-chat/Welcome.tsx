@@ -13,11 +13,11 @@ export function Welcome(props: {
       <span class="rounded-xl bg-primary p-2.5 text-primary-foreground">
         <Icon icon={BotIcon} size={24} />
       </span>
-      <strong class="text-xl font-semibold tracking-tight">
+      <strong class="text-xs font-semibold tracking-tight">
         {props.ready ? "What should we work on?" : "Coordinator"}
       </strong>
       <Show when={props.ready}>
-        <p class="text-sm text-koma-dim">Ask a question or give me a task. I’ll ask before starting a worker.</p>
+        <p class="text-xs text-koma-dim">Ask a question or give me a task. I’ll ask before starting a worker.</p>
         <Show when={props.examples}>
           <div class="flex flex-wrap justify-center gap-2">
             <For each={["Summarize recent changes", "Plan a small change"]}>

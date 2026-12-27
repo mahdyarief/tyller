@@ -325,7 +325,13 @@ fn checkpoints_and_generation_survive_index_loss() {
     let path = f.dir().join("index.json");
     let index: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(index["requests"].as_object().unwrap().len(), INDEX_TURNS);
-    append(&mut *j, ChatItem::EngineChanged { generation: 2 });
+    append(
+        &mut *j,
+        ChatItem::EngineChanged {
+            generation: 2,
+            handover: None,
+        },
+    );
     drop(j);
     for corrupt in [false, true] {
         if corrupt {
@@ -444,6 +450,9 @@ fn durable_tool_claim_prevents_duplicate_after_restart() {
             assert!(effect.exists());
             drop(j);
             let mut reopened = f.open();
+            assert_eq!(reopened.page(None).unwrap().records.iter().any(|r|
+                matches!(&r.item, ChatItem::Turn { reason: Some(reason), .. } if reason == "effect_uncertain")
+            ), interrupted);
             let key = TurnKey {
                 turn: "two".into(),
                 ..f.key.clone()

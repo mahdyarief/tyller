@@ -155,6 +155,19 @@ pub enum MemoryChange {
     Undone,
 }
 
+/// What was selected for the next message. Never copy the preview or memory into the journal.
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHandover {
+    #[serde(deserialize_with = "ChatEngine::historical")]
+    #[specta(type = ChatEngine)]
+    pub from: ChatEngine,
+    pub model: Option<String>,
+    pub excerpts: u32,
+    pub memory: bool,
+    pub cut: bool,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatItem {
@@ -200,6 +213,8 @@ pub enum ChatItem {
     },
     EngineChanged {
         generation: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handover: Option<ChatHandover>,
     },
     EffectStarted {
         operation: String,

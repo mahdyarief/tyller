@@ -24,6 +24,7 @@ export function choiceLabel(agents: Agent[], choice: Choice) {
 }
 
 export function AgentPicker(props: {
+  triggerRef?: (button: HTMLButtonElement) => void;
   agents: Agent[];
   active: Choice;
   next: Choice | null;
@@ -92,6 +93,7 @@ export function AgentPicker(props: {
         <Button
           variant="outline"
           class="max-w-full max-sm:min-h-11"
+          ref={button => props.triggerRef?.(button)}
           title={label()}
           aria-expanded={trigger.open() ? "true" : "false"}
           aria-haspopup="dialog"
