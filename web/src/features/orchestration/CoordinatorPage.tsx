@@ -252,6 +252,7 @@ export default function CoordinatorPage(props: {
   start: (provider: string, command: string) => void | Promise<void>;
   adopt: (tabId: number, pane: number) => void | Promise<void>;
 }) {
+  let terminal: HTMLDetailsElement | undefined;
   const session = props.session;
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const toggleSettings = () => setSettingsOpen((open) => !open);
@@ -281,6 +282,11 @@ export default function CoordinatorPage(props: {
   return (
     <section aria-label="Coordinator" class="flex min-w-0 flex-col gap-2">
       <CoordinatorChat
+        openTerminal={() => {
+          if (!terminal) return;
+          terminal.open = true;
+          terminal.querySelector("summary")?.focus();
+        }}
         session={session}
         spaceId={session.props.spaceId}
         activationEpoch={session.props.activationEpoch}
@@ -296,7 +302,7 @@ export default function CoordinatorPage(props: {
         disabled={session.busy()}
         onEnd={() => void session.endAllow()}
       />
-      <details>
+      <details ref={terminal}>
         <summary class="cursor-pointer">Terminal mode</summary>
         <div class="mt-2 flex min-w-0 flex-col gap-2">
           <Show when={present()}>

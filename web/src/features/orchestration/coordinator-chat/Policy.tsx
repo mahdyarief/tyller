@@ -179,7 +179,7 @@ export function PolicyPanel(props: {
         <p>
           Coordination only by default. Permissions expire on engine switch,
           deactivation or restart. Project scripts can read and print copied
-          files. Output appears in chat. Never include secrets.
+          files. The engine can quote results in shared chat. File edits may affect commands you run later. Never include secrets.
         </p>
         <For each={visible().filter((row) => !row.pending)}>
           {(row) => (

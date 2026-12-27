@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
-import { PolicyPanel } from "./policy";
+import { PolicyPanel } from "./Policy";
 import { record, reply } from "./fixtures";
 
 afterEach(cleanup);

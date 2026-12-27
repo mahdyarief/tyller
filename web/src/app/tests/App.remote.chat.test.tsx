@@ -106,3 +106,20 @@ it("keeps rejected requests out of the UI and allows a fresh read", async () => 
   fireEvent.click(screen.getByText("Retry"));
   await waitFor(() => expect(screen.getByText("Hello")).toBeTruthy());
 });
+
+it("shows a Space pause to viewers without exposing policy or wake controls", async () => {
+  api.invoke.mockResolvedValue({
+    ...reply(),
+    policy_access: false,
+    wake: {
+      enabled: true, canManage: false, hourly: 12, daily: 48,
+      hourUsed: 1, dayUsed: 1, paused: "Waiting for a person to decide a direct action",
+    },
+  });
+  mount();
+  await screen.findByText(/Waiting for a person/);
+  expect(screen.queryByLabelText("Enable automatic turns")).toBeNull();
+  expect(screen.queryByLabelText("Direct actions")).toBeNull();
+  expect(screen.queryByText("Allow once")).toBeNull();
+  expect(api.invoke.mock.calls.every(([, args]) => args.request.action.kind === "snapshot")).toBe(true);
+});

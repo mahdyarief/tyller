@@ -1,4 +1,4 @@
-import { directTitle, PolicyPanel } from "./coordinator-chat/policy";
+import { directTitle, PolicyPanel } from "./coordinator-chat/Policy";
 import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import { EngineSelector, historyLabel, name } from "./coordinator-chat/Engine";
 import { newRequestId } from "./approveGroup";
-import { WakeSettings, wakeLabel } from "./coordinator-chat/wake";
+import { WakeSettings, wakeLabel } from "./coordinator-chat/Wake";
 import { EventLinks } from "./coordinator-chat/Events";
 import type { WorkerSession } from "./WorkerPanel";
 import { describe, latest, prepend, visible } from "./coordinator-chat/history";
@@ -32,6 +32,7 @@ import {
 
 export interface CoordinatorChatProps {
   session?: WorkerSession;
+  openTerminal?: () => void;
   spaceId: string;
   activationEpoch: number;
 }
@@ -128,7 +129,7 @@ function Conversation(props: CoordinatorChatProps) {
       setSnapshot(next);
       setWake(result.wake ?? undefined);
       setCatalog(result.engines ?? []);
-      setManager(result.engines != null);
+      setManager(result.policy_access === true);
       setReady(true);
       setFailed(false);
       if (follow)
@@ -283,20 +284,20 @@ function Conversation(props: CoordinatorChatProps) {
           </Button>
         </Show>
       </div>
-      <Show when={active() && wake()}>
+      <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
         {(status) => (
           <WakeSettings
             status={status()}
             generation={snapshot()!.change.generation}
             disabled={!writable() || busy()}
-            canAssign={!!canSend()}
+            canAssign={!!canSend() && !!snapshot()?.available}
             tasks={props.session?.catalog()?.tasks}
             request={(action) => chatRequest(scope, action)}
             refresh={refresh}
           />
         )}
       </Show>
-      <Show when={active() && manager() && snapshot()}>
+      <Show when={active() && manager() && writable() && snapshot()?.available && snapshot()}>
         {(current) => (
           <PolicyPanel
             snapshot={current()}
@@ -323,9 +324,12 @@ function Conversation(props: CoordinatorChatProps) {
           <>
             <Show when={!current().available}>
               <p role="status">
-                {name(current().engine)} is unavailable. You can still read
-                history. Check the CLI installation and verified launcher.
+                {name(current().engine)} is unavailable. Chat requires a verified launcher. You can still read
+                history and use the manual terminal coordinator.
               </p>
+              <Show when={props.openTerminal}>
+                <Button variant="outline" onClick={() => props.openTerminal?.()}>Open terminal coordinator</Button>
+              </Show>
             </Show>
             <Show when={current().readOnly}>
               <p role="alert">

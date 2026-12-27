@@ -176,7 +176,7 @@ it("keeps history without Codex and opens terminal mode only by hand", async () 
   expect(screen.queryByRole("textbox")).toBeNull();
   const summary = screen.getByText("Terminal mode");
   expect(summary.closest("details")?.open).toBe(false);
-  fireEvent.click(summary);
+  fireEvent.click(screen.getByText("Open terminal coordinator"));
   expect(summary.closest("details")?.open).toBe(true);
   expect(start).not.toHaveBeenCalled();
 });
@@ -283,4 +283,19 @@ it("links offline reports to the current task and worker without starting a turn
   expect(focus).toHaveBeenCalledWith(81);
   expect(screen.queryByText("Open task #42")).toBeNull();
   expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
+});
+
+it("opens empty history without inactive chat controls or launching a terminal", async () => {
+  api.request.mockResolvedValue({
+    ...reply({ available: false, page: { records: [], nextBefore: null } }),
+    engines: [],
+    policy_access: true,
+    wake: { enabled: false, canManage: true },
+  });
+  mount();
+  await screen.findByText("No messages yet.");
+  expect(screen.getByText(/verified launcher/)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByLabelText("Direct actions")).toBeNull();
+  expect(api.request.mock.calls.every(([request]) => request.action.kind === "snapshot")).toBe(true);
 });

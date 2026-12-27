@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
-import { WakeSettings, wakeLabel } from "./wake";
+import { WakeSettings, wakeLabel } from "./Wake";
 import { record } from "./fixtures";
 
 afterEach(cleanup);
