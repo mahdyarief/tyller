@@ -371,7 +371,7 @@ fn isolated_private_notes_and_removal() {
     let b = open(&f.workspace, &other).unwrap();
     assert!(b.page(None).unwrap().records.is_empty());
     assert!(remove(&f.workspace, &f.key.space).is_err());
-    let notes = f.dir().join("notes.md");
+    let notes = f.dir().join("MEMORY.md");
     assert!(notes.is_file());
     #[cfg(unix)]
     {

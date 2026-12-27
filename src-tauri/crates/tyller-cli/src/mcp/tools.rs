@@ -37,7 +37,8 @@ pub(super) fn description(op: &str) -> &'static str {
 
 pub(super) fn schema(op: &str) -> Value {
     match op {
-        "memory_list" | "memory_read" | "memory_remember" | "memory_update" | "memory_forget" | "memory_write" => {
+        "memory_list" | "memory_read" | "memory_remember" | "memory_update" | "memory_forget"
+        | "memory_write" => {
             let keys: &[&str] = match op {
                 "memory_list" => &[],
                 "memory_read" => &["document"],

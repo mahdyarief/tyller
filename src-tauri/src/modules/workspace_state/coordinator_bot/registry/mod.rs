@@ -153,8 +153,9 @@ pub(super) fn bridge(
     entry: &Entry,
     enabled: bool,
     automatic: bool,
+    memory: bool,
 ) -> Result<Option<grant::LaunchProof>, String> {
-    if !enabled {
+    if !enabled && (!memory || automatic) {
         return if automatic {
             Err("engine_grant_failed".into())
         } else {
@@ -169,6 +170,13 @@ pub(super) fn bridge(
         grant::Grant {
             key: key.clone(),
             tools: policy::tools()
+                .filter(|n| {
+                    if tyller_control_protocol::bot::MEMORY.contains(n) {
+                        memory
+                    } else {
+                        enabled
+                    }
+                })
                 .map(grant::ReadTool::parse)
                 .collect::<Result<_, _>>()?,
             expires: std::time::Instant::now() + std::time::Duration::from_secs(620),

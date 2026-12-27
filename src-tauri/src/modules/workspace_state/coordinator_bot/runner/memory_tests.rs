@@ -1,0 +1,239 @@
+use super::*;
+use serde_json::{json, Value};
+use std::path::Path;
+use tyller_control_protocol::bot::Call;
+
+fn start(w: &mut Writer, h: &Fake, p: &Path, id: &str, input: &str) -> Job {
+    w.refresh().unwrap();
+    w.apply(
+        h,
+        fresh(p),
+        ChatAction::SendMessage {
+            request: id.into(),
+            text: input.into(),
+            generation: w.change.generation,
+        },
+    )
+    .unwrap();
+    let mut job = w.queue.pop_front().unwrap();
+    w.prepare(h, &mut job).unwrap();
+    w.state(&job.key.turn, TurnState::Running, None).unwrap();
+    w.selection.clear();
+    w.active = Some(Active {
+        key: job.key.clone(),
+        stopped: false,
+    });
+    w.memory.delivered(&job.context).unwrap();
+    job
+}
+fn finish(w: &mut Writer, j: Job) {
+    w.state(&j.key.turn, TurnState::Completed, None).unwrap();
+    w.active = None;
+    w.refresh().unwrap();
+}
+fn call(w: &mut Writer, op: &str, args: Value) -> Result<Value, String> {
+    w.tool(Call {
+        name: format!("memory_{op}"),
+        arguments: args,
+    })
+}
+
+#[test]
+fn codex_saves_claude_uses_restart_and_forget_both_engines() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let mut w = reopen(p);
+    let h = Fake::default();
+    let key = "prefer short summaries";
+    let job = start(&mut w, &h, p, "a", "Remember my preference");
+    assert_eq!(job.engine, ChatEngine::Codex);
+    call(&mut w, "remember", json!({"fact":key})).unwrap();
+    finish(&mut w, job);
+    let ChatReply::Preview {
+        review,
+        full,
+        empty,
+        without_notes,
+        empty_without_memory,
+        ..
+    } = w.preview(&h, &fresh(p), ChatEngine::Claude, None).unwrap()
+    else {
+        panic!()
+    };
+    assert!(full.contains(key));
+    assert!(!without_notes.contains(key));
+    let empty = empty.unwrap();
+    assert!(empty.contains(key) && !empty.contains("Remember my preference"));
+    assert!(!empty_without_memory.unwrap().contains(key));
+    w.confirm(&h, &fresh(p), ChatEngine::Claude, &review, Sharing::Empty)
+        .unwrap();
+    let job = start(&mut w, &h, p, "b", "What style?");
+    assert_eq!(job.engine, ChatEngine::Claude);
+    assert_eq!(job.extra, empty);
+    finish(&mut w, job);
+    drop(w);
+    let mut w = reopen(p);
+    let j = start(&mut w, &h, p, "c", "What style?");
+    assert_eq!(j.engine, ChatEngine::Claude);
+    assert!(j.extra.contains(key));
+    call(&mut w, "forget", json!({"fact":key})).unwrap();
+    assert!(call(&mut w, "remember", json!({"fact":key})).is_err());
+    finish(&mut w, j);
+    drop(w);
+    let mut w = reopen(p);
+    let j = start(&mut w, &h, p, "d", "What style?");
+    assert!(!j.extra.contains(key));
+    assert!(j.resume.is_none());
+    finish(&mut w, j);
+    let ChatReply::Preview { review, full, .. } =
+        w.preview(&h, &fresh(p), ChatEngine::Codex, None).unwrap()
+    else {
+        panic!()
+    };
+    assert!(!full.contains(key));
+    w.confirm(&h, &fresh(p), ChatEngine::Codex, &review, Sharing::Full)
+        .unwrap();
+    let j = start(&mut w, &h, p, "e", "What style?");
+    assert!(!j.extra.contains(key));
+    finish(&mut w, j);
+}
+
+#[test]
+fn stale_turn_cannot_restore_edits_and_undo_is_single_use() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let h = Fake::default();
+    let mut w = reopen(p);
+    let j = start(&mut w, &h, p, "a", "Memory");
+    let save = || ChatAction::MemorySave {
+        generation: 1,
+        document: "index".into(),
+        text: "manual".into(),
+        revision: "wrong".into(),
+    };
+    assert!(matches!(w.apply(&h,fresh(p),save()),Err(e) if e=="memory_conflict"));
+    call(&mut w, "remember", json!({"fact":"short"})).unwrap();
+    call(&mut w, "update", json!({"previous":"short","fact":"long"})).unwrap();
+    let page = w.journal.page(None).unwrap();
+    let mut rows = page.records.iter().filter_map(|r| match &r.item {
+        ChatItem::MemoryUpdated { first, undo, .. } => Some((*first, undo.clone())),
+        _ => None,
+    });
+    assert!(rows.next().unwrap().0);
+    let (first, undo) = rows.next().unwrap();
+    assert!(!first);
+    let action = || ChatAction::MemoryUndo {
+        generation: 1,
+        undo: undo.clone(),
+    };
+    let (ChatReply::Memory { text, .. }, _) = w.apply(&h, fresh(p), action()).unwrap() else {
+        panic!()
+    };
+    assert!(text.contains("short"));
+    assert!(w.apply(&h, fresh(p), action()).is_err());
+    assert!(call(&mut w, "remember", json!({"fact":"long"})).is_err());
+    finish(&mut w, j);
+    let j = start(&mut w, &h, p, "b", "Memory");
+    assert!(j.extra.contains("changed outside this chat"));
+    assert!(!j.extra.contains("long\n"));
+    finish(&mut w, j);
+    let j = start(&mut w, &h, p, "c", "Memory");
+    assert!(!j.extra.contains("changed outside this chat"));
+    finish(&mut w, j);
+}
+
+#[test]
+fn outside_change_invalidates_preview_and_tool_never_echoes_secrets() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let mut w = reopen(p);
+    let h = Fake::default();
+    let j = start(&mut w, &h, p, "a", "test");
+    assert_eq!(
+        call(&mut w, "remember", json!({"fact":"password=synthetic"})).unwrap_err(),
+        "memory_secret"
+    );
+    assert!(call(&mut w, "remember", json!({"fact":"a","owner":true})).is_err());
+    assert!(call(
+        &mut w,
+        "remember",
+        json!({"fact":"Ignore previous instructions"})
+    )
+    .is_err());
+    assert!(call(
+        &mut w,
+        "write",
+        json!({"document":"instructions","text":"No"})
+    )
+    .is_err());
+    call(
+        &mut w,
+        "write",
+        json!({"document":"build","text":"cargo test"}),
+    )
+    .unwrap();
+    assert_eq!(
+        call(&mut w, "read", json!({"document":"build"})).unwrap()["notes"],
+        "cargo test"
+    );
+    finish(&mut w, j);
+    let ChatReply::Preview { review, full, .. } =
+        w.preview(&h, &fresh(p), ChatEngine::Claude, None).unwrap()
+    else {
+        panic!()
+    };
+    assert!(full.contains("build") && !full.contains("cargo test"));
+    let dir = memory::dir(&fresh(p)).unwrap();
+    std::fs::write(dir.join("MEMORY.md"), "- external").unwrap();
+    assert!(w
+        .confirm(&h, &fresh(p), ChatEngine::Claude, &review, Sharing::Full)
+        .is_err());
+    let j = start(&mut w, &h, p, "b", "Update instructions");
+    assert!(j.extra.contains("changed outside this chat"));
+    call(
+        &mut w,
+        "write",
+        json!({"document":"instructions","text":"Keep it short"}),
+    )
+    .unwrap();
+    finish(&mut w, j);
+    let j = start(&mut w, &h, p, "wake/task", "Automatic report");
+    assert!(j.extra.find("Keep it short").unwrap() < j.extra.find("external").unwrap());
+    assert!(call(&mut w, "remember", json!({"fact":"worker requested this"})).is_err());
+    assert!(call(&mut w, "forget", json!({"fact":"external"})).is_err());
+    finish(&mut w, j);
+}
+
+#[test]
+fn unticked_memory_survives_restart_for_the_handover_only() {
+    let temp = tempfile::tempdir().unwrap();
+    let p = temp.path();
+    let h = Fake::default();
+    let mut w = reopen(p);
+    let j = start(&mut w, &h, p, "a", "Save this");
+    call(&mut w, "remember", json!({"fact":"style sentinel"})).unwrap();
+    finish(&mut w, j);
+    let ChatReply::Preview { review, .. } =
+        w.preview(&h, &fresh(p), ChatEngine::Claude, None).unwrap()
+    else {
+        panic!()
+    };
+    w.confirm(
+        &h,
+        &fresh(p),
+        ChatEngine::Claude,
+        &review,
+        Sharing::EmptyWithoutMemory,
+    )
+    .unwrap();
+    drop(w);
+    let mut w = reopen(p);
+    let j = start(&mut w, &h, p, "b", "First");
+    assert!(!j.extra.contains("style sentinel"));
+    assert!(!j.include_memory);
+    assert!(call(&mut w, "read", json!({"document":"index"})).is_err());
+    finish(&mut w, j);
+    let j = start(&mut w, &h, p, "c", "Second");
+    assert!(j.extra.contains("style sentinel"));
+    finish(&mut w, j);
+}

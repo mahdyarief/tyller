@@ -62,8 +62,8 @@ impl Host for Profile {
     fn work(&self, _: &Context) -> Result<context::Work, String> {
         Ok(Default::default())
     }
-    fn notes(&self, _: &Context) -> Result<String, String> {
-        unreachable!()
+    fn notes(&self, c: &Context) -> Result<String, String> {
+        context::notes(c)
     }
     fn current(&self, c: &Context, action: &ChatAction) -> bool {
         !self.revoked.load(SeqCst)

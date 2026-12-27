@@ -12,6 +12,7 @@ mod context;
 mod contract;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod launch;
+mod memory;
 pub use contract::*;
 
 pub struct Context {
@@ -42,7 +43,10 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::ConfigureWake { enabled, .. } => grant.manage && (!enabled || grant.assign),
             ChatAction::AssignWake { .. } | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
-            ChatAction::ConfirmEngine { .. }
+            ChatAction::MemoryRead { .. }
+            | ChatAction::MemorySave { .. }
+            | ChatAction::MemoryUndo { .. }
+            | ChatAction::ConfirmEngine { .. }
             | ChatAction::SelectEngine { .. }
             | ChatAction::ListModels { .. }
             | ChatAction::SetChoice { .. } => grant.manage,
@@ -52,6 +56,14 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
 fn validate(request: &ChatRequest) -> Result<(), String> {
     let valid_id = |id: &str| !id.trim().is_empty() && id.len() <= 128;
     let valid = match &request.action {
+        ChatAction::MemoryRead { document, .. } => valid_id(document),
+        ChatAction::MemorySave {
+            document,
+            revision,
+            text,
+            ..
+        } => valid_id(document) && valid_id(revision) && text.len() <= CONTEXT_BYTES,
+        ChatAction::MemoryUndo { undo, .. } => valid_id(undo),
         ChatAction::SendMessage { request, text, .. } => {
             valid_id(request)
                 && !request.starts_with("wake/")

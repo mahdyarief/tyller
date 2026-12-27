@@ -900,3 +900,26 @@ fn agent_wait_ends_at_once_when_the_client_closes_the_pipe() {
     assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
     assert!(output.try_recv().is_err(), "a closed pipe gets no answer");
 }
+
+#[test]
+fn memory_only_bridge_exposes_no_agent_or_file_capabilities() {
+    let mut backend = Fake::new(MEMORY);
+    let list = request(1, "tools/list", json!({}));
+    let response = backend.handle(State::Ready, &list).unwrap();
+    let tools = response["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), MEMORY.len());
+    for tool in tools {
+        assert!(MEMORY.contains(&tool["name"].as_str().unwrap()));
+        assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+    }
+    let save = request(
+        2,
+        "tools/call",
+        json!({"name":"memory_remember","arguments":{"fact":"Owner prefers summaries"}}),
+    );
+    backend.handle(State::Ready, &save).unwrap();
+    assert_eq!(backend.calls.len(), 1);
+    let mut worker = Fake::new(&["task_list"]);
+    assert!(worker.handle(State::Ready, &save).unwrap()["error"].is_object());
+    assert!(worker.calls.is_empty());
+}

@@ -7,6 +7,22 @@ use TurnState::*;
 
 impl Index {
     pub(super) fn valid(&self, r: &ChatRecord) -> bool {
+        if let ChatItem::MemoryUpdated {
+            document,
+            fact,
+            undo,
+            ..
+        } = &r.item
+        {
+            return r.request.is_none()
+                && r.source == "bot"
+                && document.len() <= 40
+                && fact.len() <= 512
+                && undo.len() <= 32
+                && r.turn
+                    .as_ref()
+                    .is_none_or(|t| self.active.as_ref() == Some(t));
+        }
         if let ChatItem::Choice { pending, .. } = r.item {
             return r.turn.is_none()
                 && r.request.is_none()
