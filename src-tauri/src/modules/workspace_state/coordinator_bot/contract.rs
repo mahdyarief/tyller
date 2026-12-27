@@ -1,3 +1,4 @@
+pub use super::registry::ChatEngine;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -30,8 +31,6 @@ pub struct TurnKey {
     pub generation: u64,
     pub turn: String,
 }
-
-pub use super::registry::ChatEngine;
 
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -318,7 +317,15 @@ pub enum ChatReason {
     ReadOnly,
     AgentDisabled,
     LauncherUnavailable,
+    #[cfg_attr(
+        not(all(target_os = "linux", target_arch = "x86_64")),
+        allow(dead_code, reason = "Linux x64 launcher only")
+    )]
     InstallChanged,
+    #[cfg_attr(
+        not(all(target_os = "linux", target_arch = "x86_64")),
+        allow(dead_code, reason = "Linux x64 launcher only")
+    )]
     LoginRequired,
     BridgeUnavailable,
     SettingsUnavailable,
@@ -448,10 +455,7 @@ pub use wake::*;
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(
     not(target_os = "linux"),
-    allow(
-        dead_code,
-        reason = "The shared IPC schema includes Linux-only policy operations"
-    )
+    allow(dead_code, reason = "Linux-only IPC policy operations")
 )]
 pub enum PolicyEdit {
     List {},
