@@ -23,7 +23,7 @@ pub(super) fn description(op: &str) -> &'static str {
         "manage_layout" => "Split existing tabs, resize, focus or restore the terminal layout without closing sessions.",
         "show_diff" => "Show a working-tree or staged Git diff without editing the repository.",
         "open_file" => "Open a file in the Tyller editor.",
-        "show_preview" => "Show a file preview in the Tyller editor.",
+        "show_preview" => crate::PREVIEW_GUIDE,
         "get_diagnostics" => "Read editor diagnostics for a file, optionally paginated.",
         _ => "",
     }
