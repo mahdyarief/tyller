@@ -47,6 +47,10 @@ pub trait Journal: Send {
     fn read(&self, seq: u64) -> Result<Option<ChatRecord>, String>;
     /// Exclusive cursor. None selects the newest page. Return oldest first.
     fn page(&self, before: Option<u64>) -> Result<ChatPage, String>;
+    fn metadata(&self, activation: u64) -> Result<(ChatEngine, ChatChanged), String> {
+        let snapshot = self.snapshot(activation)?;
+        Ok((snapshot.engine, snapshot.change))
+    }
     fn snapshot(&self, activation: u64) -> Result<ChatSnapshot, String>;
 }
 
@@ -273,20 +277,19 @@ impl Journal for Handle {
     fn page(&self, before: Option<u64>) -> Result<ChatPage, String> {
         self.lock()?.page(before)
     }
+    fn metadata(&self, activation: u64) -> Result<(ChatEngine, ChatChanged), String> {
+        Ok(self.lock()?.metadata(activation))
+    }
     fn snapshot(&self, activation: u64) -> Result<ChatSnapshot, String> {
         let w = self.lock()?;
         let i = &w.index;
+        let (engine, change) = w.metadata(activation);
         Ok(ChatSnapshot {
             cli_only: None,
             can_assign: false,
             can_stop: false,
-            change: ChatChanged {
-                activity: None,
-                activation_epoch: activation,
-                generation: i.generation,
-                revision: i.revision,
-            },
-            engine: i.engine.unwrap_or(registry::DEFAULT),
+            change,
+            engine,
             available: false,
             active_turn: i.active.clone(),
             state: i
@@ -302,6 +305,18 @@ impl Journal for Handle {
 }
 
 impl Writer {
+    fn metadata(&self, activation: u64) -> (ChatEngine, ChatChanged) {
+        (
+            self.index.engine.unwrap_or(registry::DEFAULT),
+            ChatChanged {
+                activity: None,
+                activation_epoch: activation,
+                generation: self.index.generation,
+                revision: self.index.revision,
+            },
+        )
+    }
+
     fn page(&self, before: Option<u64>) -> Result<ChatPage, String> {
         let mut records = Vec::new();
         let mut next_before = None;

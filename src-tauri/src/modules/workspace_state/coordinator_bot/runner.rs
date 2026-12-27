@@ -160,7 +160,7 @@ impl Writer {
     }
 
     fn refresh(&mut self) -> Result<ChatChanged, String> {
-        let mut change = self.journal.snapshot(self.change.activation_epoch)?.change;
+        let mut change = self.journal.metadata(self.change.activation_epoch)?.1;
         if self.active.is_some() {
             change.activity = self.change.activity.take();
         }

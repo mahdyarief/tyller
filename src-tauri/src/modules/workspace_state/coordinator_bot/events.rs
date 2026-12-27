@@ -60,7 +60,7 @@ pub(crate) struct Batch {
 }
 impl Batch {
     pub(super) fn append(&self, j: &mut dyn Journal) -> Result<ChatChanged, String> {
-        let engine = j.snapshot(self.activation)?.engine;
+        let engine = j.metadata(self.activation)?.0;
         for item in &self.items {
             j.append(
                 ChatRecord {
@@ -78,7 +78,7 @@ impl Batch {
                 Durability::Sync,
             )?;
         }
-        Ok(j.snapshot(self.activation)?.change)
+        Ok(j.metadata(self.activation)?.1)
     }
     pub(crate) fn deliver(self, app: &AppHandle) {
         let result =
