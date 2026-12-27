@@ -87,10 +87,11 @@ def arguments():
         'shell_tool shell_snapshot shell_snapshot_v2 unified_exec hooks plugins apps '
         'multi_agent remote_plugin external_agent_memory_import mcp_connection_sharing '
         'mcp_lazy_stdio_startup skill_mcp_dependency_install tool_call_mcp_elicitation '
-        'guardian_approval in_app_browser tool_suggest plugin_sharing code_mode code_mode_host '
+        'guardian_approval in_app_browser tool_suggest plugin_sharing code_mode '
         'code_mode_only code_mode_only_strict_3p_tools code_mode_tool_search '
         'non_prefixed_mcp_tool_names goals image_generation view_image incremental_tools '
-        'incremental_tools_legacy'
+        'incremental_tools_legacy multi_agent_v2 multi_agent_v2_dynamic_tools '
+        'multi_agent_mode runtime_agent_instances'
     ).split():
         args.extend(['--disable', feature])
     return args
@@ -125,6 +126,9 @@ def command(confined, probe):
                       (BINARY, '/bin/' + ENGINE), (PROFILE, '/private'),
                       (root / 'bridge', '/bridge'), (root / 'transport', '/transport')):
         cmd.extend(['--ro-bind', str(src), dest])
+    if ENGINE == 'codex':
+        helper = pathlib.Path(BINARY).with_name('codex-code-mode-host')
+        cmd.extend(['--ro-bind', str(helper), '/bin/codex-code-mode-host'])
     cmd.extend(['--symlink', '/private/' + login, '/home/test/.' + ENGINE + '/' + login])
     return [*cmd, '--', '/guard', str(work), '/bin/' + ENGINE, *args], {}
 

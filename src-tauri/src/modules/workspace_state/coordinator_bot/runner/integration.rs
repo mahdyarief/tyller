@@ -26,13 +26,24 @@ assert read()['method']=='initialize'
 send(id=1,result=dict(userAgent='tyller/0.180.0 (Linux)'))
 assert read()['method']=='initialized'
 send(method='remoteControl/status/changed',params=dict(status='disabled'))
+assert read()['method']=='model/list'
+send(id=5,result=dict(data=[dict(model='listed',isDefault=True,hidden=False)]))
 p=read()['params']
 assert p['ephemeral'] and p['approvalPolicy']=='never' and p['sandbox']=='read-only'
+assert 'model' not in p and p['threadSource']=='user'
+allowed='task_list agent_list agent_status task_create task_update agent_spawn agent_assign task_send file_read file_write recipe_run'.split()
+for key in list(p['config']):
+    if key.endswith('.approval_mode'):
+        assert key in ['mcp_servers.tyller.tools.'+a+'.approval_mode' for a in allowed]
+        assert p['config'].pop(key)=='approve'
 assert p['config']==dict({'mcp_servers.tyller.command':'tyller-bridge','mcp_servers.tyller.args':[],'mcp_servers.tyller.required':True},apps={'_default':dict(enabled=False)},plugins={},web_search='disabled',features=dict(shell_tool=False,apps=False,plugins=False,unified_exec=False,hooks=False))
-assert p['developerInstructions'].endswith('Do not use code mode.\n')
-send(id=2,result=dict(thread=dict(id='thread'),model='gpt-5.4',instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+assert 'mcp__tyller__task_list' in p['developerInstructions']
+send(id=2,result=dict(thread=dict(id='thread'),model='listed',instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
 for status in ('starting','ready'):
     send(method='mcpServer/startupStatus/updated',params=dict(threadId='thread',name='tyller',status=status,error=None))
+inventory=read()
+assert inventory['method']=='mcpServerStatus/list' and inventory['params']==dict(threadId='thread',detail='toolsAndAuthOnly')
+send(id=6,result=dict(data=[dict(name='tyller',runtimeStatus='connected',tools=dict(task_list=dict(name='task_list')))]))
 req=read()
 text=req['params']['input'][0]['text']
 assert text in ('hold','finish')

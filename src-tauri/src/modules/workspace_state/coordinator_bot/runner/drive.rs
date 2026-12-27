@@ -156,9 +156,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
 
 fn safe_reason(reason: &str) -> String {
     match reason {
-        "quota_exhausted" | "login_required" | "engine_unavailable" | "engine_operation_denied" => {
-            reason.into()
-        }
+        "quota_exhausted"
+        | "login_required"
+        | "model_unavailable"
+        | "engine_unavailable"
+        | "engine_operation_denied" => reason.into(),
         _ => "engine_failed".into(),
     }
 }
@@ -193,7 +195,11 @@ fn pump(
             Err(e)
                 if matches!(
                     e.as_str(),
-                    "quota_exhausted" | "login_required" | "engine_operation_denied"
+                    "quota_exhausted"
+                        | "login_required"
+                        | "model_unavailable"
+                        | "engine_unavailable"
+                        | "engine_operation_denied"
                 ) =>
             {
                 return Ok(Outcome::Failed(e))

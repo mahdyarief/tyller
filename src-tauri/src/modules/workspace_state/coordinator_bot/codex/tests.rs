@@ -23,24 +23,32 @@ sys.stderr.flush()
 send(id=1,result=dict(userAgent='tyller/0.180.0 (Linux)'))
 assert read()['method']=='initialized'
 send(method='remoteControl/status/changed',params=dict(status='disabled'))
+assert read()['method']=='model/list'
+send(id=5,result=dict(data=[dict(model='listed',isDefault=True,hidden=False)]))
 req=read()
-assert req['params']['model']=='gpt-5.4'
+assert 'model' not in req['params'] and req['params']['threadSource']=='user'
 assert req['method']=='thread/start' and req['params']['ephemeral']
-send(id=2,result=dict(thread=dict(id='thread'),model='gpt-5.4',instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+send(id=2,result=dict(thread=dict(id='thread'),model='listed',instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
 for status in ('starting','ready'):
     send(method='mcpServer/startupStatus/updated',params=dict(threadId='thread',name='tyller',status=status,error=None))
+inventory=read()
+assert inventory['method']=='mcpServerStatus/list' and inventory['params']==dict(threadId='thread',detail='toolsAndAuthOnly')
+send(id=6,result=dict(data=[dict(name='tyller',runtimeStatus='connected',tools=dict(task_list=dict(name='task_list')))]))
 assert read()['params']['input'][0]['text']=='hello'
 "#;
 const TURN: &str =
     "send(method='account/updated',params={})\nsend(id=3,result=dict(turn=dict(id='turn')))\n";
 const DONE: &str = "event('turn/completed',turn=dict(id='turn',status='completed'))\n";
 fn fake(parts: &[&str]) -> Box<Session> {
+    fake_model(parts, None)
+}
+fn fake_model(parts: &[&str], model: Option<String>) -> Box<Session> {
     let mut cmd = Command::new("/usr/bin/python3");
     cmd.args(["-I", "-S", "-c", &format!("{START}{}", parts.concat())]);
     Box::new(
         Session::open(
             Transport::spawn(cmd).unwrap(),
-            None,
+            model,
             String::new(),
             "hello".into(),
         )
@@ -115,7 +123,6 @@ fn login_quota_and_version() {
         "engine_unavailable"
     );
     assert!(Transport::spawn(Command::new("/nonexistent/tyller-test")).is_err());
-    assert!(!super::Codex.available());
 }
 #[test]
 fn denies_requests_and_ambient_tools() {
@@ -219,7 +226,7 @@ fn unverified_version_or_remote_control_is_denied() {
 }
 
 #[test]
-fn only_scoped_bridge_events_and_exact_disabled_warning() {
+fn only_scoped_bridge_events_and_missing_host_fails_closed() {
     let notice = format!(
         "send(method='warning',params=dict(message='{}'))\n",
         super::protocol::CODE_MODE_DISABLED
@@ -227,7 +234,8 @@ fn only_scoped_bridge_events_and_exact_disabled_warning() {
     let event = |server: &str, tool: &str| {
         format!("event('item/started',turnId='turn',item=dict(type='mcpToolCall',server='{server}',tool='{tool}'))\n")
     };
-    let mut s = fake(&[THREAD, TURN, &notice, &event("tyller", "task_list"), DONE]);
+    assert_eq!(error(&[THREAD, TURN, &notice]), "engine_unavailable");
+    let mut s = fake(&[THREAD, TURN, &event("tyller", "task_list"), DONE]);
     assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
     assert!(matches!(
         s.next(WAIT).unwrap(),
@@ -248,7 +256,15 @@ fn only_scoped_bridge_events_and_exact_disabled_warning() {
 #[test]
 fn denies_alternate_mcp_before_sending_the_prompt() {
     for altered in [
-        THREAD.replace("model='gpt-5.4'", "model='gpt-5.5'"),
+        THREAD.replace("runtimeStatus='connected'", "runtimeStatus='failed'"),
+        THREAD.replace(
+            "task_list=dict(name='task_list')",
+            "shell=dict(name='shell')",
+        ),
+        THREAD.replace(
+            "task_list=dict(name='task_list')",
+            "task_list=dict(name='wrong')",
+        ),
         THREAD.replace("name='tyller'", "name='codex_apps'"),
         THREAD.replace("instructionSources=[]", "instructionSources=['local']"),
         THREAD.replace("('starting','ready')", "('starting','failed')"),
@@ -259,5 +275,30 @@ fn denies_alternate_mcp_before_sending_the_prompt() {
 
 #[test]
 fn rejects_missing_model_metadata() {
-    assert_eq!(error(&[THREAD, TURN, "send(method='warning',params=dict(threadId='thread',message='Model metadata for default not found.'))"]), "engine_unavailable");
+    assert_eq!(error(&[THREAD, TURN, "send(method='warning',params=dict(threadId='thread',message='Model metadata for default not found.'))"]), "model_unavailable");
+}
+
+#[test]
+fn only_listed_overrides_and_the_reported_default_are_usable() {
+    for fixture in [
+        THREAD.replace("hidden=False", "hidden=True"),
+        THREAD.replace("isDefault=True", "isDefault=False"),
+        THREAD.replace(
+            "model='listed',instructionSources",
+            "model='wrong',instructionSources",
+        ),
+    ] {
+        assert_eq!(error(&[&fixture]), "model_unavailable");
+    }
+    let mut missing = fake_model(&[THREAD], Some("unlisted".into()));
+    assert_eq!(
+        missing.next(WAIT).err().as_deref(),
+        Some("model_unavailable")
+    );
+    let fixture = THREAD.replace("isDefault=True", "isDefault=False").replace(
+        "'model' not in req['params']",
+        "req['params']['model']=='listed'",
+    );
+    let mut ok = fake_model(&[&fixture, TURN, DONE], Some("listed".into()));
+    assert!(matches!(ok.next(WAIT), Ok(Some(Event::Started { .. }))));
 }

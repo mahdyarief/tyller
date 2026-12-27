@@ -366,12 +366,18 @@ impl Writer {
                 if automatic
                     || matches!(
                         reason,
-                        Some("quota_exhausted" | "login_required" | "engine_unavailable")
+                        Some(
+                            "quota_exhausted"
+                                | "login_required"
+                                | "model_unavailable"
+                                | "engine_unavailable"
+                        )
                     ) =>
             {
                 self.pause(match reason {
                     Some("quota_exhausted") => "Quota exhausted",
                     Some("login_required") => "Login required",
+                    Some("model_unavailable") => "Model not available for this CLI",
                     Some("engine_unavailable") => "Engine unavailable",
                     _ => "Engine failed",
                 })?;

@@ -9,10 +9,24 @@ use std::{
 const INVALID: &str = "invalid_engine_response";
 const DENIED: &str = "engine_operation_denied";
 
+const MODEL: &str = "model_unavailable";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Init,
+    Models,
+    Thread,
+    Startup,
+    Inventory,
+    Turn,
+    Running,
+}
+
 pub(super) struct Session {
     io: Transport,
-    phase: u64,
-    bridge_ready: bool,
+    phase: Phase,
+    pages: u8,
+    expected_model: String,
     thread: String,
     turn: String,
     model: Option<String>,
@@ -49,6 +63,7 @@ fn bridge_item(item: &Value) -> bool {
 fn failure(error: &Value) -> String {
     let info = &error["codexErrorInfo"];
     match (error["code"].as_i64(), info.as_str()) {
+        (_, Some("modelNotFound" | "modelUnavailable" | "unsupportedModel")) => MODEL,
         (Some(429), _) | (_, Some("usageLimitExceeded")) => "quota_exhausted",
         (Some(401), _) | (_, Some("unauthorized")) => "login_required",
         _ => "engine_failed",
@@ -63,12 +78,6 @@ impl Session {
         context: String,
         input: String,
     ) -> Result<Self, String> {
-        // The default model may require code mode for third-party tools.
-        // Only this profile exposed the direct Tyller namespace without it.
-        if model.as_deref().is_some_and(|m| m != "gpt-5.4") {
-            return Err(super::UNAVAILABLE.into());
-        }
-        let model = Some("gpt-5.4".to_owned());
         io.send(json!({"id":1,"method":"initialize","params":{
             "clientInfo":{"name":"tyller","version":env!("CARGO_PKG_VERSION")},
             "capabilities":{"experimentalApi":false}
@@ -78,21 +87,30 @@ impl Session {
             model,
             context,
             input,
-            phase: 1,
-            bridge_ready: false,
+            phase: Phase::Init,
+            pages: 0,
+            expected_model: String::new(),
             thread: String::new(),
             turn: String::new(),
             early: VecDeque::new(),
             pending: VecDeque::new(),
             finalized: HashSet::new(),
-            deadline: Instant::now() + Duration::from_secs(15),
+            deadline: Instant::now() + Duration::from_secs(30),
             ended: false,
             cancelled: false,
         })
     }
 
     fn reply(&mut self, v: Value) -> Result<(), String> {
-        if v["id"].as_u64() != Some(self.phase) || self.phase > 3 {
+        let expected = match self.phase {
+            Phase::Init => 1,
+            Phase::Models => 5,
+            Phase::Thread => 2,
+            Phase::Inventory => 6,
+            Phase::Turn => 3,
+            _ => return Err(INVALID.into()),
+        };
+        if v["id"].as_u64() != Some(expected) {
             return Err(INVALID.into());
         }
         if !v["error"].is_null() {
@@ -100,14 +118,33 @@ impl Session {
         }
         let r = &v["result"];
         match self.phase {
-            1 => {
+            Phase::Init => {
                 let agent = id(&r["userAgent"])?;
                 if agent.split_whitespace().next() != Some("tyller/0.180.0") {
                     return Err(super::UNAVAILABLE.into());
                 }
                 self.io.send(json!({"method":"initialized","params":{}}))?;
-                self.io.send(json!({"id":2,"method":"thread/start","params":{
-                    "ephemeral":true,"model":self.model,"sandbox":"read-only","approvalPolicy":"never",
+                self.phase = Phase::Models;
+                self.io.send(json!({"id":5,"method":"model/list","params":{"includeHidden":false,"limit":100}}))?;
+            }
+            Phase::Models => {
+                self.pages += 1;
+                let selected = r["data"].as_array().ok_or(INVALID)?.iter().find(|row| {
+                    row["hidden"] == false
+                        && match self.model.as_deref() {
+                            Some(name) => row["model"] == name,
+                            None => row["isDefault"] == true,
+                        }
+                });
+                let Some(row) = selected else {
+                    if self.pages < 8 && r["nextCursor"].is_string() {
+                        return self.io.send(json!({"id":5,"method":"model/list","params":{"includeHidden":false,"limit":100,"cursor":r["nextCursor"]}}));
+                    }
+                    return Err(MODEL.into());
+                };
+                self.expected_model = id(&row["model"])?.into();
+                let mut params = json!({
+                    "threadSource":"user","ephemeral":true,"sandbox":"read-only","approvalPolicy":"never",
                     "config":{
                         "mcp_servers.tyller.command":"tyller-bridge",
                         "mcp_servers.tyller.args":[],
@@ -116,13 +153,28 @@ impl Session {
                         "plugins":{},"web_search":"disabled",
                         "features":{"shell_tool":false,"apps":false,"plugins":false,"unified_exec":false,"hooks":false}
                     },
-                    "developerInstructions":format!("Use the direct mcp__tyller namespace for authorized tools, e.g. mcp__tyller.task_list. Do not use code mode.\n{}",self.context)
-                }}))?;
+                    "developerInstructions":format!("Use only Tyller tools via functions.exec, for example text(await tools.mcp__tyller__task_list({{}})). Never use native agents or file edits.\n{}",self.context)
+                });
+                if let Some(model) = &self.model {
+                    params["model"] = json!(model);
+                }
+                // Only the private bridge can admit these calls. The host checks
+                // each grant and any human decision before an effect.
+                for tool in super::super::policy::tools() {
+                    params["config"][format!("mcp_servers.tyller.tools.{tool}.approval_mode")] =
+                        json!("approve");
+                }
+                self.phase = Phase::Thread;
+                self.io
+                    .send(json!({"id":2,"method":"thread/start","params":params}))?;
             }
-            2 => {
+            Phase::Thread => {
+                self.phase = Phase::Startup;
                 self.thread = id(&r["thread"]["id"])?.into();
-                if r["model"] != "gpt-5.4"
-                    || r["sandbox"]["type"] != "readOnly"
+                if r["model"] != self.expected_model {
+                    return Err(MODEL.into());
+                }
+                if r["sandbox"]["type"] != "readOnly"
                     || r["sandbox"]["networkAccess"] != false
                     || r["approvalPolicy"] != "never"
                     || r["instructionSources"]
@@ -132,7 +184,31 @@ impl Session {
                     return Err(DENIED.into());
                 }
             }
-            3 if self.bridge_ready => {
+            Phase::Inventory => {
+                let servers = r["data"].as_array().ok_or(INVALID)?;
+                if !r["nextCursor"].is_null()
+                    || servers.len() != 1
+                    || servers[0]["name"] != "tyller"
+                    || servers[0]["runtimeStatus"] != "connected"
+                    || !servers[0]["toolsError"].is_null()
+                    || servers[0]["tools"].as_object().is_none_or(|tools| {
+                        !tools.contains_key("task_list")
+                            || tools.iter().any(|(name, t)| {
+                                t["name"] != *name
+                                    || !tyller_control_protocol::bot::TOOLS.contains(&name.as_str())
+                            })
+                    })
+                {
+                    return Err(DENIED.into());
+                }
+                self.phase = Phase::Turn;
+                self.io.send(json!({"id":3,"method":"turn/start","params":{"threadId":self.thread,
+                    "input":[{"type":"text","text":self.input,"text_elements":[]}],
+                    "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
+                }}))?;
+            }
+            Phase::Turn => {
+                self.phase = Phase::Running;
                 self.turn = id(&r["turn"]["id"])?.into();
                 self.pending.push_back(Event::Started {
                     thread: self.thread.clone(),
@@ -142,7 +218,6 @@ impl Session {
             }
             _ => return Err(INVALID.into()),
         }
-        self.phase += 1;
         Ok(())
     }
 
@@ -184,8 +259,7 @@ impl Session {
         let p = &v["params"];
         match method {
             "mcpServer/startupStatus/updated" => {
-                if self.phase != 3
-                    || self.bridge_ready
+                if self.phase != Phase::Startup
                     || p["threadId"] != self.thread
                     || p["name"] != "tyller"
                     || !p["error"].is_null()
@@ -194,23 +268,28 @@ impl Session {
                 }
                 match p["status"].as_str() {
                     Some("starting") => return Ok(()),
-                    Some("ready") => self.bridge_ready = true,
+                    Some("ready") => self.phase = Phase::Inventory,
                     _ => return Err(DENIED.into()),
                 }
-                self.io.send(json!({"id":3,"method":"turn/start","params":{"threadId":self.thread,
-                    "input":[{"type":"text","text":self.input,"text_elements":[]}],
-                    "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
-                }}))?;
-                return Ok(());
+                return self
+                    .io
+                    .send(json!({"id":6,"method":"mcpServerStatus/list","params":{
+                        "threadId":self.thread,"detail":"toolsAndAuthOnly"
+                    }}));
             }
-            "warning" if p["message"] == CODE_MODE_DISABLED => return Ok(()),
+            "warning" if p["message"] == CODE_MODE_DISABLED => {
+                return Err(super::UNAVAILABLE.into())
+            }
             // A fallback model description can change which tools are exposed.
             "warning"
                 if p["message"]
                     .as_str()
                     .is_some_and(|m| m.starts_with("Model metadata for ")) =>
             {
-                return Err(super::UNAVAILABLE.into())
+                // No usable model exists. Drop the process group immediately,
+                // preserving the actionable error even without an interrupt ack.
+                self.ended = true;
+                return Err(MODEL.into());
             }
             "remoteControl/status/changed" => {
                 return if p["status"] == "disabled" {
@@ -235,11 +314,11 @@ impl Session {
             }
             _ => (),
         }
-        if self.phase == 3 && self.early.len() < 32 {
+        if self.phase == Phase::Turn && self.early.len() < 32 {
             self.early.push_back(v);
             return Ok(());
         }
-        if self.phase != 4 || p["threadId"] != self.thread {
+        if self.phase != Phase::Running || p["threadId"] != self.thread {
             return Err(INVALID.into());
         }
         let turn = if matches!(method, "turn/started" | "turn/completed") {
@@ -252,6 +331,10 @@ impl Session {
         }
         match method {
             "turn/started"
+            | "turn/moderationMetadata"
+            | "model/verification"
+            | "model/safetyBuffering/updated"
+            | "item/mcpToolCall/progress"
             | "item/reasoning/summaryTextDelta"
             | "item/reasoning/textDelta"
             | "item/reasoning/summaryPartAdded" => (),
@@ -303,7 +386,7 @@ impl Stream for Session {
             if self.ended || Instant::now() >= self.deadline {
                 return Err("engine_timeout".into());
             }
-            let early = if self.phase == 4 {
+            let early = if self.phase == Phase::Running {
                 self.early.pop_front()
             } else {
                 None
@@ -324,7 +407,7 @@ impl Stream for Session {
     }
 
     fn cancel(&mut self) -> Result<(), String> {
-        if !self.cancelled && !self.ended && self.phase == 4 {
+        if !self.cancelled && !self.ended && self.phase == Phase::Running {
             self.cancelled = true;
             self.io.send(json!({"id":4,"method":"turn/interrupt","params":{"threadId":self.thread,"turnId":self.turn}}))?;
         } else {
@@ -334,7 +417,7 @@ impl Stream for Session {
     }
 
     fn end(mut self: Box<Self>, timeout: Duration) -> Result<(), String> {
-        if self.ended || self.phase < 3 {
+        if self.ended || !matches!(self.phase, Phase::Turn | Phase::Running) {
             return Ok(());
         }
         self.cancel()?;

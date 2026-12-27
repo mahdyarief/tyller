@@ -173,6 +173,7 @@ it("keeps history without Codex and opens terminal mode only by hand", async () 
   ));
   await screen.findByText("Hello");
   expect(screen.getByText(/Codex is unavailable/)).toBeTruthy();
+  expect(screen.getByText(/Codex 0.180.0 and its code-mode host/)).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
   const summary = screen.getByText("Terminal mode");
   expect(summary.closest("details")?.open).toBe(false);
@@ -317,4 +318,15 @@ it("names the supported Claude build when the launcher is unavailable", async ()
   await screen.findByText(/Claude Code 2.1.358/);
   expect(screen.queryByText(/CLI restrictions only/)).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("shows the Codex fallback and the available Claude switch", async () => {
+  api.request.mockResolvedValue({
+    ...reply({ engine: "codex", cliOnly: true }),
+    engines: ["codex", "claude"],
+  });
+  mount();
+  await screen.findByText(/CLI restrictions only/);
+  expect(screen.getByRole("button", { name: "Switch to Claude Code" })).toBeTruthy();
+  expect(screen.getByRole("textbox")).toBeTruthy();
 });

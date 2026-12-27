@@ -87,6 +87,8 @@ int main(int argc, char **argv) {
     allow(rules, "/usr/lib64", READ | EXEC);
     allow(rules, "/bin", READ);
     allow(rules, argv[2], EXEC);
+    if (!strcmp(argv[2], "/bin/codex"))
+        allow(rules, "/bin/codex-code-mode-host", EXEC);
     allow(rules, "/bin/tyller-bridge", EXEC);
     allow(rules, "/private", LANDLOCK_ACCESS_FS_READ_FILE);
     allow(rules, "/tmp", ALL & ~EXEC);

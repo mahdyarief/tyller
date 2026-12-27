@@ -31,6 +31,7 @@ it("labels history and explains recovery without raw engine diagnostics", () => 
     ["quota_exhausted", "Wait"],
     ["login_required", "Sign in"],
     ["engine_unavailable", "installation"],
+    ["model_unavailable", "Model not available for this CLI"],
   ]) {
     expect(
       historyLabel({

@@ -22,6 +22,7 @@ const actions: Record<string, string> = {
   quota_exhausted:
     "Quota exhausted. Wait for the limit to reset or select another engine.",
   login_required: "Sign in using the CLI, then send a new message.",
+  model_unavailable: "Model not available for this CLI. Clear the Coordinator model setting to use the CLI default.",
   engine_unavailable:
     "Check the CLI installation and verified launcher, or select another engine.",
   stale_context: "Settings changed. Review the engine and send a new message.",
