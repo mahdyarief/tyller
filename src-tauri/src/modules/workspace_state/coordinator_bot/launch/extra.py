@@ -2,6 +2,7 @@
 # Only Rust-generated mount names are accepted. Never import a shell environment.
 endpoints = {
     'antigravity': {b'daily-cloudcode-pa.googleapis.com:443', b'oauth2.googleapis.com:443'},
+    'commandcode': {b'api.commandcode.ai:443'},
     'kilo': {b'ai-gateway.kilo.ai:443'},
     'openclaude': {b'api.anthropic.com:443', b'platform.claude.com:443', b'claude.ai:443'},
 }[ENGINE]
@@ -16,7 +17,12 @@ def command(confined, probe):
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         env[key] = proxy
     env['NO_PROXY'] = '127.0.0.1,localhost'
-    if ENGINE == 'antigravity':
+    if ENGINE == 'commandcode':
+        if not probe and args != ['acp']:
+            sys.exit(2)
+        env['NODE_USE_ENV_PROXY'] = '1'
+        args = ['/bin/pkg/dist/index.mjs', '--version' if probe else 'acp']
+    elif ENGINE == 'antigravity':
         if not probe and args != ['acp']:
             sys.exit(2)
         args = ['--version'] if probe else [
@@ -70,6 +76,20 @@ def command(confined, probe):
             marker = root / 'unified'
             marker.touch()
             cmd.extend(['--ro-bind', str(marker), '/home/test/' + LOGIN + '-session'])
+    if ENGINE == 'commandcode':
+        config = root / 'settings.json'
+        config.write_text(json.dumps({'permissions': {
+            'defaultMode': 'dont-ask',
+            'allow': ['mcp__tyller__*'],
+            'deny': [
+                'Shell', 'PowerShell', 'Read', 'Edit', 'Write', 'WebFetch', 'WebSearch',
+                'Agent', 'run_command', 'shell_*', 'monitor_*', 'task_*', 'agent_*',
+                'activate_skill', 'ask_user_question', 'get_diagnostics', 'vision',
+                'artifact_*', 'canvas_*', 'cron_*', 'schedule_wakeup', 'todo_write',
+                'plan_review', 'enter_plan_mode', 'exit_plan_mode', 'taste', '*_taste_file',
+            ],
+        }}))
+        cmd.extend(['--ro-bind', str(config), '/home/test/.commandcode/settings.json'])
     if PACKAGE:
         cmd.extend(['--ro-bind', PACKAGE, '/bin/pkg'])
     if LOGIN and not probe:

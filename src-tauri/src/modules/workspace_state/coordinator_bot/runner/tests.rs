@@ -174,6 +174,7 @@ impl Host for Fake {
             ChatEngine::Codex,
             ChatEngine::OpenCode,
             ChatEngine::OpenClaude,
+            ChatEngine::CommandCode,
             ChatEngine::Antigravity,
             ChatEngine::Kilo,
         ]

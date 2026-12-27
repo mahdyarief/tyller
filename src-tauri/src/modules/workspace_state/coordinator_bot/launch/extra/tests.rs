@@ -25,6 +25,9 @@ fn measure_install() {
         let p = Profile::installed(e.id).unwrap();
         let start = std::time::Instant::now();
         assert!(p.verify());
+        if e.id == ChatEngine::Kilo {
+            private_binary(&p, tempfile::tempdir().unwrap().path()).unwrap();
+        }
         eprintln!("{} digest {} ms", e.label, start.elapsed().as_millis());
     }
 }
@@ -67,6 +70,16 @@ with tempfile.TemporaryDirectory() as d:
     assert rules['allow']==['mcp(tyller/*)']
     assert set(rules['deny'])=={'command(*)','unsandboxed(*)','read_file(*)','write_file(*)','read_url(*)','execute_url(*)'}
     assert endpoints=={b'daily-cloudcode-pa.googleapis.com:443',b'oauth2.googleapis.com:443'}
+    ENGINE='commandcode'
+    PACKAGE='/fixture/pkg'
+    exec(source)
+    cmd,_=command(True,False)
+    assert cmd[-2:]==['/bin/pkg/dist/index.mjs','acp']
+    assert cmd[cmd.index(PACKAGE)-1]=='--ro-bind'
+    rules=json.loads((root/'settings.json').read_text())['permissions']
+    assert rules['defaultMode']=='dont-ask' and rules['allow']==['mcp__tyller__*']
+    assert {'Shell','PowerShell','WebFetch','WebSearch','Edit','Write','Read'}<=set(rules['deny'])
+    assert endpoints=={b'api.commandcode.ai:443'}
 "#;
     use std::io::Write;
     let mut child = Command::new("/usr/bin/python3")

@@ -43,6 +43,19 @@ static ANTIGRAVITY_MOUNTS: Mounts = Mounts {
     login: Some(".gemini/antigravity-cli/antigravity-oauth-token"),
     changed: AtomicBool::new(false),
 };
+pub(in super::super) static COMMANDCODE: Spec = Spec {
+    program: "/usr/bin/node",
+    version: "1.100.3",
+    digest: "d6e3b49e52c457fad95969f71c002e87f39c354647a9648cedf43f99eca555c4",
+    helper: false,
+    audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
+    cache: OnceLock::new(),
+};
+static COMMANDCODE_MOUNTS: Mounts = Mounts {
+    package: Some(".local/lib/node_modules/command-code"),
+    login: Some(".commandcode/auth.json"),
+    changed: AtomicBool::new(false),
+};
 pub(super) struct Mounts {
     package: Option<&'static str>,
     login: Option<&'static str>,
@@ -58,6 +71,7 @@ pub(super) fn mounts(engine: ChatEngine) -> Option<&'static Mounts> {
     match engine {
         ChatEngine::Kilo => Some(&KILO_MOUNTS),
         ChatEngine::Antigravity => Some(&ANTIGRAVITY_MOUNTS),
+        ChatEngine::CommandCode => Some(&COMMANDCODE_MOUNTS),
         ChatEngine::OpenClaude => Some(&OPEN),
         _ => None,
     }

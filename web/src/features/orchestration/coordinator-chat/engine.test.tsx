@@ -264,3 +264,18 @@ it.each(["installChanged", "loginRequired"] as const)("explains OpenClaude %s", 
   expect(row.disabled).toBe(true);
   expect(row.textContent).toContain(reason === "installChanged" ? "Review again" : "Sign in");
 });
+
+it.each([
+  ["openclaude", "OpenClaude", "Anthropic only"],
+  ["kilo", "Kilo Code", "public model gateway"],
+  ["antigravity", "Antigravity (agy)", "No shared server"],
+  ["commandcode", "CommandCode", "api.commandcode.ai only"],
+])("shows %s confinement before selecting its model", async (id,label,note) => {
+  const initial = coordinatorReply();
+  mount(coordinatorReply({ agents: [...initial.access.agents, {
+    id, label, available: true, reason: null, models: [],
+  }] }));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  fireEvent.click(await screen.findByRole("button", { name: name => name.startsWith(`Agent ${label}`) }));
+  expect(await screen.findByText(new RegExp(note))).toBeTruthy();
+});

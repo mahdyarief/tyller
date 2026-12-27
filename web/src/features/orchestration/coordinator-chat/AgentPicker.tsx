@@ -25,6 +25,7 @@ const reasons: Record<ChatReason, string> = {
 const sandbox: Record<string, string> = {
   kilo: "Kilo uses its public model gateway only, without your local profile. Requires private procfs.",
   antigravity: "agy uses its own file login and Google Cloud Code and OAuth only. No shared server or system keyring.",
+  commandcode: "CommandCode uses pinned Node, read-only package files, its own login and api.commandcode.ai only.",
   openclaude: "OpenClaude uses pinned Node and read-only package files, its own login and Anthropic only.",
 };
 
