@@ -163,7 +163,7 @@ export function AgentDialog(props: {
           </span>
           <Show when={draft().id === "commandcode"}>
             <span class="text-[11px] text-muted-foreground">
-              As a worker or coordinator it runs without permission questions,
+              As a worker it runs without permission questions,
               unless the command sets another permission mode.
             </span>
           </Show>

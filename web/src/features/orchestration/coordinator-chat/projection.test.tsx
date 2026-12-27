@@ -70,8 +70,17 @@ it("keeps one message through queue, streaming, replacement and completion", asy
   expect(screen.getByText("Help")).toBeTruthy();
   expect(screen.getByText("Hello world")).toBeTruthy();
   expect(first.textContent).not.toMatch(/Done|Turn ·|codex_turn|private/);
-  fireEvent.click(screen.getByText("Technical details"));
-  expect(await screen.findByText(/Started · codex_turn/)).toBeTruthy();
+  expect(screen.queryByText("Technical details")).toBeNull();
+});
+
+it("wraps long unbroken paths in replies and inline code", () => {
+  const path = "/home/dy/" + "nested".repeat(90);
+  mount([record(1, "Folder: `" + path + "`"), turn(2, "completed")]);
+  const text = screen.getByText(path);
+  expect(text.tagName).toBe("CODE");
+  expect(text.textContent).toContain(path);
+  expect(text.className).toContain("[overflow-wrap:anywhere]");
+  expect(text.closest("p")?.className).toContain("min-w-0");
 });
 
 it("reassembles only the latest cumulative batch across pages", () => {

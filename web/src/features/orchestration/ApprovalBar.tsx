@@ -113,15 +113,11 @@ function Bar(props: ApprovalBarProps) {
       setDetailsOpen(false);
     },
   );
-  const coordName = () =>
-    catalog()?.coordinatorName ??
-    catalog()?.coordinatorState?.name ??
-    "coordinator";
   const spaceLabel = () =>
     props.name ? `only in ${props.name}` : "only in this Space";
   const wants = () => shown().length;
   const summary = () =>
-    `${coordName()} wants ${wants()} ${wants() === 1 ? "worker" : "workers"}`;
+    `coordinator wants ${wants()} ${wants() === 1 ? "worker" : "workers"}`;
   const agentsLine = () =>
     `${shown()
       .slice(0, MAX_WORKERS)

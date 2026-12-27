@@ -105,7 +105,8 @@ export default function RulesRow(props: {
         </span>
         <Button
           size="sm"
-          variant="outline"
+          variant="ghost"
+          class="order-first max-sm:min-h-11"
           aria-describedby="agents-rules-hint"
           disabled={busy() || !!blocked()}
           onClick={() => void press()}

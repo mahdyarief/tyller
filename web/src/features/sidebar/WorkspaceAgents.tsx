@@ -4,18 +4,15 @@ import {
   commands,
   type Tab_Serialize,
 } from "@/core/commands";
-import { errorMessage } from "@/core/errorMessage";
 import { AGENT_LAUNCHERS } from "@/features/agents";
 import { type ActivityState, foldActivity, groupByTab, stateText } from "@/features/agents/monitor/activity";
 import { AgentMark } from "@/features/header/AgentMark";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { MenuItem } from "@/ui/menu-items";
-import { DropdownMenu } from "@/ui/menu-popup";
 import { Popover } from "@/ui/popover";
 import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import type { RemoteTab } from "@/web/tabs";
-import { HierarchyIcon, InformationCircleIcon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
+import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
   createMemo,
@@ -39,7 +36,6 @@ export default function WorkspaceAgents(props: {
   local?: boolean;
   launch?(): void;
   workers?: WorkersBoard;
-  adopt?: (tabId: number, pane: number) => void | Promise<void>;
 }) {
   const rawRows = createMemo(() =>
     workspaceAgents(
@@ -52,21 +48,6 @@ export default function WorkspaceAgents(props: {
   const rows = createMemo(() =>
     arrangeWorkspaceAgents(rawRows(), props.workers),
   );
-  const [adoptError, setAdoptError] = createSignal("");
-  const canAdopt = (row: Row) =>
-    !!props.local &&
-    !!props.adopt &&
-    row.leafId != null &&
-    !row.role &&
-    props.workers?.coordinator?.state !== "running";
-  async function adopt(tabId: number, pane: number) {
-    setAdoptError("");
-    try {
-      await props.adopt?.(tabId, pane);
-    } catch (error) {
-      setAdoptError(errorMessage(error));
-    }
-  }
   const [activity, setActivity] = createSignal<ActivityState>();
   createEffect(
     () => ({
@@ -164,9 +145,7 @@ export default function WorkspaceAgents(props: {
         return {
           row,
           state: stateText(waits ? "starting" : status),
-          updatedAt: row.child
-            ? row.changedAt
-            : (leaf.activity?.updatedAt ?? row.updatedAt),
+          updatedAt: (leaf.activity?.updatedAt ?? row.updatedAt),
         };
       }),
     ),
@@ -237,9 +216,6 @@ export default function WorkspaceAgents(props: {
             [
               row().title,
               twin() ?? row().name,
-              row().role === "coordinator" &&
-                row().title !== "coordinator" &&
-                "coordinator",
               `${state().toLowerCase()}${since()}`,
             ]
               .filter(Boolean)
@@ -283,17 +259,10 @@ export default function WorkspaceAgents(props: {
                   active() ? "bg-koma-active" : "hover:bg-koma-hover",
                 ]}
               >
-                <Show when={row().child}>
-                  <span
-                    aria-hidden="true"
-                    class="ml-4 w-px shrink-0 self-stretch bg-koma-border"
-                  />
-                </Show>
                 {/* Its ::after covers the row, so the whole row opens the tab. */}
                 <button
                   type="button"
                   data-agent-row={row().role ?? "other"}
-                  data-child={row().child ? "true" : undefined}
                   aria-label={label()}
                   aria-current={active() ? "true" : undefined}
                   title={label()}
@@ -305,14 +274,6 @@ export default function WorkspaceAgents(props: {
                   <span class="min-w-0 flex-1">
                     <span class="flex items-center gap-1">
                       <span class="truncate">{row().title}</span>
-                      <Show when={row().role === "coordinator"}>
-                        <Icon
-                          icon={HierarchyIcon}
-                          size={12}
-                          strokeWidth={1.75}
-                          class="shrink-0 text-koma-dim"
-                        />
-                      </Show>
                     </span>
                     <Show when={second().length}>
                       <span
@@ -389,44 +350,6 @@ export default function WorkspaceAgents(props: {
                     </Popover>
                   )}
                 </Show>
-                <Show when={canAdopt(row())}>
-                  <DropdownMenu
-                    label={`Actions for ${row().title}`}
-                    align="end"
-                    trigger={({ id, triggerId, open, toggle, onKeyDown }) => (
-                      <Button
-                        id={triggerId}
-                        variant="ghost"
-                        size="icon-xs"
-                        class="hit-dense z-10 text-koma-dim opacity-0 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100 aria-expanded:opacity-100 pointer-coarse:w-11 pointer-coarse:opacity-100"
-                        aria-label={`Actions for ${row().title}`}
-                        title={`Actions for ${row().title}`}
-                        aria-haspopup="menu"
-                        aria-expanded={open() ? "true" : "false"}
-                        aria-controls={open() ? id : undefined}
-                        onClick={toggle}
-                        onKeyDown={onKeyDown}
-                      >
-                        <Icon
-                          icon={MoreHorizontalIcon}
-                          size={14}
-                          strokeWidth={1.75}
-                        />
-                      </Button>
-                    )}
-                  >
-                    {() => (
-                      <MenuItem
-                        onSelect={() => {
-                          const { tabId, leafId } = row();
-                          if (leafId != null) void adopt(tabId, leafId);
-                        }}
-                      >
-                        Let it use workers
-                      </MenuItem>
-                    )}
-                  </DropdownMenu>
-                </Show>
                 <Show when={age()}>
                   <span class="min-w-[3ch] shrink-0 text-right text-[11px] tabular-nums text-koma-dim">
                     {age()}
@@ -445,11 +368,6 @@ export default function WorkspaceAgents(props: {
           );
         }}
       </For>
-      <Show when={adoptError()}>
-        <p role="alert" class="select-text break-words p-2 text-destructive">
-          {adoptError()}
-        </p>
-      </Show>
     </section>
   );
 }

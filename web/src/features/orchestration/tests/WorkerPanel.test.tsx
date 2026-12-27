@@ -8,7 +8,6 @@ import {
 import { createSignal, flush, onCleanup, Show } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { choose } from "@/ui/tests/choose";
-import { shortCommand } from "../StartCoordinator";
 import WorkerPanel, {
   type WorkerPanelProps,
   type WorkerRequest,
@@ -189,106 +188,6 @@ it("hides the chat shortcut on the active Coordinator tab and worktrees without 
   topics.publish({ tabs, activeTabId: 5 });
   fireEvent.click(view.getByText("Open Coordinator"));
   expect(openChat).toHaveBeenCalledOnce();
-});
-
-it("starts a coordinator in one click with the shown command and last agent", async () => {
-  const initial: WorkerResult = {
-    runs: [],
-    canStart: true,
-    canManage: true,
-    lastProvider: "codex",
-    added: { codex: "--full", claude: "--other" },
-    approval: "ask",
-    canSetApproval: true,
-  };
-  const { view, send, focus } = await mount({
-    initial,
-    handle: (request) =>
-      request.kind === "startCoordinator"
-        ? { runs: [], tabId: 12 }
-        : request.kind === "list"
-          ? initial
-          : { runs: [] },
-  });
-  const agent = view.getByRole<HTMLButtonElement>("button", {
-    name: /^Coordinator agent/,
-  });
-  expect(agent.textContent).toBe("Codex");
-  expect(view.getByText(/Runs:/).parentElement?.textContent).toContain(
-    "codex --safe --full",
-  );
-  fireEvent.click(view.getByRole("button", { name: "Start terminal coordinator" }));
-  await waitFor(() => expect(kinds(send)).toContain("startCoordinator"));
-  const request = send.mock.calls.find(
-    ([r]) => r.kind === "startCoordinator",
-  )![0];
-  expect(request).toMatchObject({
-    kind: "startCoordinator",
-    spaceId: "A",
-    provider: "codex",
-    command: "codex --safe",
-    resume: false,
-  });
-  expect((request as { requestId: string }).requestId).toMatch(
-    /^[0-9a-f]{32}$/,
-  );
-  await waitFor(() => expect(focus).toHaveBeenCalledWith(12));
-});
-
-it("uses the first available agent and adopts an open agent", async () => {
-  const adopt = vi.fn();
-  const { view } = await mount({
-    initial: { runs: [], canStart: true },
-    props: {
-      agents: [
-        { tabId: 7, pane: 3, title: "docs", name: "Claude", status: "idle" },
-      ],
-      adopt,
-    },
-  });
-  const agent = view.getByRole<HTMLButtonElement>("button", {
-    name: /^Coordinator agent/,
-  });
-  expect(agent.textContent).toBe("Claude");
-  expect(view.getByText(/docs · Claude idle/)).toBeTruthy();
-  fireEvent.click(view.getByRole("button", { name: "Let it use workers" }));
-  expect(adopt).toHaveBeenCalledWith(7, 3);
-});
-
-it("adopts with the agent's pane and pastes into the tab the host answers with", async () => {
-  const insert = vi.fn();
-  const { view, send } = await mount({
-    initial: { runs: [], canStart: true },
-    props: {
-      activePane: 99,
-      insert,
-      agents: [
-        { tabId: 12, pane: 34, title: "lead", name: "Claude", status: "idle" },
-      ],
-    },
-    handle: (request) =>
-      request.kind === "bindCoordinator"
-        ? { runs: [], tabId: 20, startText: "Use tyller to split the job." }
-        : undefined,
-  });
-  fireEvent.click(view.getByRole("button", { name: "Let it use workers" }));
-  await waitFor(() => expect(kinds(send)).toContain("bindCoordinator"));
-  expect(
-    send.mock.calls.find(([r]) => r.kind === "bindCoordinator")![0],
-  ).toMatchObject({ kind: "bindCoordinator", pane: 34, enable: true });
-  await waitFor(() =>
-    expect(insert).toHaveBeenCalledWith(20, "Use tyller to split the job."),
-  );
-});
-
-it("shows the reason and no start buttons without manage", async () => {
-  const { view } = await mount({
-    initial: { runs: [], canStart: false, canManage: false },
-    props: { agents: [{ tabId: 7, pane: 3, name: "Claude", status: "idle" }] },
-  });
-  expect(view.getByText(/permission to manage this Space/)).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Start terminal coordinator" })).toBeNull();
-  expect(view.queryByRole("button", { name: "Let it use workers" })).toBeNull();
 });
 
 it("shows the approval mode as ask by default and sends setApproval once", async () => {
@@ -605,7 +504,7 @@ it("releases the workers topic when the Space is off and takes it again when on"
   expect(topics.names).toContain("workers:A");
 });
 
-it("shows runs and legacy coordinator fields from an old host", async () => {
+it("shows runs without legacy coordinator controls from an old host", async () => {
   const { view } = await mount({
     initial: {
       runs: [
@@ -630,7 +529,7 @@ it("shows runs and legacy coordinator fields from an old host", async () => {
       ],
     },
   });
-  expect(view.getByText("Coordinator · lead")).toBeTruthy();
+  expect(view.queryByText("Coordinator · lead")).toBeNull();
   expect(view.getByText("job")).toBeTruthy();
 });
 
@@ -656,14 +555,4 @@ it("continues without sending the host's display fields", async () => {
         Object.keys(member).filter((key) => !HOST_KEYS.includes(key)),
       ).toEqual([]);
   }
-});
-
-it.each([
-  ["codex --search --full", "codex --search --full"],
-  ["/home/me/.local/bin/claude --add-dir /srv/x", "…/claude --add-dir /srv/x"],
-  [String.raw`C:\bin\claude.exe --yolo`, "…/claude.exe --yolo"],
-  ["MODE=/a/b claude --yolo", "MODE=/a/b claude --yolo"],
-  ["npx @scope/agent --yolo", "npx @scope/agent --yolo"],
-])("shortens only the program's folder in %s", (command, shown) => {
-  expect(shortCommand(command)).toBe(shown);
 });

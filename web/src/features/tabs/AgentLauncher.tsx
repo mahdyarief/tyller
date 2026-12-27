@@ -1,5 +1,4 @@
 import type { AgentLaunchCommands, WorkspaceEnv } from "@/core/commands";
-import { errorMessage } from "@/core/errorMessage";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
@@ -60,10 +59,6 @@ export function AgentLauncher(props: {
   /** /app/: the host opens the group and starts the agents itself. */
   onRemoteLaunch?(title: string, request: AgentLaunchRequest): void;
   onManageAgents?(): void;
-  /** Start this agent as the Space's coordinator instead of a plain tab. */
-  onStartWorkers?(provider: string, command: string): void | Promise<void>;
-  /** /app: only with manage and approve; desktop always. */
-  canStartWorkers?: boolean;
 }) {
   const inputId = createUniqueId();
   connectAgentSettings();
@@ -73,8 +68,6 @@ export function AgentLauncher(props: {
   const [picked, setPicked] = createSignal<string | null>(null);
   const [instances, setInstances] = createSignal<AgentInstanceCount>(1);
   const [pending, setPending] = createSignal(false);
-  const [startWorkers, setStartWorkers] = createSignal(false);
-  const [startError, setStartError] = createSignal("");
   let launching = false;
   let disposed = false;
   onCleanup(() => {
@@ -155,26 +148,6 @@ export function AgentLauncher(props: {
     persist(fallback);
   }
 
-  const localSpace = () => !props.env || props.env.kind === "local";
-  const canOfferStart = () => {
-    const entered = validation();
-    const saved = storedCommand().trim();
-    return (
-      !!props.onStartWorkers &&
-      props.canStartWorkers !== false &&
-      localSpace() &&
-      instances() === 1 &&
-      entered.ok &&
-      saved !== "" &&
-      entered.command === saved
-    );
-  };
-  createEffect(
-    () => canOfferStart(),
-    (offer) => {
-      if (!offer) setStartWorkers(false);
-    },
-  );
   let keepButton: HTMLButtonElement | undefined;
 
   function keepForWorkspace() {
@@ -192,20 +165,6 @@ export function AgentLauncher(props: {
     if (launching || !props.commands || !selected) return;
     const command = persist(value());
     if (!command) return;
-    if (startWorkers() && canOfferStart() && props.onStartWorkers) {
-      setStartError("");
-      launching = true;
-      setPending(true);
-      try {
-        await props.onStartWorkers(selected.id, command);
-      } catch (e) {
-        if (!disposed) setStartError(errorMessage(e));
-      } finally {
-        launching = false;
-        if (!disposed) setPending(false);
-      }
-      return;
-    }
     const count = instances();
     const { spaceId, cwd, onLaunched } = props;
     const title = count === 1 ? selected.label : `${selected.label} × ${count}`;
@@ -446,24 +405,6 @@ export function AgentLauncher(props: {
           </Show>
         </div>
       </div>
-
-      <Show when={canOfferStart()}>
-        <label class="mt-2 flex items-start gap-2 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            class="mt-0.5 shrink-0"
-            checked={startWorkers()}
-            disabled={unavailable()}
-            onChange={(event) => setStartWorkers(event.currentTarget.checked)}
-          />
-          <span>Let this terminal coordinate workers</span>
-        </label>
-      </Show>
-      <Show when={startError()}>
-        <p role="alert" class="mt-1 select-text text-xs text-destructive">
-          {startError()}
-        </p>
-      </Show>
 
       <Button
         type="submit"

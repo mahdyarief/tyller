@@ -57,12 +57,12 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
   return { ...within(view.getByRole("article")), focus, onOpen };
 }
 
-it("offers the reported result with details folded and retains coordinator loss", () => {
+it("offers the reported result with details folded and ignores an ended legacy terminal", () => {
   const view = row(
     { setBy: "tyller", note: "Reported, coordinator checks it" },
     { runs: [run], coordinatorState: { state: "ended" } },
   );
-  expect(view.getByText("Coordinator ended")).toBeTruthy();
+  expect(view.queryByText("Coordinator ended")).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Review result" }));
   expect(view.onOpen).toHaveBeenCalledOnce();
 });
@@ -76,7 +76,7 @@ it("does not promote progress or a past attempt to a result", () => {
       coordinator: 3,
     },
   );
-  expect(view.getByText("Waiting for coordinator")).toBeTruthy();
+  expect(view.getByText("Review task")).toBeTruthy();
   expect(view.queryByText("Review result")).toBeNull();
 });
 

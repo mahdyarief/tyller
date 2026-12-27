@@ -39,7 +39,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     return item?.kind === "finished" ? item : undefined;
   };
   const nextAction = createMemo(() =>
-    taskNextAction(task(), newest(), lastFinished(), session.catalog()),
+    taskNextAction(task(), newest(), lastFinished()),
   );
   const liveRun = () => taskLiveRun(task(), session.runs());
   const takenOver = () => {

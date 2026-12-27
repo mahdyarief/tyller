@@ -107,8 +107,6 @@ export function createAppOverlays(app: AppPanes) {
     agentLaunchDialog,
     root,
     terminalFeature,
-    startWorkers,
-    canStartWorkersForSpace,
     welcome,
     welcomeHost,
     refs,
@@ -318,11 +316,6 @@ export function createAppOverlays(app: AppPanes) {
                       closeLauncher();
                       settings("cli-agents");
                     }}
-                    onStartWorkers={async (provider, command) => {
-                      await startWorkers(provider, command);
-                      closeLauncher();
-                    }}
-                    canStartWorkers={canStartWorkersForSpace()}
                   />
                 </Loading>
               )}

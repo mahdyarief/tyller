@@ -109,13 +109,9 @@ export function App(props: AppProps) {
     localSpace,
     meta,
     act,
-    activeTerminal,
     openFile,
     rulesPlace,
     openTabToType,
-    detectedAgents,
-    startWorkers,
-    adopt,
     setApprovalMode,
     openRun,
     remote,
@@ -210,7 +206,7 @@ export function App(props: AppProps) {
       </Portal>
     </Show>
   );
-  const { openChat, focusRequest, lastTerminalPane } = createCoordinatorTab(app, panelCovers);
+  const { openChat, focusRequest } = createCoordinatorTab(app, panelCovers);
   const workerView = (current: NonNullable<ReturnType<typeof panelContext>>, chat = false, focused = () => 0) => (
     <div class="agents-ui contents">
       <Loading>
@@ -230,15 +226,11 @@ export function App(props: AppProps) {
               env: { kind: "local" },
             })
           }
-          activePane={chat ? lastTerminalPane() : activeTerminal()?.activeLeafId}
           onOpenFile={(path) => openFile(path, true)}
           rules={rulesPlace()}
           send={workersRequest}
           focus={(tabId) => void openTabToType(tabId)}
           insert={(tabId, text) => void insert(tabId, text)}
-          agents={localSpace() ? detectedAgents() : []}
-          start={startWorkers}
-          adopt={adopt}
           setApprovalMode={setApprovalMode}
           close={closePanel}
           openRun={openRun()}

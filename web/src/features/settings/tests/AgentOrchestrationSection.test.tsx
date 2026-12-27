@@ -125,7 +125,7 @@ it("distinguishes chat from running terminal workers", async () => {
   expect(view.getByText(/New Spaces allow chat/)).toBeTruthy();
   expect(
     view.getByText(
-      "Let agents start workers and run a terminal coordinator.",
+      "Let the Coordinator start workers in this Space.",
     ),
   ).toBeDefined();
 });

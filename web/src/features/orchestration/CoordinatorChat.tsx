@@ -1,13 +1,14 @@
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { DecisionSlot } from "./ApprovalBar";
-import { PolicyPanel, Readiness, WorkerConsent } from "./coordinator-chat/Policy";
+import { PolicyPanel, Readiness } from "./coordinator-chat/Policy";
+import { needsSetup, WorkerPermission } from "./coordinator-chat/WorkerPermission";
 import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
 import { Button } from "@/ui/button";
 import {
-  createSignal,
+  createSignal, createMemo,
   createEffect,
   For,
   onCleanup,
@@ -18,9 +19,7 @@ import { EngineSelector, name } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
 import { WakeSettings } from "./coordinator-chat/Wake";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
-import { Icon } from "@/ui/icon";
-import { Settings01Icon } from "@hugeicons/core-free-icons";
-import type { Element } from "solid-js";
+import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import type { WorkerSession } from "./WorkerPanel";
 import { fallbackStatus, latest, prepend, rows } from "./coordinator-chat/history";
 import type {
@@ -35,7 +34,7 @@ export { chatRequest };
 
 export interface CoordinatorChatProps {
   session?: WorkerSession;
-  controls?: () => Element;
+  controls?: Controls;
   focused?: number;
   toggleTasks?: () => void;
   spaceId: string;
@@ -73,6 +72,8 @@ function Conversation(props: CoordinatorChatProps) {
     records: [],
     nextBefore: null,
   });
+  const entries = createMemo(() => rows(history().records));
+  const [setup, setSetup] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
   const [paging, setPaging] = createSignal(false);
@@ -217,19 +218,19 @@ function Conversation(props: CoordinatorChatProps) {
     (access()?.ready ?? true) && (access()?.rights.send ?? true);
   const canStop = () =>
     writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
-  const tooLong = () => new TextEncoder().encode(draft()).length > 32768;
+  const tooLong = (text = draft()) => new TextEncoder().encode(text).length > 32768;
   const stale = () =>
     retry() && retry()?.generation !== snapshot()?.change.generation;
-  const enabled = () =>
+  const enabled = (text = draft()) =>
     active() &&
     !busy() &&
     canSend() &&
     !hold() &&
     (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId) &&
     !stale() &&
-    !!draft().trim() &&
-    !tooLong();
-  async function mutate(stop: boolean) {
+    !!text.trim() &&
+    !tooLong(text);
+  async function mutate(stop: boolean, text = draft()) {
     const current = snapshot();
     if (pending || !current || !active()) return;
     const generation = current.change.generation;
@@ -238,11 +239,11 @@ function Conversation(props: CoordinatorChatProps) {
       if (!canStop() || !current.activeTurn) return;
       action = { kind: "stop", turn: current.activeTurn, generation };
     } else {
-      if (!canSend() || !enabled()) return;
+      if (!enabled(text)) return;
       action = retry() ?? {
         kind: "sendMessage",
         request: newRequestId(),
-        text: draft(),
+        text,
         generation,
       };
     }
@@ -270,10 +271,8 @@ function Conversation(props: CoordinatorChatProps) {
   const memory = createMemory({request, refresh, active, space, records: () => history().records,
     generation: () => snapshot()?.change.generation ?? 0,
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
-  const [settings, setSettings] = createSignal(false);
   let composer: HTMLTextAreaElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
-  createEffect(() => props.focused, (focus) => { if (focus === 0) setSettings(false); });
   createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
     if (focus) queueMicrotask(() => {
       composer?.focus({ preventScroll: true });
@@ -281,52 +280,50 @@ function Conversation(props: CoordinatorChatProps) {
     });
   });
   return (
-    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg"
-      onKeyDown={(e) => { if (settings() && e.key === "Escape") { e.stopPropagation(); setSettings(false); composer?.focus(); } }}>
+    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
       <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
         <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
         <Show when={props.toggleTasks}>
           <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Tasks</Button>
         </Show>
-        <Show when={snapshot() || props.controls}>
-          <Button variant="ghost" size="icon-sm" aria-label="Chat settings" title="Conversation settings"
-            aria-expanded={settings() ? "true" : "false"} onClick={() => setSettings(!settings())}>
-            <Icon icon={Settings01Icon} size={16} />
-          </Button>
+        <Show when={(props.focused ?? 1) > 0 && (snapshot() || props.controls)}>
+          <ChatSettings
+            active={active()}
+            controls={props.controls}
+            memory={() => memory.open("index")}
+            setup={active() && canSend() && needsSetup(access()) ? () => setSetup(true) : undefined}
+            advanced={() => (
+              <>
+                <Show when={!active() || !(snapshot()?.available || wake()?.enabled)}>
+                  <p>Connect an available agent to manage advanced settings.</p>
+                </Show>
+                <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
+                  {(status) => (
+                    <WakeSettings
+                      status={status()}
+                      generation={snapshot()?.change.generation ?? 0}
+                      disabled={!writable() || busy()}
+                      canAssign={!!canSend() && !!snapshot()?.available}
+                      tasks={props.session?.catalog()?.tasks}
+                      request={request}
+                      refresh={refresh}
+                    />
+                  )}
+                </Show>
+                <Show when={active() && manager() && writable() && snapshot()?.available && snapshot()}>
+                  {(current) => (
+                    <PolicyPanel mode="settings"
+                      snapshot={current()}
+                      request={request}
+                    />
+                  )}
+                </Show>
+              </>
+            )}
+          />
         </Show>
       </header>
       <MemoryDialog memory={memory} />
-      <Show when={settings()}>
-        <div class="max-h-[50%] min-w-0 space-y-2 overflow-auto rounded-lg border border-koma-border p-3">
-          <Button size="sm" variant="ghost" disabled={!active()} onClick={() => { setSettings(false); memory.open("index"); }}>Memory</Button>
-          <Button size="sm" variant="ghost" onClick={() => { setSettings(false); composer?.focus(); }}>Close settings</Button>
-          <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
-            {(status) => (
-              <WakeSettings
-                status={status()}
-                generation={snapshot()?.change.generation ?? 0}
-                disabled={!writable() || busy()}
-                canAssign={!!canSend() && !!snapshot()?.available}
-                tasks={props.session?.catalog()?.tasks}
-                request={request}
-                refresh={refresh}
-              />
-            )}
-          </Show>
-          <Show when={active() && manager() && writable() && snapshot()?.available && snapshot()}>
-            {(current) => (
-              <PolicyPanel mode="settings"
-                snapshot={current()}
-                request={request}
-              />
-            )}
-          </Show>
-          <Show when={active() && canSend() && !history().records.length && access()}>
-            {(value) => <WorkerConsent access={value()} spaceId={scope.spaceId} epoch={scope.activationEpoch} space={space()} refresh={refresh} />}
-          </Show>
-          {props.controls?.()}
-        </div>
-      </Show>
       <Show when={props.session?.error?.()}>
         {(error) => <p role="alert">{errorText(error())}</p>}
       </Show>
@@ -350,7 +347,7 @@ function Conversation(props: CoordinatorChatProps) {
             <Show when={current().available && current().cliOnly}>
               <p role="status">
                 CLI restrictions only. The host sandbox is unavailable. Shell, file edits and
-                approval prompts are disabled. {access()?.rights.terminalMcp ? "Only Tyller tools are connected." : "Agent commands are off."}
+                approval prompts are disabled. {access()?.rights.terminalMcp ? "Only Tyller tools are connected." : "Worker tools are off."}
               </p>
             </Show>
             <Show when={current().storageWarning}>
@@ -370,7 +367,7 @@ function Conversation(props: CoordinatorChatProps) {
               role="log"
               aria-label="Chat history"
               aria-live="off"
-              class="mx-auto min-h-0 w-full max-w-3xl flex-1 select-text overflow-y-auto [overflow-anchor:none]"
+              class="mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1 select-text overflow-y-auto [overflow-anchor:none]"
             >
               <Show when={history().nextBefore !== null}>
                 <Button
@@ -382,7 +379,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
               <For
-                each={rows(history().records)}
+                each={entries()}
                 keyed={(r) => r.seq}
                 fallback={
                   <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
@@ -403,9 +400,12 @@ function Conversation(props: CoordinatorChatProps) {
                 <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
                   canApprove={access()?.rights.approve} request={request} />
               </Show>
-              <Show when={active() && canSend() && history().records.length > 0 && !current().activeTurn && access()}>
-                {(value) => <WorkerConsent access={value()} spaceId={scope.spaceId} epoch={scope.activationEpoch}
-                  space={space()} refresh={refresh} />}
+              <Show when={active() && canSend() && !current().activeTurn && access()}>
+                {(value) => <WorkerPermission session={props.session} access={value()} spaceId={scope.spaceId}
+                  epoch={scope.activationEpoch} refresh={refresh} opened={setup()} close={() => setSetup(false)}
+                  latest={entries().filter(row => row.user).at(-1)}
+                  canRetry={!draft() && !busy() && !retry() && !hold() && !value().pending}
+                  retry={text => { setDraft(text); void mutate(false, text); }} />}
               </Show>
             </div>
             <Show when={notice()}>

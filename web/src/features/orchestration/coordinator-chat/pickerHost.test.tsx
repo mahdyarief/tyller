@@ -92,9 +92,13 @@ it("refreshes command permission after settings change without a chat event", as
       page: { records: [record(1, "Hi")], nextBefore: null } } };
   });
   render(() => <CoordinatorChat spaceId="a" activationEpoch={0} session={session} />);
-  await screen.findByText(/Worker starts require/);
+  await screen.findByText("Hi");
+  expect(screen.queryByLabelText("Worker permission")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Chat settings"));
+  fireEvent.click(await screen.findByText("Worker approval"));
+  await screen.findByText("Allow workers");
   enable(true);
   flush();
-  await vi.waitFor(() => expect(screen.queryByText(/Worker starts require/)).toBeNull());
+  await vi.waitFor(() => expect(screen.queryByLabelText("Worker permission")).toBeNull());
   expect(request).toHaveBeenCalledTimes(2);
 });

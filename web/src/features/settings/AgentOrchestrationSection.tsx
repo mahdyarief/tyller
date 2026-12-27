@@ -59,7 +59,7 @@ export function AgentOrchestrationSection() {
   const note = () =>
     target() && !target()?.orchestrationManage
       ? "This device needs permission to manage orchestration in this Space."
-      : "Let agents start workers and run a terminal coordinator.";
+      : "Let the Coordinator start workers in this Space.";
   let generation = 0;
   async function refresh() {
     const current = ++generation;

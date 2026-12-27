@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -367,60 +367,6 @@ it.each([
     );
   },
 );
-
-const team: Team = {
-  revision: 2,
-  instructions: "",
-  skills: [],
-  shared: [],
-  roles: [],
-  mcp: true,
-  coordinator: { model: "opus", instructions: "Split it." },
-};
-
-it("moves a stored start text to the rules, and clears it only after the write", async () => {
-  disk.files.set(A, RULES_TEMPLATE);
-  const { view, press, team: stored } = await mount({}, { team });
-  await press("Coordinator settings");
-  expect(view.getByText("Split it.")).toBeTruthy();
-  disk.before = (name) => {
-    if (name === "save") throw new Error("No space left on device (os error 28)");
-  };
-  await press("Move to rules");
-  expect(view.getByRole("alert").textContent).toContain("The start text stays here");
-  expect(stored()?.coordinator?.instructions).toBe("Split it.");
-  expect(view.getByText("Split it.")).toBeTruthy();
-
-  disk.before = undefined;
-  await press("Move to rules");
-  expect(disk.files.get(A)).toContain("## For the coordinator\n\nSplit it.\n");
-  await waitFor(() =>
-    expect(stored()?.coordinator).toEqual({
-      model: "opus",
-      instructions: undefined,
-    }),
-  );
-  expect(view.queryByText("Split it.")).toBeNull();
-  expect(view.queryByRole("button", { name: "Move to rules" })).toBeNull();
-});
-
-it("keeps the start text when there is no AGENTS.md", async () => {
-  const { view, press, team: stored } = await mount({}, { team });
-  await press("Coordinator settings");
-  await press("Move to rules");
-  expect(view.getByRole("alert").textContent).toContain("no AGENTS.md yet");
-  expect(stored()?.coordinator?.instructions).toBe("Split it.");
-});
-
-it("shows nothing about a start text when none is stored", async () => {
-  const { view, press } = await mount(
-    {},
-    { team: { ...team, coordinator: { model: "opus", instructions: " " } } },
-  );
-  await press("Coordinator settings");
-  expect(view.queryByRole("button", { name: "Move to rules" })).toBeNull();
-  expect(view.queryByText(/Start text/)).toBeNull();
-});
 
 it("puts the text under the coordinator heading once", () => {
   const added = withCoordinatorRules("# R\r\n\r\n## For the coordinator\r\n\r\n- a\r\n", "x\ny");

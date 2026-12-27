@@ -342,8 +342,7 @@ it("starts the host's command in /app/ without letting a device without full acc
   );
 });
 
-it("offers Let this terminal coordinate workers only for one instance of a local Space and an unchanged command", async () => {
-  const startWorkers = vi.fn().mockResolvedValue(undefined);
+it("launches only ordinary terminals", async () => {
   const ui = render(() => (
     <AgentLauncher
       spaceId="a"
@@ -351,91 +350,10 @@ it("offers Let this terminal coordinate workers only for one instance of a local
       commands={DEFAULT_AGENT_LAUNCH_COMMANDS}
       onBack={vi.fn()}
       onLaunched={vi.fn()}
-      onStartWorkers={startWorkers}
-      canStartWorkers
     />
   ));
   const box = () => ui.queryByRole("checkbox", { name: "Let this terminal coordinate workers" });
-  expect((box() as HTMLInputElement).checked).toBe(false);
-  fireEvent.click(ui.getByRole("button", { name: "2 instances" }));
-  flush();
   expect(box()).toBeNull();
-  fireEvent.click(ui.getByRole("button", { name: "1 instance" }));
-  flush();
-  const input = ui.getByRole("textbox") as HTMLInputElement;
-  fireEvent.input(input, { target: { value: "claude --mine" } });
-  flush();
-  expect(box()).toBeNull();
-  fireEvent.click(ui.getByRole("button", { name: "Reset" }));
-  flush();
-  expect(box()).toBeTruthy();
-  fireEvent.click(box()!);
-  flush();
-  fireEvent.submit(input.form as HTMLFormElement);
-  await waitFor(() => expect(startWorkers).toHaveBeenCalledOnce());
-  expect(startWorkers).toHaveBeenCalledExactlyOnceWith("claude", "claude");
-  expect(commands.workspaceCommand).not.toHaveBeenCalled();
-  cleanup();
-
-  const ssh = render(() => (
-    <AgentLauncher
-      spaceId="a"
-      env={{ kind: "ssh", host: "box" }}
-      commands={DEFAULT_AGENT_LAUNCH_COMMANDS}
-      onBack={vi.fn()}
-      onLaunched={vi.fn()}
-      onStartWorkers={vi.fn()}
-      canStartWorkers
-    />
-  ));
-  expect(ssh.queryByRole("checkbox", { name: "Let this terminal coordinate workers" })).toBeNull();
-  cleanup();
-
-  const limited = render(() => (
-    <AgentLauncher
-      spaceId="a"
-      env={{ kind: "local" }}
-      commands={DEFAULT_AGENT_LAUNCH_COMMANDS}
-      onBack={vi.fn()}
-      onLaunched={vi.fn()}
-      onStartWorkers={vi.fn()}
-      canStartWorkers={false}
-    />
-  ));
-  expect(limited.queryByRole("checkbox", { name: "Let this terminal coordinate workers" })).toBeNull();
-});
-
-it("starts one coordinator when Let this terminal coordinate workers is chosen and shows a failure", async () => {
-  setRemoteContext({
-    session: { id: "s1", label: "remote-1" },
-    grant: { input: true, tabs: true, app: true },
-    documentNonce: "a".repeat(32),
-  });
-  const startWorkers = vi
-    .fn()
-    .mockRejectedValueOnce(new Error("no approve right"))
-    .mockResolvedValue(undefined);
-  const ui = render(() => (
-    <AgentLauncher
-      spaceId="a"
-      env={{ kind: "local" }}
-      commands={DEFAULT_AGENT_LAUNCH_COMMANDS}
-      onBack={vi.fn()}
-      onLaunched={vi.fn()}
-      onRemoteLaunch={vi.fn()}
-      onStartWorkers={startWorkers}
-      canStartWorkers
-    />
-  ));
-  flush();
-  fireEvent.click(ui.getByRole("checkbox", { name: "Let this terminal coordinate workers" }));
-  flush();
-  const input = ui.getByRole("textbox") as HTMLInputElement;
-  fireEvent.submit(input.form as HTMLFormElement);
-  expect((await ui.findByRole("alert")).textContent).toContain("no approve right");
-  fireEvent.submit(input.form as HTMLFormElement);
-  await waitFor(() => expect(startWorkers).toHaveBeenCalledTimes(2));
-  expect(startWorkers).toHaveBeenLastCalledWith("claude", "claude");
 });
 
 it("lets a full-access /app/ device edit and save the command and passes it to the host", async () => {

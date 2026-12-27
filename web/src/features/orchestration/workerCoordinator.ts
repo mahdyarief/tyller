@@ -80,63 +80,6 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
       revision: run.revision,
     });
   }
-  function startCoordinator(provider: string, command: string, resume = false) {
-    const nextKey = `${provider}\u0000${command}\u0000${resume ? "1" : "0"}`;
-    if (state.startKey !== nextKey) {
-      state.startKey = nextKey;
-      state.startRequestId = newRequestId();
-    }
-    return act({
-      kind: "startCoordinator",
-      requestId: state.startRequestId,
-      provider,
-      command,
-      resume,
-    });
-  }
-  function adopt(pane: number) {
-    return act({ kind: "bindCoordinator", pane, enable: true });
-  }
-  async function stopCoordinator(tabId: number) {
-    await act({ kind: "stopCoordinator", tabId });
-  }
-  async function replaceCoordinator(
-    tabId: number,
-    provider: string,
-    command: string,
-  ) {
-    if (state.pending) return;
-    state.pending = "replaceCoordinator";
-    const current = ++state.generation;
-    setBusy(true);
-    setError("");
-    try {
-      const stopped = await send({ ...scope, kind: "stopCoordinator", tabId });
-      if (current !== state.generation) return;
-      applyResult(stopped);
-      const requestId = newRequestId();
-      state.startKey = "";
-      state.startRequestId = "";
-      const started = await send({
-        ...scope,
-        kind: "startCoordinator",
-        requestId,
-        provider,
-        command,
-        resume: false,
-      });
-      if (current !== state.generation) return;
-      applyResult(started);
-      if (started.tabId !== undefined) props.focus?.(started.tabId);
-      state.listNeeded = true;
-    } catch (e) {
-      if (current === state.generation) setError(errorText(e));
-    } finally {
-      state.pending = undefined;
-      setBusy(false);
-      if (state.alive) void relist();
-    }
-  }
   async function changeApproval(mode: "ask" | "always") {
     if (state.pending) return;
     state.pending = "setApproval";
@@ -196,10 +139,6 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
     typeContinue,
     startContinue,
     confirmStopRun,
-    startCoordinator,
-    adopt,
-    stopCoordinator,
-    replaceCoordinator,
     changeApproval,
     declineProposals,
     clearTasks,
