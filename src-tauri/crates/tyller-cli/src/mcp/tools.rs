@@ -13,6 +13,9 @@ pub(super) fn annotations(op: &str) -> Option<Value> {
 
 pub(super) fn description(op: &str) -> &'static str {
     match op {
+        "file_read" => "Read an existing Space-relative text file (8 KiB excerpt). May need human approval.",
+        "file_write" => "Replace an existing Space-relative text file with content. Never include secrets.",
+        "recipe_run" => "Run a human-defined named recipe in an isolated read-only project copy. No command overrides.",
         "get_context" => "Inspect the active Tyller tab and workspace context.",
         "get_selection" => "Ask the user to share the active editor selection once.",
         "list_terminals" => "List the open terminal tabs of this Space, including agents a person opened, with the agent, whether it runs or is quiet, and the time of the last output, without screen contents. Quiet does not mean done. agent_list lists only the workers that Tyller manages.",
@@ -28,6 +31,15 @@ pub(super) fn description(op: &str) -> &'static str {
 
 pub(super) fn schema(op: &str) -> Value {
     match op {
+        "file_read" | "file_write" | "recipe_run" => {
+            let key = if op == "recipe_run" { "name" } else { "path" };
+            let mut s = json!({"type":"object","additionalProperties":false,"required":[key],"properties":{(key):{"type":"string","minLength":1,"maxLength":512},"task":{"type":"integer","minimum":1}}});
+            if op == "file_write" {
+                s["properties"]["content"] = json!({"type":"string","maxLength":32768});
+                s["required"] = json!(["path", "content"]);
+            }
+            s
+        }
         "notify" => {
             json!({"type":"object","properties":{"message":{"type":"string","maxLength":256}},"required":["message"],"additionalProperties":false})
         }
