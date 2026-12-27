@@ -2,6 +2,7 @@
 //! passed to worker_host or to a terminal's public tool registry.
 use super::*;
 use memory::{Document, CONFLICT, INVALID, IO};
+#[cfg(any(unix, test))]
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -314,6 +315,7 @@ impl Writer {
         Ok(new)
     }
 
+    #[cfg(any(unix, test))]
     pub(super) fn tool(
         &mut self,
         call: tyller_control_protocol::bot::Call,

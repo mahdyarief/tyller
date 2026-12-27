@@ -193,13 +193,14 @@ impl Document {
             }
             let root = dir.join("memory");
             if !regular_dir(&root)? {
-                let mut builder = disk::DirBuilder::new();
                 #[cfg(unix)]
-                {
+                let created = {
                     use std::os::unix::fs::DirBuilderExt;
-                    builder.mode(0o700);
-                }
-                builder.create(root).map_err(|_| IO)?;
+                    disk::DirBuilder::new().mode(0o700).create(root)
+                };
+                #[cfg(not(unix))]
+                let created = disk::create_dir(root);
+                created.map_err(|_| IO)?;
             }
         }
         let current = Self::load(dir, &self.name)?;
