@@ -9,6 +9,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatRequest } from "@/core/bindings";
+import { taskLinks } from "../coordinator-chat/events";
 import { CoordinatorChat } from "../CoordinatorChat";
 import CoordinatorPage from "../CoordinatorPage";
 import type { WorkerSession } from "../WorkerPanel";
@@ -252,4 +253,34 @@ it("requests a host-chosen archive without sending a path", async () => {
     api.request.mock.calls.find(([v]) => v.action.kind === "archive")?.[0]
       .action,
   ).toEqual({ kind: "archive" });
+});
+
+it("links offline reports to the current task and worker without starting a turn", async () => {
+  const focus = vi.fn();
+  const open = vi.fn();
+  const session = {
+    catalog: () => ({tasks: [{id: 3}]}),
+    runs: () => [{runId: "ours", tabId: 81}],
+    focus,
+  } as unknown as WorkerSession;
+  taskLinks.set(session, open);
+  api.request.mockResolvedValue(reply({
+    available: false,
+    page: {
+      nextBefore: null,
+      records: ["ours", "unknown"].map((run, i) => ({
+        ...record(i+1, ""),
+        turn: null,
+        item: {kind: "worker" as const, run, task: i ? "42" : "3", summary: "Report "+run},
+      })),
+    },
+  }));
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={4} session={session} />);
+  await screen.findByText("Report ours");
+  fireEvent.click(screen.getByText("Open task #3"));
+  fireEvent.click(screen.getByText("Open worker terminal"));
+  expect(open).toHaveBeenCalledWith(3);
+  expect(focus).toHaveBeenCalledWith(81);
+  expect(screen.queryByText("Open task #42")).toBeNull();
+  expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
 });

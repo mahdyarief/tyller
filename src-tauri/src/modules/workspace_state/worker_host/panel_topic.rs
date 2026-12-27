@@ -81,7 +81,16 @@ impl Workers {
                 )
             })
             .collect();
-        let tasks = self.tasklists.listed(space);
+        let mut bot: Vec<_> = self
+            .bots
+            .get(space)
+            .into_iter()
+            .flat_map(|b| b.proposals.iter())
+            .filter(|(_, p)| p.member.is_some() && p.until > now)
+            .map(|(id, _)| id)
+            .collect();
+        bot.sort();
+        let tasks = (self.tasklists.listed(space), bot);
         fingerprint((
             runs,
             finished,
@@ -153,7 +162,14 @@ impl Workers {
                     .filter(|r| r.space == *space && !r.hidden)
                     .filter_map(|r| r.reach_wake(&self.contacts, now))
                     .min();
-                earliest(coord, runs)
+                let bot = self.bots.get(space).and_then(|b| {
+                    b.proposals
+                        .values()
+                        .filter(|p| p.until > now && p.member.is_some())
+                        .map(|p| p.until)
+                        .min()
+                });
+                earliest(bot, earliest(coord, runs))
             })
             .min()?;
         if self.wake.is_some_and(|planned| planned <= next) {
@@ -174,6 +190,12 @@ impl Workers {
         mut refresh: impl FnMut(&mut Self, &HostView<'_>),
     ) -> Vec<(String, Option<Value>)> {
         let mut ids: Vec<String> = self.panels.keys().cloned().collect();
+        ids.extend(
+            self.bots
+                .keys()
+                .filter(|id| !self.panels.contains_key(*id) && opened != Some(id.as_str()))
+                .cloned(),
+        );
         ids.extend(
             opened
                 .filter(|id| !self.panels.contains_key(*id))
@@ -224,6 +246,7 @@ impl Workers {
                 } else {
                     self.panels.remove(&id);
                     self.coordinators.remove(&id);
+                    self.bots.remove(&id);
                     self.exited.retain(|p| p.space != id);
                     if space.is_some() {
                         self.coordinator_ended(&id, clock());
@@ -349,15 +372,19 @@ fn publish(app: &AppHandle, opened: Option<&str>, watcher: bool) -> bool {
         if active || watcher {
             host.watching = active;
         }
+        let events = host.bot_events(s);
         let closing = host.tasks.sweep_ended(&s.model);
         drop(host);
         close_ended(app, s, closing)?;
-        Ok((synced.updates, active, start, synced.wake))
+        Ok((synced.updates, active, start, synced.wake, events))
     });
     tasks::flush_tasks(state.inner());
-    let Ok((updates, active, start, wake)) = synced else {
+    let Ok((updates, active, start, wake, events)) = synced else {
         return false;
     };
+    for batch in events {
+        batch.deliver(app);
+    }
     let stream = app.state::<StateStream>();
     if !updates.is_empty() {
         cleanup::schedule(app);

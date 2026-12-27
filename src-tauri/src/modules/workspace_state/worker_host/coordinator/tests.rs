@@ -281,8 +281,7 @@ fn coordinator(provider: &str, root: &str, live: bool, pty: u32) -> Coordinator 
         pty,
         tab: 3,
         epoch: 1,
-        proposals: HashMap::new(),
-        declined: HashMap::new(),
+        board: crate::modules::workspace_state::worker_host::delegation::Board::terminal(pty, 1),
         live,
         name: "coordinator".into(),
         provider: Some(provider.into()),
@@ -294,7 +293,6 @@ fn coordinator(provider: &str, root: &str, live: bool, pty: u32) -> Coordinator 
         talk: continuation::Talk::new(root, Ended::fake(live)),
         paste: None,
         paste_state: None,
-        allow: None,
         ending_since: None,
     }
 }

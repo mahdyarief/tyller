@@ -117,8 +117,9 @@ pub(in super::super) fn coordinator(epoch: u32, live: bool, pty: u32) -> Coordin
         pty,
         tab: 3,
         epoch,
-        proposals: HashMap::new(),
-        declined: HashMap::new(),
+        board: crate::modules::workspace_state::worker_host::delegation::Board::terminal(
+            pty, epoch,
+        ),
         stops: HashMap::new(),
         live,
         name: "lead".into(),
@@ -131,7 +132,6 @@ pub(in super::super) fn coordinator(epoch: u32, live: bool, pty: u32) -> Coordin
         talk: Default::default(),
         paste: None,
         paste_state: None,
-        allow: None,
         ending_since: None,
     }
 }

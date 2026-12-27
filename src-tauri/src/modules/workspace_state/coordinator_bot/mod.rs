@@ -101,6 +101,7 @@ pub(crate) async fn dispatch(
 
 pub mod codex;
 pub mod engine;
+pub(super) mod events;
 pub mod grant;
 pub mod journal;
 pub(crate) mod lifecycle;

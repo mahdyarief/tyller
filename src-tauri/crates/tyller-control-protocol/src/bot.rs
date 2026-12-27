@@ -4,6 +4,16 @@ use serde_json::Value;
 use std::io::{self, BufRead, Read, Write};
 
 pub const READS: &[&str] = &["task_list", "agent_list", "agent_status"];
+pub const TOOLS: &[&str] = &[
+    "task_list",
+    "agent_list",
+    "agent_status",
+    "task_create",
+    "task_update",
+    "agent_spawn",
+    "agent_assign",
+    "task_send",
+];
 pub const MODE: &str = "TYLLER_PRIVATE_MCP";
 
 #[derive(Deserialize, Serialize)]

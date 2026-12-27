@@ -64,6 +64,14 @@ pub(super) fn execute_inner(
                 ));
             }
             on?;
+            if let Some(start) = auto.filter(|start| matches!(start.owner, Owner::Bot(..))) {
+                start.permit.as_ref().ok_or("stale_context")?.check(
+                    app,
+                    s,
+                    &start.owner,
+                    start.team_revision,
+                )?;
+            }
             let cli = app
                 .try_state::<crate::modules::control::ControlState>()
                 .and_then(|state| state.cli_path());

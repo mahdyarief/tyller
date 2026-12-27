@@ -314,8 +314,10 @@ pub(in super::super) fn start_run(ctx: Start<'_, '_>) -> Result<Value, String> {
             pty,
             tab: tab_id,
             epoch: ctx.meta.orchestration.unwrap_or_default().activation_epoch,
-            proposals: HashMap::new(),
-            declined: HashMap::new(),
+            board: crate::modules::workspace_state::worker_host::delegation::Board::terminal(
+                pty,
+                ctx.meta.orchestration.unwrap_or_default().activation_epoch,
+            ),
             live: true,
             name: title,
             provider: Some(ctx.provider.to_owned()),
@@ -328,7 +330,6 @@ pub(in super::super) fn start_run(ctx: Start<'_, '_>) -> Result<Value, String> {
                 .run_by(ctx.provider, &launch),
             paste: launch.manual.then(|| text.clone()),
             paste_state: launch.auto.then_some("typing"),
-            allow: None,
             ending_since: None,
         },
     );

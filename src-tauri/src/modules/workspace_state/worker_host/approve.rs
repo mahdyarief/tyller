@@ -2,12 +2,7 @@
 
 use super::*;
 
-/// An old worker that was asked to end, and the tab its next task goes on in.
-pub(super) struct Claimed {
-    pty: u32,
-    pub(super) ended: crate::modules::pty::worker::Ended,
-    seat: Option<continuation::Past>,
-}
+pub(super) use super::continuation::Claimed;
 
 /// The member an approval is at, and what the loop over the batch keeps.
 pub(super) struct ApproveStep<'a> {
@@ -64,10 +59,19 @@ pub(super) fn approve_member(
         .coordinators
         .get(&req.space_id)
         .filter(|c| c.valid(app, &s.model, meta, &team));
-    if let Some(start) = auto {
-        delegation::auto_guard(start, &team, valid)?;
-    }
-    let coordinator = valid.map(|c| Owner::Terminal(c.pty));
+    let terminal = valid.map(|c| Owner::Terminal(c.pty));
+    let coordinator = host.review_owner(
+        &req.space_id,
+        root,
+        req.activation_epoch,
+        &session,
+        members,
+        request_id,
+        &team,
+        auto,
+        terminal,
+    )?;
+
     let scope = ReviewScope {
         root,
         session: &session,
@@ -407,7 +411,7 @@ pub(super) fn approve_member(
                 watched: false,
                 wait: None,
                 paste_state: (launches[i].auto && kept.is_none()).then_some("typing"),
-                coordinator,
+                coordinator: coordinator.clone(),
                 owner_session: session.clone(),
                 role: members[i].role.clone(),
                 task_revision: 1,
@@ -470,9 +474,7 @@ pub(super) fn approve_member(
             clock(),
         )?;
         service.changed(s);
-        if let Some(c) = host.coordinators.get_mut(&req.space_id) {
-            c.claimed_started(&requested_members[i]);
-        }
+        host.claimed_started(&req.space_id, coordinator, &requested_members[i]);
         if let Some(t) = host.tickets.get_mut(approval_id) {
             t.commit_member(i + 1 == count);
         }

@@ -191,7 +191,7 @@ impl TaskLists {
     pub(in super::super) fn agent_create(
         &mut self,
         space: &str,
-        pane: u32,
+        pane: impl Into<Option<u32>>,
         epoch: u64,
         request_id: &str,
         title: &str,
@@ -201,7 +201,8 @@ impl TaskLists {
     ) -> Result<ListTask, String> {
         let content = super::super::super::worker_request::fingerprint((title, note, criteria))
             .unwrap_or_default();
-        let key = format!("{pane}:{epoch}:{request_id}");
+        let pane = pane.into();
+        let key = format!("{pane:?}:{epoch}:{request_id}");
         let s = self.space_mut(space);
         if let Some((known, id)) = s.creates.get(&key) {
             if *known != content {
@@ -211,7 +212,7 @@ impl TaskLists {
                 return Ok(task.clone());
             }
         }
-        if !s.rates.entry(pane).or_default().allow(now) {
+        if !s.rates.entry(pane.into()).or_default().allow(now) {
             return Err("rate_limited".into());
         }
         let task = task_list::create_with_criteria(&mut s.list, title, note, criteria, now)
@@ -226,7 +227,7 @@ impl TaskLists {
     pub(in super::super) fn agent_update(
         &mut self,
         space: &str,
-        pane: u32,
+        pane: impl Into<Option<u32>>,
         id: u32,
         revision: u64,
         change: Change,
@@ -241,7 +242,7 @@ impl TaskLists {
     pub(in super::super) fn agent_update_detail(
         &mut self,
         space: &str,
-        pane: u32,
+        pane: impl Into<Option<u32>>,
         id: u32,
         revision: u64,
         change: Change,
@@ -249,7 +250,7 @@ impl TaskLists {
         now: u64,
     ) -> Result<ListTask, TaskError> {
         let s = self.space_mut(space);
-        if !s.rates.entry(pane).or_default().allow(now) {
+        if !s.rates.entry(pane.into()).or_default().allow(now) {
             return Err(TaskError {
                 code: "rate_limited",
                 message: "too many task changes".into(),

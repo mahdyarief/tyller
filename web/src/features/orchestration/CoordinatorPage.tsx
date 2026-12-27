@@ -281,6 +281,7 @@ export default function CoordinatorPage(props: {
   return (
     <section aria-label="Coordinator" class="flex min-w-0 flex-col gap-2">
       <CoordinatorChat
+        session={session}
         spaceId={session.props.spaceId}
         activationEpoch={session.props.activationEpoch}
       />

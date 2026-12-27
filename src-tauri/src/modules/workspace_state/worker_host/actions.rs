@@ -142,19 +142,33 @@ pub(super) fn list_response(
     }
     if manage || permissions.allows(Permission::Assign) {
         response["mcp"] = json!(team.mcp);
-        if let Some(c) = host
+        let terminal = host
             .coordinators
             .get(&req.space_id)
-            .filter(|c| c.valid(app, &s.model, meta, &team))
-        {
+            .filter(|c| c.valid(app, &s.model, meta, &team));
+        if let Some(c) = terminal {
             response["coordinator"] = json!(c.pane);
+        }
+        // A group always belongs to one owner. List the next group after its decision.
+        let bot = host.bots.get(&req.space_id).filter(|b| {
+            team.mcp
+                && b.current(&req.space_id, root, req.activation_epoch)
+                && b.proposals
+                    .values()
+                    .any(|p| p.current(&team, clock()) && p.member.is_some())
+        });
+        if let Some(c) = bot.or_else(|| terminal.map(|c| &c.board)) {
+            if bot.is_some() {
+                response["coordinatorName"] = json!("Coordinator chat");
+                response["canAllow"] = json!(false);
+            }
             if permissions.allows(Permission::Assign) && permissions.allows(Permission::Approve) {
                 let place = continuation::Place {
                     model: &s.model,
                     space: &req.space_id,
                     root,
                     epoch: req.activation_epoch,
-                    coordinator: Some(Owner::Terminal(c.pty)),
+                    coordinator: Some(c.owner.clone()),
                 };
                 let mut proposals = host.pending_view(&place, c, &team, &settings, clock(), cli);
                 let open: Vec<_> = proposals

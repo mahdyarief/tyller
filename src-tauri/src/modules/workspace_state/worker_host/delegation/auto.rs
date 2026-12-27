@@ -2,7 +2,9 @@
 
 use super::*;
 
-pub(in super::super) struct PendingStart {
+pub(in super::super::super) struct PendingStart {
+    pub(in super::super::super) permit:
+        Option<super::super::super::coordinator_bot::grant::AutoPermit>,
     pub(in super::super) space_id: String,
     pub(in super::super) boot_id: String,
     pub(in super::super) activation_epoch: u64,
@@ -25,12 +27,12 @@ pub(in super::super) struct PendingStart {
 pub(in super::super) fn auto_guard(
     start: &PendingStart,
     team: &Team,
-    valid_coordinator: Option<&Coordinator>,
+    valid_coordinator: Option<&Board>,
 ) -> Result<(), String> {
     let Some(coordinator) = valid_coordinator else {
         return Err("stale_context".into());
     };
-    if Owner::Terminal(coordinator.pty) != start.owner || team.revision != start.team_revision {
+    if coordinator.owner != start.owner || team.revision != start.team_revision {
         return Err("stale_context".into());
     }
     if let Some(id) = start.allow_id {
@@ -68,12 +70,12 @@ pub(in super::super) struct AdmitCtx<'a> {
 /// proposal only when it fits, and admits the allowance slot before the lock
 /// is released so two calls at once cannot pass total or atOnce.
 pub(in super::super) fn admit_auto(
-    c: &mut Coordinator,
+    c: &mut Board,
     proposal_id: &str,
     ctx: AdmitCtx<'_>,
     now: u64,
 ) -> Option<PendingStart> {
-    let owner = Owner::Terminal(c.pty);
+    let owner = c.owner.clone();
     let proposal = c.proposals.get(proposal_id)?;
     if !proposal.current(ctx.team, now) {
         return None;
@@ -141,6 +143,7 @@ pub(in super::super) fn admit_auto(
     *ctx.seq = ctx.seq.saturating_add(1);
     let n = *ctx.seq;
     Some(PendingStart {
+        permit: None,
         space_id: ctx.space_id.to_owned(),
         boot_id: ctx.boot_id.to_owned(),
         activation_epoch: ctx.epoch,

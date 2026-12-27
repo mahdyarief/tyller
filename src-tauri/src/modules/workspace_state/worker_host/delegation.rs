@@ -11,6 +11,10 @@ use crate::modules::{agent_adapters::check_model, agent_resume};
 use tyller_state::settings::Settings;
 
 mod auto;
+mod board;
+pub(super) use board::*;
+mod write;
+pub(in super::super) use write::bot_write;
 mod calls;
 mod dispatch;
 mod proposals;
@@ -76,11 +80,7 @@ pub(super) struct Coordinator {
     pub(super) pty: u32,
     pub(super) tab: u32,
     pub(super) epoch: u32,
-    pub(super) proposals: HashMap<String, Proposal>,
-    /// requestId id -> fingerprint of a request a person declined or that was
-    /// started (started entries carry a small order marker, bounded to 64 and
-    /// dropping the oldest).
-    pub(super) declined: HashMap<String, String>,
+    pub(super) board: Board,
     /// The bound terminal still runs, visible, in its Space and activation.
     pub(super) live: bool,
     /// The coordinator's tab name; only shown while `live`.
@@ -99,8 +99,7 @@ pub(super) struct Coordinator {
     pub(super) paste: Option<String>,
     /// What became of typing the start text, while `paste` is still present.
     pub(super) paste_state: Option<&'static str>,
-    /// "Allow for this session": in memory only, never from an agent call.
-    pub(super) allow: Option<allow::Allowance>,
+
     /// When the terminal of a coordinator Tyller started was found gone while
     /// its process group was still there; cleared once it comes back or ends.
     pub(super) ending_since: Option<u64>,
@@ -356,13 +355,14 @@ pub(super) fn member_view(
     value
 }
 
-impl Coordinator {
+impl Board {
     /// Whether a next task already waits for this run.
     fn follows(&self, run: &str, now: u64) -> bool {
         self.waiting(now, "")
             .any(|m| m.origin.as_deref() == Some(run))
     }
-
+}
+impl Coordinator {
     /// Whether a proposal for this task still waits for the person, also while
     /// it is open in a review.
     pub(super) fn proposes(&self, task: u32, now: u64) -> bool {
@@ -384,7 +384,7 @@ impl Workers {
     pub(super) fn pending_view(
         &self,
         at: &continuation::Place,
-        coordinator: &Coordinator,
+        coordinator: &Board,
         team: &Team,
         settings: &Settings,
         now: u64,
@@ -471,8 +471,10 @@ pub(super) fn bind(
         pty: target.pty_id,
         tab,
         epoch: meta.orchestration.unwrap_or_default().activation_epoch,
-        proposals: HashMap::new(),
-        declined: HashMap::new(),
+        board: crate::modules::workspace_state::worker_host::delegation::Board::terminal(
+            target.pty_id,
+            meta.orchestration.unwrap_or_default().activation_epoch,
+        ),
         stops: HashMap::new(),
         live: true,
         name,
@@ -485,7 +487,6 @@ pub(super) fn bind(
         talk,
         paste: None,
         paste_state: None,
-        allow: None,
         ending_since: None,
     })
 }

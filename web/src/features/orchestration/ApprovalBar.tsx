@@ -87,8 +87,8 @@ function Bar(props: ApprovalBarProps) {
     },
   );
   const coordName = () =>
-    catalog()?.coordinatorState?.name ??
     catalog()?.coordinatorName ??
+    catalog()?.coordinatorState?.name ??
     "coordinator";
   const spaceLabel = () =>
     props.name ? `only in ${props.name}` : "only in this Space";

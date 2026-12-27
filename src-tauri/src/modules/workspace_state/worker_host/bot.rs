@@ -15,8 +15,8 @@ fn agents<'a>(
     name: Option<&str>,
 ) -> Result<Value, String> {
     let mut rows=runs.filter(|(_,r)|visible(r,owner) && name.is_none_or(|n|n==r.name))
-        .map(|(id,r)|json!({"runId":id,"name":r.name,"title":r.title,"status":run_status(r),
-            "revision":r.task_revision,"report":r.report,"complete":r.complete,"reportState":r.report_state}));
+        .map(|(id,r)|{let mut row=json!({"runId":id,"name":r.name,"title":r.title,"status":run_status(r),
+            "revision":r.task_revision,"report":r.report,"complete":r.complete,"reportState":r.report_state,"provider":r.provider,"model":r.model,"free":r.is_free()}); r.show_question(&mut row,true); r.add_wait(&mut row); row});
     if name.is_some() {
         let row = rows.next().ok_or("not_found")?;
         if rows.next().is_some() {
@@ -60,6 +60,32 @@ pub(in super::super) fn bot_read(
         _ => None,
     };
     agents(runs, &owner, name)
+}
+
+impl Workers {
+    pub(super) fn bot_events(
+        &mut self,
+        s: &Session,
+    ) -> Vec<super::super::coordinator_bot::events::Batch> {
+        let mut batches = vec![];
+        for (id, b) in &mut self.bots {
+            let Ok((meta, root)) = super::super::usage::local_root(&s.model, id) else {
+                continue;
+            };
+            let pref = meta.orchestration.unwrap_or_default();
+            if !pref.enabled || !b.current(id, &root, u64::from(pref.activation_epoch)) {
+                continue;
+            }
+            for t in self.tasklists.tasks(id) {
+                b.events
+                    .changed(t.id, t.revision, t.status.as_str(), &t.title);
+            }
+            if let Some(batch) = b.events.take(&s.path, &b.owner) {
+                batches.push(batch)
+            }
+        }
+        batches
+    }
 }
 
 #[cfg(test)]
