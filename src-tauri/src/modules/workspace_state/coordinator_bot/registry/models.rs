@@ -32,9 +32,10 @@ pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
     }
     if engine == ChatEngine::CommandCode {
         // The bundled catalogue uses both bare names and provider/model.
+        let name = id.strip_suffix(":free").unwrap_or(id);
         return id.len() <= 64
-            && id.split_once('/').map_or_else(
-                || safe(id),
+            && name.split_once('/').map_or_else(
+                || safe(name),
                 |(provider, model)| safe(provider) && safe(model),
             );
     }
