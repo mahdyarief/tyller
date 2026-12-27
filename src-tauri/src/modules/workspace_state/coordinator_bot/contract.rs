@@ -44,6 +44,20 @@ pub struct ChatRequest {
 #[derive(Debug, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ChatAction {
+    MemoryRead {
+        generation: u64,
+        document: String,
+    },
+    MemorySave {
+        generation: u64,
+        document: String,
+        revision: String,
+        text: String,
+    },
+    MemoryUndo {
+        generation: u64,
+        undo: String,
+    },
     Policy {
         generation: u64,
         edit: PolicyEdit,
@@ -127,6 +141,12 @@ impl TurnState {
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatItem {
+    MemoryUpdated {
+        document: String,
+        fact: String,
+        undo: String,
+        first: bool,
+    },
     User {
         text: String,
         fingerprint: String,
@@ -305,6 +325,13 @@ pub struct ChatAccess {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    Memory {
+        document: String,
+        text: String,
+        revision: String,
+        topics: Vec<String>,
+        legacy: bool,
+    },
     Models {
         engine: ChatEngine,
         models: Vec<ChatModel>,
@@ -321,6 +348,10 @@ pub enum ChatReply {
         cursor: u64,
         full: String,
         without_notes: String,
+        #[specta(optional)]
+        empty: Option<String>,
+        #[specta(optional)]
+        empty_without_memory: Option<String>,
         model: Option<String>,
     },
     Archived {
@@ -355,6 +386,7 @@ pub enum Sharing {
     Full,
     WithoutNotes,
     Empty,
+    EmptyWithoutMemory,
 }
 
 #[derive(Debug, Serialize, Type)]

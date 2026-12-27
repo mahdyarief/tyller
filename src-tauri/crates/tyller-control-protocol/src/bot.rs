@@ -5,7 +5,21 @@ use std::io::{self, BufRead, Read, Write};
 
 pub const READS: &[&str] = &["task_list", "agent_list", "agent_status"];
 pub const DIRECT: &[&str] = &["file_read", "file_write", "recipe_run"];
+pub const MEMORY: &[&str] = &[
+    "memory_list",
+    "memory_read",
+    "memory_remember",
+    "memory_update",
+    "memory_forget",
+    "memory_write",
+];
 pub const TOOLS: &[&str] = &[
+    "memory_list",
+    "memory_read",
+    "memory_remember",
+    "memory_update",
+    "memory_forget",
+    "memory_write",
     "task_list",
     "agent_list",
     "agent_status",

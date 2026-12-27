@@ -47,3 +47,23 @@ export function reply(options: Partial<ChatSnapshot_Serialize> = {}) {
     },
   };
 }
+
+export const memoryFixture = {
+  kind: "memory",
+  document: "index",
+  revision: "rev1",
+  text: "- 2026-01-01 Prefer concise answers",
+  topics: ["build"],
+  legacy: false,
+} satisfies import("@/core/bindings").ChatReply_Serialize;
+
+export const memoryUpdateFixture = {
+  ...record(2, ""),
+  item: {
+    kind: "memoryUpdated",
+    document: "index",
+    fact: "Prefer concise answers",
+    first: true,
+    undo: "undo1",
+  },
+} satisfies ChatRecord_Serialize;
