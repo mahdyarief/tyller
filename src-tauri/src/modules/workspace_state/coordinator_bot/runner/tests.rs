@@ -169,7 +169,7 @@ impl Host for Fake {
         !self.missing_bridge.load(SeqCst)
     }
     fn catalog(&self) -> Vec<ChatEngine> {
-        vec![ChatEngine::Claude, ChatEngine::Codex]
+        vec![ChatEngine::Claude, ChatEngine::Codex, ChatEngine::OpenCode]
     }
     fn policy(&self, c: &Context, _: ChatEngine) -> Result<context::Policy, String> {
         Ok(context::Policy {
