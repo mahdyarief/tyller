@@ -26,7 +26,9 @@ export function ChoiceList(props: {
   let last = 0;
   function navigate(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-    const rows = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>("button:enabled"));
+    const list = event.currentTarget.parentElement;
+    if (!list) return;
+    const rows = Array.from(list.querySelectorAll<HTMLButtonElement>("button:enabled"));
     const index = rows.indexOf(event.currentTarget);
     let next: HTMLButtonElement | undefined;
     switch (event.key) {
@@ -55,7 +57,7 @@ export function ChoiceList(props: {
             <button
               type="button"
               class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground disabled:opacity-60 max-sm:min-h-11"
-              aria-label={`${props.label} ${item.label}${item.reason ? " · " + item.reason : ""}`}
+              aria-label={`${props.label} ${item.label}${item.reason ? ` · ${item.reason}` : ""}`}
               aria-pressed={item.value === props.value ? "true" : "false"}
               data-name={item.label}
               disabled={props.disabled || !!item.reason}
@@ -67,7 +69,7 @@ export function ChoiceList(props: {
                 <ReadyDot ready={!item.reason} />
               </Show>
               <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {item.label}{item.reason ? " · " + item.reason : ""}
+                {item.label}{item.reason ? ` · ${item.reason}` : ""}
               </span>
               <Show when={item.value === props.value}>
                 <Icon icon={Tick02Icon} size={14} strokeWidth={2} class="shrink-0" />

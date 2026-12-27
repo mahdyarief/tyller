@@ -30,17 +30,17 @@ export function MessageInput(props: {
     const inline = messageLayout(input.clientWidth, input.scrollHeight, line);
     if (inline.footer) input.setAttribute("data-footer", "");
     const size = inline.footer ? messageLayout(input.clientWidth, input.scrollHeight, line) : inline;
-    input.style.height = size.height + "px";
+    input.style.height = `${size.height}px`;
     input.scrollTop = scroll;
   }
   createEffect(() => props.draft, fit);
   createEffect(() => true, () => {
-    const el = input;
-    if (typeof ResizeObserver === "undefined") return;
+    const surface = input.parentElement;
+    if (!surface || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(fit);
-    observer.observe(el.parentElement!);
-    for (const child of el.parentElement!.children) {
-      if (child !== el) observer.observe(child);
+    observer.observe(surface);
+    for (const child of surface.children) {
+      if (child !== input) observer.observe(child);
     }
     return () => observer.disconnect();
   });
@@ -73,7 +73,7 @@ export function MessageButton(props: {
   return (
     <Button
       size="icon"
-      class="rounded-full max-sm:size-11"
+      class="max-sm:size-11"
       variant={props.stop ? "secondary" : "default"}
       title={props.label}
       disabled={props.disabled}
