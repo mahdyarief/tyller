@@ -1,0 +1,136 @@
+use super::*;
+use std::process::Stdio;
+
+const WAIT: Duration = Duration::from_secs(3);
+const FIXTURE: &str = r#"
+import json,os,sys
+assert sys.argv[2:]==['acp']
+assert set(os.environ)<=set(['LC_CTYPE'])
+mode=sys.argv[1]
+def read(method):
+    v=json.loads(input())
+    assert v['method']==method and v['jsonrpc']=='2.0'
+    return v['params']
+def reply(i,**result):
+    print(json.dumps(dict(jsonrpc='2.0',id=i,result=result)),flush=True)
+def update(kind):
+    data=dict(sessionUpdate=kind,content=dict(type='text',text='ok'))
+    print(json.dumps(dict(jsonrpc='2.0',method='session/update',
+        params=dict(sessionId='fixture',update=data))),flush=True)
+assert read('initialize')==dict(protocolVersion=1,clientCapabilities={})
+reply(1,protocolVersion=1)
+params=read('session/new')
+assert params['cwd']==os.getcwd()
+if mode=='bridge':
+    assert params['mcpServers']==[dict(name='tyller',command='/bin/tyller-bridge',args=[],env=[])]
+    os.write(4,b'agent_spawn')
+    assert os.read(3,11)==b'agent_spawn'
+else:
+    assert params['mcpServers']==[]
+model='opencode/example'
+options=[dict(id='model',currentValue=model,options=[dict(value=x) for x in
+    [model,model,'other/model','opencode/../file','opencode/--flag','opencode/']])]
+reply(2,sessionId='fixture',configOptions=options)
+if mode=='catalog': sys.exit()
+assert read('session/set_config_option')==dict(sessionId='fixture',configId='model',value=model)
+reply(3,configOptions=options)
+assert read('session/prompt')==dict(sessionId='fixture',prompt=[dict(type='text',text='hello')])
+if mode=='cancel':
+    assert read('session/cancel')==dict(sessionId='fixture')
+    reply(4,stopReason='cancelled')
+elif mode=='error':
+    print(json.dumps(dict(jsonrpc='2.0',id=4,error=dict(code=-32000,message='private'))))
+elif mode=='denied':
+    print(json.dumps(dict(jsonrpc='2.0',id=9,method='fs/read_text_file')))
+else:
+    if mode=='bridge': update('tool_call')
+    update('agent_thought_chunk')
+    update('agent_message_chunk')
+    reply(4,stopReason='end_turn')
+"#;
+
+fn command(dir: &tempfile::TempDir, mode: &str) -> Command {
+    let mut cmd = Command::new("/usr/bin/python3");
+    cmd.current_dir(dir.path())
+        .args(["-I", "-c", FIXTURE, mode]);
+    cmd
+}
+
+fn session(mode: &str) -> Session {
+    let dir = tempfile::tempdir().unwrap();
+    let bridge = (mode == "bridge").then(|| {
+        Bridge(
+            Command::new("/bin/cat")
+                .env_clear()
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        )
+    });
+    let mut s = Session::open(
+        command(&dir, mode),
+        bridge,
+        Some(dir),
+        Some("opencode/example".into()),
+        Some("hello".into()),
+    )
+    .unwrap();
+    assert!(matches!(s.next(WAIT), Ok(Some(Event::Started { .. }))));
+    s
+}
+
+#[test]
+fn catalog_never_prompts_and_only_offers_public_models() {
+    let dir = tempfile::tempdir().unwrap();
+    let rows = discover(command(&dir, "catalog")).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, "opencode/example");
+    assert!(!registry::models::valid(ChatEngine::Claude, &rows[0].id));
+    assert!(!registry::models::valid(ChatEngine::Codex, &rows[0].id));
+    let entry = ENGINE.entry().unwrap();
+    assert!(entry.stream && entry.tools && !entry.resume);
+    assert_eq!(entry.destination, "opencode");
+    assert!(serde_json::from_str::<ChatEngine>(r#""freebuff""#).is_err());
+}
+
+#[test]
+fn private_bridge_and_chat_only_stream_the_same_text() {
+    for mode in ["bridge", "chat"] {
+        let mut s = session(mode);
+        if mode == "bridge" {
+            assert!(matches!(s.next(WAIT), Ok(Some(Event::Activity("tool")))));
+        }
+        assert!(matches!(
+            s.next(WAIT),
+            Ok(Some(Event::Activity("thinking")))
+        ));
+        assert!(matches!(s.next(WAIT),Ok(Some(Event::Delta{text,..})) if text=="ok"));
+        assert!(matches!(
+            s.next(WAIT),
+            Ok(Some(Event::Ended(Outcome::Completed)))
+        ));
+        Box::new(s).end(WAIT).unwrap();
+    }
+}
+
+#[test]
+fn stop_cancels_once_then_reaps_the_turn() {
+    let mut s = session("cancel");
+    let root = s.cwd.clone();
+    s.cancel().unwrap();
+    Box::new(s).end(WAIT).unwrap();
+    assert!(!std::path::Path::new(&root).exists());
+}
+
+#[test]
+fn rejects_client_operations_and_redacts_errors() {
+    for (mode, reason) in [("error", "login_required"), ("denied", DENIED)] {
+        assert!(matches!(session(mode).next(WAIT),Err(e) if e==reason));
+    }
+    assert!(update(&json!({"sessionUpdate":"tool_call"}), false).is_err());
+    let mut s = session("chat");
+    assert!(s
+        .handle(json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"wrong"}}))
+        .is_err());
+}

@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager, Webview};
 use tyller_state::workspace::Orchestration;
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod acp;
 mod claude;
 mod context;
 mod contract;

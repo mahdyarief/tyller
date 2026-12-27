@@ -39,6 +39,8 @@ impl ChatEngine {
     #[allow(non_upper_case_globals)]
     pub const Codex: Self = Self::new("codex");
     #[allow(non_upper_case_globals)]
+    pub const OpenCode: Self = Self::new("opencode");
+    #[allow(non_upper_case_globals)]
     pub const Claude: Self = Self::new("claude");
 }
 
@@ -110,6 +112,35 @@ static ENTRIES: &[Entry] = &[
         discover: models::claude,
         #[cfg(unix)]
         failure: claude_failure,
+    },
+    Entry {
+        id: ChatEngine::OpenCode,
+        label: "OpenCode",
+        catalog: models::native,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        available: acp::available,
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        available: || false,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        adapter: acp::start,
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        adapter: |_| Err("engine_unavailable".into()),
+        resume: false,
+        tools: true,
+        stream: true,
+        destination: "opencode",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        profile: Some(&launch::OPENCODE),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        discover: acp::discover,
+        #[cfg(unix)]
+        failure: |v| {
+            match v["code"].as_i64() {
+                Some(-32000) => "login_required",
+                _ => "engine_failed",
+            }
+            .into()
+        },
     },
     #[cfg(test)]
     fixture::ENTRY,

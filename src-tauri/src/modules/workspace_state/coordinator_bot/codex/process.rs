@@ -7,7 +7,7 @@ use std::{
 const LIMIT: usize = 256 * 1024;
 const BROKEN: &str = "engine_transport";
 
-pub(super) struct Transport {
+pub(in super::super) struct Transport {
     child: Child,
     pub(super) bridge: Option<(Option<super::launcher::Bridge>, tempfile::TempDir)>,
     input: Vec<u8>,
@@ -28,8 +28,12 @@ fn nonblocking(pipe: &impl AsRawFd) -> Result<(), String> {
 
 impl Transport {
     pub(super) fn spawn(mut command: Command) -> Result<Self, String> {
+        command.args(["app-server", "--stdio"]);
+        Self::open(command)
+    }
+
+    pub(in super::super) fn open(mut command: Command) -> Result<Self, String> {
         let child = command
-            .args(["app-server", "--stdio"])
             .env_clear()
             .process_group(0)
             .stdin(Stdio::piped())
@@ -49,7 +53,7 @@ impl Transport {
         Ok(this)
     }
 
-    pub(super) fn send(&mut self, message: serde_json::Value) -> Result<(), String> {
+    pub(in super::super) fn send(&mut self, message: serde_json::Value) -> Result<(), String> {
         serde_json::to_writer(&mut self.input, &message).map_err(|_| BROKEN)?;
         self.input.push(b'\n');
         if self.input.len() > 2 * LIMIT {
@@ -72,7 +76,7 @@ impl Transport {
         Ok(())
     }
 
-    pub(super) fn frame(&mut self) -> Result<Option<serde_json::Value>, String> {
+    pub(in super::super) fn frame(&mut self) -> Result<Option<serde_json::Value>, String> {
         self.flush()?;
         let mut buf = [0; 16384];
         let _ = self.child.stderr.as_mut().unwrap().read(&mut buf);

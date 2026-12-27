@@ -3,7 +3,7 @@ use super::engine::{Adapter, Start, Stream};
 #[cfg(unix)]
 pub(super) mod launcher;
 #[cfg(unix)]
-mod process;
+pub(super) mod process;
 #[cfg(unix)]
 mod protocol;
 #[cfg(all(test, unix))]
