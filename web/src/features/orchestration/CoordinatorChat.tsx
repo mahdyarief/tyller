@@ -1,13 +1,14 @@
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { DecisionSlot } from "./ApprovalBar";
-import { PolicyPanel, Readiness, WorkerConsent } from "./coordinator-chat/Policy";
+import { PolicyPanel, Readiness } from "./coordinator-chat/Policy";
+import { needsSetup, WorkerPermission } from "./coordinator-chat/WorkerPermission";
 import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
 import { Button } from "@/ui/button";
 import {
-  createSignal,
+  createSignal, createMemo,
   createEffect,
   For,
   onCleanup,
@@ -71,6 +72,8 @@ function Conversation(props: CoordinatorChatProps) {
     records: [],
     nextBefore: null,
   });
+  const entries = createMemo(() => rows(history().records));
+  const [setup, setSetup] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
   const [paging, setPaging] = createSignal(false);
@@ -215,19 +218,19 @@ function Conversation(props: CoordinatorChatProps) {
     (access()?.ready ?? true) && (access()?.rights.send ?? true);
   const canStop = () =>
     writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
-  const tooLong = () => new TextEncoder().encode(draft()).length > 32768;
+  const tooLong = (text = draft()) => new TextEncoder().encode(text).length > 32768;
   const stale = () =>
     retry() && retry()?.generation !== snapshot()?.change.generation;
-  const enabled = () =>
+  const enabled = (text = draft()) =>
     active() &&
     !busy() &&
     canSend() &&
     !hold() &&
     (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId) &&
     !stale() &&
-    !!draft().trim() &&
-    !tooLong();
-  async function mutate(stop: boolean) {
+    !!text.trim() &&
+    !tooLong(text);
+  async function mutate(stop: boolean, text = draft()) {
     const current = snapshot();
     if (pending || !current || !active()) return;
     const generation = current.change.generation;
@@ -236,11 +239,11 @@ function Conversation(props: CoordinatorChatProps) {
       if (!canStop() || !current.activeTurn) return;
       action = { kind: "stop", turn: current.activeTurn, generation };
     } else {
-      if (!canSend() || !enabled()) return;
+      if (!enabled(text)) return;
       action = retry() ?? {
         kind: "sendMessage",
         request: newRequestId(),
-        text: draft(),
+        text,
         generation,
       };
     }
@@ -288,11 +291,7 @@ function Conversation(props: CoordinatorChatProps) {
             active={active()}
             controls={props.controls}
             memory={() => memory.open("index")}
-            consent={() => (
-              <Show when={active() && canSend() && !history().records.length && access()}>
-                {(value) => <WorkerConsent access={value()} spaceId={scope.spaceId} epoch={scope.activationEpoch} space={space()} refresh={refresh} />}
-              </Show>
-            )}
+            setup={active() && canSend() && needsSetup(access()) ? () => setSetup(true) : undefined}
             advanced={() => (
               <>
                 <Show when={!active() || !(snapshot()?.available || wake()?.enabled)}>
@@ -348,7 +347,7 @@ function Conversation(props: CoordinatorChatProps) {
             <Show when={current().available && current().cliOnly}>
               <p role="status">
                 CLI restrictions only. The host sandbox is unavailable. Shell, file edits and
-                approval prompts are disabled. {access()?.rights.terminalMcp ? "Only Tyller tools are connected." : "Agent commands are off."}
+                approval prompts are disabled. {access()?.rights.terminalMcp ? "Only Tyller tools are connected." : "Worker tools are off."}
               </p>
             </Show>
             <Show when={current().storageWarning}>
@@ -380,7 +379,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
               <For
-                each={rows(history().records)}
+                each={entries()}
                 keyed={(r) => r.seq}
                 fallback={
                   <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
@@ -401,9 +400,12 @@ function Conversation(props: CoordinatorChatProps) {
                 <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
                   canApprove={access()?.rights.approve} request={request} />
               </Show>
-              <Show when={active() && canSend() && history().records.length > 0 && !current().activeTurn && access()}>
-                {(value) => <WorkerConsent access={value()} spaceId={scope.spaceId} epoch={scope.activationEpoch}
-                  space={space()} refresh={refresh} />}
+              <Show when={active() && canSend() && !current().activeTurn && access()}>
+                {(value) => <WorkerPermission session={props.session} access={value()} spaceId={scope.spaceId}
+                  epoch={scope.activationEpoch} refresh={refresh} opened={setup()} close={() => setSetup(false)}
+                  latest={entries().filter(row => row.user).at(-1)}
+                  canRetry={!draft() && !busy() && !retry() && !hold() && !value().pending}
+                  retry={text => { setDraft(text); void mutate(false, text); }} />}
               </Show>
             </div>
             <Show when={notice()}>

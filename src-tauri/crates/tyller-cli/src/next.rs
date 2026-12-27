@@ -14,7 +14,7 @@ pub(crate) enum Way {
 
 const KEEP_WAITING: &str = "Call agent_wait now and again with the latest cursor until every worker has reported; do not end your turn before.";
 const STILL_OPEN: &str = "Workers still run.";
-const APPROVE: &str = "A person must approve a worker: tell them once to press Approve in the bar at the bottom of the Tyller window; nothing starts before that.";
+const APPROVE: &str = "Nothing has run yet. A person must approve the worker. Ask them once to review the proposal in Coordinator and choose Start worker if they agree.";
 const PASTE: &str = "A worker waits until the person copies its task from the Agents panel and pastes it into that worker's tab: tell them once; you cannot do it for them, and for Freebuff no setting changes that.";
 const DONE: &str = "A worker reported done: check its result, then call task_complete with its name and revision from agent_list. That worker is then free: give it the next task for its agent with agent_assign.";
 const QUESTION: &str = "A worker asks something: answer with task_send to its runId with questionRevision when supplied, or set its task to needs_you with a note when the person must decide.";
@@ -49,7 +49,7 @@ pub(crate) fn after_call(
     let status = answer["status"].as_str()?;
     if answer.get("proposalId").is_some() {
         let first = match status {
-            "pending_review" => "Nothing has run yet. A person must approve it: tell them once to press Approve in the bar at the bottom of the Tyller window.",
+            "pending_review" => APPROVE,
             "claimed" => "The person has this proposal or already approved it.",
             "starting" => "The worker is starting.",
             _ => return None,
@@ -197,6 +197,8 @@ mod tests {
         for op in ["agent_spawn", "agent_assign", "task_create"] {
             let text = call(op, json!({"proposalId":"p","status":"pending_review"})).unwrap();
             assert!(text.starts_with("Nothing has run yet"), "{text}");
+            assert!(text.contains("Start worker"), "{text}");
+            assert!(!text.contains("bottom"), "{text}");
             assert!(text.contains("agent_wait now"), "{text}");
             assert!(text.contains("until every worker has reported"), "{text}");
             assert!(text.contains("do not end your turn"), "{text}");

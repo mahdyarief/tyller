@@ -323,55 +323,6 @@ export function PolicyPanel(props: {
   );
 }
 
-export function WorkerConsent(props: {
-  access: ChatAccess_Serialize;
-  spaceId: string;
-  space: string;
-  epoch: number;
-  refresh: () => void;
-}) {
-  const [saving, setSaving] = createSignal(false);
-  const [notice, setNotice] = createSignal("");
-  const allowed = () => props.access.delegation === "allowWorkers" && props.access.rights.manage && props.epoch === 0;
-  async function enable() {
-    if (saving() || !allowed()) return;
-    setSaving(true);
-    setNotice("");
-    try {
-      const { commands } = await import("@/core/commands");
-      if (!allowed()) { setSaving(false); return; }
-      await commands.workspaceCommand({
-        kind: "setOrchestration", spaceId: props.spaceId, enabled: true,
-        expectedRevision: 0, activationEpoch: props.epoch,
-      });
-      setNotice("Waiting for the Space to update…");
-    } catch {
-      setNotice("Could not confirm the change. Check Space settings.");
-      setSaving(false);
-    }
-    props.refresh();
-  }
-  return (
-    <Show when={allowed()} fallback={<>
-      <Show when={props.access.delegation === "askOwner"}>
-        <p>Ask the Space owner to allow workers.</p>
-      </Show>
-      <Show when={props.access.delegation === "allowCommands"}>
-        <p>Worker starts require agent commands. A Space manager can turn them on in Chat settings → Advanced.</p>
-      </Show>
-    </>}>
-      <section aria-label="Worker permission" class="rounded-lg border border-koma-border p-2">
-        <strong>Allow workers in {props.space}?</strong>
-        <p>Enable worker coordination for this Space. Agent commands need separate permission.</p>
-        <Button class="mt-1 max-sm:min-h-11" disabled={saving()} onClick={() => void enable()}>
-          {saving() ? "Enabling…" : "Allow workers"}
-        </Button>
-        <Show when={notice()}><p role="status">{notice()}</p></Show>
-      </section>
-    </Show>
-  );
-}
-
 export function Readiness(props: {
   access?: ChatAccess_Serialize;
   agent: string;

@@ -135,6 +135,7 @@ export type HistoryEntry = {
   events: RecordItem[];
   user?: string;
   answer?: string[];
+  needsWorkers?: boolean;
   truncated?: boolean;
   state?: Turn["state"];
   reason?: string | null;
@@ -235,6 +236,13 @@ export function rows(records: RecordItem[]) {
   for (const row of result) {
     if (row.state === "failed") row.previousFailure = row !== lastTurn;
     if (row.answer) {
+      const text = row.answer.join("");
+      const marker = /(?:^|\n)\s*\[\[worker-permission\]\]\s*$/;
+      if (marker.test(text)) {
+        row.needsWorkers = row.record.source !== "automatic" &&
+          (row.state === "completed" || !row.state);
+        row.answer = [text.replace(marker, "")];
+      }
       row.showAgent = previous !== row.record.engine;
       previous = row.record.engine;
     }

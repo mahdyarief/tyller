@@ -5,13 +5,13 @@ import { Popover } from "@/ui/popover";
 import { Settings01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, Show, type Element } from "solid-js";
 
-export type Controls = (part: "menu" | "advanced") => Element;
+export type Controls = (part: "menu" | "advanced" | "rules") => Element;
 
 export function ChatSettings(props: {
   active: boolean;
   memory: () => void;
   controls?: Controls;
-  consent: () => Element;
+  setup?: () => void;
   advanced: () => Element;
 }) {
   const [dialog, setDialog] = createSignal(false);
@@ -51,8 +51,19 @@ export function ChatSettings(props: {
             >
               Memory
             </Button>
-            {props.consent()}
-            {props.controls?.("menu")}
+            <Show when={props.setup} fallback={props.controls?.("menu")}>
+              <Button
+                variant="ghost"
+                class={item}
+                onClick={() => {
+                  close();
+                  props.setup?.();
+                }}
+              >
+                Worker approval
+              </Button>
+              {props.controls?.("rules")}
+            </Show>
             <Button
               variant="ghost"
               class={item}

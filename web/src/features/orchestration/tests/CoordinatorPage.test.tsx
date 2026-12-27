@@ -192,13 +192,13 @@ it("offers to turn agent commands on only when a stored team has them off", asyn
     handle: withTeam(initial, { ...off, revision: 0 }),
   });
   await settle();
-  expect(fresh.view.queryByText("Agent commands are off")).toBeNull();
+  expect(fresh.view.queryByText("Let agents use Space tools to start and coordinate workers")).toBeNull();
   cleanup();
   const { view, send } = await mount({
     initial,
     handle: withTeam(initial, off),
   });
-  await view.findByText("Agent commands are off");
+  await view.findByText("Let agents use Space tools to start and coordinate workers");
   fireEvent.click(view.getByRole("button", { name: "Turn on" }));
   await waitFor(() => expect(kinds(send)).toContain("saveSettings"));
   expect(
@@ -214,7 +214,7 @@ it("offers to turn agent commands on only when a stored team has them off", asyn
     },
     props: { activePane: 4 },
   });
-  expect(readOnly.view.queryByText("Agent commands are off")).toBeNull();
+  expect(readOnly.view.queryByText("Let agents use Space tools to start and coordinate workers")).toBeNull();
   expect(readOnly.view.queryByRole("button", { name: "Turn on" })).toBeNull();
   expect(readOnly.view.queryByRole("button", { name: /More: lead/ })).toBeNull();
 });

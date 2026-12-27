@@ -404,6 +404,7 @@ it("requires explicit Manage consent on an unconfigured Space", async () => {
   api.request.mockResolvedValue(coordinatorReply());
   render(() => <CoordinatorChat spaceId="a" activationEpoch={0} />);
   fireEvent.click(await screen.findByLabelText("Chat settings"));
+  fireEvent.click(await screen.findByText("Worker approval"));
   const allow = await screen.findByText("Allow workers");
   expect(api.workspace).not.toHaveBeenCalled();
   fireEvent.click(allow);

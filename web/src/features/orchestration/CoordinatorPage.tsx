@@ -15,45 +15,54 @@ export default function CoordinatorPage(props: {
   const session = props.session;
   const mcpOff = () => session.catalog()?.mcp === false;
   createEffect(mcpOff, (off) => {
-    if (off) void session.loadConfig();
+    if (off && !props.chat) void session.loadConfig();
   });
-  const showOff = () =>
-    mcpOff() && (props.chat || (session.config()?.revision ?? 0) > 0);
-  const controls = (part: "menu" | "advanced" | "all" = "all") => (
+  const showOff = () => mcpOff() && (session.config()?.revision ?? 0) > 0;
+  const controls = (part: "menu" | "advanced" | "rules" | "all" = "all") => (
     <section
       aria-label="Coordinator"
       class="flex min-w-0 flex-col gap-2 empty:hidden"
     >
       <Show when={part !== "advanced"}>
-        <ApprovalMode
-          compact={props.chat}
-          approval={session.catalog()?.approval}
-          canSetApproval={session.catalog()?.canSetApproval}
-          onChange={session.changeApproval}
-        />
-        <AllowedNotice
-          allowed={session.catalog()?.allowed}
-          canAllow={session.catalog()?.canAllow}
-          disabled={session.busy()}
-          onEnd={() => void session.endAllow()}
-        />
+        <Show when={part !== "rules"}>
+          <ApprovalMode
+            compact={props.chat}
+            approval={session.catalog()?.approval}
+            canSetApproval={session.catalog()?.canSetApproval}
+            onChange={session.changeApproval}
+          />
+          <AllowedNotice
+            allowed={session.catalog()?.allowed}
+            canAllow={session.catalog()?.canAllow}
+            disabled={session.busy()}
+            onEnd={() => void session.endAllow()}
+          />
+        </Show>
         <Show when={session.props.rules}>
           {(place) => <RulesRow session={session} place={place()} />}
         </Show>
       </Show>
-      <Show when={(part === "advanced" || part === "all") && showOff()}>
+      <Show
+        when={
+          (part === "advanced" && session.catalog()?.mcp != null) ||
+          (part === "all" && showOff())
+        }
+      >
         <div class="flex min-w-0 items-center gap-2">
-          <span class="min-w-0 flex-1">Agent commands are off</span>
+          <span class="min-w-0 flex-1">
+            Let agents use Space tools to start and coordinate workers
+          </span>
           <Show when={session.catalog()?.canManage}>
             <Button
               size="sm"
               variant="outline"
               disabled={session.busy()}
-              onClick={() =>
-                void session.saveTeam((team) => ({ ...team, mcp: true }))
-              }
+              onClick={() => {
+                const mcp = mcpOff();
+                void session.saveTeam((team) => ({ ...team, mcp }));
+              }}
             >
-              Turn on
+              {mcpOff() ? "Turn on" : "Turn off"}
             </Button>
           </Show>
         </div>

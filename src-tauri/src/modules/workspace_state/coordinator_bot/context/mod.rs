@@ -165,6 +165,11 @@ fn section(out: &mut String, label: &str, data: &str, budget: usize) {
 fn prefix(policy: &Policy) -> String {
     let mut out = RULE.to_owned();
     out.push_str(" The Space root below is the project folder. Use it when asked where we are. Your own working directory is a private scratch area. Never mention it or use it as the project location.");
+    if !policy.mcp {
+        out.push_str(" Workers are not allowed in this Space. Only if the current request needs a worker, briefly explain why in the user's language and end your reply with the exact standalone line [[worker-permission]] so the app can ask for permission. Do not try to start one. Never include that line for ordinary chat.");
+    } else {
+        out.push_str(" Workers are enabled now. Use the worker tools when requested, even if a previous turn lacked permission.");
+    }
     section(&mut out, "Space name", &policy.space_name, 768);
     section(&mut out, "Space root", &policy.space_root, 8400);
     out
@@ -192,9 +197,6 @@ pub(super) fn build(
     delivered: u64,
 ) -> String {
     let mut out = prefix(policy);
-    if !policy.mcp {
-        out.push_str(" Workers are not allowed in this Space. If a worker is needed, explain why and ask the person to allow workers. Do not try to start one.");
-    }
     section(
         &mut out,
         "Coordinator instructions",
@@ -291,6 +293,15 @@ pub(super) fn build(
 mod tests {
     use super::*;
     #[test]
+    fn enabled_workers_do_not_request_setup() {
+        let policy = Policy {
+            mcp: true,
+            ..Default::default()
+        };
+        assert!(!empty(&policy, "").contains("[[worker-permission]]"));
+    }
+
+    #[test]
     fn space_location_is_present_even_on_an_empty_handover() {
         let policy = Policy {
             space_name: "Roadmap\nProject".into(),
@@ -307,6 +318,7 @@ mod tests {
         ] {
             assert!(text.contains(r#"Space name: "Roadmap\nProject""#));
             assert!(text.contains(r#"Space root: "/work/real folder""#));
+            assert!(text.contains("[[worker-permission]]"));
             assert!(text.contains("private scratch area. Never mention it"));
         }
     }
