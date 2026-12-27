@@ -151,6 +151,7 @@ fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
         (ChatEngine::Kilo, "kilo/kilo-auto/free"),
         (ChatEngine::Antigravity, "gemini-model"),
         (ChatEngine::CommandCode, "deepseek/deepseek-v4.1-flash"),
+        (ChatEngine::CommandCode, "recursive/flint-v1.1:free"),
     ] {
         let mut s = for_engine(engine, "bridge", model);
         assert!(matches!(s.next(WAIT), Ok(Some(Event::Activity("tool")))));
@@ -205,12 +206,46 @@ fn terminal_error(mut s: Session) {
 }
 
 #[test]
+fn commandcode_catalog_preserves_free_model_ids() {
+    let ids = [
+        "recursive/flint-v1.1:free",
+        "reflection/beam-contributor:free",
+        "stealth/glyph-cluster:free",
+        "stealth/crux-alpha:free",
+    ];
+    let options = ids.map(|id| json!({"value":id}));
+    let rows = catalog(ChatEngine::CommandCode, &json!({"options": options})).unwrap();
+    assert_eq!(rows.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ids);
+    for engine in [
+        ENGINE,
+        ChatEngine::Claude,
+        ChatEngine::Codex,
+        ChatEngine::Kilo,
+        ChatEngine::Antigravity,
+        ChatEngine::OpenClaude,
+    ] {
+        assert!(!registry::models::valid(engine, "example:free"));
+        assert!(!registry::models::valid(engine, "opencode/example:free"));
+    }
+    assert!(!registry::models::valid(
+        ChatEngine::CommandCode,
+        &format!("{}:free", "x".repeat(60))
+    ));
+}
+
+#[test]
 fn commandcode_qualified_model_ids_are_two_safe_names() {
     let engine = ChatEngine::CommandCode;
     for id in ["deepseek/deepseek-v4.1-flash", "gpt-5.4-mini"] {
         assert!(registry::models::valid(engine, id));
     }
     for id in [
+        "a/b:paid",
+        "a/b:free:free",
+        "a:free/b",
+        "a/:free",
+        "a/b:FREE",
+        ":free",
         "provider/../name",
         "/name",
         "a/b/c",
