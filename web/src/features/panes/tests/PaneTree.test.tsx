@@ -1,8 +1,15 @@
 import { commands, type PaneNode, type Tab } from "@/core/commands";
 import { capturePaneBounds, PaneTree } from "@/features/panes/PaneTree";
+import {
+  createRemoteTerminalFileDrop,
+  registerRemotePty,
+  setRemotePtyFocus,
+} from "@/web/terminal/remoteFileDrop";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+vi.mock("@/web/api", () => ({ sendInput: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock("@/core/commands", () => ({
   commands: { workspacePane: vi.fn().mockResolvedValue(null) },
@@ -73,6 +80,41 @@ it("renders topic splits and moves focus via typed commands and topic updates", 
   flush();
   expect(second.getAttribute("data-pane-focused")).toBe("true");
   expect(document.activeElement).toBe(second);
+});
+
+it("activates the split receiving a remote path drop and keeps its input focused", () => {
+  const [tab, setTab] = createSignal<Tab>(terminal);
+  const { container } = render(() => (
+    <PaneTree
+      tab={tab()}
+      registry={{
+        terminal: ({ leaf }) => <textarea data-terminal-drop-leaf={leaf.id} />,
+      }}
+    />
+  ));
+  const [first, second] = container.querySelectorAll("textarea");
+  first.focus();
+  const unregister = registerRemotePty(2, { ptyId: 42, documentNonce: "n" });
+  setRemotePtyFocus(2, () => second.focus());
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: () => second,
+  });
+  try {
+    const drop = createRemoteTerminalFileDrop();
+    expect(drop.dropPath(["/tmp/my folder"], 5, 5)).toBe(true);
+    expect(commands.workspacePane).toHaveBeenCalledExactlyOnceWith(20, {
+      kind: "focus",
+      leafId: 2,
+    });
+    setTab({ ...terminal, activeLeafId: 2 });
+    flush();
+    expect(second.closest('[data-pane-focused="true"]')?.getAttribute("data-pane-leaf")).toBe("2");
+    expect(document.activeElement).toBe(second);
+  } finally {
+    unregister();
+    Reflect.deleteProperty(document, "elementFromPoint");
+  }
 });
 
 it("uses persisted split ratios, commits keyboard changes, and responds to replacements", async () => {

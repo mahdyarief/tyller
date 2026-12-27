@@ -81,6 +81,7 @@ export function createRemoteTerminalFileDrop() {
         toast.error(String(error));
       },
     );
+    focusRemoteTerminal(leaf);
     return true;
   }
   return { target, updateTarget, dropPath, clearTarget };
