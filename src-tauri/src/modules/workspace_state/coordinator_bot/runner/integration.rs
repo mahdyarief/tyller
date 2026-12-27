@@ -31,7 +31,7 @@ send(id=5,result=dict(data=[dict(model='listed',isDefault=True,hidden=False)]))
 p=read()['params']
 assert p['ephemeral'] and p['approvalPolicy']=='never' and p['sandbox']=='read-only'
 assert 'model' not in p and p['threadSource']=='user'
-allowed='task_list agent_list agent_status task_create task_update agent_spawn agent_assign task_send file_read file_write recipe_run'.split()
+allowed='task_list agent_list agent_status task_create task_update agent_spawn agent_assign task_send agent_wait file_read file_write recipe_run'.split()
 for key in list(p['config']):
     if key.endswith('.approval_mode'):
         assert key in ['mcp_servers.tyller.tools.'+a+'.approval_mode' for a in allowed]
@@ -43,7 +43,7 @@ for status in ('starting','ready'):
     send(method='mcpServer/startupStatus/updated',params=dict(threadId='thread',name='tyller',status=status,error=None))
 inventory=read()
 assert inventory['method']=='mcpServerStatus/list' and inventory['params']==dict(threadId='thread',detail='toolsAndAuthOnly')
-send(id=6,result=dict(data=[dict(name='tyller',runtimeStatus='connected',tools=dict(task_list=dict(name='task_list')))]))
+send(id=6,result=dict(data=[dict(name='tyller',runtimeStatus='connected',tools=dict(task_list=dict(name='task_list'),agent_wait=dict(name='agent_wait')))]))
 req=read()
 text=req['params']['input'][0]['text']
 assert text in ('hold','finish')

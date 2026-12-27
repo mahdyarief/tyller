@@ -17,7 +17,7 @@ pub(super) struct Protocol {
 fn tool(v: &Value) -> bool {
     v.as_str()
         .and_then(|s| s.strip_prefix("mcp__tyller__"))
-        .is_some_and(|name| tyller_control_protocol::bot::TOOLS.contains(&name))
+        .is_some_and(|name| super::super::policy::bridge_tools().any(|tool| tool == name))
 }
 
 fn failure(v: &Value) -> String {

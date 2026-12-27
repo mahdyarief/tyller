@@ -32,7 +32,7 @@ assert p['context']=='private text'
 assert ('--continue' in args)==(p['user']=='resume')
 def send(kind,**v):
  print(json.dumps(dict(type=kind,session_id='s',**v)),flush=True)
-send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list'])
+send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list','mcp__tyller__agent_wait'])
 send('stream_event',event=dict(type='content_block_delta',index=0,delta=dict(type='text_delta',text='part')))
 if p['user']=='hold':time.sleep(30)
 send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))

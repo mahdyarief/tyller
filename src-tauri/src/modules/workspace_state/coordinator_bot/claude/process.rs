@@ -93,7 +93,7 @@ pub(in super::super) fn launch(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .args(FLAGS)
-        .args(super::super::policy::tools().map(|name| format!("mcp__tyller__{name}")));
+        .args(super::super::policy::bridge_tools().map(|name| format!("mcp__tyller__{name}")));
     // Never put a session reference in argv. The supervisor has mounted exactly
     // one matching private transcript, or none for a fresh turn.
     if resume.is_some() {

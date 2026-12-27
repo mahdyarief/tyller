@@ -57,7 +57,7 @@ fn bridge_item(item: &Value) -> bool {
         && item["server"] == "tyller"
         && item["tool"]
             .as_str()
-            .is_some_and(|tool| tyller_control_protocol::bot::TOOLS.contains(&tool))
+            .is_some_and(|tool| super::super::policy::bridge_tools().any(|name| name == tool))
 }
 
 fn failure(error: &Value) -> String {
@@ -160,7 +160,7 @@ impl Session {
                 }
                 // Only the private bridge can admit these calls. The host checks
                 // each grant and any human decision before an effect.
-                for tool in super::super::policy::tools() {
+                for tool in super::super::policy::bridge_tools() {
                     params["config"][format!("mcp_servers.tyller.tools.{tool}.approval_mode")] =
                         json!("approve");
                 }
@@ -195,7 +195,7 @@ impl Session {
                         !tools.contains_key("task_list")
                             || tools.iter().any(|(name, t)| {
                                 t["name"] != *name
-                                    || !tyller_control_protocol::bot::TOOLS.contains(&name.as_str())
+                                    || !super::super::policy::bridge_tools().any(|tool| tool == name)
                             })
                     })
                 {
