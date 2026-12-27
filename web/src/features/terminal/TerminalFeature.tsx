@@ -1,4 +1,4 @@
-import { watchDesktopControl } from "./lib/desktopControl";
+import { watchDesktopControl } from "./lib/desktopViewer";
 import { reportError } from "@/app/close";
 import {
   type CloseTarget,

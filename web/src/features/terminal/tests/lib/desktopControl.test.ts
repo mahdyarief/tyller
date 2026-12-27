@@ -1,13 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { InputDeclined } from "@/core/terminalControl";
 import { flush } from "solid-js";
+import { desktopFit, desktopInput, forgetGrid } from "../../lib/desktopControl";
 import {
-  desktopFit,
-  desktopInput,
   desktopViewer,
-  forgetGrid,
   viewerBounds,
   watchDesktopControl,
-} from "../../lib/desktopControl";
+} from "../../lib/desktopViewer";
 import { BoundedPtyWriter } from "../../lib/BoundedPtyWriter";
 
 const events = vi.hoisted(() => ({
@@ -77,3 +76,19 @@ it.each([true, false])(
     queue.dispose();
   },
 );
+
+it("cancels if the pane closes while the takeover dialog loads", async () => {
+  const pane = document.createElement("div");
+  pane.dataset.controlPty = "17";
+  document.body.append(pane);
+  const write = vi.fn(async () => {
+    throw new Error("control-required:3");
+  });
+  const input = desktopInput(17, write);
+  // The write rejection starts the lazy import before this continuation.
+  await Promise.resolve();
+  pane.remove();
+  await expect(input).rejects.toBeInstanceOf(InputDeclined);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+});

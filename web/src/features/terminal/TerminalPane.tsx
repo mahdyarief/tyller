@@ -1,4 +1,4 @@
-import { desktopViewer, viewerBounds } from "./lib/desktopControl";
+import { desktopViewer, viewerBounds } from "./lib/desktopViewer";
 import type { BeginEditorNavigation } from "@/features/panes";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { ghosttyBlockGeometry } from "@/features/terminal/ghostty/ghosttySession";
