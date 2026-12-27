@@ -103,12 +103,12 @@ fn bot_owner_includes_root_and_activation() {
 }
 
 #[test]
-fn only_three_read_tools_are_recognized() {
+fn only_scoped_tools_are_recognized() {
     for name in ["task_list", "agent_list", "agent_status"] {
         assert!(grant::ReadTool::parse(name).is_ok());
     }
     for name in [
-        "task_update",
+        "task_complete",
         "agent_start",
         "agent_stop",
         "shell",

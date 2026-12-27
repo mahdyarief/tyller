@@ -75,7 +75,16 @@ impl Host for AppHandle {
             self,
             grant::Grant {
                 key: job.key.clone(),
-                tools: vec![TaskList, AgentList, AgentStatus],
+                tools: vec![
+                    TaskList,
+                    AgentList,
+                    AgentStatus,
+                    TaskCreate,
+                    TaskUpdate,
+                    AgentSpawn,
+                    AgentAssign,
+                    TaskSend,
+                ],
                 expires: Instant::now() + Duration::from_secs(620),
             },
         )?;

@@ -13,7 +13,9 @@ impl Index {
                 && self.generation.checked_add(1) == Some(generation);
         }
         let Some(t) = r.turn.as_ref() else {
-            return false;
+            return matches!(&r.item, ChatItem::Worker {run,task,summary}
+                if r.request.is_none() && run.len() <= 256 && task.as_ref().is_none_or(|t|t.len()<=32)
+                    && !summary.is_empty() && summary.len() <= TOOL_BYTES);
         };
         let Some(state) = self.states.get(t) else {
             return false;

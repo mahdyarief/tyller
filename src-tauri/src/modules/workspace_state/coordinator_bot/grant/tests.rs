@@ -166,18 +166,37 @@ fn queued_call_denied_after_revoke() {
 }
 
 #[test]
-fn writes_and_identity_arguments_denied() {
+fn unlisted_tools_and_identity_arguments_denied() {
     for name in tyller_control_protocol::public::agents::AGENT_OPS
         .iter()
         .chain(["takeover", "switch", "settings", "approve", "agent_wait"].iter())
     {
-        assert_eq!(ReadTool::parse(name).is_ok(), bot::READS.contains(name));
+        assert_eq!(ReadTool::parse(name).is_ok(), bot::TOOLS.contains(name));
     }
-    for name in bot::READS {
+    for name in bot::TOOLS {
         assert!(tyller_control_protocol::public::agents::validate(
             name,
             serde_json::json!({"name":"x","owner":"desktop"})
         )
         .is_err());
+    }
+}
+
+#[test]
+fn every_bridge_operation_requires_current_space_and_generation() {
+    for name in bot::TOOLS {
+        let tool = ReadTool::parse(name).unwrap();
+        let mut g = grant();
+        g.tools = vec![tool];
+        let id = connect(Default::default(), g, 4);
+        let entries = id.entries.lock().unwrap();
+        let valid = |key: &TurnKey| entries.validate(&id, key, &revision(), Some(tool)).is_ok();
+        assert!(valid(&id.key));
+        let mut other = id.key.clone();
+        other.space.id.push('x');
+        assert!(!valid(&other));
+        let mut stale = id.key.clone();
+        stale.generation += 1;
+        assert!(!valid(&stale));
     }
 }

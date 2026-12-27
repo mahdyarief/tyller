@@ -200,6 +200,13 @@ pub(super) struct Place<'a> {
     pub(super) coordinator: Option<Owner>,
 }
 
+/// An old worker that was asked to end, and the tab its next task goes on in.
+pub(super) struct Claimed {
+    pub(super) pty: u32,
+    pub(super) ended: crate::modules::pty::worker::Ended,
+    pub(super) seat: Option<Past>,
+}
+
 mod leave;
 pub(super) use leave::{leave_run, leave_run_bare};
 impl Workers {
@@ -210,6 +217,25 @@ impl Workers {
             .get(run_id)
             .and_then(|run| self.coordinators.get(&run.space))
             .is_some_and(|c| c.live);
+        let mut bound = coordinator_live;
+        if let Some(run) = self
+            .live
+            .get(run_id)
+            .filter(|r| !r.manual && !r.taken_over && !r.hidden)
+        {
+            if let Some(b) = self
+                .bots
+                .get_mut(&run.space)
+                .filter(|b| Some(&b.owner) == run.coordinator.as_ref())
+            {
+                bound = true;
+                b.events.push(
+                    run_id,
+                    self.tasklists.run_task(&run.space, run_id),
+                    format!("{} · exited", run.name),
+                );
+            }
+        }
         let early = self.live.get(run_id).is_some_and(|run| {
             run.reach_tools
                 && !self
@@ -226,7 +252,7 @@ impl Workers {
             &mut self.coordinators,
             run_id,
             state,
-            coordinator_live,
+            bound,
         );
         if early {
             self.finished_reach

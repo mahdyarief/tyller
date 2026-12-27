@@ -2202,6 +2202,8 @@ fn desktop_session(caller: &Caller) -> String {
     }
 }
 
+#[cfg(unix)]
+mod bot_workers;
 mod clean_requests;
 
 struct AutoRig {
@@ -2684,7 +2686,7 @@ fn three_starts_failing_between_reserve_and_approve_leave_every_slot_free() {
                 team.revision += 1;
                 let host = rig.workers.lock().unwrap();
                 let valid = host.coordinators.get(&rig.space).filter(|c| c.live);
-                delegation::auto_guard(start, &team, valid)?;
+                delegation::auto_guard(start, &team, valid.map(|c| &c.board))?;
                 Ok(json!({}))
             },
         );
@@ -2905,7 +2907,7 @@ fn switching_to_ask_does_not_stop_a_start_already_decided() {
                 .coordinators
                 .get(&rig.space)
                 .filter(|c| c.eligible(&rig.meta, &team, true));
-            delegation::auto_guard(start, &team, valid)?;
+            delegation::auto_guard(start, &team, valid.map(|c| &c.board))?;
             approved.set(true);
             Ok(json!({}))
         },

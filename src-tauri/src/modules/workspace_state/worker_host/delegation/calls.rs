@@ -17,7 +17,15 @@ pub(crate) fn public_agent(
     let result = app
         .state::<WorkspaceService>()
         .with_session(|s| dispatch_scoped(s, app, pane, pty, op, args, &mut pending));
-    let mut result = result?;
+    finish_call(app, op, result?, pending)
+}
+
+pub(in super::super::super) fn finish_call(
+    app: &AppHandle,
+    op: &str,
+    mut result: Value,
+    pending: Option<PendingStart>,
+) -> Result<Value, String> {
     if let Some(start) = pending {
         match super::super::auto_start(app, start) {
             super::super::AutoResult::Started => {
@@ -149,7 +157,7 @@ pub(super) struct NextTask<'a> {
 pub(super) fn next_task(
     call: NextTask<'_>,
     current: impl Fn(&Live) -> bool,
-    c: &mut Coordinator,
+    c: &mut Board,
     tasklists: &mut tasks::TaskLists,
     auto_seq: &mut u64,
     pending: &mut Option<PendingStart>,
@@ -174,6 +182,7 @@ pub(super) fn next_task(
         p.space == meta.id
             && p.epoch == u64::from(pref.activation_epoch)
             && p.coordinator.as_ref() == Some(&owner)
+            && (!matches!(&owner, Owner::Bot(..)) || !p.taken_over)
             && args["name"] == p.name
     };
     // A process that has just exited may not be recorded yet.

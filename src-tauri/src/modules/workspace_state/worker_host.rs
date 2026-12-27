@@ -11,6 +11,7 @@ use std::path::Component;
 
 mod bot;
 pub(super) use bot::bot_read;
+pub(super) use delegation::{bot_write, finish_call};
 mod actions;
 mod approve;
 mod auto_start;
@@ -245,6 +246,7 @@ pub(crate) struct Workers {
     tasks: tasks::Tasks,
     tasklists: tasks::TaskLists,
     report_seq: u32,
+    bots: HashMap<String, delegation::Board>,
     coordinators: HashMap<String, delegation::Coordinator>,
     /// request key -> (payload fingerprint, tabId) for idempotent starts.
     coordinator_starts: Starts,

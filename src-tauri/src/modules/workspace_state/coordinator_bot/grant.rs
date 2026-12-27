@@ -6,6 +6,11 @@ pub enum ReadTool {
     TaskList,
     AgentList,
     AgentStatus,
+    TaskCreate,
+    TaskUpdate,
+    AgentSpawn,
+    AgentAssign,
+    TaskSend,
 }
 
 impl ReadTool {
@@ -14,6 +19,11 @@ impl ReadTool {
             "task_list" => Ok(Self::TaskList),
             "agent_list" => Ok(Self::AgentList),
             "agent_status" => Ok(Self::AgentStatus),
+            "task_create" => Ok(Self::TaskCreate),
+            "task_update" => Ok(Self::TaskUpdate),
+            "agent_spawn" => Ok(Self::AgentSpawn),
+            "agent_assign" => Ok(Self::AgentAssign),
+            "task_send" => Ok(Self::TaskSend),
             _ => Err("not granted".into()),
         }
     }
@@ -238,13 +248,12 @@ fn authorized<T>(
         if !Arc::ptr_eq(&registry.entries, &identity.entries) {
             return Err(DENIED.into());
         }
-        let owner = registry.entries.lock().map_err(|_| DENIED)?.validate(
-            identity,
-            &identity.key,
-            &revision,
-            tool,
-        )?;
+        // Serialize admission and effects with Stop / disconnect. Pending starts
+        // leave this section before Reserve takes the session lock again.
+        let entries = registry.entries.lock().map_err(|_| DENIED)?;
+        let owner = entries.validate(identity, &identity.key, &revision, tool)?;
         let value = f(session, owner)?;
+        drop(entries);
         let (current, authorization) =
             (registry.current)(app, session, &identity.key.space).ok_or(DENIED)?;
         if authorization != revision.authorization {
@@ -302,7 +311,7 @@ pub(crate) fn operations(identity: &VerifiedConnection) -> Vec<&'static str> {
     else {
         return vec![];
     };
-    bot::READS
+    bot::TOOLS
         .iter()
         .copied()
         .filter(|name| ReadTool::parse(name).is_ok_and(|tool| entry.grant.tools.contains(&tool)))
@@ -317,9 +326,26 @@ pub(crate) fn dispatch(
     let tool = ReadTool::parse(&call.name)?;
     check(app, identity, &identity.key, tool)?;
     let args = tyller_control_protocol::public::agents::validate(&call.name, call.arguments)?;
-    authorized(app, identity, Some(tool), |session, owner| {
-        Ok(worker_host::bot_read(app, session, owner, tool, &args))
-    })?
+    let mut pending = None;
+    let read = bot::READS.contains(&call.name.as_str());
+    let result = authorized(app, identity, Some(tool), |session, owner| {
+        if read {
+            return Ok(worker_host::bot_read(app, session, owner, tool, &args));
+        }
+        Ok(worker_host::bot_write(
+            session,
+            app,
+            owner,
+            &call.name,
+            &args,
+            &mut pending,
+        ))
+    })??;
+    if read {
+        Ok(result)
+    } else {
+        worker_host::finish_call(app, &call.name, result, pending)
+    }
 }
 
 impl LaunchProof {

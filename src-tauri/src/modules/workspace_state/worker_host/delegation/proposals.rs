@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Coordinator {
+impl Board {
     pub(in super::super) fn cancel_proposals(&mut self) {
         self.proposals.clear();
     }
@@ -122,7 +122,7 @@ impl Coordinator {
     }
 
     pub(in super::super) fn proposal_id(&self, request: &Value) -> Result<String, String> {
-        fingerprint((&request["requestId"], Owner::Terminal(self.pty), self.epoch))
+        fingerprint((&request["requestId"], &self.owner, self.epoch))
     }
 
     /// Starts entries in `declined` are marked with a sequence so the oldest
@@ -363,7 +363,7 @@ impl Coordinator {
 /// a task of its own. The same request keeps the same task.
 pub(in super::super) fn resolve_proposal_task(
     lists: &mut tasks::TaskLists,
-    coordinator: &Coordinator,
+    coordinator: &Board,
     space: &str,
     op: &str,
     args: &Value,
@@ -435,7 +435,7 @@ pub(in super::super) fn task_update_error(
 /// request that was refused or never proposed is removed again.
 #[allow(clippy::too_many_arguments)]
 pub(in super::super) fn submit_agent_task(
-    c: &mut Coordinator,
+    c: &mut Board,
     tasklists: &mut tasks::TaskLists,
     space: &str,
     request: &Value,

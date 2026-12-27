@@ -22,7 +22,7 @@ impl Bridge {
         socket.get_mut().write_all(&proof)?;
         proof.fill(0);
         let tools: Vec<String> = bot::receive(&mut socket)?;
-        if tools.is_empty() || tools.iter().any(|t| !bot::READS.contains(&t.as_str())) {
+        if tools.is_empty() || tools.iter().any(|t| !bot::TOOLS.contains(&t.as_str())) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(Self { socket, tools })
