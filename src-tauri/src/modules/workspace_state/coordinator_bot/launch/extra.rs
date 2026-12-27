@@ -17,6 +17,19 @@ pub(in super::super) static OPENCLAUDE: Spec = Spec {
     cache: OnceLock::new(),
 };
 
+pub(in super::super) static KILO: Spec = Spec {
+    program: ".local/lib/node_modules/@kilocode/cli/node_modules/@kilocode/cli-linux-x64/bin/kilo",
+    version: "7.11.3",
+    digest: "23e078201700e502e50d4662fcdb56ffb495dd0b6a378d8db561573542cdad0b",
+    helper: false,
+    audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
+    cache: OnceLock::new(),
+};
+static KILO_MOUNTS: Mounts = Mounts {
+    package: None,
+    login: None,
+    changed: AtomicBool::new(false),
+};
 pub(super) struct Mounts {
     package: Option<&'static str>,
     login: Option<&'static str>,
@@ -30,9 +43,25 @@ static OPEN: Mounts = Mounts {
 
 pub(super) fn mounts(engine: ChatEngine) -> Option<&'static Mounts> {
     match engine {
+        ChatEngine::Kilo => Some(&KILO_MOUNTS),
         ChatEngine::OpenClaude => Some(&OPEN),
         _ => None,
     }
+}
+
+// npm installs this executable group-writable. Only a verified private
+// snapshot is ever mounted into the sandbox, even for a version probe.
+pub(super) fn private_binary(p: &Profile, root: &Path) -> io::Result<PathBuf> {
+    let path = root.join("kilo");
+    fs::copy(&p.binary, &path)?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o500))?;
+    if !Profile::matches(&path, &p.digest) {
+        if let Some(m) = mounts(p.engine) {
+            m.mark_changed()
+        }
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(path)
 }
 
 impl Mounts {
@@ -54,6 +83,12 @@ impl Mounts {
         let ok = match self.package {
             Some(pkg) => {
                 fingerprint(&p.binary, &p.profile.join(pkg)).is_ok_and(|hash| hash == p.digest)
+            }
+            None if p.engine == ChatEngine::Kilo => {
+                p.binary
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.is_file() && m.mode() & 0o111 != 0)
+                    && p.binary.canonicalize().is_ok_and(|path| path == p.binary)
             }
             None => Profile::matches(&p.binary, &p.digest),
         };

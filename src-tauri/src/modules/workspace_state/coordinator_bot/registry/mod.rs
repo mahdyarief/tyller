@@ -37,6 +37,8 @@ impl ChatEngine {
     }
 
     #[allow(non_upper_case_globals)]
+    pub const Kilo: Self = Self::new("kilo");
+    #[allow(non_upper_case_globals)]
     pub const OpenClaude: Self = Self::new("openclaude");
     #[allow(non_upper_case_globals)]
     pub const Codex: Self = Self::new("codex");
@@ -80,6 +82,39 @@ pub(super) struct Entry {
 }
 
 pub(super) const DEFAULT: ChatEngine = ChatEngine::Codex;
+macro_rules! acp_entry {
+    ($name:ident, $label:literal, $id:literal, $spec:ident) => {
+        Entry {
+            id: ChatEngine::$name,
+            label: $label,
+            catalog: models::native,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            available: || launch::extra::available(ChatEngine::$name),
+            #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+            available: || false,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            adapter: |r| acp::start_for(ChatEngine::$name, r),
+            #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+            adapter: |_| Err("engine_unavailable".into()),
+            resume: false,
+            tools: true,
+            stream: true,
+            destination: $id,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            profile: Some(&launch::extra::$spec),
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            discover: |cmd| acp::discover_for(ChatEngine::$name, cmd),
+            #[cfg(unix)]
+            failure: |v| {
+                match v["code"].as_i64() {
+                    Some(-32000) => "login_required",
+                    _ => "engine_failed",
+                }
+                .into()
+            },
+        }
+    };
+}
 static ENTRIES: &[Entry] = &[
     Entry {
         id: ChatEngine::Codex,
@@ -144,6 +179,7 @@ static ENTRIES: &[Entry] = &[
             .into()
         },
     },
+    acp_entry!(Kilo, "Kilo Code", "kilo", KILO),
     Entry {
         id: ChatEngine::OpenClaude,
         label: "OpenClaude",

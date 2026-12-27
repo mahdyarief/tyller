@@ -94,8 +94,8 @@ int main(int argc, char **argv) {
     allow(rules, "/tmp", ALL & ~EXEC);
     allow(rules, "/home/test", ALL & ~EXEC);
     allow(rules, "/dev", READ | LANDLOCK_ACCESS_FS_WRITE_FILE | (1ULL << 14));
-    // Both Bun processes need self/maps. Only OpenCode gets a new PID-local procfs.
-    if (!strcmp(argv[2], "/bin/opencode"))
+    // Bun needs self/maps on a PID-local procfs.
+    if (!strcmp(argv[2], "/bin/opencode") || !strcmp(argv[2], "/bin/kilo"))
         allow(rules, "/proc", LANDLOCK_ACCESS_FS_READ_FILE);
     allow(rules, "/etc", READ);
     allow(rules, argv[1], READ);

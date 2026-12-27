@@ -25,6 +25,12 @@ fn safe(id: &str) -> bool {
 }
 
 pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
+    if engine == ChatEngine::Kilo {
+        return id.len() <= 64
+            && id
+                .strip_prefix("kilo/")
+                .is_some_and(|model| model.split('/').all(safe));
+    }
     if engine == ChatEngine::OpenCode {
         return id.len() <= 64 && id.strip_prefix("opencode/").is_some_and(safe);
     }

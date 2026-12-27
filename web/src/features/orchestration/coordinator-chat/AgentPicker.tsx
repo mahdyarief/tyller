@@ -23,6 +23,7 @@ const reasons: Record<ChatReason, string> = {
 };
 
 const sandbox: Record<string, string> = {
+  kilo: "Kilo uses its public model gateway only, without your local profile. Requires private procfs.",
   openclaude: "OpenClaude uses pinned Node and read-only package files, its own login and Anthropic only.",
 };
 

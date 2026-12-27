@@ -67,8 +67,8 @@ pub(super) static OPENCODE: Spec = Spec {
     cache: OnceLock::new(),
 };
 
-pub(super) fn opencode() -> impl codex::IsolatedLauncher {
-    Provider(ChatEngine::OpenCode)
+pub(super) fn acp(engine: ChatEngine) -> impl codex::IsolatedLauncher {
+    Provider(engine)
 }
 
 struct Profile {
@@ -183,7 +183,11 @@ impl Profile {
             "#!/usr/bin/python3 -I\nENGINE, BINARY, PROFILE, VERSION, MODE = {}\n",
             serde_json::to_string(&(
                 self.engine.id(),
-                self.binary.canonicalize()?,
+                if self.engine == ChatEngine::Kilo {
+                    extra::private_binary(self, root)?
+                } else {
+                    self.binary.canonicalize()?
+                },
                 &self.profile,
                 self.version,
                 mode

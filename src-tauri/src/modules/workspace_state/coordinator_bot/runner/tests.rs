@@ -174,6 +174,7 @@ impl Host for Fake {
             ChatEngine::Codex,
             ChatEngine::OpenCode,
             ChatEngine::OpenClaude,
+            ChatEngine::Kilo,
         ]
     }
     fn policy(&self, c: &Context, _: ChatEngine) -> Result<context::Policy, String> {

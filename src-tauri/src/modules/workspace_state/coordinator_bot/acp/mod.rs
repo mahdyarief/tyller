@@ -17,15 +17,18 @@ const STALE: &str = "model_unavailable";
 const ENGINE: ChatEngine = ChatEngine::OpenCode;
 
 pub(super) fn available() -> bool {
-    launch::opencode().available()
+    launch::acp(ENGINE).available()
 }
 
 pub(super) fn start(request: Request) -> Result<Box<dyn Stream>, String> {
+    start_for(ENGINE, request)
+}
+pub(super) fn start_for(engine: ChatEngine, request: Request) -> Result<Box<dyn Stream>, String> {
     let app = request.app.ok_or("engine_unavailable")?;
     if request.resume.is_some() {
         return Err(DENIED.into());
     }
-    let (program, dir) = launch::opencode().prepare(&request.key)?;
+    let (program, dir) = launch::acp(engine).prepare(&request.key)?;
     let bridge = request
         .bridge
         .map(|proof| proof.launch(&app).map(Bridge))
@@ -34,6 +37,7 @@ pub(super) fn start(request: Request) -> Result<Box<dyn Stream>, String> {
     cmd.current_dir(dir.path().join("work"));
     let text = json!({"context":request.context,"user":request.input}).to_string();
     Ok(Box::new(Session::open(
+        engine,
         cmd,
         bridge,
         Some(dir),
@@ -43,7 +47,10 @@ pub(super) fn start(request: Request) -> Result<Box<dyn Stream>, String> {
 }
 
 pub(super) fn discover(cmd: Command) -> Result<Vec<ChatModel>, String> {
-    let mut session = Session::open(cmd, None, None, None, None)?;
+    discover_for(ENGINE, cmd)
+}
+pub(super) fn discover_for(engine: ChatEngine, cmd: Command) -> Result<Vec<ChatModel>, String> {
+    let mut session = Session::open(engine, cmd, None, None, None, None)?;
     session.deadline = Instant::now() + Duration::from_secs(8);
     while session.phase != Phase::Done {
         session.next(Duration::from_millis(40))?;
@@ -61,6 +68,7 @@ enum Phase {
 }
 
 struct Session {
+    engine: ChatEngine,
     io: Transport,
     bridge: Option<Bridge>,
     cancelled: bool,
@@ -81,19 +89,23 @@ fn model_config(result: &Value) -> Result<&Value, String> {
         .ok_or_else(|| STALE.into())
 }
 
-fn catalog(config: &Value) -> Result<Vec<ChatModel>, String> {
+fn catalog(engine: ChatEngine, config: &Value) -> Result<Vec<ChatModel>, String> {
     let mut rows = Vec::new();
     for option in config["options"].as_array().ok_or(STALE)?.iter().take(100) {
         let Some(id) = option["value"]
             .as_str()
-            .filter(|id| registry::models::valid(ENGINE, id))
+            .filter(|id| registry::models::valid(engine, id))
         else {
             continue;
         };
         if !rows.iter().any(|m: &ChatModel| m.id == id) {
             rows.push(ChatModel {
                 id: id.into(),
-                label: id["opencode/".len()..].into(),
+                label: id
+                    .strip_prefix(engine.id())
+                    .and_then(|s| s.strip_prefix('/'))
+                    .unwrap_or(id)
+                    .into(),
             });
         }
     }
@@ -105,6 +117,7 @@ fn catalog(config: &Value) -> Result<Vec<ChatModel>, String> {
 
 impl Session {
     fn open(
+        engine: ChatEngine,
         mut cmd: Command,
         mut bridge: Option<Bridge>,
         dir: Option<tempfile::TempDir>,
@@ -122,6 +135,7 @@ impl Session {
         }
         cmd.arg("acp");
         let mut s = Self {
+            engine,
             io: Transport::open(cmd)?,
             bridge,
             cancelled: false,
@@ -171,7 +185,7 @@ impl Session {
             return Err(INVALID.into());
         }
         if !v["error"].is_null() {
-            return Err((ENGINE.entry().expect("registered adapter").failure)(
+            return Err((self.engine.entry().expect("registered adapter").failure)(
                 &v["error"],
             ));
         }
@@ -200,7 +214,7 @@ impl Session {
                     .ok_or(INVALID)?
                     .into();
                 let config = model_config(r)?;
-                self.models = catalog(config)?;
+                self.models = catalog(self.engine, config)?;
                 if self.prompt.is_none() {
                     self.phase = Phase::Done;
                     return Ok(None);

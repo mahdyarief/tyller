@@ -57,6 +57,9 @@ fn command(dir: &tempfile::TempDir, mode: &str) -> Command {
 }
 
 fn session(mode: &str) -> Session {
+    for_engine(ENGINE, mode, "opencode/example")
+}
+fn for_engine(engine: ChatEngine, mode: &str, model: &str) -> Session {
     let dir = tempfile::tempdir().unwrap();
     let bridge = (mode == "bridge").then(|| {
         Bridge(
@@ -68,11 +71,19 @@ fn session(mode: &str) -> Session {
                 .unwrap(),
         )
     });
+    let mut cmd = Command::new("/usr/bin/python3");
+    cmd.current_dir(dir.path()).args([
+        "-I",
+        "-c",
+        &FIXTURE.replace("opencode/example", model),
+        mode,
+    ]);
     let mut s = Session::open(
-        command(&dir, mode),
+        engine,
+        cmd,
         bridge,
         Some(dir),
-        Some("opencode/example".into()),
+        Some(model.into()),
         Some("hello".into()),
     )
     .unwrap();
@@ -133,4 +144,31 @@ fn rejects_client_operations_and_redacts_errors() {
     assert!(s
         .handle(json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"wrong"}}))
         .is_err());
+}
+
+#[test]
+fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
+    for (engine, model) in [(ChatEngine::Kilo, "kilo/auto/free")] {
+        let mut s = for_engine(engine, "bridge", model);
+        assert!(matches!(s.next(WAIT), Ok(Some(Event::Activity("tool")))));
+        assert!(matches!(
+            s.next(WAIT),
+            Ok(Some(Event::Activity("thinking")))
+        ));
+        assert!(matches!(s.next(WAIT),Ok(Some(Event::Delta{text,..})) if text=="ok"));
+        assert!(matches!(
+            s.next(WAIT),
+            Ok(Some(Event::Ended(Outcome::Completed)))
+        ));
+        Box::new(s).end(WAIT).unwrap();
+        let mut s = for_engine(engine, "cancel", model);
+        s.cancel().unwrap();
+        Box::new(s).end(WAIT).unwrap();
+        for (mode, reason) in [("denied", DENIED), ("error", "login_required")] {
+            assert!(matches!(for_engine(engine,mode,model).next(WAIT),Err(e) if e==reason));
+        }
+    }
+    for model in ["kilo/../foo", "kilo/--bad", "kilo/", "openai/foo"] {
+        assert!(!registry::models::valid(ChatEngine::Kilo, model));
+    }
 }

@@ -1,6 +1,7 @@
 # Shares the fixed relay, CONNECT filter and process lifetime with supervisor.py.
 # Only Rust-generated mount names are accepted. Never import a shell environment.
 endpoints = {
+    'kilo': {b'ai-gateway.kilo.ai:443'},
     'openclaude': {b'api.anthropic.com:443', b'platform.claude.com:443', b'claude.ai:443'},
 }[ENGINE]
 
@@ -14,7 +15,15 @@ def command(confined, probe):
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         env[key] = proxy
     env['NO_PROXY'] = '127.0.0.1,localhost'
-    if ENGINE == 'openclaude':
+    if ENGINE == 'kilo':
+        if not probe and args != ['acp']:
+            sys.exit(2)
+        env['KILO_CONFIG_CONTENT'] = json.dumps({
+            'permission': {'*': 'deny', 'tyller_*': 'allow'},
+            'enabled_providers': ['kilo'],
+        })
+        args = ['--version'] if probe else ['acp', '--pure']
+    elif ENGINE == 'openclaude':
         if not probe and (args[:2] != ['-p', '--disable-slash-commands'] or '--continue' in args):
             sys.exit(2)
         env.update(NODE_USE_ENV_PROXY='1', DISABLE_AUTOUPDATER='1',
@@ -36,6 +45,8 @@ def command(confined, probe):
                       (BINARY, binary), (provider, '/private'),
                       (root / 'bridge', '/bridge'), (root / 'transport', '/transport')):
         cmd.extend(['--ro-bind', str(src), dest])
+    if ENGINE == 'kilo':
+        cmd.extend(['--proc', '/proc', '--remount-ro', '/proc'])
     if PACKAGE:
         cmd.extend(['--ro-bind', PACKAGE, '/bin/pkg'])
     if LOGIN and not probe:
