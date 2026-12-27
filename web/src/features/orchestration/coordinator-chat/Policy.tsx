@@ -357,7 +357,7 @@ export function WorkerConsent(props: {
         <p>Ask the Space owner to allow workers.</p>
       </Show>
       <Show when={props.access.delegation === "allowCommands"}>
-        <p>Worker starts require agent commands. A Space manager can turn them on in Chat settings.</p>
+        <p>Worker starts require agent commands. A Space manager can turn them on in Chat settings → Advanced.</p>
       </Show>
     </>}>
       <section aria-label="Worker permission" class="rounded-lg border border-koma-border p-2">

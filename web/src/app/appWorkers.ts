@@ -13,7 +13,6 @@ export function createAppWorkers(app: AppBase) {
     remoteContext,
     meta,
     workspace,
-    native,
   } = app;
   const [panelKind, setPanelKind] = createSignal<"agents" | "usage">();
   let panelReturnFocus: HTMLElement | null = null;
@@ -77,13 +76,6 @@ export function createAppWorkers(app: AppBase) {
   createEffect(agentsContext, (context) => {
     if (!context && panelKind() === "agents") closePanel();
   });
-  const canManageWorkers = () =>
-    native ||
-    (meta() as { orchestrationManage?: boolean } | undefined)
-      ?.orchestrationManage === true;
-  const [workerRights, setWorkerRights] = createSignal<
-    Record<string, boolean>
-  >({});
   type WorkerCall = {
     spaceId: string;
     bootId: string;
@@ -95,20 +87,6 @@ export function createAppWorkers(app: AppBase) {
     const { spaceId, bootId, activationEpoch, ...action } = request;
     return invoke<T>("orchestration_workers", {
       request: { spaceId, bootId, activationEpoch, action },
-    }).then((result) => {
-      if (
-        action.kind === "list" &&
-        result &&
-        typeof (result as WorkerResult).canStart === "boolean"
-      ) {
-        const can = (result as WorkerResult).canStart === true;
-        setWorkerRights((previous) =>
-          previous[spaceId] === can
-            ? previous
-            : { ...previous, [spaceId]: can },
-        );
-      }
-      return result;
     });
   }
   const workersTopic = keyedTopic(
@@ -198,9 +176,7 @@ export function createAppWorkers(app: AppBase) {
     sidebarWorkers,
     panelContext,
     agentsContext,
-    workerRights,
     workersRequest,
-    canManageWorkers,
     panelKind,
     toggleUsagePanel,
     closePanel,

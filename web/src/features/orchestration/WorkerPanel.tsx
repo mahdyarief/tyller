@@ -43,16 +43,8 @@ function Panel(props: WorkerPanelProps) {
   createEffect(() => props.openRun, (run) => {
     if (run) setShowSessions(false);
   });
-  const start = (provider: string, command: string) => {
-    if (props.start) return props.start(provider, command);
-    return session.startCoordinator(provider, command);
-  };
-  const adopt = (tabId: number, pane: number) => {
-    if (props.adopt) return props.adopt(tabId, pane);
-    return session.adopt(pane);
-  };
   if (props.chat) return (
-    <CoordinatorPage session={session} start={start} adopt={adopt}
+    <CoordinatorPage session={session}
       chat focused={props.focused} toggleTasks={props.toggleTasks} />
   );
   return (
@@ -90,7 +82,7 @@ function Panel(props: WorkerPanelProps) {
         </Button>
       </nav>
       <div class={showSessions() ? "hidden" : "contents"}>
-        <Show when={props.openChat} fallback={<CoordinatorPage session={session} start={start} adopt={adopt} />}>
+        <Show when={props.openChat} fallback={<CoordinatorPage session={session} />}>
           <OpenCoordinator {...props} />
         </Show>
       </div>

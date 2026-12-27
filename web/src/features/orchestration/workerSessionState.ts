@@ -68,8 +68,6 @@ export function createWorkerSessionState(props: WorkerSessionProps, syncHeldGrou
   function forgetShown(ids: string[]) {
     seenGroups.delete(seenKey(ids));
   }
-  let startKey = "";
-  let startRequestId = "";
   let generation = 0;
   // Solid may batch two clicks before the disabled state is committed.
   let pending: string | undefined;
@@ -217,10 +215,6 @@ export function createWorkerSessionState(props: WorkerSessionProps, syncHeldGrou
     set listed(value: typeof listed) { listed = value; },
     showList,
     applyResult,
-    get startKey() { return startKey; },
-    set startKey(value: typeof startKey) { startKey = value; },
-    get startRequestId() { return startRequestId; },
-    set startRequestId(value: typeof startRequestId) { startRequestId = value; },
     setCatalog,
     relist,
     continuing,

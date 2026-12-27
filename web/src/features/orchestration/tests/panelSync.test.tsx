@@ -21,6 +21,23 @@ vi.mock("@/core/commands", () => ({ commands: {
 } }));
 afterEach(cleanup);
 
+it("lists a legacy session as an ordinary terminal on both sides", async () => {
+  const initial: WorkerResult = {
+    coordinatorState: { tabId: 8, name: "Previous agent", state: "running", canStop: true },
+    runs: [],
+  };
+  render(() => <>
+    <WorkspaceAgents name="Test" spaceId="a" tabs={[]} open={vi.fn()} workers={workerBoard(initial)} />
+    <WorkerPanel name="Test" bootId="boot" spaceId="a" activationEpoch={1}
+      send={async () => initial} focus={vi.fn()} close={vi.fn()} openChat={vi.fn()} />
+  </>);
+  fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+  await screen.findByLabelText("Live terminals");
+  expect(screen.getAllByText("Previous agent")).toHaveLength(2);
+  expect(document.querySelector('[data-agent-row="other"]')?.textContent).toContain("Previous agent");
+  expect(screen.queryByText(/Stop|Resume|Unbind|Replace|Terminal mode/)).toBeNull();
+});
+
 it("uses one task snapshot for a bot worker through launch, answer, completion and close", async () => {
   const snapshot = createWorkerSnapshot();
   const [revision, publish] = createSignal(0);
@@ -70,7 +87,7 @@ it("uses one task snapshot for a bot worker through launch, answer, completion a
     else expect(worker).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     flush();
-    const live = screen.queryByLabelText("Worker terminals");
+    const live = screen.queryByLabelText("Live terminals");
     if (index === 4) expect(live).toBeNull();
     else {
       expect(live?.textContent).toContain("Read docs");

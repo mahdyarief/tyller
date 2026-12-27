@@ -1,7 +1,7 @@
 import { Button } from "@/ui/button";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
-import type { Allowed, CoordinatorState, FinishedTask, PasteState, Reach, Run, WorkerMessage } from "./WorkerPanel";
+import type { Allowed, FinishedTask, PasteState, Reach, Run, WorkerMessage } from "./WorkerPanel";
 
 export type TaskRowData = {
   kind: "run" | "finished";
@@ -95,7 +95,7 @@ export function finishedTask(task: FinishedTask): TaskRowData {
 }
 
 export const TAKEN_OVER_NOTICE =
-  "This agent was not started by Tyller. If its requests do not arrive, start a new coordinator here.";
+  "This agent was not started by Tyller. If its requests do not arrive, check its terminal.";
 
 export const MISSING_NOTICE =
   "This agent has not connected to Tyller. Answer any question in its terminal, or stop it and start it again here.";
@@ -113,16 +113,6 @@ export function reachNotice(
   if (reach === "stopped_early")
     return `${name} stopped right after it started. Its terminal shows why; an update may help.`;
   return undefined;
-}
-
-export function coordinatorReachNotice(
-  state: CoordinatorState | undefined,
-): string | undefined {
-  if (!state) return undefined;
-  const name = state.provider
-    ? agentName(state.provider)
-    : (state.name ?? "coordinator");
-  return reachNotice(state.reach, name, state.byHand === true);
 }
 
 export const PASTE_STATE_TEXT: Record<PasteState, string> = {

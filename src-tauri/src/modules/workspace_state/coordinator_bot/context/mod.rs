@@ -4,6 +4,8 @@ use serde_json::Value;
 
 #[derive(Default, Clone, PartialEq)]
 pub(super) struct Policy {
+    pub space_name: String,
+    pub space_root: String,
     pub mcp: bool,
     pub model: Option<String>,
     pub instructions: String,
@@ -33,7 +35,7 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
     }
     let team = team_store::load(&team_store::path(&c.workspace, &c.space.id, &c.space.root)?)?;
     let settings = team.coordinator.unwrap_or_default();
-    let (permissions, enabled) = app.state::<WorkspaceService>().with_session(|s| {
+    let (permissions, enabled, space_name) = app.state::<WorkspaceService>().with_session(|s| {
         let (meta, root) = local_root(&s.model, &c.space.id)?;
         if root != c.space.root || s.path != c.workspace {
             return Err("stale_context".into());
@@ -42,7 +44,7 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
         if u64::from(pref.activation_epoch) != c.activation {
             return Err("stale_context".into());
         }
-        Ok((u64::from(pref.revision), pref.enabled))
+        Ok((u64::from(pref.revision), pref.enabled, meta.name.clone()))
     })?;
     let mut instructions = settings.instructions.unwrap_or_default();
     let soul = memory::Document::load(&memory::dir(c)?, "instructions")?.text;
@@ -50,6 +52,8 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
         instructions = format!("{soul}\n{instructions}")
     }
     Ok(Policy {
+        space_name,
+        space_root: c.space.root.clone(),
         mcp: enabled && team.mcp,
         model: None,
         instructions,
@@ -133,7 +137,9 @@ const CUT: &str = " … [truncated]";
 
 // JSON strings keep embedded newlines and forged section headings inside the data.
 fn section(out: &mut String, label: &str, data: &str, budget: usize) {
-    if data.is_empty() {
+    // Leave room for the recent-turn heading and truncation marker on long roots.
+    let budget = budget.min((CONTEXT_BYTES - 128).saturating_sub(out.len()));
+    if data.is_empty() || budget < 80 {
         return;
     }
     let mut end = data.len().min(budget);
@@ -154,8 +160,18 @@ fn section(out: &mut String, label: &str, data: &str, budget: usize) {
     }
 }
 
-pub(super) fn empty(policy: &Policy, notes: &str) -> String {
+// Both fresh turns and every handover preview must identify the same Space.
+// Never derive its location from a provider process or a browser-supplied path.
+fn prefix(policy: &Policy) -> String {
     let mut out = RULE.to_owned();
+    out.push_str(" The Space root below is the project folder. Use it when asked where we are. Your own working directory is a private scratch area. Never mention it or use it as the project location.");
+    section(&mut out, "Space name", &policy.space_name, 768);
+    section(&mut out, "Space root", &policy.space_root, 8400);
+    out
+}
+
+pub(super) fn empty(policy: &Policy, notes: &str) -> String {
+    let mut out = prefix(policy);
     section(
         &mut out,
         "Coordinator instructions",
@@ -175,7 +191,7 @@ pub(super) fn build(
     floor: u64,
     delivered: u64,
 ) -> String {
-    let mut out = RULE.to_owned();
+    let mut out = prefix(policy);
     if !policy.mcp {
         out.push_str(" Workers are not allowed in this Space. If a worker is needed, explain why and ask the person to allow workers. Do not try to start one.");
     }
@@ -275,9 +291,31 @@ pub(super) fn build(
 mod tests {
     use super::*;
     #[test]
+    fn space_location_is_present_even_on_an_empty_handover() {
+        let policy = Policy {
+            space_name: "Roadmap\nProject".into(),
+            space_root: "/work/real folder".into(),
+            ..Default::default()
+        };
+        let page = ChatPage {
+            records: vec![],
+            next_before: None,
+        };
+        for text in [
+            empty(&policy, ""),
+            build(&policy, "", "", &page, &Work::default(), 0, 0),
+        ] {
+            assert!(text.contains(r#"Space name: "Roadmap\nProject""#));
+            assert!(text.contains(r#"Space root: "/work/real folder""#));
+            assert!(text.contains("private scratch area. Never mention it"));
+        }
+    }
+
+    #[test]
     fn budget_covers_escaping_multibyte_data_and_truncation() {
         let large = "😀\n\"".repeat(8000);
         let policy = Policy {
+            space_root: "/long".repeat(800),
             instructions: large.clone(),
             ..Default::default()
         };

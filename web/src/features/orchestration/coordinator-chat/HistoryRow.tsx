@@ -94,6 +94,20 @@ function Details(props: { agents?: Agent[]; row: HistoryEntry }) {
   );
 }
 
+// Keep untrusted replies as text. Only decorate complete single-backtick spans.
+function Answer(props: { text: string }) {
+  const parts = () => props.text.split(/(?<!`)`([^`\n]+)`(?!`)/);
+  return (
+    <p class="w-full min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <For each={parts()} keyed={false}>
+        {(part, index) => index % 2
+          ? <code class="rounded bg-koma-active px-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{part()}</code>
+          : <span>{part()}</span>}
+      </For>
+    </p>
+  );
+}
+
 export function HistoryRow(props: {
   memory?: Memory;
   row: HistoryEntry;
@@ -143,11 +157,7 @@ export function HistoryRow(props: {
             <Show when={row().showAgent}>
               <strong class="text-koma-dim">{agent()}</strong>
             </Show>
-            <p class="whitespace-pre-wrap">
-              <For each={answer()} keyed={false}>
-                {(part) => <span>{part()}</span>}
-              </For>
-            </p>
+            <Answer text={answer().join("")} />
             <Show when={row().truncated}>
               <p class="text-koma-dim">Reply shortened</p>
             </Show>
@@ -179,7 +189,7 @@ export function HistoryRow(props: {
           {(event) => <MemoryRow memory={memory()} record={event()} />}
         </For>
       }</Show>
-      <Show when={row().events.some(event => event.item.kind !== "memoryUpdated" && event.item.kind !== "turn" && event.item.kind !== "worker") || row().state === "failed" || row().state === "uncertain"}>
+      <Show when={row().state === "failed" || row().state === "uncertain"}>
         <Details agents={props.agents} row={row()} />
       </Show>
     </article>

@@ -3,10 +3,9 @@ import { reportError } from "@/app/close";
 import { toast } from "@/ui/toast";
 import { commands } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
-import { newRequestId } from "@/features/orchestration/approveGroup";
 import type { WorkerResult } from "@/features/orchestration/WorkerPanel";
 
-/** Focusing a tab, and starting, adopting and writing to agents. */
+/** Focus terminal tabs, paste text and update worker approval. */
 export function createAppAgentActions(app: AppAgents) {
   const {
     remote,
@@ -52,73 +51,6 @@ export function createAppAgentActions(app: AppAgents) {
       if (tab.activeLeafId != null)
         terminals.focusRemoteTerminal(tab.activeLeafId);
     } else paneRuntime.focusTab(tabId);
-  }
-  let startFlight: Promise<void> | undefined;
-  let startRequest = { key: "", id: "" };
-  function startWorkers(provider: string, command: string): Promise<void> {
-    if (startFlight) return startFlight;
-    const run = async () => {
-      const key = `${provider}\u0000${command}\u00000`;
-      if (startRequest.key !== key)
-        startRequest = { key, id: newRequestId() };
-      const scope = await ensureOrchestration();
-      try {
-        const result = await workersRequest<WorkerResult>({
-          spaceId: scope.spaceId,
-          bootId: scope.bootId,
-          activationEpoch: scope.activationEpoch,
-          kind: "startCoordinator",
-          requestId: startRequest.id,
-          provider,
-          command,
-          resume: false,
-        });
-        startRequest = { key: "", id: "" };
-        if (result.tabId !== undefined) focusTab(result.tabId);
-      } catch (error) {
-        if (scope.switched) toast.error(errorMessage(error));
-        throw error;
-      }
-    };
-    const flight = run();
-    startFlight = flight;
-    const clear = () => {
-      if (startFlight === flight) startFlight = undefined;
-    };
-    void flight.then(clear, clear);
-    return flight;
-  }
-  const adoptFlights = new Map<number, Promise<void>>();
-  function adopt(tabId: number, pane: number): Promise<void> {
-    const existing = adoptFlights.get(tabId);
-    if (existing) return existing;
-    const run = async () => {
-      const scope = await ensureOrchestration();
-      try {
-        const result = await workersRequest<WorkerResult>({
-          spaceId: scope.spaceId,
-          bootId: scope.bootId,
-          activationEpoch: scope.activationEpoch,
-          kind: "bindCoordinator",
-          pane,
-          enable: true,
-        });
-        const target = result.tabId ?? tabId;
-        if (result.startText !== undefined)
-          void insert(target, result.startText, pane);
-        focusTab(target);
-      } catch (error) {
-        if (scope.switched) toast.error(errorMessage(error));
-        throw error;
-      }
-    };
-    const flight = run();
-    adoptFlights.set(tabId, flight);
-    const clear = () => {
-      if (adoptFlights.get(tabId) === flight) adoptFlights.delete(tabId);
-    };
-    void flight.then(clear, clear);
-    return flight;
   }
   async function insert(
     tabId: number,
@@ -228,9 +160,7 @@ export function createAppAgentActions(app: AppAgents) {
     }
   }
   return {
-    adopt,
     focusTab,
-    startWorkers,
     insert,
     openTabToType,
     setApprovalMode,

@@ -9,10 +9,10 @@ export type WorkerSession = ReturnType<typeof createSession>;
 export function createSession(props: WorkerSessionProps) {
   const state: ReturnType<typeof createWorkerSessionState> = createWorkerSessionState(props, (result) => requests.syncHeldGroup(result));
   const { send, scope, group, key, setConfirmStop, continuing, setContinuing, confirmStop, runs, setRuns, catalog, busy, config, error, shownFor } = state;
-  const requests: ReturnType<typeof createWorkerRequests> = createWorkerRequests(props, state);
+  const requests: ReturnType<typeof createWorkerRequests> = createWorkerRequests(state);
   const { act, clearGroup } = requests;
   const coordinator: ReturnType<typeof createCoordinatorActions> = createCoordinatorActions(props, state, requests);
-  const { openContinue, typeContinue, startContinue, confirmStopRun, startCoordinator, adopt, stopCoordinator, replaceCoordinator, changeApproval, declineProposals, clearTasks, setTaskStatus, endAllow } = coordinator;
+  const { openContinue, typeContinue, startContinue, confirmStopRun, changeApproval, declineProposals, clearTasks, setTaskStatus, endAllow } = coordinator;
   const proposals: ReturnType<typeof createProposalActions> = createProposalActions(state, requests);
   const { approveProposals, saveTeam, loadConfig } = proposals;
 
@@ -39,10 +39,6 @@ export function createSession(props: WorkerSessionProps) {
     startContinue,
     act,
     confirmStopRun,
-    startCoordinator,
-    adopt,
-    stopCoordinator,
-    replaceCoordinator,
     changeApproval,
     declineProposals,
     clearTasks,

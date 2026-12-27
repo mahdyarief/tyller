@@ -266,7 +266,7 @@ it("restores visible icons in order, dropping duplicate and stale ids", () => {
   ).toEqual(["Terminals", "Files", "Customize sidebar"]);
 });
 
-it("shows the coordinator, its workers indented once, then other agents", () => {
+it("lists each worker once and gives a legacy terminal no special role", () => {
   const ui = render(() => (
     <WorkspaceAgents
       name="Research"
@@ -307,123 +307,18 @@ it("shows the coordinator, its workers indented once, then other agents", () => 
   const labels = ui
     .getAllByRole("button")
     .map((button) => button.getAttribute("data-agent-row"));
-  expect(labels).toEqual(["coordinator", "worker", "worker", "other"]);
+  expect(labels).toEqual(["worker", "worker", "other", "other"]);
   const rows = ui.getAllByRole("button", { name: /Codex|Claude Code|Grok/ });
   // One button per agent: worker tab 2 from entities and from the list is one row.
   const codex = rows.filter((row) =>
     row.getAttribute("aria-label")?.includes("Codex"),
   );
   expect(codex).toHaveLength(2);
-  expect(codex[0].getAttribute("data-child")).toBe("true");
+  expect(codex[0].getAttribute("data-child")).toBeNull();
   const grok = rows.find((row) =>
     row.getAttribute("aria-label")?.includes("Grok"),
   )!;
   expect(grok.getAttribute("data-child")).toBeNull();
-});
-
-it("offers Let it use workers to other detected agents in a local Space", async () => {
-  const adopt = vi.fn();
-  const entities = {
-    coordinator: entity({ tabId: 1, leafId: 7 }),
-    other: entity({
-      tabId: 2,
-      leafId: 8,
-      session: { ...entity().session!, agent: "codex" },
-    }),
-  };
-  const ui = render(() => (
-    <WorkspaceAgents
-      name="Research"
-      spaceId="here"
-      tabs={tabs}
-      entities={entities}
-      workers={{
-        coordinator: {
-          tabId: 1,
-          name: "coordinator",
-          state: "ended",
-          provider: "claude",
-        },
-        children: [],
-      }}
-      local
-      adopt={adopt}
-      open={vi.fn()}
-    />
-  ));
-  // Only the agent outside the team has the menu.
-  fireEvent.click(ui.getByRole("button", { name: /^Actions for/ }));
-  fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Let it use workers" }),
-  );
-  expect(adopt).toHaveBeenCalledWith(2, 8);
-  cleanup();
-
-  const remote = render(() => (
-    <WorkspaceAgents
-      name="Research"
-      spaceId="here"
-      tabs={tabs}
-      entities={entities}
-      workers={{
-        coordinator: {
-          tabId: 1,
-          name: "coordinator",
-          state: "ended",
-          provider: "claude",
-        },
-        children: [],
-      }}
-      local={false}
-      adopt={adopt}
-      open={vi.fn()}
-    />
-  ));
-  expect(remote.queryByRole("button", { name: /^Actions for/ })).toBeNull();
-});
-
-it("hides Let it use workers while a coordinator runs and shows it after it ended", () => {
-  const [workers, setWorkers] = createSignal<WorkersBoard>({
-    coordinator: {
-      tabId: 1,
-      name: "coordinator",
-      state: "running",
-      provider: "claude",
-    },
-    children: [],
-  });
-  const entities = {
-    coordinator: entity({ tabId: 1, leafId: 7 }),
-    other: entity({
-      tabId: 2,
-      leafId: 8,
-      session: { ...entity().session!, agent: "codex" },
-    }),
-  };
-  const ui = render(() => (
-    <WorkspaceAgents
-      name="Research"
-      spaceId="here"
-      tabs={tabs}
-      entities={entities}
-      workers={workers()}
-      local
-      adopt={vi.fn()}
-      open={vi.fn()}
-    />
-  ));
-  expect(ui.queryByRole("button", { name: "Let it use workers" })).toBeNull();
-  setWorkers({
-    coordinator: {
-      tabId: 1,
-      name: "coordinator",
-      state: "ended",
-      provider: "claude",
-    },
-    children: [],
-  });
-  flush();
-  expect(ui.getByRole("button", { name: "Actions for Tab 2" })).toBeTruthy();
 });
 
 it("offers no button for an agent without a known pane", () => {
@@ -434,7 +329,6 @@ it("offers no button for an agent without a known pane", () => {
       tabs={tabs}
       remoteTabs={[remote({ agent: { kind: "codex", state: "working" } })]}
       local
-      adopt={vi.fn()}
       open={vi.fn()}
     />
   ));
@@ -525,7 +419,7 @@ it("says installed hooks are silent instead of offering them", async () => {
   expect(screen.queryByRole("button", { name: "Turn on status" })).toBeNull();
 });
 
-it("does not put the Codex hint beside a Tyller-started worker or coordinator", async () => {
+it("gives an existing legacy terminal the same hooks hint as a plain agent", async () => {
   mocks.agentHooksStatus.mockResolvedValue(true);
   const ui = panel({
     workers: {
@@ -541,7 +435,7 @@ it("does not put the Codex hint beside a Tyller-started worker or coordinator", 
   await new Promise((resolve) => setTimeout(resolve, 0));
   flush();
   expect(mocks.agentHooksStatus).toHaveBeenCalled();
-  expect(ui.queryByRole("button", { name: /^About the status/ })).toBeNull();
+  expect(ui.getByRole("button", { name: /^About the status/ })).toBeTruthy();
 });
 
 it("keeps the old silent text for another agent", async () => {

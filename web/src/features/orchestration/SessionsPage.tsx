@@ -72,7 +72,7 @@ export default function SessionsPage(props: {
       state: row.taskStatus ? statusLabel(row.taskStatus) : stateText(row.status),
     }));
     if (coordinator?.tabId != null)
-      items.unshift({ tab: coordinator.tabId, title: coordinator.name || "coordinator", state: "Running" });
+      items.unshift({ tab: coordinator.tabId, title: coordinator.name || coordinator.provider || "Terminal", state: "Running" });
     return items.filter(item => item.title.toLowerCase().includes(words().trim().toLowerCase()));
   };
   const current = () => visible().filter((row) => inFolder(row.cwd, root()));
@@ -203,7 +203,7 @@ export default function SessionsPage(props: {
         </p>
       </Show>
       <Show when={terminals().length}>
-        <section aria-label="Worker terminals" class="grid gap-1">
+        <section aria-label="Live terminals" class="grid gap-1">
           <For each={terminals()} keyed={(item) => item.tab}>
             {(item) => (
               <Button variant="outline" class="justify-between" onClick={() => {

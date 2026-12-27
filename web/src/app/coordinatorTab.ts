@@ -47,12 +47,5 @@ export function createCoordinatorTab(app: AppPanes, panelCovers: () => boolean) 
       reportError(error);
     });
   }
-  function lastTerminalPane() {
-    const view = space();
-    for (const id of view?.tabMru ?? []) {
-      const tab = view?.tabs.find((tab) => tab.id === id);
-      if (tab?.kind === "terminal" && !tab.private) return tab.activeLeafId;
-    }
-  }
-  return { openChat, focusRequest, lastTerminalPane };
+  return { openChat, focusRequest };
 }

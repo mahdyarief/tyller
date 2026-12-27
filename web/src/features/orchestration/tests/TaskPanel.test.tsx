@@ -346,8 +346,8 @@ describe("the task list", () => {
         "No tasks yet.",
       ),
     ).toBeTruthy();
-    fireEvent.click(running.view.getByRole("button", { name: "Open tab" }));
-    expect(running.focus).toHaveBeenCalledWith(5);
+    expect(running.view.queryByRole("button", { name: "Open tab" })).toBeNull();
+    expect(running.focus).not.toHaveBeenCalled();
     cleanup();
     const idle = await mount({
       initial: {
@@ -1876,7 +1876,7 @@ describe("stillness and the focus clock", () => {
     ];
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settleFake();
-    expect(within(row).getByText("Waiting for coordinator")).toBeTruthy();
+    expect(within(row).getByText("Review task")).toBeTruthy();
     expect(rowOrder(view)).toEqual(["1", "2"]);
     expect(document.activeElement).toBe(focused);
 

@@ -22,10 +22,8 @@ export type Row = {
   changedAt?: number;
   /** The agent's id while none of its hooks reported: only that it runs is known. */
   silent?: string;
-  /** The live coordinator's worker, drawn indented under it. */
-  child?: boolean;
   taskStatus?: TaskStatus;
-  role?: "coordinator" | "worker";
+  role?: "worker";
 };
 
 export type WorkersBoard = {
@@ -47,7 +45,7 @@ export type WorkersBoard = {
   }[];
 };
 
-/** Coordinator first, then its workers indented, then every other agent once. */
+/** Managed workers first, then ordinary terminal agents, once per tab. */
 export function arrangeWorkspaceAgents(
   rows: readonly Row[],
   workers?: WorkersBoard,
@@ -58,21 +56,6 @@ export function arrangeWorkspaceAgents(
   const out: Row[] = [];
   const coordinator = workers.coordinator;
   if (coordinator?.tabId != null && coordinator.state === "ended") used.add(coordinator.tabId);
-  if (coordinator?.tabId != null && coordinator.state === "running") {
-    const existing = byTab.get(coordinator.tabId);
-    out.push(
-      existing
-        ? { ...existing, role: "coordinator" }
-        : {
-            tabId: coordinator.tabId,
-            title: coordinator.name?.trim() || "coordinator",
-            name: displayAgent(coordinator.provider ?? ""),
-            status: coordinator.state === "running" ? "running" : "ended",
-            role: "coordinator",
-          },
-    );
-    used.add(coordinator.tabId);
-  }
   for (const child of workers.children) {
     if (child.tabId == null || used.has(child.tabId)) continue;
     const existing = byTab.get(child.tabId);
@@ -84,12 +67,16 @@ export function arrangeWorkspaceAgents(
       status: child.status ?? existing?.status ?? "running",
       taskStatus: child.taskStatus,
       changedAt: child.updatedAt,
-      child: coordinator?.state === "running",
       role: "worker",
     });
     used.add(child.tabId);
   }
   for (const row of rows) if (!used.has(row.tabId)) out.push(row);
+  if (coordinator?.state === "running" && coordinator.tabId != null &&
+      !used.has(coordinator.tabId) && !byTab.has(coordinator.tabId)) {
+    const name = displayAgent(coordinator.provider ?? "");
+    out.push({ tabId: coordinator.tabId, name, title: coordinator.name?.trim() || name, status: "running" });
+  }
   return out;
 }
 

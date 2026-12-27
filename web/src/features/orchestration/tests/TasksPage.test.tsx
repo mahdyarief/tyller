@@ -7,9 +7,8 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush, onCleanup } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MISSING_NOTICE, TAKEN_OVER_NOTICE } from "../TaskRow";
+import { MISSING_NOTICE } from "../TaskRow";
 import WorkerPanel, {
-  type CoordinatorState,
   type Reach,
   type WorkerPanelProps,
   type WorkerRequest,
@@ -211,7 +210,7 @@ it("groups each state, hides empty groups, and shows the coordinator line", asyn
     ],
   };
   const { view, send } = await mount({ initial });
-  expect(view.getByText(/coordinator · running/)).toBeTruthy();
+  expect(view.queryByText(/coordinator · running/)).toBeNull();
   expect(
     view.getByText(
       "Allowed for this session: Claude and Codex, 3 at once, 2 of 10 used.",
@@ -581,7 +580,7 @@ it("shows no restart or worker buttons without rights", async () => {
     initial,
     props: { agents: [{ tabId: 1, pane: 2, name: "Claude", status: "idle" }] },
   });
-  expect(view.getByText(/permission to manage this Space/)).toBeTruthy();
+  expect(view.queryByText(/permission to manage this Space/)).toBeNull();
   for (const name of [
     "Start",
     "Let it use workers",
@@ -611,7 +610,7 @@ it("shows no restart or worker buttons without rights", async () => {
       coordinatorName: "lead",
     },
   });
-  expect(oldHost.view.getByText("Coordinator · lead")).toBeTruthy();
+  expect(oldHost.view.queryByText("Coordinator · lead")).toBeNull();
   expect(oldHost.view.getByText("one")).toBeTruthy();
 });
 
@@ -732,64 +731,6 @@ it("shows one reach notice per worker only in its state and removes it on connec
   topics.publish({ activationEpoch: 1, revision: 4 });
   await settle();
   expect(view.queryByText(MISSING_NOTICE)).toBeNull();
-});
-
-it("shows one coordinator reach notice at a time and removes it on connected", async () => {
-  let state: CoordinatorState = {
-    state: "running",
-    name: "lead",
-    provider: "codex",
-    tabId: 5,
-    reach: "waiting",
-  };
-  const send = vi.fn<(request: WorkerRequest) => Promise<WorkerResult>>(
-    async (request) =>
-      request.kind === "list"
-        ? {
-            runs: [],
-            canStart: true,
-            canManage: true,
-            coordinatorState: state,
-          }
-        : { runs: [] },
-  );
-  const view = render(() => (
-    <WorkerPanel
-      spaceId="A"
-      name="A"
-      activationEpoch={1}
-      bootId={boot}
-      send={send}
-      focus={vi.fn()}
-      close={vi.fn()}
-    />
-  ));
-  flush();
-  await settle();
-  expect(view.queryByText(MISSING_NOTICE)).toBeNull();
-  expect(view.queryByText(TAKEN_OVER_NOTICE)).toBeNull();
-  state = { ...state, reach: "missing" };
-  topics.publish({ activationEpoch: 1, revision: 1 });
-  await settle();
-  expect(view.getAllByText(MISSING_NOTICE)).toHaveLength(1);
-  state = { ...state, reach: "missing", byHand: true, canStop: false };
-  topics.publish({ activationEpoch: 1, revision: 2 });
-  await settle();
-  expect(view.getByText(TAKEN_OVER_NOTICE)).toBeTruthy();
-  expect(view.queryByText(MISSING_NOTICE)).toBeNull();
-  state = { ...state, reach: "stopped_early" };
-  topics.publish({ activationEpoch: 1, revision: 3 });
-  await settle();
-  expect(
-    view.getByText(
-      "Codex stopped right after it started. Its terminal shows why; an update may help.",
-    ),
-  ).toBeTruthy();
-  state = { ...state, reach: "connected" };
-  topics.publish({ activationEpoch: 1, revision: 4 });
-  await settle();
-  expect(view.queryByText(TAKEN_OVER_NOTICE)).toBeNull();
-  expect(view.queryByText(/stopped right after it started/)).toBeNull();
 });
 
 it("opens the file of a finished worker through the host on an older list", async () => {

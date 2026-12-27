@@ -1,10 +1,10 @@
 import { untrack } from "solid-js";
 import { errorText } from "./approveGroup";
 import { groupStore, seenGroups, staleSeen } from "./workerSessionModel";
-import type { WorkerSessionProps, WorkerResult, Request } from "./workerSessionModel";
+import type { WorkerResult, Request } from "./workerSessionModel";
 import type { createWorkerSessionState } from "./workerSessionState";
 
-export function createWorkerRequests(props: WorkerSessionProps, state: ReturnType<typeof createWorkerSessionState>) {
+export function createWorkerRequests(state: ReturnType<typeof createWorkerSessionState>) {
   const { send, scope, group, forgetShown, setGroup, key, setConfirmStop, setBusy, setError, showList, applyResult, setCatalog, relist } = state;
   /** Frees the reserved slots; if this fails the review simply expires. */
   async function withdraw(requestId: string, approvalId?: string) {
@@ -71,29 +71,13 @@ export function createWorkerRequests(props: WorkerSessionProps, state: ReturnTyp
       if (request.kind === "list") showList(result);
       else applyResult(result);
       if (
-        request.kind === "bindCoordinator" ||
         request.kind === "setTaskStatus" ||
         request.kind === "decideStop" ||
-        request.kind === "startCoordinator" ||
-        request.kind === "stopCoordinator" ||
         request.kind === "declineProposals" ||
         request.kind === "clearTasks" ||
         request.kind === "endAllow"
       )
         state.listNeeded = true;
-      if (request.kind === "bindCoordinator" && request.enable) {
-        if (
-          result.startText !== undefined &&
-          result.tabId !== undefined &&
-          props.insert
-        )
-          props.insert(result.tabId, result.startText);
-      }
-      if (request.kind === "startCoordinator") {
-        state.startKey = "";
-        state.startRequestId = "";
-        if (result.tabId !== undefined) props.focus?.(result.tabId);
-      }
       if (request.kind === "declineProposals") {
         const ids = request.ids;
         setCatalog(

@@ -1,7 +1,7 @@
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { continueRow, createMinuteClock, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
-import type { Run, TaskItem, WorkerResult, WorkerSession } from "./WorkerPanel";
+import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
 
 const DONE_RUN_STATES = new Set([
   "failed",
@@ -25,7 +25,6 @@ export function taskNextAction(
   task: TaskItem,
   run: Run | undefined,
   finished: TaskRowData | undefined,
-  catalog: WorkerResult | undefined,
 ) {
   const status = task.stored ?? task.status;
   const automatic = task.setBy === "tyller" || task.setBy === "terax";
@@ -41,10 +40,6 @@ export function taskNextAction(
     return run?.tabId != null ? { tab: run.tabId } : undefined;
   if (status === "needs_you") return { text: "Review task" };
   if (status === "planned") return { text: "Awaiting assignment" };
-  const coordinator = catalog?.coordinatorState?.state;
-  const live = coordinator === "running" || (!coordinator && catalog?.coordinator != null);
-  const ended = coordinator === "ended" ||
-    (!live && automatic && task.note === "Coordinator ended");
   if (status === "in_progress" && run) return { text: "Waiting for worker" };
 
   // A live "reported" can be progress. Only the host's review note or
@@ -54,13 +49,12 @@ export function taskNextAction(
     const source = run ?? finished;
     const review = !!(source?.report || source?.artifact);
     return {
-      text: [ended && "Coordinator ended", !review && "Review result"].filter(Boolean).join(" · "),
+      text: review ? "" : "Review result",
       review,
       reviewNote,
     };
   }
-  if (ended) return { text: "Coordinator ended" };
-  return { text: live ? "Waiting for coordinator" : "Review task" };
+  return { text: "Review task" };
 }
 
 export function rowKey(item: TaskRowData) {

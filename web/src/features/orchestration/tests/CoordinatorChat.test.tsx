@@ -50,7 +50,7 @@ it("pages backward and replaces partial text without moving composer focus", asy
     action.kind === "page"
       ? {
           kind: "page",
-          page: { records: [record(1, "first")], nextBefore: null },
+          page: { records: [record(1, "first ")], nextBefore: null },
         }
       : reply({
           change: { activationEpoch: 4, generation: 2, revision: revision() },
@@ -70,7 +70,7 @@ it("pages backward and replaces partial text without moving composer focus", asy
   await screen.findByText("partial");
   expect(api.topic).toHaveBeenCalledWith("chat:a");
   fireEvent.click(screen.getByText("Load earlier messages"));
-  await screen.findByText("first");
+  await screen.findByText("first partial");
   expect(api.request).toHaveBeenCalledWith({
     spaceId: "a",
     activationEpoch: 4,
@@ -80,7 +80,7 @@ it("pages backward and replaces partial text without moving composer focus", asy
   expect(document.activeElement).toBe(input);
   publish(9);
   flush();
-  await screen.findByText("complete");
+  await screen.findByText("first complete");
   expect(document.activeElement).toBe(input);
   expect(screen.getByRole("log").textContent).toMatch(/first.*complete/);
   expect(screen.queryByText("partial")).toBeNull();
@@ -161,9 +161,8 @@ it("preserves history and warns on corruption, low storage and interrupted turns
   expect(screen.queryByText("Stop reply")).toBeNull();
 });
 
-it("keeps history without Codex and opens terminal mode only by hand", async () => {
+it("keeps history without Codex and offers only bot settings", async () => {
   api.request.mockResolvedValue(reply({ available: false }));
-  const start = vi.fn();
   const session = {
     props: { spaceId: "a", activationEpoch: 4 },
     catalog: () => ({ canStart: true }),
@@ -172,7 +171,7 @@ it("keeps history without Codex and opens terminal mode only by hand", async () 
     runs: () => [],
   } as unknown as WorkerSession;
   render(() => (
-    <CoordinatorPage chat session={session} start={start} adopt={vi.fn()} />
+    <CoordinatorPage chat session={session} />
   ));
   await screen.findByText("Hello");
   expect(screen.getByText(/Codex is unavailable/)).toBeTruthy();
@@ -180,12 +179,8 @@ it("keeps history without Codex and opens terminal mode only by hand", async () 
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByText("Terminal mode")).toBeNull();
   fireEvent.click(screen.getByLabelText("Chat settings"));
-  const summary = await screen.findByText("Terminal mode");
-  expect(summary.closest("details")?.open).toBe(false);
-  fireEvent.click(screen.getByText("Close settings"));
-  flush();
+  await screen.findByText("Memory");
   expect(screen.queryByText("Terminal mode")).toBeNull();
-  expect(start).not.toHaveBeenCalled();
 });
 
 it("accepts a stop receipt and refreshes the active turn", async () => {
@@ -234,7 +229,7 @@ it("keeps split fragments of only the newest cumulative answer", async () => {
       page: {
         records: [
           part(2, "discarded", 2),
-          part(3, "first part", 3),
+          part(3, "first part ", 3),
           part(4, "second part", 3),
         ],
         nextBefore: null,
@@ -242,8 +237,7 @@ it("keeps split fragments of only the newest cumulative answer", async () => {
     }),
   );
   mount();
-  await screen.findByText("first part");
-  expect(screen.getByText("second part")).toBeTruthy();
+  await screen.findByText("first part second part");
   expect(screen.queryByText("discarded")).toBeNull();
 });
 
@@ -337,7 +331,7 @@ it("shows the Codex fallback and the available Claude switch", async () => {
   expect(screen.getByRole("textbox")).toBeTruthy();
 });
 
-it("keeps all four sections behind the chat gear", async () => {
+it("opens a floating menu and isolates advanced counters in a dialog", async () => {
   api.request.mockResolvedValue({
     ...reply(), policy_access: true,
     wake: { enabled: false, hourly: 2, daily: 4, hourUsed: 0, dayUsed: 0 },
@@ -347,12 +341,16 @@ it("keeps all four sections behind the chat gear", async () => {
     catalog: () => ({ approval: "ask" }), busy: () => false,
     config: () => undefined, runs: () => [],
   } as unknown as WorkerSession;
-  render(() => <CoordinatorPage chat session={session} start={vi.fn()} adopt={vi.fn()} />);
+  render(() => <CoordinatorPage chat session={session} />);
   await screen.findByRole("textbox");
-  const sections = [/Automatic turns off/, "Direct action permissions", "Worker approval", "Terminal mode"];
-  for (const section of sections) expect(screen.queryByText(section)).toBeNull();
   fireEvent.click(screen.getByLabelText("Chat settings"));
-  for (const section of sections) expect(await screen.findByText(section)).toBeTruthy();
+  await screen.findByText("Worker approval");
+  expect(screen.queryByText(/Automatic turns off|Close settings|Terminal mode/)).toBeNull();
+  fireEvent.click(screen.getByText("Advanced…"));
+  await screen.findByText(/Automatic turns off/);
+  expect(screen.getByText("Direct action permissions")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByText("Direct action permissions")).toBeNull());
 });
 
 it.each([
@@ -364,13 +362,12 @@ it.each([
     { ...record(3, ""), item: { kind: "turn", state, reason: state === "failed" ? "login_required" : null } },
   ] } }));
   mount();
-  const summary = await screen.findByText("Technical details");
+  await screen.findByRole("article");
   expect(screen.getAllByRole("article")).toHaveLength(1);
   if (label) expect(screen.getByText(new RegExp(label))).toBeTruthy();
   expect(screen.queryByText("Done")).toBeNull();
   expect(screen.queryByText(/Started · codex_turn/)).toBeNull();
-  fireEvent.click(summary);
-  await screen.findByText(/Started · codex_turn/);
+  expect(!!screen.queryByText("Technical details")).toBe(state === "failed");
 });
 
 it("fills a focused draft and protects IME, Shift+Enter and phone newlines", async () => {

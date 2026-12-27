@@ -824,7 +824,7 @@ it("opens Coordinator from the desktop shortcut, menu and header across permissi
   expect(document.querySelector("[data-panel-frame]")).toBeNull();
 });
 
-it("starts one coordinator from the launcher's Let this terminal coordinate workers choice", async () => {
+it("never starts a coordinator through the terminal launcher", async () => {
   saveAgentSettings({ ...DEFAULT_AGENT_SETTINGS, builtins: hostBuiltins });
   const workspace = {
     activeId: "a",
@@ -868,23 +868,8 @@ it("starts one coordinator from the launcher's Let this terminal coordinate work
   fireEvent.click(screen.getByRole("button", { name: "New tab" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   await vi.dynamicImportSettled();
-  const box = (await screen.findByRole("checkbox", {
-    name: "Let this terminal coordinate workers",
-  })) as HTMLInputElement;
-  expect(box.checked).toBe(false);
-  fireEvent.click(box);
-  flush();
-  const form = box.closest("form") as HTMLFormElement;
-  fireEvent.submit(form);
-  await vi.waitFor(() => expect(started).toHaveLength(1));
-  expect(started[0].action).toMatchObject({
-    kind: "startCoordinator",
-    provider: "claude",
-    command: "claude",
-  });
-  expect(commands.workspaceCommand).not.toHaveBeenCalledWith(
-    expect.objectContaining({ kind: "openTab" }),
-  );
+  expect(screen.queryByRole("checkbox", { name: /coordinate workers/i })).toBeNull();
+  expect(started).toEqual([]);
 });
 
 const approvalWorld = (

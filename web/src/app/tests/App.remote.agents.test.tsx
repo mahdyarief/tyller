@@ -6,10 +6,6 @@ import { commands } from "@/core/commands";
 import { setRemoteContext } from "@/core/remoteWorkspace";
 import { DEFAULT_AGENT_SETTINGS, saveAgentSettings } from "@/features/agents";
 import { hostBuiltins, hostDefaults } from "@/features/agents/tests/hostAgents";
-import {
-  registerRemotePty,
-  setRemotePtyModel,
-} from "@/web/terminal/remoteFileDrop";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -240,7 +236,8 @@ async function openControls(view: ReturnType<typeof render>) {
   const chat = { id: 99, title: "Coordinator", kind: "preview", cold: true, url: "tyller://Coordinator" };
   publish({ ...store(), "space:a": { ...old, activeTabId: 99, tabMru: [99, ...old.tabMru], tabs: [...old.tabs, chat] } });
   fireEvent.click(await view.findByLabelText("Chat settings"));
-  fireEvent.click(await view.findByText("Terminal mode"));
+  await screen.findByText("Memory");
+  expect(screen.queryByText("Terminal mode")).toBeNull();
 }
 
 async function mount() {
@@ -304,80 +301,7 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
   expect(view.queryByRole("complementary", { name: "Tasks" })).toBeNull();
 });
 
-it("starts a coordinator from the launcher in /app while orchestration is off", async () => {
-  publish({
-    workspace: {
-      activeId: "a",
-      stamp,
-      spaces: [
-        space("a", "Project", {
-          enabled: false,
-          revision: 2,
-          activationEpoch: 1,
-        }),
-      ],
-    },
-    "space:a": { activeTabId: 1, tabMru: [1], tabs: [tab(1, 11)] },
-    settings: { ...hostDefaults, welcomeSeen: true },
-  });
-  let enabled = false;
-  vi.mocked(commands.workspaceCommand).mockImplementation((async (cmd: any) => {
-    if (cmd?.kind === "setOrchestration" && !enabled) {
-      enabled = true;
-      publish({
-        ...store(),
-        workspace: {
-          activeId: "a",
-          stamp,
-          spaces: [
-            space("a", "Project", {
-              enabled: true,
-              revision: 3,
-              activationEpoch: 2,
-            }),
-          ],
-        },
-      });
-    }
-    return null;
-  }) as never);
-  const requested: any[] = [];
-  helpers.worker = (request) => {
-    const action = request.action;
-    if (action.kind === "list")
-      return { runs: [], canStart: true, canManage: true };
-    if (action.kind === "startCoordinator") {
-      requested.push(request);
-      return { runs: [], tabId: 7 };
-    }
-    return { runs: [] };
-  };
-  const view = await mount();
-  fireEvent.click(await view.findByRole("button", { name: "New tab" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
-  const box = (await screen.findByRole("checkbox", {
-    name: "Let this terminal coordinate workers",
-  })) as HTMLInputElement;
-  fireEvent.click(box);
-  flush();
-  fireEvent.submit(box.closest("form") as HTMLFormElement);
-  await vi.waitFor(() => expect(requested).toHaveLength(1));
-  expect(commands.workspaceCommand).toHaveBeenCalledWith({
-    kind: "setOrchestration",
-    spaceId: "a",
-    enabled: true,
-    expectedRevision: 2,
-    activationEpoch: 1,
-  });
-  expect(requested[0]).toMatchObject({
-    spaceId: "a",
-    bootId: "boot",
-    activationEpoch: 2,
-    action: { kind: "startCoordinator", provider: "claude", command: "claude" },
-  });
-});
-
-it("shows Let this terminal coordinate workers in the launcher on first opening when orchestration is on", async () => {
+it("omits the coordinator option even with orchestration enabled", async () => {
   const listKinds: string[] = [];
   publish({
     workspace: {
@@ -405,262 +329,9 @@ it("shows Let this terminal coordinate workers in the launcher on first opening 
   fireEvent.click(await view.findByRole("button", { name: "New tab" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   expect(
-    await screen.findByRole("checkbox", { name: "Let this terminal coordinate workers" }),
-  ).toBeTruthy();
+    screen.queryByRole("checkbox", { name: "Let this terminal coordinate workers" }),
+  ).toBeNull();
   expect(listKinds.length).toBeGreaterThan(0);
-});
-
-it("offers no adopt button for a split tab when the host names no pane", async () => {
-  const splitTab = {
-    id: 5,
-    kind: "terminal",
-    title: "docs",
-    activeLeafId: 12,
-    blocks: false,
-    private: false,
-    cold: false,
-    cwd: "/work",
-    tree: {
-      kind: "split",
-      id: 40,
-      dir: "row",
-      ratios: [0.5, 0.5],
-      children: [
-        {
-          kind: "leaf",
-          id: 11,
-          slotId: null,
-          cwd: "/work",
-          session: { agent: "claude", sessionId: "saved" },
-        },
-        { kind: "leaf", id: 12, slotId: null, cwd: "/work" },
-      ],
-    },
-  };
-  publish({
-    workspace: {
-      activeId: "a",
-      stamp,
-      spaces: [
-        space("a", "Project", {
-          enabled: true,
-          revision: 4,
-          activationEpoch: 5,
-        }),
-      ],
-    },
-    "space:a": { activeTabId: 5, tabMru: [5], tabs: [splitTab] },
-  });
-  helpers.tabs = [
-    {
-      id: 5,
-      title: "docs",
-      kind: "terminal",
-      spaceId: "a",
-      window: "remote-1",
-      agent: { kind: "claude", state: "idle" },
-      panes: [
-        { leafId: 11, ptyId: 42, active: false },
-        { leafId: 12, ptyId: 43, active: true },
-      ],
-    },
-  ];
-  const bound: unknown[] = [];
-  helpers.worker = (request) => {
-    const action = request.action;
-    if (action.kind === "list")
-      return { runs: [], canStart: true, canManage: true };
-    if (action.kind === "bindCoordinator") {
-      bound.push(request);
-      return { runs: [], tabId: 5, startText: "use tyller agents" };
-    }
-    return { runs: [] };
-  };
-  const view = await mount();
-  await openControls(view);
-  await view.findByRole("button", { name: "Start terminal coordinator" });
-  expect(view.queryByRole("button", { name: "Let it use workers" })).toBeNull();
-  expect(bound).toEqual([]);
-});
-
-it("adopts an agent in an inactive split pane and pastes into its pane without Enter", async () => {
-  const splitTab = {
-    id: 5,
-    kind: "terminal",
-    title: "docs",
-    activeLeafId: 12,
-    blocks: false,
-    private: false,
-    cold: false,
-    cwd: "/work",
-    tree: {
-      kind: "split",
-      id: 40,
-      dir: "row",
-      ratios: [0.5, 0.5],
-      children: [
-        { kind: "leaf", id: 11, slotId: null, cwd: "/work" },
-        { kind: "leaf", id: 12, slotId: null, cwd: "/work" },
-      ],
-    },
-  };
-  const spaceView = {
-    activeTabId: 5,
-    tabMru: [5],
-    tabs: [splitTab],
-  };
-  publish({
-    workspace: {
-      activeId: "a",
-      stamp,
-      spaces: [
-        space("a", "Project", {
-          enabled: true,
-          revision: 4,
-          activationEpoch: 5,
-        }),
-      ],
-    },
-    "space:a": spaceView,
-  });
-  helpers.tabs = [
-    {
-      id: 5,
-      title: "docs",
-      kind: "terminal",
-      spaceId: "a",
-      window: "remote-1",
-      agent: { kind: "claude", state: "idle", pane: 11 },
-      panes: [
-        { leafId: 1, ptyId: 42, active: false },
-        { leafId: 2, ptyId: 43, active: true },
-      ],
-    },
-  ];
-  registerRemotePty(11, { ptyId: 42, documentNonce: "n", session: "s" });
-  setRemotePtyModel(11, { mode: (m: number) => m === 2004 } as never);
-  vi.mocked(commands.workspacePane).mockImplementationOnce((async (
-    tabId: number,
-    action: { kind: string; leafId?: number },
-  ) => {
-    if (tabId === 5 && action.kind === "focus" && action.leafId === 11) {
-      publish({
-        ...store(),
-        "space:a": { ...spaceView, tabs: [{ ...splitTab, activeLeafId: 11 }] },
-      });
-    }
-    return null;
-  }) as never);
-  const bound: any[] = [];
-  helpers.worker = (request) => {
-    const action = request.action;
-    if (action.kind === "list") {
-      return {
-        runs: [],
-        canStart: true,
-        canManage: true,
-        lastProvider: "claude",
-      };
-    }
-    if (action.kind === "bindCoordinator") {
-      bound.push(request);
-      return {
-        runs: [],
-        tabId: 5,
-        startText: "use tyller agents",
-      };
-    }
-    return { runs: [] };
-  };
-  const view = await mount();
-  await openControls(view);
-  const adopt = await view.findByRole("button", {
-    name: "Let it use workers",
-  });
-  fireEvent.click(adopt);
-  await vi.waitFor(() => expect(helpers.sendInput).toHaveBeenCalled());
-  expect(bound[0]).toMatchObject({
-    spaceId: "a",
-    activationEpoch: 5,
-    action: { kind: "bindCoordinator", pane: 11, enable: true },
-  });
-  expect(commands.workspacePane).toHaveBeenCalledWith(5, {
-    kind: "focus",
-    leafId: 11,
-  });
-  const [ptyId, bytes] = helpers.sendInput.mock.calls[0] as [
-    number,
-    Uint8Array,
-  ];
-  expect(ptyId).toBe(42);
-  expect(new TextDecoder().decode(bytes)).toBe(
-    "\x1b[200~use tyller agents\x1b[201~",
-  );
-  expect(helpers.focusTab).toHaveBeenCalledWith(5);
-});
-
-it("sends nothing from adopt when bracketed paste is off in /app", async () => {
-  vi.useFakeTimers();
-  const { toastEntries } = await import("@/ui/toast");
-  const singleTab = {
-    id: 6,
-    kind: "terminal",
-    title: "shell",
-    activeLeafId: 21,
-    blocks: false,
-    private: false,
-    cold: false,
-    cwd: "/work",
-    tree: { kind: "leaf", id: 21, slotId: null, cwd: "/work" },
-  };
-  const spaceView = { activeTabId: 6, tabMru: [6], tabs: [singleTab] };
-  publish({
-    workspace: {
-      activeId: "a",
-      stamp,
-      spaces: [
-        space("a", "Project", {
-          enabled: true,
-          revision: 4,
-          activationEpoch: 5,
-        }),
-      ],
-    },
-    "space:a": spaceView,
-  });
-  helpers.tabs = [
-    {
-      id: 6,
-      title: "shell",
-      kind: "terminal",
-      spaceId: "a",
-      window: "remote-1",
-      agent: { kind: "claude", state: "idle", pane: 21 },
-      panes: [{ leafId: 21, ptyId: 52, active: true }],
-    },
-  ];
-  helpers.focusTab.mockImplementation((id) => {
-    if (id === 6) publish({ ...store(), "space:a": spaceView });
-  });
-  registerRemotePty(21, { ptyId: 52, documentNonce: "n", session: "s" });
-  setRemotePtyModel(21, { mode: () => false } as never);
-  helpers.worker = (request) => {
-    if (request.action.kind === "list")
-      return { runs: [], canStart: true, canManage: true };
-    if (request.action.kind === "bindCoordinator")
-      return { runs: [], tabId: 6, startText: "line1\nline2" };
-    return { runs: [] };
-  };
-  const view = await mount();
-  await openControls(view);
-  const adopt = await view.findByRole("button", { name: "Let it use workers" });
-  fireEvent.click(adopt);
-  await vi.advanceTimersByTimeAsync(3100);
-  expect(helpers.sendInput).not.toHaveBeenCalled();
-  expect(toastEntries()[0]?.notification.title).toBe(
-    "This terminal is not ready for text.",
-  );
-  vi.useRealTimers();
 });
 
 it("shows the approval bar in another tab of the Space and in another Space, with the Space name", async () => {
@@ -989,7 +660,7 @@ it.each([
     "refuses",
     () => Promise.reject(new Error("View permission is missing")),
   ],
-])("a device without manage sees the reason and cannot start when the host %s", async (name, list) => {
+])("a device without manage has no terminal controls when the host %s", async (name, list) => {
   helpers.worker = list;
   publish({
     workspace: {
@@ -1008,13 +679,7 @@ it.each([
   });
   const view = await mount();
   await openControls(view);
-  expect(
-    await view.findByText(
-      name === "refuses"
-        ? "That did not work. Try again."
-        : "You need permission to manage this Space to start a terminal coordinator.",
-    ),
-  ).toBeTruthy();
+  if (name === "refuses") await view.findByText("That did not work. Try again.");
   expect(view.queryByRole("button", { name: "Start terminal coordinator" })).toBeNull();
 });
 
@@ -1220,7 +885,7 @@ const enabledSpace = () =>
     "space:a": { activeTabId: null, tabMru: [], tabs: [] },
   });
 
-it("shows the options the host adds when agents are on", async () => {
+it("does not expose terminal launch commands in chat settings", async () => {
   enabledSpace();
   helpers.worker = (request) =>
     request.action.kind === "list"
@@ -1233,9 +898,7 @@ it("shows the options the host adds when agents are on", async () => {
       : undefined;
   const view = await mount();
   await openControls(view);
-  expect(
-    (await view.findByText("claude --dangerously-skip-permissions")).tagName,
-  ).toBe("CODE");
+  expect(screen.queryByText(/--dangerously-skip-permissions/)).toBeNull();
 });
 
 it("names no command when the host may not tell its options", async () => {

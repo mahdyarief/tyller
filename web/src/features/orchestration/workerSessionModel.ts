@@ -3,7 +3,7 @@ import type { RulesPlace } from "./rules";
 import type { StopRequest } from "./StopRequests";
 import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
 
-/** The stored team file. The panel changes only mcp and coordinator. */
+/** The stored team file. The panel changes only mcp and preserves other fields. */
 export type Team = {
   revision: number;
   instructions: string;
@@ -95,18 +95,9 @@ export type Request =
     }
   | { kind: "settings" }
   | { kind: "saveSettings"; team: Team }
-  | { kind: "bindCoordinator"; pane: number | null; enable?: boolean }
   | { kind: "claimProposals"; ids: string[] }
   | { kind: "decideStop"; id: string; allow: boolean }
   | { kind: "list" }
-  | {
-      kind: "startCoordinator";
-      requestId: string;
-      provider: string;
-      command: string;
-      resume: boolean;
-    }
-  | { kind: "stopCoordinator"; tabId: number }
   | { kind: "declineProposals"; ids: string[] }
   | { kind: "clearTasks" }
   | { kind: "pinWorktree"; id: string; runId: string; pinned: boolean }
@@ -324,8 +315,6 @@ export type WorkerSessionProps = {
   rules?: RulesPlace;
   insert?: (tabId: number, text: string) => void;
   agents?: DetectedAgent[];
-  start?: (provider: string, command: string) => void | Promise<void>;
-  adopt?: (tabId: number, pane: number) => void | Promise<void>;
   setApprovalMode?: (mode: "ask" | "always") => void | Promise<void>;
   /** A task to show opened, by its run; a new object asks again. */
   openRun?: { runId: string } | { taskId: number; key: string };

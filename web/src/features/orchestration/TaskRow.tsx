@@ -425,7 +425,6 @@ export { TOOLS_NOTICE } from "./TaskRowModel";
 
 export { reachNotice } from "./TaskRowModel";
 
-export { coordinatorReachNotice } from "./TaskRowModel";
 
 export { PASTE_STATE_TEXT } from "./TaskRowModel";
 

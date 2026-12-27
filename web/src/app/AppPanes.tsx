@@ -40,9 +40,6 @@ export function createAppPanes(app: AppAgentActions) {
     entities,
     scopedTabs,
     sidebarBoard,
-    localSpace,
-    canManageWorkers,
-    adopt,
     launchAgents,
     remote,
     remoteTabs,
@@ -132,11 +129,6 @@ export function createAppPanes(app: AppAgentActions) {
         activeTab={space()?.activeTabId}
         local={environment()?.kind === "local"}
         workers={sidebarBoard()}
-        adopt={
-          localSpace() && canManageWorkers()
-            ? (tabId, pane) => adopt(tabId, pane)
-            : undefined
-        }
         launch={() => {
           setDrawer(false);
           launchAgents();

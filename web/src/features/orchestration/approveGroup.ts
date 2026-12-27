@@ -84,7 +84,8 @@ const ERROR_TEXT: Record<string, string> = {
   partial_approval:
     "Some workers started before it failed. Check the worker list.",
   orchestration_disabled: "Agents are off for this Space. Turn them on first.",
-  coordinator_running: "A coordinator is already running in this Space.",
+  coordinator_running: "A previous session is still active in this Space.",
+  "ineligible terminal": "This terminal does not support that action.",
   prompt_too_large: "The text is too long to send. Shorten it and try again.",
   team_revision: "The team settings changed meanwhile. Reload and try again.",
   revision_overflow: "This task changed too often. Start a new one.",
@@ -137,8 +138,6 @@ const ERROR_TEXT: Record<string, string> = {
     "This agent has no program to start. Check Settings > CLI Agents.",
   "MCP disabled":
     "Agent commands are off in this Space. Turn on Agent Orchestration in Settings.",
-  "ineligible terminal":
-    "That terminal cannot be the coordinator. Choose another one.",
   "not a terminal": "That tab is not a terminal.",
   "worker exited": "This worker has already ended.",
   unavailable: "Tyller is not reachable right now. Try again.",

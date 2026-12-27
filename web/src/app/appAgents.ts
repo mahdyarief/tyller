@@ -25,7 +25,6 @@ export function createAppAgents(app: AppViews) {
     sidebarWorkers,
     panelContext,
     agentsContext,
-    workerRights,
     later,
   } = app;
   type PaneLeaf = { id: number };
@@ -193,18 +192,6 @@ export function createAppAgents(app: AppViews) {
     if (!board || !context || board.key !== context.key) return undefined;
     return board;
   };
-  const canStartWorkersForSpace = () => {
-    if (!remote) return true;
-    const context = panelContext();
-    if (!context) return false;
-    if (
-      (meta() as { orchestrationManage?: boolean } | undefined)
-        ?.orchestrationManage !== true
-    )
-      return false;
-    if (!context.enabled) return true;
-    return workerRights()[context.spaceId] === true;
-  };
   function readEnabledEpoch(spaceId: string, before: number) {
     const view = workspace();
     const current = view?.spaces.find((s) => s.id === spaceId);
@@ -292,7 +279,6 @@ export function createAppAgents(app: AppViews) {
     sidebarBoard,
     localSpace,
     setBarSlot,
-    canStartWorkersForSpace,
     panelBarSlot,
     barSlot,
     barKeys,

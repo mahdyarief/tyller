@@ -118,6 +118,7 @@ it("shows a Space pause to viewers without exposing policy or wake controls", as
   });
   mount();
   fireEvent.click(await screen.findByLabelText("Chat settings"));
+  fireEvent.click(await screen.findByText("Advanced…"));
   await screen.findByText(/Waiting for a person/);
   expect(screen.queryByLabelText("Enable automatic turns")).toBeNull();
   expect(screen.queryByLabelText("Direct actions")).toBeNull();
