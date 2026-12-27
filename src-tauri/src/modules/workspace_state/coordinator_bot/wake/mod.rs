@@ -42,6 +42,8 @@ mod review;
 #[cfg(target_os = "linux")]
 pub(in super::super) use review::request_review;
 #[cfg(test)]
+mod access_tests;
+#[cfg(test)]
 mod tests;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -201,26 +203,86 @@ impl Writer {
         );
         snapshot.engine = self.selection.engine;
         let catalog = host.catalog();
-        snapshot.available =
-            catalog.contains(&snapshot.engine) && host.ready(c, snapshot.engine) && !self.blocked;
+        let policy = host.policy(c, snapshot.engine).ok();
+        let bridge = host.bridge_available();
+        let agents: Vec<_> = [
+            (ChatEngine::Codex, "Codex"),
+            (ChatEngine::Claude, "Claude Code"),
+        ]
+        .into_iter()
+        .map(|(id, label)| {
+            let reason = if !catalog.contains(&id) {
+                Some(ChatReason::AgentDisabled)
+            } else if !host.available(id) {
+                Some(ChatReason::LauncherUnavailable)
+            } else if policy.is_none() && catalog.contains(&snapshot.engine) {
+                Some(ChatReason::SettingsUnavailable)
+            } else if !bridge
+                && policy
+                    .as_ref()
+                    .map_or_else(|| !host.policy(c, id).is_ok_and(|p| !p.mcp), |p| p.mcp)
+            {
+                Some(ChatReason::BridgeUnavailable)
+            } else {
+                None
+            };
+            ChatAgent {
+                id,
+                label: label.into(),
+                available: reason.is_none(),
+                reason,
+                models: vec![],
+            }
+        })
+        .collect();
+        snapshot.read_only |= self.blocked;
+        let reason = if snapshot.read_only {
+            Some(ChatReason::ReadOnly)
+        } else {
+            agents
+                .iter()
+                .find(|a| a.id == snapshot.engine)
+                .map_or(Some(ChatReason::AgentDisabled), |a| a.reason)
+        };
+        snapshot.available = reason.is_none();
         if snapshot.available {
             snapshot.cli_only = Some(host.cli_only(snapshot.engine));
         }
-        let engines = host
-            .current(
-                c,
-                &ChatAction::SelectEngine {
-                    engine: snapshot.engine,
-                    generation: snapshot.change.generation,
-                },
-            )
-            .then(|| {
-                catalog
-                    .into_iter()
-                    .filter(|engine| host.ready(c, *engine))
-                    .collect()
-            });
-        snapshot.read_only |= self.blocked;
+        let manage = host.current(
+            c,
+            &ChatAction::SelectEngine {
+                engine: snapshot.engine,
+                generation: snapshot.change.generation,
+            },
+        );
+        let engines = manage.then(|| {
+            agents
+                .iter()
+                .filter(|a| a.available)
+                .map(|a| a.id)
+                .collect()
+        });
+        let access = ChatAccess {
+            ready: reason.is_none(),
+            reason,
+            action: None,
+            rights: ChatRights {
+                view: true,
+                send: snapshot.can_assign,
+                manage,
+                approve: false,
+                stop: snapshot.can_stop,
+                delegate: false,
+                terminal_mcp: policy.as_ref().is_some_and(|p| p.mcp),
+            },
+            delegation: ChatDelegation::NotPermitted,
+            active: ChatChoice {
+                agent_id: snapshot.engine,
+                model_id: policy.map_or_else(|| self.selection.model.clone(), |p| p.model),
+            },
+            pending: None,
+            agents,
+        };
         let wake = Some(self.wake.status(host, c));
         let policy_access = Some(host.current(
             c,
@@ -231,7 +293,7 @@ impl Writer {
         ));
         Ok(ChatReply::Snapshot {
             snapshot,
-            access: None,
+            access: Some(Box::new(access)),
             engines,
             policy_access,
             wake,

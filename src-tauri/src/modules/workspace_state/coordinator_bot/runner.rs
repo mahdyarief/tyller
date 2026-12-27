@@ -86,7 +86,7 @@ impl Host for AppHandle {
                     let pref = meta.orchestration.unwrap_or_default();
                     Ok(session.path == c.workspace
                         && root == c.space.root
-                        && pref.enabled
+                        && space_allows(meta.orchestration, action)
                         && u64::from(pref.activation_epoch) == c.activation
                         && match &c.caller {
                             Caller::Desktop(label) => meta.window() == label,

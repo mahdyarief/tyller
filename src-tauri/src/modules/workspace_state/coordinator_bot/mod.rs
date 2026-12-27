@@ -5,6 +5,7 @@ use crate::modules::{
 };
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, Webview};
+use tyller_state::workspace::Orchestration;
 
 mod claude;
 mod context;
@@ -18,6 +19,18 @@ pub struct Context {
     pub space: SpaceKey,
     pub activation: u64,
     pub caller: Caller,
+}
+
+// An absent preference is the initial chat-only state. A recorded refusal
+// still allows history, but cannot authorize a new turn or background work.
+fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
+    match action {
+        ChatAction::Snapshot {} | ChatAction::Page { .. } => true,
+        ChatAction::ConfigureWake { .. }
+        | ChatAction::AssignWake { .. }
+        | ChatAction::Policy { .. } => pref.is_some_and(|p| p.enabled),
+        _ => pref.is_none_or(|p| p.enabled),
+    }
 }
 
 fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
@@ -73,37 +86,55 @@ pub(crate) async fn dispatch(
 ) -> Result<ChatReply, String> {
     validate(&request)?;
     fs::blocking(move || {
-        let context = app.state::<WorkspaceService>().with_session(|session| {
-            let (meta, root) = local_root(&session.model, &request.space_id)?;
-            let pref = meta.orchestration.unwrap_or_default();
-            if !pref.enabled || request.activation_epoch != u64::from(pref.activation_epoch) {
-                return Err("stale_context".into());
-            }
-            let allowed = match &caller {
-                Caller::Desktop(label) => meta.window() == label,
-                Caller::Browser(scope) => {
-                    scope.space_ids.contains(&meta.id)
-                        && app
-                            .state::<WebRemoteState>()
-                            .devices()
-                            .orchestration_grant(&scope.device_id, scope.grant_epoch, &meta.id)
-                            .is_some_and(|grant| permitted(&grant, &request.action))
+        let (context, preference, rights) =
+            app.state::<WorkspaceService>().with_session(|session| {
+                let (meta, root) = local_root(&session.model, &request.space_id)?;
+                let pref = meta.orchestration.unwrap_or_default();
+                if !space_allows(meta.orchestration, &request.action)
+                    || request.activation_epoch != u64::from(pref.activation_epoch)
+                {
+                    return Err("stale_context".into());
                 }
-            };
-            if !allowed {
-                return Err("not granted".into());
-            }
-            Ok(Context {
-                workspace: session.path.clone(),
-                space: SpaceKey {
-                    id: meta.id.clone(),
-                    root,
-                },
-                activation: request.activation_epoch,
-                caller,
-            })
-        })?;
-        runner::execute(&app, context, request.action)
+                let rights = match &caller {
+                    Caller::Desktop(label) if meta.window() == label => OrchestrationGrant {
+                        view: true,
+                        assign: true,
+                        approve: true,
+                        manage: true,
+                        stop: true,
+                        ..Default::default()
+                    },
+                    Caller::Browser(scope) if scope.space_ids.contains(&meta.id) => app
+                        .state::<WebRemoteState>()
+                        .devices()
+                        .orchestration_grant(&scope.device_id, scope.grant_epoch, &meta.id)
+                        .filter(|grant| permitted(grant, &request.action))
+                        .ok_or("not granted")?,
+                    _ => return Err("not granted".into()),
+                };
+                Ok((
+                    Context {
+                        workspace: session.path.clone(),
+                        space: SpaceKey {
+                            id: meta.id.clone(),
+                            root,
+                        },
+                        activation: request.activation_epoch,
+                        caller,
+                    },
+                    meta.orchestration,
+                    rights,
+                ))
+            })?;
+        let mut reply = runner::execute(&app, context, request.action)?;
+        if let ChatReply::Snapshot {
+            access: Some(access),
+            ..
+        } = &mut reply
+        {
+            access.apply_rights(preference, rights);
+        }
+        Ok(reply)
     })
     .await
 }
@@ -126,6 +157,51 @@ pub fn publish(app: &AppHandle, space: &SpaceKey, change: &ChatChanged) {
         &format!("chat:{}", space.id),
         tyller_state::Change::Replace(serde_json::json!(change)),
     );
+}
+
+impl ChatAccess {
+    fn apply_rights(&mut self, pref: Option<Orchestration>, grant: OrchestrationGrant) {
+        let disabled = pref.is_some_and(|p| !p.enabled);
+        let rights = &mut self.rights;
+        rights.view = grant.view;
+        rights.send &= grant.view && grant.assign && !disabled;
+        rights.manage = grant.view && grant.manage;
+        rights.stop &= grant.view && grant.stop && !disabled;
+        rights.approve = grant.view && grant.approve;
+        rights.terminal_mcp &= pref.is_some_and(|p| p.enabled);
+        rights.delegate = rights.send && rights.approve && rights.terminal_mcp;
+        self.delegation = if disabled {
+            ChatDelegation::Disabled
+        } else if !rights.send || !rights.approve {
+            ChatDelegation::NotPermitted
+        } else if rights.delegate {
+            ChatDelegation::Available
+        } else if !rights.manage {
+            ChatDelegation::AskOwner
+        } else if pref.is_none() {
+            ChatDelegation::AllowWorkers
+        } else {
+            ChatDelegation::AllowCommands
+        };
+        if disabled {
+            self.reason = Some(ChatReason::Disabled);
+        } else if !rights.send {
+            self.reason = Some(ChatReason::ViewOnly);
+        }
+        self.ready = self.reason.is_none();
+        self.action = self.reason.map(|reason| match reason {
+            ChatReason::ViewOnly => ChatRemedy::AskOwner,
+            ChatReason::ReadOnly => ChatRemedy::CheckStorage,
+            ChatReason::BridgeUnavailable => ChatRemedy::RestartApp,
+            _ if !grant.manage => ChatRemedy::AskOwner,
+            ChatReason::AgentDisabled | ChatReason::LauncherUnavailable
+                if self.agents.iter().any(|a| a.available) =>
+            {
+                ChatRemedy::ChooseAgent
+            }
+            _ => ChatRemedy::CheckSettings,
+        });
+    }
 }
 
 #[cfg(test)]
