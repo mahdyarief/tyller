@@ -1,0 +1,117 @@
+use super::*;
+use serde_json::{json, Value};
+
+fn parse(action: Value) -> Result<ChatRequest, serde_json::Error> {
+    serde_json::from_value(json!({"spaceId":"a","activationEpoch":7,"action":action}))
+}
+
+#[test]
+fn wire_rejects_identity_and_process_overrides() {
+    for action in [
+        json!({"kind":"snapshot","owner":"host"}),
+        json!({"kind":"sendMessage","request":"1","text":"ok","generation":1,"command":"sh"}),
+        json!({"kind":"selectEngine","engine":"codex","generation":1,"program":"/tmp/x"}),
+        json!({"kind":"selectEngine","engine":"freebuff","generation":1}),
+        json!({"kind":"stop","turn":"t","generation":1,"pty":3}),
+    ] {
+        assert!(parse(action).is_err());
+    }
+}
+
+#[test]
+fn input_is_bounded_in_bytes() {
+    let send = |text: &str| {
+        parse(json!({"kind":"sendMessage","request":"1","text":text,"generation":1})).unwrap()
+    };
+    assert!(validate(&send(" ")).is_err());
+    assert!(validate(&send(&"a".repeat(INPUT_BYTES))).is_ok());
+    assert!(validate(&send(&"é".repeat(INPUT_BYTES / 2 + 1))).is_err());
+}
+
+#[test]
+fn view_is_required_and_each_additional_right_is_independent() {
+    let actions = [
+        ChatAction::Snapshot {},
+        ChatAction::Page { before: 8 },
+        ChatAction::SendMessage {
+            request: "1".into(),
+            text: "a".into(),
+            generation: 1,
+        },
+        ChatAction::Stop {
+            turn: "t".into(),
+            generation: 1,
+        },
+        ChatAction::SelectEngine {
+            engine: ChatEngine::Codex,
+            generation: 1,
+        },
+    ];
+    for bits in 0..16 {
+        let grant = OrchestrationGrant {
+            view: bits & 1 != 0,
+            assign: bits & 2 != 0,
+            stop: bits & 4 != 0,
+            manage: bits & 8 != 0,
+            approve: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            actions.each_ref().map(|a| permitted(&grant, a)),
+            [1, 1, 3, 5, 9].map(|mask| bits & mask == mask)
+        );
+    }
+}
+
+#[test]
+fn terminal_results_are_final_even_after_interrupt() {
+    use TurnState::*;
+    assert!(Accepted.allows(Queued) && Queued.allows(Running));
+    assert!(Running.allows(Uncertain));
+    for end in [Completed, Failed, Cancelled, Uncertain] {
+        for next in [
+            Accepted,
+            Queued,
+            Running,
+            AwaitingApproval,
+            Completed,
+            Failed,
+            Cancelled,
+            Uncertain,
+        ] {
+            assert!(!end.allows(next));
+        }
+    }
+}
+
+#[test]
+fn bot_owner_includes_root_and_activation() {
+    let owner = |root: &str, epoch| {
+        Owner::Bot(
+            SpaceKey {
+                id: "a".into(),
+                root: root.into(),
+            },
+            epoch,
+        )
+    };
+    assert_ne!(owner("/a", 1), owner("/b", 1));
+    assert_ne!(owner("/a", 1), owner("/a", 2));
+    assert_ne!(owner("/a", 1), Owner::Terminal(1));
+}
+
+#[test]
+fn only_three_read_tools_are_recognized() {
+    for name in ["task_list", "agent_list", "agent_status"] {
+        assert!(grant::ReadTool::parse(name).is_ok());
+    }
+    for name in [
+        "task_update",
+        "agent_start",
+        "agent_stop",
+        "shell",
+        "agent_status ",
+    ] {
+        assert!(grant::ReadTool::parse(name).is_err());
+    }
+}

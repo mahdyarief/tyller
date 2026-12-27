@@ -267,6 +267,7 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
         | "workspace_path_open" => Some(CommandClass::Read),
         "workspace_command"
         | "orchestration_workers"
+        | "coordinator_chat"
         | "agent_usage_snapshot"
         | "control_page_turn" => Some(CommandClass::Control),
 

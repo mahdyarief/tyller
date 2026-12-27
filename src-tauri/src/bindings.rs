@@ -32,6 +32,7 @@ pub(super) fn command_bindings() -> tauri_specta::Builder<tauri::Wry> {
         modules::settings::themes_custom_get,
         modules::settings::themes_custom_delete,
         modules::workspace_state::workspace_boot,
+        modules::workspace_state::coordinator_bot::coordinator_chat,
         modules::workspace_state::workspace_command,
         modules::workspace_state::workspace_switch_environment,
         modules::workspace_state::workspace_set_space_view,

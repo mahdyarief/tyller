@@ -186,6 +186,7 @@ fn workspace_topics_are_readable_only_by_main() {
         "workspace",
         "space:default",
         "workers:default",
+        "chat:default",
         "workspace-diff:1",
     ] {
         assert_eq!(

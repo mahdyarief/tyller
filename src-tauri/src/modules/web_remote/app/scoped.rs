@@ -163,7 +163,7 @@ pub fn mint_token() -> String {
 /// custom themes it lists.
 pub const GLOBAL_APP_TOPICS: &[&str] = &["settings", "themes:custom"];
 
-/// Legal scoped topics: `workspace`, `space:<id>`, `workers:<spaceId>`, `explorer:<rootId>`,
+/// Legal scoped topics: `workspace`, `space:<id>`, `workers:<spaceId>`, `chat:<spaceId>`, `explorer:<rootId>`,
 /// `explorer:<rootId>:meta`, and [`GLOBAL_APP_TOPICS`]. Anything else is
 /// `invalid_topic`.
 pub fn legal_topic(topic: &str) -> bool {
@@ -180,6 +180,7 @@ pub fn legal_topic(topic: &str) -> bool {
     if let Some(id) = topic
         .strip_prefix("space:")
         .or_else(|| topic.strip_prefix("workers:"))
+        .or_else(|| topic.strip_prefix("chat:"))
     {
         return !id.is_empty() && !id.contains(':') && !id.contains('/');
     }
@@ -273,6 +274,7 @@ pub const SCOPED_COMMANDS: &[&str] = &[
     "workspace_command",
     "workspace_pane",
     "orchestration_workers",
+    "coordinator_chat",
     "agent_usage_snapshot",
     "agent_decision_respond",
     "agent_acknowledge",

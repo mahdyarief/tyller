@@ -25,6 +25,7 @@ use crate::{LaunchInbox, LaunchOwner};
 mod boot;
 mod context;
 mod continued;
+pub(crate) mod coordinator_bot;
 mod hosted;
 mod leaves;
 mod reattach;

@@ -28,6 +28,7 @@ export const commands = {
 	themesCustomGet: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Theme_Serialize | null>("themes_custom_get", { id }, options),
 	themesCustomDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("themes_custom_delete", { id }, options),
 	workspaceBoot: (options?: InvokeOptions) => __TAURI_INVOKE<null>("workspace_boot", undefined, options),
+	coordinatorChat: (request: ChatRequest, options?: InvokeOptions) => __TAURI_INVOKE<ChatReply_Serialize>("coordinator_chat", { request }, options),
 	workspaceCommand: (command: WorkspaceCommand_Deserialize, base: Stamp, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("workspace_command", { command, base }, options),
 	workspaceSwitchEnvironment: (spaceId: string, env: WorkspaceEnv, base: Stamp, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("workspace_switch_environment", { spaceId, env, base }, options),
 	/**
@@ -845,6 +846,98 @@ export type CardLayout_Serialize = {
 export type ChangedPath = {
 	path: string,
 	status: FileStatus,
+};
+
+export type ChatAction = { kind: "snapshot" } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+
+export type ChatChanged = {
+	activationEpoch: number,
+	generation: number,
+	revision: number,
+};
+
+export type ChatEngine = "codex";
+
+export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
+
+export type ChatItem_Deserialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason?: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; operation: string; success: boolean };
+
+export type ChatItem_Serialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; operation: string; success: boolean };
+
+export type ChatPage = ChatPage_Serialize | ChatPage_Deserialize;
+
+export type ChatPage_Deserialize = {
+	records: ChatRecord_Deserialize[],
+	nextBefore?: number | null,
+};
+
+export type ChatPage_Serialize = {
+	records: ChatRecord_Serialize[],
+	nextBefore: number | null,
+};
+
+export type ChatRecord = ChatRecord_Serialize | ChatRecord_Deserialize;
+
+export type ChatRecord_Deserialize = {
+	version: number,
+	seq: number,
+	timestampMs: number,
+	revision: number,
+	turn?: string | null,
+	request?: string | null,
+	source: string,
+	engine: ChatEngine,
+	model?: string | null,
+	item: ChatItem_Deserialize,
+};
+
+export type ChatRecord_Serialize = {
+	version: number,
+	seq: number,
+	timestampMs: number,
+	revision: number,
+	turn: string | null,
+	request: string | null,
+	source: string,
+	engine: ChatEngine,
+	model: string | null,
+	item: ChatItem_Serialize,
+};
+
+export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
+
+export type ChatReply_Deserialize = { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+
+export type ChatReply_Serialize = { kind: "snapshot"; snapshot: ChatSnapshot_Serialize } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+
+export type ChatRequest = {
+	spaceId: string,
+	activationEpoch: number,
+	action: ChatAction,
+};
+
+export type ChatSnapshot = ChatSnapshot_Serialize | ChatSnapshot_Deserialize;
+
+export type ChatSnapshot_Deserialize = {
+	change: ChatChanged,
+	engine: ChatEngine,
+	available: boolean,
+	activeTurn?: string | null,
+	state?: TurnState | null,
+	readOnly: boolean,
+	storageWarning: boolean,
+	page: ChatPage_Deserialize,
+};
+
+export type ChatSnapshot_Serialize = {
+	change: ChatChanged,
+	engine: ChatEngine,
+	available: boolean,
+	activeTurn: string | null,
+	state: TurnState | null,
+	readOnly: boolean,
+	storageWarning: boolean,
+	page: ChatPage_Serialize,
 };
 
 export type CheckpointCreated = CheckpointCreated_Serialize | CheckpointCreated_Deserialize;
@@ -4107,6 +4200,8 @@ export type TreeRequest_Serialize = {
 	revision: string | null,
 	destination: string | null,
 };
+
+export type TurnState = "accepted" | "queued" | "running" | "awaitingApproval" | "completed" | "failed" | "cancelled" | "uncertain";
 
 export type TurnView = TurnView_Serialize | TurnView_Deserialize;
 
