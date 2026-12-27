@@ -24,16 +24,14 @@ import type { Element } from "solid-js";
 import type { WorkerSession } from "./WorkerPanel";
 import { fallbackStatus, latest, prepend, rows } from "./coordinator-chat/history";
 import type {
-  ChatAccess_Serialize, ChatChanged,
+  ChatAccess_Serialize, ChatAction, ChatChanged,
   WakeStatus_Serialize,
   ChatSnapshot_Serialize,
   ChatPage_Serialize,
 } from "@/core/bindings";
-import {
-  commands,
-  type ChatAction,
-  type ChatReply_Serialize,
-} from "@/core/bindings";
+import { chatRequest } from "./coordinator-chat/chatRequest";
+
+export { chatRequest };
 
 export interface CoordinatorChatProps {
   session?: WorkerSession;
@@ -42,17 +40,6 @@ export interface CoordinatorChatProps {
   toggleTasks?: () => void;
   spaceId: string;
   activationEpoch: number;
-}
-
-export function chatRequest(
-  scope: CoordinatorChatProps,
-  action: ChatAction,
-): Promise<ChatReply_Serialize> {
-  return commands.coordinatorChat({
-    spaceId: scope.spaceId,
-    activationEpoch: scope.activationEpoch,
-    action,
-  });
 }
 
 type Snapshot = ChatSnapshot_Serialize;

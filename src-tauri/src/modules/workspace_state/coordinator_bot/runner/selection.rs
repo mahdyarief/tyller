@@ -1,6 +1,8 @@
 use super::*;
 use context::Policy;
 
+mod prepare;
+
 pub(super) struct Job {
     pub(super) include_memory: bool,
     pub(super) automatic: bool,
@@ -279,65 +281,6 @@ impl Writer {
         }
         self.selection
             .accepted(engine, self.selection.model.clone());
-        Ok(())
-    }
-
-    pub(super) fn prepare(&mut self, host: &dyn Host, job: &mut Job) -> Result<(), String> {
-        if job.key.generation != self.change.generation
-            || job.engine != self.selection.engine
-            || job.policy != policy(host, &job.context, job.engine, job.policy.model.clone())?
-        {
-            return Err(STALE.into());
-        }
-        self.selection.model = job.policy.model.clone();
-        let (digest, notes) = self.memory.snapshot(&job.context, host)?;
-        let external = self.memory.external(&digest);
-        if external {
-            self.selection.checkpoint = None;
-            self.memory
-                .cut(&memory::dir(&job.context)?, job.seq.saturating_sub(1), None)?;
-        }
-        if let Some((policy, text, expected, include)) = &self.selection.frozen {
-            if expected != &digest || policy != &job.policy {
-                // Discard the obsolete handoff. A subsequent manual send starts
-                // fresh at the marker and cannot include old notes or history.
-                self.selection.clear();
-                return Err(STALE.into());
-            }
-            job.extra = text.clone();
-            job.include_memory = *include;
-        } else {
-            job.include_memory = self.memory.included(self.selection.floor);
-            job.resume = self
-                .selection
-                .checkpoint
-                .take()
-                .filter(|cp| cp.matches(job))
-                .map(|cp| cp.thread);
-            let floor = self.selection.floor.max(self.memory.floor());
-            let mut page = self.journal.page(None)?;
-            self.memory.filter(&mut page);
-            let cursor = page.records.last().map_or(0, |r| r.seq);
-            page.records
-                .retain(|r| r.seq < job.seq || !matches!(r.item, ChatItem::User { .. }));
-            let work = host.work(&job.context)?;
-            let goal = if job.seq > floor + 1 {
-                self.goal(floor)?
-            } else {
-                String::new()
-            };
-            job.extra = context::build(
-                &job.policy,
-                if job.include_memory { &notes } else { "" },
-                &goal,
-                &page,
-                &work,
-                floor,
-                self.selection.delivered,
-            );
-            self.selection.delivered = cursor;
-        }
-        self.memory.begin(job, host, digest, job.include_memory);
         Ok(())
     }
 }
