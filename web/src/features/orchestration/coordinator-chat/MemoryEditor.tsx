@@ -128,7 +128,7 @@ export default function MemoryEditor(props: {
       if (data.kind !== "memory" || data.document !== document) throw Error();
       setDoc(data);
       setId(document);
-      setBy(m.observe(data, save ? "you" : undefined));
+      setBy(m.observe(data));
       setConflict(false);
       setCompare(keep);
       setTopic("");

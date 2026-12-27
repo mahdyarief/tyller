@@ -29,7 +29,9 @@ vi.mock("@/features/editor/CodeEditor", () => ({
   ),
 }));
 beforeEach(() => {
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches:query.includes("reduced-motion") }));
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("reduced-motion"),
+  }));
 });
 afterEach(() => {
   cleanup();
@@ -98,11 +100,14 @@ it("keeps the local draft on conflict and uses the second client's revision afte
     .mockResolvedValueOnce({
       ...memoryFixture,
       text: "Theirs",
+      author: "you",
       revision: "rev2",
     });
   await click("Save");
   await click("Reload and keep draft");
   await screen.findByText("Theirs");
+  await screen.findByText(/Last changed by you/);
+  expect(screen.queryByText("Memory changed outside this chat.")).toBeNull();
   expect(draft().value).toBe("Mine");
   await click("Save");
   await waitFor(() =>
@@ -127,6 +132,7 @@ it("shows inert Markdown without editing controls on a view-only device", async 
   await menu();
   await screen.findByText("View only");
   await screen.findByText("safe");
+  await screen.findByText(/Last changed by the bot/);
   expect(screen.queryByText("Edit")).toBeNull();
   expect(screen.getByRole("dialog").querySelector("a,img,script")).toBeNull();
 });
@@ -170,7 +176,7 @@ it("shows the first receipt, opens memory and undoes only the latest update", as
       : memoryFixture,
   );
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
-  await screen.findByText("Memory updated: Prefer concise answers");
+  await screen.findByText("Memory added: Prefer concise answers");
   await screen.findByText(/Every agent selected/);
   await click("Undo");
   await screen.findByText("Memory update undone.");
@@ -193,10 +199,12 @@ it("reads a new topic before saving it and previews the draft without live links
     document: "deploy",
     text: "",
     revision: "new",
+    author: null,
   });
   fireEvent.input(input, { target: { value: "deploy" } });
   await click("Open topic");
   await screen.findByText("No notes yet.");
+  await screen.findByText(/Last editor unknown/);
   expect(request).toHaveBeenLastCalledWith({
     spaceId: "a",
     activationEpoch: 4,
@@ -212,6 +220,7 @@ it("reads a new topic before saving it and previews the draft without live links
     document: "deploy",
     text,
     revision: "saved",
+    author: "you",
   });
   await click("Save");
   await screen.findByText(/Last changed by you/);
@@ -226,4 +235,85 @@ it("reads a new topic before saving it and previews the draft without live links
       revision: "new",
     },
   });
+});
+
+it("uses the host author even when an old bot fact still matches after outside editing", async () => {
+  const snapshot = reply({
+    page: { records: [memoryUpdateFixture], nextBefore: null },
+  });
+  snapshot.access.rights.manage = false;
+  request.mockImplementation(async ({ action }: ChatRequest) =>
+    action.kind === "snapshot"
+      ? snapshot
+      : { ...memoryFixture, author: "outside", revision: "external" },
+  );
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
+  await screen.findByText("Memory added: Prefer concise answers");
+  expect(screen.queryByText("Undo")).toBeNull();
+  await click("Open Memory");
+  await screen.findByText("View only");
+  await screen.findByText(/Changed outside this chat/);
+  await screen.findByText("Memory changed outside this chat.");
+  expect(screen.queryByText("Edit")).toBeNull();
+  expect(request).toHaveBeenLastCalledWith({
+    spaceId: "a",
+    activationEpoch: 4,
+    action: { kind: "memoryRead", generation: 2, document: "index" },
+  });
+});
+
+it("renders receipt authors and changes, preserves older journals and hides superseded Undo", async () => {
+  const records = [
+    {
+      ...memoryUpdateFixture,
+      seq: 1,
+      item: {
+        ...memoryUpdateFixture.item,
+        first: false,
+        author: undefined,
+        change: undefined,
+      },
+    },
+    {
+      ...memoryUpdateFixture,
+      seq: 2,
+      item: {
+        ...memoryUpdateFixture.item,
+        first: false,
+        change: "corrected" as const,
+        author: "you" as const,
+      },
+    },
+    {
+      ...memoryUpdateFixture,
+      seq: 3,
+      item: {
+        ...memoryUpdateFixture.item,
+        first: false,
+        change: "forgotten" as const,
+        fact: "Fact removed",
+      },
+    },
+    {
+      ...memoryUpdateFixture,
+      seq: 4,
+      item: {
+        ...memoryUpdateFixture.item,
+        first: false,
+        change: "undone" as const,
+        fact: "Change undone",
+        undo: "",
+        author: "you" as const,
+      },
+    },
+  ];
+  request.mockResolvedValue(reply({ page: { records, nextBefore: null } }));
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
+  await screen.findByText("Memory updated: Prefer concise answers");
+  await screen.findByText("Memory corrected: Prefer concise answers");
+  await screen.findByText("Memory forgotten");
+  await screen.findByText("Memory change undone");
+  expect(screen.getAllByText("· You")).toHaveLength(2);
+  expect(screen.getAllByText("· The bot")).toHaveLength(1);
+  expect(screen.queryByText("Undo")).toBeNull();
 });

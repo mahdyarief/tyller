@@ -28,6 +28,14 @@ export function fallbackStatus(snapshot: ChatSnapshot_Serialize, page: ChatPage_
   return turnStatus[state];
 }
 
+export function memoryLabel(item: Extract<ChatItem_Serialize, { kind: "memoryUpdated" }>) {
+  if (item.author === "outside") return ["Memory changed outside this chat."];
+  if (item.change === "undone") return ["Memory change undone"];
+  if (item.change === "forgotten" && item.document === "index")
+    return ["Memory forgotten"];
+  return [`Memory ${item.change ?? "updated"}`, item.fact];
+}
+
 export function describe(item: ChatItem_Serialize, label: string) {
   switch (item.kind) {
     case "user":
@@ -57,7 +65,7 @@ export function describe(item: ChatItem_Serialize, label: string) {
         item.summary,
       ];
     case "memoryUpdated":
-      return ["Memory updated", item.fact];
+      return memoryLabel(item);
     case "engineChanged":
       return ["Engine changed", label];
     case "effectStarted":

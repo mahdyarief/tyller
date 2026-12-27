@@ -3,6 +3,7 @@ import type {
   ChatRecord_Serialize,
   ChatReply_Serialize,
 } from "@/core/bindings";
+import { memoryLabel } from "./history";
 import { Button } from "@/ui/button";
 import {
   createMemo,
@@ -29,10 +30,7 @@ export function createMemory(options: {
   const [busy, setBusy] = createSignal(false);
   const [consumed, consume] = createSignal("");
   const [notice, notify] = createSignal("");
-  const revisions = new Map<
-    string,
-    { revision: string; by: string; seq?: number }
-  >();
+  const revisions = new Map<string, string>();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -42,30 +40,13 @@ export function createMemory(options: {
     for (let i = records.length - 1; i >= 0; i--)
       if (records[i].item.kind === "memoryUpdated") return records[i];
   });
-  function observe(data: DocumentReply, by?: string) {
+  function observe(data: DocumentReply) {
     const previous = revisions.get(data.document);
-    if (!by && previous?.revision === data.revision) return previous.by;
-    const record = latest();
-    if (
-      !by &&
-      record?.item.kind === "memoryUpdated" &&
-      record.item.document === data.document &&
-      record.source === "bot" &&
-      record.seq !== previous?.seq &&
-      record.item.fact &&
-      data.text.includes(record.item.fact)
-    )
-      by = "the bot";
-    if (!by && previous) {
-      by = "outside";
+    revisions.set(data.document, data.revision);
+    if (data.author === "outside" && previous !== data.revision)
       notify("Memory changed outside this chat.");
-    }
-    revisions.set(data.document, {
-      seq: record?.seq,
-      revision: data.revision,
-      by: by ?? "unknown",
-    });
-    return by ?? "unknown";
+    else if (previous !== data.revision) notify("");
+    return data.author === "bot" ? "the bot" : (data.author ?? "unknown");
   }
   async function undo(undo: string) {
     if (!options.writable() || busy()) return;
@@ -79,7 +60,7 @@ export function createMemory(options: {
       });
       if (disposed) return;
       if (data.kind !== "memory") throw Error();
-      observe(data, "you");
+      observe(data);
       consume(undo);
       notify("Memory update undone.");
       options.refresh();
@@ -141,11 +122,10 @@ export function MemoryRow(props: {
     <Show when={update()}>
       {(change) => (
         <div class="flex flex-wrap items-center gap-1 text-xs text-koma-dim">
-          <span>
-            {props.record.source === "outside"
-              ? "Memory changed outside this chat."
-              : `Memory updated: ${change().fact}`}
-          </span>
+          <span>{memoryLabel(change()).filter(Boolean).join(": ")}</span>
+          <Show when={change().author === "you" || change().author === "bot"}>
+            <span>· {change().author === "you" ? "You" : "The bot"}</span>
+          </Show>
           <Show
             when={
               change().undo &&
