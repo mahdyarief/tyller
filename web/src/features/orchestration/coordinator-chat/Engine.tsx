@@ -137,7 +137,7 @@ export function EngineSelector(props: {
     const access = props.access;
     if (!editable() || !access || access.pending || access.choiceRevision ||
         props.snapshot.change.revision !== 0 || props.snapshot.page.records.length ||
-        busy() || access.ready || !["agentDisabled", "launcherUnavailable", "bridgeUnavailable"].includes(access.reason ?? "")) return;
+        busy() || access.ready || !["agentDisabled", "launcherUnavailable", "installChanged", "loginRequired", "bridgeUnavailable"].includes(access.reason ?? "")) return;
     return agents().find(agent => agent.available && agent.id !== active().agentId);
   };
   async function select(choice: Choice, fresh = false) {

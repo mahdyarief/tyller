@@ -37,6 +37,8 @@ impl ChatEngine {
     }
 
     #[allow(non_upper_case_globals)]
+    pub const OpenClaude: Self = Self::new("openclaude");
+    #[allow(non_upper_case_globals)]
     pub const Codex: Self = Self::new("codex");
     #[allow(non_upper_case_globals)]
     pub const OpenCode: Self = Self::new("opencode");
@@ -141,6 +143,29 @@ static ENTRIES: &[Entry] = &[
             }
             .into()
         },
+    },
+    Entry {
+        id: ChatEngine::OpenClaude,
+        label: "OpenClaude",
+        catalog: models::native,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        available: || launch::extra::available(ChatEngine::OpenClaude),
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        available: || false,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        adapter: launch::extra::openclaude,
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        adapter: |_| Err("engine_unavailable".into()),
+        resume: false,
+        tools: true,
+        stream: true,
+        destination: "openclaude",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        profile: Some(&launch::extra::OPENCLAUDE),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        discover: models::openclaude,
+        #[cfg(unix)]
+        failure: claude_failure,
     },
     #[cfg(test)]
     fixture::ENTRY,

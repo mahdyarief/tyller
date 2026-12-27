@@ -222,7 +222,11 @@ impl Writer {
                 let reason = if !catalog.contains(&id) {
                     Some(ChatReason::AgentDisabled)
                 } else if !host.available(id) {
-                    Some(ChatReason::LauncherUnavailable)
+                    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+                    let reason = launch::extra::reason(id);
+                    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+                    let reason = ChatReason::LauncherUnavailable;
+                    Some(reason)
                 } else if policy.is_none() && catalog.contains(&snapshot.engine) {
                     Some(ChatReason::SettingsUnavailable)
                 } else if !bridge

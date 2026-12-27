@@ -15,9 +15,15 @@ const reasons: Record<ChatReason, string> = {
   viewOnly: "View only",
   readOnly: "Read only",
   agentDisabled: "Disabled in Settings",
+  installChanged: "Installation changed. Review again before use.",
+  loginRequired: "Sign in with the CLI first",
   launcherUnavailable: "Launcher unavailable",
   bridgeUnavailable: "Restart Tyller",
   settingsUnavailable: "Check Settings",
+};
+
+const sandbox: Record<string, string> = {
+  openclaude: "OpenClaude uses pinned Node and read-only package files, its own login and Anthropic only.",
 };
 
 export function choiceLabel(agents: Agent[], choice: Choice) {
@@ -45,6 +51,7 @@ export function AgentPicker(props: {
   const options = createMemo(() => props.agents.map(a => ({
     value: a.id, label: a.label,
     reason: a.available ? undefined
+      : sandbox[a.id] && a.reason === "launcherUnavailable" ? "Check the pinned install and Linux x64 sandbox"
       : a.id === "opencode" && a.reason === "launcherUnavailable"
       ? "Requires OpenCode 2.6.7 and a Linux x64 sandbox with private procfs"
       : a.reason ? reasons[a.reason] : "Unavailable",
@@ -132,6 +139,9 @@ export function AgentPicker(props: {
             change={(id) => void load(id)} />
           <Show when={agent()?.available && draft().agentId === "opencode"}>
             <p class="px-2.5 text-koma-dim">Uses OpenCode’s public models without your local profile.</p>
+          </Show>
+          <Show when={agent()?.available && sandbox[draft().agentId]}>
+            {(note) => <p class="px-2.5 text-koma-dim">{note()}</p>}
           </Show>
           <div class="border-t border-border">
             <ChoiceList label="Model" disabled={loading() || !agent()?.available}

@@ -41,9 +41,20 @@ send('result',subtype='success',is_error=False,result='file result' if p['user']
 "#;
 
 fn fake(input: &str) -> Box<dyn Stream> {
+    fixture(input, false)
+}
+fn fixture(input: &str, open: bool) -> Box<dyn Stream> {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("fake");
-    fs::write(&file, FAKE).unwrap();
+    let script = if open {
+        FAKE.replace("2.1.358", "99.0.0").replace(
+            "option('--permission-prompts')=='none'",
+            "'--permission-prompts' not in args and option('--provider')=='anthropic'",
+        )
+    } else {
+        FAKE.to_owned()
+    };
+    fs::write(&file, script).unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
     let bridge = Bridge(
         Command::new("/bin/cat")
@@ -52,15 +63,26 @@ fn fake(input: &str) -> Box<dyn Stream> {
             .spawn()
             .unwrap(),
     );
-    let stream = process::launch(
-        &file,
-        tempfile::tempdir().unwrap(),
-        Some(bridge),
-        Some("local-model".into()),
-        "private text".into(),
-        input.into(),
-        (input == "resume").then(|| "s".into()),
-    )
+    let stream = if open {
+        process::launch_open(
+            &file,
+            tempfile::tempdir().unwrap(),
+            Some(bridge),
+            Some("local-model".into()),
+            "private text".into(),
+            input.into(),
+        )
+    } else {
+        process::launch(
+            &file,
+            tempfile::tempdir().unwrap(),
+            Some(bridge),
+            Some("local-model".into()),
+            "private text".into(),
+            input.into(),
+            (input == "resume").then(|| "s".into()),
+        )
+    }
     .unwrap();
     let mut stream = stream;
     assert!(matches!(
@@ -165,4 +187,38 @@ fn result_after_tool_progress_is_not_dropped() {
     assert!(matches!(next(), Event::Activity("tool")));
     assert!(matches!(next(), Event::FinalText{text,..} if text=="file result"));
     assert!(matches!(next(), Event::Ended(Outcome::Completed)));
+}
+
+#[test]
+fn openclaude_is_version_specific_and_denies_builtin_tools() {
+    for input in ["hold", "finish"] {
+        let mut stream = fixture(input, true);
+        let timeout = Duration::from_secs(2);
+        assert!(matches!(
+            stream.next(timeout),
+            Ok(Some(Event::Delta { .. }))
+        ));
+        if input == "hold" {
+            stream.cancel().unwrap()
+        } else {
+            assert!(matches!(
+                stream.next(timeout),
+                Ok(Some(Event::FinalText { .. }))
+            ));
+            assert!(matches!(
+                stream.next(timeout),
+                Ok(Some(Event::Ended(Outcome::Completed)))
+            ));
+        }
+        stream.end(timeout).unwrap();
+    }
+    let mut p = Protocol::new(None, false).openclaude(true);
+    for name in ["Bash", "Edit", "WebSearch", "mcp__other__task_list"] {
+        assert_eq!(p.frame(json!({"type":"system","subtype":"init","claude_code_version":"99.0.0","session_id":"fixture","permissionMode":"dontAsk","plugins":[],"mcp_servers":[{"name":"tyller","status":"connected"}],"tools":[name]})).unwrap_err(),"engine_operation_denied");
+    }
+    assert_eq!(
+        p.frame(json!({"type":"assistant","error":"authentication_failed"}))
+            .unwrap_err(),
+        "login_required"
+    );
 }

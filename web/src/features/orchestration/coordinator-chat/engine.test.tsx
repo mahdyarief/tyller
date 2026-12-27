@@ -253,3 +253,14 @@ it("accepts a queued model becoming active without reporting a remote change", a
   await screen.findByText("Claude Code · Sonnet");
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it.each(["installChanged", "loginRequired"] as const)("explains OpenClaude %s", async reason => {
+  const initial = coordinatorReply();
+  mount(coordinatorReply({ agents: [...initial.access.agents, {
+    id: "openclaude", label: "OpenClaude", available: false, reason, models: [],
+  }] }));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  const row = await screen.findByRole("button", { name: /^Agent OpenClaude/ }) as HTMLButtonElement;
+  expect(row.disabled).toBe(true);
+  expect(row.textContent).toContain(reason === "installChanged" ? "Review again" : "Sign in");
+});

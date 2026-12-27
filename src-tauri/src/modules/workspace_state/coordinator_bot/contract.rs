@@ -318,6 +318,8 @@ pub enum ChatReason {
     ReadOnly,
     AgentDisabled,
     LauncherUnavailable,
+    InstallChanged,
+    LoginRequired,
     BridgeUnavailable,
     SettingsUnavailable,
 }

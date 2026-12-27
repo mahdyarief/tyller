@@ -159,15 +159,22 @@ pub(in super::super) fn codex(mut cmd: Command) -> Result<Vec<ChatModel>, String
     Ok(rows)
 }
 
-pub(in super::super) fn claude(mut cmd: Command) -> Result<Vec<ChatModel>, String> {
-    use crate::modules::workspace_state::coordinator_bot::claude::process::FLAGS;
-    cmd.args(&FLAGS[..FLAGS.len() - 2])
+pub(in super::super) fn claude(cmd: Command) -> Result<Vec<ChatModel>, String> {
+    stream_models(cmd, claude::process::FLAGS, "list_models")
+}
+pub(in super::super) fn openclaude(cmd: Command) -> Result<Vec<ChatModel>, String> {
+    stream_models(cmd, claude::process::OPEN_FLAGS, "initialize")
+}
+fn stream_models(
+    mut cmd: Command,
+    flags: &[&str],
+    subtype: &str,
+) -> Result<Vec<ChatModel>, String> {
+    cmd.args(&flags[..flags.len() - 2])
         .arg(r#"{"mcpServers":{}}"#)
         .args(["--input-format", "stream-json"]);
     let mut p = Probe::open(&mut cmd)?;
-    p.send(
-        json!({"type":"control_request","request_id":"models","request":{"subtype":"list_models"}}),
-    )?;
+    p.send(json!({"type":"control_request","request_id":"models","request":{"subtype":subtype}}))?;
     let frame =
         p.receive(|v| v["type"] == "control_response" && v["response"]["request_id"] == "models")?;
     let result = &frame["response"];

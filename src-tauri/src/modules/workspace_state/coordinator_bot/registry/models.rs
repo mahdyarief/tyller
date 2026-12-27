@@ -121,4 +121,4 @@ pub(in super::super) fn validate(
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod wire;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(super) use wire::{claude, codex};
+pub(super) use wire::{claude, codex, openclaude};

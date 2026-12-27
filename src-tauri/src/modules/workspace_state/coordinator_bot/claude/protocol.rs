@@ -11,6 +11,7 @@ pub(super) struct Protocol {
     session: Option<String>,
     expected: Option<String>,
     chat_only: bool,
+    open: bool,
     // Partial events use the position in the whole stream. Claude may then
     // finalize each block separately, with text at position zero every time.
     streaming: Option<u64>,
@@ -39,6 +40,10 @@ impl Protocol {
             ..Self::default()
         }
     }
+    pub fn openclaude(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
     pub fn frame(&mut self, v: Value) -> Result<(), String> {
         let kind = v["type"].as_str().ok_or(INVALID)?;
         if kind == "control_request" {
@@ -58,7 +63,7 @@ impl Protocol {
             .filter(|s| !s.is_empty() && s.len() <= 256)
             .ok_or(INVALID)?;
         if kind == "system" && v["subtype"] == "init" {
-            if v["claude_code_version"] != "2.1.358" {
+            if v["claude_code_version"] != if self.open { "99.0.0" } else { "2.1.358" } {
                 return Err("engine_version_failed".into());
             }
             if ["skills", "memory_paths", "additional_directories"]
