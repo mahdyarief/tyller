@@ -5,9 +5,14 @@ import type {
 } from "@/core/bindings";
 
 export const turnStatus = {
-  accepted: "Waiting", queued: "Waiting", running: "Working",
-  awaitingApproval: "Awaiting approval", completed: "Done",
-  failed: "Failed", cancelled: "Cancelled", uncertain: "Interrupted · outcome unknown",
+  accepted: "Waiting",
+  queued: "Waiting",
+  running: "Working",
+  awaitingApproval: "Awaiting approval",
+  completed: "",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  uncertain: "Interrupted · outcome unknown",
 };
 
 export function describe(item: ChatItem_Serialize) {
@@ -34,7 +39,10 @@ export function describe(item: ChatItem_Serialize) {
         item.summary,
       ];
     case "worker":
-      return [item.run ? `Worker · ${item.run}` : `Task #${item.task}`, item.summary];
+      return [
+        item.run ? `Worker · ${item.run}` : `Task #${item.task}`,
+        item.summary,
+      ];
     case "engineChanged":
       return ["Engine changed", "Codex"];
     case "effectStarted":
@@ -94,25 +102,119 @@ export function visible(records: ChatRecord_Serialize[]) {
   );
 }
 
-// Keep the first row stable as the turn advances, including across page boundaries.
-export function rows(records: ChatRecord_Serialize[]) {
-  type Row = { seq: number; record: ChatRecord_Serialize; events?: ChatRecord_Serialize[] };
-  const groups = new Map<string, Row>();
-  const result: Row[] = [];
+type RecordItem = ChatRecord_Serialize;
+type Worker = Extract<ChatItem_Serialize, { kind: "worker" }>;
+type Turn = Extract<ChatItem_Serialize, { kind: "turn" }>;
+
+export type HistoryEntry = {
+  seq: number;
+  record: RecordItem;
+  events: RecordItem[];
+  user?: string;
+  answer?: string[];
+  truncated?: boolean;
+  state?: Turn["state"];
+  reason?: string | null;
+  started?: number;
+  showAgent?: boolean;
+  previousFailure?: boolean;
+  worker?: Worker;
+  title?: string;
+  status?: string;
+  report?: string;
+  exited?: boolean;
+};
+
+// Host task changes use "title · status", reports use "name · state · message".
+// Keep separators in the report itself and never derive navigation from prose.
+function updateTask(row: HistoryEntry, item: Worker) {
+  if (!item.run) {
+    const split = item.summary.lastIndexOf(" · ");
+    if (split > 0) {
+      row.title = item.summary.slice(0, split);
+      const status = item.summary.slice(split + 3);
+      if (!row.report || !["waiting", "in_progress"].includes(status))
+        row.status = status;
+    }
+    return;
+  }
+  if (item.run !== row.worker?.run) {
+    row.status = undefined;
+    row.report = undefined;
+    row.exited = false;
+  }
+  row.worker = item;
+  const report = /^(.+?) · (progress|question|failed|done) · ([\s\S]*)$/.exec(
+    item.summary,
+  );
+  if (report) {
+    row.status = report[2];
+    row.report = report[3];
+  } else if (item.summary.endsWith(" · exited")) {
+    row.exited = true;
+    if (row.status !== "done" && row.status !== "failed") row.status = "ended";
+  } else {
+    row.report = item.summary;
+  }
+}
+
+// Keep the same DOM key across cumulative text batches and worker retries.
+export function rows(records: RecordItem[]) {
+  const groups = new Map<string, HistoryEntry>();
+  const result: HistoryEntry[] = [];
+  const taskByRun = new Map<string, string>();
+  for (const { item } of records) {
+    if (item.kind === "worker" && item.run && item.task)
+      taskByRun.set(item.run, item.task);
+  }
+  let lastTurn: HistoryEntry | undefined;
   for (const record of visible(records)) {
     const { seq, item, turn } = record;
-    if (!turn || !(item.kind === "turn" || item.kind === "effectStarted" || item.kind === "effectEnded")) {
-      result.push({ seq, record });
-      continue;
-    }
-    let row = groups.get(turn);
+    const worker =
+      item.kind === "worker" && (item.task || item.run) ? item : undefined;
+    const task = worker && (worker.task || taskByRun.get(worker.run));
+    const key = worker
+      ? task
+        ? `task:${task}`
+        : `run:${worker.run}`
+      : turn
+        ? `turn:${turn}`
+        : `event:${seq}`;
+    let row = groups.get(key);
     if (!row) {
       row = { seq, record, events: [] };
-      groups.set(turn, row);
+      groups.set(key, row);
       result.push(row);
+      if (turn && !worker) lastTurn = row;
     }
-    row.events?.push(record);
-    if (item.kind === "turn" || row.record.item.kind !== "turn") row.record = record;
+    if (worker) {
+      const resolved = { ...worker, task: task ?? null };
+      row.worker ??= resolved;
+      updateTask(row, resolved);
+    } else if (item.kind === "user") {
+      row.user = item.text;
+    } else if (item.kind === "assistant") {
+      if (item.text) {
+        row.answer ??= [];
+        row.answer.push(item.text);
+      }
+      row.truncated ||= item.truncated;
+      if (item.partial && !row.state) row.state = "running";
+    } else if (item.kind === "turn") {
+      row.state = item.state;
+      row.reason = item.reason;
+      if (item.state === "running") row.started ??= record.timestampMs;
+    }
+    if (item.kind !== "user" && item.kind !== "assistant")
+      row.events.push(record);
+  }
+  let previous: RecordItem["engine"] | undefined;
+  for (const row of result) {
+    if (row.state === "failed") row.previousFailure = row !== lastTurn;
+    if (row.answer) {
+      row.showAgent = previous !== row.record.engine;
+      previous = row.record.engine;
+    }
   }
   return result;
 }

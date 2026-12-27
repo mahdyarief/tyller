@@ -1,3 +1,6 @@
+import type { SpaceView_Serialize } from "@/core/commands";
+import { useTopic } from "@/core/state";
+import { isCoordinator } from "./coordinatorTab";
 import { Button } from "@/ui/button";
 import { createEffect, createSignal, Show } from "solid-js";
 import { errorText } from "./approveGroup";
@@ -17,6 +20,19 @@ export default function WorkerPanel(props: WorkerPanelProps) {
   return (
     <Show keyed when={sessionKey(props)}>
       {(_key: string) => <Panel {...props} />}
+    </Show>
+  );
+}
+
+function OpenCoordinator(props: WorkerPanelProps) {
+  const space = useTopic(`space:${props.spaceId}`) as { value?: SpaceView_Serialize };
+  const active = () => {
+    const view = space.value;
+    return view?.tabs.some((tab) => tab.id === view.activeTabId && isCoordinator(tab));
+  };
+  return (
+    <Show when={!active()}>
+      <Button variant="outline" onClick={() => props.openChat?.()}>Open Coordinator</Button>
     </Show>
   );
 }
@@ -41,28 +57,28 @@ function Panel(props: WorkerPanelProps) {
   );
   return (
     <aside
-      aria-label="Agents"
+      aria-label="Tasks"
       class="flex h-full w-full max-w-full min-w-0 flex-col gap-3 overflow-x-hidden overflow-y-auto border-l border-koma-border bg-koma-panel p-3 text-xs text-koma-fg"
     >
       <header class="flex min-w-0 items-center gap-2">
         <strong
           class="min-w-0 flex-1 truncate"
-          title={`Agents · ${props.name}`}
+          title={`Tasks · ${props.name}`}
         >
-          Agents · {props.name}
+          Tasks · {props.name}
         </strong>
         <Button size="sm" variant="ghost" onClick={props.close}>
           Close
         </Button>
       </header>
-      <nav aria-label="Agents pages" class="flex gap-1">
+      <nav aria-label="Tasks and sessions" class="flex gap-1">
         <Button
           size="sm"
           variant={showSessions() ? "ghost" : "secondary"}
           aria-pressed={showSessions() ? "false" : "true"}
           onClick={() => setShowSessions(false)}
         >
-          Agents &amp; tasks
+          Tasks
         </Button>
         <Button
           size="sm"
@@ -75,7 +91,7 @@ function Panel(props: WorkerPanelProps) {
       </nav>
       <div class={showSessions() ? "hidden" : "contents"}>
         <Show when={props.openChat} fallback={<CoordinatorPage session={session} start={start} adopt={adopt} />}>
-          <Button variant="outline" onClick={() => props.openChat?.()}>Open Coordinator</Button>
+          <OpenCoordinator {...props} />
         </Show>
       </div>
       {/* Claimed workers wait only in this window, and the app may drop its bar. */}

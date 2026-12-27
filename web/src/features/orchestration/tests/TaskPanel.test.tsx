@@ -236,7 +236,7 @@ async function openMore(view: Mounted["view"], name: string) {
 }
 
 describe("the task list", () => {
-  it("shows needs you, in progress, waiting, planned and closed in order, and folds Closed", async () => {
+  it("groups active statuses under Running and folds Finished", async () => {
     const { view } = await mount({
       initial: { ...base, tasks: sixTasks, runs: liveRuns },
     });
@@ -245,10 +245,8 @@ describe("the task list", () => {
       .map((el) => el.querySelector("span")?.textContent?.trim() ?? "");
     expect(headings).toEqual([
       "Needs you",
-      "In progress",
-      "Waiting",
-      "Planned",
-      "Closed",
+      "Running",
+      "Finished",
     ]);
     expect(view.getByText("Question: keep the old format?")).toBeTruthy();
     expect(view.getByText("Reported, coordinator checks it")).toBeTruthy();
@@ -302,7 +300,7 @@ describe("the task list", () => {
     const oneHeadings = one.view
       .getAllByRole("heading", { level: 3 })
       .map((el) => el.querySelector("span")?.textContent?.trim() ?? "");
-    expect(oneHeadings).toEqual(["Planned"]);
+    expect(oneHeadings).toEqual(["Running"]);
     expect(one.view.getByText("Only one")).toBeTruthy();
     cleanup();
 
@@ -321,16 +319,14 @@ describe("the task list", () => {
       .map((el) => el.querySelector("span")?.textContent?.trim() ?? "");
     expect(headings).toEqual([
       "Needs you",
-      "In progress",
-      "Waiting",
-      "Planned",
-      "Closed",
+      "Running",
+      "Finished",
     ]);
     expect(many.view.getByText("Plan 10")).toBeTruthy();
     expect(many.view.getByText("Plan 19")).toBeTruthy();
     expect(many.view.queryByText("Plan 20")).toBeNull();
-    expect(many.view.getByText("Planned").parentElement?.textContent).toContain(
-      "30",
+    expect(many.view.getByText("Running").parentElement?.textContent).toContain(
+      "32",
     );
     expect(many.view.queryByText("Old 50")).toBeNull();
     fireEvent.click(many.view.getByRole("button", { name: "Show 20 more" }));
@@ -347,7 +343,7 @@ describe("the task list", () => {
     expect(running.view.queryByRole("button", { name: "New task" })).toBeNull();
     expect(
       running.view.getByText(
-        "Tell the coordinator what to do; it starts the workers.",
+        "No tasks yet.",
       ),
     ).toBeTruthy();
     fireEvent.click(running.view.getByRole("button", { name: "Open tab" }));
@@ -364,7 +360,7 @@ describe("the task list", () => {
     });
     expect(
       idle.view.getByText(
-        "Tell the coordinator what to do; it starts the workers.",
+        "No tasks yet.",
       ),
     ).toBeTruthy();
     expect(idle.view.queryByRole("button", { name: "New task" })).toBeNull();
@@ -820,9 +816,9 @@ describe("rows, menus and text", () => {
     );
   });
 
-  const expectSecondUnderWaiting = async (view: Mounted["view"]) => {
+  const expectSecondUnderRunning = async (view: Mounted["view"]) => {
     await waitFor(() => {
-      const heading = view.getByRole("heading", { name: /Waiting/ });
+      const heading = view.getByRole("heading", { name: /Running/ });
       const second = view.getByText("Second");
       expect(
         heading.compareDocumentPosition(second) &
@@ -853,7 +849,7 @@ describe("rows, menus and text", () => {
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settle();
     await waitFor(() => expect(view.queryByText("First")).toBeNull());
-    await expectSecondUnderWaiting(view);
+    await expectSecondUnderRunning(view);
   });
 
   it("drops the order lock when a row with an open cancel question leaves the list", async () => {
@@ -893,7 +889,7 @@ describe("rows, menus and text", () => {
     runs = [];
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settle();
-    await expectSecondUnderWaiting(view);
+    await expectSecondUnderRunning(view);
   });
 
   it("keeps no order lock after the panel closes and opens again", async () => {
@@ -933,7 +929,7 @@ describe("rows, menus and text", () => {
     setOpen(true);
     flush();
     await settle();
-    await expectSecondUnderWaiting(view);
+    await expectSecondUnderRunning(view);
   });
 
   it("keeps no order lock when the row's Space changes", async () => {
@@ -970,7 +966,7 @@ describe("rows, menus and text", () => {
     flush();
     await settle();
     await waitFor(() => expect(view.getByText("Third")).toBeTruthy());
-    await expectSecondUnderWaiting(view);
+    await expectSecondUnderRunning(view);
   });
 
   it("shows titles and notes from an agent as plain text", async () => {
