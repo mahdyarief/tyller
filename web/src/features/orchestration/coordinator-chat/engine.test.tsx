@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
 import {
+  coordinatorReply,
+  pendingReply,
+  viewOnlyReply,
+} from "../tests/fixtures/coordinator";
+import { createSignal } from "solid-js";
+
+import {
   cleanup,
   fireEvent,
   render,
@@ -62,17 +69,19 @@ it("requires confirmation of the selected preview and can omit all context", asy
     />
   ));
   fireEvent.click(screen.getByLabelText("Chat engine Codex"));
+  fireEvent.click(await screen.findByLabelText("Agent Codex"));
   fireEvent.click(await screen.findByText("Claude Code"));
-  const dialog = await screen.findByRole("dialog");
-  expect(dialog.querySelector("details")?.open).toBe(false);
+  fireEvent.click(await screen.findByText("Review context"));
+  const dialog = (await screen.findByText("Show context")).closest("details");
+  expect(dialog?.open).toBe(false);
   fireEvent.click(screen.getByText("Show context"));
   await screen.findByText("just tasks");
   expect(request).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByLabelText("Include approved notes"));
+  fireEvent.click(screen.getByLabelText("Also include approved notes"));
   await screen.findByText("notes included");
-  fireEvent.click(screen.getByLabelText("Start with empty context"));
+  fireEvent.click(screen.getByLabelText("Start without prior context"));
   await screen.findByText("No previous context.");
-  fireEvent.click(screen.getByText("Confirm switch to Claude Code"));
+  fireEvent.click(screen.getByText("Confirm switch"));
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   expect(request).toHaveBeenLastCalledWith({
     kind: "confirmEngine",
@@ -82,17 +91,92 @@ it("requires confirmation of the selected preview and can omit all context", asy
     sharing: "empty",
   });
 });
-it("blocks selection while an approval is unresolved", () => {
+const ready = coordinatorReply({
+  agents: pendingReply.access.agents,
+  active: { agentId: "claude", modelId: "sonnet" },
+});
+function mount(initial = ready, running = false) {
+  const [data, setData] = createSignal(initial);
+  const choose = vi.fn().mockResolvedValue({ kind: "changed" });
+  const refresh = vi.fn();
   render(() => (
     <EngineSelector
-      catalog={["codex", "claude"]}
-      snapshot={reply({ state: "awaitingApproval" }).snapshot}
-      disabled={false}
+      snapshot={{ ...data().snapshot, activeTurn: running ? "turn" : null }}
+      access={data().access}
+      catalog={[]}
       request={vi.fn()}
-      refresh={vi.fn()}
+      choose={choose}
+      refresh={refresh}
+      disabled={false}
     />
   ));
-  expect(
-    screen.getByLabelText("Chat engine Codex").closest("button")?.disabled,
-  ).toBe(true);
+  return { choose, setData, refresh };
+}
+it("shows unavailable agents with the reason", async () => {
+  mount(coordinatorReply());
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  await screen.findByText("Claude Code · Launcher unavailable");
+});
+it("shows the active model without editing for view only", () => {
+  mount(viewOnlyReply);
+  expect(screen.getByText("Codex · CLI default · View only")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+it.each([false, true])(
+  "uses null for CLI default, running=%s",
+  async (running) => {
+    const { choose, refresh } = mount(ready, running);
+    fireEvent.click(screen.getByText("Claude Code · Sonnet"));
+    fireEvent.click(await screen.findByLabelText("Model Sonnet"));
+    fireEvent.click(await screen.findByText("CLI default"));
+    fireEvent.click(await screen.findByText("Use for next message"));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(choose).toHaveBeenCalledWith(
+      { agentId: "claude", modelId: null },
+      ready.snapshot.change,
+    );
+  },
+);
+it("labels pending choices and invalidates the picker when access is revoked", async () => {
+  const { setData } = mount(pendingReply, true);
+  fireEvent.click(screen.getByText("Next message · Claude Code · Sonnet"));
+  await screen.findByLabelText("Model Sonnet");
+  setData(viewOnlyReply);
+  await screen.findByText(
+    "The agent changed on another device. Review before sending.",
+  );
+  expect(screen.queryByLabelText("Model Sonnet")).toBeNull();
+});
+
+it("dismisses an open picker on a change from another device", async () => {
+  const { setData, choose } = mount();
+  fireEvent.click(screen.getByText("Claude Code · Sonnet"));
+  await screen.findByLabelText("Model Sonnet");
+  setData(coordinatorReply());
+  await screen.findByText(
+    "The agent changed on another device. Review before sending.",
+  );
+  expect(screen.queryByLabelText("Model Sonnet")).toBeNull();
+  expect(choose).not.toHaveBeenCalled();
+});
+it("defers review during approval on an older host without interrupting work", async () => {
+  const request = vi.fn();
+  const hold = vi.fn();
+  render(() => (
+    <EngineSelector
+      snapshot={reply({ state: "awaitingApproval" }).snapshot}
+      catalog={["codex", "claude"]}
+      disabled={false}
+      request={request}
+      refresh={vi.fn()}
+      onHold={hold}
+    />
+  ));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  fireEvent.click(await screen.findByLabelText("Agent Codex"));
+  fireEvent.click(await screen.findByText("Claude Code"));
+  fireEvent.click(await screen.findByText("Review after this reply"));
+  await screen.findByText("Next message · Claude Code · CLI default");
+  expect(request).not.toHaveBeenCalled();
+  await waitFor(() => expect(hold).toHaveBeenLastCalledWith(true));
 });
