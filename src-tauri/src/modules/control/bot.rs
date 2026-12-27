@@ -93,8 +93,9 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
 // Never pass arbitrary host, path or process errors over MCP.
 fn public_error(reason: String) -> String {
     match reason.as_str() {
-        "request_conflict" | "not_found" | "ambiguous_name" | "task_closed" | "rate_limited"
-        | "question_pending" | "stale_context" | "invalid_params" => reason,
+        "effect_uncertain" | "request_conflict" | "not_found" | "ambiguous_name"
+        | "task_closed" | "rate_limited" | "question_pending" | "stale_context"
+        | "invalid_params" => reason,
         _ if reason.starts_with("stale_context:{") && reason.len() < 256 => reason,
         _ => "permission_denied".into(),
     }

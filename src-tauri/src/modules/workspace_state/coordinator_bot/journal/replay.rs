@@ -41,6 +41,13 @@ impl Index {
 
     fn apply(&mut self, r: &ChatRecord, pos: Position) {
         self.revision = r.revision;
+        self.index_tool(r);
+        if matches!(
+            r.item,
+            ChatItem::EngineChanged { .. } | ChatItem::User { .. }
+        ) {
+            self.engine = Some(r.engine);
+        }
         self.positions.insert(r.seq, pos);
         let Some(turn) = &r.turn else {
             if let ChatItem::EngineChanged { generation } = r.item {

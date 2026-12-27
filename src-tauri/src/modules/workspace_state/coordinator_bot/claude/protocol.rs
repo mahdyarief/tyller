@@ -15,10 +15,9 @@ pub(super) struct Protocol {
 }
 
 fn tool(v: &Value) -> bool {
-    matches!(
-        v.as_str(),
-        Some("mcp__tyller__task_list" | "mcp__tyller__agent_list" | "mcp__tyller__agent_status")
-    )
+    v.as_str()
+        .and_then(|s| s.strip_prefix("mcp__tyller__"))
+        .is_some_and(|name| tyller_control_protocol::bot::TOOLS.contains(&name))
 }
 
 fn failure(v: &Value) -> String {

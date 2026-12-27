@@ -89,7 +89,7 @@ impl Selection {
             .records
             .iter()
             .rev()
-            .find(|r| matches!(r.item, ChatItem::EffectStarted { .. }))
+            .find(|r| r.source != "tool" && matches!(r.item, ChatItem::EffectStarted { .. }))
             .map_or(0, |r| r.seq);
         if snapshot.change.generation <= 1 {
             return Ok(selection);

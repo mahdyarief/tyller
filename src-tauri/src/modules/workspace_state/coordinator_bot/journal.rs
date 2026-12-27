@@ -40,6 +40,7 @@ pub trait Journal: Send {
 }
 
 mod disk;
+pub(super) mod receipts;
 mod replay;
 #[cfg(test)]
 mod tests;
@@ -121,6 +122,10 @@ struct Index {
     states: HashMap<String, TurnState>,
     queued: Vec<String>,
     effects: BTreeMap<String, Vec<String>>,
+    #[serde(skip)]
+    tool_calls: HashMap<String, (String, Option<u64>)>,
+    #[serde(skip)]
+    engine: Option<ChatEngine>,
     active: Option<String>,
     latest: Option<TurnState>,
     #[serde(skip)]
@@ -263,7 +268,7 @@ impl Journal for Handle {
                 generation: i.generation,
                 revision: i.revision,
             },
-            engine: ChatEngine::Codex,
+            engine: i.engine.unwrap_or(ChatEngine::Codex),
             available: false,
             active_turn: i.active.clone(),
             state: i

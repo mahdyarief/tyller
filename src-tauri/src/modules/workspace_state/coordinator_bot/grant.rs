@@ -326,24 +326,31 @@ pub(crate) fn dispatch(
     let tool = ReadTool::parse(&call.name)?;
     check(app, identity, &identity.key, tool)?;
     let args = tyller_control_protocol::public::agents::validate(&call.name, call.arguments)?;
-    let mut pending = None;
-    let read = bot::READS.contains(&call.name.as_str());
-    let result = authorized(app, identity, Some(tool), |session, owner| {
-        if read {
-            return Ok(worker_host::bot_read(app, session, owner, tool, &args));
-        }
-        Ok(worker_host::bot_write(
-            session,
-            app,
-            owner,
-            &call.name,
-            &args,
-            &mut pending,
-        ))
-    })??;
-    if read {
-        Ok(result)
-    } else {
+    if bot::READS.contains(&call.name.as_str()) {
+        return authorized(app, identity, Some(tool), |session, owner| {
+            Ok(worker_host::bot_read(app, session, owner, tool, &args))
+        })?;
+    }
+    let workspace = authorized(app, identity, Some(tool), |session, _| {
+        Ok(session.path.clone())
+    })?;
+    let mut replay = true;
+    let result = journal::receipts::once(&workspace, &identity.key, &call.name, &args, || {
+        replay = false;
+        let mut pending = None;
+        let result = authorized(app, identity, Some(tool), |session, owner| {
+            if session.path != workspace {
+                return Err(DENIED.into());
+            }
+            Ok(worker_host::bot_write(
+                session,
+                app,
+                owner,
+                &call.name,
+                &args,
+                &mut pending,
+            ))
+        })??;
         if let Some(start) = pending.as_mut() {
             start.permit = Some(AutoPermit {
                 key: identity.key.clone(),
@@ -352,7 +359,13 @@ pub(crate) fn dispatch(
             });
         }
         worker_host::finish_call(app, &call.name, result, pending)
+    })?;
+    if replay && result["proposalId"].is_string() {
+        return authorized(app, identity, Some(tool), |_, owner| {
+            worker_host::refresh_proposal(app, &owner, &result)
+        });
     }
+    Ok(result)
 }
 
 /// A delayed automatic start crosses two more workspace admissions.

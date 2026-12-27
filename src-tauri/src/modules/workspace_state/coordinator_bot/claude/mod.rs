@@ -4,7 +4,7 @@ pub(super) struct Claude;
 const UNAVAILABLE: &str = "engine_unavailable";
 
 #[cfg(unix)]
-mod process;
+pub(super) mod process;
 #[cfg(unix)]
 mod protocol;
 #[cfg(all(test, unix))]

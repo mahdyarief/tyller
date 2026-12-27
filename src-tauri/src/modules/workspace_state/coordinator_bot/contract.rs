@@ -139,6 +139,8 @@ pub enum ChatItem {
         operation: String,
     },
     EffectEnded {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        receipt: Option<String>,
         operation: String,
         success: bool,
     },

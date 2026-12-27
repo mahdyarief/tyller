@@ -85,10 +85,12 @@ pub(in super::super) fn launch(
             "--mcp-config",
             MCP,
             "--allowedTools",
-            "mcp__tyller__task_list",
-            "mcp__tyller__agent_list",
-            "mcp__tyller__agent_status",
-        ]);
+        ])
+        .args(
+            tyller_control_protocol::bot::TOOLS
+                .iter()
+                .map(|name| format!("mcp__tyller__{name}")),
+        );
     // Never put a session reference in argv. The supervisor has mounted exactly
     // one matching private transcript, or none for a fresh turn.
     if resume.is_some() {

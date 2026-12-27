@@ -44,6 +44,29 @@ impl Board {
     pub(in super::super) fn current(&self, space: &str, root: &str, epoch: u64) -> bool {
         matches!(&self.owner,Owner::Bot(key,a) if key.id==space && key.root==root && *a==epoch)
     }
+    pub(in super::super) fn refresh_receipt(&self, result: &Value) -> Value {
+        if let Some(id) = result["proposalId"].as_str() {
+            let status = if self
+                .declined
+                .get(id)
+                .is_some_and(|s| s.starts_with('\u{1}'))
+            {
+                "claimed"
+            } else if self.declined.contains_key(id) {
+                "declined"
+            } else if let Some(p) = self.proposals.get(id).filter(|p| p.until > clock()) {
+                if p.member.is_some() {
+                    return result.clone();
+                } else {
+                    "claimed"
+                }
+            } else {
+                "expired"
+            };
+            return json!({"proposalId":id,"status":status});
+        }
+        result.clone()
+    }
     pub(in super::super) fn once(
         &mut self,
         op: &str,
@@ -60,27 +83,7 @@ impl Board {
             if *known != digest {
                 return Err("request_conflict".into());
             }
-            if let Some(id) = result["proposalId"].as_str() {
-                let status = if self
-                    .declined
-                    .get(id)
-                    .is_some_and(|s| s.starts_with('\u{1}'))
-                {
-                    "claimed"
-                } else if self.declined.contains_key(id) {
-                    "declined"
-                } else if let Some(p) = self.proposals.get(id).filter(|p| p.until > clock()) {
-                    if p.member.is_some() {
-                        return Ok(result.clone());
-                    } else {
-                        "claimed"
-                    }
-                } else {
-                    "expired"
-                };
-                return Ok(json!({"proposalId":id,"status":status}));
-            }
-            return Ok(result.clone());
+            return Ok(self.refresh_receipt(result));
         }
         // Never evict a successful request to make room for a duplicate.
         if self.receipts.len() >= 8192 {

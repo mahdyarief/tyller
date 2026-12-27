@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::Component;
 
 mod bot;
-pub(super) use bot::bot_read;
+pub(super) use bot::{bot_read, refresh_proposal};
 pub(super) use delegation::{bot_write, finish_call};
 mod actions;
 mod approve;

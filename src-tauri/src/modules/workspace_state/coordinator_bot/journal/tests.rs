@@ -238,6 +238,7 @@ fn restart_at_each_boundary() {
             },
             answer("visible", true),
             ChatItem::EffectEnded {
+                receipt: None,
                 operation: "start".into(),
                 success: true,
             },
@@ -418,4 +419,59 @@ fn archive_is_explicit_and_independent() {
     );
     assert!(!archive.join("writer.lock").exists());
     assert_eq!(j.page(None).unwrap().records.len(), 2);
+}
+
+#[test]
+fn durable_tool_claim_prevents_duplicate_after_restart() {
+    use serde_json::json;
+    for op in ["task_create", "agent_spawn", "agent_assign", "task_update"] {
+        for interrupted in [true, false] {
+            let f = Fixture::new();
+            let j = f.running();
+            let args = json!({"requestId":"tool-id","title":"private brief","revision":1});
+            let receipt = json!({"task":1,"status":"created","revision":2});
+            let effect = f._dir.path().join("effects");
+            let first = std::panic::catch_unwind(|| {
+                receipts::once(&f.workspace, &f.key, op, &args, || {
+                    fs::write(&effect, "started").unwrap();
+                    if interrupted {
+                        panic!("host terminated after dispatch")
+                    }
+                    Ok(receipt.clone())
+                })
+            });
+            assert_eq!(first.is_err(), interrupted);
+            assert!(effect.exists());
+            drop(j);
+            let mut reopened = f.open();
+            let key = TurnKey {
+                turn: "two".into(),
+                ..f.key.clone()
+            };
+            reopened
+                .accept("next", "retry", &key, "desktop", ChatEngine::Codex, None)
+                .unwrap();
+            let mut running = record(state(Running));
+            running.turn = Some(key.turn.clone());
+            reopened.append(running, Durability::Sync).unwrap();
+            let replay = receipts::once(&f.workspace, &key, op, &args, || {
+                panic!("duplicate dispatch")
+            });
+            if interrupted {
+                assert_eq!(replay.unwrap_err(), "effect_uncertain");
+            } else {
+                assert_eq!(replay.unwrap(), receipt);
+            }
+            if op != "task_update" {
+                let bad = json!({"requestId":"tool-id","title":"changed"});
+                assert_eq!(
+                    receipts::once(&f.workspace, &key, op, &bad, || panic!()).unwrap_err(),
+                    "request_conflict"
+                );
+            }
+            assert!(!fs::read_to_string(f.segment())
+                .unwrap()
+                .contains("private brief"));
+        }
+    }
 }

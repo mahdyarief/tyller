@@ -59,7 +59,8 @@ pub(crate) struct Batch {
     items: Vec<ChatItem>,
 }
 impl Batch {
-    fn append(&self, j: &mut dyn Journal) -> Result<ChatChanged, String> {
+    pub(super) fn append(&self, j: &mut dyn Journal) -> Result<ChatChanged, String> {
+        let engine = j.snapshot(self.activation)?.engine;
         for item in &self.items {
             j.append(
                 ChatRecord {
@@ -70,7 +71,7 @@ impl Batch {
                     turn: None,
                     request: None,
                     source: "worker".into(),
-                    engine: ChatEngine::Codex,
+                    engine,
                     model: None,
                     item: item.clone(),
                 },

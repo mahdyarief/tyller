@@ -124,6 +124,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 w.append(
                     Some(turn),
                     ChatItem::EffectEnded {
+                        receipt: None,
                         operation: format!("{}_turn", job.engine.id()),
                         success: state == TurnState::Completed,
                     },
