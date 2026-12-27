@@ -14,7 +14,7 @@ pub(super) struct Position {
 
 pub(super) struct Disk {
     dir: PathBuf,
-    _lock: File,
+    lock: File,
     pub segment: u64,
     pub offset: u64,
     pub bytes: u64,
@@ -151,7 +151,7 @@ impl Disk {
         }
         Ok(Self {
             dir: dir.into(),
-            _lock: lock,
+            lock,
             segment,
             offset: 0,
             bytes: 0,
@@ -306,4 +306,30 @@ fn merge_delta(prev: &mut ChatRecord, next: &ChatRecord) -> bool {
     prev.revision = next.revision;
     prev.timestamp_ms = next.timestamp_ms;
     true
+}
+
+impl Drop for Disk {
+    fn drop(&mut self) {
+        // A concurrently forked child can still hold a copy until exec.
+        let _ = self.lock.unlock();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copied_descriptor_does_not_hold_the_writer_after_shutdown() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("chat");
+        let disk = Disk::open(&dir).unwrap();
+        let inherited = disk.lock.try_clone().unwrap();
+        assert!(Disk::open(&dir).is_err());
+        drop(disk);
+        let reopened = Disk::open(&dir).unwrap();
+        drop(inherited);
+        assert!(Disk::open(&dir).is_err());
+        drop(reopened);
+    }
 }
