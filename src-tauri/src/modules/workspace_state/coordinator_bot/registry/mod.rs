@@ -39,6 +39,8 @@ impl ChatEngine {
     #[allow(non_upper_case_globals)]
     pub const Kilo: Self = Self::new("kilo");
     #[allow(non_upper_case_globals)]
+    pub const Antigravity: Self = Self::new("antigravity");
+    #[allow(non_upper_case_globals)]
     pub const OpenClaude: Self = Self::new("openclaude");
     #[allow(non_upper_case_globals)]
     pub const Codex: Self = Self::new("codex");
@@ -180,6 +182,7 @@ static ENTRIES: &[Entry] = &[
         },
     },
     acp_entry!(Kilo, "Kilo Code", "kilo", KILO),
+    acp_entry!(Antigravity, "Antigravity (agy)", "antigravity", ANTIGRAVITY),
     Entry {
         id: ChatEngine::OpenClaude,
         label: "OpenClaude",

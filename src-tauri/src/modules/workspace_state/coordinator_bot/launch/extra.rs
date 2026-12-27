@@ -30,6 +30,19 @@ static KILO_MOUNTS: Mounts = Mounts {
     login: None,
     changed: AtomicBool::new(false),
 };
+pub(in super::super) static ANTIGRAVITY: Spec = Spec {
+    program: ".local/bin/agy",
+    version: "1.6.4",
+    digest: "043f28fec0cb2dcf11e48e3789bef1c3588ed820a852bb0f02ddcd666132c9b9",
+    helper: false,
+    audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
+    cache: OnceLock::new(),
+};
+static ANTIGRAVITY_MOUNTS: Mounts = Mounts {
+    package: None,
+    login: Some(".gemini/antigravity-cli/antigravity-oauth-token"),
+    changed: AtomicBool::new(false),
+};
 pub(super) struct Mounts {
     package: Option<&'static str>,
     login: Option<&'static str>,
@@ -44,6 +57,7 @@ static OPEN: Mounts = Mounts {
 pub(super) fn mounts(engine: ChatEngine) -> Option<&'static Mounts> {
     match engine {
         ChatEngine::Kilo => Some(&KILO_MOUNTS),
+        ChatEngine::Antigravity => Some(&ANTIGRAVITY_MOUNTS),
         ChatEngine::OpenClaude => Some(&OPEN),
         _ => None,
     }
@@ -65,8 +79,17 @@ pub(super) fn private_binary(p: &Profile, root: &Path) -> io::Result<PathBuf> {
 }
 
 impl Mounts {
+    fn selected_login(&self, home: &Path) -> Option<&'static str> {
+        let login = self.login?;
+        if std::ptr::eq(self, &ANTIGRAVITY_MOUNTS)
+            && home.join(format!("{login}-unified-session")).is_file()
+        {
+            return Some(".gemini/antigravity-cli/antigravity-oauth-token-unified");
+        }
+        Some(login)
+    }
     fn login_ok(&self, home: &Path) -> bool {
-        self.login.is_none_or(|login| {
+        self.selected_login(home).is_none_or(|login| {
             let path = home.join(login);
             path.symlink_metadata()
                 .is_ok_and(|m| m.is_file() && m.nlink() == 1)
@@ -103,7 +126,7 @@ impl Mounts {
         let (_, main) = rest.split_once("def main():").unwrap();
         let config = serde_json::to_string(&(
             self.package.map(|p| home.join(p)).unwrap_or_default(),
-            self.login.unwrap_or_default(),
+            self.selected_login(home).unwrap_or_default(),
         ))?;
         Ok(format!(
             "{prefix}\nPACKAGE, LOGIN = {config}\n{}\ndef main():{main}",

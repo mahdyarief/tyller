@@ -1,6 +1,7 @@
 # Shares the fixed relay, CONNECT filter and process lifetime with supervisor.py.
 # Only Rust-generated mount names are accepted. Never import a shell environment.
 endpoints = {
+    'antigravity': {b'daily-cloudcode-pa.googleapis.com:443', b'oauth2.googleapis.com:443'},
     'kilo': {b'ai-gateway.kilo.ai:443'},
     'openclaude': {b'api.anthropic.com:443', b'platform.claude.com:443', b'claude.ai:443'},
 }[ENGINE]
@@ -15,7 +16,14 @@ def command(confined, probe):
     for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'):
         env[key] = proxy
     env['NO_PROXY'] = '127.0.0.1,localhost'
-    if ENGINE == 'kilo':
+    if ENGINE == 'antigravity':
+        if not probe and args != ['acp']:
+            sys.exit(2)
+        args = ['--version'] if probe else [
+            'acp', '--process-per-session', '--disable-telemetry',
+            '--include-default-customizations=false',
+        ]
+    elif ENGINE == 'kilo':
         if not probe and args != ['acp']:
             sys.exit(2)
         env['KILO_CONFIG_CONTENT'] = json.dumps({
@@ -47,6 +55,21 @@ def command(confined, probe):
         cmd.extend(['--ro-bind', str(src), dest])
     if ENGINE == 'kilo':
         cmd.extend(['--proc', '/proc', '--remount-ro', '/proc'])
+    if ENGINE == 'antigravity':
+        # Go's os.Executable needs only this link to re-exec the private ACP worker.
+        cmd.extend(['--symlink', binary, '/proc/self/exe'])
+        config = root / 'settings.json'
+        config.write_text(json.dumps({'permissions': {
+            'deny': [f'{action}(*)' for action in (
+                'command', 'unsandboxed', 'read_file', 'write_file', 'read_url', 'execute_url')],
+            'allow': ['mcp(tyller/*)'],
+        }}))
+        cmd.extend(['--ro-bind', str(config), '/home/test/.gemini/antigravity-cli/settings.json'])
+        if LOGIN.endswith('-unified'):
+            # The CLI uses the presence of a marker to select its unified slot.
+            marker = root / 'unified'
+            marker.touch()
+            cmd.extend(['--ro-bind', str(marker), '/home/test/' + LOGIN + '-session'])
     if PACKAGE:
         cmd.extend(['--ro-bind', PACKAGE, '/bin/pkg'])
     if LOGIN and not probe:

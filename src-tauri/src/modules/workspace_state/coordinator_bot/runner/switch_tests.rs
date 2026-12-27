@@ -36,6 +36,7 @@ fn round_trip_preserves_live_owner_and_defers_turnless_reports() {
         ChatEngine::Claude,
         ChatEngine::OpenCode,
         ChatEngine::OpenClaude,
+        ChatEngine::Antigravity,
         ChatEngine::Kilo,
     ] {
         round_trip(engine);

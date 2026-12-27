@@ -48,12 +48,25 @@ root=work=provider=pathlib.Path('/fixture')
 ENGINE='kilo'
 PACKAGE=LOGIN=proxy=BINARY=''
 sys.argv=['supervisor','acp']
-exec(sys.stdin.read())
+source=sys.stdin.read()
+exec(source)
 cmd,_ = command(True,False)
 assert cmd[-2:]==['acp','--pure'] and '--proc' in cmd
 config=json.loads(cmd[cmd.index('KILO_CONFIG_CONTENT')+1])
 assert config==dict(permission={'*':'deny','tyller_*':'allow'},enabled_providers=['kilo'])
 assert endpoints=={b'ai-gateway.kilo.ai:443'}
+import tempfile
+with tempfile.TemporaryDirectory() as d:
+    root=pathlib.Path(d)
+    ENGINE='antigravity'
+    exec(source)
+    cmd,_=command(True,False)
+    assert cmd[-4:]==['acp','--process-per-session','--disable-telemetry','--include-default-customizations=false']
+    assert '--proc' not in cmd and '/proc/self/exe' in cmd
+    rules=json.loads((root/'settings.json').read_text())['permissions']
+    assert rules['allow']==['mcp(tyller/*)']
+    assert set(rules['deny'])=={'command(*)','unsandboxed(*)','read_file(*)','write_file(*)','read_url(*)','execute_url(*)'}
+    assert endpoints=={b'daily-cloudcode-pa.googleapis.com:443',b'oauth2.googleapis.com:443'}
 "#;
     use std::io::Write;
     let mut child = Command::new("/usr/bin/python3")

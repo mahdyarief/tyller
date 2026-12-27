@@ -148,7 +148,10 @@ fn rejects_client_operations_and_redacts_errors() {
 
 #[test]
 fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
-    for (engine, model) in [(ChatEngine::Kilo, "kilo/auto/free")] {
+    for (engine, model) in [
+        (ChatEngine::Kilo, "kilo/auto/free"),
+        (ChatEngine::Antigravity, "gemini-model"),
+    ] {
         let mut s = for_engine(engine, "bridge", model);
         assert!(matches!(s.next(WAIT), Ok(Some(Event::Activity("tool")))));
         assert!(matches!(
