@@ -684,9 +684,11 @@ describe("terminals drawn ahead of their first visit", () => {
   it("never fits another page's terminal, even on wake, resize or hidden prefetch", async () => {
     const { view, answer } = space([tab(1, 0), tab(2, 1)]);
     const stream = await answer(101);
+    expect(view.queryByLabelText("Zoom out")).toBeNull();
     stream.emit("control", "other");
     await answer(102);
     await view.findByText("Controlled on another device");
+    expect(view.getByLabelText("Zoom out")).toBeTruthy();
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(700);
     observers.forEach((run) => run());
     window.dispatchEvent(new Event("focus"));
@@ -694,6 +696,7 @@ describe("terminals drawn ahead of their first visit", () => {
     expect(apiMock.sendResize).not.toHaveBeenCalled();
     stream.emit("control", "mine");
     await vi.waitFor(() => expect(view.queryByText("Controlled on another device")).toBeNull());
+    expect(view.queryByLabelText("Zoom out")).toBeNull();
     stream.emit("control", "other");
     await view.findByText("Controlled on another device");
     view.unmount();

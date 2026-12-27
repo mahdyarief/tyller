@@ -190,6 +190,8 @@ function openStream(
           if (run.disposed) return;
           refs.lastSent = null;
           const status = (event as MessageEvent<string>).data;
+          // Let the viewer toolbar leave the layout before measuring a takeover.
+          if (status === "mine") refs.arrived = false;
           if (status === "other") remoteViewers.add(ptyId);
           else remoteViewers.delete(ptyId);
           stream.setControl(status);

@@ -311,7 +311,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
         />
       </Show>
 
-      <Show when={!fits()}>
+      <Show when={!props.canResize || pane.control() === "other"}>
         <div
           class="flex items-center justify-end gap-1 border-t border-border bg-card px-2 py-1 text-xs"
           style={{
