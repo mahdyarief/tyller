@@ -22,6 +22,15 @@ use crate::modules::web_remote::tabs::{RemotePane, RemoteTab, RemoteTabEntry, Re
 use crate::modules::{fs, pty::PtyState, state_stream::StateStream, workspace};
 use crate::{LaunchInbox, LaunchOwner};
 
+impl Session {
+    fn confirm_space(&self, target: &CloseTarget, open: usize) -> bool {
+        let CloseTarget::Space { space_id } = target else {
+            return false;
+        };
+        open > 0 || self.has_coordinator_data(space_id)
+    }
+}
+
 mod boot;
 mod context;
 mod continued;
@@ -346,6 +355,7 @@ pub(crate) async fn workspace_close_plan(
                     .close_plan(target, policy, |leaf| ptys.pane_has_process("main", leaf))
                     .map_err(|e| format!("{e:?}"))?,
             };
+            plan.confirm_space = s.confirm_space(&plan.target, plan.close_tab_ids.len());
             plan.base = Some(s.stamp.clone());
             s.pending_plans
                 .insert(webview.label().to_owned(), plan.clone());
@@ -372,6 +382,11 @@ pub(crate) async fn workspace_close(
             }
             if let Some(plan_base) = &confirmed.base {
                 check_base(&s.stamp, plan_base).map_err(|_| "StaleClosePlan")?;
+            }
+            if !confirmed.confirm_space
+                && s.confirm_space(&confirmed.target, confirmed.close_tab_ids.len())
+            {
+                return Err("StaleClosePlan".into());
             }
             s.pending_plans.remove(webview.label());
             let before = view_bytes(&s.model);

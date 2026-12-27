@@ -57,6 +57,8 @@ pub struct ClosePlan {
     pub busy_leaf_ids: Vec<LeafId>,
     pub affected_space_ids: Vec<String>,
     pub close_window: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirm_space: bool,
     /// Stamp the plan was computed against; `workspace_close` rejects a
     /// plan whose stamp no longer matches the current revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -164,6 +166,7 @@ impl Workspace {
             busy_leaf_ids: Vec::new(),
             affected_space_ids: Vec::new(),
             close_window: true,
+            confirm_space: false,
             base: None,
         };
         if let Some(space) = self.spaces.iter().find(|s| s.meta.id == id) {
@@ -210,6 +213,7 @@ impl Workspace {
             busy_leaf_ids: Vec::new(),
             affected_space_ids: Vec::new(),
             close_window: false,
+            confirm_space: false,
             base: None,
         };
         match target {

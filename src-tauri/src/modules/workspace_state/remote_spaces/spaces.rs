@@ -1,6 +1,25 @@
 //! What a paired browser may do with a Space itself.
 
+use super::super::coordinator_bot;
 use super::*;
+
+impl Session {
+    pub(in super::super) fn has_coordinator_data(&self, space_id: &str) -> bool {
+        // Check the directory removed by saving. On uncertainty, ask.
+        self.model
+            .spaces()
+            .iter()
+            .find(|s| s.meta.id == space_id)
+            .is_none_or(|s| {
+                let key = coordinator_bot::SpaceKey {
+                    id: space_id.to_owned(),
+                    root: s.meta.root.clone().unwrap_or_default(),
+                };
+                coordinator_bot::journal::directory(&self.path, &key)
+                    .map_or(true, |dir| dir.try_exists().unwrap_or(true))
+            })
+    }
+}
 
 impl WorkspaceService {
     pub(crate) fn remote_path_open(
@@ -421,7 +440,7 @@ impl WorkspaceService {
                     other => AccessError::new("workspace_unavailable", &format!("{other:?}")),
                 })?;
             let open = plan.close_tab_ids.len();
-            if open > 0 && !confirmed {
+            if !confirmed && session.confirm_space(&plan.target, open) {
                 // The page reads the number from the front.
                 return Err(AccessError::confirmation_required(&format!(
                     "{open} open tabs"
