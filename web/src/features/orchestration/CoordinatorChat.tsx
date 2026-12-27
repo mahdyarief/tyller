@@ -1,5 +1,5 @@
 import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
-import { composerDraft } from "./coordinator-chat/draft";
+import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { DecisionSlot } from "./ApprovalBar";
@@ -75,7 +75,7 @@ function Conversation(props: CoordinatorChatProps) {
   const [failed, setFailed] = createSignal(false);
   const [paging, setPaging] = createSignal(false);
   const [notice, setNotice] = createSignal("");
-  const { draft, edit: setDraft, submitted, accepted } = composerDraft(scope.spaceId, scope.activationEpoch, remote);
+  const { draft, edit: setDraft, submitted, rejected, accepted } = composerDraft(scope.spaceId, scope.activationEpoch, remote);
   const [retry, setRetry] = createSignal<Send>();
   const [hold, setHold] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
@@ -257,9 +257,14 @@ function Conversation(props: CoordinatorChatProps) {
         accepted();
         setRetry(undefined);
       } else if (result.kind !== "changed") throw Error();
-    } catch {
-      if (action.kind === "sendMessage") setRetry(action);
-      else setNotice("Stop was not confirmed. Check the turn status.");
+    } catch (error) {
+      if (action.kind === "sendMessage") {
+        const reason = !retry() && rejectionReason(error);
+        if (reason) {
+          rejected(action.text);
+          setNotice(reason);
+        } else setRetry(action);
+      } else setNotice("Stop was not confirmed. Check the turn status.");
     } finally {
       pending = false;
       setBusy(false);
@@ -413,7 +418,7 @@ function Conversation(props: CoordinatorChatProps) {
               </Show>
             </div>
             <Show when={notice()}>
-              <p role="alert">{notice()}</p>
+              <p role="alert" class="mx-auto w-full max-w-3xl">{notice()}</p>
             </Show>
             <Show when={canSend()}>
               <Show when={tooLong()}>

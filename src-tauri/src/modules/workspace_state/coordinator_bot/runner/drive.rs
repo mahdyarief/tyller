@@ -291,26 +291,36 @@ impl Output {
         Ok(())
     }
 
+    fn visible_text(&self, partial: bool) -> String {
+        let text = self
+            .items
+            .iter()
+            .map(|(_, body, done)| {
+                // A following delta can turn the last word into a credential.
+                if partial && !done {
+                    ChatItem::streaming_text(body)
+                } else {
+                    body.as_str()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        if text.trim().is_empty() && partial {
+            "…".to_owned()
+        } else {
+            ChatItem::redact_answer(&text)
+        }
+    }
+
     fn write(&mut self, w: &mut Writer, turn: &str, partial: bool) -> Result<(), String> {
         if self.items.is_empty() || partial && !self.dirty {
             return Ok(());
         }
-        let text = self
-            .items
-            .iter()
-            .map(|entry| entry.1.as_str())
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        let text = if memory::check(&text).is_err() {
-            "[Sensitive output withheld]".to_owned()
-        } else {
-            text
-        };
         w.append(
             Some(turn),
             ChatItem::Assistant {
                 batch: Some(w.change.revision + 1),
-                text,
+                text: self.visible_text(partial),
                 partial,
                 truncated: false,
             },
@@ -323,4 +333,22 @@ impl Output {
         self.dirty = false;
         Ok(())
     }
+}
+
+#[test]
+fn checkpoints_never_publish_unfinished_credentials() {
+    assert_eq!(ChatItem::streaming_text("visible"), "visible");
+    assert_eq!(ChatItem::streaming_text("Bearer xyz"), "Bearer ");
+    let mut output = Output::default();
+    for chunk in ["before sk-", "abc", "defghij", " after "] {
+        output.update("a".into(), chunk.into(), false).unwrap();
+        let checkpoint = output.visible_text(true);
+        assert!(checkpoint.starts_with("before "));
+        assert!(!checkpoint.contains("sk-"));
+    }
+    output.update("b".into(), "second".into(), false).unwrap();
+    assert_eq!(
+        output.visible_text(false),
+        "before [Sensitive output withheld] after \n\nsecond"
+    );
 }

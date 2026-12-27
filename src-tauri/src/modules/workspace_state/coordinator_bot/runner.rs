@@ -282,7 +282,7 @@ impl Writer {
                 return Ok((self.document(&c, action)?, true));
             }
             ChatAction::SendMessage { request, text, .. } => {
-                memory::check(&text)?;
+                ChatItem::check_message(&text)?;
                 let engine = self.selection.engine;
                 let policy = self.next_policy(host, &c, request.starts_with("wake/"))?;
                 let mut bytes = [0; 16];

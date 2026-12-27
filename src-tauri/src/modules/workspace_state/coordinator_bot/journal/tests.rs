@@ -412,7 +412,7 @@ fn missing_complete_line_is_corruption() {
 fn archive_is_explicit_and_independent() {
     let f = Fixture::new();
     let mut j = f.open();
-    f.send(&mut *j, "hello").unwrap();
+    f.send(&mut *j, "token = getToken()").unwrap();
     fs::write(f.dir().join("notes.md"), "approved").unwrap();
     let archive = archive(&f.workspace, &f.key.space, f.workspace.parent().unwrap()).unwrap();
     assert_eq!(
