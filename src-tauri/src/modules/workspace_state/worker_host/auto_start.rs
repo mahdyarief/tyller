@@ -78,7 +78,7 @@ pub(super) fn auto_start_with(
             ),
             Err(_) => false,
         };
-        AutoResult::LimitReached(allow::limit_reached(advice, cli))
+        AutoResult::LimitReached(allow::worker_limit(&start.owner, advice, cli))
     } else if always {
         AutoResult::Failed(START_FAILED.to_owned())
     } else {

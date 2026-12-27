@@ -163,3 +163,52 @@ fn explicit_wake_and_delegated_review_do_not_double_charge() {
     assert!(w.queue.is_empty());
     assert_eq!(w.wake.spent.len(), 1);
 }
+
+#[test]
+fn two_workers_report_during_owner_turn_and_each_get_one_review() {
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    h.tasks
+        .lock()
+        .unwrap()
+        .push(json!({"id":6,"revision":1,"title":"Second","status":"planned"}));
+    let owner = Owner::Bot(c.space.clone(), c.activation);
+    for (id, name) in [(5, "oak"), (6, "elm")] {
+        delegation::approved(&c.workspace, Some(&owner), id, name, Some(&c.caller), false);
+    }
+    w.apply(
+        &*h,
+        Principal::from(&c).context(&w),
+        ChatAction::SendMessage {
+            request: "manual".into(),
+            text: "next task".into(),
+            generation: w.change.generation,
+        },
+    )
+    .unwrap();
+    let mut inbox = events::Inbox::default();
+    inbox.push("oak", Some(5), "Oak · done · first".into());
+    inbox.push("elm", Some(6), "Elm · failed · second".into());
+    inbox
+        .take(&c.workspace, &owner)
+        .unwrap()
+        .append(&mut *w.journal)
+        .unwrap();
+    w.delegated(&*h).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    assert!(!w.queue[0].automatic);
+    w = run(w, &h);
+    let mut reviewed = vec![];
+    for _ in 0..2 {
+        w.delegated(&*h).unwrap();
+        assert_eq!(w.queue.len(), 1);
+        reviewed.push(w.queue[0].review.clone().unwrap().0);
+        w = run(w, &h);
+    }
+    reviewed.sort();
+    assert_eq!(reviewed, [5, 6]);
+    w.delegated(&*h).unwrap();
+    assert!(w.queue.is_empty());
+    assert!(w.wake.follow.status().pending.is_empty());
+    assert_eq!(h.starts.load(SeqCst), 3);
+}

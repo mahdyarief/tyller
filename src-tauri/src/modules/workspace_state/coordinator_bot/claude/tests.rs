@@ -32,11 +32,11 @@ assert p['context']=='private text'
 assert ('--continue' in args)==(p['user']=='resume')
 def send(kind,**v):
  print(json.dumps(dict(type=kind,session_id='s',**v)),flush=True)
-send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list','mcp__tyller__agent_wait'])
+send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list','mcp__tyller__task_list'])
 send('stream_event',event=dict(type='content_block_delta',index=2,delta=dict(type='text_delta',text='part')))
 if p['user']=='hold':time.sleep(30)
 send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
-if p['user']=='progress':send('tool_progress',tool_name='mcp__tyller__agent_wait')
+if p['user']=='progress':send('tool_progress',tool_name='mcp__tyller__task_list')
 send('result',subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
 "#;
 

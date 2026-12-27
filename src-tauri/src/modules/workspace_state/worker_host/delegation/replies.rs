@@ -127,6 +127,9 @@ pub(super) fn no_worker(
         .any(|m| name.is_none_or(|name| m.tab_name == name))
     {
         let name = name.unwrap_or("A worker");
+        if matches!(c.owner, Owner::Bot(..)) {
+            return format!("{name} is proposed and awaiting approval. Do not repeat it or poll.");
+        }
         return format!(
             "{name} is proposed but not started. Do not propose it again: a person must \
              approve it. Call agent_wait."
@@ -143,6 +146,9 @@ pub(super) fn no_worker(
     let task = args["task"]
         .as_u64()
         .map_or(String::new(), |n| format!(" --task {n}"));
+    if matches!(c.owner, Owner::Bot(..)) {
+        return format!("No matching worker. Propose one with agent_spawn.{agents}");
+    }
     let approves = match team.approval_mode() {
         Approval::Ask => " A person approves it.",
         Approval::Always => "",

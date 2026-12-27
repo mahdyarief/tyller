@@ -36,6 +36,7 @@ mod stdio;
 use stdio::run_backend;
 
 trait Backend {
+    const BOT: bool = false;
     fn operations(&mut self) -> Result<Vec<String>, Error>;
     fn call(&mut self, op: &str, args: Value) -> Result<Value, Error>;
 }
@@ -53,6 +54,7 @@ impl Live {
 }
 
 impl<B: Backend + ?Sized> Backend for &mut B {
+    const BOT: bool = B::BOT;
     fn operations(&mut self) -> Result<Vec<String>, Error> {
         (**self).operations()
     }
@@ -268,9 +270,9 @@ fn request<B: Backend>(
                 AGENT_OPS
                     .iter()
                     .filter(|op| offered(&ops, op))
-                    .filter_map(|op| agents::tool(op)),
+                    .filter_map(|op| agents::catalog_tool(op, B::BOT)),
             );
-            if coordinates(&ops) {
+            if !B::BOT && coordinates(&ops) {
                 tools.push(agents::wait_tool());
             }
             Ok(Some(json!({ "tools": tools })))
@@ -379,7 +381,7 @@ fn agent_wait_call<B: Backend>(
         .backend
         .operations()
         .map_err(|error| (-32603, format!("{}: {}", error.code, error.message)))?;
-    if !coordinates(&ops) {
+    if B::BOT || !coordinates(&ops) {
         return Err((-32602, "unsupported: agent_wait".to_string()));
     }
     let params = wait_params(args).map_err(|message| (-32602, message))?;
