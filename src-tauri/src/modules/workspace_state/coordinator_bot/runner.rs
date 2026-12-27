@@ -1,5 +1,5 @@
 use super::*;
-use engine::{Adapter, Start, Stream};
+use engine::{Start, Stream};
 use journal::{Durability, Journal};
 use std::{
     collections::{HashMap, VecDeque},
@@ -72,10 +72,7 @@ impl Host for AppHandle {
         context::notes(c)
     }
     fn available(&self, engine: ChatEngine) -> bool {
-        match engine {
-            ChatEngine::Codex => codex::Codex.available(),
-            ChatEngine::Claude => claude::Claude.available(),
-        }
+        engine.entry().is_some_and(|e| e.stream && (e.available)())
     }
     fn current(&self, c: &Context, action: &ChatAction) -> bool {
         !super::super::session_ending()
@@ -86,7 +83,7 @@ impl Host for AppHandle {
                     let pref = meta.orchestration.unwrap_or_default();
                     Ok(session.path == c.workspace
                         && root == c.space.root
-                        && pref.enabled
+                        && space_allows(meta.orchestration, action)
                         && u64::from(pref.activation_epoch) == c.activation
                         && match &c.caller {
                             Caller::Desktop(label) => meta.window() == label,
@@ -110,35 +107,16 @@ impl Host for AppHandle {
         lifecycle::begin(self, &job.key, &job.context.caller, job.automatic)
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
-        // A new Space has agent commands off. Manual chat needs no tool grant.
-        let bridge = if job.policy.mcp {
-            Some(
-                grant::issue(
-                    self,
-                    grant::Grant {
-                        key: job.key.clone(),
-                        tools: policy::tools()
-                            .map(grant::ReadTool::parse)
-                            .collect::<Result<_, _>>()?,
-                        expires: Instant::now() + Duration::from_secs(620),
-                    },
-                )
-                .map_err(|_| "engine_grant_failed")?,
-            )
-        } else if job.automatic {
-            return Err("engine_grant_failed".into());
-        } else {
-            None
-        };
-        if self.policy(&job.context, job.engine)? != job.policy {
+        let entry = job.engine.entry().ok_or(STALE)?;
+        if selection::policy(self, &job.context, job.engine, job.policy.model.clone())?
+            != job.policy
+            || !job.authorized(self)
+        {
             return Err(STALE.into());
         }
-        let adapter: &dyn Adapter = match job.engine {
-            ChatEngine::Codex => &codex::Codex,
-            ChatEngine::Claude => &claude::Claude,
-        };
-        adapter.start(Start {
-            app: self.clone(),
+        let bridge = registry::bridge(self, &job.key, entry, job.policy.mcp, job.automatic)?;
+        (entry.adapter)(Start {
+            app: Some(self.clone()),
             key: job.key.clone(),
             model: job.policy.model.clone(),
             input: job.input.clone(),
@@ -287,6 +265,7 @@ impl Writer {
         if self.change.activation_epoch != c.activation {
             self.invalidate(host)?;
             self.selection.clear();
+            self.selection.pending = None;
             self.wake = wake::State::load(&c)?;
             self.change.activation_epoch = c.activation;
         }
@@ -328,6 +307,8 @@ impl Writer {
             | ChatAction::ConfigureWake { generation, .. }
             | ChatAction::AssignWake { generation, .. }
             | ChatAction::ConfirmEngine { generation, .. }
+            | ChatAction::SetChoice { generation, .. }
+            | ChatAction::ListModels { generation, .. }
             | ChatAction::SelectEngine { generation, .. }
             | ChatAction::Stop { generation, .. } => generation,
         };
@@ -355,10 +336,7 @@ impl Writer {
         match action {
             ChatAction::SendMessage { request, text, .. } => {
                 let engine = self.selection.engine;
-                if !host.ready(&c, engine) {
-                    return Err("engine_unavailable".into());
-                }
-                let policy = host.policy(&c, engine)?;
+                let policy = self.next_policy(host, &c, request.starts_with("wake/"))?;
                 let mut bytes = [0; 16];
                 getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
                 let key = TurnKey {
@@ -391,6 +369,7 @@ impl Writer {
                         return Err(BLOCKED.into());
                     }
                 } else {
+                    self.selection.accepted(engine, policy.model.clone());
                     self.queue.push_back(Job {
                         automatic: source == "automatic",
                         engine,
@@ -424,8 +403,16 @@ impl Writer {
                 self.state(&turn, TurnState::Cancelled, None)?;
                 self.queue.remove(index);
             }
+            ChatAction::ListModels { engine, .. } => return self.models(host, &c, engine),
+            ChatAction::SetChoice {
+                engine,
+                model,
+                revision,
+                ..
+            } => return self.choose(host, &c, engine, model, revision),
             ChatAction::SelectEngine { engine, .. } => {
-                return Ok((self.preview(host, &c, engine)?, false))
+                let model = self.selection.remembered.get(&engine).cloned().flatten();
+                return Ok((self.preview(host, &c, engine, model)?, false));
             }
             ChatAction::ConfirmEngine {
                 engine,
@@ -483,7 +470,25 @@ fn dispatch_slot(
     if guard.is_none() {
         *guard = Some(Writer::open(&c, journal::open(&c.workspace, &c.space)?)?)
     }
-    let writer = guard.as_mut().unwrap();
+    let writer = guard.as_ref().ok_or(BLOCKED)?;
+    // Never hold the writer across a picker probe. Stop and stream updates must
+    // still run. Admission below rechecks principal, generation and selection.
+    if let Some(engine) = writer.probe_for(&action) {
+        let revision = writer.selection.revision;
+        drop(guard);
+        if host.catalog().contains(&engine) && host.available(engine) {
+            let _ = registry::models::list(engine);
+        }
+        guard = slot.lock().map_err(|_| BLOCKED)?;
+        let current = guard.as_ref().ok_or(STALE)?;
+        if current.space != c.space
+            || current.workspace != c.workspace
+            || current.selection.revision != revision
+        {
+            return Err(STALE.into());
+        }
+    }
+    let writer = guard.as_mut().ok_or(STALE)?;
     let (reply, changed) = writer.apply(&*host, c, action)?;
     let change = writer.change.clone();
     let space = writer.space.clone();

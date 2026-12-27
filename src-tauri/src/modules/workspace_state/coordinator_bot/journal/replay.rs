@@ -7,6 +7,16 @@ use TurnState::*;
 
 impl Index {
     pub(super) fn valid(&self, r: &ChatRecord) -> bool {
+        if let ChatItem::Choice { pending, .. } = r.item {
+            return r.turn.is_none()
+                && r.request.is_none()
+                && r.source == "host"
+                && (pending
+                    || (self.active.is_none()
+                        && self.queued.is_empty()
+                        && self.engine.unwrap_or(registry::DEFAULT) == r.engine
+                        && self.generation < u64::MAX));
+        }
         if let ChatItem::EngineChanged { generation } = r.item {
             return self.active.is_none()
                 && self.queued.is_empty()
@@ -42,11 +52,43 @@ impl Index {
     fn apply(&mut self, r: &ChatRecord, pos: Position) {
         self.revision = r.revision;
         self.index_tool(r);
-        if matches!(
-            r.item,
-            ChatItem::EngineChanged { .. } | ChatItem::User { .. }
-        ) {
-            self.engine = Some(r.engine);
+        match r.item {
+            ChatItem::Choice {
+                pending,
+                activation,
+            } => {
+                self.choices.revision = r.seq;
+                if pending {
+                    self.choices.pending = Some((
+                        activation,
+                        ChatChoice {
+                            agent_id: r.engine,
+                            model_id: r.model.clone(),
+                        },
+                    ));
+                } else {
+                    self.generation += 1;
+                    self.choices.pending = None;
+                    self.choices.remembered.insert(r.engine, r.model.clone());
+                }
+            }
+            ChatItem::EngineChanged { .. } | ChatItem::User { .. } => {
+                self.engine = Some(r.engine);
+                if matches!(r.item, ChatItem::EngineChanged { .. }) {
+                    self.choices.floor = r.seq;
+                    self.choices.revision = r.seq;
+                    self.choices.pending = None;
+                } else if self
+                    .choices
+                    .pending
+                    .as_ref()
+                    .is_some_and(|(_, p)| p.agent_id == r.engine && p.model_id == r.model)
+                {
+                    self.choices.pending = None;
+                }
+                self.choices.remembered.insert(r.engine, r.model.clone());
+            }
+            _ => (),
         }
         self.positions.insert(r.seq, pos);
         let Some(turn) = &r.turn else {
@@ -109,6 +151,8 @@ fn committed(index: &Index, pending: &[Entry], queued: &ChatRecord) -> bool {
         || index.states.contains_key(turn)
         || queued.request != first.request
         || queued.turn != first.turn
+        || queued.engine != first.engine
+        || queued.model != first.model
         || !matches!(queued.item, ChatItem::Turn { state: Queued, .. })
     {
         return false;
@@ -118,7 +162,11 @@ fn committed(index: &Index, pending: &[Entry], queued: &ChatRecord) -> bool {
         let ChatItem::User { text: chunk, .. } = &r.item else {
             return false;
         };
-        if r.turn != first.turn || r.request != first.request {
+        if r.turn != first.turn
+            || r.request != first.request
+            || r.engine != first.engine
+            || r.model != first.model
+        {
             return false;
         }
         text.push_str(chunk);
@@ -153,7 +201,7 @@ impl Writer {
                 turn: Some(t),
                 request: None,
                 source: "host".into(),
-                engine: ChatEngine::Codex,
+                engine: self.index.engine.unwrap_or(registry::DEFAULT),
                 model: None,
                 item: ChatItem::Turn {
                     state: Uncertain,

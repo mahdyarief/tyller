@@ -19,11 +19,7 @@ pub(super) fn catalog(app: &AppHandle) -> Vec<ChatEngine> {
                 .builtins
                 .iter()
                 .filter_map(|a| {
-                    let engine = match a.id.as_str() {
-                        "codex" => ChatEngine::Codex,
-                        "claude" => ChatEngine::Claude,
-                        _ => return None,
-                    };
+                    let engine = registry::entries().find(|e| e.id.id() == a.id)?.id;
                     let launch = s.agent_launch(engine.id(), "local")?;
                     (!tyller_state::settings::starts_freebuff(engine.id(), &launch.command))
                         .then_some(engine)
@@ -38,19 +34,20 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
     }
     let team = team_store::load(&team_store::path(&c.workspace, &c.space.id, &c.space.root)?)?;
     let settings = team.coordinator.unwrap_or_default();
-    let model = settings
-        .model
-        .filter(|_| settings.provider.as_deref().unwrap_or("codex") == engine.id());
-    let permissions = app.state::<WorkspaceService>().with_session(|s| {
+    let (permissions, enabled) = app.state::<WorkspaceService>().with_session(|s| {
         let (meta, root) = local_root(&s.model, &c.space.id)?;
         if root != c.space.root || s.path != c.workspace {
             return Err("stale_context".into());
         }
-        Ok(u64::from(meta.orchestration.unwrap_or_default().revision))
+        let pref = meta.orchestration.unwrap_or_default();
+        if u64::from(pref.activation_epoch) != c.activation {
+            return Err("stale_context".into());
+        }
+        Ok((u64::from(pref.revision), pref.enabled))
     })?;
     Ok(Policy {
-        mcp: team.mcp,
-        model,
+        mcp: enabled && team.mcp,
+        model: None,
         instructions: settings.instructions.unwrap_or_default(),
         revision: team.revision,
         permissions,
@@ -80,11 +77,16 @@ pub(super) fn work(app: &AppHandle, c: &Context) -> Result<Work, String> {
     app.state::<WorkspaceService>().with_session(|session| {
         let (meta, root) = local_root(&session.model, &c.space.id)?;
         let pref = meta.orchestration.unwrap_or_default();
-        if !pref.enabled
-            || session.path != c.workspace
+        if session.path != c.workspace
             || root != c.space.root
             || u64::from(pref.activation_epoch) != c.activation
         {
+            return Err("stale_context".into());
+        }
+        if meta.orchestration.is_none() {
+            return Ok(Work::default());
+        }
+        if !pref.enabled {
             return Err("stale_context".into());
         }
         let read = |tool| {
@@ -178,6 +180,9 @@ pub(super) fn build(
     delivered: u64,
 ) -> String {
     let mut out = RULE.to_owned();
+    if !policy.mcp {
+        out.push_str(" Workers are not allowed in this Space. If a worker is needed, explain why and ask the person to allow workers. Do not try to start one.");
+    }
     section(
         &mut out,
         "Coordinator instructions",

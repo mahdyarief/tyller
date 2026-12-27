@@ -21,15 +21,11 @@ fn tool(v: &Value) -> bool {
         .is_some_and(|name| super::super::policy::bridge_tools().any(|tool| tool == name))
 }
 
-fn failure(v: &Value) -> String {
-    match v["error"].as_str() {
-        Some("authentication_failed" | "authentication_error" | "unauthorized") => "login_required",
-        Some("rate_limit" | "rate_limit_error" | "billing_error" | "quota_exhausted") => {
-            "quota_exhausted"
-        }
-        _ => "engine_failed",
-    }
-    .into()
+fn failure(value: &Value) -> String {
+    (super::super::ChatEngine::Claude
+        .entry()
+        .expect("registered adapter")
+        .failure)(value)
 }
 impl Protocol {
     pub fn new(expected: Option<String>, chat_only: bool) -> Self {

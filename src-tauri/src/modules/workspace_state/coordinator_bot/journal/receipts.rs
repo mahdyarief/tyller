@@ -110,7 +110,7 @@ pub(in super::super) fn once(
             timestamp_ms: 0,
             turn: Some(key.turn.clone()),
             request: Some(format!("{id}:{digest}")),
-            engine: writer.index.engine.unwrap_or(ChatEngine::Codex),
+            engine: writer.index.engine.unwrap_or(registry::DEFAULT),
             model: None,
             source: "tool".into(),
             item: ChatItem::EffectStarted {

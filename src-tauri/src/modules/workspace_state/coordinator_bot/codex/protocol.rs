@@ -61,15 +61,11 @@ fn bridge_item(item: &Value) -> bool {
             .is_some_and(|tool| super::super::policy::bridge_tools().any(|name| name == tool))
 }
 
-fn failure(error: &Value) -> String {
-    let info = &error["codexErrorInfo"];
-    match (error["code"].as_i64(), info.as_str()) {
-        (_, Some("modelNotFound" | "modelUnavailable" | "unsupportedModel")) => MODEL,
-        (Some(429), _) | (_, Some("usageLimitExceeded")) => "quota_exhausted",
-        (Some(401), _) | (_, Some("unauthorized")) => "login_required",
-        _ => "engine_failed",
-    }
-    .into()
+fn failure(value: &Value) -> String {
+    (super::super::ChatEngine::Codex
+        .entry()
+        .expect("registered adapter")
+        .failure)(value)
 }
 
 impl Session {
