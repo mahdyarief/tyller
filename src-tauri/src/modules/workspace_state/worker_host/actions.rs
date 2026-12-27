@@ -316,12 +316,32 @@ pub(super) fn start_coordinator(
     let registry = app.state::<workspace::WorkspaceRegistry>();
     let ptys = app.state::<PtyState>();
     let stream = app.state::<StateStream>();
+    let workspace_path = s.path.clone();
+    let space_root = root.to_owned();
     let spawn = |window: &str,
                  tab: u32,
                  leaf: u32,
                  root: &std::path::Path,
                  launch: &crate::modules::agent_adapters::Launch| {
-        crate::modules::pty::worker::spawn_worker(app, window, tab, leaf, root, launch)
+        let snapshot = if provider == "freebuff" {
+            use super::super::coordinator_bot::{freebuff_snapshot, SpaceKey};
+            let space = SpaceKey {
+                id: req.space_id.clone(),
+                root: space_root.clone(),
+            };
+            Some(freebuff_snapshot(&workspace_path, &space)?)
+        } else {
+            None
+        };
+        crate::modules::pty::worker::spawn_worker(
+            app,
+            window,
+            tab,
+            leaf,
+            root,
+            launch,
+            snapshot.as_deref(),
+        )
     };
     let record_target = |target: &Target| ptys.record_workspace_target(target.clone());
     let rollback = |pty: u32, target: Option<&Target>| {

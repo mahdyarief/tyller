@@ -24,6 +24,13 @@ fn safe(id: &str) -> bool {
         && !id.contains(['/', ':'])
 }
 
+pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
+    if engine == ChatEngine::OpenCode {
+        return id.len() <= 64 && id.strip_prefix("opencode/").is_some_and(safe);
+    }
+    safe(id)
+}
+
 pub(super) type Discover = fn(ChatEngine) -> Result<Vec<ChatModel>, String>;
 fn discover(engine: ChatEngine) -> Result<(Key, Discover), String> {
     (engine.entry().ok_or(FAILED)?.catalog)(engine)
@@ -91,7 +98,7 @@ fn filter(
 ) -> Result<Vec<ChatModel>, String> {
     let path = team_store::path(&c.workspace, &c.space.id, &c.space.root)?;
     let team = team_store::load(&path).map_err(|_| FAILED)?;
-    rows.retain(|m| safe(&m.id) && team.check_model(engine.id(), Some(&m.id)).is_ok());
+    rows.retain(|m| valid(engine, &m.id) && team.check_model(engine.id(), Some(&m.id)).is_ok());
     Ok(rows)
 }
 
@@ -102,7 +109,9 @@ pub(in super::super) fn validate(
 ) -> Result<(), String> {
     engine.entry().ok_or("engine_unavailable")?;
     if let Some(id) = model {
-        if !safe(id) || !allowed(c, engine).is_ok_and(|rows| rows.iter().any(|r| r.id == id)) {
+        if !valid(engine, id)
+            || !allowed(c, engine).is_ok_and(|rows| rows.iter().any(|r| r.id == id))
+        {
             return Err(STALE.into());
         }
     }

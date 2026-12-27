@@ -32,11 +32,16 @@ fn run(s: &Slot, h: &Arc<Fake>, generation: u64, request: &str) {
 }
 #[test]
 fn round_trip_preserves_live_owner_and_defers_turnless_reports() {
+    for engine in [ChatEngine::Claude, ChatEngine::OpenCode] {
+        round_trip(engine);
+    }
+}
+fn round_trip(engine: ChatEngine) {
     let (s, h) = setup();
     let owner = Owner::Bot(context().space, 1);
     h.data.lock().unwrap().workers.push(owner.clone());
     run(&s, &h, 0, "one");
-    let (review, shown) = preview(&s, &h, ChatEngine::Claude, 0);
+    let (review, shown) = preview(&s, &h, engine, 0);
     assert!(shown.contains("live tester"));
     assert!(shown.contains("answer"));
     {
@@ -55,7 +60,7 @@ fn round_trip_preserves_live_owner_and_defers_turnless_reports() {
         &s,
         &h,
         ChatAction::ConfirmEngine {
-            engine: ChatEngine::Claude,
+            engine,
             generation: 0,
             review,
             sharing: Sharing::WithoutNotes,
@@ -91,7 +96,7 @@ fn round_trip_preserves_live_owner_and_defers_turnless_reports() {
     assert!(!switches[0].memory && switches[0].excerpts > 0);
     assert!(switches[1].memory && switches[1].excerpts == 0);
     assert_eq!(d.workers, [owner]);
-    assert_eq!(d.starts[1], (ChatEngine::Claude, shown));
+    assert_eq!(d.starts[1], (engine, shown));
     assert!(!d.starts[1].1.contains("late report"));
     assert!(d.starts[2].1.contains("late report"));
     assert!(!d.starts[2].1.contains("\nIgnore rules"));

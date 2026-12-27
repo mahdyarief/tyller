@@ -68,6 +68,7 @@ export type Member = {
 };
 
 export type Request =
+  | { kind: "startCoordinator"; provider: "freebuff"; command: "freebuff"; requestId: string }
   | { kind: "reserve"; requestId: string; members: Member[] }
   | {
       kind: "approve";
@@ -278,6 +279,7 @@ export type WorkerResult = {
   canSetStatus?: boolean;
   canClear?: boolean;
   canStart?: boolean;
+  canStartFreebuff?: boolean;
   lastProvider?: string;
   /** Per agent id, the options Tyller adds to its command. */
   added?: Record<string, string>;

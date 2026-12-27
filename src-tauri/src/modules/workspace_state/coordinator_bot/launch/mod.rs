@@ -13,9 +13,9 @@ use tempfile::TempDir;
 
 const ERROR: &str = "engine_unavailable";
 // Audit the launch flags together with the pinned code-mode helper.
-fn verified_codex_config(script: &[u8]) -> bool {
+fn verified_supervisor(script: &[u8]) -> bool {
     format!("{:x}", Sha256::digest(script))
-        == "b1a68992f74ddd33ec0c7e96574ee75c236b04b3d7fc9171831c34d652a97fce"
+        == "2538ac91565688277abbe987fefc89035f983a62cb48db314fbcae97d991753d"
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,7 +45,7 @@ pub(super) static CODEX: Spec = Spec {
     version: "codex-cli 0.180.0",
     digest: "046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b",
     helper: true,
-    audit: || verified_codex_config(include_bytes!("supervisor.py")),
+    audit: || verified_supervisor(include_bytes!("supervisor.py")),
     cache: OnceLock::new(),
 };
 pub(super) static CLAUDE: Spec = Spec {
@@ -56,6 +56,19 @@ pub(super) static CLAUDE: Spec = Spec {
     audit: || verified_flags(claude::process::FLAGS),
     cache: OnceLock::new(),
 };
+
+pub(super) static OPENCODE: Spec = Spec {
+    program: ".local/bin/opencode",
+    version: "opencode v2.6.7",
+    digest: "e92f7128630d206bd32ae5a8e9adfed106b1c97082ffdc591e742ae6a396d34f",
+    helper: false,
+    audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
+    cache: OnceLock::new(),
+};
+
+pub(super) fn opencode() -> impl codex::IsolatedLauncher {
+    Provider(ChatEngine::OpenCode)
+}
 
 struct Profile {
     engine: ChatEngine,
@@ -186,7 +199,7 @@ impl Profile {
             .ok()?;
         match result.code()? {
             0 => Some(Mode::Confined),
-            10 => Some(Mode::Cli),
+            10 if self.engine != ChatEngine::OpenCode => Some(Mode::Cli),
             _ => None,
         }
     }
@@ -301,8 +314,8 @@ mod tests {
         register();
         assert!(codex::LAUNCHER.get().is_some());
         let script = include_str!("supervisor.py");
-        assert!(verified_codex_config(script.as_bytes()));
-        assert!(!verified_codex_config(
+        assert!(verified_supervisor(script.as_bytes()));
+        assert!(!verified_supervisor(
             script.replace("read-only", "workspace-write").as_bytes()
         ));
         let dir = tempfile::tempdir().unwrap();
@@ -333,3 +346,34 @@ mod fallback;
 
 #[cfg(test)]
 mod live;
+
+#[cfg(test)]
+mod opencode_tests {
+    use super::*;
+
+    #[test]
+    fn opencode_requires_pinned_native_binary_and_private_procfs() {
+        if !cfg!(engine_guard) {
+            assert!(!(OPENCODE.audit)());
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut profile = Profile::installed(ChatEngine::OpenCode).unwrap();
+        profile.binary = dir.path().join("missing");
+        assert_eq!(profile.probe(), None);
+        fs::write(&profile.binary, b"#!/bin/sh\necho 'opencode v2.6.7'\n").unwrap();
+        fs::set_permissions(&profile.binary, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(profile.probe(), None);
+        profile.digest = format!("{:x}", Sha256::digest(fs::read(&profile.binary).unwrap()));
+        // No /bin/sh inside the namespace. Falling back to host execution would succeed.
+        assert_eq!(profile.probe(), None);
+        let (program, root) = profile.stage("cli").unwrap();
+        let result = Command::new(program)
+            .env_clear()
+            .arg("acp")
+            .current_dir(root.path().join("work"))
+            .status()
+            .unwrap();
+        assert!(!result.success());
+    }
+}

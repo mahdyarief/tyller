@@ -44,7 +44,10 @@ export function AgentPicker(props: {
   const selected = () => props.agents.find(a => a.id === current().agentId);
   const options = createMemo(() => props.agents.map(a => ({
     value: a.id, label: a.label,
-    reason: a.available ? undefined : a.reason ? reasons[a.reason] : "Unavailable",
+    reason: a.available ? undefined
+      : a.id === "opencode" && a.reason === "launcherUnavailable"
+      ? "Requires OpenCode 2.6.7 and a Linux x64 sandbox with private procfs"
+      : a.reason ? reasons[a.reason] : "Unavailable",
   })));
   const switching = () => draft().agentId !== props.active.agentId;
   const [catalog, setCatalog] = createSignal<ChatModel[]>([]);
@@ -127,6 +130,9 @@ export function AgentPicker(props: {
           <p class="px-2.5 text-koma-dim">Applies to your next message. Current work continues.</p>
           <ChoiceList label="Agent" value={draft().agentId} options={options()}
             change={(id) => void load(id)} />
+          <Show when={agent()?.available && draft().agentId === "opencode"}>
+            <p class="px-2.5 text-koma-dim">Uses OpenCode’s public models without your local profile.</p>
+          </Show>
           <div class="border-t border-border">
             <ChoiceList label="Model" disabled={loading() || !agent()?.available}
               value={draft().modelId ?? ""} options={models()}

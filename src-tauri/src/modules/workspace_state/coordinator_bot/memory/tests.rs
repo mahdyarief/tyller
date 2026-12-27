@@ -136,3 +136,28 @@ fn externally_added_secrets_are_not_archived() {
     disk::write(dir.join("SOUL.md"), "password=synthetic").unwrap();
     assert!(journal::archive(&workspace, &key, temp.path()).is_err());
 }
+
+#[test]
+fn freebuff_snapshot_is_space_scoped_and_excludes_unreviewed_notes() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().join("workspace");
+    let mut space = SpaceKey {
+        id: "a".into(),
+        root: "/example".into(),
+    };
+    let dir = journal::directory(&workspace, &space).unwrap();
+    disk::create_dir(&dir).unwrap();
+    disk::write(dir.join("notes.md"), "unreviewed").unwrap();
+    assert!(!freebuff_snapshot(&workspace, &space)
+        .unwrap()
+        .contains("unreviewed"));
+    Document::load(&dir, "index")
+        .unwrap()
+        .save(&dir, "Reviewed summary")
+        .unwrap();
+    assert!(freebuff_snapshot(&workspace, &space)
+        .unwrap()
+        .contains("Reviewed summary"));
+    space.root = "/different".into();
+    assert!(freebuff_snapshot(&workspace, &space).unwrap().is_empty());
+}

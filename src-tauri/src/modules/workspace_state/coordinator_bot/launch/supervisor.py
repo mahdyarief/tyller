@@ -1,5 +1,6 @@
 # Invoked as an isolated Python program. The Rust host prepends constants for
 # the pinned executable, profile directory, provider and selected launch mode.
+import json
 import os
 import pathlib
 import socket
@@ -14,6 +15,12 @@ login = 'auth.json' if ENGINE == 'codex' else '.credentials.json'
 proxy = 'http://127.0.0.1:39964'
 endpoints = ({b'chatgpt.com:443', b'api.openai.com:443'} if ENGINE == 'codex'
              else {b'api.anthropic.com:443', b'platform.claude.com:443'})
+
+
+# OpenCode uses only its built-in public catalogue, never a host profile.
+acp = ENGINE == 'opencode'
+if acp:
+    endpoints = {b'opencode.ai:443'}
 
 
 def pipe(source, destination):
@@ -74,6 +81,10 @@ def listen(name, handler):
 
 def arguments():
     args = sys.argv[1:]
+    if acp:
+        if args != ['acp']:
+            sys.exit(2)
+        return args
     if ENGINE == 'claude':
         # The host constructs the entire argument vector, including a validated model.
         if args[:2] != ['-p', '--disable-slash-commands'] or '--continue' in args:
@@ -99,6 +110,10 @@ def arguments():
 
 def command(confined, probe):
     env = {'LANG': 'C.UTF-8'}
+    if acp:
+        if not confined:
+            sys.exit(2)
+        env.update(OPENCODE_DISABLE_AUTOUPDATE='true', OPENCODE_DISABLE_MODELS_FETCH='true')
     if ENGINE == 'claude':
         for key in ('CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
                     'DISABLE_AUTOUPDATER', 'DISABLE_ERROR_REPORTING'):
@@ -120,16 +135,35 @@ def command(confined, probe):
            '--symlink', 'usr/lib64', 'lib64', '--dir', '/home/test/.' + ENGINE]
     for name, value in env.items():
         cmd.extend(['--setenv', name, value])
-    for path in ('/proc', '/usr/lib', '/usr/lib64', '/usr/bin/bwrap', '/etc/ssl/certs', str(work)):
+    # Never expose host procfs to the Bun runtime or its standalone child.
+    cmd.extend(['--proc', '/proc', '--remount-ro', '/proc'] if acp
+               else ['--ro-bind', '/proc', '/proc'])
+    for path in ('/usr/lib', '/usr/lib64', '/usr/bin/bwrap', '/etc/ssl/certs', str(work)):
         cmd.extend(['--ro-bind', path, '/bin/bwrap' if path == '/usr/bin/bwrap' else path])
     for src, dest in ((root / 'guard', '/guard'), (root / 'guard', '/bin/tyller-bridge'),
-                      (BINARY, '/bin/' + ENGINE), (PROFILE, '/private'),
+                      (BINARY, '/bin/' + ENGINE), (provider if acp else PROFILE, '/private'),
                       (root / 'bridge', '/bridge'), (root / 'transport', '/transport')):
         cmd.extend(['--ro-bind', str(src), dest])
     if ENGINE == 'codex':
         helper = pathlib.Path(BINARY).with_name('codex-code-mode-host')
         cmd.extend(['--ro-bind', str(helper), '/bin/codex-code-mode-host'])
-    cmd.extend(['--symlink', '/private/' + login, '/home/test/.' + ENGINE + '/' + login])
+    if acp:
+        config = root / 'opencode.json'
+        config.write_text(json.dumps({
+            'permissions': [
+                {'action': '*', 'resource': '*', 'effect': 'deny'},
+                {'action': 'tyller_*', 'resource': '*', 'effect': 'allow'},
+            ],
+            'policies': [
+                {'action': 'tool.use', 'resource': '*', 'effect': 'deny'},
+                {'action': 'tool.use', 'resource': 'tyller_*:*', 'effect': 'allow'},
+                {'action': 'provider.use', 'resource': '*', 'effect': 'deny'},
+                {'action': 'provider.use', 'resource': 'opencode', 'effect': 'allow'},
+            ],
+        }))
+        cmd.extend(['--ro-bind', str(config), '/etc/opencode/opencode.json'])
+    else:
+        cmd.extend(['--symlink', '/private/' + login, '/home/test/.' + ENGINE + '/' + login])
     return [*cmd, '--', '/guard', str(work), '/bin/' + ENGINE, *args], {}
 
 
@@ -144,7 +178,7 @@ def main():
         sockets = [socket.socket(socket.AF_UNIX) for _ in range(2)]
         for sock, name in zip(sockets, ('bridge', 'transport')):
             sock.bind(str(root / name))
-        for confined in (True, False):
+        for confined in ((True,) if acp else (True, False)):
             if confined and not (root / 'guard').exists():
                 continue
             cmd, env = command(confined, True)

@@ -277,6 +277,14 @@ pub(super) fn list_extra(ctx: &ListCtx<'_>) -> Value {
         "approval": ctx.team.approval_mode().as_str(),
         "canSetApproval": super::allow::may_set_approval(ctx.manage, ctx.permissions),
     });
+    if ctx.manage
+        && ctx.permissions.allows(Permission::Approve)
+        && ctx.permissions.allows(Permission::Assign)
+        && ctx.meta.env.is_local()
+        && freebuff_enabled(ctx.settings)
+    {
+        value["canStartFreebuff"] = json!(true);
+    }
     value["added"] = added_options(ctx.settings);
     value["trustAsked"] = json!(trust_asked(ctx.settings, ctx.meta));
     if let Some(provider) = ctx

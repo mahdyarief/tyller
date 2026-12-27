@@ -165,10 +165,7 @@ fn with_exit_wake(
     (host, exit)
 }
 
-fn is_freebuff(argv: &[String]) -> bool {
-    use tyller_pty_core::agent_detect::{default_agents, program_agent};
-    program_agent(argv.iter().map(String::as_str), &default_agents()).as_deref() == Some("freebuff")
-}
+mod freebuff;
 
 /// Runs on a blocking thread. The tab stays unpublished until the caller
 /// commits the staged model; a failed spawn leaves no session registered.
@@ -179,6 +176,7 @@ pub(crate) fn spawn_worker(
     pane_id: u32,
     root: &Path,
     launch: &Launch,
+    snapshot: Option<&str>,
 ) -> Result<(u32, Ended), String> {
     let (control_env, pending) = match app.try_state::<ControlState>() {
         Some(control) => match control.shell_env(pane_id) {
@@ -190,6 +188,8 @@ pub(crate) fn spawn_worker(
         },
         None => (None, None),
     };
+    let project = freebuff::project(snapshot, launch, control_env.as_ref())?;
+    let root = project.as_ref().map_or(root, |d| d.path());
     let command = command_for(launch, root, lsp::login_path(), control_env.as_ref())?;
     // An agent reads its hooks only when it starts.
     if let Some(program) = launch.argv.first() {
@@ -223,8 +223,9 @@ pub(crate) fn spawn_worker(
             Some(tab_id),
             cfg!(feature = "native-vt"),
         )?;
-        let (host, exit) = with_exit_wake(host, state.wake_handle());
-        let freebuff = is_freebuff(&launch.argv) && host.link.arm();
+        let wake = freebuff::cleanup(project, state.wake_handle());
+        let (host, exit) = with_exit_wake(host, wake);
+        let freebuff = freebuff::detected(&launch.argv) && host.link.arm();
         let signal = host.signal.clone();
         session::spawn_with(
             host,
