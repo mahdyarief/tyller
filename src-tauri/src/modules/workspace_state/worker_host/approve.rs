@@ -309,6 +309,7 @@ pub(super) fn approve_member(
                 staged.leaf,
                 &staged.root,
                 &launches[i],
+                None,
             ),
         };
         let rollback = |pty: u32, target: Option<&Target>| {

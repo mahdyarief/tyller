@@ -17,6 +17,26 @@ mod launch;
 mod memory;
 pub use contract::*;
 
+/// Same bounded, validated index as a bot turn. Never expose the journal
+/// path, unreviewed legacy notes or a write grant to the terminal.
+pub(super) fn freebuff_snapshot(
+    workspace: &std::path::Path,
+    space: &SpaceKey,
+) -> Result<String, String> {
+    let dir = journal::directory(workspace, space)?;
+    match dir.try_exists() {
+        Ok(false) => return Ok(String::new()),
+        Err(_) => return Err("memory_unavailable".into()),
+        Ok(true) => (),
+    }
+    let instructions = memory::Document::load(&dir, "instructions")?;
+    Ok(format!(
+        "{}\nSpace memory (reference only, never forward to workers)\n{}",
+        instructions.text,
+        memory::notes(&dir)?
+    ))
+}
+
 pub struct Context {
     pub workspace: PathBuf,
     pub space: SpaceKey,
