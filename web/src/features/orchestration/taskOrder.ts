@@ -219,7 +219,9 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
     () => {
       const wanted = session.props.openRun;
       const task =
-        wanted && liveTasks().find((item) => item.runs?.includes(wanted.runId));
+        wanted && liveTasks().find((item) => "taskId" in wanted
+          ? wanted.key === session.props.key && item.id === wanted.taskId
+          : item.runs?.includes(wanted.runId));
       return wanted && task ? { wanted, task } : undefined;
     },
     (found) => {
@@ -227,6 +229,7 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
       openedFor = found.wanted;
       const { id, status } = found.task;
       if (status === "done" || status === "canceled") setClosedOpen(true);
+      if (status === "planned") taskState.setPlannedLimit(liveTasks().length);
       setOpened((previous) => new Set(previous).add(id));
       setTimeout(() =>
         taskState.listRef

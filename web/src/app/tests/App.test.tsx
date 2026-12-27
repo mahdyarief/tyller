@@ -829,6 +829,10 @@ it("updates the desktop Agents button and closes its panel when orchestration ch
   fireEvent.keyDown(search, { key: "Escape" });
   flush();
   fireEvent.click(button()!);
+  expect(commands.workspaceCommand).toHaveBeenCalledWith({
+    kind: "openTab", spaceId: "a", tab: { kind: "preview", url: "tyller://Coordinator" }, activate: true,
+  });
+  if (button()?.getAttribute("aria-expanded") !== "true") fireEvent.keyDown(document.body, shortcut);
   await screen.findByRole("complementary", { name: "Agents" });
   setEnabled(false, 4);
   expect(button()).toBeNull();

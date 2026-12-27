@@ -34,6 +34,7 @@ const DONE_RUNS = new Set([
 
 export function CoordinatorRow(props: {
   session: WorkerSession;
+  lastTerminal?: boolean;
   /** The start text beside this row has its own button that opens the tab. */
   pasting?: boolean;
   onSettings: () => void;
@@ -142,7 +143,7 @@ export function CoordinatorRow(props: {
                       void session.act({ kind: "bindCoordinator", pane });
                   }}
                 >
-                  Use current terminal
+                  {props.lastTerminal ? "Use last terminal" : "Use current terminal"}
                 </MenuItem>
               </Show>
               <Show when={live()}>
@@ -248,6 +249,9 @@ export function CoordinatorRow(props: {
 }
 
 export default function CoordinatorPage(props: {
+  chat?: boolean;
+  focused?: number;
+  toggleTasks?: () => void;
   session: WorkerSession;
   start: (provider: string, command: string) => void | Promise<void>;
   adopt: (tabId: number, pane: number) => void | Promise<void>;
@@ -279,18 +283,8 @@ export default function CoordinatorPage(props: {
   const showOff = () =>
     mcpOff() && (present() || (session.config()?.revision ?? 0) > 0);
 
-  return (
+  const controls = () => (
     <section aria-label="Coordinator" class="flex min-w-0 flex-col gap-2">
-      <CoordinatorChat
-        openTerminal={() => {
-          if (!terminal) return;
-          terminal.open = true;
-          terminal.querySelector("summary")?.focus();
-        }}
-        session={session}
-        spaceId={session.props.spaceId}
-        activationEpoch={session.props.activationEpoch}
-      />
       <ApprovalMode
         approval={session.catalog()?.approval}
         canSetApproval={session.catalog()?.canSetApproval}
@@ -307,6 +301,7 @@ export default function CoordinatorPage(props: {
         <div class="mt-2 flex min-w-0 flex-col gap-2">
           <Show when={present()}>
             <CoordinatorRow
+              lastTerminal={props.chat}
               session={session}
               pasting={
                 !!state()?.paste && !typing() && pasteTab() !== undefined
@@ -412,5 +407,21 @@ export default function CoordinatorPage(props: {
         </div>
       </details>
     </section>
+  );
+  if (!props.chat) return controls();
+  return (
+    <CoordinatorChat
+      focused={props.focused}
+      toggleTasks={props.toggleTasks}
+      controls={controls}
+      openTerminal={() => {
+        if (!terminal) return;
+        terminal.open = true;
+        terminal.querySelector("summary")?.focus();
+      }}
+      session={session}
+      spaceId={session.props.spaceId}
+      activationEpoch={session.props.activationEpoch}
+    />
   );
 }
