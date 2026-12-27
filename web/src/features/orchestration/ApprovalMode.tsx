@@ -1,8 +1,24 @@
+import { useTopic } from "@/core/state";
+import type { Settings_Serialize } from "@/core/commands";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { errorText } from "./approveGroup";
+
+export function AskFirstRule() {
+  const settings = useTopic("settings") as { value?: Settings_Serialize };
+  const auto = () => settings.value?.autoApproveWorkerRequests;
+  return (
+    <span class="break-words">
+      {auto() === true
+        ? "Eligible workers in clean local worktrees start without asking. To approve each worker, turn off Auto-approve worker requests in Settings."
+        : auto() === false
+          ? "You approve each worker before it starts."
+          : "Check Auto-approve worker requests in Settings. When enabled, eligible workers in clean local worktrees start without asking."}
+    </span>
+  );
+}
 
 const APPROVALS = [
   { value: "ask", label: "Ask permission" },
@@ -80,8 +96,8 @@ export function ApprovalMode(props: {
             </div>
           </Show>
         </div>
-        <Show when={props.compact && value() === "ask"}>
-          <p class="text-koma-dim">You approve each worker before it starts.</p>
+        <Show when={value() === "ask"}>
+          <p class="text-koma-dim"><AskFirstRule /></p>
         </Show>
         <Show when={value() === "always"}>
           <p class="break-words text-koma-dim">

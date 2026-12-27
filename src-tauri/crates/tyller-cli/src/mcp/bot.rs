@@ -30,6 +30,7 @@ impl Bridge {
 }
 
 impl Backend for Bridge {
+    const BOT: bool = true;
     fn operations(&mut self) -> Result<Vec<String>, Error> {
         Ok(self.tools.clone())
     }
@@ -76,13 +77,25 @@ impl Backend for Bridge {
 mod tests {
     use super::*;
     #[test]
-    fn granted_writes_offer_wait_but_never_approval() {
+    fn granted_writes_offer_neither_wait_nor_approval() {
         let (socket, peer) = UnixStream::pair().unwrap();
         let mut bridge = Bridge {
             socket: BufReader::new(socket),
             tools: bot::TOOLS.iter().map(|s| s.to_string()).collect(),
         };
-        assert!(coordinates(&bridge.operations().unwrap()));
+        let mut server = Server {
+            backend: &mut bridge,
+            state: State::Ready,
+            incoming: mpsc::channel().1,
+            deferred: VecDeque::new(),
+            closed: false,
+        };
+        let list = request(&mut server, "tools/list", json!({}), &json!(1))
+            .unwrap()
+            .unwrap();
+        assert!(!list.to_string().contains("agent_wait"));
+        assert!(list.to_string().contains("Never poll"));
+        assert!(agent_wait_call(&mut server, json!({}), &json!(2)).is_err());
         let mut peer = BufReader::new(peer);
         for op in [
             "approve",

@@ -123,7 +123,7 @@ export function createCloseController(
     if (disposed || (target.kind === "window" && cancelWindowClose?.())) return;
     if (
       target.kind === "space"
-        ? plan.closeTabIds.length
+        ? (plan.confirmSpace ?? plan.closeTabIds.length)
         : reconfirm || plan.dirtyTabIds.length || plan.busyLeafIds.length
     ) {
       setPending(plan);

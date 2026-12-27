@@ -2,6 +2,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import type { ChatAccess_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
 import type { WorkerSession } from "../WorkerPanel";
+import { AskFirstRule } from "../ApprovalMode";
 import type { HistoryEntry } from "./history";
 
 // Enabling a fresh Space remounts chat at epoch 1. Keep only the outcome of
@@ -147,7 +148,8 @@ export function WorkerPermission(props: {
               </strong>
               <p>
                 Workers are agent terminals that can change files and use your
-                paid quota. You approve each one unless you choose Always allow.
+                paid quota. With Ask first, the following rule applies.{" "}
+                <AskFirstRule />
                 <Show when={props.follow}> The Coordinator will automatically review worker reports if permitted.</Show>
               </p>
               <Show when={step() === "failed"}>

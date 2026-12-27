@@ -302,6 +302,18 @@ pub(super) fn finished_own(
     })
 }
 
+pub(super) fn worker_limit(owner: &Owner, finished: bool, cli: Option<&str>) -> Value {
+    if !matches!(owner, Owner::Bot(..)) {
+        return limit_reached(finished, cli);
+    }
+    let advice = if finished {
+        "Four workers are open. Use agent_assign for a finished worker."
+    } else {
+        "Four workers are running. Report the limit and end this turn."
+    };
+    json!({"status":"limit_reached","advice":advice})
+}
+
 pub(super) fn limit_reached(finished_own: bool, cli: Option<&str>) -> Value {
     let program = crate::modules::agent_adapters::reach::program(cli);
     let advice = if finished_own {

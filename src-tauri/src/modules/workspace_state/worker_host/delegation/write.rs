@@ -268,7 +268,7 @@ pub(super) fn apply(
                 }
                 let finished = Caller::host_session(meta)
                     .is_ok_and(|host| allow::finished_own(live, &owner, &meta.id, epoch, &host));
-                Some(allow::limit_reached(finished, cli))
+                Some(allow::worker_limit(&owner, finished, cli))
             };
             let (result, fresh) = submit_agent_task(
                 c, tasklists, &meta.id, &request, created, team, &settings, capacity,

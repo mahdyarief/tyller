@@ -291,6 +291,20 @@ it("asks before it deletes a space with tabs and deletes an empty one at once", 
   vi.mocked(commands.workspaceClosePlan).mockResolvedValueOnce({
     ...plan,
     closeTabIds: [],
+    confirmSpace: true,
+  });
+  await controller.request(target);
+  flush();
+  const warning = await screen.findByRole("alertdialog", { name: "Delete Space?" });
+  expect(warning.textContent).toContain("Coordinator chat and memory");
+  expect(warning.textContent).toContain("Project files are kept");
+  controller.cancel();
+  flush();
+  expect(commands.workspaceClose).not.toHaveBeenCalled();
+
+  vi.mocked(commands.workspaceClosePlan).mockResolvedValueOnce({
+    ...plan,
+    closeTabIds: [],
   });
   await controller.request(target);
   flush();
