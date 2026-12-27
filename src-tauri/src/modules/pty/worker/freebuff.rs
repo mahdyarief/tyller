@@ -90,24 +90,36 @@ mod tests {
 
     #[test]
     fn one_pane_one_project_no_credentials_or_prompt() {
-        let env = ShellControlEnv {
+        // Match find_bundled_cli and the pane environment. A path beginning
+        // with / alone has no drive prefix on Windows and fails is_absolute.
+        let cli = crate::modules::fs::to_canon(
+            std::env::current_exe()
+                .unwrap()
+                .with_file_name(format!("tyller-cli{}", std::env::consts::EXE_SUFFIX)),
+        );
+        let mut env = ShellControlEnv {
             address: "unused".into(),
             token: "unused".into(),
             pane_id: 2,
-            cli_path: Some("/bin/tyller".into()),
+            cli_path: Some("tyller-cli".into()),
             cli_bin_dir: None,
         };
+        assert_eq!(
+            project(Some("fixture memory"), &manual(), Some(&env)).unwrap_err(),
+            "no_context"
+        );
+        env.cli_path = Some(cli.clone());
         let a = project(Some("fixture memory"), &manual(), Some(&env))
             .unwrap()
             .unwrap();
-        let b = stage("/bin/tyller", "").unwrap();
+        let b = stage(&cli, "").unwrap();
         let root = a.path().to_owned();
         assert_ne!(root, b.path());
         let cfg: serde_json::Value =
             serde_json::from_slice(&fs::read(root.join(".agents/mcp.json")).unwrap()).unwrap();
         assert_eq!(
             cfg,
-            serde_json::json!({"mcpServers":{"tyller_pane":{"command":"/bin/tyller","args":["mcp"]}}})
+            serde_json::json!({"mcpServers":{"tyller_pane":{"command":cli,"args":["mcp"]}}})
         );
         let text = fs::read_to_string(root.join("AGENTS.md")).unwrap();
         assert!(
