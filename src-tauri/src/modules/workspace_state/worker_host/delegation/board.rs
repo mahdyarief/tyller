@@ -9,6 +9,7 @@ pub(in super::super) struct Board {
     pub(super) declined: HashMap<String, String>,
     pub(in super::super) allow: Option<allow::Allowance>,
     pub(in super::super) events: super::super::super::coordinator_bot::events::Inbox,
+    #[cfg(any(unix, test))]
     receipts: HashMap<String, (String, Value)>,
     pub(super) claims: HashMap<String, (u64, Option<String>)>,
 }
@@ -37,6 +38,7 @@ impl Board {
             proposals: Default::default(),
             declined: Default::default(),
             allow: None,
+            #[cfg(any(unix, test))]
             receipts: Default::default(),
             claims: Default::default(),
         }
@@ -44,6 +46,7 @@ impl Board {
     pub(in super::super) fn current(&self, space: &str, root: &str, epoch: u64) -> bool {
         matches!(&self.owner,Owner::Bot(key,a) if key.id==space && key.root==root && *a==epoch)
     }
+    #[cfg(any(unix, test))]
     pub(in super::super) fn refresh_receipt(&self, result: &Value) -> Value {
         if let Some(id) = result["proposalId"].as_str() {
             let status = if self
@@ -67,6 +70,7 @@ impl Board {
         }
         result.clone()
     }
+    #[cfg(any(unix, test))]
     pub(in super::super) fn once(
         &mut self,
         op: &str,

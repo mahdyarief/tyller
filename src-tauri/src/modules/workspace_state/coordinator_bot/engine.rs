@@ -1,6 +1,13 @@
 use super::{grant::LaunchProof, TurnKey};
 use std::time::Duration;
 
+#[cfg_attr(
+    not(unix),
+    allow(
+        dead_code,
+        reason = "Only Unix engine adapters have a process transport"
+    )
+)]
 pub struct Start {
     pub app: tauri::AppHandle,
     pub key: TurnKey,
@@ -12,6 +19,13 @@ pub struct Start {
     pub bridge: LaunchProof,
 }
 
+#[cfg_attr(
+    not(unix),
+    allow(
+        dead_code,
+        reason = "Only Unix engine adapters have a process transport"
+    )
+)]
 pub enum Outcome {
     Completed,
     Interrupted,
@@ -19,6 +33,13 @@ pub enum Outcome {
     Uncertain,
 }
 
+#[cfg_attr(
+    not(unix),
+    allow(
+        dead_code,
+        reason = "Only Unix engine adapters have a process transport"
+    )
+)]
 pub enum EngineEvent {
     Started { thread: String, turn: String },
     Delta { item: String, text: String },

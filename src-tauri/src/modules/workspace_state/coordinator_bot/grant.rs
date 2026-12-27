@@ -37,7 +37,10 @@ pub struct Grant {
     pub expires: Instant,
 }
 
-use super::super::{team_store, worker_host};
+use super::super::team_store;
+#[cfg(unix)]
+use super::super::worker_host;
+#[cfg(unix)]
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -83,6 +86,13 @@ struct Entry {
     binding: Binding,
 }
 
+#[cfg_attr(
+    not(any(unix, test)),
+    allow(
+        dead_code,
+        reason = "Only Unix bridge exchange consumes proofs and establishes connections"
+    )
+)]
 enum Binding {
     Pending([u8; 32]),
     Connected(u64),
@@ -99,18 +109,21 @@ impl Drop for LaunchProof {
     }
 }
 
+#[cfg(any(unix, test))]
 pub struct VerifiedConnection {
     key: TurnKey,
     connection: u64,
     entries: Arc<Mutex<Entries>>,
 }
 
+#[cfg(any(unix, test))]
 impl Drop for VerifiedConnection {
     fn drop(&mut self) {
         drop_binding(self);
     }
 }
 
+#[cfg(any(unix, test))]
 impl VerifiedConnection {
     fn matches(&self, entry: &Entry) -> bool {
         entry.grant.key == self.key
@@ -138,6 +151,7 @@ impl Entries {
         Ok(LaunchProof(proof))
     }
 
+    #[cfg(any(unix, test))]
     fn consume(&mut self, proof: &[u8], connection: u64) -> Result<TurnKey, String> {
         let entry = self
             .0
@@ -151,6 +165,7 @@ impl Entries {
         Ok(entry.grant.key.clone())
     }
 
+    #[cfg(any(unix, test))]
     fn validate(
         &self,
         identity: &VerifiedConnection,
@@ -221,6 +236,7 @@ pub fn issue(app: &AppHandle, grant: Grant) -> Result<LaunchProof, String> {
     })
 }
 
+#[cfg(unix)]
 pub fn exchange(
     app: &AppHandle,
     proof: &[u8],
@@ -240,6 +256,7 @@ pub fn exchange(
     Ok(identity)
 }
 
+#[cfg(unix)]
 pub(super) fn authorized<T>(
     app: &AppHandle,
     identity: &VerifiedConnection,
@@ -274,12 +291,14 @@ pub(super) fn authorized<T>(
     result
 }
 
+#[cfg(any(unix, test))]
 fn drop_binding(identity: &VerifiedConnection) {
     if let Ok(mut entries) = identity.entries.lock() {
         entries.0.retain(|_, e| !identity.matches(e));
     }
 }
 
+#[cfg(unix)]
 pub fn check(
     app: &AppHandle,
     identity: &VerifiedConnection,
@@ -302,6 +321,7 @@ pub fn revoke(app: &AppHandle, key: &TurnKey) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(any(unix, test))]
 pub(crate) fn operations(identity: &VerifiedConnection) -> Vec<&'static str> {
     let Ok(entries) = identity.entries.lock() else {
         return vec![];
@@ -320,6 +340,7 @@ pub(crate) fn operations(identity: &VerifiedConnection) -> Vec<&'static str> {
         .collect()
 }
 
+#[cfg(unix)]
 pub(crate) fn dispatch(
     app: &AppHandle,
     identity: &VerifiedConnection,
@@ -429,17 +450,10 @@ impl AutoPermit {
     }
 }
 
+#[cfg(unix)]
 impl LaunchProof {
     pub fn launch(self, app: &AppHandle) -> Result<std::process::Child, String> {
-        #[cfg(unix)]
-        {
-            crate::modules::control::bot::launch(app, &self.0)
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = app;
-            Err(DENIED.into())
-        }
+        crate::modules::control::bot::launch(app, &self.0)
     }
 }
 

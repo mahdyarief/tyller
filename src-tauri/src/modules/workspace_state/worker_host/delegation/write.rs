@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(unix)]
 pub(in super::super::super) fn bot_write(
     s: &Session,
     app: &AppHandle,
