@@ -211,6 +211,8 @@ pub struct ChatSnapshot {
 pub enum ChatReply {
     Policy {
         rows: Vec<PolicyRow>,
+        #[specta(optional)]
+        unavailable: Option<String>,
     },
     Preview {
         review: String,
@@ -265,6 +267,13 @@ pub struct WakeStatus {
 
 #[derive(Debug, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(
+        dead_code,
+        reason = "The shared IPC schema includes Linux-only policy operations"
+    )
+)]
 pub enum PolicyEdit {
     List {},
     Remove {

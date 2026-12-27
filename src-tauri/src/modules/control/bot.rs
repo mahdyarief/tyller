@@ -116,7 +116,7 @@ fn public_error(reason: String) -> String {
         | "question_pending"
         | "stale_context"
         | "invalid_params"
-        | "not available on this platform" => reason,
+        | "direct actions are not available on this machine" => reason,
         _ if reason.starts_with("stale_context:{") && reason.len() < 256 => reason,
         _ => "permission_denied".into(),
     }

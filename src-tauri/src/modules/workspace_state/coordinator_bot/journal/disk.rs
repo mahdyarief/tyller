@@ -118,12 +118,14 @@ pub(super) fn decode(line: &[u8]) -> io::Result<(u64, ChatRecord)> {
 
 impl Disk {
     pub fn open(dir: &Path) -> io::Result<Self> {
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
             use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
+            let mut private = builder;
+            private.mode(0o700);
+            private
+        };
         match builder.create(dir) {
             Ok(()) => sync(dir.parent().unwrap())?,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}

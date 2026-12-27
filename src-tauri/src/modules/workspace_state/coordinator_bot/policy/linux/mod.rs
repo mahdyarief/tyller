@@ -11,6 +11,7 @@ pub(in super::super) use execute::exercise_review;
 mod files;
 mod recipe;
 pub(in super::super) use execute::call;
+pub(super) use recipe::probe;
 const DENY: &str = "not granted";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -239,6 +240,7 @@ pub(in super::super) fn edit(
         }
     }
     Ok(ChatReply::Policy {
+        unavailable: None,
         rows: rows
             .iter()
             .filter(|e| e.request.scope == scope && e.state != State::Once)

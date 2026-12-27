@@ -28,6 +28,7 @@ fn agents<'a>(
 }
 
 // The journal outlives the proposal board. A pending receipt cannot recreate a review.
+#[cfg(unix)]
 pub(in super::super) fn refresh_proposal(
     app: &AppHandle,
     owner: &Owner,

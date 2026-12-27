@@ -1,7 +1,9 @@
 //! The start is the durable claim. Only a matching completion permits replay of a result.
 use super::*;
+#[cfg(any(unix, test))]
 use serde_json::Value;
 
+#[cfg(any(unix, test))]
 const UNKNOWN: &str = "effect_uncertain";
 
 impl Index {
@@ -29,6 +31,7 @@ impl Index {
 }
 
 // Never persist prompts, advice, diagnostics, or arbitrary engine arguments.
+#[cfg(any(unix, test))]
 fn summary(value: &Value) -> String {
     let mut result = serde_json::Map::new();
     for field in [
@@ -51,6 +54,7 @@ fn summary(value: &Value) -> String {
     Value::Object(result).to_string()
 }
 
+#[cfg(any(unix, test))]
 pub(in super::super) fn once(
     workspace: &Path,
     key: &TurnKey,

@@ -400,7 +400,7 @@ fn worker_wake_waits_for_human_recipe_decision_and_counts_once() {
         },
     )
     .unwrap();
-    policy::edit(
+    let registration = policy::edit(
         &c,
         1,
         &PolicyEdit::Recipe {
@@ -412,8 +412,15 @@ fn worker_wake_waits_for_human_recipe_decision_and_counts_once() {
             minutes: 1,
             automatic: false,
         },
-    )
-    .unwrap();
+    );
+    if let Err(reason) = policy::capability() {
+        policy::assert_disabled(reason);
+        assert_eq!(registration.unwrap_err(), policy::UNAVAILABLE);
+        assert_eq!(h.starts.load(SeqCst), 0);
+        assert!(w.wake.spent.is_empty());
+        return;
+    }
+    registration.unwrap();
     report(&mut w, "run", None);
     w.reconcile(&*h, false).unwrap();
     let slot = Arc::new(Mutex::new(Some(w)));

@@ -14,6 +14,7 @@ mod auto;
 mod board;
 pub(super) use board::*;
 mod write;
+#[cfg(unix)]
 pub(in super::super) use write::bot_write;
 mod calls;
 mod dispatch;
