@@ -23,8 +23,13 @@ const topics = vi.hoisted(() => ({
   value: (() => undefined) as () => unknown,
   publish: (_value: unknown) => {},
 }));
+vi.mock("@/core/bindings", () => ({
+  commands: { coordinatorChat: async () => (await import("../coordinator-chat/fixtures")).reply({available:false}) },
+}));
 vi.mock("@/core/state", () => ({
+  useStateStreamToken: () => () => "open",
   useTopic: (name: string) => {
+    if (name.startsWith("chat:")) return {value: undefined};
     topics.names.push(name);
     onCleanup(() => topics.names.splice(topics.names.indexOf(name), 1));
     return {

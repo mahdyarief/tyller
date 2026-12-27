@@ -11,6 +11,8 @@ import {
   untrack,
 } from "solid-js";
 import { newRequestId } from "./approveGroup";
+import { EventLinks } from "./coordinator-chat/events";
+import type { WorkerSession } from "./WorkerPanel";
 import { describe, latest, prepend, visible } from "./coordinator-chat/history";
 import type {
   ChatChanged,
@@ -24,6 +26,7 @@ import {
 } from "@/core/bindings";
 
 export interface CoordinatorChatProps {
+  session?: WorkerSession;
   spaceId: string;
   activationEpoch: number;
 }
@@ -337,6 +340,7 @@ function Conversation(props: CoordinatorChatProps) {
                     <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">
                       {describe(r().item)[1]}
                     </p>
+                    <EventLinks item={r().item} session={props.session} />
                   </article>
                 )}
               </For>

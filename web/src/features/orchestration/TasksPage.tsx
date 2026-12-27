@@ -1,5 +1,6 @@
 import { Button } from "@/ui/button";
-import { For, Match, Show, Switch } from "solid-js";
+import { taskLinks } from "./coordinator-chat/events";
+import { For, Match, Show, Switch, onCleanup } from "solid-js";
 import TaskRow, { TaskItemRow } from "./TaskRow";
 import { createTaskListState, rowKey } from "./taskListState";
 import type { TasksPageProps } from "./taskListState";
@@ -13,6 +14,18 @@ export default function TasksPage(props: TasksPageProps) {
   maintainTaskOrder(taskState);
   const taskEntries: ReturnType<typeof createTaskEntries> = createTaskEntries(taskState);
   const { needsSpoken, entries, groupLabel, toggleOpened, openRow, setMenuOpen } = taskEntries;
+
+  taskLinks.set(session, (id) => {
+    const task = liveTasks().find((row) => row.id === id);
+    if (!task) return;
+    if (task.status === "done" || task.status === "canceled") setClosedOpen(true);
+    if (task.status === "planned") setPlannedLimit(liveTasks().length);
+    openRow(id);
+    setTimeout(() => taskState.listRef
+      ?.querySelector(`[data-task-id="${id}"]`)
+      ?.scrollIntoView?.({ block: "nearest" }));
+  });
+  onCleanup(() => taskLinks.delete(session));
 
   return (
     <section aria-label="Tasks" class="flex min-w-0 flex-col gap-3">
