@@ -127,6 +127,23 @@ it("shows unavailable agents with the reason", async () => {
   fireEvent.click(screen.getByText("Codex · CLI default"));
   await screen.findByText("Claude Code · Launcher unavailable");
 });
+it.each([false, true])("shows the OpenCode sandbox requirement or public model scope, ready=%s", async (available) => {
+  const initial = coordinatorReply();
+  mount(coordinatorReply({ agents: [...initial.access.agents, {
+    id: "opencode", label: "OpenCode", available,
+    reason: available ? null : "launcherUnavailable", models: [],
+  }] }));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  const row = await screen.findByRole("button", { name: /^Agent OpenCode/ }) as HTMLButtonElement;
+  expect(row.disabled).toBe(!available);
+  if (available) {
+    fireEvent.click(row);
+    await screen.findByText(/public models without your local profile/);
+    await screen.findByText("Review context");
+  } else {
+    expect(row.textContent).toContain("private procfs");
+  }
+});
 it("shows the active model without editing for view only", () => {
   mount(viewOnlyReply);
   expect(screen.getByText("Codex · CLI default · View only")).toBeTruthy();
