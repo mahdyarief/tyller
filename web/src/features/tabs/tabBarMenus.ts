@@ -1,3 +1,5 @@
+import { useContext } from "solid-js";
+import { OpenCoordinator } from "@/features/orchestration/coordinatorTab";
 import type { TabBarProps } from "./TabBar";
 import type { Tab_Serialize } from "@/core/commands";
 import { defaultShellPath } from "@/features/terminal/lib/shells";
@@ -13,6 +15,7 @@ import { workspaceAction } from "./workspaceAction";
 import type { createTabBarState, Popup } from "./tabBarState";
 
 export function createTabBarMenus(props: TabBarProps, tabState: ReturnType<typeof createTabBarState>) {
+  const openChat = useContext(OpenCoordinator);
   const { setPopup, setMenuOpen, setAllLanguages, tabs, mainOf, setEditing, closeTab, allLanguages, remote, openTab, drop } = tabState;
   function openMenu(popup: Popup) {
     setPopup(popup);
@@ -250,7 +253,14 @@ export function createTabBarMenus(props: TabBarProps, tabState: ReturnType<typeo
     },
     // /app/ lists the same items; those the browser cannot open stay idle.
     {
-      label: "Agents",
+      label: "Coordinator",
+      icon: BotIcon,
+      shortcut: props.shortcut?.("agents.togglePanel"),
+      disabled: !openChat || !props.spaceId,
+      select: () => openChat?.(),
+    },
+    {
+      label: "Launch terminal agent",
       icon: BotIcon,
       endIcon: ArrowRight01Icon,
       disabled: !props.onLaunchAgents,

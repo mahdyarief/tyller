@@ -48,7 +48,7 @@ it("does not infer assign or stop from browser input rights", async () => {
   mount();
   await screen.findByText("Hello");
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByText("Stop")).toBeNull();
+  expect(screen.queryByText("Stop reply")).toBeNull();
   expect(
     api.invoke.mock.calls.every(
       ([, args]) => args.request.action.kind === "snapshot",
@@ -59,7 +59,7 @@ it("does not infer assign or stop from browser input rights", async () => {
 it("targets Stop by turn and generation independently of assign", async () => {
   api.invoke.mockResolvedValue(reply({ activeTurn: "live", canStop: true }));
   mount();
-  fireEvent.click(await screen.findByText("Stop"));
+  fireEvent.click(await screen.findByText("Stop reply"));
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(
     api.invoke.mock.calls.some(
@@ -83,7 +83,7 @@ it("refetches after disconnection without an event and removes revoked controls"
   api.invoke.mockResolvedValue(reply({ canAssign: true, activeTurn: "t" }));
   mount();
   await screen.findByRole("textbox");
-  expect(screen.queryByText("Stop")).toBeNull();
+  expect(screen.queryByText("Stop reply")).toBeNull();
   connect(undefined);
   flush();
   expect(screen.getByText(/Disconnected/)).toBeTruthy();

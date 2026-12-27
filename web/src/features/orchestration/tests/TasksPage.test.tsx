@@ -221,7 +221,7 @@ it("groups each state, hides empty groups, and shows the coordinator line", asyn
   expect(within(needs).getByText("Question task")).toBeTruthy();
   const running = view.getByRole("region", { name: "Running" });
   expect(within(running).getByText("Running task")).toBeTruthy();
-  const done = view.getByRole("region", { name: "Done and failed" });
+  const done = view.getByRole("region", { name: "Finished" });
   for (const title of [
     "Done task",
     "Stopped task",
@@ -262,7 +262,7 @@ it("groups each state, hides empty groups, and shows the coordinator line", asyn
     onlyRunning.view.queryByRole("region", { name: "Needs you" }),
   ).toBeNull();
   expect(
-    onlyRunning.view.queryByRole("region", { name: "Done and failed" }),
+    onlyRunning.view.queryByRole("region", { name: "Finished" }),
   ).toBeNull();
   expect(
     onlyRunning.view.getByRole("region", { name: "Running" }),
@@ -630,7 +630,7 @@ it("moves a complete run to Done and keeps open tab, stop and follow up", async 
   };
   const { view, focus } = await mount({ initial: { ...base, runs: [run] } });
   expect(view.queryByRole("region", { name: "Running" })).toBeNull();
-  const done = view.getByRole("region", { name: "Done and failed" });
+  const done = view.getByRole("region", { name: "Finished" });
   expect(within(done).getByText("Finished task")).toBeTruthy();
   fireEvent.click(within(done).getByRole("button", { name: "Open tab" }));
   expect(focus).toHaveBeenCalledWith(8);
@@ -880,4 +880,19 @@ it("shows wrapping acceptance criteria above progress only when expanded", async
   expect(criteria?.textContent).toContain(doneMeans);
   expect(criteria?.className).toContain("overflow-wrap:anywhere");
   expect(criteria?.nextElementSibling?.textContent).toBe("Review");
+});
+
+it("groups a worker report awaiting review under Needs you", async () => {
+  const { view } = await mount({
+    initial: {
+      runs: [],
+      tasks: [{
+        id: 1, title: "Read marker", status: "waiting", revision: 1,
+        runs: ["worker"], note: "Reported, coordinator checks it", setBy: "tyller",
+      }],
+    },
+  });
+  await settle();
+  expect(view.getByRole("heading", { name: /Needs you/ })).toBeTruthy();
+  expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
 });

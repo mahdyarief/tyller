@@ -2,23 +2,44 @@ import { Button } from "@/ui/button";
 import { For, Match, Show, Switch } from "solid-js";
 import TaskRow, { TaskItemRow } from "./TaskRow";
 import { createTaskListState, rowKey } from "./taskListState";
-import type { TasksPageProps } from "./taskListState";
+import type { Entry, TasksPageProps } from "./taskListState";
 import { maintainTaskOrder } from "./taskOrder";
 import { createTaskEntries } from "./taskEntries";
 import WorkerWorktrees from "./WorkerWorktrees";
 
+// Keep stable task keys and the planned-page limit while combining active groups.
+function indexEntries(entries: Entry[]) {
+  const result: Entry[] = [];
+  let running: Entry | undefined;
+  for (const entry of entries) {
+    if (entry.kind !== "header" || entry.group === "needs_you" || entry.group === "closed") {
+      result.push(entry);
+    } else {
+      if (!running) {
+        running = { key: "h:running", kind: "header", group: "running", count: 0 };
+        result.push(running);
+      }
+      running.count = (running.count ?? 0) + (entry.count ?? 0);
+    }
+  }
+  return result;
+}
+
 export default function TasksPage(props: TasksPageProps) {
   const taskState: ReturnType<typeof createTaskListState> = createTaskListState(props);
-  const { closedOpen, liveTasks, session, setClosedOpen, neverRan, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
+  const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
   maintainTaskOrder(taskState);
   const taskEntries: ReturnType<typeof createTaskEntries> = createTaskEntries(taskState);
-  const { needsSpoken, entries, groupLabel, toggleOpened, openRow, setMenuOpen } = taskEntries;
+  const { needsSpoken, entries, toggleOpened, openRow, setMenuOpen } = taskEntries;
 
+  const hasWork = () => hasTaskList()
+    ? liveTasks().length > 0
+    : !!(session.runs().length || session.catalog()?.finished?.length);
   return (
     <section aria-label="Tasks" class="flex min-w-0 flex-col gap-3">
-      <Show when={neverRan()}>
+      <Show when={session.catalog() && !hasWork()}>
         <p class="break-words text-koma-dim">
-          Tell the coordinator what to do; it starts the workers.
+          No tasks yet.
         </p>
       </Show>
 
@@ -67,11 +88,11 @@ export default function TasksPage(props: TasksPageProps) {
             </Show>
             <Show when={done().length > 0}>
               <section
-                aria-label="Done and failed"
+                aria-label="Finished"
                 class="flex min-w-0 flex-col gap-1"
               >
                 <h3 class="flex items-center gap-2 border-b border-koma-border pb-1 text-[11px] font-semibold text-koma-dim">
-                  <span class="min-w-0 flex-1 truncate">Done and failed</span>
+                  <span class="min-w-0 flex-1 truncate">Finished</span>
                   <span>{done().length}</span>
                   <Show when={session.catalog()?.canClear}>
                     <Button
@@ -119,12 +140,12 @@ export default function TasksPage(props: TasksPageProps) {
             onPointerDown={() => holdFocus()}
             onClick={() => holdFocus()}
           >
-            <For each={entries()} keyed={(entry) => entry.key}>
+            <For each={indexEntries(entries())} keyed={(entry) => entry.key}>
               {(entry) => (
                 <Switch>
                   <Match when={entry().kind === "header"}>
                     <h3 class="flex min-w-0 items-center gap-2 border-b border-koma-border pt-2 pb-1 text-[11px] font-semibold text-koma-dim">
-                      <span>{groupLabel(entry().group ?? "")}</span>
+                      <span>{entry().group === "closed" ? "Finished" : entry().group === "needs_you" ? "Needs you" : "Running"}</span>
                       <span>{entry().count}</span>
                       <span class="min-w-0 flex-1" />
                       <Show when={entry().group === "closed"}>
@@ -181,7 +202,7 @@ export default function TasksPage(props: TasksPageProps) {
 
       <Show
         when={
-          session.worktreeRoot() &&
+          hasWork() &&
           session.onOpenWorktree &&
           session.worktreeRoot()
         }

@@ -196,7 +196,7 @@ it("drops private, foreign and stale agents", async () => {
   await vi.waitFor(() =>
     expect(ui.queryByRole("button", { name: /Claude Code/ })).toBeNull(),
   );
-  expect(ui.getByText(/^No agents here yet/)).toBeTruthy();
+  expect(ui.getByText(/^No terminal agents in this Space/)).toBeTruthy();
 });
 
 it("opens the native agent pane and excludes absent tabs", () => {
@@ -263,7 +263,7 @@ it("restores visible icons in order, dropping duplicate and stale ids", () => {
   const ui = render(() => <SidebarRail agentsEnabled view="agents" onSelect={vi.fn()} />);
   expect(
     ui.getAllByRole("button").map((b) => b.getAttribute("aria-label")),
-  ).toEqual(["Agents", "Files", "Customize sidebar"]);
+  ).toEqual(["Terminals", "Files", "Customize sidebar"]);
 });
 
 it("shows the coordinator, its workers indented once, then other agents", () => {
@@ -647,10 +647,21 @@ it("shows only the present state of an agent that went through several", () => {
   }
 });
 
+it("omits the terminal launcher while chatting", () => {
+  const ui = panel({
+    entities: {},
+    launch: vi.fn(),
+    activeTab: 4,
+    tabs: [{ id: 4, kind: "preview", url: "tyller://Coordinator" } as Tab_Serialize],
+  });
+  expect(ui.getByText("No terminal agents in this Space.")).toBeTruthy();
+  expect(ui.queryByRole("button", { name: "Launch terminal agent" })).toBeNull();
+});
+
 it("opens the launcher from the empty panel", () => {
   const launch = vi.fn();
   const ui = panel({ entities: {}, launch });
-  fireEvent.click(ui.getByRole("button", { name: "Launch agents" }));
+  fireEvent.click(ui.getByRole("button", { name: "Launch terminal agent" }));
   expect(launch).toHaveBeenCalledOnce();
 });
 
@@ -798,7 +809,7 @@ it("shows a worker that asked as needing the person, whatever its hooks say", ()
   expect(ui.getByLabelText("1 needs you")).toBeTruthy();
   setWorkers(board("reported"));
   flush();
-  expect(ui.getByLabelText("Fix it, Claude Code, idle")).toBeTruthy();
+  expect(ui.getByLabelText("Fix it, Claude Code, reported")).toBeTruthy();
   expect(ui.queryByLabelText(/needs? you$/)).toBeNull();
   setWorkers(board("free"));
   flush();

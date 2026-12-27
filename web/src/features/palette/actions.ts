@@ -317,7 +317,7 @@ export function paletteActions(ctx: Context): PaletteAction[] {
   if (ctx.launchAgents)
     actions.push({
       id: "agent.launch",
-      title: "Launch agents",
+      title: "Launch terminal agent",
       group: "AI",
       icon: TerminalIcon,
       run: ctx.launchAgents,

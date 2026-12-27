@@ -1,3 +1,4 @@
+import { coordinatorReply } from "../tests/fixtures/coordinator";
 import type {
   ChatRecord_Serialize,
   ChatSnapshot_Serialize,
@@ -23,6 +24,14 @@ export function record(
 export function reply(options: Partial<ChatSnapshot_Serialize> = {}) {
   return {
     kind: "snapshot" as const,
+    access: coordinatorReply({
+      active: { agentId: options.engine ?? "codex", modelId: null },
+      delegation: "notPermitted",
+      ready: options.available ?? true,
+      agents: coordinatorReply().access.agents.map(a => ({
+        ...a, available: a.id === (options.engine ?? "codex") && options.available !== false,
+      })),
+    }).access,
     snapshot: {
       change: { activationEpoch: 4, revision: 1, generation: 2 },
       engine: "codex" as const,
@@ -38,3 +47,26 @@ export function reply(options: Partial<ChatSnapshot_Serialize> = {}) {
     },
   };
 }
+
+export const memoryFixture = {
+  kind: "memory",
+  document: "index",
+  revision: "rev1",
+  text: "- 2026-01-01 Prefer concise answers",
+  topics: ["build"],
+  legacy: false,
+  author: "bot",
+} satisfies import("@/core/bindings").ChatReply_Serialize;
+
+export const memoryUpdateFixture = {
+  ...record(2, ""),
+  item: {
+    kind: "memoryUpdated",
+    document: "index",
+    fact: "Prefer concise answers",
+    first: true,
+    author: "bot",
+    change: "added",
+    undo: "undo1",
+  },
+} satisfies ChatRecord_Serialize;

@@ -256,7 +256,6 @@ export default function CoordinatorPage(props: {
   start: (provider: string, command: string) => void | Promise<void>;
   adopt: (tabId: number, pane: number) => void | Promise<void>;
 }) {
-  let terminal: HTMLDetailsElement | undefined;
   const session = props.session;
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const toggleSettings = () => setSettingsOpen((open) => !open);
@@ -281,7 +280,7 @@ export default function CoordinatorPage(props: {
   });
   // A Space without a stored team is off too, but its first Start turns it on.
   const showOff = () =>
-    mcpOff() && (present() || (session.config()?.revision ?? 0) > 0);
+    mcpOff() && (props.chat || present() || (session.config()?.revision ?? 0) > 0);
 
   const controls = () => (
     <section aria-label="Coordinator" class="flex min-w-0 flex-col gap-2">
@@ -296,7 +295,24 @@ export default function CoordinatorPage(props: {
         disabled={session.busy()}
         onEnd={() => void session.endAllow()}
       />
-      <details ref={terminal}>
+      <Show when={showOff()}>
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="min-w-0 flex-1">Agent commands are off</span>
+          <Show when={session.catalog()?.canManage}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={session.busy()}
+              onClick={() =>
+                void session.saveTeam((team) => ({ ...team, mcp: true }))
+              }
+            >
+              Turn on
+            </Button>
+          </Show>
+        </div>
+      </Show>
+      <details>
         <summary class="cursor-pointer">Terminal mode</summary>
         <div class="mt-2 flex min-w-0 flex-col gap-2">
           <Show when={present()}>
@@ -387,41 +403,41 @@ export default function CoordinatorPage(props: {
           <Show when={session.props.rules}>
             {(place) => <RulesRow session={session} place={place()} />}
           </Show>
-          <Show when={showOff()}>
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="min-w-0 flex-1">Agent commands are off</span>
-              <Show when={session.catalog()?.canManage}>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={session.busy()}
-                  onClick={() =>
-                    void session.saveTeam((team) => ({ ...team, mcp: true }))
-                  }
-                >
-                  Turn on
-                </Button>
-              </Show>
-            </div>
-          </Show>
         </div>
       </details>
     </section>
   );
   if (!props.chat) return controls();
+  // Mobile keyboards can shrink only the visual viewport, leaving 100dvh unchanged.
+  let frame!: HTMLDivElement;
+  createEffect(() => (props.focused ?? 1) > 0, (visible) => {
+    const viewport = window.visualViewport;
+    if (!viewport || !visible) return;
+    const updateHeight = () => {
+      const room = viewport.offsetTop + viewport.height - frame.getBoundingClientRect().top;
+      frame.style.maxHeight = viewport.scale === 1 ? `${Math.max(0, room)}px` : "";
+    };
+    updateHeight();
+    viewport.addEventListener("resize", updateHeight);
+    viewport.addEventListener("scroll", updateHeight);
+    window.addEventListener("resize", updateHeight);
+    return () => {
+      viewport.removeEventListener("resize", updateHeight);
+      viewport.removeEventListener("scroll", updateHeight);
+      window.removeEventListener("resize", updateHeight);
+      frame.style.maxHeight = "";
+    };
+  });
   return (
-    <CoordinatorChat
-      focused={props.focused}
-      toggleTasks={props.toggleTasks}
-      controls={controls}
-      openTerminal={() => {
-        if (!terminal) return;
-        terminal.open = true;
-        terminal.querySelector("summary")?.focus();
-      }}
-      session={session}
-      spaceId={session.props.spaceId}
-      activationEpoch={session.props.activationEpoch}
-    />
+    <div ref={frame} class="h-full min-h-0 min-w-0">
+      <CoordinatorChat
+        focused={props.focused}
+        toggleTasks={props.toggleTasks}
+        controls={session.props.enabled === false ? undefined : controls}
+        session={session}
+        spaceId={session.props.spaceId}
+        activationEpoch={session.props.activationEpoch}
+      />
+    </div>
   );
 }

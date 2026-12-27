@@ -1,3 +1,7 @@
+import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
+import { Portal } from "@solidjs/web";
+import { OpenCoordinator } from "./coordinatorTab";
+import { MessageForm } from "./WorkerHandoff";
 import Checkout from "./Checkout";
 import { Button } from "@/ui/button";
 import {
@@ -7,18 +11,35 @@ import {
   onCleanup,
   onSettled,
   Show,
-  untrack,
+  untrack, useContext,
 } from "solid-js";
 import { agentName, agentNames, TrustHint } from "./AgentSelect";
 import { ALLOW_AT_ONCE, ALLOW_TOTAL, errorText, MAX_WORKERS } from "./approveGroup";
 import StopRequests from "./StopRequests";
 import { TOOLS_NOTICE } from "./TaskRow";
-import {
-  createSession,
-  sessionKey,
-  setBars,
-  type WorkerSessionProps,
-} from "./WorkerPanel";
+import { createSession } from "./workerSession";
+import { sessionKey, setBars, type WorkerSessionProps } from "./workerSessionModel";
+
+// Move the existing decision surface, preserving its claim and request IDs.
+// A journal row can arrive before the matching approval. Hide only the task
+// represented by the live decision, never a completed worker report.
+const [review, setReview] = createSignal<{ key: string; tasks: number[]; question?: string }>();
+export function reviewing(key: string | undefined, task: string | null, run: string) {
+  const current = review();
+  return !!current && current.key === key &&
+    (current.tasks.some(id => String(id) === task) || (!!run && current.question === run));
+}
+
+const [destination, setDestination] = createSignal<{ key: string; node: HTMLDivElement; agents: () => Agent[] | undefined }>();
+export function DecisionSlot(props: { agents?: Agent[]; sessionKey: string; visible: boolean }) {
+  let node!: HTMLDivElement;
+  createEffect(() => props.visible, (visible) => {
+    if (!visible) return;
+    setDestination({ key: props.sessionKey, node, agents: () => props.agents });
+    return () => { setDestination((old) => old?.node === node ? undefined : old); };
+  });
+  return <div ref={node} class="empty:hidden" />;
+}
 
 export type ApprovalBarProps = WorkerSessionProps & {
   /** Whether this bar holds a decision that must keep it mounted. */
@@ -39,6 +60,8 @@ export default function ApprovalBar(props: ApprovalBarProps) {
 
 function Bar(props: ApprovalBarProps) {
   const session = createSession(props);
+  const openChat = useContext(OpenCoordinator);
+  const target = () => destination()?.key === session.key ? destination()?.node : undefined;
   onSettled(() => {
     if (untrack(() => props.standIn)) return;
     setBars((keys) => [...keys, session.key]);
@@ -47,6 +70,10 @@ function Bar(props: ApprovalBarProps) {
   });
   const [detailsOpen, setDetailsOpen] = createSignal(false);
   const [allow, setAllow] = createSignal(false);
+  createEffect(target, () => {
+    setAllow(false);
+    setDetailsOpen(false);
+  });
   const catalog = () => session.catalog();
   const proposals = () => catalog()?.proposals ?? [];
   const proposed = () => {
@@ -103,8 +130,18 @@ function Bar(props: ApprovalBarProps) {
   const stop = () => catalog()?.stops?.[0];
   const question = () =>
     session.runs().find((run) => run.status === "question");
+  createEffect(() => {
+    if (!target()) return;
+    const tasks = shown().flatMap(member => member.task == null ? [] : [member.task]);
+    const run = !activeGroup() && !stop() ? question()?.runId : undefined;
+    return { key: session.key, tasks, question: run };
+  }, (decision) => {
+    if (!decision) return;
+    setReview(decision);
+    return () => { setReview(old => old === decision ? undefined : old); };
+  });
   const showAllow = () =>
-    catalog()?.canAllow === true &&
+    !target() && catalog()?.canAllow === true &&
     catalog()?.approval !== "always" &&
     !session.group()?.claimed &&
     !session.group()?.approvalId;
@@ -126,7 +163,7 @@ function Bar(props: ApprovalBarProps) {
     const group = activeGroup();
     if (!group || session.busy()) return;
     const allowNow =
-      allow() && !session.group()?.claimed && !session.group()?.approvalId;
+      showAllow() && allow() && !session.group()?.claimed && !session.group()?.approvalId;
     setAllow(false);
     void session.approveProposals(group.ids, group.shown, allowNow);
   }
@@ -137,20 +174,41 @@ function Bar(props: ApprovalBarProps) {
     void session.declineProposals(group.ids);
   }
 
-  return (
+  const card = () => (
     <Show when={hasDecision()}>
       <section
         aria-label="Approval"
         aria-live="polite"
-        class="flex min-w-0 max-w-full flex-col gap-2 overflow-x-hidden border-t border-koma-accent bg-koma-panel p-2 text-xs text-koma-fg"
+        class={target()
+          ? "flex min-w-0 flex-col gap-2 rounded-xl border border-koma-border bg-koma-bg p-3 text-xs text-koma-fg shadow-xs"
+          : "flex min-w-0 max-w-full flex-col gap-2 overflow-x-clip border-t border-koma-accent bg-koma-panel p-2 text-xs text-koma-fg"}
       >
         <Show when={props.elsewhere}>
           <span class="truncate text-koma-dim">In Space {props.name}</span>
         </Show>
+        <Show when={!target() && !props.elsewhere && openChat}>
+          <Button size="sm" variant="ghost" class="self-start" onClick={() => openChat?.()}>Review in Coordinator</Button>
+        </Show>
+        <Show when={target() && activeGroup()}>
+          <For each={shown()}>
+            {(member) => (
+              <div class="min-w-0 [overflow-wrap:anywhere]">
+                <strong class="text-sm">Start {destination()?.agents()?.find(a => a.id === member.provider)?.label ?? agentName(member.provider)} for {member.title?.trim() || member.tabName}?</strong>
+                <p class="truncate">{member.checkout?.path || member.target || props.name || "This Space"}
+                  {member.placement === "worktree" ? " · Worktree" : member.placement === "shared" ? " · Shared folder" : ""}
+                </p>
+                <p class="line-clamp-2 text-koma-dim">Requested scope · {member.brief}</p>
+              </div>
+            )}
+          </For>
+          <p>Workers can change files and use your paid quota.</p>
+        </Show>
         <For each={shown()}>
           {(member) => (
             <Show when={!member.placementError} fallback={<span role="alert">{errorText(member.placementError)}</span>}>
-              <Checkout value={member.checkout} />
+              <Show when={!target() || detailsOpen() || member.checkout?.dirty || member.checkout?.lowDisk || session.group()?.changed}>
+                <Checkout value={member.checkout} />
+              </Show>
             </Show>
           )}
         </For>
@@ -229,10 +287,10 @@ function Bar(props: ApprovalBarProps) {
         </Show>
 
         <Show when={activeGroup()}>
-          <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div class="sticky bottom-0 flex min-w-0 flex-col gap-2 bg-inherit sm:flex-row sm:flex-wrap sm:items-center">
             <div class="flex w-full min-w-0 flex-col gap-0.5 sm:w-auto sm:flex-1">
-              <strong class="break-words">{summary()}</strong>
-              <span class="truncate text-koma-dim" title={agentsLine()}>
+              <Show when={!target()}><strong class="break-words">{summary()}</strong></Show>
+              <span class={target() ? "hidden" : "truncate text-koma-dim"} title={agentsLine()}>
                 {agentsLine()}
               </span>
               <TrustHint
@@ -242,7 +300,7 @@ function Bar(props: ApprovalBarProps) {
             </div>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <Button
-                size="sm"
+                size="sm" class={target() ? "order-last max-sm:min-h-11" : "max-sm:min-h-11"}
                 variant="outline"
                 aria-expanded={
                   detailsOpen() || session.group()?.changed ? "true" : "false"
@@ -258,12 +316,12 @@ function Bar(props: ApprovalBarProps) {
                 size="sm"
                 variant="outline"
                 disabled={session.busy()}
-                onClick={decline}
+                class="max-sm:min-h-11" onClick={decline}
               >
                 Decline
               </Button>
-              <Button size="sm" disabled={session.busy()} onClick={approve}>
-                Approve {wants()}
+              <Button class={target() ? "order-first max-sm:min-h-11" : "max-sm:min-h-11"} size="sm" disabled={session.busy()} onClick={approve}>
+                {target() ? wants() === 1 ? "Start worker" : `Start ${wants()} workers` : `Approve ${wants()}`}
               </Button>
             </div>
           </div>
@@ -284,12 +342,16 @@ function Bar(props: ApprovalBarProps) {
         <Show when={!activeGroup() && !stop() && question()}>
           {(run) => (
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <strong class="break-words">{run().tabName} asks</strong>
+              <div class="flex min-w-0 basis-full flex-col gap-0.5">
+                <strong class="break-words">{run().title || run().tabName} asks</strong>
                 <span class="break-words text-koma-dim">
                   {run().report ?? "Needs your answer"}
                 </span>
               </div>
+              <Show when={target() && run().canSend && !run().byHand && run().recipient !== "coordinator" && run().questionRevision != null}>
+                <MessageForm scope={session.scope} run={run()} disabled={session.busy()}
+                  send={session.send} onSnapshot={session.setRuns} />
+              </Show>
               <Show when={run().tabId !== undefined}>
                 <Button
                   size="sm"
@@ -299,7 +361,7 @@ function Bar(props: ApprovalBarProps) {
                     if (tabId !== undefined) session.focus(tabId);
                   }}
                 >
-                  Open tab
+                  {target() ? "Open terminal" : "Open tab"}
                 </Button>
               </Show>
             </div>
@@ -312,6 +374,11 @@ function Bar(props: ApprovalBarProps) {
           </p>
         </Show>
       </section>
+    </Show>
+  );
+  return (
+    <Show keyed when={target()} fallback={card()}>
+      {(node: HTMLDivElement) => <Portal mount={node}>{card()}</Portal>}
     </Show>
   );
 }

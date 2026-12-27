@@ -1,6 +1,6 @@
 import { createEffect, untrack } from "solid-js";
 import type { TaskItem } from "./WorkerPanel";
-import { GROUPS } from "./taskListState";
+import { GROUPS, taskGroup } from "./taskListState";
 import type { createTaskListState } from "./taskListState";
 
 export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListState>) {
@@ -78,7 +78,7 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
         const task = byId.get(Number(key.slice(2)));
         if (!task) return undefined;
         if (closedStatus(task)) return GROUPS.length;
-        const index = GROUPS.findIndex((item) => item.key === task.status);
+        const index = GROUPS.findIndex((item) => item.key === taskGroup(task));
         return index >= 0 ? index : undefined;
       }
       return undefined;
@@ -111,7 +111,7 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
     const insertTask = (key: string, task: TaskItem) => {
       const group = closedStatus(task)
         ? "closed"
-        : GROUPS.find((item) => item.key === task.status)?.key;
+        : GROUPS.find((item) => item.key === taskGroup(task))?.key;
       if (!group) return;
       const headerKey = `h:${group}`;
       if (!present.has(headerKey)) insertHeader(headerKey);

@@ -30,7 +30,7 @@ type Props = {
   searchTarget?: SearchTarget | null;
   searchShortcut?: string;
   registerSearchFocus?: (focus: (() => void) | undefined) => void;
-  /** The Agents header button, rendered left of Settings. */
+  /** The Coordinator header button, rendered left of Settings. */
   agentsButton?: (compact: Accessor<boolean>) => Element;
 };
 
@@ -62,7 +62,7 @@ export function Header(props: Props) {
     <div
       ref={root}
       data-tauri-drag-region=""
-      class={`hit-dense [--hit-height:36px] flex h-10 shrink-0 items-center gap-1.5 max-md:gap-1 sm:h-9 border-b border-koma-border bg-koma-panel select-none ${IS_MAC ? "pr-2 pl-20" : "pr-0 pl-2"}`}
+      class={`hit-dense [--hit-height:36px] flex h-11 shrink-0 items-center gap-1.5 max-md:gap-1 sm:h-9 border-b border-koma-border bg-koma-panel select-none ${IS_MAC ? "pr-2 pl-20" : "pr-0 pl-2"}`}
     >
       <div class="flex shrink-0 items-center gap-0.5">
         <Button

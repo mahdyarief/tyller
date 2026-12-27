@@ -1,7 +1,7 @@
-import { Dialog } from "@/ui/dialog";
-import { Select } from "@/ui/select";
-import { createSignal, Show } from "solid-js";
 import type {
+  ChatAccess_Serialize as Access,
+  ChatChoice_Serialize as Choice,
+  ChatAgent_Serialize as Agent,
   ChatAction,
   ChatEngine,
   ChatRecord_Serialize,
@@ -9,194 +9,291 @@ import type {
   ChatSnapshot_Serialize,
   Sharing,
 } from "@/core/bindings";
+import { AgentPicker, choiceLabel } from "./AgentPicker";
+import { Dialog } from "@/ui/dialog";
+import { createSignal, createEffect, For, Show, untrack } from "solid-js";
 import { Button } from "@/ui/button";
 import { describe } from "./history";
 
-export function engines(profiles: { id: string }[]) {
-  return profiles
-    .map((p) => p.id)
-    .filter((id): id is ChatEngine => id === "codex" || id === "claude");
-}
-export function name(engine: ChatEngine) {
-  return engine === "claude" ? "Claude Code" : "Codex";
+export function name(engine: ChatEngine, agents?: Agent[]) {
+  return agents?.find((agent) => agent.id === engine)?.label ?? engine;
 }
 const actions: Record<string, string> = {
   quota_exhausted:
     "Quota exhausted. Wait for the limit to reset or select another engine.",
   login_required: "Sign in using the CLI, then send a new message.",
-  model_unavailable: "Model not available for this CLI. Clear the Coordinator model setting to use the CLI default.",
-  engine_bridge_missing: "The bundled tyller-cli executable is missing or cannot run.",
+  model_unavailable: "Model not available for this CLI. Choose CLI default.",
+  engine_bridge_missing:
+    "The bundled tyller-cli executable is missing or cannot run.",
   engine_bridge_spawn: "Tyller could not start the bundled tyller-cli bridge.",
   engine_bridge_failed: "The private tyller-cli bridge handshake failed.",
-  engine_grant_failed: "Tyller could not authorize agent commands for this turn.",
-  engine_stage_failed: "Tyller could not prepare the isolated engine directory.",
+  engine_grant_failed:
+    "Tyller could not authorize agent commands for this turn.",
+  engine_stage_failed:
+    "Tyller could not prepare the isolated engine directory.",
   engine_spawn_failed: "The Python 3 engine supervisor could not start.",
+  engine_tool_mismatch: "The local tool list does not match this version of Tyller.",
   engine_startup_failed: "The engine did not complete its startup handshake.",
   engine_launch_failed: "Tyller could not initialize the engine process.",
-  engine_version_failed: "The CLI reported an unexpected version during startup.",
-  engine_code_host_failed: "Codex could not start codex-code-mode-host.",
+  engine_version_failed:
+    "The CLI reported an unexpected version during startup.",
+  engine_code_host_failed: "The agent could not start its tools.",
   engine_unavailable:
     "Check the CLI installation and verified launcher, or select another engine.",
   stale_context: "Settings changed. Review the engine and send a new message.",
   engine_operation_denied:
     "An operation was blocked. Check engine isolation before retrying.",
 };
-export function historyLabel(record: ChatRecord_Serialize) {
+export function historyLabel(record: ChatRecord_Serialize, agents?: Agent[]) {
   const { item, engine, model } = record;
-  const provider = name(engine);
-  const label = `${provider} · ${model || "default model"}`;
-  const [title, body] = describe(item);
-  if (item.kind === "assistant") return [title?.replace("Codex", label), body];
+  const label = choiceLabel(agents ?? [], { agentId: engine, modelId: model });
+  const [title, body] = describe(item, label);
   if (item.kind === "user") return [`You → ${label}`, body];
-  if (item.kind === "engineChanged") return [title, label];
   if (item.kind === "turn" && item.reason)
     return [title, actions[item.reason] ?? body];
   return [title, body];
 }
 
 type Preview = Extract<ChatReply_Serialize, { kind: "preview" }>;
+const stale = "The agent changed on another device. Review before sending.";
+const sharingOptions: [boolean, string][] = [
+  [true, "Recent conversation and tasks"],
+  [false, "Start without prior context"],
+];
+
 export function EngineSelector(props: {
   snapshot: ChatSnapshot_Serialize;
-  catalog: ChatEngine[];
   disabled: boolean;
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
   refresh: () => void;
+  access?: Access | null;
+  onHold?: (hold: boolean) => void;
 }) {
-  const [preview, setPreview] = createSignal<{
+  const [review, setReview] = createSignal<{
     data: Preview;
-    engine: ChatEngine;
-    generation: number;
+    choice: Choice;
+    stamp: string;
   }>();
-  const [sharing, setSharing] = createSignal<Sharing>("withoutNotes");
-  const [pending, setPending] = createSignal(false);
+  const [history, setHistory] = createSignal(true);
+  const [memory, setMemory] = createSignal(true);
+  const sharing = (): Sharing => history()
+    ? memory() ? "full" : "withoutNotes"
+    : memory() ? "empty" : "emptyWithoutMemory";
+  const [saving, setSaving] = createSignal(false);
   const [notice, setNotice] = createSignal("");
-  const options = () => engines(props.catalog.map((id) => ({ id })));
-  const blocked = () =>
-    props.disabled ||
-    pending() ||
-    props.snapshot.readOnly ||
+  const active = (): Choice =>
+    props.access?.active ?? { agentId: props.snapshot.engine, modelId: null };
+  const agents = () => props.access?.agents ?? [];
+  const editable = () =>
+    !props.snapshot.readOnly && !!props.access?.rights.manage && props.access.rights.send;
+  const busy = () =>
     !!props.snapshot.activeTurn ||
     ["awaitingApproval", "queued", "running", "accepted"].includes(
       props.snapshot.state ?? "",
     );
-  const current = () =>
-    preview()?.generation === props.snapshot.change.generation
-      ? preview()
-      : undefined;
-  async function select(engine: ChatEngine) {
-    if (blocked() || !options().includes(engine)) return;
-    const generation = props.snapshot.change.generation;
-    setPending(true);
+  const stamp = () =>
+    JSON.stringify([
+      props.snapshot.change.activationEpoch,
+      props.snapshot.change.generation,
+      props.access?.choiceRevision,
+      // Consuming a same-agent pending model keeps the next recipient unchanged.
+      props.access?.pending ?? active(),
+      editable(),
+    ]);
+  const [expected, setExpected] = createSignal<Choice>();
+  const blocked = () => props.disabled || saving() || !!expected() || !editable();
+  let previous = untrack(stamp);
+  createEffect(stamp, (value) => {
+    const selected = untrack(active);
+    if (value === previous) return;
+    previous = value;
+    const target = untrack(() => props.access?.pending) ?? selected;
+    const requested = untrack(expected);
+    const own =
+      requested &&
+      untrack(editable) &&
+      target.agentId === requested.agentId &&
+      target.modelId === requested.modelId;
+    setExpected(undefined);
+    setReview(undefined);
+    setNotice(own ? "" : stale);
+  });
+  createEffect(
+    () =>
+      (!!props.access?.pending && props.access.pending.agentId !== active().agentId) ||
+      !!expected() || !!review() || saving() || notice() === stale,
+    (hold) => { props.onHold?.(hold); },
+  );
+  function failed() {
+    setExpected(undefined);
+    setReview(undefined);
+    setNotice(stale);
+    props.refresh();
+  }
+  async function select(choice: Choice) {
+    if (
+      blocked() ||
+      !agents().some((a) => a.id === choice.agentId && a.available)
+    )
+      return;
+    const before = stamp();
+    const change = props.snapshot.change;
     setNotice("");
-    setPreview(undefined);
+    setExpected(undefined);
+    if (
+      !props.access?.pending &&
+      choice.agentId === active().agentId &&
+      choice.modelId === active().modelId
+    ) {
+      return;
+    }
+    setSaving(true);
     try {
+      setExpected(choice);
       const data = await props.request({
-        kind: "selectEngine",
-        engine,
-        generation,
+        kind: "setChoice",
+        engine: choice.agentId,
+        model: choice.modelId,
+        generation: change.generation,
+        revision: change.revision,
       });
-      if (data.kind !== "preview") throw Error();
-      setSharing("withoutNotes");
-      setPreview({ data, engine, generation });
+      if (data.kind === "changed") {
+        props.refresh();
+        return;
+      }
+      setExpected(undefined);
+      if (
+        data.kind !== "preview" ||
+        before !== stamp() ||
+        busy() ||
+        data.model !== choice.modelId
+      )
+        return failed();
+      setHistory(true);
+      setMemory(true);
+      setReview({
+        data,
+        choice,
+        stamp: before,
+      });
     } catch {
-      setNotice(
-        "Preview unavailable. Check Manage access and wait for pending turns or approvals.",
-      );
+      failed();
     } finally {
-      setPending(false);
+      setSaving(false);
     }
   }
   async function confirm() {
-    const p = current();
+    const p = review();
     if (!p || blocked()) return;
-    setPending(true);
+    if (p.stamp !== stamp() || busy()) return failed();
+    setSaving(true);
+    setExpected(p.choice);
     try {
       const result = await props.request({
         kind: "confirmEngine",
-        engine: p.engine,
-        generation: p.generation,
+        engine: p.choice.agentId,
+        generation: props.snapshot.change.generation,
         review: p.data.review,
         sharing: sharing(),
       });
-      if (result.kind !== "changed") throw Error();
-    } catch {
-      setNotice("Switch not confirmed. Refresh and review the context again.");
-    } finally {
-      setPending(false);
-      setPreview(undefined);
+      if (result.kind !== "changed") return failed();
+      setReview(undefined);
       props.refresh();
+    } catch {
+      failed();
+    } finally {
+      setSaving(false);
     }
   }
   return (
-    <div class="min-w-0">
-      <Show when={options().some((e) => e !== props.snapshot.engine)} fallback={<span>{name(props.snapshot.engine)}</span>}>
-        <Select<ChatEngine>
-          label="Chat engine"
-          value={props.snapshot.engine}
-          disabled={blocked()}
-          options={[...new Set([props.snapshot.engine, ...options()])].map(value => ({
-            value, label: name(value),
-          }))}
-          onChange={(value) => {
-            if (value !== props.snapshot.engine) void select(value);
-          }}
-        />
+    <div class="min-w-0 max-w-full text-xs">
+      <Show
+        keyed
+        when={editable() && stamp()}
+        fallback={
+          <span>
+            {props.access?.pending ? "Next message · " : ""}
+            {choiceLabel(agents(), props.access?.pending ?? active())} ·{" "}
+            {props.snapshot.canAssign && props.access?.rights.send !== false
+              ? "Changes not permitted"
+              : "View only"}
+          </span>
+        }
+      >
+        {(_stamp) => (
+          <AgentPicker
+            agents={agents()}
+            active={active()}
+            next={props.access?.pending ?? null}
+            busy={busy()}
+            disabled={blocked()}
+            select={select}
+            discover={(engine) => props.request({
+              kind: "listModels", engine, generation: props.snapshot.change.generation,
+            })}
+          />
+        )}
       </Show>
+      <Show when={props.access?.pending && props.access.pending.agentId !== active().agentId}>
+        <p role="status">{!editable() ? "A Space manager must confirm the next agent." : busy() ? "Review after this reply." : "Review the next agent before sending."}</p>
+      </Show>
+      <Show when={expected() && !review()}><p role="status">Waiting for the agent change…</p></Show>
       <Show when={notice()}>
         <p role="alert">{notice()}</p>
+        <Show when={props.access?.rights.send}>
+          <Button variant="ghost" onClick={() => setNotice("")}>Keep current choice</Button>
+        </Show>
       </Show>
-      <Show when={current()}>
+      <Show when={review()}>
         {(p) => (
           <Dialog
-            title={`Switch to ${name(p().engine)} · ${p().data.model ?? "default model"}`}
-            onDismiss={() => { if (!pending()) setPreview(undefined); }}
-            description="Your next message will include the context you choose here."
+            title={`Switch to ${choiceLabel(agents(), p().choice)}`}
+            onDismiss={() => {
+              if (!saving()) setReview(undefined);
+            }}
+            description="Choose what to share with your next message."
           >
             <div class="grid min-w-0 gap-3 text-xs">
-            <label>
-              <input
-                type="checkbox"
-                disabled={pending() || sharing() === "empty"}
-                checked={sharing() === "full"}
-                onChange={(e) =>
-                  setSharing(e.currentTarget.checked ? "full" : "withoutNotes")
-                }
-              />{" "}
-              Include approved notes
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                disabled={pending()}
-                checked={sharing() === "empty"}
-                onChange={(e) =>
-                  setSharing(e.currentTarget.checked ? "empty" : "withoutNotes")
-                }
-              />{" "}
-              Start with empty context
-            </label>
-            <details>
-              <summary class="cursor-pointer">Show context</summary>
-            <pre class="max-h-52 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {sharing() === "empty"
-                ? "No previous context."
-                : sharing() === "full"
-                  ? p().data.full
-                  : p().data.without_notes}
-            </pre>
-            </details>
-            <div class="flex flex-wrap gap-2">
-              <Button disabled={blocked()} onClick={() => void confirm()}>
-                Confirm switch to {name(p().engine)}
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={pending()}
-                onClick={() => setPreview(undefined)}
-              >
-                Cancel
-              </Button>
-            </div>
+              <For each={sharingOptions}>
+                {([value, label]) => (
+                  <label class="flex items-center gap-2 max-sm:min-h-11">
+                    <input
+                      type="radio"
+                      name="sharing"
+                      disabled={saving()}
+                      checked={history() === value}
+                      onChange={() => setHistory(value)}
+                    />
+                    {label}
+                  </label>
+                )}
+              </For>
+              <label class="flex items-center gap-2 max-sm:min-h-11">
+                <input type="checkbox" checked={memory()} disabled={saving()}
+                  onChange={(event) => setMemory(event.currentTarget.checked)} />
+                Include memory
+              </label>
+              <p class="text-koma-dim">Applies to the first message only. Instructions are always included.</p>
+              <details>
+                <summary class="cursor-pointer">Show context</summary>
+                <pre class="max-h-52 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {(history()
+                    ? memory() ? p().data.full : p().data.without_notes
+                    : memory() ? p().data.empty : p().data.empty_without_memory) || "No previous context."}
+                </pre>
+              </details>
+              <div class="flex flex-wrap gap-2">
+                <Button disabled={blocked()} onClick={() => void confirm()}>
+                  Confirm switch
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={saving()}
+                  onClick={() => setReview(undefined)}
+                >
+                  Cancel
+                </Button>
+              </div>
             </div>
           </Dialog>
         )}

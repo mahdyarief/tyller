@@ -170,10 +170,14 @@ impl Host for Fake {
     fn catalog(&self) -> Vec<ChatEngine> {
         vec![ChatEngine::Claude, ChatEngine::Codex]
     }
-    fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
+    fn policy(&self, c: &Context, _: ChatEngine) -> Result<context::Policy, String> {
         Ok(context::Policy {
             mcp: self.mcp.load(SeqCst),
-            instructions: self.data.lock().unwrap().rules.clone(),
+            instructions: if c.workspace.is_absolute() {
+                memory::Document::load(&memory::dir(c)?, "instructions")?.text
+            } else {
+                self.data.lock().unwrap().rules.clone()
+            },
             ..Default::default()
         })
     }
@@ -185,7 +189,10 @@ impl Host for Fake {
             ..Default::default()
         })
     }
-    fn notes(&self, _: &Context) -> Result<String, String> {
+    fn notes(&self, c: &Context) -> Result<String, String> {
+        if c.workspace.is_absolute() {
+            return context::notes(c);
+        }
         Ok("approved note".into())
     }
     fn available(&self, _: ChatEngine) -> bool {

@@ -523,8 +523,9 @@ it("anchors the agent launcher to the plus menu and restores its keyboard flow",
   const bounds = vi.spyOn(trigger, "getBoundingClientRect");
   const selectAgents = async () => {
     const menu = await screen.findByRole("menu");
-    const item = screen.getByRole("menuitem", { name: "Agents" });
+    const item = screen.getByRole("menuitem", { name: "Launch terminal agent" });
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("menu")));
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     fireEvent.keyDown(menu, { key: "ArrowDown" });
@@ -532,7 +533,7 @@ it("anchors the agent launcher to the plus menu and restores its keyboard flow",
     fireEvent.keyDown(item, { key: "Enter" });
     await vi.dynamicImportSettled();
     flush();
-    return screen.findByRole("dialog", { name: "Launch agents" });
+    return screen.findByRole("dialog", { name: "Launch terminal agent" });
   };
 
   trigger.focus();
@@ -561,7 +562,7 @@ it("anchors the agent launcher to the plus menu and restores its keyboard flow",
   fireEvent.keyDown(focused, { key: "Escape" });
   fireEvent.keyUp(focused, { key: "Escape" });
   await vi.waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "Launch agents" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Launch terminal agent" })).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
   expect(screen.queryByRole("menu")).toBeNull();
@@ -572,17 +573,17 @@ it("anchors the agent launcher to the plus menu and restores its keyboard flow",
       rows: query
         ? {
             mode: "commands",
-            rows: query.query === "Launch agents" ? ["agent.launch"] : [],
+            rows: query.query === "Launch terminal agent" ? ["agent.launch"] : [],
           }
         : null,
     }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Command palette" }));
   const search = await screen.findByRole("combobox");
-  fireEvent.input(search, { target: { value: "Launch agents" } });
-  await screen.findByRole("option", { name: "Launch agents" });
+  fireEvent.input(search, { target: { value: "Launch terminal agent" } });
+  await screen.findByRole("option", { name: "Launch terminal agent" });
   fireEvent.keyDown(search, { key: "Enter" });
-  const modal = await screen.findByRole("dialog", { name: "Launch agents" });
+  const modal = await screen.findByRole("dialog", { name: "Launch terminal agent" });
   expect(modal.getAttribute("aria-modal")).toBe("true");
 });
 
@@ -609,13 +610,13 @@ it("closes the agent launcher before opening CLI agents settings from Manage age
 
   render(() => <App registry={{ explorer: () => null, editor: () => null }} />);
   fireEvent.click(screen.getByRole("button", { name: "New tab" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Agents" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   await vi.dynamicImportSettled();
   flush();
-  await screen.findByRole("dialog", { name: "Launch agents" });
+  await screen.findByRole("dialog", { name: "Launch terminal agent" });
   fireEvent.click(screen.getByRole("button", { name: /Manage agents/ }));
   await vi.waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "Launch agents" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Launch terminal agent" })).toBeNull();
     expect(commands.openSettingsWindow).toHaveBeenCalledExactlyOnceWith(
       "cli-agents",
     );
@@ -763,7 +764,7 @@ it("names an unsaved editor in an inactive space and blocks global shortcuts dur
   );
 });
 
-it("updates the desktop Agents button and closes its panel when orchestration changes", async () => {
+it("opens Coordinator from the desktop shortcut, menu and header across permission changes", async () => {
   saveAgentSettings({ ...DEFAULT_AGENT_SETTINGS, builtins: hostBuiltins });
   const initial = {
     activeId: "a",
@@ -787,7 +788,7 @@ it("updates the desktop Agents button and closes its panel when orchestration ch
         },
       };
     if (name === "space:a")
-      return { value: { activeTabId: null, tabMru: [], tabs: [] } };
+      return { value: oneTab };
     return {};
   });
   const setEnabled = (enabled: boolean, revision: number) => {
@@ -803,49 +804,27 @@ it("updates the desktop Agents button and closes its panel when orchestration ch
     flush();
   };
   invokeMock.mockResolvedValue({ runs: [], canStart: true, canManage: true });
-  render(() => <App registry={{ explorer: () => null }} />);
-  const button = () =>
-    document.querySelector('button[title="Agents"][aria-expanded]');
-  const panel = () => screen.queryByRole("complementary", { name: "Agents" });
-  const shortcut = { key: "y", ctrlKey: true, shiftKey: true };
-
-  expect(button()).toBeNull();
-  fireEvent.keyDown(document.body, shortcut);
-  flush();
-  expect(panel()).toBeNull();
-
-  const palette = vi.mocked(commands.paletteQuery);
-  palette.mockImplementation(async (_, _scope, generation) => ({
-    generation,
-    rows: { mode: "commands", rows: [] },
-  }));
-  fireEvent.click(screen.getByRole("button", { name: "Command palette" }));
-  const search = await screen.findByRole("combobox");
-  const hasPanelCommand = () =>
-    palette.mock.calls.at(-1)?.[0]?.commands?.some(({ id }) => id === "agents.togglePanel");
-  await vi.waitFor(() => expect(hasPanelCommand()).toBe(false));
+  render(() => <App registry={{ explorer: () => null, editor: () => null }} />);
+  const button = () => screen.getByRole("button", { name: "Open Coordinator" });
+  const open = { kind: "openTab", spaceId: "a", tab: { kind: "preview", url: "tyller://Coordinator" }, activate: true };
+  expect(button().hasAttribute("aria-expanded")).toBe(false);
+  fireEvent.keyDown(document.body, { key: "y", ctrlKey: true, shiftKey: true });
+  expect(commands.workspaceCommand).toHaveBeenCalledWith(open);
+  await Promise.resolve();
+  vi.mocked(commands.workspaceCommand).mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Coordinator" }));
+  await vi.waitFor(() => expect(commands.workspaceCommand).toHaveBeenCalledWith(open));
   setEnabled(true, 3);
-  await vi.waitFor(() => expect(hasPanelCommand()).toBe(true));
-  fireEvent.keyDown(search, { key: "Escape" });
-  flush();
-  fireEvent.click(button()!);
-  expect(commands.workspaceCommand).toHaveBeenCalledWith({
-    kind: "openTab", spaceId: "a", tab: { kind: "preview", url: "tyller://Coordinator" }, activate: true,
-  });
-  if (button()?.getAttribute("aria-expanded") !== "true") fireEvent.keyDown(document.body, shortcut);
-  await screen.findByRole("complementary", { name: "Agents" });
+  vi.mocked(commands.workspaceCommand).mockClear();
+  fireEvent.click(button());
+  expect(commands.workspaceCommand).toHaveBeenCalledWith(open);
   setEnabled(false, 4);
-  expect(button()).toBeNull();
-  expect(panel()).toBeNull();
+  expect(button()).toBeTruthy();
   expect(document.querySelector("[data-panel-frame]")).toBeNull();
-
-  setEnabled(true, 5);
-  expect(button()?.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.keyDown(document.body, shortcut);
-  await screen.findByRole("complementary", { name: "Agents" });
 });
 
-it("starts one coordinator from the launcher's Can start workers choice", async () => {
+it("starts one coordinator from the launcher's Let this terminal coordinate workers choice", async () => {
   saveAgentSettings({ ...DEFAULT_AGENT_SETTINGS, builtins: hostBuiltins });
   const workspace = {
     activeId: "a",
@@ -887,10 +866,10 @@ it("starts one coordinator from the launcher's Can start workers choice", async 
   });
   render(() => <App registry={{ explorer: () => null, editor: () => null }} />);
   fireEvent.click(screen.getByRole("button", { name: "New tab" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Agents" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   await vi.dynamicImportSettled();
   const box = (await screen.findByRole("checkbox", {
-    name: "Can start workers",
+    name: "Let this terminal coordinate workers",
   })) as HTMLInputElement;
   expect(box.checked).toBe(false);
   fireEvent.click(box);

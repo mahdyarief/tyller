@@ -1,6 +1,6 @@
 import { Icon } from "@/ui/icon";
 import {
-  BotIcon,
+  ComputerTerminal02Icon,
   Flowchart01Icon,
   HierarchyIcon,
   Settings01Icon,
@@ -17,7 +17,7 @@ const views = [
   { id: "explorer", label: "Files", icon: FolderTreeIcon },
   { id: "source-control", label: "Git", icon: FolderGitTwoIcon },
   { id: "problems", label: "Problems", icon: Alert02Icon },
-  { id: "agents", label: "Agents", icon: BotIcon },
+  { id: "agents", label: "Terminals", icon: ComputerTerminal02Icon },
   { id: "diagrams", label: "Diagrams", icon: Flowchart01Icon },
   { id: "mind-maps", label: "Mind maps", icon: HierarchyIcon },
   { id: "desktop", label: "Desktop", icon: ComputerIcon },

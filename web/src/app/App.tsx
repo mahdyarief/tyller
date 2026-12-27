@@ -1,4 +1,4 @@
-import { isCoordinator } from "@/features/orchestration/coordinatorTab";
+import { isCoordinator, OpenCoordinator } from "@/features/orchestration/coordinatorTab";
 import { createCoordinatorTab } from "./coordinatorTab";
 import { createAppAgentActions } from "@/app/appAgentActions";
 import { createAppAgents } from "@/app/appAgents";
@@ -80,7 +80,7 @@ export function App(props: AppProps) {
   const withPlaces = { ...withState, ...createAppPlaces(withState) };
   const withFolders = { ...withPlaces, ...createAppFolders(withPlaces) };
   const withTabs = { ...withFolders, ...createAppTabs(withFolders) };
-  const withShortcuts = { ...withTabs, ...createAppShortcuts(withTabs) };
+  const withShortcuts = { ...withTabs, ...createAppShortcuts(withTabs, () => openChat()) };
   const withFiles = { ...withShortcuts, ...createAppFiles(withShortcuts) };
   const withViews = { ...withFiles, ...createAppViews(withFiles) };
   const withAgents = { ...withViews, ...createAppAgents(withViews) };
@@ -215,6 +215,7 @@ export function App(props: AppProps) {
     <div class="agents-ui contents">
       <Loading>
         <WorkerPanel
+          snapshot={chat ? undefined : app.workerSnapshot()}
           name={current.name}
           spaceId={current.spaceId}
           key={current.key}
@@ -241,12 +242,13 @@ export function App(props: AppProps) {
           setApprovalMode={setApprovalMode}
           close={closePanel}
           openRun={openRun()}
-          openChatTask={app.openChatTask}
+          openChatTask={current.enabled ? app.openChatTask : undefined}
           barInPanel={!chat && panelCovers()}
           chat={chat}
           focused={focused()}
           openChat={openChat}
-          toggleTasks={toggleAgentsPanel}
+          enabled={current.enabled}
+          toggleTasks={current.enabled ? toggleAgentsPanel : undefined}
         />
       </Loading>
     </div>
@@ -254,9 +256,9 @@ export function App(props: AppProps) {
   const Preview = app.registry.preview ?? app.previews.registry.preview;
   app.registry.preview = (pane) => (
     <Show when={isCoordinator(pane.tab)} fallback={<Preview {...pane} />}>
-      <Show keyed when={agentsContext()?.key} fallback={<p class="p-3 text-xs">Enable Agents in this Space to use Coordinator.</p>}>
+      <Show keyed when={panelContext()?.key}>
         {(_key: string) => {
-          const context = untrack(agentsContext);
+          const context = untrack(panelContext);
           return context && workerView(context, true, () =>
             pane.visible && space()?.activeTabId === pane.tab.id && !panelCovers() ? focusRequest() : 0);
         }}
@@ -315,11 +317,11 @@ export function App(props: AppProps) {
             refs.focusSearch = fn;
           }}
           agentsButton={(compact) => (
-            <Show when={agentsContext()}>
+            <Show when={panelContext()}>
               {(context) => (
                 <AgentsButton
                   compact={compact}
-                  open={panelKind() === "agents"}
+                  open={isCoordinator(app.active())}
                   on={context().enabled}
                   key={context().key}
                   spaceId={context().spaceId}
@@ -449,7 +451,7 @@ export function App(props: AppProps) {
       settings={(native ? prefs?.value : remotePrefs?.value) ?? undefined}
       environment={environment()}
     >
-      {shell()}
+      <OpenCoordinator value={openChat}>{shell()}</OpenCoordinator>
     </LspProvider>
   );
 }

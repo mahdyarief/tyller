@@ -1,0 +1,223 @@
+//! A journal identity is data. Only a compiled entry can turn one into a launcher.
+use super::*;
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, specta::Type)]
+#[specta(transparent)]
+pub struct ChatEngine(#[specta(type = String)] [u8; 64]);
+
+impl ChatEngine {
+    const fn new(id: &str) -> Self {
+        let mut bytes = [0; 64];
+        let mut i = 0;
+        while i < id.len() {
+            bytes[i] = id.as_bytes()[i];
+            i += 1;
+        }
+        Self(bytes)
+    }
+
+    pub fn id(&self) -> &str {
+        std::str::from_utf8(&self.0)
+            .expect("ASCII agent id")
+            .trim_end_matches('\0')
+    }
+
+    pub(super) fn entry(self) -> Option<&'static Entry> {
+        entries().find(|entry| entry.id == self)
+    }
+
+    pub(super) fn historical<'de, D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(d)?;
+        if !tyller_state::settings::valid_agent_id(&id) {
+            return Err(serde::de::Error::custom("invalid agent"));
+        }
+        Ok(Self::new(&id))
+    }
+
+    #[allow(non_upper_case_globals)]
+    pub const Codex: Self = Self::new("codex");
+    #[allow(non_upper_case_globals)]
+    pub const Claude: Self = Self::new("claude");
+}
+
+impl Serialize for ChatEngine {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.id())
+    }
+}
+impl<'de> Deserialize<'de> for ChatEngine {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Self::historical(d)?
+            .entry()
+            .map(|e| e.id)
+            .ok_or_else(|| serde::de::Error::custom("unregistered agent"))
+    }
+}
+
+pub(super) struct Entry {
+    pub id: ChatEngine,
+    pub label: &'static str,
+    pub available: fn() -> bool,
+    catalog: fn(ChatEngine) -> Result<(models::Key, models::Discover), String>,
+    pub adapter: fn(engine::Request) -> Result<Box<dyn engine::Stream>, String>,
+    pub resume: bool,
+    pub tools: bool,
+    pub stream: bool,
+    // Equal destinations permit model changes without a context handover.
+    pub destination: &'static str,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub profile: Option<&'static launch::Spec>,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub discover: fn(std::process::Command) -> Result<Vec<ChatModel>, String>,
+    #[cfg(unix)]
+    pub failure: fn(&serde_json::Value) -> String,
+}
+
+pub(super) const DEFAULT: ChatEngine = ChatEngine::Codex;
+static ENTRIES: &[Entry] = &[
+    Entry {
+        id: ChatEngine::Codex,
+        label: "Codex",
+        catalog: models::native,
+        available: || codex::Codex.available(),
+        adapter: |r| engine::native(&codex::Codex, r),
+        resume: false,
+        tools: true,
+        stream: true,
+        destination: "codex",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        profile: Some(&launch::CODEX),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        discover: models::codex,
+        #[cfg(unix)]
+        failure: codex_failure,
+    },
+    Entry {
+        id: ChatEngine::Claude,
+        label: "Claude Code",
+        catalog: models::native,
+        available: || claude::Claude.available(),
+        adapter: |r| engine::native(&claude::Claude, r),
+        resume: true,
+        tools: true,
+        stream: true,
+        destination: "claude",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        profile: Some(&launch::CLAUDE),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        discover: models::claude,
+        #[cfg(unix)]
+        failure: claude_failure,
+    },
+    #[cfg(test)]
+    fixture::ENTRY,
+];
+
+pub(super) fn entries() -> impl Iterator<Item = &'static Entry> {
+    ENTRIES.iter()
+}
+
+#[cfg(test)]
+pub(super) mod fixture;
+pub(super) mod models;
+
+#[cfg(unix)]
+fn codex_failure(error: &serde_json::Value) -> String {
+    let info = &error["codexErrorInfo"];
+    match (error["code"].as_i64(), info.as_str()) {
+        (_, Some("modelNotFound" | "modelUnavailable" | "unsupportedModel")) => "model_unavailable",
+        (Some(429), _) | (_, Some("usageLimitExceeded")) => "quota_exhausted",
+        (Some(401), _) | (_, Some("unauthorized")) => "login_required",
+        _ => "engine_failed",
+    }
+    .into()
+}
+
+#[cfg(unix)]
+fn claude_failure(v: &serde_json::Value) -> String {
+    match v["error"].as_str() {
+        Some("authentication_failed" | "authentication_error" | "unauthorized") => "login_required",
+        Some("rate_limit" | "rate_limit_error" | "billing_error" | "quota_exhausted") => {
+            "quota_exhausted"
+        }
+        _ => "engine_failed",
+    }
+    .into()
+}
+
+pub(super) fn bridge(
+    app: &AppHandle,
+    key: &TurnKey,
+    entry: &Entry,
+    enabled: bool,
+    automatic: bool,
+    memory: bool,
+) -> Result<Option<grant::LaunchProof>, String> {
+    if !enabled && (!memory || automatic) {
+        return if automatic {
+            Err("engine_grant_failed".into())
+        } else {
+            Ok(None)
+        };
+    }
+    if !entry.tools {
+        return Err("engine_grant_failed".into());
+    }
+    grant::issue(
+        app,
+        grant::Grant {
+            key: key.clone(),
+            tools: policy::tools()
+                .filter(|n| {
+                    if tyller_control_protocol::bot::MEMORY.contains(n) {
+                        memory
+                    } else {
+                        enabled
+                    }
+                })
+                .map(grant::ReadTool::parse)
+                .collect::<Result<_, _>>()
+                .map_err(|_| "engine_tool_mismatch")?,
+            expires: std::time::Instant::now() + std::time::Duration::from_secs(620),
+        },
+    )
+    .map(Some)
+    .map_err(|_| "engine_grant_failed".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_local_command_has_a_host_grant() {
+        for tool in tyller_control_protocol::bot::TOOLS {
+            assert!(grant::ReadTool::parse(tool).is_ok(), "unknown tool {tool}");
+        }
+        assert!(grant::ReadTool::parse("unknown").is_err());
+    }
+
+    #[test]
+    fn legacy_and_unknown_journal_ids_roundtrip_but_only_registered_commands_decode() {
+        for id in ["codex", "claude", "former-agent"] {
+            let value = serde_json::json!({
+                "version":1,"seq":1,"timestampMs":0,"revision":1,
+                "turn":null,"request":null,"source":"host","engine":id,"model":null,
+                "item":{"kind":"engineChanged","generation":2}
+            });
+            let r: ChatRecord = serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&r).unwrap(), value);
+            assert_eq!(r.engine.entry().is_some(), id != "former-agent");
+            let action = serde_json::json!({"kind":"selectEngine","engine":id,"generation":1});
+            assert_eq!(
+                serde_json::from_value::<ChatAction>(action).is_ok(),
+                id != "former-agent"
+            );
+        }
+        for e in entries() {
+            assert!(tyller_state::settings::valid_agent_id(e.id.id()));
+            assert_eq!(entries().filter(|other| other.id == e.id).count(), 1);
+        }
+    }
+}

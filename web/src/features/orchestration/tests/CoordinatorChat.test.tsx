@@ -9,15 +9,19 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatRequest } from "@/core/bindings";
+import { OpenCoordinator } from "../coordinatorTab";
+import ApprovalBar from "../ApprovalBar";
+import { coordinatorReply, viewOnlyReply, pendingReply } from "./fixtures/coordinator";
 import { CoordinatorChat } from "../CoordinatorChat";
 import CoordinatorPage from "../CoordinatorPage";
 import type { WorkerSession } from "../WorkerPanel";
 import { record, reply } from "../coordinator-chat/fixtures";
 
-const api = vi.hoisted(() => ({ request: vi.fn(), topic: vi.fn() }));
+const api = vi.hoisted(() => ({ workspace: vi.fn(), request: vi.fn(), topic: vi.fn() }));
 vi.mock("@/core/bindings", () => ({
   commands: { coordinatorChat: api.request },
 }));
+vi.mock("@/core/commands", () => ({ commands: { workspaceCommand: api.workspace } }));
 vi.mock("@/core/state", () => ({
   useTopic: api.topic,
   useStateStreamToken: () => token,
@@ -29,11 +33,11 @@ const mount = () =>
 beforeEach(() => {
   connect("open");
   publish(1);
-  api.topic.mockImplementation(() => ({
+  api.topic.mockImplementation((name: string) => name.startsWith("chat:") ? ({
     get value() {
       return { activationEpoch: 4, generation: 2, revision: revision() };
     },
-  }));
+  }) : {});
   api.request.mockResolvedValue(reply());
 });
 afterEach(() => {
@@ -154,7 +158,7 @@ it("preserves history and warns on corruption, low storage and interrupted turns
   for (const text of [/read-only/, /nearly full/, /Interrupted/])
     expect(screen.getByText(text)).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByText("Stop")).toBeNull();
+  expect(screen.queryByText("Stop reply")).toBeNull();
 });
 
 it("keeps history without Codex and opens terminal mode only by hand", async () => {
@@ -172,12 +176,15 @@ it("keeps history without Codex and opens terminal mode only by hand", async () 
   ));
   await screen.findByText("Hello");
   expect(screen.getByText(/Codex is unavailable/)).toBeTruthy();
-  expect(screen.getByText(/Codex 0.180.0 and its code-mode host/)).toBeTruthy();
+  expect(screen.getByText(/Install or sign in to Codex/)).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByText("Terminal mode")).toBeNull();
-  fireEvent.click(screen.getByText("Open terminal coordinator"));
+  fireEvent.click(screen.getByLabelText("Chat settings"));
   const summary = await screen.findByText("Terminal mode");
-  expect(summary.closest("details")?.open).toBe(true);
+  expect(summary.closest("details")?.open).toBe(false);
+  fireEvent.click(screen.getByText("Close settings"));
+  flush();
+  expect(screen.queryByText("Terminal mode")).toBeNull();
   expect(start).not.toHaveBeenCalled();
 });
 
@@ -197,9 +204,9 @@ it("accepts a stop receipt and refreshes the active turn", async () => {
     });
   });
   mount();
-  fireEvent.click(await screen.findByText("Stop"));
+  fireEvent.click(await screen.findByText("Stop reply"));
   await screen.findByText("Cancelled");
-  expect(screen.queryByText("Stop")).toBeNull();
+  expect(screen.queryByText("Stop reply")).toBeNull();
 });
 
 it("counts UTF-8 bytes before sending", async () => {
@@ -271,17 +278,17 @@ it("links offline reports to the current task and worker without starting a turn
       records: ["ours", "unknown"].map((run, i) => ({
         ...record(i+1, ""),
         turn: null,
-        item: {kind: "worker" as const, run, task: i ? "42" : "3", summary: "Report "+run},
+        item: {kind: "worker" as const, run, task: i ? "42" : "3", summary: `Report ${run}`},
       })),
     },
   }));
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} session={session} />);
   await screen.findByText("Report ours");
-  fireEvent.click(screen.getByText("Open task #3"));
-  fireEvent.click(screen.getByText("Open worker terminal"));
+  fireEvent.click(screen.getByText("Open task"));
+  fireEvent.click(screen.getByText("Open terminal"));
   expect(open).toHaveBeenCalledWith(3);
   expect(focus).toHaveBeenCalledWith(81);
-  expect(screen.queryByText("Open task #42")).toBeNull();
+  expect(screen.getAllByText("Open task")).toHaveLength(1);
   expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
 });
 
@@ -293,9 +300,9 @@ it("opens empty history without inactive chat controls or launching a terminal",
     wake: { enabled: false, canManage: true },
   });
   mount();
-  await screen.findByText(/Send a message to start/);
-  expect(screen.getByText(/verified launcher/)).toBeTruthy();
-  expect(screen.queryByRole("button")).toBeNull();
+  await screen.findByText(/Codex is unavailable/);
+  expect(screen.queryByText(/What should we work on/)).toBeNull();
+  expect(screen.queryByText("Send")).toBeNull();
   expect(screen.queryByLabelText("Direct actions")).toBeNull();
   expect(api.request.mock.calls.every(([request]) => request.action.kind === "snapshot")).toBe(true);
 });
@@ -311,10 +318,10 @@ it("shows the CLI fallback and only offers engines the host can run", async () =
   expect(screen.getByRole("textbox")).toBeTruthy();
 });
 
-it("names the supported Claude build when the launcher is unavailable", async () => {
+it("offers a remedy when the launcher is unavailable", async () => {
   api.request.mockResolvedValue(reply({ engine: "claude", available: false }));
   mount();
-  await screen.findByText(/Claude Code 2.1.358/);
+  await screen.findByText(/Install or sign in to Claude Code/);
   expect(screen.queryByText(/CLI restrictions only/)).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
 });
@@ -322,11 +329,11 @@ it("names the supported Claude build when the launcher is unavailable", async ()
 it("shows the Codex fallback and the available Claude switch", async () => {
   api.request.mockResolvedValue({
     ...reply({ engine: "codex", cliOnly: true }),
-    engines: ["codex", "claude"],
+    access: coordinatorReply({ agents: pendingReply.access.agents }).access,
   });
   mount();
   await screen.findByText(/CLI restrictions only/);
-  expect(screen.getByRole("button", { name: "Chat engine Codex" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Codex · CLI default" })).toBeTruthy();
   expect(screen.getByRole("textbox")).toBeTruthy();
 });
 
@@ -349,7 +356,7 @@ it("keeps all four sections behind the chat gear", async () => {
 });
 
 it.each([
-  ["queued", "Waiting"], ["running", "Working"], ["completed", "Done"], ["failed", "Failed"],
+  ["queued", "Waiting for Codex…"], ["running", "Working…"], ["completed", ""], ["failed", "Sign in"],
 ] as const)("groups %s and effects under one status", async (state, label) => {
   api.request.mockResolvedValue(reply({ state, page: { nextBefore: null, records: [
     { ...record(1, ""), item: { kind: "turn", state: "accepted", reason: null } },
@@ -357,9 +364,134 @@ it.each([
     { ...record(3, ""), item: { kind: "turn", state, reason: state === "failed" ? "login_required" : null } },
   ] } }));
   mount();
-  const summary = (await screen.findByText(label)).closest("summary")!;
+  const summary = await screen.findByText("Technical details");
   expect(screen.getAllByRole("article")).toHaveLength(1);
-  if (state === "failed") expect(summary.textContent).toContain("Sign in");
+  if (label) expect(screen.getByText(new RegExp(label))).toBeTruthy();
+  expect(screen.queryByText("Done")).toBeNull();
+  expect(screen.queryByText(/Started · codex_turn/)).toBeNull();
   fireEvent.click(summary);
-  expect(screen.getByText(/Started · codex_turn/)).toBeTruthy();
+  await screen.findByText(/Started · codex_turn/);
+});
+
+it("fills a focused draft and protects IME, Shift+Enter and phone newlines", async () => {
+  api.request.mockResolvedValue(reply({ page: { records: [], nextBefore: null } }));
+  mount();
+  const box = await screen.findByRole("textbox") as HTMLTextAreaElement;
+  fireEvent.click(screen.getByText("Summarize recent changes"));
+  flush();
+  expect(box.value).toBe("Summarize recent changes");
+  expect(document.activeElement === box).toBe(true);
+  fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+  fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  fireEvent.keyDown(box, { key: "Enter" });
+  vi.unstubAllGlobals();
+  expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(api.request.mock.calls.at(-1)?.[0].action.kind).toBe("sendMessage");
+});
+
+it("queues a draft separately from stopping the current reply", async () => {
+  api.request.mockResolvedValue(reply({ activeTurn: "t", state: "running" }));
+  mount();
+  const box = await screen.findByRole("textbox");
+  expect(screen.queryByText("Send")).toBeNull();
+  fireEvent.input(box, { target: { value: "Next" } });
+  flush();
+  expect(screen.getByText("Stop reply")).toBeTruthy();
+  fireEvent.click(screen.getByText("Queue message"));
+  expect(api.request.mock.calls.at(-1)?.[0].action).toMatchObject({ kind: "sendMessage", text: "Next" });
+});
+
+it("requires explicit Manage consent on an unconfigured Space", async () => {
+  api.request.mockResolvedValue(coordinatorReply());
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={0} />);
+  fireEvent.click(await screen.findByLabelText("Chat settings"));
+  const allow = await screen.findByText("Allow workers");
+  expect(api.workspace).not.toHaveBeenCalled();
+  fireEvent.click(allow);
+  fireEvent.click(allow);
+  await waitFor(() => expect(api.workspace).toHaveBeenCalledExactlyOnceWith({
+    kind: "setOrchestration", spaceId: "a", enabled: true, activationEpoch: 0, expectedRevision: 0,
+  }));
+});
+
+it("keeps history for View without offering send or worker consent", async () => {
+  api.request.mockResolvedValue({ ...reply(), access: viewOnlyReply.access });
+  mount();
+  await screen.findByText("Hello");
+  expect(screen.getByText(/Ask the Space owner/)).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByText("Allow workers")).toBeNull();
+});
+
+it("shows a pending action without expanding settings and drops it on decision", async () => {
+  api.request.mockImplementation(async ({ action }: ChatRequest) =>
+    action.kind === "policy" ? { kind: "policy", rows: action.edit.kind === "list"
+      ? [{ id: "p", pending: true, detail: "Read report", remaining: 60 }] : [] }
+      : { ...reply({ state: "awaitingApproval", activeTurn: "t" }), policy_access: true });
+  mount();
+  await screen.findByText("Read report");
+  expect(screen.queryByText("Direct action permissions")).toBeNull();
+  fireEvent.click(screen.getByText("Allow once"));
+  await waitFor(() => expect(screen.queryByText("Read report")).toBeNull());
+  expect(api.request).toHaveBeenCalledWith(expect.objectContaining({
+    action: { kind: "policy", generation: 2, edit: { kind: "decide", id: "p", choice: "once" } },
+  }));
+});
+
+it("moves the same worker approval between chat and fallback", async () => {
+  const [focused, focus] = createSignal(1);
+  const session = { key: JSON.stringify(["boot", "a", 4]), props: { name: "Atlas" } } as WorkerSession;
+  const send = vi.fn(async () => ({ runs: [], proposals: [
+    { id: "p", member: { provider: "codex", tabName: "csv", title: "Fix CSV", brief: "Only src" } },
+  ] }));
+  const open = vi.fn(() => focus(2));
+  render(() => <OpenCoordinator value={open}>
+    <CoordinatorChat spaceId="a" activationEpoch={4} session={session} focused={focused()} />
+    <ApprovalBar key={session.key} elsewhere={false} spaceId="a" name="Atlas" bootId="boot" activationEpoch={4} send={send} />
+  </OpenCoordinator>);
+  const button = await screen.findByText("Start worker");
+  expect(button.closest('[aria-label="Space chat"]')).toBeTruthy();
+  expect(screen.getAllByLabelText("Approval")).toHaveLength(1);
+  expect(screen.getByText(/Requested scope/)).toBeTruthy();
+  focus(0);
+  flush();
+  expect(await screen.findByText("Approve 1")).toBeTruthy();
+  expect(screen.queryByText("Start worker")).toBeNull();
+  fireEvent.click(screen.getByText("Review in Coordinator"));
+  expect(open).toHaveBeenCalledOnce();
+  expect(await screen.findByText("Start worker")).toBeTruthy();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("answers the current worker question with both revisions, then removes the card", async () => {
+  const session = { key: JSON.stringify(["boot", "a", 4]), props: { name: "Atlas" } } as WorkerSession;
+  const send = vi.fn().mockResolvedValueOnce({ runs: [{
+    runId: "w", revision: 4, tabName: "Review", status: "question",
+    canSend: true, questionRevision: 3, report: "Which files?", choices: ["Only tests"],
+  }] }).mockResolvedValue({ runs: [] });
+  render(() => <>
+    <CoordinatorChat spaceId="a" activationEpoch={4} session={session} />
+    <ApprovalBar spaceId="a" bootId="boot" activationEpoch={4} send={send} />
+  </>);
+  fireEvent.click(await screen.findByText("Only tests"));
+  await waitFor(() => expect(screen.queryByText("Which files?")).toBeNull());
+  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({
+    kind: "sendMessage", runId: "w", revision: 4, questionRevision: 3,
+    message: "Only tests", requestId: expect.any(String),
+  }));
+});
+
+it("holds Enter and Send until a new recipient is reviewed", async () => {
+  api.request.mockResolvedValue(pendingReply);
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={0} />);
+  const box = await screen.findByRole("textbox") as HTMLTextAreaElement;
+  await screen.findByText("Next message · Claude Code · Sonnet");
+  fireEvent.input(box, { target: { value: "Keep this draft" } });
+  flush();
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(screen.getByText("Send").closest("button")?.disabled).toBe(true);
+  expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
+  expect(box.value).toBe("Keep this draft");
 });

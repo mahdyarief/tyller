@@ -138,7 +138,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             w.state(turn, state, reason)?;
             w.active = None;
             let change = w.refresh()?;
-            if state == TurnState::Completed && w.queue.is_empty() {
+            if state == TurnState::Completed
+                && w.queue.is_empty()
+                && !w.memory.changed
+                && job.include_memory
+            {
                 w.selection
                     .completed(&job, change.revision, output.thread.take());
             }
@@ -171,6 +175,7 @@ fn known_reason(reason: &str) -> Option<&str> {
         | "engine_bridge_spawn"
         | "engine_bridge_failed"
         | "engine_grant_failed"
+        | "engine_tool_mismatch"
         | "engine_stage_failed"
         | "engine_spawn_failed"
         | "engine_startup_failed"
@@ -198,6 +203,7 @@ fn pump(
             Ok(Some(Event::Started { thread, turn }))
                 if !started && !thread.is_empty() && !turn.is_empty() =>
             {
+                with_writer(slot, |w| w.memory.delivered(&job.context))?;
                 output.thread = Some(thread);
                 started = true
             }
@@ -270,6 +276,11 @@ impl Output {
             .map(|entry| entry.1.as_str())
             .collect::<Vec<_>>()
             .join("\n\n");
+        let text = if memory::check(&text).is_err() {
+            "[Sensitive output withheld]".to_owned()
+        } else {
+            text
+        };
         w.append(
             Some(turn),
             ChatItem::Assistant {

@@ -1,3 +1,4 @@
+import { statusLabel } from "@/features/orchestration/TaskStatus";
 import {
   type AgentEntity_Serialize,
   commands,
@@ -12,6 +13,7 @@ import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { Popover } from "@/ui/popover";
+import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import type { RemoteTab } from "@/web/tabs";
 import { HierarchyIcon, InformationCircleIcon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import {
@@ -55,8 +57,7 @@ export default function WorkspaceAgents(props: {
     !!props.local &&
     !!props.adopt &&
     row.leafId != null &&
-    !row.child &&
-    row.role !== "coordinator" &&
+    !row.role &&
     props.workers?.coordinator?.state !== "running";
   async function adopt(tabId: number, pane: number) {
     setAdoptError("");
@@ -151,14 +152,12 @@ export default function WorkspaceAgents(props: {
     groupByTab(rows(), activity()).flatMap((group) =>
       group.leaves.map((leaf) => {
         const row = leaf.row as Row;
-        // Prefer the folded, stale-replay-rejected status when we have one;
-        // fall back to the live row for untracked leaves.
-        const raw = leaf.activity?.raw ?? row.status;
-        const status = row.asks
-          ? "question"
-          : row.free && stateText(raw) !== "Needs you"
-            ? "free"
-            : raw;
+        // Worker task updates supersede terminal hooks, including delayed idle events.
+        if (row.role === "worker") return {
+          row, state: row.taskStatus ? statusLabel(row.taskStatus) : stateText(row.status),
+          updatedAt: row.changedAt,
+        };
+        const status = leaf.activity?.raw ?? row.status;
         // Its hooks are on but have not reported yet.
         const waits =
           status === "running" && !!row.silent && hooks()[row.silent] === "on";
@@ -180,11 +179,11 @@ export default function WorkspaceAgents(props: {
   onCleanup(() => clearInterval(timer));
   return (
     <section
-      aria-label="Workspace agents"
+      aria-label="Terminal agents"
       class="h-full overflow-y-auto text-xs"
     >
       <h2 class="flex h-9 items-center gap-2 border-b border-koma-border px-2">
-        Agents
+        Terminals
         <span class="min-w-0 flex-1 truncate text-koma-dim">{props.name}</span>
         <Show when={waiting()}>
           <span
@@ -213,17 +212,14 @@ export default function WorkspaceAgents(props: {
         keyed={(item) => rowKey(item.row)}
         fallback={
           <div class="flex flex-col items-start gap-2 p-3 text-koma-dim">
-            <p>
-              No agents here yet: type claude or codex in a terminal, or launch
-              one.
-            </p>
-            <Show when={props.launch}>
+            <p>No terminal agents in this Space.</p>
+            <Show when={props.launch && !props.tabs.some((tab) => tab.id === props.activeTab && isCoordinator(tab))}>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => props.launch?.()}
               >
-                Launch agents
+                Launch terminal agent
               </Button>
             </Show>
           </div>

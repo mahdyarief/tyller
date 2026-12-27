@@ -69,7 +69,7 @@ it("asks for its own count only while on and something waits, and names it", asy
   publish({ "workers:A": at(1, 0) });
   await settle();
   expect(send).not.toHaveBeenCalled();
-  name("Agents");
+  name("Open Coordinator");
 
   send.mockResolvedValue({ waiting: 2 });
   publish({ "workers:A": at(2, 3) });
@@ -77,25 +77,25 @@ it("asks for its own count only while on and something waits, and names it", asy
   expect(send.mock.calls).toEqual([
     [{ spaceId: "A", activationEpoch: 1, bootId: "boot", kind: "waiting" }],
   ]);
-  fireEvent.click(name("Agents, 2 waiting decisions"));
+  fireEvent.click(name("Open Coordinator, 2 decisions waiting"));
   expect(toggle).toHaveBeenCalledOnce();
 
   send.mockResolvedValue({ waiting: 1 });
   publish({ "workers:A": at(3, 2) });
   await settle();
-  name("Agents, 1 waiting decision");
+  name("Open Coordinator, 1 decision waiting");
 
   // Nothing waits any more: the count goes without another request.
   publish({ "workers:A": at(4, 0) });
   await settle();
-  name("Agents");
+  name("Open Coordinator");
   expect(send).toHaveBeenCalledTimes(2);
 
   setOn(false);
   flush();
   publish({ "workers:A": at(5, 2) });
   await settle();
-  expect(view.queryByRole("button")).toBeNull();
+  expect(view.getByRole("button", { name: "Open Coordinator" })).toBeTruthy();
   expect(send).toHaveBeenCalledTimes(2);
 });
 
@@ -107,7 +107,7 @@ it("shows nothing for another activation or a device that may decide nothing", a
   publish({ "workers:A": at(2, 1) });
   await settle();
   expect(send).toHaveBeenCalledOnce();
-  name("Agents");
+  name("Open Coordinator");
 });
 
 it("never shows a count or a late reply of one Space in another", async () => {
@@ -115,29 +115,30 @@ it("never shows a count or a late reply of one Space in another", async () => {
   send.mockResolvedValueOnce({ waiting: 1 });
   publish({ "workers:A": at(1, 1) });
   await settle();
-  name("Agents, 1 waiting decision");
+  name("Open Coordinator, 1 decision waiting");
   let late!: (result: { waiting: number }) => void;
   send.mockImplementationOnce(() => new Promise((r) => (late = r)));
   publish({ "workers:A": at(2, 3) });
   change("B");
   flush();
   expect(topics.names).toEqual(["workers:B"]);
-  name("Agents");
+  name("Open Coordinator");
   late({ waiting: 3 });
   await settle();
-  name("Agents");
+  name("Open Coordinator");
   view.unmount();
   expect(topics.names).toEqual([]);
 });
 
 it("keeps the word for wide headers and hides it visually when compact", () => {
   const wide = setup({ compact: false });
-  const word = wide.view.getByText("Agents");
+  const word = wide.view.getByText("Coordinator");
   expect(word.className).not.toContain("sr-only");
   wide.view.unmount();
   cleanup();
   const compact = setup({ compact: true });
-  const hidden = compact.view.getByText("Agents");
+  expect(compact.view.getByText("Coordinator").className).toContain("max-[379px]:hidden");
+  const hidden = compact.view.getByText("Open Coordinator");
   expect(hidden.className).toContain("sr-only");
-  compact.view.getByRole("button", { name: /Agents/ });
+  compact.view.getByRole("button", { name: /Open Coordinator/ });
 });

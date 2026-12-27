@@ -31,12 +31,7 @@ pub struct TurnKey {
     pub turn: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum ChatEngine {
-    Codex,
-    Claude,
-}
+pub use super::registry::ChatEngine;
 
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -49,6 +44,20 @@ pub struct ChatRequest {
 #[derive(Debug, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ChatAction {
+    MemoryRead {
+        generation: u64,
+        document: String,
+    },
+    MemorySave {
+        generation: u64,
+        document: String,
+        revision: String,
+        text: String,
+    },
+    MemoryUndo {
+        generation: u64,
+        undo: String,
+    },
     Policy {
         generation: u64,
         edit: PolicyEdit,
@@ -83,6 +92,16 @@ pub enum ChatAction {
         generation: u64,
         review: String,
         sharing: Sharing,
+    },
+    ListModels {
+        engine: ChatEngine,
+        generation: u64,
+    },
+    SetChoice {
+        engine: ChatEngine,
+        model: Option<String>,
+        generation: u64,
+        revision: u64,
     },
     SelectEngine {
         engine: ChatEngine,
@@ -119,9 +138,36 @@ impl TurnState {
     }
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum MemoryAuthor {
+    You,
+    Bot,
+    Outside,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum MemoryChange {
+    Added,
+    Corrected,
+    Forgotten,
+    Undone,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatItem {
+    MemoryUpdated {
+        document: String,
+        fact: String,
+        undo: String,
+        first: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        author: Option<MemoryAuthor>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change: Option<MemoryChange>,
+    },
     User {
         text: String,
         fingerprint: String,
@@ -147,6 +193,11 @@ pub enum ChatItem {
         task: Option<String>,
         summary: String,
     },
+    #[specta(skip)]
+    Choice {
+        pending: bool,
+        activation: u64,
+    },
     EngineChanged {
         generation: u64,
     },
@@ -171,6 +222,8 @@ pub struct ChatRecord {
     pub turn: Option<String>,
     pub request: Option<String>,
     pub source: String,
+    #[serde(deserialize_with = "ChatEngine::historical")]
+    #[specta(type = ChatEngine)]
     pub engine: ChatEngine,
     pub model: Option<String>,
     pub item: ChatItem,
@@ -208,9 +261,106 @@ pub struct ChatSnapshot {
     pub page: ChatPage,
 }
 
+#[derive(Clone, Debug, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatChoice {
+    pub agent_id: ChatEngine,
+    pub model_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct ChatModel {
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct ChatAgent {
+    pub id: ChatEngine,
+    pub label: String,
+    pub available: bool,
+    pub reason: Option<ChatReason>,
+    pub models: Vec<ChatModel>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatReason {
+    Disabled,
+    ViewOnly,
+    ReadOnly,
+    AgentDisabled,
+    LauncherUnavailable,
+    BridgeUnavailable,
+    SettingsUnavailable,
+}
+
+#[derive(Debug, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatRemedy {
+    AskOwner,
+    ChooseAgent,
+    CheckSettings,
+    CheckStorage,
+    RestartApp,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatDelegation {
+    AllowWorkers,
+    AllowCommands,
+    AskOwner,
+    Disabled,
+    NotPermitted,
+    Available,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatRights {
+    pub view: bool,
+    pub send: bool,
+    pub manage: bool,
+    pub approve: bool,
+    pub stop: bool,
+    pub delegate: bool,
+    pub terminal_mcp: bool,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatAccess {
+    #[specta(optional)]
+    pub choice_revision: Option<u64>,
+    pub ready: bool,
+    pub reason: Option<ChatReason>,
+    pub action: Option<ChatRemedy>,
+    pub rights: ChatRights,
+    pub delegation: ChatDelegation,
+    pub active: ChatChoice,
+    pub pending: Option<ChatChoice>,
+    pub agents: Vec<ChatAgent>,
+}
+
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    Memory {
+        document: String,
+        text: String,
+        revision: String,
+        topics: Vec<String>,
+        legacy: bool,
+        #[specta(optional)]
+        author: Option<MemoryAuthor>,
+    },
+    Models {
+        engine: ChatEngine,
+        models: Vec<ChatModel>,
+        remembered: Option<String>,
+        reason: Option<String>,
+    },
     Policy {
         rows: Vec<PolicyRow>,
         #[specta(optional)]
@@ -221,6 +371,10 @@ pub enum ChatReply {
         cursor: u64,
         full: String,
         without_notes: String,
+        #[specta(optional)]
+        empty: Option<String>,
+        #[specta(optional)]
+        empty_without_memory: Option<String>,
         model: Option<String>,
     },
     Archived {
@@ -228,6 +382,8 @@ pub enum ChatReply {
     },
     Snapshot {
         snapshot: ChatSnapshot,
+        #[specta(optional)]
+        access: Option<Box<ChatAccess>>,
         #[specta(optional)]
         wake: Option<WakeStatus>,
         #[specta(optional)]
@@ -253,6 +409,7 @@ pub enum Sharing {
     Full,
     WithoutNotes,
     Empty,
+    EmptyWithoutMemory,
 }
 
 #[derive(Debug, Serialize, Type)]

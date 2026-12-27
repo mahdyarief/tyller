@@ -152,7 +152,7 @@ const kinds = (send: Mounted["send"]) =>
 
 it("heads with the Space and shows one page without tabs or a worker form", async () => {
   const { view } = await mount();
-  expect(view.getByText("Agents · A")).toBeTruthy();
+  expect(view.getByText("Tasks · A")).toBeTruthy();
   expect(view.queryByRole("tab")).toBeNull();
   for (const name of ["Refresh", "Start...", "Add worker", "Review tasks"])
     expect(view.queryByRole("button", { name })).toBeNull();
@@ -166,13 +166,29 @@ it("heads with the Space and shows one page without tabs or a worker form", asyn
   ).toBeTruthy();
 });
 
-it("says how work starts only while no worker has run", async () => {
-  const line = "Tell the coordinator what to do; it starts the workers.";
+it("shows the empty state only when there are no tasks", async () => {
+  const line = "No tasks yet.";
   const fresh = await mount();
   expect(fresh.view.getAllByText(line)).toHaveLength(1);
   cleanup();
   const { view } = await mount({ initial: finishedJob });
   expect(view.queryByText(line)).toBeNull();
+});
+
+it("hides the chat shortcut on the active Coordinator tab and worktrees without tasks", async () => {
+  const openChat = vi.fn();
+  const { view } = await mount({
+    props: { openChat, worktreeRoot: "/repo", onOpenWorktree: vi.fn() },
+  });
+  const tabs = [{ id: 4, kind: "preview", url: "tyller://Coordinator" }];
+  topics.publish({ tabs, activeTabId: 4 });
+  expect(view.queryByText("Open Coordinator")).toBeNull();
+  expect(view.queryByText("Isolated Git worktrees")).toBeNull();
+  expect(view.getByRole("button", { name: "Tasks" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Sessions" })).toBeTruthy();
+  topics.publish({ tabs, activeTabId: 5 });
+  fireEvent.click(view.getByText("Open Coordinator"));
+  expect(openChat).toHaveBeenCalledOnce();
 });
 
 it("starts a coordinator in one click with the shown command and last agent", async () => {
@@ -201,7 +217,7 @@ it("starts a coordinator in one click with the shown command and last agent", as
   expect(view.getByText(/Runs:/).parentElement?.textContent).toContain(
     "codex --safe --full",
   );
-  fireEvent.click(view.getByRole("button", { name: "Start" }));
+  fireEvent.click(view.getByRole("button", { name: "Start terminal coordinator" }));
   await waitFor(() => expect(kinds(send)).toContain("startCoordinator"));
   const request = send.mock.calls.find(
     ([r]) => r.kind === "startCoordinator",
@@ -271,7 +287,7 @@ it("shows the reason and no start buttons without manage", async () => {
     props: { agents: [{ tabId: 7, pane: 3, name: "Claude", status: "idle" }] },
   });
   expect(view.getByText(/permission to manage this Space/)).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Start" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Start terminal coordinator" })).toBeNull();
   expect(view.queryByRole("button", { name: "Let it use workers" })).toBeNull();
 });
 

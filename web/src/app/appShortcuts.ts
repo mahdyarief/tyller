@@ -13,7 +13,7 @@ import {
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 /** Zoom, Settings and the keyboard shortcuts. */
-export function createAppShortcuts(app: AppTabs) {
+export function createAppShortcuts(app: AppTabs, openChat: () => void) {
   const {
     prefs,
     remote,
@@ -45,8 +45,7 @@ export function createAppShortcuts(app: AppTabs) {
     summary,
     entities,
     activateAgent,
-    agentsContext,
-    toggleAgentsPanel,
+    panelContext,
     close,
     refs,
     later,
@@ -216,7 +215,7 @@ export function createAppShortcuts(app: AppTabs) {
   });
   const handlers = createMemo(() => ({
     ...shellHandlers,
-    "agents.togglePanel": agentsContext() ? toggleAgentsPanel : undefined,
+    "agents.togglePanel": panelContext() ? openChat : undefined,
     ...runtimeHandlers(),
   }));
   const overrides = () => prefs?.value?.shortcuts;

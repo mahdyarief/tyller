@@ -198,7 +198,7 @@ const SHORTCUT_META: Omit<Shortcut, "defaultBindings">[] = [
   },
   {
     id: "agents.togglePanel",
-    label: "Toggle Agents panel",
+    label: "Open Coordinator",
     group: "General",
   },
   {

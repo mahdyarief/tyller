@@ -35,7 +35,7 @@ it("renders a modal dialog with view buttons", () => {
   expect(dialog.getAttribute("aria-modal")).toBe("true");
   expect(view.getByRole("button", { name: "Files" }).getAttribute("aria-pressed")).toBe("true");
   expect(view.getByRole("button", { name: /Git/ }).getAttribute("aria-pressed")).toBe("false");
-  expect(view.getByRole("button", { name: "Agents" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Terminals" })).toBeTruthy();
   expect(view.getByText("Explorer contents")).toBeTruthy();
 });
 

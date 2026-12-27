@@ -14,7 +14,7 @@ export function createWorkerSessionState(props: WorkerSessionProps, syncHeldGrou
   const key = sessionKey(scope);
   // Also used to withdraw a review while the panel closes.
   const send = untrack(() => props.send);
-  const [runs, setRuns] = createSignal<Run[]>([]);
+  const [runs, setRuns] = untrack(() => props.snapshot?.runs) ?? createSignal<Run[]>([]);
   const [confirmStop, setConfirmStop] = createSignal<{
     runId: string;
     tabName: string;
@@ -23,7 +23,7 @@ export function createWorkerSessionState(props: WorkerSessionProps, syncHeldGrou
   }>();
   const [busy, setBusy] = createSignal(false);
   const [config, setConfig] = createSignal<Team>();
-  const [catalog, setCatalog] = createSignal<WorkerResult>();
+  const [catalog, setCatalog] = untrack(() => props.snapshot?.catalog) ?? createSignal<WorkerResult>();
   const [error, setError] = createSignal("");
   const [continuing, showContinuing] = createSignal(continues.get(key));
   const setContinuing = (next: Continuing | undefined) => {
@@ -176,6 +176,7 @@ export function createWorkerSessionState(props: WorkerSessionProps, syncHeldGrou
     void relist();
   });
   onSettled(() => {
+    if (props.enabled === false) return;
     listNeeded = true;
     const flight = flights.get(key);
     if (flight) {

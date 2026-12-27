@@ -61,15 +61,11 @@ fn bridge_item(item: &Value) -> bool {
             .is_some_and(|tool| super::super::policy::bridge_tools().any(|name| name == tool))
 }
 
-fn failure(error: &Value) -> String {
-    let info = &error["codexErrorInfo"];
-    match (error["code"].as_i64(), info.as_str()) {
-        (_, Some("modelNotFound" | "modelUnavailable" | "unsupportedModel")) => MODEL,
-        (Some(429), _) | (_, Some("usageLimitExceeded")) => "quota_exhausted",
-        (Some(401), _) | (_, Some("unauthorized")) => "login_required",
-        _ => "engine_failed",
-    }
-    .into()
+fn failure(value: &Value) -> String {
+    (super::super::ChatEngine::Codex
+        .entry()
+        .expect("registered adapter")
+        .failure)(value)
 }
 
 impl Session {
@@ -210,7 +206,8 @@ impl Session {
                             || servers[0]["runtimeStatus"] != "connected"
                             || !servers[0]["toolsError"].is_null()
                             || servers[0]["tools"].as_object().is_none_or(|tools| {
-                                !tools.contains_key("task_list")
+                                (!tools.contains_key("task_list")
+                                    && !tools.contains_key("memory_list"))
                                     || tools.iter().any(|(name, t)| {
                                         t["name"] != *name
                                             || !super::super::policy::bridge_tools()

@@ -48,9 +48,10 @@ export function CoordinatorSettings(props: { session: WorkerSession }) {
       class="flex min-w-0 flex-col gap-2 border-l-2 border-koma-border pl-2"
     >
       <div class="flex min-w-0 items-center gap-2">
-        <span class="shrink-0">Model</span>
+        <span class="shrink-0">Terminal model</span>
         <Input
           aria-label="Coordinator model"
+          aria-description="For the terminal coordinator"
           class="min-w-0 flex-1"
           value={stored()?.model ?? ""}
           disabled={disabled()}
