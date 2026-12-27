@@ -103,6 +103,7 @@ function Panel(props: WorkerPanelProps) {
       </div>
       <Show when={showSessions()}>
         <SessionsPage
+          session={session}
           spaceId={props.spaceId}
           focus={(tabId) => {
             props.close();

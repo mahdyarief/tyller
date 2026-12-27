@@ -1,9 +1,9 @@
 import type { AppBase } from "@/app/appBase";
 import { useTopic } from "@/core/state";
 import { keyedTopic } from "@/core/keyedTopic";
-import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
+import { createWorkerSnapshot } from "@/features/orchestration/workerSessionModel";
 import type { WorkerResult } from "@/features/orchestration/WorkerPanel";
-import { workerStatus } from "@/features/orchestration/workerStatus";
+import { workerBoard } from "@/features/orchestration/workerStatus";
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal } from "solid-js";
 
@@ -122,9 +122,12 @@ export function createAppWorkers(app: AppBase) {
         };
       },
   );
-  const [workerEnds, setWorkerEnds] = createSignal<WorkerEnd[]>([]);
+  // Keep one store per Space activation. While mounted, Tasks owns the
+  // revision subscription and applies its action replies to the same store.
+  const workerKey = createMemo(() => agentsContext()?.key);
+  const workerSnapshot = createMemo(() => workerKey() ? createWorkerSnapshot() : undefined);
   const workerEnd = (leafId: number) =>
-    agentsContext() && workerEnds().find((end) => end.pane === leafId);
+    workerSnapshot()?.catalog[0]()?.ended?.find(end => end.pane === leafId);
   const [openRun, setOpenRun] = createSignal<{ runId: string } | { taskId: number; key: string }>();
   const openChatTask = (taskId: number) => {
     const context = agentsContext();
@@ -137,31 +140,19 @@ export function createAppWorkers(app: AppBase) {
     setOpenRun({ runId });
     openPanel("agents");
   };
-  const [sidebarWorkers, setSidebarWorkers] = createSignal<{
-    spaceId: string;
-    key: string;
-    coordinator?: {
-      tabId?: number;
-      name?: string;
-      state?: string;
-      provider?: string;
-    };
-    children: {
-      tabId?: number;
-      tabName: string;
-      title?: string;
-      provider?: string;
-      status: string;
-      updatedAt?: number;
-    }[];
-  }>();
+  const sidebarWorkers = createMemo(() => {
+    const snapshot = workerSnapshot();
+    const result = snapshot?.catalog[0]();
+    if (!snapshot || !result) return;
+    return { key: workerKey(), ...workerBoard({ ...result, runs: snapshot.runs[0]() }) };
+  });
   let sidebarWorkersQuery = "";
   let sidebarWorkersSeq = 0;
   createEffect(
     () => {
       const context = agentsContext();
       const topic = workersTopic();
-      if (!context) return null;
+      if (!context || panelKind() === "agents") return null;
       const revision =
         topic?.value?.activationEpoch === context.activationEpoch
           ? topic.value.revision
@@ -171,8 +162,6 @@ export function createAppWorkers(app: AppBase) {
     (value) => {
       if (!value) {
         sidebarWorkersSeq++;
-        setSidebarWorkers(undefined);
-        setWorkerEnds([]);
         sidebarWorkersQuery = "";
         return;
       }
@@ -188,41 +177,21 @@ export function createAppWorkers(app: AppBase) {
       })
         .then((result) => {
           if (current !== sidebarWorkersSeq) return;
-          const state = result.coordinatorState;
-          setWorkerEnds(result.ended ?? []);
-          setSidebarWorkers({
-            spaceId: context.spaceId,
-            key: context.key,
-            coordinator: state
-              ? {
-                  tabId: state.tabId,
-                  name: state.name,
-                  state: state.state,
-                  provider: state.provider,
-                }
-              : undefined,
-            children: (result.runs ?? [])
-              .filter((run) => run.child)
-              .map((run) => ({
-                tabId: run.tabId,
-                tabName: run.tabName,
-                title: run.title,
-                provider: run.provider,
-                status: workerStatus(run, result.tasks),
-                updatedAt: run.updatedAt,
-              })),
-          });
+          const snapshot = workerSnapshot();
+          snapshot?.runs[1](result.runs ?? []);
+          snapshot?.catalog[1](result);
         })
         .catch(() => {
           if (current !== sidebarWorkersSeq) return;
-          setSidebarWorkers((previous) =>
-            previous?.spaceId === context.spaceId ? undefined : previous,
-          );
+          const snapshot = workerSnapshot();
+          snapshot?.runs[1]([]);
+          snapshot?.catalog[1](undefined);
         });
     },
   );
   return {
     workerEnd,
+    workerSnapshot,
     openTask,
     toggleAgentsPanel,
     spaceContext,

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
+import type { WorkerSession } from "../WorkerPanel";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ChatRequest } from "@/core/bindings";
 import { CoordinatorChat } from "../CoordinatorChat";
@@ -58,4 +60,41 @@ it.each([true, false])("discovers the fixture adapter and saves the host choice,
     action: { kind: "setChoice", engine: agent.id, model: "large", generation: 2, revision: 5 },
   });
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("recovers a missed terminal update without polling after completion", async () => {
+  const active = coordinatorReply();
+  request.mockResolvedValueOnce({
+    ...active, snapshot: { ...active.snapshot, activeTurn: "one", state: "running" },
+  }).mockResolvedValue({
+    ...active, snapshot: { ...active.snapshot, page: { records: [record(2, "Finished")], nextBefore: null } },
+  });
+  vi.useFakeTimers();
+  try {
+    render(() => <CoordinatorChat spaceId="a" activationEpoch={0} />);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(screen.getByText("Stop reply")).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(screen.getByText("Finished")).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("refreshes command permission after settings change without a chat event", async () => {
+  const [mcp, enable] = createSignal(false);
+  const session = { props: { name: "Space" }, catalog: () => ({ mcp: mcp() }) } as WorkerSession;
+  request.mockImplementation(async () => {
+    const data = coordinatorReply({ delegation: mcp() ? "available" : "allowCommands" });
+    return { ...data, snapshot: { ...data.snapshot,
+      page: { records: [record(1, "Hi")], nextBefore: null } } };
+  });
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={0} session={session} />);
+  await screen.findByText(/Worker starts require/);
+  enable(true);
+  flush();
+  await vi.waitFor(() => expect(screen.queryByText(/Worker starts require/)).toBeNull());
+  expect(request).toHaveBeenCalledTimes(2);
 });

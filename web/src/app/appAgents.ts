@@ -191,7 +191,7 @@ export function createAppAgents(app: AppViews) {
     const board = sidebarWorkers();
     const context = agentsContext();
     if (!board || !context || board.key !== context.key) return undefined;
-    return { coordinator: board.coordinator, children: board.children };
+    return board;
   };
   const canStartWorkersForSpace = () => {
     if (!remote) return true;

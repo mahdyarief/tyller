@@ -809,7 +809,7 @@ it("shows a worker that asked as needing the person, whatever its hooks say", ()
   expect(ui.getByLabelText("1 needs you")).toBeTruthy();
   setWorkers(board("reported"));
   flush();
-  expect(ui.getByLabelText("Fix it, Claude Code, idle")).toBeTruthy();
+  expect(ui.getByLabelText("Fix it, Claude Code, reported")).toBeTruthy();
   expect(ui.queryByLabelText(/needs? you$/)).toBeNull();
   setWorkers(board("free"));
   flush();

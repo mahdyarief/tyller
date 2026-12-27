@@ -301,7 +301,12 @@ export type WorkerResult = {
   startText?: string;
 };
 
+export function createWorkerSnapshot() {
+  return { catalog: createSignal<WorkerResult>(), runs: createSignal<Run[]>([]) };
+}
+
 export type WorkerSessionProps = {
+  snapshot?: ReturnType<typeof createWorkerSnapshot>;
   spaceId: string;
   name?: string;
   key?: string;
