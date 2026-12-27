@@ -401,6 +401,7 @@ describe("RemoteTerminal stream lifecycle", () => {
     expect(openStreams()).toHaveLength(1);
     expect(terminal(21)).toBe(first);
 
+    streams(22)[0]!.emit("control", "mine");
     streams(22)[0]!.emit("meta", "{}");
     // Waking the window must not resize the hidden shell.
     await new Promise((resolve) => setTimeout(resolve, 600));
@@ -680,37 +681,32 @@ describe("terminals drawn ahead of their first visit", () => {
     view.unmount();
   });
 
-  it("asks for a hidden shell's size once before its stream, and again after the pane changed", async () => {
-    const { view, all, answer } = space([tab(1, 0), tab(2, 1)]);
-    const resizes = () => apiMock.sendResize.mock.calls as unknown[][];
-    await answer(101);
+  it("never fits another page's terminal, even on wake, resize or hidden prefetch", async () => {
+    const { view, answer } = space([tab(1, 0), tab(2, 1)]);
+    const stream = await answer(101);
+    stream.emit("control", "other");
     await answer(102);
-    // The shown shell has its size already; the hidden one is told so.
-    expect(resizes()).toEqual([[102, { cols: 100, rows: 40 }, "", undefined, true]]);
-    await pause(700);
-    expect(all()).toEqual([101, 102]);
+    await view.findByText("Controlled on another device");
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(700);
     observers.forEach((run) => run());
-    await vi.waitFor(() => expect(all()).toEqual([101, 102, 102]));
-    expect(resizes().filter(([id]) => id === 102)).toHaveLength(2);
-    expect(view.container.querySelectorAll("[data-terminal-drop-leaf]")).toHaveLength(2);
+    window.dispatchEvent(new Event("focus"));
+    await pause();
+    expect(apiMock.sendResize).not.toHaveBeenCalled();
+    stream.emit("control", "mine");
+    await vi.waitFor(() => expect(view.queryByText("Controlled on another device")).toBeNull());
+    stream.emit("control", "other");
+    await view.findByText("Controlled on another device");
     view.unmount();
   });
 
-  it("opens a visited pane although its hidden size request has no answer", async () => {
+  it("opens a visited pane without waiting for a hidden resize", async () => {
     const { view, show, all, open, answer } = space([tab(1, 0), tab(2, 1)]);
-    let settle = () => {};
-    apiMock.sendResize.mockImplementationOnce(
-      () => new Promise<undefined>((resolve) => { settle = () => resolve(undefined); }),
-    );
     await answer(101);
-    await vi.waitFor(() => expect(apiMock.sendResize).toHaveBeenCalledTimes(1));
-    expect(all()).toEqual([101]);
+    await answer(102);
     show(2);
-    await vi.waitFor(() => expect(all()).toEqual([101, 102]));
-    settle();
+    await vi.waitFor(() => expect(all()).toContain(102));
     await pause();
-    expect(all()).toEqual([101, 102]);
+    expect(apiMock.sendResize).not.toHaveBeenCalled();
     expect(open()).toHaveLength(1);
     view.unmount();
   });

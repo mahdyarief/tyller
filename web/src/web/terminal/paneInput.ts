@@ -185,7 +185,7 @@ export function createPaneInput(pane: PaneState) {
 
   const tap = (event: PointerEvent) => {
     const model = refs.modelRef;
-    if (!model?.modes().mouseTracking || !refs.input || event.shiftKey) return;
+    if (pane.control() === "other" || !model?.modes().mouseTracking || !refs.input || event.shiftKey) return;
     const bytes = tapReports(
       { model, pointerTarget: refs.input, cellSize },
       event,
@@ -199,7 +199,7 @@ export function createPaneInput(pane: PaneState) {
     if (!model || !refs.input) return;
     const modes = model.modes();
     const route =
-      props.typing && !refs.hidden
+      props.typing && !refs.hidden && pane.control() !== "other"
         ? wheelRoute({
             mouseTracking: modes.mouseTracking,
             shiftKey: point.shiftKey,

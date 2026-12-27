@@ -79,6 +79,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
 
   return (
     <div
+      data-control-pty={props.hidden ? undefined : props.ptyId}
       data-terminal-drop-leaf={props.leafId}
       class="relative flex h-full min-h-0 w-full flex-col"
       style={
@@ -317,6 +318,9 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
             "padding-bottom": "max(0.25rem, env(safe-area-inset-bottom))",
           }}
         >
+          <Show when={pane.control() === "other"}>
+            <span role="status" class="mr-auto text-muted-foreground">Controlled on another device</span>
+          </Show>
           <button
             type="button"
             onClick={() => setZoom((v) => clampZoom(v - 0.1))}

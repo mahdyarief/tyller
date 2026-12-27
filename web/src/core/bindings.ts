@@ -9,7 +9,7 @@ export const commands = {
 	ptyOpen: (cols: number, rows: number, cwd: string | null, workspace: WorkspaceEnv | null, blocks: boolean | null, shell: string | null, paneId: PtyPane | null, presentation: PtyOpenPresentation | null, colors: TerminalColors | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("pty_open", { cols, rows, cwd, workspace, blocks, shell, paneId, presentation, colors }, options),
 	ptyNativeTick: (ids: number[], refresh: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("pty_native_tick", { ids, refresh }, options),
 	ptyNativeIntent: (id: number, intent: NativeIntent_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pty_native_intent", { id, intent }, options),
-	ptyNativeInput: (id: number, input: NativeInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("pty_native_input", { id, input }, options),
+	ptyNativeInput: (id: number, input: NativeInput_Deserialize, takeover: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("pty_native_input", { id, input, takeover }, options),
 	/**
 	 *  Opens (or reopens) this webview's output stream and returns the secret
 	 *  that authorizes its `tyller-pty` requests. Only the page's own frame can

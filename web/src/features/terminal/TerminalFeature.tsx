@@ -1,3 +1,4 @@
+import { watchDesktopControl } from "./lib/desktopControl";
 import { reportError } from "@/app/close";
 import {
   type CloseTarget,
@@ -64,6 +65,8 @@ export function createTerminalFeature(options: {
     number,
     { focused: () => boolean; handle: () => TerminalPaneHandle | null }
   >();
+  const unwatch = watchDesktopControl();
+  if (unwatch) onCleanup(unwatch);
   const Terminal: NonNullable<PaneContentRegistry["terminal"]> = (props) => {
     const [search, setSearch] = createSignal<TerminalSearchController>();
     const [ptyId, setPtyId] = createSignal<number>();
@@ -205,6 +208,7 @@ export function createTerminalFeature(options: {
         registerHandle={(_, next) => {
           handle = next;
         }}
+        controlId={ptyId()}
         onPty={setPtyId}
         onSearchReady={(_, controller) => setSearch(controller)}
         onCwd={(_, cwd) => {

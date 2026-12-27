@@ -6,6 +6,7 @@
 //! reconnect resumes from its last event id, and a viewer that fell past the
 //! retained log gets a fresh snapshot instead of a gap.
 
+use crate::modules::pty::control::{Client, SharedControl};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -70,14 +71,18 @@ use super::tabs::TabRegistry;
 pub const MAX_STREAMS_PER_DEVICE: usize = 16;
 /// Bytes a viewer may fall behind before it is rebuilt from a snapshot.
 pub const LAG_BYTES: usize = 2 * 1024 * 1024;
-/// Most events one pass sends: meta, snapshot, resize, data and exit.
-const PASS_EVENTS: usize = 5;
+/// Most events one pass sends: control, meta, snapshot, resize, data and exit.
+const PASS_EVENTS: usize = 6;
 /// How often a quiet terminal is re-checked, so an exit is never missed.
 const IDLE_POLL: Duration = Duration::from_secs(1);
 
 /// A terminal as a viewer needs it. Implemented over a live [`Session`], and
 /// over a fake in tests.
 pub(crate) trait Terminal: Send + Sync {
+    fn control(&self) -> Option<&SharedControl> {
+        None
+    }
+    fn notify_desktop(&self) {}
     fn subscribe(&self) -> watch::Receiver<u64>;
     fn snapshot(&self) -> ReplaySnapshot;
     fn replay_after(&self, checkpoint: u64) -> Result<Vec<ReplayEvent>, ReplayError>;
@@ -95,7 +100,7 @@ pub(crate) trait Terminal: Send + Sync {
         &'a self,
         bytes: Vec<u8>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>>;
-    /// Fits the shell to a typing device's screen; no lease, like typing.
+    /// The caller holds the control lock during resize.
     fn resize_remote(&self, cols: u16, rows: u16) -> Result<(), String>;
     /// Nobody uses it, so a pane that is not shown may resize it.
     fn unused(&self) -> bool {
@@ -118,9 +123,23 @@ pub(crate) trait PtySessions: Send + Sync {
 pub(crate) struct AppSessions(pub tauri::AppHandle);
 
 struct SolidTerminal {
+    app: tauri::AppHandle,
+    id: u32,
+    control: SharedControl,
     session: Arc<crate::modules::pty::session::Session>,
 }
 impl Terminal for SolidTerminal {
+    fn control(&self) -> Option<&SharedControl> {
+        Some(&self.control)
+    }
+    fn notify_desktop(&self) {
+        use tauri::Emitter;
+        if let Some((cols, rows)) = self.size() {
+            let _ = self
+                .app
+                .emit_to("main", "tyller:pty-taken", (self.id, cols, rows));
+        }
+    }
     fn subscribe(&self) -> watch::Receiver<u64> {
         self.session.replay_subscribe()
     }
@@ -199,7 +218,12 @@ impl PtySessions for AppSessions {
         use tauri::Manager as _;
         let state = self.0.try_state::<crate::modules::pty::PtyState>()?;
         let session = state.session_handle(id)?;
-        Some(Arc::new(SolidTerminal { session }))
+        Some(Arc::new(SolidTerminal {
+            app: self.0.clone(),
+            id,
+            control: state.control(id, &session),
+            session,
+        }))
     }
 }
 
@@ -218,6 +242,7 @@ impl StreamLimits {
         }
         *count += 1;
         Some(StreamSlot {
+            viewer: None,
             limits: self.clone(),
             device: device.to_string(),
         })
@@ -235,6 +260,7 @@ impl StreamLimits {
 }
 
 pub struct StreamSlot {
+    pub(crate) viewer: Option<Client>,
     limits: Arc<StreamLimits>,
     device: String,
 }
@@ -286,6 +312,7 @@ pub(crate) async fn run_scoped(
     _slot: StreamSlot,
     revalidate: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 ) {
+    let mut last_control = None;
     let mut notices = terminal.subscribe();
     let mut device_updates = devices.subscribe();
     let mut ticker = tokio::time::interval(IDLE_POLL);
@@ -316,6 +343,13 @@ pub(crate) async fn run_scoped(
         if let Some(check) = &revalidate {
             if !check() {
                 break;
+            }
+        }
+        if let (Some(control), Some(viewer)) = (terminal.control(), &_slot.viewer) {
+            let status = control.lock().await.status(viewer);
+            if last_control != Some(status) {
+                sse::send(&tx, sse::event(None, "control", status));
+                last_control = Some(status);
             }
         }
         if !started {

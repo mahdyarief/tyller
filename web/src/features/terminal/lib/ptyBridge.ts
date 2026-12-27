@@ -1,3 +1,4 @@
+import { desktopInput, desktopFit, forgetGrid } from "./desktopControl";
 import type { TerminalGpuTheme } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { NativeTerminalInitializationError } from "@/features/terminal/ghostty/initializeTerminalCore";
 import {
@@ -224,6 +225,7 @@ export function createPtyBridge(deps: PtyBridgeServices) {
       released = true;
       receiver.dispose();
       if (id !== null) {
+        forgetGrid(id);
         nativeOutput?.dispose();
         stream.unregister(id);
         receivers.delete(id);
@@ -372,13 +374,13 @@ export function createPtyBridge(deps: PtyBridgeServices) {
       }),
       // Raw bytes + id header: no JSON round-trip on the per-keystroke path.
       write: (data) =>
-        invoke(
+        desktopInput(sessionId, (takeover) => invoke(
           "pty_write",
           typeof data === "string" ? textEncoder.encode(data) : data,
-          { headers },
-        ),
+          { headers: takeover ? { ...headers, "x-tyller-take": takeover } : headers },
+        )),
       resize: async (c, r) => {
-        await ipc.resize(sessionId, c, r);
+        await desktopFit(sessionId, () => ipc.resize(sessionId, c, r));
       },
       setColors: async (next) => {
         if (!closed) await ipc.setColors(sessionId, next);

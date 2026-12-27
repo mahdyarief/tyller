@@ -1,3 +1,4 @@
+import { remoteViewers } from "@/core/terminalControl";
 import { rememberScroll, resumeScroll } from "./scrollMemory";
 import { subscribeRemoteContext } from "@/core/remoteWorkspace";
 import { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
@@ -142,6 +143,7 @@ function openStream(
       // No reply sink: replayed output (and live output) sends no replies.
       run.model.setReplySink(null);
       run.connect = () => {
+        stream.setControl("free");
         run.undrawn = false;
         run.drawn = feed.sequence > 0;
         refs.sizeKnown = false;
@@ -184,6 +186,14 @@ function openStream(
           tellColors();
         });
         run.reapplyTheme = applyTheme;
+        events.addEventListener("control", (event) => {
+          if (run.disposed) return;
+          refs.lastSent = null;
+          const status = (event as MessageEvent<string>).data;
+          if (status === "other") remoteViewers.add(ptyId);
+          else remoteViewers.delete(ptyId);
+          stream.setControl(status);
+        });
         events.addEventListener("meta", (event) => {
           if (run.disposed) return;
           try {
@@ -349,5 +359,8 @@ export function startFeed(
 ): () => void {
   const stream = createStream(pane, hostEl, ptyId);
   openStream({ ...stream, ...createPaint(stream) }, tap);
-  return stream.dispose;
+  return () => {
+    remoteViewers.delete(ptyId);
+    stream.dispose();
+  };
 }

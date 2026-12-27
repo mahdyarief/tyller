@@ -1,3 +1,4 @@
+import { remoteViewers } from "@/core/terminalControl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchDevice,
@@ -118,4 +119,34 @@ describe("input FIFO and resize", () => {
     const [, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
     expect((init.headers as Record<string, string>)["X-Tyller-Document"]).toBe("doc2");
   });
+});
+
+it.each([true, false])("buffers the first paste and following keys behind one control question (take %s)", async (take) => {
+  remoteViewers.add(42);
+  const received: string[] = [];
+  let mine = false;
+  const request = vi.fn(async (_url: string, init: RequestInit) => {
+    if (new Headers(init.headers).get("x-tyller-take") === "4") mine = true;
+    if (!mine) return new Response("control-required:4", { status: 409 });
+    received.push(new TextDecoder().decode(init.body as Uint8Array));
+    return new Response();
+  });
+  vi.stubGlobal("fetch", request);
+  const type = (text: string) => sendInput(42, new TextEncoder().encode(text), "page");
+  const first = type("paste");
+  const dialog = await vi.waitFor(() => {
+    const panel = document.querySelector('[role="alertdialog"]');
+    expect(panel).toBeTruthy();
+    return panel!;
+  });
+  const rest = [type("a"), type("b"), type("c")];
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(received).toEqual([]);
+  expect(request.mock.calls[0][1].body).toEqual(new Uint8Array());
+  dialog.querySelectorAll("button")[take ? 1 : 0].click();
+  await Promise.allSettled([first, ...rest]);
+  expect(received.join("")).toBe(take ? "pasteabc" : "");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(take ? 3 : 1);
+  remoteViewers.delete(42);
 });

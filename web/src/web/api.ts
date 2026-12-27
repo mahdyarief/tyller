@@ -1,3 +1,4 @@
+import { controlledInput, InputDeclined, remoteViewers } from "@/core/terminalControl";
 /**
  * The remote API, as a browser sees it: a cookie the server sets.
  * Ported from React src/web/api.ts, extended for the frozen Phase 2 wire:
@@ -140,16 +141,29 @@ export function sendInput(
     }
     const limit = 64 * 1024;
     for (let at = 0; at < body.length; at += limit) {
-      await postChecked(
-        `/api/pty/${ptyId}/input`,
-        body.slice(at, at + limit),
-        identityHeaders(documentNonce, session),
-      );
+      const chunk = body.slice(at, at + limit);
+      const path = `/api/pty/${ptyId}/input`;
+      const headers = identityHeaders(documentNonce, session);
+      await controlledInput(ptyId, async (takeover) => {
+        if (!takeover && remoteViewers.has(ptyId)) {
+          await postChecked(path, new Uint8Array(), headers);
+        }
+        await postChecked(path, chunk, takeover ? { ...headers, "X-Tyller-Take": takeover } : headers);
+        remoteViewers.delete(ptyId);
+      });
     }
   };
   const sent = (inputQueues.get(ptyId) ?? Promise.resolve()).then(send, send);
   waitingInput.set(ptyId, { identity, chunks, sent });
-  const settled = sent.catch(() => undefined);
+  const settled = sent.catch((error) => {
+    if (error instanceof InputDeclined) {
+      const queued = waitingInput.get(ptyId);
+      if (queued?.identity === identity) {
+        queued.chunks.length = 0;
+        waitingInput.delete(ptyId);
+      }
+    }
+  });
   inputQueues.set(ptyId, settled);
   void settled.then(() => {
     if (inputQueues.get(ptyId) === settled) inputQueues.delete(ptyId);

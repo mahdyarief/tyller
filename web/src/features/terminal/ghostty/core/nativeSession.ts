@@ -1,3 +1,4 @@
+import { desktopInput, desktopFit } from "../../lib/desktopControl";
 import type { GhosttyTerminalModelOptions } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import type { TerminalCoreSession } from "../terminalCoreSession";
@@ -63,7 +64,8 @@ export function createNativeSession(
       return;
     }
     enqueueControl((id) =>
-      invoke("pty_resize", { id, cols, rows, pixelWidth, pixelHeight }),
+      desktopFit(id, () => invoke("pty_resize", { id, cols, rows, pixelWidth, pixelHeight }),
+        [pixelWidth / cols, pixelHeight / rows]),
     );
   };
   const model = new NativeTerminalModel(
@@ -168,7 +170,12 @@ function enqueueNativeTerminalInput(
     !session.writer.enqueue(
       {
         byteLength: textEncoder.encode(JSON.stringify(input)).byteLength,
-        run: (id) => invoke("pty_native_input", { id, input }),
+        run: (id) => {
+          const send = (takeover?: string) => invoke("pty_native_input", { id, input, ...(takeover && { takeover }) });
+          return input.kind === "focus" || input.kind === "mouse" || input.kind === "arrows" ||
+            (input.kind === "key" && input.action === KeyAction.RELEASE)
+            ? send() : desktopInput(id, send);
+        },
       },
       input.kind !== "paste" && input.kind !== "submit",
     )

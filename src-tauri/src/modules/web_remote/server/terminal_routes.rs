@@ -1,6 +1,27 @@
 //! One terminal: its output, its input and its size.
 
 use super::*;
+use crate::modules::pty::control::Client;
+
+fn viewer(deps: &Deps, sc: &super::super::access::AccessScope) -> Client {
+    // A verified relay label survives reload. Duplicated tabs get distinct
+    // labels. A monitor without a relay is scoped to its own document.
+    let page = deps
+        .relay
+        .as_ref()
+        .and_then(|relay| {
+            relay
+                .lookup_scoped(
+                    &sc.session_id,
+                    &sc.device_id,
+                    &sc.document_id,
+                    sc.grant_epoch,
+                )
+                .ok()
+        })
+        .unwrap_or_else(|| sc.document_id.clone());
+    Client::Browser(sc.device_id.clone(), page)
+}
 
 /// Largest input a browser may take in one write. A paste larger than this
 /// is split by the client.
@@ -152,12 +173,13 @@ fn pty_stream_scoped(
     // this stream's authorization.
     let pinned_generation = terminal.generation();
     let sessions_for_stream = deps.sessions.clone();
-    let Some(slot) = deps.limits.acquire(&caller.id) else {
+    let Some(mut slot) = deps.limits.acquire(&caller.id) else {
         return secure(text(
             StatusCode::TOO_MANY_REQUESTS,
             "Too many open terminals on this device.",
         ));
     };
+    slot.viewer = Some(viewer(deps, &sc));
     let resume = sse::last_event_id(headers);
     let (tx, rx) = mpsc::channel(sse::STREAM_BUFFER);
     let devices = deps.devices.clone();
@@ -232,9 +254,18 @@ pub(super) async fn pty_input(deps: &Deps, request: Request<ReqBody>, id: u32) -
         return secure(text(StatusCode::NOT_FOUND, "No such terminal."));
     };
     let pinned_generation = terminal.generation();
+    let takeover = request
+        .headers()
+        .get("x-tyller-take")
+        .and_then(|h| h.to_str().ok())
+        .map(str::to_owned);
     let bytes = match read_body(request, MAX_INPUT_BYTES).await {
         Ok(bytes) => bytes,
         Err(response) => return *response,
+    };
+    let mut lease = match terminal.control() {
+        Some(control) => Some(control.lock().await),
+        None => None,
     };
     // Revalidate immediately before the write: scope/grant may have
     // changed while the body was in flight (removal during input).
@@ -245,6 +276,26 @@ pub(super) async fn pty_input(deps: &Deps, request: Request<ReqBody>, id: u32) -
         && deps.sessions.terminal(id).and_then(|t| t.generation()) != pinned_generation
     {
         return secure(text(StatusCode::NOT_FOUND, "No such terminal."));
+    }
+    if let Some(lease) = &mut lease {
+        let client = viewer(deps, &sc);
+        let now = std::time::Instant::now();
+        // A viewer checks with an empty body before any text leaves the page.
+        // A real write must pass the same test again under the same lock.
+        if bytes.is_empty() {
+            return match lease.challenge(&client, now) {
+                Some(rev) => secure(text(
+                    StatusCode::CONFLICT,
+                    &format!("control-required:{rev}"),
+                )),
+                None => secure(json(StatusCode::OK, &serde_json::json!({"ok":true}))),
+            };
+        }
+        match lease.input(client, takeover.as_deref(), now) {
+            Err(message) => return secure(text(StatusCode::CONFLICT, &message)),
+            Ok(true) => terminal.notify_desktop(),
+            Ok(false) => {}
+        }
     }
     match terminal.write_remote(bytes).await {
         Ok(()) => secure(json(StatusCode::OK, &serde_json::json!({ "ok": true }))),
@@ -270,10 +321,8 @@ struct ResizeRequest {
     hidden: bool,
 }
 
-/// The monitor fits a shell to its screen: a device with the input grant may
-/// resize a PTY it may type into, under exactly `pty_input`'s checks. One
-/// shell has one size, so the view in use wins (this page when shown or
-/// touched, a desktop pane when it takes the focus).
+/// Only the last writer may fit the grid. A read, wake or background
+/// prefetch is never a request to take control.
 pub(super) async fn pty_resize(deps: &Deps, request: Request<ReqBody>, id: u32) -> Response<Body> {
     let Some(caller) = caller(deps, request.headers()) else {
         return secure(text(StatusCode::UNAUTHORIZED, "Pair this device first."));
@@ -307,6 +356,19 @@ pub(super) async fn pty_resize(deps: &Deps, request: Request<ReqBody>, id: u32) 
     if !(2..=512).contains(&cols) || !(1..=256).contains(&rows) {
         return secure(text(StatusCode::BAD_REQUEST, "That size is out of range."));
     }
+    let _lease = match terminal.control() {
+        Some(control) => {
+            let lease = control.lock().await;
+            if lease.status(&viewer(deps, &sc)) != "mine" {
+                return secure(text(
+                    StatusCode::CONFLICT,
+                    "Only the controller can resize.",
+                ));
+            }
+            Some(lease)
+        }
+        None => None,
+    };
     // Revalidate immediately before resize (removal during flight).
     if deps.access.authorize_pty(&sc, id).is_err() {
         return secure(text(StatusCode::NOT_FOUND, "No such terminal."));
@@ -320,7 +382,10 @@ pub(super) async fn pty_resize(deps: &Deps, request: Request<ReqBody>, id: u32) 
         return secure(text(StatusCode::CONFLICT, "The terminal is in use."));
     }
     match terminal.resize_remote(cols, rows) {
-        Ok(()) => secure(json(StatusCode::OK, &serde_json::json!({ "ok": true }))),
+        Ok(()) => {
+            terminal.notify_desktop();
+            secure(json(StatusCode::OK, &serde_json::json!({ "ok": true })))
+        }
         Err(error) => {
             log::debug!("remote resize of pty {id} failed: {error}");
             secure(text(

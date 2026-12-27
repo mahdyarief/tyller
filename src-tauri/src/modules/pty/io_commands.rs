@@ -1,3 +1,4 @@
+use super::control::Client;
 use super::*;
 use portable_pty::PtySize;
 
@@ -46,6 +47,17 @@ pub async fn pty_write(
     if state.views.view_count(id) > 0 && !state.views.has_view(webview.label(), id) {
         return Err("detached view cannot send input".into());
     }
+    let control = state.control(id, &session);
+    let mut lease = control.lock().await;
+    let confirm = request
+        .headers()
+        .get("x-tyller-take")
+        .and_then(|v| v.to_str().ok());
+    lease.input(
+        Client::Desktop(webview.label().into()),
+        confirm,
+        std::time::Instant::now(),
+    )?;
     // One ordered queue per session feeds a dedicated writer thread: no task
     // spawn or lock per keystroke, and the result is the real pipe write's.
     session.write(bytes.clone()).await.map_err(|e| {
@@ -75,7 +87,20 @@ pub async fn pty_resize(
     if !can_present(&state, &session, webview.label(), id) {
         return Err("session belongs to another document".into());
     }
+    let lease = state.control(id, &session).lock_owned().await;
+    match lease.status(&Client::Desktop(webview.label().into())) {
+        "mine" => {}
+        "other" => {
+            use tauri::Emitter;
+            if let Some((cols, rows)) = session.size_now() {
+                let _ = webview.emit_to(webview.label(), "tyller:pty-taken", (id, cols, rows));
+            }
+            return Ok(());
+        }
+        _ => return Ok(()),
+    }
     tauri::async_runtime::spawn_blocking(move || {
+        let _lease = lease;
         session
             .resize(PtySize {
                 rows,
@@ -229,16 +254,33 @@ pub async fn pty_native_input(
     state: tauri::State<'_, PtyState>,
     id: u32,
     input: native_input::NativeInput,
+    takeover: Option<String>,
 ) -> Result<(), String> {
     #[cfg(feature = "native-vt")]
     {
-        owned_session(&state, webview.label(), id)?
-            .write_native(input)
-            .await
+        use native_input::NativeInput;
+        let session = owned_session(&state, webview.label(), id)?;
+        let control = state.control(id, &session);
+        let mut lease = control.lock().await;
+        let client = Client::Desktop(webview.label().into());
+        if matches!(
+            input,
+            NativeInput::Focus { .. }
+                | NativeInput::Key { action: 0, .. }
+                | NativeInput::Mouse { .. }
+                | NativeInput::Arrows { .. }
+        ) {
+            if lease.status(&client) != "mine" {
+                return Ok(());
+            }
+        } else {
+            lease.input(client, takeover.as_deref(), std::time::Instant::now())?;
+        }
+        session.write_native(input).await
     }
     #[cfg(not(feature = "native-vt"))]
     {
-        let _ = (webview, state, id, input);
+        let _ = (webview, state, id, input, takeover);
         Err("Native terminal support is unavailable in this build".into())
     }
 }
