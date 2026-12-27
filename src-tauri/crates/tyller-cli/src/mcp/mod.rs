@@ -10,13 +10,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 mod agents;
-use tyller_control_protocol::public::{agents::AGENT_OPS, validate, OPS};
-use tyller_sdk::{Client, Error};
-
 use crate::next;
-
 use tools::{annotations, description, schema};
 use tyller_control_protocol::bot::{DIRECT, MEMORY};
+use tyller_control_protocol::public::{agents::AGENT_OPS, validate, OPS};
+use tyller_sdk::{Client, Error};
 
 const MAX_LINE: usize = 65536;
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -355,11 +353,13 @@ fn tools_call<B: Backend>(
     }
     Ok(Some(match server.backend.call(name, args) {
         Ok(mut result) => {
-            let next = next::after_call(name, &result, || {
-                let mut tasks_offered = offered(&ops, "task_list");
-                crate::wait_state(&mut tasks_offered, |op| server.backend.call(op, json!({}))).ok()
-            });
-            next::add(next::Way::Tools, &mut result, next);
+            if !B::BOT {
+                let next = next::after_call(name, &result, || {
+                    let mut tasks = offered(&ops, "task_list");
+                    crate::wait_state(&mut tasks, |op| server.backend.call(op, json!({}))).ok()
+                });
+                next::add(next::Way::Tools, &mut result, next);
+            }
             json!({
                 "content": [{ "type": "text", "text": result.to_string() }],
                 "isError": false,

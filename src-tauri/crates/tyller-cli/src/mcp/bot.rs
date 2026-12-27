@@ -97,6 +97,18 @@ mod tests {
         assert!(list.to_string().contains("Never poll"));
         assert!(agent_wait_call(&mut server, json!({}), &json!(2)).is_err());
         let mut peer = BufReader::new(peer);
+        for status in ["pending_review", "starting", "claimed"] {
+            let reply = json!({"status":status,"proposalId":"one"});
+            bot::send(peer.get_mut(), &Ok::<_, String>(&reply)).unwrap();
+            let call = json!({"name":"agent_spawn","arguments":{
+                "name":"oak","provider":"claude","brief":"check","requestId":"q"
+            }});
+            let response = tools_call(&mut server, call, &json!(3)).unwrap().unwrap();
+            let text = response["content"][0]["text"].as_str().unwrap();
+            assert_eq!(serde_json::from_str::<Value>(text).unwrap(), reply);
+            let request: bot::Call = bot::receive(&mut peer).unwrap();
+            assert_eq!(request.name, "agent_spawn");
+        }
         for op in [
             "approve",
             "allow",
