@@ -252,13 +252,12 @@ export function createTabBarMenus(props: TabBarProps, tabState: ReturnType<typeo
           : openTab({ kind: "terminal", blocks: true, private: false }),
     },
     // /app/ lists the same items; those the browser cannot open stay idle.
-    {
+    ...(openChat() && props.spaceId ? [{
       label: "Coordinator",
       icon: BotIcon,
       shortcut: props.shortcut?.("agents.togglePanel"),
-      disabled: !openChat || !props.spaceId,
-      select: () => openChat?.(),
-    },
+      select: () => openChat()?.(),
+    }] : []),
     {
       label: "Launch terminal agent",
       icon: BotIcon,

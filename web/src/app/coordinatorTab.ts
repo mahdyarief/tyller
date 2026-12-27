@@ -5,11 +5,11 @@ import { reportError } from "./close";
 import type { AppPanes } from "./AppPanes";
 
 export function createCoordinatorTab(app: AppPanes, panelCovers: () => boolean) {
-  const { panelContext, space, closePanel, setDrawer, focusTab } = app;
+  const { agentsContext, space, closePanel, setDrawer, focusTab } = app;
   const opening = new Map<string, number | undefined>();
   // The command can resolve before the Space topic publishes its new tabs.
   createEffect(() => {
-    const key = panelContext()?.key;
+    const key = agentsContext()?.key;
     const id = space()?.tabs.find(isCoordinator)?.id;
     return key && id != null ? key : undefined;
   }, (key) => {
@@ -17,7 +17,7 @@ export function createCoordinatorTab(app: AppPanes, panelCovers: () => boolean) 
   });
   const [focusRequest, requestFocus] = createSignal(1);
   function openChat() {
-    const context = panelContext();
+    const context = agentsContext();
     const view = space();
     if (!context || !view) return;
     if (panelCovers()) closePanel(false);

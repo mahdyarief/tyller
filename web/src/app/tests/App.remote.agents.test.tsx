@@ -275,7 +275,7 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
     view.container.querySelector('button[title="Open Coordinator"]');
   const rail = () =>
     view.container.querySelector('button[title="Terminals"][aria-pressed]');
-  expect(header()).toBeTruthy();
+  expect(header()).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Toggle sidebar" }));
   await view.findByRole("dialog", { name: "Sidebar" });
   expect(rail()).toBeNull();
@@ -297,7 +297,7 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
   togglePanel();
   await view.findByRole("complementary", { name: "Tasks" });
   update(false, 5);
-  expect(header()).toBeTruthy();
+  expect(header()).toBeNull();
   expect(view.queryByRole("complementary", { name: "Tasks" })).toBeNull();
 });
 
@@ -973,12 +973,45 @@ it("coalesces opens and refocuses the active composer without a panel", async ()
   expect(view.queryByText("Open Coordinator", { selector: "button" })).toBeNull();
   fireEvent.click(headerAgents(view));
   expect(requests()).toHaveLength(1);
+  publish({
+    ...store(),
+    workspace: {
+      activeId: "a", stamp,
+      spaces: [space("a", "Project", { enabled: false, revision: 3, activationEpoch: 2 })],
+    },
+  });
+  expect(view.queryByTitle("Open Coordinator")).toBeNull();
+  await view.findByLabelText("Chat settings");
+  expect(commands.workspaceCommand).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "closeTab" }));
   enabledSpace();
   fireEvent.click(headerAgents(view));
   expect(requests()).toHaveLength(2);
 });
 
-it("opens a fresh Space without requesting workers or enabling permissions", async () => {
+it("shows Coordinator only after the active Space publishes enabled orchestration", async () => {
+  const update = (activeId: string, enabled?: boolean) => publish({
+    workspace: {
+      activeId, stamp,
+      spaces: [
+        space("a", "Atlas", enabled === undefined ? undefined : { enabled, revision: 1, activationEpoch: 1 }),
+        space("b", "Beta", { enabled: false, revision: 2, activationEpoch: 2 }),
+      ],
+    },
+    "space:a": { activeTabId: null, tabs: [], tabMru: [] },
+    "space:b": { activeTabId: null, tabs: [], tabMru: [] },
+  });
+  update("a");
+  const view = await mount();
+  expect(view.queryByTitle("Open Coordinator")).toBeNull();
+  update("a", true);
+  expect(headerAgents(view)).toBeTruthy();
+  update("b", true);
+  expect(view.queryByTitle("Open Coordinator")).toBeNull();
+  update("a", true);
+  expect(headerAgents(view)).toBeTruthy();
+});
+
+it("keeps a restored Coordinator without requesting workers or enabling permissions", async () => {
   const fresh = { id: "a", name: "Atlas", root: "/work", env: { kind: "local" } };
   publish({ workspace: { activeId: "a", stamp, spaces: [fresh] },
     "space:a": { activeTabId: null, tabs: [], tabMru: [] } });
@@ -989,7 +1022,7 @@ it("opens a fresh Space without requesting workers or enabling permissions", asy
     if (cmd === "orchestration_workers") return workers(args.request);
   });
   const view = await mount();
-  fireEvent.click(headerAgents(view));
+  expect(view.queryByTitle("Open Coordinator")).toBeNull();
   const tab = { id: 99, title: "Coordinator", kind: "preview", url: "tyller://Coordinator", cold: false };
   publish({ ...store(), "space:a": { activeTabId: 99, tabs: [tab], tabMru: [99] } });
   await view.findByText("What should we work on?");
