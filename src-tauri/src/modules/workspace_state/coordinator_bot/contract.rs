@@ -209,6 +209,86 @@ pub struct ChatSnapshot {
 }
 
 #[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatChoice {
+    pub agent_id: ChatEngine,
+    pub model_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct ChatModel {
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct ChatAgent {
+    pub id: ChatEngine,
+    pub label: String,
+    pub available: bool,
+    pub reason: Option<ChatReason>,
+    pub models: Vec<ChatModel>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatReason {
+    Disabled,
+    ViewOnly,
+    ReadOnly,
+    AgentDisabled,
+    LauncherUnavailable,
+    BridgeUnavailable,
+    SettingsUnavailable,
+}
+
+#[derive(Debug, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatRemedy {
+    AskOwner,
+    ChooseAgent,
+    CheckSettings,
+    CheckStorage,
+    RestartApp,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatDelegation {
+    AllowWorkers,
+    AllowCommands,
+    AskOwner,
+    Disabled,
+    NotPermitted,
+    Available,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatRights {
+    pub view: bool,
+    pub send: bool,
+    pub manage: bool,
+    pub approve: bool,
+    pub stop: bool,
+    pub delegate: bool,
+    pub terminal_mcp: bool,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatAccess {
+    pub ready: bool,
+    pub reason: Option<ChatReason>,
+    pub action: Option<ChatRemedy>,
+    pub rights: ChatRights,
+    pub delegation: ChatDelegation,
+    pub active: ChatChoice,
+    pub pending: Option<ChatChoice>,
+    pub agents: Vec<ChatAgent>,
+}
+
+#[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
     Policy {
@@ -228,6 +308,8 @@ pub enum ChatReply {
     },
     Snapshot {
         snapshot: ChatSnapshot,
+        #[specta(optional)]
+        access: Option<Box<ChatAccess>>,
         #[specta(optional)]
         wake: Option<WakeStatus>,
         #[specta(optional)]
