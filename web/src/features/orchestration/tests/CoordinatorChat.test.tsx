@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ChatRequest } from "@/core/bindings";
+import { CoordinatorChat } from "../CoordinatorChat";
+import CoordinatorPage from "../CoordinatorPage";
+import type { WorkerSession } from "../WorkerPanel";
+import { record, reply } from "../coordinatorChat/fixtures";
+
+const api = vi.hoisted(() => ({ request: vi.fn(), topic: vi.fn() }));
+vi.mock("@/core/bindings", () => ({
+  commands: { coordinatorChat: api.request },
+}));
+vi.mock("@/core/state", () => ({
+  useTopic: api.topic,
+  useStateStreamToken: () => token,
+}));
+const [token, connect] = createSignal<string | undefined>("open");
+const [revision, publish] = createSignal(1);
+const mount = () =>
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
+beforeEach(() => {
+  connect("open");
+  publish(1);
+  api.topic.mockImplementation(() => ({
+    get value() {
+      return { activationEpoch: 4, generation: 2, revision: revision() };
+    },
+  }));
+  api.request.mockResolvedValue(reply());
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+it("pages backward and replaces partial text without moving composer focus", async () => {
+  api.request.mockImplementation(async ({ action }: ChatRequest) =>
+    action.kind === "page"
+      ? {
+          kind: "page",
+          page: { records: [record(1, "first")], nextBefore: null },
+        }
+      : reply({
+          change: { activationEpoch: 4, generation: 2, revision: revision() },
+          page: {
+            records: [
+              record(
+                2,
+                revision() === 1 ? "partial" : "complete",
+                revision() === 1,
+              ),
+            ],
+            nextBefore: 2,
+          },
+        }),
+  );
+  mount();
+  await screen.findByText("partial");
+  expect(api.topic).toHaveBeenCalledWith("chat:a");
+  fireEvent.click(screen.getByText("Load earlier messages"));
+  await screen.findByText("first");
+  expect(api.request).toHaveBeenCalledWith({
+    spaceId: "a",
+    activationEpoch: 4,
+    action: { kind: "page", before: 2 },
+  });
+  const input = screen.getByRole("textbox");
+  input.focus();
+  publish(9);
+  flush();
+  await screen.findByText("complete");
+  expect(document.activeElement).toBe(input);
+  expect(screen.getByRole("log").textContent).toMatch(/first.*complete/);
+  expect(screen.queryByText("partial")).toBeNull();
+  expect(screen.queryByText("Load earlier messages")).toBeNull();
+});
+
+it("prevents duplicate sends and retries ambiguous delivery only on demand with the original key", async () => {
+  let reject!: () => void;
+  const sent: ChatRequest["action"][] = [];
+  api.request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind !== "sendMessage") return reply();
+    sent.push(action);
+    if (sent.length === 1)
+      return new Promise((_, fail) => {
+        reject = fail;
+      });
+    return { kind: "accepted", turn: "t", request: action.request };
+  });
+  mount();
+  const box = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+  fireEvent.input(box, { target: { value: "a message" } });
+  flush();
+  const button = screen.getByText("Send");
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(sent).toHaveLength(1);
+  reject();
+  fireEvent.click(await screen.findByText("Retry message"));
+  await waitFor(() => expect(box.value).toBe(""));
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(sent[0]).toEqual({
+    kind: "sendMessage",
+    generation: 2,
+    request: expect.stringMatching(/^[0-9a-f]{32}$/),
+    text: "a message",
+  });
+});
+
+it("ignores a late snapshot after a Space change", async () => {
+  let finish!: (value: unknown) => void;
+  api.request.mockImplementation(({ spaceId }: ChatRequest) =>
+    spaceId === "a"
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : Promise.resolve(reply()),
+  );
+  const [space, setSpace] = createSignal("a");
+  render(() => <CoordinatorChat spaceId={space()} activationEpoch={4} />);
+  flush();
+  setSpace("b");
+  flush();
+  await screen.findByText("Hello");
+  finish(
+    reply({ page: { records: [record(2, "wrong Space")], nextBefore: null } }),
+  );
+  await Promise.resolve();
+  flush();
+  expect(screen.queryByText("wrong Space")).toBeNull();
+  expect(screen.getByText("Hello")).toBeTruthy();
+});
+
+it("preserves history and warns on corruption, low storage and interrupted turns", async () => {
+  api.request.mockResolvedValue(
+    reply({
+      readOnly: true,
+      storageWarning: true,
+      state: "uncertain",
+      activeTurn: "t",
+    }),
+  );
+  mount();
+  await screen.findByText("Hello");
+  for (const text of [/read-only/, /nearly full/, /Interrupted/])
+    expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByText("Stop")).toBeNull();
+});
+
+it("keeps history without Codex and opens terminal mode only by hand", async () => {
+  api.request.mockResolvedValue(reply({ available: false }));
+  const start = vi.fn();
+  const session = {
+    props: { spaceId: "a", activationEpoch: 4 },
+    catalog: () => ({ canStart: true }),
+    busy: () => false,
+    config: () => undefined,
+    runs: () => [],
+  } as unknown as WorkerSession;
+  render(() => (
+    <CoordinatorPage session={session} start={start} adopt={vi.fn()} />
+  ));
+  await screen.findByText("Hello");
+  expect(screen.getByText(/Codex is unavailable/)).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  const summary = screen.getByText("Terminal mode");
+  expect(summary.closest("details")?.open).toBe(false);
+  fireEvent.click(summary);
+  expect(summary.closest("details")?.open).toBe(true);
+  expect(start).not.toHaveBeenCalled();
+});
+
+it("accepts a stop receipt and refreshes the active turn", async () => {
+  let stopped = false;
+  api.request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind === "stop") {
+      stopped = true;
+      return {
+        kind: "changed",
+        change: { activationEpoch: 4, generation: 2, revision: 2 },
+      };
+    }
+    return reply({
+      activeTurn: stopped ? null : "t",
+      state: stopped ? "cancelled" : "running",
+    });
+  });
+  mount();
+  fireEvent.click(await screen.findByText("Stop"));
+  await screen.findByText("Turn · cancelled");
+  expect(screen.queryByText("Stop")).toBeNull();
+});
+
+it("counts UTF-8 bytes before sending", async () => {
+  mount();
+  const box = await screen.findByRole("textbox");
+  fireEvent.input(box, { target: { value: "é".repeat(16385) } });
+  flush();
+  expect(screen.getByText("Send").closest("button")?.disabled).toBe(true);
+  expect(screen.getByText(/32 KiB/)).toBeTruthy();
+});
