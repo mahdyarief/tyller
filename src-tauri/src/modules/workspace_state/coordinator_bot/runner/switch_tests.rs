@@ -32,7 +32,7 @@ fn run(s: &Slot, h: &Arc<Fake>, generation: u64, request: &str) {
 }
 #[test]
 fn round_trip_preserves_live_owner_and_defers_turnless_reports() {
-    for engine in [ChatEngine::Claude, ChatEngine::OpenCode] {
+    for engine in alternatives() {
         round_trip(engine);
     }
 }

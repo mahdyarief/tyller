@@ -253,3 +253,50 @@ it("accepts a queued model becoming active without reporting a remote change", a
   await screen.findByText("Claude Code · Sonnet");
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it.each(["installChanged", "loginRequired"] as const)("explains OpenClaude %s", async reason => {
+  const initial = coordinatorReply();
+  mount(coordinatorReply({ agents: [...initial.access.agents, {
+    id: "openclaude", label: "OpenClaude", available: false, reason, models: [],
+  }] }));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  const row = await screen.findByRole("button", { name: /^Agent OpenClaude/ }) as HTMLButtonElement;
+  expect(row.disabled).toBe(true);
+  expect(row.textContent).toContain(reason === "installChanged" ? "Review again" : "Sign in");
+});
+
+it.each([
+  ["openclaude", "OpenClaude", "Anthropic only"],
+  ["kilo", "Kilo Code", "public model gateway"],
+  ["antigravity", "Antigravity (agy)", "No shared server"],
+  ["commandcode", "CommandCode", "api.commandcode.ai only"],
+])("shows %s confinement before selecting its model", async (id,label,note) => {
+  const initial = coordinatorReply();
+  mount(coordinatorReply({ agents: [...initial.access.agents, {
+    id, label, available: true, reason: null, models: [],
+  }] }));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  fireEvent.click(await screen.findByRole("button", { name: name => name.startsWith(`Agent ${label}`) }));
+  expect(await screen.findByText(new RegExp(note))).toBeTruthy();
+});
+
+it("blocks Kilo selection if its anonymous catalogue is empty", async () => {
+  const initial = coordinatorReply();
+  mount(coordinatorReply({ agents: [...initial.access.agents, {
+    id: "kilo", label: "Kilo Code", available: true, reason: null, models: [],
+  }] }));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  fireEvent.click(await screen.findByLabelText("Agent Kilo Code"));
+  await screen.findByText("No anonymous Kilo model available. Refresh models.");
+  expect((screen.getByText("Review context").closest("button"))?.disabled).toBe(true);
+  expect(screen.queryByLabelText("Model CLI default")).toBeNull();
+});
+
+it.each(["opencode", "kilo", "commandcode", "antigravity"])("explains 429 limits for %s", engine => {
+  const [, text] = historyLabel({
+    ...record(1, "hello"), engine,
+    item: { kind: "turn", state: "failed", reason: "quota_exhausted" },
+  });
+  expect(text).toContain("(429). Try later or choose another agent.");
+  expect(text?.includes("free public")).toBe(["opencode", "kilo"].includes(engine));
+});

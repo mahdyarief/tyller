@@ -57,6 +57,9 @@ fn command(dir: &tempfile::TempDir, mode: &str) -> Command {
 }
 
 fn session(mode: &str) -> Session {
+    for_engine(ENGINE, mode, "opencode/example")
+}
+fn for_engine(engine: ChatEngine, mode: &str, model: &str) -> Session {
     let dir = tempfile::tempdir().unwrap();
     let bridge = (mode == "bridge").then(|| {
         Bridge(
@@ -68,11 +71,19 @@ fn session(mode: &str) -> Session {
                 .unwrap(),
         )
     });
+    let mut cmd = Command::new("/usr/bin/python3");
+    cmd.current_dir(dir.path()).args([
+        "-I",
+        "-c",
+        &FIXTURE.replace("opencode/example", model),
+        mode,
+    ]);
     let mut s = Session::open(
-        command(&dir, mode),
+        engine,
+        cmd,
         bridge,
         Some(dir),
-        Some("opencode/example".into()),
+        Some(model.into()),
         Some("hello".into()),
     )
     .unwrap();
@@ -125,12 +136,121 @@ fn stop_cancels_once_then_reaps_the_turn() {
 
 #[test]
 fn rejects_client_operations_and_redacts_errors() {
-    for (mode, reason) in [("error", "login_required"), ("denied", DENIED)] {
-        assert!(matches!(session(mode).next(WAIT),Err(e) if e==reason));
-    }
+    terminal_error(session("error"));
+    assert!(matches!(session("denied").next(WAIT),Err(e) if e==DENIED));
     assert!(update(&json!({"sessionUpdate":"tool_call"}), false).is_err());
     let mut s = session("chat");
     assert!(s
         .handle(json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"wrong"}}))
         .is_err());
+}
+
+#[test]
+fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
+    for (engine, model) in [
+        (ChatEngine::Kilo, "kilo/kilo-auto/free"),
+        (ChatEngine::Antigravity, "gemini-model"),
+        (ChatEngine::CommandCode, "deepseek/deepseek-v4.1-flash"),
+    ] {
+        let mut s = for_engine(engine, "bridge", model);
+        assert!(matches!(s.next(WAIT), Ok(Some(Event::Activity("tool")))));
+        assert!(matches!(
+            s.next(WAIT),
+            Ok(Some(Event::Activity("thinking")))
+        ));
+        assert!(matches!(s.next(WAIT),Ok(Some(Event::Delta{text,..})) if text=="ok"));
+        assert!(matches!(
+            s.next(WAIT),
+            Ok(Some(Event::Ended(Outcome::Completed)))
+        ));
+        Box::new(s).end(WAIT).unwrap();
+        let mut s = for_engine(engine, "cancel", model);
+        for method in [
+            "session/request_permission",
+            "terminal/create",
+            "fs/write_text_file",
+            "web/fetch",
+        ] {
+            let request = json!({"jsonrpc":"2.0","id":42,"method":method});
+            assert!(matches!(s.handle(request), Err(e) if e == DENIED));
+        }
+        s.cancel().unwrap();
+        Box::new(s).end(WAIT).unwrap();
+        terminal_error(for_engine(engine, "error", model));
+        assert!(matches!(for_engine(engine,"denied",model).next(WAIT),Err(e) if e==DENIED));
+    }
+    for model in ["kilo/../foo", "kilo/--bad", "kilo/", "openai/foo"] {
+        assert!(!registry::models::valid(ChatEngine::Kilo, model));
+    }
+}
+
+#[test]
+fn kilo_ignores_paid_models_and_finds_late_anonymous_route() {
+    let mut options = vec![json!({"value":"kilo/paid/model"}); 120];
+    let engine = ChatEngine::Kilo;
+    assert!(catalog(engine, &json!({"options":options})).is_err());
+    options.push(json!({"value":"kilo/kilo-auto/free"}));
+    let models = catalog(engine, &json!({"options":options})).unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0].id, "kilo/kilo-auto/free");
+}
+
+fn terminal_error(mut s: Session) {
+    assert!(matches!(
+        s.next(WAIT),
+        Ok(Some(Event::Ended(Outcome::Failed(reason)))) if reason == "login_required"
+    ));
+    assert!(s.phase == Phase::Done);
+    Box::new(s).end(WAIT).unwrap();
+}
+
+#[test]
+fn commandcode_qualified_model_ids_are_two_safe_names() {
+    let engine = ChatEngine::CommandCode;
+    for id in ["deepseek/deepseek-v4.1-flash", "gpt-5.4-mini"] {
+        assert!(registry::models::valid(engine, id));
+    }
+    for id in [
+        "provider/../name",
+        "/name",
+        "a/b/c",
+        "--flag/name",
+        "a/-x",
+        "a/",
+    ] {
+        assert!(!registry::models::valid(engine, id));
+    }
+}
+
+#[test]
+fn acp_rate_limits_are_actionable_without_provider_details() {
+    for engine in [
+        ENGINE,
+        ChatEngine::Kilo,
+        ChatEngine::Antigravity,
+        ChatEngine::CommandCode,
+    ] {
+        let failure = engine.entry().unwrap().failure;
+        for error in [
+            json!({"code":429}),
+            json!({"code":-32603,"message":"Provider Error: 429 Too Many Requests"}),
+            json!({"code":-32603,"data":{"statusCode":"429"}}),
+        ] {
+            assert_eq!(failure(&error), "quota_exhausted");
+        }
+        assert_eq!(
+            failure(&json!({"message":"request 1429 failed"})),
+            "engine_failed"
+        );
+        assert_eq!(
+            failure(
+                &json!({"code":-32603,"message":"403: This model is not available on your current plan."})
+            ),
+            "model_unavailable"
+        );
+        assert_eq!(
+            failure(&json!({"code":403,"message":"Forbidden"})),
+            "engine_failed"
+        );
+    }
 }

@@ -37,6 +37,14 @@ impl ChatEngine {
     }
 
     #[allow(non_upper_case_globals)]
+    pub const Kilo: Self = Self::new("kilo");
+    #[allow(non_upper_case_globals)]
+    pub const Antigravity: Self = Self::new("antigravity");
+    #[allow(non_upper_case_globals)]
+    pub const CommandCode: Self = Self::new("commandcode");
+    #[allow(non_upper_case_globals)]
+    pub const OpenClaude: Self = Self::new("openclaude");
+    #[allow(non_upper_case_globals)]
     pub const Codex: Self = Self::new("codex");
     #[allow(non_upper_case_globals)]
     pub const OpenCode: Self = Self::new("opencode");
@@ -78,6 +86,33 @@ pub(super) struct Entry {
 }
 
 pub(super) const DEFAULT: ChatEngine = ChatEngine::Codex;
+macro_rules! acp_entry {
+    ($name:ident, $label:literal, $id:literal, $spec:ident) => {
+        Entry {
+            id: ChatEngine::$name,
+            label: $label,
+            catalog: models::native,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            available: || launch::extra::available(ChatEngine::$name),
+            #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+            available: || false,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            adapter: |r| acp::start_for(ChatEngine::$name, r),
+            #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+            adapter: |_| Err("engine_unavailable".into()),
+            resume: false,
+            tools: true,
+            stream: true,
+            destination: $id,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            profile: Some(&launch::extra::$spec),
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            discover: |cmd| acp::discover_for(ChatEngine::$name, cmd),
+            #[cfg(unix)]
+            failure: acp_failure,
+        }
+    };
+}
 static ENTRIES: &[Entry] = &[
     Entry {
         id: ChatEngine::Codex,
@@ -134,13 +169,33 @@ static ENTRIES: &[Entry] = &[
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         discover: acp::discover,
         #[cfg(unix)]
-        failure: |v| {
-            match v["code"].as_i64() {
-                Some(-32000) => "login_required",
-                _ => "engine_failed",
-            }
-            .into()
-        },
+        failure: acp_failure,
+    },
+    acp_entry!(Kilo, "Kilo Code", "kilo", KILO),
+    acp_entry!(Antigravity, "Antigravity (agy)", "antigravity", ANTIGRAVITY),
+    acp_entry!(CommandCode, "CommandCode", "commandcode", COMMANDCODE),
+    Entry {
+        id: ChatEngine::OpenClaude,
+        label: "OpenClaude",
+        catalog: models::native,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        available: || launch::extra::available(ChatEngine::OpenClaude),
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        available: || false,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        adapter: launch::extra::openclaude,
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        adapter: |_| Err("engine_unavailable".into()),
+        resume: false,
+        tools: true,
+        stream: true,
+        destination: "openclaude",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        profile: Some(&launch::extra::OPENCLAUDE),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        discover: models::openclaude,
+        #[cfg(unix)]
+        failure: claude_failure,
     },
     #[cfg(test)]
     fixture::ENTRY,
@@ -153,6 +208,41 @@ pub(super) fn entries() -> impl Iterator<Item = &'static Entry> {
 #[cfg(test)]
 pub(super) mod fixture;
 pub(super) mod models;
+
+#[cfg(unix)]
+fn acp_failure(error: &serde_json::Value) -> String {
+    // Some providers wrap HTTP failures in JSON-RPC internal errors.
+    // Never return the provider's message or data to the UI.
+    let sources = [error, &error["data"]];
+    let status = |code: i64, text: &str| {
+        sources.iter().any(|v| {
+            ["code", "status", "statusCode"].iter().any(|key| {
+                let value = &v[*key];
+                value == code || value == text
+            }) || v["message"].as_str().is_some_and(|m| {
+                m.split(|c: char| !c.is_ascii_alphanumeric())
+                    .any(|part| part == text)
+            })
+        })
+    };
+    if status(429, "429") {
+        "quota_exhausted"
+    } else if status(403, "403")
+        && sources.iter().any(|v| {
+            v["message"].as_str().is_some_and(|m| {
+                let m = m.to_ascii_lowercase();
+                m.contains("model") && (m.contains("not available") || m.contains("unavailable"))
+            })
+        })
+    {
+        "model_unavailable"
+    } else if error["code"] == -32000 {
+        "login_required"
+    } else {
+        "engine_failed"
+    }
+    .into()
+}
 
 #[cfg(unix)]
 fn codex_failure(error: &serde_json::Value) -> String {

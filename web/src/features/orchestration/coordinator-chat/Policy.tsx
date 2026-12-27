@@ -339,6 +339,8 @@ export function Readiness(props: {
     viewOnly: "View only.",
     readOnly: "Chat history is read-only.",
     agentDisabled: `${props.agent} is disabled.`,
+    installChanged: `${props.agent} installation changed. Review again before use.`,
+    loginRequired: `Sign in with the ${props.agent} CLI first.`,
     launcherUnavailable: `${props.agent} is unavailable.`,
     bridgeUnavailable: `Tyller could not connect to ${props.agent}.`,
     settingsUnavailable: "Space settings are unavailable.",

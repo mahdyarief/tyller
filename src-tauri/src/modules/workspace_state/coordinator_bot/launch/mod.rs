@@ -11,6 +11,7 @@ use std::{
 };
 use tempfile::TempDir;
 
+pub(super) mod extra;
 const ERROR: &str = "engine_unavailable";
 // Audit the launch flags together with the pinned code-mode helper.
 fn verified_supervisor(script: &[u8]) -> bool {
@@ -66,8 +67,8 @@ pub(super) static OPENCODE: Spec = Spec {
     cache: OnceLock::new(),
 };
 
-pub(super) fn opencode() -> impl codex::IsolatedLauncher {
-    Provider(ChatEngine::OpenCode)
+pub(super) fn acp(engine: ChatEngine) -> impl codex::IsolatedLauncher {
+    Provider(engine)
 }
 
 struct Profile {
@@ -110,8 +111,16 @@ impl Profile {
         let home = dirs::home_dir()?;
         Some(Self {
             engine,
-            binary: resolve(engine, home.join(spec.program)),
-            profile: home.join(format!(".{}", engine.id())),
+            binary: if extra::mounts(engine).is_some() {
+                home.join(spec.program)
+            } else {
+                resolve(engine, home.join(spec.program))
+            },
+            profile: if extra::mounts(engine).is_some() {
+                home
+            } else {
+                home.join(format!(".{}", engine.id()))
+            },
             version: spec.version,
             digest: spec.digest.to_owned(),
             helper_digest: "9bfdaf2e6b076332cef23bc463e7546688400a5cb2ea9ccce45d31c0be907012"
@@ -120,6 +129,9 @@ impl Profile {
     }
 
     fn verify(&self) -> bool {
+        if let Some(m) = extra::mounts(self.engine) {
+            return m.verify(self);
+        }
         if self.engine == ChatEngine::Codex {
             let Ok(binary) = self.binary.canonicalize() else {
                 return false;
@@ -171,7 +183,11 @@ impl Profile {
             "#!/usr/bin/python3 -I\nENGINE, BINARY, PROFILE, VERSION, MODE = {}\n",
             serde_json::to_string(&(
                 self.engine.id(),
-                self.binary.canonicalize()?,
+                if self.engine == ChatEngine::Kilo {
+                    extra::private_binary(self, root)?
+                } else {
+                    self.binary.canonicalize()?
+                },
                 &self.profile,
                 self.version,
                 mode
@@ -179,7 +195,12 @@ impl Profile {
         );
         let path = executable(
             "supervisor",
-            (header + include_str!("supervisor.py")).as_bytes(),
+            (header
+                + &match extra::mounts(self.engine) {
+                    Some(m) => m.script(&self.profile)?,
+                    None => include_str!("supervisor.py").into(),
+                })
+                .as_bytes(),
         )?;
         Ok((path, dir))
     }
@@ -199,7 +220,9 @@ impl Profile {
             .ok()?;
         match result.code()? {
             0 => Some(Mode::Confined),
-            10 if self.engine != ChatEngine::OpenCode => Some(Mode::Cli),
+            10 if extra::mounts(self.engine).is_none() && self.engine != ChatEngine::OpenCode => {
+                Some(Mode::Cli)
+            }
             _ => None,
         }
     }
@@ -217,6 +240,11 @@ fn status(engine: ChatEngine) -> Option<(Profile, Mode)> {
     let cache = &spec.cache;
     crate::modules::lsp::resolve_binary_in("/usr/bin/python3", None)?;
     let profile = Profile::installed(engine)?;
+    if let Some(m) = extra::mounts(engine) {
+        if !m.ready(&profile.profile) {
+            return None;
+        }
+    }
     let binary = profile.binary.canonicalize().ok()?;
     let helper = if spec.helper {
         Some(file_stamp(&binary.with_file_name("codex-code-mode-host"))?)
@@ -226,6 +254,9 @@ fn status(engine: ChatEngine) -> Option<(Profile, Mode)> {
     let current = (file_stamp(&binary)?, helper);
     let (stamp, mode) = cache.get_or_init(|| (current, profile.probe()));
     if *stamp != current {
+        if let Some(m) = extra::mounts(engine) {
+            m.mark_changed()
+        }
         return None;
     }
     if *mode == Some(Mode::Confined) {

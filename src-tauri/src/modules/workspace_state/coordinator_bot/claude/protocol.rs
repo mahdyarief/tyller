@@ -11,6 +11,7 @@ pub(super) struct Protocol {
     session: Option<String>,
     expected: Option<String>,
     chat_only: bool,
+    open: bool,
     // Partial events use the position in the whole stream. Claude may then
     // finalize each block separately, with text at position zero every time.
     streaming: Option<u64>,
@@ -23,6 +24,27 @@ fn tool(v: &Value) -> bool {
     v.as_str()
         .and_then(|s| s.strip_prefix("mcp__tyller__"))
         .is_some_and(|name| super::super::policy::bridge_tools().any(|tool| tool == name))
+}
+
+// The pinned OpenClaude build lists these bundled descriptions even with
+// --disable-slash-commands. The Skill tool, like every other non-bridge tool,
+// is still forbidden both in init and in tool_use events.
+fn bundled_skills(row: &Value) -> bool {
+    const NAMES: [&str; 10] = [
+        "update-config",
+        "debug",
+        "simplify",
+        "pdf",
+        "batch",
+        "skill-doctor",
+        "less-permission-prompts",
+        "dataviz",
+        "auto-mode-setup",
+        "loop",
+    ];
+    row.as_array().is_some_and(|names| {
+        names.len() == NAMES.len() && NAMES.iter().all(|name| names.iter().any(|v| v == name))
+    })
 }
 
 fn failure(value: &Value) -> String {
@@ -38,6 +60,10 @@ impl Protocol {
             chat_only,
             ..Self::default()
         }
+    }
+    pub fn openclaude(mut self, open: bool) -> Self {
+        self.open = open;
+        self
     }
     pub fn frame(&mut self, v: Value) -> Result<(), String> {
         let kind = v["type"].as_str().ok_or(INVALID)?;
@@ -58,12 +84,15 @@ impl Protocol {
             .filter(|s| !s.is_empty() && s.len() <= 256)
             .ok_or(INVALID)?;
         if kind == "system" && v["subtype"] == "init" {
-            if v["claude_code_version"] != "2.1.358" {
+            if v["claude_code_version"] != if self.open { "99.0.0" } else { "2.1.358" } {
                 return Err("engine_version_failed".into());
             }
             if ["skills", "memory_paths", "additional_directories"]
                 .iter()
                 .any(|k| {
+                    if self.open && *k == "skills" && bundled_skills(&v["skills"]) {
+                        return false;
+                    }
                     v.get(k)
                         .is_some_and(|a| a.as_array().is_none_or(|a| !a.is_empty()))
                 })

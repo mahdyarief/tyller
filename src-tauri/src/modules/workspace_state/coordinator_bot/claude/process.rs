@@ -42,6 +42,31 @@ pub(in super::super) const FLAGS: &[&str] = &[
     "--allowedTools",
 ];
 
+#[cfg(any(test, all(target_os = "linux", target_arch = "x86_64")))]
+pub(in super::super) const OPEN_FLAGS: &[&str] = &[
+    "-p",
+    "--disable-slash-commands",
+    "--provider",
+    "anthropic",
+    "--settings",
+    SETTINGS,
+    "--verbose",
+    "--output-format",
+    "stream-json",
+    "--include-partial-messages",
+    "--no-session-persistence",
+    "--setting-sources",
+    "",
+    "--tools",
+    "",
+    "--permission-mode",
+    "dontAsk",
+    "--strict-mcp-config",
+    "--mcp-config",
+    MCP,
+    "--allowedTools",
+];
+
 fn nonblocking(pipe: &impl AsRawFd) -> Result<(), String> {
     let fd = pipe.as_raw_fd();
     unsafe {
@@ -56,11 +81,42 @@ fn nonblocking(pipe: &impl AsRawFd) -> Result<(), String> {
 pub(in super::super) fn launch(
     program: &Path,
     dir: tempfile::TempDir,
+    bridge: Option<Bridge>,
+    model: Option<String>,
+    context: String,
+    input: String,
+    resume: Option<String>,
+) -> Result<Box<dyn Stream>, String> {
+    spawn(
+        program, dir, bridge, model, context, input, resume, FLAGS, false,
+    )
+}
+
+#[cfg(any(test, all(target_os = "linux", target_arch = "x86_64")))]
+pub(in super::super) fn launch_open(
+    program: &Path,
+    dir: tempfile::TempDir,
+    bridge: Option<Bridge>,
+    model: Option<String>,
+    context: String,
+    input: String,
+) -> Result<Box<dyn Stream>, String> {
+    spawn(
+        program, dir, bridge, model, context, input, None, OPEN_FLAGS, true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn(
+    program: &Path,
+    dir: tempfile::TempDir,
     mut bridge: Option<Bridge>,
     model: Option<String>,
     context: String,
     input: String,
     resume: Option<String>,
+    flags: &[&str],
+    open: bool,
 ) -> Result<Box<dyn Stream>, String> {
     let work = if program == dir.path().join("supervisor") {
         dir.path().join("work")
@@ -83,11 +139,11 @@ pub(in super::super) fn launch(
     let chat_only = bridge.is_none();
     if let Some(b) = &mut bridge {
         b.attach(&mut cmd)?;
-        cmd.args(FLAGS)
+        cmd.args(flags)
             .args(super::super::policy::bridge_tools().map(|name| format!("mcp__tyller__{name}")));
     } else {
         // Retain --strict-mcp-config, replace the server map and omit --allowedTools.
-        cmd.args(&FLAGS[..FLAGS.len() - 2])
+        cmd.args(&flags[..flags.len() - 2])
             .arg(r#"{"mcpServers":{}}"#);
     }
     // Never put a session reference in argv. The supervisor has mounted exactly
@@ -111,7 +167,7 @@ pub(in super::super) fn launch(
         input,
         offset: 0,
         output: Vec::new(),
-        protocol: Protocol::new(resume, chat_only),
+        protocol: Protocol::new(resume, chat_only).openclaude(open),
         started: Instant::now(),
     };
     nonblocking(session.child.stdin.as_ref().unwrap())?;

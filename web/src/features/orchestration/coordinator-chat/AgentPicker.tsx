@@ -15,9 +15,18 @@ const reasons: Record<ChatReason, string> = {
   viewOnly: "View only",
   readOnly: "Read only",
   agentDisabled: "Disabled in Settings",
+  installChanged: "Installation changed. Review again before use.",
+  loginRequired: "Sign in with the CLI first",
   launcherUnavailable: "Launcher unavailable",
   bridgeUnavailable: "Restart Tyller",
   settingsUnavailable: "Check Settings",
+};
+
+const sandbox: Record<string, string> = {
+  kilo: "Kilo uses only the anonymous free route on its public model gateway, without your local profile. Requires private procfs.",
+  antigravity: "agy uses its own file login and Google Cloud Code and OAuth only. No shared server or system keyring.",
+  commandcode: "CommandCode uses pinned Node, read-only package files, its own login and api.commandcode.ai only.",
+  openclaude: "OpenClaude uses pinned Node and read-only package files, its own login and Anthropic only.",
 };
 
 export function choiceLabel(agents: Agent[], choice: Choice) {
@@ -45,6 +54,8 @@ export function AgentPicker(props: {
   const options = createMemo(() => props.agents.map(a => ({
     value: a.id, label: a.label,
     reason: a.available ? undefined
+      : a.id === "antigravity" && a.reason === "loginRequired" ? "Requires an agy file login. System keyring unavailable here."
+      : sandbox[a.id] && a.reason === "launcherUnavailable" ? "Check the pinned install and Linux x64 sandbox"
       : a.id === "opencode" && a.reason === "launcherUnavailable"
       ? "Requires OpenCode 2.6.7 and a Linux x64 sandbox with private procfs"
       : a.reason ? reasons[a.reason] : "Unavailable",
@@ -83,7 +94,9 @@ export function AgentPicker(props: {
       if (token === sequence) setLoading(false);
     }
   }
+  const missingFreeModel = () => draft().agentId === "kilo" && !loading() && !catalog().length;
   const models = () => {
+    if (missingFreeModel()) return [];
     const options = [
       { value: "", label: "CLI default" },
       ...catalog().map((m) => ({ value: m.id, label: m.label })),
@@ -133,13 +146,19 @@ export function AgentPicker(props: {
           <Show when={agent()?.available && draft().agentId === "opencode"}>
             <p class="px-2.5 text-koma-dim">Uses OpenCode’s public models without your local profile.</p>
           </Show>
+          <Show when={agent()?.available && sandbox[draft().agentId]}>
+            {(note) => <p class="px-2.5 text-koma-dim">{note()}</p>}
+          </Show>
           <div class="border-t border-border">
             <ChoiceList label="Model" disabled={loading() || !agent()?.available}
               value={draft().modelId ?? ""} options={models()}
               change={(id) => setDraft({ ...draft(), modelId: id || null })} />
           </div>
           <Show when={loading()}><p role="status">Loading models…</p></Show>
-          <Show when={unavailable()}>
+          <Show when={missingFreeModel()}>
+            <p role="status">No anonymous Kilo model available. Refresh models.</p>
+          </Show>
+          <Show when={unavailable() && !missingFreeModel()}>
             <p role="status">Model unavailable. Choose CLI default or refresh.</p>
           </Show>
           <Show when={!loading() && agent()?.available && (!catalog().length || unavailable())}>
@@ -152,7 +171,7 @@ export function AgentPicker(props: {
               Cancel
             </Button>
             <Button
-              disabled={props.disabled || loading() || !agent()?.available || (!!draft().modelId && !catalog().some(m => m.id === draft().modelId))}
+              disabled={props.disabled || loading() || missingFreeModel() || !agent()?.available || (!!draft().modelId && !catalog().some(m => m.id === draft().modelId))}
               onClick={() => {
                 close();
                 props.select(draft());

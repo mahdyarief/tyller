@@ -974,7 +974,7 @@ export type ChatPage_Serialize = {
 	nextBefore: number | null,
 };
 
-export type ChatReason = "disabled" | "viewOnly" | "readOnly" | "agentDisabled" | "launcherUnavailable" | "bridgeUnavailable" | "settingsUnavailable";
+export type ChatReason = "disabled" | "viewOnly" | "readOnly" | "agentDisabled" | "launcherUnavailable" | "installChanged" | "loginRequired" | "bridgeUnavailable" | "settingsUnavailable";
 
 export type ChatRecord = ChatRecord_Serialize | ChatRecord_Deserialize;
 

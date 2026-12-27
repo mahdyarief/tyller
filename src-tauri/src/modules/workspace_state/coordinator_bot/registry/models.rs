@@ -25,6 +25,19 @@ fn safe(id: &str) -> bool {
 }
 
 pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
+    // This isolated profile has no Kilo login, even when the catalogue
+    // advertises commercial models alongside its anonymous route.
+    if engine == ChatEngine::Kilo {
+        return id == "kilo/kilo-auto/free";
+    }
+    if engine == ChatEngine::CommandCode {
+        // The bundled catalogue uses both bare names and provider/model.
+        return id.len() <= 64
+            && id.split_once('/').map_or_else(
+                || safe(id),
+                |(provider, model)| safe(provider) && safe(model),
+            );
+    }
     if engine == ChatEngine::OpenCode {
         return id.len() <= 64 && id.strip_prefix("opencode/").is_some_and(safe);
     }
@@ -121,4 +134,4 @@ pub(in super::super) fn validate(
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod wire;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(super) use wire::{claude, codex};
+pub(super) use wire::{claude, codex, openclaude};
