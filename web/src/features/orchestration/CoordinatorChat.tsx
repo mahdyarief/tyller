@@ -1,3 +1,4 @@
+import { directTitle, PolicyPanel } from "./coordinator-chat/policy";
 import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
@@ -71,6 +72,7 @@ function Conversation(props: CoordinatorChatProps) {
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [wake, setWake] = createSignal<WakeStatus_Serialize>();
   const [catalog, setCatalog] = createSignal<ChatEngine[]>([]);
+  const [manager, setManager] = createSignal(false);
   const [history, setHistory] = createSignal<ChatPage_Serialize>({
     records: [],
     nextBefore: null,
@@ -126,6 +128,7 @@ function Conversation(props: CoordinatorChatProps) {
       setSnapshot(next);
       setWake(result.wake ?? undefined);
       setCatalog(result.engines ?? []);
+      setManager(result.engines != null);
       setReady(true);
       setFailed(false);
       if (follow)
@@ -293,6 +296,14 @@ function Conversation(props: CoordinatorChatProps) {
           />
         )}
       </Show>
+      <Show when={active() && manager() && snapshot()}>
+        {(current) => (
+          <PolicyPanel
+            snapshot={current()}
+            request={(action) => chatRequest(scope, action)}
+          />
+        )}
+      </Show>
       <Show when={!active()}>
         <div aria-live="polite">
           {!connection()
@@ -370,7 +381,7 @@ function Conversation(props: CoordinatorChatProps) {
                 {(r) => (
                   <article class="border-b border-koma-border py-2">
                     <strong class="break-words text-koma-dim">
-                      {wakeLabel(r()) ?? historyLabel(r())[0]}
+                      {wakeLabel(r()) ?? directTitle(r().item) ?? historyLabel(r())[0]}
                     </strong>
                     <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">
                       {historyLabel(r())[1]}

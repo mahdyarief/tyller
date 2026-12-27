@@ -42,6 +42,14 @@ impl Backend for Bridge {
         if !self.tools.iter().any(|t| t == op) {
             return Err(denied());
         }
+        self.socket
+            .get_mut()
+            .set_read_timeout(Some(Duration::from_secs(if bot::DIRECT.contains(&op) {
+                160
+            } else {
+                7
+            })))
+            .map_err(|_| denied())?;
         bot::send(
             self.socket.get_mut(),
             &bot::Call {

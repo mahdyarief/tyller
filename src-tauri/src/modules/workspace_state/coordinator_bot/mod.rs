@@ -22,6 +22,9 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
     grant.view
         && match action {
             ChatAction::Archive {} => false,
+            ChatAction::Policy { edit, .. } => {
+                grant.manage && (!matches!(edit, PolicyEdit::Decide { .. }) || grant.assign)
+            }
             ChatAction::Snapshot {} | ChatAction::Page { .. } => true,
             ChatAction::ConfigureWake { enabled, .. } => grant.manage && (!enabled || grant.assign),
             ChatAction::AssignWake { .. } | ChatAction::SendMessage { .. } => grant.assign,
@@ -111,6 +114,7 @@ pub(super) mod events;
 pub mod grant;
 pub mod journal;
 pub(crate) mod lifecycle;
+mod policy;
 mod runner;
 pub(super) use runner::remove;
 pub(crate) use runner::wake::{permissions_changed, recheck, shutdown};
