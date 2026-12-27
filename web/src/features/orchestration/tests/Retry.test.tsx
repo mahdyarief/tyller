@@ -15,7 +15,7 @@ import WorkerPanel, {
 } from "../WorkerPanel";
 import { canFollowUp } from "../WorkerHandoff";
 
-vi.mock("@/core/state", () => ({ useTopic: () => ({ value: undefined }) }));
+vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => undefined, useTopic: () => ({ value: undefined }) }));
 vi.mock("@/features/agents", () => ({
   agentSettings: () => undefined,
   enabledAgentProfiles: () => [

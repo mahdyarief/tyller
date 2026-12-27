@@ -10,9 +10,9 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { EngineSelector, historyLabel, name } from "./coordinator-chat/engine";
+import { EngineSelector, historyLabel, name } from "./coordinator-chat/Engine";
 import { newRequestId } from "./approveGroup";
-import { EventLinks } from "./coordinator-chat/events";
+import { EventLinks } from "./coordinator-chat/Events";
 import type { WorkerSession } from "./WorkerPanel";
 import { describe, latest, prepend, visible } from "./coordinator-chat/history";
 import type {

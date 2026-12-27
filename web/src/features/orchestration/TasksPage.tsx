@@ -1,5 +1,5 @@
 import { Button } from "@/ui/button";
-import { taskLinks } from "./coordinator-chat/events";
+import { taskLinks } from "./coordinator-chat/Events";
 import { For, Match, Show, Switch, onCleanup } from "solid-js";
 import TaskRow, { TaskItemRow } from "./TaskRow";
 import { createTaskListState, rowKey } from "./taskListState";

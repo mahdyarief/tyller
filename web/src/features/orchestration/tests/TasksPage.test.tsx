@@ -22,7 +22,9 @@ const topics = vi.hoisted(() => ({
   publish: (_value: unknown) => {},
 }));
 vi.mock("@/core/state", () => ({
+  useStateStreamToken: () => () => undefined,
   useTopic: (name: string) => {
+    if (name.startsWith("chat:")) return { value: undefined };
     topics.names.push(name);
     onCleanup(() => topics.names.splice(topics.names.indexOf(name), 1));
     return {

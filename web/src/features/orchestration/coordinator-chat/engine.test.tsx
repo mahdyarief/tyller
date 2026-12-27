@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
-import { EngineSelector, engines, historyLabel } from "./engine";
+import { EngineSelector, engines, historyLabel } from "./Engine";
 import { record, reply } from "./fixtures";
 
 afterEach(cleanup);

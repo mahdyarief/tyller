@@ -9,7 +9,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatRequest } from "@/core/bindings";
-import { taskLinks } from "../coordinator-chat/events";
+import { taskLinks } from "../coordinator-chat/Events";
 import { CoordinatorChat } from "../CoordinatorChat";
 import CoordinatorPage from "../CoordinatorPage";
 import type { WorkerSession } from "../WorkerPanel";

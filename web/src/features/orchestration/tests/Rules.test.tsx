@@ -33,7 +33,7 @@ const step = async (name: string, path: string) => {
   disk.calls.push(`${name} ${path}`);
   return disk.before?.(name, path);
 };
-vi.mock("@/core/state", () => ({ useTopic: () => ({ value: undefined }) }));
+vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => undefined, useTopic: () => ({ value: undefined }) }));
 vi.mock("@/features/agents", () => ({
   agentSettings: () => undefined,
   enabledAgentProfiles: () => [],
