@@ -1,0 +1,73 @@
+import type {
+  ChatItem_Serialize,
+  ChatPage_Serialize,
+  ChatRecord_Serialize,
+} from "@/core/bindings";
+
+export function describe(item: ChatItem_Serialize) {
+  switch (item.kind) {
+    case "user":
+      return ["You", item.text];
+    case "assistant":
+      return [
+        `Codex${item.partial ? " · responding" : ""}${item.truncated ? " · truncated" : ""}`,
+        item.text,
+      ];
+    case "turn":
+      return [
+        item.state === "uncertain"
+          ? "Interrupted · outcome unknown"
+          : item.state === "awaitingApproval"
+            ? "Awaiting approval"
+            : `Turn · ${item.state}`,
+        item.reason,
+      ];
+    case "tool":
+      return [
+        `${item.name} · ${item.allowed ? "allowed" : "denied"}`,
+        item.summary,
+      ];
+    case "worker":
+      return [`Worker · ${item.task ?? item.run}`, item.summary];
+    case "engineChanged":
+      return ["Engine changed", "Codex"];
+    case "effectStarted":
+      return ["Started", item.operation];
+    case "effectEnded":
+      return [item.success ? "Succeeded" : "Failed", item.operation];
+  }
+}
+
+// Only carry older pages across overlapping windows. A gap must be paged anew.
+// Replace the whole live tail, including provisional text that disappeared.
+export function latest(previous: ChatPage_Serialize, page: ChatPage_Serialize) {
+  const first = page.records[0]?.seq;
+  if (
+    page.nextBefore === null ||
+    first === undefined ||
+    !previous.records.some((r) => r.seq === first)
+  )
+    return page;
+  return {
+    nextBefore: previous.nextBefore,
+    records: [
+      ...previous.records.filter((r) => r.seq < first),
+      ...page.records,
+    ],
+  };
+}
+
+export function prepend(
+  previous: ChatPage_Serialize,
+  page: ChatPage_Serialize,
+  before: number,
+) {
+  if (previous.nextBefore !== before) return previous;
+  const older: ChatRecord_Serialize[] = page.records.filter(
+    (r) => r.seq < before,
+  );
+  return {
+    records: [...older, ...previous.records],
+    nextBefore: page.nextBefore,
+  };
+}
