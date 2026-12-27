@@ -25,7 +25,7 @@ export function workspaceTopics(
     if (!own && !spaces.some((s) => s.view && s.view !== "main")) return view;
     const hosted = new Set(
       spaces
-        .filter((s) => own || !s.view || s.view === "main")
+        .filter((s) => own || !s.view || s.view === "main" || s.view.startsWith("remote-"))
         .map((s) => s.id),
     );
     return {

@@ -51,7 +51,7 @@ impl SolidAccess {
                     let mut docs = self.documents.lock().unwrap();
                     for token in &tokens {
                         if let Some(doc) = docs.get_mut(token) {
-                            doc.selected_space = Some(space_id.to_string());
+                            doc.select_space(space_id);
                             doc.needs_snapshot = true;
                             doc.bump();
                         }

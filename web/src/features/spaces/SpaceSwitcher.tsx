@@ -1,13 +1,10 @@
-import {
-  type CloseTarget,
-  commands,
-  type SpaceMeta_Serialize,
-  type SpaceView_Serialize,
+import type {
+  CloseTarget,
+  SpaceMeta_Serialize,
+  SpaceView_Serialize,
 } from "@/core/commands";
-import { errorMessage } from "@/core/errorMessage";
 import type { TabAgents } from "@/features/tabs";
 import { Icon } from "@/ui/icon";
-import { toast } from "@/ui/toast";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
@@ -28,9 +25,6 @@ export type SpaceSwitcherProps = {
   onOpenChange(open: boolean): void;
   spaces: readonly SpaceMeta_Serialize[];
   windowLabel?: string;
-  moveRequest?: string;
-  takenSpace?: string;
-  clearMoveRequest?(): void;
   activeId: string | null;
   activeView?: SpaceView_Serialize;
   root?: string | null;
@@ -43,7 +37,7 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
   const id = createUniqueId();
   const [requested, setRequested] = createSignal<string>();
   const moving = () =>
-    props.spaces.find((s) => s.id === (requested() ?? props.moveRequest));
+    props.spaces.find((s) => s.id === requested());
   const current = () =>
     props.spaces.find((space) => space.id === props.activeId);
   let trigger!: HTMLButtonElement;
@@ -57,17 +51,6 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
         );
     },
   );
-
-  function createSpace(like: SpaceMeta_Serialize) {
-    void commands
-      .workspaceCommand({
-        kind: "createSpace",
-        name: `Space ${props.spaces.length + 1}`,
-        root: like.root ?? props.root ?? null,
-        env: like.env,
-      })
-      .catch((error) => toast.error(errorMessage(error)));
-  }
 
   return (
     <div class="relative shrink-0 max-md:min-w-11 max-md:shrink">
@@ -118,15 +101,8 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
             <MoveSpaceDialog
               space={space()}
               label={props.windowLabel ?? "main"}
-              create={
-                space().id === props.takenSpace
-                  ? () => createSpace(space())
-                  : undefined
-              }
-              dismiss={() => {
-                setRequested(undefined);
-                props.clearMoveRequest?.();
-              }}
+              spaces={props.spaces}
+              dismiss={() => setRequested(undefined)}
             />
           </Loading>
         )}

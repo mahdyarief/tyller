@@ -91,8 +91,6 @@ export function createAppOverlays(app: AppPanes) {
     cwd,
     home,
     workspace,
-    windowLabel,
-    setMoveRequest,
     switchRemoteSpace,
     active,
     paneRuntime,
@@ -216,7 +214,8 @@ export function createAppOverlays(app: AppPanes) {
               }}
               switchSpace={(spaceId) => {
                 const target = workspace()?.spaces.find((s) => s.id === spaceId);
-                if ((target?.view ?? "main") !== windowLabel) setMoveRequest(spaceId);
+                if (!remote && target?.view?.startsWith("space-"))
+                  void commands.openSpaceWindow(spaceId).catch(reportError);
                 else if (remote && remoteTabs) switchRemoteSpace(spaceId);
                 else act({ kind: "switchSpace", spaceId });
               }}

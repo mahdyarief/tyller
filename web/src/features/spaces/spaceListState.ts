@@ -180,8 +180,8 @@ export function createSpaceList(props: SpaceListProps) {
   }
   function setActive(id: string) {
     const space = state.spaces.find((s) => s.id === id);
-    if ((space?.view ?? "main") !== windowLabel()) {
-      props.askMove(id);
+    if (!remote && space?.view?.startsWith("space-") && space.view !== windowLabel()) {
+      void commands.openSpaceWindow(id).catch(reportError);
       close();
       return;
     }
