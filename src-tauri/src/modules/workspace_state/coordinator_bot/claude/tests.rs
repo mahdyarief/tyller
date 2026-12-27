@@ -222,3 +222,18 @@ fn openclaude_is_version_specific_and_denies_builtin_tools() {
         "login_required"
     );
 }
+
+#[test]
+fn only_the_pinned_openclaude_descriptions_can_coexist_with_bridge_tools() {
+    let mut init = json!({"type":"system","subtype":"init","session_id":"fixture","claude_code_version":"99.0.0","permissionMode":"dontAsk","plugins":[],"mcp_servers":[{"name":"tyller","status":"connected"}],"tools":["mcp__tyller__task_list"],
+        "skills":["update-config","debug","simplify","pdf","batch","skill-doctor","less-permission-prompts","dataviz","auto-mode-setup","loop"]});
+    let parse = |row| Protocol::default().openclaude(true).frame(row);
+    parse(init.clone()).unwrap();
+    for name in ["Skill", "Bash", "Write", "WebFetch"] {
+        let mut bad = init.clone();
+        bad["tools"][0] = json!(name);
+        assert!(parse(bad).is_err());
+    }
+    init["skills"][2] = json!("local-skill");
+    assert!(parse(init).is_err());
+}

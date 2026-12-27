@@ -26,6 +26,27 @@ fn tool(v: &Value) -> bool {
         .is_some_and(|name| super::super::policy::bridge_tools().any(|tool| tool == name))
 }
 
+// The pinned OpenClaude build lists these bundled descriptions even with
+// --disable-slash-commands. The Skill tool, like every other non-bridge tool,
+// is still forbidden both in init and in tool_use events.
+fn bundled_skills(row: &Value) -> bool {
+    const NAMES: [&str; 10] = [
+        "update-config",
+        "debug",
+        "simplify",
+        "pdf",
+        "batch",
+        "skill-doctor",
+        "less-permission-prompts",
+        "dataviz",
+        "auto-mode-setup",
+        "loop",
+    ];
+    row.as_array().is_some_and(|names| {
+        names.len() == NAMES.len() && NAMES.iter().all(|name| names.iter().any(|v| v == name))
+    })
+}
+
 fn failure(value: &Value) -> String {
     (super::super::ChatEngine::Claude
         .entry()
@@ -69,6 +90,9 @@ impl Protocol {
             if ["skills", "memory_paths", "additional_directories"]
                 .iter()
                 .any(|k| {
+                    if self.open && *k == "skills" && bundled_skills(&v["skills"]) {
+                        return false;
+                    }
                     v.get(k)
                         .is_some_and(|a| a.as_array().is_none_or(|a| !a.is_empty()))
                 })

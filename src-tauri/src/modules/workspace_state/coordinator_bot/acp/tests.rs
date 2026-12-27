@@ -136,9 +136,8 @@ fn stop_cancels_once_then_reaps_the_turn() {
 
 #[test]
 fn rejects_client_operations_and_redacts_errors() {
-    for (mode, reason) in [("error", "login_required"), ("denied", DENIED)] {
-        assert!(matches!(session(mode).next(WAIT),Err(e) if e==reason));
-    }
+    terminal_error(session("error"));
+    assert!(matches!(session("denied").next(WAIT),Err(e) if e==DENIED));
     assert!(update(&json!({"sessionUpdate":"tool_call"}), false).is_err());
     let mut s = session("chat");
     assert!(s
@@ -149,9 +148,9 @@ fn rejects_client_operations_and_redacts_errors() {
 #[test]
 fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
     for (engine, model) in [
-        (ChatEngine::Kilo, "kilo/auto/free"),
+        (ChatEngine::Kilo, "kilo/kilo-auto/free"),
         (ChatEngine::Antigravity, "gemini-model"),
-        (ChatEngine::CommandCode, "model-example"),
+        (ChatEngine::CommandCode, "deepseek/deepseek-v4.1-flash"),
     ] {
         let mut s = for_engine(engine, "bridge", model);
         assert!(matches!(s.next(WAIT), Ok(Some(Event::Activity("tool")))));
@@ -177,11 +176,48 @@ fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
         }
         s.cancel().unwrap();
         Box::new(s).end(WAIT).unwrap();
-        for (mode, reason) in [("denied", DENIED), ("error", "login_required")] {
-            assert!(matches!(for_engine(engine,mode,model).next(WAIT),Err(e) if e==reason));
-        }
+        terminal_error(for_engine(engine, "error", model));
+        assert!(matches!(for_engine(engine,"denied",model).next(WAIT),Err(e) if e==DENIED));
     }
     for model in ["kilo/../foo", "kilo/--bad", "kilo/", "openai/foo"] {
         assert!(!registry::models::valid(ChatEngine::Kilo, model));
+    }
+}
+
+#[test]
+fn kilo_ignores_paid_models_and_finds_late_anonymous_route() {
+    let mut options = vec![json!({"value":"kilo/paid/model"}); 120];
+    let engine = ChatEngine::Kilo;
+    assert!(catalog(engine, &json!({"options":options})).is_err());
+    options.push(json!({"value":"kilo/kilo-auto/free"}));
+    let models = catalog(engine, &json!({"options":options})).unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0].id, "kilo/kilo-auto/free");
+}
+
+fn terminal_error(mut s: Session) {
+    assert!(matches!(
+        s.next(WAIT),
+        Ok(Some(Event::Ended(Outcome::Failed(reason)))) if reason == "login_required"
+    ));
+    assert!(s.phase == Phase::Done);
+    Box::new(s).end(WAIT).unwrap();
+}
+
+#[test]
+fn commandcode_qualified_model_ids_are_two_safe_names() {
+    let engine = ChatEngine::CommandCode;
+    for id in ["deepseek/deepseek-v4.1-flash", "gpt-5.4-mini"] {
+        assert!(registry::models::valid(engine, id));
+    }
+    for id in [
+        "provider/../name",
+        "/name",
+        "a/b/c",
+        "--flag/name",
+        "a/-x",
+        "a/",
+    ] {
+        assert!(!registry::models::valid(engine, id));
     }
 }

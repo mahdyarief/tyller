@@ -51,7 +51,11 @@ pub(super) fn discover(cmd: Command) -> Result<Vec<ChatModel>, String> {
 }
 pub(super) fn discover_for(engine: ChatEngine, cmd: Command) -> Result<Vec<ChatModel>, String> {
     let mut session = Session::open(engine, cmd, None, None, None, None)?;
-    session.deadline = Instant::now() + Duration::from_secs(8);
+    // Kilo fetches a new gateway catalogue in every disposable home.
+    // A cold session/new can exceed the local OpenCode discovery budget.
+    if engine != ChatEngine::Kilo {
+        session.deadline = Instant::now() + Duration::from_secs(8);
+    }
     while session.phase != Phase::Done {
         session.next(Duration::from_millis(40))?;
     }
@@ -91,7 +95,18 @@ fn model_config(result: &Value) -> Result<&Value, String> {
 
 fn catalog(engine: ChatEngine, config: &Value) -> Result<Vec<ChatModel>, String> {
     let mut rows = Vec::new();
-    for option in config["options"].as_array().ok_or(STALE)?.iter().take(100) {
+    let options = config["options"].as_array().ok_or(STALE)?;
+    // Kilo's free route can follow hundreds of paid entries. The transport
+    // already bounds the frame and we admit exactly one anonymous model.
+    let limit = if matches!(engine, ChatEngine::Kilo | ChatEngine::CommandCode) {
+        options.len()
+    } else {
+        100
+    };
+    for option in options.iter().take(limit) {
+        if rows.len() == 150 {
+            break;
+        }
         let Some(id) = option["value"]
             .as_str()
             .filter(|id| registry::models::valid(engine, id))
@@ -185,9 +200,14 @@ impl Session {
             return Err(INVALID.into());
         }
         if !v["error"].is_null() {
-            return Err((self.engine.entry().expect("registered adapter").failure)(
-                &v["error"],
-            ));
+            let reason = (self.engine.entry().expect("registered adapter").failure)(&v["error"]);
+            // A JSON-RPC error is the final reply for this request. Sending
+            // cancel afterwards and waiting for another response hides failures.
+            if self.phase == Phase::Prompt {
+                self.phase = Phase::Done;
+                return Ok(Some(Event::Ended(Outcome::Failed(reason))));
+            }
+            return Err(reason);
         }
         let r = &v["result"];
         match self.phase {
@@ -222,7 +242,13 @@ impl Session {
                 let id = self
                     .model
                     .as_deref()
-                    .or_else(|| config["currentValue"].as_str())
+                    .or_else(|| {
+                        if self.engine == ChatEngine::Kilo {
+                            self.models.first().map(|m| m.id.as_str())
+                        } else {
+                            config["currentValue"].as_str()
+                        }
+                    })
                     .ok_or(STALE)?;
                 if !self.models.iter().any(|m| m.id == id) {
                     return Err(STALE.into());

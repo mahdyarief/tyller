@@ -23,7 +23,7 @@ const reasons: Record<ChatReason, string> = {
 };
 
 const sandbox: Record<string, string> = {
-  kilo: "Kilo uses its public model gateway only, without your local profile. Requires private procfs.",
+  kilo: "Kilo uses only the anonymous free route on its public model gateway, without your local profile. Requires private procfs.",
   antigravity: "agy uses its own file login and Google Cloud Code and OAuth only. No shared server or system keyring.",
   commandcode: "CommandCode uses pinned Node, read-only package files, its own login and api.commandcode.ai only.",
   openclaude: "OpenClaude uses pinned Node and read-only package files, its own login and Anthropic only.",
@@ -94,7 +94,9 @@ export function AgentPicker(props: {
       if (token === sequence) setLoading(false);
     }
   }
+  const missingFreeModel = () => draft().agentId === "kilo" && !loading() && !catalog().length;
   const models = () => {
+    if (missingFreeModel()) return [];
     const options = [
       { value: "", label: "CLI default" },
       ...catalog().map((m) => ({ value: m.id, label: m.label })),
@@ -153,7 +155,10 @@ export function AgentPicker(props: {
               change={(id) => setDraft({ ...draft(), modelId: id || null })} />
           </div>
           <Show when={loading()}><p role="status">Loading models…</p></Show>
-          <Show when={unavailable()}>
+          <Show when={missingFreeModel()}>
+            <p role="status">No anonymous Kilo model available. Refresh models.</p>
+          </Show>
+          <Show when={unavailable() && !missingFreeModel()}>
             <p role="status">Model unavailable. Choose CLI default or refresh.</p>
           </Show>
           <Show when={!loading() && agent()?.available && (!catalog().length || unavailable())}>
@@ -166,7 +171,7 @@ export function AgentPicker(props: {
               Cancel
             </Button>
             <Button
-              disabled={props.disabled || loading() || !agent()?.available || (!!draft().modelId && !catalog().some(m => m.id === draft().modelId))}
+              disabled={props.disabled || loading() || missingFreeModel() || !agent()?.available || (!!draft().modelId && !catalog().some(m => m.id === draft().modelId))}
               onClick={() => {
                 close();
                 props.select(draft());

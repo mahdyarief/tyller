@@ -279,3 +279,15 @@ it.each([
   fireEvent.click(await screen.findByRole("button", { name: name => name.startsWith(`Agent ${label}`) }));
   expect(await screen.findByText(new RegExp(note))).toBeTruthy();
 });
+
+it("blocks Kilo selection if its anonymous catalogue is empty", async () => {
+  const initial = coordinatorReply();
+  mount(coordinatorReply({ agents: [...initial.access.agents, {
+    id: "kilo", label: "Kilo Code", available: true, reason: null, models: [],
+  }] }));
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  fireEvent.click(await screen.findByLabelText("Agent Kilo Code"));
+  await screen.findByText("No anonymous Kilo model available. Refresh models.");
+  expect((screen.getByText("Review context").closest("button"))?.disabled).toBe(true);
+  expect(screen.queryByLabelText("Model CLI default")).toBeNull();
+});
