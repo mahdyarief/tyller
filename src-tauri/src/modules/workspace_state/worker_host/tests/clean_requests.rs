@@ -82,7 +82,11 @@ fn clean_starts_automatically_but_changed_head_restores_the_proposal() {
             &rig.workers,
             &start,
             None,
-            |s| rig.reserve_real(s),
+            |s| {
+                Ok(rig
+                    .reserve_real(s)
+                    .expect("reserve clean worktree before changing HEAD"))
+            },
             |s, id| {
                 let root = rig.meta.root.as_deref().unwrap();
                 if changed {
@@ -101,8 +105,13 @@ fn clean_starts_automatically_but_changed_head_restores_the_proposal() {
                     &desktop_session(&s.caller),
                     std::slice::from_ref(&s.member),
                     &host.tasklists,
-                )?;
-                check_placements(current, &host.tickets[id].placements, Some(s))?;
+                )
+                .expect("review worktree again after reservation");
+                let comparison = check_placements(current, &host.tickets[id].placements, Some(s));
+                if changed {
+                    assert_eq!(comparison, Err("stale_context".into()));
+                }
+                comparison?;
                 start_run(&mut host, &rig.space, "started", 9);
                 Ok(json!({}))
             },

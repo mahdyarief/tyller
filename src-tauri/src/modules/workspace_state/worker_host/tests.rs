@@ -2222,7 +2222,8 @@ impl AutoRig {
         let root = dir.path().join("root");
         std::fs::create_dir_all(&root).unwrap();
         let root = std::fs::canonicalize(&root).unwrap();
-        let root_s = root.to_string_lossy().into_owned();
+        // Match local CreateSpace, including Windows prefix and slash normalization.
+        let root_s = crate::modules::fs::to_canon(&root);
         let workspace_path = dir.path().join("workspace.json");
         let mut model = Workspace::new();
         model
