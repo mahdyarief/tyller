@@ -39,10 +39,263 @@ pub trait Journal: Send {
     fn snapshot(&self, activation: u64) -> Result<ChatSnapshot, String>;
 }
 
-pub fn open(_workspace: &Path, _space: &SpaceKey) -> Result<Box<dyn Journal>, String> {
-    Err("coordinator journal unimplemented".into())
+mod disk;
+mod replay;
+#[cfg(test)]
+mod tests;
+
+use super::super::worker_request::fingerprint;
+use disk::{Disk, Position};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, Weak},
+};
+
+const ERROR: &str = "journal_unavailable";
+type Slot = OnceLock<Result<Mutex<Writer>, String>>;
+type Writers = HashMap<PathBuf, Weak<Slot>>;
+static WRITERS: LazyLock<Mutex<Writers>> = LazyLock::new(Default::default);
+
+fn directory(workspace: &Path, space: &SpaceKey) -> Result<PathBuf, String> {
+    let key = fingerprint((&space.id, &space.root))?;
+    Ok(workspace.with_file_name(format!("coordinator-{key}")))
 }
 
-pub fn remove(_workspace: &Path, _space: &SpaceKey) -> Result<(), String> {
-    Err("coordinator journal removal unimplemented".into())
+pub fn open(workspace: &Path, space: &SpaceKey) -> Result<Box<dyn Journal>, String> {
+    Ok(Box::new(connect(workspace, space)?))
+}
+
+/// Host-only export to a user-selected parent. Never expires live history.
+pub fn archive(workspace: &Path, space: &SpaceKey, parent: &Path) -> Result<PathBuf, String> {
+    let handle = connect(workspace, space)?;
+    let writer = handle.lock()?;
+    writer.disk.archive(parent).map_err(|_| ERROR.into())
+}
+
+fn connect(workspace: &Path, space: &SpaceKey) -> Result<Handle, String> {
+    let dir = directory(workspace, space)?;
+    let mut writers = WRITERS.lock().map_err(|_| ERROR)?;
+    writers.retain(|_, w| w.strong_count() > 0);
+    let shared = writers
+        .get(&dir)
+        .and_then(Weak::upgrade)
+        .unwrap_or_else(|| {
+            let slot = Arc::new(Slot::new());
+            writers.insert(dir.clone(), Arc::downgrade(&slot));
+            slot
+        });
+    drop(writers);
+    shared
+        .get_or_init(|| {
+            let disk = Disk::open(&dir).map_err(|_| ERROR)?;
+            let mut writer = Writer {
+                space: space.clone(),
+                disk,
+                index: Index::default(),
+                read_only: false,
+            };
+            writer.restore().map_err(|_| ERROR)?;
+            Ok(Mutex::new(writer))
+        })
+        .as_ref()
+        .map_err(Clone::clone)?;
+    Ok(Handle(shared))
+}
+
+pub fn remove(workspace: &Path, space: &SpaceKey) -> Result<(), String> {
+    let dir = directory(workspace, space)?;
+    let mut writers = WRITERS.lock().map_err(|_| ERROR)?;
+    if writers.get(&dir).and_then(Weak::upgrade).is_some() {
+        return Err("journal_busy".into());
+    }
+    writers.remove(&dir);
+    disk::remove(&dir).map_err(|_| ERROR.into())
+}
+
+#[derive(Default, serde::Serialize)]
+struct Index {
+    revision: u64,
+    generation: u64,
+    requests: HashMap<String, (String, String, u64)>,
+    states: HashMap<String, TurnState>,
+    queued: Vec<String>,
+    effects: BTreeMap<String, Vec<String>>,
+    active: Option<String>,
+    latest: Option<TurnState>,
+    #[serde(skip)]
+    positions: BTreeMap<u64, Position>,
+}
+
+struct Writer {
+    space: SpaceKey,
+    disk: Disk,
+    index: Index,
+    read_only: bool,
+}
+
+struct Handle(Arc<Slot>);
+impl Handle {
+    fn lock(&self) -> Result<MutexGuard<'_, Writer>, String> {
+        self.0
+            .get()
+            .and_then(|result| result.as_ref().ok())
+            .ok_or(ERROR)?
+            .lock()
+            .map_err(|_| ERROR.into())
+    }
+}
+
+impl Journal for Handle {
+    fn recover(&mut self) -> Result<Recovery, String> {
+        let w = self.lock()?;
+        let i = &w.index;
+        let mut uncertain: Vec<_> = i
+            .states
+            .iter()
+            .filter(|(t, s)| **s == TurnState::Uncertain || i.effects.contains_key(*t))
+            .map(|(t, _)| t.clone())
+            .collect();
+        uncertain.sort();
+        Ok(Recovery {
+            generation: i.generation,
+            queued: i.queued.clone(),
+            uncertain,
+            read_only: w.read_only,
+        })
+    }
+
+    fn accept(
+        &mut self,
+        request: &str,
+        text: &str,
+        key: &TurnKey,
+        source: &str,
+        engine: ChatEngine,
+        model: Option<&str>,
+    ) -> Result<Receipt, String> {
+        let mut w = self.lock()?;
+        if key.space != w.space
+            || request.trim().is_empty()
+            || request.len() > 128
+            || text.trim().is_empty()
+            || text.len() > INPUT_BYTES
+            || key.turn.trim().is_empty()
+            || key.turn.len() > 128
+        {
+            return Err("invalid_request".into());
+        }
+        let digest = fingerprint((key.generation, text))?;
+        if let Some((old, turn, seq)) = w.index.requests.get(request) {
+            if old != &digest {
+                return Err("request_conflict".into());
+            }
+            return Ok(Receipt {
+                turn: turn.clone(),
+                seq: *seq,
+                duplicate: true,
+            });
+        }
+        if w.index.generation != key.generation || w.index.states.contains_key(&key.turn) {
+            return Err("stale_context".into());
+        }
+        let user = ChatRecord {
+            version: 1,
+            seq: 0,
+            timestamp_ms: 0,
+            revision: 0,
+            turn: Some(key.turn.clone()),
+            request: Some(request.into()),
+            source: source.into(),
+            engine,
+            model: model.map(String::from),
+            item: ChatItem::User {
+                text: text.into(),
+                fingerprint: digest,
+            },
+        };
+        let queued = ChatRecord {
+            item: ChatItem::Turn {
+                state: TurnState::Queued,
+                reason: None,
+            },
+            ..user.clone()
+        };
+        let seq = w.write(vec![user, queued])?;
+        Ok(Receipt {
+            turn: key.turn.clone(),
+            seq,
+            duplicate: false,
+        })
+    }
+
+    fn append(&mut self, record: ChatRecord, _durability: Durability) -> Result<u64, String> {
+        let mut w = self.lock()?;
+        if matches!(record.item, ChatItem::User { .. }) || !w.index.valid(&record) {
+            return Err("invalid_record".into());
+        }
+        // Even checkpoints are durable, so a quiet stream needs no timer.
+        w.write(vec![record])?;
+        Ok(w.index.revision)
+    }
+
+    fn read(&self, seq: u64) -> Result<Option<ChatRecord>, String> {
+        let w = self.lock()?;
+        w.index
+            .positions
+            .get(&seq)
+            .map(|p| w.disk.read(*p).map_err(|_| ERROR.into()))
+            .transpose()
+    }
+    fn page(&self, before: Option<u64>) -> Result<ChatPage, String> {
+        self.lock()?.page(before)
+    }
+    fn snapshot(&self, activation: u64) -> Result<ChatSnapshot, String> {
+        let w = self.lock()?;
+        let i = &w.index;
+        Ok(ChatSnapshot {
+            change: ChatChanged {
+                activation_epoch: activation,
+                generation: i.generation,
+                revision: i.revision,
+            },
+            engine: ChatEngine::Codex,
+            available: false,
+            active_turn: i.active.clone(),
+            state: i
+                .active
+                .as_ref()
+                .and_then(|t| i.states.get(t).copied())
+                .or(i.latest),
+            read_only: w.read_only,
+            storage_warning: w.disk.bytes >= WARN_BYTES,
+            page: w.page(None)?,
+        })
+    }
+}
+
+impl Writer {
+    fn page(&self, before: Option<u64>) -> Result<ChatPage, String> {
+        let mut records = Vec::new();
+        let mut next_before = None;
+        let mut bytes = 64;
+        for (_, pos) in self
+            .index
+            .positions
+            .range(..before.unwrap_or(u64::MAX))
+            .rev()
+        {
+            if records.len() == PAGE_RECORDS || bytes + pos.len > PAGE_BYTES {
+                next_before = records.last().map(|r: &ChatRecord| r.seq);
+                break;
+            }
+            bytes += pos.len;
+            records.push(self.disk.read(*pos).map_err(|_| ERROR)?);
+        }
+        records.reverse();
+        Ok(ChatPage {
+            records,
+            next_before,
+        })
+    }
 }
