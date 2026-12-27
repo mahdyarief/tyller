@@ -215,6 +215,7 @@ export function App(props: AppProps) {
     <div class="agents-ui contents">
       <Loading>
         <WorkerPanel
+          snapshot={chat ? undefined : app.workerSnapshot()}
           name={current.name}
           spaceId={current.spaceId}
           key={current.key}

@@ -1,3 +1,7 @@
+import { stateText } from "@/features/agents/monitor/activity";
+import { statusLabel } from "./TaskStatus";
+import { workerBoard } from "./workerStatus";
+import type { WorkerSession } from "./WorkerPanel";
 import {
   type AgentEntity_Serialize,
   type AgentSessionRow_Serialize,
@@ -36,6 +40,7 @@ const agentLabel = { claude: "Claude Code", codex: "Codex" } satisfies Record<
 
 export default function SessionsPage(props: {
   spaceId: string;
+  session?: WorkerSession;
   focus: (tabId: number) => void;
 }) {
   const workspace = useTopic("workspace") as {
@@ -53,8 +58,25 @@ export default function SessionsPage(props: {
   const [openError, setOpenError] = createSignal("");
   const root = () =>
     workspace.value?.spaces.find((space) => space.id === props.spaceId)?.root;
-  const current = () => rows().filter((row) => inFolder(row.cwd, root()));
-  const others = () => rows().filter((row) => !inFolder(row.cwd, root()));
+  const board = () => workerBoard({ ...props.session?.catalog(), runs: props.session?.runs() });
+  const visible = () => {
+    const { children, coordinator, ended } = board();
+    const managed = new Set(children.map(row => row.tabId));
+    if (coordinator?.tabId != null) managed.add(coordinator.tabId);
+    return rows().filter(row => row.tabId == null || (!managed.has(row.tabId) && !ended.has(row.tabId)));
+  };
+  const terminals = () => {
+    const { children, coordinator } = board();
+    const items = children.map(row => ({
+      tab: row.tabId, title: row.title,
+      state: row.taskStatus ? statusLabel(row.taskStatus) : stateText(row.status),
+    }));
+    if (coordinator?.tabId != null)
+      items.unshift({ tab: coordinator.tabId, title: coordinator.name || "coordinator", state: "Running" });
+    return items.filter(item => item.title.toLowerCase().includes(words().trim().toLowerCase()));
+  };
+  const current = () => visible().filter((row) => inFolder(row.cwd, root()));
+  const others = () => visible().filter((row) => !inFolder(row.cwd, root()));
   let generation = 0;
   let alive = true;
 
@@ -180,7 +202,22 @@ export default function SessionsPage(props: {
           {listError() || openError()}
         </p>
       </Show>
-      <Show when={rows().length === 0 && !listError()}>
+      <Show when={terminals().length}>
+        <section aria-label="Worker terminals" class="grid gap-1">
+          <For each={terminals()} keyed={(item) => item.tab}>
+            {(item) => (
+              <Button variant="outline" class="justify-between" onClick={() => {
+                const tab = item().tab;
+                if (tab != null) props.focus(tab);
+              }}>
+                <span class="truncate">{item().title}</span>
+                <span class="text-koma-dim">{item().state}</span>
+              </Button>
+            )}
+          </For>
+        </section>
+      </Show>
+      <Show when={!visible().length && !terminals().length && !listError()}>
         <p role="status" class="text-muted-foreground">
           {loading()
             ? "Loading sessions…"

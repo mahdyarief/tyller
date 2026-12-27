@@ -24,14 +24,12 @@ export type Row = {
   silent?: string;
   /** The live coordinator's worker, drawn indented under it. */
   child?: boolean;
-  /** It asked through `tyller task report`; its hooks only say that its turn ended. */
-  asks?: boolean;
-  /** It has done its task and waits for the next one. */
-  free?: boolean;
+  taskStatus?: TaskStatus;
   role?: "coordinator" | "worker";
 };
 
 export type WorkersBoard = {
+  ended?: ReadonlySet<number>;
   coordinator?: {
     tabId?: number;
     name?: string;
@@ -44,6 +42,7 @@ export type WorkersBoard = {
     title?: string;
     provider?: string;
     status?: string;
+    taskStatus?: TaskStatus;
     updatedAt?: number;
   }[];
 };
@@ -53,12 +52,13 @@ export function arrangeWorkspaceAgents(
   rows: readonly Row[],
   workers?: WorkersBoard,
 ): Row[] {
-  if (!workers?.coordinator) return [...rows];
+  if (!workers) return [...rows];
   const byTab = new Map(rows.map((row) => [row.tabId, row]));
-  const used = new Set<number>();
+  const used = new Set(workers.ended);
   const out: Row[] = [];
   const coordinator = workers.coordinator;
-  if (coordinator.tabId != null) {
+  if (coordinator?.tabId != null && coordinator.state === "ended") used.add(coordinator.tabId);
+  if (coordinator?.tabId != null && coordinator.state === "running") {
     const existing = byTab.get(coordinator.tabId);
     out.push(
       existing
@@ -76,27 +76,17 @@ export function arrangeWorkspaceAgents(
   for (const child of workers.children) {
     if (child.tabId == null || used.has(child.tabId)) continue;
     const existing = byTab.get(child.tabId);
-    out.push(
-      existing
-        ? {
-            ...existing,
-            title: child.title?.trim() || existing.title,
-            changedAt: child.updatedAt,
-            child: true,
-            asks: child.status === "question",
-            free: child.status === "free",
-            role: "worker",
-          }
-        : {
-            tabId: child.tabId,
-            title: child.title?.trim() || child.tabName?.trim() || "worker",
-            name: displayAgent(child.provider ?? ""),
-            status: child.status ?? "running",
-            changedAt: child.updatedAt,
-            child: true,
-            role: "worker",
-          },
-    );
+    out.push({
+      ...existing,
+      tabId: child.tabId,
+      title: child.title?.trim() || child.tabName?.trim() || existing?.title || "worker",
+      name: child.provider ? displayAgent(child.provider) : existing?.name ?? "Worker",
+      status: child.status ?? existing?.status ?? "running",
+      taskStatus: child.taskStatus,
+      changedAt: child.updatedAt,
+      child: coordinator?.state === "running",
+      role: "worker",
+    });
     used.add(child.tabId);
   }
   for (const row of rows) if (!used.has(row.tabId)) out.push(row);
@@ -119,6 +109,10 @@ export const clockTime = (at: number) =>
 
 /** The Tasks panel's icon for a state in words; the others are drawn here. */
 const TASK_ICON: Record<string, TaskStatus> = {
+  Planned: "planned",
+  "In progress": "in_progress",
+  Waiting: "waiting",
+  Canceled: "canceled",
   Starting: "planned",
   Running: "in_progress",
   "In review": "waiting",

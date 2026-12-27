@@ -37,6 +37,7 @@ function recovery(reason: string | null | undefined, agent: string) {
       return `${agent} couldn’t start its tools. Check its installation.`;
     case "engine_launch_failed":
     case "engine_startup_failed":
+      return `${agent} did not finish starting. Try again or choose another agent.`;
     case "engine_unavailable":
       return `${agent} couldn’t start. Check its installation or choose another agent.`;
     default:

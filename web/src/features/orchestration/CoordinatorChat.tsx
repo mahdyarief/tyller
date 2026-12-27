@@ -171,11 +171,21 @@ function Conversation(props: CoordinatorChatProps) {
   createEffect(
     () => [change()?.activationEpoch, change()?.revision, change()?.generation],
     ([epoch, revision]) => {
-      if (
-        epoch === scope.activationEpoch &&
-        (revision ?? 0) > (snapshot()?.change.revision ?? -1)
-      )
-        refresh();
+      if (epoch === scope.activationEpoch && (revision ?? 0) > (snapshot()?.change.revision ?? -1)) refresh();
+    },
+  );
+  // Saving Space permissions changes readiness without adding chat records.
+  createEffect(() => props.session?.catalog?.()?.mcp, (mcp, previous) => {
+    if (previous !== undefined && mcp !== previous) refresh();
+  });
+  // A remote stream can miss the final change. Recheck only a stalled turn,
+  // resetting the timer on streamed progress and stopping on disconnect.
+  createEffect(
+    () => active() && snapshot()?.activeTurn && snapshot()?.change.revision,
+    (revision) => {
+      if (typeof revision !== "number") return;
+      const timer = setInterval(() => { if (!fetching) refresh(); }, 5000);
+      return () => clearInterval(timer);
     },
   );
   async function older() {
@@ -353,7 +363,7 @@ function Conversation(props: CoordinatorChatProps) {
             <Show when={current().available && current().cliOnly}>
               <p role="status">
                 CLI restrictions only. The host sandbox is unavailable. Shell, file edits and
-                approval prompts are disabled. Only Tyller tools are connected.
+                approval prompts are disabled. {access()?.rights.terminalMcp ? "Only Tyller tools are connected." : "Agent commands are off."}
               </p>
             </Show>
             <Show when={current().storageWarning}>
