@@ -258,6 +258,11 @@ impl Writer {
             Sharing::Empty => review.empty,
             Sharing::EmptyWithoutMemory => review.empty_without_memory,
         };
+        let handover = Some(context::handover(
+            &text,
+            self.selection.engine,
+            self.selection.model.clone(),
+        ));
         // drive only releases active after revoke and process teardown.
         self.selection.clear();
         self.selection.engine = engine;
@@ -271,7 +276,10 @@ impl Writer {
         ));
         self.append(
             None,
-            ChatItem::EngineChanged { generation },
+            ChatItem::EngineChanged {
+                generation,
+                handover,
+            },
             Durability::Sync,
         )?;
         self.selection.floor = self.journal.page(None)?.records.last().ok_or(BLOCKED)?.seq;

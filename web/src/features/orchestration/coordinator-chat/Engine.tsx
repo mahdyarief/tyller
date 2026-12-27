@@ -13,6 +13,7 @@ import { AgentPicker, choiceLabel } from "./AgentPicker";
 import { Dialog } from "@/ui/dialog";
 import { createSignal, createEffect, For, Show, untrack } from "solid-js";
 import { Button } from "@/ui/button";
+import { Readiness } from "./Policy";
 import { describe } from "./history";
 
 export function name(engine: ChatEngine, agents?: Agent[]) {
@@ -67,6 +68,8 @@ export function EngineSelector(props: {
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
   refresh: () => void;
   access?: Access | null;
+  triggerRef?: (button: HTMLButtonElement) => void;
+  notReady?: boolean;
   onHold?: (hold: boolean) => void;
 }) {
   const [review, setReview] = createSignal<{
@@ -130,7 +133,14 @@ export function EngineSelector(props: {
     setNotice(stale);
     props.refresh();
   }
-  async function select(choice: Choice) {
+  const alternative = () => {
+    const access = props.access;
+    if (!editable() || !access || access.pending || access.choiceRevision ||
+        props.snapshot.change.revision !== 0 || props.snapshot.page.records.length ||
+        busy() || access.ready || !["agentDisabled", "launcherUnavailable", "bridgeUnavailable"].includes(access.reason ?? "")) return;
+    return agents().find(agent => agent.available && agent.id !== active().agentId);
+  };
+  async function select(choice: Choice, fresh = false) {
     if (
       blocked() ||
       !agents().some((a) => a.id === choice.agentId && a.available)
@@ -169,6 +179,17 @@ export function EngineSelector(props: {
         data.model !== choice.modelId
       )
         return failed();
+      if (fresh && data.cursor === 0 && alternative()?.id === choice.agentId) {
+        // The shortcut authorizes only an empty first handover, never sharing memory.
+        setExpected(choice);
+        const result = await props.request({
+          kind: "confirmEngine", engine: choice.agentId, generation: change.generation,
+          review: data.review, sharing: "emptyWithoutMemory",
+        });
+        if (result.kind !== "changed") return failed();
+        props.refresh();
+        return;
+      }
       setHistory(true);
       setMemory(true);
       setReview({
@@ -207,6 +228,11 @@ export function EngineSelector(props: {
   }
   return (
     <div class="min-w-0 max-w-full text-xs">
+      <Show when={props.notReady}>
+        <Readiness agent={name(props.snapshot.engine, agents())} access={props.access ?? undefined}
+          snapshot={props.snapshot} refresh={props.refresh} first={alternative()} disabled={blocked()}
+          choose={id => void select({ agentId: id, modelId: null }, true)} />
+      </Show>
       <Show
         keyed
         when={editable() && stamp()}
@@ -222,6 +248,7 @@ export function EngineSelector(props: {
       >
         {(_stamp) => (
           <AgentPicker
+            triggerRef={props.triggerRef}
             agents={agents()}
             active={active()}
             next={props.access?.pending ?? null}

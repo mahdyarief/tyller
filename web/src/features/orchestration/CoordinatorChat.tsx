@@ -1,7 +1,8 @@
+import { composerDraft } from "./coordinator-chat/draft";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { DecisionSlot } from "./ApprovalBar";
-import { PolicyPanel, Readiness } from "./coordinator-chat/Policy";
+import { PolicyPanel } from "./coordinator-chat/Policy";
 import { needsSetup, WorkerPermission } from "./coordinator-chat/WorkerPermission";
 import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
@@ -15,7 +16,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { EngineSelector, name } from "./coordinator-chat/Engine";
+import { EngineSelector } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
 import { WakeSettings } from "./coordinator-chat/Wake";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
@@ -78,7 +79,7 @@ function Conversation(props: CoordinatorChatProps) {
   const [failed, setFailed] = createSignal(false);
   const [paging, setPaging] = createSignal(false);
   const [notice, setNotice] = createSignal("");
-  const [draft, setDraft] = createSignal("");
+  const { draft, edit: setDraft, submitted, accepted } = composerDraft(scope.spaceId, scope.activationEpoch, remote);
   const [retry, setRetry] = createSignal<Send>();
   const [hold, setHold] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
@@ -251,12 +252,13 @@ function Conversation(props: CoordinatorChatProps) {
     setBusy(true);
     setNotice("");
     try {
+      if (action.kind === "sendMessage") submitted();
       const result = await chatRequest(scope, action);
       if (disposed) return;
       if (action.kind === "sendMessage") {
         if (result.kind !== "accepted" || result.request !== action.request)
           throw Error();
-        setDraft("");
+        accepted();
         setRetry(undefined);
       } else if (result.kind !== "changed") throw Error();
     } catch {
@@ -271,6 +273,7 @@ function Conversation(props: CoordinatorChatProps) {
   const memory = createMemory({request, refresh, active, space, records: () => history().records,
     generation: () => snapshot()?.change.generation ?? 0,
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
+  let picker: HTMLButtonElement | undefined;
   let composer: HTMLTextAreaElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
@@ -386,7 +389,9 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <HistoryRow memory={memory} agents={access()?.agents} row={row()} session={props.session} />}
+                {(row) => <HistoryRow memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                  compose={canSend() ? () => composer?.focus() : undefined}
+                  switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} />}
               </For>
               <Show when={fallbackStatus(current(), history())}>
                 {(status) => <p role="status">{status()}</p>}
@@ -412,9 +417,7 @@ function Conversation(props: CoordinatorChatProps) {
               <p role="alert">{notice()}</p>
             </Show>
             <div class="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-2 rounded-2xl border border-koma-border bg-koma-bg p-2 shadow-xs focus-within:border-koma-accent">
-            <Show when={canSend()} fallback={
-              <Readiness agent={name(current().engine, access()?.agents)} access={access()} snapshot={current()} refresh={refresh} />
-            }>
+            <Show when={canSend()}>
               <textarea ref={composer}
                 aria-label="Message coordinator"
                 rows={2}
@@ -464,6 +467,8 @@ function Conversation(props: CoordinatorChatProps) {
                   <EngineSelector
                     access={access()}
                     onHold={setHold}
+                    notReady={!canSend()}
+                    triggerRef={button => { picker = button; }}
                     snapshot={current()}
                     disabled={busy()}
                     request={request}

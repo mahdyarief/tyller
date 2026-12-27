@@ -322,6 +322,9 @@ fn a_recovered_queue_never_inherits_a_new_caller() {
     drop(writer);
     let snapshot = f.snapshot(false);
     assert_eq!(snapshot.state, Some(TurnState::Cancelled));
+    assert!(snapshot.page.records.iter().any(|r|
+        matches!(&r.item, ChatItem::Turn {reason: Some(reason), ..} if reason == "not_delivered")
+    ));
     assert_eq!(f.starts.load(SeqCst), 0);
     assert_eq!(f.send(false, "q", "finish"), "queued");
     assert_eq!(f.starts.load(SeqCst), 0);

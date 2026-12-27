@@ -234,7 +234,8 @@ export function rows(records: RecordItem[]) {
   }
   let previous: RecordItem["engine"] | undefined;
   for (const row of result) {
-    if (row.state === "failed") row.previousFailure = row !== lastTurn;
+    if (row.state === "failed" || row.state === "uncertain" || row.state === "cancelled")
+      row.previousFailure = row !== lastTurn;
     if (row.answer) {
       const text = row.answer.join("");
       const marker = /(?:^|\n)\s*\[\[worker-permission\]\]\s*$/;

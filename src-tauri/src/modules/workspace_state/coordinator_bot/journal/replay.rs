@@ -39,7 +39,7 @@ impl Index {
                         && self.engine.unwrap_or(registry::DEFAULT) == r.engine
                         && self.generation < u64::MAX));
         }
-        if let ChatItem::EngineChanged { generation } = r.item {
+        if let ChatItem::EngineChanged { generation, .. } = r.item {
             return self.active.is_none()
                 && self.queued.is_empty()
                 && self.generation.checked_add(1) == Some(generation);
@@ -114,7 +114,7 @@ impl Index {
         }
         self.positions.insert(r.seq, pos);
         let Some(turn) = &r.turn else {
-            if let ChatItem::EngineChanged { generation } = r.item {
+            if let ChatItem::EngineChanged { generation, .. } = r.item {
                 self.generation = generation;
             }
             return;
@@ -156,7 +156,7 @@ impl Index {
                     self.effects.remove(turn);
                 }
             }
-            ChatItem::EngineChanged { generation } => self.generation = *generation,
+            ChatItem::EngineChanged { generation, .. } => self.generation = *generation,
             _ => {}
         }
     }
@@ -321,6 +321,20 @@ impl Writer {
         let mut size = 0;
         let accepting = matches!(records[0].item, ChatItem::User { .. });
         for mut r in records {
+            // The engine envelope is not an action. Only an unmatched tool
+            // claim makes retry unsafe, including after a host restart.
+            if let (Some(turn), ChatItem::Turn { state, reason }) = (&r.turn, &mut r.item) {
+                let envelope = format!("{}_turn", r.engine.id());
+                if matches!(state, Failed | Cancelled | Uncertain)
+                    && self
+                        .index
+                        .effects
+                        .get(turn)
+                        .is_some_and(|ops| ops.iter().any(|op| op != &envelope))
+                {
+                    *reason = Some("effect_uncertain".into());
+                }
+            }
             r.version = 1;
             r.timestamp_ms = SystemTime::now()
                 .duration_since(UNIX_EPOCH)

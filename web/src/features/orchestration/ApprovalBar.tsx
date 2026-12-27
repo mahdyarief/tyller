@@ -189,7 +189,7 @@ function Bar(props: ApprovalBarProps) {
           <For each={shown()}>
             {(member) => (
               <div class="min-w-0 [overflow-wrap:anywhere]">
-                <strong class="text-sm">Start {destination()?.agents()?.find(a => a.id === member.provider)?.label ?? agentName(member.provider)} for {member.title?.trim() || member.tabName}?</strong>
+                <strong class="text-xs">Start {destination()?.agents()?.find(a => a.id === member.provider)?.label ?? agentName(member.provider)} for {member.title?.trim() || member.tabName}?</strong>
                 <p class="truncate">{member.checkout?.path || member.target || props.name || "This Space"}
                   {member.placement === "worktree" ? " · Worktree" : member.placement === "shared" ? " · Shared folder" : ""}
                 </p>
