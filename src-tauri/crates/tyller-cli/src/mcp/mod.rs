@@ -1,3 +1,5 @@
+#[cfg(unix)]
+mod bot;
 mod tools;
 
 use std::collections::VecDeque;
@@ -14,31 +16,24 @@ use tyller_sdk::{Client, Error};
 use crate::next;
 
 use tools::{annotations, description, schema};
+use tyller_control_protocol::bot::DIRECT;
 
 const MAX_LINE: usize = 65536;
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const MAX_WAIT_SECONDS: u64 = 50;
 
 pub(super) fn run() -> io::Result<()> {
-    let (sender, receiver) = mpsc::channel();
-    let _reader = std::thread::spawn(move || {
-        let stdin = io::stdin();
-        let mut reader = BufReader::new(stdin.lock());
-        loop {
-            match read_frame(&mut reader) {
-                Ok(Frame::Eof) | Err(_) => break,
-                Ok(frame) => {
-                    if sender.send(frame).is_err() {
-                        break;
-                    }
-                }
-            }
-        }
-    });
-    let stdout = io::stdout();
-    let mut writer = stdout.lock();
-    serve(&mut Live::default(), receiver, &mut writer)
+    if std::env::var_os(tyller_control_protocol::bot::MODE).is_some() {
+        #[cfg(unix)]
+        return run_backend(bot::Bridge::open()?);
+        #[cfg(not(unix))]
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    run_backend(Live::default())
 }
+
+mod stdio;
+use stdio::run_backend;
 
 trait Backend {
     fn operations(&mut self) -> Result<Vec<String>, Error>;
@@ -253,6 +248,7 @@ fn request<B: Backend>(
                 .map_err(|error| (-32603, format!("{}: {}", error.code, error.message)))?;
             let mut tools: Vec<Value> = OPS
                 .iter()
+                .chain(DIRECT)
                 .filter(|op| offered(&ops, op))
                 .map(|op| {
                     let mut tool = json!({
@@ -317,7 +313,7 @@ fn tools_call<B: Backend>(
     if name == "agent_wait" {
         return agent_wait_call(server, args, id);
     }
-    if !OPS.contains(&name) && !AGENT_OPS.contains(&name) {
+    if !OPS.contains(&name) && !AGENT_OPS.contains(&name) && !DIRECT.contains(&name) {
         return Err((-32602, format!("unsupported: {name}")));
     }
     let ops = server
@@ -327,9 +323,13 @@ fn tools_call<B: Backend>(
     if !ops.iter().any(|available| available.as_str() == name) {
         return Err((-32602, format!("unsupported: {name}")));
     }
-    let mut args = validate(name, args).map_err(|error| (-32602, error))?;
+    let mut args = if DIRECT.contains(&name) {
+        args
+    } else {
+        validate(name, args).map_err(|error| (-32602, error))?
+    };
     if let Some(path) = args.get("path").and_then(Value::as_str) {
-        if Path::new(path).is_relative() {
+        if !DIRECT.contains(&name) && Path::new(path).is_relative() {
             let absolute = std::path::absolute(path).map_err(|error| {
                 (
                     -32602,

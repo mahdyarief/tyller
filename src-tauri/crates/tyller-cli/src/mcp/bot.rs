@@ -1,0 +1,127 @@
+use super::*;
+use std::{
+    io::Read,
+    os::{fd::AsFd, unix::net::UnixStream},
+};
+use tyller_control_protocol::bot;
+
+pub(super) struct Bridge {
+    socket: BufReader<UnixStream>,
+    tools: Vec<String>,
+}
+
+impl Bridge {
+    pub(super) fn open() -> io::Result<Self> {
+        let socket = UnixStream::from(io::stderr().as_fd().try_clone_to_owned()?);
+        socket.peer_addr()?;
+        socket.set_read_timeout(Some(Duration::from_secs(7)))?;
+        socket.set_write_timeout(Some(Duration::from_secs(7)))?;
+        let mut socket = BufReader::new(socket);
+        let mut proof = [0; 32];
+        io::stdin().lock().read_exact(&mut proof)?;
+        socket.get_mut().write_all(&proof)?;
+        proof.fill(0);
+        let tools: Vec<String> = bot::receive(&mut socket)?;
+        if tools.is_empty() || tools.iter().any(|t| !bot::TOOLS.contains(&t.as_str())) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(Self { socket, tools })
+    }
+}
+
+impl Backend for Bridge {
+    fn operations(&mut self) -> Result<Vec<String>, Error> {
+        Ok(self.tools.clone())
+    }
+
+    fn call(&mut self, op: &str, args: Value) -> Result<Value, Error> {
+        let denied = || Error {
+            code: "permission_denied".into(),
+            message: "not granted".into(),
+        };
+        if !self.tools.iter().any(|t| t == op) {
+            return Err(denied());
+        }
+        self.socket
+            .get_mut()
+            .set_read_timeout(Some(Duration::from_secs(if bot::DIRECT.contains(&op) {
+                160
+            } else {
+                7
+            })))
+            .map_err(|_| denied())?;
+        bot::send(
+            self.socket.get_mut(),
+            &bot::Call {
+                name: op.into(),
+                arguments: args,
+            },
+        )
+        .map_err(|_| denied())?;
+        bot::receive::<Result<Value, String>>(&mut self.socket)
+            .map_err(|_| denied())?
+            .map_err(|reason| {
+                let (code, message) = reason
+                    .split_once(':')
+                    .unwrap_or((&reason, "request refused"));
+                Error {
+                    code: code.into(),
+                    message: message.into(),
+                }
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn granted_writes_offer_wait_but_never_approval() {
+        let (socket, peer) = UnixStream::pair().unwrap();
+        let mut bridge = Bridge {
+            socket: BufReader::new(socket),
+            tools: bot::TOOLS.iter().map(|s| s.to_string()).collect(),
+        };
+        assert!(coordinates(&bridge.operations().unwrap()));
+        let mut peer = BufReader::new(peer);
+        for op in [
+            "approve",
+            "allow",
+            "takeover",
+            "select_engine",
+            "agent_stop",
+        ] {
+            assert!(bridge.call(op, json!({})).is_err());
+        }
+        bot::send(
+            peer.get_mut(),
+            &Err::<Value, _>(r#"stale_context:{"revision":4}"#),
+        )
+        .unwrap();
+        let err = bridge
+            .call("task_update", json!({"task":1,"revision":3,"title":"Next"}))
+            .unwrap_err();
+        assert_eq!(err.code, "stale_context");
+        assert_eq!(err.message, r#"{"revision":4}"#);
+        let call: bot::Call = bot::receive(&mut peer).unwrap();
+        assert_eq!(call.name, "task_update");
+    }
+    #[test]
+    fn read_only_backend_never_reconnects_or_forwards_writes() {
+        let (socket, peer) = UnixStream::pair().unwrap();
+        let mut bridge = Bridge {
+            socket: BufReader::new(socket),
+            tools: bot::READS.iter().map(|s| s.to_string()).collect(),
+        };
+        assert!(!coordinates(&bridge.operations().unwrap()));
+        assert!(bridge.call("agent_spawn", json!({})).is_err());
+        let mut peer = BufReader::new(peer);
+        bot::send(peer.get_mut(), &Ok::<_, String>(json!([]))).unwrap();
+        assert_eq!(bridge.call("agent_list", json!({})).unwrap(), json!([]));
+        let call: bot::Call = bot::receive(&mut peer).unwrap();
+        assert_eq!(call.name, "agent_list");
+        drop(peer);
+        assert!(bridge.call("task_list", json!({})).is_err());
+        assert!(bridge.call("agent_list", json!({})).is_err());
+    }
+}

@@ -281,8 +281,7 @@ fn coordinator(provider: &str, root: &str, live: bool, pty: u32) -> Coordinator 
         pty,
         tab: 3,
         epoch: 1,
-        proposals: HashMap::new(),
-        declined: HashMap::new(),
+        board: crate::modules::workspace_state::worker_host::delegation::Board::terminal(pty, 1),
         live,
         name: "coordinator".into(),
         provider: Some(provider.into()),
@@ -294,7 +293,6 @@ fn coordinator(provider: &str, root: &str, live: bool, pty: u32) -> Coordinator 
         talk: continuation::Talk::new(root, Ended::fake(live)),
         paste: None,
         paste_state: None,
-        allow: None,
         ending_since: None,
     }
 }
@@ -1858,7 +1856,7 @@ fn list_reports_can_start_last_provider_and_coordinator_state_and_child() {
 
     let coordinator_pty = rig.host.coordinators[&rig.space].pty;
     let mut worker = super::super::tests::live(&rig.space);
-    worker.coordinator = Some(coordinator_pty);
+    worker.coordinator = Some(Owner::Terminal(coordinator_pty));
     rig.host.live.insert("child".into(), worker);
     let scope = SpaceScope::new("boot", &rig.space, "sess").unwrap();
     let view = HostView {

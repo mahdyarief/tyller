@@ -61,7 +61,7 @@ pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: 
 /// next task of any other one waits for a person.
 pub(super) fn free_worker<'a>(
     live: &'a HashMap<String, Live>,
-    c: &Coordinator,
+    c: &Board,
     space: &str,
     epoch: u64,
     root: &str,
@@ -74,7 +74,8 @@ pub(super) fn free_worker<'a>(
             r.is_free()
                 && r.space == space
                 && r.epoch == epoch
-                && r.coordinator == Some(c.pty)
+                && r.coordinator.as_ref() == Some(&c.owner)
+                && (!matches!(c.owner, Owner::Bot(..)) || !r.taken_over && !r.manual && !r.hidden)
                 && (r.provider.as_str(), r.model.as_deref()) == agent
                 && (r.talk.ran_in(root) || r.talk.checkout.as_ref().is_some_and(|p| p.root == root))
                 && host_session.is_none_or(|host| r.owner_session == host)
@@ -108,7 +109,7 @@ pub(super) fn worker_free(run: &Live, cli: Option<&str>) -> Value {
 /// model that read only "not found", or `[]`, never proposed a worker.
 pub(super) fn no_worker(
     args: &Value,
-    c: &Coordinator,
+    c: &Board,
     team: &Team,
     settings: &Settings,
     cli: Option<&str>,

@@ -217,7 +217,7 @@ describe("remote state transport (POST /api/app/invoke table)", () => {
     good.dispose();
   });
 
-  it.each(["workers:a", "space:b"])("keeps the other topics when %s is refused", async (topic) => {
+  it.each(["workers:a", "chat:a", "space:b"])("keeps the other topics when %s is refused", async (topic) => {
     setRemoteContext(context("s1", NONCE_A));
     const h = harness();
     const normal = core.invoke.getMockImplementation()!;

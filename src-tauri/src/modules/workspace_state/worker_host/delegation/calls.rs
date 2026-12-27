@@ -17,7 +17,15 @@ pub(crate) fn public_agent(
     let result = app
         .state::<WorkspaceService>()
         .with_session(|s| dispatch_scoped(s, app, pane, pty, op, args, &mut pending));
-    let mut result = result?;
+    finish_call(app, op, result?, pending)
+}
+
+pub(in super::super::super) fn finish_call(
+    app: &AppHandle,
+    op: &str,
+    mut result: Value,
+    pending: Option<PendingStart>,
+) -> Result<Value, String> {
     if let Some(start) = pending {
         match super::super::auto_start(app, start) {
             super::super::AutoResult::Started => {
@@ -94,6 +102,17 @@ pub(super) fn worker_call(
             *report_seq = report_seq.checked_add(1).ok_or("revision_overflow")?;
             run.set_report_state(message, file, (state != "progress").then_some(state));
             run.task_revision = *report_seq;
+            if let Some(Owner::Bot(space, activation)) = &run.coordinator {
+                if coordinator_live && *activation == run.epoch {
+                    crate::modules::workspace_state::coordinator_bot::wake_report(
+                        space,
+                        *activation,
+                        &run_id,
+                        run.task_revision,
+                        state == "progress",
+                    );
+                }
+            }
             if state == "question" {
                 run.ask(args, coordinator_live);
             }
@@ -138,7 +157,7 @@ pub(super) struct NextTask<'a> {
     pub(super) settings: &'a Settings,
     pub(super) cli: Option<&'a str>,
     pub(super) state: &'a PtyState,
-    pub(super) pty: u32,
+    pub(super) owner: Owner,
     pub(super) op: &'a str,
     pub(super) args: &'a Value,
     pub(super) live: &'a HashMap<String, Live>,
@@ -149,7 +168,7 @@ pub(super) struct NextTask<'a> {
 pub(super) fn next_task(
     call: NextTask<'_>,
     current: impl Fn(&Live) -> bool,
-    c: &mut Coordinator,
+    c: &mut Board,
     tasklists: &mut tasks::TaskLists,
     auto_seq: &mut u64,
     pending: &mut Option<PendingStart>,
@@ -162,7 +181,7 @@ pub(super) fn next_task(
         settings,
         cli,
         state,
-        pty,
+        owner,
         op,
         args,
         live,
@@ -173,7 +192,8 @@ pub(super) fn next_task(
     let named = |p: &continuation::Past| {
         p.space == meta.id
             && p.epoch == u64::from(pref.activation_epoch)
-            && p.coordinator == Some(pty)
+            && p.coordinator.as_ref() == Some(&owner)
+            && (!matches!(&owner, Owner::Bot(..)) || !p.taken_over)
             && args["name"] == p.name
     };
     // A process that has just exited may not be recorded yet.
@@ -227,7 +247,7 @@ pub(super) fn next_task(
             return None;
         }
         let finished = Caller::host_session(meta)
-            .is_ok_and(|host| allow::finished_own(live, pty, &meta.id, epoch, &host));
+            .is_ok_and(|host| allow::finished_own(live, &owner, &meta.id, epoch, &host));
         Some(allow::limit_reached(finished, cli))
     };
     let (mut result, fresh) = submit_agent_task(

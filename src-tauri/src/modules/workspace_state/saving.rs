@@ -127,13 +127,21 @@ impl WorkspaceService {
             *last_write = Some(bytes);
         }
         // Only now is a deleted Space gone for good, so its files may go too.
-        let before = std::mem::replace(&mut *self.0.saved_spaces.lock().unwrap(), spaces.clone());
+        let before = self.0.saved_spaces.lock().unwrap().clone();
         for (id, root) in before {
             if !spaces.iter().any(|(kept, _)| *kept == id) {
+                coordinator_bot::remove(
+                    &path,
+                    coordinator_bot::SpaceKey {
+                        id: id.clone(),
+                        root: root.clone(),
+                    },
+                )?;
                 worker_host::remove_space_files(&path, &id, &root);
             }
         }
         self.with_session(|session| {
+            *self.0.saved_spaces.lock().unwrap() = spaces;
             session.saved = generation;
             persistence::record_saved_active_tab_ids(&mut session.model, active_tabs);
             Ok(())

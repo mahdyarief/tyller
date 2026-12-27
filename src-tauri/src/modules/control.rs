@@ -363,6 +363,8 @@ impl ControlState {
     }
 }
 
+#[cfg(unix)]
+pub(crate) mod bot;
 mod server;
 #[cfg(test)]
 use server::read_request;

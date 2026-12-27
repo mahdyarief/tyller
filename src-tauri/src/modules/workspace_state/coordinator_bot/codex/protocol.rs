@@ -1,0 +1,294 @@
+use super::super::engine::{EngineEvent as Event, Outcome};
+use super::{process::Transport, Stream};
+use serde_json::{json, Value};
+use std::{
+    collections::{HashSet, VecDeque},
+    time::{Duration, Instant},
+};
+
+const INVALID: &str = "invalid_engine_response";
+const DENIED: &str = "engine_operation_denied";
+
+pub(super) struct Session {
+    io: Transport,
+    phase: u64,
+    thread: String,
+    turn: String,
+    model: Option<String>,
+    context: String,
+    input: String,
+    early: VecDeque<Value>,
+    finalized: HashSet<String>,
+    pending: VecDeque<Event>,
+    deadline: Instant,
+    ended: bool,
+    cancelled: bool,
+}
+
+fn id(value: &Value) -> Result<&str, String> {
+    value
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= 256)
+        .ok_or_else(|| INVALID.into())
+}
+
+fn failure(error: &Value) -> String {
+    let info = &error["codexErrorInfo"];
+    match (error["code"].as_i64(), info.as_str()) {
+        (Some(429), _) | (_, Some("usageLimitExceeded")) => "quota_exhausted",
+        (Some(401), _) | (_, Some("unauthorized")) => "login_required",
+        _ => "engine_failed",
+    }
+    .into()
+}
+
+impl Session {
+    pub(super) fn open(
+        mut io: Transport,
+        model: Option<String>,
+        context: String,
+        input: String,
+    ) -> Result<Self, String> {
+        io.send(json!({"id":1,"method":"initialize","params":{
+            "clientInfo":{"name":"tyller","version":env!("CARGO_PKG_VERSION")},
+            "capabilities":{"experimentalApi":false}
+        }}))?;
+        Ok(Self {
+            io,
+            model,
+            context,
+            input,
+            phase: 1,
+            thread: String::new(),
+            turn: String::new(),
+            early: VecDeque::new(),
+            pending: VecDeque::new(),
+            finalized: HashSet::new(),
+            deadline: Instant::now() + Duration::from_secs(15),
+            ended: false,
+            cancelled: false,
+        })
+    }
+
+    fn reply(&mut self, v: Value) -> Result<(), String> {
+        if v["id"].as_u64() != Some(self.phase) || self.phase > 3 {
+            return Err(INVALID.into());
+        }
+        if !v["error"].is_null() {
+            return Err(failure(&v["error"]));
+        }
+        let r = &v["result"];
+        match self.phase {
+            1 => {
+                let agent = id(&r["userAgent"])?;
+                if !agent
+                    .split_whitespace()
+                    .any(|s| matches!(s, "codex_cli_rs/0.180.0" | "codex-cli/0.180.0"))
+                {
+                    return Err(super::UNAVAILABLE.into());
+                }
+                self.io.send(json!({"method":"initialized","params":{}}))?;
+                self.io.send(json!({"id":2,"method":"thread/start","params":{
+                    "ephemeral":true,"model":self.model,"sandbox":"read-only","approvalPolicy":"never",
+                    "config":{"mcp_servers":{},"plugins":{},"web_search":"disabled","features":{"shell_tool":false}},
+                    "developerInstructions":self.context
+                }}))?;
+            }
+            2 => {
+                self.thread = id(&r["thread"]["id"])?.into();
+                if r["sandbox"]["type"] != "readOnly"
+                    || r["sandbox"]["networkAccess"] != false
+                    || r["approvalPolicy"] != "never"
+                {
+                    return Err(DENIED.into());
+                }
+                self.io.send(json!({"id":3,"method":"turn/start","params":{"threadId":self.thread,
+                    "input":[{"type":"text","text":self.input,"text_elements":[]}],
+                    "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
+                }}))?;
+            }
+            3 => {
+                self.turn = id(&r["turn"]["id"])?.into();
+                self.pending.push_back(Event::Started {
+                    thread: self.thread.clone(),
+                    turn: self.turn.clone(),
+                });
+                self.deadline = Instant::now() + Duration::from_secs(600);
+            }
+            _ => return Err(INVALID.into()),
+        }
+        self.phase += 1;
+        Ok(())
+    }
+
+    fn item(&mut self, item: &Value, done: bool) -> Result<(), String> {
+        match item["type"].as_str() {
+            Some("agentMessage") if done => {
+                let key = id(&item["id"])?;
+                if self.finalized.len() >= 1024 {
+                    return Err(INVALID.into());
+                }
+                if self.finalized.insert(key.into()) {
+                    self.pending.push_back(Event::FinalText {
+                        item: key.into(),
+                        text: item["text"].as_str().ok_or(INVALID)?.into(),
+                    });
+                }
+            }
+            Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
+            _ => return Err(DENIED.into()),
+        }
+        Ok(())
+    }
+
+    fn handle(&mut self, v: Value) -> Result<(), String> {
+        if v.get("method").is_none() {
+            return self.reply(v);
+        }
+        if let Some(request) = v.get("id") {
+            if request.is_number() || request.as_str().is_some_and(|s| s.len() <= 128) {
+                // A peer that already closed stdin cannot change the denial into a transport error.
+                let _ = self
+                    .io
+                    .send(json!({"id":request,"error":{"code":-32601,"message":"Denied"}}));
+            }
+            return Err(DENIED.into());
+        }
+        let method = v["method"].as_str().ok_or(INVALID)?;
+        let p = &v["params"];
+        match method {
+            "thread/started"
+            | "thread/status/changed"
+            | "thread/tokenUsage/updated"
+            | "account/rateLimits/updated" => return Ok(()),
+            "item/started" | "item/completed"
+                if !matches!(
+                    p["item"]["type"].as_str(),
+                    Some("agentMessage" | "userMessage" | "reasoning" | "plan")
+                ) =>
+            {
+                return Err(DENIED.into())
+            }
+            _ => (),
+        }
+        if self.phase == 3 && self.early.len() < 32 {
+            self.early.push_back(v);
+            return Ok(());
+        }
+        if self.phase != 4 || p["threadId"] != self.thread {
+            return Err(INVALID.into());
+        }
+        let turn = if matches!(method, "turn/started" | "turn/completed") {
+            &p["turn"]["id"]
+        } else {
+            &p["turnId"]
+        };
+        if turn != &self.turn {
+            return Err(INVALID.into());
+        }
+        match method {
+            "turn/started"
+            | "item/reasoning/summaryTextDelta"
+            | "item/reasoning/textDelta"
+            | "item/reasoning/summaryPartAdded" => (),
+            "item/started" | "item/completed" => {
+                self.item(&p["item"], method == "item/completed")?
+            }
+            "item/agentMessage/delta" => {
+                let key = id(&p["itemId"])?;
+                if !self.finalized.contains(key) {
+                    self.pending.push_back(Event::Delta {
+                        item: key.into(),
+                        text: p["delta"].as_str().ok_or(INVALID)?.into(),
+                    });
+                }
+            }
+            "turn/completed" => {
+                let t = &p["turn"];
+                if let Some(items) = t["items"].as_array() {
+                    for item in items {
+                        self.item(item, true)?
+                    }
+                }
+                let outcome = match t["status"].as_str() {
+                    Some("completed") => Outcome::Completed,
+                    Some("interrupted") => Outcome::Interrupted,
+                    Some("failed") => Outcome::Failed(failure(&t["error"])),
+                    _ => return Err(INVALID.into()),
+                };
+                self.pending.push_back(Event::Ended(outcome));
+                self.ended = true;
+            }
+            "error" => return Err(failure(&p["error"])),
+            _ => return Err(DENIED.into()),
+        }
+        Ok(())
+    }
+}
+
+impl Stream for Session {
+    fn next(&mut self, timeout: Duration) -> Result<Option<Event>, String> {
+        let begin = Instant::now();
+        loop {
+            if self.cancelled {
+                return Err("cancelled".into());
+            }
+            if let Some(event) = self.pending.pop_front() {
+                return Ok(Some(event));
+            }
+            if self.ended || Instant::now() >= self.deadline {
+                return Err("engine_timeout".into());
+            }
+            let early = if self.phase == 4 {
+                self.early.pop_front()
+            } else {
+                None
+            };
+            if let Some(v) = early {
+                self.handle(v)?
+            } else if let Some(v) = self.io.frame()? {
+                self.handle(v)?
+            } else {
+                std::thread::sleep(
+                    Duration::from_millis(3).min(timeout.saturating_sub(begin.elapsed())),
+                )
+            }
+            if begin.elapsed() >= timeout {
+                return Ok(None);
+            }
+        }
+    }
+
+    fn cancel(&mut self) -> Result<(), String> {
+        if !self.cancelled && !self.ended && self.phase == 4 {
+            self.cancelled = true;
+            self.io.send(json!({"id":4,"method":"turn/interrupt","params":{"threadId":self.thread,"turnId":self.turn}}))?;
+        } else {
+            self.cancelled = true
+        }
+        Ok(())
+    }
+
+    fn end(mut self: Box<Self>, timeout: Duration) -> Result<(), String> {
+        if self.ended || self.phase < 3 {
+            return Ok(());
+        }
+        self.cancel()?;
+        let begin = Instant::now();
+        while begin.elapsed() < timeout {
+            if let Some(v) = self.io.frame()? {
+                let p = &v["params"];
+                if v["method"] == "turn/completed"
+                    && p["threadId"] == self.thread
+                    && p["turn"]["id"] == self.turn
+                    && p["turn"]["status"] == "interrupted"
+                {
+                    return Ok(());
+                }
+            } else {
+                std::thread::sleep(Duration::from_millis(3))
+            }
+        }
+        Err("uncertain".into())
+    }
+}

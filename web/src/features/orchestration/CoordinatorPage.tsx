@@ -1,15 +1,14 @@
+import { CoordinatorSettings } from "./coordinator-chat/CoordinatorSettings";
+import { CoordinatorChat } from "./CoordinatorChat";
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { Input } from "@/ui/input";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { TrustHint } from "./AgentSelect";
-import { errorText } from "./approveGroup";
 import { PasteText, pasteHint } from "./PasteText";
-import { moveToRules, rulesBlocked } from "./rules";
 import RulesRow from "./RulesRow";
 import StartCoordinator, {
   ApprovalMode,
@@ -44,7 +43,7 @@ export function CoordinatorRow(props: {
   const [confirm, setConfirm] = createSignal<"stop" | "replace">();
   const state = () => session.catalog()?.coordinatorState;
   const legacy = () => !state() && session.catalog()?.coordinator !== undefined;
-  const live = () => (state() ? state()!.state === "running" : legacy());
+  const live = () => (state() ? state()?.state === "running" : legacy());
   const name = () =>
     state()?.name ?? session.catalog()?.coordinatorName ?? "coordinator";
   const time = () => {
@@ -57,7 +56,7 @@ export function CoordinatorRow(props: {
       const named = session.catalog()?.coordinatorName;
       return named ? `Coordinator · ${named}` : "";
     }
-    return [name(), state()!.state, time()].filter(Boolean).join(" · ");
+    return [name(), state()?.state, time()].filter(Boolean).join(" · ");
   };
   const profiles = () => enabledAgentProfiles(agentSettings());
   const targetProvider = () =>
@@ -176,8 +175,7 @@ export function CoordinatorRow(props: {
         </DropdownMenu>
       </div>
       <Show when={confirm() === "stop"}>
-        <div
-          role="group"
+        <fieldset
           aria-label="Confirm stop coordinator"
           class="flex flex-col gap-1 border-l-2 border-destructive pl-2 text-xs"
         >
@@ -204,11 +202,10 @@ export function CoordinatorRow(props: {
               Cancel
             </Button>
           </div>
-        </div>
+        </fieldset>
       </Show>
       <Show when={confirm() === "replace"}>
-        <div
-          role="group"
+        <fieldset
           aria-label="Confirm replace coordinator"
           class="flex flex-col gap-1 border-l-2 border-destructive pl-2 text-xs"
         >
@@ -244,104 +241,7 @@ export function CoordinatorRow(props: {
               Cancel
             </Button>
           </div>
-        </div>
-      </Show>
-    </div>
-  );
-}
-
-/** The model of the next coordinator, saved on change, and an old start text. */
-function CoordinatorSettings(props: { session: WorkerSession }) {
-  const session = props.session;
-  onSettled(() => void session.loadConfig());
-  const stored = () => session.config()?.coordinator;
-  const disabled = () =>
-    session.busy() || !session.config() || !session.catalog()?.canManage;
-  const text = () => stored()?.instructions?.trim();
-  const [moving, setMoving] = createSignal(false);
-  const [line, setLine] = createSignal("");
-  const [error, setError] = createSignal("");
-  let working = false;
-  async function move() {
-    const place = session.props.rules;
-    const moved = stored()?.instructions;
-    if (working || !place || !moved) return;
-    working = true;
-    setMoving(true);
-    setError("");
-    try {
-      setLine((await moveToRules(place, moved)) ?? "");
-      // Kept when another window changed it meanwhile.
-      await session.saveTeam((team) =>
-        team.coordinator?.instructions === moved
-          ? {
-              ...team,
-              coordinator: { ...team.coordinator, instructions: undefined },
-            }
-          : team,
-      );
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      working = false;
-      setMoving(false);
-    }
-  }
-  return (
-    <div
-      role="group"
-      aria-label="Coordinator settings"
-      class="flex min-w-0 flex-col gap-2 border-l-2 border-koma-border pl-2"
-    >
-      <label class="flex min-w-0 items-center gap-2">
-        <span class="shrink-0">Model</span>
-        <Input
-          aria-label="Coordinator model"
-          class="min-w-0 flex-1"
-          value={stored()?.model ?? ""}
-          disabled={disabled()}
-          onChange={(e) => {
-            const model = e.currentTarget.value || undefined;
-            void session.saveTeam((team) => ({
-              ...team,
-              coordinator: { ...team.coordinator, model },
-            }));
-          }}
-        />
-      </label>
-      <Show when={text()}>
-        <div class="flex min-w-0 flex-col items-start gap-1">
-          <p class="break-words text-koma-dim">
-            Start text, still used. The rules now live in AGENTS.md.
-          </p>
-          <p class="max-h-40 w-full select-text overflow-y-auto whitespace-pre-wrap break-words">
-            {text()}
-          </p>
-          <Show when={session.props.rules?.canWrite}>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={
-                disabled() ||
-                moving() ||
-                rulesBlocked(session.props.rules!) !== undefined
-              }
-              onClick={() => void move()}
-            >
-              Move to rules
-            </Button>
-          </Show>
-        </div>
-      </Show>
-      <Show when={line()}>
-        <p role="status" class="break-words text-koma-dim">
-          {line()}
-        </p>
-      </Show>
-      <Show when={error()}>
-        <p role="alert" class="select-text break-words text-destructive">
-          {error()}
-        </p>
+        </fieldset>
       </Show>
     </div>
   );
@@ -352,6 +252,7 @@ export default function CoordinatorPage(props: {
   start: (provider: string, command: string) => void | Promise<void>;
   adopt: (tabId: number, pane: number) => void | Promise<void>;
 }) {
+  let terminal: HTMLDetailsElement | undefined;
   const session = props.session;
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const toggleSettings = () => setSettingsOpen((open) => !open);
@@ -380,108 +281,16 @@ export default function CoordinatorPage(props: {
 
   return (
     <section aria-label="Coordinator" class="flex min-w-0 flex-col gap-2">
-      <Show when={present()}>
-        <CoordinatorRow
-          session={session}
-          pasting={!!state()?.paste && !typing() && pasteTab() !== undefined}
-          onSettings={toggleSettings}
-        />
-      </Show>
-      <Show when={reachText()}>
-        {(line) => (
-          <p
-            role="status"
-            aria-live="polite"
-            class="min-w-0 break-words text-koma-dim"
-          >
-            {line()}
-          </p>
-        )}
-      </Show>
-      <Show
-        when={
-          state()?.state === "ended" &&
-          state()?.canResume === true &&
-          stillRunning()
-        }
-      >
-        <p class="break-words text-koma-dim">
-          Workers still running from before are not picked up again.
-        </p>
-      </Show>
-      <Show when={pasteLine() || state()?.paste}>
-        <div class="flex min-w-0 flex-col items-start gap-1">
-          <Show
-            when={pasteLine()}
-            fallback={
-              <p class="break-words text-koma-dim">
-                {pasteHint(state()?.name ?? "coordinator", "start text")}
-              </p>
-            }
-          >
-            {(line) => (
-              <p
-                role="status"
-                aria-live="polite"
-                class="break-words text-koma-dim"
-              >
-                {line()}
-              </p>
-            )}
-          </Show>
-          <Show when={state()?.paste}>
-            {(paste) => (
-              <PasteText
-                text={paste()}
-                tabId={pasteTab()}
-                focus={session.focus}
-                typing={typing()}
-              />
-            )}
-          </Show>
-        </div>
-      </Show>
-      {/* Until the host has answered, nobody was refused anything. */}
-      <Show when={!live() && !!session.catalog()}>
-        <StartCoordinator
-          agents={session.props.agents ?? []}
-          canStart={canStart()}
-          lastProvider={
-            session.catalog()?.lastProvider ??
-            session.config()?.coordinator?.provider
-          }
-          added={session.catalog()?.added}
-          trustAsked={session.catalog()?.trustAsked}
-          busy={session.busy()}
-          start={props.start}
-          adopt={props.adopt}
-          settingsOpen={settingsOpen()}
-          onSettings={present() ? undefined : toggleSettings}
-        />
-      </Show>
-      <Show when={settingsOpen()}>
-        <CoordinatorSettings session={session} />
-      </Show>
-      <Show when={session.props.rules}>
-        {(place) => <RulesRow session={session} place={place()} />}
-      </Show>
-      <Show when={showOff()}>
-        <div class="flex min-w-0 items-center gap-2">
-          <span class="min-w-0 flex-1">Agent commands are off</span>
-          <Show when={session.catalog()?.canManage}>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={session.busy()}
-              onClick={() =>
-                void session.saveTeam((team) => ({ ...team, mcp: true }))
-              }
-            >
-              Turn on
-            </Button>
-          </Show>
-        </div>
-      </Show>
+      <CoordinatorChat
+        openTerminal={() => {
+          if (!terminal) return;
+          terminal.open = true;
+          terminal.querySelector("summary")?.focus();
+        }}
+        session={session}
+        spaceId={session.props.spaceId}
+        activationEpoch={session.props.activationEpoch}
+      />
       <ApprovalMode
         approval={session.catalog()?.approval}
         canSetApproval={session.catalog()?.canSetApproval}
@@ -493,6 +302,115 @@ export default function CoordinatorPage(props: {
         disabled={session.busy()}
         onEnd={() => void session.endAllow()}
       />
+      <details ref={terminal}>
+        <summary class="cursor-pointer">Terminal mode</summary>
+        <div class="mt-2 flex min-w-0 flex-col gap-2">
+          <Show when={present()}>
+            <CoordinatorRow
+              session={session}
+              pasting={
+                !!state()?.paste && !typing() && pasteTab() !== undefined
+              }
+              onSettings={toggleSettings}
+            />
+          </Show>
+          <Show when={reachText()}>
+            {(line) => (
+              <p
+                role="status"
+                aria-live="polite"
+                class="min-w-0 break-words text-koma-dim"
+              >
+                {line()}
+              </p>
+            )}
+          </Show>
+          <Show
+            when={
+              state()?.state === "ended" &&
+              state()?.canResume === true &&
+              stillRunning()
+            }
+          >
+            <p class="break-words text-koma-dim">
+              Workers still running from before are not picked up again.
+            </p>
+          </Show>
+          <Show when={pasteLine() || state()?.paste}>
+            <div class="flex min-w-0 flex-col items-start gap-1">
+              <Show
+                when={pasteLine()}
+                fallback={
+                  <p class="break-words text-koma-dim">
+                    {pasteHint(state()?.name ?? "coordinator", "start text")}
+                  </p>
+                }
+              >
+                {(line) => (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    class="break-words text-koma-dim"
+                  >
+                    {line()}
+                  </p>
+                )}
+              </Show>
+              <Show when={state()?.paste}>
+                {(paste) => (
+                  <PasteText
+                    text={paste()}
+                    tabId={pasteTab()}
+                    focus={session.focus}
+                    typing={typing()}
+                  />
+                )}
+              </Show>
+            </div>
+          </Show>
+          {/* Until the host has answered, nobody was refused anything. */}
+          <Show when={!live() && !!session.catalog()}>
+            <StartCoordinator
+              agents={session.props.agents ?? []}
+              canStart={canStart()}
+              lastProvider={
+                session.catalog()?.lastProvider ??
+                session.config()?.coordinator?.provider
+              }
+              added={session.catalog()?.added}
+              trustAsked={session.catalog()?.trustAsked}
+              busy={session.busy()}
+              start={props.start}
+              adopt={props.adopt}
+              settingsOpen={settingsOpen()}
+              onSettings={present() ? undefined : toggleSettings}
+            />
+          </Show>
+          <Show when={settingsOpen()}>
+            <CoordinatorSettings session={session} />
+          </Show>
+          <Show when={session.props.rules}>
+            {(place) => <RulesRow session={session} place={place()} />}
+          </Show>
+          <Show when={showOff()}>
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="min-w-0 flex-1">Agent commands are off</span>
+              <Show when={session.catalog()?.canManage}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={session.busy()}
+                  onClick={() =>
+                    void session.saveTeam((team) => ({ ...team, mcp: true }))
+                  }
+                >
+                  Turn on
+                </Button>
+              </Show>
+            </div>
+          </Show>
+        </div>
+      </details>
     </section>
   );
 }

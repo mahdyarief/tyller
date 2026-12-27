@@ -1,0 +1,317 @@
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+pub const INPUT_BYTES: usize = 32 * 1024;
+pub const RECORD_BYTES: usize = 64 * 1024;
+pub const TOOL_BYTES: usize = 8 * 1024;
+pub const PAGE_RECORDS: usize = 50;
+pub const PAGE_BYTES: usize = 256 * 1024;
+pub const SEGMENT_BYTES: usize = 4 * 1024 * 1024;
+pub const WARN_BYTES: u64 = 64 * 1024 * 1024;
+pub const INDEX_TURNS: usize = 200;
+pub const CONTEXT_BYTES: usize = 24 * 1024;
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct SpaceKey {
+    pub id: String,
+    pub root: String,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum Owner {
+    Terminal(u32),
+    Bot(SpaceKey, u64),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TurnKey {
+    pub space: SpaceKey,
+    pub activation: u64,
+    pub generation: u64,
+    pub turn: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatEngine {
+    Codex,
+    Claude,
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatRequest {
+    pub space_id: String,
+    pub activation_epoch: u64,
+    pub action: ChatAction,
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ChatAction {
+    Policy {
+        generation: u64,
+        edit: PolicyEdit,
+    },
+    Snapshot {},
+    Archive {},
+    ConfigureWake {
+        enabled: bool,
+        hourly: u32,
+        daily: u32,
+        generation: u64,
+    },
+    AssignWake {
+        task: u32,
+        revision: u64,
+        generation: u64,
+    },
+    Page {
+        before: u64,
+    },
+    SendMessage {
+        request: String,
+        text: String,
+        generation: u64,
+    },
+    Stop {
+        turn: String,
+        generation: u64,
+    },
+    ConfirmEngine {
+        engine: ChatEngine,
+        generation: u64,
+        review: String,
+        sharing: Sharing,
+    },
+    SelectEngine {
+        engine: ChatEngine,
+        generation: u64,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum TurnState {
+    Accepted,
+    Queued,
+    Running,
+    AwaitingApproval,
+    Completed,
+    Failed,
+    Cancelled,
+    Uncertain,
+}
+
+impl TurnState {
+    pub fn allows(self, next: Self) -> bool {
+        use TurnState::*;
+        matches!(
+            (self, next),
+            (Accepted, Queued | Running | Failed | Cancelled)
+                | (Queued, Running | Failed | Cancelled)
+                | (
+                    Running,
+                    AwaitingApproval | Completed | Failed | Cancelled | Uncertain
+                )
+                | (AwaitingApproval, Running | Failed | Cancelled | Uncertain)
+        )
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ChatItem {
+    User {
+        text: String,
+        fingerprint: String,
+    },
+    Assistant {
+        #[serde(default)]
+        batch: Option<u64>,
+        text: String,
+        partial: bool,
+        truncated: bool,
+    },
+    Turn {
+        state: TurnState,
+        reason: Option<String>,
+    },
+    Tool {
+        name: String,
+        summary: String,
+        allowed: bool,
+    },
+    Worker {
+        run: String,
+        task: Option<String>,
+        summary: String,
+    },
+    EngineChanged {
+        generation: u64,
+    },
+    EffectStarted {
+        operation: String,
+    },
+    EffectEnded {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        receipt: Option<String>,
+        operation: String,
+        success: bool,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatRecord {
+    pub version: u16,
+    pub seq: u64,
+    pub timestamp_ms: u64,
+    pub revision: u64,
+    pub turn: Option<String>,
+    pub request: Option<String>,
+    pub source: String,
+    pub engine: ChatEngine,
+    pub model: Option<String>,
+    pub item: ChatItem,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatPage {
+    pub records: Vec<ChatRecord>,
+    pub next_before: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatChanged {
+    pub activation_epoch: u64,
+    pub generation: u64,
+    pub revision: u64,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSnapshot {
+    pub change: ChatChanged,
+    pub engine: ChatEngine,
+    pub available: bool,
+    pub can_assign: bool,
+    pub can_stop: bool,
+    pub active_turn: Option<String>,
+    pub state: Option<TurnState>,
+    pub read_only: bool,
+    pub storage_warning: bool,
+    pub page: ChatPage,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ChatReply {
+    Policy {
+        rows: Vec<PolicyRow>,
+        #[specta(optional)]
+        unavailable: Option<String>,
+    },
+    Preview {
+        review: String,
+        cursor: u64,
+        full: String,
+        without_notes: String,
+        model: Option<String>,
+    },
+    Archived {
+        path: String,
+    },
+    Snapshot {
+        snapshot: ChatSnapshot,
+        #[specta(optional)]
+        wake: Option<WakeStatus>,
+        #[specta(optional)]
+        policy_access: Option<bool>,
+        #[specta(optional)]
+        engines: Option<Vec<ChatEngine>>,
+    },
+    Page {
+        page: ChatPage,
+    },
+    Accepted {
+        request: String,
+        turn: String,
+    },
+    Changed {
+        change: ChatChanged,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Sharing {
+    Full,
+    WithoutNotes,
+    Empty,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WakeStatus {
+    pub enabled: bool,
+    pub hourly: u32,
+    pub daily: u32,
+    pub hour_used: u32,
+    pub day_used: u32,
+    pub paused: Option<String>,
+    pub can_manage: bool,
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(
+        dead_code,
+        reason = "The shared IPC schema includes Linux-only policy operations"
+    )
+)]
+pub enum PolicyEdit {
+    List {},
+    Remove {
+        id: String,
+    },
+    Decide {
+        id: String,
+        choice: PolicyChoice,
+    },
+    Files {
+        path: String,
+        minutes: u32,
+    },
+    Recipe {
+        name: String,
+        program: String,
+        args: Vec<String>,
+        cwd: String,
+        seconds: u32,
+        minutes: u32,
+        automatic: bool,
+    },
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PolicyChoice {
+    Once,
+    Task,
+    Deny,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyRow {
+    pub id: String,
+    pub detail: String,
+    pub remaining: u64,
+    pub pending: bool,
+    pub task: Option<u32>,
+}

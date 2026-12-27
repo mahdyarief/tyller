@@ -69,6 +69,8 @@ pub(super) fn claim_proposals(
         req,
         meta,
         permissions,
+        root,
+        session,
         team_path,
         ..
     } = admission;
@@ -76,14 +78,26 @@ pub(super) fn claim_proposals(
         return Err("permission denied".into());
     }
     let team = super::super::super::team_store::load(&team_path)?;
-    let c = host
-        .coordinators
-        .get_mut(&req.space_id)
-        .filter(|c| c.valid(app, &s.model, meta, &team))
-        .ok_or("stale_context")?;
+    let c = if let Some(bot) = host.bots.get_mut(&req.space_id).filter(|b| {
+        team.mcp
+            && b.current(&req.space_id, root, req.activation_epoch)
+            && ids.iter().any(|id| b.proposals.contains_key(id))
+    }) {
+        bot
+    } else {
+        &mut host
+            .coordinators
+            .get_mut(&req.space_id)
+            .filter(|c| c.valid(app, &s.model, meta, &team))
+            .ok_or("stale_context")?
+            .board
+    };
     let settings = agent_settings(app);
-    response["members"] = json!(c
-        .claim(ids, &team, clock())?
+    let members = c.claim(ids, &team, clock())?;
+    if matches!(c.owner, Owner::Bot(..)) {
+        c.bind(&session, &members, clock())?
+    }
+    response["members"] = json!(members
         .iter()
         .map(|m| delegation::with_command(m, &settings))
         .collect::<Vec<_>>());
@@ -101,6 +115,7 @@ pub(super) fn decline_proposals(
         req,
         meta,
         permissions,
+        root,
         team_path,
         view,
         ..
@@ -109,11 +124,20 @@ pub(super) fn decline_proposals(
         return Err("permission denied".into());
     }
     let team = super::super::super::team_store::load(&team_path)?;
-    let c = host
-        .coordinators
-        .get_mut(&req.space_id)
-        .filter(|c| c.valid(app, &s.model, meta, &team))
-        .ok_or("stale_context")?;
+    let c = if let Some(bot) = host.bots.get_mut(&req.space_id).filter(|b| {
+        team.mcp
+            && b.current(&req.space_id, root, req.activation_epoch)
+            && ids.iter().any(|id| b.proposals.contains_key(id))
+    }) {
+        bot
+    } else {
+        &mut host
+            .coordinators
+            .get_mut(&req.space_id)
+            .filter(|c| c.valid(app, &s.model, meta, &team))
+            .ok_or("stale_context")?
+            .board
+    };
     let declined = c.decline(ids, &team, clock(), permissions)?;
     let now = clock();
     host.tasklists.mark_declined(&req.space_id, &declined, now);

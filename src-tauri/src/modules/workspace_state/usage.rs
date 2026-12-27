@@ -104,7 +104,10 @@ fn authorize<R: tauri::Runtime>(
     }
 }
 
-fn local_root<'a>(model: &'a Workspace, space_id: &str) -> Result<(&'a SpaceMeta, String), String> {
+pub(super) fn local_root<'a>(
+    model: &'a Workspace,
+    space_id: &str,
+) -> Result<(&'a SpaceMeta, String), String> {
     let meta = &model
         .spaces()
         .iter()

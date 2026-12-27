@@ -176,6 +176,10 @@ fn topics_are_exactly_the_legal_forms() {
     assert!(legal_topic("workspace"));
     assert!(legal_topic("space:default"));
     assert!(legal_topic("workers:default"));
+    assert!(legal_topic("chat:default"));
+    assert!(!legal_topic("chat:"));
+    assert!(!legal_topic("chat:a:b"));
+    assert!(!legal_topic("chat:a/b"));
     assert!(!legal_topic("workers:"));
     assert!(!legal_topic("workers:a:b"));
     assert!(!legal_topic("workers:a/b"));

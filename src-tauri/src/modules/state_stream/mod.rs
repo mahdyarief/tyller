@@ -221,6 +221,7 @@ impl StateStream {
             && (topic == "workspace"
                 || topic.starts_with("space:")
                 || topic.starts_with("workers:")
+                || topic.starts_with("chat:")
                 || topic.starts_with("workspace-diff:"))
         {
             return Err("workspace topics belong to the main window");

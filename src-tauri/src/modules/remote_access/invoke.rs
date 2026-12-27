@@ -82,6 +82,20 @@ impl SolidAccess {
                     super::super::control::page::client(scope, self.relay_label_of(scope)?);
                 super::super::control::page::turn(&self.app, &client, args.clone())
             }
+            "coordinator_chat" => {
+                use super::super::workspace_state::{coordinator_bot, worker_host::Caller};
+                self.scoped_doc_tokens(scope)?;
+                let request = serde_json::from_value(args["request"].clone())
+                    .map_err(|_| AccessError::invalid_request("invalid chat request"))?;
+                let reply = coordinator_bot::dispatch(
+                    self.app.clone(),
+                    Caller::Browser(scope.clone()),
+                    request,
+                )
+                .await
+                .map_err(|reason| AccessError::denied(&reason))?;
+                serde_json::to_value(reply).map_err(|_| AccessError::denied("chat unavailable"))
+            }
             "orchestration_workers" => {
                 use super::super::workspace_state::worker_host::{dispatch, Caller};
                 self.scoped_doc_tokens(scope)?;

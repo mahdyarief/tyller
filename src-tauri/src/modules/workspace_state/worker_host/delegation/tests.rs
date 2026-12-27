@@ -117,8 +117,9 @@ pub(in super::super) fn coordinator(epoch: u32, live: bool, pty: u32) -> Coordin
         pty,
         tab: 3,
         epoch,
-        proposals: HashMap::new(),
-        declined: HashMap::new(),
+        board: crate::modules::workspace_state::worker_host::delegation::Board::terminal(
+            pty, epoch,
+        ),
         stops: HashMap::new(),
         live,
         name: "lead".into(),
@@ -131,7 +132,6 @@ pub(in super::super) fn coordinator(epoch: u32, live: bool, pty: u32) -> Coordin
         talk: Default::default(),
         paste: None,
         paste_state: None,
-        allow: None,
         ending_since: None,
     }
 }
@@ -1067,13 +1067,13 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
 
     // Stops: always only for a worker this host started itself, never for ask.
     let mut run = super::super::tests::live(&meta.id);
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     run.epoch = epoch;
     run.owner_session = host_session.clone();
     assert!(allow::auto_stop(
         Approval::Always,
         &run,
-        2,
+        &Owner::Terminal(2),
         &meta.id,
         epoch,
         &host_session
@@ -1081,7 +1081,7 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
     assert!(!allow::auto_stop(
         Approval::Ask,
         &run,
-        2,
+        &Owner::Terminal(2),
         &meta.id,
         epoch,
         &host_session
@@ -1090,7 +1090,7 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
     assert!(!allow::auto_stop(
         Approval::Always,
         &run,
-        2,
+        &Owner::Terminal(2),
         &meta.id,
         epoch,
         &host_session
@@ -1100,7 +1100,7 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
     assert!(!allow::auto_stop(
         Approval::Always,
         &run,
-        2,
+        &Owner::Terminal(2),
         &meta.id,
         epoch,
         &host_session
@@ -1110,54 +1110,96 @@ fn always_admits_its_own_workers_and_follow_ups_and_asks_for_a_person_worker() {
 #[test]
 fn whether_a_worker_is_own_is_decided_from_the_run() {
     let mut run = super::super::tests::live("space");
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     run.epoch = 5;
     run.owner_session = "person".into();
-    assert!(!allow::own_worker(&run, 2, "space", 5, "host-session"));
+    assert!(!allow::own_worker(
+        &run,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     assert!(!allow::auto_stop(
         Approval::Always,
         &run,
-        2,
+        &Owner::Terminal(2),
         "space",
         5,
         "host-session"
     ));
     run.owner_session = "host-session".into();
-    assert!(allow::own_worker(&run, 2, "space", 5, "host-session"));
+    assert!(allow::own_worker(
+        &run,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     assert!(allow::auto_stop(
         Approval::Always,
         &run,
-        2,
+        &Owner::Terminal(2),
         "space",
         5,
         "host-session"
     ));
     let mut live_run = super::super::tests::live("space");
-    live_run.coordinator = Some(2);
+    live_run.coordinator = Some(Owner::Terminal(2));
     live_run.epoch = 5;
     live_run.owner_session = "host-session".into();
     let mut live = HashMap::new();
     live.insert("r".into(), live_run);
-    assert!(!allow::finished_own(&live, 2, "space", 5, "host-session"));
+    assert!(!allow::finished_own(
+        &live,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     live.get_mut("r").unwrap().complete = true;
-    assert!(allow::finished_own(&live, 2, "space", 5, "host-session"));
+    assert!(allow::finished_own(
+        &live,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     live.get_mut("r").unwrap().complete = false;
     live.get_mut("r").unwrap().report = Some("done".into());
-    assert!(allow::finished_own(&live, 2, "space", 5, "host-session"));
+    assert!(allow::finished_own(
+        &live,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     live.get_mut("r").unwrap().taken_over = true;
-    assert!(!allow::finished_own(&live, 2, "space", 5, "host-session"));
+    assert!(!allow::finished_own(
+        &live,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     // A taken-over worker that was returned still never counts as own.
     let mut pre = super::super::tests::live("space");
-    pre.coordinator = Some(2);
+    pre.coordinator = Some(Owner::Terminal(2));
     pre.epoch = 5;
     pre.owner_session = "host-session".into();
     pre.manual = false;
     pre.taken_over = true;
-    assert!(!allow::own_worker(&pre, 2, "space", 5, "host-session"));
+    assert!(!allow::own_worker(
+        &pre,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     assert!(!allow::auto_stop(
         Approval::Always,
         &pre,
-        2,
+        &Owner::Terminal(2),
         "space",
         5,
         "host-session"
@@ -1306,7 +1348,7 @@ fn a_fifth_worker_is_refused_while_four_run() {
     let mut live = HashMap::new();
     for i in 0..4 {
         let mut run = super::super::tests::live(&meta.id);
-        run.coordinator = Some(2);
+        run.coordinator = Some(Owner::Terminal(2));
         run.epoch = epoch;
         run.revision = i;
         live.insert(format!("r{i}"), run);
@@ -1377,13 +1419,19 @@ fn limit_advice_names_the_stop_command_when_a_finished_worker_holds_a_slot() {
 #[test]
 fn a_question_worker_does_not_hold_a_finished_slot() {
     let mut run = super::super::tests::live("space");
-    run.coordinator = Some(2);
+    run.coordinator = Some(Owner::Terminal(2));
     run.epoch = 5;
     run.owner_session = "host-session".into();
     run.set_report_state("need an answer", None, Some("question"));
     let mut live = HashMap::new();
     live.insert("r".into(), run);
-    assert!(!allow::finished_own(&live, 2, "space", 5, "host-session"));
+    assert!(!allow::finished_own(
+        &live,
+        &Owner::Terminal(2),
+        "space",
+        5,
+        "host-session"
+    ));
     assert_eq!(
         allow::limit_reached(false, None)["advice"],
         "Four workers are already running. Use agent_wait, or run `tyller agent wait` on the command line, and try again."
@@ -1585,7 +1633,7 @@ fn a_proposed_follow_up_lists_exactly_what_reserve_will_answer() {
     let mut c = coordinator(meta.orchestration.unwrap().activation_epoch, true, pty);
     c.talk = continuation::Talk::new(&root, Ended::fake(false));
     let mut run = super::super::tests::live(&space);
-    run.coordinator = Some(pty);
+    run.coordinator = Some(Owner::Terminal(pty));
     run.owner_session = "sess".into();
     run.provider = "codex".into();
     run.name = "alpha".into();
@@ -1609,7 +1657,7 @@ fn a_proposed_follow_up_lists_exactly_what_reserve_will_answer() {
         space: &space,
         root: &root,
         epoch,
-        coordinator: Some(pty),
+        coordinator: Some(Owner::Terminal(pty)),
     };
     let member = c.proposals[&id].member.clone().unwrap();
     let reserve_view = |host: &Workers| {
@@ -1618,7 +1666,7 @@ fn a_proposed_follow_up_lists_exactly_what_reserve_will_answer() {
             root: &root,
             session: "doc",
             epoch,
-            coordinator: Some(pty),
+            coordinator: Some(Owner::Terminal(pty)),
             cli: Some("/opt/tyller-cli"),
         };
         let reviewed = review(
@@ -1699,7 +1747,7 @@ fn a_free_worker_is_offered_before_a_second_one_is_made() {
     let c = coordinator(5, true, 2);
     let worker = |change: &dyn Fn(&mut Live)| {
         let mut run = Live {
-            coordinator: Some(2),
+            coordinator: Some(Owner::Terminal(2)),
             name: "alpha".into(),
             ..live("space")
         };
@@ -1761,7 +1809,7 @@ fn a_free_worker_is_offered_before_a_second_one_is_made() {
         ("another Space", &|r| r.space = "other".into()),
         ("another activation", &|r| r.epoch = 6),
         ("another coordinator, or a person's worker", &|r| {
-            r.coordinator = Some(3)
+            r.coordinator = Some(Owner::Terminal(3))
         }),
     ];
     for (why, change) in refused {
@@ -1792,7 +1840,12 @@ fn a_free_worker_is_offered_before_a_second_one_is_made() {
         .unwrap();
     let pty = c.pty;
     assert_eq!(
-        find(vec![worker(&|r| r.coordinator = Some(pty))], &c, None, None),
+        find(
+            vec![worker(&|r| r.coordinator = Some(Owner::Terminal(pty)))],
+            &c,
+            None,
+            None
+        ),
         None
     );
 

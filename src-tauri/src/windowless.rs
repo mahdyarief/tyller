@@ -64,6 +64,14 @@ impl Lifetime {
         }
     }
 
+    // Reconcile durable events as the last UI goes away without extending
+    // desktop lifetime or requiring a subscribed browser.
+    pub(crate) fn reconcile_if_windowless(&self, app: &AppHandle) {
+        if self.headless || self.waiting.is_some() && desktop_windows(app) == 0 {
+            crate::modules::workspace_state::coordinator_bot::recheck();
+        }
+    }
+
     pub(crate) fn prevent_implicit_exit(&self) -> bool {
         self.headless || self.waiting.is_some()
     }

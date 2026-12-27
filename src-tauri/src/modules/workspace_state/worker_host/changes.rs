@@ -29,6 +29,9 @@ impl Workers {
     /// An approval that is already starting fails on the digest instead.
     pub(super) fn settings_saved(&mut self, space: &str, mcp: bool) {
         self.void_reviews(space, |_| true);
+        if let Some(b) = self.bots.get_mut(space) {
+            b.cancel_proposals();
+        }
         if !mcp {
             self.coordinators.remove(space);
             self.coordinator_ended(space, clock());
@@ -122,6 +125,12 @@ impl Workers {
             .filter(|c| c.live)
             .into_iter()
             .flat_map(|c| c.proposals.values())
+            .chain(
+                self.bots
+                    .get(space)
+                    .into_iter()
+                    .flat_map(|b| b.proposals.values()),
+            )
             .filter(|p| p.until > now)
             .filter_map(|p| p.member.as_ref().or(p.claimed_member.as_ref())?.task)
             .collect();
@@ -131,6 +140,10 @@ impl Workers {
     fn close_task_side_effects(&mut self, space: &str, task: u32, now: u64) {
         if let Some(c) = self.coordinators.get_mut(space) {
             c.proposals
+                .retain(|_, p| p.member.as_ref().and_then(|m| m.task) != Some(task));
+        }
+        if let Some(b) = self.bots.get_mut(space) {
+            b.proposals
                 .retain(|_, p| p.member.as_ref().and_then(|m| m.task) != Some(task));
         }
         let runs: Vec<String> = self
@@ -254,6 +267,9 @@ impl Workers {
     ) -> Result<(), String> {
         if !manage {
             return Err("permission denied".into());
+        }
+        if let Some(b) = self.bots.get_mut(space) {
+            b.cancel_proposals();
         }
         if !mcp {
             return Err("MCP disabled".into());

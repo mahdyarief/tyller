@@ -1,0 +1,65 @@
+use super::{process::Transport, protocol::Session, Stream, UNAVAILABLE};
+use std::{
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::process::CommandExt,
+    },
+    path::Path,
+    process::{Child, Command},
+};
+
+pub(in super::super) struct Bridge(pub Child);
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn duplicate(pipe: &impl AsRawFd) -> Result<OwnedFd, String> {
+    // Keep both sources outside the fixed descriptor pair, closed on exec by default.
+    let fd = unsafe { libc::fcntl(pipe.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 5) };
+    if fd < 0 {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+/// Only a verified supervisor can consume these two MCP pipes. The proof was
+/// already exchanged with the host and is never present on either pipe.
+pub(in super::super) fn launch(
+    executable: &Path,
+    directory: tempfile::TempDir,
+    mut bridge: Bridge,
+    model: Option<String>,
+    context: String,
+    input: String,
+) -> Result<Box<dyn Stream>, String> {
+    if !executable.is_absolute()
+        || !directory.path().is_absolute()
+        || directory
+            .path()
+            .read_dir()
+            .map_err(|_| UNAVAILABLE)?
+            .next()
+            .is_some()
+    {
+        return Err(UNAVAILABLE.into());
+    }
+    let read = duplicate(&bridge.0.stdout.take().ok_or(UNAVAILABLE)?)?;
+    let write = duplicate(&bridge.0.stdin.take().ok_or(UNAVAILABLE)?)?;
+    let mut cmd = Command::new(executable);
+    cmd.current_dir(directory.path());
+    // Only async-signal-safe operations between fork and exec.
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::dup2(read.as_raw_fd(), 3) < 0 || libc::dup2(write.as_raw_fd(), 4) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut transport = Transport::spawn(cmd)?;
+    transport.bridge = Some((bridge, directory));
+    Ok(Box::new(Session::open(transport, model, context, input)?))
+}

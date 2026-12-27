@@ -28,6 +28,7 @@ export const commands = {
 	themesCustomGet: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Theme_Serialize | null>("themes_custom_get", { id }, options),
 	themesCustomDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("themes_custom_delete", { id }, options),
 	workspaceBoot: (options?: InvokeOptions) => __TAURI_INVOKE<null>("workspace_boot", undefined, options),
+	coordinatorChat: (request: ChatRequest, options?: InvokeOptions) => __TAURI_INVOKE<ChatReply_Serialize>("coordinator_chat", { request }, options),
 	workspaceCommand: (command: WorkspaceCommand_Deserialize, base: Stamp, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("workspace_command", { command, base }, options),
 	workspaceSwitchEnvironment: (spaceId: string, env: WorkspaceEnv, base: Stamp, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("workspace_switch_environment", { spaceId, env, base }, options),
 	/**
@@ -845,6 +846,102 @@ export type CardLayout_Serialize = {
 export type ChangedPath = {
 	path: string,
 	status: FileStatus,
+};
+
+export type ChatAction = { kind: "policy"; generation: number; edit: PolicyEdit } | { kind: "snapshot" } | { kind: "archive" } | { kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number } | { kind: "assignWake"; task: number; revision: number; generation: number } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+
+export type ChatChanged = {
+	activationEpoch: number,
+	generation: number,
+	revision: number,
+};
+
+export type ChatEngine = "codex" | "claude";
+
+export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
+
+export type ChatItem_Deserialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason?: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
+
+export type ChatItem_Serialize = { kind: "user"; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason: string | null } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "engineChanged"; generation: number } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
+
+export type ChatPage = ChatPage_Serialize | ChatPage_Deserialize;
+
+export type ChatPage_Deserialize = {
+	records: ChatRecord_Deserialize[],
+	nextBefore?: number | null,
+};
+
+export type ChatPage_Serialize = {
+	records: ChatRecord_Serialize[],
+	nextBefore: number | null,
+};
+
+export type ChatRecord = ChatRecord_Serialize | ChatRecord_Deserialize;
+
+export type ChatRecord_Deserialize = {
+	version: number,
+	seq: number,
+	timestampMs: number,
+	revision: number,
+	turn?: string | null,
+	request?: string | null,
+	source: string,
+	engine: ChatEngine,
+	model?: string | null,
+	item: ChatItem_Deserialize,
+};
+
+export type ChatRecord_Serialize = {
+	version: number,
+	seq: number,
+	timestampMs: number,
+	revision: number,
+	turn: string | null,
+	request: string | null,
+	source: string,
+	engine: ChatEngine,
+	model: string | null,
+	item: ChatItem_Serialize,
+};
+
+export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
+
+export type ChatReply_Deserialize = { kind: "policy"; rows: PolicyRow_Deserialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+
+export type ChatReply_Serialize = { kind: "policy"; rows: PolicyRow_Serialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+
+export type ChatRequest = {
+	spaceId: string,
+	activationEpoch: number,
+	action: ChatAction,
+};
+
+export type ChatSnapshot = ChatSnapshot_Serialize | ChatSnapshot_Deserialize;
+
+export type ChatSnapshot_Deserialize = {
+	change: ChatChanged,
+	engine: ChatEngine,
+	available: boolean,
+	canAssign: boolean,
+	canStop: boolean,
+	activeTurn?: string | null,
+	state?: TurnState | null,
+	readOnly: boolean,
+	storageWarning: boolean,
+	page: ChatPage_Deserialize,
+};
+
+export type ChatSnapshot_Serialize = {
+	change: ChatChanged,
+	engine: ChatEngine,
+	available: boolean,
+	canAssign: boolean,
+	canStop: boolean,
+	activeTurn: string | null,
+	state: TurnState | null,
+	readOnly: boolean,
+	storageWarning: boolean,
+	page: ChatPage_Serialize,
 };
 
 export type CheckpointCreated = CheckpointCreated_Serialize | CheckpointCreated_Deserialize;
@@ -2837,6 +2934,28 @@ export type PermissionSuggestion = {
 	label: string,
 };
 
+export type PolicyChoice = "once" | "task" | "deny";
+
+export type PolicyEdit = { kind: "list" } | { kind: "remove"; id: string } | { kind: "decide"; id: string; choice: PolicyChoice } | { kind: "files"; path: string; minutes: number } | { kind: "recipe"; name: string; program: string; args: string[]; cwd: string; seconds: number; minutes: number; automatic: boolean };
+
+export type PolicyRow = PolicyRow_Serialize | PolicyRow_Deserialize;
+
+export type PolicyRow_Deserialize = {
+	id: string,
+	detail: string,
+	remaining: number,
+	pending: boolean,
+	task?: number | null,
+};
+
+export type PolicyRow_Serialize = {
+	id: string,
+	detail: string,
+	remaining: number,
+	pending: boolean,
+	task: number | null,
+};
+
 export type Ports = Ports_Serialize | Ports_Deserialize;
 
 export type Ports_Deserialize = {
@@ -3586,6 +3705,8 @@ export type Settings_Serialize = {
 	lspCustomServers: LspCustomServer[],
 };
 
+export type Sharing = "full" | "withoutNotes" | "empty";
+
 export type ShellInfo = {
 	name: string,
 	path: string,
@@ -4108,6 +4229,8 @@ export type TreeRequest_Serialize = {
 	destination: string | null,
 };
 
+export type TurnState = "accepted" | "queued" | "running" | "awaitingApproval" | "completed" | "failed" | "cancelled" | "uncertain";
+
 export type TurnView = TurnView_Serialize | TurnView_Deserialize;
 
 export type TurnView_Deserialize = {
@@ -4252,6 +4375,28 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 export type ViewId = string;
 
 export type WaitingReason = "permission" | "input" | "idle" | "elicitation" | "attention" | "error";
+
+export type WakeStatus = WakeStatus_Serialize | WakeStatus_Deserialize;
+
+export type WakeStatus_Deserialize = {
+	enabled: boolean,
+	hourly: number,
+	daily: number,
+	hourUsed: number,
+	dayUsed: number,
+	paused?: string | null,
+	canManage: boolean,
+};
+
+export type WakeStatus_Serialize = {
+	enabled: boolean,
+	hourly: number,
+	daily: number,
+	hourUsed: number,
+	dayUsed: number,
+	paused: string | null,
+	canManage: boolean,
+};
 
 export type WorkspaceCommand = WorkspaceCommand_Serialize | WorkspaceCommand_Deserialize;
 

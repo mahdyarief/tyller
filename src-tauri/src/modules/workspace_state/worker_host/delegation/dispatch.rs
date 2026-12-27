@@ -56,6 +56,7 @@ pub(super) fn dispatch_scoped(
         tasks,
         tasklists,
         exited,
+        bots,
         coordinators,
         report_seq,
         auto_seq,
@@ -92,12 +93,15 @@ pub(super) fn dispatch_scoped(
         if !op.is_empty() {
             run.called();
         }
-        let bound = coordinator_live
-            && (args["state"] != "question"
-                || coordinators
-                    .get(&meta.id)
-                    .is_some_and(|c| run.coordinator == Some(c.pty)));
-        return worker_call(
+        let bound = matches!(&run.coordinator, Some(Owner::Bot(key,epoch)) if key.id==meta.id && key.root==root && *epoch==run.epoch && !run.taken_over)
+            || coordinator_live
+                && !matches!(run.coordinator, Some(Owner::Bot(..)))
+                && (args["state"] != "question"
+                    || coordinators
+                        .get(&meta.id)
+                        .is_some_and(|c| run.coordinator == Some(Owner::Terminal(c.pty))));
+        let id = run_id.clone();
+        let reply = worker_call(
             op,
             args,
             meta,
@@ -105,8 +109,28 @@ pub(super) fn dispatch_scoped(
             (tasks, tasklists),
             report_seq,
             bound,
-        );
+        )?;
+        if bound && op == "task_report" {
+            if let Some(b) = bots
+                .get_mut(&meta.id)
+                .filter(|b| Some(&b.owner) == run.coordinator.as_ref())
+            {
+                let task = tasklists.run_task(&meta.id, &id);
+                b.events.push(
+                    &id,
+                    task,
+                    format!(
+                        "{} · {} · {}",
+                        run.name,
+                        args["state"].as_str().unwrap_or("progress"),
+                        args["message"].as_str().unwrap_or_default()
+                    ),
+                );
+            }
+        }
+        return Ok(reply);
     }
+    let owner = Owner::Terminal(pty);
     let c = coordinator_for_caller(coordinators, &meta.id, pane, pty)?;
     if !c.valid(app, model, meta, &team) {
         let was_live = c.live;
@@ -132,7 +156,7 @@ pub(super) fn dispatch_scoped(
     let mut runs = Vec::new();
     for (id, run) in live
         .iter_mut()
-        .filter(|(_, r)| current(r) && r.coordinator == Some(pty))
+        .filter(|(_, r)| current(r) && r.coordinator.as_ref() == Some(&owner))
     {
         if let Some(tab) = model
             .spaces()
@@ -166,73 +190,23 @@ pub(super) fn dispatch_scoped(
             "agent_assign",
             "task_complete"
         ])),
-        "task_create" if args.get("name").is_none() => {
-            let title = args["title"].as_str().ok_or("invalid_params")?;
-            let note = args["note"].as_str().unwrap_or("");
-            let request_id = args["requestId"].as_str().ok_or("invalid_params")?;
-            let task = tasklists.agent_create(
-                &meta.id,
-                pane,
-                u64::from(pref.activation_epoch),
-                request_id,
-                title,
-                note,
-                args["doneMeans"].as_str().unwrap_or(""),
-                clock(),
-            )?;
-            Ok(json!({
-                "task":task.id,
-                "revision":task.revision,
-                "status":task.status.as_str(),
-            }))
-        }
-        "task_update" => {
-            let task_id = args["task"]
-                .as_u64()
-                .and_then(|n| u32::try_from(n).ok())
-                .filter(|n| *n > 0)
-                .ok_or("invalid_params")?;
-            let revision = args["revision"].as_u64().ok_or("invalid_params")?;
-            let status = match args["status"].as_str() {
-                Some(value) => Some(
-                    super::super::super::task_list::Status::parse(value).ok_or("invalid_params")?,
-                ),
-                None => None,
-            };
-            let change = super::super::super::task_list::Change {
-                title: args["title"].as_str().map(str::to_owned),
-                note: args["note"].as_str().map(str::to_owned),
-                done_means: args["doneMeans"].as_str().map(str::to_owned),
-                status,
-            };
-            if change == Default::default() {
-                return Err("invalid_params".into());
-            }
-            let worker = tasklists.worker(&meta.id, task_id, live);
-            let task = tasklists
-                .agent_update_detail(&meta.id, pane, task_id, revision, change, worker, clock())
-                .map_err(task_update_error)?;
-            if status == Some(super::super::super::task_list::Status::NeedsYou) {
-                for id in &task.runs {
-                    if let Some(run) = live
-                        .get_mut(id)
-                        .filter(|r| current(r) && r.coordinator == Some(pty))
-                    {
-                        run.escalate_question();
-                    }
-                }
-            }
-            if task.status.is_closed() {
-                c.proposals.retain(|_, proposal| {
-                    proposal.member.as_ref().and_then(|member| member.task) != Some(task_id)
-                });
-            }
-            Ok(json!({
-                "task":task.id,
-                "revision":task.revision,
-                "status":task.status.as_str(),
-            }))
-        }
+        "task_create" | "task_update" | "task_send" | "task_artifact" | "agent_spawn"
+        | "agent_assign" => write::apply(
+            s,
+            app,
+            meta,
+            &team,
+            Some(pane),
+            op,
+            args,
+            pending,
+            &mut c.board,
+            live,
+            tasks,
+            tasklists,
+            exited,
+            auto_seq,
+        ),
         "task_list" => {
             let mut list = tasks::agent_list_json(&meta.id, tasklists, live, Some(c), clock());
             for row in list["tasks"].as_array_mut().into_iter().flatten() {
@@ -250,148 +224,6 @@ pub(super) fn dispatch_scoped(
             "next": no_worker(args, c, &team, &settings, cli),
         })),
         "agent_list" => Ok(json!(runs)),
-        "task_send" | "task_artifact" => {
-            let key = args["id"].as_str().ok_or("invalid_params")?;
-            let run = live
-                .get_mut(key)
-                .filter(|r| current(r) && !r.complete && r.coordinator == Some(pty))
-                .ok_or("not_found")?;
-            let root = placement::file_root(run, root)?;
-            if !app
-                .state::<workspace::WorkspaceRegistry>()
-                .is_authorized(Path::new(root))
-            {
-                return Err("permission_denied".into());
-            }
-            let file = args["artifact"]
-                .as_str()
-                .map(|path| confine_to_root(root, path));
-            let file = file.transpose().map_err(file_refused)?;
-            let revision = args["questionRevision"]
-                .as_u64()
-                .and_then(|n| u32::try_from(n).ok());
-            if run.deliver_message(
-                "coordinator",
-                key,
-                args["requestId"].as_str().ok_or("invalid_params")?,
-                args["message"].as_str().ok_or("invalid_params")?,
-                (
-                    file.as_ref().map(|(root, _)| root.as_str()),
-                    file.as_ref().map(|(_, path)| path.as_str()),
-                ),
-                revision,
-            )? {
-                tasks.touch(&meta.id);
-            }
-            Ok(json!({"status":"delivered","runId":key}))
-        }
-        "agent_spawn" => {
-            let epoch = u64::from(pref.activation_epoch);
-            let mut request = args.clone();
-            let wants_new = request
-                .as_object_mut()
-                .and_then(|r| r.remove("newWorker"))
-                .is_some_and(|v| v == true);
-            let proposal_id = c.proposal_id(args)?;
-            let known = c.declined.contains_key(&proposal_id)
-                || c.proposals
-                    .get(&proposal_id)
-                    .is_some_and(|proposal| proposal.until > clock());
-            if let Some(name) = args["provider"].as_str().filter(|_| !wants_new && !known) {
-                let id = settings.agent_id(name).unwrap_or_else(|| name.to_owned());
-                let host = match team.approval_mode() {
-                    Approval::Always => Some(Caller::host_session(meta)?),
-                    Approval::Ask => None,
-                };
-                let agent = (id.as_str(), args["model"].as_str());
-                if let Some(run) =
-                    free_worker(live, c, &meta.id, epoch, root, agent, host.as_deref())
-                {
-                    return Ok(worker_free(run, cli));
-                }
-            }
-            let at_limit = !known
-                && team.approval_mode() == Approval::Always
-                && allow::at_capacity(live, &meta.id, epoch);
-            let mut created = None;
-            if !at_limit {
-                if let Some((id, new_task)) = resolve_proposal_task(
-                    tasklists,
-                    c,
-                    &meta.id,
-                    "agent_spawn",
-                    args,
-                    None,
-                    clock(),
-                )? {
-                    request["task"] = json!(id);
-                    if new_task {
-                        created = Some(id);
-                    }
-                }
-            }
-            let capacity = || {
-                if team.approval_mode() != Approval::Always
-                    || !allow::at_capacity(live, &meta.id, epoch)
-                {
-                    return None;
-                }
-                let finished = Caller::host_session(meta)
-                    .is_ok_and(|host| allow::finished_own(live, pty, &meta.id, epoch, &host));
-                Some(allow::limit_reached(finished, cli))
-            };
-            let (result, fresh) = submit_agent_task(
-                c, tasklists, &meta.id, &request, created, &team, &settings, capacity,
-            )?;
-            if fresh {
-                if let Some(id) = result["proposalId"].as_str() {
-                    let verify = |proof: &allow::CallerProof, meta: &SpaceMeta| {
-                        proof.caller().context(app, meta)
-                    };
-                    *pending = admit_auto(
-                        c,
-                        id,
-                        AdmitCtx {
-                            op,
-                            meta,
-                            team: &team,
-                            settings: &settings,
-                            root: meta.root.as_deref().unwrap_or_default(),
-                            space_id: &meta.id,
-                            boot_id: s.stamp.boot_id.as_str(),
-                            epoch,
-                            followup_ends_live: false,
-                            followup_own: false,
-                            verify: &verify,
-                            seq: auto_seq,
-                        },
-                        clock(),
-                    );
-                }
-            }
-            Ok(result)
-        }
-        "task_create" | "agent_assign" => next_task(
-            NextTask {
-                s,
-                app,
-                meta,
-                team: &team,
-                settings: &settings,
-                cli,
-                state: &state,
-                pty,
-                op,
-                args,
-                live,
-                exited,
-            },
-            current,
-            c,
-            tasklists,
-            auto_seq,
-            pending,
-        ),
         "agent_status" | "task_complete" | "agent_stop" => {
             let mut matching = runs.iter().filter(|r| r["name"] == args["name"]);
             let item = matching.next().ok_or("not_found")?;
@@ -406,8 +238,14 @@ pub(super) fn dispatch_scoped(
                 let epoch = u64::from(pref.activation_epoch);
                 let host_session = Caller::host_session(meta)?;
                 let own = live.get(&run_id).is_some_and(|r| {
-                    allow::auto_stop(team.approval_mode(), r, pty, &meta.id, epoch, &host_session)
-                        && current(r)
+                    allow::auto_stop(
+                        team.approval_mode(),
+                        r,
+                        &owner,
+                        &meta.id,
+                        epoch,
+                        &host_session,
+                    ) && current(r)
                         && state.pane_target(r.pane, Some(r.pty)).is_some()
                 });
                 if own {
@@ -439,7 +277,7 @@ pub(super) fn dispatch_scoped(
                     return Ok(json!({"status":"stopped","runId":run_id}));
                 }
                 let r = live.get_mut(&run_id).ok_or("not_found")?;
-                let key = fingerprint((&args["requestId"], pty, c.epoch, &run_id, r.revision))?;
+                let key = fingerprint((&args["requestId"], &owner, c.epoch, &run_id, r.revision))?;
                 let now = clock();
                 c.stops.retain(|_, v| v.until > now);
                 if let Some(old) = c.stops.get(&key) {

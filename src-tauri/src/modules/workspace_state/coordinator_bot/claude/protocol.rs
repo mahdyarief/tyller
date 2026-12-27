@@ -1,0 +1,143 @@
+use super::super::engine::{EngineEvent as Event, Outcome};
+use serde_json::Value;
+use std::collections::VecDeque;
+
+const INVALID: &str = "invalid_engine_response";
+const DENIED: &str = "engine_operation_denied";
+
+#[derive(Default)]
+pub(super) struct Protocol {
+    pub events: VecDeque<Event>,
+    session: Option<String>,
+    expected: Option<String>,
+    message: usize,
+    text: bool,
+}
+
+fn tool(v: &Value) -> bool {
+    v.as_str()
+        .and_then(|s| s.strip_prefix("mcp__tyller__"))
+        .is_some_and(|name| tyller_control_protocol::bot::TOOLS.contains(&name))
+}
+
+fn failure(v: &Value) -> String {
+    match v["error"].as_str() {
+        Some("authentication_failed" | "authentication_error" | "unauthorized") => "login_required",
+        Some("rate_limit" | "rate_limit_error" | "billing_error" | "quota_exhausted") => {
+            "quota_exhausted"
+        }
+        _ => "engine_failed",
+    }
+    .into()
+}
+impl Protocol {
+    pub fn new(expected: Option<String>) -> Self {
+        Self {
+            expected,
+            ..Self::default()
+        }
+    }
+    pub fn frame(&mut self, v: Value) -> Result<(), String> {
+        let kind = v["type"].as_str().ok_or(INVALID)?;
+        if kind == "control_request" {
+            return Err(DENIED.into());
+        }
+        if !v["parent_tool_use_id"].is_null() {
+            return Err(INVALID.into());
+        }
+        if kind == "rate_limit_event" && v["rate_limit_info"]["status"] == "rejected" {
+            return Err("quota_exhausted".into());
+        }
+        if kind == "assistant" && !v["error"].is_null() {
+            return Err(failure(&v));
+        }
+        let sid = v["session_id"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 256)
+            .ok_or(INVALID)?;
+        if kind == "system" && v["subtype"] == "init" {
+            if self.expected.as_deref().is_some_and(|s| s != sid)
+                || self.session.is_some()
+                || v["tools"]
+                    .as_array()
+                    .is_none_or(|a| a.iter().any(|t| !tool(t)))
+                || v["mcp_servers"].as_array().is_none_or(|a| {
+                    a.len() != 1 || a[0]["name"] != "tyller" || a[0]["status"] != "connected"
+                })
+                || v["plugins"].as_array().is_none_or(|a| !a.is_empty())
+                || v["permissionMode"] != "dontAsk"
+            {
+                return Err(DENIED.into());
+            }
+            self.session = Some(sid.into());
+            self.events.push_back(Event::Started {
+                thread: sid.into(),
+                turn: v["uuid"].as_str().unwrap_or(sid).into(),
+            });
+            return Ok(());
+        }
+        if self.session.as_deref() != Some(sid) {
+            return Err(INVALID.into());
+        }
+        let item = |index: u64| format!("{}-{index}", self.message);
+        match kind {
+            "stream_event" => {
+                let e = &v["event"];
+                if e["type"] == "content_block_start"
+                    && e["content_block"]["type"] == "tool_use"
+                    && !tool(&e["content_block"]["name"])
+                {
+                    return Err(DENIED.into());
+                }
+                if e["type"] == "content_block_delta" && e["delta"]["type"] == "text_delta" {
+                    self.text = true;
+                    self.events.push_back(Event::Delta {
+                        item: item(e["index"].as_u64().ok_or(INVALID)?),
+                        text: e["delta"]["text"].as_str().ok_or(INVALID)?.into(),
+                    });
+                }
+            }
+            "assistant" => {
+                for (index, block) in v["message"]["content"]
+                    .as_array()
+                    .ok_or(INVALID)?
+                    .iter()
+                    .enumerate()
+                {
+                    match block["type"].as_str() {
+                        Some("text") => {
+                            self.text = true;
+                            self.events.push_back(Event::FinalText {
+                                item: item(index as u64),
+                                text: block["text"].as_str().ok_or(INVALID)?.into(),
+                            })
+                        }
+                        Some("thinking" | "redacted_thinking") => (),
+                        Some("tool_use") if tool(&block["name"]) => (),
+                        _ => return Err(DENIED.into()),
+                    }
+                }
+                self.message += 1;
+            }
+            "result" => {
+                let outcome = if v["is_error"] == false && v["subtype"] == "success" {
+                    if !self.text {
+                        if let Some(text) = v["result"].as_str() {
+                            self.events.push_back(Event::FinalText {
+                                item: item(0),
+                                text: text.into(),
+                            })
+                        }
+                    }
+                    Outcome::Completed
+                } else {
+                    Outcome::Failed(failure(&v))
+                };
+                self.events.push_back(Event::Ended(outcome));
+            }
+            "system" | "user" | "rate_limit_event" => (),
+            _ => return Err(INVALID.into()),
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,107 @@
+use std::{
+    io::{ErrorKind, Read, Write},
+    os::{fd::AsRawFd, unix::process::CommandExt},
+    process::{Child, Command, Stdio},
+};
+
+const LIMIT: usize = 256 * 1024;
+const BROKEN: &str = "engine_transport";
+
+pub(super) struct Transport {
+    child: Child,
+    pub(super) bridge: Option<(super::launcher::Bridge, tempfile::TempDir)>,
+    input: Vec<u8>,
+    output: Vec<u8>,
+}
+
+fn nonblocking(pipe: &impl AsRawFd) -> Result<(), String> {
+    let fd = pipe.as_raw_fd();
+    // The owned descriptor remains live for both calls.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags < 0 || libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0 {
+            return Err(BROKEN.into());
+        }
+    }
+    Ok(())
+}
+
+impl Transport {
+    pub(super) fn spawn(mut command: Command) -> Result<Self, String> {
+        let child = command
+            .args(["app-server", "--stdio"])
+            .env_clear()
+            .process_group(0)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|_| super::UNAVAILABLE)?;
+        let this = Self {
+            child,
+            bridge: None,
+            input: Vec::new(),
+            output: Vec::new(),
+        };
+        nonblocking(this.child.stdin.as_ref().unwrap())?;
+        nonblocking(this.child.stdout.as_ref().unwrap())?;
+        nonblocking(this.child.stderr.as_ref().unwrap())?;
+        Ok(this)
+    }
+
+    pub(super) fn send(&mut self, message: serde_json::Value) -> Result<(), String> {
+        serde_json::to_writer(&mut self.input, &message).map_err(|_| BROKEN)?;
+        self.input.push(b'\n');
+        if self.input.len() > 2 * LIMIT {
+            return Err(BROKEN.into());
+        }
+        self.flush()
+    }
+
+    fn flush(&mut self) -> Result<(), String> {
+        if !self.input.is_empty() {
+            match self.child.stdin.as_mut().unwrap().write(&self.input) {
+                Ok(0) => return Err(BROKEN.into()),
+                Ok(n) => {
+                    self.input.drain(..n);
+                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => (),
+                Err(_) => return Err(BROKEN.into()),
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn frame(&mut self) -> Result<Option<serde_json::Value>, String> {
+        self.flush()?;
+        let mut buf = [0; 16384];
+        let _ = self.child.stderr.as_mut().unwrap().read(&mut buf);
+        if !self.output.contains(&b'\n') {
+            match self.child.stdout.as_mut().unwrap().read(&mut buf) {
+                Ok(0) => return Err(BROKEN.into()),
+                Ok(n) => self.output.extend_from_slice(&buf[..n]),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(None),
+                Err(_) => return Err(BROKEN.into()),
+            }
+        }
+        let end = self.output.iter().position(|b| *b == b'\n');
+        if end.unwrap_or(self.output.len()) > LIMIT {
+            return Err("frame_too_large".into());
+        }
+        let Some(end) = end else { return Ok(None) };
+        let value = serde_json::from_slice(&self.output[..end]).map_err(|_| "invalid_frame")?;
+        self.output.drain(..=end);
+        Ok(Some(value))
+    }
+}
+
+impl Drop for Transport {
+    fn drop(&mut self) {
+        // Keep the leader unreaped until signalling the group so its PID cannot be reused.
+        unsafe {
+            libc::kill(-(self.child.id() as libc::pid_t), libc::SIGKILL);
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}

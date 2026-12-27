@@ -102,6 +102,32 @@ pub(super) fn compose(team: &Team, members: &[Member]) -> Result<Vec<Member>, St
 mod tests {
     use super::*;
     #[test]
+    fn coordinator_metadata_stays_with_the_space() {
+        use super::super::worker_roles::CoordinatorSettings;
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = dir.path().join("workspace.json");
+        let team = path(&workspace, "space", "/a").unwrap();
+        let coordinator = Some(CoordinatorSettings {
+            provider: Some("codex".into()),
+            model: Some("test-model".into()),
+            instructions: Some("Answer briefly".into()),
+        });
+        save_settings(
+            &team,
+            Team {
+                coordinator: coordinator.clone(),
+                ..Team::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(load(&team).unwrap().coordinator, coordinator);
+        assert!(load(&path(&workspace, "space", "/b").unwrap())
+            .unwrap()
+            .coordinator
+            .is_none());
+    }
+
+    #[test]
     fn approval_is_kept_across_save_settings_and_written_without_a_revision_bump() {
         use super::super::worker_roles::Approval;
         let dir = tempfile::tempdir().unwrap();

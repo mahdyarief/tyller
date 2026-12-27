@@ -60,7 +60,7 @@ pub(super) struct Past {
     pub(super) run: String,
     pub(super) space: String,
     pub(super) epoch: u64,
-    pub(super) coordinator: Option<u32>,
+    pub(super) coordinator: Option<Owner>,
     pub(super) tab: u32,
     pub(super) pane: u32,
     pub(super) pty: u32,
@@ -96,7 +96,7 @@ impl Past {
             run: run_id.to_owned(),
             space: run.space.clone(),
             epoch: run.epoch,
-            coordinator: run.coordinator,
+            coordinator: run.coordinator.clone(),
             tab: run.tab,
             pane: run.pane,
             pty: run.pty,
@@ -197,7 +197,14 @@ pub(super) struct Place<'a> {
     pub(super) space: &'a str,
     pub(super) root: &'a str,
     pub(super) epoch: u64,
-    pub(super) coordinator: Option<u32>,
+    pub(super) coordinator: Option<Owner>,
+}
+
+/// An old worker that was asked to end, and the tab its next task goes on in.
+pub(super) struct Claimed {
+    pub(super) pty: u32,
+    pub(super) ended: crate::modules::pty::worker::Ended,
+    pub(super) seat: Option<Past>,
 }
 
 mod leave;
@@ -210,6 +217,25 @@ impl Workers {
             .get(run_id)
             .and_then(|run| self.coordinators.get(&run.space))
             .is_some_and(|c| c.live);
+        let mut bound = coordinator_live;
+        if let Some(run) = self
+            .live
+            .get(run_id)
+            .filter(|r| !r.manual && !r.taken_over && !r.hidden)
+        {
+            if let Some(b) = self
+                .bots
+                .get_mut(&run.space)
+                .filter(|b| Some(&b.owner) == run.coordinator.as_ref())
+            {
+                bound = true;
+                b.events.push(
+                    run_id,
+                    self.tasklists.run_task(&run.space, run_id),
+                    format!("{} · exited", run.name),
+                );
+            }
+        }
         let early = self.live.get(run_id).is_some_and(|run| {
             run.reach_tools
                 && !self
@@ -226,7 +252,7 @@ impl Workers {
             &mut self.coordinators,
             run_id,
             state,
-            coordinator_live,
+            bound,
         );
         if early {
             self.finished_reach
@@ -246,12 +272,12 @@ impl Workers {
             .coordinators
             .get(space)
             .filter(|c| c.live)
-            .map(|c| c.pty);
+            .map(|c| Owner::Terminal(c.pty));
         let live = &self.live;
         self.exited.retain(|p| {
             p.space != space
                 || p.epoch == epoch
-                    && p.coordinator == bound
+                    && (p.coordinator == bound || matches!(&p.coordinator, Some(Owner::Bot(key, activation)) if key.id == space && *activation == epoch))
                     && !live.values().any(|r| r.space == space && r.name == p.name)
         });
     }
@@ -271,6 +297,7 @@ impl Workers {
                 && past.epoch == at.epoch
                 && past.coordinator.is_some()
                 && past.coordinator == at.coordinator
+                && !matches!(&at.coordinator,Some(Owner::Bot(key,activation)) if key.id!=at.space || key.root!=at.root || *activation!=at.epoch)
                 && past.provider == member.provider
         })
     }

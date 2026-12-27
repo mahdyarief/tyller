@@ -35,9 +35,18 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         .coordinators
         .get(call.space_id)
         .filter(|c| (call.valid_coordinator)(c, &team));
-    if let Some(start) = call.auto_start {
-        delegation::auto_guard(start, &team, valid)?;
-    }
+    let terminal = valid.map(|c| Owner::Terminal(c.pty));
+    let coordinator = call.host.review_owner(
+        call.space_id,
+        call.root,
+        call.activation_epoch,
+        call.session,
+        call.members,
+        call.request_id,
+        &team,
+        call.auto_start,
+        terminal,
+    )?;
     let mut new_tasks = 0usize;
     for member in call.members {
         match member.task {
@@ -60,12 +69,12 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
     call.host
         .tasklists
         .check_queue_room(call.space_id, new_tasks)?;
-    let coordinator = valid.map(|c| c.pty);
+
     let scope = ReviewScope {
         root: call.root,
         session: call.session,
         epoch: call.activation_epoch,
-        coordinator,
+        coordinator: coordinator.clone(),
         cli: call.cli,
     };
     let place = continuation::Place {
@@ -73,7 +82,7 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         space: call.space_id,
         root: call.root,
         epoch: call.activation_epoch,
-        coordinator,
+        coordinator: coordinator.clone(),
     };
     let resumes = call.host.resumes(&place, call.members);
     let Review {

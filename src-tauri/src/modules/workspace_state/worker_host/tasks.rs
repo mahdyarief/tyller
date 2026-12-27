@@ -409,7 +409,7 @@ struct SpaceTasks {
     create_order: VecDeque<String>,
     spawn_tasks: HashMap<String, u32>,
     spawn_order: VecDeque<String>,
-    rates: HashMap<u32, Rate>,
+    rates: HashMap<Option<u32>, Rate>,
 }
 
 #[derive(Default)]

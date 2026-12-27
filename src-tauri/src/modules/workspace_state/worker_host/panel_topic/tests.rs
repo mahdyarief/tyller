@@ -240,7 +240,7 @@ fn coordinator_state_last_provider_and_child_move_the_revision() {
     let second = sync_path(&mut host, &model, &a, &workspace).unwrap();
     assert_eq!(second["revision"], 2);
     let run = Live {
-        coordinator: Some(2),
+        coordinator: Some(Owner::Terminal(2)),
         ..live(&a)
     };
     host.live.insert("child".into(), run);
@@ -417,7 +417,7 @@ fn a_waiting_decision_is_counted_until_it_expires() {
         .start_run(&a, Some(stopping.id), "run", "Stopping", false, now)
         .unwrap();
     let run = Live {
-        coordinator: Some(2),
+        coordinator: Some(Owner::Terminal(2)),
         ..live(&a)
     };
     let stop = stop_for("run", &run, now + 60_000);

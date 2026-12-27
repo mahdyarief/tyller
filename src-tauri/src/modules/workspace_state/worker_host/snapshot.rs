@@ -118,6 +118,16 @@ impl Workers {
             })
             .map(|(_, stop)| &stop.run)
             .collect();
+        if may_assign && may_approve {
+            if let Some(b) = self.bots.get(space) {
+                counted.extend(
+                    b.proposals
+                        .values()
+                        .filter(|p| p.until > now)
+                        .filter_map(|p| p.member.as_ref()?.task),
+                );
+            }
+        }
         counted.len() + finished.len()
     }
 
@@ -131,7 +141,7 @@ impl Workers {
             && self
                 .coordinators
                 .get(&run.space)
-                .is_some_and(|c| c.live && run.coordinator == Some(c.pty))
+                .is_some_and(|c| c.live && run.coordinator == Some(Owner::Terminal(c.pty)))
     }
 
     pub(super) fn snapshot(&self, view: &HostView) -> Value {
@@ -141,11 +151,13 @@ impl Workers {
             if run.hidden || run.space != view.scope.space_id {
                 continue;
             }
-            let child = run.coordinator.is_some()
+            let child = self.bots.get(&run.space).is_some_and(|b| {
+                Some(&b.owner) == run.coordinator.as_ref() && !run.manual && !run.taken_over
+            }) || run.coordinator.is_some()
                 && self
                     .coordinators
                     .get(&run.space)
-                    .is_some_and(|c| c.live && Some(c.pty) == run.coordinator);
+                    .is_some_and(|c| c.live && Some(Owner::Terminal(c.pty)) == run.coordinator);
             let mut row = json!({"runId":id,"tabId":run.tab,"tabName":run.name,"revision":run.revision,
                 "title":run.title,"startedAt":run.started_at,"updatedAt":run.updated_at,
                 "provider":run.provider,"report":run.report,"complete":run.complete,

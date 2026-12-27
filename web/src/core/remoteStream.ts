@@ -34,7 +34,7 @@ let shownSpace: string | undefined;
 
 /** A listed space may be refused; the one the page shows still ends it. */
 function mayBeRefused(topic: string) {
-  if (/^(explorer|workers):/.test(topic)) return true;
+  if (/^(explorer|workers|chat):/.test(topic)) return true;
   return (
     topic.startsWith("space:") &&
     shownSpace !== undefined &&

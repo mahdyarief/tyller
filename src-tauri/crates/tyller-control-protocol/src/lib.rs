@@ -1,3 +1,4 @@
+pub mod bot;
 pub mod public;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

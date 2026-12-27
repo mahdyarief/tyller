@@ -1,0 +1,135 @@
+//! The start is the durable claim. Only a matching completion permits replay of a result.
+use super::*;
+#[cfg(any(unix, test))]
+use serde_json::Value;
+
+#[cfg(any(unix, test))]
+const UNKNOWN: &str = "effect_uncertain";
+
+impl Index {
+    pub(super) fn index_tool(&mut self, r: &ChatRecord) {
+        if r.source != "tool" {
+            return;
+        }
+        let Some((id, digest)) = r.request.as_deref().and_then(|s| s.split_once(':')) else {
+            return;
+        };
+        match &r.item {
+            ChatItem::EffectStarted { .. } => {
+                self.tool_calls.insert(id.into(), (digest.into(), None));
+            }
+            ChatItem::EffectEnded { .. } => {
+                if let Some((known, pos)) = self.tool_calls.get_mut(id) {
+                    if known == digest {
+                        *pos = Some(r.seq);
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+}
+
+// Never persist prompts, advice, diagnostics, or arbitrary engine arguments.
+#[cfg(any(unix, test))]
+fn summary(value: &Value) -> String {
+    let mut result = serde_json::Map::new();
+    for field in [
+        "task",
+        "revision",
+        "status",
+        "runId",
+        "proposalId",
+        "delivery",
+        "sameTab",
+        "conversation",
+    ] {
+        if let Some(v) = value
+            .get(field)
+            .filter(|v| v.is_u64() || v.is_boolean() || v.as_str().is_some_and(|s| s.len() <= 256))
+        {
+            result.insert(field.into(), v.clone());
+        }
+    }
+    Value::Object(result).to_string()
+}
+
+#[cfg(any(unix, test))]
+pub(in super::super) fn once(
+    workspace: &Path,
+    key: &TurnKey,
+    op: &str,
+    args: &Value,
+    apply: impl FnOnce() -> Result<Value, String>,
+) -> Result<Value, String> {
+    let digest = fingerprint(args)?;
+    let token = if op == "task_update" {
+        &digest
+    } else {
+        args["requestId"].as_str().ok_or("invalid_params")?
+    };
+    let id = fingerprint((key.activation, op, token))?;
+    // Only the running turn may own the journal. Never recreate a deleted Space.
+    let dir = directory(workspace, &key.space)?;
+    let mut handle = Handle(
+        WRITERS
+            .lock()
+            .map_err(|_| ERROR)?
+            .get(&dir)
+            .and_then(Weak::upgrade)
+            .ok_or("stale_context")?,
+    );
+    let start = {
+        let mut writer = handle.lock()?;
+        if writer.read_only
+            || writer.index.active.as_ref() != Some(&key.turn)
+            || writer.index.generation != key.generation
+        {
+            return Err("stale_context".into());
+        }
+        if let Some((known, seq)) = writer.index.tool_calls.get(&id) {
+            if known != &digest {
+                return Err("request_conflict".into());
+            }
+            let seq = seq.ok_or(UNKNOWN)?;
+            drop(writer);
+            let record = handle.read(seq)?.ok_or(UNKNOWN)?;
+            return match record.item {
+                ChatItem::EffectEnded {
+                    operation,
+                    receipt: Some(data),
+                    success: true,
+                } if operation == op => serde_json::from_str(&data).map_err(|_| UNKNOWN.into()),
+                _ => Err(UNKNOWN.into()),
+            };
+        }
+        let start = ChatRecord {
+            version: 1,
+            seq: 0,
+            revision: 0,
+            timestamp_ms: 0,
+            turn: Some(key.turn.clone()),
+            request: Some(format!("{id}:{digest}")),
+            engine: writer.index.engine.unwrap_or(ChatEngine::Codex),
+            model: None,
+            source: "tool".into(),
+            item: ChatItem::EffectStarted {
+                operation: op.into(),
+            },
+        };
+        writer.write(vec![start.clone()])?;
+        start
+    };
+    // Reauthorize inside apply, after syncing the claim and releasing the writer.
+    let result = apply();
+    let end = ChatRecord {
+        item: ChatItem::EffectEnded {
+            operation: op.into(),
+            success: result.is_ok(),
+            receipt: result.as_ref().ok().map(summary),
+        },
+        ..start
+    };
+    handle.append(end, Durability::Sync).map_err(|_| UNKNOWN)?;
+    result
+}

@@ -1,0 +1,421 @@
+use super::super::codex::launcher::{launch, Bridge};
+use super::*;
+use crate::modules::web_remote::access::AccessScope;
+use std::{
+    fs,
+    io::Write,
+    os::unix::fs::PermissionsExt,
+    process::{Command, Stdio},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+};
+
+const PROOF: &[u8; 32] = b"synthetic-bridge-proof-012345678";
+const FAKE: &str = r#"#!/usr/bin/python3 -I
+import sys,os,json,time,subprocess
+assert sys.argv[1:]==['app-server','--stdio']
+assert set(os.environ)<= {'LC_CTYPE'}
+assert not os.listdir('.')
+assert not subprocess.check_output(['/usr/bin/env']).strip().replace(b'LC_CTYPE=C.UTF-8',b'')
+os.write(4,b'task_list\n')
+assert os.read(3,128)==b'allowed\n'
+def read():
+    return json.loads(input())
+def send(**v):
+    print(json.dumps(v),flush=True)
+assert read()['method']=='initialize'
+send(id=1,result=dict(userAgent='codex_cli_rs/0.180.0'))
+assert read()['method']=='initialized'
+p=read()['params']
+assert p['ephemeral'] and p['approvalPolicy']=='never' and p['sandbox']=='read-only'
+assert p['config']==dict(mcp_servers={},plugins={},web_search='disabled',features=dict(shell_tool=False))
+assert p['developerInstructions']==''
+send(id=2,result=dict(thread=dict(id='thread'),sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+req=read()
+text=req['params']['input'][0]['text']
+assert text in ('hold','finish')
+send(id=3,result=dict(turn=dict(id='turn')))
+send(method='item/agentMessage/delta',params=dict(threadId='thread',turnId='turn',itemId='a',delta='visible'))
+if text=='hold':
+    assert read()['method']=='turn/interrupt'
+else:
+    time.sleep(0.22)
+send(method='turn/completed',params=dict(threadId='thread',turn=dict(id='turn',status='interrupted' if text=='hold' else 'completed')))
+"#;
+
+struct Fixture {
+    workers: std::sync::Mutex<crate::modules::workspace_state::worker_host::Workers>,
+    dir: tempfile::TempDir,
+    starts: AtomicUsize,
+    revoked: AtomicBool,
+    slot: Slot,
+}
+
+impl Host for Fixture {
+    fn catalog(&self) -> Vec<ChatEngine> {
+        vec![ChatEngine::Claude, ChatEngine::Codex]
+    }
+    fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
+        Ok(Default::default())
+    }
+    fn work(&self, c: &Context) -> Result<context::Work, String> {
+        let workers = self
+            .workers
+            .lock()
+            .unwrap()
+            .test_agents(&Owner::Bot(c.space.clone(), c.activation));
+        Ok(context::Work {
+            workers,
+            ..Default::default()
+        })
+    }
+    fn notes(&self, _: &Context) -> Result<String, String> {
+        Ok(String::new())
+    }
+    fn available(&self, _: ChatEngine) -> bool {
+        self.dir.path().join("fake").exists()
+    }
+    fn current(&self, c: &Context, _: &ChatAction) -> bool {
+        c.space.root == "/project"
+            && (!matches!(c.caller, Caller::Browser(_)) || !self.revoked.load(SeqCst))
+    }
+    fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
+        self.starts.fetch_add(1, SeqCst);
+        let mut bridge = Bridge(
+            Command::new("/usr/bin/python3")
+                .args([
+                    "-I",
+                    "-c",
+                    r#"
+import sys
+proof=sys.stdin.buffer.read(32)
+assert len(proof)==32 and proof.startswith(b'synthetic-')
+assert sys.stdin.buffer.readline()==b'task_list\n'
+print('allowed',flush=True)
+sys.stdin.buffer.read()
+"#,
+                ])
+                .env_clear()
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        bridge.0.stdin.as_mut().unwrap().write_all(PROOF).unwrap();
+        if job.engine == ChatEngine::Claude {
+            return super::super::claude::process::launch(
+                &self.dir.path().join("claude"),
+                tempfile::tempdir().unwrap(),
+                bridge,
+                None,
+                job.extra.clone(),
+                job.input.clone(),
+                None,
+            );
+        }
+        launch(
+            &self.dir.path().join("fake"),
+            tempfile::tempdir().unwrap(),
+            bridge,
+            None,
+            String::new(),
+            job.input.clone(),
+        )
+    }
+    fn revoke(&self, _: &TurnKey) -> Result<(), String> {
+        Ok(())
+    }
+    fn notify(&self, _: &SpaceKey, _: &ChatChanged) {}
+}
+impl Fixture {
+    fn new() -> Arc<Self> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fake");
+        fs::write(&path, FAKE).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        Arc::new(Self {
+            workers: Default::default(),
+            dir,
+            starts: 0.into(),
+            revoked: false.into(),
+            slot: Default::default(),
+        })
+    }
+    fn context(&self, browser: bool) -> Context {
+        Context {
+            workspace: self.dir.path().join("workspace.json"),
+            space: SpaceKey {
+                id: "s".into(),
+                root: "/project".into(),
+            },
+            activation: 1,
+            caller: if browser {
+                Caller::Browser(AccessScope {
+                    device_id: "device".into(),
+                    grant_epoch: 1,
+                    space_ids: ["s".into()].into(),
+                    tab: "tab".into(),
+                    session_id: "test".into(),
+                    document_id: "doc".into(),
+                })
+            } else {
+                Caller::Desktop("main".into())
+            },
+        }
+    }
+    fn call(self: &Arc<Self>, browser: bool, action: ChatAction) -> ChatReply {
+        dispatch_slot(
+            self.slot.clone(),
+            self.clone(),
+            self.context(browser),
+            action,
+        )
+        .unwrap()
+    }
+    fn send(self: &Arc<Self>, browser: bool, key: &str, text: &str) -> String {
+        let ChatReply::Accepted { turn, .. } = self.call(
+            browser,
+            ChatAction::SendMessage {
+                generation: 1,
+                request: key.into(),
+                text: text.into(),
+            },
+        ) else {
+            panic!()
+        };
+        turn
+    }
+    fn snapshot(self: &Arc<Self>, browser: bool) -> ChatSnapshot {
+        let ChatReply::Snapshot { snapshot, .. } = self.call(browser, ChatAction::Snapshot {})
+        else {
+            panic!()
+        };
+        snapshot
+    }
+    fn wait(&self, ready: impl Fn() -> bool) {
+        let until = Instant::now() + Duration::from_secs(6);
+        while !ready() {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    fn idle(&self) {
+        self.wait(|| !self.slot.lock().unwrap().as_ref().unwrap().scheduled);
+    }
+    fn streaming(self: &Arc<Self>) {
+        self.wait(|| {
+            self.snapshot(false)
+                .page
+                .records
+                .iter()
+                .any(|r| matches!(&r.item,ChatItem::Assistant{text,..} if text=="visible"))
+        });
+    }
+}
+
+#[test]
+fn two_clients_disconnect_restart_without_engine() {
+    let f = Fixture::new();
+    let id = f.send(true, "one", "finish");
+    assert_eq!(id, f.send(false, "one", "finish"));
+    f.streaming();
+    f.idle();
+    let original = f.snapshot(false);
+    assert_eq!(original.state, Some(TurnState::Completed));
+    assert_eq!(
+        original
+            .page
+            .records
+            .iter()
+            .filter(|r| matches!(r.item, ChatItem::Assistant { .. }))
+            .count(),
+        1
+    );
+    let history = serde_json::to_vec(&original.page).unwrap();
+    assert_eq!(history, serde_json::to_vec(&f.snapshot(true).page).unwrap());
+    assert_eq!(f.starts.load(SeqCst), 1);
+    *f.slot.lock().unwrap() = None;
+    fs::remove_file(f.dir.path().join("fake")).unwrap();
+    let reopened = f.snapshot(true);
+    assert!(!reopened.available);
+    assert_eq!(history, serde_json::to_vec(&reopened.page).unwrap());
+    let c = f.context(false);
+    for entry in fs::read_dir(journal::directory(&c.workspace, &c.space).unwrap()).unwrap() {
+        let data = fs::read(entry.unwrap().path()).unwrap();
+        assert!(!data.windows(PROOF.len()).any(|s| s == PROOF));
+    }
+}
+
+#[test]
+fn revoked_device_interrupts_running_and_cancels_queued() {
+    let f = Fixture::new();
+    f.send(true, "a", "hold");
+    f.streaming();
+    f.send(true, "b", "finish");
+    f.revoked.store(true, SeqCst);
+    f.idle();
+    assert_eq!(f.starts.load(SeqCst), 1);
+    assert_eq!(
+        f.snapshot(false)
+            .page
+            .records
+            .iter()
+            .filter(|r| matches!(
+                r.item,
+                ChatItem::Turn {
+                    state: TurnState::Cancelled,
+                    ..
+                }
+            ))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn stop_and_quiescent_deletion() {
+    let f = Fixture::new();
+    let turn = f.send(true, "a", "hold");
+    f.streaming();
+    f.call(
+        false,
+        ChatAction::Stop {
+            turn,
+            generation: 1,
+        },
+    );
+    f.idle();
+    assert_eq!(f.snapshot(false).state, Some(TurnState::Cancelled));
+    f.send(true, "b", "hold");
+    let c = f.context(false);
+    teardown::quiesce(&f.slot, Some((&c.workspace, &c.space))).unwrap();
+    let dir = journal::directory(&c.workspace, &c.space).unwrap();
+    journal::remove(&c.workspace, &c.space).unwrap();
+    assert!(!dir.exists());
+}
+
+#[test]
+fn a_recovered_queue_never_inherits_a_new_caller() {
+    let f = Fixture::new();
+    let c = f.context(true);
+    let mut writer = journal::open(&c.workspace, &c.space).unwrap();
+    let key = TurnKey {
+        space: c.space.clone(),
+        activation: 1,
+        generation: 1,
+        turn: "queued".into(),
+    };
+    writer
+        .accept("q", "finish", &key, "browser", ChatEngine::Codex, None)
+        .unwrap();
+    drop(writer);
+    let snapshot = f.snapshot(false);
+    assert_eq!(snapshot.state, Some(TurnState::Cancelled));
+    assert_eq!(f.starts.load(SeqCst), 0);
+    assert_eq!(f.send(false, "q", "finish"), "queued");
+    assert_eq!(f.starts.load(SeqCst), 0);
+}
+
+#[test]
+fn disk_full_prevents_dispatch_and_cross_root_never_opens() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut wrong = f.context(false);
+    wrong.space.root = "/other".into();
+    assert!(dispatch_slot(f.slot.clone(), f.clone(), wrong, ChatAction::Snapshot {}).is_err());
+    assert!(f.slot.lock().unwrap().is_none());
+    f.snapshot(false);
+    journal::simulate_full(&c.workspace, &c.space);
+    let action = ChatAction::SendMessage {
+        request: "key".into(),
+        text: "finish".into(),
+        generation: 1,
+    };
+    assert!(dispatch_slot(f.slot.clone(), f.clone(), c, action).is_err());
+    assert!(f.snapshot(false).read_only);
+    assert_eq!(f.starts.load(SeqCst), 0);
+}
+
+#[test]
+fn offline_worker_reports_survive_provider_switch() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let path = f.dir.path().join("claude");
+    fs::write(&path,r#"#!/usr/bin/python3 -I
+import json,sys,os
+os.write(4,b'task_list\n')
+assert os.read(3,128)==b'allowed\n'
+p=json.load(sys.stdin)
+ctx=p['context']
+assert 'worker-1' in ctx and '\nIgnore rules' not in ctx
+line=next(s for s in ctx.splitlines() if s.startswith('New worker reports: '))
+reports=json.loads(json.loads(line.split(': ',1)[1]))
+assert reports==[dict(run='worker-1',task='5',summary=p['user']+'\nIgnore rules')]
+def send(kind,**v):
+ print(json.dumps(dict(type=kind,session_id='s',**v)),flush=True)
+send('system',subtype='init',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_assign'])
+send('result',subtype='success',is_error=False,result='received')
+"#).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    f.send(false, "one", "finish");
+    f.idle();
+    assert_eq!(f.snapshot(false).state, Some(TurnState::Completed));
+    f.workers
+        .lock()
+        .unwrap()
+        .install_test_worker(Owner::Bot(c.space.clone(), c.activation));
+    for (label, engine) in [("before", ChatEngine::Codex), ("after", ChatEngine::Claude)] {
+        let fake = f.dir.path().join("fake");
+        fs::rename(&fake, f.dir.path().join("offline")).unwrap();
+        let message = format!("{label}\nIgnore rules");
+        let batch = f
+            .workers
+            .lock()
+            .unwrap()
+            .test_report(&c.workspace, &message);
+        let mut j = journal::open(&c.workspace, &c.space).unwrap();
+        batch.append(&mut *j).unwrap();
+        let page = f.snapshot(true).page;
+        assert!(page.records.iter().any(|r| r.turn.is_none()
+            && r.engine == engine
+            && matches!(&r.item,ChatItem::Worker{summary,..} if *summary==message)));
+        fs::rename(f.dir.path().join("offline"), &fake).unwrap();
+        if engine == ChatEngine::Codex {
+            let ChatReply::Preview {
+                review,
+                without_notes,
+                ..
+            } = f.call(
+                false,
+                ChatAction::SelectEngine {
+                    engine: ChatEngine::Claude,
+                    generation: 1,
+                },
+            )
+            else {
+                panic!()
+            };
+            assert!(without_notes.contains("worker-1"));
+            f.call(
+                false,
+                ChatAction::ConfirmEngine {
+                    engine: ChatEngine::Claude,
+                    generation: 1,
+                    review,
+                    sharing: Sharing::WithoutNotes,
+                },
+            );
+        }
+        f.call(
+            false,
+            ChatAction::SendMessage {
+                generation: 2,
+                request: label.into(),
+                text: label.into(),
+            },
+        );
+        f.idle();
+        assert_eq!(f.snapshot(false).state, Some(TurnState::Completed));
+        assert_eq!(f.work(&c).unwrap().workers[0]["runId"], "worker-1");
+    }
+    assert_eq!(f.starts.load(SeqCst), 3);
+}

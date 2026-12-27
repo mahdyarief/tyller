@@ -191,7 +191,7 @@ impl TaskLists {
     pub(in super::super) fn agent_create(
         &mut self,
         space: &str,
-        pane: u32,
+        pane: impl Into<Option<u32>>,
         epoch: u64,
         request_id: &str,
         title: &str,
@@ -201,7 +201,8 @@ impl TaskLists {
     ) -> Result<ListTask, String> {
         let content = super::super::super::worker_request::fingerprint((title, note, criteria))
             .unwrap_or_default();
-        let key = format!("{pane}:{epoch}:{request_id}");
+        let pane = pane.into();
+        let key = format!("{pane:?}:{epoch}:{request_id}");
         let s = self.space_mut(space);
         if let Some((known, id)) = s.creates.get(&key) {
             if *known != content {
@@ -226,7 +227,7 @@ impl TaskLists {
     pub(in super::super) fn agent_update(
         &mut self,
         space: &str,
-        pane: u32,
+        pane: impl Into<Option<u32>>,
         id: u32,
         revision: u64,
         change: Change,
@@ -241,7 +242,7 @@ impl TaskLists {
     pub(in super::super) fn agent_update_detail(
         &mut self,
         space: &str,
-        pane: u32,
+        pane: impl Into<Option<u32>>,
         id: u32,
         revision: u64,
         change: Change,
@@ -249,7 +250,7 @@ impl TaskLists {
         now: u64,
     ) -> Result<ListTask, TaskError> {
         let s = self.space_mut(space);
-        if !s.rates.entry(pane).or_default().allow(now) {
+        if !s.rates.entry(pane.into()).or_default().allow(now) {
             return Err(TaskError {
                 code: "rate_limited",
                 message: "too many task changes".into(),
@@ -275,6 +276,7 @@ impl TaskLists {
         let update = task_list::person_update(&mut s.list, id, revision, change, now)?;
         if update.changed {
             s.dirty = true;
+            crate::modules::workspace_state::coordinator_bot::wake_signal(space);
         }
         Ok(update)
     }
@@ -334,5 +336,35 @@ impl TaskLists {
             writes.push((s.path.clone(), bytes));
         }
         writes
+    }
+}
+
+impl TaskLists {
+    pub(in super::super) fn bot_tasks(&self, space: &str, path: &Path) -> Result<Value, String> {
+        let loaded;
+        let tasks = match self.spaces.get(space).filter(|s| s.path == path) {
+            Some(s) => &s.list.tasks,
+            None => {
+                // The standard loader quarantines corrupt files. A bot read must never write.
+                use std::io::Read;
+                loaded = match std::fs::File::open(path) {
+                    Ok(file) => {
+                        let mut bytes = Vec::new();
+                        file.take(MAX_BYTES as u64 + 1)
+                            .read_to_end(&mut bytes)
+                            .map_err(|_| "unavailable")?;
+                        if bytes.len() > MAX_BYTES {
+                            return Err("unavailable".into());
+                        }
+                        serde_json::from_slice::<TaskList>(&bytes).map_err(|_| "unavailable")?
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => TaskList::new(),
+                    Err(_) => return Err("unavailable".into()),
+                };
+                &loaded.tasks
+            }
+        };
+        let rows:Vec<_>=tasks.iter().map(|t|json!({"id":t.id,"title":t.title,"status":t.status.as_str(),"revision":t.revision,"personRevision":t.person_revision})).collect();
+        Ok(json!({"tasks":rows}))
     }
 }

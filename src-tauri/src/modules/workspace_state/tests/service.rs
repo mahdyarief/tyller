@@ -1187,7 +1187,10 @@ fn a_folder_from_the_output_is_one_revision_with_topics_and_autosave() {
 
 #[test]
 fn a_deleted_space_takes_its_files_along_once_that_is_saved() {
-    use crate::modules::workspace_state::{task_list, team_store, usage};
+    use crate::modules::workspace_state::{
+        coordinator_bot::{journal, SpaceKey},
+        task_list, team_store, usage,
+    };
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join(WORKSPACE_STORE_NAME);
     let service = WorkspaceService::default();
@@ -1207,6 +1210,12 @@ fn a_deleted_space_takes_its_files_along_once_that_is_saved() {
             .unwrap()
     };
     let (gone, kept) = (create("Gone"), create("Kept"));
+    let key = |id: &str| SpaceKey {
+        id: id.to_owned(),
+        root: "/repo".into(),
+    };
+    let held = journal::open(&path, &key(&gone)).unwrap();
+    drop(journal::open(&path, &key(&kept)).unwrap());
     let files = |id: &str| {
         [
             team_store::path(&path, id, "/repo"),
@@ -1238,7 +1247,11 @@ fn a_deleted_space_takes_its_files_along_once_that_is_saved() {
         files(&gone).iter().all(|file| file.exists()),
         "not before it is saved"
     );
+    assert_eq!(service.flush().unwrap_err(), "journal_busy");
+    drop(held);
     service.flush().unwrap();
+    assert!(!journal::directory(&path, &key(&gone)).unwrap().exists());
+    assert!(journal::directory(&path, &key(&kept)).unwrap().is_dir());
     assert!(files(&gone).iter().all(|file| !file.exists()));
     assert!(files(&kept).iter().all(|file| file.exists()));
 }

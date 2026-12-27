@@ -1,4 +1,5 @@
 //! One service for native workspace windows and scoped browser documents.
+use super::coordinator_bot::Owner;
 use super::worker_request::{fingerprint, review, Action, Member, Request, Review, ReviewScope};
 use super::worker_roles::{Approval, Team};
 use super::*;
@@ -8,6 +9,12 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Component;
 
+mod bot;
+pub(super) use bot::bot_read;
+#[cfg(unix)]
+pub(super) use bot::refresh_proposal;
+#[cfg(unix)]
+pub(super) use delegation::{bot_write, finish_call};
 mod actions;
 mod approve;
 mod auto_start;
@@ -133,7 +140,7 @@ struct Live {
     started_at: u64,
     updated_at: u64,
     owner_session: String,
-    coordinator: Option<u32>,
+    coordinator: Option<Owner>,
     role: Option<String>,
     report: Option<String>,
     /// "question", "failed" or "done"; a progress report clears it.
@@ -242,6 +249,7 @@ pub(crate) struct Workers {
     tasks: tasks::Tasks,
     tasklists: tasks::TaskLists,
     report_seq: u32,
+    bots: HashMap<String, delegation::Board>,
     coordinators: HashMap<String, delegation::Coordinator>,
     /// request key -> (payload fingerprint, tabId) for idempotent starts.
     coordinator_starts: Starts,

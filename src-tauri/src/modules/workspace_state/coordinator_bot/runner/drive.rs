@@ -1,0 +1,279 @@
+use super::*;
+use engine::{EngineEvent as Event, Outcome};
+
+const PERIOD: Duration = Duration::from_millis(150);
+const POLL: Duration = Duration::from_millis(40);
+const GRACE: Duration = Duration::from_millis(400);
+
+fn with_writer<T>(
+    slot: &Slot,
+    f: impl FnOnce(&mut Writer) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+    f(guard.as_mut().ok_or(BLOCKED)?)
+}
+
+fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
+    if !w.blocked {
+        if let Some(mut job) = w.queue.pop_front() {
+            if !job.authorized(host) || w.prepare(host, &mut job).is_err() {
+                w.state(&job.key.turn, TurnState::Cancelled, Some(STALE.into()))?;
+            } else {
+                let turn = &job.key.turn;
+                w.state(turn, TurnState::Running, None)?;
+                w.append(
+                    Some(turn),
+                    ChatItem::EffectStarted {
+                        operation: format!("{}_turn", job.engine.id()),
+                    },
+                    Durability::Sync,
+                )?;
+                host.begin(&job)?;
+                w.selection.clear();
+                w.active = Some(Active {
+                    key: job.key.clone(),
+                    stopped: false,
+                });
+            }
+            return Ok(Some(job));
+        }
+    }
+    w.scheduled = false;
+    Ok(None)
+}
+
+pub(super) fn live(w: &mut Writer, job: &Job, host: &dyn Host) -> Result<bool, String> {
+    let active = w.active.as_ref().ok_or(STALE)?;
+    if active.key != job.key || w.change.generation != job.key.generation {
+        return Err(STALE.into());
+    }
+    if active.stopped {
+        return Ok(false);
+    }
+    if w.change.activation_epoch != job.key.activation || !job.authorized(host) {
+        w.stop(host)?;
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
+    loop {
+        let next = with_writer(&slot, |w| {
+            let Some(job) = take(w, &*host)? else {
+                return Ok(None);
+            };
+            Ok(Some((job, w.refresh()?, w.active.is_some())))
+        });
+        let (job, change, active) = match next {
+            Ok(Some(next)) => next,
+            Ok(None) => return,
+            Err(_) => break,
+        };
+        host.notify(&job.key.space, &change);
+        if !active {
+            continue;
+        }
+        let mut output = Output::default();
+        let mut stream = match with_writer(&slot, |w| live(w, &job, &*host)) {
+            Ok(true) => host.start(&job).map(Some),
+            Ok(false) => Ok(None),
+            Err(e) => Err(e),
+        };
+        let mut outcome = match &mut stream {
+            Ok(Some(s)) => {
+                pump(&slot, &job, &*host, &mut **s, &mut output).unwrap_or(Outcome::Uncertain)
+            }
+            Ok(None) => Outcome::Interrupted,
+            Err(_) => Outcome::Failed("engine_unavailable".into()),
+        };
+        let stopped = with_writer(&slot, |w| {
+            let was_live = live(w, &job, &*host)?;
+            w.stop(&*host)?;
+            Ok(!was_live)
+        });
+        if let Ok(Some(mut s)) = stream {
+            if stopped != Ok(false) || matches!(outcome, Outcome::Uncertain) {
+                let _ = s.cancel();
+                if stopped == Ok(true) && !matches!(outcome, Outcome::Completed) {
+                    outcome = Outcome::Interrupted;
+                }
+            }
+            if s.end(GRACE).is_err()
+                || (stopped == Ok(true) && matches!(outcome, Outcome::Completed))
+            {
+                outcome = Outcome::Uncertain
+            }
+        }
+        if stopped.is_err() {
+            outcome = Outcome::Uncertain
+        }
+        let result = with_writer(&slot, |w| {
+            if w.active.as_ref().map(|a| &a.key) != Some(&job.key) {
+                return Err(STALE.into());
+            }
+            let turn = &job.key.turn;
+            let (state, reason) = match outcome {
+                Outcome::Completed => (TurnState::Completed, None),
+                Outcome::Interrupted => (TurnState::Cancelled, None),
+                Outcome::Failed(reason) => (TurnState::Failed, Some(safe_reason(&reason))),
+                Outcome::Uncertain => (TurnState::Uncertain, None),
+            };
+            output.write(w, turn, state != TurnState::Completed)?;
+            if state != TurnState::Uncertain {
+                w.append(
+                    Some(turn),
+                    ChatItem::EffectEnded {
+                        receipt: None,
+                        operation: format!("{}_turn", job.engine.id()),
+                        success: state == TurnState::Completed,
+                    },
+                    Durability::Sync,
+                )?;
+            }
+            w.state(turn, state, reason)?;
+            w.active = None;
+            let change = w.refresh()?;
+            if state == TurnState::Completed && w.queue.is_empty() {
+                w.selection
+                    .completed(&job, change.revision, output.thread.take());
+            }
+            Ok(change)
+        });
+        match result {
+            Ok(change) => host.notify(&job.key.space, &change),
+            Err(_) => break,
+        }
+    }
+    let _ = with_writer(&slot, |w| {
+        let _ = w.stop(&*host);
+        w.active = None;
+        w.scheduled = false;
+        w.blocked = true;
+        Ok(())
+    });
+}
+
+fn safe_reason(reason: &str) -> String {
+    match reason {
+        "quota_exhausted" | "login_required" | "engine_unavailable" | "engine_operation_denied" => {
+            reason.into()
+        }
+        _ => "engine_failed".into(),
+    }
+}
+
+fn pump(
+    slot: &Slot,
+    job: &Job,
+    host: &dyn Host,
+    stream: &mut dyn Stream,
+    output: &mut Output,
+) -> Result<Outcome, String> {
+    let mut last = Instant::now();
+    let mut started = false;
+    loop {
+        let event = stream.next(POLL);
+        if !with_writer(slot, |w| live(w, job, host))? {
+            return Ok(Outcome::Interrupted);
+        }
+        match event {
+            Ok(Some(Event::Started { thread, turn }))
+                if !started && !thread.is_empty() && !turn.is_empty() =>
+            {
+                output.thread = Some(thread);
+                started = true
+            }
+            Ok(Some(Event::Delta { item, text })) if started => output.update(item, text, false)?,
+            Ok(Some(Event::FinalText { item, text })) if started => {
+                output.update(item, text, true)?
+            }
+            Ok(Some(Event::Ended(outcome))) => return Ok(outcome),
+            Ok(None) => (),
+            Err(e)
+                if matches!(
+                    e.as_str(),
+                    "quota_exhausted" | "login_required" | "engine_operation_denied"
+                ) =>
+            {
+                return Ok(Outcome::Failed(e))
+            }
+            _ => return Ok(Outcome::Uncertain),
+        }
+        if last.elapsed() >= PERIOD && output.dirty {
+            let change = with_writer(slot, |w| {
+                if !live(w, job, host)? {
+                    return Err(STALE.into());
+                }
+                output.write(w, &job.key.turn, true)?;
+                w.refresh()
+            })?;
+            host.notify(&job.key.space, &change);
+            last = Instant::now();
+        }
+    }
+}
+
+#[derive(Default)]
+struct Output {
+    thread: Option<String>,
+    items: Vec<(String, String, bool)>,
+    dirty: bool,
+    bytes: usize,
+}
+
+impl Output {
+    fn update(&mut self, id: String, text: String, done: bool) -> Result<(), String> {
+        let index = match self.items.iter().position(|entry| entry.0 == id) {
+            Some(i) => i,
+            None if self.items.len() < 1024 => {
+                self.items.push((id, String::new(), false));
+                self.items.len() - 1
+            }
+            None => return Err(BLOCKED.into()),
+        };
+        let (_, body, finalized) = &mut self.items[index];
+        if !*finalized {
+            if done {
+                self.bytes -= body.len();
+                body.clear();
+            }
+            self.bytes += text.len();
+            if self.bytes > SEGMENT_BYTES {
+                return Err(BLOCKED.into());
+            }
+            body.push_str(&text);
+            *finalized = done;
+            self.dirty = true;
+        }
+        Ok(())
+    }
+
+    fn write(&mut self, w: &mut Writer, turn: &str, partial: bool) -> Result<(), String> {
+        if self.items.is_empty() || partial && !self.dirty {
+            return Ok(());
+        }
+        let text = self
+            .items
+            .iter()
+            .map(|entry| entry.1.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        w.append(
+            Some(turn),
+            ChatItem::Assistant {
+                batch: Some(w.change.revision + 1),
+                text,
+                partial,
+                truncated: false,
+            },
+            if partial {
+                Durability::Checkpoint
+            } else {
+                Durability::Sync
+            },
+        )?;
+        self.dirty = false;
+        Ok(())
+    }
+}

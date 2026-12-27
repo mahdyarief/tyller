@@ -25,6 +25,7 @@ use crate::{LaunchInbox, LaunchOwner};
 mod boot;
 mod context;
 mod continued;
+pub(crate) mod coordinator_bot;
 mod hosted;
 mod leaves;
 mod reattach;
@@ -48,7 +49,7 @@ use session::*;
 use targets::*;
 use transfer::*;
 
-struct Session {
+pub(crate) struct Session {
     model: Workspace,
     path: PathBuf,
     pending_plans: std::collections::HashMap<String, ClosePlan>,

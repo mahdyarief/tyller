@@ -1,0 +1,199 @@
+import { createSignal, For, Show } from "solid-js";
+import type {
+  ChatAction,
+  ChatEngine,
+  ChatRecord_Serialize,
+  ChatReply_Serialize,
+  ChatSnapshot_Serialize,
+  Sharing,
+} from "@/core/bindings";
+import { Button } from "@/ui/button";
+import { describe } from "./history";
+
+export function engines(profiles: { id: string }[]) {
+  return profiles
+    .map((p) => p.id)
+    .filter((id): id is ChatEngine => id === "codex" || id === "claude");
+}
+export function name(engine: ChatEngine) {
+  return engine === "claude" ? "Claude Code" : "Codex";
+}
+const actions: Record<string, string> = {
+  quota_exhausted:
+    "Quota exhausted. Wait for the limit to reset or select another engine.",
+  login_required: "Sign in using the CLI, then send a new message.",
+  engine_unavailable:
+    "Check the CLI installation and verified launcher, or select another engine.",
+  stale_context: "Settings changed. Review the engine and send a new message.",
+  engine_operation_denied:
+    "An operation was blocked. Check engine isolation before retrying.",
+};
+export function historyLabel(record: ChatRecord_Serialize) {
+  const { item, engine, model } = record;
+  const provider = name(engine);
+  const label = `${provider} · ${model || "default model"}`;
+  const [title, body] = describe(item);
+  if (item.kind === "assistant") return [title?.replace("Codex", label), body];
+  if (item.kind === "user") return [`You → ${label}`, body];
+  if (item.kind === "engineChanged") return [title, label];
+  if (item.kind === "turn" && item.reason)
+    return [title, actions[item.reason] ?? body];
+  return [title, body];
+}
+
+type Preview = Extract<ChatReply_Serialize, { kind: "preview" }>;
+export function EngineSelector(props: {
+  snapshot: ChatSnapshot_Serialize;
+  catalog: ChatEngine[];
+  disabled: boolean;
+  request: (action: ChatAction) => Promise<ChatReply_Serialize>;
+  refresh: () => void;
+}) {
+  const [preview, setPreview] = createSignal<{
+    data: Preview;
+    engine: ChatEngine;
+    generation: number;
+  }>();
+  const [sharing, setSharing] = createSignal<Sharing>("withoutNotes");
+  const [pending, setPending] = createSignal(false);
+  const [notice, setNotice] = createSignal("");
+  const options = () => engines(props.catalog.map((id) => ({ id })));
+  const blocked = () =>
+    props.disabled ||
+    pending() ||
+    props.snapshot.readOnly ||
+    !!props.snapshot.activeTurn ||
+    ["awaitingApproval", "queued", "running", "accepted"].includes(
+      props.snapshot.state ?? "",
+    );
+  const current = () =>
+    preview()?.generation === props.snapshot.change.generation
+      ? preview()
+      : undefined;
+  async function select(engine: ChatEngine) {
+    if (blocked() || !options().includes(engine)) return;
+    const generation = props.snapshot.change.generation;
+    setPending(true);
+    setNotice("");
+    setPreview(undefined);
+    try {
+      const data = await props.request({
+        kind: "selectEngine",
+        engine,
+        generation,
+      });
+      if (data.kind !== "preview") throw Error();
+      setSharing("withoutNotes");
+      setPreview({ data, engine, generation });
+    } catch {
+      setNotice(
+        "Preview unavailable. Check Manage access and wait for pending turns or approvals.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+  async function confirm() {
+    const p = current();
+    if (!p || blocked()) return;
+    setPending(true);
+    try {
+      const result = await props.request({
+        kind: "confirmEngine",
+        engine: p.engine,
+        generation: p.generation,
+        review: p.data.review,
+        sharing: sharing(),
+      });
+      if (result.kind !== "changed") throw Error();
+    } catch {
+      setNotice("Switch not confirmed. Refresh and review the context again.");
+    } finally {
+      setPending(false);
+      setPreview(undefined);
+      props.refresh();
+    }
+  }
+  return (
+    <div class="min-w-0">
+      <fieldset
+        aria-label="Chat engine"
+        class="flex flex-wrap items-center gap-2"
+      >
+        <strong>Space chat · {name(props.snapshot.engine)}</strong>
+        <For each={options().filter((e) => e !== props.snapshot.engine)}>
+          {(engine) => (
+            <Button
+              variant="outline"
+              disabled={blocked()}
+              onClick={() => void select(engine)}
+            >
+              Switch to {name(engine)}
+            </Button>
+          )}
+        </For>
+      </fieldset>
+      <Show when={notice()}>
+        <p role="alert">{notice()}</p>
+      </Show>
+      <Show when={current()}>
+        {(p) => (
+          <section
+            aria-label="Review engine switch"
+            class="mt-2 grid min-w-0 gap-2 rounded border border-koma-border p-3"
+          >
+            <strong>
+              Share with {name(p().engine)} ·{" "}
+              {p().data.model ?? "default model"}
+            </strong>
+            <p>
+              The next turn sends your message and the context below. Workers
+              stay with this Space. New reports wait for the following turn.
+            </p>
+            <label>
+              <input
+                type="checkbox"
+                disabled={pending() || sharing() === "empty"}
+                checked={sharing() === "full"}
+                onChange={(e) =>
+                  setSharing(e.currentTarget.checked ? "full" : "withoutNotes")
+                }
+              />{" "}
+              Include approved notes
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                disabled={pending()}
+                checked={sharing() === "empty"}
+                onChange={(e) =>
+                  setSharing(e.currentTarget.checked ? "empty" : "withoutNotes")
+                }
+              />{" "}
+              Start with empty context
+            </label>
+            <pre class="max-h-52 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {sharing() === "empty"
+                ? "No previous context."
+                : sharing() === "full"
+                  ? p().data.full
+                  : p().data.without_notes}
+            </pre>
+            <div class="flex flex-wrap gap-2">
+              <Button disabled={blocked()} onClick={() => void confirm()}>
+                Confirm switch to {name(p().engine)}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={pending()}
+                onClick={() => setPreview(undefined)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </section>
+        )}
+      </Show>
+    </div>
+  );
+}
