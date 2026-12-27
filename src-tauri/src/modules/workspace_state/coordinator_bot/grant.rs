@@ -344,7 +344,69 @@ pub(crate) fn dispatch(
     if read {
         Ok(result)
     } else {
+        if let Some(start) = pending.as_mut() {
+            start.permit = Some(AutoPermit {
+                key: identity.key.clone(),
+                connection: identity.connection,
+                tool,
+            });
+        }
         worker_host::finish_call(app, &call.name, result, pending)
+    }
+}
+
+/// A delayed automatic start crosses two more workspace admissions.
+/// Neither may reuse the bot's long-lived ownership as an engine grant.
+pub(in super::super) struct AutoPermit {
+    key: TurnKey,
+    connection: u64,
+    tool: ReadTool,
+}
+impl AutoPermit {
+    pub(in super::super) fn check(
+        &self,
+        app: &AppHandle,
+        s: &super::super::Session,
+        owner: &Owner,
+        team: u32,
+    ) -> Result<(), String> {
+        let registry = app.try_state::<Registry>().ok_or(DENIED)?;
+        let (current, authorization) = (registry.current)(app, s, &self.key.space).ok_or(DENIED)?;
+        let (meta, _) = local_root(&s.model, &current.space.id)?;
+        let policy = meta.orchestration.ok_or(DENIED)?.revision;
+        if owner != &Owner::Bot(current.space.clone(), current.activation) {
+            return Err(DENIED.into());
+        }
+        let entries = registry.entries.lock().map_err(|_| DENIED)?;
+        self.validate(
+            &entries,
+            &current,
+            &Revision {
+                authorization,
+                team,
+                policy,
+            },
+        )
+    }
+    fn validate(
+        &self,
+        entries: &Entries,
+        current: &TurnKey,
+        revision: &Revision,
+    ) -> Result<(), String> {
+        entries
+            .0
+            .get(&current.space.id)
+            .filter(|entry| {
+                current == &self.key
+                    && entry.grant.key == self.key
+                    && matches!(entry.binding,Binding::Connected(id) if id==self.connection)
+                    && entry.grant.expires > Instant::now()
+                    && entry.grant.tools.contains(&self.tool)
+                    && entry.revision == *revision
+            })
+            .map(|_| ())
+            .ok_or_else(|| DENIED.into())
     }
 }
 

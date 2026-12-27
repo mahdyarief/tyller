@@ -3,6 +3,8 @@
 use super::*;
 
 pub(in super::super::super) struct PendingStart {
+    pub(in super::super::super) permit:
+        Option<super::super::super::coordinator_bot::grant::AutoPermit>,
     pub(in super::super) space_id: String,
     pub(in super::super) boot_id: String,
     pub(in super::super) activation_epoch: u64,
@@ -141,6 +143,7 @@ pub(in super::super) fn admit_auto(
     *ctx.seq = ctx.seq.saturating_add(1);
     let n = *ctx.seq;
     Some(PendingStart {
+        permit: None,
         space_id: ctx.space_id.to_owned(),
         boot_id: ctx.boot_id.to_owned(),
         activation_epoch: ctx.epoch,

@@ -50,10 +50,17 @@ impl Backend for Bridge {
             },
         )
         .map_err(|_| denied())?;
-        bot::receive::<Option<Value>>(&mut self.socket)
-            .ok()
-            .flatten()
-            .ok_or_else(denied)
+        bot::receive::<Result<Value, String>>(&mut self.socket)
+            .map_err(|_| denied())?
+            .map_err(|reason| {
+                let (code, message) = reason
+                    .split_once(':')
+                    .unwrap_or((&reason, "request refused"));
+                Error {
+                    code: code.into(),
+                    message: message.into(),
+                }
+            })
     }
 }
 
@@ -61,7 +68,38 @@ impl Backend for Bridge {
 mod tests {
     use super::*;
     #[test]
-    fn private_backend_never_reconnects_or_forwards_writes() {
+    fn granted_writes_offer_wait_but_never_approval() {
+        let (socket, peer) = UnixStream::pair().unwrap();
+        let mut bridge = Bridge {
+            socket: BufReader::new(socket),
+            tools: bot::TOOLS.iter().map(|s| s.to_string()).collect(),
+        };
+        assert!(coordinates(&bridge.operations().unwrap()));
+        let mut peer = BufReader::new(peer);
+        for op in [
+            "approve",
+            "allow",
+            "takeover",
+            "select_engine",
+            "agent_stop",
+        ] {
+            assert!(bridge.call(op, json!({})).is_err());
+        }
+        bot::send(
+            peer.get_mut(),
+            &Err::<Value, _>(r#"stale_context:{"revision":4}"#),
+        )
+        .unwrap();
+        let err = bridge
+            .call("task_update", json!({"task":1,"revision":3,"title":"Next"}))
+            .unwrap_err();
+        assert_eq!(err.code, "stale_context");
+        assert_eq!(err.message, r#"{"revision":4}"#);
+        let call: bot::Call = bot::receive(&mut peer).unwrap();
+        assert_eq!(call.name, "task_update");
+    }
+    #[test]
+    fn read_only_backend_never_reconnects_or_forwards_writes() {
         let (socket, peer) = UnixStream::pair().unwrap();
         let mut bridge = Bridge {
             socket: BufReader::new(socket),
@@ -70,7 +108,7 @@ mod tests {
         assert!(!coordinates(&bridge.operations().unwrap()));
         assert!(bridge.call("agent_spawn", json!({})).is_err());
         let mut peer = BufReader::new(peer);
-        bot::send(peer.get_mut(), &json!([])).unwrap();
+        bot::send(peer.get_mut(), &Ok::<_, String>(json!([]))).unwrap();
         assert_eq!(bridge.call("agent_list", json!({})).unwrap(), json!([]));
         let call: bot::Call = bot::receive(&mut peer).unwrap();
         assert_eq!(call.name, "agent_list");

@@ -192,11 +192,24 @@ fn every_bridge_operation_requires_current_space_and_generation() {
         let entries = id.entries.lock().unwrap();
         let valid = |key: &TurnKey| entries.validate(&id, key, &revision(), Some(tool)).is_ok();
         assert!(valid(&id.key));
+        let permit = AutoPermit {
+            key: id.key.clone(),
+            connection: id.connection,
+            tool,
+        };
+        assert!(permit.validate(&entries, &id.key, &revision()).is_ok());
         let mut other = id.key.clone();
         other.space.id.push('x');
         assert!(!valid(&other));
         let mut stale = id.key.clone();
         stale.generation += 1;
         assert!(!valid(&stale));
+        assert!(permit.validate(&entries, &stale, &revision()).is_err());
+        assert!(permit.validate(&entries, &other, &revision()).is_err());
+        drop(entries);
+        drop_binding(&id);
+        assert!(permit
+            .validate(&id.entries.lock().unwrap(), &id.key, &revision())
+            .is_err());
     }
 }

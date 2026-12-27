@@ -10,7 +10,7 @@ pub(in super::super) struct Board {
     pub(in super::super) allow: Option<allow::Allowance>,
     pub(in super::super) events: super::super::super::coordinator_bot::events::Inbox,
     receipts: HashMap<String, (String, Value)>,
-    claims: HashMap<String, (u64, Option<String>)>,
+    pub(super) claims: HashMap<String, (u64, Option<String>)>,
 }
 
 impl std::ops::Deref for Coordinator {

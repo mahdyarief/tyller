@@ -5,6 +5,7 @@ use super::*;
 impl Board {
     pub(in super::super) fn cancel_proposals(&mut self) {
         self.proposals.clear();
+        self.claims.clear();
     }
 
     /// Saved settings void open reviews and what was asked for with a role.
