@@ -1,0 +1,167 @@
+//! No timers while idle. The worker lock can post a hint, never acquire a writer.
+use super::*;
+
+struct Watch {
+    slot: std::sync::Weak<Mutex<Option<Writer>>>,
+    host: Arc<dyn Host>,
+    space: SpaceKey,
+    activation: u64,
+    reports: HashMap<String, u32>,
+    quiet_until: Option<Instant>,
+    posted: bool,
+    restart: bool,
+}
+static WATCH: LazyLock<Mutex<HashMap<String, Watch>>> = LazyLock::new(Default::default);
+
+pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: bool) {
+    let Ok(mut all) = WATCH.lock() else { return };
+    if !w.wake.watching() || w.blocked {
+        all.remove(&w.space.id);
+    } else {
+        if all.get(&w.space.id).is_some_and(|watch| {
+            watch.space != w.space || watch.activation != w.change.activation_epoch
+        }) {
+            all.remove(&w.space.id);
+        }
+        all.entry(w.space.id.clone())
+            .and_modify(|entry| entry.restart |= restart)
+            .or_insert_with(|| Watch {
+                space: w.space.clone(),
+                activation: w.change.activation_epoch,
+                reports: HashMap::new(),
+                quiet_until: None,
+                slot: Arc::downgrade(slot),
+                host: host.clone(),
+                posted: false,
+                restart,
+            });
+    }
+}
+
+// Called under the worker lock. Only adjust batching here. A durable
+// journal publish is what makes a report eligible for delivery.
+pub(in super::super::super::super) fn report(
+    space: &SpaceKey,
+    activation: u64,
+    run: &str,
+    revision: u32,
+    progress: bool,
+) {
+    let Ok(mut all) = WATCH.lock() else { return };
+    let Some(w) = all.get_mut(&space.id) else {
+        return;
+    };
+    if w.space != *space || activation != w.activation {
+        return;
+    }
+    let last = w.reports.entry(run.to_owned()).or_default();
+    if revision <= *last {
+        return;
+    }
+    *last = revision;
+    w.quiet_until = progress.then(|| Instant::now() + Duration::from_secs(2));
+}
+pub(in super::super::super::super) fn signal(id: &str) {
+    let Ok(mut all) = WATCH.lock() else { return };
+    let Some(watch) = all.get_mut(id) else { return };
+    if watch.posted {
+        return;
+    }
+    watch.posted = true;
+    let id = id.to_string();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        let deadline = WATCH.lock().ok().and_then(|all| all.get(&id)?.quiet_until);
+        if let Some(deadline) = deadline {
+            tokio::time::sleep_until(deadline.into()).await;
+        }
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            if process(&id).is_err() {
+                log::warn!("Automatic coordinator turn deferred")
+            }
+        })
+        .await;
+    });
+}
+
+fn process(id: &str) -> Result<(), String> {
+    let (slot, host, restart) = {
+        let mut all = WATCH.lock().map_err(|_| BLOCKED)?;
+        let Some(watch) = all.get_mut(id) else {
+            return Ok(());
+        };
+        watch.posted = false;
+        watch.quiet_until = None;
+        watch.reports.clear();
+        (
+            watch.slot.upgrade().ok_or(STALE)?,
+            watch.host.clone(),
+            std::mem::take(&mut watch.restart),
+        )
+    };
+    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+    let Some(w) = guard.as_mut() else {
+        return Ok(());
+    };
+    if w.blocked || !w.wake.watching() || crate::modules::workspace_state::session_ending() {
+        return Ok(());
+    }
+    if w.scheduled {
+        // Completion publishes another hint. Cover the short gap before drive releases the slot.
+        if w.active.is_none() && w.queue.is_empty() {
+            signal(id);
+        }
+        return Ok(());
+    }
+    let before = w.change.revision;
+    w.reconcile(&*host, restart)?;
+    let change = w.refresh()?;
+    let changed = change.revision > before;
+    let space = w.space.clone();
+    finish(slot.clone(), guard, host, space, change, changed);
+    Ok(())
+}
+
+pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<(), String> {
+    if !State::load(&c)?.watching() || !app.current(&c, &ChatAction::Snapshot {}) {
+        return teardown::recover(app, c);
+    }
+    let slot = SPACES
+        .lock()
+        .map_err(|_| BLOCKED)?
+        .entry(c.space.id.clone())
+        .or_default()
+        .clone();
+    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+    if guard.is_none() {
+        *guard = Some(Writer::open(&c, journal::open(&c.workspace, &c.space)?)?)
+    }
+    let w = guard.as_ref().unwrap();
+    let host: Arc<dyn Host> = Arc::new(app.clone());
+    register(&slot, w, &host, true);
+    let change = w.change.clone();
+    drop(guard);
+    app.notify(&c.space, &change);
+    Ok(())
+}
+
+pub(crate) fn permissions_changed(app: &AppHandle) {
+    teardown::permissions_changed(app);
+    recheck();
+}
+pub(crate) fn recheck() {
+    let ids = WATCH
+        .lock()
+        .map(|m| m.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    for id in ids {
+        signal(&id)
+    }
+}
+
+pub(crate) fn shutdown(app: &AppHandle) {
+    if let Ok(mut all) = WATCH.lock() {
+        all.clear()
+    }
+    teardown::shutdown(app);
+}

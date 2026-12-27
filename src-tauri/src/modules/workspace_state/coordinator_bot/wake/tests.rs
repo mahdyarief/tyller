@@ -1,0 +1,318 @@
+use super::*;
+use engine::{EngineEvent, Outcome};
+use serde_json::json;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+
+#[derive(Default)]
+struct Fake {
+    unavailable: AtomicBool,
+    revoked: AtomicBool,
+    starts: AtomicUsize,
+    tasks: Mutex<Vec<serde_json::Value>>,
+    failure: Mutex<Option<String>>,
+}
+struct StreamEnd(Option<String>);
+impl Stream for StreamEnd {
+    fn next(&mut self, _: Duration) -> Result<Option<EngineEvent>, String> {
+        Ok(Some(EngineEvent::Ended(
+            self.0.take().map_or(Outcome::Completed, Outcome::Failed),
+        )))
+    }
+    fn cancel(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn end(self: Box<Self>, _: Duration) -> Result<(), String> {
+        Ok(())
+    }
+}
+impl Host for Fake {
+    fn available(&self, _: ChatEngine) -> bool {
+        !self.unavailable.load(SeqCst)
+    }
+    fn catalog(&self) -> Vec<ChatEngine> {
+        vec![ChatEngine::Codex]
+    }
+    fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
+        Ok(Default::default())
+    }
+    fn work(&self, _: &Context) -> Result<context::Work, String> {
+        Ok(context::Work {
+            tasks: self.tasks.lock().unwrap().clone(),
+            workers: json!([]),
+        })
+    }
+    fn notes(&self, _: &Context) -> Result<String, String> {
+        Ok(String::new())
+    }
+    fn current(&self, c: &Context, _: &ChatAction) -> bool {
+        !matches!(c.caller, Caller::Browser(_)) || !self.revoked.load(SeqCst)
+    }
+    fn start(&self, _: &Job) -> Result<Box<dyn Stream>, String> {
+        self.starts.fetch_add(1, SeqCst);
+        Ok(Box::new(StreamEnd(self.failure.lock().unwrap().take())))
+    }
+    fn revoke(&self, _: &TurnKey) -> Result<(), String> {
+        Ok(())
+    }
+    fn notify(&self, _: &SpaceKey, _: &ChatChanged) {}
+}
+fn open(c: &Context) -> Writer {
+    Writer::open(c, journal::open(&c.workspace, &c.space).unwrap()).unwrap()
+}
+fn setup(on: bool) -> (tempfile::TempDir, Context, Writer, Arc<Fake>) {
+    let dir = tempfile::tempdir().unwrap();
+    let c = Context {
+        workspace: dir.path().join("workspace.json"),
+        activation: 1,
+        space: SpaceKey {
+            id: "test".into(),
+            root: "/synthetic".into(),
+        },
+        caller: Caller::Desktop("main".into()),
+    };
+    let mut w = open(&c);
+    let h = Arc::new(Fake::default());
+    if on {
+        w.configure(&*h, &c, manage(true)).unwrap()
+    }
+    (dir, c, w, h)
+}
+fn report(w: &mut Writer, run: &str, task: Option<u32>) {
+    let mut events = events::Inbox::default();
+    events.push(run, task, "progress".into());
+    events
+        .take(&w.workspace, &Owner::Bot(w.space.clone(), 1))
+        .unwrap()
+        .append(&mut *w.journal)
+        .unwrap();
+}
+fn run(w: Writer, h: &Arc<Fake>) -> Writer {
+    let slot = Arc::new(Mutex::new(Some(w)));
+    drive::run(slot.clone(), h.clone());
+    let mut guard = slot.lock().unwrap();
+    guard.take().unwrap()
+}
+fn task(h: &Fake, revision: u64, person: u64) {
+    *h.tasks.lock().unwrap() = vec![
+        json!({"id":5,"revision":revision,"personRevision":person,"title":"Test","status":"planned"}),
+    ];
+}
+
+#[test]
+fn default_off_and_view_only_never_spend() {
+    let (_d, c, mut w, h) = setup(false);
+    report(&mut w, "run", None);
+    w.reconcile(&*h, false).unwrap();
+    assert!(w.queue.is_empty());
+    assert!(!path(&c.workspace, &c.space).unwrap().exists());
+    let mut g = OrchestrationGrant {
+        view: true,
+        ..Default::default()
+    };
+    assert!(!permitted(&g, &manage(true)));
+    assert!(!permitted(
+        &g,
+        &ChatAction::AssignWake {
+            task: 1,
+            revision: 1,
+            generation: 1
+        }
+    ));
+    g.manage = true;
+    assert!(!permitted(&g, &manage(true)));
+    g.assign = true;
+    assert!(permitted(&g, &manage(true)));
+}
+
+#[test]
+fn headless_restart_before_launch_then_duplicate_checkpoint() {
+    let (_d, c, mut w, h) = setup(true);
+    report(&mut w, "one", None);
+    w.reconcile(&*h, false).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    drop(w);
+    let mut w = open(&c);
+    report(&mut w, "two", None);
+    w.reconcile(&*h, true).unwrap();
+    assert!(w.queue[0].input.contains("Missed work after restart · 2"));
+    drop(run(w, &h));
+    let mut w = open(&c);
+    w.reconcile(&*h, true).unwrap();
+    assert!(w.queue.is_empty());
+    assert_eq!(h.starts.load(SeqCst), 1);
+    assert_eq!(w.wake.spent.len(), 1);
+}
+
+#[test]
+fn flood_coalesces_and_later_reports_wait() {
+    let (_d, _, mut w, h) = setup(true);
+    for _ in 0..65 {
+        report(&mut w, "same", None)
+    }
+    w.reconcile(&*h, false).unwrap();
+    assert!(w.queue[0].input.contains("1 worker updates"));
+    report(&mut w, "later", None);
+    w.reconcile(&*h, false).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    let mut w = run(w, &h);
+    w.reconcile(&*h, false).unwrap();
+    let mut w = run(w, &h);
+    w.reconcile(&*h, false).unwrap();
+    assert!(w.queue.is_empty());
+    assert_eq!(h.starts.load(SeqCst), 2);
+}
+
+#[test]
+fn two_clients_assign_once_bot_edits_do_not_loop_person_answers_wake() {
+    let (_d, c, mut w, h) = setup(true);
+    task(&h, 2, 0);
+    let assign = || ChatAction::AssignWake {
+        task: 5,
+        revision: 2,
+        generation: 1,
+    };
+    for _ in 0..2 {
+        w.configure(&*h, &c, assign()).unwrap()
+    }
+    w.reconcile(&*h, false).unwrap();
+    let mut w = run(w, &h);
+    w.configure(&*h, &c, assign()).unwrap();
+    task(&h, 3, 0);
+    report(&mut w, "", Some(5));
+    w.reconcile(&*h, false).unwrap();
+    assert!(w.queue.is_empty());
+    task(&h, 4, 1);
+    w.reconcile(&*h, false).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    assert_eq!(h.starts.load(SeqCst), 1);
+}
+#[test]
+fn stale_and_closed_tasks_are_discarded() {
+    let (_d, c, mut w, h) = setup(true);
+    task(&h, 2, 0);
+    w.configure(
+        &*h,
+        &c,
+        ChatAction::AssignWake {
+            task: 5,
+            revision: 2,
+            generation: 1,
+        },
+    )
+    .unwrap();
+    task(&h, 3, 0);
+    w.reconcile(&*h, false).unwrap();
+    report(&mut w, "run", Some(5));
+    h.tasks.lock().unwrap().clear();
+    w.reconcile(&*h, false).unwrap();
+    assert!(w.queue.is_empty());
+}
+#[test]
+fn revoked_queued_device_pauses_before_spending() {
+    let (_d, c, mut w, h) = setup(true);
+    task(&h, 2, 0);
+    let device = Principal::Device("synthetic".into(), 3).context(&w);
+    w.configure(
+        &*h,
+        &device,
+        ChatAction::AssignWake {
+            task: 5,
+            revision: 2,
+            generation: 1,
+        },
+    )
+    .unwrap();
+    h.revoked.store(true, SeqCst);
+    drop(w);
+    let mut w = open(&c);
+    w.reconcile(&*h, true).unwrap();
+    assert_eq!(w.wake.paused.as_deref(), Some("Device permission revoked"));
+    assert!(w.queue.is_empty());
+}
+#[test]
+fn limits_persist_and_reenable_cannot_reset_usage() {
+    let (_d, c, mut w, h) = setup(true);
+    w.wake.hourly = 1;
+    report(&mut w, "run", None);
+    drop({
+        w.reconcile(&*h, false).unwrap();
+        run(w, &h)
+    });
+    let mut w = open(&c);
+    assert_eq!(w.wake.paused.as_deref(), Some("Hourly limit reached"));
+    w.configure(&*h, &c, manage(false)).unwrap();
+    w.configure(
+        &*h,
+        &c,
+        ChatAction::ConfigureWake {
+            enabled: true,
+            hourly: 2,
+            daily: 1,
+            generation: 1,
+        },
+    )
+    .unwrap();
+    assert_eq!(w.wake.paused.as_deref(), Some("Daily limit reached"));
+    assert!(w.wake.limit(now() + 86400).is_none());
+}
+#[test]
+fn unavailable_engine_does_not_switch() {
+    let (_d, _, mut w, h) = setup(true);
+    h.unavailable.store(true, SeqCst);
+    report(&mut w, "run", None);
+    w.reconcile(&*h, false).unwrap();
+    assert_eq!(w.wake.paused.as_deref(), Some("Engine unavailable"));
+    assert!(w.queue.is_empty());
+}
+#[test]
+fn login_and_quota_failures_are_hard_stops() {
+    for reason in ["login_required", "quota_exhausted"] {
+        let (_d, _, mut w, h) = setup(true);
+        *h.failure.lock().unwrap() = Some(reason.into());
+        report(&mut w, "run", None);
+        w.reconcile(&*h, false).unwrap();
+        let mut w = run(w, &h);
+        report(&mut w, "run", None);
+        w.reconcile(&*h, false).unwrap();
+        assert!(w.wake.paused.is_some() && w.queue.is_empty());
+    }
+}
+
+#[test]
+fn revoke_after_acceptance_before_drive_cancels_launch() {
+    let (_d, _, mut w, h) = setup(false);
+    let device = Principal::Device("fixture".into(), 7).context(&w);
+    w.configure(&*h, &device, manage(true)).unwrap();
+    report(&mut w, "run", None);
+    w.reconcile(&*h, false).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    let host: Arc<dyn Host> = h.clone();
+    w.host = Some(Arc::downgrade(&host));
+    h.revoked.store(true, SeqCst);
+    let w = run(w, &h);
+    assert_eq!(w.wake.paused.as_deref(), Some("Device permission revoked"));
+    assert!(w.wake.spent.is_empty());
+    assert_eq!(h.starts.load(SeqCst), 0);
+}
+
+#[test]
+fn real_dispatch_loop_coalesces_concurrent_hints_without_clients() {
+    let (_d, c, mut w, h) = setup(true);
+    report(&mut w, "run", None);
+    let host: Arc<dyn Host> = h.clone();
+    let slot = Arc::new(Mutex::new(Some(w)));
+    scheduler::register(&slot, slot.lock().unwrap().as_ref().unwrap(), &host, true);
+    for _ in 0..20 {
+        signal(&c.space.id);
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.starts.load(SeqCst) == 0 || slot.lock().unwrap().as_ref().unwrap().scheduled {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut guard = slot.lock().unwrap();
+    let writer = guard.as_mut().unwrap();
+    assert_eq!(writer.wake.spent.len(), 1);
+    writer.configure(&*h, &c, manage(false)).unwrap();
+    scheduler::register(&slot, writer, &host, false);
+}

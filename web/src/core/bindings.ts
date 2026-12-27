@@ -848,7 +848,7 @@ export type ChangedPath = {
 	status: FileStatus,
 };
 
-export type ChatAction = { kind: "snapshot" } | { kind: "archive" } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+export type ChatAction = { kind: "snapshot" } | { kind: "archive" } | { kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number } | { kind: "assignWake"; task: number; revision: number; generation: number } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
 
 export type ChatChanged = {
 	activationEpoch: number,
@@ -906,9 +906,9 @@ export type ChatRecord_Serialize = {
 
 export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
 
-export type ChatReply_Deserialize = { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Deserialize = { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; wake?: WakeStatus_Deserialize | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
-export type ChatReply_Serialize = { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Serialize = { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; wake?: WakeStatus_Serialize | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
 export type ChatRequest = {
 	spaceId: string,
@@ -4353,6 +4353,28 @@ export type Value = null | boolean | number | string | Value[] | { [key in strin
 export type ViewId = string;
 
 export type WaitingReason = "permission" | "input" | "idle" | "elicitation" | "attention" | "error";
+
+export type WakeStatus = WakeStatus_Serialize | WakeStatus_Deserialize;
+
+export type WakeStatus_Deserialize = {
+	enabled: boolean,
+	hourly: number,
+	daily: number,
+	hourUsed: number,
+	dayUsed: number,
+	paused?: string | null,
+	canManage: boolean,
+};
+
+export type WakeStatus_Serialize = {
+	enabled: boolean,
+	hourly: number,
+	daily: number,
+	hourUsed: number,
+	dayUsed: number,
+	paused: string | null,
+	canManage: boolean,
+};
 
 export type WorkspaceCommand = WorkspaceCommand_Serialize | WorkspaceCommand_Deserialize;
 

@@ -23,7 +23,8 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
         && match action {
             ChatAction::Archive {} => false,
             ChatAction::Snapshot {} | ChatAction::Page { .. } => true,
-            ChatAction::SendMessage { .. } => grant.assign,
+            ChatAction::ConfigureWake { enabled, .. } => grant.manage && (!enabled || grant.assign),
+            ChatAction::AssignWake { .. } | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
             ChatAction::ConfirmEngine { .. } | ChatAction::SelectEngine { .. } => grant.manage,
         }
@@ -33,7 +34,10 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
     let valid_id = |id: &str| !id.trim().is_empty() && id.len() <= 128;
     let valid = match &request.action {
         ChatAction::SendMessage { request, text, .. } => {
-            valid_id(request) && !text.trim().is_empty() && text.len() <= INPUT_BYTES
+            valid_id(request)
+                && !request.starts_with("wake/")
+                && !text.trim().is_empty()
+                && text.len() <= INPUT_BYTES
         }
         ChatAction::Stop { turn, .. } => valid_id(turn),
         ChatAction::Page { before } => *before > 0,
@@ -109,9 +113,11 @@ pub mod journal;
 pub(crate) mod lifecycle;
 mod runner;
 pub(super) use runner::remove;
-pub(crate) use runner::{permissions_changed, shutdown};
+pub(crate) use runner::wake::{permissions_changed, recheck, shutdown};
+pub(super) use runner::wake::{report as wake_report, signal as wake_signal};
 
 pub fn publish(app: &AppHandle, space: &SpaceKey, change: &ChatChanged) {
+    wake_signal(&space.id);
     app.state::<super::StateStream>().publish(
         &format!("chat:{}", space.id),
         tyller_state::Change::Replace(serde_json::json!(change)),

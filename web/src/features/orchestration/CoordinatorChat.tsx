@@ -12,11 +12,13 @@ import {
 } from "solid-js";
 import { EngineSelector, historyLabel, name } from "./coordinator-chat/Engine";
 import { newRequestId } from "./approveGroup";
+import { WakeSettings, wakeLabel } from "./coordinator-chat/wake";
 import { EventLinks } from "./coordinator-chat/Events";
 import type { WorkerSession } from "./WorkerPanel";
 import { describe, latest, prepend, visible } from "./coordinator-chat/history";
 import type {
   ChatChanged,
+  WakeStatus_Serialize,
   ChatEngine,
   ChatSnapshot_Serialize,
   ChatPage_Serialize,
@@ -67,6 +69,7 @@ function Conversation(props: CoordinatorChatProps) {
     (id) => state.useTopic(`chat:${id}`) as { value?: ChatChanged },
   );
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
+  const [wake, setWake] = createSignal<WakeStatus_Serialize>();
   const [catalog, setCatalog] = createSignal<ChatEngine[]>([]);
   const [history, setHistory] = createSignal<ChatPage_Serialize>({
     records: [],
@@ -121,6 +124,7 @@ function Conversation(props: CoordinatorChatProps) {
         !log || log.scrollHeight - log.scrollTop - log.clientHeight < 32;
       setHistory((old) => latest(old, next.page));
       setSnapshot(next);
+      setWake(result.wake ?? undefined);
       setCatalog(result.engines ?? []);
       setReady(true);
       setFailed(false);
@@ -276,6 +280,19 @@ function Conversation(props: CoordinatorChatProps) {
           </Button>
         </Show>
       </div>
+      <Show when={active() && wake()}>
+        {(status) => (
+          <WakeSettings
+            status={status()}
+            generation={snapshot()!.change.generation}
+            disabled={!writable() || busy()}
+            canAssign={!!canSend()}
+            tasks={props.session?.catalog()?.tasks}
+            request={(action) => chatRequest(scope, action)}
+            refresh={refresh}
+          />
+        )}
+      </Show>
       <Show when={!active()}>
         <div aria-live="polite">
           {!connection()
@@ -353,7 +370,7 @@ function Conversation(props: CoordinatorChatProps) {
                 {(r) => (
                   <article class="border-b border-koma-border py-2">
                     <strong class="break-words text-koma-dim">
-                      {historyLabel(r())[0]}
+                      {wakeLabel(r()) ?? historyLabel(r())[0]}
                     </strong>
                     <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">
                       {historyLabel(r())[1]}
