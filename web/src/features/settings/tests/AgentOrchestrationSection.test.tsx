@@ -89,9 +89,9 @@ it("pins the selected Space across remote focus changes and fails closed on revo
   flush();
   expect(view.queryByRole("switch")).toBeNull();
   expect(
-    view.getByRole("button", { name: "Workspace Select a workspace" }),
+    view.getByRole("button", { name: "Space Select a Space" }),
   ).toBeTruthy();
-  await choose(view.getByRole("button", { name: /^Workspace/ }), "Beta");
+  await choose(view.getByRole("button", { name: /^Space/ }), "Beta");
   expect(await view.findByText(/needs permission to manage/)).toBeTruthy();
   expect(view.getByText("Off")).toBeTruthy();
   expect(view.queryByRole("switch")).toBeNull();
@@ -114,7 +114,7 @@ it("loads a restricted desktop snapshot and surfaces conflicts without retrying"
   expect(bridge.command).toHaveBeenCalledTimes(1);
 });
 
-it("explains how to show Agents in the workspace", async () => {
+it("distinguishes chat from running terminal workers", async () => {
   bridge.remote = true;
   bridge.grant = null;
   bridge.read = () => initial;
@@ -122,9 +122,10 @@ it("explains how to show Agents in the workspace", async () => {
   await view.findByRole("switch", {
     name: "Agent Orchestration for Alpha",
   });
+  expect(view.getByText(/Coordinator chat works with this switch off/)).toBeTruthy();
   expect(
     view.getByText(
-      "Turn on Agent Orchestration to show Agents in this workspace.",
+      "Let agents start workers and run a terminal coordinator.",
     ),
   ).toBeDefined();
 });
@@ -147,7 +148,7 @@ it("shows the MCP manager for a local Space with full access and not for SSH", a
   bridge.read = () => ({ ...initial, spaces: [local, ssh], activeId: "a" });
   const view = render(() => <AgentOrchestrationSection />);
   expect((await view.findByTestId("mcp-manager")).textContent).toBe("a");
-  await choose(view.getByRole("button", { name: /^Workspace/ }), "Server");
+  await choose(view.getByRole("button", { name: /^Space/ }), "Server");
   flush();
   await vi.waitFor(() => expect(view.queryByTestId("mcp-manager")).toBeNull());
 });

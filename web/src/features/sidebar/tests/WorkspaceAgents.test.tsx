@@ -196,7 +196,7 @@ it("drops private, foreign and stale agents", async () => {
   await vi.waitFor(() =>
     expect(ui.queryByRole("button", { name: /Claude Code/ })).toBeNull(),
   );
-  expect(ui.getByText(/^No agents here yet/)).toBeTruthy();
+  expect(ui.getByText(/^No terminal agents in this Space/)).toBeTruthy();
 });
 
 it("opens the native agent pane and excludes absent tabs", () => {
@@ -647,10 +647,21 @@ it("shows only the present state of an agent that went through several", () => {
   }
 });
 
+it("omits the terminal launcher while chatting", () => {
+  const ui = panel({
+    entities: {},
+    launch: vi.fn(),
+    activeTab: 4,
+    tabs: [{ id: 4, kind: "preview", url: "tyller://Coordinator" } as Tab_Serialize],
+  });
+  expect(ui.getByText("No terminal agents in this Space.")).toBeTruthy();
+  expect(ui.queryByRole("button", { name: "Launch terminal agent" })).toBeNull();
+});
+
 it("opens the launcher from the empty panel", () => {
   const launch = vi.fn();
   const ui = panel({ entities: {}, launch });
-  fireEvent.click(ui.getByRole("button", { name: "Launch agents" }));
+  fireEvent.click(ui.getByRole("button", { name: "Launch terminal agent" }));
   expect(launch).toHaveBeenCalledOnce();
 });
 

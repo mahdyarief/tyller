@@ -58,8 +58,8 @@ export function AgentOrchestrationSection() {
   };
   const note = () =>
     target() && !target()?.orchestrationManage
-      ? "This device needs permission to manage orchestration in this workspace."
-      : "Turn on Agent Orchestration to show Agents in this workspace.";
+      ? "This device needs permission to manage orchestration in this Space."
+      : "Let agents start workers and run a terminal coordinator.";
   let generation = 0;
   async function refresh() {
     const current = ++generation;
@@ -118,16 +118,16 @@ export function AgentOrchestrationSection() {
     <div class="flex flex-col gap-5">
       <SectionHeader
         title="Agent Orchestration"
-        description="Let one agent give work to others. Off in every new workspace."
+        description="Coordinator chat works with this switch off. New Spaces start with it off."
       />
-      <SettingGroup title="Workspace" note={note()}>
-        <SettingRow label="Workspace">
+      <SettingGroup title="Space" note={note()}>
+        <SettingRow label="Space">
           <Select
-            label="Workspace"
+            label="Space"
             class="w-44 max-w-full"
             value={target()?.id ?? ""}
             options={[
-              { value: "", label: "Select a workspace", disabled: true },
+              { value: "", label: "Select a Space", disabled: true },
               ...(snapshot()?.spaces ?? []).map((space) => ({
                 value: space.id,
                 label: space.name,
@@ -147,7 +147,7 @@ export function AgentOrchestrationSection() {
               role="status"
               class="px-3 py-2 text-[11px] text-muted-foreground"
             >
-              Select an available workspace.
+              Select an available Space.
             </p>
           }
         >

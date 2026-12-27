@@ -156,18 +156,17 @@ export default function StartCoordinator(props: StartCoordinatorProps) {
   }
   return (
     <section
-      aria-label="Start a coordinator"
+      aria-label="Advanced terminal coordinator"
       class="flex min-w-0 flex-col gap-2"
     >
       <p class="break-words text-koma-dim">
-        Give a job to one agent. It splits the job, other agents do the parts in
-        their own tabs, and you approve each group.
+        Advanced: run a separate coordinator in a terminal. You can chat without starting it.
       </p>
       <Show
         when={allowed()}
         fallback={
           <p class="break-words text-koma-dim">
-            You need permission to manage this Space to start a coordinator.
+            You need permission to manage this Space to start a terminal coordinator.
           </p>
         }
       >
@@ -183,7 +182,7 @@ export default function StartCoordinator(props: StartCoordinatorProps) {
             disabled={frozen() || !selectedId()}
             onClick={() => void onStart()}
           >
-            Start
+            Start terminal coordinator
           </Button>
           <Show when={props.onSettings}>
             <Button

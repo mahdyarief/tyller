@@ -12,6 +12,7 @@ import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { Popover } from "@/ui/popover";
+import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import type { RemoteTab } from "@/web/tabs";
 import { HierarchyIcon, InformationCircleIcon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import {
@@ -180,11 +181,11 @@ export default function WorkspaceAgents(props: {
   onCleanup(() => clearInterval(timer));
   return (
     <section
-      aria-label="Workspace agents"
+      aria-label="Terminal agents"
       class="h-full overflow-y-auto text-xs"
     >
       <h2 class="flex h-9 items-center gap-2 border-b border-koma-border px-2">
-        Agents
+        Terminals
         <span class="min-w-0 flex-1 truncate text-koma-dim">{props.name}</span>
         <Show when={waiting()}>
           <span
@@ -213,17 +214,14 @@ export default function WorkspaceAgents(props: {
         keyed={(item) => rowKey(item.row)}
         fallback={
           <div class="flex flex-col items-start gap-2 p-3 text-koma-dim">
-            <p>
-              No agents here yet: type claude or codex in a terminal, or launch
-              one.
-            </p>
-            <Show when={props.launch}>
+            <p>No terminal agents in this Space.</p>
+            <Show when={props.launch && !props.tabs.some((tab) => tab.id === props.activeTab && isCoordinator(tab))}>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => props.launch?.()}
               >
-                Launch agents
+                Launch terminal agent
               </Button>
             </Show>
           </div>
