@@ -160,7 +160,11 @@ impl Writer {
     }
 
     fn refresh(&mut self) -> Result<ChatChanged, String> {
-        self.change = self.journal.snapshot(self.change.activation_epoch)?.change;
+        let mut change = self.journal.snapshot(self.change.activation_epoch)?.change;
+        if self.active.is_some() {
+            change.activity = self.change.activity.take();
+        }
+        self.change = change;
         Ok(self.change.clone())
     }
 
@@ -239,6 +243,8 @@ impl Writer {
             | ChatAction::MemorySave { generation, .. }
             | ChatAction::MemoryUndo { generation, .. }
             | ChatAction::SendMessage { generation, .. }
+            | ChatAction::ConfigureFollow { generation, .. }
+            | ChatAction::ContinueWorker { generation, .. }
             | ChatAction::ConfigureWake { generation, .. }
             | ChatAction::AssignWake { generation, .. }
             | ChatAction::ConfirmEngine { generation, .. }
@@ -313,6 +319,7 @@ impl Writer {
                 } else {
                     self.selection.accepted(engine, policy.model.clone());
                     self.queue.push_back(Job {
+                        review: None,
                         include_memory: true,
                         automatic: source == "automatic",
                         engine,
@@ -346,6 +353,10 @@ impl Writer {
                 self.state(&turn, TurnState::Cancelled, None)?;
                 self.queue.remove(index);
             }
+            ChatAction::ContinueWorker { task, seq, .. } => {
+                return self.continue_worker(host, c, task, seq)
+            }
+            ChatAction::ConfigureFollow { enabled, .. } => return self.configure_follow(enabled),
             ChatAction::ListModels { engine, .. } => return self.models(host, &c, engine),
             ChatAction::SetChoice {
                 engine,

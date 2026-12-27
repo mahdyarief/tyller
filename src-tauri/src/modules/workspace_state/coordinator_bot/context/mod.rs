@@ -164,11 +164,14 @@ fn section(out: &mut String, label: &str, data: &str, budget: usize) {
 // Never derive its location from a provider process or a browser-supplied path.
 fn prefix(policy: &Policy) -> String {
     let mut out = RULE.to_owned();
-    out.push_str(" The Space root below is the project folder. Use it when asked where we are. Your own working directory is a private scratch area. Never mention it or use it as the project location.");
+    out.push_str(
+        " Project = Space root. Cwd is a private scratch area. Never mention it or use as project.",
+    );
+    out.push_str(" Chat renders Markdown. Use short headings and lists. Give results or blockers. If file access is missing, say so and offer a worker.");
     if !policy.mcp {
-        out.push_str(" Workers are not allowed in this Space. Only if the current request needs a worker, briefly explain why in the user's language and end your reply with the exact standalone line [[worker-permission]] so the app can ask for permission. Do not try to start one. Never include that line for ordinary chat.");
+        out.push_str(" Workers are not allowed. Never start one. Only when needed, explain why in the user's language and end with a standalone [[worker-permission]] line.");
     } else {
-        out.push_str(" Workers are enabled now. Use the worker tools when requested, even if a previous turn lacked permission.");
+        out.push_str(" Delegate on request. End after proposing.");
     }
     section(&mut out, "Space name", &policy.space_name, 768);
     section(&mut out, "Space root", &policy.space_root, 8400);
@@ -322,11 +325,25 @@ mod tests {
     }
 
     #[test]
+    fn activity_guidance_preserves_the_existing_history_budget() {
+        for (mcp, previous) in [(true, 287), (false, 483)] {
+            let policy = Policy {
+                mcp,
+                ..Default::default()
+            };
+            let text = prefix(&policy);
+            assert!(text.len() <= RULE.len() + previous);
+            assert!(text.contains("offer a worker") && text.contains("Markdown"));
+        }
+    }
+
+    #[test]
     fn enabled_workers_do_not_request_setup() {
         let policy = Policy {
             mcp: true,
             ..Default::default()
         };
+        assert!(empty(&policy, "").contains("offer a worker"));
         assert!(!empty(&policy, "").contains("[[worker-permission]]"));
     }
 

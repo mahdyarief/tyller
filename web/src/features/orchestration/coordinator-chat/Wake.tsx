@@ -42,6 +42,13 @@ export function WakeSettings(props: {
     }
   }
   return (
+    <>
+    <Show when={status().canManage && status().follow}>
+      {(follow)=><label class="flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={follow().enabled} disabled={disabled()} onChange={(e)=>void submit({kind:"configureFollow",enabled:e.currentTarget.checked,generation:props.generation})}/>
+        Automatically review delegated worker reports
+      </label>}
+    </Show>
     <details class="text-sm">
       <summary class="cursor-pointer">
         Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
@@ -98,6 +105,6 @@ export function WakeSettings(props: {
       <Show when={failed()}>
         <p role="alert">Could not apply changes. Check permissions and the latest task state.</p>
       </Show>
-    </details>
+    </details></>
   );
 }

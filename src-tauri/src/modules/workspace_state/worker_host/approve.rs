@@ -4,19 +4,6 @@ use super::*;
 
 pub(super) use super::continuation::Claimed;
 
-/// The member an approval is at, and what the loop over the batch keeps.
-pub(super) struct ApproveStep<'a> {
-    pub(super) request_id: &'a str,
-    pub(super) approval_id: &'a String,
-    pub(super) members: &'a [Member],
-    pub(super) auto: Option<&'a delegation::PendingStart>,
-    pub(super) i: usize,
-    pub(super) count: usize,
-    pub(super) replay: &'a mut bool,
-    pub(super) admitted: &'a mut Option<(String, String)>,
-    pub(super) claimed: &'a mut Option<Claimed>,
-}
-
 /// Starts one member of an approved batch, or asks its old worker to end first.
 pub(super) fn approve_member(
     admission: Admission<'_>,
@@ -32,6 +19,7 @@ pub(super) fn approve_member(
         root,
         session,
         permissions,
+        caller,
         view,
         team_path,
         cli,
@@ -473,6 +461,14 @@ pub(super) fn approve_member(
             person_start,
             clock(),
         )?;
+        super::super::coordinator_bot::delegation::approved(
+            &s.path,
+            coordinator.as_ref(),
+            task,
+            &start.run_id,
+            person_start.then_some(caller),
+            !person_start && team.approval_mode() == Approval::Always,
+        );
         service.changed(s);
         host.claimed_started(&req.space_id, coordinator, &requested_members[i]);
         if let Some(t) = host.tickets.get_mut(approval_id) {

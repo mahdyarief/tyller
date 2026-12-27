@@ -147,14 +147,19 @@ fn claude_failure(v: &serde_json::Value) -> String {
     .into()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn bridge(
     app: &AppHandle,
     key: &TurnKey,
     entry: &Entry,
     enabled: bool,
     automatic: bool,
+    review: Option<(u32, String)>,
     memory: bool,
 ) -> Result<Option<grant::LaunchProof>, String> {
+    if review.is_some() && !enabled {
+        return Err("engine_grant_failed".into());
+    }
     if !enabled && (!memory || automatic) {
         return if automatic {
             Err("engine_grant_failed".into())
@@ -171,6 +176,12 @@ pub(super) fn bridge(
             key: key.clone(),
             tools: policy::tools()
                 .filter(|n| {
+                    if review.is_some() {
+                        return matches!(
+                            *n,
+                            "task_list" | "task_update" | "task_send" | "agent_spawn"
+                        );
+                    }
                     if tyller_control_protocol::bot::MEMORY.contains(n) {
                         memory
                     } else {
@@ -180,6 +191,7 @@ pub(super) fn bridge(
                 .map(grant::ReadTool::parse)
                 .collect::<Result<_, _>>()
                 .map_err(|_| "engine_tool_mismatch")?,
+            review,
             expires: std::time::Instant::now() + std::time::Duration::from_secs(620),
         },
     )

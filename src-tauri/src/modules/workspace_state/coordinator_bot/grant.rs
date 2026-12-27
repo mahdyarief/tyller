@@ -34,6 +34,7 @@ impl ReadTool {
 }
 
 pub struct Grant {
+    pub review: Option<(u32, String)>,
     pub key: TurnKey,
     pub tools: Vec<ReadTool>,
     pub expires: Instant,
@@ -369,9 +370,17 @@ pub(crate) fn dispatch(
         return policy::call(app, identity, &identity.key, call, connected);
     }
     let args = tyller_control_protocol::public::agents::validate(&call.name, call.arguments)?;
+    let review = review::restrict(identity, tool, &args)?;
     if bot::READS.contains(&call.name.as_str()) {
         return authorized(app, identity, Some(tool), |session, owner| {
-            Ok(worker_host::bot_read(app, session, owner, tool, &args))
+            let mut value = worker_host::bot_read(app, session, owner, tool, &args)?;
+            if let Some((id, _)) = review {
+                value["tasks"]
+                    .as_array_mut()
+                    .ok_or(DENIED)?
+                    .retain(|t| t["id"] == id);
+            }
+            Ok(Ok::<_, String>(value))
         })?;
     }
     let workspace = authorized(app, identity, Some(tool), |session, _| {
@@ -475,3 +484,6 @@ impl LaunchProof {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(unix)]
+mod review;

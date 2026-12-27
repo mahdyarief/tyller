@@ -136,6 +136,7 @@ export type HistoryEntry = {
   user?: string;
   answer?: string[];
   needsWorkers?: boolean;
+  partial?: boolean;
   truncated?: boolean;
   state?: Turn["state"];
   reason?: string | null;
@@ -222,6 +223,7 @@ export function rows(records: RecordItem[]) {
         row.answer ??= [];
         row.answer.push(item.text);
       }
+      row.partial = item.partial;
       row.truncated ||= item.truncated;
       if (item.partial && !row.state) row.state = "running";
     } else if (item.kind === "turn") {

@@ -37,6 +37,8 @@ pub(super) fn finish(
         }
     }
 }
+pub(in super::super::super) mod delegation;
+mod follow;
 mod reconcile;
 mod review;
 #[cfg(target_os = "linux")]
@@ -53,7 +55,10 @@ enum Principal {
 }
 impl Principal {
     fn from(c: &Context) -> Self {
-        match &c.caller {
+        Self::caller(&c.caller)
+    }
+    fn caller(caller: &Caller) -> Self {
+        match caller {
             Caller::Desktop(label) => Self::Desktop(label.clone()),
             Caller::Browser(scope) => Self::Device(scope.device_id.clone(), scope.grant_epoch),
         }
@@ -90,6 +95,8 @@ struct Task {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct State {
+    #[serde(default)]
+    follow: follow::Follow,
     activation: u64,
     owner: Option<Principal>,
     hourly: u32,
@@ -123,6 +130,7 @@ pub(super) fn manage(enabled: bool) -> ChatAction {
 impl State {
     pub(super) fn load(c: &Context) -> Result<Self, String> {
         let mut state = Self {
+            follow: Default::default(),
             activation: c.activation,
             owner: None,
             hourly: 12,
@@ -140,6 +148,7 @@ impl State {
                 if saved.activation == c.activation {
                     return Ok(saved);
                 }
+                state.follow.off = saved.follow.off;
                 state.spent = saved.spent;
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
@@ -169,6 +178,7 @@ impl State {
     pub(super) fn status(&self, host: &dyn Host, c: &Context) -> WakeStatus {
         let time = now();
         WakeStatus {
+            follow: Some(self.follow.status()),
             enabled: self.owner.is_some(),
             hourly: self.hourly,
             daily: self.daily,
@@ -186,6 +196,7 @@ impl State {
 impl Writer {
     pub(super) fn snapshot_reply(&self, host: &dyn Host, c: &Context) -> Result<ChatReply, String> {
         let mut snapshot = self.journal.snapshot(c.activation)?;
+        snapshot.change.activity.clone_from(&self.change.activity);
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
@@ -365,6 +376,7 @@ impl Writer {
                 if !enabled || next.owner.is_none() {
                     next.tasks.clear();
                     next.cursor = self.journal.page(None)?.records.last().map_or(0, |r| r.seq);
+                    next.follow.cursor = next.cursor;
                 }
                 next.owner = enabled.then(|| Principal::from(c));
                 next.paused = enabled
@@ -403,87 +415,5 @@ impl Writer {
         self.wake = next;
         self.notice(summary)
     }
-    pub(super) fn wake_transition(
-        &mut self,
-        turn: &str,
-        state: TurnState,
-        reason: Option<&str>,
-    ) -> Result<(), String> {
-        if self.wake.review.is_some()
-            && matches!(
-                state,
-                TurnState::Cancelled
-                    | TurnState::Failed
-                    | TurnState::Uncertain
-                    | TurnState::Completed
-            )
-            && self
-                .active
-                .as_ref()
-                .is_some_and(|active| active.key.turn == turn)
-        {
-            self.wake.review = None;
-            return self.pause("Review expired or interrupted. Check the request before resuming");
-        }
-        if !self.wake.watching() {
-            return Ok(());
-        }
-        let automatic = self.wake.pending.as_deref() == Some(turn);
-        match state {
-            TurnState::Running if automatic => {
-                let time = now();
-                self.wake.spent.retain(|t| time.saturating_sub(*t) < 86400);
-                self.wake.spent.push(time);
-                self.wake.save(self)?;
-            }
-            TurnState::Failed
-                if automatic
-                    || reason.is_some_and(|r| {
-                        matches!(
-                            r,
-                            "quota_exhausted"
-                                | "login_required"
-                                | "model_unavailable"
-                                | "engine_unavailable"
-                        ) || (r.starts_with("engine_")
-                            && (r.ends_with("_failed") || r == "engine_bridge_missing"))
-                    }) =>
-            {
-                self.pause(match reason {
-                    Some("quota_exhausted") => "Quota exhausted",
-                    Some("login_required") => "Login required",
-                    Some("model_unavailable") => "Model not available for this CLI",
-                    Some("engine_unavailable") => "Engine unavailable",
-                    _ => "Engine failed",
-                })?;
-            }
-            TurnState::Uncertain if automatic => self.pause("Turn outcome unknown")?,
-            TurnState::Cancelled if automatic && self.active.is_none() => {
-                if !crate::modules::workspace_state::session_ending() {
-                    let revoked = self
-                        .host
-                        .as_ref()
-                        .and_then(|h| h.upgrade())
-                        .is_some_and(|h| {
-                            self.wake
-                                .owner
-                                .as_ref()
-                                .is_some_and(|o| !h.current(&o.context(self), &manage(true)))
-                        });
-                    self.pause(if revoked {
-                        "Device permission revoked"
-                    } else {
-                        "Queued turn cancelled"
-                    })?;
-                }
-            }
-            TurnState::Completed | TurnState::Cancelled if automatic => {
-                if let Some(reason) = self.wake.limit(now()) {
-                    self.pause(reason)?
-                }
-            }
-            _ => (),
-        }
-        Ok(())
-    }
 }
+mod transition;

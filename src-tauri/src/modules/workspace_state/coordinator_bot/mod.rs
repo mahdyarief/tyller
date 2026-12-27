@@ -27,7 +27,9 @@ pub struct Context {
 fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
     match action {
         ChatAction::Snapshot {} | ChatAction::Page { .. } | ChatAction::MemoryRead { .. } => true,
-        ChatAction::ConfigureWake { .. }
+        ChatAction::ConfigureFollow { .. }
+        | ChatAction::ContinueWorker { .. }
+        | ChatAction::ConfigureWake { .. }
         | ChatAction::AssignWake { .. }
         | ChatAction::Policy { .. } => pref.is_some_and(|p| p.enabled),
         _ => pref.is_none_or(|p| p.enabled),
@@ -42,8 +44,13 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::Snapshot {} | ChatAction::Page { .. } | ChatAction::MemoryRead { .. } => {
                 true
             }
-            ChatAction::ConfigureWake { enabled, .. } => grant.manage && (!enabled || grant.assign),
-            ChatAction::AssignWake { .. } | ChatAction::SendMessage { .. } => grant.assign,
+            ChatAction::ConfigureFollow { enabled, .. }
+            | ChatAction::ConfigureWake { enabled, .. } => {
+                grant.manage && (!enabled || grant.assign)
+            }
+            ChatAction::ContinueWorker { .. }
+            | ChatAction::AssignWake { .. }
+            | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
             ChatAction::MemorySave { .. }
             | ChatAction::MemoryUndo { .. }
@@ -165,15 +172,19 @@ mod policy;
 mod registry;
 mod runner;
 pub(super) use runner::remove;
+pub(super) use runner::wake::delegation;
 pub(crate) use runner::wake::{permissions_changed, recheck, shutdown};
 pub(super) use runner::wake::{report as wake_report, signal as wake_signal};
 
 pub fn publish(app: &AppHandle, space: &SpaceKey, change: &ChatChanged) {
     wake_signal(&space.id);
-    app.state::<super::StateStream>().publish(
-        &format!("chat:{}", space.id),
+    let stream = app.state::<super::StateStream>();
+    let topic = format!("chat:{}", space.id);
+    stream.publish(
+        &topic,
         tyller_state::Change::Replace(serde_json::json!(change)),
     );
+    stream.touch_remote_topic(&topic);
 }
 
 impl ChatAccess {

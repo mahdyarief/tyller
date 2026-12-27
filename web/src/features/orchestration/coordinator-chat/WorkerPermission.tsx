@@ -30,6 +30,7 @@ export function needsSetup(access?: ChatAccess_Serialize) {
 }
 
 export function WorkerPermission(props: {
+  follow?: boolean;
   session?: WorkerSession;
   spaceId: string;
   epoch: number;
@@ -147,6 +148,7 @@ export function WorkerPermission(props: {
               <p>
                 Workers are agent terminals that can change files and use your
                 paid quota. You approve each one unless you choose Always allow.
+                <Show when={props.follow}> The Coordinator will automatically review worker reports if permitted.</Show>
               </p>
               <Show when={step() === "failed"}>
                 <p role="alert">

@@ -34,6 +34,7 @@ pub(super) struct Session {
     context: String,
     input: String,
     early: VecDeque<Value>,
+    commentary_only: bool,
     finalized: HashSet<String>,
     pending: VecDeque<Event>,
     deadline: Instant,
@@ -93,6 +94,7 @@ impl Session {
             turn: String::new(),
             early: VecDeque::new(),
             pending: VecDeque::new(),
+            commentary_only: false,
             finalized: HashSet::new(),
             deadline: Instant::now() + Duration::from_secs(30),
             ended: false,
@@ -254,14 +256,20 @@ impl Session {
                     return Err(INVALID.into());
                 }
                 if self.finalized.insert(key.into()) {
+                    self.commentary_only = item["phase"] == "commentary";
                     self.pending.push_back(Event::FinalText {
                         item: key.into(),
                         text: item["text"].as_str().ok_or(INVALID)?.into(),
                     });
                 }
             }
+            Some("reasoning") if !done => self.pending.push_back(Event::Activity("thinking")),
             Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
-            _ if !self.chat_only && bridge_item(item) => (),
+            _ if !self.chat_only && bridge_item(item) => {
+                if !done {
+                    self.pending.push_back(Event::Activity("tool"));
+                }
+            }
             _ => return Err(DENIED.into()),
         }
         Ok(())
@@ -378,6 +386,9 @@ impl Session {
                     }
                 }
                 let outcome = match t["status"].as_str() {
+                    Some("completed") if self.commentary_only => {
+                        Outcome::Failed("incomplete_reply".into())
+                    }
                     Some("completed") => Outcome::Completed,
                     Some("interrupted") => Outcome::Interrupted,
                     Some("failed") => Outcome::Failed(failure(&t["error"])),

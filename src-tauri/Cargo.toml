@@ -188,6 +188,10 @@ tauri-plugin-window-state = "2"
 debug = "line-tables-only"
 incremental = true
 
+# Every isolated Coordinator launch verifies the full CLI binary.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = "fat"

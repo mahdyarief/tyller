@@ -253,7 +253,7 @@ fn texts_name_the_matching_form_and_the_program_path() {
     assert!(report_cli.contains("Read messages: the same program with `task inbox`."));
     assert_eq!(
         report_line(bare),
-        "When you finish, or need an answer, run: `tyller task report --message \"<short result>\" [--artifact <file>] [--state done|question|failed]`; <file> must be in the workspace folder; only done moves the task on. For questions add --recipient coordinator, or --recipient person for human decisions. Read messages: the same program with `task inbox`."
+        "When you finish, or need an answer, run: `tyller task report --message \"<short result>\" [--artifact <file>] [--state done|question|failed]`; <file> must be in the workspace folder; only done moves the task on. For questions add --recipient coordinator, or --recipient person for human decisions. Chat renders Markdown. Keep reports short with headings and lists. Read messages: the same program with `task inbox`."
     );
     for line in [report_line(tools_reach), report_line(cli_reach)] {
         assert!(line.contains("state done|question|failed"), "{line}");

@@ -6,6 +6,9 @@ import WorkspaceAgents from "@/features/sidebar/WorkspaceAgents";
 import WorkerPanel from "../WorkerPanel";
 import { createWorkerSnapshot, type WorkerResult, type TaskStatus } from "../workerSessionModel";
 import { workerBoard } from "../workerStatus";
+import { TaskCard } from "../coordinator-chat/Events";
+import { record } from "../coordinator-chat/fixtures";
+import type { WorkerSession } from "../workerSession";
 import { statusLabel } from "../TaskStatus";
 
 const topic = vi.hoisted(() => ({ revision: (): number => 0 }));
@@ -64,6 +67,10 @@ it("uses one task snapshot for a bot worker through launch, answer, completion a
     <WorkspaceAgents name="Test" spaceId="a" tabs={tabs} open={vi.fn()}
       remoteTabs={tabs.map(t => ({ id: t.id, spaceId: "a", kind: t.kind, agent: { state: "idle" } })) as never}
       workers={workerBoard({ ...snapshot.catalog[0](), runs: snapshot.runs[0]() })} />
+    <div data-testid="chat-card">
+      <TaskCard session={{props:{},catalog:snapshot.catalog[0],runs:snapshot.runs[0]} as unknown as WorkerSession}
+        row={{seq:1,record:record(1,""),events:[],worker:{kind:"worker",task:"1",run:"w",summary:""}}} />
+    </div>
     <WorkerPanel name="Test" bootId="boot" spaceId="a" activationEpoch={1} snapshot={snapshot}
       send={send} focus={vi.fn()} close={vi.fn()} openChat={vi.fn()} />
   </>);
@@ -74,6 +81,10 @@ it("uses one task snapshot for a bot worker through launch, answer, completion a
     await vi.waitFor(() => expect(snapshot.catalog[0]()?.tasks?.[0].revision).toBe(index));
     flush();
     const label = statusLabel(status);
+    const card = screen.getByTestId("chat-card");
+    expect(card.querySelector("[role=status]")?.getAttribute("data-task-status")).toBe(status);
+    expect(card.textContent).toContain(["Starting", "Running", "Needs answer", "Finished", "Finished"][index]);
+    expect(screen.getByTestId("chat-card").textContent).toContain("Read docs");
     const task = document.querySelector("[data-task-id='1']");
     if (index < 3) {
       expect(task?.textContent).toContain("Read docs");

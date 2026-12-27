@@ -52,3 +52,10 @@ it("uses host provenance to mark automatic turns", () => {
   expect(wakeLabel({ ...record(1, ""), item })).toBeUndefined();
   expect(wakeLabel({ ...record(1, ""), item, source: "automatic" })).toBe("Automatic turn");
 });
+
+it("allows the manager to opt out of delegated reviews separately",async()=>{
+ const request=vi.fn().mockResolvedValue({kind:"changed"});
+ render(()=><WakeSettings status={{follow:{enabled:true,pending:[]},enabled:false,paused:null,hourly:12,daily:48,hourUsed:0,dayUsed:0,canManage:true}} canAssign generation={1} disabled={false} request={request} refresh={vi.fn()}/>);
+ fireEvent.click(screen.getByLabelText("Automatically review delegated worker reports"));
+ await waitFor(()=>expect(request).toHaveBeenCalledWith({kind:"configureFollow",enabled:false,generation:1}));
+});

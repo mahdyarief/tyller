@@ -63,7 +63,7 @@ it("keeps one message through queue, streaming, replacement and completion", asy
   expect(screen.getByRole("status").textContent).toContain("Working…");
   const streaming = [...running, record(5, "Hello", true)];
   update(streaming);
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("status").textContent).toContain("Working…");
   expect(screen.getByText("Hello")).toBeTruthy();
   update([...running, record(5, "Hello world"), turn(6, "completed")]);
   expect(screen.getByRole("article")).toBe(first);
@@ -203,5 +203,5 @@ it("retains offline report text across exit and task updates without inventing l
   expect(card.textContent).not.toContain("private-run");
   expect(screen.getByText("Terminal closed")).toBeTruthy();
   expect(screen.getByText("Finished")).toBeTruthy();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Open terminal|Open task/ })).toBeNull();
 });

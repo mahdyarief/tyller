@@ -36,7 +36,8 @@ send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontA
 send('stream_event',event=dict(type='content_block_delta',index=2,delta=dict(type='text_delta',text='part')))
 if p['user']=='hold':time.sleep(30)
 send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
-send('result',subtype='success',is_error=False,result='complete')
+if p['user']=='progress':send('tool_progress',tool_name='mcp__tyller__agent_wait')
+send('result',subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
 "#;
 
 fn fake(input: &str) -> Box<dyn Stream> {
@@ -153,4 +154,15 @@ fn chat_only_rejects_even_tyller_tools() {
     init["tools"] = json!([]);
     protocol.frame(init).unwrap();
     assert!(protocol.frame(json!({"type":"assistant","session_id":"s","message":{"content":[{"type":"tool_use","name":"mcp__tyller__task_list"}]}})).is_err());
+}
+
+#[test]
+fn result_after_tool_progress_is_not_dropped() {
+    let mut stream = fake("progress");
+    let mut next = || stream.next(Duration::from_secs(1)).unwrap().unwrap();
+    assert!(matches!(next(), Event::Delta { .. }));
+    assert!(matches!(next(), Event::FinalText { .. }));
+    assert!(matches!(next(), Event::Activity("tool")));
+    assert!(matches!(next(), Event::FinalText{text,..} if text=="file result"));
+    assert!(matches!(next(), Event::Ended(Outcome::Completed)));
 }

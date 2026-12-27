@@ -64,6 +64,15 @@ pub enum ChatAction {
     },
     Snapshot {},
     Archive {},
+    ConfigureFollow {
+        enabled: bool,
+        generation: u64,
+    },
+    ContinueWorker {
+        task: u32,
+        seq: u64,
+        generation: u64,
+    },
     ConfigureWake {
         enabled: bool,
         hourly: u32,
@@ -254,6 +263,9 @@ pub struct ChatPage {
 #[derive(Clone, Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatChanged {
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
     pub activation_epoch: u64,
     pub generation: u64,
     pub revision: u64,
@@ -427,17 +439,8 @@ pub enum Sharing {
     EmptyWithoutMemory,
 }
 
-#[derive(Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct WakeStatus {
-    pub enabled: bool,
-    pub hourly: u32,
-    pub daily: u32,
-    pub hour_used: u32,
-    pub day_used: u32,
-    pub paused: Option<String>,
-    pub can_manage: bool,
-}
+mod wake;
+pub use wake::*;
 
 #[derive(Debug, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]

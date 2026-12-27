@@ -1,0 +1,109 @@
+import { createEffect, createSignal, Show } from "solid-js";
+import { writeClipboardText } from "@/core/textClipboard";
+import { Button } from "@/ui/button";
+import { parseMarkdown } from "@/features/markdown/markdownContent";
+import { renderMarkdown } from "@/features/markdown/renderMarkdown";
+import type { HastNode } from "@/features/markdown/lib/assetPath";
+
+const allowed = new Set(
+  "p h1 h2 h3 h4 h5 h6 strong em del ul ol li pre code br hr blockquote table thead tbody tr th td".split(
+    " ",
+  ),
+);
+
+// A reply has no workspace file or image authority. Only pass web links
+// through to the preview's external link handler. Drop author attributes.
+function chatTree(node: HastNode): HastNode {
+  if (node.type === "text") return node;
+  if (node.tagName === "img")
+    return { type: "text", value: String(node.properties?.alt ?? "") };
+  const children = node.children?.map(chatTree);
+  const href = String(node.properties?.href ?? "");
+  if (node.tagName === "a" && /^https?:\/\//i.test(href))
+    return { type: "element", tagName: "a", properties: { href }, children };
+  return {
+    type: node.type,
+    tagName: node.tagName && allowed.has(node.tagName) ? node.tagName : "span",
+    children,
+  };
+}
+
+export function ChatMarkdown(props: { text: string; report?: boolean }) {
+  let box!: HTMLDivElement;
+  const [expanded, setExpanded] = createSignal(false);
+  const [copied, setCopied] = createSignal("");
+  const [long, setLong] = createSignal(false);
+  createEffect(
+    () => props.text,
+    (text) => {
+      const controller = new AbortController();
+      setCopied("");
+      try {
+        const { fragment } = renderMarkdown(chatTree(parseMarkdown(text)), {
+          path: "",
+          boundary: "",
+          signal: controller.signal,
+        });
+        for (const p of fragment.querySelectorAll("p"))
+          p.className = "w-full min-w-0";
+        for (const code of fragment.querySelectorAll("code"))
+          code.classList.add("[overflow-wrap:anywhere]");
+        box.replaceChildren(fragment);
+      } catch {
+        box.textContent = text;
+      }
+      if (props.report) {
+        const measure = () =>
+          setLong(
+            box.scrollHeight > 96 ||
+              text.length > 360 ||
+              text.split("\n").length > 5,
+          );
+        measure();
+        const observer =
+          typeof ResizeObserver !== "undefined"
+            ? new ResizeObserver(measure)
+            : undefined;
+        observer?.observe(box);
+        controller.signal.addEventListener("abort", () =>
+          observer?.disconnect(),
+        );
+      }
+      return () => controller.abort();
+    },
+  );
+  return (
+    <div class="group/reply min-w-0 max-w-full text-xs">
+      <div
+        ref={box}
+        class={
+          "min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_code]:bg-koma-active [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_th]:border [&_td]:px-2 [&_th]:px-2 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[13px] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold" +
+          (long() && !expanded() ? " max-h-24 overflow-hidden" : "")
+        }
+      />
+      <Show when={long()}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-expanded={expanded() ? "true" : "false"}
+          onClick={() => setExpanded(!expanded())}
+        >
+          {expanded() ? "Collapse report" : "Expand report"}
+        </Button>
+      </Show>
+      <Button
+        size="sm"
+        variant="ghost"
+        class="h-5 text-xs [@media(hover:hover)]:opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100"
+        onClick={() =>
+          void writeClipboardText(props.text).then(
+            () => setCopied("Copied"),
+            () => setCopied("Copy failed"),
+          )
+        }
+      >
+        {copied() || (props.report ? "Copy report" : "Copy answer")}
+      </Button>
+    </div>
+  );
+}

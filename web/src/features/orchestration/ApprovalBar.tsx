@@ -30,12 +30,12 @@ export function reviewing(key: string | undefined, task: string | null, run: str
     (current.tasks.some(id => String(id) === task) || (!!run && current.question === run));
 }
 
-const [destination, setDestination] = createSignal<{ key: string; node: HTMLDivElement; agents: () => Agent[] | undefined }>();
-export function DecisionSlot(props: { agents?: Agent[]; sessionKey: string; visible: boolean }) {
+const [destination, setDestination] = createSignal<{ key: string; node: HTMLDivElement; follow: () => boolean | undefined; agents: () => Agent[] | undefined }>();
+export function DecisionSlot(props: { follow?: boolean; agents?: Agent[]; sessionKey: string; visible: boolean }) {
   let node!: HTMLDivElement;
   createEffect(() => props.visible, (visible) => {
     if (!visible) return;
-    setDestination({ key: props.sessionKey, node, agents: () => props.agents });
+    setDestination({ key: props.sessionKey, node, follow: () => props.follow, agents: () => props.agents });
     return () => { setDestination((old) => old?.node === node ? undefined : old); };
   });
   return <div ref={node} class="empty:hidden" />;
@@ -198,6 +198,7 @@ function Bar(props: ApprovalBarProps) {
             )}
           </For>
           <p>Workers can change files and use your paid quota.</p>
+          <Show when={destination()?.follow()}><p>The Coordinator will automatically review this worker’s report if permitted.</p></Show>
         </Show>
         <For each={shown()}>
           {(member) => (

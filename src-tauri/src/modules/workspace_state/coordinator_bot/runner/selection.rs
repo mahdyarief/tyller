@@ -4,6 +4,7 @@ use context::Policy;
 mod prepare;
 
 pub(super) struct Job {
+    pub(super) review: Option<(u32, String)>,
     pub(super) include_memory: bool,
     pub(super) automatic: bool,
     pub(super) resume: Option<String>,
@@ -42,7 +43,8 @@ struct Checkpoint {
 
 impl Checkpoint {
     fn matches(&self, job: &Job) -> bool {
-        job.engine.entry().is_some_and(|e| e.resume)
+        job.review.is_none()
+            && job.engine.entry().is_some_and(|e| e.resume)
             && self.engine == job.engine
             && self.key.space == job.key.space
             && self.key.activation == job.key.activation

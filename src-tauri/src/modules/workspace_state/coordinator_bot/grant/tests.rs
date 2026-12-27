@@ -3,6 +3,7 @@ use std::time::Duration;
 
 fn grant() -> Grant {
     Grant {
+        review: None,
         key: TurnKey {
             space: SpaceKey {
                 id: "s".into(),
@@ -211,5 +212,29 @@ fn every_bridge_operation_requires_current_space_and_generation() {
         assert!(permit
             .validate(&id.entries.lock().unwrap(), &id.key, &revision())
             .is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn review_actions_are_bound_to_the_approved_task_and_worker() {
+    use serde_json::json;
+    use ReadTool::*;
+    let mut g = grant();
+    g.review = Some((7, "r".into()));
+    g.tools = vec![TaskList, TaskUpdate, TaskSend, AgentSpawn];
+    let id = connect(Arc::new(Mutex::new(Entries::default())), g, 7);
+    for (tool, args, allowed) in [
+        (TaskUpdate, json!({"task":7,"status":"done"}), true),
+        (TaskUpdate, json!({"task":8,"status":"done"}), false),
+        (TaskUpdate, json!({"task":7,"status":"canceled"}), false),
+        (AgentSpawn, json!({"task":7,"newWorker":true}), true),
+        (AgentSpawn, json!({"task":8,"newWorker":true}), false),
+        (TaskSend, json!({"id":"r"}), true),
+        (TaskSend, json!({"id":"other"}), false),
+        (Direct, json!({}), false),
+        (Memory, json!({}), false),
+    ] {
+        assert_eq!(review::restrict(&id, tool, &args).is_ok(), allowed)
     }
 }

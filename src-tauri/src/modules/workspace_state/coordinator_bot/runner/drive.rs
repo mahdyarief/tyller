@@ -142,6 +142,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             w.active = None;
             let change = w.refresh()?;
             if state == TurnState::Completed
+                && job.review.is_none()
                 && w.queue.is_empty()
                 && !w.memory.changed
                 && job.include_memory
@@ -183,6 +184,7 @@ fn known_reason(reason: &str) -> Option<&str> {
         | "engine_spawn_failed"
         | "engine_startup_failed"
         | "stale_context"
+        | "incomplete_reply"
         | "engine_operation_denied" => Some(reason),
         _ => None,
     }
@@ -197,20 +199,26 @@ fn pump(
 ) -> Result<Outcome, String> {
     let mut last = Instant::now();
     let mut started = false;
+    let mut first = true;
     loop {
         let event = stream.next(POLL);
         if !with_writer(slot, |w| live(w, job, host))? {
             return Ok(Outcome::Interrupted);
         }
+        let mut phase = None;
         match event {
             Ok(Some(Event::Started { thread, turn }))
                 if !started && !thread.is_empty() && !turn.is_empty() =>
             {
                 with_writer(slot, |w| w.memory.delivered(&job.context))?;
                 output.thread = Some(thread);
+                phase = Some("working");
                 started = true
             }
-            Ok(Some(Event::Delta { item, text })) if started => output.update(item, text, false)?,
+            Ok(Some(Event::Activity(name))) if started => phase = Some(name),
+            Ok(Some(Event::Delta { item, text })) if started => {
+                output.update(item, text, false)?;
+            }
             Ok(Some(Event::FinalText { item, text })) if started => {
                 output.update(item, text, true)?
             }
@@ -220,11 +228,25 @@ fn pump(
             Err(_) if !started => return Ok(Outcome::Failed("engine_startup_failed".into())),
             _ => return Ok(Outcome::Uncertain),
         }
-        if last.elapsed() >= PERIOD && output.dirty {
+        if let Some(name) = phase {
+            let change = with_writer(slot, |w| {
+                if w.change.activity.as_deref() == Some(name) || !live(w, job, host)? {
+                    return Ok(None);
+                }
+                w.change.activity = Some(name.into());
+                Ok(Some(w.change.clone()))
+            })?;
+            if let Some(change) = change {
+                host.notify(&job.key.space, &change);
+            }
+        }
+        if (first || last.elapsed() >= PERIOD) && output.dirty {
+            first = false;
             let change = with_writer(slot, |w| {
                 if !live(w, job, host)? {
                     return Err(STALE.into());
                 }
+                w.change.activity = Some("writing".into());
                 output.write(w, &job.key.turn, true)?;
                 w.refresh()
             })?;

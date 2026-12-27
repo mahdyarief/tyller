@@ -6,7 +6,8 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
 import { historyLabel, name } from "./Engine";
 import { reviewing } from "../ApprovalBar";
-import { TaskCard } from "./Events";
+import { ChatMarkdown } from "./ChatMarkdown";
+import { TaskCard, activeWorker } from "./Events";
 import type { HistoryEntry } from "./history";
 import { directTitle } from "./Policy";
 import { wakeLabel } from "./Wake";
@@ -27,6 +28,8 @@ function recovery(reason: string | null | undefined, agent: string) {
       return "Model unavailable. Choose the CLI default or another model.";
     case "stale_context":
       return "Settings changed. Check the agent and send a new message.";
+    case "incomplete_reply":
+      return "The agent stopped after a progress update. No result was returned. For file checks, ask for a worker.";
     case "engine_operation_denied":
       return "An action was blocked. Review permissions before continuing.";
     case "engine_version_failed":
@@ -55,7 +58,13 @@ function recovery(reason: string | null | undefined, agent: string) {
   }
 }
 
-function Progress(props: { agent: string; row: HistoryEntry }) {
+function Progress(props: {
+  agent: string;
+  row: HistoryEntry;
+  activity?: string | null;
+  session?: WorkerSession;
+  switchAgent?: () => void;
+}) {
   const [now, setNow] = createSignal(Date.now());
   createEffect(
     () => props.row.started,
@@ -67,12 +76,42 @@ function Progress(props: { agent: string; row: HistoryEntry }) {
   );
   const seconds = () =>
     props.row.started ? Math.floor((now() - props.row.started) / 1000) : 0;
+  const [last, setLast] = createSignal(Date.now());
+  createEffect(
+    () => [props.activity, props.row.answer?.join("")],
+    (_, previous) => {
+      if (previous) setLast(Date.now());
+    },
+  );
+  const stalled = () => now() - last() >= 20000;
+  const label = () => {
+    const worker = activeWorker(props.session);
+    if (worker) return "Waiting for worker · " + worker;
+    if (stalled()) return "No recent update from " + props.agent;
+    switch (props.activity) {
+      case "thinking":
+        return "Thinking…";
+      case "tool":
+        return "Using a tool…";
+      case "writing":
+        return "Writing…";
+      case "working":
+        return props.agent + " is working…";
+      default:
+        return props.row.state === "running"
+          ? "Working…"
+          : "Waiting for " + props.agent + "…";
+    }
+  };
   return (
     <p role="status" class="text-koma-dim">
-      {props.row.state === "running"
-        ? "Working…"
-        : `Waiting for ${props.agent}…`}
-      <Show when={seconds() > 0}> · {seconds()}s</Show>
+      {label()}
+      <Show when={seconds() >= 3}> · {seconds()}s</Show>
+      <Show when={stalled() && props.switchAgent}>
+        <Button size="sm" variant="ghost" onClick={() => props.switchAgent?.()}>
+          Switch agent
+        </Button>
+      </Show>
     </p>
   );
 }
@@ -107,34 +146,17 @@ function Details(props: { agents?: Agent[]; row: HistoryEntry }) {
   );
 }
 
-// Keep untrusted replies as text. Only decorate complete single-backtick spans.
-function Answer(props: { text: string }) {
-  const parts = () => props.text.split(/(?<!`)`([^`\n]+)`(?!`)/);
-  return (
-    <p class="w-full min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
-      <For each={parts()} keyed={false}>
-        {(part, index) =>
-          index % 2 ? (
-            <code class="rounded bg-koma-active px-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {part()}
-            </code>
-          ) : (
-            <span>{part()}</span>
-          )
-        }
-      </For>
-    </p>
-  );
-}
-
-export function HistoryRow(props: {
-  compose?: () => void;
-  switchAgent?: () => void;
-  memory?: Memory;
-  row: HistoryEntry;
-  session?: WorkerSession;
-  agents?: Agent[];
-}) {
+export function HistoryRow(
+  props: import("./Events").ReviewProps & {
+    activity?: string | null;
+    compose?: () => void;
+    switchAgent?: () => void;
+    memory?: Memory;
+    row: HistoryEntry;
+    session?: WorkerSession;
+    agents?: Agent[];
+  },
+) {
   const row = () => props.row;
   const agent = () => name(row().record.engine, props.agents);
   const marker = () => {
@@ -185,7 +207,7 @@ export function HistoryRow(props: {
     return reviewing(props.session?.key, worker.task, worker.run);
   };
   const waiting = () =>
-    !row().answer &&
+    (!row().answer || !!props.activity || !!row().partial) &&
     (row().state === "queued" ||
       row().state === "accepted" ||
       row().state === "running");
@@ -225,7 +247,14 @@ export function HistoryRow(props: {
         )}
       </Show>
       <Show when={row().worker && !covered()}>
-        <TaskCard agents={props.agents} row={row()} session={props.session} />
+        <TaskCard
+          review={props.review}
+          resume={props.resume}
+          compose={props.compose}
+          agents={props.agents}
+          row={row()}
+          session={props.session}
+        />
       </Show>
       <Show when={notice()}>
         {(text) => <p class="text-koma-dim">{text()}</p>}
@@ -236,7 +265,7 @@ export function HistoryRow(props: {
             <Show when={row().showAgent}>
               <strong class="text-koma-dim">{agent()}</strong>
             </Show>
-            <Answer text={answer().join("")} />
+            <ChatMarkdown text={answer().join("")} />
             <Show when={row().truncated}>
               <p class="text-koma-dim">Reply shortened</p>
             </Show>
@@ -244,7 +273,13 @@ export function HistoryRow(props: {
         )}
       </Show>
       <Show when={waiting()}>
-        <Progress agent={agent()} row={row()} />
+        <Progress
+          agent={agent()}
+          row={row()}
+          activity={props.activity}
+          session={props.session}
+          switchAgent={props.switchAgent}
+        />
       </Show>
       <Show when={failure() && !row().previousFailure}>
         <div class="rounded-lg border border-koma-border p-2">
