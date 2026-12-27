@@ -1,3 +1,4 @@
+import { type Memory, MemoryRow } from "./Memory";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
@@ -78,7 +79,7 @@ function Details(props: { agents?: Agent[]; row: HistoryEntry }) {
           : "Technical details"}
       </summary>
       <Show when={open()}>
-        <For each={props.row.events} keyed={(event) => event.seq}>
+        <For each={props.row.events.filter(event => event.item.kind !== "memoryUpdated")} keyed={(event) => event.seq}>
           {(event) => (
             <p class="whitespace-pre-wrap">
               {historyLabel(event(), props.agents).filter(Boolean).join(" · ")}
@@ -91,6 +92,7 @@ function Details(props: { agents?: Agent[]; row: HistoryEntry }) {
 }
 
 export function HistoryRow(props: {
+  memory?: Memory;
   row: HistoryEntry;
   session?: WorkerSession;
   agents?: Agent[];
@@ -169,7 +171,12 @@ export function HistoryRow(props: {
             : "Waiting for approval"}
         </p>
       </Show>
-      <Show when={row().events.some(event => event.item.kind !== "turn" && event.item.kind !== "worker") || row().state === "failed" || row().state === "uncertain"}>
+      <Show when={props.memory}>{(memory) =>
+        <For each={row().events.filter(event => event.item.kind === "memoryUpdated")} keyed={event => event.seq}>
+          {(event) => <MemoryRow memory={memory()} record={event()} />}
+        </For>
+      }</Show>
+      <Show when={row().events.some(event => event.item.kind !== "memoryUpdated" && event.item.kind !== "turn" && event.item.kind !== "worker") || row().state === "failed" || row().state === "uncertain"}>
         <Details agents={props.agents} row={row()} />
       </Show>
     </article>

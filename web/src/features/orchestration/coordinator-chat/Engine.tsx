@@ -55,10 +55,9 @@ export function historyLabel(record: ChatRecord_Serialize, agents?: Agent[]) {
 
 type Preview = Extract<ChatReply_Serialize, { kind: "preview" }>;
 const stale = "The agent changed on another device. Review before sending.";
-const sharingOptions: [Sharing, string][] = [
-  ["withoutNotes", "Recent conversation and tasks"],
-  ["full", "Also include approved notes"],
-  ["empty", "Start without prior context"],
+const sharingOptions: [boolean, string][] = [
+  [true, "Recent conversation and tasks"],
+  [false, "Start without prior context"],
 ];
 
 export function EngineSelector(props: {
@@ -74,7 +73,11 @@ export function EngineSelector(props: {
     choice: Choice;
     stamp: string;
   }>();
-  const [sharing, setSharing] = createSignal<Sharing>("withoutNotes");
+  const [history, setHistory] = createSignal(true);
+  const [memory, setMemory] = createSignal(true);
+  const sharing = (): Sharing => history()
+    ? memory() ? "full" : "withoutNotes"
+    : memory() ? "empty" : "emptyWithoutMemory";
   const [saving, setSaving] = createSignal(false);
   const [notice, setNotice] = createSignal("");
   const active = (): Choice =>
@@ -165,7 +168,8 @@ export function EngineSelector(props: {
         data.model !== choice.modelId
       )
         return failed();
-      setSharing("withoutNotes");
+      setHistory(true);
+      setMemory(true);
       setReview({
         data,
         choice,
@@ -256,21 +260,25 @@ export function EngineSelector(props: {
                       type="radio"
                       name="sharing"
                       disabled={saving()}
-                      checked={sharing() === value}
-                      onChange={() => setSharing(value)}
+                      checked={history() === value}
+                      onChange={() => setHistory(value)}
                     />
                     {label}
                   </label>
                 )}
               </For>
+              <label class="flex items-center gap-2 max-sm:min-h-11">
+                <input type="checkbox" checked={memory()} disabled={saving()}
+                  onChange={(event) => setMemory(event.currentTarget.checked)} />
+                Include memory
+              </label>
+              <p class="text-koma-dim">Applies to the first message only. Instructions are always included.</p>
               <details>
                 <summary class="cursor-pointer">Show context</summary>
                 <pre class="max-h-52 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {sharing() === "empty"
-                    ? "No previous context."
-                    : sharing() === "full"
-                      ? p().data.full
-                      : p().data.without_notes}
+                  {(history()
+                    ? memory() ? p().data.full : p().data.without_notes
+                    : memory() ? p().data.empty : p().data.empty_without_memory) || "No previous context."}
                 </pre>
               </details>
               <div class="flex flex-wrap gap-2">

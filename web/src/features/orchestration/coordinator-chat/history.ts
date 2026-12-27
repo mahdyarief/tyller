@@ -56,6 +56,8 @@ export function describe(item: ChatItem_Serialize, label: string) {
         item.run ? `Worker · ${item.run}` : `Task #${item.task}`,
         item.summary,
       ];
+    case "memoryUpdated":
+      return ["Memory updated", item.fact];
     case "engineChanged":
       return ["Engine changed", label];
     case "effectStarted":

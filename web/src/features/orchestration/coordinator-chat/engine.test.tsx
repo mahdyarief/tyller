@@ -18,7 +18,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { EngineSelector, historyLabel } from "./Engine";
 import { record, reply } from "./fixtures";
 
-afterEach(cleanup);
+afterEach(() => {cleanup(); vi.unstubAllGlobals();});
 
 function models(engine: string) {
   return {
@@ -51,7 +51,8 @@ it("labels history and explains recovery without raw engine diagnostics", () => 
     ).toContain(action);
   }
 });
-it("requires confirmation of the selected preview and can omit all context", async () => {
+it.each(["full", "withoutNotes", "empty", "emptyWithoutMemory"])("confirms the selected preview with %s", async (sharing) => {
+  vi.stubGlobal("matchMedia", () => ({matches:true}));
   const request = vi
     .fn()
     .mockResolvedValueOnce(models("codex"))
@@ -60,7 +61,7 @@ it("requires confirmation of the selected preview and can omit all context", asy
       kind: "preview", model: null,
       review: "r",
       full: "notes included",
-      without_notes: "just tasks",
+      without_notes: "just tasks", empty: "memory only", empty_without_memory: "",
     })
     .mockResolvedValueOnce({ kind: "changed" });
   const refresh = vi.fn();
@@ -80,12 +81,18 @@ it("requires confirmation of the selected preview and can omit all context", asy
   const dialog = (await screen.findByText("Show context")).closest("details");
   expect(dialog?.open).toBe(false);
   fireEvent.click(screen.getByText("Show context"));
-  await screen.findByText("just tasks");
-  expect(request).toHaveBeenCalledTimes(3);
-  fireEvent.click(screen.getByLabelText("Also include approved notes"));
   await screen.findByText("notes included");
-  fireEvent.click(screen.getByLabelText("Start without prior context"));
-  await screen.findByText("No previous context.");
+  expect(request).toHaveBeenCalledTimes(3);
+  const tick = screen.getByLabelText("Include memory") as HTMLInputElement;
+  expect(tick.checked).toBe(true);
+  if (sharing === "empty" || sharing === "emptyWithoutMemory") {
+    fireEvent.click(screen.getByLabelText("Start without prior context"));
+    await screen.findByText("memory only");
+  }
+  if (sharing === "withoutNotes" || sharing === "emptyWithoutMemory") {
+    fireEvent.click(tick);
+    await screen.findByText(sharing === "withoutNotes" ? "just tasks" : "No previous context.");
+  }
   fireEvent.click(screen.getByText("Confirm switch"));
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   expect(request).toHaveBeenLastCalledWith({
@@ -93,7 +100,7 @@ it("requires confirmation of the selected preview and can omit all context", asy
     engine: "claude",
     generation: 2,
     review: "r",
-    sharing: "empty",
+    sharing,
   });
 });
 const ready = coordinatorReply({

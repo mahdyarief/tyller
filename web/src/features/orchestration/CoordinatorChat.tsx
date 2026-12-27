@@ -1,3 +1,4 @@
+import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { DecisionSlot } from "./ApprovalBar";
 import { PolicyPanel, Readiness, WorkerConsent } from "./coordinator-chat/Policy";
@@ -269,6 +270,9 @@ function Conversation(props: CoordinatorChatProps) {
       refresh();
     }
   }
+  const memory = createMemory({request, refresh, active, space, records: () => history().records,
+    generation: () => snapshot()?.change.generation ?? 0,
+    writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   const [settings, setSettings] = createSignal(false);
   let composer: HTMLTextAreaElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
@@ -287,15 +291,17 @@ function Conversation(props: CoordinatorChatProps) {
         <Show when={props.toggleTasks}>
           <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Tasks</Button>
         </Show>
-        <Show when={access()?.delegation === "allowWorkers" || props.controls || (snapshot()?.available && (wake() || manager())) || wake()?.enabled}>
+        <Show when={snapshot() || props.controls}>
           <Button variant="ghost" size="icon-sm" aria-label="Chat settings" title="Conversation settings"
             aria-expanded={settings() ? "true" : "false"} onClick={() => setSettings(!settings())}>
             <Icon icon={Settings01Icon} size={16} />
           </Button>
         </Show>
       </header>
+      <MemoryDialog memory={memory} />
       <Show when={settings()}>
         <div class="max-h-[50%] min-w-0 space-y-2 overflow-auto rounded-lg border border-koma-border p-3">
+          <Button size="sm" variant="ghost" disabled={!active()} onClick={() => { setSettings(false); memory.open("index"); }}>Memory</Button>
           <Button size="sm" variant="ghost" onClick={() => { setSettings(false); composer?.focus(); }}>Close settings</Button>
           <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
             {(status) => (
@@ -386,7 +392,7 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <HistoryRow agents={access()?.agents} row={row()} session={props.session} />}
+                {(row) => <HistoryRow memory={memory} agents={access()?.agents} row={row()} session={props.session} />}
               </For>
               <Show when={fallbackStatus(current(), history())}>
                 {(status) => <p role="status">{status()}</p>}
