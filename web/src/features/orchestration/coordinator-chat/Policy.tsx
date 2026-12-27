@@ -1,12 +1,13 @@
 import type {
   ChatAction,
+  ChatAccess_Serialize,
   ChatItem_Serialize,
   ChatReply_Serialize,
   ChatSnapshot_Serialize,
 } from "@/core/bindings";
 import { Select } from "@/ui/select";
 import { Button } from "@/ui/button";
-import { createEffect, createSignal, For, Show, onCleanup } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 type Edit = Extract<ChatAction, { kind: "policy" }>["edit"];
 type Row = Extract<ChatReply_Serialize, { kind: "policy" }>["rows"][number];
@@ -38,6 +39,9 @@ export function directTitle(item: ChatItem_Serialize) {
 
 export function PolicyPanel(props: {
   snapshot: ChatSnapshot_Serialize;
+  mode?: "decisions" | "settings";
+  canApprove?: boolean;
+  refresh?: () => void;
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
 }) {
   const [rows, setRows] = createSignal<Row[]>([]);
@@ -64,6 +68,7 @@ export function PolicyPanel(props: {
       });
       if (serial !== sequence || current !== generation()) return;
       if (reply.kind !== "policy") throw Error();
+      if (edit.kind === "decide") props.refresh?.();
       received = Date.now();
       setNow(received);
       setAvailable(!reply.unavailable);
@@ -89,20 +94,28 @@ export function PolicyPanel(props: {
     setMessage("");
     if (open()) list();
   });
-  createEffect(
-    () =>
-      props.snapshot.page.records.filter((r) => r.item.kind === "tool").at(-1)
-        ?.seq,
-    (seq) => {
-      if (seq) list();
-    },
-  );
+  createEffect(() => {
+    if (props.mode === "settings") return;
+    if (props.mode === "decisions") {
+      if (props.snapshot.state === "awaitingApproval") return props.snapshot.change.revision;
+      return;
+    }
+    return props.snapshot.page.records.filter((r) => r.item.kind === "tool").at(-1)?.seq;
+  }, (revision) => {
+    if (revision !== undefined) list();
+    else if (props.mode === "decisions") {
+      sequence++;
+      setRows([]);
+      setBusy(false);
+      setMessage("");
+    }
+  });
   createEffect(
     () => rows().length > 0,
     (active) => {
       if (!active) return;
       const timer = setInterval(() => setNow(Date.now()), 1000);
-      onCleanup(() => clearInterval(timer));
+      return () => clearInterval(timer);
     },
   );
   const remaining = (row: Row) =>
@@ -132,29 +145,30 @@ export function PolicyPanel(props: {
   }
   return (
     <section aria-label="Direct actions" class="grid min-w-0 gap-2">
-      <For each={visible().filter((row) => row.pending)}>
+      <For each={visible().filter((row) => row.pending && props.mode !== "settings")}>
         {(row) => (
           <fieldset
             class="grid min-w-0 gap-2 rounded border border-koma-border p-3"
             aria-label="Approval request"
           >
+            <Show when={props.canApprove === false || !props.snapshot.canAssign}><p>Ask the Space owner to review this request.</p></Show>
             <strong>Allow this action? · {remaining(row)}s left</strong>
-            <pre class="max-h-48 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <pre class="max-h-24 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
               {row.detail}
             </pre>
-            <div class="flex flex-wrap gap-2">
+            <div class="sticky bottom-0 flex flex-wrap gap-2 bg-koma-panel max-sm:[&_button]:min-h-11">
               <Button
-                disabled={busy() || !props.snapshot.canAssign}
+                disabled={busy() || !props.snapshot.canAssign || props.canApprove === false}
                 onClick={() =>
                   void send({ kind: "decide", id: row.id, choice: "once" })
                 }
               >
                 Allow once
               </Button>
-              <Show when={row.task != null}>
+              <Show when={row.task != null && !props.mode}>
                 <Button
                   variant="outline"
-                  disabled={busy() || !props.snapshot.canAssign}
+                  disabled={busy() || !props.snapshot.canAssign || props.canApprove === false}
                   onClick={() =>
                     void send({ kind: "decide", id: row.id, choice: "task" })
                   }
@@ -164,7 +178,7 @@ export function PolicyPanel(props: {
               </Show>
               <Button
                 variant="outline"
-                disabled={busy() || !props.snapshot.canAssign}
+                disabled={busy() || !props.snapshot.canAssign || props.canApprove === false}
                 onClick={() =>
                   void send({ kind: "decide", id: row.id, choice: "deny" })
                 }
@@ -175,6 +189,7 @@ export function PolicyPanel(props: {
           </fieldset>
         )}
       </For>
+      <Show when={props.mode !== "decisions"}>
       <details
         onToggle={(event) => {
           setOpen(event.currentTarget.open);
@@ -300,9 +315,98 @@ export function PolicyPanel(props: {
           </form>
         </Show>
       </details>
+      </Show>
       <Show when={message()}>
         <p role="alert">{message()}</p>
       </Show>
     </section>
+  );
+}
+
+export function WorkerConsent(props: {
+  access: ChatAccess_Serialize;
+  spaceId: string;
+  space: string;
+  epoch: number;
+  refresh: () => void;
+}) {
+  const [saving, setSaving] = createSignal(false);
+  const [notice, setNotice] = createSignal("");
+  const allowed = () => props.access.delegation === "allowWorkers" && props.access.rights.manage && props.epoch === 0;
+  async function enable() {
+    if (saving() || !allowed()) return;
+    setSaving(true);
+    setNotice("");
+    try {
+      const { commands } = await import("@/core/commands");
+      if (!allowed()) { setSaving(false); return; }
+      await commands.workspaceCommand({
+        kind: "setOrchestration", spaceId: props.spaceId, enabled: true,
+        expectedRevision: 0, activationEpoch: props.epoch,
+      });
+      setNotice("Waiting for the Space to update…");
+    } catch {
+      setNotice("Could not confirm the change. Check Space settings.");
+      setSaving(false);
+    }
+    props.refresh();
+  }
+  return (
+    <Show when={allowed()} fallback={<>
+      <Show when={props.access.delegation === "askOwner"}>
+        <p>Ask the Space owner to allow workers.</p>
+      </Show>
+      <Show when={props.access.delegation === "allowCommands"}>
+        <p>Worker starts need separate permission for agent commands in Space settings.</p>
+      </Show>
+    </>}>
+      <section aria-label="Worker permission" class="rounded-lg border border-koma-border p-2">
+        <strong>Allow workers in {props.space}?</strong>
+        <p>Enable worker coordination for this Space. Agent commands need separate permission.</p>
+        <Button class="mt-1 max-sm:min-h-11" disabled={saving()} onClick={() => void enable()}>
+          {saving() ? "Enabling…" : "Allow workers"}
+        </Button>
+        <Show when={notice()}><p role="status">{notice()}</p></Show>
+      </section>
+    </Show>
+  );
+}
+
+export function Readiness(props: {
+  access?: ChatAccess_Serialize;
+  agent: string;
+  snapshot: ChatSnapshot_Serialize;
+  refresh: () => void;
+}) {
+  const reason = () => props.access?.reason ?? (props.snapshot.readOnly ? "readOnly"
+    : !props.snapshot.canAssign ? "viewOnly" : "launcherUnavailable");
+  const reasons = () => ({
+    disabled: "Chat is off for this Space.",
+    viewOnly: "View only.",
+    readOnly: "Chat history is read-only.",
+    agentDisabled: `${props.agent} is disabled.`,
+    launcherUnavailable: `${props.agent} is unavailable.`,
+    bridgeUnavailable: `Tyller could not connect to ${props.agent}.`,
+    settingsUnavailable: "Space settings are unavailable.",
+  });
+  const action = () => props.access?.action ?? (reason() === "viewOnly" ? "askOwner"
+    : reason() === "readOnly" ? "checkStorage" : "chooseAgent");
+  const remedies = {
+    askOwner: "Ask the Space owner for permission to send messages.",
+    checkStorage: "Check chat storage on the host.",
+    checkSettings: "Check Space settings.",
+    chooseAgent: "Choose an available agent below.",
+    restartApp: "Restart Tyller.",
+  };
+  return (
+    <div role="status" class="rounded-lg border border-koma-border p-2">
+      {reasons()[reason()]}{" "}
+      {action() === "chooseAgent" && !props.access?.agents.some(a => a.available && a.id !== props.snapshot.engine)
+        ? `Install or sign in to ${props.agent} on the host.`
+        : remedies[action()]}
+      <Show when={action() !== "askOwner"}>
+        <Button size="sm" variant="ghost" onClick={props.refresh}>Check again</Button>
+      </Show>
+    </div>
   );
 }

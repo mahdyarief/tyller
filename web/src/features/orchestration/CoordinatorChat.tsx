@@ -1,4 +1,5 @@
-import { PolicyPanel } from "./coordinator-chat/Policy";
+import { DecisionSlot } from "./ApprovalBar";
+import { PolicyPanel, Readiness, WorkerConsent } from "./coordinator-chat/Policy";
 import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
@@ -21,7 +22,7 @@ import type { Element } from "solid-js";
 import type { WorkerSession } from "./WorkerPanel";
 import { latest, prepend, rows, turnStatus } from "./coordinator-chat/history";
 import type {
-  ChatChanged,
+  ChatAccess_Serialize, ChatChanged,
   WakeStatus_Serialize,
   ChatEngine,
   ChatSnapshot_Serialize,
@@ -38,7 +39,6 @@ export interface CoordinatorChatProps {
   controls?: () => Element;
   focused?: number;
   toggleTasks?: () => void;
-  openTerminal?: () => void;
   spaceId: string;
   activationEpoch: number;
 }
@@ -76,6 +76,7 @@ function Conversation(props: CoordinatorChatProps) {
     () => scope.spaceId,
     (id) => state.useTopic(`chat:${id}`) as { value?: ChatChanged },
   );
+  const [access, setAccess] = createSignal<ChatAccess_Serialize>();
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [wake, setWake] = createSignal<WakeStatus_Serialize>();
   const [catalog, setCatalog] = createSignal<ChatEngine[]>([]);
@@ -132,7 +133,7 @@ function Conversation(props: CoordinatorChatProps) {
       const follow =
         !log || log.scrollHeight - log.scrollTop - log.clientHeight < 32;
       setHistory((old) => latest(old, next.page));
-      if (next.state === "awaitingApproval" && snapshot()?.state !== next.state && result.policy_access) setSettings(true);
+      setAccess(result.access ?? undefined);
       setSnapshot(next);
       setWake(result.wake ?? undefined);
       setCatalog(result.engines ?? []);
@@ -204,7 +205,7 @@ function Conversation(props: CoordinatorChatProps) {
     try {
       const result = await chatRequest(scope, { kind: "archive" });
       if (result.kind !== "archived") throw Error();
-      setNotice("Saved a private copy in " + result.path);
+      setNotice(`Saved a private copy in ${result.path}`);
     } catch {
       setNotice("Could not archive this chat.");
     } finally {
@@ -213,16 +214,18 @@ function Conversation(props: CoordinatorChatProps) {
     }
   }
   const writable = () => snapshot() && !snapshot()?.readOnly;
-  const canSend = () => writable() && snapshot()?.canAssign === true;
+  const space = () => props.session?.props.name || "this Space";
+  const canSend = () => writable() && snapshot()?.canAssign === true && snapshot()?.available &&
+    (access()?.ready ?? true) && (access()?.rights.send ?? true);
   const canStop = () =>
-    writable() && snapshot()?.canStop === true && snapshot()?.activeTurn;
+    writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
   const tooLong = () => new TextEncoder().encode(draft()).length > 32768;
   const stale = () =>
     retry() && retry()?.generation !== snapshot()?.change.generation;
   const enabled = () =>
     active() &&
     !busy() &&
-    snapshot()?.available &&
+    canSend() &&
     !stale() &&
     !!draft().trim() &&
     !tooLong();
@@ -266,6 +269,8 @@ function Conversation(props: CoordinatorChatProps) {
   }
   const [settings, setSettings] = createSignal(false);
   let composer: HTMLTextAreaElement | undefined;
+  const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
+  createEffect(() => props.focused, (focus) => { if (focus === 0) setSettings(false); });
   createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
     if (focus) queueMicrotask(() => {
       composer?.focus({ preventScroll: true });
@@ -273,23 +278,15 @@ function Conversation(props: CoordinatorChatProps) {
     });
   });
   return (
-    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-hidden bg-koma-panel p-3 text-xs text-koma-fg">
+    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-panel p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg"
+      onKeyDown={(e) => { if (settings() && e.key === "Escape") { e.stopPropagation(); setSettings(false); composer?.focus(); } }}>
       <header class="flex flex-wrap items-center gap-2">
-        <strong class="mr-auto">Coordinator</strong>
+        <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
         <Show when={props.toggleTasks}>
-          <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Agents &amp; tasks</Button>
-        </Show>
-        <Show when={canStop()}>
-          <Button
-            variant="outline"
-            disabled={!active() || busy()}
-            onClick={() => void mutate(true)}
-          >
-            Stop
-          </Button>
+          <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Tasks</Button>
         </Show>
         <Show when={props.controls || (snapshot()?.available && (wake() || manager())) || wake()?.enabled}>
-          <Button variant="ghost" size="icon-sm" aria-label="Chat settings"
+          <Button variant="ghost" size="icon-sm" aria-label="Chat settings" title="Conversation settings"
             aria-expanded={settings() ? "true" : "false"} onClick={() => setSettings(!settings())}>
             <Icon icon={Settings01Icon} size={16} />
           </Button>
@@ -297,11 +294,12 @@ function Conversation(props: CoordinatorChatProps) {
       </header>
       <Show when={settings()}>
         <div class="max-h-[50%] min-w-0 space-y-2 overflow-auto rounded-lg border border-koma-border p-3">
+          <Button size="sm" variant="ghost" onClick={() => { setSettings(false); composer?.focus(); }}>Close settings</Button>
           <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
             {(status) => (
               <WakeSettings
                 status={status()}
-                generation={snapshot()!.change.generation}
+                generation={snapshot()?.change.generation ?? 0}
                 disabled={!writable() || busy()}
                 canAssign={!!canSend() && !!snapshot()?.available}
                 tasks={props.session?.catalog()?.tasks}
@@ -312,7 +310,7 @@ function Conversation(props: CoordinatorChatProps) {
           </Show>
           <Show when={active() && manager() && writable() && snapshot()?.available && snapshot()}>
             {(current) => (
-              <PolicyPanel
+              <PolicyPanel mode="settings"
                 snapshot={current()}
                 request={(action) => chatRequest(scope, action)}
               />
@@ -341,29 +339,10 @@ function Conversation(props: CoordinatorChatProps) {
       <Show when={snapshot()}>
         {(current) => (
           <>
-            <Show when={!current().available}>
-              <p role="status">
-                {name(current().engine)} is unavailable.{" "}
-                Chat requires the verified launcher on Linux x64 with{" "}
-                {current().engine === "codex"
-                  ? "Codex 0.180.0 and its code-mode host"
-                  : "Claude Code 2.1.358"}.
-                Restart Tyller after installation or switch to another available engine.
-                {" "}You can still read history and use the manual terminal coordinator.
-              </p>
-              <Show when={props.openTerminal}>
-                <Button variant="outline" onClick={() => { setSettings(true); queueMicrotask(() => props.openTerminal?.()); }}>Open terminal coordinator</Button>
-              </Show>
-            </Show>
             <Show when={current().available && current().cliOnly}>
               <p role="status">
                 CLI restrictions only. The host sandbox is unavailable. Shell, file edits and
                 approval prompts are disabled. Only Tyller tools are connected.
-              </p>
-            </Show>
-            <Show when={current().readOnly}>
-              <p role="alert">
-                Chat history needs repair. This chat is read-only.
               </p>
             </Show>
             <Show when={current().storageWarning}>
@@ -397,7 +376,19 @@ function Conversation(props: CoordinatorChatProps) {
               <For
                 each={rows(history().records)}
                 keyed={(r) => r.seq}
-                fallback={<p class="text-koma-dim">Send a message to start coordinating this Space.</p>}
+                fallback={
+                  <div class="mx-auto flex max-w-lg flex-col items-start gap-2 py-4">
+                    <p class="text-koma-dim">{props.session?.props.name}</p>
+                    <strong class="text-base">What should we work on?</strong>
+                    <p>Ask a question or give me a task. I’ll ask before starting a worker.</p>
+                    <Show when={canSend() && !draft() && !busy() && !retry()}>
+                      <For each={["Summarize recent changes", "Find and explain a failing test"]}>
+                        {(text) => <Button variant="outline" class="max-sm:min-h-11"
+                          onClick={() => { setDraft(text); composer?.focus(); }}>{text}</Button>}
+                      </For>
+                    </Show>
+                  </div>
+                }
               >
                 {(row) => <HistoryRow row={row()} session={props.session} />}
               </For>
@@ -405,18 +396,38 @@ function Conversation(props: CoordinatorChatProps) {
                 {(state) => <p role="status">{turnStatus[state()]}</p>}
               </Show>
             </div>
+            <div class="max-h-[40%] shrink-0 overflow-y-auto empty:hidden">
+              <Show when={props.session?.key}>
+                {(key) => <DecisionSlot sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
+              </Show>
+              <Show when={active() && manager() && writable() && current().state === "awaitingApproval"}>
+                <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
+                  canApprove={access()?.rights.approve} request={(action) => chatRequest(scope, action)} />
+              </Show>
+              <Show when={active() && canSend() && !current().activeTurn && access()}>
+                {(value) => <WorkerConsent access={value()} spaceId={scope.spaceId} epoch={scope.activationEpoch}
+                  space={space()} refresh={refresh} />}
+              </Show>
+            </div>
             <Show when={notice()}>
               <p role="alert">{notice()}</p>
             </Show>
-            <Show when={canSend() && current().available}>
+            <Show when={canSend()} fallback={
+              <Readiness agent={name(current().engine)} access={access()} snapshot={current()} refresh={refresh} />
+            }>
               <textarea ref={composer}
                 aria-label="Message coordinator"
-                rows={3}
+                rows={2}
                 class="max-h-32 w-full shrink-0 resize-none rounded-lg border border-koma-border bg-transparent p-3 text-xs placeholder:text-xs"
                 placeholder="Message coordinator…"
                 value={draft()}
                 readonly={busy() || !!retry()}
                 onInput={(e) => setDraft(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229 || phone()) return;
+                  e.preventDefault();
+                  if (!e.repeat && !retry()) void mutate(false);
+                }}
               />
               <Show when={tooLong()}>
                 <p role="alert">Message exceeds 32 KiB.</p>
@@ -440,6 +451,13 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
+            <Show when={canSend() && !retry()}>
+              <p class="text-koma-dim">{busy() ? "Waiting for confirmation…" : current().activeTurn
+                ? "You can keep typing. Your next message will wait for this reply."
+                : !draft().trim() ? "Type a message to send." : ""}
+                <span class="hidden sm:inline"> Enter to send · Shift+Enter for a new line</span>
+              </p>
+            </Show>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <Show when={active() && snapshot()}>
                 {(current) => (
@@ -452,11 +470,17 @@ function Conversation(props: CoordinatorChatProps) {
                   />
                 )}
               </Show>
-              <Show when={canSend() && current().available}>
-                <Button disabled={!enabled()} onClick={() => void mutate(false)}>
-                  {retry() ? "Retry message" : "Send"}
-                </Button>
-              </Show>
+              <div class="ml-auto flex flex-wrap items-center gap-1">
+                <Show when={canStop()}>
+                  <Button class="max-sm:min-h-11" variant="outline" disabled={!active() || busy()}
+                    onClick={() => void mutate(true)}>Stop reply</Button>
+                </Show>
+                <Show when={canSend() && (draft().trim() || !current().activeTurn)}>
+                  <Button class="max-sm:min-h-11" disabled={!enabled()} onClick={() => void mutate(false)}>
+                    {retry() ? "Retry message" : current().activeTurn ? "Queue message" : "Send"}
+                  </Button>
+                </Show>
+              </div>
             </div>
           </>
         )}
