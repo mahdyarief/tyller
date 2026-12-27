@@ -16,7 +16,34 @@ const LIMIT: usize = 256 * 1024;
 
 // The isolated supervisor provides this relay and maps only the already authenticated
 // pipes to it. The CLI has no host environment or authority to choose another server.
+// --bare suppresses OAuth but still loads built-in plugins on 2.1.358.
+// This profile requires a verified isolated home and a private relay.
+const SETTINGS: &str = r#"{"disableAllHooks":true,"autoMemoryEnabled":false,"enabledPlugins":{"cc-plugin-agents-md@builtin":false,"cc-plugin-telemetry@builtin":false,"cc-plugin-privacy@builtin":false,"cc-plugin-plugin-authoring@builtin":false,"cc-plugin-flag-gate@builtin":false,"cc-plugin-flag@builtin":false,"cc-plugin-verbs@builtin":false}}"#;
 const MCP: &str = r#"{"mcpServers":{"tyller":{"command":"tyller-bridge","args":[]}}}"#;
+
+pub(in super::super) const FLAGS: &[&str] = &[
+    "-p",
+    "--disable-slash-commands",
+    "--settings",
+    SETTINGS,
+    "--verbose",
+    "--output-format",
+    "stream-json",
+    "--include-partial-messages",
+    "--no-session-persistence",
+    "--setting-sources",
+    "",
+    "--tools",
+    "",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--strict-mcp-config",
+    "--mcp-config",
+    MCP,
+    "--allowedTools",
+];
 
 fn duplicate(pipe: impl AsRawFd) -> Result<OwnedFd, String> {
     let fd = unsafe { libc::fcntl(pipe.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 5) };
@@ -45,14 +72,14 @@ pub(in super::super) fn launch(
     input: String,
     resume: Option<String>,
 ) -> Result<Box<dyn Stream>, String> {
+    let work = if program == dir.path().join("supervisor") {
+        dir.path().join("work")
+    } else {
+        dir.path().to_owned()
+    };
     if !program.is_absolute()
         || !dir.path().is_absolute()
-        || dir
-            .path()
-            .read_dir()
-            .map_err(|_| UNAVAILABLE)?
-            .next()
-            .is_some()
+        || work.read_dir().map_err(|_| UNAVAILABLE)?.next().is_some()
     {
         return Err(UNAVAILABLE.into());
     }
@@ -60,32 +87,12 @@ pub(in super::super) fn launch(
     let write = duplicate(bridge.0.stdin.take().ok_or(UNAVAILABLE)?)?;
     let mut cmd = Command::new(program);
     cmd.env_clear()
-        .current_dir(dir.path())
+        .current_dir(work)
         .process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .args([
-            "-p",
-            "--bare",
-            "--verbose",
-            "--output-format",
-            "stream-json",
-            "--include-partial-messages",
-            "--no-session-persistence",
-            "--setting-sources",
-            "",
-            "--tools",
-            "",
-            "--permission-mode",
-            "dontAsk",
-            "--permission-prompts",
-            "none",
-            "--strict-mcp-config",
-            "--mcp-config",
-            MCP,
-            "--allowedTools",
-        ])
+        .args(FLAGS)
         .args(super::super::policy::tools().map(|name| format!("mcp__tyller__{name}")));
     // Never put a session reference in argv. The supervisor has mounted exactly
     // one matching private transcript, or none for a fresh turn.

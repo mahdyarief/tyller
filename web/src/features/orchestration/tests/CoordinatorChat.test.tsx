@@ -299,3 +299,22 @@ it("opens empty history without inactive chat controls or launching a terminal",
   expect(screen.queryByLabelText("Direct actions")).toBeNull();
   expect(api.request.mock.calls.every(([request]) => request.action.kind === "snapshot")).toBe(true);
 });
+
+it("shows the CLI fallback and only offers engines the host can run", async () => {
+  api.request.mockResolvedValue({
+    ...reply({ engine: "claude", cliOnly: true }),
+    engines: ["claude"],
+  });
+  mount();
+  await screen.findByText(/CLI restrictions only/);
+  expect(screen.queryByText(/Switch to Codex/)).toBeNull();
+  expect(screen.getByRole("textbox")).toBeTruthy();
+});
+
+it("names the supported Claude build when the launcher is unavailable", async () => {
+  api.request.mockResolvedValue(reply({ engine: "claude", available: false }));
+  mount();
+  await screen.findByText(/Claude Code 2.1.358/);
+  expect(screen.queryByText(/CLI restrictions only/)).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+});

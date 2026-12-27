@@ -197,6 +197,8 @@ pub struct ChatSnapshot {
     pub change: ChatChanged,
     pub engine: ChatEngine,
     pub available: bool,
+    #[specta(optional)]
+    pub cli_only: Option<bool>,
     pub can_assign: bool,
     pub can_stop: bool,
     pub active_turn: Option<String>,

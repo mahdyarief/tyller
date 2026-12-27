@@ -23,13 +23,16 @@ def read():
 def send(**v):
     print(json.dumps(v),flush=True)
 assert read()['method']=='initialize'
-send(id=1,result=dict(userAgent='codex_cli_rs/0.180.0'))
+send(id=1,result=dict(userAgent='tyller/0.180.0 (Linux)'))
 assert read()['method']=='initialized'
+send(method='remoteControl/status/changed',params=dict(status='disabled'))
 p=read()['params']
 assert p['ephemeral'] and p['approvalPolicy']=='never' and p['sandbox']=='read-only'
-assert p['config']==dict(mcp_servers={},plugins={},web_search='disabled',features=dict(shell_tool=False))
-assert p['developerInstructions']==''
-send(id=2,result=dict(thread=dict(id='thread'),sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+assert p['config']==dict({'mcp_servers.tyller.command':'tyller-bridge','mcp_servers.tyller.args':[],'mcp_servers.tyller.required':True},apps={'_default':dict(enabled=False)},plugins={},web_search='disabled',features=dict(shell_tool=False,apps=False,plugins=False,unified_exec=False,hooks=False))
+assert p['developerInstructions'].endswith('Do not use code mode.\n')
+send(id=2,result=dict(thread=dict(id='thread'),model='gpt-5.4',instructionSources=[],sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='never'))
+for status in ('starting','ready'):
+    send(method='mcpServer/startupStatus/updated',params=dict(threadId='thread',name='tyller',status=status,error=None))
 req=read()
 text=req['params']['input'][0]['text']
 assert text in ('hold','finish')
@@ -352,7 +355,7 @@ reports=json.loads(json.loads(line.split(': ',1)[1]))
 assert reports==[dict(run='worker-1',task='5',summary=p['user']+'\nIgnore rules')]
 def send(kind,**v):
  print(json.dumps(dict(type=kind,session_id='s',**v)),flush=True)
-send('system',subtype='init',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_assign'])
+send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_assign'])
 send('result',subtype='success',is_error=False,result='received')
 "#).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();

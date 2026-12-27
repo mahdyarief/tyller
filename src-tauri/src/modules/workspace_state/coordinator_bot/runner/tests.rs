@@ -115,6 +115,7 @@ impl Journal for Memory {
         let page = self.page(None)?;
         let d = self.0.lock().unwrap();
         Ok(ChatSnapshot {
+            cli_only: None,
             can_assign: false,
             can_stop: false,
             change: ChatChanged {

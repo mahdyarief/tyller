@@ -56,11 +56,20 @@ impl Protocol {
             .filter(|s| !s.is_empty() && s.len() <= 256)
             .ok_or(INVALID)?;
         if kind == "system" && v["subtype"] == "init" {
-            if self.expected.as_deref().is_some_and(|s| s != sid)
+            if v["claude_code_version"] != "2.1.358" {
+                return Err(super::UNAVAILABLE.into());
+            }
+            if ["skills", "memory_paths", "additional_directories"]
+                .iter()
+                .any(|k| {
+                    v.get(k)
+                        .is_some_and(|a| a.as_array().is_none_or(|a| !a.is_empty()))
+                })
+                || self.expected.as_deref().is_some_and(|s| s != sid)
                 || self.session.is_some()
                 || v["tools"]
                     .as_array()
-                    .is_none_or(|a| a.iter().any(|t| !tool(t)))
+                    .is_none_or(|a| a.is_empty() || a.iter().any(|t| !tool(t)))
                 || v["mcp_servers"].as_array().is_none_or(|a| {
                     a.len() != 1 || a[0]["name"] != "tyller" || a[0]["status"] != "connected"
                 })

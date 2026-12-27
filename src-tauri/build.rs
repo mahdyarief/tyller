@@ -1,4 +1,5 @@
 fn main() {
+    build_engine_guard();
     configure_sidecar();
     configure_test_manifest();
     tauri_build::build()
@@ -135,4 +136,25 @@ fn newest_cli_artifact(extension: &str) -> Option<std::path::PathBuf> {
                 .and_then(|m| m.modified())
                 .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
         })
+}
+
+// Only the tested native Linux profile has a pinned provider pair.
+fn build_engine_guard() {
+    println!("cargo:rustc-check-cfg=cfg(engine_guard)");
+    let target = std::env::var("TARGET").unwrap();
+    if target != "x86_64-unknown-linux-gnu" || std::env::var("HOST").unwrap() != target {
+        return;
+    }
+    let source = "src/modules/workspace_state/coordinator_bot/launch/guard.c";
+    println!("cargo:rerun-if-changed={source}");
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let status = std::process::Command::new("cc")
+        .args(["-O2", "-Wall", "-Wextra", source, "-o"])
+        .arg(out.join("engine-guard"))
+        .status();
+    if status.is_ok_and(|s| s.success()) {
+        println!("cargo:rustc-cfg=engine_guard");
+    } else {
+        println!("cargo:warning=Engine sandbox helper unavailable, using CLI restrictions");
+    }
 }

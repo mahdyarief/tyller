@@ -32,6 +32,8 @@ impl Codex {
     // Neither initialize nor a read-only sandbox attests tool isolation or proof delivery.
     // Only a host-verified launcher may supply an isolated transport.
     pub(super) fn available(&self) -> bool {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        super::launch::register();
         #[cfg(unix)]
         {
             LAUNCHER.get().is_some_and(|launcher| launcher.available())

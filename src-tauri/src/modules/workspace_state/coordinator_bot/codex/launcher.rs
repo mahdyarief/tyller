@@ -35,21 +35,21 @@ pub(in super::super) fn launch(
     context: String,
     input: String,
 ) -> Result<Box<dyn Stream>, String> {
+    let work = if executable == directory.path().join("supervisor") {
+        directory.path().join("work")
+    } else {
+        directory.path().to_owned()
+    };
     if !executable.is_absolute()
         || !directory.path().is_absolute()
-        || directory
-            .path()
-            .read_dir()
-            .map_err(|_| UNAVAILABLE)?
-            .next()
-            .is_some()
+        || work.read_dir().map_err(|_| UNAVAILABLE)?.next().is_some()
     {
         return Err(UNAVAILABLE.into());
     }
     let read = duplicate(&bridge.0.stdout.take().ok_or(UNAVAILABLE)?)?;
     let write = duplicate(&bridge.0.stdin.take().ok_or(UNAVAILABLE)?)?;
     let mut cmd = Command::new(executable);
-    cmd.current_dir(directory.path());
+    cmd.current_dir(work);
     // Only async-signal-safe operations between fork and exec.
     unsafe {
         cmd.pre_exec(move || {

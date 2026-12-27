@@ -12,6 +12,7 @@ const DENIED: &str = "engine_operation_denied";
 pub(super) struct Session {
     io: Transport,
     phase: u64,
+    bridge_ready: bool,
     thread: String,
     turn: String,
     model: Option<String>,
@@ -32,6 +33,19 @@ fn id(value: &Value) -> Result<&str, String> {
         .ok_or_else(|| INVALID.into())
 }
 
+pub(super) const CODE_MODE_DISABLED: &str = concat!(
+    "Code Mode is unavailable because code-mode host is disabled. ",
+    "Code mode will fail closed; enable `features.code_mode_host` and install `codex-code-mode-host`."
+);
+
+fn bridge_item(item: &Value) -> bool {
+    item["type"] == "mcpToolCall"
+        && item["server"] == "tyller"
+        && item["tool"]
+            .as_str()
+            .is_some_and(|tool| tyller_control_protocol::bot::TOOLS.contains(&tool))
+}
+
 fn failure(error: &Value) -> String {
     let info = &error["codexErrorInfo"];
     match (error["code"].as_i64(), info.as_str()) {
@@ -49,6 +63,12 @@ impl Session {
         context: String,
         input: String,
     ) -> Result<Self, String> {
+        // The default model may require code mode for third-party tools.
+        // Only this profile exposed the direct Tyller namespace without it.
+        if model.as_deref().is_some_and(|m| m != "gpt-5.4") {
+            return Err(super::UNAVAILABLE.into());
+        }
+        let model = Some("gpt-5.4".to_owned());
         io.send(json!({"id":1,"method":"initialize","params":{
             "clientInfo":{"name":"tyller","version":env!("CARGO_PKG_VERSION")},
             "capabilities":{"experimentalApi":false}
@@ -59,6 +79,7 @@ impl Session {
             context,
             input,
             phase: 1,
+            bridge_ready: false,
             thread: String::new(),
             turn: String::new(),
             early: VecDeque::new(),
@@ -81,33 +102,37 @@ impl Session {
         match self.phase {
             1 => {
                 let agent = id(&r["userAgent"])?;
-                if !agent
-                    .split_whitespace()
-                    .any(|s| matches!(s, "codex_cli_rs/0.180.0" | "codex-cli/0.180.0"))
-                {
+                if agent.split_whitespace().next() != Some("tyller/0.180.0") {
                     return Err(super::UNAVAILABLE.into());
                 }
                 self.io.send(json!({"method":"initialized","params":{}}))?;
                 self.io.send(json!({"id":2,"method":"thread/start","params":{
                     "ephemeral":true,"model":self.model,"sandbox":"read-only","approvalPolicy":"never",
-                    "config":{"mcp_servers":{},"plugins":{},"web_search":"disabled","features":{"shell_tool":false}},
-                    "developerInstructions":self.context
+                    "config":{
+                        "mcp_servers.tyller.command":"tyller-bridge",
+                        "mcp_servers.tyller.args":[],
+                        "mcp_servers.tyller.required":true,
+                        "apps":{"_default":{"enabled":false}},
+                        "plugins":{},"web_search":"disabled",
+                        "features":{"shell_tool":false,"apps":false,"plugins":false,"unified_exec":false,"hooks":false}
+                    },
+                    "developerInstructions":format!("Use the direct mcp__tyller namespace for authorized tools, e.g. mcp__tyller.task_list. Do not use code mode.\n{}",self.context)
                 }}))?;
             }
             2 => {
                 self.thread = id(&r["thread"]["id"])?.into();
-                if r["sandbox"]["type"] != "readOnly"
+                if r["model"] != "gpt-5.4"
+                    || r["sandbox"]["type"] != "readOnly"
                     || r["sandbox"]["networkAccess"] != false
                     || r["approvalPolicy"] != "never"
+                    || r["instructionSources"]
+                        .as_array()
+                        .is_none_or(|sources| !sources.is_empty())
                 {
                     return Err(DENIED.into());
                 }
-                self.io.send(json!({"id":3,"method":"turn/start","params":{"threadId":self.thread,
-                    "input":[{"type":"text","text":self.input,"text_elements":[]}],
-                    "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
-                }}))?;
             }
-            3 => {
+            3 if self.bridge_ready => {
                 self.turn = id(&r["turn"]["id"])?.into();
                 self.pending.push_back(Event::Started {
                     thread: self.thread.clone(),
@@ -136,6 +161,7 @@ impl Session {
                 }
             }
             Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
+            _ if bridge_item(item) => (),
             _ => return Err(DENIED.into()),
         }
         Ok(())
@@ -157,15 +183,53 @@ impl Session {
         let method = v["method"].as_str().ok_or(INVALID)?;
         let p = &v["params"];
         match method {
+            "mcpServer/startupStatus/updated" => {
+                if self.phase != 3
+                    || self.bridge_ready
+                    || p["threadId"] != self.thread
+                    || p["name"] != "tyller"
+                    || !p["error"].is_null()
+                {
+                    return Err(DENIED.into());
+                }
+                match p["status"].as_str() {
+                    Some("starting") => return Ok(()),
+                    Some("ready") => self.bridge_ready = true,
+                    _ => return Err(DENIED.into()),
+                }
+                self.io.send(json!({"id":3,"method":"turn/start","params":{"threadId":self.thread,
+                    "input":[{"type":"text","text":self.input,"text_elements":[]}],
+                    "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
+                }}))?;
+                return Ok(());
+            }
+            "warning" if p["message"] == CODE_MODE_DISABLED => return Ok(()),
+            // A fallback model description can change which tools are exposed.
+            "warning"
+                if p["message"]
+                    .as_str()
+                    .is_some_and(|m| m.starts_with("Model metadata for ")) =>
+            {
+                return Err(super::UNAVAILABLE.into())
+            }
+            "remoteControl/status/changed" => {
+                return if p["status"] == "disabled" {
+                    Ok(())
+                } else {
+                    Err(DENIED.into())
+                };
+            }
             "thread/started"
             | "thread/status/changed"
             | "thread/tokenUsage/updated"
+            | "account/updated"
             | "account/rateLimits/updated" => return Ok(()),
             "item/started" | "item/completed"
-                if !matches!(
-                    p["item"]["type"].as_str(),
-                    Some("agentMessage" | "userMessage" | "reasoning" | "plan")
-                ) =>
+                if !bridge_item(&p["item"])
+                    && !matches!(
+                        p["item"]["type"].as_str(),
+                        Some("agentMessage" | "userMessage" | "reasoning" | "plan")
+                    ) =>
             {
                 return Err(DENIED.into())
             }

@@ -28,6 +28,9 @@ static SPACES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Default::d
 trait Host: Send + Sync {
     fn available(&self, engine: ChatEngine) -> bool;
     fn catalog(&self) -> Vec<ChatEngine>;
+    fn cli_only(&self, _engine: ChatEngine) -> bool {
+        false
+    }
     fn policy(&self, c: &Context, engine: ChatEngine) -> Result<context::Policy, String>;
     fn work(&self, c: &Context) -> Result<context::Work, String>;
     fn notes(&self, c: &Context) -> Result<String, String>;
@@ -41,6 +44,10 @@ trait Host: Send + Sync {
 }
 
 impl Host for AppHandle {
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    fn cli_only(&self, engine: ChatEngine) -> bool {
+        launch::cli_only(engine)
+    }
     fn catalog(&self) -> Vec<ChatEngine> {
         context::catalog(self)
     }

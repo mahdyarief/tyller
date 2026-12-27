@@ -203,6 +203,9 @@ impl Writer {
         let catalog = host.catalog();
         snapshot.available =
             catalog.contains(&snapshot.engine) && host.available(snapshot.engine) && !self.blocked;
+        if snapshot.available {
+            snapshot.cli_only = Some(host.cli_only(snapshot.engine));
+        }
         let engines = host
             .current(
                 c,
