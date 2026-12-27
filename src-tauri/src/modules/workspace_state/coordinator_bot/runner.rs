@@ -90,21 +90,14 @@ impl Host for AppHandle {
         lifecycle::begin(self, &job.key, &job.context.caller)
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
-        use grant::ReadTool::*;
         let bridge = grant::issue(
             self,
             grant::Grant {
                 key: job.key.clone(),
-                tools: vec![
-                    TaskList,
-                    AgentList,
-                    AgentStatus,
-                    TaskCreate,
-                    TaskUpdate,
-                    AgentSpawn,
-                    AgentAssign,
-                    TaskSend,
-                ],
+                tools: tyller_control_protocol::bot::TOOLS
+                    .iter()
+                    .map(|name| grant::ReadTool::parse(name))
+                    .collect::<Result<_, _>>()?,
                 expires: Instant::now() + Duration::from_secs(620),
             },
         )?;
@@ -299,6 +292,13 @@ impl Writer {
                 snapshot.read_only |= self.blocked;
                 return Ok((ChatReply::Snapshot { snapshot, engines }, false));
             }
+            ChatAction::Policy {
+                generation,
+                ref edit,
+            } if generation == self.change.generation && !self.blocked => {
+                return policy::edit(&c, generation, edit).map(|reply| (reply, false))
+            }
+            ChatAction::Policy { .. } => return Err(STALE.into()),
             ChatAction::Archive {} => {
                 if !matches!(c.caller, Caller::Desktop(_)) {
                     return Err(STALE.into());

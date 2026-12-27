@@ -848,7 +848,7 @@ export type ChangedPath = {
 	status: FileStatus,
 };
 
-export type ChatAction = { kind: "snapshot" } | { kind: "archive" } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+export type ChatAction = { kind: "policy"; generation: number; edit: PolicyEdit } | { kind: "snapshot" } | { kind: "archive" } | { kind: "page"; before: number } | { kind: "sendMessage"; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
 
 export type ChatChanged = {
 	activationEpoch: number,
@@ -906,9 +906,9 @@ export type ChatRecord_Serialize = {
 
 export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
 
-export type ChatReply_Deserialize = { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Deserialize = { kind: "policy"; rows: PolicyRow_Deserialize[] } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
-export type ChatReply_Serialize = { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Serialize = { kind: "policy"; rows: PolicyRow_Serialize[] } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
 export type ChatRequest = {
 	spaceId: string,
@@ -2932,6 +2932,28 @@ export type PendingPermission_Serialize = {
 
 export type PermissionSuggestion = {
 	label: string,
+};
+
+export type PolicyChoice = "once" | "task" | "deny";
+
+export type PolicyEdit = { kind: "list" } | { kind: "remove"; id: string } | { kind: "decide"; id: string; choice: PolicyChoice } | { kind: "files"; path: string; minutes: number } | { kind: "recipe"; name: string; program: string; args: string[]; cwd: string; seconds: number; minutes: number; automatic: boolean };
+
+export type PolicyRow = PolicyRow_Serialize | PolicyRow_Deserialize;
+
+export type PolicyRow_Deserialize = {
+	id: string,
+	detail: string,
+	remaining: number,
+	pending: boolean,
+	task?: number | null,
+};
+
+export type PolicyRow_Serialize = {
+	id: string,
+	detail: string,
+	remaining: number,
+	pending: boolean,
+	task: number | null,
 };
 
 export type Ports = Ports_Serialize | Ports_Deserialize;

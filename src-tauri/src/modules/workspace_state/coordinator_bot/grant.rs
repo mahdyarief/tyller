@@ -11,6 +11,7 @@ pub enum ReadTool {
     AgentSpawn,
     AgentAssign,
     TaskSend,
+    Direct,
 }
 
 impl ReadTool {
@@ -24,6 +25,7 @@ impl ReadTool {
             "agent_spawn" => Ok(Self::AgentSpawn),
             "agent_assign" => Ok(Self::AgentAssign),
             "task_send" => Ok(Self::TaskSend),
+            n if bot::DIRECT.contains(&n) => Ok(Self::Direct),
             _ => Err("not granted".into()),
         }
     }
@@ -238,7 +240,7 @@ pub fn exchange(
     Ok(identity)
 }
 
-fn authorized<T>(
+pub(super) fn authorized<T>(
     app: &AppHandle,
     identity: &VerifiedConnection,
     tool: Option<ReadTool>,
@@ -322,9 +324,13 @@ pub(crate) fn dispatch(
     app: &AppHandle,
     identity: &VerifiedConnection,
     call: bot::Call,
+    connected: &dyn Fn() -> bool,
 ) -> Result<Value, String> {
     let tool = ReadTool::parse(&call.name)?;
     check(app, identity, &identity.key, tool)?;
+    if tool == ReadTool::Direct {
+        return policy::call(app, identity, &identity.key, call, connected);
+    }
     let args = tyller_control_protocol::public::agents::validate(&call.name, call.arguments)?;
     if bot::READS.contains(&call.name.as_str()) {
         return authorized(app, identity, Some(tool), |session, owner| {
