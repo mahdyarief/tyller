@@ -263,7 +263,7 @@ it("restores visible icons in order, dropping duplicate and stale ids", () => {
   const ui = render(() => <SidebarRail agentsEnabled view="agents" onSelect={vi.fn()} />);
   expect(
     ui.getAllByRole("button").map((b) => b.getAttribute("aria-label")),
-  ).toEqual(["Agents", "Files", "Customize sidebar"]);
+  ).toEqual(["Terminals", "Files", "Customize sidebar"]);
 });
 
 it("shows the coordinator, its workers indented once, then other agents", () => {

@@ -332,7 +332,7 @@ export function createAppOverlays(app: AppPanes) {
             <Loading>
               <AgentLauncherPopover
                 anchor={launch.anchor}
-                label="Launch agents"
+                label="Launch terminal agent"
                 offset={6}
                 class="w-[340px] max-w-[calc(100vw-16px)] gap-0 overflow-hidden rounded-lg p-1.5"
                 onClose={closeLauncher}
@@ -341,7 +341,7 @@ export function createAppOverlays(app: AppPanes) {
               </AgentLauncherPopover>
             </Loading>
           ) : (
-            <Dialog title="Launch agents" onDismiss={closeLauncher}>
+            <Dialog title="Launch terminal agent" onDismiss={closeLauncher}>
               {content()}
             </Dialog>
           );

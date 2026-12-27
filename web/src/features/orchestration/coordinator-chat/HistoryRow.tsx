@@ -1,6 +1,7 @@
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
 import { historyLabel, name } from "./Engine";
+import { reviewing } from "../ApprovalBar";
 import { TaskCard } from "./Events";
 import { type HistoryEntry, turnStatus } from "./history";
 import { directTitle } from "./Policy";
@@ -48,7 +49,7 @@ function Progress(props: { row: HistoryEntry }) {
     (started) => {
       if (!started) return;
       const timer = setInterval(() => setNow(Date.now()), 1000);
-      onCleanup(() => clearInterval(timer));
+      return () => clearInterval(timer);
     },
   );
   const seconds = () =>
@@ -67,7 +68,7 @@ function Details(props: { row: HistoryEntry }) {
   const [open, setOpen] = createSignal(false);
   return (
     <details
-      class="text-koma-dim"
+      class="text-xs text-koma-dim"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary class="cursor-pointer">
@@ -94,6 +95,11 @@ export function HistoryRow(props: {
 }) {
   const row = () => props.row;
   const agent = () => name(row().record.engine);
+  const covered = () => {
+    const worker = row().worker;
+    if (!worker || (row().report && row().status !== "question")) return false;
+    return reviewing(props.session?.key, worker.task, worker.run);
+  };
   const waiting = () =>
     !row().answer &&
     (row().state === "queued" ||
@@ -107,7 +113,7 @@ export function HistoryRow(props: {
       return record.item.summary;
   };
   return (
-    <article class="flex min-w-0 flex-col gap-1 py-2 [overflow-wrap:anywhere]">
+    <article class="flex min-w-0 flex-col gap-3 py-3 text-sm leading-relaxed [overflow-wrap:anywhere] empty:hidden">
       <Show when={row().user}>
         {(message) => (
           <p class="max-w-[90%] self-end rounded-xl bg-koma-active px-3 py-2 whitespace-pre-wrap">
@@ -118,7 +124,7 @@ export function HistoryRow(props: {
           </p>
         )}
       </Show>
-      <Show when={row().worker}>
+      <Show when={row().worker && !covered()}>
         <TaskCard row={row()} session={props.session} />
       </Show>
       <Show when={notice()}>
@@ -161,7 +167,7 @@ export function HistoryRow(props: {
             : "Waiting for approval"}
         </p>
       </Show>
-      <Show when={row().events.length}>
+      <Show when={row().events.some(event => event.item.kind !== "turn" && event.item.kind !== "worker") || row().state === "failed" || row().state === "uncertain"}>
         <Details row={row()} />
       </Show>
     </article>

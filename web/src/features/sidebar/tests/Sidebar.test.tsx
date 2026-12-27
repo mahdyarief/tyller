@@ -155,7 +155,7 @@ it("reveals Files and restores the preceding focus on repeated explorer focus", 
   expect(document.activeElement).toBe(pane);
 });
 
-it("keeps the saved rail order when Agents is enabled", () => {
+it("keeps the saved rail order when Terminals is enabled", () => {
   localStorage.setItem("tyller.sidebar.native", "agents,explorer,source-control");
   let controller!: ReturnType<typeof createSidebar>;
   const [enabled, setEnabled] = createSignal(false);
@@ -178,7 +178,7 @@ it("keeps the saved rail order when Agents is enabled", () => {
   expect(icons()).toEqual(["Files", "Git"]);
   setEnabled(true);
   flush();
-  expect(icons()).toEqual(["Agents", "Files", "Git"]);
+  expect(icons()).toEqual(["Terminals", "Files", "Git"]);
   // The icons stand at the side of the view, not under it.
   const rail = ui.getByRole("button", { name: "Files" }).parentElement!;
   expect(rail.className).toContain("flex-col");
@@ -187,7 +187,7 @@ it("keeps the saved rail order when Agents is enabled", () => {
   expect(ui.getByTestId("view").textContent).toBe("explorer");
 });
 
-it("shows the saved Agents view only while orchestration is enabled", () => {
+it("shows the saved Terminals view only while orchestration is enabled", () => {
   localStorage.setItem("tyller.sidebar.view", "agents");
   let controller!: ReturnType<typeof createSidebar>;
   const [enabled, setEnabled] = createSignal(false);
@@ -208,7 +208,7 @@ it("shows the saved Agents view only while orchestration is enabled", () => {
   flush();
   expect(ui.getByTestId("view").textContent).toBe("agents");
   expect(
-    ui.getByRole("button", { name: "Agents" }).getAttribute("aria-pressed"),
+    ui.getByRole("button", { name: "Terminals" }).getAttribute("aria-pressed"),
   ).toBe("true");
   setEnabled(false);
   flush();

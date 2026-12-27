@@ -357,7 +357,7 @@ export function WorkerConsent(props: {
         <p>Ask the Space owner to allow workers.</p>
       </Show>
       <Show when={props.access.delegation === "allowCommands"}>
-        <p>Worker starts need separate permission for agent commands in Space settings.</p>
+        <p>Worker starts require agent commands. A Space manager can turn them on in Conversation settings.</p>
       </Show>
     </>}>
       <section aria-label="Worker permission" class="rounded-lg border border-koma-border p-2">
@@ -391,20 +391,23 @@ export function Readiness(props: {
   });
   const action = () => props.access?.action ?? (reason() === "viewOnly" ? "askOwner"
     : reason() === "readOnly" ? "checkStorage" : "chooseAgent");
+  const alternative = () => props.access?.agents.some(a => a.available && a.id !== props.snapshot.engine);
   const remedies = {
     askOwner: "Ask the Space owner for permission to send messages.",
     checkStorage: "Check chat storage on the host.",
     checkSettings: "Check Space settings.",
-    chooseAgent: "Choose an available agent below.",
+    chooseAgent: props.access?.rights.manage === false
+      ? "Ask the Space owner to choose an available agent."
+      : "Choose an available agent below.",
     restartApp: "Restart Tyller.",
   };
   return (
     <div role="status" class="rounded-lg border border-koma-border p-2">
       {reasons()[reason()]}{" "}
-      {action() === "chooseAgent" && !props.access?.agents.some(a => a.available && a.id !== props.snapshot.engine)
+      {action() === "chooseAgent" && !alternative()
         ? `Install or sign in to ${props.agent} on the host.`
         : remedies[action()]}
-      <Show when={action() !== "askOwner"}>
+      <Show when={action() !== "askOwner" && !(action() === "chooseAgent" && alternative())}>
         <Button size="sm" variant="ghost" onClick={props.refresh}>Check again</Button>
       </Show>
     </div>

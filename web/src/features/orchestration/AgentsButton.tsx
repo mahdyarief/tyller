@@ -6,7 +6,7 @@ import type { WorkerRequest } from "./WorkerPanel";
 
 type Scope = Pick<WorkerRequest, "spaceId" | "activationEpoch" | "bootId">;
 export type AgentsButtonProps = {
-  /** Compact headers hide the word, never the icon. */
+  /** Keep the icon and accessible label even on the narrowest screens. */
   compact?: () => boolean;
   open: boolean;
   /** Agent Orchestration is on for this Space. */
@@ -40,7 +40,7 @@ export default function AgentsButton(props: AgentsButtonProps) {
     >
       <span class="sr-only">Open Coordinator</span>
       <Icon icon={BotIcon} size={16} strokeWidth={1.75} class="shrink-0" />
-      <Show when={!props.compact?.()}><span aria-hidden="true">Coordinator</span></Show>
+      <span aria-hidden="true" class={props.compact?.() ? "max-[379px]:hidden" : undefined}>Coordinator</span>
       <Show when={waiting()}>
         <Show keyed when={props.key}>
           {(_key: string) => <Waiting {...props} />}

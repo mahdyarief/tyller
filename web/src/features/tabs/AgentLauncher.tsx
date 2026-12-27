@@ -262,7 +262,7 @@ export function AgentLauncher(props: {
         </Button>
         <div class="min-w-0">
           <div class="text-[13px] font-medium text-foreground">
-            Launch agents
+            Launch terminal agent
           </div>
           <div class="text-[10px] text-muted-foreground">
             One workspace, up to four panes
@@ -456,7 +456,7 @@ export function AgentLauncher(props: {
             disabled={unavailable()}
             onChange={(event) => setStartWorkers(event.currentTarget.checked)}
           />
-          <span>Can start workers</span>
+          <span>Let this terminal coordinate workers</span>
         </label>
       </Show>
       <Show when={startError()}>

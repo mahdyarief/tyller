@@ -3,6 +3,7 @@ import { AgentMark } from "@/features/header/AgentMark";
 import { SidebarRail } from "@/features/sidebar/SidebarRail";
 import {
   BotIcon,
+  ComputerTerminal02Icon,
   ClaudeIcon,
   CodeIcon,
   CommandIcon,
@@ -62,7 +63,7 @@ it("shows an agent without its own logo as a robot everywhere", () => {
   for (const place of [
     ui.getByTestId("choice"),
     ui.getByTestId("notice"),
-    ui.getByRole("button", { name: "Agents" }),
   ])
     expect(shape(place)).toEqual(robot);
+  expect(shape(ui.getByRole("button", { name: "Terminals" }))).toEqual(drawn(ComputerTerminal02Icon));
 });

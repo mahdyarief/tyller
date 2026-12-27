@@ -342,7 +342,7 @@ it("starts the host's command in /app/ without letting a device without full acc
   );
 });
 
-it("offers Can start workers only for one instance of a local Space and an unchanged command", async () => {
+it("offers Let this terminal coordinate workers only for one instance of a local Space and an unchanged command", async () => {
   const startWorkers = vi.fn().mockResolvedValue(undefined);
   const ui = render(() => (
     <AgentLauncher
@@ -355,7 +355,7 @@ it("offers Can start workers only for one instance of a local Space and an uncha
       canStartWorkers
     />
   ));
-  const box = () => ui.queryByRole("checkbox", { name: "Can start workers" });
+  const box = () => ui.queryByRole("checkbox", { name: "Let this terminal coordinate workers" });
   expect((box() as HTMLInputElement).checked).toBe(false);
   fireEvent.click(ui.getByRole("button", { name: "2 instances" }));
   flush();
@@ -388,7 +388,7 @@ it("offers Can start workers only for one instance of a local Space and an uncha
       canStartWorkers
     />
   ));
-  expect(ssh.queryByRole("checkbox", { name: "Can start workers" })).toBeNull();
+  expect(ssh.queryByRole("checkbox", { name: "Let this terminal coordinate workers" })).toBeNull();
   cleanup();
 
   const limited = render(() => (
@@ -402,10 +402,10 @@ it("offers Can start workers only for one instance of a local Space and an uncha
       canStartWorkers={false}
     />
   ));
-  expect(limited.queryByRole("checkbox", { name: "Can start workers" })).toBeNull();
+  expect(limited.queryByRole("checkbox", { name: "Let this terminal coordinate workers" })).toBeNull();
 });
 
-it("starts one coordinator when Can start workers is chosen and shows a failure", async () => {
+it("starts one coordinator when Let this terminal coordinate workers is chosen and shows a failure", async () => {
   setRemoteContext({
     session: { id: "s1", label: "remote-1" },
     grant: { input: true, tabs: true, app: true },
@@ -428,7 +428,7 @@ it("starts one coordinator when Can start workers is chosen and shows a failure"
     />
   ));
   flush();
-  fireEvent.click(ui.getByRole("checkbox", { name: "Can start workers" }));
+  fireEvent.click(ui.getByRole("checkbox", { name: "Let this terminal coordinate workers" }));
   flush();
   const input = ui.getByRole("textbox") as HTMLInputElement;
   fireEvent.submit(input.form as HTMLFormElement);

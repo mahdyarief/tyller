@@ -280,7 +280,7 @@ export default function CoordinatorPage(props: {
   });
   // A Space without a stored team is off too, but its first Start turns it on.
   const showOff = () =>
-    mcpOff() && (present() || (session.config()?.revision ?? 0) > 0);
+    mcpOff() && (props.chat || present() || (session.config()?.revision ?? 0) > 0);
 
   const controls = () => (
     <section aria-label="Coordinator" class="flex min-w-0 flex-col gap-2">
@@ -295,6 +295,23 @@ export default function CoordinatorPage(props: {
         disabled={session.busy()}
         onEnd={() => void session.endAllow()}
       />
+      <Show when={showOff()}>
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="min-w-0 flex-1">Agent commands are off</span>
+          <Show when={session.catalog()?.canManage}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={session.busy()}
+              onClick={() =>
+                void session.saveTeam((team) => ({ ...team, mcp: true }))
+              }
+            >
+              Turn on
+            </Button>
+          </Show>
+        </div>
+      </Show>
       <details>
         <summary class="cursor-pointer">Terminal mode</summary>
         <div class="mt-2 flex min-w-0 flex-col gap-2">
@@ -386,23 +403,6 @@ export default function CoordinatorPage(props: {
           <Show when={session.props.rules}>
             {(place) => <RulesRow session={session} place={place()} />}
           </Show>
-          <Show when={showOff()}>
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="min-w-0 flex-1">Agent commands are off</span>
-              <Show when={session.catalog()?.canManage}>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={session.busy()}
-                  onClick={() =>
-                    void session.saveTeam((team) => ({ ...team, mcp: true }))
-                  }
-                >
-                  Turn on
-                </Button>
-              </Show>
-            </div>
-          </Show>
         </div>
       </details>
     </section>
@@ -433,7 +433,7 @@ export default function CoordinatorPage(props: {
       <CoordinatorChat
         focused={props.focused}
         toggleTasks={props.toggleTasks}
-        controls={controls}
+        controls={session.props.enabled === false ? undefined : controls}
         session={session}
         spaceId={session.props.spaceId}
         activationEpoch={session.props.activationEpoch}

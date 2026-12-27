@@ -1,5 +1,6 @@
 import type {
   ChatItem_Serialize,
+  ChatSnapshot_Serialize,
   ChatPage_Serialize,
   ChatRecord_Serialize,
 } from "@/core/bindings";
@@ -14,6 +15,18 @@ export const turnStatus = {
   cancelled: "Cancelled",
   uncertain: "Interrupted · outcome unknown",
 };
+
+// A paged journal can omit the latest turn. Text replaces progress, never a failure.
+export function fallbackStatus(snapshot: ChatSnapshot_Serialize, page: ChatPage_Serialize) {
+  const { state, activeTurn } = snapshot;
+  if (!state || state === "completed") return;
+  const progress = state === "running" || state === "queued" || state === "accepted";
+  if (page.records.some(({ turn, item }) =>
+    (!activeTurn || turn === activeTurn) &&
+    (item.kind === "turn" || (progress && item.kind === "assistant" && item.text)),
+  )) return;
+  return turnStatus[state];
+}
 
 export function describe(item: ChatItem_Serialize) {
   switch (item.kind) {

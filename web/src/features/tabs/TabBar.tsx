@@ -97,9 +97,8 @@ export function TabBar(props: TabBarProps) {
       class={[
         "min-w-0 shrink scroll-pe-8 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] pointer-coarse:scroll-pe-10 [&::-webkit-scrollbar]:hidden",
         // On a phone the strip can be narrower than one name: see the tabs.
-        // Room for a name like OpenCode with its icon and the +; the name of the
-        // Space gives way to it.
-        !!props.groups && "max-md:@container max-md:min-w-34 max-md:flex-1",
+        // Preserve the Space switcher beside the permanent Coordinator entry.
+        !!props.groups && "max-md:@container max-md:min-w-16 max-md:flex-1",
       ]}
     >
       <div class="flex w-max items-center gap-0.5">
@@ -287,6 +286,7 @@ export function TabBar(props: TabBarProps) {
                             }}
                             class={[
                               "flex h-full min-w-0 items-center gap-1.5 rounded-none py-1 font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-koma-accent/60",
+                              !!props.groups && "@max-[136px]:max-w-[calc(100cqw-2.5rem)]",
                               props.compact
                                 ? "max-w-48 px-1.5"
                                 : canClose(tab())

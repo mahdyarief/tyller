@@ -241,12 +241,13 @@ export function App(props: AppProps) {
           setApprovalMode={setApprovalMode}
           close={closePanel}
           openRun={openRun()}
-          openChatTask={app.openChatTask}
+          openChatTask={current.enabled ? app.openChatTask : undefined}
           barInPanel={!chat && panelCovers()}
           chat={chat}
           focused={focused()}
           openChat={openChat}
-          toggleTasks={toggleAgentsPanel}
+          enabled={current.enabled}
+          toggleTasks={current.enabled ? toggleAgentsPanel : undefined}
         />
       </Loading>
     </div>
@@ -254,16 +255,9 @@ export function App(props: AppProps) {
   const Preview = app.registry.preview ?? app.previews.registry.preview;
   app.registry.preview = (pane) => (
     <Show when={isCoordinator(pane.tab)} fallback={<Preview {...pane} />}>
-      <Show keyed when={agentsContext()?.key} fallback={
-        <p class="p-3 text-xs" role="status">
-          Coordinator is off for {panelContext()?.name}.{" "}
-          {app.canManageWorkers() && native
-            ? "Turn on Agent Orchestration in Settings to use chat."
-            : "Ask a Space manager to enable chat."}
-        </p>
-      }>
+      <Show keyed when={panelContext()?.key}>
         {(_key: string) => {
-          const context = untrack(agentsContext);
+          const context = untrack(panelContext);
           return context && workerView(context, true, () =>
             pane.visible && space()?.activeTabId === pane.tab.id && !panelCovers() ? focusRequest() : 0);
         }}

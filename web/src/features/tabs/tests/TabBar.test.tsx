@@ -538,7 +538,7 @@ it("returns from the agent launcher and inherits the same terminal cwd as the ke
   ));
   fireEvent.click(ui.getByRole("button", { name: "New tab" }));
   flush();
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Agents" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   flush();
   back();
   flush();

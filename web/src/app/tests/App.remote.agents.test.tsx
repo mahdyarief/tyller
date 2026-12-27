@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { coordinatorReply } from "@/features/orchestration/tests/fixtures/coordinator";
 import { reply } from "@/features/orchestration/coordinator-chat/fixtures";
 import { App } from "@/app/App";
 import { commands } from "@/core/commands";
@@ -239,6 +240,7 @@ async function openControls(view: ReturnType<typeof render>) {
   const chat = { id: 99, title: "Coordinator", kind: "preview", cold: true, url: "tyller://Coordinator" };
   publish({ ...store(), "space:a": { ...old, activeTabId: 99, tabMru: [99, ...old.tabMru], tabs: [...old.tabs, chat] } });
   fireEvent.click(await view.findByLabelText("Chat settings"));
+  fireEvent.click(await view.findByText("Terminal mode"));
 }
 
 async function mount() {
@@ -294,12 +296,12 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
   expect(commands.workspaceCommand).toHaveBeenCalledWith({
     kind: "openTab", spaceId: "a", activate: true, tab: { kind: "preview", url: "tyller://Coordinator" },
   });
-  expect(view.queryByRole("complementary", { name: "Agents" })).toBeNull();
+  expect(view.queryByRole("complementary", { name: "Tasks" })).toBeNull();
   togglePanel();
-  await view.findByRole("complementary", { name: "Agents" });
+  await view.findByRole("complementary", { name: "Tasks" });
   update(false, 5);
   expect(header()).toBeTruthy();
-  expect(view.queryByRole("complementary", { name: "Agents" })).toBeNull();
+  expect(view.queryByRole("complementary", { name: "Tasks" })).toBeNull();
 });
 
 it("starts a coordinator from the launcher in /app while orchestration is off", async () => {
@@ -354,7 +356,7 @@ it("starts a coordinator from the launcher in /app while orchestration is off", 
   fireEvent.click(await view.findByRole("button", { name: "New tab" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   const box = (await screen.findByRole("checkbox", {
-    name: "Can start workers",
+    name: "Let this terminal coordinate workers",
   })) as HTMLInputElement;
   fireEvent.click(box);
   flush();
@@ -375,7 +377,7 @@ it("starts a coordinator from the launcher in /app while orchestration is off", 
   });
 });
 
-it("shows Can start workers in the launcher on first opening when orchestration is on", async () => {
+it("shows Let this terminal coordinate workers in the launcher on first opening when orchestration is on", async () => {
   const listKinds: string[] = [];
   publish({
     workspace: {
@@ -403,7 +405,7 @@ it("shows Can start workers in the launcher on first opening when orchestration 
   fireEvent.click(await view.findByRole("button", { name: "New tab" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   expect(
-    await screen.findByRole("checkbox", { name: "Can start workers" }),
+    await screen.findByRole("checkbox", { name: "Let this terminal coordinate workers" }),
   ).toBeTruthy();
   expect(listKinds.length).toBeGreaterThan(0);
 });
@@ -476,7 +478,7 @@ it("offers no adopt button for a split tab when the host names no pane", async (
   };
   const view = await mount();
   await openControls(view);
-  await view.findByRole("button", { name: "Start" });
+  await view.findByRole("button", { name: "Start terminal coordinator" });
   expect(view.queryByRole("button", { name: "Let it use workers" })).toBeNull();
   expect(bound).toEqual([]);
 });
@@ -1010,10 +1012,10 @@ it.each([
     await view.findByText(
       name === "refuses"
         ? "That did not work. Try again."
-        : "You need permission to manage this Space to start a coordinator.",
+        : "You need permission to manage this Space to start a terminal coordinator.",
     ),
   ).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Start" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Start terminal coordinator" })).toBeNull();
 });
 
 it("puts the panel in a 360 px column from 1100 px, one panel at a time, and restores focus", async () => {
@@ -1053,12 +1055,12 @@ it("puts the panel in a 360 px column from 1100 px, one panel at a time, and res
     return found!;
   });
   expect(column.className).toContain("w-[360px]");
-  await view.findByRole("complementary", { name: "Agents" });
+  await view.findByRole("complementary", { name: "Tasks" });
 
   const usage = view.getByRole("button", { name: "Usage" });
   fireEvent.click(usage);
   await vi.waitFor(() =>
-    expect(view.queryByRole("complementary", { name: "Agents" })).toBeNull(),
+    expect(view.queryByRole("complementary", { name: "Tasks" })).toBeNull(),
   );
   expect(await view.findByRole("heading", { name: "Usage" })).toBeTruthy();
   togglePanel();
@@ -1264,13 +1266,13 @@ it("keeps the open panel when the host sends the same Space again", async () => 
   const view = await mount();
   togglePanel();
   await view.findByText("Open Coordinator", { selector: "button" });
-  const panel = view.getByRole("complementary", { name: "Agents" });
+  const panel = view.getByRole("complementary", { name: "Tasks" });
   const initialLists = lists;
   // Every topic a panel subscribes to makes the host send all topics again.
   for (let n = 0; n < 3; n += 1) again();
   await vi.dynamicImportSettled();
   flush();
-  expect(view.getByRole("complementary", { name: "Agents" })).toBe(panel);
+  expect(view.getByRole("complementary", { name: "Tasks" })).toBe(panel);
   expect(lists).toBe(initialLists);
 });
 
@@ -1303,11 +1305,34 @@ it("coalesces opens and refocuses the active composer without a panel", async ()
   await vi.waitFor(() => expect(document.activeElement === composer).toBe(true));
   expect(view.container.querySelector("[data-panel-frame]")).toBeNull();
   expect(headerAgents(view).getAttribute("aria-current")).toBe("page");
-  fireEvent.click(view.getByText("Agents & tasks"));
-  expect(await view.findByText("Open Coordinator", { selector: "button" })).toBeTruthy();
-  fireEvent.click(view.getByText("Open Coordinator", { selector: "button" }));
+  fireEvent.click(view.getByText("Tasks"));
+  await view.findByRole("complementary", { name: "Tasks" });
+  expect(view.queryByText("Open Coordinator", { selector: "button" })).toBeNull();
+  fireEvent.click(headerAgents(view));
   expect(requests()).toHaveLength(1);
   enabledSpace();
   fireEvent.click(headerAgents(view));
   expect(requests()).toHaveLength(2);
+});
+
+it("opens a fresh Space without requesting workers or enabling permissions", async () => {
+  const fresh = { id: "a", name: "Atlas", root: "/work", env: { kind: "local" } };
+  publish({ workspace: { activeId: "a", stamp, spaces: [fresh] },
+    "space:a": { activeTabId: null, tabs: [], tabMru: [] } });
+  const workers = vi.fn();
+  helpers.worker = workers;
+  helpers.invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "coordinator_chat") return coordinatorReply();
+    if (cmd === "orchestration_workers") return workers(args.request);
+  });
+  const view = await mount();
+  fireEvent.click(headerAgents(view));
+  const tab = { id: 99, title: "Coordinator", kind: "preview", url: "tyller://Coordinator", cold: false };
+  publish({ ...store(), "space:a": { activeTabId: 99, tabs: [tab], tabMru: [99] } });
+  await view.findByText("What should we work on?");
+  expect(view.getByText("Codex · CLI default")).toBeTruthy();
+  expect(view.queryByText("Allow workers")).toBeNull();
+  expect(view.queryByText("Tasks")).toBeNull();
+  expect(workers).not.toHaveBeenCalled();
+  expect(commands.workspaceCommand).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "setOrchestration" }));
 });

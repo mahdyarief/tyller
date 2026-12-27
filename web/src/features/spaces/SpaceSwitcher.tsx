@@ -70,7 +70,7 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
   }
 
   return (
-    <div class="relative shrink-0 max-md:min-w-0 max-md:shrink">
+    <div class="relative shrink-0 max-md:min-w-11 max-md:shrink">
       <Show when={current()}>
         <button
           ref={trigger}

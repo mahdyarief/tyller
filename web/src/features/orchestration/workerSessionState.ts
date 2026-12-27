@@ -176,6 +176,7 @@ export function createWorkerSessionState(props: WorkerSessionProps, syncHeldGrou
     void relist();
   });
   onSettled(() => {
+    if (props.enabled === false) return;
     listNeeded = true;
     const flight = flights.get(key);
     if (flight) {

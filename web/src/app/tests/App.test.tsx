@@ -533,7 +533,7 @@ it("anchors the agent launcher to the plus menu and restores its keyboard flow",
     fireEvent.keyDown(item, { key: "Enter" });
     await vi.dynamicImportSettled();
     flush();
-    return screen.findByRole("dialog", { name: "Launch agents" });
+    return screen.findByRole("dialog", { name: "Launch terminal agent" });
   };
 
   trigger.focus();
@@ -562,7 +562,7 @@ it("anchors the agent launcher to the plus menu and restores its keyboard flow",
   fireEvent.keyDown(focused, { key: "Escape" });
   fireEvent.keyUp(focused, { key: "Escape" });
   await vi.waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "Launch agents" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Launch terminal agent" })).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
   expect(screen.queryByRole("menu")).toBeNull();
@@ -573,17 +573,17 @@ it("anchors the agent launcher to the plus menu and restores its keyboard flow",
       rows: query
         ? {
             mode: "commands",
-            rows: query.query === "Launch agents" ? ["agent.launch"] : [],
+            rows: query.query === "Launch terminal agent" ? ["agent.launch"] : [],
           }
         : null,
     }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Command palette" }));
   const search = await screen.findByRole("combobox");
-  fireEvent.input(search, { target: { value: "Launch agents" } });
-  await screen.findByRole("option", { name: "Launch agents" });
+  fireEvent.input(search, { target: { value: "Launch terminal agent" } });
+  await screen.findByRole("option", { name: "Launch terminal agent" });
   fireEvent.keyDown(search, { key: "Enter" });
-  const modal = await screen.findByRole("dialog", { name: "Launch agents" });
+  const modal = await screen.findByRole("dialog", { name: "Launch terminal agent" });
   expect(modal.getAttribute("aria-modal")).toBe("true");
 });
 
@@ -613,10 +613,10 @@ it("closes the agent launcher before opening CLI agents settings from Manage age
   fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   await vi.dynamicImportSettled();
   flush();
-  await screen.findByRole("dialog", { name: "Launch agents" });
+  await screen.findByRole("dialog", { name: "Launch terminal agent" });
   fireEvent.click(screen.getByRole("button", { name: /Manage agents/ }));
   await vi.waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "Launch agents" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Launch terminal agent" })).toBeNull();
     expect(commands.openSettingsWindow).toHaveBeenCalledExactlyOnceWith(
       "cli-agents",
     );
@@ -824,7 +824,7 @@ it("opens Coordinator from the desktop shortcut, menu and header across permissi
   expect(document.querySelector("[data-panel-frame]")).toBeNull();
 });
 
-it("starts one coordinator from the launcher's Can start workers choice", async () => {
+it("starts one coordinator from the launcher's Let this terminal coordinate workers choice", async () => {
   saveAgentSettings({ ...DEFAULT_AGENT_SETTINGS, builtins: hostBuiltins });
   const workspace = {
     activeId: "a",
@@ -869,7 +869,7 @@ it("starts one coordinator from the launcher's Can start workers choice", async 
   fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   await vi.dynamicImportSettled();
   const box = (await screen.findByRole("checkbox", {
-    name: "Can start workers",
+    name: "Let this terminal coordinate workers",
   })) as HTMLInputElement;
   expect(box.checked).toBe(false);
   fireEvent.click(box);

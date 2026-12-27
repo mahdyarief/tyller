@@ -118,7 +118,7 @@ export function AgentOrchestrationSection() {
     <div class="flex flex-col gap-5">
       <SectionHeader
         title="Agent Orchestration"
-        description="Coordinator chat works with this switch off. New Spaces start with it off."
+        description="New Spaces allow chat before workers are enabled. Turning this off also disables chat."
       />
       <SettingGroup title="Space" note={note()}>
         <SettingRow label="Space">

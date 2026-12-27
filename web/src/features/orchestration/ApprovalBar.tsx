@@ -20,6 +20,15 @@ import { createSession } from "./workerSession";
 import { sessionKey, setBars, type WorkerSessionProps } from "./workerSessionModel";
 
 // Move the existing decision surface, preserving its claim and request IDs.
+// A journal row can arrive before the matching approval. Hide only the task
+// represented by the live decision, never a completed worker report.
+const [review, setReview] = createSignal<{ key: string; tasks: number[]; question?: string }>();
+export function reviewing(key: string | undefined, task: string | null, run: string) {
+  const current = review();
+  return !!current && current.key === key &&
+    (current.tasks.some(id => String(id) === task) || (!!run && current.question === run));
+}
+
 const [destination, setDestination] = createSignal<{ key: string; node: HTMLDivElement }>();
 export function DecisionSlot(props: { sessionKey: string; visible: boolean }) {
   let node!: HTMLDivElement;
@@ -50,8 +59,7 @@ export default function ApprovalBar(props: ApprovalBarProps) {
 
 function Bar(props: ApprovalBarProps) {
   const session = createSession(props);
-  // The app supplies the current Space comparison inside its navigation provider.
-  const openChat = props.elsewhere !== undefined && props.key ? useContext(OpenCoordinator) : undefined;
+  const openChat = useContext(OpenCoordinator);
   const target = () => destination()?.key === session.key ? destination()?.node : undefined;
   onSettled(() => {
     if (untrack(() => props.standIn)) return;
@@ -121,6 +129,16 @@ function Bar(props: ApprovalBarProps) {
   const stop = () => catalog()?.stops?.[0];
   const question = () =>
     session.runs().find((run) => run.status === "question");
+  createEffect(() => {
+    if (!target()) return;
+    const tasks = shown().flatMap(member => member.task == null ? [] : [member.task]);
+    const run = !activeGroup() && !stop() ? question()?.runId : undefined;
+    return { key: session.key, tasks, question: run };
+  }, (decision) => {
+    if (!decision) return;
+    setReview(decision);
+    return () => { setReview(old => old === decision ? undefined : old); };
+  });
   const showAllow = () =>
     !target() && catalog()?.canAllow === true &&
     catalog()?.approval !== "always" &&
@@ -160,7 +178,9 @@ function Bar(props: ApprovalBarProps) {
       <section
         aria-label="Approval"
         aria-live="polite"
-        class="flex min-w-0 max-w-full flex-col gap-2 overflow-x-clip border-t border-koma-accent bg-koma-panel p-2 text-xs text-koma-fg"
+        class={target()
+          ? "flex min-w-0 flex-col gap-2 rounded-xl border border-koma-border bg-koma-bg p-3 text-xs text-koma-fg shadow-xs"
+          : "flex min-w-0 max-w-full flex-col gap-2 overflow-x-clip border-t border-koma-accent bg-koma-panel p-2 text-xs text-koma-fg"}
       >
         <Show when={props.elsewhere}>
           <span class="truncate text-koma-dim">In Space {props.name}</span>
@@ -172,11 +192,11 @@ function Bar(props: ApprovalBarProps) {
           <For each={shown()}>
             {(member) => (
               <div class="min-w-0 [overflow-wrap:anywhere]">
-                <strong>Start {agentName(member.provider)} for {member.title?.trim() || member.tabName}?</strong>
+                <strong class="text-sm">Start {member.provider === "claude" ? "Claude Code" : agentName(member.provider)} for {member.title?.trim() || member.tabName}?</strong>
                 <p class="truncate">{member.checkout?.path || member.target || props.name || "This Space"}
                   {member.placement === "worktree" ? " · Worktree" : member.placement === "shared" ? " · Shared folder" : ""}
                 </p>
-                <p class="line-clamp-2">Requested scope · {member.brief}</p>
+                <p class="line-clamp-2 text-koma-dim">Requested scope · {member.brief}</p>
               </div>
             )}
           </For>
@@ -266,7 +286,7 @@ function Bar(props: ApprovalBarProps) {
         </Show>
 
         <Show when={activeGroup()}>
-          <div class="sticky bottom-0 flex min-w-0 flex-col gap-2 bg-koma-panel sm:flex-row sm:flex-wrap sm:items-center">
+          <div class="sticky bottom-0 flex min-w-0 flex-col gap-2 bg-inherit sm:flex-row sm:flex-wrap sm:items-center">
             <div class="flex w-full min-w-0 flex-col gap-0.5 sm:w-auto sm:flex-1">
               <Show when={!target()}><strong class="break-words">{summary()}</strong></Show>
               <span class={target() ? "hidden" : "truncate text-koma-dim"} title={agentsLine()}>
@@ -279,7 +299,7 @@ function Bar(props: ApprovalBarProps) {
             </div>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <Button
-                size="sm" class="max-sm:min-h-11"
+                size="sm" class={target() ? "order-last max-sm:min-h-11" : "max-sm:min-h-11"}
                 variant="outline"
                 aria-expanded={
                   detailsOpen() || session.group()?.changed ? "true" : "false"
@@ -299,7 +319,7 @@ function Bar(props: ApprovalBarProps) {
               >
                 Decline
               </Button>
-              <Button class="max-sm:min-h-11" size="sm" disabled={session.busy()} onClick={approve}>
+              <Button class={target() ? "order-first max-sm:min-h-11" : "max-sm:min-h-11"} size="sm" disabled={session.busy()} onClick={approve}>
                 {target() ? wants() === 1 ? "Start worker" : `Start ${wants()} workers` : `Approve ${wants()}`}
               </Button>
             </div>

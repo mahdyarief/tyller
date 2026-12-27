@@ -122,7 +122,7 @@ it("distinguishes chat from running terminal workers", async () => {
   await view.findByRole("switch", {
     name: "Agent Orchestration for Alpha",
   });
-  expect(view.getByText(/Coordinator chat works with this switch off/)).toBeTruthy();
+  expect(view.getByText(/New Spaces allow chat/)).toBeTruthy();
   expect(
     view.getByText(
       "Let agents start workers and run a terminal coordinator.",

@@ -13,7 +13,7 @@ import type {
 import type { Team } from "../workerSessionModel";
 import { AgentPicker, choiceLabel } from "./AgentPicker";
 import { Dialog } from "@/ui/dialog";
-import { createSignal, createEffect, For, Show } from "solid-js";
+import { createSignal, createEffect, For, Show, untrack } from "solid-js";
 import { Button } from "@/ui/button";
 import { describe } from "./history";
 
@@ -71,6 +71,35 @@ const sharingOptions: [Sharing, string][] = [
   ["full", "Also include approved notes"],
   ["empty", "Start without prior context"],
 ];
+
+// Before setChoice, only an idle change to another CLI default can be sent.
+// Busy choices stay local for review. Never translate a model into a CLI default.
+export function idleChoice(
+  snapshot: ChatSnapshot_Serialize,
+  access: Access | undefined,
+  request: (action: ChatAction) => Promise<ChatReply_Serialize>,
+) {
+  if (!access || access.pending || snapshot.activeTurn ||
+    ["awaitingApproval", "queued", "running", "accepted"].includes(snapshot.state ?? "") ||
+    access.active.modelId || access.agents.some(a => a.models.length)) return;
+  return async (choice: Choice, expected: ChatChanged) => {
+    if (choice.modelId !== null || choice.agentId === snapshot.engine ||
+      expected.activationEpoch !== snapshot.change.activationEpoch ||
+      expected.generation !== snapshot.change.generation ||
+      expected.revision !== snapshot.change.revision) throw Error();
+    return selectAgent(request, choice, expected);
+  };
+}
+
+async function selectAgent(
+  request: (action: ChatAction) => Promise<ChatReply_Serialize>,
+  choice: Choice,
+  expected: ChatChanged,
+) {
+  const reply = await request({ kind: "selectEngine", engine: choice.agentId, generation: expected.generation });
+  if (reply.kind !== "changed" && reply.kind !== "preview") throw Error();
+  return reply;
+}
 
 export function EngineSelector(props: {
   snapshot: ChatSnapshot_Serialize;
@@ -140,16 +169,17 @@ export function EngineSelector(props: {
   const blocked = () => props.disabled || saving() || !editable();
   const [expected, setExpected] = createSignal<Choice>();
   const remembered = new Map<ChatEngine, Choice>();
-  let previous = stamp();
+  let previous = untrack(stamp);
   createEffect(stamp, (value) => {
-    remembered.set(active().agentId, active());
+    const selected = untrack(active);
+    remembered.set(selected.agentId, selected);
     if (value === previous) return;
     previous = value;
-    const target = props.access?.pending ?? active();
-    const requested = expected();
+    const target = untrack(() => props.access?.pending) ?? selected;
+    const requested = untrack(expected);
     const own =
       requested &&
-      editable() &&
+      untrack(editable) &&
       target.agentId === requested.agentId &&
       target.modelId === requested.modelId;
     setExpected(undefined);
@@ -159,8 +189,9 @@ export function EngineSelector(props: {
   });
   createEffect(
     () =>
+      (!!props.access?.pending && props.access.pending.agentId !== active().agentId) ||
       !!expected() || !!later() || !!review() || saving() || notice() === stale,
-    (hold) => props.onHold?.(hold),
+    (hold) => { props.onHold?.(hold); },
   );
   function failed() {
     setExpected(undefined);
@@ -195,16 +226,13 @@ export function EngineSelector(props: {
       setNotice("Update Tyller to change this model.");
       return;
     }
+    const choose = props.choose;
     setSaving(true);
     try {
       setExpected(choice);
-      const data = props.choose
-        ? await props.choose(choice, change)
-        : await props.request({
-            kind: "selectEngine",
-            engine: choice.agentId,
-            generation: change.generation,
-          });
+      const data = choose
+        ? await choose(choice, change)
+        : await selectAgent(props.request, choice, change);
       if (data.kind === "changed") {
         setLater(undefined);
         props.refresh();
@@ -215,7 +243,7 @@ export function EngineSelector(props: {
         data.kind !== "preview" ||
         before !== stamp() ||
         busy() ||
-        (props.choose && data.model !== choice.modelId)
+        (choose && data.model !== choice.modelId)
       )
         return failed();
       setSharing("withoutNotes");
@@ -287,11 +315,15 @@ export function EngineSelector(props: {
           />
         )}
       </Show>
+      <Show when={props.access?.pending && props.access.pending.agentId !== active().agentId}>
+        <p role="status">{busy() ? "Review after this reply." : "Review the next agent before sending."}</p>
+      </Show>
       <Show when={later()}>
         <p role="status">
           {busy() ? "Review after this reply" : "Review before sending."}
         </p>
       </Show>
+      <Show when={expected() && !review()}><p role="status">Waiting for the agent change…</p></Show>
       <Show when={notice()}>
         <p role="alert">{notice()}</p>
       </Show>

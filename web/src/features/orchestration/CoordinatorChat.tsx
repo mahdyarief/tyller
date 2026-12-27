@@ -1,3 +1,4 @@
+import { Welcome } from "./coordinator-chat/Welcome";
 import { DecisionSlot } from "./ApprovalBar";
 import { PolicyPanel, Readiness, WorkerConsent } from "./coordinator-chat/Policy";
 import { keyedTopic } from "@/core/keyedTopic";
@@ -12,7 +13,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { EngineSelector, name } from "./coordinator-chat/Engine";
+import { EngineSelector, idleChoice, name } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
 import { WakeSettings } from "./coordinator-chat/Wake";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
@@ -20,7 +21,7 @@ import { Icon } from "@/ui/icon";
 import { Settings01Icon } from "@hugeicons/core-free-icons";
 import type { Element } from "solid-js";
 import type { WorkerSession } from "./WorkerPanel";
-import { latest, prepend, rows, turnStatus } from "./coordinator-chat/history";
+import { fallbackStatus, latest, prepend, rows } from "./coordinator-chat/history";
 import type {
   ChatAccess_Serialize, ChatChanged,
   WakeStatus_Serialize,
@@ -36,6 +37,7 @@ import {
 
 export interface CoordinatorChatProps {
   session?: WorkerSession;
+  choose?: Parameters<typeof EngineSelector>[0]["choose"];
   controls?: () => Element;
   focused?: number;
   toggleTasks?: () => void;
@@ -76,6 +78,7 @@ function Conversation(props: CoordinatorChatProps) {
     () => scope.spaceId,
     (id) => state.useTopic(`chat:${id}`) as { value?: ChatChanged },
   );
+  const request = (action: ChatAction) => chatRequest(scope, action);
   const [access, setAccess] = createSignal<ChatAccess_Serialize>();
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [wake, setWake] = createSignal<WakeStatus_Serialize>();
@@ -91,6 +94,7 @@ function Conversation(props: CoordinatorChatProps) {
   const [notice, setNotice] = createSignal("");
   const [draft, setDraft] = createSignal("");
   const [retry, setRetry] = createSignal<Send>();
+  const [hold, setHold] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   let pending = false;
   let disposed = false;
@@ -226,6 +230,8 @@ function Conversation(props: CoordinatorChatProps) {
     active() &&
     !busy() &&
     canSend() &&
+    !hold() &&
+    (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId) &&
     !stale() &&
     !!draft().trim() &&
     !tooLong();
@@ -278,14 +284,14 @@ function Conversation(props: CoordinatorChatProps) {
     });
   });
   return (
-    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-panel p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg"
+    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg"
       onKeyDown={(e) => { if (settings() && e.key === "Escape") { e.stopPropagation(); setSettings(false); composer?.focus(); } }}>
-      <header class="flex flex-wrap items-center gap-2">
+      <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
         <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
         <Show when={props.toggleTasks}>
           <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Tasks</Button>
         </Show>
-        <Show when={props.controls || (snapshot()?.available && (wake() || manager())) || wake()?.enabled}>
+        <Show when={access()?.delegation === "allowWorkers" || props.controls || (snapshot()?.available && (wake() || manager())) || wake()?.enabled}>
           <Button variant="ghost" size="icon-sm" aria-label="Chat settings" title="Conversation settings"
             aria-expanded={settings() ? "true" : "false"} onClick={() => setSettings(!settings())}>
             <Icon icon={Settings01Icon} size={16} />
@@ -303,7 +309,7 @@ function Conversation(props: CoordinatorChatProps) {
                 disabled={!writable() || busy()}
                 canAssign={!!canSend() && !!snapshot()?.available}
                 tasks={props.session?.catalog()?.tasks}
-                request={(action) => chatRequest(scope, action)}
+                request={request}
                 refresh={refresh}
               />
             )}
@@ -312,9 +318,12 @@ function Conversation(props: CoordinatorChatProps) {
             {(current) => (
               <PolicyPanel mode="settings"
                 snapshot={current()}
-                request={(action) => chatRequest(scope, action)}
+                request={request}
               />
             )}
+          </Show>
+          <Show when={active() && canSend() && !history().records.length && access()}>
+            {(value) => <WorkerConsent access={value()} spaceId={scope.spaceId} epoch={scope.activationEpoch} space={space()} refresh={refresh} />}
           </Show>
           {props.controls?.()}
         </div>
@@ -362,7 +371,7 @@ function Conversation(props: CoordinatorChatProps) {
               role="log"
               aria-label="Chat history"
               aria-live="off"
-              class="min-h-0 min-w-0 flex-1 select-text overflow-y-auto [overflow-anchor:none]"
+              class="mx-auto min-h-0 w-full max-w-3xl flex-1 select-text overflow-y-auto [overflow-anchor:none]"
             >
               <Show when={history().nextBefore !== null}>
                 <Button
@@ -377,34 +386,25 @@ function Conversation(props: CoordinatorChatProps) {
                 each={rows(history().records)}
                 keyed={(r) => r.seq}
                 fallback={
-                  <div class="mx-auto flex max-w-lg flex-col items-start gap-2 py-4">
-                    <p class="text-koma-dim">{props.session?.props.name}</p>
-                    <strong class="text-base">What should we work on?</strong>
-                    <p>Ask a question or give me a task. I’ll ask before starting a worker.</p>
-                    <Show when={canSend() && !draft() && !busy() && !retry()}>
-                      <For each={["Summarize recent changes", "Find and explain a failing test"]}>
-                        {(text) => <Button variant="outline" class="max-sm:min-h-11"
-                          onClick={() => { setDraft(text); composer?.focus(); }}>{text}</Button>}
-                      </For>
-                    </Show>
-                  </div>
+                  <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
+                    fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
                 {(row) => <HistoryRow row={row()} session={props.session} />}
               </For>
-              <Show when={!history().records.some(r => r.item.kind === "turn" && (!current().activeTurn || r.turn === current().activeTurn)) && current().state}>
-                {(state) => <p role="status">{turnStatus[state()]}</p>}
+              <Show when={fallbackStatus(current(), history())}>
+                {(status) => <p role="status">{status()}</p>}
               </Show>
             </div>
-            <div class="max-h-[40%] shrink-0 overflow-y-auto empty:hidden">
+            <div class="mx-auto max-h-[42%] w-full max-w-3xl shrink-0 overflow-y-auto empty:hidden">
               <Show when={props.session?.key}>
                 {(key) => <DecisionSlot sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
               </Show>
               <Show when={active() && manager() && writable() && current().state === "awaitingApproval"}>
                 <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
-                  canApprove={access()?.rights.approve} request={(action) => chatRequest(scope, action)} />
+                  canApprove={access()?.rights.approve} request={request} />
               </Show>
-              <Show when={active() && canSend() && !current().activeTurn && access()}>
+              <Show when={active() && canSend() && history().records.length > 0 && !current().activeTurn && access()}>
                 {(value) => <WorkerConsent access={value()} spaceId={scope.spaceId} epoch={scope.activationEpoch}
                   space={space()} refresh={refresh} />}
               </Show>
@@ -412,13 +412,14 @@ function Conversation(props: CoordinatorChatProps) {
             <Show when={notice()}>
               <p role="alert">{notice()}</p>
             </Show>
+            <div class="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-2 rounded-2xl border border-koma-border bg-koma-bg p-2 shadow-xs focus-within:border-koma-accent">
             <Show when={canSend()} fallback={
               <Readiness agent={name(current().engine)} access={access()} snapshot={current()} refresh={refresh} />
             }>
               <textarea ref={composer}
                 aria-label="Message coordinator"
                 rows={2}
-                class="max-h-32 w-full shrink-0 resize-none rounded-lg border border-koma-border bg-transparent p-3 text-xs placeholder:text-xs"
+                class="max-h-32 w-full shrink-0 resize-none bg-transparent p-1.5 text-xs outline-none placeholder:text-xs"
                 placeholder="Message coordinator…"
                 value={draft()}
                 readonly={busy() || !!retry()}
@@ -451,10 +452,10 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
-            <Show when={canSend() && !retry()}>
-              <p class="text-koma-dim">{busy() ? "Waiting for confirmation…" : current().activeTurn
-                ? "You can keep typing. Your next message will wait for this reply."
-                : !draft().trim() ? "Type a message to send." : ""}
+            <Show when={canSend() && !retry() && !hold()}>
+              <p class="px-1.5 text-koma-dim">{busy() ? "Waiting for confirmation…" : current().activeTurn
+                ? "Keep typing to queue another message."
+                : !draft().trim() ? <span class="sm:hidden">Type a message to send.</span> : ""}
                 <span class="hidden sm:inline"> Enter to send · Shift+Enter for a new line</span>
               </p>
             </Show>
@@ -463,9 +464,13 @@ function Conversation(props: CoordinatorChatProps) {
                 {(current) => (
                   <EngineSelector
                     catalog={catalog()}
+                    access={access()}
+                    legacyCoordinator={props.session?.config?.()?.coordinator}
+                    choose={props.choose ?? idleChoice(current(), access(), request)}
+                    onHold={setHold}
                     snapshot={current()}
                     disabled={busy()}
-                    request={(action) => chatRequest(scope, action)}
+                    request={request}
                     refresh={refresh}
                   />
                 )}
@@ -481,6 +486,7 @@ function Conversation(props: CoordinatorChatProps) {
                   </Button>
                 </Show>
               </div>
+            </div>
             </div>
           </>
         )}
