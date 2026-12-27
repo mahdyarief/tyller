@@ -1,3 +1,4 @@
+import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { composerDraft } from "./coordinator-chat/draft";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
@@ -414,22 +415,7 @@ function Conversation(props: CoordinatorChatProps) {
             <Show when={notice()}>
               <p role="alert">{notice()}</p>
             </Show>
-            <div class="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-2 rounded-2xl border border-koma-border bg-koma-bg p-2 shadow-xs focus-within:border-koma-accent">
             <Show when={canSend()}>
-              <textarea ref={composer}
-                aria-label="Message coordinator"
-                rows={2}
-                class="max-h-32 w-full shrink-0 resize-none bg-transparent p-1.5 text-xs outline-none placeholder:text-xs"
-                placeholder="Message coordinator…"
-                value={draft()}
-                readonly={busy() || !!retry()}
-                onInput={(e) => setDraft(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229 || phone()) return;
-                  e.preventDefault();
-                  if (!e.repeat && !retry()) void mutate(false);
-                }}
-              />
               <Show when={tooLong()}>
                 <p role="alert">Message exceeds 32 KiB.</p>
               </Show>
@@ -452,14 +438,14 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
-            <Show when={canSend() && !retry() && !hold()}>
-              <p class="px-1.5 text-koma-dim">{busy() ? "Waiting for confirmation…" : current().activeTurn
-                ? "Keep typing to queue another message."
-                : !draft().trim() ? <span class="sm:hidden">Type a message to send.</span> : ""}
-                <span class="hidden sm:inline"> Enter to send · Shift+Enter for a new line</span>
-              </p>
-            </Show>
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] items-center gap-1 rounded-lg border border-koma-border bg-koma-bg p-1 focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+              <Show when={canSend()}>
+                <MessageInput inputRef={el => { composer = el; }}
+                  draft={draft()} edit={setDraft} phone={phone}
+                  readonly={busy() || !!retry()}
+                  submit={() => { if (!retry()) void mutate(false); }}
+                />
+              </Show>
               <Show when={active() && snapshot()}>
                 {(current) => (
                   <EngineSelector
@@ -474,18 +460,18 @@ function Conversation(props: CoordinatorChatProps) {
                   />
                 )}
               </Show>
-              <div class="ml-auto flex flex-wrap items-center gap-1">
+              <div class="order-last col-start-3 ml-auto flex items-center gap-1">
+                <Show when={canSend() && !retry() && !hold() && (busy() || current().activeTurn)}>
+                  <span class="text-koma-dim">{busy() ? "Confirming…" : "Type to queue"}</span>
+                </Show>
                 <Show when={canStop()}>
-                  <Button class="max-sm:min-h-11" variant="outline" disabled={!active() || busy()}
-                    onClick={() => void mutate(true)}>Stop reply</Button>
+                  <MessageButton stop label="Stop reply" disabled={!active() || busy()} run={() => void mutate(true)} />
                 </Show>
                 <Show when={canSend() && (draft().trim() || !current().activeTurn)}>
-                  <Button class="max-sm:min-h-11" disabled={!enabled()} onClick={() => void mutate(false)}>
-                    {retry() ? "Retry message" : current().activeTurn ? "Queue message" : "Send"}
-                  </Button>
+                  <MessageButton disabled={!enabled()} run={() => void mutate(false)}
+                    label={retry() ? "Retry message" : current().activeTurn ? "Queue message" : "Send"} />
                 </Show>
               </div>
-            </div>
             </div>
           </>
         )}

@@ -5,8 +5,10 @@ import type {
 } from "@/core/bindings";
 import { Button } from "@/ui/button";
 import { Popover } from "@/ui/popover";
-import { Select } from "@/ui/select";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { ChoiceList, ReadyDot } from "./ChoiceList";
+import { Icon } from "@/ui/icon";
+import { ArrowUp01Icon } from "@hugeicons/core-free-icons";
+import { createSignal, createMemo, onCleanup, Show, untrack } from "solid-js";
 
 const reasons: Record<ChatReason, string> = {
   disabled: "Disabled for this Space",
@@ -34,11 +36,16 @@ export function AgentPicker(props: {
   discover: (id: string) => Promise<ChatReply_Serialize>;
 }) {
   const current = () => props.next ?? props.active;
-  const [draft, setDraft] = createSignal<Choice>(current());
+  const [draft, setDraft] = createSignal<Choice>(untrack(current));
   const agent = () => props.agents.find((a) => a.id === draft().agentId);
   const label = () =>
     (props.next ? "Next message · " : "") +
     choiceLabel(props.agents, current());
+  const selected = () => props.agents.find(a => a.id === current().agentId);
+  const options = createMemo(() => props.agents.map(a => ({
+    value: a.id, label: a.label,
+    reason: a.available ? undefined : a.reason ? reasons[a.reason] : "Unavailable",
+  })));
   const switching = () => draft().agentId !== props.active.agentId;
   const [catalog, setCatalog] = createSignal<ChatModel[]>([]);
   const [loading, setLoading] = createSignal(false);
@@ -87,12 +94,13 @@ export function AgentPicker(props: {
     <Popover
       label="Agent and model"
       side="top"
-      class="w-88 max-w-[calc(100vw-1rem)] gap-3 text-xs"
+      class="w-88 max-w-[calc(100vw-1rem)] gap-1 p-1.5 text-xs"
+      initialFocus="button[aria-pressed=true]:enabled"
       onOpen={() => void load(current().agentId)}
       trigger={(trigger) => (
         <Button
-          variant="outline"
-          class="max-w-full max-sm:min-h-11"
+          variant="ghost"
+          class="min-w-0 max-w-[min(100%,15rem)] bg-koma-panel px-2 max-sm:min-h-11"
           ref={button => props.triggerRef?.(button)}
           title={label()}
           aria-expanded={trigger.open() ? "true" : "false"}
@@ -101,45 +109,29 @@ export function AgentPicker(props: {
           disabled={props.disabled}
           onClick={trigger.toggle}
         >
-          <span class="truncate">{label()}</span>
-          <span aria-hidden="true">⌃</span>
+          <span class="sr-only">{label()}</span>
+          <ReadyDot ready={!!selected()?.available} />
+          <span aria-hidden="true" class="truncate">
+            {props.next ? "Next · " : ""}{selected()?.label ?? current().agentId} ·
+          </span>
+          <span aria-hidden="true" class="truncate text-koma-dim">
+            {selected()?.models.find(m => m.id === current().modelId)?.label ?? current().modelId ?? "CLI default"}
+          </span>
+          <Icon aria-hidden="true" icon={ArrowUp01Icon} size={12} />
         </Button>
       )}
     >
       {(close) => (
         <>
-          <strong>Agent and model</strong>
-          <p class="text-koma-dim">
-            Applies to your next message. Current work continues.
-          </p>
-          <span>Agent</span>
-          <Select
-            label="Agent"
-            class="w-full max-sm:h-11"
-            value={draft().agentId}
-            options={props.agents.map((a) => ({
-              value: a.id,
-              label: a.label,
-              disabled: !a.available,
-            }))}
-            onChange={(agentId) => void load(agentId)}
-          />
-          <For each={props.agents.filter((a) => !a.available)}>
-            {(a) => (
-              <p class="text-koma-dim">
-                {a.label} · {a.reason ? reasons[a.reason] : "Unavailable"}
-              </p>
-            )}
-          </For>
-          <span>Model</span>
-          <Select
-            label="Model"
-            class="w-full max-sm:h-11"
-            disabled={loading() || !agent()?.available}
-            value={draft().modelId ?? ""}
-            options={models()}
-            onChange={(id) => setDraft({ ...draft(), modelId: id || null })}
-          />
+          <strong class="px-2.5 pt-1">Agent and model</strong>
+          <p class="px-2.5 text-koma-dim">Applies to your next message. Current work continues.</p>
+          <ChoiceList label="Agent" value={draft().agentId} options={options()}
+            change={(id) => void load(id)} />
+          <div class="border-t border-border">
+            <ChoiceList label="Model" disabled={loading() || !agent()?.available}
+              value={draft().modelId ?? ""} options={models()}
+              change={(id) => setDraft({ ...draft(), modelId: id || null })} />
+          </div>
           <Show when={loading()}><p role="status">Loading models…</p></Show>
           <Show when={unavailable()}>
             <p role="status">Model unavailable. Choose CLI default or refresh.</p>
