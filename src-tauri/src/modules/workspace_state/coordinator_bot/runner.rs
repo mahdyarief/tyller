@@ -96,9 +96,8 @@ impl Host for AppHandle {
             self,
             grant::Grant {
                 key: job.key.clone(),
-                tools: tyller_control_protocol::bot::TOOLS
-                    .iter()
-                    .map(|name| grant::ReadTool::parse(name))
+                tools: policy::tools()
+                    .map(grant::ReadTool::parse)
                     .collect::<Result<_, _>>()?,
                 expires: Instant::now() + Duration::from_secs(620),
             },

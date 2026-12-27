@@ -219,16 +219,13 @@ impl Writer {
             });
         snapshot.read_only |= self.blocked;
         let wake = Some(self.wake.status(host, c));
-        let policy_access = Some(
-            cfg!(target_os = "linux")
-                && host.current(
-                    c,
-                    &ChatAction::Policy {
-                        generation: snapshot.change.generation,
-                        edit: PolicyEdit::List {},
-                    },
-                ),
-        );
+        let policy_access = Some(host.current(
+            c,
+            &ChatAction::Policy {
+                generation: snapshot.change.generation,
+                edit: PolicyEdit::List {},
+            },
+        ));
         Ok(ChatReply::Snapshot {
             snapshot,
             engines,

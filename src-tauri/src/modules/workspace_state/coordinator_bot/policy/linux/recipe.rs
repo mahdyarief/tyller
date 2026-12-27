@@ -95,9 +95,48 @@ pub(super) struct Running {
     _copy: TempDir,
     deadline: Instant,
 }
+const BWRAP: &str = "/usr/bin/bwrap";
+const ISOLATION: &str = "Bubblewrap could not create the required isolated environment.";
+
+pub(in super::super) fn probe() -> Result<(), &'static str> {
+    probe_with(BWRAP)
+}
+
+// Exercise the actual launch profile, including the namespace setup, mounts,
+// rlimits and tmpfs size option. Never retry with fewer restrictions.
+fn probe_with(helper: &str) -> Result<(), &'static str> {
+    let empty = tempfile::tempdir().map_err(|_| "Cannot create a private temporary directory.")?;
+    let root = empty.path().to_str().ok_or(ISOLATION)?;
+    Target::new(root, ".")
+        .and_then(|t| t.checked(libc::O_RDONLY | libc::O_DIRECTORY))
+        .map_err(|_| "Linux file descriptor checks are unavailable.")?;
+    let probe = spawn(helper, "/usr/bin/true", &[], 4, empty)
+        .map_err(|_| "Bubblewrap is missing or cannot start.")?;
+    let (success, output) = probe.finish(|| true).map_err(|_| ISOLATION)?;
+    if success {
+        Ok(())
+    } else if output.contains("Unknown option --size") {
+        Err("Bubblewrap lacks the required --size option.")
+    } else if output.contains("RTM_NEWADDR") {
+        Err("The host blocked Bubblewrap network namespace setup.")
+    } else {
+        Err(ISOLATION)
+    }
+}
+
 pub(super) fn launch(r: &Recipe, copy: TempDir) -> Result<Running, String> {
+    capability().map_err(|_| UNAVAILABLE)?;
     r.validate()?;
-    let mut cmd = Command::new("/usr/bin/bwrap");
+    spawn(BWRAP, &r.program, &r.args, r.seconds, copy)
+}
+fn spawn(
+    helper: &str,
+    program: &str,
+    args: &[String],
+    seconds: u32,
+    copy: TempDir,
+) -> Result<Running, String> {
+    let mut cmd = Command::new(helper);
     cmd.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .current_dir("/")
@@ -138,8 +177,8 @@ pub(super) fn launch(r: &Recipe, copy: TempDir) -> Result<Running, String> {
         ])
         .arg(copy.path())
         .args(["/project", "--chdir", "/project", "--"])
-        .arg(&r.program)
-        .args(&r.args)
+        .arg(program)
+        .args(args)
         .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -169,7 +208,7 @@ pub(super) fn launch(r: &Recipe, copy: TempDir) -> Result<Running, String> {
     Ok(Running {
         child,
         _copy: copy,
-        deadline: Instant::now() + Duration::from_secs(r.seconds.into()),
+        deadline: Instant::now() + Duration::from_secs(seconds.into()),
     })
 }
 fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
@@ -230,6 +269,33 @@ mod tests {
         }
     }
     #[test]
+    fn missing_and_restricted_helpers_disable_actions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fake-bwrap");
+        let helper = path.to_str().unwrap();
+        assert_disabled(probe_with(helper).unwrap_err());
+        for (diagnostic, expected) in [
+            ("Unknown option --size", "--size"),
+            (
+                "loopback: Failed RTM_NEWADDR: Operation not permitted",
+                "network namespace",
+            ),
+            ("Operation not permitted", "isolated environment"),
+        ] {
+            disk::write(
+                &path,
+                format!("#!/bin/sh\necho 'bwrap: {diagnostic}' >&2\nexit 1\n"),
+            )
+            .unwrap();
+            disk::set_permissions(&path, disk::Permissions::from_mode(0o700)).unwrap();
+            let reason = probe_with(helper).unwrap_err();
+            assert!(reason.contains(expected), "{reason}");
+            assert_disabled(reason);
+        }
+    }
+
+    #[test]
     fn timeout_and_cancellation_kill_descendants() {
         for timeout in [true, false] {
             let copy = tempfile::tempdir().unwrap();
@@ -242,8 +308,13 @@ mod tests {
                     seconds: if timeout { 1 } else { 10 },
                 },
                 copy,
-            )
-            .unwrap();
+            );
+            if let Err(reason) = capability() {
+                assert_disabled(reason);
+                assert!(p.is_err_and(|message| message == UNAVAILABLE));
+                continue;
+            }
+            let p = p.unwrap();
             let pid = p.child.id();
             let mut ids = vec![];
             for _ in 0..40 {

@@ -906,9 +906,9 @@ export type ChatRecord_Serialize = {
 
 export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
 
-export type ChatReply_Deserialize = { kind: "policy"; rows: PolicyRow_Deserialize[] } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Deserialize = { kind: "policy"; rows: PolicyRow_Deserialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
-export type ChatReply_Serialize = { kind: "policy"; rows: PolicyRow_Serialize[] } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
+export type ChatReply_Serialize = { kind: "policy"; rows: PolicyRow_Serialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged };
 
 export type ChatRequest = {
 	spaceId: string,

@@ -94,3 +94,25 @@ it("sends fixed recipe fields and defaults to ask", async () => {
     }),
   );
 });
+
+it("explains missing isolation without offering permission controls", async () => {
+  const request = vi.fn().mockResolvedValue({
+    kind: "policy",
+    rows: [],
+    unavailable:
+      "direct actions are not available on this machine. The host blocked Bubblewrap network namespace setup.",
+  });
+  render(() => <PolicyPanel snapshot={reply().snapshot} request={request} />);
+  fireEvent.click(screen.getByText("Direct action permissions"));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain(
+    "direct actions are not available on this machine",
+  );
+  expect(alert.textContent).toContain("network namespace");
+  expect(screen.queryByText("Grant file access")).toBeNull();
+  expect(request).toHaveBeenCalledWith({
+    kind: "policy",
+    generation: 2,
+    edit: { kind: "list" },
+  });
+});

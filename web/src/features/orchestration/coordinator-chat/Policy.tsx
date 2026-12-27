@@ -41,6 +41,7 @@ export function PolicyPanel(props: {
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
 }) {
   const [rows, setRows] = createSignal<Row[]>([]);
+  const [available, setAvailable] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal("");
   const [program, setProgram] = createSignal("/usr/bin/make");
@@ -65,8 +66,9 @@ export function PolicyPanel(props: {
       if (reply.kind !== "policy") throw Error();
       received = Date.now();
       setNow(received);
-      setRows(reply.rows);
-      setMessage("");
+      setAvailable(!reply.unavailable);
+      setRows(reply.unavailable ? [] : reply.rows);
+      setMessage(reply.unavailable ?? "");
     } catch (error) {
       if (serial !== sequence) return;
       setMessage(
@@ -82,6 +84,7 @@ export function PolicyPanel(props: {
   createEffect(generation, () => {
     sequence++;
     setRows([]);
+    setAvailable(false);
     setBusy(false);
     setMessage("");
     if (open()) list();
@@ -107,6 +110,7 @@ export function PolicyPanel(props: {
   const visible = () => rows().filter((row) => remaining(row) > 0);
   function submit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault();
+    if (!available()) return;
     const form = new FormData(event.currentTarget);
     const get = (name: string) => String(form.get(name) ?? "").trim();
     const minutes = Number(get("minutes"));
@@ -178,104 +182,123 @@ export function PolicyPanel(props: {
         }}
       >
         <summary class="cursor-pointer">Direct action permissions</summary>
-        <p>
-          Coordination only by default. Permissions expire on engine switch,
-          deactivation or restart. Project scripts can read and print copied
-          files. The engine can quote results in shared chat. File edits may affect commands you run later. Never include secrets.
-        </p>
-        <For each={visible().filter((row) => !row.pending)}>
-          {(row) => (
-            <div class="my-2 flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
-              <span>
-                {row.detail} · {remaining(row)}s left
-              </span>
-              <Button
-                variant="outline"
-                disabled={busy()}
-                onClick={() => void send({ kind: "remove", id: row.id })}
-              >
-                Revoke
-              </Button>
-            </div>
-          )}
-        </For>
-        <form onSubmit={submit} class="mt-2 grid min-w-0 gap-2">
-          <fieldset class="flex flex-wrap gap-2">
-            <legend>Grant type</legend>
-            <label><input type="radio" name="grant" checked={!recipe()} onChange={() => setRecipe(false)} /> Read and replace existing files</label>
-            <label><input type="radio" name="grant" checked={recipe()} onChange={() => setRecipe(true)} /> Named recipe</label>
-          </fieldset>
-          <input
-            class={field}
-            required
-            name="path"
-            aria-label="Space-relative path"
-            placeholder={
-              recipe()
-                ? "Working directory (. for Space root)"
-                : "File or folder (. for entire Space)"
-            }
-          />
-          <Show when={recipe()}>
+        <Show when={available()}>
+          <p>
+            Coordination only by default. Permissions expire on engine switch,
+            deactivation or restart. Project scripts can read and print copied
+            files. The engine can quote results in shared chat. File edits may
+            affect commands you run later. Never include secrets.
+          </p>
+          <For each={visible().filter((row) => !row.pending)}>
+            {(row) => (
+              <div class="my-2 flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
+                <span>
+                  {row.detail} · {remaining(row)}s left
+                </span>
+                <Button
+                  variant="outline"
+                  disabled={busy()}
+                  onClick={() => void send({ kind: "remove", id: row.id })}
+                >
+                  Revoke
+                </Button>
+              </div>
+            )}
+          </For>
+          <form onSubmit={submit} class="mt-2 grid min-w-0 gap-2">
+            <fieldset class="flex flex-wrap gap-2">
+              <legend>Grant type</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="grant"
+                  checked={!recipe()}
+                  onChange={() => setRecipe(false)}
+                />{" "}
+                Read and replace existing files
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="grant"
+                  checked={recipe()}
+                  onChange={() => setRecipe(true)}
+                />{" "}
+                Named recipe
+              </label>
+            </fieldset>
             <input
               class={field}
               required
-              name="name"
-              aria-label="Recipe name"
-              placeholder="Recipe name"
+              name="path"
+              aria-label="Space-relative path"
+              placeholder={
+                recipe()
+                  ? "Working directory (. for Space root)"
+                  : "File or folder (. for entire Space)"
+              }
             />
-            <Select
-              label="Program"
-              value={program()}
-              options={programs.map((name) => ({
-                label: "/usr/bin/" + name,
-                value: "/usr/bin/" + name,
-              }))}
-              onChange={(value) => setProgram(value)}
-            />
-            <input
-              class={field}
-              name="args"
-              aria-label="Fixed arguments"
-              placeholder="Space-separated arguments, no quotes"
-            />
+            <Show when={recipe()}>
+              <input
+                class={field}
+                required
+                name="name"
+                aria-label="Recipe name"
+                placeholder="Recipe name"
+              />
+              <Select
+                label="Program"
+                value={program()}
+                options={programs.map((name) => ({
+                  label: `/usr/bin/${name}`,
+                  value: `/usr/bin/${name}`,
+                }))}
+                onChange={(value) => setProgram(value)}
+              />
+              <input
+                class={field}
+                name="args"
+                aria-label="Fixed arguments"
+                placeholder="Space-separated arguments, no quotes"
+              />
+              <label>
+                Timeout (seconds){" "}
+                <input
+                  class={field}
+                  type="number"
+                  name="seconds"
+                  min="1"
+                  max="60"
+                  required
+                  value="30"
+                />
+              </label>
+              <p>
+                Runs offline in a read-only copy of this directory. Hidden
+                files, dependencies in node_modules and target are excluded.
+              </p>
+              <label>
+                <input type="checkbox" name="automatic" /> Allow without asking
+                until expiry
+              </label>
+            </Show>
             <label>
-              Timeout (seconds){" "}
+              Expires in minutes{" "}
               <input
                 class={field}
                 type="number"
-                name="seconds"
+                name="minutes"
                 min="1"
                 max="60"
                 required
-                value="30"
+                value="10"
               />
             </label>
-            <p>
-              Runs offline in a read-only copy of this directory. Hidden files,
-              dependencies in node_modules and target are excluded.
-            </p>
-            <label>
-              <input type="checkbox" name="automatic" /> Allow without asking
-              until expiry
-            </label>
-          </Show>
-          <label>
-            Expires in minutes{" "}
-            <input
-              class={field}
-              type="number"
-              name="minutes"
-              min="1"
-              max="60"
-              required
-              value="10"
-            />
-          </label>
-          <Button type="submit" disabled={busy() || props.snapshot.readOnly}>
-            {recipe() ? "Add recipe" : "Grant file access"}
-          </Button>
-        </form>
+            <Button type="submit" disabled={busy() || props.snapshot.readOnly}>
+              {recipe() ? "Add recipe" : "Grant file access"}
+            </Button>
+          </form>
+        </Show>
       </details>
       <Show when={message()}>
         <p role="alert">{message()}</p>

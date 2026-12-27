@@ -29,7 +29,7 @@ pub(super) fn request(c: &Context) -> Request {
     }
 }
 fn list(c: &Context, e: PolicyEdit) -> Vec<PolicyRow> {
-    let ChatReply::Policy { rows } = edit(c, 4, &e).unwrap() else {
+    let ChatReply::Policy { rows, .. } = edit(c, 4, &e).unwrap() else {
         panic!()
     };
     rows
@@ -183,6 +183,13 @@ fn isolated_copy_filtered_read_only_and_bounded() {
     disk::write(dir.path().join("secrets.json"), "synthetic").unwrap();
     disk::write(dir.path().join("Makefile"),"all:\n\t@test ! -e .env && test ! -e secrets.json && test -z \"$$HOME\" && ! touch file && head -c 16000 /dev/zero | tr '\\0' x\n").unwrap();
     let copy = recipe::snapshot(&Target::new(&c.space.root, ".").unwrap()).unwrap();
+    assert!(!copy.path().join(".env").exists() && !copy.path().join("secrets.json").exists());
+    assert!(copy.path().join("Makefile").is_file());
+    if let Err(reason) = capability() {
+        assert_disabled(reason);
+        assert!(recipe::launch(&make(4), copy).is_err_and(|message| message == UNAVAILABLE));
+        return;
+    }
     let (ok, out) = recipe::launch(&make(4), copy)
         .unwrap()
         .finish(|| true)

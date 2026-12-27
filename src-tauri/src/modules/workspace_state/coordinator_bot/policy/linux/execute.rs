@@ -254,6 +254,7 @@ pub(in super::super::super) fn call(
     call: Call,
     connected: &dyn Fn() -> bool,
 ) -> Result<Value, String> {
+    capability().map_err(|_| UNAVAILABLE)?;
     let workspace = authorized(app, identity, Some(Direct), |s, _| Ok(s.path.clone()))?;
     let scope = Scope {
         workspace,
