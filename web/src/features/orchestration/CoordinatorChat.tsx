@@ -30,9 +30,7 @@ import type {
   ChatPage_Serialize,
 } from "@/core/bindings";
 import { chatRequest } from "./coordinator-chat/chatRequest";
-
 export { chatRequest };
-
 export interface CoordinatorChatProps {
   session?: WorkerSession;
   controls?: Controls;
@@ -41,10 +39,8 @@ export interface CoordinatorChatProps {
   spaceId: string;
   activationEpoch: number;
 }
-
 type Snapshot = ChatSnapshot_Serialize;
 type Send = Extract<ChatAction, { kind: "sendMessage" }>;
-
 export function CoordinatorChat(props: CoordinatorChatProps) {
   return (
     <Show keyed when={JSON.stringify([props.spaceId, props.activationEpoch])}>
@@ -52,7 +48,6 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     </Show>
   );
 }
-
 function Conversation(props: CoordinatorChatProps) {
   const scope = untrack(() => ({
     spaceId: props.spaceId,
@@ -390,6 +385,9 @@ function Conversation(props: CoordinatorChatProps) {
                 }
               >
                 {(row) => <HistoryRow memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                  activity={current().activeTurn === row().record.turn ? (change()?.activationEpoch === scope.activationEpoch && change()?.revision === current().change.revision ? change()?.activity : current().change.activity) : undefined}
+                  review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
+                  resume={canSend() && !current().activeTurn ? (r) => void request({kind:"continueWorker",task:r.task,seq:r.seq,generation:current().change.generation}).catch(()=>setNotice("Review unavailable. Check the task and try again.")).finally(refresh) : undefined}
                   compose={canSend() ? () => composer?.focus() : undefined}
                   switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} />}
               </For>
@@ -399,14 +397,14 @@ function Conversation(props: CoordinatorChatProps) {
             </div>
             <div class="mx-auto max-h-[42%] w-full max-w-3xl shrink-0 overflow-y-auto empty:hidden">
               <Show when={props.session?.key}>
-                {(key) => <DecisionSlot agents={access()?.agents} sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
+                {(key) => <DecisionSlot follow={wake()?.follow?.enabled} agents={access()?.agents} sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
               </Show>
               <Show when={active() && manager() && writable() && current().state === "awaitingApproval"}>
                 <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
                   canApprove={access()?.rights.approve} request={request} />
               </Show>
               <Show when={active() && canSend() && !current().activeTurn && access()}>
-                {(value) => <WorkerPermission session={props.session} access={value()} spaceId={scope.spaceId}
+                {(value) => <WorkerPermission follow={wake()?.follow?.enabled} session={props.session} access={value()} spaceId={scope.spaceId}
                   epoch={scope.activationEpoch} refresh={refresh} opened={setup()} close={() => setSetup(false)}
                   latest={entries().filter(row => row.user).at(-1)}
                   canRetry={!draft() && !busy() && !retry() && !hold() && !value().pending}

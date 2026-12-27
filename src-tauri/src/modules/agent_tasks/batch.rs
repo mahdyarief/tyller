@@ -92,7 +92,11 @@ impl Registry {
             let member_seq = self.take_seq()?;
             let task_seq = self.take_seq()?;
             let attempt_seq = self.take_seq()?;
+            // Worker references survive host restarts in the task list and
+            // chat journal. A process-local sequence alone can alias old work.
             let run_seq = self.take_seq()?;
+            let mut nonce = [0; 8];
+            getrandom::fill(&mut nonce).map_err(|_| RegistryError::Capacity)?;
             members.push(Member {
                 id: format!("member-{member_seq}"),
                 tab_name: spec.tab_name.clone(),
@@ -100,7 +104,7 @@ impl Registry {
                 fingerprint: spec.fingerprint.clone(),
                 task_id: format!("task-{task_seq}"),
                 attempt_id: format!("attempt-{attempt_seq}"),
-                run_id: format!("run-{run_seq}"),
+                run_id: format!("run-{run_seq}-{:016x}", u64::from_be_bytes(nonce)),
                 state: MemberStatus::Reserved,
             });
         }

@@ -281,6 +281,7 @@ impl Journal for Handle {
             can_assign: false,
             can_stop: false,
             change: ChatChanged {
+                activity: None,
                 activation_epoch: activation,
                 generation: i.generation,
                 revision: i.revision,

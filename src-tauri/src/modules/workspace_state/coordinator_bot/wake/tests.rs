@@ -463,3 +463,4 @@ fn automatic_job_loses_authority_if_manage_alone_is_revoked() {
     assert!(State::load(&c).unwrap().spent.is_empty());
     assert!(w.wake.paused.is_some());
 }
+mod follow_tests;

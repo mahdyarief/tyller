@@ -186,13 +186,13 @@ pub fn report_line(reach: Reach<'_>) -> String {
              artifact, a file in the workspace folder, and state done|question|failed; only done \
              moves the task on), and task_inbox. For questions use recipient coordinator, or person for human decisions. \
              Without them, run the program {program} with task report --message \
-             \"<short result>\" [--artifact <file>] [--state <state>], and task inbox."
+             \"<short result>\" [--artifact <file>] [--state <state>], and task inbox. Chat renders Markdown. Keep reports short with headings and lists."
         ),
         // The whole command: a model that read a stand-in word ran that word.
         Reach::Cli(_) => format!(
             "{REPORT_START} run: `{program} task report --message \"<short result>\" [--artifact \
              <file>] [--state done|question|failed]`; <file> must be in the workspace folder; only \
-             done moves the task on. For questions add --recipient coordinator, or --recipient person for human decisions. Read messages: the same program with `task inbox`."
+             done moves the task on. For questions add --recipient coordinator, or --recipient person for human decisions. Chat renders Markdown. Keep reports short with headings and lists. Read messages: the same program with `task inbox`."
         ),
     }
 }

@@ -42,6 +42,7 @@ pub enum Outcome {
 )]
 pub enum EngineEvent {
     Started { thread: String, turn: String },
+    Activity(&'static str),
     Delta { item: String, text: String },
     FinalText { item: String, text: String },
     Ended(Outcome),

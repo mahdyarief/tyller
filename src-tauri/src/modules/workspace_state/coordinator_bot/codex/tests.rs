@@ -240,6 +240,10 @@ fn only_scoped_bridge_events_and_missing_host_fails_closed() {
     assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
     assert!(matches!(
         s.next(WAIT).unwrap(),
+        Some(Event::Activity("tool"))
+    ));
+    assert!(matches!(
+        s.next(WAIT).unwrap(),
         Some(Event::Ended(Outcome::Completed))
     ));
     for (server, tool) in [
@@ -319,4 +323,45 @@ fn chat_only_rejects_a_connected_bridge_before_sending_input() {
     )
     .unwrap();
     assert!(matches!(session.next(WAIT),Err(e) if e=="engine_operation_denied"));
+}
+
+#[test]
+fn commentary_is_not_a_final_answer() {
+    for final_reply in [false, true] {
+        let mut s = fake(&[
+            THREAD,
+            TURN,
+            r#"
+event('item/started',turnId='turn',item=dict(type='reasoning'))
+event('item/completed',turnId='turn',item=dict(id='a',type='agentMessage',phase='commentary',text='Checking'))
+"#,
+            if final_reply {
+                "event('item/completed',turnId='turn',item=dict(id='b',type='agentMessage',phase='final_answer',text='Result'))\n"
+            } else {
+                ""
+            },
+            DONE,
+        ]);
+        assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
+        assert!(matches!(
+            s.next(WAIT).unwrap(),
+            Some(Event::Activity("thinking"))
+        ));
+        assert!(
+            matches!(s.next(WAIT).unwrap(), Some(Event::FinalText{ text,.. }) if text=="Checking")
+        );
+        if final_reply {
+            assert!(
+                matches!(s.next(WAIT).unwrap(), Some(Event::FinalText{ text,.. }) if text=="Result")
+            );
+            assert!(matches!(
+                s.next(WAIT).unwrap(),
+                Some(Event::Ended(Outcome::Completed))
+            ));
+        } else {
+            assert!(
+                matches!(s.next(WAIT).unwrap(), Some(Event::Ended(Outcome::Failed(reason))) if reason=="incomplete_reply")
+            );
+        }
+    }
 }

@@ -1,5 +1,5 @@
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { createMemo, Show } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 import { Button } from "@/ui/button";
 import type {
   FinishedTask,
@@ -9,7 +9,50 @@ import type {
 } from "../WorkerPanel";
 import type { HistoryEntry } from "./history";
 
+import { workerStatus } from "../workerStatus";
+import { startReason } from "../StartWait";
+import { ChatMarkdown } from "./ChatMarkdown";
+
+export function activeWorker(session?: WorkerSession) {
+  const tasks = session?.catalog?.()?.tasks;
+  const run = session
+    ?.runs?.()
+    .find((r) =>
+      ["running", "starting", "waiting_paste", "manual"].includes(
+        workerStatus(r, tasks),
+      ),
+    );
+  if (run)
+    return (
+      tasks?.find((t) => t.runs?.at(-1) === run.runId)?.title ||
+      run.title ||
+      run.tabName
+    );
+}
+
+function Elapsed(props: { run: Run }) {
+  const [now, setNow] = createSignal(Date.now());
+  const timer = setInterval(() => setNow(Date.now()), 1000);
+  onCleanup(() => clearInterval(timer));
+  const seconds = (ms: number) => Math.max(0, Math.floor((now() - ms) / 1000));
+  const updated = () => props.run.updatedAt ?? props.run.startedAt ?? now();
+  return (
+    <span>
+      <Show when={props.run.startedAt}>{(at) => <> · {seconds(at())}s</>}</Show>
+      <Show when={props.run.updatedAt}>
+        {" "}
+        · Last update {seconds(updated())}s ago
+      </Show>
+      <Show when={seconds(updated()) >= 20}>
+        {" "}
+        · No recent update. Check the terminal for a prompt.
+      </Show>
+    </span>
+  );
+}
+
 const states: Record<string, string> = {
+  starting: "Starting",
   planned: "Planned",
   approval: "Waiting for approval",
   in_progress: "Running",
@@ -36,21 +79,37 @@ function taskStatus(
   reported?: string,
 ) {
   if (task?.reason === "approval") return "approval";
-  if (task?.reason === "question" || run?.status === "question")
+  if (
+    task?.reason === "question" ||
+    (run && workerStatus(run, task ? [task] : []) === "question")
+  )
     return "question";
   if (run?.status === "failed" || finished?.state === "failed") return "failed";
   if (task?.status === "done" || task?.status === "canceled")
     return task.status;
   if (run?.complete || (run?.status === "reported" && reported === "done"))
     return "done";
-  return run?.status ?? finished?.state ?? reported ?? task?.status;
+  if (run?.status === "reported" && reported === "progress") return "progress";
+  return (
+    (run && workerStatus(run, task ? [task] : [])) ??
+    finished?.state ??
+    reported ??
+    task?.status
+  );
 }
 
-export function TaskCard(props: {
-  agents?: Agent[];
-  row: HistoryEntry;
-  session?: WorkerSession;
-}) {
+export type ReviewProps = {
+  review?: import("@/core/bindings").FollowReview;
+  resume?: (review: import("@/core/bindings").FollowReview) => void;
+};
+export function TaskCard(
+  props: ReviewProps & {
+    compose?: () => void;
+    agents?: Agent[];
+    row: HistoryEntry;
+    session?: WorkerSession;
+  },
+) {
   const current = createMemo(() => {
     const row = props.row;
     const catalog = props.session?.catalog();
@@ -63,15 +122,24 @@ export function TaskCard(props: {
       ? catalog?.finished?.find((r) => r.taskId === id)
       : undefined;
     const same = id === row.worker?.run;
-    const status = taskStatus(
-      task,
-      run,
-      finished,
-      same ? row.status : undefined,
-    );
+    const end = catalog?.ended?.find((e) => e.runId === id);
+    let status = taskStatus(task, run, finished, same ? row.status : undefined);
+    const report =
+      run?.report || finished?.report || (same ? row.report : undefined);
+    if (end?.by === "person" || end?.by === "coordinator") status = "stopped";
+    else if (
+      ((end && !end.reported) || (same && row.exited && !report)) &&
+      status !== "failed"
+    )
+      status = "ended";
     const provider = run?.provider ?? finished?.provider;
     return {
       task,
+      run,
+      report,
+      live: ["running", "starting", "progress"].includes(status ?? ""),
+      attention: status === "manual" || status === "waiting_paste",
+      retry: status === "failed" || status === "ended",
       tab: run?.tabId,
       id,
       title:
@@ -85,29 +153,88 @@ export function TaskCard(props: {
         status && Object.hasOwn(states, status)
           ? states[status]
           : "Worker update",
-      report:
-        run?.report || finished?.report || (same ? row.report : undefined),
-      closed: !!finished || (same && row.exited),
+      closed: !!end || !!finished || (same && row.exited),
     };
   });
   return (
     <section class="my-2 flex min-w-0 flex-col gap-1 rounded-md border border-koma-border p-3">
       <strong>{current().title}</strong>
-      <p class="text-koma-dim">
+      <p
+        role="status"
+        class="text-koma-dim"
+        data-task-status={current().task?.status}
+      >
         {[current().provider, current().status].filter(Boolean).join(" · ")}
+        <Show
+          when={
+            current().task?.status === "waiting" &&
+            current().status === "Finished"
+          }
+        >
+          {" "}
+          · Task awaiting review
+        </Show>
+        <Show when={current().live && current().run}>
+          {(run) => <Elapsed run={run()} />}
+        </Show>
       </p>
-      <Show when={current().status === "Running" && current().tab != null && !current().report}>
-        <p class="text-koma-dim">If progress stalls, open the terminal to check for a folder trust prompt.</p>
+      <Show
+        when={
+          props.review &&
+          current().task?.status !== "done" &&
+          current().task?.status !== "canceled" &&
+          props.review
+        }
+      >
+        {(r) => (
+          <Show
+            when={r().reviewing}
+            fallback={
+              <>
+                <p>
+                  {r().paused
+                    ? "Automatic reviews paused. Continue?"
+                    : "Report received. Not reviewed yet."}
+                </p>
+                <Show when={props.resume}>
+                  <Button
+                    class="self-start"
+                    size="sm"
+                    onClick={() => props.resume?.(r())}
+                  >
+                    Continue with Coordinator
+                  </Button>
+                </Show>
+              </>
+            }
+          >
+            <p role="status">Coordinator reviewing…</p>
+          </Show>
+        )}
+      </Show>
+      <Show when={current().attention}>
+        <p>
+          Needs attention in the terminal.{" "}
+          {startReason(current().run, current().task)}
+        </p>
+      </Show>
+      <Show when={current().status === "Ended" && !current().report}>
+        <p>Worker exited without a report.</p>
       </Show>
       <Show when={current().report}>
         {(report) => (
           <>
             <strong>Worker report</strong>
-            <p class="whitespace-pre-wrap">{report()}</p>
+            <ChatMarkdown report text={report()} />
           </>
         )}
       </Show>
       <div class="flex flex-wrap items-center gap-2">
+        <Show when={current().retry && props.compose}>
+          <Button size="sm" variant="ghost" onClick={() => props.compose?.()}>
+            Ask Coordinator again
+          </Button>
+        </Show>
         <Show
           when={props.session?.props.openChatTask && current().task?.id}
           keyed

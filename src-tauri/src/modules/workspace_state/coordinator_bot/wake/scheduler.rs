@@ -15,7 +15,7 @@ static WATCH: LazyLock<Mutex<HashMap<String, Watch>>> = LazyLock::new(Default::d
 
 pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: bool) {
     let Ok(mut all) = WATCH.lock() else { return };
-    if !w.wake.watching() || w.blocked {
+    if w.blocked {
         all.remove(&w.space.id);
     } else {
         if all.get(&w.space.id).is_some_and(|watch| {
@@ -103,7 +103,7 @@ fn process(id: &str) -> Result<(), String> {
     let Some(w) = guard.as_mut() else {
         return Ok(());
     };
-    if w.blocked || !w.wake.watching() || crate::modules::workspace_state::session_ending() {
+    if w.blocked || crate::modules::workspace_state::session_ending() {
         return Ok(());
     }
     if w.scheduled {
@@ -114,7 +114,11 @@ fn process(id: &str) -> Result<(), String> {
         return Ok(());
     }
     let before = w.change.revision;
-    w.reconcile(&*host, restart)?;
+    if w.wake.watching() {
+        w.reconcile(&*host, restart)?;
+    } else {
+        w.delegated(&*host)?;
+    }
     let change = w.refresh()?;
     let changed = change.revision > before;
     let space = w.space.clone();
@@ -123,7 +127,12 @@ fn process(id: &str) -> Result<(), String> {
 }
 
 pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<(), String> {
-    if !State::load(&c)?.watching() || !app.current(&c, &ChatAction::Snapshot {}) {
+    if (!State::load(&c)?.watching()
+        && delegation::load(&c.workspace, &c.space, c.activation)?
+            .runs
+            .is_empty())
+        || !app.current(&c, &ChatAction::Snapshot {})
+    {
         return teardown::recover(app, c);
     }
     let slot = SPACES

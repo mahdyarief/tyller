@@ -127,6 +127,7 @@ fn public_error(reason: String) -> String {
         | "memory_unavailable"
         | "not_found"
         | "ambiguous_name"
+        | "worker_running"
         | "task_closed"
         | "rate_limited"
         | "question_pending"

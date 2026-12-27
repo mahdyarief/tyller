@@ -16,7 +16,7 @@ pub(super) struct Protocol {
     streaming: Option<u64>,
     pending: VecDeque<String>,
     message: usize,
-    text: bool,
+    last_text: String,
 }
 
 fn tool(v: &Value) -> bool {
@@ -106,18 +106,33 @@ impl Protocol {
                 {
                     return Err(DENIED.into());
                 }
+                if e["type"] == "content_block_start" {
+                    match e["content_block"]["type"].as_str() {
+                        Some("thinking") => self.events.push_back(Event::Activity("thinking")),
+                        Some("tool_use") => self.events.push_back(Event::Activity("tool")),
+                        _ => (),
+                    }
+                }
                 if e["type"] == "content_block_delta" && e["delta"]["type"] == "text_delta" {
-                    self.text = true;
                     let index = e["index"].as_u64().ok_or(INVALID)?;
                     if self.streaming != Some(index) {
+                        self.last_text.clear();
                         self.pending.push_back(item(index));
                         self.streaming = Some(index);
                     }
+                    self.last_text
+                        .push_str(e["delta"]["text"].as_str().ok_or(INVALID)?);
                     self.events.push_back(Event::Delta {
                         item: self.pending.back().ok_or(INVALID)?.clone(),
                         text: e["delta"]["text"].as_str().ok_or(INVALID)?.into(),
                     });
                 }
+            }
+            "tool_progress" => {
+                if self.chat_only || !tool(&v["tool_name"]) {
+                    return Err(DENIED.into());
+                }
+                self.events.push_back(Event::Activity("tool"));
             }
             "assistant" => {
                 for (index, block) in v["message"]["content"]
@@ -128,13 +143,13 @@ impl Protocol {
                 {
                     match block["type"].as_str() {
                         Some("text") => {
-                            self.text = true;
+                            self.last_text = block["text"].as_str().ok_or(INVALID)?.to_owned();
                             self.events.push_back(Event::FinalText {
                                 item: self
                                     .pending
                                     .pop_front()
                                     .unwrap_or_else(|| item(index as u64)),
-                                text: block["text"].as_str().ok_or(INVALID)?.into(),
+                                text: self.last_text.clone(),
                             })
                         }
                         Some("thinking" | "redacted_thinking") => (),
@@ -147,13 +162,16 @@ impl Protocol {
             }
             "result" => {
                 let outcome = if v["is_error"] == false && v["subtype"] == "success" {
-                    if !self.text {
-                        if let Some(text) = v["result"].as_str() {
-                            self.events.push_back(Event::FinalText {
-                                item: item(0),
-                                text: text.into(),
-                            })
-                        }
+                    // An earlier progress announcement is not evidence that
+                    // the result was delivered. Avoid echoing the final block.
+                    if let Some(text) = v["result"]
+                        .as_str()
+                        .filter(|s| !s.is_empty() && *s != self.last_text)
+                    {
+                        self.events.push_back(Event::FinalText {
+                            item: self.pending.pop_front().unwrap_or_else(|| item(0)),
+                            text: text.into(),
+                        });
                     }
                     Outcome::Completed
                 } else {

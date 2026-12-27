@@ -1,0 +1,191 @@
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
+import { afterEach, expect, it, vi } from "vitest";
+import { ChatMarkdown } from "./ChatMarkdown";
+import { HistoryRow } from "./HistoryRow";
+import { TaskCard } from "./Events";
+import { record } from "./fixtures";
+import type { WorkerSession } from "../WorkerPanel";
+import { writeClipboardText } from "@/core/textClipboard";
+
+vi.mock("@/core/textClipboard", () => ({
+  writeClipboardText: vi.fn(async () => {}),
+}));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+it("renders safe Markdown and copies the original reply", () => {
+  const text = [
+    "## Result",
+    "**checked** and *ready* and `path`",
+    "",
+    "- oak",
+    "- pine",
+    "",
+    "1. first",
+    "",
+    "|A|B|",
+    "|---|---|",
+    "|1|2|",
+    "",
+    "> note",
+    "",
+    "[site](https://example.org) [bad](javascript:alert(1)) ![hidden](https://example.org/a.png)",
+    "<script>alert(1)</script><img src=x onerror=alert()>",
+  ].join("\n");
+  const { container } = render(() => <ChatMarkdown text={text} />);
+  for (const tag of [
+    "h2",
+    "strong",
+    "em",
+    "code",
+    "ul",
+    "ol",
+    "table",
+    "blockquote",
+    "a[href]",
+  ])
+    expect(container.querySelector(tag), tag).toBeTruthy();
+  expect(
+    container.querySelector("script,img,[onerror],a[href^='javascript:']"),
+  ).toBeNull();
+  fireEvent.click(screen.getByText("Copy answer"));
+  expect(writeClipboardText).toHaveBeenCalledWith(text);
+});
+
+it("keeps an unfinished fence scrollable inside a phone column", () => {
+  const [text, set] = createSignal("| heading |\n|--");
+  const { container } = render(() => (
+    <div style={{ width: "390px" }}>
+      <ChatMarkdown report text={text()} />
+    </div>
+  ));
+  set("```js\n" + "x".repeat(800));
+  flush();
+  const pre = container.querySelector("pre");
+  expect(pre?.textContent).toContain("x".repeat(800));
+  expect(pre?.closest('[class*="overflow-x-auto"]')).toBeTruthy();
+  fireEvent.click(screen.getByText("Expand report"));
+  flush();
+  expect(screen.getByText("Collapse report")).toBeTruthy();
+});
+
+it("shows one phase while streaming and offers switching after silence", () => {
+  vi.useFakeTimers();
+  const started = Date.now();
+  const [phase, set] = createSignal("thinking");
+  const switchAgent = vi.fn();
+  render(() => (
+    <HistoryRow
+      switchAgent={switchAgent}
+      activity={phase()}
+      row={{
+        record: record(1, ""),
+        seq: 1,
+        events: [],
+        state: "running",
+        started,
+        answer: ["Checking"],
+      }}
+    />
+  ));
+  expect(screen.getByRole("status").textContent).toContain("Thinking");
+  set("tool");
+  flush();
+  expect(screen.getByRole("status").textContent).toContain("Using a tool");
+  vi.advanceTimersByTime(21000);
+  flush();
+  expect(screen.getByRole("status").textContent).toMatch(
+    /No recent update.*21s/,
+  );
+  fireEvent.click(screen.getByText("Switch agent"));
+  expect(switchAgent).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["starting", "Starting"],
+  ["running", "Running"],
+  ["waiting_paste", "Needs attention"],
+  ["manual", "Needs attention"],
+  ["question", "Needs answer"],
+  ["failed", "Failed"],
+  ["complete", "Finished"],
+  ["exit", "Worker exited without a report"],
+  ["person", "Stopped"],
+])("shows worker state %s without re-sending", (status, label) => {
+  const compose = vi.fn();
+  const focus = vi.fn();
+  const ended = ["exit", "person"].includes(status);
+  const session = {
+    props: {},
+    catalog: () => ({
+      ended: ended ? [{ runId: "a", by: status, reported: false }] : [],
+    }),
+    runs: () =>
+      ended
+        ? []
+        : [
+            {
+              runId: "a",
+              tabId: 1,
+              status,
+              canSend: true,
+              wait: { reason: "trust" },
+              startedAt: Date.now() - 5000,
+            },
+          ],
+    focus,
+  } as unknown as WorkerSession;
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  const { container } = render(() => (
+    <TaskCard
+      session={session}
+      compose={compose}
+      row={{ worker, seq: 1, record: record(1, ""), events: [] }}
+    />
+  ));
+  expect(container.textContent).toContain(label);
+  if (status === "waiting_paste") {
+    expect(container.textContent).toContain("Possible trust prompt");
+    fireEvent.click(screen.getByText("Open terminal"));
+    expect(focus).toHaveBeenCalledWith(1);
+  }
+  if (status === "exit" || status === "failed") {
+    expect(compose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Ask Coordinator again"));
+    expect(compose).toHaveBeenCalledOnce();
+  }
+});
+
+it("shows a manual continuation only when a report is pending without a review", () => {
+  const resume = vi.fn();
+  const [reviewing, set] = createSignal(true);
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  render(() => (
+    <TaskCard
+      resume={resume}
+      review={{ seq: 8, task: 1, paused: true, reviewing: reviewing() }}
+      row={{
+        worker,
+        seq: 1,
+        record: record(1, ""),
+        events: [],
+        report: "**Oak**",
+      }}
+    />
+  ));
+  expect(screen.getByText("Coordinator reviewing…")).toBeTruthy();
+  expect(screen.queryByText("Continue with Coordinator")).toBeNull();
+  set(false);
+  flush();
+  expect(screen.getByText(/reviews paused/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Continue with Coordinator"));
+  expect(resume).toHaveBeenCalledWith({
+    seq: 8,
+    task: 1,
+    paused: true,
+    reviewing: false,
+  });
+});

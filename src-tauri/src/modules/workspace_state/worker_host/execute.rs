@@ -2,6 +2,8 @@
 
 use super::*;
 mod review;
+mod step;
+pub(super) use step::ApproveStep;
 
 pub(super) fn execute_inner(
     app: &AppHandle,
@@ -87,6 +89,10 @@ pub(super) fn execute_inner(
             let mut host = state.lock().map_err(|_| "worker registry unavailable")?;
             let outcome = (|| -> Result<Value, String> {
                 let root = meta.root.as_deref().unwrap_or_default();
+                let scope = || super::super::coordinator_bot::SpaceKey {
+                    id: req.space_id.clone(),
+                    root: root.into(),
+                };
                 let team_path = super::super::team_store::path(&s.path, &req.space_id, root)?;
                 let tasks_path =
                     super::super::team_store::tasks_path(&s.path, &req.space_id, root)?;
@@ -263,7 +269,17 @@ pub(super) fn execute_inner(
                                 allow::log_allow_end(&req.space_id, allow.id, "approval_changed");
                             }
                         }
+                        use super::super::coordinator_bot::delegation;
+                        delegation::setting(&s.path, scope(), req.activation_epoch, None)?;
                         super::super::team_store::set_approval(&admission.team_path, approval)?;
+                        if approval == Approval::Always {
+                            delegation::setting(
+                                &s.path,
+                                scope(),
+                                req.activation_epoch,
+                                Some(caller),
+                            )?;
+                        }
                         response = host.snapshot(&view);
                         response["approval"] = json!(approval.as_str());
                         if allow::may_set_approval(manage, permissions) {
@@ -303,7 +319,14 @@ pub(super) fn execute_inner(
                         response["team"] = json!(team);
                     }
                     Action::StopRun { run_id, revision } => {
+                        let space = scope();
                         response = review::stop_run(admission, s, &mut host, run_id, *revision)?;
+                        super::super::coordinator_bot::delegation::stopped(
+                            &s.path,
+                            space,
+                            req.activation_epoch,
+                            run_id,
+                        )?;
                     }
                     Action::DismissBrief { run_id, revision } => {
                         if !permissions.allows(Permission::Assign) {
