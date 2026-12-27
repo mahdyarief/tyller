@@ -195,7 +195,8 @@ export function createPaneState(props: RemoteTerminalProps) {
       if (refs.modelRef) cursorModel(refs.modelRef);
     },
   );
-  const fits = () => props.canResize === true;
+  const [control, setControl] = createSignal("free");
+  const fits = () => props.canResize === true && control() === "mine";
   const activate = () => {
     if (fits()) setActive((n) => n + 1);
     refs.input?.focus({ preventScroll: true });
@@ -306,7 +307,7 @@ export function createPaneState(props: RemoteTerminalProps) {
     if (isFit) return;
     const before = beforeFit;
     beforeFit = null;
-    if (refs.hidden || before?.ptyId !== props.ptyId) return;
+    if (untrack(control) !== "mine" || refs.hidden || before?.ptyId !== props.ptyId) return;
     void sendResize(
       props.ptyId,
       before.size,
@@ -378,6 +379,8 @@ export function createPaneState(props: RemoteTerminalProps) {
     activate,
     setFitting,
     fits,
+    control,
+    setControl,
     paneGrid,
     setActive,
     settleFit,

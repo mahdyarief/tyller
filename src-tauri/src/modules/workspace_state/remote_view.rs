@@ -48,8 +48,7 @@ impl WorkspaceService {
 
     /// Scoped `workspace` topic projection. Selection is session-local:
     /// `selected_space` wins when granted+live, else the global active
-    /// space when granted, else the first granted space; spaces shown in the
-    /// page `label` go before all others. Never mutates the global activeId.
+    /// space or first granted Space. Hosting only seeds an initial selection.
     pub(crate) fn remote_workspace_view(
         &self,
         scope: &AccessScope,
@@ -79,7 +78,8 @@ impl WorkspaceService {
             };
             let hosted: Vec<&SpaceMeta> =
                 allowed.iter().copied().filter(|m| Some(m.window()) == label).collect();
-            let active_id = pick(&hosted).or_else(|| pick(&allowed));
+            let active_id = selected_space.filter(|id| allowed.iter().any(|m| m.id == *id))
+                .map(str::to_owned).or_else(|| pick(&hosted)).or_else(|| pick(&allowed));
             let allowed_ids: std::collections::HashSet<&str> =
                 allowed.iter().map(|m| m.id.as_str()).collect();
             let space_mru: Vec<String> = session

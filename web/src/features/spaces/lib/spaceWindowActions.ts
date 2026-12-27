@@ -77,7 +77,7 @@ export async function openSpaceInWindow(args: {
   if (plan.kind === "focus") {
     if (!isSpaceWindow(plan.windowLabel)) {
       toast(`${space.name} is shown on another device`, {
-        description: "Use “Bring back to this window” to show it here.",
+        description: "Choose “Move this Space to this window” to reassign it.",
       });
       return;
     }

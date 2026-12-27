@@ -1,45 +1,60 @@
-import type { SpaceMeta_Serialize } from "@/core/commands";
+import type { SpaceMeta_Serialize, SpaceView_Serialize } from "@/core/commands";
+import { useTopic } from "@/core/state";
 import { AlertDialog } from "@/ui/dialog";
 import { Button } from "@/ui/button";
-import { createSignal } from "solid-js";
-import { bringBackSpace, describeHost } from "./lib/spaceWindowActions";
-import { describeSpaceHost } from "./lib/windows";
+import { untrack } from "solid-js";
+import { bringBackSpace, openSpaceInWindow } from "./lib/spaceWindowActions";
 
 export default function MoveSpaceDialog(props: {
   space: SpaceMeta_Serialize;
+  spaces: readonly SpaceMeta_Serialize[];
   label: string;
-  /** This page showed it before; without a Space it may also start a new one. */
-  create?(): void;
   dismiss(): void;
 }) {
-  const host = props.space.view ?? "main";
-  const [where, setWhere] = createSignal(
-    describeSpaceHost(host, [], props.label),
-  );
-  void describeHost(host, props.label).then(setWhere);
+  const topic = useTopic(`space:${untrack(() => props.space.id)}`);
+  const tabs = () => (topic.value as SpaceView_Serialize | undefined)?.tabs;
+  const separate = () =>
+    props.label === "main" && (props.space.view ?? "main") === "main";
+  const warning = () => {
+    const list = tabs();
+    if (!list) return "Checking private terminals and unsaved editors…";
+    const left = list.flatMap((tab) => {
+      if (tab.kind === "terminal" && tab.private)
+        return [`Private terminal · ${tab.title}`];
+      if (tab.kind === "editor" && tab.dirty)
+        return [`Unsaved editor · ${tab.title}`];
+      return [];
+    });
+    return (props.space.view ?? "main") === "main" && left.length
+      ? `These tabs will stay in the main window in another Space. ${left.join(", ")}`
+      : "This changes the window assigned to the Space. Its terminals keep running.";
+  };
   return (
     <AlertDialog
-      title={`${props.space.name} is open ${where()}`}
-      description="Want to move it here? It pauses there, and its terminals keep running."
+      title={`Move ${props.space.name} to ${separate() ? "a new" : "this"} window?`}
+      description={warning()}
       onDismiss={props.dismiss}
     >
       <div class="flex justify-end gap-2">
-        <Button
-          variant="outline"
-          onClick={() => {
-            props.create?.();
-            props.dismiss();
-          }}
-        >
-          {props.create ? "New space" : "No"}
+        <Button variant="outline" onClick={props.dismiss}>
+          Cancel
         </Button>
         <Button
+          disabled={!tabs()}
           onClick={() => {
-            void bringBackSpace(props.space, props.label);
+            if (separate()) {
+              void openSpaceInWindow({
+                space: props.space,
+                spaces: props.spaces,
+                windowLabel: props.label,
+              });
+            } else {
+              void bringBackSpace(props.space, props.label);
+            }
             props.dismiss();
           }}
         >
-          Yes, move here
+          Move Space
         </Button>
       </div>
     </AlertDialog>

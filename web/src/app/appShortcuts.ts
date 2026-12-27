@@ -20,7 +20,6 @@ export function createAppShortcuts(app: AppTabs, openChat: () => void) {
     props,
     act,
     workspace,
-    windowLabel,
     meta,
     switchRemoteSpace,
     active,
@@ -94,10 +93,10 @@ export function createAppShortcuts(app: AppTabs, openChat: () => void) {
   function cycleSpace(delta: number) {
     if (props.spaceWindowId) return;
     if (!remote) return act({ kind: "cycleSpace", step: delta > 0 ? "next" : "previous" });
-    const hosted = workspace()?.spaces.filter((s) => s.view === windowLabel) ?? [];
-    if (hosted.length < 2) return;
-    const index = hosted.findIndex((s) => s.id === meta()?.id);
-    switchRemoteSpace(hosted[(index + delta + hosted.length) % hosted.length].id);
+    const spaces = workspace()?.spaces ?? [];
+    if (spaces.length < 2) return;
+    const index = spaces.findIndex((s) => s.id === meta()?.id);
+    switchRemoteSpace(spaces[(index + delta + spaces.length) % spaces.length].id);
   }
   /** The next pane of a split tab, else the next card. */
   function cyclePane(forward: boolean) {

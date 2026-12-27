@@ -1,7 +1,6 @@
 import { workspaceAction } from "@/features/tabs";
 import Panel from "@/ui/anchored-popover";
 import {
-  bringBackSpace,
   openSpaceInWindow,
   transfer,
 } from "./lib/spaceWindowActions";
@@ -24,8 +23,6 @@ import {
 import { Portal } from "@solidjs/web";
 import { For, Show, untrack } from "solid-js";
 import {
-  relayDeviceId,
-  isRemoteWindowLabel,
   isHomeWindow,
 } from "./lib/windows";
 import { createSpaceList, edgeFor, draggingLabel } from "./spaceListState";
@@ -35,6 +32,11 @@ import { ConnectedSpace, DropLine, SpaceAvatar, RowAction, TabRow } from "./Spac
 export default function SpaceList(props: SpaceListProps) {
   const spaceState: ReturnType<typeof createSpaceList> = createSpaceList(props);
   const { close, state, search, setSearch, visibleSpaces, windowLabel, dragging, editing, drop, start, move, setDragging, setDrop, setOverlay, setActive, setEditing, changeFolder, remote, jumpTo, createSpace, openFolder, overlay } = spaceState;
+
+  function requestMove(id: string) {
+    props.askMove(id);
+    close();
+  }
 
   function finish(event: PointerEvent, activate?: () => void) {
     if (!spaceState.drag || event.pointerId !== spaceState.drag.pointer) return;
@@ -130,20 +132,13 @@ export default function SpaceList(props: SpaceListProps) {
               {(space) => {
                 const id = untrack(() => space().id);
                 const host = () => space().view ?? "main";
-                const here = () => host() === windowLabel();
+                const here = () => host() === windowLabel() || !host().startsWith("space-");
                 const status = () => {
                   if (transfer(id) === "opening")
                     return "Opening in a focus window…";
                   if (transfer(id) === "returning")
                     return "Bringing its tabs back…";
-                  if (!here()) {
-                    if (!isRemoteWindowLabel(host()))
-                      return "Opened in a focus window";
-                    return relayDeviceId(host()) ===
-                      relayDeviceId(windowLabel())
-                      ? "Open in another tab"
-                      : "Open on another device";
-                  }
+                  if (!here()) return "Opened in a focus window";
                   return dragging()?.kind === "tab"
                     ? "Drop to move here"
                     : "No tabs";
@@ -277,7 +272,7 @@ export default function SpaceList(props: SpaceListProps) {
                                 }
                                 onClick={() => changeFolder(id)}
                               />
-                              <Show when={!remote && windowLabel() === "main"}>
+                              <Show when={!remote && windowLabel() === "main" && !host().startsWith("remote-")}>
                                 <RowAction
                                   icon={ArrowUpRight02Icon}
                                   label={
@@ -287,7 +282,7 @@ export default function SpaceList(props: SpaceListProps) {
                                   }
                                   disabled={Boolean(transfer(id))}
                                   onClick={() =>
-                                    void openSpaceInWindow({
+                                    host() === windowLabel() ? requestMove(id) : void openSpaceInWindow({
                                       space: space(),
                                       spaces: state.spaces,
                                       windowLabel: windowLabel(),
@@ -303,10 +298,10 @@ export default function SpaceList(props: SpaceListProps) {
                               >
                                 <RowAction
                                   icon={ArrowLeft02Icon}
-                                  label="Bring back to this window"
+                                  label="Move this Space to this window"
                                   disabled={Boolean(transfer(id))}
                                   onClick={() =>
-                                    void bringBackSpace(space(), windowLabel())
+                                    requestMove(id)
                                   }
                                 />
                               </Show>

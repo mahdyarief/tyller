@@ -57,6 +57,7 @@ pub struct RemoteDocument {
     /// The active space in the last workspace view this page was sent.
     pub shown_space: Option<String>,
     pub focused_tab: Option<u32>,
+    last_by_space: HashMap<String, u32>,
     /// The tabs this page chose, the last one first.
     pub shown_tabs: Vec<u32>,
     /// The space this page showed before it slept, now in another tab of the
@@ -87,6 +88,7 @@ impl RemoteDocument {
             selected_space: None,
             shown_space: None,
             focused_tab: None,
+            last_by_space: HashMap::new(),
             shown_tabs: Vec::new(),
             taken: None,
             leaving: false,
@@ -99,11 +101,22 @@ impl RemoteDocument {
         }
     }
 
+    pub fn select_space(&mut self, id: &str) {
+        self.selected_space = Some(id.to_owned());
+        self.focused_tab = self.last_by_space.get(id).copied();
+    }
+
     pub fn focus_tab(&mut self, tab_id: u32) {
         self.focused_tab = Some(tab_id);
+        if let Some(space) = self.selected_space.as_ref().or(self.shown_space.as_ref()) {
+            self.last_by_space.insert(space.clone(), tab_id);
+        }
         self.shown_tabs.retain(|id| *id != tab_id);
         self.shown_tabs.insert(0, tab_id);
-        self.shown_tabs.truncate(256);
+        if let Some(old) = self.shown_tabs.get(256) {
+            self.last_by_space.retain(|_, tab| tab != old);
+            self.shown_tabs.truncate(256);
+        }
     }
 
     pub fn bump(&mut self) {

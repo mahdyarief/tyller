@@ -25,7 +25,6 @@ export function createAppState(app: AppCards) {
     workspaceAvailable,
     entities,
     summary,
-    workspace,
     native,
     prefs,
     remotePrefs,
@@ -60,14 +59,6 @@ export function createAppState(app: AppCards) {
   createAgentDecisionReadiness(
     () => !!streamToken?.() && !!entities?.value && !!summary?.value && !zen(),
   );
-  const [moveRequest, setMoveRequest] = createSignal<string>();
-  // This page slept and another tab of the device has its Space now.
-  const takenSpace = createMemo(
-    () => (workspace() as { taken?: string } | undefined)?.taken,
-  );
-  createEffect(takenSpace, (id) => {
-    setMoveRequest(id);
-  });
   const [overview, setOverview] = createSignal(false);
   const [tool,setTool]=createSignal<{space:string;kind:"graph"|"resume"}>();
   const [palette, setPalette] = createSignal<
@@ -183,7 +174,6 @@ export function createAppState(app: AppCards) {
     tool,
     setTool,
     palette,
-    setMoveRequest,
     setWelcomeClosedAt,
     dialog,
     welcome,
@@ -192,8 +182,6 @@ export function createAppState(app: AppCards) {
     pendingTabClose,
     deletedCloseResolver,
     deletedCloseIds,
-    moveRequest,
-    takenSpace,
   };
 }
 

@@ -315,6 +315,22 @@ fn doc() -> RemoteDocument {
 }
 
 #[test]
+fn shared_open_preserves_each_pages_tab_across_space_changes() {
+    let mut first = doc();
+    let mut second = doc();
+    first.select_space("shared");
+    first.focus_tab(1);
+    second.select_space("shared");
+    second.focus_tab(2);
+    second.select_space("another");
+    assert_eq!(second.focused_tab, None);
+    second.focus_tab(3);
+    second.select_space("shared");
+    assert_eq!(first.focused_tab, Some(1));
+    assert_eq!(second.focused_tab, Some(2));
+}
+
+#[test]
 fn a_page_that_comes_back_polls_at_once_and_replaces_its_lost_poll() {
     let mut doc = doc();
     let lost = doc.claim_poll();

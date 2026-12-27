@@ -66,7 +66,7 @@ impl SolidAccess {
                 .remote_workspace_view(
                     scope,
                     &self.app.state::<WebRemoteState>().devices(),
-                    doc.selected_space.as_deref(),
+                    doc.selected_space.as_deref().or(doc.shown_space.as_deref()),
                     scoped::relay_label(&self.app, scope).ok().as_deref(),
                 )
                 .map(|mut view| {
@@ -272,6 +272,23 @@ impl SolidAccess {
                 if topic == "workspace" {
                     if let Some(doc) = access.documents.lock().unwrap().get_mut(token) {
                         doc.shown_space = data["activeId"].as_str().map(str::to_string);
+                    }
+                }
+                // Pin the initial projection too, so another client navigating
+                // later cannot change this page's first tab.
+                if let Some(id) = topic.strip_prefix("space:") {
+                    let tab = data["activeTabId"]
+                        .as_u64()
+                        .and_then(|n| u32::try_from(n).ok());
+                    let displayed = doc.selected_space.as_ref().or(doc.shown_space.as_ref());
+                    if displayed.is_some_and(|space| space == id) && doc.focused_tab != tab {
+                        if let Some(tab) = tab {
+                            let mut docs = access.documents.lock().unwrap();
+                            if let Some(current) = docs.get_mut(token).filter(|d| d.rev == doc.rev)
+                            {
+                                current.focus_tab(tab);
+                            }
+                        }
                     }
                 }
                 out.push(serde_json::json!({

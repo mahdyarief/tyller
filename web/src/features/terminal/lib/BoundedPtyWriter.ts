@@ -1,3 +1,4 @@
+import { InputDeclined } from "@/core/terminalControl";
 const MAX_PENDING_INPUT_BYTES = 256 * 1024;
 const INTERACTIVE_HEADROOM_BYTES = 8 * 1024;
 const MAX_WRITE_BATCH_BYTES = 64 * 1024;
@@ -105,7 +106,10 @@ export class BoundedPtyWriter {
         }
       }
     } catch (error) {
-      if (this.attachment === attachment) this.onError(error);
+      if (this.attachment === attachment) {
+        if (error instanceof InputDeclined) this.clear();
+        else this.onError(error);
+      }
     } finally {
       attachment.inFlightBytes = null;
       if (this.attachment === attachment && this.queue.length > 0) {

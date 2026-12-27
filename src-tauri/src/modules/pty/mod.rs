@@ -1,4 +1,5 @@
 pub(crate) mod agent_detect;
+pub(crate) mod control;
 mod foreground;
 mod gate;
 mod host_install;
@@ -56,6 +57,7 @@ pub struct PaneTarget {
 }
 
 pub struct PtyState {
+    controls: control::Registry,
     sessions: RwLock<HashMap<u32, Arc<Session>>>,
     pending_opens: Mutex<HashMap<u32, PendingOpen>>,
     // Starts at 1 so freshly-handed-out ids are never 0, which the frontend
@@ -87,6 +89,7 @@ impl Default for PtyState {
     fn default() -> Self {
         let (invalidation, keepalive) = watch::channel(0u64);
         Self {
+            controls: Mutex::default(),
             sessions: RwLock::new(HashMap::new()),
             pending_opens: Mutex::new(HashMap::new()),
             next_id: AtomicU32::new(1),

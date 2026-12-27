@@ -163,12 +163,12 @@ export function createAppPlaces(app: AppState) {
         )
       : undefined;
   later.remoteTabs = remoteTabs;
-  // A Space another page hosts is not held: this one cannot show it.
   const held = remote
     ? props.tabs?.createHeldSpaces({
         spaces: () =>
           (workspace()?.spaces ?? [])
-            .filter((s) => s.view === windowLabel)
+            // Prefetch locally hosted Spaces. Subscribe to others on demand.
+            .filter((s) => overview() || s.id === meta()?.id || s.view === windowLabel)
             .map((s) => s.id),
         active: () => meta()?.id,
         shown: () =>

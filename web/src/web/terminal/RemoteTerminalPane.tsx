@@ -79,6 +79,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
 
   return (
     <div
+      data-control-pty={props.hidden ? undefined : props.ptyId}
       data-terminal-drop-leaf={props.leafId}
       class="relative flex h-full min-h-0 w-full flex-col"
       style={
@@ -310,13 +311,16 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
         />
       </Show>
 
-      <Show when={!fits()}>
+      <Show when={!props.canResize || pane.control() === "other"}>
         <div
           class="flex items-center justify-end gap-1 border-t border-border bg-card px-2 py-1 text-xs"
           style={{
             "padding-bottom": "max(0.25rem, env(safe-area-inset-bottom))",
           }}
         >
+          <Show when={pane.control() === "other"}>
+            <span role="status" class="mr-auto text-muted-foreground">Controlled on another device</span>
+          </Show>
           <button
             type="button"
             onClick={() => setZoom((v) => clampZoom(v - 0.1))}

@@ -30,7 +30,7 @@ impl Workspace {
         if let Some(tab_id) = space.active_tab_id {
             space.select_tab(tab_id);
         }
-        if space.meta.window() != "main" {
+        if space.meta.terminal_window() != "main" {
             return Ok(());
         }
         self.active_id = Some(id.to_owned());
@@ -219,7 +219,7 @@ impl Workspace {
                 Step::Next => (active.unwrap_or(len - 1) + offset) % len,
             })
             .map(|i| &self.spaces[i].meta)
-            .find(|m| m.window() == "main")
+            .find(|m| m.terminal_window() == "main")
             .map(|m| m.id.as_str())
     }
 }

@@ -1181,3 +1181,45 @@ fn moving_only_tab_of_active_space_from_browser_keeps_active_id() {
     assert_eq!(active, Some(a));
     assert_eq!(holding, Some(b));
 }
+
+#[test]
+fn shared_open_keeps_the_selected_space_and_focus_per_page() {
+    let fixture = pane_fixture(crate::modules::web_remote::Grant::ALL);
+    let web = fixture
+        .app
+        .state::<crate::modules::web_remote::WebRemoteState>();
+    let mut lock = fixture.service.0.session.lock().unwrap();
+    let model = &mut lock.as_mut().unwrap().model;
+    model.spaces_mut()[0].meta.view = Some("remote-device-first".into());
+    model.spaces_mut()[1].meta.view = Some("remote-device-second".into());
+    let active = model.active_id().unwrap().to_owned();
+    let before = serde_json::to_value(&model.spaces()[0].tabs).unwrap();
+    drop(lock);
+    for label in [
+        "remote-device-first",
+        "remote-device-second",
+        "remote-other-first",
+    ] {
+        let workspace = fixture
+            .service
+            .remote_workspace_view(
+                &fixture.scope,
+                &web.devices(),
+                Some(&fixture.space_a),
+                Some(label),
+            )
+            .unwrap();
+        assert_eq!(workspace["activeId"], fixture.space_a);
+        let page = fixture
+            .service
+            .remote_page_view(&fixture.scope, &fixture.space_a, Some(fixture.tab_a), &[])
+            .unwrap();
+        assert_eq!(page["activeTabId"], fixture.tab_a);
+        assert_eq!(page["tabs"], before);
+    }
+    let lock = fixture.service.0.session.lock().unwrap();
+    let model = &lock.as_ref().unwrap().model;
+    assert_eq!(model.active_id(), Some(active.as_str()));
+    assert_eq!(model.spaces()[0].meta.window(), "remote-device-first");
+    assert_eq!(model.spaces()[1].meta.window(), "remote-device-second");
+}

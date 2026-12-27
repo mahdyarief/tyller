@@ -1,3 +1,4 @@
+import { desktopViewer, viewerBounds } from "./lib/desktopViewer";
 import type { BeginEditorNavigation } from "@/features/panes";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { ghosttyBlockGeometry } from "@/features/terminal/ghostty/ghosttySession";
@@ -38,6 +39,7 @@ export type TerminalPaneProps = {
   shell?: string | null;
   blocks?: boolean;
   registerHandle?(leafId: number, handle: TerminalPaneHandle | null): void;
+  controlId?: number;
   onPty?: (id: number | undefined) => void;
   onSearchReady?(leafId: number, controller: TerminalSearchController): void;
   onExit?(leafId: number, code: number): void;
@@ -187,20 +189,25 @@ export function TerminalPane(props: TerminalPaneProps) {
   return (
     <div
       ref={pane}
-      class="zoom-exempt relative h-full w-full overflow-hidden"
+      class={`zoom-exempt relative h-full w-full ${desktopViewer(props.controlId) ? "overflow-auto" : "overflow-hidden"}`}
       style={{
         visibility: props.visible ? "visible" : "hidden",
         "pointer-events": props.visible ? "auto" : "none",
       }}
+      data-control-pty={props.visible ? props.controlId : undefined}
       data-terminal-backend={session.backend}
       data-terminal-drop-leaf={props.visible ? leafId : undefined}
     >
       <div
         ref={setContainer}
+        style={viewerBounds(props.controlId)}
         class={
           ended() ? "absolute inset-x-0 top-0 bottom-11" : "absolute inset-0"
         }
       />
+      <Show when={desktopViewer(props.controlId)}>
+        <span role="status" class="pointer-events-none absolute right-1 top-1 z-10 rounded bg-background/90 px-2 py-1 text-xs text-muted-foreground">Controlled on another device</span>
+      </Show>
       <Show when={ended()}>
         <div class="absolute inset-x-0 bottom-0 z-10">
           <EndedTerminal

@@ -219,51 +219,42 @@ it("renders inactive topic tabs on expansion and dispatches cross-space drops", 
   });
 });
 
-it("closes the menu and asks before switching to a space hosted elsewhere", async () => {
+it.each(["main", "remote-device-another", "remote-phone-tab"])(
+  "opens on %s without moving tabs or changing the host",
+  async (windowLabel) => {
+    const [open, setOpen] = createSignal(true);
+    render(() => (
+      <SpaceSwitcher open={open()} onOpenChange={setOpen} activeId="a"
+        spaces={[sample[0], { ...sample[1], view: "remote-device-original" }]}
+        windowLabel={windowLabel} onClose={vi.fn()} />
+    ));
+    fireEvent.click(await screen.findByRole("button", { name: "Second" }));
+    flush();
+    expect(open()).toBe(false);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(commands.workspaceCommand).toHaveBeenCalledExactlyOnceWith({
+      kind: "switchSpace", spaceId: "b",
+    });
+  },
+);
+
+it("warns about private and unsaved tabs before an explicit move and safely cancels", async () => {
+  topics.set("space:b", () => ({
+    tabs: [
+      { id: 1, kind: "terminal", private: true, title: "Shell" },
+      { id: 2, kind: "editor", dirty: true, title: "notes.md" },
+    ],
+  } as SpaceView_Serialize));
   const [open, setOpen] = createSignal(true);
   render(() => (
-    <SpaceSwitcher
-      open={open()}
-      onOpenChange={setOpen}
-      activeId="a"
-      spaces={[sample[0], { ...sample[1], view: "space-b" }]}
-      onClose={vi.fn()}
-    />
+    <SpaceSwitcher open={open()} onOpenChange={setOpen} activeId="a"
+      spaces={sample} windowLabel="remote-phone-tab" onClose={vi.fn()} />
   ));
-  fireEvent.click(await screen.findByRole("button", { name: "Second" }));
-  const dialog = await screen.findByRole("alertdialog", {
-    name: "Second is open in a focus window",
-  });
-  expect(open()).toBe(false);
-  expect(within(dialog).getByText("Yes, move here")).toBeTruthy();
-  fireEvent.click(within(dialog).getByText("No"));
+  const moves = await screen.findAllByLabelText("Move this Space to this window");
+  fireEvent.click(moves[1]);
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog.textContent).toContain("Private terminal · Shell");
+  expect(dialog.textContent).toContain("Unsaved editor · notes.md");
+  fireEvent.click(within(dialog).getByText("Cancel"));
   expect(commands.workspaceCommand).not.toHaveBeenCalled();
-});
-
-it("lets the person choose when another tab took this page's space", async () => {
-  const view = { ...space("a", "First"), view: "remote-0000000000000001-0000000b" };
-  render(() => (
-    <SpaceSwitcher
-      open={false}
-      onOpenChange={() => {}}
-      spaces={[view]}
-      windowLabel="remote-0000000000000001-0000000a"
-      moveRequest="a"
-      takenSpace="a"
-      activeId="a"
-      onClose={() => {}}
-    />
-  ));
-  const ask = await screen.findByRole("alertdialog", {
-    name: "First is open in another tab on this browser",
-  });
-  expect(commands.workspaceCommand).not.toHaveBeenCalled();
-  within(ask).getByRole("button", { name: "Yes, move here" });
-  fireEvent.click(within(ask).getByRole("button", { name: "New space" }));
-  expect(commands.workspaceCommand).toHaveBeenCalledExactlyOnceWith({
-    kind: "createSpace",
-    name: "Space 2",
-    root: "/work",
-    env: { kind: "local" },
-  });
 });

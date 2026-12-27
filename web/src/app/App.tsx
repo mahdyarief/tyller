@@ -129,9 +129,6 @@ export function App(props: AppProps) {
     toggleAgentsPanel,
     workersRequest,
     overview,
-    moveRequest,
-    takenSpace,
-    setMoveRequest,
     setOverview,
     workspace,
     windowLabel,
@@ -330,9 +327,6 @@ export function App(props: AppProps) {
           spaceSwitcher={
             <SpaceSwitcher
               open={overview()}
-              moveRequest={moveRequest()}
-              takenSpace={takenSpace()}
-              clearMoveRequest={() => setMoveRequest(undefined)}
               onOpenChange={setOverview}
               spaces={workspace()?.spaces ?? []}
               windowLabel={windowLabel}

@@ -273,6 +273,7 @@ impl TabEvents for RecordingEvents {
 
 #[derive(Default)]
 struct RecordingTerminal {
+    control: crate::modules::pty::control::SharedControl,
     writes: std::sync::Mutex<Vec<u8>>,
     resizes: std::sync::Mutex<Vec<(u16, u16)>>,
     /// Settable spawn generation; `None` skips pinning (existing tests).
@@ -283,6 +284,10 @@ struct RecordingTerminal {
 }
 
 impl stream::Terminal for RecordingTerminal {
+    fn control(&self) -> Option<&crate::modules::pty::control::SharedControl> {
+        Some(&self.control)
+    }
+
     fn subscribe(&self) -> watch::Receiver<u64> {
         let (_tx, rx) = watch::channel(0u64);
         rx
@@ -1416,9 +1421,29 @@ fn resize_needs_the_input_grant_and_a_sane_size() {
         .unwrap_or(0);
     deps.documents.expire(&doc);
     assert!(deps.documents.bind(&doc, &info.id, epoch1));
+    assert!(post(port, &host, resize, &h, size).starts_with("HTTP/1.1 409"));
+    assert!(post(port, &host, "/api/pty/7/input", &h, "a").starts_with("HTTP/1.1 200"));
     let resized = post(port, &host, resize, &h, size);
     assert!(resized.starts_with("HTTP/1.1 200"), "{resized}");
     assert_eq!(*terminal.resizes.lock().unwrap(), vec![(45, 30)]);
+
+    // A second page under the same grant can read without taking the grid.
+    let other = crate::modules::web_remote::access::mint_document_nonce();
+    assert!(deps.documents.bind(&other, &info.id, epoch1));
+    let mut peer = h;
+    peer[2].1 = &other;
+    let input = "/api/pty/7/input";
+    assert!(post(port, &host, resize, &peer, size).starts_with("HTTP/1.1 409"));
+    assert!(post(port, &host, input, &peer, "").contains("control-required:1"));
+    assert!(post(port, &host, input, &peer, "b").contains("control-required:1"));
+    assert_eq!(*terminal.writes.lock().unwrap(), b"a");
+    let confirmed = [peer[0], peer[1], peer[2], ("x-tyller-take", "1")];
+    assert!(post(port, &host, input, &confirmed, "b").starts_with("HTTP/1.1 200"));
+    assert!(post(port, &host, resize, &h, size).starts_with("HTTP/1.1 409"));
+    assert!(post(port, &host, input, &h, "c").contains("control-required:2"));
+    let back = [h[0], h[1], h[2], ("x-tyller-take", "2")];
+    assert!(post(port, &host, input, &back, "c").starts_with("HTTP/1.1 200"));
+    assert_eq!(*terminal.writes.lock().unwrap(), b"abc");
 
     // A pane that is not shown leaves a shell in use alone.
     let ahead = "{\"cols\":50,\"rows\":31,\"hidden\":true}";
