@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { reply } from "@/features/orchestration/coordinator-chat/fixtures";
 import { App } from "@/app/App";
 import { commands } from "@/core/commands";
 import { setRemoteContext } from "@/core/remoteWorkspace";
@@ -183,6 +184,8 @@ beforeEach(() => {
   helpers.tabs = [];
   helpers.invoke.mockReset();
   helpers.invoke.mockImplementation(async (cmd: string, args: any) => {
+    if (cmd === "coordinator_chat")
+      return reply({ change: { activationEpoch: args.request.activationEpoch, revision: 1, generation: 2 } });
     if (cmd === "orchestration_workers") {
       const result = helpers.worker(args?.request);
       if (result !== undefined) return result;
@@ -206,17 +209,23 @@ afterEach(() => {
 });
 
 function headerAgents(view: ReturnType<typeof render>) {
-  const button = [...view.getAllByRole("button")].find(
-    (item) =>
-      item.hasAttribute("aria-expanded") &&
-      (item.textContent ?? "").includes("Agents"),
-  );
-  if (!button) throw new Error("No Agents header button");
-  return button;
+  return view.getByTitle("Open Coordinator");
 }
 
+// Panel layout tests exercise the same action as the chat Tasks button.
+let togglePanelAction: () => void;
+vi.mock("@/app/appWorkers", async (original) => {
+  const { createAppWorkers } = await original<typeof import("@/app/appWorkers")>();
+  return {
+    createAppWorkers(app: Parameters<typeof createAppWorkers>[0]) {
+      const workers = createAppWorkers(app);
+      togglePanelAction = workers.toggleAgentsPanel;
+      return workers;
+    },
+  };
+});
 function togglePanel() {
-  fireEvent.keyDown(document.body, { key: "y", ctrlKey: true, shiftKey: true });
+  togglePanelAction();
   flush();
 }
 
@@ -264,10 +273,10 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
   update(false, 1);
   const view = await mount();
   const header = () =>
-    view.container.querySelector('button[title="Agents"][aria-expanded]');
+    view.container.querySelector('button[title="Open Coordinator"]');
   const rail = () =>
-    view.container.querySelector('button[title="Agents"][aria-pressed]');
-  expect(header()).toBeNull();
+    view.container.querySelector('button[title="Terminals"][aria-pressed]');
+  expect(header()).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Toggle sidebar" }));
   await view.findByRole("dialog", { name: "Sidebar" });
   expect(rail()).toBeNull();
@@ -279,7 +288,7 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
   flush();
 
   update(true, 4);
-  const button = await view.findByRole("button", { name: /Agents.*1 waiting/ });
+  const button = await view.findByRole("button", { name: /Open Coordinator.*1 decision waiting/ });
   await vi.dynamicImportSettled();
   fireEvent.click(button);
   expect(commands.workspaceCommand).toHaveBeenCalledWith({
@@ -289,7 +298,7 @@ it("updates the Agents entries and closes the phone panel live in /app", async (
   togglePanel();
   await view.findByRole("complementary", { name: "Agents" });
   update(false, 5);
-  expect(header()).toBeNull();
+  expect(header()).toBeTruthy();
   expect(view.queryByRole("complementary", { name: "Agents" })).toBeNull();
 });
 
@@ -343,7 +352,7 @@ it("starts a coordinator from the launcher in /app while orchestration is off", 
   };
   const view = await mount();
   fireEvent.click(await view.findByRole("button", { name: "New tab" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Agents" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   const box = (await screen.findByRole("checkbox", {
     name: "Can start workers",
   })) as HTMLInputElement;
@@ -392,7 +401,7 @@ it("shows Can start workers in the launcher on first opening when orchestration 
   };
   const view = await mount();
   fireEvent.click(await view.findByRole("button", { name: "New tab" }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Agents" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Launch terminal agent" }));
   expect(
     await screen.findByRole("checkbox", { name: "Can start workers" }),
   ).toBeTruthy();
@@ -1254,7 +1263,7 @@ it("keeps the open panel when the host sends the same Space again", async () => 
   };
   const view = await mount();
   togglePanel();
-  await view.findByRole("button", { name: "Open Coordinator" });
+  await view.findByText("Open Coordinator", { selector: "button" });
   const panel = view.getByRole("complementary", { name: "Agents" });
   const initialLists = lists;
   // Every topic a panel subscribes to makes the host send all topics again.
@@ -1275,21 +1284,28 @@ it("focuses the restored Coordinator in its own Space without opening a duplicat
   expect(commands.workspaceCommand).not.toHaveBeenCalledWith(expect.objectContaining({kind: "openTab"}));
 });
 
-it("coalesces rapid Agents requests while the tab topic catches up", async () => {
+it("coalesces opens and refocuses the active composer without a panel", async () => {
   enabledSpace();
   vi.mocked(commands.workspaceCommand).mockResolvedValue(99);
   const view = await mount();
   fireEvent.click(headerAgents(view));
   await Promise.resolve();
-  fireEvent.click(headerAgents(view));
+  fireEvent.keyDown(document.body, { key: "y", ctrlKey: true, shiftKey: true });
   const requests = () => vi.mocked(commands.workspaceCommand).mock.calls.filter(([c]) => c.kind === "openTab");
   expect(requests()).toHaveLength(1);
   const chat = { id: 99, title: "Coordinator", kind: "preview", cold: false, url: "tyller://Coordinator" };
   publish({ ...store(), "space:a": { activeTabId: 99, tabMru: [99], tabs: [chat] } });
   await view.findByLabelText("Chat settings");
+  const composer = await view.findByLabelText("Message coordinator", {}, { timeout: 1500 });
+  await vi.waitFor(() => expect(document.activeElement === composer).toBe(true));
+  headerAgents(view).focus();
+  fireEvent.click(headerAgents(view));
+  await vi.waitFor(() => expect(document.activeElement === composer).toBe(true));
+  expect(view.container.querySelector("[data-panel-frame]")).toBeNull();
+  expect(headerAgents(view).getAttribute("aria-current")).toBe("page");
   fireEvent.click(view.getByText("Agents & tasks"));
-  expect(await view.findByText("Open Coordinator")).toBeTruthy();
-  fireEvent.click(view.getByText("Open Coordinator"));
+  expect(await view.findByText("Open Coordinator", { selector: "button" })).toBeTruthy();
+  fireEvent.click(view.getByText("Open Coordinator", { selector: "button" }));
   expect(requests()).toHaveLength(1);
   enabledSpace();
   fireEvent.click(headerAgents(view));

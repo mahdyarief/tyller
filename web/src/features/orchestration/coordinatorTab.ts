@@ -1,6 +1,10 @@
+import { createContext } from "solid-js";
+
+export const OpenCoordinator = createContext<() => void>();
+
 // An opaque preview address survives workspace save/hydrate. Never navigate to it.
 export const coordinatorUrl = "tyller://Coordinator";
 
-export function isCoordinator(tab: { kind: string; url?: string | null }) {
-  return tab.kind === "preview" && tab.url === coordinatorUrl;
+export function isCoordinator(tab?: { kind: string; url?: string | null }) {
+  return tab?.kind === "preview" && tab.url === coordinatorUrl;
 }

@@ -1,4 +1,4 @@
-import { isCoordinator } from "@/features/orchestration/coordinatorTab";
+import { isCoordinator, OpenCoordinator } from "@/features/orchestration/coordinatorTab";
 import { createCoordinatorTab } from "./coordinatorTab";
 import { createAppAgentActions } from "@/app/appAgentActions";
 import { createAppAgents } from "@/app/appAgents";
@@ -80,7 +80,7 @@ export function App(props: AppProps) {
   const withPlaces = { ...withState, ...createAppPlaces(withState) };
   const withFolders = { ...withPlaces, ...createAppFolders(withPlaces) };
   const withTabs = { ...withFolders, ...createAppTabs(withFolders) };
-  const withShortcuts = { ...withTabs, ...createAppShortcuts(withTabs) };
+  const withShortcuts = { ...withTabs, ...createAppShortcuts(withTabs, () => openChat()) };
   const withFiles = { ...withShortcuts, ...createAppFiles(withShortcuts) };
   const withViews = { ...withFiles, ...createAppViews(withFiles) };
   const withAgents = { ...withViews, ...createAppAgents(withViews) };
@@ -254,7 +254,14 @@ export function App(props: AppProps) {
   const Preview = app.registry.preview ?? app.previews.registry.preview;
   app.registry.preview = (pane) => (
     <Show when={isCoordinator(pane.tab)} fallback={<Preview {...pane} />}>
-      <Show keyed when={agentsContext()?.key} fallback={<p class="p-3 text-xs">Enable Agents in this Space to use Coordinator.</p>}>
+      <Show keyed when={agentsContext()?.key} fallback={
+        <p class="p-3 text-xs" role="status">
+          Coordinator is off for {panelContext()?.name}.{" "}
+          {app.canManageWorkers() && native
+            ? "Turn on Agent Orchestration in Settings to use chat."
+            : "Ask a Space manager to enable chat."}
+        </p>
+      }>
         {(_key: string) => {
           const context = untrack(agentsContext);
           return context && workerView(context, true, () =>
@@ -315,11 +322,11 @@ export function App(props: AppProps) {
             refs.focusSearch = fn;
           }}
           agentsButton={(compact) => (
-            <Show when={agentsContext()}>
+            <Show when={panelContext()}>
               {(context) => (
                 <AgentsButton
                   compact={compact}
-                  open={panelKind() === "agents"}
+                  open={isCoordinator(app.active())}
                   on={context().enabled}
                   key={context().key}
                   spaceId={context().spaceId}
@@ -449,7 +456,7 @@ export function App(props: AppProps) {
       settings={(native ? prefs?.value : remotePrefs?.value) ?? undefined}
       environment={environment()}
     >
-      {shell()}
+      <OpenCoordinator value={openChat}>{shell()}</OpenCoordinator>
     </LspProvider>
   );
 }

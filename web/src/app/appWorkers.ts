@@ -27,12 +27,12 @@ export function createAppWorkers(app: AppBase) {
     }
     setPanelKind(kind);
   }
-  function closePanel() {
+  function closePanel(restoreFocus = true) {
     if (panelKind() === undefined) return;
     setPanelKind(undefined);
     const target = panelReturnFocus;
     panelReturnFocus = null;
-    if (target?.isConnected) queueMicrotask(() => target.focus());
+    if (restoreFocus && target?.isConnected) queueMicrotask(() => target.focus());
   }
   function toggleAgentsPanel() {
     if (!agentsContext()) return;

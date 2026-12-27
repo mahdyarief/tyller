@@ -24,29 +24,29 @@ export type AgentsButtonProps = {
 
 export default function AgentsButton(props: AgentsButtonProps) {
   const waiting = () =>
+    props.on === true &&
     props.key !== undefined &&
     props.spaceId !== undefined &&
     props.activationEpoch !== undefined &&
     props.bootId !== undefined &&
     props.send !== undefined;
   return (
-    <Show when={props.on === true}>
-      <button
-        type="button"
-        class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-koma-border px-1.5 text-xs text-koma-fg hover:bg-koma-hover"
-        aria-expanded={props.open ? "true" : "false"}
-        title="Agents"
-        onClick={() => props.toggle()}
-      >
-        <Icon icon={BotIcon} size={16} strokeWidth={1.75} class="shrink-0" />
-        <span class={props.compact?.() ? "sr-only" : undefined}>Agents</span>
-        <Show when={waiting()}>
-          <Show keyed when={props.key}>
-            {(_key: string) => <Waiting {...props} />}
-          </Show>
+    <button
+      type="button"
+      class="inline-flex h-7 max-sm:h-11 max-sm:min-w-11 justify-center aria-current:bg-koma-hover shrink-0 items-center gap-1 rounded-md border border-koma-border px-1.5 text-xs text-koma-fg hover:bg-koma-hover"
+      aria-current={props.open ? "page" : undefined}
+      title="Open Coordinator"
+      onClick={() => props.toggle()}
+    >
+      <span class="sr-only">Open Coordinator</span>
+      <Icon icon={BotIcon} size={16} strokeWidth={1.75} class="shrink-0" />
+      <Show when={!props.compact?.()}><span aria-hidden="true">Coordinator</span></Show>
+      <Show when={waiting()}>
+        <Show keyed when={props.key}>
+          {(_key: string) => <Waiting {...props} />}
         </Show>
-      </button>
-    </Show>
+      </Show>
+    </button>
   );
 }
 
@@ -100,7 +100,7 @@ function Waiting(props: AgentsButtonProps) {
         {count()}
       </span>
       <span class="sr-only">
-        , {count()} waiting {count() === 1 ? "decision" : "decisions"}
+        , {count()} {count() === 1 ? "decision" : "decisions"} waiting
       </span>
     </Show>
   );
