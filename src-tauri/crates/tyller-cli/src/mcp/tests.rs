@@ -178,6 +178,33 @@ fn handshake_strict_states_and_ping() {
 }
 
 #[test]
+fn preview_guidance_is_in_the_handshake_and_tool_description() {
+    let input = format!("{}{}", init(), request(2, "tools/list", json!({})));
+    let (responses, _) = exchange(Fake::new(&["show_preview"]), input);
+    let instructions = responses[0]["result"]["instructions"].as_str().unwrap();
+    for phrase in [
+        "mind map",
+        "<name>.mm.md",
+        "Markdown outline",
+        "one # title",
+        "nested headings or lists",
+        "500 nodes",
+        "100,000 characters",
+        "Mermaid diagram",
+        "<name>.mmd",
+        "call show_preview",
+    ] {
+        assert!(instructions.contains(phrase), "missing {phrase}");
+    }
+    let tools = responses[1]["result"]["tools"].as_array().unwrap();
+    let preview = tools
+        .iter()
+        .find(|tool| tool["name"] == "show_preview")
+        .unwrap();
+    assert_eq!(preview["description"], instructions);
+}
+
+#[test]
 fn valid_handshake_lists_only_advertised_tools_and_calls_them() {
     let input = format!(
         "{}{}{}",

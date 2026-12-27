@@ -240,6 +240,7 @@ fn request<B: Backend>(
             server.state = State::Initializing;
             Ok(Some(json!({
                 "protocolVersion": PROTOCOL_VERSION,
+                "instructions": crate::PREVIEW_GUIDE,
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": { "name": "tyller", "version": env!("CARGO_PKG_VERSION") },
             })))

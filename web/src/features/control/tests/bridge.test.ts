@@ -1,5 +1,6 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { expect, it, vi } from "vitest";
+import { markdownMindMap } from "@/features/markdown/lib/markmapView";
 import { installControlBridge } from "../bridge";
 
 const mocks = vi.hoisted(() => ({
@@ -96,6 +97,21 @@ it("waits for workspace readiness, routes commands to their caller space, and cl
         "/workspace/sequence.mmd",
       ),
     ).toBe("split");
+    const path = "/workspace/plan.mm.md";
+    send("map", "show_preview", { path, focus: true });
+    await vi.waitFor(() =>
+      expect(mocks.controlRespond).toHaveBeenCalledWith("map", {
+        ok: true,
+        result: expect.objectContaining({ tabId: 17 }),
+      }),
+    );
+    expect(mocks.workspaceCommand).toHaveBeenLastCalledWith({
+      kind: "openTab",
+      spaceId: "background",
+      activate: true,
+      tab: { kind: "markdown", path },
+    });
+    expect(markdownMindMap(17, path, "# Plan\n- Steps")).toBe(true);
     send("bad", "show_preview", {
       path: "/workspace/file.js",
       mode: "split",
@@ -154,7 +170,7 @@ it("waits for workspace readiness, routes commands to their caller space, and cl
         },
       }),
     );
-    expect(mocks.workspaceCommand).toHaveBeenCalledTimes(2);
+    expect(mocks.workspaceCommand).toHaveBeenCalledTimes(3);
 
     setReady(false);
     flush();

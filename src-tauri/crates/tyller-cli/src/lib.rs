@@ -45,6 +45,8 @@ pub mod serve;
 // seam I fills. `pub(crate)` keeps the resolver off the public API.
 pub(crate) mod solid_app;
 
+const PREVIEW_GUIDE: &str = "For a mind map, write <name>.mm.md as a Markdown outline with one # title and nested headings or lists for branches (up to 500 nodes and 100,000 characters). For a Mermaid diagram, write <name>.mmd. Then call show_preview with the file path or run `tyller preview <file>`.";
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const IO_TIMEOUT: Duration = Duration::from_secs(7);
 const EXIT_USAGE: u8 = 2;

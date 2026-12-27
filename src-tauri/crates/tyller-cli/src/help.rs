@@ -74,6 +74,11 @@ pub(super) fn text(command: &str) -> String {
     for (name, note) in NOTES.iter().filter(|(name, _)| *name == command) {
         out.push_str(&format!("{name}: {note}\n"));
     }
+    if all || command == "preview" {
+        out.push('\n');
+        out.push_str(crate::PREVIEW_GUIDE);
+        out.push('\n');
+    }
     if all {
         out.push_str("\nThe app must be running. Commands launched in a Tyller pane target that pane's space.\n");
     }
@@ -83,6 +88,16 @@ pub(super) fn text(command: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn general_and_preview_help_explain_mind_maps_and_diagrams() {
+        for command in ["", "preview"] {
+            let help = text(command);
+            assert!(help.contains("<name>.mm.md"));
+            assert!(help.contains("<name>.mmd"));
+            assert!(help.contains("tyller preview <file>"));
+        }
+    }
 
     #[test]
     fn help_for_one_command_is_short_and_the_rest_is_complete() {
