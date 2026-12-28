@@ -72,6 +72,9 @@ impl Protocol {
         if kind == "control_request" {
             return Err(DENIED.into());
         }
+        if kind == "system" && v["subtype"] == "compact_boundary" {
+            return Ok(());
+        }
         if !v["parent_tool_use_id"].is_null() {
             if self.full {
                 return Ok(());

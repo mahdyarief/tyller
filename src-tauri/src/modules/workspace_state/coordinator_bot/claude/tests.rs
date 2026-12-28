@@ -362,3 +362,16 @@ fn both_stream_clis_prefer_nonzero_result_totals_to_message_snapshots() {
         assert_eq!(s.stats().unwrap().output, expected);
     }
 }
+
+#[test]
+fn passive_boundaries_never_bind_a_session_or_admit_control_requests() {
+    for open in [false, true] {
+        for full in [false, true] {
+            let mut p = Protocol::new(None, true).openclaude(open);
+            p.full = full;
+            p.frame(json!({"type":"system","subtype":"compact_boundary"})).unwrap();
+            assert!(p.events.is_empty());
+            assert!(p.frame(json!({"type":"control_request","subtype":"compact_boundary"})).is_err());
+        }
+    }
+}

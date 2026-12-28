@@ -80,6 +80,7 @@ impl Stream for Session {
 impl Session {
     pub(super) fn item(&mut self, item: &Value, done: bool) -> Result<(), String> {
         match item["type"].as_str() {
+            Some("contextCompaction") => (),
             Some("agentMessage") if done => {
                 let key = id(&item["id"])?;
                 if self.finalized.len() >= 1024 {

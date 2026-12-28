@@ -330,6 +330,13 @@ impl Session {
         }
         let method = v["method"].as_str().ok_or(INVALID)?;
         let p = &v["params"];
+        // Passive lifecycle notifications can precede the turn acknowledgement.
+        if method == "thread/compacted"
+            || (matches!(method, "item/started" | "item/completed")
+                && p["item"]["type"] == "contextCompaction")
+        {
+            return Ok(());
+        }
         if method == "thread/tokenUsage/updated" {
             if self.phase == Phase::Running
                 && p["threadId"] == self.thread
