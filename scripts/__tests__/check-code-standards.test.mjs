@@ -219,3 +219,17 @@ test("view calls exclude strings, comments and feature functions", () => {
   assert.equal(checkStandards({ [view]: call }, empty).errors.length, 1);
   assert.deepEqual(checkStandards({ [big]: call }, empty).errors, []);
 });
+
+test("PR subjects accept documented types and release bumps", async () => {
+  const { validSubject } = await import("../check-commits.mjs");
+  for (const subject of [
+    "feat: add a view", "fix(ui)!: rename a prop", "security(fs): validate paths",
+    "chore(deps): bump a package", "build: publish assets", "ci: check subjects",
+    "perf: trim startup", "refactor: split views", "docs: update rules",
+    "test: cover release bumps", "Bump version to 1.2.0",
+  ]) assert.ok(validSubject(subject), subject);
+  for (const subject of [
+    "wip", "style: unsupported", "feat(): empty scope", "fix:  ",
+    "docs:no space", "Bump version to something", "Merge branch 'main'",
+  ]) assert.equal(validSubject(subject), false, subject);
+});
