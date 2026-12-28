@@ -59,6 +59,8 @@ export function rejectionReason(error: unknown) {
       ? error.code === "forbidden" ? errorMessage(error) : error.code
       : errorMessage(error);
   switch (code) {
+    case "turn_busy":
+      return "Wait for the reply or stop it first.";
     case "images_unsupported":
       return "This model can't read images. Switch models or remove the images.";
     case "invalid_image":

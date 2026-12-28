@@ -82,6 +82,18 @@ pub(super) struct History {
     queued: HashMap<String, (u64, Option<String>, u64)>,
 }
 
+impl Conversation {
+    pub fn start_at(&mut self, seq: u64, floor: u64, cut: Option<&Break>) {
+        let prior = self.interrupted.take();
+        self.interrupted = cut.map(|cut| {
+            prior
+                .filter(|(turn, _)| turn == &cut.turn)
+                .unwrap_or_else(|| (cut.turn.clone(), floor))
+        });
+        self.start = seq;
+    }
+}
+
 impl History {
     pub(super) fn permits(
         &self,
@@ -246,5 +258,33 @@ impl Writer {
             record,
             effects,
         }))
+    }
+}
+
+impl Index {
+    pub(super) fn valid_change(&self, r: &ChatRecord) -> bool {
+        if let ChatItem::Choice { pending, .. } = r.item {
+            return r.turn.is_none()
+                && r.request.is_none()
+                && r.source == "host"
+                && (pending
+                    || (self.active.is_none()
+                        && self.queued.is_empty()
+                        && self.engine.unwrap_or(registry::DEFAULT) == r.engine
+                        && self.generation < u64::MAX));
+        }
+        if matches!(r.item, ChatItem::NewConversation) {
+            return r.turn.is_none()
+                && r.request.is_none()
+                && r.source == "you"
+                && self.active.is_none()
+                && self.queued.is_empty();
+        }
+        if let ChatItem::EngineChanged { generation, .. } = r.item {
+            return self.active.is_none()
+                && self.queued.is_empty()
+                && self.generation.checked_add(1) == Some(generation);
+        }
+        false
     }
 }

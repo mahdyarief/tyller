@@ -198,7 +198,7 @@ impl Host for Fake {
         let live = self.data.lock().unwrap().workers.contains(&owner);
         Ok(context::Work {
             workers: serde_json::json!(if live { "live tester" } else { "none" }),
-            ..Default::default()
+            tasks: vec![serde_json::json!({"title":"open ticket"})],
         })
     }
     fn notes(&self, c: &Context) -> Result<String, String> {
@@ -492,11 +492,12 @@ fn stale_root_and_activation_are_denied_before_acceptance() {
     assert!(h.data.lock().unwrap().accepted.is_empty());
 }
 
-#[path = "switch_tests.rs"]
-mod switching;
-
 #[path = "availability_tests.rs"]
 mod availability;
+#[path = "clear_tests.rs"]
+mod clear;
+#[path = "switch_tests.rs"]
+mod switching;
 
 #[test]
 fn full_turn_requires_terminal_input_again_after_queue_answer_and_restore() {

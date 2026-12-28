@@ -4,6 +4,7 @@ import type { recalledDraft } from "./recall";
 export type InputContext = {
   recall: ReturnType<typeof recalledDraft>["recall"];
   manage: boolean;
+  clear?: () => void;
   place?: RulesPlace;
   tasks?: () => void;
   model: () => void;
@@ -15,6 +16,7 @@ const actions = [
   ["model", "Choose agent and model"],
   ["search", "Search chat history"],
   ["tasks", "Toggle tasks"],
+  ["clear", "Start a new conversation"],
   ["settings", "Chat settings"],
 ] as const;
 
@@ -31,6 +33,10 @@ export function commandRows(value: string, context: InputContext) {
       return [];
     return [{ name, description, run }];
   });
+}
+
+export function isClear(text: string) {
+  return text.trim().toLowerCase() === "/clear";
 }
 
 export function localCommand(value: string) {

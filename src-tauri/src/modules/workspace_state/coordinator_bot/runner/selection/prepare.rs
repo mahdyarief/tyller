@@ -32,15 +32,22 @@ impl Writer {
             job.extra = text.clone();
             job.include_memory = *include;
         } else {
-            job.include_memory = self.memory.included(self.selection.floor);
+            let previous = job.seq <= self.selection.conversation.start;
+            let start = self.selection.turn_floor(job)?;
+            job.include_memory = self.memory.included(start);
             job.resume = self
                 .selection
                 .checkpoint
                 .take()
                 .filter(|cp| !job.restored && cp.matches(job))
                 .map(|cp| cp.thread);
-            let floor = self.selection.floor.max(self.memory.floor());
-            let mut page = self.journal.page(None)?;
+            let floor = start.max(self.memory.floor());
+            let mut page = self
+                .journal
+                .page(previous.then_some(self.selection.conversation.start))?;
+            if !previous {
+                self.selection.filter_conversation(&mut page);
+            }
             self.memory.filter(&mut page);
             let cursor = page.records.last().map_or(0, |r| r.seq);
             page.records.retain(|r| {
@@ -72,7 +79,7 @@ impl Writer {
                 floor,
                 self.selection.delivered,
             );
-            self.selection.delivered = cursor;
+            self.selection.delivered = self.selection.delivered.max(cursor);
         }
         self.memory.begin(job, host, digest, job.include_memory);
         Ok(())

@@ -27,6 +27,14 @@ pub struct Choices {
     pub remembered: HashMap<ChatEngine, Option<String>>,
     pub pending: Option<(u64, ChatChoice)>,
     pub floor: u64,
+    pub conversation: Conversation,
+}
+
+#[derive(Clone, Default)]
+pub struct Conversation {
+    pub start: u64,
+    // Only an interrupted turn can continue across an idle boundary.
+    pub interrupted: Option<(String, u64)>,
 }
 
 pub struct Message<'a> {
