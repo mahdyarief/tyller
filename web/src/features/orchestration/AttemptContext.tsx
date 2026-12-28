@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
+import { ClampedText } from "./ClampedText";
 import type { TaskItemRowProps } from "./TaskItemRow";
 import {
   conversationLabel,
@@ -35,10 +36,10 @@ export function AttemptContext(props: Props) {
   return (
     <>
       <Show when={summary()}>
-        {(line) => <p class={props.opened ? "ml-9 min-w-0 break-words text-koma-dim" : "min-w-0 truncate text-koma-dim"}>{line()}</p>}
+        {(line) => <p class={props.opened ? "min-w-0 break-words text-koma-dim" : "min-w-0 truncate text-koma-dim"}>{line()}</p>}
       </Show>
       <Show when={history().length}>
-        <section class="ml-9 min-w-0" aria-label="Previous attempts">
+        <section class="min-w-0" aria-label="Previous attempts">
           <strong>Previous attempts</strong>
           <For each={history()} keyed={(item) => item.id}>
             {(item) => (
@@ -60,7 +61,7 @@ export function AttemptContext(props: Props) {
                     .join(" · ")}
                 </p>
                 <Show when={item().report}>
-                  {(report) => <p class="whitespace-pre-wrap">{report()}</p>}
+                  {(report) => <ClampedText text={report()} />}
                 </Show>
                 <Show when={item().artifact}>
                   {(path) => (

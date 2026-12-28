@@ -120,7 +120,7 @@
     "web/src/features/orchestration/ApprovalMode.tsx": 1,
     "web/src/features/orchestration/CoordinatorChat.tsx": 2,
     "web/src/features/orchestration/SessionsPage.tsx": 1,
-    "web/src/features/orchestration/TasksPage.tsx": 2,
+    "web/src/features/orchestration/TasksPage.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/AgentPicker.tsx": 6,
     "web/src/features/orchestration/coordinator-chat/ChatMarkdown.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/Composer.tsx": 1,
