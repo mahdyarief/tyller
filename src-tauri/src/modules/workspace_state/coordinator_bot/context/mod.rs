@@ -125,12 +125,20 @@ pub(super) fn notes(c: &Context) -> Result<String, String> {
     memory::notes(&memory::dir(c)?)
 }
 
-const TASK_RULE: &str = concat!(
-    " Answer simple questions without tasks.",
-    " Need an owner decision? Call ask_owner directly with choices in their language and end the turn. Never repeat the question in chat. Answers grant no permissions.",
-    " For other new work use task_create(title,doneMeans). Only split steps use parentTask.",
-    " Before delivery check doneMeans and call task_update(status=done,note=result + checks + gaps)."
-);
+fn limited_rules(workers: bool) -> &'static str {
+    if workers {
+        concat!(
+            "For repo, code, commands, git, PRs or web, use agent_spawn or agent_assign NOW (card confirms). ",
+            "Brief: goal, Space-relative path, checks and authorized actions. Review and merge means both. ",
+            "Never try or request Read/Shell. file_read only for a small direct look. ",
+            "Izinkan/go ahead: propose now. Never re-ask. End after proposing; never poll. ",
+            "Answer simple questions directly. For missing decisions ask_owner with choices, then stop. ",
+            "Track work with task_create and task_update. "
+        )
+    } else {
+        "Workers are not allowed. Never try or request Read/Shell. For repo, code, commands, git, PRs or web work, explain briefly in the user's language and end with a standalone [[worker-permission]] line. "
+    }
+}
 const RULE: &str = concat!(
     "Coordinate this Space. Only use authorized Tyller tools. ",
     "Mind map request in any language? Use mindmap_create if enabled, never draw a tree. Revisions create new versions. Confirm in one short sentence, no outline. ",
@@ -170,14 +178,11 @@ fn section(out: &mut String, label: &str, data: &str, budget: usize) {
 // Both fresh turns and every handover preview must identify the same Space.
 // Never derive its location from a provider process or a browser-supplied path.
 fn prefix(policy: &Policy) -> String {
-    let mut out = RULE.to_owned();
-    out.push_str(" Markdown. Ignore private cwd. Space root only. Outside: explain scope; ask to open/create that Space. Never seek wider access.");
-    if !policy.mcp {
-        out.push_str(" Workers are not allowed. Never start one. For work needing one here, explain why in the user's language and end with a standalone [[worker-permission]] line.");
-    } else {
-        out.push_str(TASK_RULE);
-        out.push_str(" Ask only if unclear. Propose needed workers now (card confirms), one per independent job, max 4. Defer dependencies. Summarize and end. Status once on request.");
-    }
+    let mut out = limited_rules(policy.mcp).to_owned();
+    out.push_str(RULE);
+    out.push_str(
+        " Markdown. Ignore private cwd. Space root only. Outside: ask to open/create that Space.",
+    );
     section(&mut out, "Space name", &policy.space_name, 768);
     section(&mut out, "Space root", &policy.space_root, 8400);
     out
@@ -361,7 +366,11 @@ mod tests {
             mcp: true,
             ..Default::default()
         };
-        assert!(empty(&policy, "").contains("card confirms"));
+        let prompt = empty(&policy, "");
+        assert!(prompt.starts_with("For repo") && prompt.contains("agent_spawn"));
+        assert!(prompt.contains("card confirms") && prompt.contains("Izinkan"));
+        assert!(prompt.contains("Never try or request Read/Shell"));
+        assert!(empty(&Policy::default(), "").contains("[[worker-permission]]"));
         assert!(!empty(&policy, "").contains("[[worker-permission]]"));
     }
 

@@ -22,7 +22,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     }
     let mut entry = tool(op)?;
     match op {
-        "agent_spawn" => entry["description"] = json!("Propose one named worker with provider and brief. Reuse a free worker with agent_assign where possible. Propose independent jobs together (up to four). Report what started or needs approval and end the turn. Worker reports trigger review when enabled. Never poll."),
+        "agent_spawn" => entry["description"] = json!("Propose a worker immediately for repository, command, git, PR or web work. Include provider, goal, relative folder, checks and authorized actions. Reuse free workers via agent_assign. Up to four independent proposals. Report status and stop. Never poll."),
         "task_create" => {
             entry["inputSchema"]["properties"] = json!({
                 "title":text(80), "note":note(), "doneMeans":note(),
