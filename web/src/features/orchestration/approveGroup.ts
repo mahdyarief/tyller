@@ -34,6 +34,10 @@ export type ApproveOutcome =
 
 /** As MAX_ACTIVE_WORKERS_PER_SPACE of the host. */
 export const MAX_WORKERS = 4;
+export function approvalLabel(count: number, chat?: boolean) {
+  if (!chat) return `Approve ${count}`;
+  return count === 1 ? "Start worker" : `Start ${count} workers`;
+}
 export const ALLOW_AT_ONCE = MAX_WORKERS;
 export const ALLOW_TOTAL = 10;
 

@@ -15,7 +15,7 @@ import {
   untrack, useContext,
 } from "solid-js";
 import { agentName, agentNames, TrustHint } from "./AgentSelect";
-import { ALLOW_AT_ONCE, ALLOW_TOTAL, errorText, MAX_WORKERS } from "./approveGroup";
+import { ALLOW_AT_ONCE, ALLOW_TOTAL, approvalLabel, errorText, MAX_WORKERS } from "./approveGroup";
 import StopRequests from "./StopRequests";
 import { TOOLS_NOTICE } from "./TaskRow";
 import { createSession } from "./workerSession";
@@ -321,7 +321,7 @@ function Bar(props: ApprovalBarProps) {
                 Decline
               </Button>
               <Button class={target() ? "order-first max-sm:min-h-11" : "max-sm:min-h-11"} size="sm" disabled={session.busy()} onClick={approve}>
-                {target() ? wants() === 1 ? "Start worker" : `Start ${wants()} workers` : `Approve ${wants()}`}
+                {approvalLabel(wants(), !!target())}
               </Button>
             </div>
           </div>

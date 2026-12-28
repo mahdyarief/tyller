@@ -20,14 +20,14 @@ const run: Run = {
   report: "Output",
 };
 
-function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
+function row(change: Partial<TaskItem>, catalog: WorkerResult = {}, chat = false) {
   const focus = vi.fn();
   const [opened, setOpened] = createSignal(false);
   const onOpen = vi.fn(() => {
     setOpened(true);
   });
   const session = {
-    props: { focus },
+    props: { focus, chat },
     catalog: () => catalog,
     runs: () => catalog.runs ?? [],
     focus,
@@ -127,7 +127,7 @@ it.each(["done", "canceled"] as const)(
   },
 );
 
-it("names the approval bar only for a matching visible proposal", () => {
+it.each([[true, "Start worker"], [false, "Approve 1"]] as const)("names the approval control when chat is %s", (chat, label) => {
   const view = row(
     { status: "needs_you", reason: "approval" },
     {
@@ -143,9 +143,10 @@ it("names the approval bar only for a matching visible proposal", () => {
         },
       ],
     },
+    chat,
   );
   expect(
-    view.getByText("Approve the worker tests in the bar below the terminal."),
+    view.getByText(`To approve tests, choose “${label}”.`),
   ).toBeTruthy();
 });
 
