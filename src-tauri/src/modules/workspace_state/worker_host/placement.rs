@@ -299,6 +299,7 @@ mod tests {
     #[cfg(unix)]
     use crate::modules::git::testutil::git_in;
     use crate::modules::git::testutil::{scratch, TestRepo};
+    mod nested;
 
     #[test]
     fn non_git_batch_requires_explicit_shared_and_never_initializes() {
