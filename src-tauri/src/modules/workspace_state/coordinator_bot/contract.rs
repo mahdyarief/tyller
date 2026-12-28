@@ -120,6 +120,11 @@ pub enum ChatAction {
         sharing: Sharing,
     },
     ListModels {
+        // Only the confined Linux engines look a single model up.
+        #[cfg_attr(
+            not(all(target_os = "linux", target_arch = "x86_64")),
+            allow(dead_code)
+        )]
         #[specta(optional)]
         model: Option<String>,
         engine: ChatEngine,
