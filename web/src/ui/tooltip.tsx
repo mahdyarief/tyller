@@ -6,6 +6,8 @@ import type { Element } from "solid-js";
 
 export function Tooltip(props: {
   label: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   side?: "top" | "bottom" | "left" | "right";
   delay?: number;
   class?: string;
@@ -13,6 +15,8 @@ export function Tooltip(props: {
 }) {
   return (
     <Root
+      open={props.open}
+      onOpenChange={props.onOpenChange}
       placement={props.side ?? "top"}
       openDelay={props.delay ?? 0}
       closeDelay={0}

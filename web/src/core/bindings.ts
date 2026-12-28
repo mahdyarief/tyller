@@ -988,9 +988,9 @@ export type ChatHit = {
 
 export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 
-export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
+export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
 
-export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
+export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
 
 export type ChatModel = ChatModel_Serialize | ChatModel_Deserialize;
 
@@ -3333,6 +3333,22 @@ export type RemoveBlocker = "locked" | "dirty" | "unmerged" | "dirtyIndex" | "ed
  *  the checks.
  */
 "inconclusive";
+
+export type ReplyStats = ReplyStats_Serialize | ReplyStats_Deserialize;
+
+export type ReplyStats_Deserialize = {
+	output: number,
+	input?: number | null,
+	cached?: number | null,
+	modelMs?: number | null,
+};
+
+export type ReplyStats_Serialize = {
+	output: number,
+	input?: number,
+	cached?: number,
+	modelMs?: number,
+};
 
 export type ResourceUsage = ResourceUsage_Serialize | ResourceUsage_Deserialize;
 
