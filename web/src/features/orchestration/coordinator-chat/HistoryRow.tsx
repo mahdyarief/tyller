@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import { Button } from "@/ui/button";
 import { choiceLabel } from "./AgentPicker";
 import { type Memory, MemoryRow } from "./Memory";
@@ -134,10 +135,7 @@ function Details(props: { row: HistoryEntry; memory?: Memory }) {
   };
   return (
     <Show when={notes().length || activity().count || diagnostic()}>
-      <details class="text-xs text-koma-dim" onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary class="cursor-pointer rounded-md py-1 focus-visible:outline-2 focus-visible:outline-koma-accent max-sm:min-h-11 max-sm:py-3">
-          {summary()}
-        </summary>
+      <Disclosure class="text-xs text-koma-dim" onToggle={(e) => setOpen(e.currentTarget.open)} summaryClass="rounded-md py-1 focus-visible:outline-2 focus-visible:outline-koma-accent max-sm:min-h-11 max-sm:py-3" summary={summary()}>
         <Show when={props.memory}>
           {(memory) => <For each={notes()} keyed={e => e.seq}>
             {(event) => <MemoryRow memory={memory()} record={event()} />}
@@ -154,7 +152,7 @@ function Details(props: { row: HistoryEntry; memory?: Memory }) {
             <Show when={diagnostic()}><span>{diagnostic()}</span></Show>
           </span>
         </Show>
-      </details>
+      </Disclosure>
     </Show>
   );
 }
