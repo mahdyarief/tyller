@@ -55,10 +55,7 @@ export function ScmTooltip(
       label={props.label}
       side={props.side}
       delay={800}
-      class={cn(
-        "border border-border/70 bg-zinc-950 text-[10.5px] text-zinc-100 shadow-lg shadow-black/30 dark:border-border/60 dark:bg-zinc-950 dark:text-zinc-100",
-        props.wrap && "max-w-64",
-      )}
+      class={props.wrap ? "max-w-64" : undefined}
     >
       {(Trigger) => <Trigger as={Anchor} />}
     </Tooltip>
