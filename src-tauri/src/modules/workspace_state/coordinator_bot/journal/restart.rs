@@ -79,24 +79,37 @@ pub(super) struct History {
     claimed: bool,
     direct: HashMap<String, (String, String, bool)>,
     last: Option<u64>,
-    pub queued: HashMap<String, u64>,
+    queued: HashMap<String, (u64, Option<String>, u64)>,
 }
 
 impl History {
-    pub(super) fn permits(&self, state: TurnState, reason: Option<&str>, turn: &str) -> bool {
-        match reason {
-            Some("continuing") => {
+    pub(super) fn permits(
+        &self,
+        state: TurnState,
+        next: TurnState,
+        reason: Option<&str>,
+        turn: &str,
+    ) -> bool {
+        match (next, reason) {
+            (TurnState::Running, Some("continuing")) => {
                 state == TurnState::Uncertain
                     && self
                         .interrupted
                         .as_ref()
                         .is_some_and(|cut| cut.turn == turn)
             }
-            Some("stopping") => state == TurnState::Running,
+            (TurnState::Uncertain, Some("image_unavailable")) => {
+                state == TurnState::Uncertain
+                    && self
+                        .interrupted
+                        .as_ref()
+                        .is_some_and(|cut| cut.turn == turn && cut.automatic)
+            }
+            (TurnState::Running, Some("stopping")) => state == TurnState::Running,
             _ => false,
         }
     }
-    pub(super) fn track(&mut self, r: &ChatRecord) {
+    pub(super) fn track(&mut self, r: &ChatRecord, choices: &Choices) {
         use TurnState::*;
         if matches!(r.item, ChatItem::EngineChanged { .. }) {
             self.interrupted = None;
@@ -124,7 +137,10 @@ impl History {
         };
         match state {
             Queued => {
-                self.queued.insert(turn.clone(), r.seq);
+                self.queued.insert(
+                    turn.clone(),
+                    (r.seq, choices.effort.clone(), choices.revision),
+                );
             }
             Running => {
                 self.interrupted = None;
@@ -132,6 +148,13 @@ impl History {
                 self.claimed = reason.as_deref() == Some("continuing");
             }
             Uncertain => {
+                if reason.as_deref() == Some("image_unavailable") {
+                    self.interrupted = Some(Break {
+                        turn: turn.clone(),
+                        automatic: false,
+                    });
+                    return;
+                }
                 let repeated = self
                     .last
                     .replace(r.timestamp_ms)
@@ -158,6 +181,8 @@ impl History {
 }
 
 pub struct Saved {
+    pub effort: Option<String>,
+    pub choice_revision: u64,
     pub origin: Option<Origin>,
     pub record: ChatRecord,
     pub effects: Vec<String>,
@@ -165,7 +190,7 @@ pub struct Saved {
 
 impl Writer {
     pub(super) fn saved(&self, turn: &str) -> Result<Option<Saved>, String> {
-        let Some(end) = self.index.restart.queued.get(turn) else {
+        let Some((end, effort, revision)) = self.index.restart.queued.get(turn) else {
             return Ok(None);
         };
         let read = |seq: &u64| {
@@ -215,6 +240,8 @@ impl Writer {
             .cloned()
             .collect();
         Ok(Some(Saved {
+            effort: effort.clone(),
+            choice_revision: *revision,
             origin,
             record,
             effects,

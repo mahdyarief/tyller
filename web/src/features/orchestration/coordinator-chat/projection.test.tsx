@@ -279,3 +279,15 @@ it("counts one direct action and keeps its failure visible", () => {
   expect(screen.getByText("1 step")).toBeTruthy();
   expect(screen.getByText("Failed · Read plan").closest("details")).toBeNull();
 });
+
+it("starts a new activity clock and paragraph when a reply continues", () => {
+  const [row] = rows([
+    { ...turn(1, "running"), timestampMs: 50 },
+    record(2, "Checking files.", true),
+    turn(3, "uncertain", "interrupted"),
+    { ...turn(4, "running", "continuing"), timestampMs: 15000 },
+    record(5, "All tests passed."),
+  ]);
+  expect(row.started).toBe(15000);
+  expect(row.answer?.join("")).toBe("Checking files.\n\nAll tests passed.");
+});

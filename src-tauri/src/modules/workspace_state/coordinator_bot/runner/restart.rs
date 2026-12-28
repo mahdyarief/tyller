@@ -8,6 +8,52 @@ const CHECK: &str = concat!(
 const BACKOFF: [u64; 3] = [15, 60, 180];
 
 impl Writer {
+    pub(super) fn open(c: &Context, mut journal: Box<dyn Journal>) -> Result<Self, String> {
+        let recovery = journal.recover()?;
+        let snapshot = journal.snapshot(c.activation)?;
+        if recovery.generation != snapshot.change.generation {
+            return Err(STALE.into());
+        }
+        let mut writer = Self {
+            windows: delta::Windows::default(),
+            memory: knowledge::State::load(c)?,
+            wake: wake::State::load(c)?,
+            selection: selection::Selection::recover(&*journal, &snapshot)?,
+            workspace: c.workspace.clone(),
+            space: c.space.clone(),
+            journal,
+            change: snapshot.change,
+            queue: VecDeque::new(),
+            active: None,
+            scheduled: false,
+            host: None,
+            blocked: recovery.read_only,
+            draining: false,
+        };
+        if !writer.blocked {
+            writer.index_answers(&recovery.queued)?;
+        }
+        if !writer.blocked && !recovery.queued.is_empty() {
+            for turn in recovery.queued {
+                if recovery.uncertain.binary_search(&turn).is_ok() {
+                    writer.blocked = true;
+                    break;
+                }
+                if writer.restoring_answer(&turn)
+                    || writer
+                        .journal
+                        .saved(&turn)?
+                        .is_some_and(|s| s.origin.is_some())
+                {
+                    continue;
+                }
+                writer.state(&turn, TurnState::Cancelled, Some("not_delivered".into()))?;
+            }
+            writer.refresh()?;
+        }
+        Ok(writer)
+    }
+
     pub(super) fn mark_stopping(&mut self, turn: &str) -> Result<(), String> {
         self.append(
             Some(turn),
@@ -33,9 +79,10 @@ impl Writer {
     ) -> Result<Job, String> {
         let saved = self.journal.saved(turn)?.ok_or(STALE)?;
         let r = saved.record;
-        if self.selection.engine != r.engine || self.selection.pending.is_some() {
+        if self.selection.engine != r.engine {
             return Err(STALE.into());
         }
+        let explicit = manual.is_some();
         let c = match manual {
             Some(c) => c,
             None => Context {
@@ -49,7 +96,10 @@ impl Writer {
             },
         };
         let review = self.restore_review(&r, r.source == "automatic")?;
-        let ChatItem::User { text, images, .. } = r.item else {
+        let ChatItem::User {
+            text, mut images, ..
+        } = r.item
+        else {
             return Err(STALE.into());
         };
         let mut policy = host.policy(&c, r.engine)?;
@@ -57,6 +107,13 @@ impl Writer {
         let mut input = text;
         if continuing {
             input = CHECK.into();
+            if !images.is_empty() && self.journal.images(turn, &images).is_err() {
+                if !explicit {
+                    return Err("image_unavailable".into());
+                }
+                images.clear();
+                input.push_str(" The original images are unavailable. Ask for them if needed.");
+            }
             for effect in saved.effects {
                 input.push_str("\nCheck unfinished operation: ");
                 input.push_str(&format!("{effect:?}"));
@@ -66,6 +123,8 @@ impl Writer {
             }
         }
         let job = Job {
+            effort: saved.effort,
+            choice_revision: saved.choice_revision,
             restored: true,
             continuing,
             review,
@@ -109,7 +168,15 @@ impl Writer {
         {
             return Err(STALE.into());
         }
-        let job = self.rebuild(host, &cut.turn, manual.map(|(c, _)| c), true)?;
+        let rebuilt = self.rebuild(host, &cut.turn, manual.map(|(c, _)| c), true);
+        if matches!(&rebuilt, Err(e) if e == "image_unavailable") {
+            self.state(
+                &cut.turn,
+                TurnState::Uncertain,
+                Some("image_unavailable".into()),
+            )?;
+        }
+        let job = rebuilt?;
         self.selection.invalidate_checkpoint();
         self.queue.push_front(job);
         Ok(())
@@ -120,7 +187,13 @@ impl Writer {
             return Ok(());
         }
         for turn in self.journal.recover()?.queued {
-            if self.restoring_answer(&turn) {
+            if self.queue.iter().any(|j| j.key.turn == turn)
+                || (self.restoring_answer(&turn)
+                    && self
+                        .journal
+                        .saved(&turn)?
+                        .is_none_or(|s| s.origin.is_none()))
+            {
                 continue;
             }
             match self.rebuild(host, &turn, None, false) {

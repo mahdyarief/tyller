@@ -279,3 +279,93 @@ fn a_legacy_interruption_requires_manual_continue() {
     assert_eq!(f.starts.load(SeqCst), 2);
     assert!(dispatch_slot(f.slot.clone(), f.clone(), f.context(false), action()).is_err());
 }
+
+#[test]
+fn restored_choices_and_images_belong_to_the_original_turn() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    for (running, missing) in [(false, false), (true, false), (true, true)] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+        let mut png = vec![];
+        png::Encoder::new(&mut png, 1, 1)
+            .write_header()
+            .unwrap()
+            .write_image_data(&[1])
+            .unwrap();
+        let id = w.journal.stage(&c, &STANDARD.encode(png)).unwrap();
+        let choice = |level: &str| ChatRecord {
+            version: 1,
+            seq: 0,
+            revision: 0,
+            timestamp_ms: 0,
+            turn: None,
+            request: None,
+            source: "host".into(),
+            engine: ChatEngine::Codex,
+            model: None,
+            item: ChatItem::Choice {
+                effort: Some(level.into()),
+                pending: true,
+                activation: 1,
+            },
+        };
+        let revision = w.journal.append(choice("high"), Durability::Sync).unwrap();
+        let key = TurnKey {
+            space: c.space.clone(),
+            activation: 1,
+            generation: 1,
+            turn: "photo".into(),
+        };
+        w.journal
+            .submit(
+                "image",
+                journal::Message {
+                    text: "Check [Image #1]",
+                    images: std::slice::from_ref(&id),
+                    caller: Some(&c),
+                },
+                &key,
+                "desktop",
+                ChatEngine::Codex,
+                None,
+            )
+            .unwrap();
+        if running {
+            w.state("photo", TurnState::Running, None).unwrap();
+        }
+        w.journal.append(choice("low"), Durability::Sync).unwrap();
+        drop(w);
+        if missing {
+            fs::remove_file(
+                journal::directory(&c.workspace, &c.space)
+                    .unwrap()
+                    .join("media")
+                    .join(&id),
+            )
+            .unwrap();
+        }
+        let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+        w.restore_jobs(&*f).unwrap();
+        if missing {
+            assert!(w.queue.is_empty());
+            assert!(w.journal.page(None).unwrap().records.iter().any(|r| matches!(&r.item,ChatItem::Turn{state:TurnState::Uncertain,reason:Some(reason)} if reason=="image_unavailable")));
+            w.continue_reply(&*f, Some((f.context(false), "photo")))
+                .unwrap();
+            assert!(w.queue[0].images.is_empty());
+            assert!(w.queue[0].input.contains("images are unavailable"));
+            continue;
+        }
+        let mut job = w.queue.pop_front().unwrap();
+        assert_eq!(job.continuing, running);
+        assert_eq!(job.effort.as_deref(), Some("high"));
+        assert_eq!(job.choice_revision, revision);
+        assert_eq!(job.images, [id]);
+        w.prepare(&*f, &mut job).unwrap();
+        let mut prompt = engine::Prompt::from(job.input.as_str());
+        prompt.images = w.journal.images("photo", &job.images).unwrap();
+        let context = prompt.context(job.extra);
+        assert!(context.contains("[Image #N]"));
+        assert!(context.contains("[Image #1]") || prompt.text.contains("[Image #1]"));
+    }
+}

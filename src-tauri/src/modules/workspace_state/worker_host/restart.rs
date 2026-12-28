@@ -2,7 +2,29 @@
 use super::*;
 use crate::modules::agent_resume;
 use task_list::Status;
+use tyller_state::settings::Settings;
 use tyller_state::workspace::PaneNode;
+
+/// Check the saved run at fresh spawn, before applying worker permissions.
+pub(crate) fn worker_pane(service: &WorkspaceService, tab: u32, leaf: u32, agent: &str) -> bool {
+    service
+        .with_session(|s| {
+            let Some((term, space)) = terminal_leaf(&s.model, tab, leaf) else {
+                return Ok(false);
+            };
+            if term.private {
+                return Ok(false);
+            }
+            let (_, root) = usage::local_root(&s.model, &space.id)?;
+            let path = team_store::tasks_path(&s.path, &space.id, &root)?;
+            Ok(tasks::read(&path).iter().any(|r| {
+                r.state == "running"
+                    && r.provider == agent
+                    && r.pane.is_some_and(|(t, l, _)| t == tab && l == leaf)
+            }))
+        })
+        .unwrap_or(false)
+}
 
 fn pane(node: &PaneNode, id: u32) -> Option<&PaneNode> {
     match node {
@@ -11,7 +33,7 @@ fn pane(node: &PaneNode, id: u32) -> Option<&PaneNode> {
     }
 }
 
-fn outcome(node: Option<&PaneNode>, attached: bool, enabled: bool) -> (Status, &'static str) {
+fn outcome(node: Option<&PaneNode>, attached: bool, settings: &Settings) -> (Status, &'static str) {
     let Some(PaneNode::Leaf {
         session, pty_id, ..
     }) = node
@@ -33,7 +55,7 @@ fn outcome(node: Option<&PaneNode>, attached: bool, enabled: bool) -> (Status, &
             "Could not reach the worker terminal. Retry connecting in its tab.",
         );
     }
-    if !enabled {
+    if !settings.terminal_resume_agents {
         return (
             Status::NeedsYou,
             "Agent resume is off. Open the worker tab and review the task.",
@@ -41,7 +63,7 @@ fn outcome(node: Option<&PaneNode>, attached: bool, enabled: bool) -> (Status, &
     }
     if session
         .as_ref()
-        .and_then(agent_resume::resume_line_for)
+        .and_then(|r| agent_resume::resume_line_for_role(r, settings, "local", true))
         .is_some()
     {
         (Status::Waiting,"Open the worker tab to resume its conversation. Check the last action before continuing.")
@@ -51,9 +73,7 @@ fn outcome(node: Option<&PaneNode>, attached: bool, enabled: bool) -> (Status, &
 }
 
 pub(in super::super) fn recover_terminals(app: &AppHandle, attached: &HashSet<u32>) {
-    let enabled = app
-        .state::<SettingsStore>()
-        .read_settings(|s| s.terminal_resume_agents);
+    let settings = app.state::<SettingsStore>().read_settings(Clone::clone);
     let _ = app.state::<WorkspaceService>().with_session(|s| {
         for space in s.model.spaces() {
             let id = &space.meta.id;
@@ -109,7 +129,7 @@ pub(in super::super) fn recover_terminals(app: &AppHandle, attached: &HashSet<u3
                     attached.contains(&pty)
                         && matches!(leaf,Some(PaneNode::Leaf{pty_id:Some(p),..}) if *p==pty)
                 });
-                let (status, note) = outcome(leaf, connected, enabled);
+                let (status, note) = outcome(leaf, connected, &settings);
                 task.status = status;
                 task.note = note.into();
                 task.set_by = task_list::SetBy::Tyller;
@@ -142,16 +162,20 @@ pub(in super::super) fn recover_terminals(app: &AppHandle, attached: &HashSet<u3
 
 #[test]
 fn reconnect_never_requires_a_second_prompt() {
+    let mut enabled = Settings::default();
+    enabled.terminal_resume_agents = true;
+    let mut disabled = enabled.clone();
+    disabled.terminal_resume_agents = false;
     let mut leaf = PaneNode::leaf(1, None);
-    assert_eq!(outcome(Some(&leaf), true, false).0, Status::Waiting);
-    assert_eq!(outcome(None, false, true).0, Status::NeedsYou);
-    assert_eq!(outcome(Some(&leaf), false, true).0, Status::NeedsYou);
+    assert_eq!(outcome(Some(&leaf), true, &disabled).0, Status::Waiting);
+    assert_eq!(outcome(None, false, &enabled).0, Status::NeedsYou);
+    assert_eq!(outcome(Some(&leaf), false, &enabled).0, Status::NeedsYou);
     if let PaneNode::Leaf { session, .. } = &mut leaf {
         *session = Some(tyller_state::workspace::AgentSessionRef {
             agent: "codex".into(),
             session_id: "abc-123".into(),
         });
     }
-    assert_eq!(outcome(Some(&leaf), false, true).0, Status::Waiting);
-    assert_eq!(outcome(Some(&leaf), false, false).0, Status::NeedsYou);
+    assert_eq!(outcome(Some(&leaf), false, &enabled).0, Status::Waiting);
+    assert_eq!(outcome(Some(&leaf), false, &disabled).0, Status::NeedsYou);
 }

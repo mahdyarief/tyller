@@ -339,12 +339,23 @@ pub async fn pty_open_view(
                 Some(WorkspaceEnv::Ssh { host }) => format!("ssh:{}", host.as_str()),
                 _ => "local".to_string(),
             };
+            let worker = crate::modules::workspace_state::worker_host::worker_pane(
+                &service,
+                tab_id,
+                leaf_id,
+                &session_ref.agent,
+            );
             let (resume_enabled, line) = app
                 .state::<tyller_state::settings_store::SettingsStore>()
                 .read_settings(|s| {
                     (
                         s.terminal_resume_agents,
-                        crate::modules::agent_resume::resume_line_for(&session_ref, s, &scope),
+                        crate::modules::agent_resume::resume_line_for_role(
+                            &session_ref,
+                            s,
+                            &scope,
+                            worker,
+                        ),
                     )
                 });
             // Setting disabled: do not type, leave the id stored.

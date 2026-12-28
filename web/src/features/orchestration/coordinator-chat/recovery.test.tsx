@@ -252,3 +252,24 @@ it("attributes the continuation once and hides the button while running", async 
   expect(screen.getAllByText("My request")).toHaveLength(1);
   expect(screen.queryByText("Continue")).toBeNull();
 });
+
+it("replaces an active continuation with a single past-tense notice", async () => {
+  const data = failure("interrupted", true);
+  data.snapshot.page.records.push(
+    { ...record(4, ""), item: { kind: "turn", state: "running", reason: "continuing" } },
+    { ...record(5, ""), item: { kind: "turn", state: "completed", reason: null } },
+  );
+  data.snapshot.state = "completed";
+  request.mockResolvedValue(data);
+  mount();
+  await screen.findByText("Tyller stopped during this reply and continued it.");
+  expect(screen.queryByText(/Continuing\.|stopped while this reply/)).toBeNull();
+  expect(screen.queryByText("Continue")).toBeNull();
+});
+
+it("explains the missing attachment before manual continuation", async () => {
+  request.mockResolvedValue(failure("image_unavailable", true));
+  mount();
+  await screen.findByText(/Continue without images/);
+  expect(screen.getByText("Continue")).toBeTruthy();
+});

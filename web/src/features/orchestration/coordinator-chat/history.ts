@@ -261,7 +261,11 @@ export function rows(records: RecordItem[]) {
       if (item.partial && !row.state) row.state = "running";
     } else if (item.kind === "turn") {
       if (item.state !== "queued" && item.state !== "cancelled") interrupted = row;
-      if (item.reason === "continuing") row.continued = true;
+      if (item.reason === "continuing") {
+        row.continued = true;
+        row.answer?.push("\n\n");
+        row.started = record.timestampMs;
+      }
       row.state = item.state;
       row.reason = item.reason;
       if (item.state === "running") row.started ??= record.timestampMs;

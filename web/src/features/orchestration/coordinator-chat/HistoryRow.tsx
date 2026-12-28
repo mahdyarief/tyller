@@ -27,13 +27,15 @@ function recovery(reason: string | null | undefined, agent: string) {
     case "not_delivered":
       return "Your message was not delivered.";
     case "effect_uncertain":
-      return "Check the last action. Its outcome is unknown. Check history and Tasks.";
+      return "An action was in progress. Its outcome is unknown. Check history and Tasks before taking further action.";
     case "network_unavailable":
       return "Check your connection.";
+    case "image_unavailable":
+      return "An attachment is missing or damaged. Continue without images or send them again.";
     case "interrupted":
       return "Reply interrupted. Check history before continuing.";
     case "login_required":
-      return `Sign in to ${agent} in a terminal.`;
+      return `Sign in to ${agent} in a terminal, then send a new message.`;
     case "quota_exhausted":
       return "Quota reached. Wait for it to reset or choose another agent.";
     case "effort_reset":
@@ -43,7 +45,7 @@ function recovery(reason: string | null | undefined, agent: string) {
     case "stale_context":
       return "Settings changed. Check the agent and send a new message.";
     case "incomplete_reply":
-      return "No final reply. Ask a worker to check.";
+      return "The agent stopped after a progress update. No result was returned. For file checks, ask for a worker.";
     case "engine_operation_denied":
       return "An action was blocked. Review permissions before continuing.";
     case "engine_version_failed":
@@ -51,7 +53,7 @@ function recovery(reason: string | null | undefined, agent: string) {
     case "engine_grant_failed":
       return "Agent access was denied. Check Space permissions.";
     case "engine_stage_failed":
-      return "Check folder permissions and free space.";
+      return "Couldn’t prepare the working folder. Check storage and permissions.";
     case "engine_bridge_missing":
     case "engine_bridge_spawn":
     case "engine_bridge_failed":
@@ -64,10 +66,11 @@ function recovery(reason: string | null | undefined, agent: string) {
       return "Agent commands are incompatible. Install matching versions of Tyller and tyller-cli, then restart.";
     case "engine_launch_failed":
     case "engine_startup_failed":
+      return `${agent} did not finish starting. Check that its CLI runs in a terminal or choose another agent.`;
     case "engine_unavailable":
-      return `${agent} couldn’t start. Check that its CLI runs in a terminal.`;
+      return `${agent} couldn’t start. Check its installation or choose another agent.`;
     default:
-      return `${agent} couldn’t finish. Check the details first.`;
+      return `${agent} couldn’t finish. Check the details before sending another message.`;
   }
 }
 
@@ -216,6 +219,8 @@ export function HistoryRow(
     (row().state === "cancelled" && !!row().reason);
   const explanation = () => {
     const reason = row().reason;
+    if (row().state === "uncertain" && reason === "login_required")
+      return `Sign in to ${agent()} in a terminal, then choose Continue.`;
     if (reason === "model_unavailable" && row().record.engine === "kilo") return kiloUnavailable;
     const detail = (reason === "quota_exhausted" ? rateLimitMessage(row().record.engine) : undefined)
       ?? recovery(reason, agent());
@@ -315,10 +320,12 @@ export function HistoryRow(
       </Show>
       <Show when={row().state === "uncertain" || row().continued}>
         <div class="flex flex-wrap items-center gap-2 text-xs text-koma-dim">
-          <span>Tyller stopped while this reply was in progress.</span>
-          {row().state !== "uncertain" ? "Continuing. Your message was not sent again."
-            : !row().previousFailure && <>
-              {/^(effect_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(row().reason ?? "") && explanation()}
+          <span>{row().continued && row().state !== "running" && row().state !== "uncertain"
+            ? "Tyller stopped during this reply and continued it."
+            : "Tyller stopped while this reply was in progress."}</span>
+          {row().state === "running" ? "Continuing. Your message was not sent again."
+            : row().state === "uncertain" && !row().previousFailure && <>
+              {/^(image_unavailable|effect_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(row().reason ?? "") && explanation()}
               {props.resume && row().record.turn &&
                 <Button size="sm" variant="outline" onClick={() => props.resume?.(row().record.turn!)}>Continue</Button>}
             </>}

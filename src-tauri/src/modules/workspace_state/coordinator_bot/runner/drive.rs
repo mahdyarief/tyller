@@ -50,6 +50,7 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                 )?;
                 host.begin(&job)?;
                 w.selection.clear();
+                w.change.activity = None;
                 w.change.activity_at = Some(activity_time());
                 w.active = Some(Active {
                     key: job.key.clone(),
@@ -160,6 +161,9 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     (TurnState::Failed, Some("interrupted".into()))
                 }
                 Outcome::Interrupted => (TurnState::Cancelled, None),
+                Outcome::Failed(reason) if job.restored && reason == "image_unavailable" => {
+                    (TurnState::Uncertain, Some(reason))
+                }
                 Outcome::Failed(reason)
                     if job.continuing
                         && matches!(

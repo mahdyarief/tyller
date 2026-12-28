@@ -91,52 +91,6 @@ struct Writer {
 }
 
 impl Writer {
-    fn open(c: &Context, mut journal: Box<dyn Journal>) -> Result<Self, String> {
-        let recovery = journal.recover()?;
-        let snapshot = journal.snapshot(c.activation)?;
-        if recovery.generation != snapshot.change.generation {
-            return Err(STALE.into());
-        }
-        let mut writer = Self {
-            windows: delta::Windows::default(),
-            memory: knowledge::State::load(c)?,
-            wake: wake::State::load(c)?,
-            selection: selection::Selection::recover(&*journal, &snapshot)?,
-            workspace: c.workspace.clone(),
-            space: c.space.clone(),
-            journal,
-            change: snapshot.change,
-            queue: VecDeque::new(),
-            active: None,
-            scheduled: false,
-            host: None,
-            blocked: recovery.read_only,
-            draining: false,
-        };
-        if !writer.blocked {
-            writer.index_answers(&recovery.queued)?;
-        }
-        if !writer.blocked && !recovery.queued.is_empty() {
-            for turn in recovery.queued {
-                if recovery.uncertain.binary_search(&turn).is_ok() {
-                    writer.blocked = true;
-                    break;
-                }
-                if writer.restoring_answer(&turn)
-                    || writer
-                        .journal
-                        .saved(&turn)?
-                        .is_some_and(|s| s.origin.is_some())
-                {
-                    continue;
-                }
-                writer.state(&turn, TurnState::Cancelled, Some("not_delivered".into()))?;
-            }
-            writer.refresh()?;
-        }
-        Ok(writer)
-    }
-
     fn append(
         &mut self,
         turn: Option<&str>,
