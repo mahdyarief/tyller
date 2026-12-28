@@ -1,3 +1,5 @@
+import { QuotaButton } from "@/features/agents/usage/QuotaButton";
+import type { UsageSource } from "@/features/agents/usage/usageSource";
 import type { AppPanes } from "@/app/AppPanes";
 import { runPaneAction } from "@/app/appParts";
 import { reportError } from "@/app/close";
@@ -36,7 +38,7 @@ function filePath(tab?: Tab_Serialize) {
 }
 
 /** The bar under the page. */
-export function createAppStatusBar(app: AppPanes) {
+export function createAppStatusBar(app: AppPanes, usage: UsageSource) {
   const {
     zen,
     drawerMode,
@@ -126,14 +128,11 @@ export function createAppStatusBar(app: AppPanes) {
                   <RemoteStatusControls />
                 </Loading>
               )}
-              <button
-                type="button"
-                aria-expanded={panelKind() === "usage" ? "true" : "false"}
-                onClick={toggleUsagePanel}
-                class="inline-flex h-5 shrink-0 items-center rounded-md border border-koma-border bg-koma-bg px-1.5 text-[11px] text-koma-fg hover:bg-koma-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-koma-accent"
-              >
-                Usage
-              </button>
+              <QuotaButton
+                source={usage}
+                expanded={panelKind() === "usage"}
+                toggle={toggleUsagePanel}
+              />
             </>
           ) : undefined
         }
