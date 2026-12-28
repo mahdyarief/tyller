@@ -1,3 +1,4 @@
+import { ownerQuestions } from "./coordinator-chat/OwnerQuestion";
 import { blockFileNavigation } from "./coordinator-chat/pathDrop";
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { Announcement } from "./coordinator-chat/Announcement";
@@ -14,12 +15,7 @@ import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
 import { Button } from "@/ui/button";
 import {
-  createSignal, createMemo,
-  createEffect,
-  For,
-  onCleanup,
-  Show,
-  untrack,
+  createSignal, createMemo, createEffect, For, onCleanup, Show, untrack,
 } from "solid-js";
 import { EngineSelector } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
@@ -299,6 +295,7 @@ function Conversation(props: CoordinatorChatProps) {
   const memory = createMemory({request, refresh, active, space, records: () => history().records,
     generation: () => snapshot()?.change.generation ?? 0,
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
+  const questions = ownerQuestions(scope, () => props.session?.catalog?.()?.tasks ?? [], displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let picker: HTMLButtonElement | undefined;
   let composer: HTMLTextAreaElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
@@ -312,6 +309,7 @@ function Conversation(props: CoordinatorChatProps) {
     <section onDragOver={blockFileNavigation} onDrop={blockFileNavigation} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
       <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
         <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
+        <questions.Jump />
         <Show when={active()}><search.Toggle /></Show>
         <Show when={props.toggleTasks}>
           <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Tasks</Button>
@@ -418,13 +416,14 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <HistoryRow visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
                   activity={current().activeTurn === row().record.turn ? (change()?.activationEpoch === scope.activationEpoch && change()?.revision === current().change.revision ? change()?.activity : current().change.activity) : undefined}
                   review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
                   resume={canSend() && !current().activeTurn ? (r) => void request({kind:"continueWorker",task:r.task,seq:r.seq,generation:current().change.generation}).catch(()=>setNotice("Review unavailable. Check the task and try again.")).finally(refresh) : undefined}
                   compose={canSend() ? () => composer?.focus() : undefined}
-                  switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} />}
+                  switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
               </For>
+              <questions.Earlier />
               <Show when={!search.page() && fallbackStatus(current(), history())}>
                 {(status) => <p role="status" aria-live="off">{status()}</p>}
               </Show>

@@ -1,3 +1,4 @@
+import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
 import Checkout from "./Checkout";
 import StartWait, { startReason } from "./StartWait";
 import { writeClipboardText } from "@/core/textClipboard";
@@ -235,9 +236,12 @@ export function TaskItemRow(props: TaskItemRowProps) {
             </DropdownMenu>
           </Show>
         </div>
-        <TaskNextAction row={rowState} opened={props.opened} />
+        <Show when={!waiting(task())}><TaskNextAction row={rowState} opened={props.opened} /></Show>
         <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
-        <Show when={noteText()}>
+        <Show when={task().status === "done" && (task().checked || task().decision?.closed)}>
+          <span class="col-span-full [font-family:system-ui,sans-serif] text-xs text-koma-dim">{task().checked ? "Checked by Coordinator" : "Confirmed by you"}</span>
+        </Show>
+        <Show when={!waiting(task()) && noteText()}>
           {(text) => (
             <p
               data-task-note
@@ -252,6 +256,9 @@ export function TaskItemRow(props: TaskItemRowProps) {
           )}
         </Show>
       </div>
+      <Show when={waiting(task())}>
+        <OwnerQuestion inline scope={session.scope} task={task()} disabled={!session.catalog()?.canSetStatus} />
+      </Show>
       <Show when={props.opened || rowState.checkoutWarning()}>
         <Checkout session={session} value={task().checkout ?? newest()?.checkout} />
       </Show>
