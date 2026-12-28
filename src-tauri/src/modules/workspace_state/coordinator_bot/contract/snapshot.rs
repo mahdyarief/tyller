@@ -5,6 +5,8 @@ use super::*;
 pub enum ImageSupport {
     Unsupported,
     Unknown,
+    // Only the Unix engines report model support.
+    #[cfg_attr(not(unix), allow(dead_code))]
     Supported,
 }
 
