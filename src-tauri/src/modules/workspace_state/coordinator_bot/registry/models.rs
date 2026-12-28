@@ -25,10 +25,15 @@ fn safe(id: &str) -> bool {
 }
 
 pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
-    // This isolated profile has no Kilo login, even when the catalogue
-    // advertises commercial models alongside its anonymous route.
+    // Syntax only. The ACP adapter intersects these IDs with the gateway's free set.
     if engine == ChatEngine::Kilo {
-        return id == "kilo/kilo-auto/free";
+        return id.len() <= 64
+            && id
+                .strip_prefix("kilo/")
+                .and_then(|name| name.split_once('/'))
+                .is_some_and(|(provider, model)| {
+                    safe(provider) && safe(model.strip_suffix(":free").unwrap_or(model))
+                });
     }
     if engine == ChatEngine::OpenClaude {
         return id.len() <= 64 && id.split(['/', ':']).all(safe);

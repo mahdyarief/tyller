@@ -30,14 +30,21 @@ else:
 model='opencode/example'
 options=[dict(id='model',currentValue=model,options=[dict(value=x) for x in
     [model,model,'other/model','opencode/../file','opencode/--flag','opencode/']])]
+if mode=='default':
+    options[0]['options'].insert(0,dict(value='kilo/openrouter/free'))
+    options[0]['currentValue']='kilo/openrouter/free'
 reply(2,sessionId='fixture',configOptions=options)
 if mode=='catalog': sys.exit()
 assert read('session/set_config_option')==dict(sessionId='fixture',configId='model',value=model)
+options[0]['currentValue']=model
 reply(3,configOptions=options)
 assert read('session/prompt')==dict(sessionId='fixture',prompt=[dict(type='text',text='hello')])
 if mode=='cancel':
     assert read('session/cancel')==dict(sessionId='fixture')
     reply(4,stopReason='cancelled')
+elif mode in ('missing','overload'):
+    status=404 if mode=='missing' else 503
+    print(json.dumps(dict(jsonrpc='2.0',id=4,error=dict(code=-32000,message='private',data=dict(statusCode=status)))))
 elif mode=='error':
     print(json.dumps(dict(jsonrpc='2.0',id=4,error=dict(code=-32000,message='private'))))
 elif mode=='denied':
@@ -72,7 +79,16 @@ fn for_engine(engine: ChatEngine, mode: &str, model: &str) -> Session {
         )
     });
     let mut cmd = Command::new("/usr/bin/python3");
-    cmd.current_dir(dir.path()).args([
+    let work = dir.path().join("work");
+    std::fs::create_dir(&work).unwrap();
+    if engine == ChatEngine::Kilo {
+        std::fs::write(
+            dir.path().join("kilo-free.json"),
+            r#"["kilo/openrouter/free","kilo/kilo-auto/free"]"#,
+        )
+        .unwrap();
+    }
+    cmd.current_dir(work).args([
         "-I",
         "-c",
         &FIXTURE.replace("opencode/example", model),
@@ -83,7 +99,7 @@ fn for_engine(engine: ChatEngine, mode: &str, model: &str) -> Session {
         cmd,
         bridge,
         Some(dir),
-        Some(model.into()),
+        (mode != "default").then(|| model.into()),
         Some("hello".into()),
     )
     .unwrap();
@@ -186,20 +202,92 @@ fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
 }
 
 #[test]
-fn kilo_ignores_paid_models_and_finds_late_anonymous_route() {
-    let mut options = vec![json!({"value":"kilo/paid/model"}); 120];
-    let engine = ChatEngine::Kilo;
-    assert!(catalog(engine, &json!({"options":options})).is_err());
-    options.push(json!({"value":"kilo/kilo-auto/free"}));
-    let models = catalog(engine, &json!({"options":options})).unwrap();
-    assert_eq!(models.len(), 1);
-    assert_eq!(models[0].id, "kilo/kilo-auto/free");
+fn kilo_confirms_default_and_saved_choice_independently_of_order() {
+    for (mode, id) in [("default", KILO_DEFAULT), ("chat", "kilo/openrouter/free")] {
+        let session = for_engine(ChatEngine::Kilo, mode, id);
+        assert_eq!(session.model.as_deref(), Some(id));
+    }
+}
+
+#[test]
+fn kilo_provider_errors_offer_another_model() {
+    for mode in ["missing", "overload"] {
+        terminal_error(for_engine(ChatEngine::Kilo, mode, KILO_DEFAULT));
+    }
+}
+
+#[test]
+fn kilo_intersects_current_free_flags_with_safe_acp_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("kilo-free.json");
+    let cwd = dir.path().join("work");
+    let mut options = vec![json!({"value":"kilo/paid/model:free"}); 160];
+    let long = format!("kilo/foo/{}", "x".repeat(56));
+    let unsafe_id = "kilo/~recursive/flint-latest:free";
+    let free = "kilo/stealth/glyph-cluster";
+    let suffix = "kilo/prime-intellect/intellect-4:free";
+    for value in [free, suffix, free, unsafe_id, &long, KILO_DEFAULT] {
+        options.push(json!({"value":value}));
+    }
+    let config = json!({"options":options});
+    let read = || catalog(ChatEngine::Kilo, &config, cwd.to_str().unwrap());
+    assert_eq!(read().unwrap_err(), STALE);
+    let flags = [
+        free,
+        suffix,
+        unsafe_id,
+        &long,
+        KILO_DEFAULT,
+        "kilo/gone/model",
+    ];
+    std::fs::write(&file, serde_json::to_vec(&flags).unwrap()).unwrap();
+    let models = read().unwrap();
+    assert_eq!(
+        models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+        [free, suffix, KILO_DEFAULT]
+    );
+    std::fs::write(&file, "[]").unwrap();
+    assert_eq!(read().unwrap_err(), STALE);
+}
+
+#[test]
+fn kilo_never_prompts_a_paid_or_vanished_model() {
+    for selected in [Some("kilo/paid/model:free"), Some("kilo/gone/model"), None] {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        std::fs::write(
+            dir.path().join("kilo-free.json"),
+            r#"["kilo/openrouter/free"]"#,
+        )
+        .unwrap();
+        let mut cmd = Command::new("/usr/bin/python3");
+        let script = FIXTURE
+            .replace("opencode/example", "kilo/openrouter/free")
+            .replace("'other/model'", "'kilo/paid/model:free'");
+        cmd.current_dir(work).args(["-I", "-c", &script, "catalog"]);
+        let mut session = Session::open(
+            ChatEngine::Kilo,
+            cmd,
+            None,
+            Some(dir),
+            selected.map(String::from),
+            Some("hello".into()),
+        )
+        .unwrap();
+        assert!(matches!(session.next(WAIT),Err(e) if e == STALE));
+    }
 }
 
 fn terminal_error(mut s: Session) {
+    let expected = if s.engine == ChatEngine::Kilo {
+        STALE
+    } else {
+        "login_required"
+    };
     assert!(matches!(
         s.next(WAIT),
-        Ok(Some(Event::Ended(Outcome::Failed(reason)))) if reason == "login_required"
+        Ok(Some(Event::Ended(Outcome::Failed(reason)))) if reason == expected
     ));
     assert!(s.phase == Phase::Done);
     Box::new(s).end(WAIT).unwrap();
@@ -214,7 +302,7 @@ fn commandcode_catalog_preserves_free_model_ids() {
         "stealth/crux-alpha:free",
     ];
     let options = ids.map(|id| json!({"value":id}));
-    let rows = catalog(ChatEngine::CommandCode, &json!({"options": options})).unwrap();
+    let rows = catalog(ChatEngine::CommandCode, &json!({"options": options}), "").unwrap();
     assert_eq!(rows.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ids);
     for engine in [
         ENGINE,

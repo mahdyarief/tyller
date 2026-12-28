@@ -94,11 +94,19 @@ fn model_config(result: &Value) -> Result<&Value, String> {
         .ok_or_else(|| STALE.into())
 }
 
-fn catalog(engine: ChatEngine, config: &Value) -> Result<Vec<ChatModel>, String> {
+const KILO_DEFAULT: &str = "kilo/kilo-auto/free";
+
+fn catalog(engine: ChatEngine, config: &Value, cwd: &str) -> Result<Vec<ChatModel>, String> {
     let mut rows = Vec::new();
     let options = config["options"].as_array().ok_or(STALE)?;
-    // Kilo's free route can follow hundreds of paid entries. The transport
-    // already bounds the frame and we admit exactly one anonymous model.
+    // Every isolated launch gets a fresh host-only catalogue, including queued turns.
+    let free = if engine == ChatEngine::Kilo {
+        let root = std::path::Path::new(cwd).parent().ok_or(STALE)?;
+        let bytes = std::fs::read(root.join("kilo-free.json")).map_err(|_| STALE)?;
+        serde_json::from_slice::<std::collections::HashSet<String>>(&bytes).map_err(|_| STALE)?
+    } else {
+        Default::default()
+    };
     let limit = if matches!(engine, ChatEngine::Kilo | ChatEngine::CommandCode) {
         options.len()
     } else {
@@ -114,6 +122,9 @@ fn catalog(engine: ChatEngine, config: &Value) -> Result<Vec<ChatModel>, String>
         else {
             continue;
         };
+        if engine == ChatEngine::Kilo && !free.contains(id) {
+            continue;
+        }
         if !rows.iter().any(|m: &ChatModel| m.id == id) {
             rows.push(ChatModel {
                 id: id.into(),
@@ -206,7 +217,14 @@ impl Session {
             return Err(INVALID.into());
         }
         if !v["error"].is_null() {
-            let reason = (self.engine.entry().expect("registered adapter").failure)(&v["error"]);
+            let reason = if self.engine == ChatEngine::Kilo
+                && matches!(self.phase, Phase::Select | Phase::Prompt)
+            {
+                // The anonymous gateway can return a generic ACP auth error for an unavailable route.
+                STALE.to_owned()
+            } else {
+                (self.engine.entry().expect("registered adapter").failure)(&v["error"])
+            };
             // A JSON-RPC error is the final reply for this request. Sending
             // cancel afterwards and waiting for another response hides failures.
             if self.phase == Phase::Prompt {
@@ -240,7 +258,7 @@ impl Session {
                     .ok_or(INVALID)?
                     .into();
                 let config = model_config(r)?;
-                self.models = catalog(self.engine, config)?;
+                self.models = catalog(self.engine, config, &self.cwd)?;
                 if self.prompt.is_none() {
                     self.phase = Phase::Done;
                     return Ok(None);
@@ -250,7 +268,7 @@ impl Session {
                     .as_deref()
                     .or_else(|| {
                         if self.engine == ChatEngine::Kilo {
-                            self.models.first().map(|m| m.id.as_str())
+                            Some(KILO_DEFAULT)
                         } else {
                             config["currentValue"].as_str()
                         }
