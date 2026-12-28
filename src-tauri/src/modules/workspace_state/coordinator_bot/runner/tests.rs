@@ -279,6 +279,7 @@ fn setup() -> (Slot, Arc<Fake>) {
 }
 fn send(slot: &Slot, h: &Arc<Fake>, request: &str, input: &str) -> String {
     let action = ChatAction::SendMessage {
+        choice_revision: None,
         request: request.into(),
         text: input.into(),
         generation: 0,
@@ -475,6 +476,7 @@ fn stale_root_and_activation_are_denied_before_acceptance() {
     epoch.activation += 1;
     for c in [root, epoch] {
         let action = ChatAction::SendMessage {
+            choice_revision: None,
             request: "1".into(),
             text: "hello".into(),
             generation: 0,

@@ -33,6 +33,9 @@ pub trait Journal: Send {
         Ok(Choices::default())
     }
     fn recover(&mut self) -> Result<Recovery, String>;
+    fn accepted_turn(&self, _: &str, _: u64, _: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     /// Sync before returning. Reject a reused request key with a different payload.
     fn accept(
         &mut self,
@@ -171,6 +174,21 @@ impl Handle {
 }
 
 impl Journal for Handle {
+    fn accepted_turn(
+        &self,
+        request: &str,
+        generation: u64,
+        text: &str,
+    ) -> Result<Option<String>, String> {
+        let digest = fingerprint((generation, text))?;
+        Ok(self
+            .lock()?
+            .index
+            .requests
+            .get(request)
+            .filter(|(old, _, _)| *old == digest)
+            .map(|(_, turn, _)| turn.clone()))
+    }
     fn choices(&self) -> Result<Choices, String> {
         Ok(self.lock()?.index.choices.clone())
     }

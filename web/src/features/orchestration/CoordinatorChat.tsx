@@ -239,6 +239,7 @@ function Conversation(props: CoordinatorChatProps) {
       if (!enabled(text)) return;
       action = retry() ?? {
         kind: "sendMessage",
+        choiceRevision: access()?.choiceRevision ?? undefined,
         request: newRequestId(),
         text,
         generation,

@@ -24,6 +24,7 @@ impl Job {
         host.current(
             &self.context,
             &ChatAction::SendMessage {
+                choice_revision: None,
                 generation: self.key.generation,
                 request: String::new(),
                 text: String::new(),

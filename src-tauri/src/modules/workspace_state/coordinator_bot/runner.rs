@@ -281,8 +281,20 @@ impl Writer {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
             }
-            ChatAction::SendMessage { request, text, .. } => {
+            ChatAction::SendMessage {
+                request,
+                text,
+                choice_revision,
+                ..
+            } => {
                 ChatItem::check_message(&text)?;
+                if choice_revision.is_some_and(|seen| seen != self.selection.revision) {
+                    let turn = self
+                        .journal
+                        .accepted_turn(&request, generation, &text)?
+                        .ok_or(STALE)?;
+                    return Ok((ChatReply::Accepted { request, turn }, false));
+                }
                 let engine = self.selection.engine;
                 let policy = self.next_policy(host, &c, request.starts_with("wake/"))?;
                 let mut bytes = [0; 16];

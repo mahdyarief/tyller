@@ -22,6 +22,7 @@ fn run(s: &Slot, h: &Arc<Fake>, generation: u64, request: &str) {
         s,
         h,
         ChatAction::SendMessage {
+            choice_revision: None,
             generation,
             request: request.into(),
             text: "finish".into(),
@@ -136,6 +137,7 @@ fn stale_generation_event_cannot_settle_new_turn() {
         &*h,
         context(),
         ChatAction::SendMessage {
+            choice_revision: None,
             generation: 0,
             request: "a".into(),
             text: "test".into(),
@@ -311,6 +313,7 @@ fn switch_fixture(path: &std::path::Path) -> Writer {
 
 fn queue(w: &mut Writer, path: &std::path::Path, id: &str) -> Result<(), String> {
     let action = ChatAction::SendMessage {
+        choice_revision: None,
         request: id.into(),
         text: id.into(),
         generation: w.change.generation,
@@ -496,3 +499,36 @@ fn retired_agent_remains_in_history_but_cannot_be_run() {
 
 #[path = "memory_tests.rs"]
 mod memory_tests;
+
+#[test]
+fn choice_revision_guards_immediate_and_queued_sends() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut w = switch_fixture(path);
+    let engine = registry::fixture::ENTRY.id;
+    let send = |generation, revision, id: &str| ChatAction::SendMessage {
+        choice_revision: Some(revision),
+        request: id.into(),
+        text: id.into(),
+        generation,
+    };
+    let mut first = None;
+    for (id, model) in [("one", "large"), ("two", "small")] {
+        let old = w.selection.revision;
+        choose(&mut w, path, engine, Some(model)).unwrap();
+        let generation = w.change.generation;
+        let len = w.queue.len();
+        assert!(matches!(w.apply(&Registered, fresh(path), send(generation, old, id)), Err(e) if e == STALE));
+        assert_eq!(w.queue.len(), len);
+        w.apply(&Registered, fresh(path), send(generation, w.selection.revision, id))
+            .unwrap();
+        assert_eq!(w.queue[len].policy.model.as_deref(), Some(model));
+        first.get_or_insert(w.selection.revision);
+    }
+    let retry = w
+        .apply(&Registered, fresh(path), send(w.change.generation, first.unwrap(), "one"))
+        .unwrap();
+    assert!(matches!(retry, (ChatReply::Accepted { .. }, false)));
+    assert_eq!(w.queue.len(), 2);
+    assert_eq!(w.queue[0].policy.model.as_deref(), Some("large"));
+}

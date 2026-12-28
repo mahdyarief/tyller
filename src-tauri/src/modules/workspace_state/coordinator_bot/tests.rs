@@ -21,6 +21,21 @@ fn wire_rejects_identity_and_process_overrides() {
 }
 
 #[test]
+fn send_decodes_the_choice_shown_to_the_sender() {
+    let request = parse(
+        json!({"kind":"sendMessage","request":"1","text":"ok","generation":1,"choiceRevision":3}),
+    )
+    .unwrap();
+    assert!(matches!(
+        request.action,
+        ChatAction::SendMessage {
+            choice_revision: Some(3),
+            ..
+        }
+    ));
+}
+
+#[test]
 fn input_is_bounded_in_bytes() {
     let send = |text: &str| {
         parse(json!({"kind":"sendMessage","request":"1","text":text,"generation":1})).unwrap()
@@ -50,6 +65,7 @@ fn view_is_required_and_each_additional_right_is_independent() {
         ChatAction::Snapshot {},
         ChatAction::Page { before: 8 },
         ChatAction::SendMessage {
+            choice_revision: None,
             request: "1".into(),
             text: "a".into(),
             generation: 1,

@@ -117,6 +117,7 @@ impl Writer {
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
         let action = ChatAction::SendMessage {
+            choice_revision: None,
             generation: self.change.generation,
             request: format!("wake/{:032x}", u128::from_be_bytes(bytes)),
             text,
