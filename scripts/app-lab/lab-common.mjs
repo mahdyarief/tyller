@@ -109,6 +109,8 @@ export async function openTasks(page) {
 
 export async function startFixture(page, agent = "Codex") {
   const provider = agent.toLowerCase();
+  // Workers start without asking by default. The scenarios walk through the question.
+  await workerAction(page, { kind: "setApproval", mode: "ask" });
   return workerAction(page, { kind: "startCoordinator", command: provider, provider, requestId: crypto.randomUUID() });
 }
 

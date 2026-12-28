@@ -60,7 +60,7 @@ export function parseArgs(argv) {
   }
   if (options.cli) options.cli = path.resolve(options.cli);
   if (!options.cli || !fs.existsSync(options.cli)) fail("tyller-cli not found next to the binary; pass --cli PATH");
-  if (options.cases.includes("all")) options.cases = ["main", "agy", "exit", "refused", "slowstart"];
+  if (options.cases.includes("all")) options.cases = ["main", "agy", "slowstart"]; // exit and refused read the terminal coordinator page, gone since 1.2
   return options;
 }
 
