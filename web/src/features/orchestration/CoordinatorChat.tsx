@@ -3,7 +3,11 @@ import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { historySearch } from "./coordinator-chat/Search";
 import { DeliveryNotice, MessageButton, MessageInput } from "./coordinator-chat/Composer";
-import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
+import { ImageFilePicker } from "@/ui/image-file-picker";
+import { messageDraft } from "./coordinator-chat/attachments/draft";
+import { intake } from "./coordinator-chat/attachments/intake";
+import { ImageStrip } from "./coordinator-chat/attachments/Photo";
+import { rejectionReason } from "./coordinator-chat/draft";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { DecisionSlot } from "./ApprovalBar";
@@ -13,14 +17,7 @@ import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
 import { Button } from "@/ui/button";
-import {
-  createSignal, createMemo,
-  createEffect,
-  For,
-  onCleanup,
-  Show,
-  untrack,
-} from "solid-js";
+import { createSignal, createMemo, createEffect, For, onCleanup, Show, untrack } from "solid-js";
 import { EngineSelector } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
 import { WakeSettings } from "./coordinator-chat/Wake";
@@ -28,12 +25,7 @@ import { HistoryRow } from "./coordinator-chat/HistoryRow";
 import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import type { WorkerSession } from "./WorkerPanel";
 import { fallbackStatus, prepend, rows } from "./coordinator-chat/history";
-import type {
-  ChatAccess_Serialize, ChatAction, ChatChanged,
-  WakeStatus_Serialize,
-  ChatSnapshot_Serialize,
-  ChatPage_Serialize,
-} from "@/core/bindings";
+import type { ChatAccess_Serialize, ChatAction, ChatChanged, WakeStatus_Serialize, ChatSnapshot_Serialize, ChatPage_Serialize } from "@/core/bindings";
 import { chatRequest } from "./coordinator-chat/chatRequest";
 export { chatRequest };
 export interface CoordinatorChatProps {
@@ -76,10 +68,12 @@ function Conversation(props: CoordinatorChatProps) {
   const [failed, setFailed] = createSignal(false);
   const [paging, setPaging] = createSignal(false);
   const [notice, setNotice] = createSignal("");
-  const { draft, edit: setDraft, submitted, rejected, accepted } = composerDraft(scope.spaceId, scope.activationEpoch, remote);
-  const [retry, setRetry] = createSignal<Send>();
+  const media = messageDraft(scope, remote);
+  onCleanup(media.mount());
+  const { draft, edit: setDraft, submitted, rejected, accepted, retry, setRetry } = media;
   const [hold, setHold] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
+  const [working, setBusy] = createSignal(false);
+  const busy = () => working() || media.sending();
   // Scope this capability to the sending page, never to persisted history.
   const sent = new Set<string>();
   let pending = false;
@@ -240,6 +234,8 @@ function Conversation(props: CoordinatorChatProps) {
   const tooLong = (text = draft()) => new TextEncoder().encode(text).length > 32768;
   const stale = () =>
     retry() && retry()?.generation !== snapshot()?.change.generation;
+  const attached = () => media.items().length > 0;
+  const intakeFiles = intake(media, remote, () => snapshot()?.change.generation ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
   const enabled = (text = draft()) =>
     active() &&
     !busy() &&
@@ -247,7 +243,9 @@ function Conversation(props: CoordinatorChatProps) {
     !hold() &&
     (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId) &&
     !stale() &&
-    !!text.trim() &&
+    (!!text.trim() || attached()) &&
+    (!attached() || (access()?.choiceRevision != null) &&
+      (snapshot()?.imageSupport === "supported" || snapshot()?.imageSupport === "unknown") && media.items().every(i => i.id)) &&
     !tooLong(text);
   async function mutate(stop: boolean, text = draft()) {
     const current = snapshot();
@@ -264,6 +262,7 @@ function Conversation(props: CoordinatorChatProps) {
         kind: "sendMessage",
         choiceRevision: access()?.choiceRevision ?? undefined,
         request: newRequestId(),
+        ...(attached() ? {images: media.items().map(i=>i.id ?? "")} : {}),
         text,
         generation,
       };
@@ -272,15 +271,14 @@ function Conversation(props: CoordinatorChatProps) {
     setBusy(true);
     setNotice("");
     try {
-      if (action.kind === "sendMessage") submitted();
+      if (action.kind === "sendMessage") { media.setSending(true); submitted(); }
       const result = await chatRequest(scope, action);
-      if (disposed) return;
       if (action.kind === "sendMessage") {
         if (result.kind !== "accepted" || result.request !== action.request)
           throw Error();
         sent.add(result.turn);
         accepted();
-        setRetry(undefined);
+        media.clear();
       } else if (result.kind !== "changed") throw Error();
     } catch (error) {
       if (action.kind === "sendMessage") {
@@ -291,6 +289,7 @@ function Conversation(props: CoordinatorChatProps) {
         } else setRetry(action);
       } else setNotice("Stop was not confirmed. Check the turn status.");
     } finally {
+      media.setSending(false);
       pending = false;
       setBusy(false);
       refresh();
@@ -418,7 +417,7 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <HistoryRow visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                {(row) => <HistoryRow scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
                   activity={current().activeTurn === row().record.turn ? (change()?.activationEpoch === scope.activationEpoch && change()?.revision === current().change.revision ? change()?.activity : current().change.activity) : undefined}
                   review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
                   resume={canSend() && !current().activeTurn ? (r) => void request({kind:"continueWorker",task:r.task,seq:r.seq,generation:current().change.generation}).catch(()=>setNotice("Review unavailable. Check the task and try again.")).finally(refresh) : undefined}
@@ -440,8 +439,8 @@ function Conversation(props: CoordinatorChatProps) {
               <Show when={active() && canSend() && !current().activeTurn && access()}>
                 {(value) => <WorkerPermission follow={wake()?.follow?.enabled} session={props.session} access={value()} spaceId={scope.spaceId}
                   epoch={scope.activationEpoch} refresh={refresh} opened={setup()} close={() => setSetup(false)}
-                  latest={entries().filter(row => row.user).at(-1)}
-                  canRetry={!draft() && !busy() && !retry() && !hold() && !value().pending}
+                  latest={entries().filter(row => row.user !== undefined).at(-1)}
+                  canRetry={!attached() && !draft() && !busy() && !retry() && !hold() && !value().pending}
                   retry={text => { setDraft(text); void mutate(false, text); }} />}
               </Show>
             </div>
@@ -453,12 +452,13 @@ function Conversation(props: CoordinatorChatProps) {
                 <p role="alert">Message exceeds 32 KiB.</p>
               </Show>
               <Show when={retry()}>
-                <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { setRetry(undefined); setDraft(""); }} />
+                <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { media.clear(); setDraft(""); }} />
               </Show>
             </Show>
-            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,38%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(28%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
-                <MessageInput inputRef={el => { composer = el; }}
+                <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={current().change.generation} />
+                <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
                   connected={active()} draft={draft()} edit={setDraft} phone={phone}
                   readonly={busy() || !!retry()}
                   submit={() => { if (!retry()) void mutate(false); }}
@@ -485,12 +485,13 @@ function Conversation(props: CoordinatorChatProps) {
                 <Show when={canStop()}>
                   <MessageButton stop label="Stop reply" disabled={!active() || busy()} run={() => void mutate(true)} />
                 </Show>
-                <Show when={canSend() && (draft().trim() || !current().activeTurn)}>
+                <Show when={canSend()}><ImageFilePicker disabled={!active() || busy() || !!retry()} add={intakeFiles.add} /></Show>
+                <Show when={canSend() && (attached() || draft().trim() || !current().activeTurn)}>
                   <MessageButton disabled={!enabled()} run={() => void mutate(false)}
                     label={retry() ? "Retry message" : current().activeTurn ? "Queue message" : "Send"} />
                 </Show>
               </div>
-            </div>
+            </section>
           </>
         )}
       </Show>

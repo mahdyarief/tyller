@@ -45,7 +45,7 @@ it.each([true, false])("discovers the fixture adapter and saves the host choice,
     } };
   });
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
-  await screen.findByText("Fixture");
+  await screen.findByText("Fixture", { selector: 'span:not([aria-hidden="true"])' });
   expect(request.mock.calls.map(([r]) => r.action.kind)).toEqual(["snapshot"]);
   fireEvent.click(screen.getByText("Fixture · CLI default"));
   expect(request).toHaveBeenCalledWith({

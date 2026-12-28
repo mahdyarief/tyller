@@ -126,7 +126,7 @@ export function WorkerPermission(props: {
     <Show
       when={
         (needsSetup(props.access) && (asked() || props.opened || step())) ||
-        (asked() && props.latest?.user && props.access.rights.delegate)
+        (asked() && props.latest?.user && !props.latest.images?.length && props.access.rights.delegate)
       }
     >
       <section
