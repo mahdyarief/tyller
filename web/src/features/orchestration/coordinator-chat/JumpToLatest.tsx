@@ -88,7 +88,7 @@ export function latestMessages(
       const observer = typeof ResizeObserver !== "undefined" && new ResizeObserver(resize);
       if (observer) {
         observer.observe(el);
-        observer.observe(el.firstElementChild!);
+        if (el.firstElementChild) observer.observe(el.firstElementChild);
       }
       resize();
       return () => {

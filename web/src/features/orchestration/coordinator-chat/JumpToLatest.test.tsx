@@ -63,6 +63,7 @@ function mount() {
 }
 
 const jump = () => screen.queryByRole("button", { name: "Jump to latest" });
+const jumpButton = () => screen.getByRole("button", { name: "Jump to latest" });
 
 it("uses one passive listener, preserves the 32 px rule and follows late layout changes", () => {
   const { log, scroll, grow, listener, observe, disconnect } = mount();
@@ -109,7 +110,7 @@ it("leaves the reader in place, marks only new text and clears at the end", () =
 it("smoothly lands at the growing tail and restores keyboard focus", () => {
   const { input, log, grow, scroll } = mount();
   scroll(200);
-  fireEvent.click(jump()!, { detail: 0 });
+  fireEvent.click(jumpButton(), { detail: 0 });
   expect(document.activeElement).toBe(input);
   expect(log.scrollTo).toHaveBeenCalledWith({ top: 1200, behavior: "smooth" });
   grow(120);
@@ -124,7 +125,7 @@ it.each([[900, false], [180, true]] as const)("jumps %i px immediately without f
   const { input, log, scroll } = mount();
   vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
   scroll(distance);
-  fireEvent.click(jump()!, { detail: 1 });
+  fireEvent.click(jumpButton(), { detail: 1 });
   flush();
   expect(document.activeElement).not.toBe(input);
   expect(log.scrollTo).not.toHaveBeenCalled();
@@ -141,7 +142,7 @@ it("leaves an older result at the end of its own page and returns to live histor
   grow(70);
   expect(log.scrollTop).toBe(1200);
   expect(screen.getByText("New messages")).toBeTruthy();
-  fireEvent.click(jump()!);
+  fireEvent.click(jumpButton());
   await waitFor(() => expect(search.page()).toBeUndefined());
   expect(log.scrollTop).toBe(1270);
   expect(jump()).toBeNull();
@@ -152,7 +153,7 @@ it("leaves an older result at the end of its own page and returns to live histor
 it("lets a reader interrupt a smooth jump and stay put during updates", () => {
   const { log, scroll, grow, receive } = mount();
   scroll(200);
-  fireEvent.click(jump()!, { detail: 1 });
+  fireEvent.click(jumpButton(), { detail: 1 });
   scroll(140);
   scroll(250);
   receive();
