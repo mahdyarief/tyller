@@ -1,7 +1,7 @@
-import { tooltipSurface, TooltipText } from "@/ui/tooltip-surface";
-import { Placement } from "@/ui/popover-styles";
 import { cn } from "@/core/utils";
-import { Root, Trigger, Portal, Content } from "@kobalte/core/tooltip";
+import { Placement } from "@/ui/popover-styles";
+import { TooltipText, tooltipSurface } from "@/ui/tooltip-surface";
+import { Content, Portal, Root, Trigger } from "@kobalte/core/tooltip";
 import type { Element } from "solid-js";
 
 export function Tooltip(props: {

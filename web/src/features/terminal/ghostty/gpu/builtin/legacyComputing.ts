@@ -8,13 +8,12 @@
  * (`draw/symbols_for_legacy_computing.zig`, `geometric_shapes.zig`, MIT).
  */
 import type { BuiltinTools } from "./BuiltinTools";
+import {
+  BL, BR, CELL_DIAGONALS, CORNER_DIAGONALS, type Corners, circle, cornerTriangle, type Edge, edgeTriangle, invertMask,LC, LL, LR, ML, MOSAICS,MR, 
+  OCTANTS, type Ring, TL, TR, UC, UL, UR, 
+} from "./legacyComputingTables";
 import type { SpriteMask } from "./SpriteMask";
 import type { SpriteSpec } from "./spriteSpec";
-
-import {
-  BL, BR, CELL_DIAGONALS, CORNER_DIAGONALS, type Corners, type Edge, LC, LL, LR, ML, MR, MOSAICS,
-  OCTANTS, type Ring, TL, TR, UC, UL, UR, circle, cornerTriangle, edgeTriangle, invertMask,
-} from "./legacyComputingTables";
 
 export { invertMask };
 

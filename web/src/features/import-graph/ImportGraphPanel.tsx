@@ -1,5 +1,5 @@
-import { SearchInput } from "@/ui/search-input";
 import { commands } from "@/core/commands";
+import { SearchInput } from "@/ui/search-input";
 import {
   createEffect,
   createMemo,

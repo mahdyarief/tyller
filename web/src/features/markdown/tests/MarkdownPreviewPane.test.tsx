@@ -1,7 +1,7 @@
+import { writeClipboardText } from "@/core/textClipboard";
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { type Accessor, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { writeClipboardText } from "@/core/textClipboard";
 import { MarkdownPreviewPane } from "../MarkdownPreviewPane";
 import type { MarkdownStatus } from "../markdownDocument";
 

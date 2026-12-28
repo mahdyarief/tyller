@@ -1,18 +1,18 @@
-import { useContext } from "solid-js";
-import { OpenCoordinator } from "@/features/orchestration/coordinatorTab";
-import type { TabBarProps } from "./TabBar";
 import type { Tab_Serialize } from "@/core/commands";
+import { OpenCoordinator } from "@/features/orchestration/coordinatorTab";
 import { defaultShellPath } from "@/features/terminal/lib/shells";
 import type { MenuAction } from "@/ui/menu-items";
-import { ArrowRight01Icon, BotIcon, Cancel01Icon, CancelCircleIcon, CombineIcon, ComputerTerminal02Icon, GitBranchIcon, LayoutTwoColumnIcon, LayoutTwoRowIcon, Globe02Icon, IncognitoIcon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, BotIcon, Cancel01Icon, CancelCircleIcon, CombineIcon, ComputerTerminal02Icon, GitBranchIcon, Globe02Icon, IncognitoIcon, LayoutTwoColumnIcon, LayoutTwoRowIcon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import { useContext } from "solid-js";
 import { type MainTab, mainTabAgent } from "./groupStrip";
 import {
   ALL_LANGUAGES,
   EXPOSED_LANGUAGES,
   resolveDisplayName,
 } from "./languageCatalog";
-import { workspaceAction } from "./workspaceAction";
+import type { TabBarProps } from "./TabBar";
 import type { createTabBarState, Popup } from "./tabBarState";
+import { workspaceAction } from "./workspaceAction";
 
 export function createTabBarMenus(props: TabBarProps, tabState: ReturnType<typeof createTabBarState>) {
   const openChat = useContext(OpenCoordinator);

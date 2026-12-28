@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest";
+import type { HastNode } from "@/features/markdown/lib/assetPath";
+import { findMatches, stepMatch } from "@/features/markdown/lib/findInPreview";
 import { splitFrontmatter } from "@/features/markdown/lib/frontmatter";
 import { escapeLooseDollars, mathSyntaxOf } from "@/features/markdown/lib/math";
 import { buildAnchors, lineForOffset, offsetForLine } from "@/features/markdown/lib/sourceMap";
-import { findMatches, stepMatch } from "@/features/markdown/lib/findInPreview";
+import { collectHeadingLines } from "@/features/markdown/lib/splitDocument";
 import { exportFileName, nextFreeName } from "@/features/markdown/lib/tableExport";
 import { exportTable } from "@/features/markdown/markdownTable";
-import { collectHeadingLines } from "@/features/markdown/lib/splitDocument";
-import type { HastNode } from "@/features/markdown/lib/assetPath";
+import { describe, expect, it } from "vitest";
 
 describe("frontmatter", () => {
   it("splits a simple header and reports the offset", () => {

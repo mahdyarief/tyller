@@ -1,10 +1,10 @@
 import { hasFullAccess } from "@/core/remoteWorkspace";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import type { UsagePanelProps } from "./UsagePanel";
-import { localDateInput, parseDateInput, addLocalDays, formatDateTime } from "./usageDisplay";
+import { add, choicesOf, emptySum, listed, same, sessionsOf } from "./UsageSessions";
 import type { Action, Range } from "./usageDisplay";
+import { addLocalDays, formatDateTime, localDateInput, parseDateInput } from "./usageDisplay";
 import { createUsageSource } from "./usageSource";
-import { choicesOf, same, listed, emptySum, add, sessionsOf } from "./UsageSessions";
 
 export function createUsagePanel(props: UsagePanelProps) {
   const canCollect = () => !props.remote || hasFullAccess();

@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
 import { stateText } from "@/features/agents/monitor/activity";
+import { expect, it } from "vitest";
 import type { TaskItem } from "../WorkerPanel";
 import { quietWorker, workerStatus } from "../workerStatus";
 

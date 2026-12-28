@@ -1,15 +1,15 @@
-import { AgentRelease, InstallAgent } from "@/features/agents/AgentRelease";
 import { AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand } from "@/features/agents";
+import { AgentRelease, InstallAgent } from "@/features/agents/AgentRelease";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Switch } from "@/ui/switch";
 import { ArrowDown01Icon, ArrowUp01Icon, Delete02Icon, Edit02Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, onSettled, Show } from "solid-js";
-import { OnOff } from "./SettingsForm";
+import { workspaceName } from "./cliAgentOptions";
 import { launchPreview } from "./PermissionFields";
 import { RowActions } from "./RowActions";
-import { workspaceName } from "./cliAgentOptions";
+import { OnOff } from "./SettingsForm";
 
 export function IconButton(props: {
   label: string;

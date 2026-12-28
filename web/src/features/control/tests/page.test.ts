@@ -1,6 +1,6 @@
+import { publishDiagnostics } from "@/features/editor/lib/diagnosticsStore";
 import { createRoot, createSignal, flush } from "solid-js";
 import { beforeEach, expect, it, vi } from "vitest";
-import { publishDiagnostics } from "@/features/editor/lib/diagnosticsStore";
 import { installControlBridge } from "../bridge";
 
 const mocks = vi.hoisted(() => ({

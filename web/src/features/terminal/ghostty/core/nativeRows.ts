@@ -1,6 +1,6 @@
 import type { GhosttyGpuGlyph } from "@/features/terminal/ghostty/ghosttyTerminalModel";
-import type { NativeCellView } from "./nativeCells";
 import type { NativeDamage } from "./NativeDamage";
+import type { NativeCellView } from "./nativeCells";
 import { type NativeFrame, ROW_SPACE_BOUNDS } from "./nativeFrame";
 import {
   NATIVE_LITTLE_ENDIAN,

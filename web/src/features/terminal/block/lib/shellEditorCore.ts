@@ -33,14 +33,15 @@ import {
   rectangularSelection,
   tooltips,
 } from "@codemirror/view";
+import { type PathResult, pathCompletionResult } from "./completeShellPath";
 import { completionIcon } from "./completionIcons";
 import { historyOpen, historyPopover } from "./historyPopover";
 import { inlineSuggestion } from "./inlineSuggest";
-import { pathCompletionResult, type PathResult } from "./completeShellPath";
 import { changesPasteTarget } from "./shellPaste";
 import { shellWordAt } from "./shellWord";
 
 const shellLanguage = StreamLanguage.define(shell);
+
 import { baseTheme, highlightStyle, SHELL_COMMANDS, SHELL_KEYWORDS } from "./shellEditorTheme";
 
 

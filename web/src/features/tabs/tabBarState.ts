@@ -1,4 +1,3 @@
-import type { TabBarProps } from "./TabBar";
 import type { OpenTab_Deserialize, Tab_Serialize } from "@/core/commands";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import type { TabPointerGesture } from "@/features/tabs/tabPointerGesture";
@@ -6,6 +5,7 @@ import type { MenuAction } from "@/ui/menu-items";
 import type { MenuAnchor } from "@/ui/menu-popup";
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, onSettled } from "solid-js";
 import { createMainTabNames, mainTabs } from "./groupStrip";
+import type { TabBarProps } from "./TabBar";
 import { tabLabel } from "./TabPresentation";
 import { tabWheelPixels } from "./tabWheel";
 import { workspaceAction } from "./workspaceAction";

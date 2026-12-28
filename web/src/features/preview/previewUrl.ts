@@ -1,8 +1,8 @@
-import { isRemoteRuntime } from "@/lib/remoteRuntime";
 import {
   isAllowedPreviewUrl as allowedWebUrl,
   remoteProxyUrl as remoteProxyUrlBase,
 } from "@/features/preview/lib/previewUrl";
+import { isRemoteRuntime } from "@/lib/remoteRuntime";
 
 export function remoteProxyUrl(rawUrl: string): string {
   return remoteProxyUrlBase(rawUrl);

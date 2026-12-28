@@ -1,4 +1,3 @@
-import { ghosttyWasmPath } from "../../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
 import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import { Key, Mods } from "@tyller/ghostty-core";
@@ -8,6 +7,7 @@ import { FakeElement, FakeTextArea } from "../../../ghostty/input/fakeTextArea";
 import { GhosttyInputController } from "../../../ghostty/input/GhosttyInputController";
 import { terminalMouseModifiers } from "../../../ghostty/input/TerminalMouse";
 import { MAX_WHEEL_REPORTS_PER_EVENT } from "../../../ghostty/input/terminalWheel";
+import { ghosttyWasmPath } from "../../ghosttyWasmPath";
 
 describe("terminalMouseModifiers", () => {
   it("encodes xterm Shift, Alt, and Control bits", () => {

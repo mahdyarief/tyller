@@ -10,9 +10,9 @@ import { installControlBridge } from "@/features/control";
 import { explorerViewRoot } from "@/features/explorer/lib/cwdFollow";
 import { activeTerminalCwd } from "@/features/input-bar";
 import {
-  createPaneRuntime,
   type CardDrop,
   type CardNode,
+  createPaneRuntime,
   dropEdge,
   type Edge,
   MAX_CARDS,

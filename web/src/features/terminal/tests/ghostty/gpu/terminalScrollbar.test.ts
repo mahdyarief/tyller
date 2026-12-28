@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
 import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import {
   isClampedScrollEcho,
   type ScrollbarClock,
   TerminalScrollbarSync,
 } from "@/features/terminal/ghostty/gpu/terminalScrollbar";
+import { describe, expect, it, vi } from "vitest";
 
 class FakeClock implements ScrollbarClock {
   time = 0;

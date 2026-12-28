@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
-import { WakeSettings, wakeLabel } from "./Wake";
 import { record } from "./fixtures";
+import { WakeSettings, wakeLabel } from "./Wake";
 
 afterEach(cleanup);
 function panel(canManage: boolean, enabled = false, paused: string | null = null) {

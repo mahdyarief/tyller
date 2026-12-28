@@ -1,6 +1,6 @@
+import type { ReadResult } from "@/core/commands";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReadResult } from "@/core/commands";
 import { createMarkdownDocument } from "../markdownDocument";
 
 type Payload = { paths: string[] } | { path: string };

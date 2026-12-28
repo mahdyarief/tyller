@@ -1,5 +1,7 @@
 import type { KeyBinding, ShortcutGroup, ShortcutId } from "./shortcutTypes";
+
 export type { KeyBinding, ShortcutId } from "./shortcutTypes";
+
 import { IS_MAC } from "../../core/platform";
 import { MAC_DEFAULTS, WIN_LINUX_DEFAULTS } from "./shortcutDefaults";
 

@@ -6,7 +6,6 @@ import {
 } from "@/ui/resizable/resizable";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onCleanup, Show } from "solid-js";
-
 import { SidebarRail } from "./SidebarRail";
 import { read, write } from "./storage";
 

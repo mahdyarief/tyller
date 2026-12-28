@@ -1,3 +1,4 @@
+import { EDITOR_THEME_EXT } from "@/core/editor/themes";
 import { ensureSyntaxTree, highlightingFor } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { highlightTree } from "@lezer/highlight";
@@ -6,7 +7,6 @@ import {
   resolveDisplayName,
   resolveLanguage,
 } from "../../lib/languageResolver";
-import { EDITOR_THEME_EXT } from "@/core/editor/themes";
 
 function completeTree(state: EditorState) {
   const tree = ensureSyntaxTree(state, state.doc.length, 1000);

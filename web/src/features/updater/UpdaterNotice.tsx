@@ -3,8 +3,8 @@ import {
   type ManualUpdateInfo,
   type UpdaterSnapshot_Serialize,
 } from "@/core/commands";
-import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { formatBytes } from "@/core/formatBytes";
+import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
@@ -12,7 +12,6 @@ import { Dialog } from "@/ui/dialog";
 import { Progress } from "@/ui/progress";
 import { toast } from "@/ui/toast";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ReleaseNotes } from "./ReleaseNotes";
 import {
   createMemo,
   createSignal,
@@ -21,6 +20,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import { ReleaseNotes } from "./ReleaseNotes";
 
 export function UpdaterNotice() {
   const topic = useTopic("updater") as { value?: UpdaterSnapshot_Serialize };

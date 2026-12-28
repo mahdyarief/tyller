@@ -1,11 +1,11 @@
+import { newDocumentNonce } from "../api";
+import { installSocketTransport } from "../transport/install";
 import {
   createTauriInternals,
   decodeRelayPayload,
   fetchWhenStarted,
   type RemoteSessionState,
 } from "./internals";
-import { newDocumentNonce } from "../api";
-import { installSocketTransport } from "../transport/install";
 import { createReconnectModal } from "./ReconnectModal";
 import { createSessionRecovery, watchSchemeFetch } from "./sessionRecovery";
 import {
@@ -325,4 +325,5 @@ void bootstrap()
     __TYLLER_REMOTE_READY__?: Promise<RemoteReadyState>;
   }
 ).__TYLLER_REMOTE_READY__ = readyPromise;
+
 export { readyPromise };

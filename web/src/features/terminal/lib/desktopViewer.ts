@@ -1,5 +1,5 @@
-import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { TERMINAL_RIGHT_GUTTER_CSS_PX } from "../ghostty/gpu/terminalFit";
 import { cells, desktopTaken, viewers } from "./desktopControl";
 

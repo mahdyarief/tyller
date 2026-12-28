@@ -1,8 +1,8 @@
-import type { GhosttyGpuGlyph } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type {
   Rgb,
   TerminalCellReader,
 } from "@/features/terminal/ghostty/core/packedCells";
+import type { GhosttyGpuGlyph } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import { CellFlags } from "@tyller/ghostty-core/protocol";
 
 export class NativeCellView implements TerminalCellReader {

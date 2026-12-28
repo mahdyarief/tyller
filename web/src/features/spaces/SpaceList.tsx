@@ -1,13 +1,9 @@
-import { SearchInput } from "@/ui/search-input";
 import { workspaceAction } from "@/features/tabs";
 import Panel from "@/ui/anchored-popover";
-import {
-  openSpaceInWindow,
-  transfer,
-} from "./lib/spaceWindowActions";
 import { Icon } from "@/ui/icon";
 import { InlineRename } from "@/ui/inline-rename";
 import { Kbd } from "@/ui/kbd";
+import { SearchInput } from "@/ui/search-input";
 import {
   ArrowDown01Icon,
   ArrowLeft02Icon,
@@ -22,11 +18,15 @@ import {
 import { Portal } from "@solidjs/web";
 import { For, Show, untrack } from "solid-js";
 import {
+  openSpaceInWindow,
+  transfer,
+} from "./lib/spaceWindowActions";
+import {
   isHomeWindow,
 } from "./lib/windows";
-import { createSpaceList, edgeFor, draggingLabel } from "./spaceListState";
+import { ConnectedSpace, DropLine, RowAction, SpaceAvatar, TabRow } from "./SpaceListRows";
 import type { SpaceListProps } from "./spaceListState";
-import { ConnectedSpace, DropLine, SpaceAvatar, RowAction, TabRow } from "./SpaceListRows";
+import { createSpaceList, draggingLabel, edgeFor } from "./spaceListState";
 
 export default function SpaceList(props: SpaceListProps) {
   const spaceState: ReturnType<typeof createSpaceList> = createSpaceList(props);

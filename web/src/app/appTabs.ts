@@ -5,8 +5,8 @@ import { editorRegistry } from "@/features/editor";
 import { keepExplorerSpaces } from "@/features/explorer/lib/places";
 import {
   capturePaneBounds,
-  createEditorOpener,
   createCardLayout,
+  createEditorOpener,
   mainTabCards,
 } from "@/features/panes";
 import { previewRegistry } from "@/features/preview";

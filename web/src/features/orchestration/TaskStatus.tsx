@@ -1,16 +1,16 @@
-import { TaskPill } from "./TaskPill";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import {
+  CancelCircleIcon,
   CheckmarkCircle02Icon,
   CircleIcon,
-  MinusSignCircleIcon,
-  CancelCircleIcon,
   Loading03Icon,
+  MinusSignCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { createEffect, For } from "solid-js";
+import { TaskPill } from "./TaskPill";
 import type { TaskItem, TaskStatus } from "./WorkerPanel";
 
 export const TASK_STATUS_ORDER: TaskStatus[] = [

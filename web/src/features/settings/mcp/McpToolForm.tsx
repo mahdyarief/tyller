@@ -1,28 +1,28 @@
-import { Disclosure } from "@/ui/disclosure";
 import { checkAgentCommand } from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { CARD, DIALOG_ACTIONS, Field, SettingsError } from "../SettingsForm";
+import { CheckRow, preview, ToolFields } from "./McpToolLists";
+import type { View } from "./mcpTools";
+import { draftError, NAME, resultText } from "./mcpTools";
 import {
   changedFields,
   fileLabel,
   incompatibility,
-  present,
   nextStep,
   parseTool,
+  present,
   replaceFields,
-  type ToolChange,
   type SaveResult,
+  type ToolChange,
   type ToolEntry,
   type ToolTarget,
   withoutWindow,
 } from "./tools";
-import { NAME, draftError, resultText } from "./mcpTools";
-import type { View } from "./mcpTools";
-import { CheckRow, preview, ToolFields } from "./McpToolLists";
 
 export function ToolForm(props: {
   view: Exclude<View, { kind: "pick" | "compare" }>;

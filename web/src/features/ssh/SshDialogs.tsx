@@ -1,4 +1,3 @@
-import { LoadingStatus } from "@/ui/loading-status";
 import { commands } from "@/core/commands";
 import { cn } from "@/core/utils";
 import { Button } from "@/ui/button";
@@ -7,6 +6,7 @@ import { CopyButton } from "@/ui/copy-button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
+import { LoadingStatus } from "@/ui/loading-status";
 import { toast } from "@/ui/toast";
 import {
   ArrowUp01Icon,
@@ -16,8 +16,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import {
-  answerAskpass,
   type AskpassQuestion,
+  answerAskpass,
   currentAskpass,
   isHostKeyQuestion,
 } from "./askpass";
@@ -26,8 +26,8 @@ import {
   describeState,
   ensureConnected,
   openSshFolderPicker,
-  parentPath,
   type PickerEntry,
+  parentPath,
   pickerEntries,
   setSshPickerOpen,
   showSshLog,

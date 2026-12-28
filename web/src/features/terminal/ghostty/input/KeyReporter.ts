@@ -9,8 +9,8 @@ import {
   canonicalKittyPress,
   ignoredForIme,
   isLayoutKey,
-  KITTY_REPORT_EVENT_TYPES,
   type KeyContext,
+  KITTY_REPORT_EVENT_TYPES,
   keyModifiers,
 } from "./keyRouting";
 import type { PasteQueue } from "./PasteQueue";

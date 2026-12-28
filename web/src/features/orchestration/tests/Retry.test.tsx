@@ -8,12 +8,12 @@ import {
 } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { canFollowUp } from "../WorkerHandoff";
 import WorkerPanel, {
   type Run,
   type WorkerRequest,
   type WorkerResult,
 } from "../WorkerPanel";
-import { canFollowUp } from "../WorkerHandoff";
 
 vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => undefined, useTopic: () => ({ value: undefined }) }));
 vi.mock("@/features/agents", () => ({

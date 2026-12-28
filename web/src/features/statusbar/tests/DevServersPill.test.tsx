@@ -1,8 +1,10 @@
 // Row 162: dedupe validated URLs; invalid filtered; copy/open only.
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
+
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(async () => {}) }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn(async () => {}) }));
+
 import { DevServersPill } from "../DevServersPill";
 
 describe("DevServersPill", () => {

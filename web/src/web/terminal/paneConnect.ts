@@ -1,13 +1,12 @@
-import { remoteViewers } from "@/core/terminalControl";
-import { rememberScroll, resumeScroll } from "./scrollMemory";
+import { isPrimaryModifierPressed } from "@/core/platform";
 import { subscribeRemoteContext } from "@/core/remoteWorkspace";
+import { remoteViewers } from "@/core/terminalControl";
+import { deferTerminalLinks } from "@/features/terminal/ghostty/core/terminalLinksLoader";
 import { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
 import { measureTerminalFont } from "@/features/terminal/ghostty/gpu/terminalVisuals";
-import { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
-import { isPrimaryModifierPressed } from "@/core/platform";
-import { deferTerminalLinks } from "@/features/terminal/ghostty/core/terminalLinksLoader";
 import { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
+import { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
 import { documentQuery, sendResize } from "../api";
 import { RemoteTerminalFeed } from "./feed";
 import {
@@ -17,11 +16,12 @@ import {
   loadGhosttyCore,
   WEB_TERMINAL_FONT,
 } from "./model";
-import { setRemotePtyModel } from "./remoteFileDrop";
-import { resizeToSend } from "./view";
 import { createPaint, type PanePaint } from "./panePaint";
 import type { PaneState } from "./paneState";
 import { createStream, type PaneStream } from "./paneStream";
+import { setRemotePtyModel } from "./remoteFileDrop";
+import { rememberScroll, resumeScroll } from "./scrollMemory";
+import { resizeToSend } from "./view";
 
 /** Builds the model and the renderer, and follows the host's stream. */
 function openStream(

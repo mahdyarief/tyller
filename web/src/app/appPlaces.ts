@@ -10,8 +10,8 @@ import {
 } from "@/core/commands";
 import { explorerViewRoot } from "@/features/explorer/lib/cwdFollow";
 import { activeTerminalCwd } from "@/features/input-bar";
-import { isAllowedPreviewUrl } from "@/features/preview/lib/previewUrl";
 import { setPreviewNavigator } from "@/features/preview/lib/navigator";
+import { isAllowedPreviewUrl } from "@/features/preview/lib/previewUrl";
 import { createSidebar } from "@/features/sidebar";
 import { folderName, setSshFolderHandler } from "@/features/ssh/connections";
 import { useRemoteScm } from "@/features/web-remote/remoteScm";

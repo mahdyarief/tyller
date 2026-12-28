@@ -1,8 +1,3 @@
-import { NumberInput } from "@/ui/number-input";
-import { Disclosure } from "@/ui/disclosure";
-import { Switch } from "@/ui/switch";
-import { Checkbox } from "@/ui/checkbox";
-import { createSignal, For, Show } from "solid-js";
 import type {
   ChatAction,
   ChatRecord_Serialize,
@@ -10,6 +5,11 @@ import type {
   WakeStatus_Serialize,
 } from "@/core/bindings";
 import { Button } from "@/ui/button";
+import { Checkbox } from "@/ui/checkbox";
+import { Disclosure } from "@/ui/disclosure";
+import { NumberInput } from "@/ui/number-input";
+import { Switch } from "@/ui/switch";
+import { createSignal, For, Show } from "solid-js";
 import type { TaskItem } from "../workerSessionModel";
 
 export function wakeLabel(record: ChatRecord_Serialize) {

@@ -1,5 +1,3 @@
-import { LoadingStatus } from "@/ui/loading-status";
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import {
   delimitedTextKind,
   isDelimitedPath,
@@ -7,6 +5,8 @@ import {
 } from "@/features/editor/lib/csvPreview";
 import { isPreviewTrusted, trustPreview } from "@/features/editor/lib/htmlPreviewTrust";
 import { MAX_OFFICE_PREVIEW_BYTES, validateOfficeArchive } from "@/features/editor/lib/officeArchive";
+import { LoadingStatus } from "@/ui/loading-status";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 /**
  * Bounded previews for delimited documents and HTML files. Office formats

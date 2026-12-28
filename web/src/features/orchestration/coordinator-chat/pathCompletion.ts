@@ -1,7 +1,7 @@
-import { place } from "./attachments/markers";
 import { commands } from "@/core/commands";
-import type { RulesPlace } from "../rules";
 import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
+import type { RulesPlace } from "../rules";
+import { place } from "./attachments/markers";
 
 export type PathRow = {
   name: string;

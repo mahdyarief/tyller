@@ -1,25 +1,25 @@
-import { SearchInput } from "@/ui/search-input";
-import { stateText } from "@/features/agents/monitor/activity";
-import { statusLabel } from "./TaskStatus";
-import { workerBoard } from "./workerStatus";
-import type { WorkerSession } from "./WorkerPanel";
 import {
   type AgentEntity_Serialize,
   type AgentSessionRow_Serialize,
-  type WorkspaceView_Serialize,
   commands,
+  type WorkspaceView_Serialize,
 } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
 import { useTopic } from "@/core/state";
+import { stateText } from "@/features/agents/monitor/activity";
 import { Button } from "@/ui/button";
+import { SearchInput } from "@/ui/search-input";
 import {
-  For,
-  Show,
   createEffect,
   createSignal,
+  For,
   onSettled,
+  Show,
   untrack,
 } from "solid-js";
+import { statusLabel } from "./TaskStatus";
+import type { WorkerSession } from "./WorkerPanel";
+import { workerBoard } from "./workerStatus";
 
 type Row = AgentSessionRow_Serialize;
 

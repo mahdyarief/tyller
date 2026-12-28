@@ -1,7 +1,7 @@
-import { SearchInput } from "@/ui/search-input";
-import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { ChatAction, ChatPage_Serialize, ChatReply_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
+import { SearchInput } from "@/ui/search-input";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 
 type Results = Extract<ChatReply_Serialize, { kind: "search" }>;
 

@@ -1,6 +1,6 @@
-import { installSmoothProbe, type SmoothSummary } from "./smoothProbe";
-import { pause } from "./scenarioRun";
 import type { ScenarioRun } from "./scenarioRun";
+import { pause } from "./scenarioRun";
+import { installSmoothProbe, type SmoothSummary } from "./smoothProbe";
 
 /**
  * Tab layout as a string, one letter per tab: s = idle shell, b = idle shell in command-block mode

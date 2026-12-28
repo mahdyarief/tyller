@@ -5,6 +5,7 @@ import {
   terminalResizeInteractionActive,
 } from "@/core/terminalResizeInteraction";
 import { CanvasBackingStore, type GestureGrowth } from "./CanvasBackingStore";
+import { createWindowCanvas } from "./createWindowCanvas";
 import { DevicePixelRatioMonitor } from "./DevicePixelRatioMonitor";
 import {
   type CssSize,
@@ -13,8 +14,8 @@ import {
   windowInnerSize,
 } from "./gestureBacking";
 import {
-  clampToCanvas,
   type CssRect,
+  clampToCanvas,
   cssRectsEqual,
   type DeviceRect,
   deviceRectsEqual,
@@ -23,33 +24,32 @@ import {
 import { snapOffsetCss } from "./terminalFit";
 import { devicePixelScale } from "./terminalVisuals";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
-import { createWindowCanvas } from "./createWindowCanvas";
 import { WindowCanvasVisibility } from "./WindowCanvasVisibility";
 import {
   GEOMETRY_CHECK_INTERVAL_MS,
+  measureCssRect,
   type PaneBinding,
   type PaneState,
+  rgbClear,
+  textureLimit,
   type WindowCanvasConfiguration,
   type WindowCanvasHooks,
   type WindowCanvasPane,
   type WindowCanvasStats,
   type WindowFrameResult,
   type WindowFrameStart,
-  measureCssRect,
-  rgbClear,
-  textureLimit,
 } from "./windowCanvasTypes";
 
 export {
+  findTerminalArea,
+  GEOMETRY_CHECK_INTERVAL_MS,
+  HIDE_DELAY_MS,
+  type PaneBinding,
   type WindowCanvasConfiguration,
   type WindowCanvasPane,
-  type PaneBinding,
-  type WindowFrameStart,
-  type WindowFrameResult,
   type WindowCanvasStats,
-  findTerminalArea,
-  HIDE_DELAY_MS,
-  GEOMETRY_CHECK_INTERVAL_MS,
+  type WindowFrameResult,
+  type WindowFrameStart,
   windowFrameNeeded,
 } from "./windowCanvasTypes";
 

@@ -1,6 +1,6 @@
 import { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
-import { resolveCursorText } from "@/features/terminal/ghostty/gpu/cursorText";
 import type { Rgb as PackedRgb } from "@/features/terminal/ghostty/core/packedCells";
+import { resolveCursorText } from "@/features/terminal/ghostty/gpu/cursorText";
 import {
   readTerminalGpuTheme,
   type TerminalFontSpec,

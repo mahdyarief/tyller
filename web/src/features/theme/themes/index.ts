@@ -11,9 +11,9 @@ import { nord } from "./nord";
 import { rosePine } from "./rosePine";
 import { sage } from "./sage";
 import { solarized } from "./solarized";
-import { tyllerDefault } from "./tyllerDefault";
 import { tide } from "./tide";
 import { tokyoNight } from "./tokyoNight";
+import { tyllerDefault } from "./tyllerDefault";
 import { xcode } from "./xcode";
 
 const BUILTIN: Theme[] = [

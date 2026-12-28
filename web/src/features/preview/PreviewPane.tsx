@@ -1,3 +1,4 @@
+import { loopbackPreviewOrigin } from "@/features/preview/lib/previewUrl";
 import { Icon } from "@/ui/icon";
 import {
   Alert02Icon,
@@ -6,7 +7,6 @@ import {
   InformationCircleIcon,
   LinkSquare02Icon,
 } from "@hugeicons/core-free-icons";
-import { loopbackPreviewOrigin } from "@/features/preview/lib/previewUrl";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   createEffect,

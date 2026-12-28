@@ -1,18 +1,18 @@
-import { ConfirmStop } from "./ConfirmStop";
-import { TaskPill, workerLabel } from "./TaskPill";
-import { quietWorker } from "./workerStatus";
-import Checkout from "./Checkout";
-import StartWait, { startReason } from "./StartWait";
 import { Button } from "@/ui/button";
 import { createSignal, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
+import Checkout from "./Checkout";
+import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
 import { PasteText, pasteHint } from "./PasteText";
+import StartWait, { startReason } from "./StartWait";
+import { copyBrief, handedBrief } from "./TaskItemRow";
+import { TaskPill, workerLabel } from "./TaskPill";
+import type { TaskRowData } from "./TaskRowModel";
+import { continueRow, createMinuteClock, DONE_STATES, formatTaskTime, isTypingPaste, pasteStateLine, reachNotice } from "./TaskRowModel";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
 import type { WorkerSession } from "./WorkerPanel";
-import { DONE_STATES, createMinuteClock, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste, continueRow } from "./TaskRowModel";
-import type { TaskRowData } from "./TaskRowModel";
-import { handedBrief, copyBrief } from "./TaskItemRow";
+import { quietWorker } from "./workerStatus";
 
 export default function TaskRow(props: {
   item: TaskRowData;
@@ -363,39 +363,7 @@ export default function TaskRow(props: {
   );
 }
 
-export type { TaskRowData } from "./TaskRowModel";
-
-export { continueRow } from "./TaskRowModel";
-
-export { runTask } from "./TaskRowModel";
-
-export { finishedTask } from "./TaskRowModel";
-
-export { TAKEN_OVER_NOTICE } from "./TaskRowModel";
-
-export { MISSING_NOTICE } from "./TaskRowModel";
-
-export { TOOLS_NOTICE } from "./TaskRowModel";
-
-export { reachNotice } from "./TaskRowModel";
-
-
-export { PASTE_STATE_TEXT } from "./TaskRowModel";
-
-export { pasteStateLine } from "./TaskRowModel";
-
-export { isTypingPaste } from "./TaskRowModel";
-
-export { createMinuteClock } from "./TaskRowModel";
-
-export { formatTaskTime } from "./TaskRowModel";
-
-export { AllowedNotice } from "./TaskRowModel";
-
 export type { TaskItemRowProps } from "./TaskItemRow";
-
-export { taskNewestRun } from "./TaskItemRow";
-
-export { taskLiveRun } from "./TaskItemRow";
-
-export { TaskItemRow } from "./TaskItemRow";
+export { TaskItemRow, taskLiveRun, taskNewestRun } from "./TaskItemRow";
+export type { TaskRowData } from "./TaskRowModel";
+export { AllowedNotice, continueRow, createMinuteClock, finishedTask, formatTaskTime, isTypingPaste, MISSING_NOTICE, PASTE_STATE_TEXT, pasteStateLine, reachNotice, runTask, TAKEN_OVER_NOTICE, TOOLS_NOTICE } from "./TaskRowModel";

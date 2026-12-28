@@ -1,4 +1,3 @@
-import type { TerminalCoreSession } from "./terminalCoreSession";
 import type { TerminalBackendKind } from "@/features/terminal/backend/contracts";
 import { BoundedPtyWriter } from "@/features/terminal/lib/BoundedPtyWriter";
 import type { DevServerUrlScanner } from "@/features/terminal/lib/devServers";
@@ -12,6 +11,7 @@ import type { WebGpuTerminalSurface } from "./gpu/WebGpuTerminalSurface";
 import type { GhosttyInputController } from "./input/GhosttyInputController";
 import type { MacOptionAsAlt } from "./input/macOptionAsAlt";
 import type { TextTerminalSurface } from "./TextTerminalSurface";
+import type { TerminalCoreSession } from "./terminalCoreSession";
 import type {
   WebGlTerminalSurface,
   WebGlTerminalSurfaceOptions,

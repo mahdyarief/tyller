@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
-import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
-import { render } from "@solidjs/testing-library";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
   disposeGhosttyBlocks,
   ghosttyBlocks,
 } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { ghosttyWasmPath } from "@/features/terminal/tests/ghosttyWasmPath";
+import { render } from "@solidjs/testing-library";
+import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const core = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock("../terminal/model", async (original) => ({

@@ -1,13 +1,13 @@
+import { getRemoteContext, isRemoteWorkspace } from "@/core/remoteWorkspace";
 import {
   createMemo,
   createSignal,
   createUniqueId,
-  lazy,
   Loading,
+  lazy,
   onCleanup,
   Show,
 } from "solid-js";
-import { getRemoteContext, isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { commandRows, type InputContext } from "./commands";
 import { mention, routeKey } from "./keyRouter";
 import type { PathRow } from "./pathCompletion";

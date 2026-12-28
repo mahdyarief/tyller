@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from "vitest";
+
 import { flush } from "solid-js";
-import { recalledDraft } from "../recall";
+import { afterEach, expect, it } from "vitest";
 import { composerDraft } from "../draft";
+import { recalledDraft } from "../recall";
 import { insert, parts, without } from "./markers";
 
 afterEach(() => localStorage.clear());

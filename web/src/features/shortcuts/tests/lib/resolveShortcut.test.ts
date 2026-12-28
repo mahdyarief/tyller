@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildShortcuts, type KeyBinding, type ShortcutId } from "../../shortcutCatalog";
 import { resolveShortcut } from "../../lib/resolveShortcut";
 import {
   isShellKeyShortcut,
   isTheShellsOwnChord,
 } from "../../lib/shellKeys";
+import { buildShortcuts, type KeyBinding, type ShortcutId } from "../../shortcutCatalog";
 
 const mac = buildShortcuts(true);
 const other = buildShortcuts(false);

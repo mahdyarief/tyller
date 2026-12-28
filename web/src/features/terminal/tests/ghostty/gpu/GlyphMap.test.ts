@@ -4,8 +4,8 @@ import {
   BACKLOG_THRESHOLD,
   GLYPH_EVICTED,
   GLYPH_PENDING,
-  TerminalGlyphMap,
   type GlyphResolver,
+  TerminalGlyphMap,
 } from "../../../ghostty/gpu/TerminalGlyphMap";
 
 class FakeAtlas implements GlyphResolver {

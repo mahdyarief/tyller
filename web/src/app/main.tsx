@@ -10,6 +10,7 @@ import { render } from "@solidjs/web";
 import { lazy } from "solid-js";
 
 const WindowOverlays = lazy(() => import("@/ui/window-overlays"));
+
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 

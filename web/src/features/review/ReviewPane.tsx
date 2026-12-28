@@ -1,7 +1,7 @@
 import { Loading, lazy, Show } from "solid-js";
+import { LocalReviewPane } from "./LocalReviewPane";
 import { reviewPull, selectReviewPull } from "./pullSelection";
 import type { ReviewPaneProps } from "./reviewState";
-import { LocalReviewPane } from "./LocalReviewPane";
 
 const ItemView = lazy(() => import("@/features/github/ItemView"), {
   export: "ItemView",

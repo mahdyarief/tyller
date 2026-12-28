@@ -2,13 +2,13 @@ import {
   beginTerminalResizeInteraction,
   endTerminalResizeInteraction,
 } from "@/core/terminalResizeInteraction";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { WindowPresentation } from "@/core/WindowPresentationPolicy";
-import type { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import { TERMINAL_RIGHT_GUTTER_CSS_PX } from "@/features/terminal/ghostty/gpu/terminalFit";
+import type { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
 import { WebGlPoolExhaustedError } from "@/features/terminal/ghostty/webgl/WebGlPoolExhaustedError";
 import { WebGlTerminalSurface } from "@/features/terminal/ghostty/webgl/WebGlTerminalSurface";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const bridge = vi.hoisted(() => ({
   runtime: {} as unknown,

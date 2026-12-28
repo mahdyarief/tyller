@@ -1,8 +1,8 @@
 import type { AppShortcuts } from "@/app/appShortcuts";
 import { reportError } from "@/app/close";
-import { workspacePathOpen } from "@/web/remoteApi";
-import { toast } from "@/ui/toast";
 import { commands, type WorkspaceEnv } from "@/core/commands";
+import { toast } from "@/ui/toast";
+import { workspacePathOpen } from "@/web/remoteApi";
 import { onCleanup } from "solid-js";
 
 /** Opening files, Git history and reviews, and closing deleted files. */

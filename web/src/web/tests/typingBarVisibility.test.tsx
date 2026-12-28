@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // BC4: quick-key bar visibility follows viewport width (narrow = mobile only),
 // not pointer type. Mobile yes; tablet/desktop/desktop-touch no.
-import { cleanup } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRoot } from "solid-js";
+
 import { useNarrowViewport } from "@/core/useNarrowViewport";
+import { cleanup } from "@solidjs/testing-library";
+import { createRoot } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 type FakeList = {
   matches: boolean;

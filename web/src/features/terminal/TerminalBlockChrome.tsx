@@ -1,6 +1,9 @@
+import type { BlockMatch, PositionedBlock } from "@/features/terminal/block/lib/blockTypes";
+import type { GhosttyBlockSession, WatermarkState } from "@/features/terminal/ghostty/ghosttyBlockSessions";
+import { writeTerminalClipboard } from "@/features/terminal/lib/terminalClipboard";
+import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
-import { Icon } from "@/ui/icon";
 import { toast } from "@/ui/toast";
 import {
   ArrowDown01Icon,
@@ -12,9 +15,6 @@ import {
   Refresh01Icon,
   Search01Icon,
 } from "@hugeicons/core-free-icons";
-import type { BlockMatch, PositionedBlock } from "@/features/terminal/block/lib/blockTypes";
-import type { GhosttyBlockSession, WatermarkState } from "@/features/terminal/ghostty/ghosttyBlockSessions";
-import { writeTerminalClipboard } from "@/features/terminal/lib/terminalClipboard";
 import { type Accessor, createEffect, createSignal, For, onSettled, Show } from "solid-js";
 
 function formatDuration(ms: number): string | null {

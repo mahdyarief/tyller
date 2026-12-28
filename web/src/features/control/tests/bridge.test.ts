@@ -1,6 +1,6 @@
+import { markdownMindMap } from "@/features/markdown/lib/markmapView";
 import { createRoot, createSignal, flush } from "solid-js";
 import { expect, it, vi } from "vitest";
-import { markdownMindMap } from "@/features/markdown/lib/markmapView";
 import { installControlBridge } from "../bridge";
 
 const mocks = vi.hoisted(() => ({

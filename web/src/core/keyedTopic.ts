@@ -1,10 +1,10 @@
 import {
+  type Accessor,
   createEffect,
   createRoot,
   createSignal,
   getOwner,
   runWithOwner,
-  type Accessor,
 } from "solid-js";
 
 /**

@@ -2,12 +2,12 @@ import { remoteViewers } from "@/core/terminalControl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchDevice,
+  newDocumentNonce,
   normalizeDevice,
   pairDevice,
   requestTabAction,
   sendInput,
   sendResize,
-  newDocumentNonce,
 } from "../api";
 
 function mockFetch(status: number, body: unknown = {}) {

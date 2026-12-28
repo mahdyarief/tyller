@@ -9,7 +9,7 @@ import {
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
 } from "@hugeicons/core-free-icons";
-import { For, onCleanup, Show, type Element } from "solid-js";
+import { type Element, For, onCleanup, Show } from "solid-js";
 import {
   type CardModel,
   type CardNode,

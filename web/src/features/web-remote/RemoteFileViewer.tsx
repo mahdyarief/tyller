@@ -1,11 +1,10 @@
-import { LoadingStatus } from "@/ui/loading-status";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { HighlightedNode } from "@/core/codeHighlight";
 import type { GitDiffContentResult } from "@/core/commands";
-
 import { errorMessage } from "@/core/errorMessage";
 import { pathBasename } from "@/core/pathParent";
+import { LoadingStatus } from "@/ui/loading-status";
 import { fsReadFileScoped, gitDiffScoped, type ScopedFile } from "@/web/remoteApi";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

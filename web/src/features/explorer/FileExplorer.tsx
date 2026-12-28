@@ -1,10 +1,10 @@
+import { useStateStreamToken } from "@/core/state";
 import { Icon } from "@/ui/icon";
 import { Folder01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { useStateStreamToken } from "@/core/state";
-import { sameScope, samePlace } from "./explorerScope";
-import type { Props, Scope } from "./explorerScope";
 import { Explorer } from "./ExplorerTree";
+import type { Props, Scope } from "./explorerScope";
+import { samePlace, sameScope } from "./explorerScope";
 
 export type FileExplorerHandle = {
   focus(): void;

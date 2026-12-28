@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { TerminalLinkHit } from "../../../ghostty/core/terminalLinks";
 import {
   isLocalFileHost,
   linkDestinationLabel,
@@ -8,7 +9,6 @@ import {
   planLinkActivation,
   resolveLinkPath,
 } from "../../../ghostty/core/terminalLinkTargets";
-import type { TerminalLinkHit } from "../../../ghostty/core/terminalLinks";
 
 const hit = (
   uri: string,

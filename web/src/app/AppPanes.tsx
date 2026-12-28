@@ -4,11 +4,11 @@ import type { Tab_Serialize } from "@/core/commands";
 import { KEY_SEP } from "@/core/platform";
 import { WorkspaceInputBar } from "@/features/input-bar";
 import {
-  PaneContent,
-  PaneTree,
   cardStyle,
   FULL,
   MAX_CARDS,
+  PaneContent,
+  PaneTree,
   WorkspaceCards,
 } from "@/features/panes";
 import type { SidebarView } from "@/features/sidebar";

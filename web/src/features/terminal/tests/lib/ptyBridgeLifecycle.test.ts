@@ -1,12 +1,12 @@
 import { createPtyBridge } from "@/features/terminal/lib/ptyBridge";
 import {
-  DisconnectedPaneError,
-  PendingOpens,
-  resolvePane,
   type Attachment,
+  DisconnectedPaneError,
   type OpenViewRequest,
   type PaneProjection,
+  PendingOpens,
   type PtyLifecycleSeam,
+  resolvePane,
   type Target,
   type WorkspaceProjection,
 } from "@/features/terminal/lib/ptyLifecycleSeam";

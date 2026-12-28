@@ -3,8 +3,8 @@ import { createSignal, flush, Show } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { QuotaButton, quotaEntries } from "../QuotaButton";
 import UsagePanel, { type UsageSnapshot } from "../UsagePanel";
-import { createUsageSource, type UsageRequest } from "../usageSource";
 import { REFRESH_MS } from "../usageDisplay";
+import { createUsageSource, type UsageRequest } from "../usageSource";
 
 afterEach(() => {
   cleanup();

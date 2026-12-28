@@ -1,8 +1,8 @@
+import type { ChatSnapshot_Serialize as Snapshot } from "@/core/bindings";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ArrowDown02Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
-import type { ChatSnapshot_Serialize as Snapshot } from "@/core/bindings";
 import type { historySearch } from "./Search";
 
 export function latestMessages(

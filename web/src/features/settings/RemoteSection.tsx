@@ -11,6 +11,8 @@ import {
 } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
 import { writeClipboardText } from "@/core/textClipboard";
+import { RemoteActivity } from "@/features/settings/RemoteActivity";
+import type { AuditEntry } from "@/features/settings/remoteActivityModel";
 import { relayDeviceId } from "@/features/spaces/lib/windows";
 import { DeviceList } from "@/features/web-remote/DeviceList";
 import {
@@ -26,6 +28,7 @@ import { toast } from "@/ui/toast";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createSignal, For, onCleanup, Show } from "solid-js";
+import { OtherHostsInBrowser } from "./OtherHostsInBrowser";
 import {
   describeError,
   OnOff,
@@ -34,9 +37,6 @@ import {
   SettingRow,
   SettingsError,
 } from "./SettingsForm";
-import { OtherHostsInBrowser } from "./OtherHostsInBrowser";
-import { RemoteActivity } from "@/features/settings/RemoteActivity";
-import type { AuditEntry } from "@/features/settings/remoteActivityModel";
 
 const BIND_LABEL: Record<RemoteBindChoice, string> = {
   loopback: "This computer only",

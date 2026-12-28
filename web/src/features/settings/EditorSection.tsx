@@ -1,18 +1,18 @@
-import { NUMBER_INPUT } from "@/ui/number-input";
 import type { EditorFormatter } from "@/core/commands";
 import { shortcutLabel } from "@/features/shortcuts";
 import { EXPOSED_LANGUAGES } from "@/features/tabs";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { NUMBER_INPUT } from "@/ui/number-input";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
-import { SectionHeader, SettingGroup, SettingRow, useSettings } from "./SettingsForm";
+import { LspServersGroup } from "./preferences/LspServersGroup";
 import {
   PreferenceInput,
   PreferenceSelect,
   ToggleRow,
 } from "./preferences/PreferenceControls";
-import { LspServersGroup } from "./preferences/LspServersGroup";
+import { SectionHeader, SettingGroup, SettingRow, useSettings } from "./SettingsForm";
 
 const FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24].map(
   (size) => [size, `${size} px`] as const,

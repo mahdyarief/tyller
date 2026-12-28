@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { reportError } from "./report";
-import type { BenchAppApi, BenchConfig, BenchScenario } from "./types";
-import { ScenarioRun, pause } from "./scenarioRun";
-import { tabsScenario, resizeScenario, splitDragScenario, occlusionScenario, agentsSteadyScenario } from "./layoutScenarios";
-import { idleScenario, fsChurnScenario } from "./idleScenarios";
+import { fsChurnScenario, idleScenario } from "./idleScenarios";
 import { inputScenario } from "./inputScenario";
+import { agentsSteadyScenario, occlusionScenario, resizeScenario, splitDragScenario, tabsScenario } from "./layoutScenarios";
+import { reportError } from "./report";
+import { pause, ScenarioRun } from "./scenarioRun";
+import type { BenchAppApi, BenchConfig, BenchScenario } from "./types";
 
 const SCENARIOS: Record<
   BenchScenario["name"],

@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { LazyTerminalLinksOptions } from "../../../ghostty/core/terminalLinkReplay";
 import { deferTerminalLinks } from "../../../ghostty/core/terminalLinksLoader";
-import type { ViewportLinkSource } from "../../../ghostty/core/ViewportLinkResolver";
 import { createTerminalLinks } from "../../../ghostty/core/terminalLinksRuntime";
+import type { ViewportLinkSource } from "../../../ghostty/core/ViewportLinkResolver";
 
 class FakeNode {}
 const scrollbarNode = new FakeNode();

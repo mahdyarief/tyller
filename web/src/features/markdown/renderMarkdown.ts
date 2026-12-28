@@ -1,5 +1,4 @@
 import "./markdown-preview.css";
-import { configureLink } from "./lib/markdownLinks";
 import { writeClipboardText } from "@/core/textClipboard";
 import { cn } from "@/core/utils";
 import type { HastNode } from "@/features/markdown/lib/assetPath";
@@ -17,6 +16,7 @@ import {
   StopCircleIcon,
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
+import { configureLink } from "./lib/markdownLinks";
 import { classifyImage, classifyLink } from "./markdownContent";
 import { downloadImage } from "./markdownDownloads";
 import { codeIcon, previewIcon } from "./markdownIcons";

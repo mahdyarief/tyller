@@ -16,8 +16,8 @@ describe("agents.togglePanel", () => {
   });
 });
 
-import { describe, expect, it } from "vitest";
 import { MOD_PROP } from "@/core/platform";
+import { describe, expect, it } from "vitest";
 import {
   buildShortcuts,
   getBindingTokens,

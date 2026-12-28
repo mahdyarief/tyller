@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GhosttyTerminalModelApi } from "../../ghostty/ghosttyTerminalModel";
 import { GhosttyBlockSession } from "../../ghostty/ghosttyBlockSessions";
+import type { GhosttyTerminalModelApi } from "../../ghostty/ghosttyTerminalModel";
 
 const presentation = vi.hoisted(() => ({
   listeners: new Set<(state: { visible: boolean; reclaim: boolean }) => void>(),

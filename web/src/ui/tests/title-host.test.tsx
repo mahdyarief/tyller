@@ -1,5 +1,5 @@
-import WindowOverlays from "@/ui/window-overlays";
 import { installTitleHost } from "@/ui/title-host";
+import WindowOverlays from "@/ui/window-overlays";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

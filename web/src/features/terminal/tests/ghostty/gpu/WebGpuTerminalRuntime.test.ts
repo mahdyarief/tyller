@@ -1,16 +1,15 @@
+import { resetTerminalResizeGestureForTest } from "@/core/terminalResizeGesture";
+import {
+  beginTerminalResizeInteraction,
+  endTerminalResizeInteraction,
+} from "@/core/terminalResizeInteraction";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CssRect } from "../../../ghostty/gpu/paneRects";
 import type { WebGpuRuntimeSurface } from "../../../ghostty/gpu/WebGpuTerminalRuntime";
 import {
   GPU_COMPLETION_TIMEOUT_MS,
   WebGpuTerminalRuntime,
 } from "../../../ghostty/gpu/WebGpuTerminalRuntime";
-import type { CssRect } from "../../../ghostty/gpu/paneRects";
-
-import {
-  beginTerminalResizeInteraction,
-  endTerminalResizeInteraction,
-} from "@/core/terminalResizeInteraction";
-import { resetTerminalResizeGestureForTest } from "@/core/terminalResizeGesture";
 
 const GESTURE = {};
 const runtimes: WebGpuTerminalRuntime[] = [];

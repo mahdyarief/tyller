@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 import { findMatches, stepMatch } from "./lib/findInPreview";
 
 const ALL = "tyller-md-find";

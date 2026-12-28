@@ -1,11 +1,6 @@
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import { openExternalUrl } from "@/core/externalLink";
-import { liveServerUrl, useLiveServerStore } from "@/features/live-server/liveServer";
-import { openUrlInPreview } from "@/features/preview/lib/navigator";
-import { toast } from "@/ui/toast";
 import { checkReadable } from "@/core/pathReadPolicy";
-import { previewBoundary } from "@/features/markdown/lib/assetPath";
-import { isPreviewTrusted, trustPreview } from "@/features/editor/lib/htmlPreviewTrust";
 import {
   createHtmlPreviewPublisher,
   hasActiveContent,
@@ -13,10 +8,15 @@ import {
   readScrollMessage,
   withScrollBridge,
 } from "@/features/editor/lib/htmlPreview";
+import { isPreviewTrusted, trustPreview } from "@/features/editor/lib/htmlPreviewTrust";
 import {
   hasRemoteScripts,
   maybeInlineHtmlAssets,
 } from "@/features/editor/lib/inlineHtmlAssets";
+import { liveServerUrl, useLiveServerStore } from "@/features/live-server/liveServer";
+import { previewBoundary } from "@/features/markdown/lib/assetPath";
+import { openUrlInPreview } from "@/features/preview/lib/navigator";
+import { toast } from "@/ui/toast";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   createEffect,

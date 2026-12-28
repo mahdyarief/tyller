@@ -1,6 +1,6 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
 import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
+import { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
+import { afterEach, expect, it, vi } from "vitest";
 import { WebGlGlyphAtlas } from "../../../ghostty/webgl/WebGlGlyphAtlas";
 
 afterEach(() => {

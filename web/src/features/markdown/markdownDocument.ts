@@ -1,6 +1,6 @@
 import { commands, type ReadResult, type WorkspaceEnv } from "@/core/commands";
-import { watchPreviewFile } from "@/core/watchPreviewFile";
 import { createCoalescer } from "@/core/fileReload";
+import { watchPreviewFile } from "@/core/watchPreviewFile";
 import {
   type Accessor,
   createEffect,

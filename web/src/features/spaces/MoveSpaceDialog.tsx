@@ -1,7 +1,7 @@
 import type { SpaceMeta_Serialize, SpaceView_Serialize } from "@/core/commands";
 import { useTopic } from "@/core/state";
-import { AlertDialog } from "@/ui/dialog";
 import { Button } from "@/ui/button";
+import { AlertDialog } from "@/ui/dialog";
 import { untrack } from "solid-js";
 import { bringBackSpace, openSpaceInWindow } from "./lib/spaceWindowActions";
 

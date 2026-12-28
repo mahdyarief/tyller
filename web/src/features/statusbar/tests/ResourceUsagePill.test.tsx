@@ -33,9 +33,9 @@ vi.mock("@/core/commands", () => ({ commands: native }));
 vi.mock("@/lib/remoteRuntime", () => ({ isRemoteRuntime: () => remote.runtime }));
 vi.mock("@/core/useNarrowViewport", () => ({ useCoarsePointer: () => () => false, useNarrowViewport: () => () => false }));
 
-import { ResourceUsagePill } from "../ResourceUsagePill";
-import { ResourceUsageView, StorageSection } from "../ResourceUsageCard";
 import { setExplorerFolder } from "@/features/explorer/lib/explorerFolder";
+import { ResourceUsageView, StorageSection } from "../ResourceUsageCard";
+import { ResourceUsagePill } from "../ResourceUsagePill";
 
 afterEach(() => {
   cleanup();

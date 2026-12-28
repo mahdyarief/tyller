@@ -1,9 +1,9 @@
 import { reportError } from "@/app/close";
 import { commands, type WorkspaceEnv } from "@/core/commands";
-import type { PaneContentRegistry } from "@/features/panes";
 import { isMarkdownPath } from "@/core/utils";
-import { pendingSplitTabs, pendingSplitLine } from "@/features/preview/splitIntent";
-import { createSignal, lazy, Loading } from "solid-js";
+import type { PaneContentRegistry } from "@/features/panes";
+import { pendingSplitLine, pendingSplitTabs } from "@/features/preview/splitIntent";
+import { createSignal, Loading, lazy } from "solid-js";
 
 const Preview = lazy(() => import("./PreviewPane"), { export: "PreviewPane" });
 const Markdown = lazy(() => import("@/features/markdown"), {

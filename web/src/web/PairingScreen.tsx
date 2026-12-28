@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { pairDevice, RemoteError, type Device } from "./api";
+import { type Device, pairDevice, RemoteError } from "./api";
 
 export type PairingOutcome = "paired" | "failed";
 export type PairingMessage = { kind: PairingOutcome; text: string };

@@ -1,3 +1,4 @@
+import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import {
   findTerminalArea,
   type PaneBinding,
@@ -6,7 +7,6 @@ import {
   type WindowFrameStart,
   windowFrameNeeded,
 } from "./WebGpuWindowCanvas";
-import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import type {
   WebGpuCanvasStats,
   WebGpuRuntimeSurface,

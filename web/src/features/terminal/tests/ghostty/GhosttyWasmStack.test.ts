@@ -1,4 +1,3 @@
-import { ghosttyWasmPath } from "../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
 import { describe, expect, it } from "vitest";
@@ -9,6 +8,7 @@ import {
   readWasmLayout,
   runStackWorkloads,
 } from "../../ghostty/wasmStackProbe";
+import { ghosttyWasmPath } from "../ghosttyWasmPath";
 
 const WASM_PAGE = 64 * 1024;
 const MAX_STACK_BYTES = 128 * 1024;

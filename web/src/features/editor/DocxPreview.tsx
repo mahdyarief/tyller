@@ -1,13 +1,13 @@
-import { LoadingStatus } from "@/ui/loading-status";
-import { createSignal, createEffect, Switch, Match } from "solid-js";
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import {
   base64ToArrayBuffer,
-  validateOfficeArchive,
   MAX_OFFICE_PREVIEW_BYTES,
+  validateOfficeArchive,
 } from "@/features/editor/lib/officeArchive";
 import { renderDocxNodes } from "@/features/editor/lib/RenderDocxNodes";
 import { PreviewMessage } from "@/features/editor/PreviewMessage";
+import { LoadingStatus } from "@/ui/loading-status";
+import { createEffect, createSignal, Match, Switch } from "solid-js";
 
 export function DocxPreview(props: { path: string; size: number; workspace?: WorkspaceEnv | null }) {
   const [content, setContent] = createSignal<string | null>(null);

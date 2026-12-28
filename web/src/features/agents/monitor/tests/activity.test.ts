@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import {
+  type ActivityRow,
   foldActivity,
   groupByTab,
   stateText,
-  type ActivityRow,
 } from "../activity";
 
 const row = (over: Partial<ActivityRow> = {}): ActivityRow => ({

@@ -1,38 +1,39 @@
-import { isCoordinator, OpenCoordinator } from "@/features/orchestration/coordinatorTab";
-import { createCoordinatorTab } from "./coordinatorTab";
+import { createAppClosePrompts } from "@/app/AppClosePrompts";
+import { createAppOverlays } from "@/app/AppOverlays";
+import { createAppPanes } from "@/app/AppPanes";
+import { createAppStatusBar } from "@/app/AppStatusBar";
+import { createAppViews } from "@/app/AppViews";
 import { createAppAgentActions } from "@/app/appAgentActions";
 import { createAppAgents } from "@/app/appAgents";
 import { type AppProps, createAppBase } from "@/app/appBase";
 import { createAppCards } from "@/app/appCards";
-import { createAppClosePrompts } from "@/app/AppClosePrompts";
 import { createAppFiles } from "@/app/appFiles";
 import { createAppFolders } from "@/app/appFolders";
-import { createAppOverlays } from "@/app/AppOverlays";
-import { createAppPanes } from "@/app/AppPanes";
 import { createAppPlaces } from "@/app/appPlaces";
 import { createAppShortcuts } from "@/app/appShortcuts";
 import { createAppState } from "@/app/appState";
-import { createAppStatusBar } from "@/app/AppStatusBar";
 import { createAppTabs } from "@/app/appTabs";
-import { createAppViews } from "@/app/AppViews";
 import { createAppWorkers } from "@/app/appWorkers";
 import { reportError } from "@/app/close";
 import { commands } from "@/core/commands";
-import { IS_WINDOWS, KEY_SEP } from "@/core/platform";
 import { pathBasename } from "@/core/pathParent";
-import { Header } from "@/features/header";
-import { LspProvider } from "@/features/lsp";
-import { Sidebar } from "@/features/sidebar";
+import { IS_WINDOWS, KEY_SEP } from "@/core/platform";
+import { createUsageSource, type UsageRequest } from "@/features/agents/usage/usageSource";
 import {
   diagnosticsByPath,
   problemCount,
 } from "@/features/editor/lib/diagnosticsStore";
+import { Header } from "@/features/header";
+import { LspProvider } from "@/features/lsp";
+import { isCoordinator, OpenCoordinator } from "@/features/orchestration/coordinatorTab";
+import { Sidebar } from "@/features/sidebar";
 import { SpaceSwitcher } from "@/features/spaces";
 import { groupStrip } from "@/features/tabs";
-import { createUsageSource, type UsageRequest } from "@/features/agents/usage/usageSource";
+import { createCoordinatorTab } from "./coordinatorTab";
 import "@/features/orchestration/panel-controls.css";
 import AgentsButton from "@/features/orchestration/AgentsButton";
 import WaitingSpaces from "@/features/orchestration/WaitingSpaces";
+import { Portal } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import {
   type Accessor,
@@ -41,10 +42,9 @@ import {
   Loading,
   lazy,
   onCleanup,
-  untrack,
   Show,
+  untrack,
 } from "solid-js";
-import { Portal } from "@solidjs/web";
 
 const WorkerPanel = lazy(() => import("@/features/orchestration/WorkerPanel"));
 

@@ -1,12 +1,12 @@
-import { Transformer, type ITransformResult } from "markmap-lib/no-plugins";
+import { type ITransformResult, Transformer } from "markmap-lib/no-plugins";
 import { pluginFrontmatter } from "markmap-lib/plugins";
 import { defaultOptions, deriveOptions, Markmap } from "markmap-view";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import { unified } from "unified";
-import type { HastNode } from "./assetPath";
-import { markdownSchema, classifyLink } from "../markdownContent";
 import { mermaidConfig } from "../loadMermaid";
+import { classifyLink, markdownSchema } from "../markdownContent";
+import type { HastNode } from "./assetPath";
 
 type Node = ITransformResult["root"];
 const transformer = new Transformer([pluginFrontmatter]);

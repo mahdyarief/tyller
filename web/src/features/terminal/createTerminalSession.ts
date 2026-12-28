@@ -1,6 +1,5 @@
 import type { BeginEditorNavigation } from "@/features/panes";
 import { terminalBackendFor } from "@/features/terminal/backend/selection";
-import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import {
   type GhosttySessionFailure,
   ghosttyBackendForLeaf,
@@ -8,6 +7,7 @@ import {
   mountGhosttySession,
   writeToGhosttySession,
 } from "@/features/terminal/ghostty/ghosttySession";
+import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { TerminalSearchController } from "@/features/terminal/search/TerminalSearchController";
 import { type Accessor, createEffect, createSignal, untrack } from "solid-js";
 import { useTerminalSessionServices } from "./sessionServices";

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildKeyEvent,
   canonicalKittyPress,
-  ignoredForIme,
   clipboardShortcut,
+  ignoredForIme,
   isSmartCopy,
   type KeyboardLike,
   type KeyContext,

@@ -1,3 +1,10 @@
+export {
+  isShellKeyShortcut,
+  isTheShellsOwnChord,
+  SHELL_KEYS,
+  type ShellKeyShortcutId,
+} from "./lib/shellKeys";
+export { shortcutNotes } from "./lib/shortcutConflicts";
 export { SHORTCUT_GROUPS } from "./shortcutCatalog";
 export {
   installShortcuts,
@@ -7,10 +14,3 @@ export {
   shortcutLabel,
   tabDigit,
 } from "./shortcuts";
-export {
-  isShellKeyShortcut,
-  isTheShellsOwnChord,
-  SHELL_KEYS,
-  type ShellKeyShortcutId,
-} from "./lib/shellKeys";
-export { shortcutNotes } from "./lib/shortcutConflicts";

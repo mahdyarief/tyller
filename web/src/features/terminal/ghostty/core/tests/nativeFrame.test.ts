@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
-import { BoundedPtyWriter } from "@/features/terminal/lib/BoundedPtyWriter";
 import { createNativeSession } from "@/features/terminal/ghostty/core/nativeSession";
+import { BoundedPtyWriter } from "@/features/terminal/lib/BoundedPtyWriter";
+import { describe, expect, it, vi } from "vitest";
 import { NativeTerminalModel } from "../NativeTerminalModel";
 import { decodeNativeFrame, NativeFrameReceiver } from "../nativeFrame";
 import { createNativePtyOutput } from "../nativePtyOutput";

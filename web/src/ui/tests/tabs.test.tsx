@@ -1,7 +1,7 @@
+import { quietSolid } from "@/ui/tests/quietSolid";
 import * as Tabs from "@kobalte/core/tabs";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { expect, it, vi } from "vitest";
-import { quietSolid } from "@/ui/tests/quietSolid";
 
 it("moves focus and activates tabs with arrow, Home, End and pointer", async () => {
   await quietSolid(async () => {

@@ -2,14 +2,14 @@ import { setWelcomeSeen } from "@/app/welcomeSeen";
 import { type AgentProfile, addCustomAgent, agentSettings, canAddCustomAgent, canChangeAgents, connectAgentSettings, moveAgent, newCustomAgentId, removeCustomAgent, resetAgent, resolveAgentProfiles, saveAgentSettings, updateAgent } from "@/features/agents";
 import { AUTO_BRIEF } from "@/features/agents/lib/profiles";
 import { Button } from "@/ui/button";
-import { Switch } from "@/ui/switch";
 import { Icon } from "@/ui/icon";
+import { Switch } from "@/ui/switch";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { CARD, SectionHeader, SettingGroup, SettingRow, OnOff } from "./SettingsForm";
+import { AgentDialog } from "./CliAgentDialog";
 import { AgentRow } from "./CliAgentRow";
 import { PermissionFields } from "./PermissionFields";
-import { AgentDialog } from "./CliAgentDialog";
+import { CARD, OnOff, SectionHeader, SettingGroup, SettingRow } from "./SettingsForm";
 
 /**
  * The CLI agents the launcher offers. Each is a command Tyller types into a

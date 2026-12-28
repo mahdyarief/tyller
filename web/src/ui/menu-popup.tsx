@@ -4,8 +4,8 @@ import {
   createSignal,
   createUniqueId,
   type Element,
-  lazy,
   Loading,
+  lazy,
   onCleanup,
   Show,
 } from "solid-js";

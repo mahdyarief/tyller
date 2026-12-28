@@ -1,8 +1,8 @@
-import type { WebGpuSharedResources } from "./WebGpuSharedResources";
+import type { GcPressureStats } from "./GcPressureMirror";
 import type { GlyphAtlas } from "./GlyphAtlas";
 import type { RasterBudget } from "./TerminalGlyphMap";
-import type { GcPressureStats } from "./GcPressureMirror";
 import type { TerminalFontMetrics } from "./terminalVisuals";
+import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import type { WindowCanvasPane, WindowCanvasStats } from "./WebGpuWindowCanvas";
 
 export const MAX_ATLAS_COUNT = 8;

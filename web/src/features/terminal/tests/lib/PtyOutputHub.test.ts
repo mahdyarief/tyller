@@ -1,5 +1,4 @@
 import { createNativePtyOutput } from "@/features/terminal/ghostty/core/nativePtyOutput";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACK_ONLY_BYTES,
   PtyOutputHub,
@@ -16,6 +15,7 @@ import {
   type PtyFrame,
   tokenBytes,
 } from "@/features/terminal/lib/ptyWire";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeRequest, encodeFrames } from "../../lib/ptyWireFixtures";
 
 type Call = {

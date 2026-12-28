@@ -1,8 +1,8 @@
 import type { GhosttyGpuFrame } from "../ghosttyTerminalModel";
 import type { GhosttySearchController } from "../search/GhosttySearchController";
 import { ScreenUniform, type ScreenUniformState } from "./ScreenUniform";
-import { SCREEN_UNIFORM_BYTES } from "./shaders";
 import type { SurfaceState } from "./SurfaceState";
+import { SCREEN_UNIFORM_BYTES } from "./shaders";
 import { type RasterBudget, TerminalGlyphMap } from "./TerminalGlyphMap";
 import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import {

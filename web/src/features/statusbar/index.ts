@@ -1,4 +1,4 @@
-export { StatusBar } from "./StatusBar";
 export { GitBranchPill } from "./GitBranchPill";
 export { ResourceUsagePill } from "./ResourceUsagePill";
-export { SshStatusPill, type SshStatus } from "./SshStatusPill";
+export { type SshStatus, SshStatusPill } from "./SshStatusPill";
+export { StatusBar } from "./StatusBar";

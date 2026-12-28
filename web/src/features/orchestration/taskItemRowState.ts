@@ -1,18 +1,18 @@
-import { reviewing } from "./ApprovalBar";
-import { approvalLabel, MAX_WORKERS } from "./approveGroup";
-import { waitingLabel } from "./waitingLabel";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { agentName } from "./AgentSelect";
-import { startReason } from "./StartWait";
+import { reviewing } from "./ApprovalBar";
+import { approvalLabel, MAX_WORKERS } from "./approveGroup";
 import { pasteHint } from "./PasteText";
-import type { Run, TaskStatus } from "./WorkerPanel";
-import { quietWorker } from "./workerStatus";
-import { taskNextAction } from "./taskListState";
-import { taskLiveRun } from "./TaskItemRow";
-import { canFollowUp } from "./WorkerHandoff";
+import { startReason } from "./StartWait";
 import type { TaskItemRowProps } from "./TaskItemRow";
-import { taskAttempts, createMinuteClock, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./TaskRowModel";
+import { taskLiveRun } from "./TaskItemRow";
 import type { TaskRowData } from "./TaskRowModel";
+import { createMinuteClock, formatTaskTime, isTypingPaste, pasteStateLine, reachNotice, taskAttempts } from "./TaskRowModel";
+import { taskNextAction } from "./taskListState";
+import { canFollowUp } from "./WorkerHandoff";
+import type { Run, TaskStatus } from "./WorkerPanel";
+import { waitingLabel } from "./waitingLabel";
+import { quietWorker } from "./workerStatus";
 
 export function createTaskItemRow(props: TaskItemRowProps) {
   const session = props.session;

@@ -1,9 +1,9 @@
+import type { WorkspaceEnv } from "@/core/commands";
+import type { RemoteContext } from "@/core/remoteWorkspace";
 import {
   EndedTerminal,
   type WorkerEnd,
 } from "@/features/terminal/EndedTerminal";
-import type { RemoteContext } from "@/core/remoteWorkspace";
-import type { WorkspaceEnv } from "@/core/commands";
 import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
 import type { RemoteTab } from "@/web/tabs";
 import {
@@ -14,6 +14,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { Connecting, createSlow } from "./Connecting";
 import {
   finishWarm,
   hurryWarm,
@@ -23,9 +24,8 @@ import {
   showPane,
   type WarmPane,
 } from "./hiddenPanes";
-import { registerRemotePty } from "./remoteFileDrop";
-import { Connecting, createSlow } from "./Connecting";
 import { RemoteTerminal } from "./RemoteTerminalPane";
+import { registerRemotePty } from "./remoteFileDrop";
 
 export { RemoteTerminal } from "./RemoteTerminalPane";
 export { isAwayFromBottom } from "./view";

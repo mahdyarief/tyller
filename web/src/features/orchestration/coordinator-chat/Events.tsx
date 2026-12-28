@@ -1,19 +1,18 @@
-import { waitingLabel } from "../waitingLabel";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { Button } from "@/ui/button";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { startReason } from "../StartWait";
+import { TaskPill, workerLabel } from "../TaskPill";
 import type {
   FinishedTask,
   Run,
   TaskItem,
   WorkerSession,
 } from "../WorkerPanel";
-import type { HistoryEntry } from "./history";
-
-import { TaskPill, workerLabel } from "../TaskPill";
+import { waitingLabel } from "../waitingLabel";
 import { quietWorker, workerStatus } from "../workerStatus";
-import { startReason } from "../StartWait";
 import { ChatMarkdown } from "./ChatMarkdown";
+import type { HistoryEntry } from "./history";
 
 function duration(start: number, end: number) {
   const minutes = Math.floor((end - start) / 60_000);

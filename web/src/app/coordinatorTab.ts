@@ -1,8 +1,8 @@
-import { createEffect, createSignal } from "solid-js";
 import { commands } from "@/core/commands";
 import { coordinatorUrl, isCoordinator } from "@/features/orchestration/coordinatorTab";
-import { reportError } from "./close";
+import { createEffect, createSignal } from "solid-js";
 import type { AppPanes } from "./AppPanes";
+import { reportError } from "./close";
 
 export function createCoordinatorTab(app: AppPanes, panelCovers: () => boolean) {
   const { agentsContext, space, closePanel, setDrawer, focusTab } = app;

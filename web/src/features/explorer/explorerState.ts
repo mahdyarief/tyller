@@ -1,19 +1,19 @@
 import { commands } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
-import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { parentDir } from "@/core/pathParent";
 import { IS_WINDOWS, isPrimaryModifierPressed } from "@/core/platform";
+import { isRemoteWorkspace } from "@/core/remoteWorkspace";
+import { useStateStreamToken } from "@/core/state";
 import { focusedFolder, setExplorerFolder } from "@/features/explorer/lib/explorerFolder";
 import { places } from "@/features/explorer/lib/places";
 import { toast } from "@/ui/toast";
 import type { VirtualListHandle } from "@/ui/virtual-list/virtual-list";
 import { createEffect, createMemo, createSignal, createUniqueId, untrack } from "solid-js";
-import { useStateStreamToken } from "@/core/state";
+import type { ExplorerProps } from "./ExplorerTree";
+import type { Context } from "./explorerScope";
+import { envKey } from "./explorerScope";
 import { type Edit, equalTreeRows, isLoading, rootName, rowKey, type TreeRows, treeRows } from "./tree";
 import { useExplorer } from "./useExplorer";
-import type { ExplorerProps } from "./ExplorerTree";
-import { envKey } from "./explorerScope";
-import type { Context } from "./explorerScope";
 
 export function createExplorerState(props: ExplorerProps) {
   const { rootPath, spaceId, workspace } = untrack(() => props.scope);

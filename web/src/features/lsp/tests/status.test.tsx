@@ -1,9 +1,9 @@
-import { commands as editorCommands } from "@/core/editorBindings";
 import { commands } from "@/core/commands";
+import { commands as editorCommands } from "@/core/editorBindings";
+import { toast } from "@/ui/toast";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import { toast } from "@/ui/toast";
 import { LspProvider } from "../LspProvider";
 import { LspStatusPill } from "../LspStatusPill";
 

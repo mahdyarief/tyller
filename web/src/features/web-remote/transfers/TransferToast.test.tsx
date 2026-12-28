@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { render, fireEvent, screen } from "@solidjs/testing-library";
+
 import { TransferToast } from "@/features/web-remote/transfers/TransferToast";
+import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
 describe("TransferToast", () => {

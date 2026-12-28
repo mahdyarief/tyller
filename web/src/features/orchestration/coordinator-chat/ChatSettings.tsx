@@ -3,7 +3,7 @@ import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
 import { Settings01Icon } from "@hugeicons/core-free-icons";
-import { createSignal, Show, type Element } from "solid-js";
+import { createSignal, type Element, Show } from "solid-js";
 
 export type Controls = (part: "menu" | "advanced" | "rules") => Element;
 

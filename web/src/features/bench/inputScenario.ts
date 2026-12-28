@@ -1,5 +1,5 @@
-import { pause } from "./scenarioRun";
 import type { ScenarioRun } from "./scenarioRun";
+import { pause } from "./scenarioRun";
 
 const CMD = 1 << 20;
 

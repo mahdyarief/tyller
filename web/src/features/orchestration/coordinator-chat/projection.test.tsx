@@ -1,11 +1,11 @@
-import { pendingReply } from "../tests/fixtures/coordinator";
-import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { createSignal, flush, For } from "solid-js";
-import { afterEach, expect, it, vi } from "vitest";
 import type { ChatItem_Serialize, ChatRecord_Serialize } from "@/core/bindings";
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { createSignal, For, flush } from "solid-js";
+import { afterEach, expect, it, vi } from "vitest";
+import { pendingReply } from "../tests/fixtures/coordinator";
 import type { WorkerSession } from "../WorkerPanel";
-import { HistoryRow } from "./HistoryRow";
 import { record } from "./fixtures";
+import { HistoryRow } from "./HistoryRow";
 import { latest, prepend, rows } from "./history";
 
 afterEach(cleanup);

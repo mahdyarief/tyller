@@ -1,13 +1,13 @@
-import { QueueHint } from "./Activity";
+import { writeClipboardText } from "@/core/textClipboard";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import type { WorkerSession } from "../WorkerPanel";
+import { QueueHint } from "./Activity";
 import { ChatMarkdown } from "./ChatMarkdown";
-import { HistoryRow } from "./HistoryRow";
 import { TaskCard } from "./Events";
 import { record } from "./fixtures";
-import type { WorkerSession } from "../WorkerPanel";
-import { writeClipboardText } from "@/core/textClipboard";
+import { HistoryRow } from "./HistoryRow";
 
 vi.mock("@/core/textClipboard", () => ({
   writeClipboardText: vi.fn(async () => {}),

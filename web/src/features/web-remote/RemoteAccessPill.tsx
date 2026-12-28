@@ -1,11 +1,11 @@
-import { Switch } from "@/ui/switch";
-import { Button } from "@/ui/button";
-import { Icon } from "@/ui/icon";
-import { Wifi01Icon, WifiOff01Icon } from "@hugeicons/core-free-icons";
-import { createSignal, onCleanup, Show } from "solid-js";
+import type { PairingInfo, RemoteBind } from "@/core/bindings";
 import { errorMessage } from "@/core/errorMessage";
 import { writeClipboardText } from "@/core/textClipboard";
-import type { PairingInfo, RemoteBind } from "@/core/bindings";
+import { Button } from "@/ui/button";
+import { Icon } from "@/ui/icon";
+import { Switch } from "@/ui/switch";
+import { Wifi01Icon, WifiOff01Icon } from "@hugeicons/core-free-icons";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { DeviceList } from "./DeviceList";
 import { readRemoteOptions } from "./lastOptions";
 

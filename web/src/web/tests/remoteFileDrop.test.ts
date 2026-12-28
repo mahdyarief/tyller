@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { flush } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sendInputMock } = vi.hoisted(() => ({ sendInputMock: vi.fn() }));
 vi.mock("../api", () => ({ sendInput: sendInputMock }));

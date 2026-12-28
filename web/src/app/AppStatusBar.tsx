@@ -1,11 +1,11 @@
-import type { UsageSource } from "@/features/agents/usage/usageSource";
 import type { AppPanes } from "@/app/AppPanes";
 import { runPaneAction } from "@/app/appParts";
 import { reportError } from "@/app/close";
 import { commands, type Tab_Serialize } from "@/core/commands";
+import { dyPrefs } from "@/core/dyPrefs";
+import type { UsageSource } from "@/features/agents/usage/usageSource";
 import { loadLspStatusPill } from "@/features/lsp";
 import { StatusBar } from "@/features/statusbar";
-import { dyPrefs } from "@/core/dyPrefs";
 import { remoteScmSummarySignal } from "@/features/web-remote/remoteScm";
 import { Loading, lazy, Show } from "solid-js";
 

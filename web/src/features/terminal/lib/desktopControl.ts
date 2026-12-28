@@ -9,7 +9,7 @@ const [cells, setCells] = createSignal<ReadonlyMap<number, Grid>>(new Map());
 const grids = new Map<number, () => Promise<unknown>>();
 const mine = new Set<number>();
 
-export { viewers, cells };
+export { cells, viewers };
 
 function without(map: ReadonlyMap<number, Grid>, id: number) {
   if (!map.has(id)) return map;

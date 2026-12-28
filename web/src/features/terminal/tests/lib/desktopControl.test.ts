@@ -1,13 +1,13 @@
-import { afterEach, expect, it, vi } from "vitest";
 import { InputDeclined } from "@/core/terminalControl";
 import { flush } from "solid-js";
+import { afterEach, expect, it, vi } from "vitest";
+import { BoundedPtyWriter } from "../../lib/BoundedPtyWriter";
 import { desktopFit, desktopInput, forgetGrid } from "../../lib/desktopControl";
 import {
   desktopViewer,
   viewerBounds,
   watchDesktopControl,
 } from "../../lib/desktopViewer";
-import { BoundedPtyWriter } from "../../lib/BoundedPtyWriter";
 
 const events = vi.hoisted(() => ({
   receive: (_: { payload: number[] }) => {},

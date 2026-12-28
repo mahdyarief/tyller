@@ -1,8 +1,8 @@
-import { subscribeWindowPresentation } from "@/core/windowPresentation";
-import type { WindowPresentation } from "@/core/WindowPresentationPolicy";
-import type { TerminalSurface } from "@/features/terminal/backend/contracts";
 import { noteTerminalHostResize } from "@/core/terminalResizeGesture";
 import { subscribeTerminalResizeInteraction } from "@/core/terminalResizeInteraction";
+import type { WindowPresentation } from "@/core/WindowPresentationPolicy";
+import { subscribeWindowPresentation } from "@/core/windowPresentation";
+import type { TerminalSurface } from "@/features/terminal/backend/contracts";
 import { DevicePixelRatioMonitor } from "../gpu/DevicePixelRatioMonitor";
 import { SurfaceBlink } from "../gpu/SurfaceBlink";
 import { SurfaceState } from "../gpu/SurfaceState";
@@ -18,18 +18,18 @@ import {
 } from "../gpu/terminalVisuals";
 import { currentTextContrast } from "../gpu/textContrast";
 import type { GhosttySearchController } from "../search/GhosttySearchController";
-import { WebGlSurfaceFit } from "./WebGlSurfaceFit";
+import type { WebGlCellRenderer } from "./WebGlCellRenderer";
 import { WebGlPoolExhaustedError } from "./WebGlPoolExhaustedError";
+import { WebGlSurfaceFit } from "./WebGlSurfaceFit";
 import {
   getWebGlTerminalRuntime,
   type WebGlRuntimeSurface,
   type WebGlTerminalRuntime,
 } from "./WebGlTerminalRuntime";
-import type { WebGlCellRenderer } from "./WebGlCellRenderer";
 import {
+  toError,
   type WebGlTerminalSurfaceOptions,
   type WebGlTerminalSurfaceStats,
-  toError,
 } from "./webGlSurfaceDom";
 
 export type {

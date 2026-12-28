@@ -1,6 +1,6 @@
 import WorkspaceFilePanel, {
-  workspaceFileName,
   type WorkspaceFilePanelProps,
+  workspaceFileName,
 } from "@/features/sidebar/WorkspaceFilePanel";
 
 export function diagramName(input: string) {

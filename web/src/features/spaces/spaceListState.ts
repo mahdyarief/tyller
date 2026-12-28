@@ -1,8 +1,8 @@
-import type { TabEdge } from "@/core/commands";
 import { reportError } from "@/app/close";
+import type { TabEdge } from "@/core/commands";
 import { commands } from "@/core/commands";
-import { pathBasename } from "@/core/pathParent";
 import { errorMessage } from "@/core/errorMessage";
+import { pathBasename } from "@/core/pathParent";
 import { IS_WINDOWS } from "@/core/platform";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { workspaceAction } from "@/features/tabs";
@@ -10,9 +10,9 @@ import { pickRemoteFolder } from "@/features/web-remote/folderPickerStore";
 import { workspacePickFolder } from "@/features/web-remote/nativeAdmin";
 import { toast } from "@/ui/toast";
 import { createMemo, createSignal } from "solid-js";
+import { folderSpaceName } from "./lib/folderSpaceName";
 import type { SpaceSwitcherProps } from "./SpaceSwitcher";
 import { filterSpaces } from "./spaceSearch";
-import { folderSpaceName } from "./lib/folderSpaceName";
 
 export type Source =
   | { kind: "space"; id: string }

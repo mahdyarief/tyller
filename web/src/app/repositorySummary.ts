@@ -1,7 +1,7 @@
 import {
-  commands,
   type ActiveTab_Deserialize,
   type ContextPlan_Serialize,
+  commands,
   type ScmSummary_Serialize,
   type ScmTopics,
   type SidebarView,

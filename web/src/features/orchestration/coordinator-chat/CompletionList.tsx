@@ -68,4 +68,4 @@ export default function CompletionList(props: {
   );
 }
 
-export { searchPaths, insertPath } from "./pathCompletion";
+export { insertPath, searchPaths } from "./pathCompletion";

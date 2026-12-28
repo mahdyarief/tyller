@@ -1,13 +1,13 @@
 import { errorMessage } from "@/core/errorMessage";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import {
-  pageVisible,
-  POLL_MS,
+  type Action,
   FOLLOW_MS,
   isDenied,
+  POLL_MS,
+  pageVisible,
   REFRESH_MS,
   type UsageSnapshot,
-  type Action,
 } from "./usageDisplay";
 
 type Row = UsageSnapshot["rows"][number];

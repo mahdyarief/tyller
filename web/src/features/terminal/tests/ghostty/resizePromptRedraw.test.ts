@@ -1,10 +1,10 @@
-import { ghosttyWasmPath } from "../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
+import { TerminalResizeSync } from "@/features/terminal/lib/terminalResizeSync";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { RESIZE_PROMPT_HOLD_MS } from "../../ghostty/core/ResizePromptHold";
-import { TerminalResizeSync } from "@/features/terminal/lib/terminalResizeSync";
 import { AdaptedGhosttyTerminalModel } from "../../ghostty/AdaptedGhosttyTerminalModel";
+import { RESIZE_PROMPT_HOLD_MS } from "../../ghostty/core/ResizePromptHold";
+import { ghosttyWasmPath } from "../ghosttyWasmPath";
 
 const encoder = new TextEncoder();
 const PROMPT = "user@host ~ % ";

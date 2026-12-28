@@ -1,4 +1,5 @@
 import { commands } from "@/core/commands";
+import { displayAgent } from "@/features/agents";
 import { AgentMark } from "@/features/header/AgentMark";
 import { Icon } from "@/ui/icon";
 import { Switch } from "@/ui/switch";
@@ -8,7 +9,6 @@ import {
   Loading03Icon,
   Notification03Icon,
 } from "@hugeicons/core-free-icons";
-import { displayAgent } from "@/features/agents";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 const agents = [

@@ -4,7 +4,7 @@ import {
 } from "@/features/agents";
 import { hostBuiltins } from "@/features/agents/tests/hostAgents";
 import { expect, it } from "vitest";
-import { toolAgent, toolTargets, toolRows, differences } from "../tools";
+import { differences, toolAgent, toolRows, toolTargets } from "../tools";
 
 const agents = resolveAgentProfiles({
   ...DEFAULT_AGENT_SETTINGS,

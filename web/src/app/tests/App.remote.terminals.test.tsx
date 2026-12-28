@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { App } from "@/app/App";
 import { setRemoteContext } from "@/core/remoteWorkspace";
-import { places } from "@/features/explorer/lib/places";
 import { useTopic } from "@/core/state";
+import { places } from "@/features/explorer/lib/places";
+import { showPane } from "@/web/terminal/hiddenPanes";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
-import { showPane } from "@/web/terminal/hiddenPanes";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", async (original) => ({

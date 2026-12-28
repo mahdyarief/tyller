@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { record, reply } from "./fixtures";
 import { expand, fetchWindow, mergeWindow } from "./delta";
+import { record, reply } from "./fixtures";
 import { prepend } from "./history";
 
 function answer(seq: number, text: string) {

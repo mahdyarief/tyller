@@ -1,12 +1,11 @@
-import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import { smoothHooks } from "@/core/smoothHooks";
 import { subscribeTerminalResizeInteraction } from "@/core/terminalResizeInteraction";
-import { SurfaceFramePacer } from "@/features/terminal/ghostty/SurfaceFramePacer";
+import type { WindowPresentation } from "@/core/WindowPresentationPolicy";
 import {
   subscribeWindowPresentation,
   terminalWindowPresentation,
 } from "@/core/windowPresentation";
-import type { WindowPresentation } from "@/core/WindowPresentationPolicy";
+import { SurfaceFramePacer } from "@/features/terminal/ghostty/SurfaceFramePacer";
 import {
   bindTerminalWindowFocus,
   terminalFrameIntervalMs,
@@ -21,28 +20,29 @@ import {
 } from "./GcPressureMirror";
 import { RuntimeDevice } from "./RuntimeDevice";
 import type { TerminalFontMetrics } from "./terminalVisuals";
+import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import type { PaneBinding, WebGpuWindowCanvas } from "./WebGpuWindowCanvas";
 import { WindowRegistry } from "./WindowRegistry";
 import {
+  createRasterBudget,
   type GlyphAtlasLease,
   LatencyTracker,
   MAX_IN_FLIGHT_FRAMES,
   RASTER_BUDGET_MS,
+  toError,
   type WebGpuRuntimeStats,
   type WebGpuRuntimeSurface,
-  createRasterBudget,
-  toError,
 } from "./webGpuRuntimeTypes";
 
 export {
+  createRasterBudget,
+  FIRST_FRAME_RASTER_BUDGET_MS,
+  type GlyphAtlasLease,
   GPU_COMPLETION_TIMEOUT_MS,
   RASTER_BUDGET_MS,
-  FIRST_FRAME_RASTER_BUDGET_MS,
-  type WebGpuRuntimeSurface,
-  type GlyphAtlasLease,
   type WebGpuCanvasStats,
   type WebGpuRuntimeStats,
-  createRasterBudget,
+  type WebGpuRuntimeSurface,
 } from "./webGpuRuntimeTypes";
 
 export class WebGpuTerminalRuntime {

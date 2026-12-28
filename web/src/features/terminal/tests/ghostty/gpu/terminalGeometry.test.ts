@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  normalizeSelectionBounds,
-  selectionBoundsContain,
-} from "../../../ghostty/selection/TerminalSelectionController";
-import {
   cursorRect,
   cursorThickness,
   decorationMetrics,
@@ -14,6 +10,10 @@ import {
   selectionUniformEqual,
 } from "../../../ghostty/gpu/terminalGeometry";
 import { deriveFontMetrics } from "../../../ghostty/gpu/terminalVisuals";
+import {
+  normalizeSelectionBounds,
+  selectionBoundsContain,
+} from "../../../ghostty/selection/TerminalSelectionController";
 
 const FONT = {
   family: "monospace",

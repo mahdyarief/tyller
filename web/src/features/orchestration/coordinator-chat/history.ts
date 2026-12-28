@@ -1,9 +1,9 @@
 import type {
   ChatItem_Serialize,
-  FollowReview,
-  ChatSnapshot_Serialize,
   ChatPage_Serialize,
   ChatRecord_Serialize,
+  ChatSnapshot_Serialize,
+  FollowReview,
 } from "@/core/bindings";
 
 export function resumeAction(target: string | FollowReview, generation: number) {

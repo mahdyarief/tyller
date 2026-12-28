@@ -3,8 +3,8 @@ import type {
   PaneCapabilities,
   PaneRuntime,
 } from "@/features/panes/paneRuntime";
-import { dynamic } from "@solidjs/web";
 import { Button } from "@/ui/button";
+import { dynamic } from "@solidjs/web";
 import { type Component, Errored } from "solid-js";
 
 export type TerminalTab = Extract<Tab, { kind: "terminal" }>;

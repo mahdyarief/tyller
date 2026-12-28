@@ -1,8 +1,8 @@
-import { createStateClient } from "@/core/state";
-import { nativeStateTransport, selectStateTransport } from "@/core/stream";
+import { resolveRemoteContext } from "@/core/remoteResolve";
 import { remoteStateTransport } from "@/core/remoteStream";
 import { setRemoteContext } from "@/core/remoteWorkspace";
-import { resolveRemoteContext } from "@/core/remoteResolve";
+import { createStateClient } from "@/core/state";
+import { nativeStateTransport, selectStateTransport } from "@/core/stream";
 import { createRoot, flush, snapshot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

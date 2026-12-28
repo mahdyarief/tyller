@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { ChatRequest } from "@/core/bindings";
 import {
   cleanup,
   fireEvent,
@@ -8,14 +10,13 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ChatRequest } from "@/core/bindings";
-import { OpenCoordinator } from "../coordinatorTab";
 import ApprovalBar from "../ApprovalBar";
-import { coordinatorReply, viewOnlyReply, pendingReply } from "./fixtures/coordinator";
 import { CoordinatorChat } from "../CoordinatorChat";
 import CoordinatorPage from "../CoordinatorPage";
-import type { WorkerSession } from "../WorkerPanel";
 import { record, reply } from "../coordinator-chat/fixtures";
+import { OpenCoordinator } from "../coordinatorTab";
+import type { WorkerSession } from "../WorkerPanel";
+import { coordinatorReply, pendingReply, viewOnlyReply } from "./fixtures/coordinator";
 
 const api = vi.hoisted(() => ({ workspace: vi.fn(), request: vi.fn(), topic: vi.fn() }));
 vi.mock("@/core/bindings", () => ({

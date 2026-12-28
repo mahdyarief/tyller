@@ -1,7 +1,7 @@
 // §9.3: the remote picker navigates, Up is disabled at the root, Use resolves.
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flush } from "solid-js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ fsListDirsScoped: vi.fn() }));
 vi.mock("@/web/remoteApi", () => api);

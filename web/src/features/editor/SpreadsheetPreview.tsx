@@ -1,14 +1,14 @@
-import { LoadingStatus } from "@/ui/loading-status";
-import { createSignal, createEffect, Switch, Match } from "solid-js";
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import {
   base64ToArrayBuffer,
-  validateOfficeArchive,
   MAX_OFFICE_PREVIEW_BYTES,
+  validateOfficeArchive,
 } from "@/features/editor/lib/officeArchive";
 import { buildPreviewSheets, type PreviewSheet } from "@/features/editor/lib/spreadsheetPreview";
 import { PreviewMessage } from "@/features/editor/PreviewMessage";
+import { LoadingStatus } from "@/ui/loading-status";
 import { Select } from "@/ui/select";
+import { createEffect, createSignal, Match, Switch } from "solid-js";
 
 export function SpreadsheetPreview(props: { path: string; size: number; workspace?: WorkspaceEnv | null }) {
   const [sheets, setSheets] = createSignal<PreviewSheet[] | null>(null);

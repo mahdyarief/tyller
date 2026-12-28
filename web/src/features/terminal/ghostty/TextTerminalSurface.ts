@@ -1,6 +1,6 @@
 import type { TerminalSurface } from "@/features/terminal/backend/contracts";
-import type { WebGlTerminalSurfaceOptions } from "./webgl/WebGlTerminalSurface";
 import { GhosttySearchController } from "./search/GhosttySearchController";
+import type { WebGlTerminalSurfaceOptions } from "./webgl/WebGlTerminalSurface";
 
 /** Input and session lifecycle for the model-backed text-only renderer fallback. */
 export class TextTerminalSurface implements TerminalSurface {

@@ -1,8 +1,8 @@
 import type { AppBase } from "@/app/appBase";
-import { useTopic } from "@/core/state";
 import { keyedTopic } from "@/core/keyedTopic";
-import { createWorkerSnapshot } from "@/features/orchestration/workerSessionModel";
+import { useTopic } from "@/core/state";
 import type { WorkerResult } from "@/features/orchestration/WorkerPanel";
+import { createWorkerSnapshot } from "@/features/orchestration/workerSessionModel";
 import { workerBoard } from "@/features/orchestration/workerStatus";
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal } from "solid-js";

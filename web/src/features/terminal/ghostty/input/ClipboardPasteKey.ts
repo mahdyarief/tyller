@@ -8,8 +8,8 @@ import type { KeyReporter } from "./KeyReporter";
 import {
   buildKeyEvent,
   canonicalKittyPress,
-  KITTY_REPORT_EVENT_TYPES,
   type KeyRoute,
+  KITTY_REPORT_EVENT_TYPES,
   keyModifiers,
 } from "./keyRouting";
 import type { PasteQueue } from "./PasteQueue";

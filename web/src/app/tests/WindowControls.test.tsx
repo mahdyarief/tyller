@@ -1,5 +1,5 @@
-import { toast } from "@/ui/toast";
 import { WindowControls } from "@/app/WindowControls";
+import { toast } from "@/ui/toast";
 import { cleanup, render, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

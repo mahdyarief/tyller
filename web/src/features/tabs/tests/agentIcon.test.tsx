@@ -3,10 +3,10 @@ import { AgentMark } from "@/features/header/AgentMark";
 import { SidebarRail } from "@/features/sidebar/SidebarRail";
 import {
   BotIcon,
-  ComputerTerminal02Icon,
   ClaudeIcon,
   CodeIcon,
   CommandIcon,
+  ComputerTerminal02Icon,
 } from "@hugeicons/core-free-icons";
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";

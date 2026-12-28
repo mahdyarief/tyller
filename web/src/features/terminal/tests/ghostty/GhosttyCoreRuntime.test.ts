@@ -1,4 +1,3 @@
-import { ghosttyWasmPath } from "../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
 import v8 from "node:v8";
 import vm from "node:vm";
@@ -7,6 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PackedCellView } from "../../ghostty/core/packedCells";
 import { linkUriAt } from "../../ghostty/core/ViewportLinkResolver";
 import { GhosttyCoreRuntime } from "../../ghostty/GhosttyCoreRuntime";
+import { ghosttyWasmPath } from "../ghosttyWasmPath";
 
 let wasmBytes: ArrayBuffer;
 let wasmModule: WebAssembly.Module;

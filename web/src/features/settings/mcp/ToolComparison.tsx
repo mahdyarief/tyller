@@ -1,11 +1,11 @@
+import { Button } from "@/ui/button";
 import {
   Delete02Icon,
   Edit02Icon,
   UserMultiple02Icon,
 } from "@hugeicons/core-free-icons";
-import { RowActions } from "../RowActions";
-import { Button } from "@/ui/button";
 import { For } from "solid-js";
+import { RowActions } from "../RowActions";
 import { CARD } from "../SettingsForm";
 import { summary, type View } from "./mcpTools";
 import {

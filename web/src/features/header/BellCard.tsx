@@ -6,18 +6,18 @@ import type {
   PendingPermission,
 } from "@/core/commands";
 import { AgentPermission, displayAgent } from "@/features/agents";
-import { sessionStatus } from "@/features/agents/monitor/activity";
-import { AgentMark } from "@/features/header/AgentMark";
 import {
   awayDuration,
   relativeNotificationTime,
 } from "@/features/agents/lib/notify";
+import { sessionStatus } from "@/features/agents/monitor/activity";
+import { AgentMark } from "@/features/header/AgentMark";
 import { Icon } from "@/ui/icon";
 import {
   Cancel01Icon,
   CheckmarkCircle02Icon,
-  NotificationOff01Icon,
   Notification01Icon,
+  NotificationOff01Icon,
 } from "@hugeicons/core-free-icons";
 import { createMemo, For, Show } from "solid-js";
 

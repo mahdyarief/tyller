@@ -1,14 +1,12 @@
-import { fsListDirsScoped, type ScopedDirListing } from "@/web/remoteApi";
 import { errorMessage } from "@/core/errorMessage";
-import { folderPickerRequest, settleFolderPicker } from "./folderPickerStore";
-
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
+import { fsListDirsScoped, type ScopedDirListing } from "@/web/remoteApi";
 import { ArrowUp01Icon, Folder01Icon } from "@hugeicons/core-free-icons";
-
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { folderPickerRequest, settleFolderPicker } from "./folderPickerStore";
 
 /** Remote folder picker dialog (§9.2). Renders while a pick is pending. */
 export function BrowserFolderPicker() {

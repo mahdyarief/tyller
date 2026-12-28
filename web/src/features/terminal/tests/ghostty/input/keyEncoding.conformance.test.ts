@@ -1,4 +1,3 @@
-import { ghosttyWasmPath } from "../../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
 import type { GhosttyTerminalModelApi } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
@@ -6,6 +5,7 @@ import type { KeyEvent } from "@tyller/ghostty-core/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { FakeElement, FakeTextArea } from "../../../ghostty/input/fakeTextArea";
 import { GhosttyInputController } from "../../../ghostty/input/GhosttyInputController";
+import { ghosttyWasmPath } from "../../ghosttyWasmPath";
 
 /**
  * Table-driven conformance of the whole key path (event routing, modifier and

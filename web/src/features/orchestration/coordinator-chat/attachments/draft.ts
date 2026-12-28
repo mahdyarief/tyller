@@ -1,13 +1,13 @@
-import { insert, without } from "./markers";
+import type { ChatAction } from "@/core/bindings";
+import { errorMessage } from "@/core/errorMessage";
 import {
   remoteContextKey,
   subscribeRemoteContext,
 } from "@/core/remoteWorkspace";
-import { errorMessage } from "@/core/errorMessage";
 import { createSignal } from "solid-js";
-import type { ChatAction } from "@/core/bindings";
 import { composerDraft } from "../draft";
-import { nativeImage, upload, type Scope } from "./transfer";
+import { insert, without } from "./markers";
+import { nativeImage, type Scope, upload } from "./transfer";
 
 type Send = Extract<ChatAction, { kind: "sendMessage" }>;
 export type Attachment = {

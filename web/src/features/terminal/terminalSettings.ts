@@ -1,20 +1,19 @@
 import type { Settings_Serialize } from "@/core/commands";
-import { useTopic } from "@/core/state";
-import { useTheme } from "@/features/theme";
 import {
   resolveFontFamily,
   subscribeSymbolFonts,
   symbolFontEpoch,
 } from "@/core/fonts";
+import { useTopic } from "@/core/state";
 import {
   fontSpecKey,
   type TerminalFontSpec,
 } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { DEFAULT_MAC_OPTION_AS_ALT } from "@/features/terminal/ghostty/input/macOptionAsAlt";
 import { DEFAULT_SCROLL_SPEED } from "@/features/terminal/ghostty/input/terminalWheel";
-import { resolveTerminalFont } from "@/features/theme";
-import { getDefaultTheme } from "@/features/theme/themes";
 import type { Theme, ThemeMode } from "@/features/theme";
+import { resolveTerminalFont, useTheme } from "@/features/theme";
+import { getDefaultTheme } from "@/features/theme/themes";
 import { isTauri } from "@tauri-apps/api/core";
 import { createMemo, createSignal, onSettled } from "solid-js";
 

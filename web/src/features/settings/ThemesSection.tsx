@@ -17,8 +17,8 @@ import {
 import {
   createMemo,
   createSignal,
-  flush,
   For,
+  flush,
   onCleanup,
   onSettled,
   Show,
@@ -30,6 +30,7 @@ import {
   editorThemes,
 } from "./appearance/editorThemes";
 import { handOffThemeEdit, removeThemeFile } from "./appearance/themeFiles";
+import { PreferenceSelect } from "./preferences/PreferenceControls";
 import {
   SectionHeader,
   SettingGroup,
@@ -37,7 +38,6 @@ import {
   SettingsError,
   useSettings,
 } from "./SettingsForm";
-import { PreferenceSelect } from "./preferences/PreferenceControls";
 
 const builtins = listBuiltinThemes();
 const swatch = (theme: Theme, mode: "light" | "dark") =>

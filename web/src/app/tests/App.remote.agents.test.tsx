@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { coordinatorReply } from "@/features/orchestration/tests/fixtures/coordinator";
-import { reply } from "@/features/orchestration/coordinator-chat/fixtures";
+
 import { App } from "@/app/App";
 import { commands } from "@/core/commands";
 import { setRemoteContext } from "@/core/remoteWorkspace";
 import { DEFAULT_AGENT_SETTINGS, saveAgentSettings } from "@/features/agents";
 import { hostBuiltins, hostDefaults } from "@/features/agents/tests/hostAgents";
+import { reply } from "@/features/orchestration/coordinator-chat/fixtures";
+import { coordinatorReply } from "@/features/orchestration/tests/fixtures/coordinator";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

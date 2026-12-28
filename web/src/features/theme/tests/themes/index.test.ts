@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME_ID } from "@/features/theme/types";
 import {
   getBuiltinTheme,
   getDefaultTheme,
   listBuiltinThemes,
 } from "@/features/theme/themes/index";
+import { DEFAULT_THEME_ID } from "@/features/theme/types";
+import { describe, expect, it } from "vitest";
 
 describe("builtin theme registry", () => {
   it("exposes a non-empty list of themes", () => {

@@ -1,14 +1,14 @@
 import { errorMessage } from "@/core/errorMessage";
-import { toast } from "@/ui/toast";
+import { USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
+import { cn } from "@/core/utils";
 import { Icon } from "@/ui/icon";
+import { toast } from "@/ui/toast";
 import {
   Cancel01Icon,
   Copy01Icon,
   MinusSignIcon,
   SquareIcon,
 } from "@hugeicons/core-free-icons";
-import { USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
-import { cn } from "@/core/utils";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createEffect, createSignal, type Element, Show } from "solid-js";
 

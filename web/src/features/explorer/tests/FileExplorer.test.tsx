@@ -9,8 +9,8 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { keepExplorerSpaces, places } from "../lib/places";
 import { FileExplorer, type FileExplorerHandle } from "../FileExplorer";
+import { keepExplorerSpaces, places } from "../lib/places";
 
 const ipc = vi.hoisted(() => ({
   explorerOpen: vi.fn(),

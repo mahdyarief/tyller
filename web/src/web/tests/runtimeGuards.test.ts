@@ -1,17 +1,16 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import {
-  checkStoredTab,
-  TAB_STORAGE_KEY,
-  TAB_CHANNEL,
-} from "../runtime/tabIdentity";
-import { isSessionLost } from "../runtime/sessionRecovery";
+import { describe, expect, it, vi } from "vitest";
 import {
   createTauriInternals,
   decodeRelayPayload,
   fetchWhenStarted,
 } from "../runtime/internals";
-import { vi } from "vitest";
+import { isSessionLost } from "../runtime/sessionRecovery";
+import {
+  checkStoredTab,
+  TAB_CHANNEL,
+  TAB_STORAGE_KEY,
+} from "../runtime/tabIdentity";
 
 const read = (p: string) => readFileSync(p, "utf8");
 

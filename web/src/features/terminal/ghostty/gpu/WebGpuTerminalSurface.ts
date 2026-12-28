@@ -1,7 +1,6 @@
-import type { WebGpuSharedResources } from "./WebGpuSharedResources";
-import type { TerminalSurface } from "@/features/terminal/backend/contracts";
 import { noteTerminalHostResize } from "@/core/terminalResizeGesture";
 import { subscribeTerminalResizeInteraction } from "@/core/terminalResizeInteraction";
+import type { TerminalSurface } from "@/features/terminal/backend/contracts";
 import type { Rgb } from "../core/packedCells";
 import type { GhosttySearchController } from "../search/GhosttySearchController";
 import { DevicePixelRatioMonitor } from "./DevicePixelRatioMonitor";
@@ -11,8 +10,8 @@ import { SurfaceBlink } from "./SurfaceBlink";
 import { SurfaceFit } from "./SurfaceFit";
 import { SurfaceState } from "./SurfaceState";
 import { SurfaceView } from "./SurfaceView";
-import type { RasterBudget } from "./TerminalGlyphMap";
 import type { TerminalFitBounds } from "./TerminalFitQueue";
+import type { RasterBudget } from "./TerminalGlyphMap";
 import {
   devicePixelScale,
   metricsEqual,
@@ -20,6 +19,7 @@ import {
   type TerminalFontMetrics,
   type TerminalGpuTheme,
 } from "./terminalVisuals";
+import type { WebGpuSharedResources } from "./WebGpuSharedResources";
 import {
   createRasterBudget,
   getWebGpuTerminalRuntime,
@@ -28,10 +28,10 @@ import {
   type WebGpuTerminalRuntime,
 } from "./WebGpuTerminalRuntime";
 import {
-  type WebGpuTerminalSurfaceOptions,
-  type WebGpuTerminalSurfaceStats,
   observeHost,
   toError,
+  type WebGpuTerminalSurfaceOptions,
+  type WebGpuTerminalSurfaceStats,
 } from "./webGpuSurfaceDom";
 
 export type {

@@ -1,8 +1,8 @@
-import CoordinatorAccess from "./CoordinatorAccess";
 import { Button } from "@/ui/button";
 import { createEffect, Show } from "solid-js";
-import { CoordinatorChat } from "./CoordinatorChat";
 import { ApprovalMode } from "./ApprovalMode";
+import CoordinatorAccess from "./CoordinatorAccess";
+import { CoordinatorChat } from "./CoordinatorChat";
 import RulesRow from "./RulesRow";
 import { AllowedNotice } from "./TaskRow";
 import type { WorkerSession } from "./WorkerPanel";

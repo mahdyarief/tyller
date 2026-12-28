@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { choose } from "@/ui/tests/choose";
+import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { AgentOrchestrationSection } from "../AgentOrchestrationSection";

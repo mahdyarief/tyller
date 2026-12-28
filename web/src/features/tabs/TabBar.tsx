@@ -6,19 +6,19 @@ import type {
   TabGroup_Serialize as TabGroup,
   WorkspaceEnv,
 } from "@/core/commands";
-import type { TabAgents } from "./TabPresentation";
 import { Icon } from "@/ui/icon";
 import { MenuActions } from "@/ui/menu-items";
 import { MenuPopup } from "@/ui/menu-popup";
 import { Cancel01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
 import { InlineRename } from "../../ui/inline-rename";
+import { DropIndicator, MainTabIcon } from "./TabBarIcons";
+import type { TabAgents } from "./TabPresentation";
 import { TabIcon } from "./TabPresentation";
-import { workspaceAction } from "./workspaceAction";
-import { createTabBarState } from "./tabBarState";
 import { createTabBarDrag } from "./tabBarDrag";
 import { createTabBarMenus } from "./tabBarMenus";
-import { DropIndicator, MainTabIcon } from "./TabBarIcons";
+import { createTabBarState } from "./tabBarState";
+import { workspaceAction } from "./workspaceAction";
 
 /**
  * One strip in two roles. With `groups` it is the top strip, an entry per main

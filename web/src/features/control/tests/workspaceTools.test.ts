@@ -1,10 +1,11 @@
+import { toast } from "@/ui/toast";
 import { expect, it, vi } from "vitest";
 import {
-  workspaceTool,
   selectionReader,
   type ToolView,
+  workspaceTool,
 } from "../workspaceTools";
-import { toast } from "@/ui/toast";
+
 vi.mock("@/ui/toast", () => ({ toast: vi.fn() }));
 function fixture() {
   const v: ToolView = {

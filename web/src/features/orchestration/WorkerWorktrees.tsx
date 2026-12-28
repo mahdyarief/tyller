@@ -1,24 +1,24 @@
-import { LoadingStatus } from "@/ui/loading-status";
-import { Disclosure } from "@/ui/disclosure";
 import {
-  commands,
-  type TaskCreated,
-  type Settings_Serialize,
   type WorktreeCard_Serialize as Card,
+  commands,
   type GitBranchEntry_Serialize,
+  type Settings_Serialize,
+  type TaskCreated,
   type TreeOperation,
 } from "@/core/commands";
-import { listen } from "@tauri-apps/api/event";
-import { useTopic } from "@/core/state";
-import { formatBytes } from "@/core/formatBytes";
-import type { WorkerSession } from "./workerSession";
 import { errorMessage } from "@/core/errorMessage";
+import { formatBytes } from "@/core/formatBytes";
 import { hasFullAccess, isRemoteWorkspace } from "@/core/remoteWorkspace";
-import { lossOf, RemoveWorktree } from "../source-control/RemoveWorktree";
-import { treeState } from "./worktreeCard";
+import { useTopic } from "@/core/state";
 import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
+import { LoadingStatus } from "@/ui/loading-status";
 import { Switch } from "@/ui/switch";
+import { listen } from "@tauri-apps/api/event";
 import { createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { lossOf, RemoveWorktree } from "../source-control/RemoveWorktree";
+import type { WorkerSession } from "./workerSession";
+import { treeState } from "./worktreeCard";
 
 type Props = {
   session?: WorkerSession;

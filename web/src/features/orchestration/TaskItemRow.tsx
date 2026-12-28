@@ -1,6 +1,3 @@
-import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
-import Checkout from "./Checkout";
-import StartWait, { startReason } from "./StartWait";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -8,18 +5,21 @@ import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
-import { ConfirmStop } from "./ConfirmStop";
 import { AttemptContext } from "./AttemptContext";
+import Checkout from "./Checkout";
+import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
+import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
+import { PasteText } from "./PasteText";
+import StartWait, { startReason } from "./StartWait";
 import { TaskDoneMeans } from "./TaskDoneMeans";
 import { TaskNextAction } from "./TaskNextAction";
-import { PasteText } from "./PasteText";
+import type { TaskRowData } from "./TaskRowModel";
+import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
+import { createTaskItemRow } from "./taskItemRowState";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-import { DONE_STATES, pasteStateLine, isTypingPaste } from "./TaskRowModel";
-import type { TaskRowData } from "./TaskRowModel";
-import { createTaskItemRow } from "./taskItemRowState";
 
 export type TaskItemRowProps = {
   task: TaskItem;

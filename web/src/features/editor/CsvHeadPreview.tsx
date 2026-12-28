@@ -1,6 +1,6 @@
 import { commands, type WorkspaceEnv } from "@/core/commands";
-import { delimitedTextKind } from "@/features/editor/lib/csvPreview";
 import { CsvPreview } from "@/features/editor/CsvPreview";
+import { delimitedTextKind } from "@/features/editor/lib/csvPreview";
 import { createEffect, createSignal, Show } from "solid-js";
 
 type HeadResult = { content: string; truncated: boolean; size: number };

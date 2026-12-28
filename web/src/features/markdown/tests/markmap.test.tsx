@@ -1,13 +1,13 @@
-import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { flush } from "solid-js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   markdownMindMap,
   rememberMarkdownView,
 } from "@/features/markdown/lib/markmapView";
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { flush } from "solid-js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { parseMarkmap, updateMarkmap } from "../lib/markmap";
 import { MarkdownPreviewPane } from "../MarkdownPreviewPane";
 import { MarkmapPreview } from "../MarkmapPreview";
-import { parseMarkmap, updateMarkmap } from "../lib/markmap";
 import { parseMarkdown } from "../markdownContent";
 import { renderMarkdown } from "../renderMarkdown";
 

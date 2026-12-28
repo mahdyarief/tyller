@@ -13,11 +13,11 @@ import { Input } from "@/ui/input";
 import { Select } from "@/ui/select";
 import { Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
-import { DIALOG_ACTIONS, Field, FieldLabel } from "./SettingsForm";
-import { FREEBUFF_NOTE, BRIEFS, BRIEF_HELP, AUTOMATIC_NOTE, NO_INTEGRATION, workspaceName } from "./cliAgentOptions";
-import type { BriefChoice } from "./cliAgentOptions";
-import { PermissionFields, launchPreview } from "./PermissionFields";
 import { IconButton } from "./CliAgentRow";
+import type { BriefChoice } from "./cliAgentOptions";
+import { AUTOMATIC_NOTE, BRIEF_HELP, BRIEFS, FREEBUFF_NOTE, NO_INTEGRATION, workspaceName } from "./cliAgentOptions";
+import { launchPreview, PermissionFields } from "./PermissionFields";
+import { DIALOG_ACTIONS, Field, FieldLabel } from "./SettingsForm";
 
 export function AgentDialog(props: {
   agent: AgentProfile;

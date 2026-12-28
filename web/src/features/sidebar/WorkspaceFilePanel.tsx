@@ -1,6 +1,6 @@
-import { SearchInput } from "@/ui/search-input";
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import { commands as editor } from "@/core/editorBindings";
+import { SearchInput } from "@/ui/search-input";
 import {
   createEffect,
   createMemo,

@@ -1,16 +1,16 @@
-import { commands } from "@/core/commands";
 import type {
   SpaceView_Serialize,
   Tab_Serialize,
 } from "@/core/commands";
+import { commands } from "@/core/commands";
 import type { PaneContentRegistry } from "@/features/panes/PaneContent";
 import type { PaneCapabilities } from "@/features/panes/paneRuntime";
 import { ghosttyPtyIdForLeaf } from "@/features/terminal/ghostty/ghosttySession";
 import { cleanup, render } from "@solidjs/testing-library";
 import { type ComponentProps, createSignal, flush, onSettled } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import type { TerminalPane } from "../TerminalPane";
 import { createTerminalFeature } from "../TerminalFeature";
+import type { TerminalPane } from "../TerminalPane";
 
 const { handle, search, drop, shell, blocks, paste, ready } = vi.hoisted(() => ({
   handle: {

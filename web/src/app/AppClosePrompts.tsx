@@ -1,7 +1,7 @@
 import type { AppPanes } from "@/app/AppPanes";
 import { CloseDialog, Prompt } from "@/app/CloseDialog";
-import type { ClosePlan } from "@/core/commands";
 import { reportError } from "@/app/close";
+import type { ClosePlan } from "@/core/commands";
 import { commands } from "@/core/commands";
 import { Show } from "solid-js";
 

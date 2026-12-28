@@ -3,10 +3,10 @@ import { Icon } from "@/ui/icon";
 import "@/ui/scroll-area.css";
 import { AlertCircleIcon, CommandIcon, SearchIcon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
-import { createPaletteSearch } from "./paletteSearch";
-import type { Props } from "./paletteSearch";
+import { KeyHint, PaletteIcon } from "./PaletteDecorations";
 import { createPaletteRows } from "./PaletteRows";
-import { PaletteIcon, KeyHint } from "./PaletteDecorations";
+import type { Props } from "./paletteSearch";
+import { createPaletteSearch } from "./paletteSearch";
 
 const PLACEHOLDER = {
   commands: "Type a command, / for files, > for history, # to find in files",

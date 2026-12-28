@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+
+import type { ChatSnapshot_Serialize as Snapshot } from "@/core/bindings";
 import { render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { expect, it } from "vitest";
 import { Announcement } from "./Announcement";
-import { reply, record } from "./fixtures";
-import type { ChatSnapshot_Serialize as Snapshot } from "@/core/bindings";
+import { record, reply } from "./fixtures";
 
 it("announces new outcomes once and stays quiet on load, chunks and reconnect", () => {
   function snapshot(seq: number, state: Snapshot["state"]): Snapshot {

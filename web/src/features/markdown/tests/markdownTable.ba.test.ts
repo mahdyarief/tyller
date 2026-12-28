@@ -11,9 +11,10 @@ vi.mock("@/features/markdown/lib/tableImageDraw", () => ({
 }));
 
 vi.mock("@/features/markdown/markdownDownloads", () => ({ downloadBlob: vi.fn(), downloadImage: vi.fn() }));
-import { wrapMarkdownTable } from "@/features/markdown/markdownTable";
+
 import { downloadText } from "@/features/markdown/lib/pngClipboard";
 import { downloadBlob } from "@/features/markdown/markdownDownloads";
+import { wrapMarkdownTable } from "@/features/markdown/markdownTable";
 
 afterEach(() => cleanup());
 

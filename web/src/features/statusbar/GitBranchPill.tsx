@@ -2,16 +2,16 @@ import type { ScmSummary_Serialize, WorkspaceEnv } from "@/core/commands";
 import { notifyRepositoryChanged } from "@/core/gitChanges";
 import { Icon } from "@/ui/icon";
 import {
-  gitBranchTitle,
-  gitBranchView,
-  gitWorkspaceKey,
-} from "./lib/gitBranch";
-import {
   ArrowDown01Icon,
   ArrowUp01Icon,
   GitBranchIcon,
 } from "@hugeicons/core-free-icons";
-import { createMemo, createSignal, lazy, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Loading, lazy, Show } from "solid-js";
+import {
+  gitBranchTitle,
+  gitBranchView,
+  gitWorkspaceKey,
+} from "./lib/gitBranch";
 
 const BranchPicker = lazy(
   () => import("@/features/source-control/BranchPicker"),

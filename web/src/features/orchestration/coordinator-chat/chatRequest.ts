@@ -1,5 +1,4 @@
-import { commands, type ChatAction, type ChatReply_Serialize, type ChatRequest } from "@/core/bindings";
-
+import { type ChatAction, type ChatReply_Serialize, type ChatRequest, commands } from "@/core/bindings";
 import { isClear } from "./commands";
 
 // The host journals /clear without allocating a model turn or a recall entry.

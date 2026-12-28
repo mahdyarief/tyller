@@ -9,15 +9,15 @@ import { documentQuery, newDocumentNonce } from "./api";
 import { whenSettled } from "./terminal/hiddenPanes";
 
 export {
-  isStaleRevisionError,
+  createRemoteTabActions,
+  hasPtyInSnapshot,
+  MAX_STALE_RETRIES,
+} from "./remoteTabActions";
+export {
   isConfirmationRequiredError,
   isConflictError,
+  isStaleRevisionError,
 } from "./tabErrors";
-export {
-  MAX_STALE_RETRIES,
-  hasPtyInSnapshot,
-  createRemoteTabActions,
-} from "./remoteTabActions";
 
 export type RemotePane = {
   leafId: number;

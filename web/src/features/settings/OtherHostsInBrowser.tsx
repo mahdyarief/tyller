@@ -16,8 +16,8 @@ import {
   LinkSquare02Icon,
 } from "@hugeicons/core-free-icons";
 import { createSignal, For } from "solid-js";
-import { SettingGroup, SettingRow } from "./SettingsForm";
 import { RowActions } from "./RowActions";
+import { SettingGroup, SettingRow } from "./SettingsForm";
 
 export function OtherHostsInBrowser() {
   const [hosts, setHosts] = createSignal<OtherHost[]>(readOtherHosts());

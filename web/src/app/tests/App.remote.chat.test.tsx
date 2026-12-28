@@ -1,4 +1,11 @@
 // @vitest-environment jsdom
+
+import { setRemoteContext } from "@/core/remoteWorkspace";
+import { CoordinatorChat } from "@/features/orchestration/CoordinatorChat";
+import {
+  record,
+  reply as snapshot,
+} from "@/features/orchestration/coordinator-chat/fixtures";
 import {
   cleanup,
   fireEvent,
@@ -8,12 +15,6 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setRemoteContext } from "@/core/remoteWorkspace";
-import { CoordinatorChat } from "@/features/orchestration/CoordinatorChat";
-import {
-  record,
-  reply as snapshot,
-} from "@/features/orchestration/coordinator-chat/fixtures";
 
 const reply = (options: Parameters<typeof snapshot>[0] = {}) =>
   snapshot({ canAssign: false, canStop: false, ...options });

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
+
 import { flush } from "solid-js";
-import { recalledDraft } from "./recall";
-import { pasteWarning } from "./PasteWarning";
+import { afterEach, expect, it, vi } from "vitest";
 import { commandRows, localCommand } from "./commands";
-import { routeKey, mention } from "./keyRouter";
-import { searchPaths, insertPath } from "./pathCompletion";
+import { mention, routeKey } from "./keyRouter";
+import { pasteWarning } from "./PasteWarning";
+import { insertPath, searchPaths } from "./pathCompletion";
+import { recalledDraft } from "./recall";
 
 const api = vi.hoisted(() => ({
   fsSearch: vi.fn(),

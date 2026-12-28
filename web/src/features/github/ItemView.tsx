@@ -12,8 +12,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { createItem } from "./createItem";
-import { ItemHead } from "./ItemHead";
 import { StateIcon } from "./GitHubIcons";
+import { ItemHead } from "./ItemHead";
 import type { ItemRef } from "./lib/links";
 import { ago, canMerge, problemText } from "./lib/words";
 import { MergeDialog } from "./MergeDialog";

@@ -1,6 +1,6 @@
-import { KeyAction, type KeyEvent } from "@tyller/ghostty-core/protocol";
 import { buildKeyEvent, type KeyboardLike } from "@/features/terminal/ghostty/input/keyRouting";
 import { KEY_MAP } from "@/features/terminal/ghostty/input/keyTable";
+import { KeyAction, type KeyEvent } from "@tyller/ghostty-core/protocol";
 
 /** The phone key row's latched modifiers, applied to its next key. Ported from React namedKey.ts. */
 export type StickyMods = { ctrl: boolean; alt: boolean; shift: boolean };

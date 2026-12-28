@@ -10,11 +10,11 @@ import { createSignal, flush, onCleanup, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approveGroup, errorText, sameReview } from "../approveGroup";
 import WorkerPanel, {
+  type Run,
   type TaskItem,
   type WorkerPanelProps,
   type WorkerRequest,
   type WorkerResult,
-  type Run,
 } from "../WorkerPanel";
 import { DISPLAY_FIELDS, HOST_KEYS, refuseUnknown } from "./hostMember";
 

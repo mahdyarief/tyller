@@ -1,6 +1,6 @@
-import { createSignal } from "solid-js";
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import { dyPrefs } from "@/core/dyPrefs";
+import { createSignal } from "solid-js";
 
 /** A folder Tyller serves at `http://localhost:<port>/` (modules/live_server). */
 export type LiveServerInfo = {

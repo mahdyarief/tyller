@@ -1,4 +1,3 @@
-import { ghosttyWasmPath } from "../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
 import { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import {
@@ -7,6 +6,7 @@ import {
 } from "@/features/terminal/ghostty/GhosttyBlocks";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { ghosttyWasmPath } from "../ghosttyWasmPath";
 
 describe.each(["ghostty-vt", "ghostty-vt-scalar"])(
   "Ghostty command blocks (%s)",

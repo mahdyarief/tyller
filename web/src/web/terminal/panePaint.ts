@@ -1,8 +1,8 @@
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
 import { NO_TEXT_CONTRAST } from "@/features/terminal/ghostty/gpu/textContrast";
 import type { WebGlRendererProfile } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
-import { cursorSpan, followCursorScrollLeft, gridCssSize } from "./view";
 import type { PaneStream } from "./paneStream";
+import { cursorSpan, followCursorScrollLeft, gridCssSize } from "./view";
 
 /** Draws one stream, once per display frame at most. */
 export function createPaint(stream: PaneStream) {

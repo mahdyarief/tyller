@@ -1,4 +1,4 @@
-import { desktopInput, desktopFit, forgetGrid } from "./desktopControl";
+import type { WorkspaceEnv } from "@/core/commands";
 import type { TerminalGpuTheme } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { NativeTerminalInitializationError } from "@/features/terminal/ghostty/initializeTerminalCore";
 import {
@@ -11,6 +11,14 @@ import {
   type PtyOutputStatus,
 } from "@/features/terminal/lib/PtyOutputReceiver";
 import {
+  type Attachment,
+  DisconnectedPaneError,
+  type PtyLifecycleSeam,
+  paneKeyOf,
+  resolvePane,
+  type WorkspaceProjection,
+} from "@/features/terminal/lib/ptyLifecycleSeam";
+import {
   bindLeafPty,
   leafPresentationClass,
   type PtyPresentationClass,
@@ -18,16 +26,8 @@ import {
   unbindLeafPty,
 } from "@/features/terminal/lib/ptyPresentation";
 import { tokenBytes } from "@/features/terminal/lib/ptyWire";
-import {
-  DisconnectedPaneError,
-  paneKeyOf,
-  resolvePane,
-  type Attachment,
-  type PtyLifecycleSeam,
-  type WorkspaceProjection,
-} from "@/features/terminal/lib/ptyLifecycleSeam";
-import type { WorkspaceEnv } from "@/core/commands";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { desktopFit, desktopInput, forgetGrid } from "./desktopControl";
 
 const textEncoder = new TextEncoder();
 const receivers = new Map<number, PtyOutputReceiver>();

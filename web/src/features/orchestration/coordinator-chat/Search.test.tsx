@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { expect, it, vi } from "vitest";
-import { historySearch } from "./Search";
 import { record } from "./fixtures";
+import { historySearch } from "./Search";
 
 it("cancels stale scans, opens the exact message and returns to latest", async () => {
   let finish!: (value: unknown) => void;

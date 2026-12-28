@@ -1,4 +1,3 @@
-import { SearchInput } from "@/ui/search-input";
 import type { KeyBinding, ShortcutId } from "@/core/commands";
 import {
   SHORTCUT_GROUPS,
@@ -10,6 +9,7 @@ import { Button } from "@/ui/button";
 import { AlertDialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import { Kbd, KbdGroup } from "@/ui/kbd";
+import { SearchInput } from "@/ui/search-input";
 import {
   ArrowTurnBackwardIcon,
   Delete02Icon,

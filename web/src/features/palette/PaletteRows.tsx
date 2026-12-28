@@ -2,9 +2,9 @@ import { FileIcon } from "@/ui/file-icon";
 import { ArrowTurnBackwardIcon, TerminalIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 import { FilePath } from "./FilePath";
+import { KeyHint, PaletteIcon, Shortcut } from "./PaletteDecorations";
+import type { createPaletteSearch, Group, Props, Row } from "./paletteSearch";
 import { cancelPaletteQuery } from "./query";
-import type { Props, createPaletteSearch, Group, Row } from "./paletteSearch";
-import { PaletteIcon, Shortcut, KeyHint } from "./PaletteDecorations";
 
 const COMMAND_GROUPS = [
   "General",

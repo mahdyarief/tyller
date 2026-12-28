@@ -1,8 +1,8 @@
-import { Icon } from "@/ui/icon";
 import { cn } from "@/core/utils";
+import { Icon } from "@/ui/icon";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import type { JSX } from "@solidjs/web";
-import { omit, type Element } from "solid-js";
+import { type Element, omit } from "solid-js";
 
 export function Disclosure(props: JSX.IntrinsicElements["details"] & {
   summary: Element;

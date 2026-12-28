@@ -1,7 +1,8 @@
 import { commands } from "@/core/commands";
-import { useTopic } from "@/core/state";
 import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
+import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { bindTerminalWindowFocus } from "@/core/renderScheduling";
+import { useTopic } from "@/core/state";
 import { subscribeWindowPresentation } from "@/core/windowPresentation";
 import { applyTheme, clearTheme } from "@/features/theme/applyTheme";
 import { installLivePageResizeInBrowser } from "@/features/theme/livePageResize";
@@ -18,7 +19,6 @@ import {
   installWindowActivity,
 } from "@/features/theme/windowActivity";
 import { isTauri } from "@tauri-apps/api/core";
-import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import {
   createContext,
   createEffect,

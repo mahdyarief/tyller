@@ -1,10 +1,10 @@
+import type { AgentFocus_Deserialize } from "@/core/commands";
+import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import {
   isPermissionGranted,
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
-import type { AgentFocus_Deserialize } from "@/core/commands";
-import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 
 export type OsNotificationResult = "requested" | "denied" | "failed";
 

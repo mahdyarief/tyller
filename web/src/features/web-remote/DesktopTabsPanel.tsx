@@ -1,9 +1,9 @@
+import { Button } from "@/ui/button";
 import type { TabsSnapshotController } from "@/web/tabs";
 import { activePane } from "@/web/tabs";
 import { RemoteTerminal } from "@/web/terminal/RemoteTerminal";
-import { Button } from "@/ui/button";
-import { createSignal, For, Show, createMemo } from "solid-js";
 import { emitTo } from "@tauri-apps/api/event";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 export type DesktopTabEntry = {
   windowLabel: string;

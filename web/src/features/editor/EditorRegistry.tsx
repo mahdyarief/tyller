@@ -1,6 +1,6 @@
 import type { SpaceMeta_Serialize } from "@/core/commands";
 import type { PaneContentRegistry } from "@/features/panes";
-import { lazy, Loading } from "solid-js";
+import { Loading, lazy } from "solid-js";
 
 const FilePane = lazy(() => import("./FilePane"), { export: "FilePane" });
 

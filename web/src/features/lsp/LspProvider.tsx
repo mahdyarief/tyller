@@ -1,12 +1,12 @@
-import { commands as editorCommands } from "@/core/editorBindings";
 import {
   commands,
   type Settings_Serialize,
   type WorkspaceEnv,
 } from "@/core/commands";
+import { commands as editorCommands } from "@/core/editorBindings";
+import { serverForLanguage } from "@/core/lspPresets";
 import { toast } from "@/ui/toast";
 import type { EditorView } from "@codemirror/view";
-import { serverForLanguage } from "@/core/lspPresets";
 import {
   createContext,
   createEffect,

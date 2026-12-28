@@ -1,7 +1,7 @@
 import { untrack } from "solid-js";
 import { errorText } from "./approveGroup";
+import type { Request, WorkerResult } from "./workerSessionModel";
 import { groupStore, seenGroups, staleSeen } from "./workerSessionModel";
-import type { WorkerResult, Request } from "./workerSessionModel";
 import type { createWorkerSessionState } from "./workerSessionState";
 
 export function createWorkerRequests(state: ReturnType<typeof createWorkerSessionState>) {

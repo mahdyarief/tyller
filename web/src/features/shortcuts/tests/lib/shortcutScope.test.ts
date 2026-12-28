@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
 import {
   shouldDisablePaneSwapShortcut,
 } from "@/features/shortcuts/lib/shortcutScope";
+import { describe, expect, it } from "vitest";
 
 describe("shouldDisablePaneSwapShortcut", () => {
   it.each([

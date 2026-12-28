@@ -1,12 +1,12 @@
-import { desktopInput, desktopFit } from "../../lib/desktopControl";
-import type { GhosttyTerminalModelOptions } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
-import type { TerminalCoreSession } from "../terminalCoreSession";
-import type { PtySession } from "../../lib/ptyBridge";
-import type { BoundedPtyWriter } from "@/features/terminal/lib/BoundedPtyWriter";
+import type { GhosttyTerminalModelOptions } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { NativeInput } from "@/features/terminal/ghostty/input/nativeInput";
+import type { BoundedPtyWriter } from "@/features/terminal/lib/BoundedPtyWriter";
 import { invoke } from "@tauri-apps/api/core";
 import { Key, KeyAction, Mods } from "@tyller/ghostty-core/protocol";
+import { desktopFit, desktopInput } from "../../lib/desktopControl";
+import type { PtySession } from "../../lib/ptyBridge";
+import type { TerminalCoreSession } from "../terminalCoreSession";
 import { NativeTerminalModel } from "./NativeTerminalModel";
 import { NativeFrameReceiver } from "./nativeFrame";
 import { createNativePtyOutput } from "./nativePtyOutput";

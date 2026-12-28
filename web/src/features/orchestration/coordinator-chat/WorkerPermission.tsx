@@ -1,8 +1,8 @@
-import { createEffect, createSignal, Show } from "solid-js";
 import type { ChatAccess_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
-import type { WorkerSession } from "../WorkerPanel";
+import { createEffect, createSignal, Show } from "solid-js";
 import { AskFirstRule } from "../ApprovalMode";
+import type { WorkerSession } from "../WorkerPanel";
 import type { HistoryEntry } from "./history";
 
 // Enabling a fresh Space remounts chat at epoch 1. Keep only the outcome of

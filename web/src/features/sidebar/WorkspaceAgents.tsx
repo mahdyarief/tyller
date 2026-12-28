@@ -1,4 +1,3 @@
-import { statusLabel } from "@/features/orchestration/TaskStatus";
 import {
   type AgentEntity_Serialize,
   commands,
@@ -7,10 +6,11 @@ import {
 import { AGENT_LAUNCHERS } from "@/features/agents";
 import { type ActivityState, foldActivity, groupByTab, stateText } from "@/features/agents/monitor/activity";
 import { AgentMark } from "@/features/header/AgentMark";
+import { isCoordinator } from "@/features/orchestration/coordinatorTab";
+import { statusLabel } from "@/features/orchestration/TaskStatus";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
-import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import type { RemoteTab } from "@/web/tabs";
 import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import {
@@ -21,8 +21,8 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { workspaceAgents, arrangeWorkspaceAgents, lookalikes, StateMark, rowKey, clockTime, formatAge } from "./WorkspaceAgentRows";
-import type { WorkersBoard, Row, Hooks } from "./WorkspaceAgentRows";
+import type { Hooks, Row, WorkersBoard } from "./WorkspaceAgentRows";
+import { arrangeWorkspaceAgents, clockTime, formatAge, lookalikes, rowKey, StateMark, workspaceAgents } from "./WorkspaceAgentRows";
 
 export default function WorkspaceAgents(props: {
   spaceId: string;
@@ -373,9 +373,4 @@ export default function WorkspaceAgents(props: {
 }
 
 export type { WorkersBoard } from "./WorkspaceAgentRows";
-
-export { arrangeWorkspaceAgents } from "./WorkspaceAgentRows";
-
-export { formatAge } from "./WorkspaceAgentRows";
-
-export { workspaceAgents } from "./WorkspaceAgentRows";
+export { arrangeWorkspaceAgents, formatAge, workspaceAgents } from "./WorkspaceAgentRows";

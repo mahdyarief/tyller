@@ -2,10 +2,10 @@ import type { AppPlaces } from "@/app/appPlaces";
 import { reportError } from "@/app/close";
 import { createWindowLifecycle } from "@/app/windowLifecycle";
 import { type CloseTarget, commands } from "@/core/commands";
-import { IS_WINDOWS } from "@/core/platform";
 import { pathBasename } from "@/core/pathParent";
-import { folderSpaceName } from "@/features/spaces/lib/folderSpaceName";
+import { IS_WINDOWS } from "@/core/platform";
 import { activeTerminalCwd } from "@/features/input-bar";
+import { folderSpaceName } from "@/features/spaces/lib/folderSpaceName";
 
 /** Opening a folder, and closing tabs and Spaces. */
 export function createAppFolders(app: AppPlaces) {

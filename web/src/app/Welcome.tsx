@@ -1,4 +1,3 @@
-import { AgentRelease, InstallAgent } from "@/features/agents/AgentRelease";
 import {
   type AgentProfile,
   agentSettings,
@@ -7,6 +6,7 @@ import {
   connectAgentSettings,
   resolveAgentProfiles,
 } from "@/features/agents";
+import { AgentRelease, InstallAgent } from "@/features/agents/AgentRelease";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
