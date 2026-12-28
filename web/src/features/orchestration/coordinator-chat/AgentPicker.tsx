@@ -1,6 +1,6 @@
 import type {
   ChatAgent_Serialize as Agent,ChatModel_Serialize as ChatModel,
-  ChatReason, ChatReply_Serialize, 
+  ChatReason, ChatReply_Serialize,
   ChatChoice_Serialize as Choice,
 } from "@/core/bindings";
 import { Button } from "@/ui/button";

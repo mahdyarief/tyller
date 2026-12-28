@@ -9,8 +9,8 @@
  */
 import type { BuiltinTools } from "./BuiltinTools";
 import {
-  BL, BR, CELL_DIAGONALS, CORNER_DIAGONALS, type Corners, circle, cornerTriangle, type Edge, edgeTriangle, invertMask,LC, LL, LR, ML, MOSAICS,MR, 
-  OCTANTS, type Ring, TL, TR, UC, UL, UR, 
+  BL, BR, CELL_DIAGONALS, CORNER_DIAGONALS, type Corners, circle, cornerTriangle, type Edge, edgeTriangle, invertMask,LC, LL, LR, ML, MOSAICS,MR,
+  OCTANTS, type Ring, TL, TR, UC, UL, UR,
 } from "./legacyComputingTables";
 import type { SpriteMask } from "./SpriteMask";
 import type { SpriteSpec } from "./spriteSpec";
