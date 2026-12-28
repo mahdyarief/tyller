@@ -86,7 +86,8 @@ impl Conversation {
     pub fn start_at(&mut self, seq: u64, floor: u64, cut: Option<&Break>) {
         let prior = self.interrupted.take();
         self.interrupted = cut.map(|cut| {
-            prior.filter(|(turn, _)| turn == &cut.turn)
+            prior
+                .filter(|(turn, _)| turn == &cut.turn)
                 .unwrap_or_else(|| (cut.turn.clone(), floor))
         });
         self.start = seq;
@@ -273,8 +274,11 @@ impl Index {
                         && self.generation < u64::MAX));
         }
         if matches!(r.item, ChatItem::NewConversation) {
-            return r.turn.is_none() && r.request.is_none() && r.source == "you"
-                && self.active.is_none() && self.queued.is_empty();
+            return r.turn.is_none()
+                && r.request.is_none()
+                && r.source == "you"
+                && self.active.is_none()
+                && self.queued.is_empty();
         }
         if let ChatItem::EngineChanged { generation, .. } = r.item {
             return self.active.is_none()

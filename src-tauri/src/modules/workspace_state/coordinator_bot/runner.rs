@@ -115,10 +115,11 @@ impl Writer {
             request: None,
             source: if matches!(
                 item,
-                ChatItem::NewConversation | ChatItem::MemoryUpdated {
-                    author: Some(MemoryAuthor::You),
-                    ..
-                }
+                ChatItem::NewConversation
+                    | ChatItem::MemoryUpdated {
+                        author: Some(MemoryAuthor::You),
+                        ..
+                    }
             ) {
                 "you"
             } else {

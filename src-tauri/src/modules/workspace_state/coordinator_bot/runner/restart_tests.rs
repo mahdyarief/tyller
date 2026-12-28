@@ -383,21 +383,39 @@ fn manual_continue_after_clear_keeps_its_own_goal_and_cannot_seed_the_new_chat()
     let mut w = open();
     w.restore_jobs(&*f).unwrap();
     assert!(w.queue.is_empty());
-    w.continue_reply(&*f, Some((f.context(false), &turn))).unwrap();
+    w.continue_reply(&*f, Some((f.context(false), &turn)))
+        .unwrap();
     let mut job = w.queue.pop_front().unwrap();
     w.prepare(&*f, &mut job).unwrap();
     assert!(job.extra.contains("Review task 7"));
-    w.state(&turn, TurnState::Running, Some("continuing".into())).unwrap();
-    w.append(Some(&turn), ChatItem::Assistant {
-        text: "old followup".into(), partial: false, truncated: false, batch: None,
-    }, Durability::Sync).unwrap();
+    w.state(&turn, TurnState::Running, Some("continuing".into()))
+        .unwrap();
+    w.append(
+        Some(&turn),
+        ChatItem::Assistant {
+            text: "old followup".into(),
+            partial: false,
+            truncated: false,
+            batch: None,
+        },
+        Durability::Sync,
+    )
+    .unwrap();
     w.state(&turn, TurnState::Completed, None).unwrap();
     drop(w);
     let mut w = open();
-    w.submit(&*f, f.context(false), ChatAction::SendMessage {
-        request: "second".into(), text: "finish".into(), generation: 1,
-        images: vec![], choice_revision: None,
-    }).unwrap();
+    w.submit(
+        &*f,
+        f.context(false),
+        ChatAction::SendMessage {
+            request: "second".into(),
+            text: "finish".into(),
+            generation: 1,
+            images: vec![],
+            choice_revision: None,
+        },
+    )
+    .unwrap();
     assert!(!w.awaiting_continue());
     let mut job = w.queue.pop_front().unwrap();
     w.prepare(&*f, &mut job).unwrap();

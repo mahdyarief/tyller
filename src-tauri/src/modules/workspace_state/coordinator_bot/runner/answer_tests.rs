@@ -229,19 +229,35 @@ fn clear_survives_restart_and_preserves_search_and_pending_question() {
         text: text.into(),
         choice_revision: None,
     };
-    w.apply(&*f, f.context(false), message("old", "private old goal")).unwrap();
-    assert_eq!(w.apply(&*f, f.context(true), message("early", "/clear")).err().as_deref(), Some("turn_busy"));
+    w.apply(&*f, f.context(false), message("old", "private old goal"))
+        .unwrap();
+    assert_eq!(
+        w.apply(&*f, f.context(true), message("early", "/clear"))
+            .err()
+            .as_deref(),
+        Some("turn_busy")
+    );
     let old = w.queue.pop_front().unwrap();
     w.state(&old.key.turn, TurnState::Cancelled, None).unwrap();
     drop(w);
     let mut w = open(&c);
-    w.apply(&*f, f.context(true), message("remote", "/clear")).unwrap();
+    w.apply(&*f, f.context(true), message("remote", "/clear"))
+        .unwrap();
     drop(w);
     let mut w = open(&c);
-    w.apply(&*f, f.context(false), message("local", "/clear")).unwrap();
+    w.apply(&*f, f.context(false), message("local", "/clear"))
+        .unwrap();
     let page = w.journal.page(None).unwrap();
-    assert_eq!(page.records.iter().filter(|r| matches!(r.item, ChatItem::NewConversation)).count(), 1);
-    assert!(matches!(w.journal.search("private old goal", None), Ok(ChatReply::Search { hits, .. }) if hits.len() == 1));
+    assert_eq!(
+        page.records
+            .iter()
+            .filter(|r| matches!(r.item, ChatItem::NewConversation))
+            .count(),
+        1
+    );
+    assert!(
+        matches!(w.journal.search("private old goal", None), Ok(ChatReply::Search { hits, .. }) if hits.len() == 1)
+    );
     w.apply(&*f, f.context(true), answer).unwrap();
     drop(w);
     let mut w = open(&c);

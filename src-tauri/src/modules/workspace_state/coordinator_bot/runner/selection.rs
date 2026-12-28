@@ -1,8 +1,8 @@
 use super::*;
 use context::Policy;
 
-mod prepare;
 mod conversation;
+mod prepare;
 pub(super) use conversation::is_clear;
 
 pub(super) struct Job {

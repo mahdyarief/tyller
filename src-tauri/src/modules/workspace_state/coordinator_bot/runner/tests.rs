@@ -492,9 +492,9 @@ fn stale_root_and_activation_are_denied_before_acceptance() {
     assert!(h.data.lock().unwrap().accepted.is_empty());
 }
 
+#[path = "availability_tests.rs"]
+mod availability;
 #[path = "clear_tests.rs"]
 mod clear;
 #[path = "switch_tests.rs"]
 mod switching;
-#[path = "availability_tests.rs"]
-mod availability;

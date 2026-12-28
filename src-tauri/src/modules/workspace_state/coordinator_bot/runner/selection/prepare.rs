@@ -42,7 +42,9 @@ impl Writer {
                 .filter(|cp| !job.restored && cp.matches(job))
                 .map(|cp| cp.thread);
             let floor = start.max(self.memory.floor());
-            let mut page = self.journal.page(previous.then_some(self.selection.conversation.start))?;
+            let mut page = self
+                .journal
+                .page(previous.then_some(self.selection.conversation.start))?;
             if !previous {
                 self.selection.filter_conversation(&mut page);
             }

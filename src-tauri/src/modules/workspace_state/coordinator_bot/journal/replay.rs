@@ -29,7 +29,10 @@ impl Index {
                     .as_ref()
                     .is_none_or(|t| self.active.as_ref() == Some(t));
         }
-        if matches!(r.item, ChatItem::Choice { .. } | ChatItem::NewConversation | ChatItem::EngineChanged { .. }) {
+        if matches!(
+            r.item,
+            ChatItem::Choice { .. } | ChatItem::NewConversation | ChatItem::EngineChanged { .. }
+        ) {
             return self.valid_change(r);
         }
         let Some(t) = r.turn.as_ref() else {
@@ -81,7 +84,11 @@ impl Index {
         self.index_tool(r);
         self.restart.track(r, &self.choices);
         if matches!(r.item, ChatItem::NewConversation) {
-            self.choices.conversation.start_at(r.seq, self.choices.floor, self.restart.interrupted.as_ref());
+            self.choices.conversation.start_at(
+                r.seq,
+                self.choices.floor,
+                self.restart.interrupted.as_ref(),
+            );
             self.choices.floor = r.seq;
         }
         match r.item {
