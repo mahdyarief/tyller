@@ -5,6 +5,17 @@ import { BASE_ID, TMP } from "./agents-tasks-helpers.mjs";
 
 export async function flow(run) {
   const { wide, narrow } = run;
+  // Check restart and cancellation even if the result editor fails to appear.
+  const missingResults = [];
+  const verifyResult = async step => {
+    try {
+      await run.openFile(wide, 1, step);
+    } catch (error) {
+      missingResults.push(step);
+      console.error(`FAIL ${step}: ${error.message}`);
+      await run.shot(`result-failed-${missingResults.length}`);
+    }
+  };
   const widePanel = await run.openPanel(wide);
   const narrowPanel = await run.openPanel(narrow);
 
@@ -113,7 +124,7 @@ export async function flow(run) {
     check(`step 3: ${name} shows the report for review`,
       await run.groupLabel(page, 1) === "Needs you" && (await task.innerText()).includes("CSV import fixed."));
   }
-  await run.openFile(wide, 1, "step 3: running worker");
+  await verifyResult("step 3: running worker");
   run.open("complete");
   await run.waitEvent("step 3: the coordinator completed the task", (e) => e.event === "completed", 20_000);
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
@@ -219,7 +230,7 @@ export async function flow(run) {
     check(`step 7: ${name} says "Tyller restarted, result unknown"`, note7 === "Tyller restarted, result unknown", note7);
   }
 
-  await run.openFile(wide, 1, "step 7: ended worker after the restart");
+  await verifyResult("step 7: ended worker after the restart");
 
   // Step 9, for each host's pages before they close: no New task button.
   const noNewTask = async (pages) => {
@@ -320,4 +331,5 @@ export async function flow(run) {
   if (fs.existsSync(run.eventsFile)) logs.push(...fs.readFileSync(run.eventsFile, "utf8").split("\n"));
   const leaked = logs.filter((line) => line.includes(run.code) || /\b(?:token|cookie)\s*[=:]\s*[A-Za-z0-9_-]{16,}/i.test(line) || /\b[0-9a-f]{40,}\b/i.test(line));
   check("step 9: no token in any log", leaked.length === 0, leaked.slice(0, 2).join(" | ").slice(0, 200));
+  check("reported files opened before and after restart", !missingResults.length, missingResults.join(", "));
 }

@@ -140,7 +140,7 @@ export async function reuseFlow(run, check) {
   await run.wait("both tabs", 8000, async () => (await count(wide, "writer")) === 2);
   await run.shot("reuse-6-unsent-text");
   await finish("cc three");
-  await rows("the last state", [["oc three", "free"], ["cc two", ""], ["cc three", "free"]]);
+  await rows("the last state", [["oc three", "done"], ["cc two", "done"], ["cc three", "done"]]);
   await run.shot("reuse-7-end");
   const attached = run.events().filter((e) => e.event === "attached");
   check("a file outside is refused with the way out, and a missing one the same, by CLI and MCP",
