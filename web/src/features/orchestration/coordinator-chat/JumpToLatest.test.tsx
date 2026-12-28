@@ -77,35 +77,26 @@ it("uses one passive listener, preserves the 32 px rule and follows late layout 
   scroll(32);
   grow(300, 200);
   expect(log.scrollTop).toBe(1600);
-  scroll(33);
-  grow(10);
-  expect(log.scrollTop).toBe(1567);
+  scroll(32);
   expect(jump()).toBeNull();
-  grow(50);
+  scroll(33);
+  expect(jump()).toBeTruthy();
+  grow(60);
+  expect(log.scrollTop).toBe(1567);
   expect(jump()).toBeTruthy();
   cleanup();
   expect(disconnect).toHaveBeenCalledOnce();
 });
 
-it("leaves the reader in place, marks only new text and clears at the end", () => {
+it("shows only the arrow away from the end and leaves the reader in place", () => {
   const { scroll, receive, log, grow } = mount();
-  scroll(100);
-  expect(jump()).toBeNull();
   scroll(101);
-  expect(jump()).toBeTruthy();
-  receive(record(1, "duplicate"));
-  receive({ ...record(2, ""), item: { kind: "turn", state: "running", reason: null } });
-  expect(screen.queryByText("New messages")).toBeNull();
   receive();
   grow(180);
   expect(log.scrollTop).toBe(1099);
-  scroll(50);
-  expect(screen.getByText("New messages")).toBeTruthy();
+  expect(jumpButton().textContent).toBe("");
   scroll(0);
   expect(jump()).toBeNull();
-  scroll(50);
-  receive({ ...record(3, ""), item: { kind: "user", text: "test", fingerprint: "1", images: [] } });
-  expect(screen.getByText("New messages")).toBeTruthy();
 });
 
 it("follows again when the reader sends a message", () => {
@@ -153,7 +144,6 @@ it("leaves an older result at the end of its own page and returns to live histor
   receive();
   grow(70);
   expect(log.scrollTop).toBe(1200);
-  expect(screen.getByText("New messages")).toBeTruthy();
   fireEvent.click(jumpButton());
   await waitFor(() => expect(search.page()).toBeUndefined());
   expect(log.scrollTop).toBe(1270);
@@ -172,5 +162,4 @@ it("lets a reader interrupt a smooth jump and stay put during updates", () => {
   grow(100);
   scroll(100);
   expect(log.scrollTop).toBe(1200);
-  expect(screen.getByText("New messages")).toBeTruthy();
 });

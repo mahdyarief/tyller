@@ -11,7 +11,6 @@ export function latestMessages(
   composer: () => HTMLTextAreaElement | undefined,
 ) {
   const [away, setAway] = createSignal(false);
-  const [unread, setUnread] = createSignal(false);
   let following = true;
   let destination = 0;
   let lastTop = 0;
@@ -20,7 +19,6 @@ export function latestMessages(
     following = true;
     destination = 0;
     setAway(false);
-    setUnread(false);
   }
 
   function measure() {
@@ -39,7 +37,7 @@ export function latestMessages(
     }
     if (gap <= 32) return follow();
     following = false;
-    setAway(gap > el.clientHeight / 3);
+    setAway(true);
   }
 
   function resize() {
@@ -53,10 +51,7 @@ export function latestMessages(
     if (!previous || previous.change.generation !== next.change.generation) {
       follow();
       queueMicrotask(resize);
-    } else if (!unread() && (!following || search.page()) && next.page.records.some(
-      r => r.seq > previous.change.revision &&
-        (r.item.kind === "user" || (r.item.kind === "assistant" && r.item.text)),
-    )) setUnread(true);
+    }
   }
 
   function jump(event: MouseEvent) {
@@ -97,11 +92,10 @@ export function latestMessages(
       };
     });
     return (
-      <Show when={away() || unread() || search.page()}>
+      <Show when={away() || search.page()}>
         <Button variant="outline" size="icon" aria-label="Jump to latest"
-          class={`absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-card dark:bg-card dark:hover:bg-secondary shadow-md pointer-coarse:size-11 ${unread() ? "w-auto gap-1 px-3 pointer-coarse:w-auto" : ""}`}
+          class="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-card dark:bg-card dark:hover:bg-secondary shadow-md pointer-coarse:size-11"
           onMouseDown={event => event.preventDefault()} onClick={jump}>
-          <Show when={unread()}>New messages</Show>
           <Icon icon={ArrowDown02Icon} size={16} aria-hidden="true" />
         </Button>
       </Show>
