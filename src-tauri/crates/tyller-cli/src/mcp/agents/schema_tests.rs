@@ -14,11 +14,11 @@ pub(super) fn max_len(field: &str) -> Option<usize> {
 pub(super) fn optional(op: &str) -> Value {
     match op {
         "agent_spawn" => json!({
-            "title": title(), "model": model(), "task": task_number(),
+            "title": title(), "model": model(), "task": task_number(), "doneMeans": done_means(),
             "placement":placement(),"target":text(200),"newWorker": new_worker()
         }),
         "agent_assign" => {
-            json!({ "title": title(), "task": task_number(),"placement":placement(),"target":text(200) })
+            json!({ "title": title(), "task": task_number(), "doneMeans": done_means(),"placement":placement(),"target":text(200) })
         }
         "task_create" => json!({
             "name": text(64), "title": title(), "brief": text(8192), "doneMeans": note(), "note": note()

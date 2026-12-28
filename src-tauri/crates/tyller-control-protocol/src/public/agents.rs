@@ -46,6 +46,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("placement", 16, false),
             ("target", 200, false),
             ("task", 0, false),
+            ("doneMeans", 0, false),
             ("requestId", 128, false),
             ("newWorker", 0, false),
         ],
@@ -56,6 +57,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("placement", 16, false),
             ("target", 200, false),
             ("task", 0, false),
+            ("doneMeans", 0, false),
             ("requestId", 128, false),
         ],
         "task_create" => &[
@@ -122,7 +124,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             // The host answers a missing provider with the names it can use.
             ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker")
             | ("agent_assign", "title" | "task")
-            | ("agent_spawn" | "agent_assign", "placement" | "target")
+            | ("agent_spawn" | "agent_assign", "placement" | "target" | "doneMeans")
             | ("task_create", "note" | "doneMeans")
             | ("task_update", "status" | "note" | "doneMeans" | "title")
             | ("task_send", "questionRevision")

@@ -73,6 +73,14 @@ fn note() -> Value {
     })
 }
 
+fn done_means() -> Value {
+    json!({
+        "type": "string",
+        "maxLength": 240,
+        "description": "Checks that prove a new task done, on one line. Without them the brief is used. Not used with task.",
+    })
+}
+
 fn annotations(op: &str) -> Option<Value> {
     match op {
         "agent_list" | "agent_status" | "agent_wait" | "task_list" => {
@@ -141,6 +149,7 @@ pub(super) fn tool(op: &str) -> Option<Value> {
                 "placement": placement(),
                 "target": text(200),
                 "task": task_number(),
+                "doneMeans": done_means(),
                 "requestId": text(128),
                 "newWorker": new_worker(),
             }),
@@ -155,6 +164,7 @@ pub(super) fn tool(op: &str) -> Option<Value> {
                 "placement": placement(),
                 "target": text(200),
                 "task": task_number(),
+                "doneMeans": done_means(),
                 "requestId": text(128),
             }),
             json!(["name", "brief", "requestId"]),

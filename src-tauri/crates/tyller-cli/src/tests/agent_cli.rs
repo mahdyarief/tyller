@@ -408,7 +408,7 @@ fn rejects_bad_input_and_duplicates() {
 #[test]
 fn a_refusal_names_every_option_as_typed_and_ends_with_the_form() {
     const SPAWN: &str = "Use: `agent spawn --tab <name> --provider <agent> \
-        --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>] \
+        --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>] [--done-means \"<criteria>\"] \
         [--placement worktree|shared] [--target <branch>] [--model <model>] [--new-worker]`";
     for (args, problems) in [
         (&["agent", "spawn", "--provider", "opencode"][..],
