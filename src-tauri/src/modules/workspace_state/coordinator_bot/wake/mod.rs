@@ -46,7 +46,7 @@ mod follow;
 mod reconcile;
 mod review;
 #[cfg(target_os = "linux")]
-pub(in super::super) use review::request_review;
+pub(in super::super) use review::{finish_review, request_review};
 #[cfg(test)]
 mod access_tests;
 #[cfg(test)]
@@ -205,6 +205,7 @@ impl Writer {
         let mut snapshot = self.journal.snapshot(c.activation)?;
         snapshot.change.activity.clone_from(&self.change.activity);
         snapshot.change.activity_at = self.change.activity_at;
+        snapshot.change.context.clone_from(&self.change.context);
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
@@ -231,7 +232,7 @@ impl Writer {
                 let id = entry.id;
                 let reason = if !catalog.contains(&id) {
                     Some(ChatReason::AgentDisabled)
-                } else if !host.available(id) {
+                } else if !host.installed(c, id) {
                     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
                     let reason = launch::extra::reason(id);
                     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
@@ -251,7 +252,7 @@ impl Writer {
                 let label = entry.label.to_owned();
                 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
                 let label = if id == ChatEngine::OpenClaude && catalog.contains(&id) {
-                    launch::extra::provider::label()
+                    launch::extra::provider::label(policy.as_ref().is_some_and(|p| p.full))
                 } else {
                     label
                 };
@@ -279,7 +280,8 @@ impl Writer {
         };
         snapshot.available = reason.is_none();
         if snapshot.available {
-            snapshot.cli_only = Some(host.cli_only(snapshot.engine));
+            snapshot.cli_only =
+                Some(!policy.as_ref().is_some_and(|p| p.full) && host.cli_only(snapshot.engine));
         }
         let manage = host.current(
             c,
@@ -352,7 +354,7 @@ impl Writer {
         Ok(ChatReply::Snapshot {
             cursor: None,
             delta: None,
-            snapshot,
+            snapshot: Box::new(snapshot),
             access: Some(Box::new(access)),
             engines,
             policy_access,

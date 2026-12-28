@@ -323,3 +323,7 @@ fn author_tracks_only_the_saved_revision_and_receipts_classify_changes() {
     w.blocked = true;
     assert_eq!(read(&mut w).0, Some(MemoryAuthor::Outside));
 }
+
+#[cfg(unix)]
+#[path = "history_tests.rs"]
+mod history_tests;

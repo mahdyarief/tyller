@@ -71,3 +71,13 @@ fn titles_never_expose_arguments_and_updates_keep_the_matching_name() {
         Event::Activity("tool")
     ));
 }
+
+#[test]
+fn passive_compaction_is_not_a_tool() {
+    for bridge in [false, true] {
+        for kind in ["compaction_update", "compaction_summary_chunk"] {
+            let frame = json!({"sessionUpdate":kind,"status":"completed"});
+            assert!(update(&frame, bridge, &mut 0).unwrap().is_none());
+        }
+    }
+}

@@ -27,13 +27,28 @@ pub struct Team {
     /// Last used coordinator agent and its editable start text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinator: Option<CoordinatorSettings>,
-    /// Worker approval mode of this Space; absent means ask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<CoordinatorAccess>,
+    /// Unset Spaces allow worker starts by default.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "deserialize_approval"
     )]
     pub approval: Option<Approval>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CoordinatorAccess {
+    Full,
+    Limited,
+}
+
+impl Team {
+    pub fn full_access(&self) -> bool {
+        self.access != Some(CoordinatorAccess::Limited)
+    }
 }
 
 /// Two modes per Space, chosen by a person. An unknown stored value means ask.
@@ -79,10 +94,10 @@ where
             f.write_str("an optional approval mode")
         }
         fn visit_none<E>(self) -> Result<Self::Value, E> {
-            Ok(None)
+            Ok(Some(Approval::Ask))
         }
         fn visit_unit<E>(self) -> Result<Self::Value, E> {
-            Ok(None)
+            Ok(Some(Approval::Ask))
         }
         fn visit_some<D: serde::Deserializer<'de>>(
             self,
@@ -179,9 +194,9 @@ impl<'de> Deserialize<'de> for Approval {
 }
 
 impl Team {
-    /// The approval mode actually in force; an absent or unknown value means ask.
+    /// The approval mode actually in force; unknown stored values still mean ask.
     pub fn approval_mode(&self) -> Approval {
-        self.approval.unwrap_or_default()
+        self.approval.unwrap_or(Approval::Always)
     }
 }
 

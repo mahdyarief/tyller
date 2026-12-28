@@ -10,7 +10,8 @@ pub const PAGE_BYTES: usize = 256 * 1024;
 pub const SEGMENT_BYTES: usize = 4 * 1024 * 1024;
 pub const WARN_BYTES: u64 = 64 * 1024 * 1024;
 pub const INDEX_TURNS: usize = 200;
-pub const CONTEXT_BYTES: usize = 24 * 1024;
+pub const MEMORY_BYTES: usize = 24 * 1024;
+pub const CONTEXT_BYTES: usize = 96 * 1024;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct SpaceKey {
@@ -244,6 +245,10 @@ pub enum ChatItem {
         truncated: bool,
     },
     Turn {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<super::TurnContext>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stats: Option<super::ReplyStats>,
         state: TurnState,
         reason: Option<String>,
     },
@@ -268,6 +273,7 @@ pub enum ChatItem {
         pending: bool,
         activation: u64,
     },
+    NewConversation,
     EngineChanged {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         effort: Option<String>,
@@ -432,7 +438,7 @@ pub enum ChatReply {
         path: String,
     },
     Snapshot {
-        snapshot: ChatSnapshot,
+        snapshot: Box<ChatSnapshot>,
         #[specta(optional)]
         #[serde(skip_serializing_if = "Option::is_none")]
         cursor: Option<String>,

@@ -9,7 +9,8 @@ const BROKEN: &str = "engine_transport";
 
 pub(in super::super) struct Transport {
     pub(in super::super) child: Child,
-    pub(super) bridge: Option<(Option<super::launcher::Bridge>, tempfile::TempDir)>,
+    pub(in super::super) full: bool,
+    pub(in super::super) bridge: Option<(Option<super::launcher::Bridge>, tempfile::TempDir)>,
     pub(in super::super) image_bytes: usize,
     sent: usize,
     scanned: usize,
@@ -36,8 +37,17 @@ impl Transport {
     }
 
     pub(in super::super) fn open(mut command: Command) -> Result<Self, String> {
+        command.env_clear();
+        Self::launch(command, false)
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub(in super::super) fn owned(command: Command) -> Result<Self, String> {
+        Self::launch(command, true)
+    }
+
+    fn launch(mut command: Command, full: bool) -> Result<Self, String> {
         let child = command
-            .env_clear()
             .process_group(0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -46,6 +56,7 @@ impl Transport {
             .map_err(|_| "engine_spawn_failed")?;
         let this = Self {
             child,
+            full,
             bridge: None,
             image_bytes: 0,
             sent: 0,
@@ -66,7 +77,7 @@ impl Transport {
         }
         serde_json::to_writer(&mut self.input, &message).map_err(|_| BROKEN)?;
         self.input.push(b'\n');
-        if self.input.len() > 2 * LIMIT + self.image_bytes {
+        if self.input.len() > super::super::engine::PROMPT_BYTES + self.image_bytes {
             return Err(BROKEN.into());
         }
         self.flush()
@@ -130,6 +141,9 @@ impl Transport {
 
 impl Drop for Transport {
     fn drop(&mut self) {
+        if self.full {
+            return stop(&mut self.child);
+        }
         // Keep the leader unreaped until signalling the group so its PID cannot be reused.
         unsafe {
             libc::kill(-(self.child.id() as libc::pid_t), libc::SIGKILL);
@@ -137,4 +151,24 @@ impl Drop for Transport {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+// The subreaper handles SIGTERM before its own process group is torn down.
+pub(in super::super) fn stop(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        return;
+    }
+    unsafe {
+        libc::kill(child.id() as i32, libc::SIGTERM);
+    }
+    for _ in 0..100 {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    unsafe {
+        libc::kill(-(child.id() as i32), libc::SIGKILL);
+    }
+    let _ = child.wait();
 }

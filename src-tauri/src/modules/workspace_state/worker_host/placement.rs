@@ -211,7 +211,7 @@ impl ReviewPlacement {
                 .as_ref()
                 .is_some_and(|c| c.task == Some(self.task))
             {
-                return Err("task_busy".into());
+                return Err("worker_still_running".into());
             }
         }
         let Some(plan) = &self.plan else {
@@ -299,6 +299,7 @@ mod tests {
     #[cfg(unix)]
     use crate::modules::git::testutil::git_in;
     use crate::modules::git::testutil::{scratch, TestRepo};
+    mod nested;
 
     #[test]
     fn non_git_batch_requires_explicit_shared_and_never_initializes() {

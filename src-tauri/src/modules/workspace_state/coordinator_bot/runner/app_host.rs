@@ -32,6 +32,17 @@ impl Host for AppHandle {
     fn notes(&self, c: &Context) -> Result<String, String> {
         context::notes(c)
     }
+    fn terminal(&self, c: &Context) -> bool {
+        access::terminal(self, c)
+    }
+    fn installed(&self, c: &Context, engine: ChatEngine) -> bool {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if access::full(c) {
+            return full::binary(engine).is_some();
+        }
+        let _ = c;
+        self.available(engine)
+    }
     fn available(&self, engine: ChatEngine) -> bool {
         engine.entry().is_some_and(|e| e.stream && (e.available)())
     }
@@ -110,7 +121,7 @@ impl Host for AppHandle {
                 && self.bridge_available()
                 && self.current(&job.context, &job.memory_permission()),
         )?;
-        (entry.adapter)(Start {
+        let request = Start {
             app: Some(self.clone()),
             key: job.key.clone(),
             model: job.policy.model.clone(),
@@ -118,7 +129,12 @@ impl Host for AppHandle {
             input,
             resume: job.resume.clone(),
             bridge,
-        })
+        };
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if job.policy.full {
+            return full::start(job.engine, request);
+        }
+        (entry.adapter)(request)
     }
     fn revoke(&self, key: &TurnKey) -> Result<(), String> {
         lifecycle::end(self, key)

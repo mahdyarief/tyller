@@ -1,3 +1,4 @@
+import { workerAction } from "./lab-common.mjs";
 // agents-tasks.mjs --case stopped: what a worker's tab shows after a stop by the
 // coordinator, a stop by the person and an own end, each with and without a report.
 
@@ -51,10 +52,8 @@ export async function stoppedFlow(run, check) {
   };
 
   const panel = await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await panel.getByRole("button", { name: "Start", exact: true }).click();
-  await run.choose(wide, "Worker approval", "Always allow");
-  await panel.getByText("Workers start without asking").waitFor();
+  await run.startFixture(wide, "Codex");
+  await workerAction(wide, { kind: "setApproval", mode: "always" });
 
   await ready("coordinator");
   await look("coordinator-reported");
@@ -89,7 +88,7 @@ export async function stoppedFlow(run, check) {
   await gone("person-reported");
   await look("person-silent");
   await stopInPanel(wide, "person-silent");
-  await closePanel(run, wide);
+  await look("person-silent");
   await shows("person-silent", /Worker stopped by you at \d\d:\d\d/);
   await run.shot("stopped-5-person-silent");
 

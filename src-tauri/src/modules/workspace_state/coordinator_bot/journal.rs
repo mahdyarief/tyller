@@ -27,6 +27,14 @@ pub struct Choices {
     pub remembered: HashMap<ChatEngine, Option<String>>,
     pub pending: Option<(u64, ChatChoice)>,
     pub floor: u64,
+    pub conversation: Conversation,
+}
+
+#[derive(Clone, Default)]
+pub struct Conversation {
+    pub start: u64,
+    // Only an interrupted turn can continue across an idle boundary.
+    pub interrupted: Option<(String, u64)>,
 }
 
 pub struct Message<'a> {
@@ -102,6 +110,8 @@ pub trait Journal: Send {
 }
 
 mod disk;
+#[cfg(unix)]
+pub(super) mod history;
 pub(super) mod media;
 #[cfg(unix)]
 pub(super) mod mindmap;
@@ -342,6 +352,8 @@ impl Journal for Handle {
         let queued = ChatRecord {
             item: ChatItem::Turn {
                 state: TurnState::Queued,
+                context: None,
+                stats: None,
                 reason: caller
                     .map(|c| restart::Origin::encode(c, key.generation))
                     .transpose()?,
@@ -413,6 +425,7 @@ impl Writer {
         (
             self.index.engine.unwrap_or(registry::DEFAULT),
             ChatChanged {
+                context: None,
                 activity: None,
                 activity_at: None,
                 activation_epoch: activation,
@@ -440,6 +453,7 @@ impl Writer {
             if let ChatItem::Turn {
                 state: TurnState::Queued,
                 reason,
+                ..
             } = &mut record.item
             {
                 *reason = None;

@@ -123,14 +123,14 @@ impl Workers {
             can_start,
             can_set_approval,
         )?;
-        let waiting = self.waiting(space, None);
+        let waiting = self.waiting(space, None) + coordinator_bot::pending_actions(space, epoch);
         let panel = self.panels.entry(space.to_owned()).or_insert(Panel {
             epoch,
             revision: 0,
             listed: empty,
-            waiting,
+            waiting: 0,
         });
-        if panel.listed != listed {
+        if panel.listed != listed || panel.waiting != waiting {
             panel.listed = listed;
             panel.revision += 1;
         }
@@ -229,9 +229,8 @@ impl Workers {
                         .and_then(|c| c.provider.clone());
                     let approval = team
                         .as_ref()
-                        .map(|t| t.approval_mode().as_str())
-                        .unwrap_or("ask")
-                        .to_owned();
+                        .map(|t| format!("{}:{}", t.approval_mode().as_str(), t.full_access()))
+                        .unwrap_or_default();
                     let can_start = view.permissions.allows(Permission::Approve);
                     let can_set_approval = view.permissions.allows(Permission::Assign)
                         && view.permissions.allows(Permission::Approve);

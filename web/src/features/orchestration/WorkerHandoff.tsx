@@ -16,7 +16,7 @@ type Props = {
   run: Run;
   disabled: boolean;
   send: (request: WorkerRequest) => Promise<WorkerResult>;
-  onOpen?: (path: string) => void;
+  onOpen?: (path: string, opened?: boolean) => void;
 };
 
 function nextRequestId() {
@@ -41,7 +41,7 @@ export function OpenFileButton(props: {
   ariaLabel?: string;
   disabled: boolean;
   send: Props["send"];
-  onOpen?: (path: string) => void;
+  onOpen?: (path: string, opened?: boolean) => void;
 }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -56,7 +56,7 @@ export function OpenFileButton(props: {
     setBusy(true);
     setError("");
     try {
-      const { path } = await props.send({
+      const { path, opened } = await props.send({
         ...props.scope,
         kind: "resolveArtifact",
         runId: props.runId,
@@ -65,7 +65,8 @@ export function OpenFileButton(props: {
       });
       if (!alive) return;
       if (!path) throw new Error("not_found");
-      props.onOpen?.(path);
+      if (opened) props.onOpen?.(path, true);
+      else props.onOpen?.(path);
     } catch (e) {
       if (alive)
         setError(

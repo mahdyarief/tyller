@@ -7,8 +7,7 @@ export async function smallFlow(run, check) {
   const pages = [["wide", wide], ["narrow", narrow]];
 
   await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await run.panel(wide).getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, "Codex");
   const ready = await run.waitEvent("the coordinator's two tasks", (e) => e.event === "small-ready");
   check("a worker is proposed and both tasks need the person", ready.status === "pending_review" && ready.ok, JSON.stringify(ready));
   await run.wait("both tasks ask", 10_000, async () =>
@@ -91,22 +90,19 @@ export async function smallFlow(run, check) {
   check("a new tab takes the closed tab's Space, without a new one", names("next").length === count && (await shows("next", next)).includes("default"), names("next").join());
 
   await wide.goto(`${run.base}/app/`);
-  const ask = wide.getByRole("alertdialog", { name: "Default is open in another tab on this browser" });
-  await ask.waitFor();
-  await wide.waitForTimeout(1500);
-  check("the first tab says so when it is back, and makes no Space", names("wide").length === count && (await shows("wide", wide)).length === 0, names("wide").join());
-  run.shown = { wide, narrow: next };
-  await run.shot("small-4-woken", run.shown);
+  // Shared Spaces open directly since 0727d227.
+  await run.waitAppReady(wide, "wide");
   await wide.setViewportSize({ width: 390, height: 844 });
+  const picker = wide.locator("button[aria-haspopup=dialog][data-state]:has(>span.truncate)");
+  await picker.waitFor();
+  check("reopening shares Default without a prompt", names("wide").length === count &&
+    latest("wide").activeId === "default" && !(await wide.getByRole("alertdialog").isVisible()));
+  run.shown = { wide, narrow: next };
   await run.shot("small-4-woken-390", run.shown);
-  const inside = await ask.evaluate((el) => [...el.querySelectorAll("button")].every((button) => {
-    const box = button.getBoundingClientRect();
-    return box.x >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
-  }));
-  check("both choices fit at 390 px", inside);
-  await wide.setViewportSize({ width: 1440, height: 900 });
-  await ask.getByRole("button", { name: "New space", exact: true }).click();
-  await run.wait("the first tab has a Space of its own", 10_000, async () => (await shows("wide", wide)).length === 1);
+  await picker.click();
+  await wide.getByRole("button", { name: "New space", exact: true }).click();
+  await run.wait("a new Space is active", 10_000, async () =>
+    names("wide").length === count + 1 && latest("wide").activeId !== "default");
   check("New space gives it one, and the other tab keeps its own", names("wide").length === count + 1 && (await shows("next", next)).includes("default"));
   await wide.goto("about:blank");
   await wide.goto(`${run.base}/app/`);

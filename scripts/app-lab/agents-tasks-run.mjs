@@ -1,3 +1,4 @@
+import { seedWorkerProject, watchWorkerScope } from "./lab-common.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -70,6 +71,7 @@ export class Run {
       fs.mkdirSync(dir, { recursive: true });
     }
     fs.chmodSync(path.join(this.root, "xdg", "run"), 0o700);
+    this.project = seedWorkerProject(this.home);
     const fakebin = path.join(this.home, "fakebin");
     for (const file of fs.readdirSync(FAKES)) {
       const target = path.join(fakebin, file);
@@ -279,6 +281,10 @@ exec "$(dirname "$0")/claude" "$@"
     this.wide = wide;
     this.narrow = narrow;
     await this.alignWindows(wide, narrow);
+    const setup = await this.invokeWithStamp(wide, "wide", "workspace_command", {
+      command: { kind: "setSpaceRoot", spaceId: "default", root: this.project },
+    });
+    if (!setup.ok) throw new Error(setup.error);
     await enableAgents(wide);
   }
 
@@ -350,6 +356,7 @@ exec "$(dirname "$0")/claude" "$@"
 
   async newPage(context, label) {
     const page = await context.newPage();
+    watchWorkerScope(page);
     this.pageLabels.set(page, label);
     page.setDefaultTimeout(15_000);
     page.on("pageerror", (error) => this.pageErrors.push(`${label}: ${error.message}`));

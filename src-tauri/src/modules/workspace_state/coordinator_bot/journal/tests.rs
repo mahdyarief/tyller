@@ -69,6 +69,8 @@ fn append(j: &mut dyn Journal, item: ChatItem) -> u64 {
 }
 fn state(state: TurnState) -> ChatItem {
     ChatItem::Turn {
+        context: None,
+        stats: None,
         state,
         reason: None,
     }
@@ -225,127 +227,7 @@ fn rotation_compacts_deltas_and_preserves_decisions() {
     assert_eq!(prev, 1);
 }
 
-#[test]
-fn restart_at_each_boundary() {
-    for stop in 0..=5 {
-        let f = Fixture::new();
-        let mut j = f.open();
-        f.send(&mut *j, "hello").unwrap();
-        let events = [
-            state(Running),
-            ChatItem::EffectStarted {
-                operation: "start".into(),
-            },
-            answer("visible", true),
-            ChatItem::EffectEnded {
-                receipt: None,
-                operation: "start".into(),
-                success: true,
-            },
-            state(Completed),
-        ];
-        for item in events.into_iter().take(stop) {
-            j.append(record(item), Durability::Checkpoint).unwrap();
-        }
-        drop(j);
-        for _ in 0..2 {
-            let mut j = f.open();
-            let recovered = j.recover().unwrap();
-            assert_eq!(!recovered.queued.is_empty(), stop == 0);
-            assert_eq!(!recovered.uncertain.is_empty(), (1..5).contains(&stop));
-            let snap = j.snapshot(8).unwrap();
-            assert!(!snap.available && !snap.read_only);
-            assert!(snap.active_turn.is_none());
-            assert_eq!(snap.change.activation_epoch, 8);
-            assert_eq!(
-                snap.page
-                    .records
-                    .iter()
-                    .any(|r| matches!(&r.item,ChatItem::Assistant{text,..} if text=="visible")),
-                stop >= 3
-            );
-        }
-    }
-}
-
-#[test]
-fn torn_tail_and_uncommitted_input() {
-    let f = Fixture::new();
-    f.send(&mut *f.open(), "hello").unwrap();
-    let path = f.segment();
-    let data = fs::read(&path).unwrap();
-    fs::write(&path, &data[..data.len() - 3]).unwrap();
-    let mut j = f.open();
-    assert!(j.page(None).unwrap().records.is_empty());
-    assert!(!f.send(&mut *j, "new").unwrap().duplicate);
-    drop(j);
-    fs::OpenOptions::new()
-        .append(true)
-        .open(path)
-        .unwrap()
-        .write_all(b"{")
-        .unwrap();
-    let mut j = f.open();
-    assert!(f.send(&mut *j, "new").unwrap().duplicate);
-    assert!(!j.recover().unwrap().read_only);
-}
-
-#[test]
-fn corrupt_interior_is_read_only() {
-    let f = Fixture::new();
-    let mut j = f.running();
-    append(&mut *j, answer("visible", true));
-    append(&mut *j, state(Completed));
-    drop(j);
-    let path = f.segment();
-    let data = fs::read_to_string(&path)
-        .unwrap()
-        .replace("visible", "damaged");
-    fs::write(path, data).unwrap();
-    let mut j = f.open();
-    assert!(j.recover().unwrap().read_only);
-    assert_eq!(j.page(None).unwrap().records.len(), 3);
-    assert!(j.append(record(state(Failed)), Durability::Sync).is_err());
-}
-
-#[test]
-fn checkpoints_and_generation_survive_index_loss() {
-    let f = Fixture::new();
-    let mut j = f.open();
-    for n in 0..INDEX_TURNS {
-        let t = n.to_string();
-        let mut key = f.key.clone();
-        key.turn = t.clone();
-        j.accept(&t, "text", &key, "desktop", ChatEngine::Codex, None)
-            .unwrap();
-        let mut r = record(state(Cancelled));
-        r.turn = Some(t);
-        j.append(r, Durability::Sync).unwrap();
-    }
-    let path = f.dir().join("index.json");
-    let index: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(index["requests"].as_object().unwrap().len(), INDEX_TURNS);
-    append(
-        &mut *j,
-        ChatItem::EngineChanged {
-            effort: None,
-            generation: 2,
-            handover: None,
-        },
-    );
-    drop(j);
-    for corrupt in [false, true] {
-        if corrupt {
-            fs::write(&path, "bad").unwrap()
-        } else {
-            fs::remove_file(&path).unwrap()
-        }
-        let mut j = f.open();
-        assert_eq!(j.recover().unwrap().generation, 2);
-        assert!(f.send(&mut *j, "old").is_err());
-        assert!(serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap()).is_ok());
-    }
-}
+mod recovery;
 
 #[test]
 fn disk_full_blocks_acknowledgement() {

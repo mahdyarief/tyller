@@ -1,6 +1,12 @@
 use super::*;
 
 impl Stream for Session {
+    fn turn_context(&self) -> Option<&super::super::super::TurnContext> {
+        self.tracker.facts()
+    }
+    fn stats(&self) -> Option<super::super::super::ReplyStats> {
+        self.meter.snapshot()
+    }
     fn before_prompt(&self) -> bool {
         !matches!(self.phase, Phase::Turn | Phase::Running)
     }
@@ -71,5 +77,62 @@ impl Stream for Session {
             }
         }
         Err("uncertain".into())
+    }
+}
+
+impl Session {
+    pub(super) fn observe_context(&mut self, v: Value) {
+        if self.phase == Phase::Turn && self.early.len() < 32 {
+            self.early.push_back(v);
+            return;
+        }
+        let p = &v["params"];
+        let legacy = v["method"] == "thread/compacted" && p["turnId"].is_null();
+        if self.phase != Phase::Running
+            || p["threadId"] != self.thread
+            || (!legacy && p["turnId"] != self.turn)
+        {
+            return;
+        }
+        match v["method"].as_str() {
+            Some("thread/tokenUsage/updated") => {
+                self.meter.total(&p["tokenUsage"]["total"]);
+                self.tracker.codex_usage(&p["tokenUsage"]);
+            }
+            Some("thread/compacted") => self.tracker.codex_legacy(),
+            _ => self
+                .tracker
+                .codex_item(&p["item"], v["method"] == "item/completed"),
+        }
+    }
+    pub(super) fn item(&mut self, item: &Value, done: bool) -> Result<(), String> {
+        match item["type"].as_str() {
+            Some("contextCompaction") => self.tracker.codex_item(item, done),
+            Some("agentMessage") if done => {
+                let key = id(&item["id"])?;
+                if self.finalized.len() >= 1024 {
+                    return Err(INVALID.into());
+                }
+                if self.finalized.insert(key.into()) {
+                    self.commentary_only = item["phase"] == "commentary";
+                    self.pending.push_back(Event::FinalText {
+                        item: key.into(),
+                        text: item["text"].as_str().ok_or(INVALID)?.into(),
+                    });
+                }
+            }
+            Some("reasoning") if !done => self.pending.push_back(Event::Activity("thinking")),
+            Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
+            _ if !self.chat_only && bridge_item(item) => {
+                self.pending.push_back(if done {
+                    Event::Activity("working")
+                } else {
+                    Event::tool(&item["tool"])
+                });
+            }
+            _ if self.io.full => self.pending.push_back(Event::Activity("working")),
+            _ => return Err(DENIED.into()),
+        }
+        Ok(())
     }
 }

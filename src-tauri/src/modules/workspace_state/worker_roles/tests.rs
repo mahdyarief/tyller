@@ -36,17 +36,18 @@ fn sample() -> Team {
         mcp: true,
         models: vec![],
         coordinator: None,
+        access: None,
         approval: None,
     }
 }
 
 #[test]
-fn old_and_damaged_approval_values_mean_ask() {
+fn absent_approval_defaults_to_always_and_damaged_values_mean_ask() {
     let mut value = serde_json::to_value(sample()).unwrap();
     value.as_object_mut().unwrap().remove("approval");
     let team: Team = serde_json::from_value(value).unwrap();
     assert_eq!(team.approval, None);
-    assert_eq!(team.approval_mode(), Approval::Ask);
+    assert_eq!(team.approval_mode(), Approval::Always);
     for (raw, expected) in [
         (serde_json::json!("always"), Approval::Always),
         (serde_json::json!("ask"), Approval::Ask),

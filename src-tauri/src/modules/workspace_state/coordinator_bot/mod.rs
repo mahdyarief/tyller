@@ -7,17 +7,25 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager, Webview};
 use tyller_state::workspace::Orchestration;
 
+mod access;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod acp;
+pub(super) use access::save_settings;
 mod claude;
 mod context;
+mod context_events;
+pub use context_events::*;
 mod contract;
 mod effort;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod full;
 pub(crate) mod image_ipc;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod launch;
 mod memory;
+mod reply_stats;
 pub use contract::*;
+pub use reply_stats::ReplyStats;
 
 /// Same bounded, validated index as a bot turn. Never expose the journal
 /// path, unreviewed legacy notes or a write grant to the terminal.
@@ -108,7 +116,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
             revision,
             text,
             ..
-        } => valid_id(document) && valid_id(revision) && text.len() <= CONTEXT_BYTES,
+        } => valid_id(document) && valid_id(revision) && text.len() <= MEMORY_BYTES,
         ChatAction::MemoryUndo { undo, .. } => valid_id(undo),
         ChatAction::AddImage { data, .. } => {
             data.len() <= journal::media::MAX_IMAGE.div_ceil(3) * 4
@@ -203,6 +211,7 @@ pub(crate) async fn dispatch(
                     rights,
                 ))
             })?;
+        access::check(&app, &context, &request.action)?;
         let mut reply = runner::execute(&app, context, request.action)?;
         if let ChatReply::Snapshot {
             access: Some(access),
@@ -223,6 +232,7 @@ pub mod grant;
 pub mod journal;
 pub(crate) mod lifecycle;
 mod policy;
+pub(super) use policy::pending_actions;
 mod registry;
 mod runner;
 #[cfg(target_os = "linux")]

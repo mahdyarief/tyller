@@ -5,7 +5,7 @@ const PERIOD: Duration = Duration::from_millis(150);
 const POLL: Duration = Duration::from_millis(40);
 const GRACE: Duration = Duration::from_millis(400);
 
-fn activity_time() -> u64 {
+pub(super) fn activity_time() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -50,6 +50,7 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                 )?;
                 host.begin(&job)?;
                 w.selection.clear();
+                w.change.context = None;
                 w.change.activity = None;
                 w.change.activity_at = Some(activity_time());
                 w.active = Some(Active {
@@ -134,7 +135,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             w.stop(&*host)?;
             Ok(!was_live)
         });
+        let mut context = None;
+        let mut stats = None;
         if let Ok(Some(mut s)) = stream {
+            context = s.turn_context().cloned();
+            stats = s.stats();
             if stopped != Ok(false) || matches!(outcome, Outcome::Uncertain) {
                 let _ = s.cancel();
                 if stopped == Ok(true) && !matches!(outcome, Outcome::Completed) {
@@ -222,7 +227,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             }
             let resume = reason.as_deref() == Some("engine_exit");
             let reset = reason.as_deref() == Some(super::super::effort::RESET);
-            w.state(turn, state, reason)?;
+            w.finish_state(turn, state, reason, stats, context)?;
             if reset {
                 w.selection.revision = w.journal.choices()?.revision;
             }
@@ -297,7 +302,13 @@ fn pump(
     let mut first = true;
     loop {
         let event = stream.next(POLL);
-        if !with_writer(slot, |w| live(w, job, host))? {
+        let (active, changed) = with_writer(slot, |w| {
+            Ok((
+                live(w, job, host)?,
+                w.change.context.as_ref() != stream.turn_context(),
+            ))
+        })?;
+        if !active {
             return Ok(Outcome::Interrupted);
         }
         let mut phase = None;
@@ -324,24 +335,18 @@ fn pump(
             }
             Ok(Some(Event::Ended(outcome))) => return Ok(outcome),
             Ok(None) => (),
+            Err(e)
+                if job.policy.full
+                    && matches!(e.as_str(), "invalid_engine_response" | "invalid_frame") =>
+            {
+                return Ok(Outcome::Failed("engine_startup_failed".into()))
+            }
             Err(e) if known_reason(&e).is_some() => return Ok(Outcome::Failed(e)),
             Err(_) if !started => return Ok(Outcome::Failed("engine_startup_failed".into())),
             _ => return Ok(Outcome::Uncertain),
         }
-        if let Some(name) = phase {
-            let change = with_writer(slot, |w| {
-                let now = activity_time();
-                if (w.change.activity.as_deref() == Some(name)
-                    && now.saturating_sub(w.change.activity_at.unwrap_or(0)) < 1000)
-                    || !live(w, job, host)?
-                {
-                    return Ok(None);
-                }
-                w.change.activity_at = Some(now);
-                w.change.activity = Some(name.into());
-                Ok(Some(w.change.clone()))
-            })?;
-            if let Some(change) = change {
+        if changed || phase.is_some() {
+            if let Some(change) = activity(slot, job, host, phase, stream.turn_context())? {
                 host.notify(&job.key.space, &change);
             }
         }
@@ -458,3 +463,6 @@ fn checkpoints_never_publish_unfinished_credentials() {
         "before [Sensitive output withheld] after \n\nsecond"
     );
 }
+
+mod activity;
+use activity::activity;

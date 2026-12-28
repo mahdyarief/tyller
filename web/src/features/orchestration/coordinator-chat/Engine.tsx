@@ -1,3 +1,4 @@
+import { ContextRing, measuredWindow } from "./ContextUsage";
 import { Disclosure } from "@/ui/disclosure";
 import { Checkbox } from "@/ui/checkbox";
 import { Radio } from "@/ui/radio";
@@ -46,7 +47,7 @@ const actions: Record<string, string> = {
     "Tyller could not prepare the isolated engine directory.",
   engine_spawn_failed: "The Python 3 engine supervisor could not start.",
   engine_tool_mismatch: "The local tool list does not match this version of Tyller.",
-  engine_startup_failed: "The engine did not complete its startup handshake.",
+  engine_startup_failed: "The CLI could not start or returned an incompatible response. Check its protocol and retry.",
   engine_launch_failed: "Tyller could not initialize the engine process.",
   engine_version_failed:
     "The CLI reported an unexpected version during startup.",
@@ -79,6 +80,8 @@ const sharingOptions: [boolean, string][] = [
 ];
 
 export function EngineSelector(props: {
+  liveContext?: import("@/core/bindings").TurnContext | null;
+  fullAccess?: boolean;
   snapshot: ChatSnapshot_Serialize;
   disabled: boolean;
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
@@ -254,6 +257,7 @@ export function EngineSelector(props: {
           snapshot={props.snapshot} refresh={props.refresh} first={alternative()} disabled={blocked()}
           choose={id => void select({ agentId: id, modelId: null }, true)} />
       </Show>
+      <div class="flex min-w-0 items-center gap-1 max-sm:gap-0">
       <Show
         keyed
         when={editable() && stamp()}
@@ -269,6 +273,7 @@ export function EngineSelector(props: {
       >
         {(_stamp) => (
           <AgentPicker
+            fullAccess={props.fullAccess}
             triggerRef={props.triggerRef}
             agents={agents()}
             active={active()}
@@ -283,6 +288,8 @@ export function EngineSelector(props: {
           />
         )}
       </Show>
+      <ContextRing value={measuredWindow(props.snapshot, props.access, props.liveContext)} />
+      </div>
       <Show when={props.access?.pending && props.access.pending.agentId !== active().agentId}>
         <p role="status">{!editable() ? "A Space manager must confirm the next agent." : busy() ? "Review after this reply." : "Review the next agent before sending."}</p>
       </Show>

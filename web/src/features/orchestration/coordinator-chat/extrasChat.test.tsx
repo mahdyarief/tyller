@@ -9,7 +9,7 @@ import {
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
-import { reply } from "./fixtures";
+import { record, reply } from "./fixtures";
 import type { ChatRequest } from "@/core/bindings";
 
 const request = vi.hoisted(() => vi.fn());
@@ -161,4 +161,44 @@ it("keeps owner answers separate from composer shortcuts, paste and drops", asyn
     ]),
   );
   expect(composer.value).toBe("Keep draft");
+});
+
+it("starts a new conversation from the list or send button and retains Up recall", async () => {
+  const { input, type, key } = await mount();
+  type("check the queue");
+  key("Enter");
+  await waitFor(() => expect(input.value).toBe(""));
+  const page = reply().snapshot.page;
+  request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind !== "sendMessage") return reply({ page });
+    expect(action.text.trim()).toBe("/clear");
+    if (page.records.length === 1)
+      page.records.push(
+        { ...page.records[0], seq: 2, turn: null, item: { kind: "newConversation" } },
+        { ...record(3, "Fresh reply"), turn: "after" },
+      );
+    return { kind: "changed", change: reply().snapshot.change };
+  });
+  type("/cl");
+  expect(await screen.findByText("Start a new conversation")).toBeTruthy();
+  key("Enter");
+  const divider = await screen.findByText("New conversation");
+  expect(divider.querySelector("time")?.textContent).toMatch(/\d/);
+  expect(screen.getByText("Hello")).toBeTruthy();
+  expect(screen.getByText("Fresh reply")).toBeTruthy();
+  type("/clear ");
+  fireEvent.click(screen.getByText("Send"));
+  await waitFor(() => expect(input.value).toBe(""));
+  expect(screen.getAllByText("New conversation")).toHaveLength(1);
+  key("ArrowUp");
+  expect(input.value).toBe("check the queue");
+});
+
+it("explains the busy refusal without offering delivery retry", async () => {
+  const { type, key } = await mount(true);
+  request.mockRejectedValueOnce("turn_busy");
+  type("/clear");
+  key("Enter");
+  expect(await screen.findByText("Wait for the reply or stop it first.")).toBeTruthy();
+  expect(screen.queryByText("Retry message")).toBeNull();
 });

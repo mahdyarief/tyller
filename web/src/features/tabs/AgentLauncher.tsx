@@ -181,7 +181,7 @@ export function AgentLauncher(props: {
     launching = true;
     setPending(true);
     try {
-      const mode = selected.interactive ?? agentSettings().interactive ?? "ask";
+      const mode = selected.interactive ?? agentSettings().interactive ?? "full";
       if (selected.arguments || mode !== "ask") {
         [request.command] = await commands.agentLaunchPreview(
           selected.id, command, selected.arguments ?? "", scope(), mode, "ask",

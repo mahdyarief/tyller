@@ -29,20 +29,11 @@ impl Index {
                     .as_ref()
                     .is_none_or(|t| self.active.as_ref() == Some(t));
         }
-        if let ChatItem::Choice { pending, .. } = r.item {
-            return r.turn.is_none()
-                && r.request.is_none()
-                && r.source == "host"
-                && (pending
-                    || (self.active.is_none()
-                        && self.queued.is_empty()
-                        && self.engine.unwrap_or(registry::DEFAULT) == r.engine
-                        && self.generation < u64::MAX));
-        }
-        if let ChatItem::EngineChanged { generation, .. } = r.item {
-            return self.active.is_none()
-                && self.queued.is_empty()
-                && self.generation.checked_add(1) == Some(generation);
+        if matches!(
+            r.item,
+            ChatItem::Choice { .. } | ChatItem::NewConversation | ChatItem::EngineChanged { .. }
+        ) {
+            return self.valid_change(r);
         }
         let Some(t) = r.turn.as_ref() else {
             return matches!(&r.item, ChatItem::Worker {run,task,summary}
@@ -56,10 +47,13 @@ impl Index {
             ChatItem::Turn {
                 state: next,
                 reason,
+                stats,
+                context,
             } => {
-                (state.allows(*next)
-                    || (r.source == "bot"
-                        && self.restart.permits(*state, *next, reason.as_deref(), t)))
+                TurnContext::valid_end(*next, *stats, context.as_ref())
+                    && (state.allows(*next)
+                        || (r.source == "bot"
+                            && self.restart.permits(*state, *next, reason.as_deref(), t)))
                     && (*next != Running || self.active.as_ref().is_none_or(|a| a == t))
             }
             ChatItem::EffectEnded { operation, .. } => self
@@ -92,6 +86,14 @@ impl Index {
         self.revision = r.revision;
         self.index_tool(r);
         self.restart.track(r, &self.choices);
+        if matches!(r.item, ChatItem::NewConversation) {
+            self.choices.conversation.start_at(
+                r.seq,
+                self.choices.floor,
+                self.restart.interrupted.as_ref(),
+            );
+            self.choices.floor = r.seq;
+        }
         match r.item {
             ChatItem::Choice {
                 ref effort,
@@ -160,7 +162,7 @@ impl Index {
                     .entry(r.request.clone().unwrap())
                     .or_insert_with(|| (fingerprint.clone(), turn.clone(), r.seq));
             }
-            ChatItem::Turn { state, reason } => {
+            ChatItem::Turn { state, reason, .. } => {
                 if reason.as_deref() == Some(super::super::effort::RESET) {
                     self.choices.effort = None;
                     self.choices.revision = r.seq;
@@ -275,6 +277,8 @@ impl Writer {
                 model: None,
                 item: ChatItem::Turn {
                     state: Uncertain,
+                    context: None,
+                    stats: None,
                     reason: Some(reason.into()),
                 },
             };
@@ -371,7 +375,7 @@ impl Writer {
         for mut r in records {
             // The engine envelope is not an action. Only an unmatched tool
             // claim makes retry unsafe, including after a host restart.
-            if let (Some(turn), ChatItem::Turn { state, reason }) = (&r.turn, &mut r.item) {
+            if let (Some(turn), ChatItem::Turn { state, reason, .. }) = (&r.turn, &mut r.item) {
                 let envelope = format!("{}_turn", r.engine.id());
                 if matches!(state, Failed | Cancelled | Uncertain)
                     && self

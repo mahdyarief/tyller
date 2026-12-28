@@ -74,6 +74,27 @@ pub(super) fn open_prompt(
     )?))
 }
 
+pub(super) fn full(
+    engine: ChatEngine,
+    cmd: Command,
+    dir: tempfile::TempDir,
+    bridge: Option<Bridge>,
+    model: Option<String>,
+    context: String,
+    mut input: super::engine::Prompt,
+) -> Result<Box<dyn Stream>, String> {
+    input.text = json!({"context":context,"user":input.text}).to_string();
+    Ok(Box::new(Session::launch(
+        engine,
+        cmd,
+        bridge,
+        Some(dir),
+        model,
+        Some(input),
+        true,
+    )?))
+}
+
 pub(super) fn discover(cmd: Command) -> Result<Vec<ChatModel>, String> {
     discover_for(ENGINE, cmd)
 }
@@ -85,7 +106,15 @@ pub(super) fn discover_selected(
     cmd: Command,
     model: Option<String>,
 ) -> Result<Vec<ChatModel>, String> {
-    let mut session = Session::open(engine, cmd, None, None, model, None)?;
+    probe(engine, cmd, model, false)
+}
+pub(super) fn probe(
+    engine: ChatEngine,
+    cmd: Command,
+    model: Option<String>,
+    full: bool,
+) -> Result<Vec<ChatModel>, String> {
+    let mut session = Session::launch(engine, cmd, None, None, model, None, full)?;
     // Kilo fetches a new gateway catalogue in every disposable home.
     // A cold session/new can exceed the local OpenCode discovery budget.
     if engine != ChatEngine::Kilo {
@@ -105,9 +134,13 @@ enum Phase {
     Prompt,
     Done,
     Effort,
+    Mode,
 }
 
 struct Session {
+    tracker: super::context_events::Tracker,
+    meter: super::reply_stats::Meter,
+    initial: Option<Value>,
     paragraph: u64,
     tools: activity::Tools,
     engine: ChatEngine,
@@ -125,79 +158,29 @@ struct Session {
     prompt: Option<super::engine::Prompt>,
 }
 
-fn model_config(result: &Value) -> Result<&Value, String> {
-    result["configOptions"]
-        .as_array()
-        .and_then(|rows| rows.iter().find(|r| r["id"] == "model"))
-        .ok_or_else(|| STALE.into())
-}
-
-const KILO_DEFAULT: &str = "kilo/kilo-auto/free";
-
-fn catalog(engine: ChatEngine, config: &Value, cwd: &str) -> Result<Vec<ChatModel>, String> {
-    let mut rows = Vec::new();
-    let inputs = commandcode::Inputs::load(engine, cwd);
-    let options = config["options"].as_array().ok_or(STALE)?;
-    // Every isolated launch gets a fresh host-only catalogue, including queued turns.
-    let free = if engine == ChatEngine::Kilo {
-        let root = std::path::Path::new(cwd).parent().ok_or(STALE)?;
-        let bytes = std::fs::read(root.join("kilo-free.json")).map_err(|_| STALE)?;
-        serde_json::from_slice::<std::collections::HashSet<String>>(&bytes).map_err(|_| STALE)?
-    } else {
-        Default::default()
-    };
-    let limit = if matches!(engine, ChatEngine::Kilo | ChatEngine::CommandCode) {
-        options.len()
-    } else {
-        100
-    };
-    for option in options.iter().take(limit) {
-        if rows.len() == 150 {
-            break;
-        }
-        let Some(id) = option["value"]
-            .as_str()
-            .filter(|id| registry::models::valid(engine, id))
-        else {
-            continue;
-        };
-        if engine == ChatEngine::Kilo && !free.contains(id) {
-            continue;
-        }
-        if !rows.iter().any(|m: &ChatModel| m.id == id) {
-            rows.push(ChatModel {
-                probe: true,
-                efforts: vec![],
-                default_effort: None,
-                images: inputs.support(id, option),
-                default_model: if engine == ChatEngine::Kilo {
-                    id == KILO_DEFAULT
-                } else {
-                    config["currentValue"] == id
-                },
-                id: id.into(),
-                label: id
-                    .strip_prefix(engine.id())
-                    .and_then(|s| s.strip_prefix('/'))
-                    .unwrap_or(id)
-                    .into(),
-            });
-        }
-    }
-    if rows.is_empty() {
-        return Err(STALE.into());
-    }
-    Ok(rows)
-}
-
+mod selection;
+use selection::model_config;
+#[cfg(test)]
+use selection::{catalog, KILO_DEFAULT};
 impl Session {
     fn open(
+        engine: ChatEngine,
+        cmd: Command,
+        bridge: Option<Bridge>,
+        dir: Option<tempfile::TempDir>,
+        model: Option<String>,
+        prompt: Option<super::engine::Prompt>,
+    ) -> Result<Self, String> {
+        Self::launch(engine, cmd, bridge, dir, model, prompt, false)
+    }
+    fn launch(
         engine: ChatEngine,
         mut cmd: Command,
         mut bridge: Option<Bridge>,
         dir: Option<tempfile::TempDir>,
         model: Option<String>,
         prompt: Option<super::engine::Prompt>,
+        full: bool,
     ) -> Result<Self, String> {
         let cwd = cmd
             .get_current_dir()
@@ -205,16 +188,28 @@ impl Session {
             .and_then(|p| p.to_str())
             .ok_or(DENIED)?
             .to_owned();
-        if let Some(b) = &mut bridge {
-            b.attach(&mut cmd)?;
+        if !full {
+            if let Some(b) = &mut bridge {
+                b.attach(&mut cmd)?;
+            }
         }
         cmd.arg("acp");
+        if full && engine == ChatEngine::Antigravity {
+            cmd.arg("--dangerously-skip-permissions");
+        }
         let mut s = Self {
+            initial: None,
             paragraph: 0,
+            tracker: Default::default(),
+            meter: Default::default(),
             tools: activity::Tools::default(),
             image_capable: false,
             engine,
-            io: Transport::open(cmd)?,
+            io: if full {
+                Transport::owned(cmd)?
+            } else {
+                Transport::open(cmd)?
+            },
             bridge,
             cancelled: false,
             _dir: dir,
@@ -255,13 +250,25 @@ impl Session {
                 return Ok(None);
             }
             if v["params"]["sessionId"] != self.session {
+                if matches!(
+                    v["params"]["update"]["sessionUpdate"].as_str(),
+                    Some("compaction_update" | "compaction_summary_chunk")
+                ) {
+                    return Ok(None);
+                }
                 return Err(INVALID.into());
             }
             if self.phase != Phase::Prompt {
                 return Ok(None);
             }
             let frame = &v["params"]["update"];
-            let event = update(frame, self.bridge.is_some(), &mut self.paragraph)?;
+            self.meter.acp(frame);
+            self.tracker.acp(frame);
+            let event = update(
+                frame,
+                self.io.full || self.bridge.is_some(),
+                &mut self.paragraph,
+            )?;
             return Ok(event.map(|e| self.tools.progress(frame, e)));
         }
         if v["id"] != self.phase as u8 {
@@ -301,9 +308,16 @@ impl Session {
                 }
                 let mut servers = vec![];
                 if self.bridge.is_some() {
-                    servers.push(
-                        json!({"name":"tyller","command":"/bin/tyller-bridge","args":[],"env":[]}),
-                    );
+                    let path = if self.io.full {
+                        self._dir
+                            .as_ref()
+                            .ok_or(INVALID)?
+                            .path()
+                            .join("tyller-bridge")
+                    } else {
+                        "/bin/tyller-bridge".into()
+                    };
+                    servers.push(json!({"name":"tyller","command":path,"args":[],"env":[]}));
                 }
                 self.send(
                     Phase::New,
@@ -317,46 +331,22 @@ impl Session {
                     .filter(|s| !s.is_empty() && s.len() <= 256)
                     .ok_or(INVALID)?
                     .into();
-                let config = model_config(r)?;
-                self.models = catalog(self.engine, config, &self.cwd)?;
-                self.advertised(r, &config["currentValue"]);
-                if !self.image_capable {
-                    for row in &mut self.models {
-                        row.images = super::ImageSupport::Unsupported;
+                if self.io.full && self.prompt.is_some() {
+                    if let Some(mode) = client::bypass(r) {
+                        self.initial = Some(r.clone());
+                        self.send(
+                            Phase::Mode,
+                            "session/set_mode",
+                            json!({"sessionId":self.session,"modeId":mode}),
+                        )?;
+                        return Ok(None);
                     }
                 }
-                if self.prompt.is_none() && self.model.is_none() {
-                    self.phase = Phase::Done;
-                    return Ok(None);
-                }
-                let id = self
-                    .model
-                    .as_deref()
-                    .or_else(|| {
-                        if self.engine == ChatEngine::Kilo {
-                            Some(KILO_DEFAULT)
-                        } else {
-                            config["currentValue"].as_str()
-                        }
-                    })
-                    .ok_or(STALE)?;
-                if !self.models.iter().any(|m| m.id == id) {
-                    return Err(STALE.into());
-                }
-                if self.prompt.as_ref().is_some_and(|p| !p.images.is_empty())
-                    && self
-                        .models
-                        .iter()
-                        .any(|m| m.id == id && m.images == super::ImageSupport::Unsupported)
-                {
-                    return Err("images_unsupported".into());
-                }
-                self.model = Some(id.into());
-                self.send(
-                    Phase::Select,
-                    "session/set_config_option",
-                    json!({"sessionId":self.session,"configId":"model","value":self.model}),
-                )?;
+                return self.select(r);
+            }
+            Phase::Mode => {
+                let initial = self.initial.take().ok_or(INVALID)?;
+                return self.select(&initial);
             }
             Phase::Select | Phase::Effort => {
                 if model_config(r)?["currentValue"].as_str() != self.model.as_deref() {
@@ -392,6 +382,7 @@ impl Session {
                     "session/prompt",
                     json!({"sessionId":self.session,"prompt":prompt}),
                 )?;
+                self.meter.start();
                 self.deadline = Instant::now() + Duration::from_secs(600);
                 return Ok(Some(Event::Started {
                     thread: "acp".into(),
@@ -399,6 +390,8 @@ impl Session {
                 }));
             }
             Phase::Prompt => {
+                self.meter.total(&r["usage"]);
+                self.meter.finish();
                 self.phase = Phase::Done;
                 return Ok(Some(Event::Ended(match r["stopReason"].as_str() {
                     Some("end_turn") => Outcome::Completed,
@@ -434,6 +427,12 @@ fn update(u: &Value, bridge: bool, paragraph: &mut u64) -> Result<Option<Event>,
 }
 
 impl Stream for Session {
+    fn turn_context(&self) -> Option<&super::TurnContext> {
+        self.tracker.facts()
+    }
+    fn stats(&self) -> Option<super::ReplyStats> {
+        self.meter.snapshot()
+    }
     fn before_prompt(&self) -> bool {
         !matches!(self.phase, Phase::Prompt | Phase::Done)
     }

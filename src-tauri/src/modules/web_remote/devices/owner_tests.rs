@@ -1342,3 +1342,19 @@ fn a_full_pairing_code_is_marked_once_and_desktop_codes_are_not() {
     let desktop = pairing.start();
     assert_eq!(pairing.consume(&desktop, true), Ok(false));
 }
+
+#[test]
+fn coordinator_terminal_input_requires_current_grant_in_this_space() {
+    let store = DeviceStore::memory();
+    let (info, _) = store.add("view only");
+    let assigned = store
+        .assign_checked(&info.id, 1, ["a".into()].into())
+        .unwrap();
+    assert!(!store.terminal_input(&info.id, assigned.grant_epoch, "a"));
+    let (id, epoch) = granted_with_space(&store, "a");
+    assert!(store.terminal_input(&id, epoch, "a"));
+    assert!(!store.terminal_input(&id, epoch, "b"));
+    assert!(!store.terminal_input(&id, epoch - 1, "a"));
+    assert!(store.revoke(&id));
+    assert!(!store.terminal_input(&id, epoch, "a"));
+}

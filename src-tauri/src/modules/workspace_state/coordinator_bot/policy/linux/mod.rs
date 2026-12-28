@@ -7,7 +7,7 @@ use std::{
 };
 mod execute;
 #[cfg(test)]
-pub(in super::super) use execute::exercise_review;
+pub(in super::super) use execute::{exercise_read, exercise_review};
 mod files;
 mod recipe;
 pub(in super::super) use execute::call;
@@ -80,6 +80,25 @@ struct Entry {
     expires: Instant,
 }
 static RULES: Mutex<Vec<Entry>> = Mutex::new(vec![]);
+pub(in super::super) fn cancel_reviews(ids: &mut Vec<String>) {
+    if !ids.is_empty() {
+        if let Ok(mut rows) = rules() {
+            rows.retain(|e| e.state != State::Pending || !ids.contains(&e.id));
+        }
+        ids.clear();
+    }
+}
+pub(in super::super::super) fn pending_actions(space: &str, epoch: u64) -> usize {
+    rules().map_or(0, |rows| {
+        rows.iter()
+            .filter(|e| {
+                e.state == State::Pending
+                    && e.request.scope.activation == epoch
+                    && e.request.scope.space.id == space
+            })
+            .count()
+    })
+}
 fn rules() -> Result<std::sync::MutexGuard<'static, Vec<Entry>>, String> {
     let mut rows = RULES.lock().map_err(|_| DENY)?;
     rows.retain(|e| e.expires > Instant::now());

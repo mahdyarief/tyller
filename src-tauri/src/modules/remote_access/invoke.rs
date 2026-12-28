@@ -68,13 +68,8 @@ impl SolidAccess {
             }
             "agent_decision_respond" => {
                 self.scoped_doc_tokens(scope)?;
-                let label = self.relay_label_of(scope)?;
-                super::super::workspace_state::cli_decision::respond(
-                    &self.app,
-                    scope,
-                    &label,
-                    args.clone(),
-                )
+                self.relay_label_of(scope)?;
+                super::super::workspace_state::cli_decision::respond(&self.app, scope, args.clone())
             }
             "control_page_turn" => {
                 self.scoped_doc_tokens(scope)?;
@@ -99,13 +94,38 @@ impl SolidAccess {
             "orchestration_workers" => {
                 use super::super::workspace_state::worker_host::{dispatch, Caller};
                 self.scoped_doc_tokens(scope)?;
-                dispatch(
+                let request = &args["request"];
+                let service = self.workspace_service();
+                let opening = request["action"]["kind"] == "resolveArtifact"
+                    && args.get("open").and_then(|v| v.as_bool()) == Some(true);
+                let stamp = opening.then(|| service.remote_stamp()).transpose()?;
+                let mut reply = dispatch(
                     self.app.clone(),
                     Caller::Browser(scope.clone()),
-                    args["request"].clone(),
+                    request.clone(),
                 )
                 .await
-                .map_err(|reason| AccessError::denied(&reason))
+                .map_err(|reason| AccessError::denied(&reason))?;
+                if let Some(stamp) = stamp {
+                    // A worker's checkout can be outside the Space. Only open the
+                    // exact path the host just resolved, never a browser path.
+                    let space = request["spaceId"]
+                        .as_str()
+                        .ok_or_else(|| AccessError::invalid_request("missing space"))?;
+                    let path = reply["path"]
+                        .as_str()
+                        .ok_or_else(|| AccessError::not_found("File not found."))?;
+                    self.check_scope(scope)?;
+                    self.granted_local_root(scope, space)?;
+                    self.use_shown_tab(scope, space)?;
+                    let tab = tyller_state::workspace::OpenTab::launch_file(path.into());
+                    let id = service
+                        .remote_open_scoped_tab(&self.app, space, tab, true, &stamp)?
+                        .ok_or_else(|| AccessError::not_found("File not found."))?;
+                    self.select_for_scope(scope, space, id)?;
+                    reply["opened"] = serde_json::json!(true);
+                }
+                Ok(reply)
             }
             "agent_usage_snapshot" => {
                 use super::super::workspace_state::worker_host::Caller;

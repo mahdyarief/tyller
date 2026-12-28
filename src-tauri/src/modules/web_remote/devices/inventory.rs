@@ -3,6 +3,17 @@
 use super::*;
 
 impl DeviceStore {
+    pub(crate) fn terminal_input(&self, id: &str, epoch: u64, space: &str) -> bool {
+        self.devices.lock().is_ok_and(|devices| {
+            devices.iter().any(|device| {
+                device.id == id
+                    && device.grant_epoch == epoch
+                    && device.grant.input
+                    && device.space_ids.contains(space)
+            })
+        })
+    }
+
     pub fn list(&self) -> Vec<DeviceInfo> {
         let mut list: Vec<_> = self
             .devices

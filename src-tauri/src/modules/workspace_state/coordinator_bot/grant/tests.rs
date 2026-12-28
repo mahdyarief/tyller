@@ -264,6 +264,8 @@ fn mindmap_is_not_a_memory_only_tool() {
     let id = connect(Default::default(), g, 1);
     assert!(!operations(&id).contains(&bot::MINDMAP));
     assert!(!operations(&id).contains(&"ask_owner"));
+    assert!(!operations(&id).contains(&"history_read"));
+    assert!(!ReadTool::History.enabled(false));
     let tool = ReadTool::parse(bot::MINDMAP).unwrap();
     assert!(!tool.enabled(false));
     assert!(tool.enabled(true));

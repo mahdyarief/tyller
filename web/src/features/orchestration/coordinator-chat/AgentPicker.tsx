@@ -37,6 +37,7 @@ export function choiceLabel(agents: Agent[], choice: Choice) {
 }
 
 export function AgentPicker(props: {
+  fullAccess?: boolean;
   triggerRef?: (button: HTMLButtonElement) => void;
   agents: Agent[];
   active: Choice;
@@ -56,6 +57,7 @@ export function AgentPicker(props: {
   const options = createMemo(() => props.agents.map(a => ({
     value: a.id, label: a.label,
     reason: a.available ? undefined
+      : props.fullAccess && a.reason === "launcherUnavailable" ? "Install the CLI on the host or check its PATH."
       : a.reason === "installChanged" ? `Installation changed. ${installRecovery(a.id)}`
       : a.id === "antigravity" && a.reason === "loginRequired" ? "Requires an agy file login. System keyring unavailable here."
       : sandbox[a.id] && a.reason === "launcherUnavailable" ? "Check the pinned install and Linux x64 sandbox"
@@ -140,7 +142,7 @@ export function AgentPicker(props: {
         >
           <span class="sr-only">{label()}</span>
           <ReadyDot ready={!!selected()?.available} />
-          <span aria-hidden="true" class="shrink-0">
+          <span aria-hidden="true" class="truncate">
             {props.next ? "Next · " : ""}{selected()?.label ?? current().agentId}
           </span>
           <span aria-hidden="true" class="truncate text-koma-dim max-sm:hidden">
@@ -157,10 +159,10 @@ export function AgentPicker(props: {
           <p class="px-2.5 text-koma-dim [@media(max-height:480px)]:sr-only">Applies to your next message. Current work continues.</p>
           <ChoiceList label="Agent" value={draft().agentId} options={options()}
             change={(id) => void load(id)} />
-          <Show when={agent()?.available && draft().agentId === "opencode"}>
+          <Show when={!props.fullAccess && agent()?.available && draft().agentId === "opencode"}>
             <p class="px-2.5 text-koma-dim">Uses OpenCode’s public models without your local profile.</p>
           </Show>
-          <Show when={agent()?.available && sandbox[draft().agentId]}>
+          <Show when={!props.fullAccess && agent()?.available && sandbox[draft().agentId]}>
             {(note) => <p class="px-2.5 text-koma-dim">{note()}</p>}
           </Show>
           <div class="border-t border-border">

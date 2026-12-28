@@ -53,9 +53,9 @@ if p['user'].startswith('proposal'):
  assert reply['id']==1 and reply['result']['structuredContent']['status']=='pending'
  send('tool_progress',tool_name='mcp__tyller__agent_spawn')
  if p['user']=='proposal-delay':time.sleep(.3)
-send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
+send('assistant',message=dict(id='a',usage=dict(output_tokens=3),content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
 if p['user']=='progress':send('tool_progress',tool_name='mcp__tyller__task_list')
-send('result',subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
+send('result',usage=dict(output_tokens=0 if p['user']=='zero' else 8),subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
 "#;
 
 fn fake(input: &str) -> Box<dyn Stream> {
@@ -333,5 +333,69 @@ fn both_peers_require_image_blocks_and_unchanged_permission_flags() {
             Ok(Some(Event::Delta { .. }))
         ));
         s.end(Duration::from_millis(400)).unwrap();
+    }
+}
+
+#[test]
+fn full_profile_ignores_startup_hooks_before_binding_the_session() {
+    let mut p = super::protocol::Protocol::new(None, true);
+    p.full = true;
+    p.frame(serde_json::json!({"type":"system","subtype":"hook_started"}))
+        .unwrap();
+    assert!(p.events.is_empty());
+    p.frame(serde_json::json!({"type":"system","subtype":"init","session_id":"fixture","tools":["Read","Shell"]}))
+        .unwrap();
+    assert!(p.events.pop_front().is_some());
+    assert!(p
+        .frame(serde_json::json!({"type":"result","session_id":"other"}))
+        .is_err());
+}
+
+#[test]
+fn both_stream_clis_prefer_nonzero_result_totals_to_message_snapshots() {
+    for (open, input, expected) in [(false, "finish", 8), (true, "zero", 3)] {
+        let mut s = fixture(input, open);
+        while !matches!(
+            s.next(Duration::from_secs(3)).unwrap().unwrap(),
+            Event::Ended(_)
+        ) {}
+        assert_eq!(s.stats().unwrap().output, expected);
+    }
+}
+
+#[test]
+fn passive_boundaries_never_bind_a_session_or_admit_control_requests() {
+    for open in [false, true] {
+        for full in [false, true] {
+            let mut p = Protocol::new(None, true).openclaude(open);
+            p.full = full;
+            p.frame(json!({"type":"system","subtype":"compact_boundary"}))
+                .unwrap();
+            assert!(p.events.is_empty());
+            assert!(p
+                .frame(json!({"type":"control_request","subtype":"compact_boundary"}))
+                .is_err());
+        }
+    }
+}
+
+#[test]
+fn only_bound_root_compaction_is_published() {
+    for open in [false, true] {
+        for full in [false, true] {
+            let mut p = Protocol::new(None, true).openclaude(open);
+            p.full = full;
+            let version = if open { "99.0.0" } else { "2.1.358" };
+            p.frame(json!({"type":"system","subtype":"init","session_id":"root","claude_code_version":version,"permissionMode":"dontAsk","plugins":[],"mcp_servers":[],"tools":[]})).unwrap();
+            let mut frame = json!({"type":"system","subtype":"compact_boundary","session_id":"other","uuid":"key"});
+            p.frame(frame.clone()).unwrap();
+            frame["session_id"] = json!("root");
+            frame["parent_tool_use_id"] = json!("child");
+            p.frame(frame.clone()).unwrap();
+            assert!(p.tracker.facts().is_none());
+            frame["parent_tool_use_id"] = json!(null);
+            p.frame(frame).unwrap();
+            assert_eq!(p.tracker.facts().unwrap().compactions.len(), 1);
+        }
     }
 }

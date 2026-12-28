@@ -445,3 +445,54 @@ fn effort_is_checked_against_the_turn_catalog() {
         }
     }
 }
+
+#[test]
+fn usage_is_correlated_and_never_enqueued_as_activity() {
+    let mut s = fake(&[
+        THREAD,
+        TURN,
+        r#"
+event('turn/started',turn=dict(id='turn'))
+for turn,n in [('turn',3),('turn',11),('turn',11),('other',500)]:
+    event('thread/tokenUsage/updated',turnId=turn,tokenUsage=dict(total=dict(outputTokens=n),last=dict(outputTokens=8)))
+"#,
+        DONE,
+    ]);
+    assert!(matches!(s.next(WAIT), Ok(Some(Event::Started { .. }))));
+    assert!(matches!(s.next(WAIT), Ok(Some(Event::Ended(_)))));
+    assert_eq!(s.stats().unwrap().output, 11);
+}
+
+#[test]
+fn passive_compaction_does_not_block_the_answer_or_authorize_tools() {
+    let notice = r#"
+event('item/started',turnId='turn',item=dict(type='contextCompaction',id='c'))
+event('thread/compacted',turnId='turn')
+event('item/completed',turnId='turn',item=dict(type='contextCompaction',id='c'))
+"#;
+    let mut s = fake(&[
+        THREAD,
+        TURN,
+        notice,
+        r#"
+event('item/completed',turnId='turn',item=dict(type='agentMessage',id='a',text='ok'))
+event('turn/completed',turn=dict(id='turn',status='completed',items=[dict(type='contextCompaction',id='c')]))
+"#,
+    ]);
+    assert!(matches!(s.next(WAIT), Ok(Some(Event::Started { .. }))));
+    assert!(matches!(s.next(WAIT), Ok(Some(Event::FinalText { .. }))));
+    assert!(matches!(
+        s.next(WAIT),
+        Ok(Some(Event::Ended(Outcome::Completed)))
+    ));
+    assert_eq!(s.turn_context().unwrap().compactions.len(), 1);
+    assert_eq!(
+        error(&[
+            THREAD,
+            TURN,
+            notice,
+            "event('item/started',turnId='turn',item=dict(type='unknownTool'))\n"
+        ]),
+        "engine_operation_denied"
+    );
+}

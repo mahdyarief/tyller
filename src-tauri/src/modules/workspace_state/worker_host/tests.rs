@@ -1946,7 +1946,10 @@ fn browser_rights_refuse_missing_rights_and_a_revocation_ends_the_allowance() {
         .unwrap(),
         rights,
     };
-    let team = Team::default();
+    let team = Team {
+        approval: Some(Approval::Ask),
+        ..Team::default()
+    };
     let verify = |proof: &allow::CallerProof, meta: &SpaceMeta| match proof {
         allow::CallerProof::Browser(scope) => {
             let rights = browser_rights(&devices, scope, meta)?;

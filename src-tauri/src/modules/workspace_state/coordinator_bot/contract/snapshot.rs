@@ -5,6 +5,9 @@ use super::*;
 pub struct ChatChanged {
     #[specta(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<super::super::TurnContext>,
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
     #[specta(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]

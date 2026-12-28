@@ -1,3 +1,5 @@
+import { latestMessages } from "./coordinator-chat/JumpToLatest";
+import { RunningWorkers } from "./coordinator-chat/RunningWorkers";
 import { ownerQuestions } from "./coordinator-chat/OwnerQuestion";
 import { blockFileNavigation } from "./coordinator-chat/pathDrop";
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
@@ -6,7 +8,7 @@ import { historySearch } from "./coordinator-chat/Search";
 import { DeliveryNotice, MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { ImageFilePicker } from "@/ui/image-file-picker";
 import { recalledDraft } from "./coordinator-chat/recall";
-import { localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
+import { isClear, localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
 import { PasteWarning, pasteWarning } from "./coordinator-chat/PasteWarning";
 import { intake } from "./coordinator-chat/attachments/intake";
 import { ImageStrip } from "./coordinator-chat/attachments/Photo";
@@ -30,7 +32,7 @@ import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import type { WorkerSession } from "./WorkerPanel";
 import { fallbackStatus, prepend, resumeAction, rows } from "./coordinator-chat/history";
 import type { ChatAccess_Serialize, ChatAction, ChatChanged, WakeStatus_Serialize, ChatSnapshot_Serialize, ChatPage_Serialize } from "@/core/bindings";
-import { chatRequest } from "./coordinator-chat/chatRequest";
+import { acceptedTurn, chatRequest } from "./coordinator-chat/chatRequest";
 export { chatRequest };
 export interface CoordinatorChatProps {
   session?: WorkerSession;
@@ -83,6 +85,8 @@ function Conversation(props: CoordinatorChatProps) {
   let cursor: string | undefined;
   let log: HTMLDivElement | undefined;
   const search = historySearch(request, () => log);
+  let composer: HTMLTextAreaElement | undefined;
+  const latest = latestMessages(() => log, search, () => composer);
   const viewed = () => search.page() ?? history();
   const displayed = createMemo(() => search.page() ? rows(viewed().records) : entries());
   onCleanup(() => { disposed = true; serial++; });
@@ -111,8 +115,7 @@ function Conversation(props: CoordinatorChatProps) {
       if (!reset && next.change.revision < (previous?.change.revision ?? 0)) throw Error();
       if (again && hint?.activationEpoch === scope.activationEpoch && next.change.revision < hint.revision) return;
       cursor = result.cursor ?? undefined;
-      const follow =
-        !log || log.scrollHeight - log.scrollTop - log.clientHeight < 32;
+      latest.received(previous, next);
       setHistory((old) => reset ? next.page : mergeWindow(old, next.page));
       setAccess(result.access ?? undefined);
       setSnapshot(next);
@@ -133,10 +136,6 @@ function Conversation(props: CoordinatorChatProps) {
       }
       setReady(true);
       setFailed(false);
-      if (follow && !search.page())
-        queueMicrotask(() => {
-          if (log) log.scrollTop = log.scrollHeight;
-        });
     } catch {
       if (id === serial && !again) { search.close(); setFailed(true); }
     } finally {
@@ -171,8 +170,8 @@ function Conversation(props: CoordinatorChatProps) {
     },
   );
   // Saving Space permissions changes readiness without adding chat records.
-  createEffect(() => props.session?.catalog?.()?.mcp, (mcp, previous) => {
-    if (previous !== undefined && mcp !== previous) refresh();
+  createEffect(() => [props.session?.catalog?.()?.mcp, props.session?.catalog?.()?.access] as const, ([mcp, mode], old) => {
+    if (old && (mcp !== old[0] || mode !== old[1])) refresh();
   });
   // A remote stream can miss the final change. Recheck only a stalled turn,
   // resetting the timer on streamed progress and stopping on disconnect.
@@ -200,6 +199,7 @@ function Conversation(props: CoordinatorChatProps) {
       else setHistory((old) => prepend(old, result.page, before));
       queueMicrotask(() => {
         if (log) log.scrollTop += log.scrollHeight - height;
+        latest.measure();
       });
     } catch {
       setNotice("Could not load earlier messages. Try again.");
@@ -224,20 +224,19 @@ function Conversation(props: CoordinatorChatProps) {
   }
   const writable = () => snapshot() && !snapshot()?.readOnly;
   const space = () => props.session?.props.name || "this Space";
+  const canApprove = () => !!(manager() && writable() && snapshot()?.canAssign && access()?.rights.approve !== false);
   const canSend = () => writable() && snapshot()?.canAssign === true && snapshot()?.available &&
     (access()?.ready ?? true) && (access()?.rights.send ?? true);
-  const canStop = () =>
-    writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
+  const canStop = () => writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
   const warning = createMemo(() => pasteWarning(draft()));
   const stale = () => retry() && retry()?.generation !== snapshot()?.change.generation;
   const attached = () => media.items().length > 0;
   const intakeFiles = intake(media, remote, () => snapshot()?.change.generation ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
   const enabled = (text = draft()) =>
-    active() &&
-    !busy() &&
-    canSend() &&
-    !hold() &&
-    (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId) &&
+    active() && !busy() && canSend() &&
+    (isClear(text)
+      ? !attached()
+      : !hold() && (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId)) &&
     !stale() &&
     (!!text.trim() || attached()) &&
     (!attached() || (access()?.choiceRevision != null) &&
@@ -267,18 +266,17 @@ function Conversation(props: CoordinatorChatProps) {
     setBusy(true);
     setNotice("");
     try {
-      if (action.kind === "sendMessage") { media.setSending(true); submitted(); }
-      const result = await chatRequest(scope, action);
+      if (action.kind === "sendMessage") { media.setSending(true); submitted(); latest.sent(); }
+      const result = await request(action);
       if (action.kind === "sendMessage") {
-        if (result.kind !== "accepted" || result.request !== action.request)
-          throw Error();
-        sent.add(result.turn);
-        accepted(action);
+        const turn = acceptedTurn(action, result);
+        if (turn) sent.add(turn);
+        accepted(isClear(action.text) ? { text: "" } : action);
         media.clear();
       } else if (result.kind !== "changed") throw Error();
     } catch (error) {
       if (action.kind === "sendMessage") {
-        const reason = !retry() && rejectionReason(error);
+        const reason = !retry() && (rejectionReason(error) ?? (isClear(action.text) && "Couldn’t start a new conversation."));
         if (reason) {
           rejected(action.text);
           setNotice(reason);
@@ -296,13 +294,9 @@ function Conversation(props: CoordinatorChatProps) {
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   const questions = ownerQuestions(scope, () => props.session?.catalog?.()?.tasks ?? [], displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
-  let composer: HTMLTextAreaElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
-    if (focus) queueMicrotask(() => {
-      composer?.focus({ preventScroll: true });
-      if (log) log.scrollTop = log.scrollHeight;
-    });
+    if (focus) queueMicrotask(() => composer?.focus({ preventScroll: true }));
   });
   return (
     <section onDragOver={blockFileNavigation} onDrop={blockFileNavigation} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
@@ -363,9 +357,7 @@ function Conversation(props: CoordinatorChatProps) {
               : "Loading chat…"}
         </div>
         <Show when={failed() && connection()}>
-          <Button variant="outline" onClick={refresh}>
-            Retry
-          </Button>
+          <Button variant="outline" onClick={refresh}>Retry</Button>
         </Show>
       </Show>
       <Show when={snapshot()}>
@@ -389,51 +381,53 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
-            <div
-              ref={log}
-              role="log"
-              aria-label="Chat history"
-              aria-live="off"
-              class="mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1 select-text overflow-y-auto [overflow-anchor:none]"
-            >
-              <Show when={viewed().nextBefore !== null}>
-                <Button
-                  variant="ghost"
-                  disabled={paging() || !active()}
-                  onClick={() => void older()}
-                >
-                  Load earlier messages
-                </Button>
-              </Show>
-              <For
-                each={displayed()}
-                keyed={(r) => r.seq}
-                fallback={
-                  <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
-                    fill={(text) => { setDraft(text); composer?.focus(); }} />
-                }
-              >
-                {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
-                  activity={current().activeTurn === row().record.turn ? progress()?.activity : undefined}
-                  activityAt={current().activeTurn === row().record.turn ? progress()?.activityAt : undefined}
-                  review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
-                  resume={canSend() && !current().activeTurn ? (r) => void request(resumeAction(r, current().change.generation))
-                    .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
-                  compose={canSend() ? () => composer?.focus() : undefined}
-                  switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
-              </For>
-              <questions.Earlier />
-              <Show when={!search.page() && fallbackStatus(current(), history())}>
-                {(status) => <p role="status" aria-live="off">{status()}</p>}
-              </Show>
+            <div class="relative mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1">
+              <div ref={log} role="log" aria-label="Chat history" aria-live="off"
+                class="h-full select-text overflow-y-auto [overflow-anchor:none]">
+                <div class={displayed().length ? "flow-root" : "h-full"}>
+                  <Show when={viewed().nextBefore !== null}>
+                    <Button
+                      variant="ghost"
+                      disabled={paging() || !active()}
+                      onClick={() => void older()}
+                    >
+                      Load earlier messages
+                    </Button>
+                  </Show>
+                  <For
+                    each={displayed()}
+                    keyed={(r) => r.seq}
+                    fallback={
+                      <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
+                        fill={(text) => { setDraft(text); composer?.focus(); }} />
+                    }
+                  >
+                    {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow canApprove={canApprove()} scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                      liveContext={current().activeTurn === row().record.turn ? progress()?.context : undefined}
+                      activity={current().activeTurn === row().record.turn ? progress()?.activity : undefined}
+                      activityAt={current().activeTurn === row().record.turn ? progress()?.activityAt : undefined}
+                      review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
+                      resume={canSend() && !current().activeTurn ? (r) => void request(resumeAction(r, current().change.generation))
+                        .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
+                      compose={canSend() ? () => composer?.focus() : undefined}
+                      switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
+                  </For>
+                  <questions.Earlier />
+                  <Show when={!search.page() && fallbackStatus(current(), history())}>
+                    {(status) => <p role="status" aria-live="off">{status()}</p>}
+                  </Show>
+                </div>
+              </div>
+              <latest.Jump />
             </div>
             <div class="mx-auto max-h-[42%] w-full max-w-3xl shrink-0 overflow-y-auto empty:hidden">
               <Show when={props.session?.key}>
                 {(key) => <DecisionSlot follow={wake()?.follow?.enabled} agents={access()?.agents} sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
               </Show>
-              <Show when={active() && manager() && writable() && current().state === "awaitingApproval"}>
-                <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
-                  canApprove={access()?.rights.approve} request={request} />
+              <Show when={active() && current().state === "awaitingApproval"}>
+                <Show when={canApprove()} fallback={<p class="text-koma-dim">The Space owner needs to approve this action.</p>}>
+                  <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh} canApprove request={request} />
+                </Show>
               </Show>
               <Show when={active() && canSend() && !current().activeTurn && access()}>
                 {(value) => <WorkerPermission follow={wake()?.follow?.enabled} session={props.session} access={value()} spaceId={scope.spaceId}
@@ -452,12 +446,14 @@ function Conversation(props: CoordinatorChatProps) {
                 <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { media.clear(); setDraft(""); }} />
               </Show>
             </Show>
-            <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(28%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <RunningWorkers session={props.session} />
+            <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(36%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={current().change.generation} />
                 <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
                   connected={active()} draft={draft()} edit={setDraft} phone={phone}
-                  context={{ recall, manage: !!access()?.rights.manage, place: props.session?.props.rules,
+                  context={{ recall, clear: attached() ? undefined : () => void mutate(false, "/clear"),
+                    manage: !!access()?.rights.manage, place: props.session?.props.rules,
                     tasks: props.toggleTasks, model: () => picker?.click(), search: () => openChatSearch(searchTrigger),
                     settings: () => openChatSettings(searchTrigger) }}
                   readonly={busy() || !!retry()}
@@ -467,6 +463,8 @@ function Conversation(props: CoordinatorChatProps) {
               <Show when={active() && snapshot()}>
                 {(current) => (
                   <EngineSelector
+                    liveContext={progress()?.context}
+                    fullAccess={props.session?.catalog?.()?.access !== "limited"}
                     access={access()}
                     onHold={setHold}
                     notReady={!canSend()}

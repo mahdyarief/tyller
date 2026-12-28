@@ -218,7 +218,7 @@ it("folds routine steps but keeps approvals and failed operations visible", () =
     turn(3, "awaitingApproval"),
   ]);
   expect(screen.getByText("1 step").closest("details")?.open).toBe(false);
-  expect(screen.getByText("Waiting for approval").closest("details")).toBeNull();
+  expect(screen.getByText("Waiting for approval from the Space owner").closest("details")).toBeNull();
   expect(screen.getByText(/Failed · assign/).closest("details")).toBeNull();
 });
 

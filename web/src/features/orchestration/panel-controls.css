@@ -83,6 +83,7 @@
     row-gap: 16px;
   }
 
+  .agents-ui .agents-task-head,
   .agents-ui .agents-task-list {
     row-gap: 16px;
   }
@@ -185,4 +186,9 @@
 
 .dark .task-pill:is([data-label="Question"], [data-label="Needs you"], [data-label="Needs check"], [data-label="Waiting for approval"], [data-label="Waiting for input"]) {
   color: var(--color-amber-200);
+}
+
+/* The workers popover opens over the transcript on short screens. */
+section:has(> div > [data-running-workers][aria-expanded="true"]) [aria-label="Jump to latest"] {
+  display: none;
 }

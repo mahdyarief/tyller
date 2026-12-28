@@ -5,7 +5,7 @@ import { Select } from "@/ui/select";
 import { createEffect, createSignal, Show } from "solid-js";
 
 const labels = { ask: "Ask", auto: "Auto", full: "Full access" };
-const defaults = { interactive: "ask", workers: "full" } as const;
+const defaults = { interactive: "full", workers: "full" } as const;
 const inherited = (key: keyof Modes) => agentSettings()[key] ?? defaults[key];
 
 export function launchPreview(agent: () => AgentProfile, row = false) {

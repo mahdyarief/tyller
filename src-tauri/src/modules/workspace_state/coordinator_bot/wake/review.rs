@@ -3,7 +3,10 @@
 use super::*;
 
 #[cfg(target_os = "linux")]
-pub(in super::super::super) fn request_review(key: &TurnKey, id: &str) -> Result<(), String> {
+fn with_turn(
+    key: &TurnKey,
+    update: impl FnOnce(&mut Writer) -> Result<(), String>,
+) -> Result<(), String> {
     let slot = SPACES
         .lock()
         .map_err(|_| BLOCKED)?
@@ -19,7 +22,64 @@ pub(in super::super::super) fn request_review(key: &TurnKey, id: &str) -> Result
     {
         return Err(STALE.into());
     }
-    w.pause_for_review(id)
+    update(w)?;
+    let change = w.refresh()?;
+    let host = w.host.as_ref().and_then(|h| h.upgrade());
+    drop(guard);
+    if let Some(host) = host {
+        host.notify(&key.space, &change);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub(in super::super::super) fn request_review(
+    key: &TurnKey,
+    id: &str,
+    insert: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    with_turn(key, |w| {
+        insert()?;
+        if w.reviews.is_empty() {
+            w.pause_for_review(id)?;
+            w.append(
+                Some(&key.turn),
+                ChatItem::Turn {
+                    context: None,
+                    stats: None,
+                    state: TurnState::AwaitingApproval,
+                    reason: None,
+                },
+                Durability::Sync,
+            )?;
+            w.change.activity = None;
+        }
+        w.reviews.push(id.to_owned());
+        Ok(())
+    })
+}
+
+#[cfg(target_os = "linux")]
+pub(in super::super::super) fn finish_review(key: &TurnKey, id: &str) -> Result<(), String> {
+    with_turn(key, |w| {
+        w.reviews.retain(|v| v != id);
+        if w.reviews.is_empty() {
+            // This is the same launch. Do not charge another automatic turn.
+            w.append(
+                Some(&key.turn),
+                ChatItem::Turn {
+                    context: None,
+                    stats: None,
+                    state: TurnState::Running,
+                    reason: Some("review_finished".into()),
+                },
+                Durability::Sync,
+            )?;
+            w.change.activity = None;
+            w.change.activity_at = Some(drive::activity_time());
+        }
+        Ok(())
+    })
 }
 
 impl Writer {

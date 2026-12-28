@@ -215,3 +215,58 @@ fn ask_owner_answer_is_not_requeued_by_restore_jobs() {
         1
     );
 }
+
+#[test]
+fn clear_survives_restart_and_preserves_search_and_pending_question() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let answer = ask(&c, false);
+    let mut w = open(&c);
+    let message = |id: &str, text: &str| ChatAction::SendMessage {
+        generation: 1,
+        request: id.into(),
+        images: vec![],
+        text: text.into(),
+        choice_revision: None,
+    };
+    w.apply(&*f, f.context(false), message("old", "private old goal"))
+        .unwrap();
+    assert_eq!(
+        w.apply(&*f, f.context(true), message("early", "/clear"))
+            .err()
+            .as_deref(),
+        Some("turn_busy")
+    );
+    let old = w.queue.pop_front().unwrap();
+    w.state(&old.key.turn, TurnState::Cancelled, None).unwrap();
+    drop(w);
+    let mut w = open(&c);
+    w.apply(&*f, f.context(true), message("remote", "/clear"))
+        .unwrap();
+    drop(w);
+    let mut w = open(&c);
+    w.apply(&*f, f.context(false), message("local", "/clear"))
+        .unwrap();
+    let page = w.journal.page(None).unwrap();
+    assert_eq!(
+        page.records
+            .iter()
+            .filter(|r| matches!(r.item, ChatItem::NewConversation))
+            .count(),
+        1
+    );
+    assert!(
+        matches!(w.journal.search("private old goal", None), Ok(ChatReply::Search { hits, .. }) if hits.len() == 1)
+    );
+    w.apply(&*f, f.context(true), answer).unwrap();
+    drop(w);
+    let mut w = open(&c);
+    w.restore_jobs(&*f).unwrap();
+    let mut job = w.queue.pop_front().unwrap();
+    w.prepare(&*f, &mut job).unwrap();
+    for value in ["Release", "When?", "Tomorrow"] {
+        assert!(job.input.contains(value));
+    }
+    assert!(!job.extra.contains("private old goal"));
+    assert!(job.resume.is_none());
+}

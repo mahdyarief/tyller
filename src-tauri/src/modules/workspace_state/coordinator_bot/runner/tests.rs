@@ -122,6 +122,7 @@ impl Journal for Memory {
             can_assign: false,
             can_stop: false,
             change: ChatChanged {
+                context: None,
                 activity: None,
                 activity_at: None,
                 activation_epoch: activation,
@@ -198,7 +199,7 @@ impl Host for Fake {
         let live = self.data.lock().unwrap().workers.contains(&owner);
         Ok(context::Work {
             workers: serde_json::json!(if live { "live tester" } else { "none" }),
-            ..Default::default()
+            tasks: vec![serde_json::json!({"title":"open ticket"})],
         })
     }
     fn notes(&self, c: &Context) -> Result<String, String> {
@@ -444,56 +445,47 @@ fn switch_rejects_unresolved_approval_and_stale_generation() {
     assert_eq!(h.data.lock().unwrap().generation, 1);
 }
 
-#[test]
-fn stop_only_targets_requested_queued_turn() {
-    let (s, h) = setup();
-    let first = send(&s, &h, "1", "wait");
-    wait_for("engine start", || {
-        h.data.lock().unwrap().calls.contains(&"start")
-    });
-    let second = send(&s, &h, "2", "finish");
-    let stop = |turn, generation| {
-        dispatch_slot(
-            s.clone(),
-            h.clone(),
-            context(),
-            ChatAction::Stop { turn, generation },
-        )
-    };
-    assert!(stop(first.clone(), 1).is_err());
-    assert!(stop("old".into(), 0).is_err());
-    stop(second, 0).unwrap();
-    assert_eq!(h.data.lock().unwrap().calls, ["sync", "start"]);
-    stop(first, 0).unwrap();
-    idle(&s);
-    assert_eq!(
-        h.data.lock().unwrap().calls,
-        ["sync", "start", "revoke", "interrupt"]
-    );
-}
-
-#[test]
-fn stale_root_and_activation_are_denied_before_acceptance() {
-    let (s, h) = setup();
-    let mut root = context();
-    root.space.root = "other".into();
-    let mut epoch = context();
-    epoch.activation += 1;
-    for c in [root, epoch] {
-        let action = ChatAction::SendMessage {
-            images: vec![],
-            choice_revision: None,
-            request: "1".into(),
-            text: "hello".into(),
-            generation: 0,
-        };
-        assert!(dispatch_slot(s.clone(), h.clone(), c, action).is_err());
-    }
-    assert!(h.data.lock().unwrap().accepted.is_empty());
-}
-
+#[path = "availability_tests.rs"]
+mod availability;
+#[path = "clear_tests.rs"]
+mod clear;
+#[path = "stop_tests.rs"]
+mod stop;
 #[path = "switch_tests.rs"]
 mod switching;
 
-#[path = "availability_tests.rs"]
-mod availability;
+#[test]
+fn full_turn_requires_terminal_input_again_after_queue_answer_and_restore() {
+    let (slot, h) = setup();
+    let mut guard = slot.lock().unwrap();
+    let w = guard.as_mut().unwrap();
+    let mut c = context();
+    c.caller = Caller::Browser(crate::modules::web_remote::access::AccessScope {
+        device_id: "device".into(),
+        grant_epoch: 1,
+        space_ids: ["space".into()].into(),
+        tab: "tab".into(),
+        session_id: "session".into(),
+        document_id: "document".into(),
+    });
+    w.apply(
+        &*h,
+        c,
+        ChatAction::SendMessage {
+            images: vec![],
+            choice_revision: None,
+            request: "queued".into(),
+            text: "check".into(),
+            generation: 0,
+        },
+    )
+    .unwrap();
+    let mut job = w.queue.pop_front().unwrap();
+    assert!(job.authorized(&*h));
+    job.policy.full = true;
+    assert!(!job.authorized(&*h));
+    job.continuing = true;
+    assert!(!job.authorized(&*h));
+    job.restored = true;
+    assert!(!job.authorized(&*h));
+}

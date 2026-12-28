@@ -22,6 +22,7 @@ export type Team = {
     model?: string;
     instructions?: string;
   };
+  access?: "full" | "limited";
   approval?: "ask" | "always";
 };
 
@@ -284,6 +285,7 @@ export type WorkerResult = {
   proposals?: { id: string; member: Member }[];
   members?: Member[];
   path?: string;
+  opened?: boolean;
   finished?: FinishedTask[];
   ended?: WorkerEnd[];
   tasks?: TaskItem[];
@@ -296,6 +298,7 @@ export type WorkerResult = {
   /** The agent ids that will ask whether to trust this Space: it holds the home folder. */
   trustAsked?: string[];
   coordinatorState?: CoordinatorState;
+  access?: "full" | "limited";
   approval?: "ask" | "always";
   canSetApproval?: boolean;
   allowed?: Allowed;

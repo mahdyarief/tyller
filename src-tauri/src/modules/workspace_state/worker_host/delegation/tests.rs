@@ -291,6 +291,7 @@ fn provider_change_keeps_the_role() {
 pub(in super::super) fn role_less_team() -> Team {
     Team {
         mcp: true,
+        approval: Some(Approval::Ask),
         ..Default::default()
     }
 }
@@ -1279,10 +1280,11 @@ fn back_to_ask_waits_when_there_is_no_allowance_and_another_space_has_none() {
             .unwrap()
             .to_owned();
         let mut seq = 0;
-        assert!(
-            admit(&mut c, &id, &team, &settings, meta, epoch, false, false, &mut seq).is_none()
+        let started = admit(
+            &mut c, &id, &team, &settings, meta, epoch, false, false, &mut seq,
         );
-        assert!(c.proposals[&id].member.is_some());
+        assert_eq!(started.is_some(), approval.is_none());
+        assert_eq!(c.proposals[&id].member.is_some(), approval.is_some());
     }
     // An allowance in one coordinator never covers another Space's coordinator.
     let team = role_less_team();

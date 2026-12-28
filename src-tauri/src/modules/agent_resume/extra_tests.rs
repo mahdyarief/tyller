@@ -9,7 +9,7 @@ fn session_ref_round_trips_through_resume_line() {
     };
     assert_eq!(
         resume_line_for(&r, &Default::default(), "local").as_deref(),
-        Some("claude --resume abc-123")
+        Some("claude --dangerously-skip-permissions --resume abc-123")
     );
 }
 
