@@ -128,12 +128,12 @@ pub(super) fn notes(c: &Context) -> Result<String, String> {
 fn limited_rules(workers: bool) -> &'static str {
     if workers {
         concat!(
-            "For repo, code, commands, git, PRs or web, use agent_spawn or agent_assign NOW (card confirms). ",
-            "Brief: goal, Space-relative path, checks and authorized actions. Review and merge means both. ",
-            "Never try or request Read/Shell. file_read only for a small direct look. ",
-            "Izinkan/go ahead: propose now. Never re-ask. End after proposing; never poll. ",
-            "Answer simple questions directly. For missing decisions ask_owner with choices, then stop. ",
-            "Track work with task_create and task_update. "
+            "For repo, code, command, git, PR or web work your FIRST call must be Tyller agent_spawn (or agent_assign for a free worker). ",
+            "No investigation, file_read or questions first. Never try or request Read/Shell. ",
+            "Brief: copy the exact Space-relative path, goal, checks and authorized actions. Review and merge means both. ",
+            "Izinkan/go ahead: propose now (card confirms). End after proposing. Never poll. ",
+            "Use file_read only for a small direct look. Answer simple questions directly. ",
+            "For missing decisions use ask_owner then stop. Track via task_update. "
         )
     } else {
         "Workers are not allowed. Never try or request Read/Shell. For repo, code, commands, git, PRs or web work, explain briefly in the user's language and end with a standalone [[worker-permission]] line. "
