@@ -6,6 +6,7 @@ import type {
   ChatSnapshot_Serialize,
 } from "@/core/bindings";
 import { Select } from "@/ui/select";
+import { installRecovery } from "./installRecovery";
 import { Button } from "@/ui/button";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
@@ -339,7 +340,7 @@ export function Readiness(props: {
     viewOnly: "View only.",
     readOnly: "Chat history is read-only.",
     agentDisabled: `${props.agent} is disabled.`,
-    installChanged: `${props.agent} installation changed. Review again before use.`,
+    installChanged: `${props.agent} installation no longer matches the verified build.`,
     loginRequired: `Sign in with the ${props.agent} CLI first.`,
     launcherUnavailable: `${props.agent} is unavailable.`,
     bridgeUnavailable: `Tyller could not connect to ${props.agent}.`,
@@ -360,14 +361,20 @@ export function Readiness(props: {
   return (
     <div role="status" class="rounded-lg border border-koma-border p-2">
       {reasons()[reason()]}{" "}
-      <Show when={props.first} fallback={<>
+      <Show when={props.first} fallback={
+      <Show when={reason() !== "installChanged"} fallback={
+        props.access?.rights.manage === false
+          ? "Ask the host owner to restore the verified installation and restart Tyller."
+          : installRecovery(props.snapshot.engine)
+      }>
       {action() === "chooseAgent" && !alternative()
         ? `Install or sign in to ${props.agent} on the host.`
         : remedies[action()]}
       <Show when={action() !== "askOwner" && !(action() === "chooseAgent" && alternative())}>
         <Button size="sm" variant="ghost" onClick={props.refresh}>Check again</Button>
       </Show>
-      </>}>
+      </Show>
+      }>
         {agent => <>
           <Button size="sm" disabled={props.disabled} onClick={() => props.choose?.(agent().id)}>Use {agent().label}</Button>
           <p>Your first message won’t include memory.</p>

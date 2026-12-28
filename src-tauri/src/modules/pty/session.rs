@@ -23,7 +23,9 @@ mod spawn;
 
 pub use app_host::spawn;
 pub(super) use app_host::{app_host, name_worker};
-use input::{queue_reply, type_resume, InputMessage, InputPayload};
+#[cfg(test)]
+use input::InputPayload;
+use input::{type_resume, InputMessage, Replies};
 pub(super) use lifecycle::drop_session;
 #[cfg(windows)]
 use lifecycle::CONPTY_LIFECYCLE_LOCK;
@@ -90,6 +92,7 @@ pub struct Session {
     /// Feeds the per-session writer thread, which keeps input ordered and off
     /// every async worker.
     input: mpsc::Sender<InputMessage>,
+    replies: Arc<Replies>,
     /// Set once a person types in this terminal; Tyller's own queued paste and
     /// Enter are cancelled by it before they are written.
     touched: watch::Sender<bool>,
@@ -339,21 +342,14 @@ impl Session {
                         .map_err(NativeFailure::fault)?,
                 );
                 if let Some(scheme) = self.colors.update(colors.into()) {
-                    queue_reply(&self.input, scheme.report().to_vec());
+                    self.replies.queue(scheme.report().to_vec());
                 }
-                queue_reply(&self.input, model.collect_effects(&self.output));
+                self.replies.queue(model.collect_effects(&self.output));
                 Ok(())
             });
         }
         if let Some(scheme) = self.colors.update(colors.into()) {
-            let queued = self.input.try_send(InputMessage {
-                payload: InputPayload::Bytes(scheme.report().to_vec()),
-                cancel: None,
-                done: None,
-            });
-            if queued.is_err() {
-                log::debug!("pty colour scheme report dropped: input queue is full");
-            }
+            self.replies.queue(scheme.report().to_vec());
         }
         Ok(())
     }
@@ -415,7 +411,7 @@ impl Session {
             .run("intent", |model| {
                 let result = model.intent(intent)?;
                 if result.is_none() {
-                    queue_reply(&self.input, model.collect_effects(&self.output));
+                    self.replies.queue(model.collect_effects(&self.output));
                 }
                 Ok(result)
             })

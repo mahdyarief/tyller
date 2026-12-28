@@ -67,13 +67,10 @@ struct Fixture {
 
 impl Host for Fixture {
     fn catalog(&self) -> Vec<ChatEngine> {
-        vec![ChatEngine::Claude, ChatEngine::Codex, ChatEngine::Freebuff]
+        vec![ChatEngine::Claude, ChatEngine::Codex]
     }
-    fn policy(&self, _: &Context, engine: ChatEngine) -> Result<context::Policy, String> {
-        Ok(context::Policy {
-            mcp: engine == ChatEngine::Freebuff,
-            ..Default::default()
-        })
+    fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
+        Ok(Default::default())
     }
     fn work(&self, c: &Context) -> Result<context::Work, String> {
         let workers = self
@@ -193,6 +190,7 @@ impl Fixture {
         let ChatReply::Accepted { turn, .. } = self.call(
             browser,
             ChatAction::SendMessage {
+                choice_revision: None,
                 generation: 1,
                 request: key.into(),
                 text: text.into(),
@@ -344,6 +342,7 @@ fn disk_full_prevents_dispatch_and_cross_root_never_opens() {
     f.snapshot(false);
     journal::simulate_full(&c.workspace, &c.space);
     let action = ChatAction::SendMessage {
+        choice_revision: None,
         request: "key".into(),
         text: "finish".into(),
         generation: 1,
@@ -426,6 +425,7 @@ send('result',subtype='success',is_error=False,result='received')
         f.call(
             false,
             ChatAction::SendMessage {
+                choice_revision: None,
                 generation: 2,
                 request: label.into(),
                 text: label.into(),
@@ -436,54 +436,4 @@ send('result',subtype='success',is_error=False,result='received')
         assert_eq!(f.work(&c).unwrap().workers[0]["runId"], "worker-1");
     }
     assert_eq!(f.starts.load(SeqCst), 3);
-}
-
-#[test]
-fn codex_runs_after_switch_while_freebuff_stays_live() {
-    let f = Fixture::new();
-    let initial = f.snapshot(false);
-    f.call(
-        false,
-        ChatAction::SetChoice {
-            engine: ChatEngine::Freebuff,
-            model: None,
-            generation: initial.change.generation,
-            revision: initial.change.revision,
-        },
-    );
-    f.workers.lock().unwrap().install_test_freebuff();
-    let terminal = f.snapshot(true);
-    assert_eq!(terminal.engine, ChatEngine::Freebuff);
-    assert_eq!(f.starts.load(SeqCst), 0);
-    let generation = terminal.change.generation;
-    let ChatReply::Preview { review, .. } = f.call(
-        true,
-        ChatAction::SelectEngine {
-            engine: ChatEngine::Codex,
-            generation,
-        },
-    ) else {
-        panic!()
-    };
-    f.call(
-        true,
-        ChatAction::ConfirmEngine {
-            engine: ChatEngine::Codex,
-            generation,
-            review,
-            sharing: Sharing::Empty,
-        },
-    );
-    f.call(
-        false,
-        ChatAction::SendMessage {
-            generation: generation + 1,
-            request: "codex-after-terminal".into(),
-            text: "finish".into(),
-        },
-    );
-    f.idle();
-    assert_eq!(f.snapshot(true).state, Some(TurnState::Completed));
-    assert_eq!(f.starts.load(SeqCst), 1);
-    assert!(f.workers.lock().unwrap().test_freebuff_live());
 }

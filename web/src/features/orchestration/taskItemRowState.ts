@@ -1,3 +1,4 @@
+import { waitingLabel } from "./waitingLabel";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { agentName } from "./AgentSelect";
 import { startReason } from "./StartWait";
@@ -48,6 +49,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (newest()?.status === "failed" || lastFinished()?.state === "failed") return "Failed";
     if (quiet()) return "Needs check";
     if (status === "in_progress") return "Running";
+    return waitingLabel(task(), newest(), lastFinished()?.state);
   };
   const nextAction = createMemo(() =>
     taskNextAction(task(), newest(), lastFinished()),

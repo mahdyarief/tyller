@@ -132,6 +132,7 @@ type Turn = Extract<ChatItem_Serialize, { kind: "turn" }>;
 export type HistoryEntry = {
   seq: number;
   record: RecordItem;
+  lastSeq?: number;
   events: RecordItem[];
   user?: string;
   answer?: string[];
@@ -212,6 +213,7 @@ export function rows(records: RecordItem[]) {
       result.push(row);
       if (turn && !worker) lastTurn = row;
     }
+    row.lastSeq = seq;
     if (worker) {
       const resolved = { ...worker, task: task ?? null };
       row.worker ??= resolved;

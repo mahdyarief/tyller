@@ -125,6 +125,7 @@ impl Writer {
         );
         let text = format!("Worker update · Review task #{id}");
         let action = ChatAction::SendMessage {
+            choice_revision: None,
             generation,
             request,
             text,
@@ -228,7 +229,6 @@ impl Writer {
                     && !self.wake.follow.off
                     && self.wake.limit(now()).is_none()
                     && host.current(c, &manage(true))
-                    && !self.terminal_selected()
                     && host.available(self.selection.engine)
                     && host.bridge_available()
                     && host.policy(c, self.selection.engine).is_ok_and(|p| p.mcp)

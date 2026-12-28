@@ -70,9 +70,6 @@ export function createWorkerRequests(state: ReturnType<typeof createWorkerSessio
       if (current !== state.generation) return;
       if (request.kind === "list") showList(result);
       else applyResult(result);
-      if (request.kind === "startCoordinator") {
-        state.listNeeded = true;
-      }
       if (
         request.kind === "setTaskStatus" ||
         request.kind === "decideStop" ||

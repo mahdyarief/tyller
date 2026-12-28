@@ -326,7 +326,7 @@ describe("the task list", () => {
     expect(many.view.getByText("Plan 19")).toBeTruthy();
     expect(many.view.queryByText("Plan 20")).toBeNull();
     expect(many.view.getByRole("heading", { name: /Running/ })?.textContent).toContain(
-      "32",
+      "31",
     );
     expect(many.view.queryByText("Old 50")).toBeNull();
     fireEvent.click(many.view.getByRole("button", { name: "Show 20 more" }));
@@ -752,9 +752,9 @@ describe("rows, menus and text", () => {
       task(2, "in_progress", { title: "Second", runs: ["r2"] }),
     ];
     const { view } = await mount({
-      initial: { ...base, tasks },
+      initial: { ...base, tasks, runs: [{ ...liveRuns[1], runId: "r1" }] },
       handle: (request) =>
-        request.kind === "list" ? { ...base, tasks } : { runs: [] },
+        request.kind === "list" ? { ...base, tasks, runs: [{ ...liveRuns[1], runId: "r1" }] } : { runs: [] },
     });
     const first = view.getByText("First");
     const second = view.getByText("Second");
@@ -816,9 +816,9 @@ describe("rows, menus and text", () => {
     );
   });
 
-  const expectSecondUnderRunning = async (view: Mounted["view"]) => {
+  const expectSecondUnderNeedsYou = async (view: Mounted["view"]) => {
     await waitFor(() => {
-      const heading = view.getByRole("heading", { name: /Running/ });
+      const heading = view.getByRole("heading", { name: /Needs you/ });
       const second = view.getByText("Second");
       expect(
         heading.compareDocumentPosition(second) &
@@ -849,7 +849,7 @@ describe("rows, menus and text", () => {
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settle();
     await waitFor(() => expect(view.queryByText("First")).toBeNull());
-    await expectSecondUnderRunning(view);
+    await expectSecondUnderNeedsYou(view);
   });
 
   it("drops the order lock when a row with an open cancel question leaves the list", async () => {
@@ -889,7 +889,7 @@ describe("rows, menus and text", () => {
     runs = [];
     topics.publish({ activationEpoch: 1, revision: 1 });
     await settle();
-    await expectSecondUnderRunning(view);
+    await expectSecondUnderNeedsYou(view);
   });
 
   it("keeps no order lock after the panel closes and opens again", async () => {
@@ -929,7 +929,7 @@ describe("rows, menus and text", () => {
     setOpen(true);
     flush();
     await settle();
-    await expectSecondUnderRunning(view);
+    await expectSecondUnderNeedsYou(view);
   });
 
   it("keeps no order lock when the row's Space changes", async () => {
@@ -966,7 +966,7 @@ describe("rows, menus and text", () => {
     flush();
     await settle();
     await waitFor(() => expect(view.getByText("Third")).toBeTruthy());
-    await expectSecondUnderRunning(view);
+    await expectSecondUnderNeedsYou(view);
   });
 
   it("shows titles and notes from an agent as plain text", async () => {
@@ -1865,7 +1865,7 @@ describe("stillness and the focus clock", () => {
     const { view } = await mountFake({
       initial: { ...base, tasks },
       handle: (request) =>
-        request.kind === "list" ? { ...base, tasks } : { runs: [] },
+        request.kind === "list" ? { ...base, tasks, runs: [liveRuns[1]] } : { runs: [] },
     });
     const focused = view.getByRole("button", {
       name: "Status: In progress. Change status of First",
@@ -1874,7 +1874,7 @@ describe("stillness and the focus clock", () => {
     flush();
     const row = view.getByText("First").closest("article")!;
     tasks = [
-      task(1, "waiting", { title: "First" }),
+      task(1, "waiting", { title: "First", runs: ["rr"] }),
       task(2, "in_progress", { title: "Second" }),
     ];
     topics.publish({ activationEpoch: 1, revision: 1 });
@@ -1908,7 +1908,7 @@ describe("stillness and the focus clock", () => {
     const { view } = await mountFake({
       initial: { ...base, tasks },
       handle: (request) =>
-        request.kind === "list" ? { ...base, tasks } : { runs: [] },
+        request.kind === "list" ? { ...base, tasks, runs: [liveRuns[1]] } : { runs: [] },
     });
     const focused = view.getByRole("button", {
       name: "Status: In progress. Change status of First",
@@ -1916,7 +1916,7 @@ describe("stillness and the focus clock", () => {
     focused.focus();
     flush();
     tasks = [
-      task(1, "waiting", { title: "First" }),
+      task(1, "waiting", { title: "First", runs: ["rr"] }),
       task(2, "in_progress", { title: "Second" }),
     ];
     topics.publish({ activationEpoch: 1, revision: 1 });

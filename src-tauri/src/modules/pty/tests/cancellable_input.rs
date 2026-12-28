@@ -91,3 +91,28 @@ fn large_input_is_written_in_order_in_bounded_chunks() {
         bytes.chunks(MAX_WRITE_BYTES).collect::<Vec<_>>(),
     );
 }
+
+#[test]
+fn new_prompt_expires_only_queued_replies() {
+    let (tx, mut rx) = mpsc::channel(4);
+    let replies = Replies::new(tx.clone());
+    let bytes = b"\x1b[1;1R".to_vec();
+    replies.queue(bytes.clone());
+    tx.try_send(InputMessage {
+        payload: InputPayload::Bytes(bytes.clone()),
+        cancel: None,
+        done: None,
+    })
+    .unwrap();
+    replies.prompt();
+    replies.queue(bytes.clone());
+    let mut received = Vec::new();
+    for expected in [0, 1, 2] {
+        rx.try_recv().unwrap().deliver(
+            &mut received,
+            #[cfg(feature = "native-vt")]
+            None,
+        );
+        assert_eq!(received, bytes.repeat(expected));
+    }
+}

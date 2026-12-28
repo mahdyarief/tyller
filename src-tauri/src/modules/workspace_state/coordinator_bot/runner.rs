@@ -8,6 +8,7 @@ use std::{
 };
 
 mod app_host;
+mod delta;
 mod drive;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
@@ -59,6 +60,7 @@ struct Active {
     stopped: bool,
 }
 struct Writer {
+    windows: delta::Windows,
     memory: knowledge::State,
     wake: wake::State,
     selection: selection::Selection,
@@ -81,6 +83,7 @@ impl Writer {
             return Err(STALE.into());
         }
         let mut writer = Self {
+            windows: delta::Windows::default(),
             memory: knowledge::State::load(c)?,
             wake: wake::State::load(c)?,
             selection: selection::Selection::recover(&*journal, &snapshot)?,
@@ -102,16 +105,6 @@ impl Writer {
                 }
                 writer.state(&turn, TurnState::Cancelled, Some("not_delivered".into()))?;
             }
-            writer.refresh()?;
-        }
-        if !writer.blocked
-            && writer
-                .selection
-                .pending
-                .as_ref()
-                .is_some_and(|p| p.agent_id == ChatEngine::Freebuff)
-        {
-            writer.select_terminal()?;
             writer.refresh()?;
         }
         Ok(writer)
@@ -216,8 +209,14 @@ impl Writer {
             self.change.activation_epoch = c.activation;
         }
         let generation = match action {
-            ChatAction::Snapshot {} => {
-                return Ok((self.snapshot_reply(host, &c)?, false));
+            ChatAction::Snapshot {} | ChatAction::Updates { .. } => {
+                let mut reply = self.snapshot_reply(host, &c)?;
+                let since = match &action {
+                    ChatAction::Updates { cursor } => Some(cursor.as_str()),
+                    _ => None,
+                };
+                self.windows.encode(&mut reply, since);
+                return Ok((reply, false));
             }
             ChatAction::Policy {
                 generation,
@@ -240,6 +239,9 @@ impl Writer {
                     },
                     false,
                 ));
+            }
+            ChatAction::Search { query, before } => {
+                return Ok((self.journal.search(&query, before)?, false))
             }
             ChatAction::Page { before } => {
                 return Ok((
@@ -291,15 +293,22 @@ impl Writer {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
             }
-            ChatAction::SendMessage { request, text, .. } => {
+            ChatAction::SendMessage {
+                request,
+                text,
+                choice_revision,
+                ..
+            } => {
                 ChatItem::check_message(&text)?;
+                if choice_revision.is_some_and(|seen| seen != self.selection.revision) {
+                    let turn = self
+                        .journal
+                        .accepted_turn(&request, generation, &text)?
+                        .ok_or(STALE)?;
+                    return Ok((ChatReply::Accepted { request, turn }, false));
+                }
                 let engine = self.selection.engine;
-                let manual = self.terminal_selected();
-                let policy = if manual {
-                    context::Policy::default()
-                } else {
-                    self.next_policy(host, &c, request.starts_with("wake/"))?
-                };
+                let policy = self.next_policy(host, &c, request.starts_with("wake/"))?;
                 let mut bytes = [0; 16];
                 getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
                 let key = TurnKey {
@@ -331,12 +340,6 @@ impl Writer {
                     {
                         return Err(BLOCKED.into());
                     }
-                } else if manual {
-                    self.state(
-                        &receipt.turn,
-                        TurnState::Cancelled,
-                        Some("manual_terminal".into()),
-                    )?;
                 } else {
                     self.selection.accepted(engine, policy.model.clone());
                     self.queue.push_back(Job {
@@ -451,11 +454,9 @@ fn dispatch_slot(
     if let Some(engine) = writer.probe_for(&action) {
         let revision = writer.selection.revision;
         drop(guard);
-        if engine != ChatEngine::Freebuff
-            && host.catalog().contains(&engine)
-            && host.available(engine)
-        {
-            let _ = registry::models::list(engine);
+        if host.catalog().contains(&engine) && host.available(engine) {
+            let _ =
+                registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
         }
         guard = slot.lock().map_err(|_| BLOCKED)?;
         let current = guard.as_ref().ok_or(STALE)?;

@@ -176,7 +176,6 @@ impl Host for Fake {
     fn catalog(&self) -> Vec<ChatEngine> {
         std::iter::once(ChatEngine::Codex)
             .chain(alternatives())
-            .chain([ChatEngine::Freebuff])
             .collect()
     }
     fn policy(&self, c: &Context, _: ChatEngine) -> Result<context::Policy, String> {
@@ -280,6 +279,7 @@ fn setup() -> (Slot, Arc<Fake>) {
 }
 fn send(slot: &Slot, h: &Arc<Fake>, request: &str, input: &str) -> String {
     let action = ChatAction::SendMessage {
+        choice_revision: None,
         request: request.into(),
         text: input.into(),
         generation: 0,
@@ -476,6 +476,7 @@ fn stale_root_and_activation_are_denied_before_acceptance() {
     epoch.activation += 1;
     for c in [root, epoch] {
         let action = ChatAction::SendMessage {
+            choice_revision: None,
             request: "1".into(),
             text: "hello".into(),
             generation: 0,

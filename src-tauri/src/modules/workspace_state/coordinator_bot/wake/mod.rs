@@ -200,6 +200,7 @@ impl Writer {
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
+                choice_revision: None,
                 request: String::new(),
                 text: String::new(),
                 generation: snapshot.change.generation,
@@ -221,14 +222,6 @@ impl Writer {
                 let id = entry.id;
                 let reason = if !catalog.contains(&id) {
                     Some(ChatReason::AgentDisabled)
-                } else if id == ChatEngine::Freebuff {
-                    if !host.available(id) {
-                        Some(ChatReason::LauncherUnavailable)
-                    } else if !host.policy(c, id).is_ok_and(|p| p.mcp) {
-                        Some(ChatReason::Disabled)
-                    } else {
-                        None
-                    }
                 } else if !host.available(id) {
                     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
                     let reason = launch::extra::reason(id);
@@ -258,7 +251,7 @@ impl Writer {
                     label,
                     available: reason.is_none(),
                     reason,
-                    models: if id != ChatEngine::Freebuff && reason.is_none() {
+                    models: if reason.is_none() {
                         registry::models::cached(c, id)
                     } else {
                         vec![]
@@ -333,6 +326,8 @@ impl Writer {
             },
         ));
         Ok(ChatReply::Snapshot {
+            cursor: None,
+            delta: None,
             snapshot,
             access: Some(Box::new(access)),
             engines,

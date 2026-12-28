@@ -11,7 +11,7 @@ fn retries_launch_exactly_two_registered_fake_providers_on_distinct_tasks() {
 }
 
 #[test]
-fn bot_workers_keep_their_owner_with_a_live_freebuff_terminal() {
+fn bot_workers_keep_their_owner_with_a_live_terminal() {
     launch_workers(true);
 }
 
@@ -50,8 +50,7 @@ fn launch_workers(with_terminal: bool) {
     {
         let mut host = rig.workers.lock().unwrap();
         if with_terminal {
-            let terminal = host.coordinators.get_mut(&rig.space).unwrap();
-            terminal.provider = Some("freebuff".into());
+            let terminal = host.coordinators.get(&rig.space).unwrap();
             assert!(terminal.live);
         } else {
             host.coordinators.clear();
