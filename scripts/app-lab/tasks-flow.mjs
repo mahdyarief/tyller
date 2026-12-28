@@ -107,13 +107,12 @@ export async function flow(run) {
   run.open("answer");
   await run.waitEvent("step 3: the answer reached the worker inbox", (e) => e.event === "answered" && e.role === "worker", 20_000);
   await run.waitEvent("step 3: the worker reported done", (e) => e.event === "reported" && e.state === "done", 30_000);
-  await run.wait("step 3: task 1 is Waiting in both windows", 20_000, async () => {
-    const [a, b] = await Promise.all([run.status(wide, 1), run.status(narrow, 1)]);
-    if (a !== "Waiting" || b !== "Waiting") return null;
-    const [c, d] = await Promise.all([run.noteText(wide, 1), run.noteText(narrow, 1)]);
-    return c === "Reported, coordinator checks it" && d === "Reported, coordinator checks it" ? true : null;
-  });
-  check("step 3: both windows showed Waiting, reported, coordinator checks it", true);
+  for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
+    const task = run.panel(page).locator('article[data-task-id="1"]');
+    await task.getByRole("button", { name: "Review result" }).waitFor();
+    check(`step 3: ${name} shows the report for review`,
+      await run.groupLabel(page, 1) === "Needs you" && (await task.innerText()).includes("CSV import fixed."));
+  }
   await run.openFile(wide, 1, "step 3: running worker");
   run.open("complete");
   await run.waitEvent("step 3: the coordinator completed the task", (e) => e.event === "completed", 20_000);
