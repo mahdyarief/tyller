@@ -88,6 +88,8 @@ struct Writer {
     host: Option<std::sync::Weak<dyn Host>>,
     blocked: bool,
     draining: bool,
+    #[cfg(target_os = "linux")]
+    reviews: Vec<String>,
 }
 
 impl Writer {
@@ -158,6 +160,8 @@ impl Writer {
         if let Some(active) = &mut self.active {
             if !active.stopped {
                 active.stopped = true;
+                #[cfg(target_os = "linux")]
+                policy::cancel_reviews(&mut self.reviews);
                 if host.revoke(&active.key).is_err() {
                     self.blocked = true;
                     return Err(BLOCKED.into());

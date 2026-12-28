@@ -54,7 +54,7 @@ fn prepare(scope: Scope, call: Call) -> Result<Request, String> {
 }
 
 fn record(
-    app: &AppHandle,
+    notify: impl FnOnce(&SpaceKey, &ChatChanged),
     key: &TurnKey,
     scope: &Scope,
     name: &str,
@@ -88,7 +88,7 @@ fn record(
         },
         journal::Durability::Sync,
     )?;
-    publish(app, &scope.space, &j.snapshot(scope.activation)?.change);
+    notify(&scope.space, &j.snapshot(scope.activation)?.change);
     Ok(())
 }
 
@@ -135,13 +135,51 @@ fn reserve(key: &TurnKey, r: &Request) -> Result<(Pending, bool), String> {
     let id = entry.id.clone();
     // Persist the pause before making a decision possible. No policy lock while
     // acquiring the writer, which is also used by the human decision path.
-    runner::wake::request_review(key, &id)?;
-    let mut rows = rules()?;
-    if rows.len() >= 128 {
-        return Err(DENY.into());
+    let permit = Pending(id.clone());
+    runner::wake::request_review(key, &id, || {
+        let mut rows = rules()?;
+        if rows.len() >= 128 {
+            return Err(DENY.into());
+        }
+        rows.push(entry);
+        Ok(())
+    })?;
+    Ok((permit, true))
+}
+
+fn permission(
+    key: &TurnKey,
+    r: &Request,
+    current: &dyn Fn() -> Result<(), String>,
+    notify: impl Fn(),
+    announce: impl FnOnce() -> Result<(), String>,
+) -> Result<Pending, String> {
+    let (permit, wait) = reserve(key, r)?;
+    if !wait {
+        return Ok(permit);
     }
-    rows.push(entry);
-    Ok((Pending(id), true))
+    notify();
+    let decision = announce().and_then(|_| loop {
+        current()?;
+        {
+            let rows = rules()?;
+            let e = rows.iter().find(|e| e.id == permit.0).ok_or(DENY)?;
+            if e.state != State::Pending {
+                break Ok(());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    });
+    if decision.is_err() {
+        if let Ok(mut rows) = rules() {
+            rows.retain(|e| e.id != permit.0 || e.state != State::Pending);
+        }
+    }
+    let resumed = runner::wake::finish_review(key, &permit.0);
+    notify();
+    decision?;
+    resumed?;
+    Ok(permit)
 }
 
 enum Started {
@@ -188,27 +226,28 @@ fn perform(
         })
     };
     current()?;
-    let (permit, wait) = reserve(key, r)?;
-    if wait {
-        record(
-            app,
-            key,
-            &r.scope,
-            name,
-            format!("Awaiting approval · {}", r.detail(false)),
-            false,
-            format!("review/{call_id}"),
-        )?;
-        loop {
-            std::thread::sleep(Duration::from_millis(250));
-            current()?;
-            let rows = rules()?;
-            let entry = rows.iter().find(|e| e.id == permit.0).ok_or(DENY)?;
-            if entry.state != State::Pending {
-                break;
-            }
-        }
-    }
+    let permit = permission(
+        key,
+        r,
+        &current,
+        || {
+            crate::modules::workspace_state::worker_host::direct_decision_changed(
+                app,
+                &key.space.id,
+            )
+        },
+        || {
+            record(
+                |space, change| publish(app, space, change),
+                key,
+                &r.scope,
+                name,
+                format!("Awaiting approval · {}", r.detail(false)),
+                false,
+                format!("review/{call_id}"),
+            )
+        },
+    )?;
     current()?;
     if !valid(&rules()?[..], &permit.0, r) {
         return Err(DENY.into());
@@ -219,7 +258,7 @@ fn perform(
         None
     };
     record(
-        app,
+        |space, change| publish(app, space, change),
         key,
         &r.scope,
         name,
@@ -287,7 +326,7 @@ pub(in super::super::super) fn call(
     let ok = result.as_ref().is_ok_and(|(ok, _)| *ok);
     // Raw files and process output belong to the authorized call, never the shared log.
     record(
-        app,
+        |space, change| publish(app, space, change),
         key,
         &scope,
         &name,
@@ -372,6 +411,7 @@ pub(in super::super::super) fn exercise_review(
     assert!(wait);
     assert!(!valid(&rules().unwrap(), &permit.0, &r));
     decide(&permit.0);
+    runner::wake::finish_review(key, &permit.0).unwrap();
     assert!(valid(&rules().unwrap(), &permit.0, &r));
     let Action::Run(recipe) = &r.action else {
         panic!()
@@ -383,4 +423,61 @@ pub(in super::super::super) fn exercise_review(
     assert!(ok && text.contains("recipe worked"), "{text}");
     drop(permit);
     assert!(!rules().unwrap().iter().any(|e| e.allows(&r)));
+}
+
+#[cfg(test)]
+pub(in super::super::super) fn exercise_read(
+    c: &Context,
+    key: &TurnKey,
+    decide: impl FnOnce(&PolicyRow),
+) -> bool {
+    let scope = Scope {
+        workspace: c.workspace.clone(),
+        space: c.space.clone(),
+        activation: c.activation,
+        generation: key.generation,
+    };
+    let r = prepare(
+        scope,
+        Call {
+            name: "file_read".into(),
+            arguments: json!({"path":"IDrouter/README.md"}),
+        },
+    )
+    .unwrap();
+    let permit = permission(
+        key,
+        &r,
+        &|| Ok(()),
+        || {},
+        || {
+            record(
+                |_, _| {},
+                key,
+                &r.scope,
+                "file_read",
+                format!("Awaiting approval · {}", r.detail(false)),
+                false,
+                "review/test".into(),
+            )?;
+            let ChatReply::Policy { rows, .. } =
+                edit(c, key.generation, &PolicyEdit::List {}).unwrap()
+            else {
+                panic!()
+            };
+            let row = rows.iter().find(|r| r.pending).unwrap();
+            decide(row);
+            if let Ok(mut rows) = rules() {
+                if let Some(e) = rows
+                    .iter_mut()
+                    .find(|e| e.id == row.id && e.state == State::Pending)
+                {
+                    e.expires = Instant::now();
+                }
+            }
+            Ok(())
+        },
+    );
+    permit
+        .is_ok_and(|permit| valid(&rules().unwrap(), &permit.0, &r) && r.target.apply(None).is_ok())
 }

@@ -46,7 +46,7 @@ mod follow;
 mod reconcile;
 mod review;
 #[cfg(target_os = "linux")]
-pub(in super::super) use review::request_review;
+pub(in super::super) use review::{finish_review, request_review};
 #[cfg(test)]
 mod access_tests;
 #[cfg(test)]

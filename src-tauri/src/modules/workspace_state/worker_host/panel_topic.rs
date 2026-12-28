@@ -123,14 +123,14 @@ impl Workers {
             can_start,
             can_set_approval,
         )?;
-        let waiting = self.waiting(space, None);
+        let waiting = self.waiting(space, None) + coordinator_bot::pending_actions(space, epoch);
         let panel = self.panels.entry(space.to_owned()).or_insert(Panel {
             epoch,
             revision: 0,
             listed: empty,
-            waiting,
+            waiting: 0,
         });
-        if panel.listed != listed {
+        if panel.listed != listed || panel.waiting != waiting {
             panel.listed = listed;
             panel.revision += 1;
         }

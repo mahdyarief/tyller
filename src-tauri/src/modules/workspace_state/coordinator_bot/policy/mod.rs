@@ -77,10 +77,16 @@ pub(super) fn call(
 }
 
 #[cfg(target_os = "linux")]
-pub(super) use linux::call;
+pub(in super::super) use linux::pending_actions;
+#[cfg(target_os = "linux")]
+pub(super) use linux::{call, cancel_reviews};
+#[cfg(not(target_os = "linux"))]
+pub(in super::super) fn pending_actions(_: &str, _: u64) -> usize {
+    0
+}
 
 #[cfg(all(test, target_os = "linux"))]
-pub(super) use linux::exercise_review;
+pub(super) use linux::{exercise_read, exercise_review};
 
 #[cfg(test)]
 pub(super) fn assert_disabled(reason: &str) {

@@ -29,6 +29,8 @@ impl Writer {
             host: None,
             blocked: recovery.read_only,
             draining: false,
+            #[cfg(target_os = "linux")]
+            reviews: Vec::new(),
         };
         if !writer.blocked {
             writer.index_answers(&recovery.queued)?;

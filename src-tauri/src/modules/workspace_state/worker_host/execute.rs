@@ -287,8 +287,7 @@ pub(super) fn execute_inner(
                         }
                     }
                     Action::Waiting => {
-                        let viewer = Some((admission.session.as_str(), permissions));
-                        response = json!({"waiting":host.waiting(&req.space_id, viewer)});
+                        response = review::waiting(&host, admission);
                     }
                     Action::List => {
                         response = list_response(admission, s, &mut host, response)?;
