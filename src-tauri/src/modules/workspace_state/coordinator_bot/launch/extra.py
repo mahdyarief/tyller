@@ -8,6 +8,18 @@ endpoints = {
 }[ENGINE]
 
 
+def commandcode_inputs(package):
+    # Only the pinned distribution's literal catalog, never execute its JS.
+    import re
+    path = pathlib.Path(package) / 'dist' / 'cli.mjs'
+    if path.resolve() != path or not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
+        return {}
+    rows = re.findall(
+        r'id:"([A-Za-z0-9./:_-]{1,128})",inputModalities:(\["text"(?:,"image")?(?:,"file")?\])',
+        path.read_text(encoding='utf-8'))
+    return {model: 'image' in json.loads(inputs) for model, inputs in rows}
+
+
 def private_addresses(host, port):
     import ipaddress
     networks = tuple(map(ipaddress.ip_network, (
@@ -214,6 +226,13 @@ def command(confined, probe):
             cmd.extend(['--ro-bind', str(marker), '/home/test/' + LOGIN + '-session'])
     if ENGINE == 'commandcode':
         config = root / 'settings.json'
+        # Image vision is a separate billable call. Keep the opt-in off in
+        # user config as well as denying the tool in permission settings.
+        user = root / 'config.json'
+        user.write_text(json.dumps({'imageVisionEnabled': False, 'tasteLearning': False}))
+        cmd.extend(['--ro-bind', str(user), '/home/test/.commandcode/config.json'])
+        if not probe:
+            (root / 'commandcode-images.json').write_text(json.dumps(commandcode_inputs(PACKAGE)))
         config.write_text(json.dumps({'tasteLearning': False, 'permissions': {
             'defaultMode': 'dont-ask',
             'allow': ['mcp__tyller__*'],

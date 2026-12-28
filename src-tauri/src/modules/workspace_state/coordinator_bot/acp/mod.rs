@@ -12,6 +12,7 @@ use std::{
 };
 
 mod client;
+mod commandcode;
 mod effort;
 const INVALID: &str = "invalid_engine_response";
 const DENIED: &str = "engine_operation_denied";
@@ -133,6 +134,7 @@ const KILO_DEFAULT: &str = "kilo/kilo-auto/free";
 
 fn catalog(engine: ChatEngine, config: &Value, cwd: &str) -> Result<Vec<ChatModel>, String> {
     let mut rows = Vec::new();
+    let inputs = commandcode::Inputs::load(engine, cwd);
     let options = config["options"].as_array().ok_or(STALE)?;
     // Every isolated launch gets a fresh host-only catalogue, including queued turns.
     let free = if engine == ChatEngine::Kilo {
@@ -165,7 +167,7 @@ fn catalog(engine: ChatEngine, config: &Value, cwd: &str) -> Result<Vec<ChatMode
                 probe: true,
                 efforts: vec![],
                 default_effort: None,
-                images: super::ImageSupport::advertised(option),
+                images: inputs.support(id, option),
                 default_model: if engine == ChatEngine::Kilo {
                     id == KILO_DEFAULT
                 } else {

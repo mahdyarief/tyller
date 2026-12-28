@@ -91,7 +91,12 @@ with tempfile.TemporaryDirectory() as d:
     assert set(rules['deny'])=={'command(*)','unsandboxed(*)','read_file(*)','write_file(*)','read_url(*)','execute_url(*)'}
     assert endpoints=={b'daily-cloudcode-pa.googleapis.com:443',b'oauth2.googleapis.com:443'}
     ENGINE='commandcode'
-    PACKAGE='/fixture/pkg'
+    PACKAGE=str(root / 'pkg')
+    bundle=root / 'pkg/dist/cli.mjs'
+    bundle.parent.mkdir(parents=True)
+    bundle.write_text('id:"stealth/glyph-cluster:free",inputModalities:["text"],'
+                      'id:"demo/photo",inputModalities:["text","image","file"],'
+                      'id:"unknown:free",inputModalities:[]')
     exec(source)
     cmd,_=command(True,False)
     assert cmd[-2:]==['/bin/pkg/dist/index.mjs','acp']
@@ -100,6 +105,11 @@ with tempfile.TemporaryDirectory() as d:
     assert rules['defaultMode']=='dont-ask' and rules['allow']==['mcp__tyller__*']
     assert {'Shell','PowerShell','WebFetch','WebSearch','Edit','Write','Read'}<=set(rules['deny'])
     assert json.loads((root/'settings.json').read_text())['tasteLearning'] is False
+    assert 'vision' in rules['deny']
+    assert json.loads((root/'config.json').read_text())['imageVisionEnabled'] is False
+    i=cmd.index('/home/test/.commandcode/config.json')
+    assert cmd[i-2:i]==['--ro-bind',str(root/'config.json')]
+    assert json.loads((root/'commandcode-images.json').read_text())=={'stealth/glyph-cluster:free':False,'demo/photo':True}
     assert endpoints=={b'api.commandcode.ai:443'}
 "#;
     use std::io::Write;
