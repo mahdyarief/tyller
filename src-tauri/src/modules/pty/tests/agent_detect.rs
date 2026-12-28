@@ -908,3 +908,20 @@ fn a_freebuff_command_is_named_and_its_account_commands_are_not() {
     assert_eq!(run(&mut d, b"\x1b]133;D;0\x07"), [Transition::Exited]);
     assert_eq!(run(&mut d, b"\x1b]133;C;freebuff-auth list\x07"), []);
 }
+
+#[test]
+fn worker_output_wakes_once_even_when_output_races_registration() {
+    let state = crate::modules::pty::PtyState::default();
+    let changes = state.subscribe_invalidation();
+    let initial = *changes.borrow();
+    let link = AgentLink::default();
+    link.wake_on_output(&state, None);
+    link.note_output(1);
+    link.note_output(2);
+    assert_eq!(*changes.borrow(), initial + 1);
+    let observed = link.last_output();
+    link.note_output(120_003);
+    link.wake_on_output(&state, observed);
+    link.note_output(120_004);
+    assert_eq!(*changes.borrow(), initial + 2);
+}

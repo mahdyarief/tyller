@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use memchr::memchr2;
@@ -135,6 +135,8 @@ pub struct AgentLink {
 #[derive(Default)]
 struct OutputTimes {
     last: AtomicU64,
+    wake_once: AtomicBool,
+    wake: OnceLock<Box<dyn Fn() + Send + Sync>>,
     /// Start of the output that has had no long gap since.
     steady_from: AtomicU64,
     /// Freebuff runs since then. Only then is silence looked at.
@@ -207,9 +209,32 @@ impl AgentLink {
         Some(self.output.quiet_since.load(Ordering::Acquire)).filter(|at| *at != 0)
     }
 
+    /// Wake the PTY watcher on the first byte or after a long silence.
+    /// Pair the recheck with note_output so a racing write cannot be lost.
+    pub(crate) fn wake_on_output(&self, state: &super::PtyState, observed: Option<u64>) {
+        self.output
+            .wake
+            .get_or_init(|| Box::new(state.wake_handle()));
+        self.output.wake_once.store(true, Ordering::SeqCst);
+        if self.output.last.load(Ordering::SeqCst) != observed.unwrap_or_default() {
+            self.wake_output_watcher();
+        }
+    }
+
+    fn wake_output_watcher(&self) {
+        if self.output.wake_once.load(Ordering::SeqCst)
+            && self.output.wake_once.swap(false, Ordering::SeqCst)
+        {
+            if let Some(wake) = self.output.wake.get() {
+                wake();
+            }
+        }
+    }
+
     /// Records output; true when it ends a quiet period.
     pub(super) fn note_output(&self, now: u64) -> bool {
-        let previous = self.output.last.swap(now, Ordering::AcqRel);
+        let previous = self.output.last.swap(now, Ordering::SeqCst);
+        self.wake_output_watcher();
         if now.saturating_sub(previous) > OUTPUT_GAP_MS {
             self.output.steady_from.store(now, Ordering::Release);
         }

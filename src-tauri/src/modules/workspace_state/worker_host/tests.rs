@@ -591,6 +591,7 @@ pub(super) fn live(space: &str) -> Live {
         paste: None,
         handed: None,
         watched: false,
+        output: Default::default(),
         paste_state: None,
         wait: None,
         task_revision: 0,

@@ -53,8 +53,12 @@ impl Workers {
             if run.talk.ended() || target.is_none() {
                 let _ = self.registry.record_exit(view, id, &run.pty.to_string());
                 gone.push(id.clone());
-            } else {
+            } else if let Some(target) = target {
                 run.look(state);
+                let last = target.link.last_output();
+                if run.observe_output(last, view.now_ms) {
+                    target.link.wake_on_output(state, last);
+                }
                 run.follow_tab(model, view.activation_epoch);
                 run.hands.bound = run.report_state.as_deref() == Some("failed")
                     && terminal_leaf(model, run.tab, run.pane)
@@ -170,6 +174,9 @@ impl Workers {
                 "messages":run.inbox.list(id).map(|m| m.into_iter().map(|e| json!({"sender":e.sender,
                     "text":e.text,"artifact":e.result.and_then(|r|r.path)})).collect::<Vec<_>>())
                     .unwrap_or_default()});
+            if let Some(since) = run.quiet_since() {
+                row["quietSince"] = json!(since);
+            }
             placement::add(&mut row, run);
             run.show_question(&mut row, child);
             if run.to_coordinator(child) {
@@ -278,6 +285,10 @@ pub(super) struct RunWait {
 }
 
 impl RunWait {
+    pub(super) fn pending(&self) -> bool {
+        self.reason != "clear"
+    }
+
     pub(super) fn observed(result: TypeBrief, observed_at: u64) -> Option<Self> {
         let (reason, source) = match result {
             TypeBrief::Trust => ("trust", "prompt"),

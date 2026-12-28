@@ -102,7 +102,7 @@ export default function TaskRow(props: {
           <strong class="w-full text-[13px] [overflow-wrap:anywhere]" title={title()}>
             {title()}
           </strong>
-          <TaskPill label={item().state === "running" && quietWorker(item().run, now()) ? "Needs check" : workerLabel(item().state)} />
+          <TaskPill label={quietWorker(item().run) ? "Needs check" : workerLabel(item().state)} />
           <span class="w-full truncate text-koma-dim" title={meta()}>
             {meta()}
           </span>

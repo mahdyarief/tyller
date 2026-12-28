@@ -1940,9 +1940,12 @@ it("places a quiet worker before running and finished tasks without changing its
   const { view } = await mount({
     initial: { ...base, tasks: [
       task(3, "done"),
-      task(2, "in_progress", { title: "Active" }),
+      task(2, "in_progress", { title: "Active", runs: ["active"] }),
       task(1, "in_progress", { title: "Quiet", runs: ["rr"] }),
-    ], runs: [{ ...liveRuns[1], updatedAt: Date.now() - 433000 }] },
+    ], runs: [
+      { ...liveRuns[1], updatedAt: Date.now() - 600000, quietSince: Date.now() - 120000 },
+      { ...liveRuns[1], runId: "active", updatedAt: Date.now() - 600000 },
+    ] },
   });
   const list = view.getByRole("list", { name: "Task list" });
   expect(list.textContent).toMatch(/Needs you.*Quiet.*Needs check.*Running.*Active.*Finished/);

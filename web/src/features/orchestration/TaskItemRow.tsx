@@ -93,7 +93,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       <div class="agents-task-head min-w-0">
         <button
           type="button"
-          class="col-start-1 row-start-1 flex max-sm:min-h-11 min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-koma-accent flex-col items-start justify-center gap-0 py-1 text-left leading-[18px]"
+          class="col-start-1 row-start-1 flex max-sm:min-h-11 max-sm:justify-end min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-koma-accent flex-col items-start justify-center gap-0 py-1 text-left leading-[18px]"
           aria-expanded={props.opened ? "true" : "false"}
           onClick={() => props.onToggleOpened?.()}
         >

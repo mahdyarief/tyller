@@ -875,3 +875,56 @@ fn checkout_receipt_refreshes_an_already_closed_task() {
     assert_ne!(updated["revision"], first["revision"]);
     assert_eq!(sync(&mut host, &model, &a), Some(updated));
 }
+
+#[test]
+fn worker_output_changes_panel_only_on_silence_and_resumption() {
+    let mut model = Workspace::new();
+    let a = space(&mut model, "A");
+    toggle(&mut model, &a, true);
+    let scope = SpaceScope::new("boot", &a, "host").unwrap();
+    let view = super::super::tests::host_view(&scope);
+    let mut host = Workers::default();
+    host.live.insert("run".into(), live(&a));
+    let mut observe = |last, now, quiet: Option<u64>, revision: u64| {
+        let run = host.live.get_mut("run").unwrap();
+        let watch = run.observe_output(last, now);
+        assert_eq!(watch, last.is_none() || quiet.is_some());
+        assert_eq!(run.quiet_since(), quiet);
+        assert_eq!(
+            host.snapshot(&view)["runs"][0]["quietSince"].as_u64(),
+            quiet
+        );
+        assert_eq!(sync(&mut host, &model, &a).unwrap()["revision"], revision);
+        host.wake = None;
+        host.plan_wake()
+    };
+    assert_eq!(observe(None, 600_000, None, 1), None);
+    assert_eq!(observe(Some(600_000), 600_001, None, 1), Some(720_000));
+    assert_eq!(observe(Some(610_000), 720_000, None, 1), Some(730_000));
+    assert_eq!(observe(Some(610_000), 729_999, None, 1), Some(730_000));
+    assert_eq!(observe(Some(610_000), 730_000, Some(610_000), 2), None);
+    assert_eq!(observe(Some(610_000), 800_000, Some(610_000), 2), None);
+    assert_eq!(observe(Some(800_001), 800_001, None, 3), Some(920_001));
+    assert_eq!(observe(Some(800_010), 800_011, None, 3), Some(920_010));
+}
+
+#[test]
+fn worker_output_does_not_override_a_report_question_or_completion() {
+    for state in [None, Some("question"), Some("done"), Some("failed")] {
+        let mut run = live("a");
+        assert!(run.observe_output(Some(1), 120_001));
+        run.set_report_state("news", None, state);
+        assert_eq!(run.quiet_since(), None);
+        assert!(!run.observe_output(Some(1), 600_000));
+        assert_eq!(run.output_wake(), None);
+    }
+    let mut run = live("a");
+    run.type_result(TypeBrief::Trust);
+    assert!(!run.observe_output(Some(1), 600_000));
+    run.type_result(TypeBrief::Sent);
+    assert!(run.observe_output(Some(1), 600_000));
+    assert_eq!(run.quiet_since(), Some(1));
+    run.complete = true;
+    assert!(!run.observe_output(Some(1), 600_000));
+    assert_eq!(run.quiet_since(), None);
+}

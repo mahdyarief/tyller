@@ -3,7 +3,8 @@ import { agentName } from "./AgentSelect";
 import { startReason } from "./StartWait";
 import { pasteHint } from "./PasteText";
 import type { Run, TaskStatus } from "./WorkerPanel";
-import { needsCheck, taskNextAction } from "./taskListState";
+import { quietWorker } from "./workerStatus";
+import { taskNextAction } from "./taskListState";
 import { taskLiveRun } from "./TaskItemRow";
 import { canFollowUp } from "./WorkerHandoff";
 import type { TaskItemRowProps } from "./TaskItemRow";
@@ -38,7 +39,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const item = attempts().current;
     return item?.kind === "finished" ? item : undefined;
   };
-  const quiet = () => needsCheck(task(), newest(), now());
+  const quiet = () => quietWorker(newest(), task());
   const pill = () => {
     const { status, reason } = task();
     if (status === "done" || status === "canceled") return;

@@ -156,6 +156,7 @@ function Details(props: { agents?: Agent[]; row: HistoryEntry; memory?: Memory }
 
 export function HistoryRow(
   props: import("./Events").ReviewProps & {
+    now?: () => number;
     activity?: string | null;
     compose?: () => void;
     switchAgent?: () => void;
@@ -259,6 +260,7 @@ export function HistoryRow(
       </Show>
       <Show when={row().worker && !covered()}>
         <TaskCard
+          now={props.now}
           review={props.review}
           resume={props.resume}
           compose={props.compose}

@@ -18,11 +18,6 @@ function awaitingReview(task: TaskItem) {
     task.note === "Reported, coordinator checks it";
 }
 
-export function needsCheck(task: TaskItem, run: Run | undefined, now: number) {
-  return (task.status === "in_progress" || task.status === "needs_you") &&
-    !task.reason && run?.status === "running" && quietWorker(run, now);
-}
-
 function groupOf(task: TaskItem) {
   return task.status === "waiting" && awaitingReview(task) ? "needs_you" : task.status;
 }
@@ -140,13 +135,12 @@ export function createTaskListState(props: TasksPageProps) {
     !session.catalog()?.finished?.length &&
     !tasks()?.some((task) => task.runs?.length);
 
-  const silent = (run: Run) => run.status === "running" && quietWorker(run, now());
   const needs = () =>
     session
       .runs()
       .filter(
         (run) =>
-          silent(run) || run.status === "question" ||
+          quietWorker(run) || run.status === "question" ||
           (run.status === "waiting_paste" && !isTypingPaste(run)),
       )
       .map(runTask);
@@ -162,7 +156,7 @@ export function createTaskListState(props: TasksPageProps) {
       .runs()
       .filter(
         (run) =>
-          !silent(run) && run.status !== "question" &&
+          !quietWorker(run) && run.status !== "question" &&
           !DONE_RUN_STATES.has(run.status) &&
           (run.status !== "waiting_paste" || isTypingPaste(run)),
       )
@@ -188,7 +182,7 @@ export function createTaskListState(props: TasksPageProps) {
   const byRun = createMemo(() => new Map(session.runs().map(run => [run.runId, run])));
   const taskGroup = (task: TaskItem) => {
     const id = task.runs?.at(-1);
-    if (id && needsCheck(task, byRun().get(id), now())) return "needs_you";
+    if (id && quietWorker(byRun().get(id), task)) return "needs_you";
     return groupOf(task);
   };
   const openGroup = (status: string) => {

@@ -47,7 +47,8 @@ export function workerBoard(result: import("./WorkerPanel").WorkerResult) {
   };
 }
 
-export function quietWorker(run: Run | undefined, now: number) {
-  const updated = run?.updatedAt ?? run?.startedAt;
-  return updated != null && now - updated >= 20_000;
+export function quietWorker(run?: Run, task?: TaskItem) {
+  if (task && (task.reason || task.status === "done" || task.status === "canceled"))
+    return false;
+  return run?.status === "running" && !run.complete && (!run.wait || run.wait.reason === "clear") && run.quietSince != null;
 }
