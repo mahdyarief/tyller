@@ -1,3 +1,4 @@
+import { SearchInput } from "@/ui/search-input";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { ChatAction, ChatPage_Serialize, ChatReply_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
@@ -22,6 +23,7 @@ export function historySearch(
   }
   let timer: ReturnType<typeof setTimeout>;
   let serial = 0;
+  const [query, setQuery] = createSignal("");
   let input: HTMLInputElement | undefined;
   function cancel() {
     clearTimeout(timer);
@@ -30,6 +32,7 @@ export function historySearch(
   onCleanup(() => { cancel(); });
   function close() {
     cancel();
+    setQuery("");
     show(false);
     if (page()) {
       select(undefined);
@@ -54,6 +57,7 @@ export function historySearch(
     }
   }
   function edit(value: string) {
+    setQuery(value);
     const id = cancel();
     const query = value.trim();
     setResults([]);
@@ -68,6 +72,7 @@ export function historySearch(
       if (id !== serial) return;
       if (reply.kind !== "page" || reply.page.records.at(-1)?.seq !== seq) throw Error();
       select(reply.page);
+      setQuery("");
       show(false);
       queueMicrotask(scroll);
     } catch {
@@ -83,9 +88,8 @@ export function historySearch(
   const Panel = () => (
     <Show when={open()}>
       <div class="mx-auto max-h-[38%] w-full max-w-3xl shrink-0 overflow-y-auto">
-        <input ref={input} type="search" aria-label="Search chat history" placeholder="Search chat history"
-          class="w-full rounded-md border border-koma-border bg-koma-bg p-2 text-xs"
-          onInput={(e) => edit(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Escape") close(); }} />
+        <SearchInput ref={el => { input = el; }} aria-label="Search chat history" placeholder="Search chat history"
+          value={query()} onValue={edit} onKeyDown={e => { if (e.key === "Escape") close(); }} />
         <For each={results()}>{hit => (
           <button type="button" class="block w-full border-b border-koma-border px-2 py-1 text-left hover:bg-koma-accent/10"
             onClick={() => void jump(hit.seq)}>

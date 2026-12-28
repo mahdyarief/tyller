@@ -1,3 +1,4 @@
+import { SearchInput } from "@/ui/search-input";
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import { commands as editor } from "@/core/editorBindings";
 import {
@@ -187,13 +188,11 @@ export default function WorkspaceFilePanel(
             </button>
           </form>
         </Show>
-        <input
-          type="search"
+        <SearchInput
           aria-label={`Search ${plural}`}
           placeholder={`Search ${plural}…`}
-          class={input}
           value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
+          onValue={setQuery}
         />
         <Show when={truncated()}>
           <p>Showing the first 1,000 files.</p>

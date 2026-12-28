@@ -1,5 +1,5 @@
+import { SearchInput } from "@/ui/search-input";
 import { Icon } from "@/ui/icon";
-import { Input } from "@/ui/input";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
@@ -88,9 +88,9 @@ export function ChoiceList(props: {
       <legend class="px-2.5 py-1 text-koma-dim">{props.label}</legend>
       <Show when={searchable()}>
         <div class="px-1 pb-1">
-          <Input type="search" ref={el => { field = el; }}
+          <SearchInput ref={el => { field = el; }}
             aria-label="Search models" placeholder="Search models..."
-            value={query()} onInput={event => setQuery(event.currentTarget.value)}
+            value={query()} onValue={setQuery}
             onKeyDown={fromSearch} />
           <p role="status" aria-live="polite" class={count() ? "sr-only" : "px-1.5 pt-1 text-koma-dim"}>
             {count() ? `${count()} ${count() === 1 ? "model" : "models"}` : "No models match"}
