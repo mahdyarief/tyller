@@ -282,6 +282,10 @@ fn claude_failure(v: &serde_json::Value) -> String {
     .into()
 }
 
+// A turn has no total limit. Its end or Stop revokes the grant, so this only
+// bounds a grant that was never revoked.
+pub(super) const GRANT_LIFE: std::time::Duration = std::time::Duration::from_secs(7 * 86400);
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn bridge(
     app: &AppHandle,
@@ -328,7 +332,7 @@ pub(super) fn bridge(
                 .map_err(|_| "engine_tool_mismatch")?,
             #[cfg(unix)]
             review,
-            expires: std::time::Instant::now() + std::time::Duration::from_secs(620),
+            expires: std::time::Instant::now() + GRANT_LIFE,
         },
     )
     .map(Some)
