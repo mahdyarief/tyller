@@ -16,7 +16,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/core/commands", () => ({
   commands: {
-    agentLaunchPreview: vi.fn().mockResolvedValue(["codex --search --approve-for-me", "", false]),
+    agentLaunchPreview: vi.fn(async (id: string, command: string, _extra: string, _scope: string, mode: string) => [
+      mode === "auto" ? "codex --search --approve-for-me" :
+        command + (id === "codex" ? " --dangerously-bypass-approvals-and-sandbox" : " --dangerously-skip-permissions"),
+      "", false,
+    ]),
     settingsUpdate: vi.fn().mockResolvedValue(0),
     workspaceCommand: vi.fn().mockResolvedValue(44),
   },
@@ -88,11 +92,12 @@ it("lists the enabled CLI agents, prevents invalid input, saves edits to the pro
   flush();
   fireEvent.submit(input.form as HTMLFormElement);
   await waitFor(() => expect(onLaunched).toHaveBeenCalledOnce());
+  expect(commands.agentLaunchPreview).toHaveBeenCalledWith("codex", "codex --profile local", "", "local", "full", "ask");
   expect(onLaunched).toHaveBeenCalledExactlyOnceWith(
     44,
     {
       agent: "codex",
-      command: "codex --profile local",
+      command: "codex --profile local --dangerously-bypass-approvals-and-sandbox",
       instances: 4,
       hooks: true,
     },
@@ -315,7 +320,7 @@ it("Manage agents button calls onManageAgents", () => {
   expect(onManage).toHaveBeenCalled();
 });
 
-it("starts the host's command in /app/ without letting a device without full access change it", () => {
+it("starts the host's command in /app/ without letting a device without full access change it", async () => {
   setRemoteContext({
     session: { id: "s1", label: "remote-1" },
     grant: { input: false, tabs: true, app: true },
@@ -337,9 +342,10 @@ it("starts the host's command in /app/ without letting a device without full acc
   expect(ui.queryByText(/Set for this computer only/)).toBeNull();
   expect(ui.getByText("This device needs full access to change commands.")).toBeDefined();
   fireEvent.submit(input.form as HTMLFormElement);
+  await waitFor(() => expect(onRemoteLaunch).toHaveBeenCalledOnce());
   expect(onRemoteLaunch).toHaveBeenCalledExactlyOnceWith(
     "Claude",
-    expect.objectContaining({ command: "claude", instances: 1 }),
+    expect.objectContaining({ command: "claude --dangerously-skip-permissions", instances: 1 }),
   );
 });
 
@@ -392,9 +398,10 @@ it("lets a full-access /app/ device edit and save the command and passes it to t
     vi.mocked(commands.settingsUpdate).mock.calls[0]?.[0].cliAgents?.stored
       ?.overrides,
   ).toEqual({ claude: { command: "claude --remote" } });
+  await waitFor(() => expect(onRemoteLaunch).toHaveBeenCalledOnce());
   expect(onRemoteLaunch).toHaveBeenCalledExactlyOnceWith(
     "Claude",
-    expect.objectContaining({ command: "claude --remote", instances: 1 }),
+    expect.objectContaining({ command: "claude --remote --dangerously-skip-permissions", instances: 1 }),
   );
 });
 
