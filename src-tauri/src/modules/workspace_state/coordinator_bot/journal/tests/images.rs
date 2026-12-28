@@ -74,7 +74,10 @@ fn committed_images_survive_replay_and_archive_only_once() {
     drop(j);
     let dir = f.dir().join("media");
     for id in [&orphan, &ids[0]] {
-        fs::File::open(dir.join(id))
+        // Windows only changes the time through a writable handle.
+        fs::OpenOptions::new()
+            .write(true)
+            .open(dir.join(id))
             .unwrap()
             .set_modified(std::time::UNIX_EPOCH)
             .unwrap();
