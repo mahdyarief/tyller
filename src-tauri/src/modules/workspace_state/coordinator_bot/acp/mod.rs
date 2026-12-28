@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod effort;
 const INVALID: &str = "invalid_engine_response";
 const DENIED: &str = "engine_operation_denied";
 const STALE: &str = "model_unavailable";
@@ -63,6 +64,7 @@ pub(super) fn open_prompt(
         Some(dir),
         model,
         Some(super::engine::Prompt {
+            effort: input.effort,
             text,
             images: input.images,
         }),
@@ -73,7 +75,14 @@ pub(super) fn discover(cmd: Command) -> Result<Vec<ChatModel>, String> {
     discover_for(ENGINE, cmd)
 }
 pub(super) fn discover_for(engine: ChatEngine, cmd: Command) -> Result<Vec<ChatModel>, String> {
-    let mut session = Session::open(engine, cmd, None, None, None, None)?;
+    discover_selected(engine, cmd, None)
+}
+pub(super) fn discover_selected(
+    engine: ChatEngine,
+    cmd: Command,
+    model: Option<String>,
+) -> Result<Vec<ChatModel>, String> {
+    let mut session = Session::open(engine, cmd, None, None, model, None)?;
     // Kilo fetches a new gateway catalogue in every disposable home.
     // A cold session/new can exceed the local OpenCode discovery budget.
     if engine != ChatEngine::Kilo {
@@ -92,6 +101,7 @@ enum Phase {
     Select,
     Prompt,
     Done,
+    Effort,
 }
 
 struct Session {
@@ -151,6 +161,9 @@ fn catalog(engine: ChatEngine, config: &Value, cwd: &str) -> Result<Vec<ChatMode
         }
         if !rows.iter().any(|m: &ChatModel| m.id == id) {
             rows.push(ChatModel {
+                probe: true,
+                efforts: vec![],
+                default_effort: None,
                 images: super::ImageSupport::advertised(option),
                 default_model: if engine == ChatEngine::Kilo {
                     id == KILO_DEFAULT
@@ -248,6 +261,9 @@ impl Session {
             return Err(INVALID.into());
         }
         if !v["error"].is_null() {
+            if self.phase == Phase::Effort {
+                return Err(super::effort::REFUSED.into());
+            }
             let mut reason =
                 (self.engine.entry().expect("registered adapter").failure)(&v["error"]);
             // The anonymous gateway can return a generic ACP auth error for an unavailable route.
@@ -296,12 +312,13 @@ impl Session {
                     .into();
                 let config = model_config(r)?;
                 self.models = catalog(self.engine, config, &self.cwd)?;
+                self.advertised(r, &config["currentValue"]);
                 if !self.image_capable {
                     for row in &mut self.models {
                         row.images = super::ImageSupport::Unsupported;
                     }
                 }
-                if self.prompt.is_none() {
+                if self.prompt.is_none() && self.model.is_none() {
                     self.phase = Phase::Done;
                     return Ok(None);
                 }
@@ -334,9 +351,17 @@ impl Session {
                     json!({"sessionId":self.session,"configId":"model","value":self.model}),
                 )?;
             }
-            Phase::Select => {
+            Phase::Select | Phase::Effort => {
                 if model_config(r)?["currentValue"].as_str() != self.model.as_deref() {
                     return Err(STALE.into());
+                }
+                if self.prompt.is_none() {
+                    self.advertised(r, &model_config(r)?["currentValue"]);
+                    self.phase = Phase::Done;
+                    return Ok(None);
+                }
+                if self.apply_effort(r)? {
+                    return Ok(None);
                 }
                 let input = self.prompt.take().ok_or(INVALID)?;
                 if !input.images.is_empty()

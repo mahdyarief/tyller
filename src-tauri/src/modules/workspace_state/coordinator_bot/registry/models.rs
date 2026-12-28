@@ -159,6 +159,55 @@ fn filter(
     Ok(rows)
 }
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(in super::super) fn probe_effort(
+    c: &Context,
+    engine: ChatEngine,
+    id: &str,
+) -> Result<(), String> {
+    if !allowed(c, engine)?
+        .iter()
+        .any(|row| row.probe && row.id == id)
+    {
+        return Ok(());
+    }
+    let (key, _) = discover(engine)?;
+    let rows = launch::discover_selected(engine, Some(id))?;
+    let row = rows
+        .into_iter()
+        .find(|m| m.id == id && !m.probe)
+        .ok_or(STALE)?;
+    let index = entries().position(|e| e.id == engine).ok_or(FAILED)?;
+    let mut slot = CACHE[index].lock().map_err(|_| FAILED)?;
+    let hit = slot.as_mut().filter(|v| v.key == key).ok_or(STALE)?;
+    let saved = hit
+        .rows
+        .as_mut()
+        .map_err(|_| STALE)?
+        .iter_mut()
+        .find(|m| m.id == id)
+        .ok_or(STALE)?;
+    saved.efforts = row.efforts;
+    saved.default_effort = row.default_effort;
+    saved.probe = false;
+    Ok(())
+}
+
+pub(in super::super) fn validate_effort(
+    c: &Context,
+    engine: ChatEngine,
+    model: Option<&str>,
+    value: &str,
+) -> Result<(), String> {
+    if filter(c, engine, list(engine, true)?)?.iter().any(|row| {
+        model.map_or(row.default_model, |id| row.id == id) && row.efforts.iter().any(|v| v == value)
+    }) {
+        Ok(())
+    } else {
+        Err("effort_refused".into())
+    }
+}
+
 pub(in super::super) fn validate(
     c: &Context,
     engine: ChatEngine,

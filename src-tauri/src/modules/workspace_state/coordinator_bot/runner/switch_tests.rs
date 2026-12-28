@@ -251,6 +251,9 @@ impl Host for Registered {
         true
     }
     fn start(&self, j: &Job) -> Result<Box<dyn Stream>, String> {
+        if j.input == "refuse" && j.effort.is_some() {
+            return Err("effort_refused".into());
+        }
         (j.engine.entry().ok_or(STALE)?.adapter)(Start {
             app: None,
             key: j.key.clone(),
@@ -286,6 +289,8 @@ fn choose(
     model: Option<&str>,
 ) -> Result<ChatReply, String> {
     let action = ChatAction::SetChoice {
+        choice_revision: None,
+        effort: None,
         engine,
         model: model.map(str::to_owned),
         revision: w.change.revision,
@@ -397,6 +402,8 @@ fn stale_model_revision_and_pending_destination_block_sends() {
     let engine = registry::fixture::ENTRY.id;
     assert!(matches!(choose(&mut w,path,engine,Some("removed")),Err(s) if s=="model_unavailable"));
     let old = ChatAction::SetChoice {
+        choice_revision: None,
+        effort: None,
         engine,
         model: None,
         generation: w.change.generation,
@@ -453,6 +460,7 @@ fn cached_catalog_refilters_team_and_always_allows_cli_default() {
     };
     std::fs::write(&file, serde_json::to_vec(&team).unwrap()).unwrap();
     let action = ChatAction::ListModels {
+        model: None,
         engine,
         generation: w.change.generation,
     };
@@ -590,4 +598,75 @@ fn removed_agent_opens_as_unavailable_and_preserves_the_journal() {
     ));
     drop(w);
     assert_eq!(std::fs::read(file).unwrap(), bytes.as_slice());
+}
+
+#[test]
+fn effort_is_frozen_per_job_replayed_and_revision_guarded() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut w = switch_fixture(path);
+    let engine = registry::fixture::ENTRY.id;
+    let action = |w: &Writer, value: &str, seen| ChatAction::SetChoice {
+        engine,
+        model: Some("small".into()),
+        effort: Some(value.into()),
+        choice_revision: Some(seen),
+        revision: w.change.revision,
+        generation: w.change.generation,
+    };
+    let rev = w.selection.revision;
+    assert_eq!(w.selection.effort, None);
+    assert!(w
+        .apply(&Registered, fresh(path), action(&w, "bad", rev))
+        .is_err());
+    w.apply(&Registered, fresh(path), action(&w, "low", rev))
+        .unwrap();
+    assert!(w
+        .apply(&Registered, fresh(path), action(&w, "high", rev))
+        .is_err());
+    queue(&mut w, path, "first").unwrap();
+    let rev = w.selection.revision;
+    w.apply(&Registered, fresh(path), action(&w, "high", rev))
+        .unwrap();
+    queue(&mut w, path, "second").unwrap();
+    assert_eq!(w.queue[0].effort.as_deref(), Some("low"));
+    assert_eq!(w.queue[1].effort.as_deref(), Some("high"));
+    drop(w);
+    assert_eq!(reopen(path).selection.effort.as_deref(), Some("high"));
+}
+
+#[test]
+fn refusal_resets_only_the_unchanged_choice_and_survives_reopen() {
+    for newer in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let mut w = switch_fixture(path);
+        let pick = |w: &mut Writer, value: &str| {
+            let action = ChatAction::SetChoice {
+                engine: registry::fixture::ENTRY.id,
+                model: Some("small".into()),
+                generation: w.change.generation,
+                revision: w.change.revision,
+                choice_revision: Some(w.selection.revision),
+                effort: Some(value.into()),
+            };
+            w.apply(&Registered, fresh(path), action).unwrap();
+        };
+        pick(&mut w, "high");
+        let revision = w.selection.revision;
+        queue(&mut w, path, "refuse").unwrap();
+        if newer {
+            pick(&mut w, "low");
+        }
+        let slot = Arc::new(Mutex::new(Some(w)));
+        drive::run(slot.clone(), Arc::new(Registered));
+        drop(slot);
+        let w = reopen(path);
+        assert!(w.selection.revision > revision);
+        if newer {
+            assert_eq!(w.selection.pending.unwrap().effort.as_deref(), Some("low"))
+        } else {
+            assert_eq!(w.selection.effort, None)
+        }
+    }
 }

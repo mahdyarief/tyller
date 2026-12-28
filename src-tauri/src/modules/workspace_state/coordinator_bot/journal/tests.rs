@@ -328,6 +328,7 @@ fn checkpoints_and_generation_survive_index_loss() {
     append(
         &mut *j,
         ChatItem::EngineChanged {
+            effort: None,
             generation: 2,
             handover: None,
         },

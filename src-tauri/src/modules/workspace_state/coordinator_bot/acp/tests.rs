@@ -37,7 +37,13 @@ reply(2,sessionId='fixture',configOptions=options)
 if mode=='catalog': sys.exit()
 assert read('session/set_config_option')==dict(sessionId='fixture',configId='model',value=model)
 options[0]['currentValue']=model
+if mode in ('effort','probe','refuse'): options.append(dict(id='reasoning_effort',type='select',currentValue='low',options=[dict(value='low'),dict(value='high')]))
 reply(3,configOptions=options)
+if mode=='probe': sys.exit()
+if mode in ('effort','refuse'):
+    assert read('session/set_config_option')==dict(sessionId='fixture',configId='reasoning_effort',value='high')
+    if mode=='effort': options[1]['currentValue']='high'
+    reply(6,configOptions=options)
 blocks=[dict(type='text',text='hello')]
 if mode=='image': blocks.append(dict(type='image',mimeType='image/png',data='YWJj'))
 assert read('session/prompt')==dict(sessionId='fixture',prompt=blocks)
@@ -102,7 +108,11 @@ fn for_engine(engine: ChatEngine, mode: &str, model: &str) -> Session {
         bridge,
         Some(dir),
         (mode != "default").then(|| model.into()),
-        Some(if mode == "image" {
+        Some(if mode == "effort" {
+            let mut p = super::super::engine::Prompt::from("hello");
+            p.effort = Some("high".into());
+            p
+        } else if mode == "image" {
             super::super::engine::Prompt::fixture("hello")
         } else {
             "hello".into()
@@ -424,26 +434,27 @@ fn only_tool_calls_split_streamed_paragraphs() {
 }
 
 #[test]
-fn all_acp_adapters_deliver_images_after_confirmation() {
+fn all_acp_adapters_deliver_images_and_effort_after_confirmation() {
     for (engine, id) in [
         (ChatEngine::Kilo, "kilo/kilo-auto/free"),
         (ChatEngine::Antigravity, "gemini-model"),
         (ChatEngine::CommandCode, "recursive/flint-v1.1:free"),
         (ChatEngine::OpenCode, "opencode/example"),
     ] {
-        let mut s = for_engine(engine, "image", id);
-        assert!(matches!(
-            s.next(WAIT),
-            Ok(Some(Event::Activity("thinking")))
-        ));
-        assert!(matches!(s.next(WAIT), Ok(Some(Event::Delta { .. }))));
-        assert!(matches!(
-            s.next(WAIT),
-            Ok(Some(Event::Ended(Outcome::Completed)))
-        ));
+        for mode in ["image", "effort"] {
+            let mut s = for_engine(engine, mode, id);
+            assert!(matches!(
+                s.next(WAIT),
+                Ok(Some(Event::Activity("thinking")))
+            ));
+            assert!(matches!(s.next(WAIT), Ok(Some(Event::Delta { .. }))));
+            assert!(matches!(
+                s.next(WAIT),
+                Ok(Some(Event::Ended(Outcome::Completed)))
+            ));
+        }
     }
 }
-
 #[test]
 fn missing_image_capability_fails_before_session() {
     let dir = tempfile::tempdir().unwrap();
@@ -457,4 +468,25 @@ fn missing_image_capability_fails_before_session() {
     )
     .unwrap();
     assert!(matches!(s.next(WAIT),Err(e) if e=="images_unsupported"));
+}
+
+#[test]
+fn selected_model_probe_and_refusal_do_not_send_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = Some("opencode/example".to_owned());
+    let rows = discover_selected(ENGINE, command(&dir, "probe"), model.clone()).unwrap();
+    assert_eq!(rows[0].efforts, ["low", "high"]);
+    assert_eq!(rows[0].default_effort.as_deref(), Some("low"));
+    let mut p = super::super::engine::Prompt::from("hello");
+    p.effort = Some("high".into());
+    let mut s = Session::open(
+        ENGINE,
+        command(&dir, "refuse"),
+        None,
+        Some(dir),
+        model,
+        Some(p),
+    )
+    .unwrap();
+    assert!(matches!(s.next(WAIT),Err(e) if e=="effort_refused"));
 }

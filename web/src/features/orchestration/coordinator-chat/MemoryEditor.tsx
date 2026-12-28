@@ -3,9 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
 import { Select } from "@/ui/select";
 import { CodeEditor } from "@/features/editor/CodeEditor";
-import type { HastNode } from "@/features/markdown/lib/assetPath";
-import { parseMarkdown } from "@/features/markdown/markdownContent";
-import { renderMarkdown } from "@/features/markdown/renderMarkdown";
+import { renderChatText } from "./ChatMarkdown";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import {
@@ -18,37 +16,13 @@ import {
 } from "solid-js";
 import type { DocumentReply, Memory } from "./Memory";
 
-const safeTags = new Set(
-  "p h1 h2 h3 h4 h5 h6 strong em del ul ol li pre code br hr blockquote table thead tbody tr th td".split(
-    " ",
-  ),
-);
-function inert(node: HastNode): HastNode {
-  if (node.type === "text") return node;
-  if (node.tagName === "img")
-    return { type: "text", value: String(node.properties?.alt ?? "") };
-  return {
-    type: node.type,
-    tagName: node.tagName && safeTags.has(node.tagName) ? node.tagName : "span",
-    children: node.children?.map(inert),
-  };
-}
 function Preview(props: { text: string }) {
   let root!: HTMLDivElement;
   createEffect(
     () => props.text,
     (text) => {
       const controller = new AbortController();
-      try {
-        const { fragment } = renderMarkdown(inert(parseMarkdown(text)), {
-          path: "",
-          boundary: "",
-          signal: controller.signal,
-        });
-        root.replaceChildren(fragment);
-      } catch {
-        root.textContent = text;
-      }
+      renderChatText(root, text, controller.signal);
       return () => controller.abort();
     },
   );

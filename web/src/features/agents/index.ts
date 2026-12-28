@@ -32,8 +32,6 @@ export {
   checkAgentCommand,
   type CommandAvailabilityEnv,
 } from "./lib/commandAvailability";
-export { AgentRelease } from "./AgentRelease";
-export { InstallAgent } from "./InstallAgent";
 export { AgentPermission } from "./AgentPermission";
 export { createAgentDecisionReadiness } from "./decisionReadiness";
 export { displayAgent } from "./lib/format";

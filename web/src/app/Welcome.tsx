@@ -1,11 +1,10 @@
+import { AgentRelease, InstallAgent } from "@/features/agents/AgentRelease";
 import {
   type AgentProfile,
-  AgentRelease,
   agentSettings,
   canChangeAgents,
   checkAgentCommand,
   connectAgentSettings,
-  InstallAgent,
   resolveAgentProfiles,
 } from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";

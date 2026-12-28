@@ -1,6 +1,6 @@
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { ImageAdd01Icon } from "@hugeicons/core-free-icons";
+import { PlusSignIcon } from "@hugeicons/core-free-icons";
 
 export function ImageFilePicker(props: {
   disabled: boolean;
@@ -33,7 +33,7 @@ export function ImageFilePicker(props: {
         disabled={props.disabled}
         onClick={() => picker.click()}
       >
-        <Icon icon={ImageAdd01Icon} aria-hidden="true" />
+        <Icon icon={PlusSignIcon} aria-hidden="true" />
       </Button>
     </>
   );

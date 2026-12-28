@@ -12,6 +12,7 @@ impl Writer {
         {
             return Err(STALE.into());
         }
+        self.selection.effort = job.effort.clone();
         self.selection.model = job.policy.model.clone();
         let (digest, notes) = self.memory.snapshot(&job.context, host)?;
         let external = self.memory.external(&digest);
