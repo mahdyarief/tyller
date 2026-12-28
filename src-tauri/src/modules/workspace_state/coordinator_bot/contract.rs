@@ -62,6 +62,9 @@ pub enum ChatAction {
         edit: PolicyEdit,
     },
     Snapshot {},
+    Updates {
+        cursor: String,
+    },
     Search {
         query: String,
         before: Option<u64>,
@@ -427,6 +430,12 @@ pub enum ChatReply {
     Snapshot {
         snapshot: ChatSnapshot,
         #[specta(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cursor: Option<String>,
+        #[specta(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        delta: Option<Box<ChatDelta>>,
+        #[specta(optional)]
         access: Option<Box<ChatAccess>>,
         #[specta(optional)]
         wake: Option<WakeStatus>,
@@ -469,4 +478,11 @@ pub struct ChatHit {
     pub timestamp_ms: u64,
     pub who: String,
     pub snippet: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct ChatDelta {
+    pub base: String,
+    pub keep: Vec<u64>,
+    pub prefix: Option<(u64, u64)>,
 }

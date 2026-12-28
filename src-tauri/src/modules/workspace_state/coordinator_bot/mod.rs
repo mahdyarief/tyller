@@ -49,6 +49,7 @@ pub struct Context {
 fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
     match action {
         ChatAction::Snapshot {}
+        | ChatAction::Updates { .. }
         | ChatAction::Page { .. }
         | ChatAction::Search { .. }
         | ChatAction::MemoryRead { .. } => true,
@@ -67,6 +68,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::Archive {} => false,
             ChatAction::Policy { .. } => grant.manage && grant.approve && grant.assign,
             ChatAction::Snapshot {}
+            | ChatAction::Updates { .. }
             | ChatAction::Page { .. }
             | ChatAction::Search { .. }
             | ChatAction::MemoryRead { .. } => true,
@@ -105,6 +107,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
                 && text.len() <= INPUT_BYTES
         }
         ChatAction::Stop { turn, .. } => valid_id(turn),
+        ChatAction::Updates { cursor } => valid_id(cursor),
         ChatAction::Search { query, before } => {
             !query.trim().is_empty() && query.len() <= 256 && *before != Some(0)
         }

@@ -48,6 +48,9 @@ fn view_is_required_and_each_additional_right_is_independent() {
             undo: "u".into(),
         },
         ChatAction::Snapshot {},
+        ChatAction::Updates {
+            cursor: "key".into(),
+        },
         ChatAction::Page { before: 8 },
         ChatAction::Search {
             query: "cari".into(),
@@ -79,7 +82,7 @@ fn view_is_required_and_each_additional_right_is_independent() {
         assert!(!permitted(&grant, &ChatAction::Archive {}));
         assert_eq!(
             actions.each_ref().map(|a| permitted(&grant, a)),
-            [1, 9, 9, 1, 1, 1, 3, 5, 9].map(|mask| bits & mask == mask)
+            [1, 9, 9, 1, 1, 1, 1, 3, 5, 9].map(|mask| bits & mask == mask)
         );
     }
 }

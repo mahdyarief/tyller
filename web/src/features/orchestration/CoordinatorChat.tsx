@@ -1,3 +1,4 @@
+import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { historySearch } from "./coordinator-chat/Search";
 import { createMinuteClock } from "./TaskRowModel";
@@ -26,7 +27,7 @@ import { WakeSettings } from "./coordinator-chat/Wake";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
 import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import type { WorkerSession } from "./WorkerPanel";
-import { fallbackStatus, latest, prepend, rows } from "./coordinator-chat/history";
+import { fallbackStatus, prepend, rows } from "./coordinator-chat/history";
 import type {
   ChatAccess_Serialize, ChatAction, ChatChanged,
   WakeStatus_Serialize,
@@ -85,6 +86,7 @@ function Conversation(props: CoordinatorChatProps) {
   let fetching = false;
   let again = false;
   let serial = 0;
+  let cursor: string | undefined;
   let log: HTMLDivElement | undefined;
   const search = historySearch(request, () => log);
   const viewed = () => search.page() ?? history();
@@ -107,23 +109,19 @@ function Conversation(props: CoordinatorChatProps) {
     fetching = true;
     const id = ++serial;
     try {
-      const result = await chatRequest(scope, { kind: "snapshot" });
+      const result = await fetchWindow(request, snapshot(), cursor);
       if (id !== serial) return;
-      if (result.kind !== "snapshot") throw Error();
+      const previous = snapshot();
       const next = result.snapshot;
+      if (next.change.activationEpoch !== scope.activationEpoch) throw Error();
       const hint = change();
-      const floor = Math.max(
-        snapshot()?.change.revision ?? 0,
-        hint?.activationEpoch === scope.activationEpoch ? hint.revision : 0,
-      );
-      if (
-        next.change.activationEpoch !== scope.activationEpoch ||
-        next.change.revision < floor
-      )
-        throw Error();
+      const reset = !ready() || previous?.change.generation !== next.change.generation || (cursor && !result.delta);
+      if (!reset && next.change.revision < (previous?.change.revision ?? 0)) throw Error();
+      if (again && hint?.activationEpoch === scope.activationEpoch && next.change.revision < hint.revision) return;
+      cursor = result.cursor ?? undefined;
       const follow =
         !log || log.scrollHeight - log.scrollTop - log.clientHeight < 32;
-      setHistory((old) => latest(old, next.page));
+      setHistory((old) => reset ? next.page : mergeWindow(old, next.page));
       setAccess(result.access ?? undefined);
       setSnapshot(next);
       setWake(result.wake ?? undefined);
@@ -135,7 +133,7 @@ function Conversation(props: CoordinatorChatProps) {
           if (log) log.scrollTop = log.scrollHeight;
         });
     } catch {
-      if (id === serial && !again) setFailed(true);
+      if (id === serial && !again) { search.close(); setFailed(true); }
     } finally {
       if (id === serial) {
         fetching = false;
@@ -151,6 +149,7 @@ function Conversation(props: CoordinatorChatProps) {
     fetching = false;
     again = false;
     search.close();
+    cursor = undefined;
     setReady(false);
     if (remote) {
       setSnapshot(undefined);
@@ -160,8 +159,9 @@ function Conversation(props: CoordinatorChatProps) {
   });
   createEffect(
     () => [change()?.activationEpoch, change()?.revision, change()?.generation],
-    ([epoch, revision]) => {
-      if (epoch === scope.activationEpoch && (revision ?? 0) > (snapshot()?.change.revision ?? -1)) refresh();
+    ([epoch, revision, generation]) => {
+      const current = snapshot()?.change;
+      if (epoch === scope.activationEpoch && (revision !== current?.revision || generation !== current?.generation)) refresh();
     },
   );
   // Saving Space permissions changes readiness without adding chat records.
