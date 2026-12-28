@@ -3,6 +3,7 @@ import type {
   ChatChoice_Serialize as Choice,
   ChatReason, ChatReply_Serialize, ChatModel,
 } from "@/core/bindings";
+import { installRecovery } from "./installRecovery";
 import { Button } from "@/ui/button";
 import { Popover } from "@/ui/popover";
 import { ChoiceList, ReadyDot } from "./ChoiceList";
@@ -10,12 +11,11 @@ import { Icon } from "@/ui/icon";
 import { ArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, createMemo, onCleanup, Show, untrack } from "solid-js";
 
-const reasons: Record<ChatReason, string> = {
+const reasons: Record<Exclude<ChatReason, "installChanged">, string> = {
   disabled: "Disabled for this Space",
   viewOnly: "View only",
   readOnly: "Read only",
   agentDisabled: "Disabled in Settings",
-  installChanged: "Installation changed. Review again before use.",
   loginRequired: "Sign in with the CLI first",
   launcherUnavailable: "Launcher unavailable",
   bridgeUnavailable: "Restart Tyller",
@@ -54,6 +54,7 @@ export function AgentPicker(props: {
   const options = createMemo(() => props.agents.map(a => ({
     value: a.id, label: a.label,
     reason: a.available ? undefined
+      : a.reason === "installChanged" ? `Installation changed. ${installRecovery(a.id)}`
       : a.id === "antigravity" && a.reason === "loginRequired" ? "Requires an agy file login. System keyring unavailable here."
       : sandbox[a.id] && a.reason === "launcherUnavailable" ? "Check the pinned install and Linux x64 sandbox"
       : a.id === "opencode" && a.reason === "launcherUnavailable"

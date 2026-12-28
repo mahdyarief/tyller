@@ -244,6 +244,7 @@ impl ChatAccess {
             ChatReason::ReadOnly => ChatRemedy::CheckStorage,
             ChatReason::BridgeUnavailable => ChatRemedy::RestartApp,
             _ if !grant.manage => ChatRemedy::AskOwner,
+            ChatReason::InstallChanged => ChatRemedy::RestartApp,
             ChatReason::AgentDisabled | ChatReason::LauncherUnavailable
                 if self.agents.iter().any(|a| a.available) =>
             {
