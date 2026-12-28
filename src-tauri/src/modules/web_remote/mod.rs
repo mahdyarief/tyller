@@ -34,9 +34,14 @@ pub use tabs::TabSnapshot;
 use devices::{DeviceStore, Pairing, PAIRING_TTL};
 use server::{Deps, Running};
 
+mod launch;
 mod starting;
 
-pub use starting::*;
+pub use launch::serve_at_launch;
+use launch::{StartError, Startup};
+#[cfg(test)]
+use starting::learn_own_name;
+use starting::start_listener;
 
 /// The port the Settings UI offers and the server uses when none is given.
 pub const DEFAULT_PORT: u16 = 7681;
@@ -47,6 +52,7 @@ type RetireHook = Arc<dyn Fn(&str) + Send + Sync>;
 pub struct WebRemoteState {
     #[cfg(test)]
     pub(crate) tabs: Arc<TabRegistry>,
+    startup: Startup,
     pub(crate) running: Mutex<Option<Running>>,
     devices: Mutex<Arc<DeviceStore>>,
     pairing: Arc<Pairing>,
@@ -68,6 +74,7 @@ impl Default for WebRemoteState {
         Self {
             #[cfg(test)]
             tabs: Arc::new(TabRegistry::new()),
+            startup: Startup::default(),
             running: Mutex::new(None),
             devices: Mutex::new(Arc::new(DeviceStore::memory())),
             pairing: Arc::new(Pairing::default()),
@@ -280,6 +287,7 @@ pub async fn remote_access_start(
     allow_plain_lan: Option<bool>,
     https: Option<bool>,
 ) -> Result<RemoteAccessInfo, String> {
+    let _guard = state.startup.override_launch().await;
     start_listener(
         &app,
         &state,
@@ -290,11 +298,14 @@ pub async fn remote_access_start(
         None,
     )
     .await
+    .map_err(StartError::message)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn remote_access_stop(app: tauri::AppHandle, state: tauri::State<'_, WebRemoteState>) {
+pub async fn remote_access_stop(app: tauri::AppHandle) {
+    let state = app.state::<WebRemoteState>();
+    let _guard = state.startup.override_launch().await;
     if let Some(relay) = state.relay_sessions.lock().unwrap().take() {
         relay.close_all();
     }
