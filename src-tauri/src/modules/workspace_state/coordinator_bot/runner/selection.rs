@@ -2,6 +2,8 @@ use super::*;
 use context::Policy;
 
 mod prepare;
+mod conversation;
+pub(super) use conversation::is_clear;
 
 pub(super) struct Job {
     pub(super) continuing: bool,
@@ -86,6 +88,7 @@ pub(super) struct Selection {
     pub revision: u64,
     checkpoint: Option<Checkpoint>,
     floor: u64,
+    conversation: journal::Conversation,
     delivered: u64,
     review: Option<Review>,
     frozen: Option<(Policy, String, String, bool)>,
@@ -107,6 +110,7 @@ impl Selection {
             revision: saved.revision,
             checkpoint: None,
             floor: saved.floor,
+            conversation: saved.conversation,
             delivered: 0,
             review: None,
             frozen: None,
@@ -118,11 +122,12 @@ impl Selection {
             .rev()
             .find(|r| r.source != "tool" && matches!(r.item, ChatItem::EffectStarted { .. }))
             .map_or(0, |r| r.seq);
+        selection.delivered = selection.delivered.max(selection.conversation.start);
         Ok(selection)
     }
 
     pub fn completed(&mut self, job: &Job, boundary: u64, thread: Option<String>) {
-        if !job.engine.entry().is_some_and(|e| e.resume) {
+        if job.seq <= self.conversation.start || !job.engine.entry().is_some_and(|e| e.resume) {
             return;
         }
         if let (Some(thread), Ok(caller)) = (thread, context::principal(&job.context)) {
@@ -187,6 +192,7 @@ impl Writer {
             self.memory.floor().max(self.selection.floor)
         };
         self.memory.filter(&mut snapshot.page);
+        self.selection.filter_conversation(&mut snapshot.page);
         let goal = self.goal(floor)?;
         let empty = context::empty(&policy, &notes);
         let empty_without_memory = context::empty(&policy, "");
@@ -348,6 +354,7 @@ impl Writer {
                 model: Some(_),
                 ..
             } => Some(*engine),
+            ChatAction::SendMessage { text, .. } if is_clear(text) => None,
             ChatAction::SendMessage { images, .. } if !images.is_empty() => Some(s.engine),
             ChatAction::SendMessage { .. } | ChatAction::AnswerTask { close: false, .. } => {
                 if let Some(p) = &s.pending {

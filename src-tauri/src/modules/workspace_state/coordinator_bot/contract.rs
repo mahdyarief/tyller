@@ -268,6 +268,7 @@ pub enum ChatItem {
         pending: bool,
         activation: u64,
     },
+    NewConversation,
     EngineChanged {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         effort: Option<String>,

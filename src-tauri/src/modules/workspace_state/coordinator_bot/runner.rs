@@ -97,6 +97,15 @@ impl Writer {
         item: ChatItem,
         durability: Durability,
     ) -> Result<(), String> {
+        self.append_seq(turn, item, durability).map(|_| ())
+    }
+
+    fn append_seq(
+        &mut self,
+        turn: Option<&str>,
+        item: ChatItem,
+        durability: Durability,
+    ) -> Result<u64, String> {
         let record = ChatRecord {
             version: 1,
             seq: 0,
@@ -106,7 +115,7 @@ impl Writer {
             request: None,
             source: if matches!(
                 item,
-                ChatItem::MemoryUpdated {
+                ChatItem::NewConversation | ChatItem::MemoryUpdated {
                     author: Some(MemoryAuthor::You),
                     ..
                 }
@@ -121,7 +130,7 @@ impl Writer {
             item,
         };
         match self.journal.append(record, durability) {
-            Ok(_) => Ok(()),
+            Ok(seq) => Ok(seq),
             Err(_) => {
                 self.blocked = true;
                 Err(BLOCKED.into())
@@ -334,6 +343,9 @@ impl Writer {
                 text,
                 close,
             } => return self.answer_task(host, c, task, revision, text, close),
+            ChatAction::SendMessage { ref text, .. } if selection::is_clear(text) => {
+                return self.new_conversation(&c);
+            }
             ChatAction::SendMessage { .. } => return self.submit(host, c, action),
             ChatAction::ContinueReply { turn, .. } => {
                 self.continue_reply(host, Some((c, &turn)))?;

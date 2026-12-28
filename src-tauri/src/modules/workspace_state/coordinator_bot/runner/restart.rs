@@ -67,7 +67,11 @@ impl Writer {
 
     pub(super) fn awaiting_continue(&self) -> bool {
         self.queue.front().is_some_and(|job| !job.continuing)
-            && !matches!(self.journal.interruption(), Ok(None))
+            && match self.journal.interruption() {
+                Ok(Some(cut)) => !self.selection.before_clear(&cut.turn),
+                Ok(None) => false,
+                Err(_) => true,
+            }
     }
 
     fn rebuild(
@@ -159,7 +163,8 @@ impl Writer {
         let Some(cut) = self.journal.interruption()? else {
             return Err(STALE.into());
         };
-        if self.active.is_some()
+        if (manual.is_none() && self.selection.before_clear(&cut.turn))
+            || self.active.is_some()
             || self.draining
             || self.queue.iter().any(|j| j.continuing)
             || manual
