@@ -177,6 +177,7 @@ it("leaves explicit off alone", async () => {
   mount("disabled", "disabled");
   await screen.findByText(/I need a worker/);
   expect(screen.queryByLabelText("Worker permission")).toBeNull();
+  expect(screen.queryByLabelText("Task tracking")).toBeNull();
   expect(api.workspace).not.toHaveBeenCalled();
 });
 

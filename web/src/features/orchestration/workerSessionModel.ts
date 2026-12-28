@@ -101,6 +101,7 @@ export type Request =
   | { kind: "list" }
   | { kind: "declineProposals"; ids: string[] }
   | { kind: "clearTasks" }
+  | { kind: "addTask"; requestId: string; title: string; note?: string }
   | { kind: "pinWorktree"; id: string; runId: string; pinned: boolean }
   | {
       kind: "setTaskStatus";

@@ -147,6 +147,8 @@ struct Fake {
     unavailable: AtomicBool,
     missing_bridge: AtomicBool,
     mcp: AtomicBool,
+    /// Replaces the reply that the input selects.
+    script: Mutex<Option<(VecDeque<Event>, Outcome)>>,
 }
 struct FakeStream(Store, VecDeque<Event>, bool);
 impl Stream for FakeStream {
@@ -238,7 +240,11 @@ impl Host for Fake {
                 text: "part".into(),
             },
         ]);
-        if j.input == "finish" {
+        if let Some((script, outcome)) = self.script.lock().unwrap().take() {
+            events.pop_back();
+            events.extend(script);
+            events.push_back(Event::Ended(outcome));
+        } else if j.input == "finish" {
             events.extend([
                 Event::FinalText {
                     item: "a".into(),
@@ -296,6 +302,13 @@ fn send(slot: &Slot, h: &Arc<Fake>, request: &str, input: &str) -> String {
         panic!()
     };
     turn
+}
+/// One turn with the given events. Every send uses the same request key.
+pub(super) fn setup_with(events: Vec<Event>, outcome: Outcome) -> (Slot, impl Fn(&str) -> String) {
+    let (slot, host) = setup();
+    *host.script.lock().unwrap() = Some((events.into(), outcome));
+    let own = slot.clone();
+    (slot, move |text: &str| send(&own, &host, "1", text))
 }
 pub(super) const HANG_GUARD: Duration = Duration::from_secs(60);
 
