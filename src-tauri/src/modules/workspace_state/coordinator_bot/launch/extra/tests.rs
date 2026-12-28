@@ -53,7 +53,27 @@ PACKAGE=LOGIN=proxy=BINARY=''
 sys.argv=['supervisor','acp']
 source=sys.stdin.read()
 exec(source)
-cmd,_ = command(True,False)
+import tempfile
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as d, patch('http.client.HTTPSConnection') as https:
+    root=pathlib.Path(d)
+    response=https.return_value.getresponse.return_value
+    response.status=200
+    response.read.return_value=json.dumps({'data':[
+        dict(id='stealth/glyph-cluster', isFree=True, mayTrainOnYourPrompts=True),
+        dict(id='fake/paid:free', isFree=False),
+        dict(id='fake/unflagged:free'),
+        dict(id='fake/string', isFree='true'),
+        dict(id='fake/duplicate', isFree=True),
+        dict(id='fake/duplicate', isFree=False),
+        dict(id='fake/'+'a'*55, isFree=True),
+    ]}).encode()
+    cmd,_ = command(True,False)
+    https.assert_called_once_with('ai-gateway.kilo.ai',timeout=8)
+    https.return_value.request.assert_called_once_with('GET','/api/v1/models')
+    assert json.loads((root/'kilo-free.json').read_text())==['kilo/stealth/glyph-cluster']
+    response.status=302
+    assert kilo_catalog()==[]
 assert cmd[-2:]==['acp','--pure'] and '--proc' in cmd
 config=json.loads(cmd[cmd.index('KILO_CONFIG_CONTENT')+1])
 assert config==dict(permission={'*':'deny','tyller_*':'allow'},enabled_providers=['kilo'])
