@@ -15,6 +15,7 @@ import { createFixturePlugin } from "./agents-controls-fixture.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
 const WEB = resolve(ROOT, "web");
 const ALLOWED = [
+  realpathSync(resolve(ROOT, "node_modules/@fontsource/jetbrains-mono")),
   WEB,
   ROOT,
   realpathSync(resolve(WEB, "node_modules")),
@@ -39,6 +40,7 @@ async function measure(page) {
       return r.width > 0 && r.height > 0;
     });
     const issues = [];
+    const coarse = matchMedia("(pointer: coarse)").matches;
 
     const round = (n) => Math.round(n * 100) / 100;
     const label = (el) =>
@@ -74,7 +76,8 @@ async function measure(page) {
         : r.height;
       const isIcon =
         tag === "button" &&
-        (el.getAttribute("data-size")?.startsWith("icon") ||
+        (el.getAttribute("aria-label")?.startsWith("Status: ") ||
+          el.getAttribute("data-size")?.startsWith("icon") ||
           (el.children.length === 1 && el.firstElementChild?.tagName.toLowerCase() === "svg"));
       const isControl = tag === "button" || el.getAttribute("role") === "tab";
       return {
@@ -104,8 +107,8 @@ async function measure(page) {
     const refRadius = ref ? getComputedStyle(ref).borderTopLeftRadius : null;
 
     for (const c of ctrl) {
-      if (Math.abs(c.visibleHeight - 28) > 0.5) {
-        issues.push(`${c.name}: visible height ${round(c.visibleHeight)} px, expected 28`);
+      if (Math.abs(c.visibleHeight - 28) > 0.5 && !(coarse && Math.abs(c.visibleHeight - 44) <= 0.5)) {
+        issues.push(`${c.name}: visible height ${round(c.visibleHeight)} px, expected 28${coarse ? " or 44" : ""}`);
       }
       if (Math.abs(c.fontSize - 12) > 0.1) {
         issues.push(`${c.name}: font size ${round(c.fontSize)} px, expected 12`);
@@ -224,7 +227,6 @@ async function measure(page) {
       issues.push(`panel overflows sideways: ${panel.scrollWidth} > ${panel.clientWidth}`);
     }
 
-    const coarse = matchMedia("(pointer: coarse)").matches;
     if (coarse) {
       for (const c of ctrl) {
         const boxes = [c.rect];
@@ -268,20 +270,10 @@ async function measure(page) {
   });
 }
 
-/** The panel is one page: "tasks" as it opens with the closed tasks, then with the coordinator settings. */
-async function view(page, name) {
-  if (await page.locator(".agents-ui").getByRole("tab").count())
-    throw new Error("the panel has tabs again");
+/** The terminal coordinator form was retired. Exercise Tasks and the live status menu. */
+async function view(page) {
   const show = page.getByRole("button", { name: "Show", exact: true });
   if (await show.count()) await show.click();
-  if (name === "coordinator") {
-    const settings = page.getByRole("group", { name: "Coordinator settings" });
-    if (!(await settings.count())) {
-      await page.getByRole("button", { name: "More: coordinator" }).click();
-      await page.getByRole("menuitem", { name: "Coordinator settings" }).click();
-      await settings.waitFor();
-    }
-  }
   await page.waitForTimeout(60);
 }
 
@@ -352,8 +344,8 @@ try {
       { timeout: 15000 },
     );
     const results = [];
-    for (const name of ["tasks", "coordinator"]) {
-      await view(page, name);
+    for (const name of ["tasks"]) {
+      await view(page);
       const result = await measure(page);
       results.push({ name, ...result });
       const expectedPointer = c.coarse ? "coarse" : "fine";
@@ -370,7 +362,7 @@ try {
     }
     if (OUT) {
       const result = results[0];
-      await view(page, "tasks");
+      await view(page);
       await page.locator("#panel").screenshot({ path: resolve(OUT, `${result.pointer}-${c.width}-tasks.png`) });
       await page
         .getByRole("button", {
@@ -380,8 +372,6 @@ try {
       await page.getByRole("menu").waitFor();
       await page.locator("#panel").screenshot({ path: resolve(OUT, `${result.pointer}-${c.width}-tasks-menu.png`) });
       await page.keyboard.press("Escape");
-      await view(page, "coordinator");
-      await page.locator("#panel").screenshot({ path: resolve(OUT, `${result.pointer}-${c.width}-coordinator.png`) });
     }
     await context.close();
   }

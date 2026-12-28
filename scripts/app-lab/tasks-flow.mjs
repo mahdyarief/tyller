@@ -5,12 +5,22 @@ import { BASE_ID, TMP } from "./agents-tasks-helpers.mjs";
 
 export async function flow(run) {
   const { wide, narrow } = run;
+  // Check restart and cancellation even if the result editor fails to appear.
+  const missingResults = [];
+  const verifyResult = async step => {
+    try {
+      await run.openFile(wide, 1, step);
+    } catch (error) {
+      missingResults.push(step);
+      console.error(`FAIL ${step}: ${error.message}`);
+      await run.shot(`result-failed-${missingResults.length}`);
+    }
+  };
   const widePanel = await run.openPanel(wide);
   const narrowPanel = await run.openPanel(narrow);
 
-  // Step 1: the coordinator starts by the button and writes two tasks.
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await widePanel.getByRole("button", { name: "Start", exact: true }).click();
+  // Step 1: the fixture starts and writes two tasks.
+  await run.startFixture(wide, "Codex");
   await run.wait("step 1: two task_create calls", 30_000, async () => {
     const all = run.events().filter((e) => e.event === "created");
     return all.length >= 2 ? all[1] : null;
@@ -29,7 +39,7 @@ export async function flow(run) {
   const elapsed = Date.now() - createdAt;
   check("step 1: both windows showed both tasks in Planned within 2 s, no reload", elapsed <= 2000, `${elapsed} ms`);
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
-    check(`step 1: ${name} has the Planned group`, (await run.panel(page).locator("h3", { hasText: "Planned" }).count()) > 0);
+    check(`step 1: ${name} shows planned tasks under Running`, (await run.panel(page).locator("h3", { hasText: "Running" }).count()) > 0);
   }
 
   // Step 6: plain text and refused characters.
@@ -56,15 +66,16 @@ export async function flow(run) {
     return a === "Needs you" && b === "Needs you";
   });
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
+    await run.wait(`step 2: ${name} badge catches up with Tasks`, 5000, async () => (await run.agentCount(page)) === 1);
     const count = await run.agentCount(page);
-    check(`step 2: ${name} Agents count is 1`, count === 1, String(count));
+    check(`step 2: ${name} Coordinator count is 1`, count === 1, String(count));
     const bar = page.getByRole("region", { name: "Approval", exact: true });
     // The bar reads its own list, so it may follow the row by a moment.
     await run.wait(`step 2: ${name} approval bar asks`, 5_000, () => bar.isVisible());
     check(`step 2: ${name} approval bar asks`, true);
     await run.reachable(page, "Approve 1", `step 2: ${name}`);
     const text = (await bar.innerText().catch(() => "")).replace(/\s+/g, " ");
-    check(`step 2: ${name} bar names the one worker`, text.includes("wants 1 worker"), text.slice(0, 120));
+    check(`step 2: ${name} bar names the one worker`, /wants 1 worker|Start worker/.test(text), text.slice(0, 120));
     const note = await run.noteText(page, 1);
     check(`step 2: ${name} leaves the task Needs you`, (await run.groupLabel(page, 1)) === "Needs you" && /approve/i.test(note ?? ""), `${await run.groupLabel(page, 1)} ${note}`);
   }
@@ -79,7 +90,7 @@ export async function flow(run) {
     await run.wait(`step 2: ${name} shows In progress after approval`, 10_000, async () =>
       (await run.status(page, 1)) === "In progress");
     check(`step 2: ${name} shows In progress after approval`, (await run.status(page, 1)) === "In progress");
-    check(`step 2: ${name} Agents count is 0 after approval`, (await run.agentCount(page)) === 0, String(await run.agentCount(page)));
+    check(`step 2: ${name} Coordinator count is 0 after approval`, (await run.agentCount(page)) === 0, String(await run.agentCount(page)));
   }
 
   run.open("question");
@@ -100,7 +111,7 @@ export async function flow(run) {
   // The question's bar must be in reach too, with the panel open.
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) await run.reachable(page, "Open tab", `step 3: ${name}`);
   await run.shot("step3");
-  await narrow.getByRole("region", { name: "Approval", exact: true }).getByRole("button", { name: "Open tab", exact: true }).click();
+  await narrow.getByRole("button", { name: "Open tab", exact: true }).last().click();
   await narrowPanel.waitFor({ state: "hidden", timeout: 5000 });
   await run.reachable(narrow, "Open tab", "step 3: narrow, panel closed");
   check("step 3: narrow Open tab uncovers the worker's terminal", true);
@@ -108,20 +119,19 @@ export async function flow(run) {
   run.open("answer");
   await run.waitEvent("step 3: the answer reached the worker inbox", (e) => e.event === "answered" && e.role === "worker", 20_000);
   await run.waitEvent("step 3: the worker reported done", (e) => e.event === "reported" && e.state === "done", 30_000);
-  await run.wait("step 3: task 1 is Waiting in both windows", 20_000, async () => {
-    const [a, b] = await Promise.all([run.status(wide, 1), run.status(narrow, 1)]);
-    if (a !== "Waiting" || b !== "Waiting") return null;
-    const [c, d] = await Promise.all([run.noteText(wide, 1), run.noteText(narrow, 1)]);
-    return c === "Reported, coordinator checks it" && d === "Reported, coordinator checks it" ? true : null;
-  });
-  check("step 3: both windows showed Waiting, reported, coordinator checks it", true);
-  await run.openFile(wide, 1, "step 3: running worker");
+  for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
+    const task = run.panel(page).locator('article[data-task-id="1"]');
+    await task.getByRole("button", { name: "Review result" }).waitFor();
+    check(`step 3: ${name} shows the report for review`,
+      await run.groupLabel(page, 1) === "Needs you" && (await task.innerText()).includes("CSV import fixed."));
+  }
+  await verifyResult("step 3: running worker");
   run.open("complete");
   await run.waitEvent("step 3: the coordinator completed the task", (e) => e.event === "completed", 20_000);
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
     await run.wait(`step 3: ${name} shows task 1 Done in the closed group`, 10_000, async () => {
       await run.openClosed(page);
-      return (await run.status(page, 1)) === "Done" && (await run.groupLabel(page, 1)) === "Closed";
+      return (await run.status(page, 1)) === "Done" && (await run.groupLabel(page, 1)) === "Finished";
     });
     check(`step 3: ${name} has task 1 in the closed group`, (await run.status(page, 1)) === "Done");
   }
@@ -141,7 +151,7 @@ export async function flow(run) {
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
     await run.wait(`step 4: ${name} shows task 2 Canceled in the closed group`, 10_000, async () => {
       await run.openClosed(page);
-      return (await run.status(page, 2)) === "Canceled" && (await run.groupLabel(page, 2)) === "Closed";
+      return (await run.status(page, 2)) === "Canceled" && (await run.groupLabel(page, 2)) === "Finished";
     });
   }
 
@@ -181,7 +191,7 @@ export async function flow(run) {
     for (const page of [wide, narrow]) {
       await run.openClosed(page);
       if ((await run.status(page, 3)) !== "Canceled") return null;
-      if ((await run.groupLabel(page, 3)) !== "Closed") return null;
+      if ((await run.groupLabel(page, 3)) !== "Finished") return null;
     }
     return true;
   });
@@ -213,15 +223,15 @@ export async function flow(run) {
     await run.wait(`step 7: ${name} shows the tasks after restart`, 15_000, async () => {
       await run.openClosed(page);
       const statuses = await Promise.all([1, 2, 3, 4].map((id) => run.status(page, id)));
-      return statuses[0] === "Done" && statuses[1] === "Canceled" && statuses[2] === "Canceled" && statuses[3] === "Waiting";
+      return statuses[0] === "Done" && statuses[1] === "Canceled" && statuses[2] === "Canceled" && statuses[3] === "Needs you";
     });
-    check(`step 7: ${name} shows task 4 Waiting after restart`, (await run.groupLabel(page, 4)) === "Waiting",
+    check(`step 7: ${name} shows task 4 under Needs you after restart`, (await run.groupLabel(page, 4)) === "Needs you",
       await run.groupLabel(page, 4));
     const note7 = await run.noteText(page, 4);
-    check(`step 7: ${name} says "Tyller restarted, result unknown"`, note7 === "Tyller restarted, result unknown", note7);
+    check(`step 7: ${name} says "Worker disconnected. Check the terminal before restarting the task."`, note7 === "Worker disconnected. Check the terminal before restarting the task.", note7);
   }
 
-  await run.openFile(wide, 1, "step 7: ended worker after the restart");
+  await verifyResult("step 7: ended worker after the restart");
 
   // Step 9, for each host's pages before they close: no New task button.
   const noNewTask = async (pages) => {
@@ -281,6 +291,12 @@ export async function flow(run) {
     await run.wait(`step 8: the base version shows the complete run history in ${name}`, 15_000, async () => {
       await run.openClosed(page);
       const text = await panel.innerText();
+      // Closed rows show the worker identity only when expanded.
+      for (const id of [1, 3]) {
+        const row = panel.locator(`article[data-task-id="${id}"]`);
+        const head = row.locator(".agents-task-title");
+        if (await head.getAttribute("aria-expanded") === "false") await head.click();
+      }
       if (text.includes("backend") && text.includes("frontend")) return true;
       throw new Error(`panel says ${text.replace(/\s+/g, " ").slice(0, 200)}`);
     });
@@ -306,7 +322,7 @@ export async function flow(run) {
     await run.wait(`step 8: going back to the new build finds the tasks in ${name}`, 15_000, async () => {
       await run.openClosed(page);
       const statuses = await Promise.all([1, 2, 3, 4].map((id) => run.status(page, id)));
-      if (statuses.join() === "Done,Canceled,Canceled,Waiting") return true;
+      if (statuses.join() === "Done,Canceled,Canceled,Needs you") return true;
       throw new Error(`tasks 1 to 4 show ${statuses.join()}; panel says ${(await run.panel(page).innerText()).replace(/\s+/g, " ").slice(0, 200)}`);
     });
     check(`step 8: back on the new build ${name} shows tasks 1 to 4 as before`, true);
@@ -322,4 +338,5 @@ export async function flow(run) {
   if (fs.existsSync(run.eventsFile)) logs.push(...fs.readFileSync(run.eventsFile, "utf8").split("\n"));
   const leaked = logs.filter((line) => line.includes(run.code) || /\b(?:token|cookie)\s*[=:]\s*[A-Za-z0-9_-]{16,}/i.test(line) || /\b[0-9a-f]{40,}\b/i.test(line));
   check("step 9: no token in any log", leaked.length === 0, leaked.slice(0, 2).join(" | ").slice(0, 200));
+  check("reported files opened before and after restart", !missingResults.length, missingResults.join(", "));
 }

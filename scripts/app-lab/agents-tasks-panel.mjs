@@ -1,19 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { check, note } from "./lab-common.mjs";
+import { check, note, openTasks, startFixture } from "./lab-common.mjs";
 
 export const panelMethods = {
   panel(page) {
-    return page.getByRole("complementary", { name: "Agents", exact: true });
+    return page.getByRole("complementary", { name: "Tasks", exact: true });
   },
 
-  async openPanel(page) {
-    const panel = this.panel(page);
-    if (await panel.isVisible().catch(() => false)) return panel;
-    await page.locator("button[title=Agents][aria-expanded]").first().click();
-    await panel.waitFor({ timeout: 8000 });
-    return panel;
-  },
+  openPanel: openTasks,
+  startFixture,
 
   /** Chooses in a dropdown of the panel; its list opens outside the panel. */
   async choose(page, label, option) {
@@ -57,7 +52,7 @@ export const panelMethods = {
 
   async openClosed(page) {
     const panel = this.panel(page);
-    const header = panel.locator("h3", { hasText: "Closed" });
+    const header = panel.locator("h3", { hasText: "Finished" });
     if (!(await header.count())) return;
     const show = header.getByRole("button", { name: "Show", exact: true });
     if (await show.count() && await show.isVisible().catch(() => false)) await show.click();
@@ -78,7 +73,7 @@ export const panelMethods = {
   async openFile(page, id, step) {
     const row = this.panel(page).locator(`article[data-task-id="${id}"]`);
     const head = row.locator("button[aria-expanded]").filter({ has: page.locator("[data-task-title]") });
-    if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+    if (await head.count() && (await head.getAttribute("aria-expanded")) !== "true") await head.click();
     const text = page.locator(".cm-content", { hasText: "CSV rows: 3" }).filter({ visible: true });
     // The file opens beside the shell, in the same main tab: go to the shell in its row.
     await page.getByRole("tablist", { name: "Main tabs" }).getByRole("tab", { name: "home" }).click();
@@ -87,19 +82,21 @@ export const panelMethods = {
     await row.getByRole("button", { name: "Open file", exact: true }).click();
     await text.waitFor({ timeout: 8000 });
     check(`${step}: Open file shows the reported file`, true);
-    await head.click();
+    if (await head.count()) await head.click();
   },
 
   async agentCount(page) {
-    const text = await page.locator("button[title=Agents][aria-expanded]").first().textContent().catch(() => "");
-    const match = /(\d+)\s+waiting\s+decisions?/.exec(text ?? "");
+    const text = await page.getByRole("button", { name: /^Open Coordinator/ }).first().textContent().catch(() => "");
+    const match = /(\d+) decisions? waiting/.exec(text ?? "");
     return match ? Number(match[1]) : 0;
   },
 
   /** Fails when something covers the bar's button: a person must reach it. */
   async reachable(page, name, step) {
-    const button = page.getByRole("region", { name: "Approval", exact: true })
-      .getByRole("button", { name, exact: true });
+    const button = name === "Open tab"
+      ? page.getByRole("button", { name, exact: true }).last()
+      : page.getByRole("region", { name: "Approval", exact: true })
+        .getByRole("button", { name: name === "Approve 1" ? /^(Approve 1|Start worker)$/ : name, exact: true });
     const what = `${step}: ${name} is not covered`;
     await this.wait(what, 5_000, async () => {
       const hit = await button.evaluate((el) => {
@@ -116,7 +113,7 @@ export const panelMethods = {
   /** A real click, with the panel left open. */
   async approveIn(page) {
     const bar = page.getByRole("region", { name: "Approval", exact: true });
-    await bar.getByRole("button", { name: "Approve 1", exact: true }).click();
+    await bar.getByRole("button", { name: /^(Approve 1|Start worker)$/ }).click();
     const outcome = await this.wait("approving the worker", 10_000, async () => {
       const alert = bar.getByRole("alert");
       if (await alert.count() && await alert.first().isVisible().catch(() => false)) {
@@ -124,7 +121,7 @@ export const panelMethods = {
       }
       if (!(await bar.isVisible().catch(() => false))) return { ok: true };
       const text = (await bar.innerText().catch(() => "")).replace(/\s+/g, " ");
-      if (!/wants \d+ (worker|workers)/.test(text)) return { ok: true };
+      if (!/wants \d+ workers?|Start worker|Start \d+ workers/.test(text)) return { ok: true };
       return null;
     });
     return outcome;

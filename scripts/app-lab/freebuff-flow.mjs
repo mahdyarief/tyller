@@ -16,14 +16,13 @@ export async function freebuffFlow(run) {
 
   await run.openPanel(narrow);
   await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await run.panel(wide).getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, "Codex");
 
   // The first task by the wide window, the follow-up by the narrow one.
   for (const [index, [label, page, tab]] of [["first", wide, "helper"], ["second", narrow, "helper"]].entries()) {
     const id = index + 1;
     const proposed = await run.waitEvent(`${label}: proposed`, (e) => e.event === "proposed" && e.label === label, 40_000);
-    check(`${label}: the coordinator hears that a person approves`, /^Nothing has run yet\. A person must approve it: tell them once to press Approve/.test(proposed.next ?? ""), proposed.next);
+    check(`${label}: the coordinator hears that a person approves`, /^Nothing has run yet\. A person must approve the worker/.test(proposed.next ?? ""), proposed.next);
     const bar = page.getByRole("region", { name: "Approval", exact: true });
     await run.wait(`${label}: the bar asks`, 10_000, () => bar.isVisible());
     await run.wait(`${label}: the bar shows freebuff-auth run auto`, 10_000, async () => {
@@ -36,8 +35,16 @@ export async function freebuffFlow(run) {
     check(`${label}: the bar shows freebuff-auth run auto`, true);
     await run.shot(`freebuff-${id}a-approve`);
     const approval = await run.approveIn(page);
+    if (index === 1) {
+      // 4cea2471 forbids moving a live CLI into the next task's separate checkout.
+      check("the second worktree cannot take over a live CLI",
+        approval.error === "Wait for the previous CLI to exit before changing worktrees.", approval.error);
+      check("the refusal neither starts a CLI nor types into the first one",
+        freebuff("started").length === 1 && freebuff("input").length === run.inputsBefore);
+      await run.shot("freebuff-2-live-worktree");
+      break;
+    }
     if (approval.error) fail(`${label}: approval refused: ${approval.error}`);
-    // The second task goes to the same Freebuff, which nobody starts again.
     await run.wait(`${label}: the stand-in runs`, 15_000, async () => freebuff("started").length === 1);
     check(`${label}: started as run auto`, freebuff("started").at(-1).argv.join(" ") === "run auto");
     await both(`${label}: Needs you in both windows`, id, "Needs you");
