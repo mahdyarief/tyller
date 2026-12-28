@@ -447,7 +447,7 @@ function Conversation(props: CoordinatorChatProps) {
               </Show>
             </Show>
             <RunningWorkers session={props.session} />
-            <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(42%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(36%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={current().change.generation} />
                 <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}

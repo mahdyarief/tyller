@@ -64,7 +64,7 @@ export function DetailTooltip(props: { label: string; children: Element; ring?: 
     <Tooltip label={props.label} open={open()} onOpenChange={setOpen}>
       {(Trigger) => (
         <Trigger
-          class={props.ring ? "grid size-6 shrink-0 place-items-center text-koma-dim max-sm:size-11" : "relative hit-area text-xs text-koma-dim"}
+          class={props.ring ? "relative hit-area [--hit-width:32px] grid size-6 shrink-0 place-items-center text-koma-dim" : "relative hit-area text-xs text-koma-dim"}
           onPointerDown={() => { tappedOpen = open(); }}
           aria-label={props.label}
           onClick={() => {

@@ -191,10 +191,18 @@ mod native {
         }
 
         pub fn claude_result(&mut self, frame: &Value) {
-            let window = self
-                .main_model
-                .as_ref()
-                .and_then(|model| count(&frame["modelUsage"][model]["contextWindow"]));
+            // OpenClaude lists the model under its provider: "nm/model" for "model".
+            let window = self.main_model.as_ref().and_then(|model| {
+                let models = frame["modelUsage"].as_object()?;
+                let entry = models.get(model).or_else(|| {
+                    let named = |key: &str| {
+                        key.strip_suffix(model.as_str())
+                            .is_some_and(|provider| provider.ends_with('/'))
+                    };
+                    models.iter().find(|(key, _)| named(key)).map(|(_, m)| m)
+                })?;
+                count(&entry["contextWindow"])
+            });
             self.measure(self.last, window);
         }
 
@@ -266,6 +274,9 @@ mod tests {
                 size: 200
             })
         );
+        t.claude_message(&message);
+        t.claude_result(&json!({"modelUsage":{"nm/a":{"contextWindow":500}}}));
+        assert_eq!(t.facts().unwrap().window.unwrap().size, 500);
         message["usage"]["is_estimated"] = json!(true);
         t.claude_message(&message);
         t.claude_result(&result);
