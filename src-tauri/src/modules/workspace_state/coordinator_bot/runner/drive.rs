@@ -134,7 +134,9 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             w.stop(&*host)?;
             Ok(!was_live)
         });
+        let mut stats = None;
         if let Ok(Some(mut s)) = stream {
+            stats = s.stats();
             if stopped != Ok(false) || matches!(outcome, Outcome::Uncertain) {
                 let _ = s.cancel();
                 if stopped == Ok(true) && !matches!(outcome, Outcome::Completed) {
@@ -222,7 +224,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             }
             let resume = reason.as_deref() == Some("engine_exit");
             let reset = reason.as_deref() == Some(super::super::effort::RESET);
-            w.state(turn, state, reason)?;
+            w.finish_state(turn, state, reason, stats)?;
             if reset {
                 w.selection.revision = w.journal.choices()?.revision;
             }
@@ -463,4 +465,26 @@ fn checkpoints_never_publish_unfinished_credentials() {
         output.visible_text(false),
         "before [Sensitive output withheld] after \n\nsecond"
     );
+}
+
+impl Writer {
+    pub(super) fn finish_state(
+        &mut self,
+        turn: &str,
+        state: TurnState,
+        reason: Option<String>,
+        stats: Option<ReplyStats>,
+    ) -> Result<(), String> {
+        self.wake_transition(turn, state, reason.as_deref())?;
+        self.append(
+            Some(turn),
+            ChatItem::Turn {
+                state,
+                reason,
+                stats,
+            },
+            Durability::Sync,
+        )?;
+        self.forget_answer(turn)
+    }
 }

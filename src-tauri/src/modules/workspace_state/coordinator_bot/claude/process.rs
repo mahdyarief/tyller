@@ -313,6 +313,9 @@ impl Session {
     }
 }
 impl Stream for Session {
+    fn stats(&self) -> Option<super::super::ReplyStats> {
+        self.protocol.meter.snapshot()
+    }
     fn before_prompt(&self) -> bool {
         self.offset == 0 && !self.input.is_empty()
     }

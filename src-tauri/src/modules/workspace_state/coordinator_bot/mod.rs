@@ -21,7 +21,9 @@ pub(crate) mod image_ipc;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod launch;
 mod memory;
+mod reply_stats;
 pub use contract::*;
+pub use reply_stats::ReplyStats;
 
 /// Same bounded, validated index as a bot turn. Never expose the journal
 /// path, unreviewed legacy notes or a write grant to the terminal.

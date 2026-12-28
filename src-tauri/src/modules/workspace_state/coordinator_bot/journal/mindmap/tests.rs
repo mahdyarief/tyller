@@ -86,6 +86,7 @@ fn live_turn_records_one_openable_map_and_rejects_stale_keys() {
                 engine: ChatEngine::Kilo,
                 model: None,
                 item: ChatItem::Turn {
+                    stats: None,
                     state: TurnState::Running,
                     reason: None,
                 },

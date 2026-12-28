@@ -1,3 +1,4 @@
+import { latestMessages } from "./coordinator-chat/JumpToLatest";
 import { RunningWorkers } from "./coordinator-chat/RunningWorkers";
 import { ownerQuestions } from "./coordinator-chat/OwnerQuestion";
 import { blockFileNavigation } from "./coordinator-chat/pathDrop";
@@ -84,6 +85,8 @@ function Conversation(props: CoordinatorChatProps) {
   let cursor: string | undefined;
   let log: HTMLDivElement | undefined;
   const search = historySearch(request, () => log);
+  let composer: HTMLTextAreaElement | undefined;
+  const latest = latestMessages(() => log, search, () => composer);
   const viewed = () => search.page() ?? history();
   const displayed = createMemo(() => search.page() ? rows(viewed().records) : entries());
   onCleanup(() => { disposed = true; serial++; });
@@ -112,8 +115,7 @@ function Conversation(props: CoordinatorChatProps) {
       if (!reset && next.change.revision < (previous?.change.revision ?? 0)) throw Error();
       if (again && hint?.activationEpoch === scope.activationEpoch && next.change.revision < hint.revision) return;
       cursor = result.cursor ?? undefined;
-      const follow =
-        !log || log.scrollHeight - log.scrollTop - log.clientHeight < 32;
+      latest.received(previous, next);
       setHistory((old) => reset ? next.page : mergeWindow(old, next.page));
       setAccess(result.access ?? undefined);
       setSnapshot(next);
@@ -134,10 +136,6 @@ function Conversation(props: CoordinatorChatProps) {
       }
       setReady(true);
       setFailed(false);
-      if (follow && !search.page())
-        queueMicrotask(() => {
-          if (log) log.scrollTop = log.scrollHeight;
-        });
     } catch {
       if (id === serial && !again) { search.close(); setFailed(true); }
     } finally {
@@ -201,6 +199,7 @@ function Conversation(props: CoordinatorChatProps) {
       else setHistory((old) => prepend(old, result.page, before));
       queueMicrotask(() => {
         if (log) log.scrollTop += log.scrollHeight - height;
+        latest.measure();
       });
     } catch {
       setNotice("Could not load earlier messages. Try again.");
@@ -267,7 +266,7 @@ function Conversation(props: CoordinatorChatProps) {
     setBusy(true);
     setNotice("");
     try {
-      if (action.kind === "sendMessage") { media.setSending(true); submitted(); }
+      if (action.kind === "sendMessage") { media.setSending(true); submitted(); latest.sent(); }
       const result = await request(action);
       if (action.kind === "sendMessage") {
         const turn = acceptedTurn(action, result);
@@ -295,13 +294,9 @@ function Conversation(props: CoordinatorChatProps) {
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   const questions = ownerQuestions(scope, () => props.session?.catalog?.()?.tasks ?? [], displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
-  let composer: HTMLTextAreaElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
-    if (focus) queueMicrotask(() => {
-      composer?.focus({ preventScroll: true });
-      if (log) log.scrollTop = log.scrollHeight;
-    });
+    if (focus) queueMicrotask(() => composer?.focus({ preventScroll: true }));
   });
   return (
     <section onDragOver={blockFileNavigation} onDrop={blockFileNavigation} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
@@ -386,43 +381,43 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
-            <div
-              ref={log}
-              role="log"
-              aria-label="Chat history"
-              aria-live="off"
-              class="mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1 select-text overflow-y-auto [overflow-anchor:none]"
-            >
-              <Show when={viewed().nextBefore !== null}>
-                <Button
-                  variant="ghost"
-                  disabled={paging() || !active()}
-                  onClick={() => void older()}
-                >
-                  Load earlier messages
-                </Button>
-              </Show>
-              <For
-                each={displayed()}
-                keyed={(r) => r.seq}
-                fallback={
-                  <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
-                    fill={(text) => { setDraft(text); composer?.focus(); }} />
-                }
-              >
-                {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow canApprove={canApprove()} scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
-                  activity={current().activeTurn === row().record.turn ? progress()?.activity : undefined}
-                  activityAt={current().activeTurn === row().record.turn ? progress()?.activityAt : undefined}
-                  review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
-                  resume={canSend() && !current().activeTurn ? (r) => void request(resumeAction(r, current().change.generation))
-                    .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
-                  compose={canSend() ? () => composer?.focus() : undefined}
-                  switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
-              </For>
-              <questions.Earlier />
-              <Show when={!search.page() && fallbackStatus(current(), history())}>
-                {(status) => <p role="status" aria-live="off">{status()}</p>}
-              </Show>
+            <div class="relative mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1">
+              <div ref={log} role="log" aria-label="Chat history" aria-live="off"
+                class="h-full select-text overflow-y-auto [overflow-anchor:none]">
+                <div class={displayed().length ? "flow-root" : "h-full"}>
+                  <Show when={viewed().nextBefore !== null}>
+                    <Button
+                      variant="ghost"
+                      disabled={paging() || !active()}
+                      onClick={() => void older()}
+                    >
+                      Load earlier messages
+                    </Button>
+                  </Show>
+                  <For
+                    each={displayed()}
+                    keyed={(r) => r.seq}
+                    fallback={
+                      <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
+                        fill={(text) => { setDraft(text); composer?.focus(); }} />
+                    }
+                  >
+                    {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow canApprove={canApprove()} scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                      activity={current().activeTurn === row().record.turn ? progress()?.activity : undefined}
+                      activityAt={current().activeTurn === row().record.turn ? progress()?.activityAt : undefined}
+                      review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
+                      resume={canSend() && !current().activeTurn ? (r) => void request(resumeAction(r, current().change.generation))
+                        .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
+                      compose={canSend() ? () => composer?.focus() : undefined}
+                      switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
+                  </For>
+                  <questions.Earlier />
+                  <Show when={!search.page() && fallbackStatus(current(), history())}>
+                    {(status) => <p role="status" aria-live="off">{status()}</p>}
+                  </Show>
+                </div>
+              </div>
+              <latest.Jump />
             </div>
             <div class="mx-auto max-h-[42%] w-full max-w-3xl shrink-0 overflow-y-auto empty:hidden">
               <Show when={props.session?.key}>

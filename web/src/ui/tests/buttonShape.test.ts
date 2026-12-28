@@ -8,6 +8,7 @@ import { classTexts, constantsOf } from "./classTexts";
  * 28 px with a mouse: `file`, a part of its classes, and why.
  */
 const EXCEPTIONS: [file: string, classes: string, reason: string][] = [
+  ["features/orchestration/coordinator-chat/JumpToLatest.tsx", "rounded-full bg-card", "floating jump to latest circle"],
   [
     "features/settings/ThemesSection.tsx",
     "gap-3 rounded-lg p-2.5",
