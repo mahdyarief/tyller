@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import fs from "node:fs";
 import net from "node:net";
 import { randomBytes } from "node:crypto";
@@ -114,4 +116,17 @@ export async function workerAction(page, action) {
   const scope = scopes.get(page);
   if (!scope) throw new Error("Missing worker scope after opening Tasks");
   return page.evaluate(request => window.__TAURI_INTERNALS__.invoke("orchestration_workers", { request }), { ...scope, action });
+}
+
+// Keep worktrees outside the fixture repository, even when the Space is HOME.
+export function seedWorkerProject(home) {
+  const git = (...args) => execFileSync("git", ["-C", home, ...args], {
+    env: { PATH: "/usr/bin:/bin", HOME: home, GIT_CONFIG_NOSYSTEM: "1" },
+  });
+  git("init", "-q", "-b", "main");
+  fs.mkdirSync(path.join(home, ".tyller"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".tyller/project.toml"),
+    `[worktree]\ndir = '${path.dirname(home)}/workers/{task}'\n`);
+  git("add", ".tyller/project.toml");
+  git("-c", "user.name=QA", "-c", "user.email=qa@invalid", "commit", "-qm", "base");
 }

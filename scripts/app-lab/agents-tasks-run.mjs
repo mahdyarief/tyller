@@ -1,7 +1,7 @@
-import { watchWorkerScope } from "./lab-common.mjs";
+import { seedWorkerProject, watchWorkerScope } from "./lab-common.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { chromium } from "playwright";
 import { holdPort1420 } from "./dev-page.mjs";
 import { prepareInstall } from "./install-flow.mjs";
@@ -71,12 +71,7 @@ export class Run {
       fs.mkdirSync(dir, { recursive: true });
     }
     fs.chmodSync(path.join(this.root, "xdg", "run"), 0o700);
-    // Worker checkouts need a commit in the disposable Space.
-    const git = (...args) => execFileSync("git", ["-C", this.home, ...args], {
-      env: { PATH: "/usr/bin:/bin", HOME: this.home, GIT_CONFIG_NOSYSTEM: "1" },
-    });
-    git("init", "-q", "-b", "main");
-    git("-c", "user.name=QA", "-c", "user.email=qa@invalid", "commit", "--allow-empty", "-qm", "base");
+    seedWorkerProject(this.home);
     const fakebin = path.join(this.home, "fakebin");
     for (const file of fs.readdirSync(FAKES)) {
       const target = path.join(fakebin, file);

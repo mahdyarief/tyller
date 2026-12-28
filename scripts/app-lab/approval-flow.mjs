@@ -48,9 +48,9 @@ export async function approvalFlow(run, check, { cli = false, own = false } = {}
     run.open(`ask-${++n}`);
     const mine = (event) => (e) => e.event === event && e.n === n;
     const asked = await run.waitEvent(`proposal ${n}`, mine("asked"));
-    check(`proposal ${n} waits for the person`, asked.answer.status === "pending_review" && /tell them once to press Approve/.test(asked.answer.next), asked.answer.next);
+    check(`proposal ${n} waits for the person`, asked.answer.status === "pending_review" && /review the proposal in Coordinator and choose Start worker/.test(asked.answer.next), asked.answer.next);
     const waited = await run.waitEvent(`wait ${n}`, mine("waited"));
-    check(`waiting says that a person must approve proposal ${n}, and where`, /^A person must approve a worker: tell them once to press Approve in the bar at the bottom/.test(waited.answer.next), waited.answer.next);
+    check(`waiting says that a person must approve proposal ${n}, and where`, /review the proposal in Coordinator and choose Start worker/.test(waited.answer.next), waited.answer.next);
     return cli && n === 1 ? "opencode" : `w${n}`;
   };
   /** The Space that a page of its own opens, which is not the coordinator's. */

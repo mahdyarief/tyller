@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
-import { check, watchWorkerScope, startFixture, openTasks, enableAgents, fail, firstLine, freePort, note, randomCode, readJsonLines } from "./lab-common.mjs";
+import { check, watchWorkerScope, seedWorkerProject, startFixture, openTasks, enableAgents, fail, firstLine, freePort, note, randomCode, readJsonLines } from "./lab-common.mjs";
 import { FAKES, HERE, TMP, sleep, waitPortFree } from "./agents-reach-helpers.mjs";
 
 export class Case {
@@ -105,6 +105,7 @@ export class Case {
     }
     fs.chmodSync(path.join(this.root, "xdg", "run"), 0o700);
     // fakes: controllers (codex, claude, agy) read argv strictly; the helpers stay beside them
+    seedWorkerProject(this.home);
     const fakebin = path.join(this.home, "fakebin");
     for (const file of fs.readdirSync(FAKES)) {
       const target = path.join(fakebin, file);

@@ -40,6 +40,7 @@ async function measure(page) {
       return r.width > 0 && r.height > 0;
     });
     const issues = [];
+    const coarse = matchMedia("(pointer: coarse)").matches;
 
     const round = (n) => Math.round(n * 100) / 100;
     const label = (el) =>
@@ -226,7 +227,6 @@ async function measure(page) {
       issues.push(`panel overflows sideways: ${panel.scrollWidth} > ${panel.clientWidth}`);
     }
 
-    const coarse = matchMedia("(pointer: coarse)").matches;
     if (coarse) {
       for (const c of ctrl) {
         const boxes = [c.rect];
