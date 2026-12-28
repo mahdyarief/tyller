@@ -2,9 +2,9 @@ import { Button } from "@/ui/button";
 import { choiceLabel } from "./AgentPicker";
 import { type Memory, MemoryRow } from "./Memory";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, lazy, Loading, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
-import { failureLabel, turnSteps } from "./steps";
+import { failureLabel, groupedFailures, turnSteps } from "./steps";
 import { name, rateLimitMessage } from "./Engine";
 import { reviewing } from "../ApprovalBar";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -12,6 +12,8 @@ import { TaskCard } from "./Events";
 import type { HistoryEntry } from "./history";
 import { directTitle } from "./Policy";
 import { wakeLabel } from "./Wake";
+
+const MindMapCard = lazy(() => import("./MindMapCard"));
 
 function recovery(reason: string | null | undefined, agent: string) {
   switch (reason) {
@@ -341,9 +343,12 @@ export function HistoryRow(
             : "Waiting for approval"}
         </p>
       </Show>
-      <For each={row().events.filter(({ item }) => failureLabel(item))} keyed={e => e.seq}>
-        {(event) => <p class="rounded-lg bg-destructive/10 p-2">
-          {failureLabel(event().item)}
+      <Show when={row().mindMap}>
+        {(item) => <Loading><MindMapCard item={item()} session={props.session} /></Loading>}
+      </Show>
+      <For each={groupedFailures(row())}>
+        {(group) => <p class={failure() ? "rounded-lg bg-destructive/10 p-2" : "text-koma-dim"}>
+          {group.label}{group.count > 1 ? ` ×${group.count}` : ""}
         </p>}
       </For>
       <Details row={row()} memory={props.memory} />
