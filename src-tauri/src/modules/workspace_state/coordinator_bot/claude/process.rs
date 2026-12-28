@@ -11,6 +11,22 @@ use std::{
 
 const BROKEN: &str = "engine_transport";
 const LIMIT: usize = 256 * 1024;
+const CONTROL_LIMIT: usize = 4 * 1024 * 1024;
+
+fn control_prefix(mut line: &[u8]) -> bool {
+    for token in [
+        b"{".as_slice(),
+        br#""type""#,
+        b":",
+        br#""control_response""#,
+    ] {
+        let Some(rest) = line.trim_ascii_start().strip_prefix(token) else {
+            return false;
+        };
+        line = rest;
+    }
+    true
+}
 
 // The isolated supervisor provides this relay and maps only the already authenticated
 // pipes to it. The CLI has no host environment or authority to choose another server.
@@ -238,6 +254,7 @@ fn run(
         input,
         limit: LIMIT + allowance,
         scanned: 0,
+        skipping: false,
         offset: 0,
         output: Vec::new(),
         protocol,
@@ -257,6 +274,7 @@ struct Session {
     limit: usize,
     input: Vec<u8>,
     scanned: usize,
+    skipping: bool,
     offset: usize,
     output: Vec<u8>,
     protocol: Protocol,
@@ -334,28 +352,39 @@ impl Session {
                 self.input = Vec::new();
             }
         }
-        if let Some(index) = self.output[self.scanned..].iter().position(|&b| b == b'\n') {
-            let end = index + self.scanned;
-            self.scanned = 0;
-            if end > self.limit {
-                return Err(BROKEN.into());
-            }
-            let line = &self.output[..end];
-            let frame = match serde_json::from_slice(line) {
-                Ok(frame) => frame,
-                Err(_) if self.early && line.starts_with(br#"{"type":"control_response""#) => {
-                    self.output.drain(..=end);
-                    return Ok(true);
-                }
-                Err(_) => return Err(BROKEN.into()),
-            };
-            self.output.drain(..=end);
-            self.frame(frame)?;
-            return Ok(true);
-        }
-        self.scanned = self.output.len();
-        if self.output.len() > self.limit {
+        let newline = self.output[self.scanned..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map(|i| i + self.scanned);
+        let end = newline.unwrap_or(self.output.len());
+        let line = &self.output[..end];
+        let control = control_prefix(line);
+        if !self.skipping && !control && end > self.limit {
             return Err(BROKEN.into());
+        }
+        if self.skipping || (control && end > CONTROL_LIMIT) {
+            // Discard up to the newline, preserving any subsequent frame in this read.
+            self.skipping = newline.is_none();
+            self.scanned = 0;
+            self.output.drain(..end + usize::from(newline.is_some()));
+        } else if newline.is_some() {
+            let frame = serde_json::from_slice::<serde_json::Value>(line);
+            self.output.drain(..=end);
+            self.scanned = 0;
+            match frame {
+                Ok(v) if end > self.limit && v["type"] != "control_response" => {
+                    return Err(BROKEN.into())
+                }
+                Ok(v) => self.frame(v)?,
+                Err(_) if control => (),
+                Err(_) => return Err(BROKEN.into()),
+            }
+            return Ok(true);
+        } else {
+            self.scanned = end;
+        }
+        if newline.is_some() {
+            return Ok(true);
         }
         let mut buf = [0; 16384];
         match self.child.stdout.as_mut().unwrap().read(&mut buf) {

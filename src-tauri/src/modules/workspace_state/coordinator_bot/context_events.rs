@@ -104,6 +104,8 @@ mod native {
         after_size: Option<u32>,
         legacy: bool,
         main_model: Option<String>,
+        claude_size: Option<u32>,
+        message_id: Option<String>,
     }
 
     impl Tracker {
@@ -131,6 +133,7 @@ mod native {
             }
             self.seen.push(key.into());
             self.facts.compactions.push(counts);
+            self.message_id = None;
             self.measure(None, None);
         }
 
@@ -219,7 +222,21 @@ mod native {
                 .as_str()
                 .filter(|m| !m.is_empty() && m.len() <= 256)
                 .map(str::to_owned);
-            self.last = tokens();
+            let used = tokens();
+            let id = message["id"]
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 256);
+            let repeated = id.is_some() && id == self.message_id.as_deref();
+            self.message_id = id.map(str::to_owned);
+            let Some(size) = self.claude_size else {
+                self.last = used;
+                return;
+            };
+            // Claude can finalize several blocks for the same input. Its reported
+            // total may differ from the message count even without new input.
+            if !repeated && used != self.last && used.is_some_and(|n| n <= size) {
+                self.measure(used, Some(size));
+            }
         }
 
         pub fn claude_usage(&mut self, body: &Value) {
@@ -241,6 +258,7 @@ mod native {
                 .filter(ContextCategory::valid)
                 .take(CATEGORY_LIMIT)
                 .collect();
+            self.claude_size = Some(size);
             self.facts.window = Some(ContextWindow {
                 used,
                 size,
@@ -249,6 +267,9 @@ mod native {
         }
 
         pub fn claude_result(&mut self, frame: &Value) {
+            if self.claude_size.is_some() {
+                return;
+            }
             // OpenClaude lists the model under its provider: "nm/model" for "model".
             let window = self.main_model.as_ref().and_then(|model| {
                 let models = frame["modelUsage"].as_object()?;

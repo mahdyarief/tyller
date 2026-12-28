@@ -65,9 +65,22 @@ def answer(stage):
  rows=[dict(name='private/path',tokens=1),dict(name='a'*65,tokens=1),dict(name='Bad',tokens=10**10)]
  rows+=[dict(name='Skills',tokens=23,id='secret',isDeferred=True)]*50
  body=dict(totalTokens=40 if stage==1 else 45,maxTokens=399999,categories=rows,account='secret')
+ if mode=='large':body['tools']='x'*(1024*1024)
+ if mode=='oversize':body['tools']='x'*(5*1024*1024)
+ if mode=='final-error' and stage==2:
+  send('control_response',response=dict(request_id=req['request_id'],subtype='error'))
+  return
  if mode!='max':body['rawMaxTokens']=400000
  if mode=='invalid':body['totalTokens']=-1
  send('control_response',response=dict(request_id='wrong' if mode=='wrong' else req['request_id'],subtype='error' if mode=='error' else 'success',response=body))
+live=mode in ('large','final-error','oversize')
+if mode=='ordinary':send('assistant',message=dict(content=[],extra='x'*300000))
+if live:
+ answer(1)
+ send('assistant',message=dict(id='a',model='m',usage=dict(input_tokens=21),content=[]))
+ send('tool_progress',tool_name='mcp__tyller__task_list')
+ send('assistant',message=dict(id='b',model='m',usage=dict(input_tokens=29,cache_read_input_tokens=2),content=[]))
+ send('tool_progress',tool_name='mcp__tyller__task_list')
 if mode in ('usage','max','silent','wrong','error','invalid','broken'):
  answer(1)
  send('tool_progress',tool_name='mcp__tyller__task_list')
@@ -75,7 +88,7 @@ if mode in ('usage','max','silent','wrong','error','invalid','broken'):
  send('assistant',message=dict(model='m',usage=dict(input_tokens=21),content=[]))
 send('result',modelUsage=dict(m=dict(contextWindow=1000000)),usage=dict(output_tokens=0 if p['user']=='zero' else 8),subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
 if mode=='silent':time.sleep(30)
-if mode in ('usage','max','wrong','error','invalid','broken'):
+if live or mode in ('usage','max','wrong','error','invalid','broken'):
  answer(2)
  time.sleep(30)
 "#;
@@ -466,4 +479,47 @@ fn context_control_is_bounded_optional_and_remeasured_after_compaction() {
     let old = json!({"window":{"used":5,"size":10},"compactions":[]});
     let facts: super::super::TurnContext = serde_json::from_value(old.clone()).unwrap();
     assert_eq!(serde_json::to_value(facts).unwrap(), old);
+}
+
+#[test]
+fn live_context_keeps_cli_size_and_refreshes_on_new_input() {
+    for mode in ["large", "final-error", "oversize"] {
+        let mut stream = fake(mode);
+        let mut readings = Vec::new();
+        loop {
+            let event = stream.next(Duration::from_millis(50)).unwrap();
+            let window = stream.turn_context().and_then(|c| c.window.as_ref());
+            if mode != "oversize" {
+                assert!(window.is_none_or(|w| w.size == 400000));
+            }
+            if matches!(event, Some(Event::Tool(_) | Event::Ended(_))) {
+                readings.push(window.map(|w| (w.used, w.size, w.categories.len())));
+            }
+            if matches!(event, Some(Event::Ended(Outcome::Completed))) {
+                break;
+            }
+        }
+        let estimate = Some((31, 400000, 0));
+        let early = Some((40, 400000, 32));
+        match mode {
+            "large" => assert_eq!(readings, [early, estimate, Some((45, 400000, 32))]),
+            "final-error" => assert_eq!(readings, [early, estimate, estimate]),
+            _ => assert_eq!(readings, [None, None, Some((31, 1000000, 0))]),
+        }
+    }
+}
+
+#[test]
+fn oversized_assistant_frame_still_fails() {
+    let mut stream = fake("ordinary");
+    loop {
+        match stream.next(Duration::from_secs(2)) {
+            Ok(Some(Event::Delta { .. } | Event::FinalText { .. })) => (),
+            Err(e) => {
+                assert_eq!(e, "engine_transport");
+                break;
+            }
+            _ => panic!("oversized assistant frame accepted"),
+        }
+    }
 }
