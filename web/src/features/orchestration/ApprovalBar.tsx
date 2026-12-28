@@ -300,7 +300,7 @@ function Bar(props: ApprovalBarProps) {
             </div>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <Button
-                size="sm" class={target() ? "order-last max-sm:min-h-11" : "max-sm:min-h-11"}
+                size="sm" class={target() ? "order-last max-sm:pointer-coarse:min-h-11" : "max-sm:pointer-coarse:min-h-11"}
                 variant="outline"
                 aria-expanded={
                   detailsOpen() || session.group()?.changed ? "true" : "false"
@@ -316,11 +316,11 @@ function Bar(props: ApprovalBarProps) {
                 size="sm"
                 variant="outline"
                 disabled={session.busy()}
-                class="max-sm:min-h-11" onClick={decline}
+                class="max-sm:pointer-coarse:min-h-11" onClick={decline}
               >
                 Decline
               </Button>
-              <Button class={target() ? "order-first max-sm:min-h-11" : "max-sm:min-h-11"} size="sm" disabled={session.busy()} onClick={approve}>
+              <Button class={target() ? "order-first max-sm:pointer-coarse:min-h-11" : "max-sm:pointer-coarse:min-h-11"} size="sm" disabled={session.busy()} onClick={approve}>
                 {approvalLabel(wants(), !!target())}
               </Button>
             </div>

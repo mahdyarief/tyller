@@ -108,7 +108,7 @@ export default function StatusMenu(props: {
             id={triggerId}
             variant="ghost"
             size="sm"
-            class="px-0 max-sm:min-h-11 max-sm:items-start max-sm:pt-0.5"
+            class="px-0 max-sm:pointer-coarse:min-h-11 max-sm:pointer-coarse:items-start max-sm:pointer-coarse:pt-0.5"
             aria-haspopup="menu"
             aria-expanded={open() ? "true" : "false"}
             aria-controls={open() ? id : undefined}
