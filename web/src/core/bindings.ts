@@ -3340,6 +3340,8 @@ export type ReplyStats_Deserialize = {
 	output: number,
 	input?: number | null,
 	cached?: number | null,
+	/**  Everything the provider counted: input, cache reads and writes, output. */
+	total?: number | null,
 	modelMs?: number | null,
 };
 
@@ -3347,6 +3349,8 @@ export type ReplyStats_Serialize = {
 	output: number,
 	input?: number,
 	cached?: number,
+	/**  Everything the provider counted: input, cache reads and writes, output. */
+	total?: number,
 	modelMs?: number,
 };
 

@@ -10,6 +10,9 @@ pub struct ReplyStats {
     pub input: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cached: Option<u32>,
+    /// Everything the provider counted: input, cache reads and writes, output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_ms: Option<u32>,
 }
@@ -19,6 +22,9 @@ impl ReplyStats {
         (1..=100_000_000).contains(&self.output)
             && self.input.is_none_or(|n| n <= 1_000_000_000)
             && self.cached.is_none_or(|n| n <= 1_000_000_000)
+            && self
+                .total
+                .is_none_or(|n| (self.output..=2_000_000_000).contains(&n))
             && self.model_ms.is_none_or(|n| n <= 86_400_000)
     }
 }
@@ -53,6 +59,7 @@ mod native {
                     output: a.output.saturating_add(b.output),
                     input: a.input.zip(b.input).map(|(a, b)| a.saturating_add(b)),
                     cached: a.cached.zip(b.cached).map(|(a, b)| a.saturating_add(b)),
+                    total: a.total.zip(b.total).map(|(a, b)| a.saturating_add(b)),
                     model_ms: None,
                 })
             })?;
@@ -77,21 +84,43 @@ mod native {
             // Both Codex and ACP open a fresh thread/session for this prompt.
             // 'last' overlaps 'total'. Context occupancy ('used') isn't output.
             if let Some(output) = number(&usage["outputTokens"]) {
+                let input = number(&usage["inputTokens"]);
+                let total = number(&usage["totalTokens"]);
+                // Some peers count thinking apart from output. Their own total
+                // tells which, so thinking is never counted twice.
+                let count = |key: &str| usage[key].as_u64().unwrap_or(0);
+                let thought = number(&usage["thoughtTokens"]).unwrap_or(0);
+                let sum = u64::from(output) + u64::from(thought) + count("inputTokens");
+                let cache = count("cachedReadTokens").saturating_add(count("cachedWriteTokens"));
+                let apart = total
+                    .map(u64::from)
+                    .is_some_and(|t| t == sum || t == sum.saturating_add(cache));
                 self.totals = Some(ReplyStats {
-                    output,
-                    input: number(&usage["inputTokens"]),
+                    output: output.saturating_add(if apart { thought } else { 0 }),
+                    input,
                     cached: number(&usage["cachedInputTokens"])
                         .or_else(|| number(&usage["cachedReadTokens"])),
+                    total,
                     model_ms: None,
                 });
             }
         }
 
         fn claude_usage(usage: &Value) -> Option<ReplyStats> {
+            let output = number(&usage["output_tokens"])?;
+            let input = number(&usage["input_tokens"]);
+            let cached = number(&usage["cache_read_input_tokens"]);
+            // Here input leaves out what was read from or written to the cache.
+            let written = number(&usage["cache_creation_input_tokens"]);
             let stats = ReplyStats {
-                output: number(&usage["output_tokens"])?,
-                input: number(&usage["input_tokens"]),
-                cached: number(&usage["cache_read_input_tokens"]),
+                output,
+                input,
+                cached,
+                total: input.map(|n| {
+                    n.saturating_add(output)
+                        .saturating_add(cached.unwrap_or(0))
+                        .saturating_add(written.unwrap_or(0))
+                }),
                 model_ms: None,
             };
             stats.valid().then_some(stats)
@@ -220,7 +249,7 @@ mod tests {
     fn codex_thread_totals_replace_prior_calls_and_repeated_frames() {
         let mut m = Meter::default();
         for n in [4, 12, 12] {
-            m.total(&json!({"outputTokens":n,"inputTokens":20,"cachedInputTokens":7}));
+            m.total(&json!({"outputTokens":n,"inputTokens":20,"cachedInputTokens":7,"totalTokens":20+n}));
         }
         assert_eq!(
             m.snapshot(),
@@ -228,6 +257,7 @@ mod tests {
                 output: 12,
                 input: Some(20),
                 cached: Some(7),
+                total: Some(32),
                 model_ms: None
             })
         );
@@ -239,7 +269,7 @@ mod tests {
         m.result(&json!({"message":{"usage":{"output_tokens":4}}}));
         assert!(m.snapshot().is_none());
         for _ in 0..2 {
-            m.result(&json!({"duration_api_ms":3000,"usage":{"output_tokens":12,"input_tokens":5,"cache_read_input_tokens":10}}));
+            m.result(&json!({"duration_api_ms":3000,"usage":{"output_tokens":12,"input_tokens":5,"cache_read_input_tokens":10,"cache_creation_input_tokens":3}}));
         }
         assert_eq!(
             m.snapshot(),
@@ -247,6 +277,7 @@ mod tests {
                 output: 12,
                 input: Some(5),
                 cached: Some(10),
+                total: Some(30),
                 model_ms: Some(3000)
             })
         );
@@ -276,8 +307,22 @@ mod tests {
         m.result(&json!({"usage":{"output_tokens":0}}));
         assert_eq!(m.snapshot().unwrap().output, 11);
         assert_eq!(m.snapshot().unwrap().input, Some(20));
+        assert_eq!(m.snapshot().unwrap().total, Some(31));
         m.result(&json!({"usage":{"output_tokens":14}}));
         assert_eq!(m.snapshot().unwrap().output, 14);
+    }
+
+    #[test]
+    fn thinking_counts_once_whether_or_not_output_includes_it() {
+        for (total, output) in [(100, 30), (160, 30), (90, 20), (150, 20)] {
+            let mut m = Meter::default();
+            m.total(
+                &json!({"inputTokens":70,"outputTokens":20,"thoughtTokens":10,
+                "cachedReadTokens":50,"cachedWriteTokens":10,"totalTokens":total}),
+            );
+            let stats = m.snapshot().unwrap();
+            assert_eq!((stats.output, stats.total), (output, Some(total)));
+        }
     }
 
     #[test]

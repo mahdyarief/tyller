@@ -135,6 +135,7 @@ fn only_a_terminal_record_can_carry_bounded_stats_across_reopen() {
             output,
             input: Some(22),
             cached: Some(8),
+            total: None,
             model_ms: Some(2300),
         };
         let item = ChatItem::Turn {
