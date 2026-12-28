@@ -2,9 +2,10 @@ import { Button } from "@/ui/button";
 import { choiceLabel } from "./AgentPicker";
 import { type Memory, MemoryRow } from "./Memory";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
-import { historyLabel, name, rateLimitMessage } from "./Engine";
+import { failureLabel, turnSteps } from "./steps";
+import { name, rateLimitMessage } from "./Engine";
 import { reviewing } from "../ApprovalBar";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { TaskCard } from "./Events";
@@ -116,14 +117,15 @@ function Progress(props: {
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
-function Details(props: { agents?: Agent[]; row: HistoryEntry; memory?: Memory }) {
+function Details(props: { row: HistoryEntry; memory?: Memory }) {
   const [open, setOpen] = createSignal(false);
   const notes = () => props.row.events.filter(e => e.item.kind === "memoryUpdated");
-  const steps = () => props.row.events.filter(({ item }) =>
-    item.kind === "turn" || item.kind === "tool" || item.kind === "effectStarted" || item.kind === "effectEnded",
-  );
+  const activity = createMemo(() => turnSteps(props.row));
+  const diagnostic = () => ["failed", "uncertain"].includes(props.row.state ?? "")
+    ? [props.row.state, props.row.reason].filter(Boolean).join(" · ")
+    : "";
   const summary = () => {
-    const count = steps().filter(({item}) => item.kind === "tool" || item.kind === "effectStarted").length;
+    const { count } = activity();
     const n = notes().length;
     return [
       count && (count === 1 ? "1 step" : count + " steps"),
@@ -131,10 +133,9 @@ function Details(props: { agents?: Agent[]; row: HistoryEntry; memory?: Memory }
     ].filter(Boolean).join(" · ") || "Technical details";
   };
   return (
-    <Show when={notes().length || steps().some(({item}) =>
-      item.kind !== "turn" || !["queued", "running", "accepted"].includes(item.state))}>
+    <Show when={notes().length || activity().count || diagnostic()}>
       <details class="text-xs text-koma-dim" onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary class="cursor-pointer rounded-md py-1 focus-visible:outline-2 focus-visible:outline-koma-accent max-sm:py-3">
+        <summary class="cursor-pointer rounded-md py-1 focus-visible:outline-2 focus-visible:outline-koma-accent max-sm:min-h-11 max-sm:py-3">
           {summary()}
         </summary>
         <Show when={props.memory}>
@@ -143,11 +144,15 @@ function Details(props: { agents?: Agent[]; row: HistoryEntry; memory?: Memory }
           </For>}
         </Show>
         <Show when={open()}>
-          <For each={steps()} keyed={e => e.seq}>
-            {(event) => <p class="whitespace-pre-wrap">
-              {historyLabel(event(), props.agents).filter(Boolean).join(" · ")}
-            </p>}
-          </For>
+          <span class="flex flex-wrap gap-x-1.5">
+            <For each={activity().steps}>
+              {(step, index) => <span>
+                <Show when={index() > 0}><span aria-hidden="true">› </span></Show>
+                {step.label}{step.count > 1 ? ` ×${step.count}` : ""}
+              </span>}
+            </For>
+            <Show when={diagnostic()}><span>{diagnostic()}</span></Show>
+          </span>
         </Show>
       </details>
     </Show>
@@ -226,7 +231,7 @@ export function HistoryRow(
     const { record } = row();
     if (record.item.kind === "worker" && !row().worker)
       return record.item.summary;
-    if (record.item.kind === "tool" && directTitle(record.item))
+    if (record.item.kind === "tool" && directTitle(record.item) && !failureLabel(record.item))
       return record.item.summary;
   };
   return (
@@ -336,14 +341,12 @@ export function HistoryRow(
             : "Waiting for approval"}
         </p>
       </Show>
-      <For each={row().events.filter(({item}) =>
-        (item.kind === "effectEnded" && !item.success) ||
-        (item.kind === "tool" && !item.allowed && !directTitle(item)))} keyed={e => e.seq}>
+      <For each={row().events.filter(({ item }) => failureLabel(item))} keyed={e => e.seq}>
         {(event) => <p class="rounded-lg bg-destructive/10 p-2">
-          {historyLabel(event(), props.agents).filter(Boolean).join(" · ")}
+          {failureLabel(event().item)}
         </p>}
       </For>
-      <Details agents={props.agents} row={row()} memory={props.memory} />
+      <Details row={row()} memory={props.memory} />
     </article>
   );
 }
