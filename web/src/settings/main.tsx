@@ -4,7 +4,7 @@ import { ThemeProvider } from "@/features/theme";
 import { SettingsWindow } from "@/features/settings";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Toaster } from "@/ui/sonner";
+import WindowOverlays from "@/ui/window-overlays";
 import { render } from "@solidjs/web";
 
 installWindowErrorLogging();
@@ -14,7 +14,7 @@ if (root) {
     () => (
       <ThemeProvider>
         <SettingsWindow />
-        <Toaster position="bottom-right" />
+        <WindowOverlays />
       </ThemeProvider>
     ),
     root,

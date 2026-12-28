@@ -13,7 +13,9 @@ pub const MEMORY: &[&str] = &[
     "memory_forget",
     "memory_write",
 ];
+pub const MINDMAP: &str = "mindmap_create";
 pub const TOOLS: &[&str] = &[
+    MINDMAP,
     "memory_list",
     "memory_read",
     "memory_remember",

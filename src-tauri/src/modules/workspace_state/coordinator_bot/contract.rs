@@ -211,6 +211,10 @@ pub enum ChatItem {
         state: TurnState,
         reason: Option<String>,
     },
+    MindMap {
+        title: String,
+        file: String,
+    },
     Tool {
         name: String,
         summary: String,

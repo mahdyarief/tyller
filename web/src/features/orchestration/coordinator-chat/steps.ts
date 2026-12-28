@@ -74,3 +74,22 @@ export function turnSteps(row: HistoryEntry) {
   }
   return { count: actions.length, steps };
 }
+
+export function groupedFailures(row: HistoryEntry) {
+  const groups: { label: string; count: number; name: string }[] = [];
+  let last: (typeof groups)[number] | undefined;
+  for (const { item } of row.events) {
+    const label = failureLabel(item);
+    if (!label) {
+      last = undefined;
+      continue;
+    }
+    const name = item.kind === "tool" ? item.name : "";
+    if (last?.label === label && last.name === name) last.count++;
+    else {
+      last = { label, name, count: 1 };
+      groups.push(last);
+    }
+  }
+  return groups;
+}

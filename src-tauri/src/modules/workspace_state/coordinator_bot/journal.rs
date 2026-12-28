@@ -61,6 +61,8 @@ pub trait Journal: Send {
 }
 
 mod disk;
+#[cfg(unix)]
+pub(super) mod mindmap;
 pub(super) mod receipts;
 mod replay;
 mod search;
@@ -150,6 +152,8 @@ struct Index {
     tool_calls: HashMap<String, (String, Option<u64>)>,
     #[serde(skip)]
     engine: Option<ChatEngine>,
+    #[serde(skip)]
+    mapped_turn: Option<String>,
     active: Option<String>,
     latest: Option<TurnState>,
     #[serde(skip)]

@@ -34,6 +34,7 @@ type FileFormat = {
   glob: string;
   filename(input: string): string | null;
   starter(filename: string): string;
+  watch?(root: string, workspace: WorkspaceEnv | null, reload: () => void): () => void;
 };
 
 export default function WorkspaceFilePanel(
@@ -61,9 +62,9 @@ export default function WorkspaceFilePanel(
     const base = root.replace(/[\\/]+$/, "");
     return `${base}/${filename}`;
   }
-  async function refresh(root: string, env: WorkspaceEnv | null) {
+  async function refresh(root: string, env: WorkspaceEnv | null, quiet = false) {
     const id = ++revision;
-    setFiles([]);
+    if (!quiet) setFiles([]);
     setTruncated(false);
     setError("");
     setBusy(!!root);
@@ -93,6 +94,7 @@ export default function WorkspaceFilePanel(
       setName("");
       setQuery("");
       void refresh(root, env);
+      if (root && format.watch) return format.watch(root, env, () => void refresh(root, env, true));
     },
   );
   async function create() {

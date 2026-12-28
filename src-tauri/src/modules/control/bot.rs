@@ -118,6 +118,11 @@ pub(crate) fn launch(app: &tauri::AppHandle, proof: &[u8; 32]) -> Result<Child, 
 // Never pass arbitrary host, path or process errors over MCP.
 fn public_error(reason: String) -> String {
     match reason.as_str() {
+        "replace_only" => "invalid_request:this tool only replaces an existing file".into(),
+        "mindmap_invalid" => "invalid_request:provide a short title and Markdown headings or nested bullets".into(),
+        "mindmap_limit" => "invalid_request:mind maps support 500 nodes and 100,000 characters including the title".into(),
+        "mindmap_duplicate" => "limit:only one mind map per turn".into(),
+        "mindmap_unavailable" => "not_granted:cannot create a mind map here. A writable local Space is required, SSH is unsupported.".into(),
         "effect_uncertain"
         | "request_conflict"
         | "memory_invalid"
@@ -143,6 +148,19 @@ fn public_error(reason: String) -> String {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    #[test]
+    fn tool_errors_explain_limits_without_echoing_private_paths() {
+        assert!(public_error("replace_only".into()).contains("only replaces an existing file"));
+        assert!(public_error("mindmap_unavailable".into()).contains("SSH"));
+        assert_eq!(
+            public_error("replace_only:/private/.env".into()),
+            "permission_denied"
+        );
+        assert_eq!(
+            public_error("mindmap_invalid:private".into()),
+            "permission_denied"
+        );
+    }
     #[test]
     fn only_private_stdin_receives_prelude() {
         let dir = tempfile::tempdir().unwrap();

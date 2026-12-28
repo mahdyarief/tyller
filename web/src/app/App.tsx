@@ -231,7 +231,11 @@ export function App(props: AppProps) {
               env: { kind: "local" },
             })
           }
-          onOpenFile={(path) => openFile(path, true)}
+          onOpenFile={(path) => {
+            if (chat && path.endsWith(".mm.md") && window.innerWidth >= 900)
+              void app.openFileToSide(path).catch(reportError);
+            else openFile(path, true);
+          }}
           rules={rulesPlace()}
           send={workersRequest}
           focus={(tabId) => void openTabToType(tabId)}

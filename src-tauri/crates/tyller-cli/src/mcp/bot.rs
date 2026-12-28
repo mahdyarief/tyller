@@ -93,6 +93,13 @@ mod tests {
         let list = request(&mut server, "tools/list", json!({}), &json!(1))
             .unwrap()
             .unwrap();
+        let map = list["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == bot::MINDMAP)
+            .unwrap();
+        assert_eq!(map["inputSchema"]["required"], json!(["title", "outline"]));
         assert!(!list.to_string().contains("agent_wait"));
         assert!(list.to_string().contains("Never poll"));
         assert!(agent_wait_call(&mut server, json!({}), &json!(2)).is_err());
