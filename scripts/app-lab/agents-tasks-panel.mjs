@@ -52,7 +52,7 @@ export const panelMethods = {
 
   async openClosed(page) {
     const panel = this.panel(page);
-    const header = panel.locator("h3", { hasText: "Closed" });
+    const header = panel.locator("h3", { hasText: "Finished" });
     if (!(await header.count())) return;
     const show = header.getByRole("button", { name: "Show", exact: true });
     if (await show.count() && await show.isVisible().catch(() => false)) await show.click();
@@ -86,15 +86,15 @@ export const panelMethods = {
   },
 
   async agentCount(page) {
-    const text = await page.locator("button[title=Agents][aria-expanded]").first().textContent().catch(() => "");
-    const match = /(\d+)\s+waiting\s+decisions?/.exec(text ?? "");
+    const text = await page.getByRole("button", { name: /^Open Coordinator/ }).first().textContent().catch(() => "");
+    const match = /(\d+) decisions? waiting/.exec(text ?? "");
     return match ? Number(match[1]) : 0;
   },
 
   /** Fails when something covers the bar's button: a person must reach it. */
   async reachable(page, name, step) {
     const button = page.getByRole("region", { name: "Approval", exact: true })
-      .getByRole("button", { name, exact: true });
+      .getByRole("button", { name: name === "Approve 1" ? /^(Approve 1|Start worker)$/ : name, exact: true });
     const what = `${step}: ${name} is not covered`;
     await this.wait(what, 5_000, async () => {
       const hit = await button.evaluate((el) => {
@@ -111,7 +111,7 @@ export const panelMethods = {
   /** A real click, with the panel left open. */
   async approveIn(page) {
     const bar = page.getByRole("region", { name: "Approval", exact: true });
-    await bar.getByRole("button", { name: "Approve 1", exact: true }).click();
+    await bar.getByRole("button", { name: /^(Approve 1|Start worker)$/ }).click();
     const outcome = await this.wait("approving the worker", 10_000, async () => {
       const alert = bar.getByRole("alert");
       if (await alert.count() && await alert.first().isVisible().catch(() => false)) {

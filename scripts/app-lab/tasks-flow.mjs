@@ -8,7 +8,7 @@ export async function flow(run) {
   const widePanel = await run.openPanel(wide);
   const narrowPanel = await run.openPanel(narrow);
 
-  // Step 1: the coordinator starts by the button and writes two tasks.
+  // Step 1: the fixture starts and writes two tasks.
   await run.startFixture(wide, "Codex");
   await run.wait("step 1: two task_create calls", 30_000, async () => {
     const all = run.events().filter((e) => e.event === "created");
@@ -120,7 +120,7 @@ export async function flow(run) {
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
     await run.wait(`step 3: ${name} shows task 1 Done in the closed group`, 10_000, async () => {
       await run.openClosed(page);
-      return (await run.status(page, 1)) === "Done" && (await run.groupLabel(page, 1)) === "Closed";
+      return (await run.status(page, 1)) === "Done" && (await run.groupLabel(page, 1)) === "Finished";
     });
     check(`step 3: ${name} has task 1 in the closed group`, (await run.status(page, 1)) === "Done");
   }
@@ -140,7 +140,7 @@ export async function flow(run) {
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
     await run.wait(`step 4: ${name} shows task 2 Canceled in the closed group`, 10_000, async () => {
       await run.openClosed(page);
-      return (await run.status(page, 2)) === "Canceled" && (await run.groupLabel(page, 2)) === "Closed";
+      return (await run.status(page, 2)) === "Canceled" && (await run.groupLabel(page, 2)) === "Finished";
     });
   }
 
@@ -180,7 +180,7 @@ export async function flow(run) {
     for (const page of [wide, narrow]) {
       await run.openClosed(page);
       if ((await run.status(page, 3)) !== "Canceled") return null;
-      if ((await run.groupLabel(page, 3)) !== "Closed") return null;
+      if ((await run.groupLabel(page, 3)) !== "Finished") return null;
     }
     return true;
   });
