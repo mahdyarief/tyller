@@ -59,7 +59,8 @@ function mount() {
     latest.received(reply().snapshot, reply({ page: { records: [r], nextBefore: null } }).snapshot);
     flush();
   };
-  return { input, log, scroll, grow, receive, search, listener, observe, disconnect };
+  const sent = () => { latest.sent(); flush(); };
+  return { input, log, scroll, grow, sent, receive, search, listener, observe, disconnect };
 }
 
 const jump = () => screen.queryByRole("button", { name: "Jump to latest" });
@@ -105,6 +106,17 @@ it("leaves the reader in place, marks only new text and clears at the end", () =
   scroll(50);
   receive({ ...record(3, ""), item: { kind: "user", text: "test", fingerprint: "1", images: [] } });
   expect(screen.getByText("New messages")).toBeTruthy();
+});
+
+it("follows again when the reader sends a message", () => {
+  const { log, scroll, grow, sent, receive } = mount();
+  scroll(700);
+  sent();
+  expect(log.scrollTop).toBe(1200);
+  receive(record(2, "mine"));
+  grow(200);
+  expect(log.scrollTop).toBe(1400);
+  expect(jump()).toBeNull();
 });
 
 it("smoothly lands at the growing tail and restores keyboard focus", () => {

@@ -2,6 +2,13 @@ import { createSignal } from "solid-js";
 import { Tooltip } from "@/ui/tooltip";
 import type { HistoryEntry } from "./history";
 
+const count = (n: number) => n.toLocaleString("en");
+const took = (ms: number) => {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return ms < 1000 ? "<1s" : `${s}s`;
+  return s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
+};
+
 export function replyStats(row: HistoryEntry) {
   let since: number | undefined;
   let ms = 0;
@@ -23,7 +30,7 @@ export function replyStats(row: HistoryEntry) {
     usage = item.stats;
   }
   if (!["completed", "failed", "cancelled"].includes(row.state ?? "")) return;
-  const duration = ms > 0 && (ms < 1000 ? "<1s" : Math.round(ms / 1000) + "s");
+  const duration = ms > 0 && took(ms);
   const output = usage?.output || undefined;
   if (!duration && !output) return;
   const tokens = output && (output >= 1000 ? Math.round(output / 100) / 10 + "k" : output) + " tokens";
@@ -36,9 +43,9 @@ export function replyStats(row: HistoryEntry) {
   const label = [
     row.continued && "Since continuation",
     duration,
-    output && output + " output tokens",
-    usage?.input && usage.input + " input",
-    usage?.cached && usage.cached + " cached input",
+    output && count(output) + " output tokens",
+    usage?.input && count(usage.input) + " input",
+    usage?.cached && count(usage.cached) + " cached input",
     speed && speed + (modelMs == null ? " including tools" : " during generation"),
   ].filter(Boolean).join(" · ");
   return { duration, tokens, speed, label };

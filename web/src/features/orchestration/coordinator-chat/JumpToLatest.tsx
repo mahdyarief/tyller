@@ -107,5 +107,10 @@ export function latestMessages(
       </Show>
     );
   }
-  return { Jump, received, measure };
+  // Your own message belongs in view, wherever you were reading.
+  function sent() {
+    follow();
+    resize();
+  }
+  return { Jump, received, measure, sent };
 }

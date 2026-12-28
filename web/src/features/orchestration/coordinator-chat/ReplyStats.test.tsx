@@ -43,6 +43,11 @@ it("keeps old stopped and failed turns, omits unknown and subsecond rates", () =
   expect(replyStats(rows([event(1, "running"), event(999, "completed", { output: 5 })])[0])?.label)
     .toBe("<1s · 5 output tokens");
 });
+it("shortens long replies to minutes and hours", () => {
+  for (const [ms, text] of [[59_600, "1m 0s"], [252_000, "4m 12s"], [3_780_000, "1h 3m"]] as const) {
+    expect(replyStats(rows([event(1000, "running"), event(1000 + ms, "completed")])[0])?.duration).toBe(text);
+  }
+});
 it("labels a restarted reply and uses only the known continuation", () => {
   const row = rows([
     event(1, "running"), event(80000, "uncertain"),
@@ -57,7 +62,7 @@ it("shows details to the read-only viewer in /app on tap", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   request.mockResolvedValue(reply({ readOnly: true, page: { records, nextBefore: null } }));
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
-  fireEvent.click(await screen.findByLabelText(/1200 output tokens/));
+  fireEvent.click(await screen.findByLabelText(/1,200 output tokens/));
   expect((await screen.findByRole("tooltip")).textContent).toContain("500 input · 250 cached input");
   expect(request).toHaveBeenCalledTimes(1);
   window.history.replaceState({}, "", previous);

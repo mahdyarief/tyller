@@ -266,7 +266,7 @@ function Conversation(props: CoordinatorChatProps) {
     setBusy(true);
     setNotice("");
     try {
-      if (action.kind === "sendMessage") { media.setSending(true); submitted(); }
+      if (action.kind === "sendMessage") { media.setSending(true); submitted(); latest.sent(); }
       const result = await request(action);
       if (action.kind === "sendMessage") {
         const turn = acceptedTurn(action, result);
