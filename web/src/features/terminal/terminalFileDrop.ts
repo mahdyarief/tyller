@@ -1,7 +1,6 @@
+import { listenNativePaths } from "@/core/pathDrop";
 import { commands } from "@/core/commands";
 import { toast } from "@/ui/toast";
-import { nativeDropClientPoint } from "@/core/nativeDropPoint";
-import { IS_WINDOWS } from "@/core/platform";
 import { shellDialect } from "@/core/shellQuote";
 import { leafAt } from "@/core/terminalSurfaceTarget";
 import {
@@ -9,8 +8,6 @@ import {
   pasteIntoGhosttySession,
 } from "@/features/terminal/ghostty/ghosttySession";
 import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
-import { isTauri } from "@tauri-apps/api/core";
-import { listenWindowFileDrop } from "@/core/windowFileDrop";
 import { createSignal, onCleanup, onSettled } from "solid-js";
 
 export function createTerminalFileDrop() {
@@ -65,27 +62,7 @@ export function createTerminalFileDrop() {
     return true;
   }
 
-  onSettled(() => {
-    if (!isTauri()) return;
-    return listenWindowFileDrop(
-      (payload) => {
-        if (!active) return;
-        if (payload.type === "leave") {
-          clearTarget();
-          return;
-        }
-        const { x, y } = nativeDropClientPoint(
-          payload.position,
-          IS_WINDOWS,
-          window.devicePixelRatio,
-        );
-        if (payload.type === "drop") dropPath(payload.paths, x, y);
-        else updateTarget(x, y);
-      },
-      (error) =>
-        console.error("Could not listen for terminal file drops", error),
-    );
-  });
+  onSettled(() => listenNativePaths({ updateTarget, dropPath, clearTarget }));
 
   return { target, updateTarget, dropPath, clearTarget };
 }

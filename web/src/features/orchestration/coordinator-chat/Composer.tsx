@@ -1,7 +1,8 @@
+import { composerDrop } from "./pathDrop";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
-import { createEffect } from "solid-js";
+import { createEffect, Show } from "solid-js";
 
 export function messageLayout(width: number, height: number, line: number) {
   return {
@@ -13,12 +14,14 @@ export function messageLayout(width: number, height: number, line: number) {
 export function MessageInput(props: {
   inputRef: (el: HTMLTextAreaElement) => void;
   draft: string;
+  connected: boolean;
   readonly: boolean;
   edit: (text: string) => void;
   submit: () => void;
   phone: () => boolean;
 }) {
   let input!: HTMLTextAreaElement;
+  const over = composerDrop(() => input, () => props.connected && !props.readonly, props.edit);
   function fit() {
     if (!input.isConnected) return;
     // Always probe the inline width. Measuring the wider footer layout
@@ -45,6 +48,7 @@ export function MessageInput(props: {
     return () => observer.disconnect();
   });
   return (
+    <>
     <textarea
       ref={(el) => { input = el; props.inputRef(el); }}
       aria-label="Message coordinator"
@@ -61,6 +65,12 @@ export function MessageInput(props: {
         if (!e.repeat) props.submit();
       }}
     />
+    <Show when={over()}>
+      <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border border-primary/45 bg-background text-xs font-medium text-foreground">
+        Drop file path here
+      </div>
+    </Show>
+    </>
   );
 }
 

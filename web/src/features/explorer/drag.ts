@@ -1,3 +1,4 @@
+import { pathTargetAt, type PathDropTarget } from "@/core/pathDrop";
 import { nativeDropClientPoint } from "@/core/nativeDropPoint";
 import { IS_WINDOWS } from "@/core/platform";
 import { isTauri } from "@tauri-apps/api/core";
@@ -5,11 +6,7 @@ import { listenWindowFileDrop } from "@/core/windowFileDrop";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
 type Hit = { inside: boolean; path: string | null };
-export type ExplorerPathDropTarget = {
-  updateTarget(x: number, y: number): boolean;
-  dropPath(paths: string[], x: number, y: number): boolean;
-  clearTarget(): void;
-};
+export type ExplorerPathDropTarget = PathDropTarget;
 type Target = { hit: Hit; destination: string };
 type Options = {
   enabled(): boolean;
@@ -50,9 +47,9 @@ export function createExplorerDrag(options: Options) {
   }
   function hitAt(clientX: number, clientY: number) {
     const viewport = options.viewport();
-    return viewport
-      ? hitWithin(viewport, document.elementFromPoint(clientX, clientY))
-      : { inside: false, path: null };
+    const element = viewport ? document.elementFromPoint(clientX, clientY) : null;
+    const hit = viewport ? hitWithin(viewport, element) : { inside: false, path: null };
+    return { ...hit, surface: pathTargetAt(element) };
   }
 
   createEffect(options.enabled, (enabled) => {
@@ -110,6 +107,7 @@ export function createExplorerDrag(options: Options) {
       if (!path) return;
       const source: string = path;
       cleanup?.();
+      let surface: PathDropTarget | undefined;
       let sources: string[] | undefined;
       let previousTarget: string | null | undefined;
       let previousCopy = false;
@@ -135,7 +133,10 @@ export function createExplorerDrag(options: Options) {
         y = next.clientY;
         position();
         const hit = hitAt(x, y);
-        const terminal = options.pathDropTarget()?.updateTarget(x, y);
+        const nextSurface = hit.surface ?? options.pathDropTarget();
+        if (surface !== nextSurface) surface?.clearTarget();
+        surface = nextSurface;
+        const terminal = surface?.updateTarget(x, y);
         const target = hit.inside && !terminal ? options.target(hit) : null;
         if (target === previousTarget && next.altKey === previousCopy) return;
         previousTarget = target;
@@ -159,7 +160,7 @@ export function createExplorerDrag(options: Options) {
         cleanup = undefined;
         setLabel("");
         setDestination(null);
-        options.pathDropTarget()?.clearTarget();
+        surface?.clearTarget();
       }
 
       function finish(next: PointerEvent) {
@@ -169,9 +170,7 @@ export function createExplorerDrag(options: Options) {
         const terminalHandled =
           sources &&
           active &&
-          options
-            .pathDropTarget()
-            ?.dropPath(sources, next.clientX, next.clientY);
+          (hit?.surface ?? options.pathDropTarget())?.dropPath(sources, next.clientX, next.clientY);
         detach();
         if (!sources || !active || !hit) return;
         suppressClick = true;

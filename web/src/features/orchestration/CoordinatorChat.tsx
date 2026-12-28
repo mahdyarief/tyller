@@ -1,3 +1,4 @@
+import { blockFileNavigation } from "./coordinator-chat/pathDrop";
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { historySearch } from "./coordinator-chat/Search";
@@ -308,7 +309,7 @@ function Conversation(props: CoordinatorChatProps) {
     });
   });
   return (
-    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
+    <section onDragOver={blockFileNavigation} onDrop={blockFileNavigation} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
       <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
         <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
         <Show when={active()}><search.Toggle /></Show>
@@ -455,10 +456,10 @@ function Conversation(props: CoordinatorChatProps) {
                 <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { setRetry(undefined); setDraft(""); }} />
               </Show>
             </Show>
-            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,38%)_minmax(0,1fr)_auto] coordinator-composer items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,38%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <MessageInput inputRef={el => { composer = el; }}
-                  draft={draft()} edit={setDraft} phone={phone}
+                  connected={active()} draft={draft()} edit={setDraft} phone={phone}
                   readonly={busy() || !!retry()}
                   submit={() => { if (!retry()) void mutate(false); }}
                 />
