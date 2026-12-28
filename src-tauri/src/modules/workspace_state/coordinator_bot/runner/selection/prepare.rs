@@ -8,7 +8,8 @@ impl Writer {
     ) -> Result<(), String> {
         if job.key.generation != self.change.generation
             || job.engine != self.selection.engine
-            || job.policy != policy(host, &job.context, job.engine, job.policy.model.clone())?
+            || (!job.restored
+                && job.policy != policy(host, &job.context, job.engine, job.policy.model.clone())?)
         {
             return Err(STALE.into());
         }
@@ -36,16 +37,28 @@ impl Writer {
                 .selection
                 .checkpoint
                 .take()
-                .filter(|cp| cp.matches(job))
+                .filter(|cp| !job.restored && cp.matches(job))
                 .map(|cp| cp.thread);
             let floor = self.selection.floor.max(self.memory.floor());
             let mut page = self.journal.page(None)?;
             self.memory.filter(&mut page);
             let cursor = page.records.last().map_or(0, |r| r.seq);
-            page.records
-                .retain(|r| r.seq < job.seq || !matches!(r.item, ChatItem::User { .. }));
+            page.records.retain(|r| {
+                r.seq < job.seq
+                    || !matches!(r.item, ChatItem::User { .. })
+                    || (job.continuing && r.turn.as_ref() == Some(&job.key.turn))
+            });
             let work = host.work(&job.context)?;
-            let goal = if job.seq > floor + 1 {
+            let goal = if job.continuing {
+                if job.seq <= floor {
+                    return Err(STALE.into());
+                }
+                let saved = self.journal.saved(&job.key.turn)?.ok_or(STALE)?;
+                let ChatItem::User { text, .. } = saved.record.item else {
+                    return Err(STALE.into());
+                };
+                text
+            } else if job.seq > floor + 1 {
                 self.goal(floor)?
             } else {
                 String::new()

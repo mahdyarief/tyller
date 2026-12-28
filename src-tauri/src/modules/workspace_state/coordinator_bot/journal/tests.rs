@@ -498,3 +498,89 @@ fn metadata_does_not_read_history() {
     assert_eq!(change.generation, snapshot.change.generation);
 }
 mod images;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn restart_probe_writer_killed_mid_turn() {
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::Command;
+    let f = Fixture::new();
+    if let Some(path) = std::env::var_os("TYLLER_TEST_RESTART_WORKSPACE") {
+        let mut child = f;
+        child.workspace = path.into();
+        let mut j = child.running();
+        append(
+            &mut *j,
+            ChatItem::EffectStarted {
+                operation: "codex_turn".into(),
+            },
+        );
+        append(&mut *j, answer("visible", true));
+        Command::new("/bin/kill")
+            .args(["-9", &std::process::id().to_string()])
+            .status()
+            .unwrap();
+        panic!("writer survived");
+    }
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", std::thread::current().name().unwrap()])
+        .env("TYLLER_TEST_RESTART_WORKSPACE", &f.workspace)
+        .env("TMPDIR", f._dir.path())
+        .status()
+        .unwrap();
+    assert_eq!(status.signal(), Some(9));
+    for _ in 0..2 {
+        let mut j = f.open();
+        assert_eq!(j.recover().unwrap().uncertain, ["one"]);
+        assert!(f.send(&mut *j, "hello").unwrap().duplicate);
+        let page = j.page(None).unwrap();
+        assert_eq!(
+            page.records
+                .iter()
+                .filter(|r| matches!(
+                    r.item,
+                    ChatItem::Turn {
+                        state: Uncertain,
+                        ..
+                    }
+                ))
+                .count(),
+            1
+        );
+        assert!(page.records.iter().any(
+            |r| matches!(&r.item, ChatItem::Assistant {text, partial:true,..} if text=="visible")
+        ));
+    }
+}
+
+#[test]
+fn restart_distinguishes_pending_approval_from_an_open_file_action() {
+    for phase in ["review", "starting", "finished"] {
+        let f = Fixture::new();
+        let mut j = f.running();
+        for stage in ["review", "starting", "finished"] {
+            let mut r = record(ChatItem::Tool {
+                name: "file_write".into(),
+                summary: "Replace src/demo.rs".into(),
+                allowed: stage != "review",
+            });
+            r.request = Some(format!("{stage}/a"));
+            r.source = "tool".into();
+            j.append(r, Durability::Sync).unwrap();
+            if stage == phase {
+                break;
+            }
+        }
+        drop(j);
+        let j = f.open();
+        let cut = j.interruption().unwrap().unwrap();
+        assert_eq!(cut.automatic, phase != "review");
+        let saved = j.saved("one").unwrap().unwrap();
+        assert!(saved.origin.is_none());
+        if phase == "starting" {
+            assert_eq!(saved.effects, ["file_write Replace src/demo.rs"]);
+        } else {
+            assert!(saved.effects.is_empty());
+        }
+    }
+}

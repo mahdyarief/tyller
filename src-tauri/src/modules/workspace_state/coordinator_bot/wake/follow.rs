@@ -98,6 +98,51 @@ impl Writer {
         self.wake.save(self)
     }
 
+    pub(in super::super) fn restore_review(
+        &self,
+        record: &ChatRecord,
+        automatic: bool,
+    ) -> Result<Option<(u32, String)>, String> {
+        if !automatic
+            && !record
+                .request
+                .as_deref()
+                .is_some_and(|r| r.starts_with("review/"))
+        {
+            return Ok(None);
+        }
+        let ChatItem::User { text, .. } = &record.item else {
+            return Err(STALE.into());
+        };
+        let Some(number) = text.strip_prefix("Worker update · Review task #") else {
+            return Ok(None);
+        };
+        let id = number.parse::<u32>().map_err(|_| STALE)?;
+        let follow = &self.wake.follow;
+        let review = follow
+            .tasks
+            .get(&id)
+            .filter(|r| r.pending && !r.stopped)
+            .ok_or(STALE)?;
+        let book = delegation::load(&self.workspace, &self.space, self.change.activation_epoch)?;
+        if book.stopped.contains(&id)
+            || book
+                .runs
+                .get(&review.run)
+                .is_none_or(|(task, _)| *task != id)
+            || (automatic && (follow.off || self.wake.limit(now()).is_some()))
+        {
+            return Err(STALE.into());
+        }
+        Ok(Some((id, review.run.clone())))
+    }
+
+    pub(in super::super) fn resume_follow(&mut self, job: &Job) {
+        if let Some((task, _)) = &job.review {
+            self.wake.follow.active = Some((job.key.turn.clone(), *task, job.automatic));
+        }
+    }
+
     fn launch_review(
         &mut self,
         host: &dyn Host,

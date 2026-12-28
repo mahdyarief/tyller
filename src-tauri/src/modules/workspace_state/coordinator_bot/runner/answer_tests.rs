@@ -82,7 +82,8 @@ fn remote_answer_is_queued_once_and_recovers_under_original_device() {
         .is_err());
     drop(w);
     let mut w = open(&f.context(false));
-    w.resume_answers(&*f).unwrap();
+    w.restore_jobs(&*f).unwrap();
+    w.restore_jobs(&*f).unwrap();
     w.resume_answers(&*f).unwrap();
     assert_eq!(w.queue.len(), 1);
     assert_eq!(w.queue[0].key.turn, turn);
@@ -168,4 +169,49 @@ fn restart_before_journal_submit_requires_the_committed_task() {
         w.resume_answers(&*other).unwrap();
         assert_eq!(w.queue.len(), usize::from(committed));
     }
+}
+
+#[test]
+fn ask_owner_answer_is_not_requeued_by_restore_jobs() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut list = task_list::TaskList::new();
+    let args = serde_json::json!({"context":"Export","question":"Format?","choices":["PDF","CSV"]});
+    let task = task_list::ask_owner(&mut list, &args, Default::default(), 1).unwrap();
+    fs::write(path(&c), task_list::encode_list(&list).unwrap()).unwrap();
+    let mut w = open(&c);
+    w.apply(
+        &*f,
+        f.context(false),
+        ChatAction::AnswerTask {
+            task: task.id,
+            revision: task.revision,
+            text: "CSV".into(),
+            close: false,
+        },
+    )
+    .unwrap();
+    let turn = w.queue[0].key.turn.clone();
+    drop(w);
+    let mut w = open(&c);
+    w.restore_jobs(&*f).unwrap();
+    w.resume_answers(&*f).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    assert_eq!(w.queue[0].key.turn, turn);
+    w.state(&turn, TurnState::Running, None).unwrap();
+    w.state(&turn, TurnState::Completed, None).unwrap();
+    drop(w);
+    let mut w = open(&c);
+    w.restore_jobs(&*f).unwrap();
+    assert!(w.queue.is_empty());
+    assert_eq!(
+        w.journal
+            .page(None)
+            .unwrap()
+            .records
+            .iter()
+            .filter(|r| matches!(r.item, ChatItem::User { .. }))
+            .count(),
+        1
+    );
 }

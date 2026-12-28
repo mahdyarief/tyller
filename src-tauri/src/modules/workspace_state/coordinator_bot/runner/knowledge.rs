@@ -126,7 +126,7 @@ impl State {
         self.include = include;
         self.allowed = include && host.current(&job.context, &job.memory_permission());
         self.automatic = job.automatic;
-        self.owner_text = if job.automatic {
+        self.owner_text = if job.automatic || job.continuing {
             String::new()
         } else {
             job.input.clone()

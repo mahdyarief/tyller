@@ -137,7 +137,8 @@ it("keeps recovery next to the failed reply and retains it on a later turn", () 
   update([...failure, { ...turn(2, "uncertain"), turn: "next" }]);
   expect(screen.getByText(/Sign in/).closest("details")).toBeNull();
   expect(screen.getByText("Earlier reply failed")).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toContain("Check history");
+  expect(screen.getByText("Tyller stopped while this reply was in progress.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });
 
@@ -277,4 +278,16 @@ it("counts one direct action and keeps its failure visible", () => {
   ]);
   expect(screen.getByText("1 step")).toBeTruthy();
   expect(screen.getByText("Failed · Read plan").closest("details")).toBeNull();
+});
+
+it("starts a new activity clock and paragraph when a reply continues", () => {
+  const [row] = rows([
+    { ...turn(1, "running"), timestampMs: 50 },
+    record(2, "Checking files.", true),
+    turn(3, "uncertain", "interrupted"),
+    { ...turn(4, "running", "continuing"), timestampMs: 15000 },
+    record(5, "All tests passed."),
+  ]);
+  expect(row.started).toBe(15000);
+  expect(row.answer?.join("")).toBe("Checking files.\n\nAll tests passed.");
 });

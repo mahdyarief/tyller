@@ -62,12 +62,11 @@ it("preserves the partial answer and draft across interruption and remount witho
   mount();
   await screen.findByText("My request");
   expect(screen.getByText("A partial answer")).toBeTruthy();
-  fireEvent.click(screen.getByText("Send a new message"));
+  expect(screen.getByText("Continue")).toBeTruthy();
   const restored = screen.getByRole("textbox") as HTMLTextAreaElement;
-  expect(document.activeElement).toBe(restored);
+
   expect(restored.value).toBe("Still typing");
-  fireEvent.click(screen.getByText("Switch agent"));
-  await screen.findByText("Agent and model");
+
   expect(
     request.mock.calls.every(([r]) =>
       ["snapshot", "listModels"].includes(r.action.kind),
@@ -225,4 +224,52 @@ it.each([
   expect(status.textContent).toContain(`Restore the verified ${files} on the host, then restart Tyller.`);
   expect(screen.queryByText("Check again")).toBeNull();
   expect(screen.queryByText("Check Space settings.")).toBeNull();
+});
+
+it("continues the same turn without submitting the draft", async () => {
+  const data = failure("interrupted", true);
+  request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind === "continueReply") {
+      expect(action.turn).toBe("t");
+      return { kind: "changed", change: data.snapshot.change };
+    }
+    return data;
+  });
+  mount();
+  fireEvent.click(await screen.findByText("Continue"));
+  await waitFor(() => expect(request.mock.calls.filter(([r]) => r.action.kind === "continueReply")).toHaveLength(1));
+  expect(request.mock.calls.some(([r]) => r.action.kind === "sendMessage")).toBe(false);
+});
+
+it("attributes the continuation once and hides the button while running", async () => {
+  const data = failure("interrupted", true);
+  data.snapshot.page.records.push({
+    ...record(4, ""), item: {kind: "turn", state: "running", reason: "continuing"},
+  });
+  request.mockResolvedValue(data);
+  mount();
+  await screen.findByText(/Continuing. Your message was not sent again./);
+  expect(screen.getAllByText("My request")).toHaveLength(1);
+  expect(screen.queryByText("Continue")).toBeNull();
+});
+
+it("replaces an active continuation with a single past-tense notice", async () => {
+  const data = failure("interrupted", true);
+  data.snapshot.page.records.push(
+    { ...record(4, ""), item: { kind: "turn", state: "running", reason: "continuing" } },
+    { ...record(5, ""), item: { kind: "turn", state: "completed", reason: null } },
+  );
+  data.snapshot.state = "completed";
+  request.mockResolvedValue(data);
+  mount();
+  await screen.findByText("Tyller stopped during this reply and continued it.");
+  expect(screen.queryByText(/Continuing\.|stopped while this reply/)).toBeNull();
+  expect(screen.queryByText("Continue")).toBeNull();
+});
+
+it("explains the missing attachment before manual continuation", async () => {
+  request.mockResolvedValue(failure("image_unavailable", true));
+  mount();
+  await screen.findByText(/Continue without images/);
+  expect(screen.getByText("Continue")).toBeTruthy();
 });

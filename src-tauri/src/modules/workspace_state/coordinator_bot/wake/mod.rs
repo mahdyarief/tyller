@@ -17,7 +17,10 @@ pub(super) fn finish(
 ) {
     let writer = guard.as_mut().unwrap();
     scheduler::register(&slot, writer, &host, false);
-    let schedule = !writer.scheduled && !writer.queue.is_empty() && !writer.blocked;
+    let schedule = !writer.scheduled
+        && !writer.queue.is_empty()
+        && !writer.blocked
+        && !writer.awaiting_continue();
     if schedule {
         writer.host = Some(Arc::downgrade(&host));
     }

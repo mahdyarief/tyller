@@ -128,9 +128,12 @@ mod coordinator;
 mod delegation;
 mod panel_topic;
 mod placement;
+mod restart;
 mod tasks;
 pub(crate) use continuation::session_seen;
 pub(crate) use delegation::public_agent;
+pub(super) use restart::recover_terminals;
+pub(crate) use restart::worker_pane;
 struct Live {
     retry_of: Option<String>,
     inbox: mailbox::Mailbox,

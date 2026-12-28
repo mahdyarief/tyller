@@ -21,13 +21,26 @@ fn with_writer<T>(
 }
 
 fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
-    if !w.blocked {
+    if !w.blocked && !w.draining && !w.awaiting_continue() {
         if let Some(mut job) = w.queue.pop_front() {
             if !job.authorized(host) || w.prepare(host, &mut job).is_err() {
-                w.state(&job.key.turn, TurnState::Cancelled, Some(STALE.into()))?;
+                if !job.continuing {
+                    w.state(
+                        &job.key.turn,
+                        TurnState::Cancelled,
+                        Some("not_delivered".into()),
+                    )?;
+                }
             } else {
                 let turn = &job.key.turn;
-                w.state(turn, TurnState::Running, None)?;
+                if job.restored {
+                    w.resume_follow(&job);
+                }
+                w.state(
+                    turn,
+                    TurnState::Running,
+                    job.continuing.then(|| "continuing".into()),
+                )?;
                 w.append(
                     Some(turn),
                     ChatItem::EffectStarted {
@@ -37,6 +50,7 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                 )?;
                 host.begin(&job)?;
                 w.selection.clear();
+                w.change.activity = None;
                 w.change.activity_at = Some(activity_time());
                 w.active = Some(Active {
                     key: job.key.clone(),
@@ -83,17 +97,37 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             continue;
         }
         let mut output = Output::default();
-        let mut stream = match with_writer(&slot, |w| live(w, &job, &*host)) {
-            Ok(true) => host.start(&job).map(Some),
-            Ok(false) => Ok(None),
-            Err(e) => Err(e),
-        };
-        let mut outcome = match &mut stream {
-            Ok(Some(s)) => {
-                pump(&slot, &job, &*host, &mut **s, &mut output).unwrap_or(Outcome::Uncertain)
+        let mut attempt = 0;
+        let (stream, mut outcome, exited) = loop {
+            let mut stream = restart::launch(&slot, &job, &*host);
+            let mut before = true;
+            let mut exited = false;
+            let outcome = match &mut stream {
+                Ok(Some(s)) => {
+                    let result = pump(&slot, &job, &*host, &mut **s, &mut output)
+                        .unwrap_or(Outcome::Uncertain);
+                    before = s.before_prompt();
+                    exited = matches!(result, Outcome::Uncertain) && s.exited();
+                    result
+                }
+                Ok(None) => Outcome::Interrupted,
+                Err(e) => Outcome::Failed(known_reason(e).unwrap_or("engine_launch_failed").into()),
+            };
+            let delay = match &outcome {
+                Outcome::Failed(reason) if before && job.restored => {
+                    restart::retry_delay(attempt, reason)
+                }
+                _ => None,
+            };
+            if let Some(delay) = delay {
+                drop(stream);
+                if !restart::wait(&slot, &job, &*host, delay) {
+                    break (Ok(None), Outcome::Interrupted, false);
+                }
+                attempt += 1;
+                continue;
             }
-            Ok(None) => Outcome::Interrupted,
-            Err(e) => Outcome::Failed(known_reason(e).unwrap_or("engine_launch_failed").into()),
+            break (stream, outcome, exited);
         };
         let stopped = with_writer(&slot, |w| {
             let was_live = live(w, &job, &*host)?;
@@ -127,6 +161,21 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     (TurnState::Failed, Some("interrupted".into()))
                 }
                 Outcome::Interrupted => (TurnState::Cancelled, None),
+                Outcome::Failed(reason) if job.restored && reason == "image_unavailable" => {
+                    (TurnState::Uncertain, Some(reason))
+                }
+                Outcome::Failed(reason)
+                    if job.continuing
+                        && matches!(
+                            reason.as_str(),
+                            "quota_exhausted"
+                                | "login_required"
+                                | "network_unavailable"
+                                | "engine_unavailable"
+                        ) =>
+                {
+                    (TurnState::Uncertain, Some(reason))
+                }
                 Outcome::Failed(reason) => {
                     let reason = match known_reason(&reason) {
                         Some("effort_refused") => {
@@ -154,7 +203,10 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     log::warn!("Coordinator {} turn failed: {}", job.engine.id(), reason);
                     (TurnState::Failed, Some(reason.into()))
                 }
-                Outcome::Uncertain => (TurnState::Uncertain, None),
+                Outcome::Uncertain => (
+                    TurnState::Uncertain,
+                    (exited && stopped == Ok(false)).then(|| "engine_exit".into()),
+                ),
             };
             output.write(w, turn, state != TurnState::Completed)?;
             if state != TurnState::Uncertain {
@@ -168,12 +220,16 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     Durability::Sync,
                 )?;
             }
+            let resume = reason.as_deref() == Some("engine_exit");
             let reset = reason.as_deref() == Some(super::super::effort::RESET);
             w.state(turn, state, reason)?;
             if reset {
                 w.selection.revision = w.journal.choices()?.revision;
             }
             w.active = None;
+            if resume {
+                let _ = w.continue_reply(&*host, None);
+            }
             let change = w.refresh()?;
             if state == TurnState::Completed
                 && job.images.is_empty()
@@ -203,7 +259,8 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
 
 fn known_reason(reason: &str) -> Option<&str> {
     match reason {
-        "effort_refused"
+        "network_unavailable"
+        | "effort_refused"
         | "images_unsupported"
         | "image_unavailable"
         | "quota_exhausted"

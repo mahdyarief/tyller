@@ -28,6 +28,10 @@ function recovery(reason: string | null | undefined, agent: string) {
       return "Your message was not delivered.";
     case "effect_uncertain":
       return "An action was in progress. Its outcome is unknown. Check history and Tasks before taking further action.";
+    case "network_unavailable":
+      return "Check your connection.";
+    case "image_unavailable":
+      return "An attachment is missing or damaged. Continue without images or send them again.";
     case "interrupted":
       return "Reply interrupted. Check history before continuing.";
     case "login_required":
@@ -170,10 +174,11 @@ function Details(props: { row: HistoryEntry; memory?: Memory }) {
 }
 
 export function HistoryRow(
-  props: import("./Events").ReviewProps & {
+  props: Omit<import("./Events").ReviewProps, "resume"> & {
     scope?: Scope;
     visible?: boolean;
     activity?: string | null;
+    resume?: (target: string | import("@/core/bindings").FollowReview) => void;
     activityAt?: number | null;
     compose?: () => void;
     switchAgent?: () => void;
@@ -211,13 +216,11 @@ export function HistoryRow(
   };
   const failure = () =>
     row().state === "failed" ||
-    row().state === "uncertain" ||
     (row().state === "cancelled" && !!row().reason);
   const explanation = () => {
     const reason = row().reason;
-    if (reason === "effect_uncertain") return recovery(reason, agent());
-    if (row().state === "uncertain")
-      return "Reply interrupted. Check history and Tasks before continuing.";
+    if (row().state === "uncertain" && reason === "login_required")
+      return `Sign in to ${agent()} in a terminal, then choose Continue.`;
     if (reason === "model_unavailable" && row().record.engine === "kilo") return kiloUnavailable;
     const detail = (reason === "quota_exhausted" ? rateLimitMessage(row().record.engine) : undefined)
       ?? recovery(reason, agent());
@@ -314,6 +317,19 @@ export function HistoryRow(
           activityAt={props.activityAt}
           switchAgent={props.switchAgent}
         />
+      </Show>
+      <Show when={row().state === "uncertain" || row().continued}>
+        <div class="flex flex-wrap items-center gap-2 text-xs text-koma-dim">
+          <span>{row().continued && row().state !== "running" && row().state !== "uncertain"
+            ? "Tyller stopped during this reply and continued it."
+            : "Tyller stopped while this reply was in progress."}</span>
+          {row().state === "running" ? "Continuing. Your message was not sent again."
+            : row().state === "uncertain" && !row().previousFailure && <>
+              {/^(image_unavailable|effect_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(row().reason ?? "") && explanation()}
+              {props.resume && row().record.turn &&
+                <Button size="sm" variant="outline" onClick={() => props.resume?.(row().record.turn!)}>Continue</Button>}
+            </>}
+        </div>
       </Show>
       <Show when={failure() && row().previousFailure}>
         <p class="rounded-lg bg-destructive/10 p-2"><strong>Earlier reply failed</strong> · {explanation()}</p>

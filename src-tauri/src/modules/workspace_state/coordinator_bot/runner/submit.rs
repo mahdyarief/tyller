@@ -76,6 +76,8 @@ impl Writer {
             }
             self.selection.accepted(engine, policy.model.clone());
             self.queue.push_back(Job {
+                restored: false,
+                continuing: false,
                 effort: self.selection.next_effort.clone(),
                 choice_revision: self.selection.revision,
                 review: None,

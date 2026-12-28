@@ -22,6 +22,8 @@ const MAX_BYTES: usize = 256 * 1024;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Task {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane: Option<(u32, u32, u32)>,
     pub task_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkout: Option<placement::Summary>,
@@ -45,11 +47,16 @@ pub(super) struct Task {
 
 impl Task {
     pub(super) fn json(&self) -> Value {
-        serde_json::to_value(self).unwrap_or(Value::Null)
+        let mut value = serde_json::to_value(self).unwrap_or(Value::Null);
+        if let Some(object) = value.as_object_mut() {
+            object.remove("pane");
+        }
+        value
     }
 
     pub(super) fn running(id: &str, run: &Live) -> Self {
         Self {
+            pane: (!run.taken_over).then_some((run.tab, run.pane, run.pty)),
             task_id: id.to_owned(),
             checkout: run.talk.checkout.clone(),
             retry_of: run.retry_of.clone(),
@@ -69,6 +76,7 @@ impl Task {
     pub(super) fn finished(id: &str, run: &Live, state: &str, now: u64) -> Self {
         Self {
             task_id: id.to_owned(),
+            pane: None,
             checkout: run.talk.checkout.clone().map(|mut c| {
                 c.exited = run.talk.ended();
                 c
@@ -148,6 +156,10 @@ impl Tasks {
         for task in &mut entries {
             if task.state == "running" {
                 task.state = "unknown".into();
+                task.report.get_or_insert_with(|| {
+                    "Check the worker terminal before restarting this task.".into()
+                });
+                task.pane = None;
             }
         }
         entries.retain(|task| {
@@ -418,7 +430,7 @@ pub(super) struct TaskLists {
     blocked: HashSet<String>,
 }
 
-fn read(path: &Path) -> Vec<Task> {
+pub(super) fn read(path: &Path) -> Vec<Task> {
     use std::io::Read;
     let Ok(file) = std::fs::File::open(path) else {
         return Vec::new();

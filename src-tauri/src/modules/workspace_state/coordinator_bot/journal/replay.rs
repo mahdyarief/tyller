@@ -53,8 +53,13 @@ impl Index {
             return false;
         };
         match &r.item {
-            ChatItem::Turn { state: next, .. } => {
-                state.allows(*next)
+            ChatItem::Turn {
+                state: next,
+                reason,
+            } => {
+                (state.allows(*next)
+                    || (r.source == "bot"
+                        && self.restart.permits(*state, *next, reason.as_deref(), t)))
                     && (*next != Running || self.active.as_ref().is_none_or(|a| a == t))
             }
             ChatItem::EffectEnded { operation, .. } => self
@@ -86,6 +91,7 @@ impl Index {
     fn apply(&mut self, r: &ChatRecord, pos: Position) {
         self.revision = r.revision;
         self.index_tool(r);
+        self.restart.track(r, &self.choices);
         match r.item {
             ChatItem::Choice {
                 ref effort,
@@ -252,6 +258,11 @@ impl Writer {
             self.read_only = true;
         }
         if let Some(t) = self.index.active.clone() {
+            let (source, reason) = if self.index.restart.stopping {
+                ("host", "manual")
+            } else {
+                ("restart", "interrupted")
+            };
             let r = ChatRecord {
                 version: 1,
                 seq: 0,
@@ -259,12 +270,12 @@ impl Writer {
                 timestamp_ms: 0,
                 turn: Some(t),
                 request: None,
-                source: "host".into(),
+                source: source.into(),
                 engine: self.index.engine.unwrap_or(registry::DEFAULT),
                 model: None,
                 item: ChatItem::Turn {
                     state: Uncertain,
-                    reason: Some("interrupted".into()),
+                    reason: Some(reason.into()),
                 },
             };
             if self.write(vec![r]).is_err() {
@@ -368,6 +379,10 @@ impl Writer {
                         .effects
                         .get(turn)
                         .is_some_and(|ops| ops.iter().any(|op| op != &envelope))
+                    && !matches!(
+                        reason.as_deref(),
+                        Some("engine_exit" | "restart" | "image_unavailable")
+                    )
                 {
                     *reason = Some("effect_uncertain".into());
                 }

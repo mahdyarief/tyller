@@ -252,6 +252,9 @@ fn codex_failure(error: &serde_json::Value) -> String {
     }
     let info = &error["codexErrorInfo"];
     match (error["code"].as_i64(), info.as_str()) {
+        (_, Some("networkError" | "httpConnectionFailed" | "responseStreamConnectionFailed")) => {
+            "network_unavailable"
+        }
         (_, Some("modelNotFound" | "modelUnavailable" | "unsupportedModel")) => "model_unavailable",
         (Some(429), _) | (_, Some("usageLimitExceeded")) => "quota_exhausted",
         (Some(401), _) | (_, Some("unauthorized")) => "login_required",

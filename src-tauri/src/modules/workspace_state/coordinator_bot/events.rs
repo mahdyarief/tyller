@@ -64,7 +64,7 @@ impl Batch {
         &self.items
     }
 
-    pub(super) fn append(&self, j: &mut dyn Journal) -> Result<ChatChanged, String> {
+    pub(in super::super) fn append(&self, j: &mut dyn Journal) -> Result<ChatChanged, String> {
         let engine = j.metadata(self.activation)?.0;
         for item in &self.items {
             j.append(

@@ -1,0 +1,250 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+enum Sender {
+    Desktop(String),
+    Device(String, u64),
+}
+
+// Only the private queued record carries the authorization coordinates.
+#[derive(Serialize, Deserialize)]
+pub struct Origin {
+    computer: Option<String>,
+    activation: u64,
+    generation: u64,
+    sender: Sender,
+}
+
+fn computer() -> Option<String> {
+    static ID: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        let id = std::fs::read_to_string("/etc/machine-id").ok()?;
+        let id = id.trim();
+        (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| fingerprint(("coordinator", id)).ok())
+            .flatten()
+    })
+    .clone()
+}
+
+impl Origin {
+    pub(super) fn encode(c: &Context, generation: u64) -> Result<String, String> {
+        let sender = match &c.caller {
+            Caller::Desktop(label) => Sender::Desktop(label.clone()),
+            Caller::Browser(s) => Sender::Device(s.device_id.clone(), s.grant_epoch),
+        };
+        serde_json::to_string(&Self {
+            computer: computer(),
+            activation: c.activation,
+            generation,
+            sender,
+        })
+        .map_err(|_| ERROR.into())
+    }
+
+    pub fn caller(self, change: &ChatChanged, space: &SpaceKey, local: bool) -> Option<Caller> {
+        if self.generation != change.generation
+            || self.activation != change.activation_epoch
+            || (local && (self.computer.is_none() || self.computer != computer()))
+        {
+            return None;
+        }
+        Some(match self.sender {
+            Sender::Desktop(label) => Caller::Desktop(label),
+            Sender::Device(device_id, grant_epoch) => {
+                Caller::Browser(crate::modules::web_remote::access::AccessScope {
+                    device_id,
+                    grant_epoch,
+                    space_ids: [space.id.clone()].into(),
+                    tab: String::new(),
+                    session_id: String::new(),
+                    document_id: String::new(),
+                })
+            }
+        })
+    }
+}
+
+#[derive(Default, Clone)]
+pub struct Break {
+    pub turn: String,
+    pub automatic: bool,
+}
+
+#[derive(Default)]
+pub(super) struct History {
+    pub interrupted: Option<Break>,
+    pub stopping: bool,
+    claimed: bool,
+    direct: HashMap<String, (String, String, bool)>,
+    last: Option<u64>,
+    queued: HashMap<String, (u64, Option<String>, u64)>,
+}
+
+impl History {
+    pub(super) fn permits(
+        &self,
+        state: TurnState,
+        next: TurnState,
+        reason: Option<&str>,
+        turn: &str,
+    ) -> bool {
+        match (next, reason) {
+            (TurnState::Running, Some("continuing")) => {
+                state == TurnState::Uncertain
+                    && self
+                        .interrupted
+                        .as_ref()
+                        .is_some_and(|cut| cut.turn == turn)
+            }
+            (TurnState::Uncertain, Some("image_unavailable")) => {
+                state == TurnState::Uncertain
+                    && self
+                        .interrupted
+                        .as_ref()
+                        .is_some_and(|cut| cut.turn == turn && cut.automatic)
+            }
+            (TurnState::Running, Some("stopping")) => state == TurnState::Running,
+            _ => false,
+        }
+    }
+    pub(super) fn track(&mut self, r: &ChatRecord, choices: &Choices) {
+        use TurnState::*;
+        if matches!(r.item, ChatItem::EngineChanged { .. }) {
+            self.interrupted = None;
+        }
+        if let (Some(turn), ChatItem::Tool { name, summary, .. }, Some((phase, id))) = (
+            &r.turn,
+            &r.item,
+            r.request.as_deref().and_then(|v| v.split_once('/')),
+        ) {
+            match phase {
+                "review" | "starting" => {
+                    self.direct.insert(
+                        id.into(),
+                        (turn.clone(), format!("{name} {summary}"), phase == "review"),
+                    );
+                }
+                "finished" => {
+                    self.direct.remove(id);
+                }
+                _ => (),
+            }
+        }
+        let (Some(turn), ChatItem::Turn { state, reason }) = (&r.turn, &r.item) else {
+            return;
+        };
+        match state {
+            Queued => {
+                self.queued.insert(
+                    turn.clone(),
+                    (r.seq, choices.effort.clone(), choices.revision),
+                );
+            }
+            Running => {
+                self.interrupted = None;
+                self.stopping = reason.as_deref() == Some("stopping");
+                self.claimed = reason.as_deref() == Some("continuing");
+            }
+            Uncertain => {
+                if reason.as_deref() == Some("image_unavailable") {
+                    self.interrupted = Some(Break {
+                        turn: turn.clone(),
+                        automatic: false,
+                    });
+                    return;
+                }
+                let repeated = self
+                    .last
+                    .replace(r.timestamp_ms)
+                    .is_some_and(|t| r.timestamp_ms.saturating_sub(t) < 600_000);
+                self.interrupted = Some(Break {
+                    turn: turn.clone(),
+                    automatic: !repeated
+                        && !self.claimed
+                        && !self.stopping
+                        && !self
+                            .direct
+                            .values()
+                            .any(|(t, _, review)| t == turn && *review)
+                        && (r.source == "restart"
+                            || matches!(reason.as_deref(), Some("engine_exit" | "restart"))),
+                });
+            }
+            AwaitingApproval => self.stopping = true,
+            _ => {
+                self.queued.remove(turn);
+            }
+        }
+    }
+}
+
+pub struct Saved {
+    pub effort: Option<String>,
+    pub choice_revision: u64,
+    pub origin: Option<Origin>,
+    pub record: ChatRecord,
+    pub effects: Vec<String>,
+}
+
+impl Writer {
+    pub(super) fn saved(&self, turn: &str) -> Result<Option<Saved>, String> {
+        let Some((end, effort, revision)) = self.index.restart.queued.get(turn) else {
+            return Ok(None);
+        };
+        let read = |seq: &u64| {
+            self.disk
+                .read(*self.index.positions.get(seq).ok_or(ERROR)?)
+                .map_err(|_| ERROR.to_string())
+        };
+        let q = read(end)?;
+        let Some(request) = q.request else {
+            return Ok(None);
+        };
+        let (_, _, seq) = self.index.requests.get(&request).ok_or(ERROR)?;
+        let mut record = read(seq)?;
+        if record.turn.as_deref() != Some(turn) {
+            return Err(ERROR.into());
+        }
+        let ChatItem::User { text, .. } = &mut record.item else {
+            return Err(ERROR.into());
+        };
+        for n in seq + 1..*end {
+            let ChatItem::User { text: part, .. } = read(&n)?.item else {
+                return Err(ERROR.into());
+            };
+            text.push_str(&part);
+        }
+        let origin = match q.item {
+            ChatItem::Turn {
+                reason: Some(s), ..
+            } => serde_json::from_str(&s).ok(),
+            _ => None,
+        };
+        let effects = self
+            .index
+            .effects
+            .get(turn)
+            .into_iter()
+            .flatten()
+            .filter(|op| !op.ends_with("_turn"))
+            .chain(
+                self.index
+                    .restart
+                    .direct
+                    .values()
+                    .filter(|(t, _, review)| t == turn && !review)
+                    .map(|(_, target, _)| target),
+            )
+            .cloned()
+            .collect();
+        Ok(Some(Saved {
+            effort: effort.clone(),
+            choice_revision: *revision,
+            origin,
+            record,
+            effects,
+        }))
+    }
+}

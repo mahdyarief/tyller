@@ -315,6 +315,15 @@ pub fn resume_line_for(
     settings: &tyller_state::settings::Settings,
     scope: &str,
 ) -> Option<String> {
+    resume_line_for_role(reference, settings, scope, false)
+}
+
+pub fn resume_line_for_role(
+    reference: &tyller_state::workspace::AgentSessionRef,
+    settings: &tyller_state::settings::Settings,
+    scope: &str,
+    worker: bool,
+) -> Option<String> {
     use tyller_state::settings::{starts_freebuff, AgentPermission};
     let name = AgentName::parse(&reference.agent)?;
     let argv = resume_argv(name, &reference.session_id)?;
@@ -325,7 +334,7 @@ pub fn resume_line_for(
     if starts_freebuff(id, &launch.command) {
         return None;
     }
-    let (mode, extra) = settings.agent_preferences(id, false);
+    let (mode, extra) = settings.agent_preferences(id, worker);
     let (line, _, _) = super::agent_command::agent_launch_preview(
         id.into(),
         launch.command,

@@ -8,7 +8,7 @@ const LIMIT: usize = 256 * 1024;
 const BROKEN: &str = "engine_transport";
 
 pub(in super::super) struct Transport {
-    child: Child,
+    pub(in super::super) child: Child,
     pub(super) bridge: Option<(Option<super::launcher::Bridge>, tempfile::TempDir)>,
     pub(in super::super) image_bytes: usize,
     sent: usize,
