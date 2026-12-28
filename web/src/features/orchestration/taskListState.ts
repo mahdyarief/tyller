@@ -28,15 +28,10 @@ export function taskNextAction(
 
   // A live "reported" can be progress. Only the host's review note or
   // a finished done record identifies a result awaiting review.
-  const reviewNote = awaitingReview(task);
-  if (status === "waiting" && id && (reviewNote || finished?.state === "done")) {
+  if (status === "waiting" && id && (awaitingReview(task) || finished?.state === "done")) {
     const source = run ?? finished;
     const review = !!(source?.report || source?.artifact);
-    return {
-      text: review ? "" : "Review result",
-      review,
-      reviewNote,
-    };
+    return { text: review ? "" : "Review result", review };
   }
   return { text: "Review task" };
 }

@@ -40,7 +40,7 @@ export async function flow(run) {
   const elapsed = Date.now() - createdAt;
   check("step 1: both windows showed both tasks in Planned within 2 s, no reload", elapsed <= 2000, `${elapsed} ms`);
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
-    check(`step 1: ${name} shows planned tasks under Running`, (await run.panel(page).locator("h3", { hasText: "Running" }).count()) > 0);
+    check(`step 1: ${name} shows planned tasks under Planned`, (await run.panel(page).locator("h3", { hasText: "Planned" }).count()) > 0);
   }
 
   // Step 6: plain text and refused characters.

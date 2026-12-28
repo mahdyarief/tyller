@@ -8,7 +8,6 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
     const byId = new Map(liveTasks().map((task) => [task.id, task]));
     const keys = order();
     const result: Entry[] = [];
-    let running: Entry | undefined;
     for (const key of keys) {
       if (key.startsWith("t:")) {
         const id = Number(key.slice(2));
@@ -45,12 +44,7 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
         const group = key.slice(2);
         const count = openGroup(group).length;
         if (!count) continue;
-        if (group === "needs_you") result.push({ key, kind: "header", group, count });
-        else if (running) running.count = (running.count ?? 0) + count;
-        else {
-          running = { key: "h:running", kind: "header", group: "running", count };
-          result.push(running);
-        }
+        result.push({ key, kind: "header", group, count });
       }
     }
     return result;

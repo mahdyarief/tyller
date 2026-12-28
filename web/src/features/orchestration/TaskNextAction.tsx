@@ -14,14 +14,14 @@ export function TaskNextAction(props: {
       fallback={
         <Show when={props.row.nextAction()}>
           {(action) => (
-            <div class="col-span-full flex min-w-0 flex-wrap items-center gap-2">
+            <div class="contents">
               <Show
                 when={
                   (props.opened || action().text !== "Waiting for worker") &&
                   action().text
                 }
               >
-                {(text) => <span>{text()}</span>}
+                {(text) => <span class="text-koma-dim">{text()}</span>}
               </Show>
               <Show when={action().review}>
                 <Button
@@ -47,7 +47,6 @@ export function TaskNextAction(props: {
       }
     >
       <Button
-        class="col-span-full justify-self-start"
         size="sm"
         variant="secondary"
         onClick={() => {

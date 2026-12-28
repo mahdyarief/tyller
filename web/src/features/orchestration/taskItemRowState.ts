@@ -71,19 +71,39 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const meta = () => {
     const run = newest();
     const item = run ?? lastFinished();
+    const number = `Task #${task().id}`;
     if (item) {
       return [
         item.tabName || item.role || "worker",
         item.provider && agentName(item.provider),
         run?.free && "Free",
         time(),
+        number,
       ].filter(Boolean).join(" · ");
     }
-    if (task().status === "in_progress") {
-      const at = time();
-      return at ? `coordinator · ${at}` : "coordinator";
-    }
-    return "nobody yet";
+    if (task().status === "in_progress")
+      return ["coordinator", time(), number].filter(Boolean).join(" · ");
+    return `nobody yet · ${number}`;
+  };
+  const closed = () => task().status === "done" || task().status === "canceled";
+  /** What the edge of the card says before anything is read. */
+  const accent = () => {
+    if (closed()) return;
+    if (pill() === "Failed") return "failed";
+    return task().status === "needs_you" || quiet() ||
+      waitingLabel(task(), newest(), lastFinished()?.state)
+      ? "needs_you"
+      : undefined;
+  };
+  const checkout = () => task().checkout ?? newest()?.checkout;
+  const checkoutLine = () => {
+    const value = checkout();
+    return value && [
+      value.branch ? `Worktree ${value.branch}` : "Shared folder",
+      value.approvedAutomatically && "approved automatically",
+      value.state === "bound" && "bound",
+      value.path,
+    ].filter(Boolean).join(" · ");
   };
   const proposalForTask = () =>
     (props.proposals ?? []).find((item) => item.member?.task === task().id);
@@ -121,7 +141,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     }
     const note = task().note ?? "";
     const stopped = "Stopped by the coordinator";
-    if (nextAction()?.reviewNote || note === nextAction()?.text)
+    if (note === nextAction()?.text)
       return lastFinished()?.stoppedBy ? stopped : "";
     // A reported task keeps its note when its worker is stopped.
     if (!lastFinished()?.stoppedBy || note.includes(stopped)) return note;
@@ -301,9 +321,14 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     rowData,
     attempts,
     checkoutWarning: () => {
-      const checkout = task().checkout ?? newest()?.checkout;
-      return checkout?.dirty || checkout?.lowDisk || checkout?.history?.length;
+      const value = checkout();
+      return !!(value?.dirty || value?.lowDisk || value?.history?.length);
     },
+    checkout,
+    checkoutLine,
+    accent,
+    closed,
+    provider: () => (newest() ?? lastFinished())?.provider,
     pill,
     quiet,
     nextAction,

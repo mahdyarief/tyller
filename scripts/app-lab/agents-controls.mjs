@@ -156,7 +156,7 @@ async function measure(page) {
     }
 
     // Task row spacing: title, worker line and note share one x; the note sits
-    // about 4 px below the worker line (at most 8); rows use space, not lines.
+    // about 4 px below the worker line (at most 8); rows are cards, without divider lines.
     const taskRows = [...panel.querySelectorAll("article[data-task-id]")];
     for (const article of taskRows) {
       const title = article.querySelector("[data-task-title]");
@@ -184,7 +184,8 @@ async function measure(page) {
         }
       }
       const borderBottom = parseFloat(getComputedStyle(article).borderBottomWidth);
-      if (borderBottom > 0.5) {
+      // A card has a line on every side; one only below it is a divider.
+      if (borderBottom > 0.5 && !(parseFloat(getComputedStyle(article).borderTopWidth) > 0.5)) {
         issues.push(
           `task row has a bottom line (${round(borderBottom)} px); rows should be separated by space`,
         );

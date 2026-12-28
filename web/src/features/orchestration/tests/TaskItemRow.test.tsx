@@ -205,3 +205,55 @@ it("shows running without a review prompt while the Coordinator works alone", ()
   expect(view.getByText("Running")).toBeTruthy();
   expect(view.queryByText("Review task")).toBeNull();
 });
+
+it.each([
+  ["needs_you", { status: "needs_you", reason: "question" }, {}],
+  ["needs_you", { setBy: "tyller", note: "Reported, coordinator checks it" }, {}],
+  ["failed", {}, { runs: [{ ...run, status: "failed" }] }],
+  [null, { status: "in_progress" }, { runs: [{ ...run, status: "running" }] }],
+  [null, { status: "done" }, { runs: [{ ...run, status: "failed" }] }],
+] as [string | null, Partial<TaskItem>, WorkerResult][])(
+  "marks the card edge %s for %o",
+  (accent, change, catalog) => {
+    const card = row(change, catalog).getByText("Export").closest("article")!;
+    expect(card.getAttribute("data-accent")).toBe(accent);
+    expect(card.className.includes("border-l-2")).toBe(accent !== null);
+  },
+);
+
+it("names the review state, provider and task number without opening the task", () => {
+  const view = row(
+    { setBy: "tyller", note: "Reported, coordinator checks it" },
+    { runs: [{ ...run, provider: "claude" }] },
+  );
+  expect(view.getByText("Reported, coordinator checks it")).toBeTruthy();
+  expect(view.getByText(/worker · claude · .*Task #1/i)).toBeTruthy();
+});
+
+it("clamps a long note and opens it in place", () => {
+  const height = vi
+    .spyOn(Element.prototype, "scrollHeight", "get")
+    .mockReturnValue(200);
+  try {
+    const view = row({ note: "First line\n\nLast line" });
+    const note = view.getByText(/First line/);
+    expect(note.classList.contains("line-clamp-3")).toBe(true);
+    const more = view.getByRole("button", { name: "Show more" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    flush();
+    expect(note.classList.contains("line-clamp-3")).toBe(false);
+    expect(note.textContent).toBe("First line\n\nLast line");
+    fireEvent.click(view.getByRole("button", { name: "Show less" }));
+    flush();
+    expect(note.classList.contains("line-clamp-3")).toBe(true);
+  } finally {
+    height.mockRestore();
+  }
+});
+
+it("offers no Show more for a note that fits", () => {
+  const view = row({ note: "Short" });
+  expect(view.getByText("Short")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+});

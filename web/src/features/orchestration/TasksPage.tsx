@@ -2,10 +2,12 @@ import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
 import { For, Match, Show, Switch } from "solid-js";
 import TaskRow, { TaskItemRow } from "./TaskRow";
+import { statusLabel } from "./TaskStatus";
 import { createTaskEntries } from "./taskEntries";
 import type { TasksPageProps } from "./taskListState";
 import { createTaskListState, rowKey } from "./taskListState";
 import { maintainTaskOrder } from "./taskOrder";
+import type { TaskStatus } from "./WorkerPanel";
 import WorkerWorktrees from "./WorkerWorktrees";
 
 export default function TasksPage(props: TasksPageProps) {
@@ -71,7 +73,7 @@ export default function TasksPage(props: TasksPageProps) {
             }}
             role="list"
             aria-label="Task list"
-            class="agents-task-list min-w-0"
+            class="agents-task-list min-w-0 [font-family:system-ui,sans-serif]"
             onFocusIn={() => holdFocus()}
             onFocusOut={(event) => {
               const next = event.relatedTarget as Node | null;
@@ -85,9 +87,11 @@ export default function TasksPage(props: TasksPageProps) {
               {(entry) => (
                 <Switch>
                   <Match when={entry().kind === "header"}>
-                    <h3 class="flex min-w-0 items-center gap-2 border-b border-koma-border pt-2 pb-1 text-[11px] font-semibold text-koma-dim">
-                      <span>{entry().group === "closed" ? "Finished" : entry().group === "needs_you" ? "Needs you" : "Running"}</span>
-                      <span>{entry().count}</span>
+                    <h3 class="sticky -top-3 z-[1] flex min-h-7 min-w-0 items-center gap-2 border-b border-koma-border bg-koma-panel text-[11px] font-semibold text-koma-dim">
+                      <span class={entry().group === "needs_you" ? "text-koma-fg" : ""}>
+                        {entry().group === "closed" ? "Finished" : statusLabel(entry().group as TaskStatus)}
+                      </span>
+                      <span class="font-normal tabular-nums">{entry().count}</span>
                       <span class="min-w-0 flex-1" />
                       <Show when={entry().group === "closed"}>
                         <Button
