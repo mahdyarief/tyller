@@ -35,7 +35,7 @@ fn launch_failures_record_only_known_steps() {
         send(&s, &h, "1", input);
         idle(&s);
         assert!(
-            matches!(&h.data.lock().unwrap().records.last().unwrap().item, ChatItem::Turn {state:TurnState::Failed,reason:Some(reason)} if reason==expected)
+            matches!(&h.data.lock().unwrap().records.last().unwrap().item, ChatItem::Turn {state:TurnState::Failed,reason:Some(reason),..} if reason==expected)
         );
     }
 }

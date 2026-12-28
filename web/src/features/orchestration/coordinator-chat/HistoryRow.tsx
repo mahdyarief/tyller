@@ -1,3 +1,4 @@
+import { ReplyStats, replyStats } from "./ReplyStats";
 import { SentImages } from "./attachments/Photo";
 import type { Scope } from "./attachments/transfer";
 import { Disclosure } from "@/ui/disclosure";
@@ -190,6 +191,7 @@ export function HistoryRow(
   },
 ) {
   const row = () => props.row;
+  const stats = createMemo(() => replyStats(row()));
   const agent = () => name(row().record.engine, props.agents);
   const marker = () => {
     const { item, engine, model } = row().record;
@@ -300,15 +302,18 @@ export function HistoryRow(
       <Show when={notice()}>
         {(text) => <p class="text-koma-dim">{text()}</p>}
       </Show>
+      <Show when={row().answer || stats()}>
+        <div class="@container flex items-center gap-1.5 whitespace-nowrap text-koma-dim">
+          <span aria-hidden="true" class="grid size-5 place-items-center rounded-md bg-koma-accent text-koma-bg font-bold">C</span>
+          <strong class="hidden text-koma-fg @min-[380px]:inline">Coordinator</strong>
+          <span class="truncate">{agent()}</span>
+          <time>· {clock.format(row().answeredAt ?? row().record.timestampMs)}</time>
+          <Show when={stats()}>{(value) => <ReplyStats value={value()} />}</Show>
+        </div>
+      </Show>
       <Show when={row().answer}>
         {(answer) => (
           <>
-            <div class="flex flex-wrap items-center gap-2 text-koma-dim">
-              <span aria-hidden="true" class="grid size-5 place-items-center rounded-md bg-koma-accent text-koma-bg font-bold">C</span>
-              <strong class="text-koma-fg">Coordinator</strong>
-              <span>{agent()}</span>
-              <time>· {clock.format(row().answeredAt ?? row().record.timestampMs)}</time>
-            </div>
             <ChatMarkdown text={answer().join("")} />
             <Show when={row().truncated}>
               <p class="text-koma-dim">Reply shortened</p>

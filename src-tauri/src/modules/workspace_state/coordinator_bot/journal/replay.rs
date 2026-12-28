@@ -47,8 +47,11 @@ impl Index {
             ChatItem::Turn {
                 state: next,
                 reason,
+                stats,
             } => {
-                (state.allows(*next)
+                stats.is_none_or(|s| {
+                    matches!(next, Completed | Failed | Cancelled | Uncertain) && s.valid()
+                }) && (state.allows(*next)
                     || (r.source == "bot"
                         && self.restart.permits(*state, *next, reason.as_deref(), t)))
                     && (*next != Running || self.active.as_ref().is_none_or(|a| a == t))
@@ -159,7 +162,7 @@ impl Index {
                     .entry(r.request.clone().unwrap())
                     .or_insert_with(|| (fingerprint.clone(), turn.clone(), r.seq));
             }
-            ChatItem::Turn { state, reason } => {
+            ChatItem::Turn { state, reason, .. } => {
                 if reason.as_deref() == Some(super::super::effort::RESET) {
                     self.choices.effort = None;
                     self.choices.revision = r.seq;
@@ -274,6 +277,7 @@ impl Writer {
                 model: None,
                 item: ChatItem::Turn {
                     state: Uncertain,
+                    stats: None,
                     reason: Some(reason.into()),
                 },
             };
@@ -370,7 +374,7 @@ impl Writer {
         for mut r in records {
             // The engine envelope is not an action. Only an unmatched tool
             // claim makes retry unsafe, including after a host restart.
-            if let (Some(turn), ChatItem::Turn { state, reason }) = (&r.turn, &mut r.item) {
+            if let (Some(turn), ChatItem::Turn { state, reason, .. }) = (&r.turn, &mut r.item) {
                 let envelope = format!("{}_turn", r.engine.id());
                 if matches!(state, Failed | Cancelled | Uncertain)
                     && self

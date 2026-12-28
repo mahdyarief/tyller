@@ -1,6 +1,9 @@
 use super::*;
 
 impl Stream for Session {
+    fn stats(&self) -> Option<super::super::super::ReplyStats> {
+        self.meter.snapshot()
+    }
     fn before_prompt(&self) -> bool {
         !matches!(self.phase, Phase::Turn | Phase::Running)
     }
@@ -71,5 +74,37 @@ impl Stream for Session {
             }
         }
         Err("uncertain".into())
+    }
+}
+
+impl Session {
+    pub(super) fn item(&mut self, item: &Value, done: bool) -> Result<(), String> {
+        match item["type"].as_str() {
+            Some("agentMessage") if done => {
+                let key = id(&item["id"])?;
+                if self.finalized.len() >= 1024 {
+                    return Err(INVALID.into());
+                }
+                if self.finalized.insert(key.into()) {
+                    self.commentary_only = item["phase"] == "commentary";
+                    self.pending.push_back(Event::FinalText {
+                        item: key.into(),
+                        text: item["text"].as_str().ok_or(INVALID)?.into(),
+                    });
+                }
+            }
+            Some("reasoning") if !done => self.pending.push_back(Event::Activity("thinking")),
+            Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
+            _ if !self.chat_only && bridge_item(item) => {
+                self.pending.push_back(if done {
+                    Event::Activity("working")
+                } else {
+                    Event::tool(&item["tool"])
+                });
+            }
+            _ if self.io.full => self.pending.push_back(Event::Activity("working")),
+            _ => return Err(DENIED.into()),
+        }
+        Ok(())
     }
 }

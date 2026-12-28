@@ -144,7 +144,7 @@ impl History {
                 _ => (),
             }
         }
-        let (Some(turn), ChatItem::Turn { state, reason }) = (&r.turn, &r.item) else {
+        let (Some(turn), ChatItem::Turn { state, reason, .. }) = (&r.turn, &r.item) else {
             return;
         };
         match state {

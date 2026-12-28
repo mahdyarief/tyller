@@ -244,6 +244,8 @@ pub enum ChatItem {
         truncated: bool,
     },
     Turn {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stats: Option<super::ReplyStats>,
         state: TurnState,
         reason: Option<String>,
     },

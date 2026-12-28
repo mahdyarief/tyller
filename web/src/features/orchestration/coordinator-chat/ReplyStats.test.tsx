@@ -1,0 +1,64 @@
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { afterEach, expect, it, vi } from "vitest";
+import type { ChatItem_Serialize } from "@/core/bindings";
+import { CoordinatorChat } from "../CoordinatorChat";
+import { record, reply } from "./fixtures";
+import { rows } from "./history";
+import { replyStats } from "./ReplyStats";
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/core/bindings", () => ({ commands: { coordinatorChat: request } }));
+vi.mock("@/core/state", () => ({
+  useTopic: () => ({}),
+  useStateStreamToken: () => () => "connected",
+}));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  request.mockReset();
+});
+
+type Turn = Extract<ChatItem_Serialize, { kind: "turn" }>;
+function event(ms: number, state: Turn["state"], stats?: Turn["stats"], reason: string | null = null) {
+  const item: Turn = { kind: "turn", state, reason, stats };
+  return { ...record(ms, ""), timestampMs: ms, item };
+}
+
+const records = [
+  event(1, "queued"), event(5000, "running"), event(7000, "awaitingApproval"),
+  event(17000, "running", undefined, "review_finished"), record(18000, "Finished"),
+  event(41000, "completed", { output: 1200, input: 500, cached: 250, modelMs: 25000 }),
+];
+it("excludes queue and approval from duration, and tool time from speed", () => {
+  expect(replyStats(rows(records)[0])).toMatchObject({
+    duration: "26s", tokens: "1.2k tokens", speed: "48 tok/s",
+  });
+});
+it("keeps old stopped and failed turns, omits unknown and subsecond rates", () => {
+  for (const state of ["cancelled", "failed", "completed"] as const) {
+    const old = event(5000, state);
+    expect(replyStats(rows([old])[0])).toBeUndefined();
+    expect(replyStats(rows([event(1000, "running"), old])[0])?.label).toBe("4s");
+  }
+  expect(replyStats(rows([event(1, "running"), event(999, "completed", { output: 5 })])[0])?.label)
+    .toBe("<1s · 5 output tokens");
+});
+it("labels a restarted reply and uses only the known continuation", () => {
+  const row = rows([
+    event(1, "running"), event(80000, "uncertain"),
+    event(90000, "running", undefined, "continuing"),
+    event(94000, "completed", { output: 20 }),
+  ])[0];
+  expect(replyStats(row)?.label).toBe("Since continuation · 4s · 20 output tokens · 5 tok/s including tools");
+});
+it("shows details to the read-only viewer in /app on tap", async () => {
+  const previous = window.location.href;
+  window.history.replaceState({}, "", "/app");
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  request.mockResolvedValue(reply({ readOnly: true, page: { records, nextBefore: null } }));
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
+  fireEvent.click(await screen.findByLabelText(/1200 output tokens/));
+  expect((await screen.findByRole("tooltip")).textContent).toContain("500 input · 250 cached input");
+  expect(request).toHaveBeenCalledTimes(1);
+  window.history.replaceState({}, "", previous);
+});
