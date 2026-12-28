@@ -1,3 +1,4 @@
+import { RunningWorkers } from "./coordinator-chat/RunningWorkers";
 import { ownerQuestions } from "./coordinator-chat/OwnerQuestion";
 import { blockFileNavigation } from "./coordinator-chat/pathDrop";
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
@@ -363,9 +364,7 @@ function Conversation(props: CoordinatorChatProps) {
               : "Loading chat…"}
         </div>
         <Show when={failed() && connection()}>
-          <Button variant="outline" onClick={refresh}>
-            Retry
-          </Button>
+          <Button variant="outline" onClick={refresh}>Retry</Button>
         </Show>
       </Show>
       <Show when={snapshot()}>
@@ -452,6 +451,7 @@ function Conversation(props: CoordinatorChatProps) {
                 <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { media.clear(); setDraft(""); }} />
               </Show>
             </Show>
+            <RunningWorkers session={props.session} />
             <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(28%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={current().change.generation} />
