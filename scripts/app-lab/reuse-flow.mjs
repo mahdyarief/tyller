@@ -17,11 +17,11 @@ export async function reuseFlow(run, check) {
     run.open(`complete-${slug}`);
     return run.waitEvent(`${head} is complete`, (e) => e.event === "completed" && e.label === head, 40_000);
   };
-  const list = (page) => page.getByRole("region", { name: "Workspace agents", exact: true });
+  const list = (page) => page.getByRole("region", { name: "Terminal agents", exact: true });
   const toggle = (page) => page.getByRole("button", { name: "Toggle sidebar", exact: true }).first().click();
   const openList = async (page) => {
     if (await list(page).isVisible().catch(() => false)) return;
-    const view = page.locator("button[aria-label=Agents][aria-pressed]").filter({ visible: true });
+    const view = page.locator("button[aria-label=Terminals][aria-pressed]").filter({ visible: true });
     if (!(await view.count())) await toggle(page);
     await view.first().click();
     await list(page).waitFor({ timeout: 8000 });
@@ -32,8 +32,8 @@ export async function reuseFlow(run, check) {
       await closePanel(run, page);
       await openList(page);
       await run.wait(`${what} in ${name}`, 15_000, async () => {
-        const seen = await list(page).locator('button[data-child="true"]').evaluateAll((all) => all.map((row) => row.getAttribute("aria-label")));
-        if (seen.length === want.length && want.every(([tab, state]) => seen.some((row) => row.startsWith(`${tab},`) && row.toLowerCase().includes(state)))) return true;
+        const seen = await list(page).locator('button[data-agent-row="worker"]').evaluateAll((all) => all.map((row) => row.getAttribute("aria-label")));
+        if (seen.length === want.length && want.every(([tab, state]) => seen.some((row) => row.startsWith(`${tab},`) && row.toLowerCase().includes(state === "running" ? "in progress" : state)))) return true;
         throw new Error(JSON.stringify(seen));
       });
       check(`${what} in ${name}`, true);
@@ -71,8 +71,8 @@ export async function reuseFlow(run, check) {
 
   const two = await task("oc two");
   const follow = await answer("oc-2");
-  check("the next task goes on in the same tab and conversation", follow.name === "builder" && follow.sameTab === true && follow.conversation === "continues", JSON.stringify(follow));
-  check("opencode resumed the same session after the old process ended", two.resumed && two.session === one.session && !two.oldAlive);
+  check("the next task goes on in the same tab with a fresh conversation", follow.name === "builder" && follow.sameTab === true && follow.conversation === "new" && /different task/.test(follow.conversationReason), JSON.stringify(follow));
+  check("opencode started a fresh session after the old process ended", !two.resumed && two.session !== one.session && !two.oldAlive);
   for (const [name, page] of pages) {
     await closePanel(run, page);
     await run.showWorker(page, "builder");
@@ -84,7 +84,7 @@ export async function reuseFlow(run, check) {
   await rows("one row works", [["oc two", "running"]]);
   await closeList();
   await finish("oc two");
-  await rows("one free row", [["oc two", "free"]]);
+  await rows("one completed task row", [["oc two", "done"]]);
   await run.shot("reuse-2-free");
   await closeList();
   for (const [name, page] of pages) {
@@ -101,7 +101,7 @@ export async function reuseFlow(run, check) {
   run.open("parallel");
   const three = await task("oc three");
   const four = await task("oc four");
-  check("a third task still resumes the same session", three.resumed && three.session === one.session && !three.oldAlive);
+  check("a third task has its own session", !three.resumed && three.session !== one.session && three.session !== two.session && !three.oldAlive);
   check("work beside a busy worker gets a second worker", !four.resumed && four.session !== one.session && (await answer("oc-parallel")).status === "starting");
   await rows("two workers run", [["oc three", "running"], ["oc four", "running"]]);
   await run.shot("reuse-4-two-workers");
@@ -124,7 +124,7 @@ export async function reuseFlow(run, check) {
   run.open("clicked");
   const second = await task("cc two");
   const assigned = await answer("cc-2");
-  check("four open workers and a click do not stop a next task", assigned.sameTab === true && second.resumed && second.session === first.session && !second.oldAlive, JSON.stringify(assigned));
+  check("four open workers and a click do not stop a next task", assigned.sameTab === true && !second.resumed && second.session !== first.session && !second.oldAlive, JSON.stringify(assigned));
   await finish("cc two");
   await run.shot("reuse-5-claude");
 

@@ -73,7 +73,7 @@ export const panelMethods = {
   async openFile(page, id, step) {
     const row = this.panel(page).locator(`article[data-task-id="${id}"]`);
     const head = row.locator("button[aria-expanded]").filter({ has: page.locator("[data-task-title]") });
-    if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+    if (await head.count() && (await head.getAttribute("aria-expanded")) !== "true") await head.click();
     const text = page.locator(".cm-content", { hasText: "CSV rows: 3" }).filter({ visible: true });
     // The file opens beside the shell, in the same main tab: go to the shell in its row.
     await page.getByRole("tablist", { name: "Main tabs" }).getByRole("tab", { name: "home" }).click();
@@ -82,7 +82,7 @@ export const panelMethods = {
     await row.getByRole("button", { name: "Open file", exact: true }).click();
     await text.waitFor({ timeout: 8000 });
     check(`${step}: Open file shows the reported file`, true);
-    await head.click();
+    if (await head.count()) await head.click();
   },
 
   async agentCount(page) {
@@ -93,8 +93,10 @@ export const panelMethods = {
 
   /** Fails when something covers the bar's button: a person must reach it. */
   async reachable(page, name, step) {
-    const button = page.getByRole("region", { name: "Approval", exact: true })
-      .getByRole("button", { name: name === "Approve 1" ? /^(Approve 1|Start worker)$/ : name, exact: true });
+    const button = name === "Open tab"
+      ? page.getByRole("button", { name, exact: true }).last()
+      : page.getByRole("region", { name: "Approval", exact: true })
+        .getByRole("button", { name: name === "Approve 1" ? /^(Approve 1|Start worker)$/ : name, exact: true });
     const what = `${step}: ${name} is not covered`;
     await this.wait(what, 5_000, async () => {
       const hit = await button.evaluate((el) => {
@@ -119,7 +121,7 @@ export const panelMethods = {
       }
       if (!(await bar.isVisible().catch(() => false))) return { ok: true };
       const text = (await bar.innerText().catch(() => "")).replace(/\s+/g, " ");
-      if (!/wants \d+ (worker|workers)/.test(text)) return { ok: true };
+      if (!/wants \d+ workers?|Start worker|Start \d+ workers/.test(text)) return { ok: true };
       return null;
     });
     return outcome;

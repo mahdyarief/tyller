@@ -88,7 +88,7 @@ export async function stoppedFlow(run, check) {
   await gone("person-reported");
   await look("person-silent");
   await stopInPanel(wide, "person-silent");
-  await closePanel(run, wide);
+  await look("person-silent");
   await shows("person-silent", /Worker stopped by you at \d\d:\d\d/);
   await run.shot("stopped-5-person-silent");
 

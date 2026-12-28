@@ -35,8 +35,16 @@ export async function freebuffFlow(run) {
     check(`${label}: the bar shows freebuff-auth run auto`, true);
     await run.shot(`freebuff-${id}a-approve`);
     const approval = await run.approveIn(page);
+    if (index === 1) {
+      // 4cea2471 forbids moving a live CLI into the next task's separate checkout.
+      check("the second worktree cannot take over a live CLI",
+        approval.error === "Wait for the previous CLI to exit before changing worktrees.", approval.error);
+      check("the refusal neither starts a CLI nor types into the first one",
+        freebuff("started").length === 1 && freebuff("input").length === run.inputsBefore);
+      await run.shot("freebuff-2-live-worktree");
+      break;
+    }
     if (approval.error) fail(`${label}: approval refused: ${approval.error}`);
-    // The second task goes to the same Freebuff, which nobody starts again.
     await run.wait(`${label}: the stand-in runs`, 15_000, async () => freebuff("started").length === 1);
     check(`${label}: started as run auto`, freebuff("started").at(-1).argv.join(" ") === "run auto");
     await both(`${label}: Needs you in both windows`, id, "Needs you");

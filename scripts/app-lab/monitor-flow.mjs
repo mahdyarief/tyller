@@ -21,13 +21,13 @@ export async function monitorFlow(run) {
       await page.getByRole("button", { name: "Toggle sidebar", exact: true }).first().click();
     }
   };
-  /** Both terminals show `want` in both windows. */
+  /** Worker task status takes precedence over terminal activity (613a3f80). */
   const shows = async (what, want, ms) => {
     for (const [name, page] of pages) {
       await openList(page);
       await run.wait(`${what} in ${name}`, ms, async () => {
         const rows = await list(page).locator('button[data-agent-row][aria-label*="Freebuff"]').evaluateAll((found) => found.map((row) => row.getAttribute("aria-label")));
-        if (rows.length === 2 && rows.every((row) => want.test(row))) return true;
+        if (rows.length === 2 && rows.some(row => row.startsWith("Fix the icon,") && row.endsWith("in progress")) && rows.some(row => !row.startsWith("Fix the icon,") && want.test(row))) return true;
         throw new Error(JSON.stringify(rows));
       });
       check(`${what} in ${name}`, true);
@@ -87,7 +87,7 @@ export async function monitorFlow(run) {
   const stopped = await run.wait("the stand-ins stopped printing", 5000, async () =>
     freebuff("mode").filter((e) => e.mode === "still").length === 2 && Date.now());
   await shows("still running at first", /running/, 1000);
-  await shows("both are quiet", /quiet since/, 75_000);
+  await shows("the manual terminal is quiet and the worker keeps its task status", /quiet since/, 75_000);
   const after = Math.round((Date.now() - stopped) / 1000);
   check("quiet came after a minute, not earlier", after >= 55, `${after} s`);
   await run.shot("monitor-2-quiet");

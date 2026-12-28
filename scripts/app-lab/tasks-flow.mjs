@@ -99,7 +99,7 @@ export async function flow(run) {
   // The question's bar must be in reach too, with the panel open.
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) await run.reachable(page, "Open tab", `step 3: ${name}`);
   await run.shot("step3");
-  await narrow.getByRole("region", { name: "Approval", exact: true }).getByRole("button", { name: "Open tab", exact: true }).click();
+  await narrow.getByRole("button", { name: "Open tab", exact: true }).last().click();
   await narrowPanel.waitFor({ state: "hidden", timeout: 5000 });
   await run.reachable(narrow, "Open tab", "step 3: narrow, panel closed");
   check("step 3: narrow Open tab uncovers the worker's terminal", true);
