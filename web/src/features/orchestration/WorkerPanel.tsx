@@ -80,6 +80,11 @@ function Panel(props: WorkerPanelProps) {
         >
           Sessions
         </Button>
+        <Show when={props.openBoard}>
+          <Button size="sm" variant="ghost" class="ml-auto" onClick={() => props.openBoard?.()}>
+            Board
+          </Button>
+        </Show>
       </nav>
       <div class={showSessions() ? "hidden" : "contents"}>
         <Show when={props.openChat} fallback={<CoordinatorPage session={session} />}>
