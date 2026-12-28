@@ -102,7 +102,7 @@ function Progress(props: {
     }
   };
   return (
-    <p role="status" class="text-koma-dim">
+    <p role="status" aria-live="off" class="text-koma-dim">
       {label()}
       <Show when={seconds() >= 3}> · {seconds()}s</Show>
       <Show when={stalled() && props.switchAgent}>
@@ -254,7 +254,7 @@ export function HistoryRow(
               {(label) => <strong>{label()} · </strong>}
             </Show>
             {message()}
-            <Show when={queued()}><span role="status" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
+            <Show when={queued()}><span role="status" aria-live="off" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
           </p>
         )}
       </Show>
@@ -301,7 +301,7 @@ export function HistoryRow(
       </Show>
       <Show when={failure() && !row().previousFailure}>
         <div class="rounded-lg border border-destructive/40 bg-destructive/10 p-2">
-          <p role="alert">{explanation()}</p>
+          <p role="alert" aria-live="off">{explanation()}</p>
           <div class="flex flex-wrap gap-1">
             <Show when={props.compose}>
               <Button

@@ -1,3 +1,4 @@
+import { Announcement } from "./coordinator-chat/Announcement";
 import { historySearch } from "./coordinator-chat/Search";
 import { createMinuteClock } from "./TaskRowModel";
 import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
@@ -336,6 +337,7 @@ function Conversation(props: CoordinatorChatProps) {
         </Show>
       </header>
       <search.Panel />
+      <Announcement snapshot={ready() ? snapshot() : undefined} />
       <MemoryDialog memory={memory} />
       <Show when={props.session?.error?.()}>
         {(error) => <p role="alert">{errorText(error())}</p>}
@@ -407,7 +409,7 @@ function Conversation(props: CoordinatorChatProps) {
                   switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} />}
               </For>
               <Show when={!search.page() && fallbackStatus(current(), history())}>
-                {(status) => <p role="status">{status()}</p>}
+                {(status) => <p role="status" aria-live="off">{status()}</p>}
               </Show>
             </div>
             <div class="mx-auto max-h-[42%] w-full max-w-3xl shrink-0 overflow-y-auto empty:hidden">
