@@ -1,4 +1,3 @@
-import { QuotaButton } from "@/features/agents/usage/QuotaButton";
 import type { UsageSource } from "@/features/agents/usage/usageSource";
 import type { AppPanes } from "@/app/AppPanes";
 import { runPaneAction } from "@/app/appParts";
@@ -20,6 +19,10 @@ const RemoteStatusControls = lazy(
   () => import("@/features/web-remote/panels"),
   { export: "RemoteStatusControls" },
 );
+
+const QuotaButton = lazy(() => import("@/features/agents/usage/QuotaButton"), {
+  export: "QuotaButton",
+});
 
 const RemoteAccessPill = lazy(() => import("@/features/web-remote/panels"), {
   export: "RemoteAccessPill",
@@ -128,11 +131,13 @@ export function createAppStatusBar(app: AppPanes, usage: UsageSource) {
                   <RemoteStatusControls />
                 </Loading>
               )}
-              <QuotaButton
-                source={usage}
-                expanded={panelKind() === "usage"}
-                toggle={toggleUsagePanel}
-              />
+              <Loading>
+                <QuotaButton
+                  source={usage}
+                  expanded={panelKind() === "usage"}
+                  toggle={toggleUsagePanel}
+                />
+              </Loading>
             </>
           ) : undefined
         }
