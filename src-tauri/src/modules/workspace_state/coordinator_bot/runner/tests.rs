@@ -123,6 +123,7 @@ impl Journal for Memory {
             can_stop: false,
             change: ChatChanged {
                 activity: None,
+                activity_at: None,
                 activation_epoch: activation,
                 generation: d.generation,
                 revision: d.records.len() as u64,

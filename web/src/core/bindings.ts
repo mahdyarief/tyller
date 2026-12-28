@@ -902,6 +902,7 @@ export type ChatChanged = ChatChanged_Serialize | ChatChanged_Deserialize;
 
 export type ChatChanged_Deserialize = {
 	activity?: string | null,
+	activityAt?: number | null,
 	activationEpoch: number,
 	generation: number,
 	revision: number,
@@ -909,6 +910,7 @@ export type ChatChanged_Deserialize = {
 
 export type ChatChanged_Serialize = {
 	activity?: string,
+	activityAt?: number,
 	activationEpoch: number,
 	generation: number,
 	revision: number,

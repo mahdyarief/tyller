@@ -301,6 +301,9 @@ pub struct ChatChanged {
     #[specta(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity_at: Option<u64>,
     pub activation_epoch: u64,
     pub generation: u64,
     pub revision: u64,

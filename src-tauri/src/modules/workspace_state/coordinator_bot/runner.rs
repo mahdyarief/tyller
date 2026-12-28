@@ -167,6 +167,7 @@ impl Writer {
         let mut change = self.journal.metadata(self.change.activation_epoch)?.1;
         if self.active.is_some() {
             change.activity = self.change.activity.take();
+            change.activity_at = self.change.activity_at;
         }
         self.change = change;
         Ok(self.change.clone())

@@ -43,9 +43,65 @@ pub enum Outcome {
 pub enum EngineEvent {
     Started { thread: String, turn: String },
     Activity(&'static str),
+    Tool(&'static str),
     Delta { item: String, text: String },
     FinalText { item: String, text: String },
     Ended(Outcome),
+}
+
+#[cfg(unix)]
+impl EngineEvent {
+    // Only host constants cross the UI boundary. ACP titles can contain
+    // prompt text, paths, URLs and shell commands after the tool name.
+    pub(super) fn tool(value: &serde_json::Value) -> Self {
+        let raw = value
+            .as_str()
+            .unwrap_or_default()
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .trim();
+        let raw = raw
+            .strip_prefix("mcp__tyller__")
+            .or_else(|| raw.strip_prefix("tyller_"))
+            .unwrap_or(raw);
+        let name = super::policy::bridge_tools()
+            .chain([
+                "Vision",
+                "activate_skill",
+                "ask_user_question",
+                "code_mode",
+                "Read",
+                "Write",
+                "Edit",
+                "List",
+                "Shell",
+                "Monitor",
+                "Search",
+                "Glob",
+                "Fetch",
+                "Agent",
+                "Command",
+                "Diagnostics",
+                "Updating todos",
+                "Ask",
+                "Sleep",
+                "Tool search",
+                "read_file",
+                "write_file",
+                "edit_file",
+                "web_search",
+                "web_fetch",
+                "search_tools",
+                "tool_search",
+                "codemode",
+                "batch",
+                "bash",
+                "grep",
+            ])
+            .find(|known| raw.eq_ignore_ascii_case(known));
+        name.map_or(Self::Activity("tool"), Self::Tool)
+    }
 }
 
 pub trait Adapter: Send + Sync {

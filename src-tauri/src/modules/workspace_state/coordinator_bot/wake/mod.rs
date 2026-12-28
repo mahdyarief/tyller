@@ -197,6 +197,7 @@ impl Writer {
     pub(super) fn snapshot_reply(&self, host: &dyn Host, c: &Context) -> Result<ChatReply, String> {
         let mut snapshot = self.journal.snapshot(c.activation)?;
         snapshot.change.activity.clone_from(&self.change.activity);
+        snapshot.change.activity_at = self.change.activity_at;
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
