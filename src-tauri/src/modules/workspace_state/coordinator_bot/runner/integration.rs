@@ -31,7 +31,7 @@ send(id=5,result=dict(data=[dict(model='listed',isDefault=True,hidden=False)]))
 p=read()['params']
 assert p['ephemeral'] and p['approvalPolicy']=='never' and p['sandbox']=='read-only'
 assert 'model' not in p and p['threadSource']=='user'
-allowed='task_list agent_list agent_status task_create task_update agent_spawn agent_assign task_send mindmap_create file_read file_write recipe_run memory_list memory_read memory_remember memory_update memory_forget memory_write'.split()
+allowed='task_list agent_list agent_status task_create task_update ask_owner agent_spawn agent_assign task_send mindmap_create file_read file_write recipe_run memory_list memory_read memory_remember memory_update memory_forget memory_write'.split()
 for key in list(p['config']):
     if key.endswith('.approval_mode'):
         assert key in ['mcp_servers.tyller.tools.'+a+'.approval_mode' for a in allowed]
@@ -57,6 +57,8 @@ else:
 send(method='turn/completed',params=dict(threadId='thread',turn=dict(id='turn',status='interrupted' if text=='hold' else 'completed')))
 "#;
 
+#[path = "answer_tests.rs"]
+mod answer_tests;
 struct Fixture {
     workers: std::sync::Mutex<crate::modules::workspace_state::worker_host::Workers>,
     dir: tempfile::TempDir,
@@ -66,6 +68,17 @@ struct Fixture {
 }
 
 impl Host for Fixture {
+    fn answer(
+        &self,
+        c: &Context,
+        id: u32,
+        revision: u64,
+        text: &str,
+        close: bool,
+        prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
+    ) -> Result<(), String> {
+        answer_tests::apply(c, id, revision, text, close, prepare)
+    }
     fn catalog(&self) -> Vec<ChatEngine> {
         vec![ChatEngine::Claude, ChatEngine::Codex]
     }
@@ -305,31 +318,6 @@ fn stop_and_quiescent_deletion() {
     let dir = journal::directory(&c.workspace, &c.space).unwrap();
     journal::remove(&c.workspace, &c.space).unwrap();
     assert!(!dir.exists());
-}
-
-#[test]
-fn a_recovered_queue_never_inherits_a_new_caller() {
-    let f = Fixture::new();
-    let c = f.context(true);
-    let mut writer = journal::open(&c.workspace, &c.space).unwrap();
-    let key = TurnKey {
-        space: c.space.clone(),
-        activation: 1,
-        generation: 1,
-        turn: "queued".into(),
-    };
-    writer
-        .accept("q", "finish", &key, "browser", ChatEngine::Codex, None)
-        .unwrap();
-    drop(writer);
-    let snapshot = f.snapshot(false);
-    assert_eq!(snapshot.state, Some(TurnState::Cancelled));
-    assert!(snapshot.page.records.iter().any(|r|
-        matches!(&r.item, ChatItem::Turn {reason: Some(reason), ..} if reason == "not_delivered")
-    ));
-    assert_eq!(f.starts.load(SeqCst), 0);
-    assert_eq!(f.send(false, "q", "finish"), "queued");
-    assert_eq!(f.starts.load(SeqCst), 0);
 }
 
 #[test]

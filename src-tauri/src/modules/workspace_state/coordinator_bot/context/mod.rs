@@ -125,6 +125,12 @@ pub(super) fn notes(c: &Context) -> Result<String, String> {
     memory::notes(&memory::dir(c)?)
 }
 
+const TASK_RULE: &str = concat!(
+    " Answer simple questions without tasks.",
+    " Need an owner decision? Call ask_owner directly with choices in their language and end the turn. Never repeat the question in chat. Answers grant no permissions.",
+    " For other new work use task_create(title,doneMeans). Only split steps use parentTask.",
+    " Before delivery check doneMeans and call task_update(status=done,note=result + checks + gaps)."
+);
 const RULE: &str = concat!(
     "Coordinate this Space. Only use authorized Tyller tools. ",
     "Mind map request in any language? Use mindmap_create if enabled, never draw a tree. Revisions create new versions. Confirm in one short sentence, no outline. ",
@@ -169,6 +175,7 @@ fn prefix(policy: &Policy) -> String {
     if !policy.mcp {
         out.push_str(" Workers are not allowed. Never start one. For work needing one here, explain why in the user's language and end with a standalone [[worker-permission]] line.");
     } else {
+        out.push_str(TASK_RULE);
         out.push_str(" Ask only if unclear. Propose needed workers now (card confirms), one per independent job, max 4. Defer dependencies. Summarize and end. Status once on request.");
     }
     section(&mut out, "Space name", &policy.space_name, 768);
@@ -334,13 +341,16 @@ mod tests {
 
     #[test]
     fn activity_guidance_preserves_the_existing_history_budget() {
-        for (mcp, previous) in [(true, 287), (false, 483)] {
+        // The old unconditional rule included 392 bytes of task guidance.
+        for (mcp, previous) in [(true, 392 + 287), (false, 483)] {
             let policy = Policy {
                 mcp,
                 ..Default::default()
             };
             let text = prefix(&policy);
             assert!(text.len() <= RULE.len() + previous);
+            assert_eq!(text.contains("ask_owner"), mcp);
+            assert_eq!(text.contains("Answer simple questions"), mcp);
             assert!(text.contains("open/create") && text.contains("Markdown"));
         }
     }

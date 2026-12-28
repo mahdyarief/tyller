@@ -1,14 +1,12 @@
 #[cfg(unix)]
 mod bot;
 mod tools;
-
+use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
-
-use serde_json::{json, Map, Value};
 mod agents;
 use crate::next;
 use tools::{annotations, description, offered, schema};
@@ -38,7 +36,6 @@ trait Backend {
     fn operations(&mut self) -> Result<Vec<String>, Error>;
     fn call(&mut self, op: &str, args: Value) -> Result<Value, Error>;
 }
-
 #[derive(Default)]
 struct Live(Option<Client>);
 
@@ -268,6 +265,7 @@ fn request<B: Backend>(
             tools.extend(
                 AGENT_OPS
                     .iter()
+                    .chain([&"ask_owner"])
                     .filter(|op| offered(&ops, op))
                     .filter_map(|op| agents::catalog_tool(op, B::BOT)),
             );
@@ -312,8 +310,10 @@ fn tools_call<B: Backend>(
     if name == "agent_wait" {
         return agent_wait_call(server, args, id);
     }
+    let private_ask = B::BOT && name == "ask_owner";
     if !OPS.contains(&name)
         && !AGENT_OPS.contains(&name)
+        && !private_ask
         && name != MINDMAP
         && !DIRECT.contains(&name)
         && !MEMORY.contains(&name)
@@ -327,7 +327,9 @@ fn tools_call<B: Backend>(
     if !ops.iter().any(|available| available.as_str() == name) {
         return Err((-32602, format!("unsupported: {name}")));
     }
-    let mut args = if name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name) {
+    let mut args = if B::BOT && matches!(name, "task_create" | "task_update" | "ask_owner") {
+        tyller_control_protocol::bot::validate_task(name, args).map_err(|error| (-32602, error))?
+    } else if name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name) {
         args
     } else {
         validate(name, args).map_err(|error| (-32602, error))?

@@ -79,6 +79,12 @@ fn view_is_required_and_each_additional_right_is_independent() {
             text: "a".into(),
             generation: 1,
         },
+        ChatAction::AnswerTask {
+            task: 1,
+            revision: 1,
+            text: "ok".into(),
+            close: false,
+        },
         ChatAction::Stop {
             turn: "t".into(),
             generation: 1,
@@ -108,7 +114,7 @@ fn view_is_required_and_each_additional_right_is_independent() {
         assert!(!permitted(&grant, &ChatAction::Archive {}));
         assert_eq!(
             actions.each_ref().map(|a| permitted(&grant, a)),
-            [1, 9, 9, 1, 1, 1, 1, 3, 5, 9, 9].map(|mask| bits & mask == mask)
+            [1, 9, 9, 1, 1, 1, 1, 3, 3, 5, 9, 9].map(|mask| bits & mask == mask)
         );
     }
 }

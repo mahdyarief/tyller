@@ -264,6 +264,46 @@ impl TaskLists {
         Ok(update.task)
     }
 
+    pub(in super::super) fn ask_owner(
+        &mut self,
+        space: &str,
+        args: &serde_json::Value,
+        worker: WorkerView,
+        now: u64,
+    ) -> Result<ListTask, String> {
+        let s = self.space_mut(space);
+        if !s.rates.entry(None).or_default().allow(now) {
+            return Err("rate_limited".into());
+        }
+        let task = task_list::ask_owner(&mut s.list, args, worker, now)?;
+        s.dirty = true;
+        Ok(task)
+    }
+
+    pub(in super::super) fn set_parent(
+        &mut self,
+        space: &str,
+        id: u32,
+        parent: u32,
+    ) -> Result<(), String> {
+        let s = self.space_mut(space);
+        let t = s
+            .list
+            .tasks
+            .iter_mut()
+            .find(|t| t.id == id)
+            .ok_or("not_found")?;
+        if parent >= id || t.revision != 1 {
+            return Err("invalid_parent".into());
+        }
+        t.parent_task = Some(parent);
+        if task_list::encode_list(&s.list).is_err() {
+            s.list.tasks.retain(|t| t.id != id);
+            return Err("queue_full".into());
+        }
+        s.dirty = true;
+        Ok(())
+    }
     pub(in super::super) fn update_person(
         &mut self,
         space: &str,
@@ -364,7 +404,7 @@ impl TaskLists {
                 &loaded.tasks
             }
         };
-        let rows:Vec<_>=tasks.iter().map(|t|json!({"id":t.id,"title":t.title,"status":t.status.as_str(),"revision":t.revision,"personRevision":t.person_revision})).collect();
+        let rows:Vec<_>=tasks.iter().map(|t|json!({"id":t.id,"title":t.title,"status":t.status.as_str(),"revision":t.revision,"personRevision":t.person_revision,"doneMeans":t.done_means,"parentTask":t.parent_task,"decision":t.decision})).collect();
         Ok(json!({"tasks":rows}))
     }
 }

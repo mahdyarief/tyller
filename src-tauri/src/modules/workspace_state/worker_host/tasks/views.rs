@@ -116,6 +116,12 @@ pub(in super::super) fn task_json(
         "createdAt": task.created_at,
         "updatedAt": task.updated_at,
     });
+    if let Some(d) = task.decision.as_ref().filter(|_| !person_revision) {
+        value["decision"] = json!(d);
+    }
+    if task.checked && !person_revision {
+        value["checked"] = json!(true);
+    }
     if let Some(criteria) = &task.done_means {
         value["doneMeans"] = json!(criteria);
     }

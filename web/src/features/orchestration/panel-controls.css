@@ -124,3 +124,65 @@
     display: none;
   }
 }
+
+.owner-question {
+  margin-block: 0.25rem;
+  min-width: 0;
+  gap: 0.5rem;
+  font: 13px/1.25rem system-ui, sans-serif;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.agents-task-title {
+  grid-area: 1 / 1;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  padding-block: 0.25rem;
+  text-align: left;
+  line-height: 18px;
+}
+
+.agents-task-title:focus-visible {
+  outline: 2px solid var(--sidebar-ring);
+}
+
+@media (width < 40rem) {
+  .agents-task-title {
+    min-height: 44px;
+    justify-content: flex-end;
+  }
+}
+
+.task-pill {
+  display: inline-block;
+  border-radius: 9999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+}
+
+.task-pill:is([data-label="Running"], [data-label="Starting"]) {
+  background: color-mix(in srgb, var(--sidebar-ring) 15%, transparent);
+  color: color-mix(in srgb, var(--sidebar-ring) 45%, var(--foreground));
+}
+
+.task-pill:is([data-label="Failed"], [data-label="Ended"]) {
+  background: color-mix(in srgb, var(--destructive) 15%, transparent);
+  color: color-mix(in srgb, var(--destructive) 40%, var(--foreground));
+}
+
+.task-pill:is([data-label="Question"], [data-label="Needs you"], [data-label="Needs check"], [data-label="Waiting for approval"], [data-label="Waiting for input"]) {
+  background: color-mix(in srgb, var(--color-amber-500) 15%, transparent);
+  color: var(--color-amber-900);
+}
+
+.dark .task-pill:is([data-label="Question"], [data-label="Needs you"], [data-label="Needs check"], [data-label="Waiting for approval"], [data-label="Waiting for input"]) {
+  color: var(--color-amber-200);
+}

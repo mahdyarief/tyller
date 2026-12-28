@@ -159,6 +159,7 @@ mod tests {
                 image_support: Some(ImageSupport::Unsupported),
                 change: ChatChanged {
                     activity: None,
+                    activity_at: None,
                     activation_epoch: 1,
                     generation,
                     revision: 49 + step,

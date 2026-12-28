@@ -1,15 +1,16 @@
+import { ConfirmStop } from "./ConfirmStop";
 import { TaskPill, workerLabel } from "./TaskPill";
 import { quietWorker } from "./workerStatus";
 import Checkout from "./Checkout";
 import StartWait, { startReason } from "./StartWait";
 import { Button } from "@/ui/button";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
 import ContinueBox from "./ContinueBox";
 import { PasteText, pasteHint } from "./PasteText";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
 import type { WorkerSession } from "./WorkerPanel";
-import { DONE_STATES, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste, continueRow } from "./TaskRowModel";
+import { DONE_STATES, createMinuteClock, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste, continueRow } from "./TaskRowModel";
 import type { TaskRowData } from "./TaskRowModel";
 import { handedBrief, copyBrief } from "./TaskItemRow";
 
@@ -21,13 +22,7 @@ export default function TaskRow(props: {
 }) {
   const session = props.session;
   const [open, setOpen] = createSignal(false);
-  const [ownNow, setOwnNow] = createSignal(Date.now());
-  if (props.now === undefined) {
-    const timer = setInterval(() => setOwnNow(Date.now()), 60_000);
-    onCleanup(() => clearInterval(timer));
-  }
-  const now = () =>
-    typeof props.now === "function" ? props.now() : (props.now ?? ownNow());
+  const now = createMinuteClock(props);
   const item = () => props.item;
   const title = () => item().title?.trim() || item().tabName || item().id;
   const active = () => item().kind === "run" && !DONE_STATES.has(item().state);
@@ -40,18 +35,9 @@ export default function TaskRow(props: {
       active(),
     );
   const meta = () => {
-    const parts: string[] = [];
-    const titleText = item().title?.trim();
-    if (titleText) parts.push(item().tabName);
-    const provider = item().provider;
-    const model = item().model;
-    const role = item().role;
-    if (provider) parts.push(agentName(provider));
-    if (model) parts.push(model);
-    if (role) parts.push(role);
-    const at = time();
-    if (at) parts.push(at);
-    return parts.join(" · ");
+    const { title, tabName, provider, model, role } = item();
+    return [title?.trim() && tabName, provider && agentName(provider), model, role, time()]
+      .filter(Boolean).join(" · ");
   };
   const disabled = () => session.busy();
   const stop = () => {
@@ -243,48 +229,11 @@ export default function TaskRow(props: {
           </Show>
         </div>
       </Show>
-      <Show when={item().run && session.confirmStop()?.runId === item().id}>
-        {(_same) => {
-          const pending = () => session.confirmStop();
-          return (
-            <Show when={pending()}>
-              {(stopInfo) => (
-                <div
-                  role="group"
-                  aria-label={`Confirm stop ${stopInfo().tabName}`}
-                  class="flex flex-col gap-1 border-l-2 border-destructive pl-2 text-xs"
-                >
-                  <p class="break-words">
-                    Stop {stopInfo().tabName} ·{" "}
-                    {stopInfo().provider
-                      ? agentName(stopInfo().provider ?? "")
-                      : "unknown agent"}
-                    ? Stops the worker process and may lose unsaved work.
-                  </p>
-                  <div class="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={disabled()}
-                      onClick={() => session.confirmStopRun()}
-                    >
-                      Confirm stop
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={disabled()}
-                      onClick={() => session.setConfirmStop(undefined)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Show>
-          );
-        }}
-      </Show>
+      <ConfirmStop
+        small
+        session={session}
+        target={item().run && session.confirmStop()?.runId === item().id ? session.confirmStop() : undefined}
+      />
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <Show
           when={

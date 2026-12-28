@@ -62,7 +62,8 @@ impl Writer {
             engine,
             policy.model.as_deref(),
         )?;
-        if receipt.duplicate {
+        let enqueue = !receipt.duplicate || self.restoring_answer(&receipt.turn);
+        if !enqueue {
             let original = self.journal.read(receipt.seq)?.ok_or(BLOCKED)?;
             if original.request.as_ref() != Some(&request)
                 || original.turn.as_ref() != Some(&receipt.turn)
@@ -100,7 +101,7 @@ impl Writer {
                 request,
                 turn: receipt.turn,
             },
-            !receipt.duplicate,
+            enqueue,
         ))
     }
 }

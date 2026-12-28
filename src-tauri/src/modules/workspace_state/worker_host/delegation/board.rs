@@ -94,7 +94,7 @@ impl Board {
             return Err("rate_limited".into());
         }
         let result = apply(self)?;
-        if result.get("proposalId").is_some() || op.starts_with("task_") {
+        if result.get("proposalId").is_some() || op.starts_with("task_") || op == "ask_owner" {
             self.receipts.insert(key, (digest, result.clone()));
         }
         Ok(result)

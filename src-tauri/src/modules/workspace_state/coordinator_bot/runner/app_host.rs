@@ -1,6 +1,17 @@
 use super::*;
 
 impl Host for AppHandle {
+    fn answer(
+        &self,
+        c: &Context,
+        id: u32,
+        revision: u64,
+        text: &str,
+        close: bool,
+        prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
+    ) -> Result<(), String> {
+        super::super::super::worker_host::answer_task(self, c, id, revision, text, close, prepare)
+    }
     #[cfg(unix)]
     fn bridge_available(&self) -> bool {
         crate::modules::control::bot::executable(self).is_some()

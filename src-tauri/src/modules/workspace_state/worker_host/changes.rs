@@ -137,7 +137,7 @@ impl Workers {
         self.tasklists.follow_proposals(space, &open, now);
     }
 
-    fn close_task_side_effects(&mut self, space: &str, task: u32, now: u64) {
+    pub(super) fn close_task_side_effects(&mut self, space: &str, task: u32, now: u64) {
         if let Some(c) = self.coordinators.get_mut(space) {
             c.proposals
                 .retain(|_, p| p.member.as_ref().and_then(|m| m.task) != Some(task));

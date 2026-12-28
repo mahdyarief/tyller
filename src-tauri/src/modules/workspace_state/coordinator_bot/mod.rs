@@ -83,6 +83,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::ContinueWorker { .. }
             | ChatAction::AssignWake { .. }
             | ChatAction::AddImage { .. }
+            | ChatAction::AnswerTask { .. }
             | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
             ChatAction::MemorySave { .. }
@@ -97,6 +98,9 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
 fn validate(request: &ChatRequest) -> Result<(), String> {
     let valid_id = |id: &str| !id.trim().is_empty() && id.len() <= 128;
     let valid = match &request.action {
+        ChatAction::AnswerTask {
+            task, text, close, ..
+        } => *task > 0 && text.len() <= 2048 && (*close || !text.trim().is_empty()),
         ChatAction::MemoryRead { document, .. } => valid_id(document),
         ChatAction::MemorySave {
             document,
@@ -117,6 +121,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
         } => {
             valid_id(request)
                 && !request.starts_with("wake/")
+                && !request.starts_with("answer/")
                 && (!text.trim().is_empty() || !images.is_empty())
                 && images.len() <= 4
                 && images.iter().all(|id| id.len() == 160)

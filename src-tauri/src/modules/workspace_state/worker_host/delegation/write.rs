@@ -21,7 +21,12 @@ pub(in super::super::super) fn bot_write(
     if !team.mcp
         || !matches!(
             op,
-            "task_create" | "task_update" | "agent_spawn" | "agent_assign" | "task_send"
+            "task_create"
+                | "task_update"
+                | "ask_owner"
+                | "agent_spawn"
+                | "agent_assign"
+                | "task_send"
         )
     {
         return Err("permission_denied".into());
@@ -117,6 +122,15 @@ pub(super) fn apply(
             let title = args["title"].as_str().ok_or("invalid_params")?;
             let note = args["note"].as_str().unwrap_or("");
             let request_id = args["requestId"].as_str().ok_or("invalid_params")?;
+            let parent = args["parentTask"].as_u64().map(|n| n as u32);
+            if parent.is_some_and(|id| {
+                pane.is_some()
+                    || tasklists
+                        .task(&meta.id, id)
+                        .is_none_or(|t| t.status.is_closed())
+            }) {
+                return Err("invalid_parent".into());
+            }
             let task = tasklists.agent_create(
                 &meta.id,
                 pane,
@@ -127,39 +141,60 @@ pub(super) fn apply(
                 args["doneMeans"].as_str().unwrap_or(""),
                 clock(),
             )?;
+            if let Some(id) = parent {
+                tasklists.set_parent(&meta.id, task.id, id)?;
+            }
             Ok(json!({
                 "task":task.id,
                 "revision":task.revision,
                 "status":task.status.as_str(),
             }))
         }
-        "task_update" => {
-            let task_id = args["task"]
-                .as_u64()
-                .and_then(|n| u32::try_from(n).ok())
-                .filter(|n| *n > 0)
-                .ok_or("invalid_params")?;
-            let revision = args["revision"].as_u64().ok_or("invalid_params")?;
-            let status = match args["status"].as_str() {
-                Some(value) => Some(
-                    super::super::super::task_list::Status::parse(value).ok_or("invalid_params")?,
-                ),
-                None => None,
+        "task_update" | "ask_owner" => {
+            let task = if op == "ask_owner" {
+                if pane.is_some() {
+                    return Err("permission_denied".into());
+                }
+                let worker = args["task"]
+                    .as_u64()
+                    .map(|id| tasklists.worker(&meta.id, id as u32, live))
+                    .unwrap_or_default();
+                tasklists.ask_owner(&meta.id, args, worker, clock())?
+            } else {
+                let task_id = args["task"]
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .filter(|n| *n > 0)
+                    .ok_or("invalid_params")?;
+                let revision = args["revision"].as_u64().ok_or("invalid_params")?;
+                let status = match args["status"].as_str() {
+                    Some(value) => Some(
+                        super::super::super::task_list::Status::parse(value)
+                            .ok_or("invalid_params")?,
+                    ),
+                    None => None,
+                };
+                let mut change = super::super::super::task_list::Change {
+                    title: args["title"].as_str().map(str::to_owned),
+                    note: args["note"].as_str().map(str::to_owned),
+                    done_means: args["doneMeans"].as_str().map(str::to_owned),
+                    status,
+                    ..Default::default()
+                };
+                if pane.is_none() {
+                    let old = tasklists.task(&meta.id, task_id).ok_or("not_found")?;
+                    change.coordinator(old, args)?;
+                }
+                if change == Default::default() {
+                    return Err("invalid_params".into());
+                }
+                let worker = tasklists.worker(&meta.id, task_id, live);
+                tasklists
+                    .agent_update_detail(&meta.id, pane, task_id, revision, change, worker, clock())
+                    .map_err(task_update_error)?
             };
-            let change = super::super::super::task_list::Change {
-                title: args["title"].as_str().map(str::to_owned),
-                note: args["note"].as_str().map(str::to_owned),
-                done_means: args["doneMeans"].as_str().map(str::to_owned),
-                status,
-            };
-            if change == Default::default() {
-                return Err("invalid_params".into());
-            }
-            let worker = tasklists.worker(&meta.id, task_id, live);
-            let task = tasklists
-                .agent_update_detail(&meta.id, pane, task_id, revision, change, worker, clock())
-                .map_err(task_update_error)?;
-            if status == Some(super::super::super::task_list::Status::NeedsYou) {
+            let task_id = task.id;
+            if task.status == super::super::super::task_list::Status::NeedsYou {
                 for id in &task.runs {
                     if let Some(run) = live
                         .get_mut(id)
@@ -176,6 +211,7 @@ pub(super) fn apply(
             }
             Ok(json!({
                 "task":task.id,
+                "question":task.decision.as_ref().filter(|d|d.revision==task.revision).map(|d|&d.question),
                 "revision":task.revision,
                 "status":task.status.as_str(),
             }))

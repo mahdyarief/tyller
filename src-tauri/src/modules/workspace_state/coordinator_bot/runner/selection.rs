@@ -347,7 +347,7 @@ impl Writer {
                 ..
             } => Some(*engine),
             ChatAction::SendMessage { images, .. } if !images.is_empty() => Some(s.engine),
-            ChatAction::SendMessage { .. } => {
+            ChatAction::SendMessage { .. } | ChatAction::AnswerTask { close: false, .. } => {
                 if let Some(p) = &s.pending {
                     return (p.agent_id == s.engine && p.model_id.is_some()).then_some(s.engine);
                 }

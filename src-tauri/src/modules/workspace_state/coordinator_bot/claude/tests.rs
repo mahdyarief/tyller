@@ -236,7 +236,7 @@ fn result_after_tool_progress_is_not_dropped() {
     let mut next = || stream.next(Duration::from_secs(1)).unwrap().unwrap();
     assert!(matches!(next(), Event::Delta { .. }));
     assert!(matches!(next(), Event::FinalText { .. }));
-    assert!(matches!(next(), Event::Activity("tool")));
+    assert!(matches!(next(), Event::Tool("task_list")));
     assert!(matches!(next(), Event::FinalText{text,..} if text=="file result"));
     assert!(matches!(next(), Event::Ended(Outcome::Completed)));
 }
@@ -301,7 +301,11 @@ fn openclaude_proposal_does_not_wait_for_approval_or_replace_result() {
         ));
         assert!(matches!(
             stream.next(timeout),
-            Ok(Some(Event::Activity("tool")))
+            Ok(Some(Event::Tool("agent_spawn")))
+        ));
+        assert!(matches!(
+            stream.next(timeout),
+            Ok(Some(Event::Tool("agent_spawn")))
         ));
         let start = Instant::now();
         if input == "proposal-delay" {

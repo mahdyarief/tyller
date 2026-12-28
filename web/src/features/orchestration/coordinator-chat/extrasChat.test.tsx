@@ -90,3 +90,75 @@ it.each([
   expect(input.value).toBe("");
   expect(messages).toEqual([]);
 });
+
+it("keeps owner answers separate from composer shortcuts, paste and drops", async () => {
+  const actions: ChatRequest["action"][] = [];
+  const session = {
+    props: { name: "Coordinator" },
+    catalog: () => ({
+      tasks: [
+        {
+          id: 2,
+          title: "Export",
+          revision: 3,
+          status: "needs_you",
+          decision: {
+            revision: 3,
+            question: "Which format?",
+            choices: [],
+            confirm: false,
+          },
+        },
+      ],
+    }),
+  } as unknown as import("../WorkerPanel").WorkerSession;
+  request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind === "snapshot" || action.kind === "updates") return reply();
+    actions.push(action);
+    return { kind: "accepted", request: "request", turn: "next" };
+  });
+  render(() => (
+    <CoordinatorChat spaceId="answers" activationEpoch={4} session={session} />
+  ));
+  const composer = await screen.findByLabelText<HTMLTextAreaElement>(
+    "Message coordinator",
+  );
+  const answer =
+    await screen.findByLabelText<HTMLTextAreaElement>("Your answer");
+  fireEvent.input(composer, { target: { value: "Keep draft" } });
+  answer.focus();
+  fireEvent.input(answer, { target: { value: "/search" } });
+  flush();
+  for (const key of ["ArrowUp", "Escape", "Tab", "Enter"]) {
+    expect(fireEvent.keyDown(answer, { key })).toBe(true);
+  }
+  const data = {
+    types: ["Files", "text/plain"],
+    files: [new File(["image"], "image.png", { type: "image/png" })],
+    getData: () => "pasted",
+  };
+  expect(fireEvent.paste(answer, { clipboardData: data })).toBe(true);
+  expect(fireEvent.drop(answer, { dataTransfer: data })).toBe(false);
+  flush();
+  expect(screen.queryByLabelText("Search chat history")).toBeNull();
+  expect(composer.value).toBe("Keep draft");
+  expect(answer.value).toBe("/search");
+  expect(actions).toEqual([]);
+  fireEvent.click(
+    screen
+      .getByLabelText("Needs you")
+      .querySelector("button") as HTMLButtonElement,
+  );
+  await waitFor(() =>
+    expect(actions).toEqual([
+      {
+        kind: "answerTask",
+        task: 2,
+        revision: 3,
+        text: "/search",
+        close: false,
+      },
+    ]),
+  );
+  expect(composer.value).toBe("Keep draft");
+});

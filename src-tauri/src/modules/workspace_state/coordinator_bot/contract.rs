@@ -98,6 +98,12 @@ pub enum ChatAction {
         turn: String,
         id: String,
     },
+    AnswerTask {
+        task: u32,
+        revision: u64,
+        text: String,
+        close: bool,
+    },
     SendMessage {
         #[serde(default)]
         #[specta(optional)]
@@ -298,17 +304,6 @@ pub struct ChatRecord {
 pub struct ChatPage {
     pub records: Vec<ChatRecord>,
     pub next_before: Option<u64>,
-}
-
-#[derive(Clone, Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatChanged {
-    #[specta(optional)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub activity: Option<String>,
-    pub activation_epoch: u64,
-    pub generation: u64,
-    pub revision: u64,
 }
 
 mod snapshot;
