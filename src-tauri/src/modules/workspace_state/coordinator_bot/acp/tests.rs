@@ -102,7 +102,13 @@ fn catalog_never_prompts_and_only_offers_public_models() {
     let entry = ENGINE.entry().unwrap();
     assert!(entry.stream && entry.tools && !entry.resume);
     assert_eq!(entry.destination, "opencode");
-    assert!(serde_json::from_str::<ChatEngine>(r#""freebuff""#).is_err());
+    assert!(
+        !serde_json::from_str::<ChatEngine>(r#""freebuff""#)
+            .unwrap()
+            .entry()
+            .unwrap()
+            .stream
+    );
 }
 
 #[test]

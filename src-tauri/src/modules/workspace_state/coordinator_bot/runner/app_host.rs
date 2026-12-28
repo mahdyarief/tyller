@@ -22,7 +22,9 @@ impl Host for AppHandle {
         context::notes(c)
     }
     fn available(&self, engine: ChatEngine) -> bool {
-        engine.entry().is_some_and(|e| e.stream && (e.available)())
+        engine
+            .entry()
+            .is_some_and(|e| (e.stream || engine == ChatEngine::Freebuff) && (e.available)())
     }
     fn current(&self, c: &Context, action: &ChatAction) -> bool {
         !super::super::super::session_ending()

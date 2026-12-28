@@ -176,6 +176,7 @@ impl Host for Fake {
     fn catalog(&self) -> Vec<ChatEngine> {
         std::iter::once(ChatEngine::Codex)
             .chain(alternatives())
+            .chain([ChatEngine::Freebuff])
             .collect()
     }
     fn policy(&self, c: &Context, _: ChatEngine) -> Result<context::Policy, String> {

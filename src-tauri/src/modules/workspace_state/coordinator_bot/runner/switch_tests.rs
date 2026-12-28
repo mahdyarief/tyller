@@ -234,8 +234,11 @@ impl Host for Registered {
     fn available(&self, engine: ChatEngine) -> bool {
         engine.entry().is_some()
     }
-    fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
-        Ok(Default::default())
+    fn policy(&self, _: &Context, engine: ChatEngine) -> Result<context::Policy, String> {
+        Ok(context::Policy {
+            mcp: engine == ChatEngine::Freebuff,
+            ..Default::default()
+        })
     }
     fn work(&self, _: &Context) -> Result<context::Work, String> {
         Ok(Default::default())
@@ -496,3 +499,6 @@ fn retired_agent_remains_in_history_but_cannot_be_run() {
 
 #[path = "memory_tests.rs"]
 mod memory_tests;
+
+#[path = "terminal_tests.rs"]
+mod terminal;
