@@ -72,6 +72,7 @@ enum Phase {
 }
 
 struct Session {
+    paragraph: u64,
     engine: ChatEngine,
     io: Transport,
     bridge: Option<Bridge>,
@@ -150,6 +151,7 @@ impl Session {
         }
         cmd.arg("acp");
         let mut s = Self {
+            paragraph: 0,
             engine,
             io: Transport::open(cmd)?,
             bridge,
@@ -194,7 +196,11 @@ impl Session {
             if self.phase != Phase::Prompt {
                 return Ok(None);
             }
-            return update(&v["params"]["update"], self.bridge.is_some());
+            return update(
+                &v["params"]["update"],
+                self.bridge.is_some(),
+                &mut self.paragraph,
+            );
         }
         if v["id"] != self.phase as u8 {
             return Err(INVALID.into());
@@ -293,14 +299,18 @@ impl Session {
     }
 }
 
-fn update(u: &Value, bridge: bool) -> Result<Option<Event>, String> {
+fn update(u: &Value, bridge: bool, paragraph: &mut u64) -> Result<Option<Event>, String> {
     Ok(match u["sessionUpdate"].as_str().ok_or(INVALID)? {
         "agent_message_chunk" if u["content"]["type"] == "text" => Some(Event::Delta {
-            item: "answer".into(),
+            item: format!("answer-{paragraph}"),
             text: u["content"]["text"].as_str().ok_or(INVALID)?.into(),
         }),
         "agent_thought_chunk" => Some(Event::Activity("thinking")),
-        "tool_call" | "tool_call_update" if bridge => Some(Event::Activity("tool")),
+        "tool_call" if bridge => {
+            *paragraph += 1;
+            Some(Event::Activity("tool"))
+        }
+        "tool_call_update" if bridge => Some(Event::Activity("tool")),
         "tool_call" | "tool_call_update" => return Err(DENIED.into()),
         _ => None,
     })

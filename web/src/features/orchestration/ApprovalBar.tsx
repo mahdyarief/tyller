@@ -185,6 +185,9 @@ function Bar(props: ApprovalBarProps) {
         <Show when={!target() && !props.elsewhere && openChat()}>
           <Button size="sm" variant="ghost" class="self-start" onClick={() => openChat()?.()}>Review in Coordinator</Button>
         </Show>
+        <Show when={shown().filter((m) => m.placement === "shared").length > 1}>
+          <p>These workers share the Space folder and can edit the same files.</p>
+        </Show>
         <Show when={target() && activeGroup()}>
           <For each={shown()}>
             {(member) => (

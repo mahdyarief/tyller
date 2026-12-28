@@ -60,7 +60,7 @@ function describe(
     return {
       title: "Delete Space?",
       action: "Delete",
-      message: `"${space}" has ${open === 1 ? "1 open tab" : `${open} open tabs`}. Deleting it closes ${open === 1 ? "it" : "them"} and ends what runs there.${dirty ? ` ${unsaved[0].toUpperCase()}${unsaved.slice(1)}.` : ""}`,
+      message: `"${space}"${open ? ` has ${open === 1 ? "1 open tab" : `${open} open tabs`}. Deleting it closes ${open === 1 ? "it" : "them"} and ends what runs there.` : " will be deleted."}${dirty ? ` ${unsaved[0].toUpperCase()}${unsaved.slice(1)}.` : ""} This permanently deletes this Space’s Coordinator chat and memory. Project files are kept.`,
     };
   }
   if (target === "window") {

@@ -24,6 +24,7 @@ impl Workspace {
                     busy_leaf_ids: Vec::new(),
                     affected_space_ids: Vec::new(),
                     close_window: false,
+                    confirm_space: false,
                     base: confirmed.base.clone(),
                 };
                 if confirmed.affected_space_ids.contains(&space.meta.id) {

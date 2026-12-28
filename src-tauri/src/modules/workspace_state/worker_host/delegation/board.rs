@@ -99,6 +99,32 @@ impl Board {
         }
         Ok(result)
     }
+    // Only a pending human review can opt into a shared folder. Automatic
+    // admission has already run. Bind the exact placement shown to the user.
+    pub(in super::super) fn prepare_shared_review(
+        &mut self,
+        registry: &workspace::WorkspaceRegistry,
+        root: &str,
+    ) {
+        use crate::modules::git::task_worktree::placement::Batch;
+        let mut pending = self
+            .proposals
+            .values_mut()
+            .filter(|p| p.preview.get().is_none())
+            .filter_map(|p| p.member.as_mut())
+            .filter(|m| m.placement.is_none() && m.target.is_none())
+            .peekable();
+        if pending.peek().is_none() || Path::new(root).join(".git").try_exists().unwrap_or(true) {
+            return;
+        }
+        let Some(home) = dirs::home_dir() else { return };
+        if matches!(Batch::review(registry, root, &home), Ok(None)) {
+            for member in pending {
+                member.placement = Some("shared".into());
+            }
+        }
+    }
+
     pub(in super::super) fn bind(
         &mut self,
         session: &str,
@@ -257,6 +283,67 @@ mod tests {
         assert!(!b.current("s", "/else", 5));
         assert!(!b.current("s", "/project", 6));
     }
+    #[test]
+    fn two_bot_workers_use_the_reviewed_non_git_folder_without_losing_ownership() {
+        let (_tmp, root) = crate::modules::git::testutil::scratch();
+        let registry = workspace::WorkspaceRegistry::default();
+        let path = crate::modules::fs::to_canon(&root);
+        let team = super::super::tests::role_less_team();
+        let mut b = bot();
+        let mut ids = vec![];
+        for (n, name) in ["oak", "elm", "explicit"].iter().enumerate() {
+            let mut args =
+                json!({"requestId":name,"provider":"kilo","name":name,"brief":"test","task":n+1});
+            if n == 2 {
+                args["placement"] = json!("worktree");
+            }
+            let res = b.propose(&args, &team, &Settings::default()).unwrap();
+            ids.push(res["proposalId"].as_str().unwrap().to_owned());
+        }
+        b.prepare_shared_review(&registry, &path);
+        assert!(b.proposals[&ids[0]]
+            .member
+            .as_ref()
+            .unwrap()
+            .placement
+            .is_none());
+        registry.authorize(&root).unwrap();
+        b.prepare_shared_review(&registry, &path);
+        assert_eq!(
+            b.proposals[&ids[2]]
+                .member
+                .as_ref()
+                .unwrap()
+                .placement
+                .as_deref(),
+            Some("worktree")
+        );
+        let members = b.claim(&ids[..2], &team, clock()).unwrap();
+        assert!(members
+            .iter()
+            .all(|m| m.placement.as_deref() == Some("shared")));
+        let plans = placement::review(
+            Some(&registry),
+            &path,
+            "s",
+            "viewer",
+            &members,
+            &tasks::TaskLists::default(),
+        )
+        .unwrap();
+        assert_eq!(plans.len(), 2);
+        assert!(plans
+            .iter()
+            .all(|p| p.path() == path && !p.clean_worktree()));
+        b.bind("viewer", &members, 1).unwrap();
+        assert_eq!(
+            b.review_owner("viewer", &members, "a", 2).unwrap(),
+            Some(b.owner.clone())
+        );
+        assert!(members.iter().all(|m| b.claimed_started(m)));
+        assert!(!root.join(".git").exists());
+    }
+
     #[test]
     fn retry_never_repeats_task_creation_or_revision_change() {
         let mut b = bot();

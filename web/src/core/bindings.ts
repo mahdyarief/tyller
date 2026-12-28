@@ -1231,6 +1231,7 @@ export type ClosePlan_Deserialize = {
 	busyLeafIds: number[],
 	affectedSpaceIds: string[],
 	closeWindow: boolean,
+	confirmSpace?: boolean,
 	/**
 	 *  Stamp the plan was computed against; `workspace_close` rejects a
 	 *  plan whose stamp no longer matches the current revision.
@@ -1246,6 +1247,7 @@ export type ClosePlan_Serialize = {
 	busyLeafIds: number[],
 	affectedSpaceIds: string[],
 	closeWindow: boolean,
+	confirmSpace?: boolean,
 	/**
 	 *  Stamp the plan was computed against; `workspace_close` rejects a
 	 *  plan whose stamp no longer matches the current revision.

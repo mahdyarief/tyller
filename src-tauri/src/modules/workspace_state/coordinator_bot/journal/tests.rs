@@ -412,7 +412,7 @@ fn missing_complete_line_is_corruption() {
 fn archive_is_explicit_and_independent() {
     let f = Fixture::new();
     let mut j = f.open();
-    f.send(&mut *j, "hello").unwrap();
+    f.send(&mut *j, "token = getToken()").unwrap();
     fs::write(f.dir().join("notes.md"), "approved").unwrap();
     let archive = archive(&f.workspace, &f.key.space, f.workspace.parent().unwrap()).unwrap();
     assert_eq!(
@@ -483,4 +483,18 @@ fn durable_tool_claim_prevents_duplicate_after_restart() {
                 .contains("private brief"));
         }
     }
+}
+
+#[test]
+fn metadata_does_not_read_history() {
+    let f = Fixture::new();
+    let j = f.running();
+    let snapshot = j.snapshot(7).unwrap();
+    fs::write(f.segment(), b"").unwrap();
+    assert!(j.page(None).is_err());
+    let (engine, change) = j.metadata(7).unwrap();
+    assert_eq!(engine, snapshot.engine);
+    assert_eq!(change.activation_epoch, 7);
+    assert_eq!(change.revision, snapshot.change.revision);
+    assert_eq!(change.generation, snapshot.change.generation);
 }

@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@solidjs/testing-library";
+import { afterEach, expect, it, vi } from "vitest";
+import { flush } from "solid-js";
+import type { ChatRequest } from "@/core/bindings";
+import { CoordinatorChat } from "../CoordinatorChat";
+import { composerDraft } from "./draft";
+import { reply } from "./fixtures";
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/core/bindings", () => ({ commands: { coordinatorChat: request } }));
+vi.mock("@/core/state", () => ({
+  useTopic: () => ({}),
+  useStateStreamToken: () => () => "open",
+}));
+afterEach(() => {
+  cleanup();
+  request.mockReset();
+  localStorage.clear();
+});
+
+const mount = () =>
+  render(() => <CoordinatorChat spaceId="recover" activationEpoch={4} />);
+it.each([
+  ["memory_secret", /Remove the secret/],
+  ["memory_invalid", /control characters/],
+])("keeps %s editable and private", async (error, reason) => {
+  request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind === "sendMessage") throw error;
+    return reply();
+  });
+  mount();
+  const input = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+  fireEvent.input(input, { target: { value: "example" } });
+  flush();
+  fireEvent.click(screen.getByText("Send"));
+  await screen.findByText(reason);
+  expect(input.readOnly).toBe(false);
+  expect(input.value).toBe("example");
+  expect(screen.queryByText(/Delivery uncertain/)).toBeNull();
+  fireEvent.input(input, { target: { value: "example edited" } });
+  flush();
+  expect(localStorage.length).toBe(0);
+});
+
+it("reuses the request after transport failure", async () => {
+  const sent: string[] = [];
+  request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind !== "sendMessage") return reply();
+    sent.push(action.request);
+    if (sent.length === 1) throw Error("offline");
+    return { kind: "accepted", request: action.request };
+  });
+  mount();
+  const input = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+  fireEvent.input(input, { target: { value: "once" } });
+  flush();
+  fireEvent.click(screen.getByText("Send"));
+  await screen.findByText(/Delivery uncertain/);
+  expect(input.readOnly).toBe(true);
+  fireEvent.click(screen.getByText("Retry message"));
+  await waitFor(() => expect(input.value).toBe(""));
+  expect(sent).toEqual([sent[0], sent[0]]);
+});
+
+it("does not persist likely credentials while typing", () => {
+  const composer = composerDraft("recover", 4, false);
+  composer.edit("hello");
+  expect(localStorage.length).toBe(1);
+  composer.edit("hello sk-synthetic");
+  expect(localStorage.length).toBe(0);
+});

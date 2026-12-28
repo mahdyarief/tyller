@@ -1223,3 +1223,26 @@ fn shared_open_keeps_the_selected_space_and_focus_per_page() {
     assert_eq!(model.spaces()[0].meta.window(), "remote-device-first");
     assert_eq!(model.spaces()[1].meta.window(), "remote-device-second");
 }
+
+#[test]
+fn space_confirmation_covers_memory_or_chat_even_with_no_tabs() {
+    use super::super::coordinator_bot::{journal, SpaceKey};
+    let temp = tempfile::tempdir().unwrap();
+    let s = session(temp.path().join("ws.json"));
+    let meta = &s.model.spaces()[0].meta;
+    let target = CloseTarget::Space {
+        space_id: meta.id.clone(),
+    };
+    let key = SpaceKey {
+        id: meta.id.clone(),
+        root: meta.root.clone().unwrap_or_default(),
+    };
+    let dir = journal::directory(&s.path, &key).unwrap();
+    assert!(!s.confirm_space(&target, 0));
+    assert!(s.confirm_space(&target, 1));
+    assert!(!dir.exists());
+    std::fs::create_dir_all(dir.join("memory")).unwrap();
+    assert!(s.confirm_space(&target, 0));
+    assert!(dir.join("memory").exists());
+    assert!(!s.confirm_space(&CloseTarget::Window, 0));
+}

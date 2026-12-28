@@ -10,13 +10,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 mod agents;
-use tyller_control_protocol::public::{agents::AGENT_OPS, validate, OPS};
-use tyller_sdk::{Client, Error};
-
 use crate::next;
-
 use tools::{annotations, description, schema};
 use tyller_control_protocol::bot::{DIRECT, MEMORY};
+use tyller_control_protocol::public::{agents::AGENT_OPS, validate, OPS};
+use tyller_sdk::{Client, Error};
 
 const MAX_LINE: usize = 65536;
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -36,6 +34,7 @@ mod stdio;
 use stdio::run_backend;
 
 trait Backend {
+    const BOT: bool = false;
     fn operations(&mut self) -> Result<Vec<String>, Error>;
     fn call(&mut self, op: &str, args: Value) -> Result<Value, Error>;
 }
@@ -53,6 +52,7 @@ impl Live {
 }
 
 impl<B: Backend + ?Sized> Backend for &mut B {
+    const BOT: bool = B::BOT;
     fn operations(&mut self) -> Result<Vec<String>, Error> {
         (**self).operations()
     }
@@ -268,9 +268,9 @@ fn request<B: Backend>(
                 AGENT_OPS
                     .iter()
                     .filter(|op| offered(&ops, op))
-                    .filter_map(|op| agents::tool(op)),
+                    .filter_map(|op| agents::catalog_tool(op, B::BOT)),
             );
-            if coordinates(&ops) {
+            if !B::BOT && coordinates(&ops) {
                 tools.push(agents::wait_tool());
             }
             Ok(Some(json!({ "tools": tools })))
@@ -353,11 +353,13 @@ fn tools_call<B: Backend>(
     }
     Ok(Some(match server.backend.call(name, args) {
         Ok(mut result) => {
-            let next = next::after_call(name, &result, || {
-                let mut tasks_offered = offered(&ops, "task_list");
-                crate::wait_state(&mut tasks_offered, |op| server.backend.call(op, json!({}))).ok()
-            });
-            next::add(next::Way::Tools, &mut result, next);
+            if !B::BOT {
+                let next = next::after_call(name, &result, || {
+                    let mut tasks = offered(&ops, "task_list");
+                    crate::wait_state(&mut tasks, |op| server.backend.call(op, json!({}))).ok()
+                });
+                next::add(next::Way::Tools, &mut result, next);
+            }
             json!({
                 "content": [{ "type": "text", "text": result.to_string() }],
                 "isError": false,
@@ -379,7 +381,7 @@ fn agent_wait_call<B: Backend>(
         .backend
         .operations()
         .map_err(|error| (-32603, format!("{}: {}", error.code, error.message)))?;
-    if !coordinates(&ops) {
+    if B::BOT || !coordinates(&ops) {
         return Err((-32602, "unsupported: agent_wait".to_string()));
     }
     let params = wait_params(args).map_err(|message| (-32602, message))?;

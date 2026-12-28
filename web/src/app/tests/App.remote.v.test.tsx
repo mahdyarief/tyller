@@ -111,6 +111,23 @@ it("remote /app/ asks before it deletes a space with open tabs", async () => {
   );
 });
 
+it("remote /app/ respects host confirmation with zero tabs and can cancel", async () => {
+  vi.mocked(commands.workspaceCommand).mockRejectedValueOnce({
+    code: "confirmation_required",
+    message: "0 open tabs",
+  });
+  render(() => <App />);
+  await vi.dynamicImportSettled();
+  fireEvent.keyDown(window, { key: "s", shiftKey: true, ctrlKey: true });
+  const dialog = await screen.findByRole("dialog", { name: "Spaces" });
+  fireEvent.click(within(dialog).getAllByLabelText("Delete space")[0]);
+  const ask = await screen.findByRole("alertdialog", { name: "Delete Space?" });
+  expect(ask.textContent).toContain("permanently deletes this Space’s Coordinator chat and memory");
+  expect(ask.textContent).toContain("Project files are kept");
+  fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+  expect(commands.workspaceCommand).not.toHaveBeenCalledWith(expect.objectContaining({ confirmed: true }));
+});
+
 it("remote /app/ removes an empty space at once", async () => {
   render(() => <App />);
   await vi.dynamicImportSettled();

@@ -219,13 +219,16 @@ fn acp_failure(error: &serde_json::Value) -> String {
             ["code", "status", "statusCode"].iter().any(|key| {
                 let value = &v[*key];
                 value == code || value == text
-            }) || v["message"].as_str().is_some_and(|m| {
-                m.split(|c: char| !c.is_ascii_alphanumeric())
-                    .any(|part| part == text)
-            })
+            }) || code != 401
+                && v["message"].as_str().is_some_and(|m| {
+                    m.split(|c: char| !c.is_ascii_alphanumeric())
+                        .any(|part| part == text)
+                })
         })
     };
-    if status(429, "429") {
+    if status(401, "401") || error["code"] == -32000 {
+        "login_required"
+    } else if status(429, "429") {
         "quota_exhausted"
     } else if status(403, "403")
         && sources.iter().any(|v| {
@@ -236,8 +239,6 @@ fn acp_failure(error: &serde_json::Value) -> String {
         })
     {
         "model_unavailable"
-    } else if error["code"] == -32000 {
-        "login_required"
     } else {
         "engine_failed"
     }
