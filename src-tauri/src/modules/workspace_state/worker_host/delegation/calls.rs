@@ -59,7 +59,7 @@ pub(super) fn worker_call(
     meta: &SpaceMeta,
     (run_id, run): (String, &mut Live),
     (tasks, tasklists): (&mut tasks::Tasks, &mut tasks::TaskLists),
-    report_seq: &mut u32,
+    (report_seq, bot): (&mut u32, Option<&mut Board>),
     coordinator_live: bool,
 ) -> Result<Value, String> {
     match op {
@@ -139,6 +139,17 @@ pub(super) fn worker_call(
                 None => {
                     tasklists.link_run(&meta.id, &run_id, &title, now);
                 }
+            }
+            // Only the owning bot gets a journal event. Terminal coordinators
+            // read their own runs directly and are never sent terminal input.
+            if let Some(board) =
+                bot.filter(|b| coordinator_live && run.coordinator.as_ref() == Some(&b.owner))
+            {
+                board.events.push(
+                    &run_id,
+                    tasklists.run_task(&meta.id, &run_id),
+                    format!("{} · {state} · {message}", run.name),
+                );
             }
             let mut reply = json!({"status":run_status(run)});
             run.show_question(&mut reply, coordinator_live);

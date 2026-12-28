@@ -208,7 +208,11 @@ export function App(props: AppProps) {
     <div class="agents-ui contents">
       <Loading>
         <WorkerPanel
-          snapshot={chat ? undefined : app.workerSnapshot()}
+          snapshot={app.workerSnapshot()}
+          embedTerminal={app.embedTerminal}
+          terminal={app.coordinatorTerminal}
+          closeTerminal={tabId => void requestClose({kind:"tab", tabId})}
+          cliSettings={() => settings("cli-agents")}
           name={current.name}
           spaceId={current.spaceId}
           key={current.key}

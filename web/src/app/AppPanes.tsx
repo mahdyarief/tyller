@@ -13,7 +13,7 @@ import {
 } from "@/features/panes";
 import type { SidebarView } from "@/features/sidebar";
 import { type groupStrip, TabBar } from "@/features/tabs";
-import { createEffect, createMemo, For, Loading, lazy, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
 
 const DiagramPanel = lazy(() => import("@/features/diagram/DiagramPanel"));
 
@@ -98,6 +98,21 @@ export function createAppPanes(app: AppAgentActions) {
     activeTerminal,
     refs,
   } = app;
+  // Keep the host tab as the PTY owner. Mount a single pane for its leaf.
+  const [embedded, setEmbedded] = createSignal<number>();
+  function embedTerminal(id: number) {
+    setEmbedded(id);
+    return () => setEmbedded(current => current === id ? undefined : current);
+  }
+  const strip = <T extends { id: number }>(tabs: readonly T[]) =>
+    embedded() == null ? tabs : tabs.filter(tab => tab.id !== embedded());
+  function coordinatorTerminal(id: number, visible: () => boolean) {
+    return <Show when={panels().find(tab => tab.id === id && tab.kind === "terminal" && embedded() === id)}>
+      {tab => <PaneTree tab={tab()} visible={visible()} current={visible()} single
+        registry={registry} runtime={paneRuntime} onError={reportError}
+        onVisibleLeavesChanged={(key, leaves) => app.visible.set(key, leaves)} />}
+    </Show>;
+  }
   const renderFilePanel = (FilePanel: typeof DiagramPanel) => (
     <Loading>
       <Show when={meta()?.id} keyed>
@@ -202,8 +217,8 @@ export function createAppPanes(app: AppAgentActions) {
     groups?: () => ReturnType<typeof groupStrip>;
   }) => (
     <TabBar
-      tabs={view.tabs()}
-      groups={view.groups?.()}
+      tabs={strip(view.tabs())}
+      groups={embedded() == null ? view.groups?.() : view.groups?.().filter(group => group.activeTabId !== embedded())}
       onNewGroup={openMainTab}
       activeId={view.active()}
       cards={
@@ -321,12 +336,12 @@ export function createAppPanes(app: AppAgentActions) {
             aria-hidden="true"
             class={[
               "zoom-exempt pointer-events-none absolute inset-0 overflow-hidden",
-              !panels().some(
+              embedded() == null && !panels().some(
                 (tab) => tab.kind === "terminal" && cards.rect(tab.id),
               ) && "opacity-0",
             ]}
           />
-          <For each={panels()} keyed={(tab) => tab.id}>
+          <For each={strip(panels())} keyed={(tab) => tab.id}>
             {(tab) => (
               <Show
                 when={
@@ -422,6 +437,8 @@ export function createAppPanes(app: AppAgentActions) {
     },
   );
   return {
+    embedTerminal,
+    coordinatorTerminal,
     tabBar,
     paneChildren,
     renderSidebarView,

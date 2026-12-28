@@ -37,6 +37,8 @@ impl ChatEngine {
     }
 
     #[allow(non_upper_case_globals)]
+    pub const Freebuff: Self = Self::new("freebuff");
+    #[allow(non_upper_case_globals)]
     pub const Kilo: Self = Self::new("kilo");
     #[allow(non_upper_case_globals)]
     pub const Antigravity: Self = Self::new("antigravity");
@@ -196,6 +198,23 @@ static ENTRIES: &[Entry] = &[
         discover: models::openclaude,
         #[cfg(unix)]
         failure: claude_failure,
+    },
+    Entry {
+        id: ChatEngine::Freebuff,
+        label: "Freebuff",
+        catalog: |_| Err("engine_unavailable".into()),
+        available: || false, // Terminal availability depends on the host settings.
+        adapter: |_| Err("engine_unavailable".into()),
+        resume: false,
+        tools: false,
+        stream: false,
+        destination: "freebuff",
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        profile: None,
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        discover: |_| Err("engine_unavailable".into()),
+        #[cfg(unix)]
+        failure: |_| "engine_unavailable".into(),
     },
     #[cfg(test)]
     fixture::ENTRY,

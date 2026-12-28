@@ -78,6 +78,8 @@ export function EngineSelector(props: {
   access?: Access | null;
   triggerRef?: (button: HTMLButtonElement) => void;
   notReady?: boolean;
+  cliSettings?: () => void;
+  enableTools?: () => void;
   onHold?: (hold: boolean) => void;
 }) {
   const [review, setReview] = createSignal<{
@@ -256,6 +258,9 @@ export function EngineSelector(props: {
       >
         {(_stamp) => (
           <AgentPicker
+            cliSettings={props.cliSettings}
+            refresh={props.refresh}
+            enableTools={props.access?.rights.approve ? props.enableTools : undefined}
             triggerRef={props.triggerRef}
             agents={agents()}
             active={active()}

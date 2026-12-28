@@ -7,6 +7,15 @@ use std::os::unix::fs::PermissionsExt;
 
 #[test]
 fn retries_launch_exactly_two_registered_fake_providers_on_distinct_tasks() {
+    launch_workers(false);
+}
+
+#[test]
+fn bot_workers_keep_their_owner_with_a_live_freebuff_terminal() {
+    launch_workers(true);
+}
+
+fn launch_workers(with_terminal: bool) {
     let mut rig = AutoRig::new(Approval::Always);
     let root = rig.meta.root.as_deref().unwrap();
     let owner = Owner::Bot(
@@ -40,7 +49,13 @@ fn retries_launch_exactly_two_registered_fake_providers_on_distinct_tasks() {
     let mut runs = vec![];
     {
         let mut host = rig.workers.lock().unwrap();
-        host.coordinators.clear();
+        if with_terminal {
+            let terminal = host.coordinators.get_mut(&rig.space).unwrap();
+            terminal.provider = Some("freebuff".into());
+            assert!(terminal.live);
+        } else {
+            host.coordinators.clear();
+        }
         host.bots.insert(
             rig.space.clone(),
             delegation::Board::new(owner.clone(), rig.epoch as u32),
@@ -115,8 +130,9 @@ fn retries_launch_exactly_two_registered_fake_providers_on_distinct_tasks() {
                         &s.request_id,
                         &team,
                         Some(s),
-                        None,
+                        with_terminal.then_some(Owner::Terminal(2)),
                     )?;
+                    assert_eq!(bound.as_ref(), Some(&owner));
                     let scope = ReviewScope {
                         root,
                         session: &session,

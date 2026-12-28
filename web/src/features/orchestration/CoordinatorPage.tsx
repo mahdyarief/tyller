@@ -1,7 +1,6 @@
 import { Button } from "@/ui/button";
 import { createEffect, Show } from "solid-js";
 import { CoordinatorChat } from "./CoordinatorChat";
-import { FreebuffTerminal } from "./FreebuffTerminal";
 import { ApprovalMode } from "./ApprovalMode";
 import RulesRow from "./RulesRow";
 import { AllowedNotice } from "./TaskRow";
@@ -24,9 +23,6 @@ export default function CoordinatorPage(props: {
       aria-label="Coordinator"
       class="flex min-w-0 flex-col gap-2 empty:hidden"
     >
-      <Show when={props.chat && (part === "menu" || part === "rules")}>
-        <FreebuffTerminal session={session} />
-      </Show>
       <Show when={part !== "advanced"}>
         <Show when={part !== "rules"}>
           <ApprovalMode
