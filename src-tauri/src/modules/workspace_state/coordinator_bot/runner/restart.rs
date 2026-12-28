@@ -1,7 +1,7 @@
 use super::*;
 
 const CHECK: &str = concat!(
-    "Your reply stopped. First use read tools to inspect the latest action and any running work. ",
+    "Your reply stopped. Commands may already have run. First use read tools to inspect the latest action and any running work. ",
     "Skip completed actions. Continue the remaining task. ",
     "Ask before proceeding if the result or permission is unclear."
 );
@@ -29,6 +29,8 @@ impl Writer {
             host: None,
             blocked: recovery.read_only,
             draining: false,
+            #[cfg(target_os = "linux")]
+            reviews: Vec::new(),
         };
         if !writer.blocked {
             writer.index_answers(&recovery.queued)?;
@@ -67,7 +69,11 @@ impl Writer {
 
     pub(super) fn awaiting_continue(&self) -> bool {
         self.queue.front().is_some_and(|job| !job.continuing)
-            && !matches!(self.journal.interruption(), Ok(None))
+            && match self.journal.interruption() {
+                Ok(Some(cut)) => !self.selection.before_clear(&cut.turn),
+                Ok(None) => false,
+                Err(_) => true,
+            }
     }
 
     fn rebuild(
@@ -159,7 +165,8 @@ impl Writer {
         let Some(cut) = self.journal.interruption()? else {
             return Err(STALE.into());
         };
-        if self.active.is_some()
+        if (manual.is_none() && self.selection.before_clear(&cut.turn))
+            || self.active.is_some()
             || self.draining
             || self.queue.iter().any(|j| j.continuing)
             || manual

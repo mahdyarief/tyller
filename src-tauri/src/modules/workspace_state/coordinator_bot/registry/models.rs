@@ -54,7 +54,15 @@ pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
 }
 
 pub(super) type Discover = fn(ChatEngine) -> Result<Vec<ChatModel>, String>;
-fn discover(engine: ChatEngine) -> Result<(Key, Discover), String> {
+fn discover(c: &Context, engine: ChatEngine) -> Result<(Key, Discover), String> {
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if access::full(c) && engine.entry().is_some_and(|e| e.profile.is_some()) {
+        return Ok((
+            (full::binary(engine).ok_or(FAILED)?, "full"),
+            full::discover,
+        ));
+    }
+    let _ = c;
     (engine.entry().ok_or(FAILED)?.catalog)(engine)
 }
 
@@ -67,14 +75,18 @@ pub(super) fn native(engine: ChatEngine) -> Result<(Key, Discover), String> {
     Err(FAILED.into())
 }
 
-pub(in super::super) fn list(engine: ChatEngine, for_turn: bool) -> Result<Vec<ChatModel>, String> {
+pub(in super::super) fn list(
+    c: &Context,
+    engine: ChatEngine,
+    for_turn: bool,
+) -> Result<Vec<ChatModel>, String> {
     let index = entries().position(|e| e.id == engine).ok_or(FAILED)?;
     // A waiter only shares discovery for this registered adapter. The launcher
     // invalidates changed binary/helper stamps before any cached result is used.
     let mut slot = CACHE[index].lock().map_err(|_| FAILED)?;
-    let (key, probe) = discover(engine)?;
+    let (key, probe) = discover(c, engine)?;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if engine == ChatEngine::OpenClaude {
+    if key.1 != "full" && engine == ChatEngine::OpenClaude {
         if let Some(model) = launch::extra::provider::model().map_err(|_| FAILED)? {
             *slot = None;
             return Ok(vec![model]);
@@ -117,7 +129,7 @@ pub(in super::super) fn image_support(
 }
 fn cached_rows(c: &Context, engine: ChatEngine, for_turn: bool) -> Vec<ChatModel> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if engine == ChatEngine::OpenClaude {
+    if !access::full(c) && engine == ChatEngine::OpenClaude {
         match launch::extra::provider::model() {
             Ok(Some(model)) => return filter(c, engine, vec![model]).unwrap_or_default(),
             Err(()) => return vec![],
@@ -136,7 +148,7 @@ fn cached_rows(c: &Context, engine: ChatEngine, for_turn: bool) -> Vec<ChatModel
     else {
         return vec![];
     };
-    if !discover(engine).is_ok_and(|(key, _)| key == hit.key) {
+    if !discover(c, engine).is_ok_and(|(key, _)| key == hit.key) {
         return vec![];
     }
     let rows = hit.rows.clone().unwrap_or_default();
@@ -145,7 +157,7 @@ fn cached_rows(c: &Context, engine: ChatEngine, for_turn: bool) -> Vec<ChatModel
 }
 
 pub(in super::super) fn allowed(c: &Context, engine: ChatEngine) -> Result<Vec<ChatModel>, String> {
-    filter(c, engine, list(engine, false)?)
+    filter(c, engine, list(c, engine, false)?)
 }
 
 fn filter(
@@ -171,8 +183,12 @@ pub(in super::super) fn probe_effort(
     {
         return Ok(());
     }
-    let (key, _) = discover(engine)?;
-    let rows = launch::discover_selected(engine, Some(id))?;
+    let (key, _) = discover(c, engine)?;
+    let rows = if key.1 == "full" {
+        full::probe(engine, Some(id))?
+    } else {
+        launch::discover_selected(engine, Some(id))?
+    };
     let row = rows
         .into_iter()
         .find(|m| m.id == id && !m.probe)
@@ -199,9 +215,13 @@ pub(in super::super) fn validate_effort(
     model: Option<&str>,
     value: &str,
 ) -> Result<(), String> {
-    if filter(c, engine, list(engine, true)?)?.iter().any(|row| {
-        model.map_or(row.default_model, |id| row.id == id) && row.efforts.iter().any(|v| v == value)
-    }) {
+    if filter(c, engine, list(c, engine, true)?)?
+        .iter()
+        .any(|row| {
+            model.map_or(row.default_model, |id| row.id == id)
+                && row.efforts.iter().any(|v| v == value)
+        })
+    {
         Ok(())
     } else {
         Err("effort_refused".into())
@@ -216,7 +236,7 @@ pub(in super::super) fn validate(
     engine.entry().ok_or("engine_unavailable")?;
     if let Some(id) = model {
         if !valid(engine, id)
-            || !list(engine, true)
+            || !list(c, engine, true)
                 .and_then(|rows| filter(c, engine, rows))
                 .is_ok_and(|rows| rows.iter().any(|r| r.id == id))
         {
@@ -227,7 +247,7 @@ pub(in super::super) fn validate(
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-mod wire;
+pub(in super::super) mod wire;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(super) use wire::{claude, codex, openclaude};
 

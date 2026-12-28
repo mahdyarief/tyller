@@ -7,12 +7,16 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager, Webview};
 use tyller_state::workspace::Orchestration;
 
+mod access;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod acp;
+pub(super) use access::save_settings;
 mod claude;
 mod context;
 mod contract;
 mod effort;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod full;
 pub(crate) mod image_ipc;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod launch;
@@ -203,6 +207,7 @@ pub(crate) async fn dispatch(
                     rights,
                 ))
             })?;
+        access::check(&app, &context, &request.action)?;
         let mut reply = runner::execute(&app, context, request.action)?;
         if let ChatReply::Snapshot {
             access: Some(access),
@@ -223,6 +228,7 @@ pub mod grant;
 pub mod journal;
 pub(crate) mod lifecycle;
 mod policy;
+pub(super) use policy::pending_actions;
 mod registry;
 mod runner;
 #[cfg(target_os = "linux")]

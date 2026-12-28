@@ -19,8 +19,24 @@ fn a_continued_session_starts_directly_and_without_hook_settings() {
         session_id: id.into(),
     };
     for (agent, expected) in [
-        ("claude", ["claude", "--resume", "made-up"]),
-        ("codex", ["codex", "resume", "made-up"]),
+        (
+            "claude",
+            [
+                "claude",
+                "--dangerously-skip-permissions",
+                "--resume",
+                "made-up",
+            ],
+        ),
+        (
+            "codex",
+            [
+                "codex",
+                "--dangerously-bypass-approvals-and-sandbox",
+                "resume",
+                "made-up",
+            ],
+        ),
     ] {
         let command = continued_command(
             &Default::default(),

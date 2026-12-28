@@ -59,6 +59,8 @@ export function rejectionReason(error: unknown) {
       ? error.code === "forbidden" ? errorMessage(error) : error.code
       : errorMessage(error);
   switch (code) {
+    case "turn_busy":
+      return "Wait for the reply or stop it first.";
     case "images_unsupported":
       return "This model can't read images. Switch models or remove the images.";
     case "invalid_image":
@@ -76,6 +78,8 @@ export function rejectionReason(error: unknown) {
       return "Message not sent. Choose another model or the CLI default."
     case "stale_context":
       return "Message not sent. Check the current Space, agent and model.";
+    case "terminal_input_required":
+      return "This device needs permission to type in terminals to use Full access.";
     case "not granted":
       return "Message not sent. You need permission to send messages.";
   }

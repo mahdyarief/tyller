@@ -45,13 +45,19 @@ trait Host: Send + Sync {
     ) -> Result<(), String> {
         Err(STALE.into())
     }
+    fn terminal(&self, _: &Context) -> bool {
+        false
+    }
     fn available(&self, engine: ChatEngine) -> bool;
     fn catalog(&self) -> Vec<ChatEngine>;
     fn bridge_available(&self) -> bool {
         true
     }
-    fn ready(&self, c: &Context, engine: ChatEngine) -> bool {
+    fn installed(&self, _c: &Context, engine: ChatEngine) -> bool {
         self.available(engine)
+    }
+    fn ready(&self, c: &Context, engine: ChatEngine) -> bool {
+        self.installed(c, engine)
             && (self.bridge_available() || self.policy(c, engine).is_ok_and(|p| !p.mcp))
     }
     fn cli_only(&self, _engine: ChatEngine) -> bool {
@@ -88,6 +94,8 @@ struct Writer {
     host: Option<std::sync::Weak<dyn Host>>,
     blocked: bool,
     draining: bool,
+    #[cfg(target_os = "linux")]
+    reviews: Vec<String>,
 }
 
 impl Writer {
@@ -97,6 +105,15 @@ impl Writer {
         item: ChatItem,
         durability: Durability,
     ) -> Result<(), String> {
+        self.append_seq(turn, item, durability).map(|_| ())
+    }
+
+    fn append_seq(
+        &mut self,
+        turn: Option<&str>,
+        item: ChatItem,
+        durability: Durability,
+    ) -> Result<u64, String> {
         let record = ChatRecord {
             version: 1,
             seq: 0,
@@ -106,10 +123,11 @@ impl Writer {
             request: None,
             source: if matches!(
                 item,
-                ChatItem::MemoryUpdated {
-                    author: Some(MemoryAuthor::You),
-                    ..
-                }
+                ChatItem::NewConversation
+                    | ChatItem::MemoryUpdated {
+                        author: Some(MemoryAuthor::You),
+                        ..
+                    }
             ) {
                 "you"
             } else {
@@ -121,7 +139,7 @@ impl Writer {
             item,
         };
         match self.journal.append(record, durability) {
-            Ok(_) => Ok(()),
+            Ok(seq) => Ok(seq),
             Err(_) => {
                 self.blocked = true;
                 Err(BLOCKED.into())
@@ -158,6 +176,8 @@ impl Writer {
         if let Some(active) = &mut self.active {
             if !active.stopped {
                 active.stopped = true;
+                #[cfg(target_os = "linux")]
+                policy::cancel_reviews(&mut self.reviews);
                 if host.revoke(&active.key).is_err() {
                     self.blocked = true;
                     return Err(BLOCKED.into());
@@ -334,6 +354,9 @@ impl Writer {
                 text,
                 close,
             } => return self.answer_task(host, c, task, revision, text, close),
+            ChatAction::SendMessage { ref text, .. } if selection::is_clear(text) => {
+                return self.new_conversation(&c);
+            }
             ChatAction::SendMessage { .. } => return self.submit(host, c, action),
             ChatAction::ContinueReply { turn, .. } => {
                 self.continue_reply(host, Some((c, &turn)))?;
@@ -435,9 +458,12 @@ fn dispatch_slot(
     if let Some(engine) = writer.probe_for(&action) {
         let revision = writer.selection.revision;
         drop(guard);
-        if host.catalog().contains(&engine) && host.available(engine) {
-            let _ =
-                registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
+        if host.catalog().contains(&engine) && host.installed(&c, engine) {
+            let _ = registry::models::list(
+                &c,
+                engine,
+                matches!(action, ChatAction::SendMessage { .. }),
+            );
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             if let ChatAction::ListModels {
                 model: Some(id), ..

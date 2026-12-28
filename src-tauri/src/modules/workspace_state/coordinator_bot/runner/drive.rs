@@ -5,7 +5,7 @@ const PERIOD: Duration = Duration::from_millis(150);
 const POLL: Duration = Duration::from_millis(40);
 const GRACE: Duration = Duration::from_millis(400);
 
-fn activity_time() -> u64 {
+pub(super) fn activity_time() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -324,6 +324,12 @@ fn pump(
             }
             Ok(Some(Event::Ended(outcome))) => return Ok(outcome),
             Ok(None) => (),
+            Err(e)
+                if job.policy.full
+                    && matches!(e.as_str(), "invalid_engine_response" | "invalid_frame") =>
+            {
+                return Ok(Outcome::Failed("engine_startup_failed".into()))
+            }
             Err(e) if known_reason(&e).is_some() => return Ok(Outcome::Failed(e)),
             Err(_) if !started => return Ok(Outcome::Failed("engine_startup_failed".into())),
             _ => return Ok(Outcome::Uncertain),

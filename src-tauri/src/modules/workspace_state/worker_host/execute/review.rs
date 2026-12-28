@@ -184,3 +184,18 @@ pub(super) fn stop_run(
 
     Ok(host.snapshot(&view))
 }
+
+pub(super) fn waiting(host: &Workers, admission: Admission<'_>) -> Value {
+    let Admission {
+        req,
+        session,
+        permissions,
+        manage,
+        ..
+    } = admission;
+    let mut waiting = host.waiting(&req.space_id, Some((&session, permissions)));
+    if manage && permissions.allows(Permission::Assign) && permissions.allows(Permission::Approve) {
+        waiting += coordinator_bot::pending_actions(&req.space_id, req.activation_epoch);
+    }
+    json!({"waiting":waiting})
+}

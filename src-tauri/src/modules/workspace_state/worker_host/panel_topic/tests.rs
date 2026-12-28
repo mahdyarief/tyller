@@ -305,6 +305,7 @@ fn approval_and_allowance_state_move_the_revision() {
         &team_path,
         Team {
             mcp: true,
+            approval: Some(Approval::Ask),
             coordinator: Some(CoordinatorSettings {
                 provider: Some("claude".into()),
                 ..Default::default()

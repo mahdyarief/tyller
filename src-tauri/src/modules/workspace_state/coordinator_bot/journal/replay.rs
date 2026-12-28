@@ -29,20 +29,11 @@ impl Index {
                     .as_ref()
                     .is_none_or(|t| self.active.as_ref() == Some(t));
         }
-        if let ChatItem::Choice { pending, .. } = r.item {
-            return r.turn.is_none()
-                && r.request.is_none()
-                && r.source == "host"
-                && (pending
-                    || (self.active.is_none()
-                        && self.queued.is_empty()
-                        && self.engine.unwrap_or(registry::DEFAULT) == r.engine
-                        && self.generation < u64::MAX));
-        }
-        if let ChatItem::EngineChanged { generation, .. } = r.item {
-            return self.active.is_none()
-                && self.queued.is_empty()
-                && self.generation.checked_add(1) == Some(generation);
+        if matches!(
+            r.item,
+            ChatItem::Choice { .. } | ChatItem::NewConversation | ChatItem::EngineChanged { .. }
+        ) {
+            return self.valid_change(r);
         }
         let Some(t) = r.turn.as_ref() else {
             return matches!(&r.item, ChatItem::Worker {run,task,summary}
@@ -92,6 +83,14 @@ impl Index {
         self.revision = r.revision;
         self.index_tool(r);
         self.restart.track(r, &self.choices);
+        if matches!(r.item, ChatItem::NewConversation) {
+            self.choices.conversation.start_at(
+                r.seq,
+                self.choices.floor,
+                self.restart.interrupted.as_ref(),
+            );
+            self.choices.floor = r.seq;
+        }
         match r.item {
             ChatItem::Choice {
                 ref effort,

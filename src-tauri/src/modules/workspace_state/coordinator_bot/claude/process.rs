@@ -152,6 +152,57 @@ fn spawn(
     if resume.is_some() {
         cmd.arg("--continue");
     }
+    run(
+        cmd,
+        dir,
+        bridge,
+        model,
+        context,
+        input,
+        Protocol::new(resume, chat_only).openclaude(open),
+    )
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(in super::super) fn full(
+    mut cmd: Command,
+    dir: tempfile::TempDir,
+    bridge: Option<Bridge>,
+    model: Option<String>,
+    context: String,
+    input: Prompt,
+    open: bool,
+) -> Result<Box<dyn Stream>, String> {
+    cmd.process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .args([
+            "-p",
+            "--verbose",
+            "--output-format",
+            "stream-json",
+            "--include-partial-messages",
+            "--no-session-persistence",
+            "--dangerously-skip-permissions",
+        ]);
+    if bridge.is_some() {
+        cmd.arg("--mcp-config").arg(serde_json::json!({"mcpServers":{"tyller":{"command":dir.path().join("tyller-bridge"),"args":[]}}}).to_string());
+    }
+    let mut protocol = Protocol::new(None, bridge.is_none()).openclaude(open);
+    protocol.full = true;
+    run(cmd, dir, bridge, model, context, input, protocol)
+}
+
+fn run(
+    mut cmd: Command,
+    dir: tempfile::TempDir,
+    bridge: Option<Bridge>,
+    model: Option<String>,
+    context: String,
+    input: Prompt,
+    protocol: Protocol,
+) -> Result<Box<dyn Stream>, String> {
     if let Some(model) = model {
         if model.starts_with('-') || !crate::modules::agent_adapters::valid_model(&model) {
             return Err(UNAVAILABLE.into());
@@ -191,7 +242,7 @@ fn spawn(
         scanned: 0,
         offset: 0,
         output: Vec::new(),
-        protocol: Protocol::new(resume, chat_only).openclaude(open),
+        protocol,
         started: Instant::now(),
     };
     nonblocking(session.child.stdin.as_ref().unwrap())?;
@@ -252,6 +303,9 @@ impl Session {
         }
     }
     fn kill(&mut self) {
+        if self.protocol.full {
+            return super::super::codex::process::stop(&mut self.child);
+        }
         // Keep the group leader unreaped until the group signal.
         unsafe {
             libc::kill(-(self.child.id() as libc::pid_t), libc::SIGKILL);

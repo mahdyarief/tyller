@@ -21,8 +21,13 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
         }));
     }
     let mut entry = tool(op)?;
+    if matches!(op, "agent_spawn" | "agent_assign") {
+        entry["inputSchema"]["properties"]["brief"]["description"] = json!(
+            "Start with the exact Space-relative repository folder from the original request, even after a short approval. Include the goal, checks and authorized actions."
+        );
+    }
     match op {
-        "agent_spawn" => entry["description"] = json!("Propose one named worker with provider and brief. Reuse a free worker with agent_assign where possible. Propose independent jobs together (up to four). Report what started or needs approval and end the turn. Worker reports trigger review when enabled. Never poll."),
+        "agent_spawn" => entry["description"] = json!("Propose a worker immediately for repository, command, git, PR or web work. Include provider, goal, relative folder, checks and authorized actions. Reuse free workers via agent_assign. Up to four independent proposals. Report status and stop. Never poll."),
         "task_create" => {
             entry["inputSchema"]["properties"] = json!({
                 "title":text(80), "note":note(), "doneMeans":note(),
@@ -57,4 +62,17 @@ fn only_the_private_catalog_offers_owner_decisions() {
         catalog_tool("task_create", false).unwrap()["inputSchema"]["properties"]["brief"]
             .is_object()
     );
+}
+
+#[test]
+fn coordinator_briefs_identify_the_repository_for_new_and_reused_workers() {
+    for op in ["agent_spawn", "agent_assign"] {
+        let entry = catalog_tool(op, true).unwrap();
+        let brief = &entry["inputSchema"]["properties"]["brief"];
+        assert!(brief["description"]
+            .as_str()
+            .unwrap()
+            .contains("repository folder"));
+        assert_eq!(brief["maxLength"], 8192);
+    }
 }

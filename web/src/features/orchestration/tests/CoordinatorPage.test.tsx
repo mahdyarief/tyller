@@ -1,6 +1,7 @@
 import {
   cleanup,
   fireEvent,
+  screen,
   render,
   waitFor,
 } from "@solidjs/testing-library";
@@ -229,4 +230,20 @@ it("shows no approval mode on an old host", async () => {
     },
   });
   expect(view.queryByRole("button", { name: /^Worker approval/ })).toBeNull();
+});
+
+it("defaults to full access and saves Limited without losing team settings", async () => {
+  const initial = { runs: [], canManage: true, mcp: true };
+  const { view, send } = await mount({ initial, handle: withTeam(initial, storedTeam) });
+  const access = view.getByRole("button", { name: /^Access/ });
+  expect(access.textContent).toBe("Full access");
+  fireEvent.click(access);
+  flush();
+  await vi.dynamicImportSettled();
+  flush();
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Limited" }), { key: "Enter" });
+  await waitFor(() => expect(kinds(send)).toContain("saveSettings"));
+  expect(send.mock.calls.find(([r]) => r.kind === "saveSettings")![0]).toMatchObject({
+    team: { ...storedTeam, access: "limited" },
+  });
 });

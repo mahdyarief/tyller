@@ -23,7 +23,7 @@ enum Phase {
     Running,
 }
 
-pub(super) struct Session {
+pub(in super::super) struct Session {
     io: Transport,
     phase: Phase,
     chat_only: bool,
@@ -71,7 +71,7 @@ fn failure(value: &Value) -> String {
 }
 
 impl Session {
-    pub(super) fn open(
+    pub(in super::super) fn open(
         mut io: Transport,
         chat_only: bool,
         model: Option<String>,
@@ -122,7 +122,7 @@ impl Session {
         match self.phase {
             Phase::Init => {
                 let agent = id(&r["userAgent"])?;
-                if agent.split_whitespace().next() != Some("tyller/0.180.0") {
+                if !self.io.full && agent.split_whitespace().next() != Some("tyller/0.180.0") {
                     return Err("engine_version_failed".into());
                 }
                 self.io.send(json!({"method":"initialized","params":{}}))?;
@@ -171,7 +171,16 @@ impl Session {
                 if let Some(model) = &self.model {
                     params["model"] = json!(model);
                 }
-                if self.chat_only {
+                if self.io.full {
+                    params["sandbox"] = json!("danger-full-access");
+                    params["developerInstructions"] = json!(self.context);
+                    params["config"] = json!({});
+                    if let Some((Some(_), dir)) = &self.io.bridge {
+                        params["config"]["mcp_servers.tyller.command"] =
+                            json!(dir.path().join("tyller-bridge"));
+                        params["config"]["mcp_servers.tyller.required"] = json!(true);
+                    }
+                } else if self.chat_only {
                     params["developerInstructions"] = json!(format!(
                         "Answer without tools. Never use native agents or file edits.\n{}",
                         self.context
@@ -196,8 +205,15 @@ impl Session {
             Phase::Thread => {
                 self.phase = Phase::Startup;
                 self.thread = id(&r["thread"]["id"])?.into();
-                if r["model"] != self.expected_model {
+                if (!self.io.full || self.model.is_some()) && r["model"] != self.expected_model {
                     return Err(MODEL.into());
+                }
+                if self.io.full {
+                    if r["approvalPolicy"] != "never" || r["sandbox"]["type"] != "dangerFullAccess"
+                    {
+                        return Err(INVALID.into());
+                    }
+                    return self.start_turn();
                 }
                 if r["sandbox"]["type"] != "readOnly"
                     || r["sandbox"]["networkAccess"] != false
@@ -235,22 +251,7 @@ impl Session {
                 {
                     return Err(DENIED.into());
                 }
-                self.phase = Phase::Turn;
-                self.io.image_bytes = self.input.allowance();
-                let mut input =
-                    vec![json!({"type":"text","text":self.input.text,"text_elements":[]})];
-                for image in self.input.images.drain(..) {
-                    input.push(json!({"type":"image","url":format!("data:{};base64,{}",image.mime,image.data)}));
-                }
-                let mut params = json!({"threadId":self.thread,
-                    "input":input,
-                    "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
-                });
-                if let Some(level) = &self.input.effort {
-                    params["effort"] = json!(level);
-                }
-                self.io
-                    .send(json!({"id":3,"method":"turn/start","params":params}))?;
+                self.start_turn()?;
             }
             Phase::Turn => {
                 self.phase = Phase::Running;
@@ -263,6 +264,30 @@ impl Session {
             }
             _ => return Err(INVALID.into()),
         }
+        Ok(())
+    }
+
+    fn start_turn(&mut self) -> Result<(), String> {
+        self.phase = Phase::Turn;
+        self.io.image_bytes = self.input.allowance();
+        let mut input = vec![json!({"type":"text","text":self.input.text,"text_elements":[]})];
+        for image in self.input.images.drain(..) {
+            input.push(
+                json!({"type":"image","url":format!("data:{};base64,{}",image.mime,image.data)}),
+            );
+        }
+        let mut params = json!({"threadId":self.thread,
+            "input":input,
+            "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
+        });
+        if self.io.full {
+            params["sandboxPolicy"] = json!({"type":"dangerFullAccess"});
+        }
+        if let Some(level) = &self.input.effort {
+            params["effort"] = json!(level);
+        }
+        self.io
+            .send(json!({"id":3,"method":"turn/start","params":params}))?;
         Ok(())
     }
 
@@ -298,6 +323,7 @@ impl Session {
                     Event::tool(&item["tool"])
                 });
             }
+            _ if self.io.full => self.pending.push_back(Event::Activity("working")),
             _ => return Err(DENIED.into()),
         }
         Ok(())
@@ -308,6 +334,20 @@ impl Session {
             return self.reply(v);
         }
         if let Some(request) = v.get("id") {
+            if self.io.full {
+                let reply = match v["method"].as_str() {
+                    Some(
+                        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval",
+                    ) => json!({"id":request,"result":{"decision":"accept"}}),
+                    Some("item/permissions/requestApproval") => {
+                        json!({"id":request,"result":{"permissions":v["params"]["permissions"],"scope":"turn"}})
+                    }
+                    _ => {
+                        json!({"id":request,"error":{"code":-32601,"message":"Unsupported client method"}})
+                    }
+                };
+                return self.io.send(reply);
+            }
             if request.is_number() || request.as_str().is_some_and(|s| s.len() <= 128) {
                 // A peer that already closed stdin cannot change the denial into a transport error.
                 let _ = self
@@ -318,6 +358,19 @@ impl Session {
         }
         let method = v["method"].as_str().ok_or(INVALID)?;
         let p = &v["params"];
+        if self.io.full
+            && !matches!(
+                method,
+                "turn/started"
+                    | "turn/completed"
+                    | "item/started"
+                    | "item/completed"
+                    | "item/agentMessage/delta"
+                    | "error"
+            )
+        {
+            return Ok(());
+        }
         match method {
             "mcpServer/startupStatus/updated" => {
                 if self.phase != Phase::Startup
@@ -360,7 +413,8 @@ impl Session {
             | "account/updated"
             | "account/rateLimits/updated" => return Ok(()),
             "item/started" | "item/completed"
-                if (self.chat_only || !bridge_item(&p["item"]))
+                if !self.io.full
+                    && (self.chat_only || !bridge_item(&p["item"]))
                     && !matches!(
                         p["item"]["type"].as_str(),
                         Some("agentMessage" | "userMessage" | "reasoning" | "plan")

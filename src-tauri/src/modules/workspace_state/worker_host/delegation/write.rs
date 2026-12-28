@@ -17,7 +17,11 @@ pub(in super::super::super) fn bot_write(
     if !pref.enabled || root != key.root || u64::from(pref.activation_epoch) != *epoch {
         return Err("stale_context".into());
     }
-    let team = team_store::load(&team_store::path(&s.path, &key.id, &root)?)?;
+    let mut team = team_store::load(&team_store::path(&s.path, &key.id, &root)?)?;
+    // Apply the turn policy to this bot only. Keep the stored preference for Limited.
+    if team.full_access() {
+        team.approval = Some(Approval::Always);
+    }
     if !team.mcp
         || !matches!(
             op,

@@ -27,7 +27,7 @@ function recovery(reason: string | null | undefined, agent: string) {
     case "not_delivered":
       return "Your message was not delivered.";
     case "effect_uncertain":
-      return "An action was in progress. Its outcome is unknown. Check history and Tasks before taking further action.";
+      return "An action was in progress. Its outcome is unknown. Commands may already have run. Check history and Tasks before taking further action.";
     case "network_unavailable":
       return "Check your connection.";
     case "image_unavailable":
@@ -66,7 +66,7 @@ function recovery(reason: string | null | undefined, agent: string) {
       return "Agent commands are incompatible. Install matching versions of Tyller and tyller-cli, then restart.";
     case "engine_launch_failed":
     case "engine_startup_failed":
-      return `${agent} did not finish starting. Check that its CLI runs in a terminal or choose another agent.`;
+      return `${agent} could not start or returned an incompatible response. Check that its CLI runs in a terminal or choose another agent.`;
     case "engine_unavailable":
       return `${agent} couldn’t start. Check its installation or choose another agent.`;
     default:
@@ -176,6 +176,7 @@ function Details(props: { row: HistoryEntry; memory?: Memory }) {
 export function HistoryRow(
   props: Omit<import("./Events").ReviewProps, "resume"> & {
     scope?: Scope;
+    canApprove?: boolean;
     visible?: boolean;
     activity?: string | null;
     resume?: (target: string | import("@/core/bindings").FollowReview) => void;
@@ -252,6 +253,12 @@ export function HistoryRow(
   };
   return (
     <article data-last-seq={row().lastSeq} class={`flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
+      <Show when={row().record.item.kind === "newConversation"}>
+        <div class="flex items-center gap-3 text-koma-dim before:flex-1 before:border-t before:border-koma-border after:flex-1 after:border-t after:border-koma-border">
+          New conversation
+          <time>{clock.format(row().record.timestampMs)}</time>
+        </div>
+      </Show>
       <Show when={marker()}>
         {(change) => (
           <div class="border-y border-koma-border py-2 text-center text-xs text-koma-dim">
@@ -368,7 +375,7 @@ export function HistoryRow(
         <p class="text-koma-dim">
           {row().state === "cancelled"
             ? "Reply stopped"
-            : "Waiting for approval"}
+            : props.canApprove ? "Waiting for your approval" : "Waiting for approval from the Space owner"}
         </p>
       </Show>
       <Show when={row().mindMap}>

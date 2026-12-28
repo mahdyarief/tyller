@@ -46,7 +46,7 @@ const actions: Record<string, string> = {
     "Tyller could not prepare the isolated engine directory.",
   engine_spawn_failed: "The Python 3 engine supervisor could not start.",
   engine_tool_mismatch: "The local tool list does not match this version of Tyller.",
-  engine_startup_failed: "The engine did not complete its startup handshake.",
+  engine_startup_failed: "The CLI could not start or returned an incompatible response. Check its protocol and retry.",
   engine_launch_failed: "Tyller could not initialize the engine process.",
   engine_version_failed:
     "The CLI reported an unexpected version during startup.",
@@ -79,6 +79,7 @@ const sharingOptions: [boolean, string][] = [
 ];
 
 export function EngineSelector(props: {
+  fullAccess?: boolean;
   snapshot: ChatSnapshot_Serialize;
   disabled: boolean;
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
@@ -269,6 +270,7 @@ export function EngineSelector(props: {
       >
         {(_stamp) => (
           <AgentPicker
+            fullAccess={props.fullAccess}
             triggerRef={props.triggerRef}
             agents={agents()}
             active={active()}

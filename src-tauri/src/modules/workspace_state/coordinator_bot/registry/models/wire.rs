@@ -8,6 +8,7 @@ use std::{
 
 struct Probe {
     child: Child,
+    full: bool,
     deadline: Instant,
     pending: Vec<u8>,
     remaining: usize,
@@ -15,6 +16,9 @@ struct Probe {
 
 impl Drop for Probe {
     fn drop(&mut self) {
+        if self.full {
+            return super::super::super::codex::process::stop(&mut self.child);
+        }
         // The unreaped leader owns this private process group.
         unsafe {
             libc::kill(-(self.child.id() as i32), libc::SIGKILL);
@@ -34,6 +38,7 @@ impl Probe {
             .map_err(|_| FAILED)?;
         let probe = Self {
             child,
+            full: super::super::super::full::supervised(cmd),
             deadline: Instant::now() + Duration::from_secs(8),
             pending: vec![],
             remaining: 512 * 1024,
@@ -133,16 +138,21 @@ fn append(rows: &mut Vec<ChatModel>, values: &Value, key: &str) -> Result<(), St
 }
 
 pub(in super::super) fn codex(mut cmd: Command) -> Result<Vec<ChatModel>, String> {
-    let mut p = Probe::open(cmd.args(["app-server", "--stdio"]))?;
+    cmd.arg("app-server");
+    if !super::super::super::full::supervised(&cmd) {
+        cmd.arg("--stdio");
+    }
+    let mut p = Probe::open(&mut cmd)?;
     p.send(json!({"id":1,"method":"initialize","params":{
         "clientInfo":{"name":"tyller","version":env!("CARGO_PKG_VERSION")},
         "capabilities":{"experimentalApi":false}
     }}))?;
     let init = p.receive(|v| v["id"] == 1)?;
-    if init["result"]["userAgent"]
-        .as_str()
-        .and_then(|s| s.split_whitespace().next())
-        != Some("tyller/0.180.0")
+    if !p.full
+        && init["result"]["userAgent"]
+            .as_str()
+            .and_then(|s| s.split_whitespace().next())
+            != Some("tyller/0.180.0")
     {
         return Err(FAILED.into());
     }
@@ -176,9 +186,22 @@ fn stream_models(
     flags: &[&str],
     subtype: &str,
 ) -> Result<Vec<ChatModel>, String> {
-    cmd.args(&flags[..flags.len() - 2])
-        .arg(r#"{"mcpServers":{}}"#)
-        .args(["--input-format", "stream-json"]);
+    if super::super::super::full::supervised(&cmd) {
+        cmd.args([
+            "-p",
+            "--verbose",
+            "--output-format",
+            "stream-json",
+            "--input-format",
+            "stream-json",
+            "--no-session-persistence",
+            "--dangerously-skip-permissions",
+        ]);
+    } else {
+        cmd.args(&flags[..flags.len() - 2])
+            .arg(r#"{"mcpServers":{}}"#)
+            .args(["--input-format", "stream-json"]);
+    }
     let mut p = Probe::open(&mut cmd)?;
     p.send(json!({"type":"control_request","request_id":"models","request":{"subtype":subtype}}))?;
     let frame =
@@ -256,7 +279,7 @@ print(json.dumps(dict(type="control_response",response=dict(subtype="success",re
             let result = if !(entry.available)() {
                 "unverified or unavailable".to_owned()
             } else {
-                list(entry.id, false)
+                launch::discover(entry.id)
                     .map(|rows| format!("{} models", rows.len()))
                     .unwrap_or_else(|_| "default only".into())
             };

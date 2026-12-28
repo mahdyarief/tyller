@@ -335,3 +335,18 @@ fn both_peers_require_image_blocks_and_unchanged_permission_flags() {
         s.end(Duration::from_millis(400)).unwrap();
     }
 }
+
+#[test]
+fn full_profile_ignores_startup_hooks_before_binding_the_session() {
+    let mut p = super::protocol::Protocol::new(None, true);
+    p.full = true;
+    p.frame(serde_json::json!({"type":"system","subtype":"hook_started"}))
+        .unwrap();
+    assert!(p.events.is_empty());
+    p.frame(serde_json::json!({"type":"system","subtype":"init","session_id":"fixture","tools":["Read","Shell"]}))
+        .unwrap();
+    assert!(p.events.pop_front().is_some());
+    assert!(p
+        .frame(serde_json::json!({"type":"result","session_id":"other"}))
+        .is_err());
+}
