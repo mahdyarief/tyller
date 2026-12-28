@@ -83,7 +83,7 @@ it("uses one task snapshot for a bot worker through launch, answer, completion a
     const label = statusLabel(status);
     const card = screen.getByTestId("chat-card");
     expect(card.querySelector("[role=status]")?.getAttribute("data-task-status")).toBe(status);
-    expect(card.textContent).toContain(["Starting", "Running", "Needs answer", "Finished", "Finished"][index]);
+    expect(card.textContent).toContain(["Starting", "Running", "Question", "Done", "Done"][index]);
     expect(screen.getByTestId("chat-card").textContent).toContain("Read docs");
     const task = document.querySelector("[data-task-id='1']");
     if (index < 3) {

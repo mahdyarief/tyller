@@ -1,5 +1,5 @@
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, createEffect, Show } from "solid-js";
 import { Button } from "@/ui/button";
 import type {
   FinishedTask,
@@ -9,46 +9,14 @@ import type {
 } from "../WorkerPanel";
 import type { HistoryEntry } from "./history";
 
-import { workerStatus } from "../workerStatus";
+import { TaskPill } from "../TaskPill";
+import { quietWorker, workerStatus } from "../workerStatus";
 import { startReason } from "../StartWait";
 import { ChatMarkdown } from "./ChatMarkdown";
 
-export function activeWorker(session?: WorkerSession) {
-  const tasks = session?.catalog?.()?.tasks;
-  const run = session
-    ?.runs?.()
-    .find((r) =>
-      ["running", "starting", "waiting_paste", "manual"].includes(
-        workerStatus(r, tasks),
-      ),
-    );
-  if (run)
-    return (
-      tasks?.find((t) => t.runs?.at(-1) === run.runId)?.title ||
-      run.title ||
-      run.tabName
-    );
-}
-
-function Elapsed(props: { run: Run }) {
-  const [now, setNow] = createSignal(Date.now());
-  const timer = setInterval(() => setNow(Date.now()), 1000);
-  onCleanup(() => clearInterval(timer));
-  const seconds = (ms: number) => Math.max(0, Math.floor((now() - ms) / 1000));
-  const updated = () => props.run.updatedAt ?? props.run.startedAt ?? now();
-  return (
-    <span>
-      <Show when={props.run.startedAt}>{(at) => <> · {seconds(at())}s</>}</Show>
-      <Show when={props.run.updatedAt}>
-        {" "}
-        · Last update {seconds(updated())}s ago
-      </Show>
-      <Show when={seconds(updated()) >= 20}>
-        {" "}
-        · No recent update. Check the terminal for a prompt.
-      </Show>
-    </span>
-  );
+function duration(start: number, end: number) {
+  const minutes = Math.floor((end - start) / 60_000);
+  return minutes < 1 ? "<1 min" : minutes + " min";
 }
 
 const states: Record<string, string> = {
@@ -58,14 +26,14 @@ const states: Record<string, string> = {
   in_progress: "Running",
   progress: "Running",
   running: "Running",
-  question: "Needs answer",
+  question: "Question",
   manual: "Waiting for input",
   waiting_paste: "Waiting for input",
   reported: "Reported",
   needs_you: "Needs you",
   waiting: "Waiting",
-  done: "Finished",
-  complete: "Finished",
+  done: "Done",
+  complete: "Done",
   failed: "Failed",
   canceled: "Cancelled",
   stopped: "Stopped",
@@ -136,6 +104,7 @@ export function TaskCard(
     return {
       task,
       run,
+      finished,
       report,
       live: ["running", "starting", "progress"].includes(status ?? ""),
       attention: status === "manual" || status === "waiting_paste",
@@ -156,26 +125,35 @@ export function TaskCard(
       closed: !!end || !!finished || (same && row.exited),
     };
   });
+  const [now, setNow] = createSignal(Date.now());
+  createEffect(
+    () => current().live && current().run?.runId,
+    (id) => {
+      if (!id) return;
+      setNow(Date.now());
+      const timer = setInterval(() => setNow(Date.now()), 10_000);
+      return () => clearInterval(timer);
+    },
+  );
+  const quiet = () => current().live && quietWorker(current().run, now());
+  const elapsed = () => {
+    const { run, finished, live } = current();
+    const start = run?.startedAt ?? finished?.startedAt;
+    const end = live ? now() : finished?.endedAt ?? run?.updatedAt;
+    return start != null && end != null ? duration(start, end) : "";
+  };
   return (
-    <section class="my-2 flex min-w-0 flex-col gap-1 rounded-md border border-koma-border p-3">
-      <strong>{current().title}</strong>
-      <p
-        role="status"
-        class="text-koma-dim"
-        data-task-status={current().task?.status}
-      >
-        {[current().provider, current().status].filter(Boolean).join(" · ")}
-        <Show
-          when={
-            current().task?.status === "waiting" &&
-            current().status === "Finished"
-          }
-        >
-          {" "}
-          · Task awaiting review
-        </Show>
-        <Show when={current().live && current().run}>
-          {(run) => <Elapsed run={run()} />}
+    <section class="flex min-w-0 flex-col gap-1 rounded-xl border border-koma-border bg-koma-panel px-3.5 py-3 shadow-md">
+      <div class="flex flex-wrap items-center gap-2">
+        <strong class="min-w-0 flex-1 text-[13.5px]">{current().title}</strong>
+        <span role="status" data-task-status={current().task?.status}>
+          <TaskPill label={quiet() ? "Needs check" : current().status} />
+        </span>
+      </div>
+      <p class="text-koma-dim empty:hidden">
+        {[current().provider, elapsed()].filter(Boolean).join(" · ")}
+        <Show when={current().task?.status === "waiting" && current().status === "Done"}>
+          {" "}· Task awaiting review
         </Show>
       </p>
       <Show
@@ -229,7 +207,12 @@ export function TaskCard(
           </>
         )}
       </Show>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class={`flex flex-wrap items-center gap-1 empty:hidden ${quiet() ? "mt-1 rounded-lg bg-amber-500/10 p-2" : "justify-end"}`}>
+        <Show when={quiet()}>
+          <span class="min-w-0 flex-[1_1_200px] text-amber-900 dark:text-amber-200">
+            No update for {duration(current().run?.updatedAt ?? current().run?.startedAt ?? now(), now())}. Check the terminal for a prompt.
+          </span>
+        </Show>
         <Show when={current().retry && props.compose}>
           <Button size="sm" variant="ghost" onClick={() => props.compose?.()}>
             Ask Coordinator again
@@ -242,7 +225,7 @@ export function TaskCard(
           {(id) => (
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
               onClick={() => {
                 if (current().task?.id === id)
                   props.session?.props.openChatTask?.(id);
@@ -264,7 +247,7 @@ export function TaskCard(
           {(id) => (
             <Button
               size="sm"
-              variant="outline"
+              variant={quiet() ? "secondary" : "ghost"}
               onClick={() => {
                 const live = current();
                 if (live.id === id && live.tab != null)

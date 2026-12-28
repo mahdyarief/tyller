@@ -134,9 +134,9 @@ it.each([
   ["running", "Running"],
   ["waiting_paste", "Needs attention"],
   ["manual", "Needs attention"],
-  ["question", "Needs answer"],
+  ["question", "Question"],
   ["failed", "Failed"],
-  ["complete", "Finished"],
+  ["complete", "Done"],
   ["exit", "Worker exited without a report"],
   ["person", "Stopped"],
 ])("shows worker state %s without re-sending", (status, label) => {
@@ -213,4 +213,18 @@ it("shows a manual continuation only when a report is pending without a review",
     paused: true,
     reviewing: false,
   });
+});
+
+it("warns about a quiet worker in minutes and keeps its terminal accessible", () => {
+  const focus = vi.fn();
+  const session = {
+    props: {}, catalog: () => ({}), focus,
+    runs: () => [{runId: "a", status: "running", startedAt: Date.now() - 433000, tabId: 7}],
+  } as unknown as WorkerSession;
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  render(() => <TaskCard session={session} row={{ worker, seq: 1, record: record(1, ""), events: [] }} />);
+  expect(screen.getByText("Needs check")).toBeTruthy();
+  expect(screen.getByText(/No update for 7 min/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Open terminal"));
+  expect(focus).toHaveBeenCalledWith(7);
 });

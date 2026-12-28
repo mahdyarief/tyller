@@ -354,7 +354,7 @@ it("opens a floating menu and isolates advanced counters in a dialog", async () 
 });
 
 it.each([
-  ["queued", "Waiting for Codex…"], ["running", "Working…"], ["completed", ""], ["failed", "Sign in"],
+  ["queued", "Queued"], ["running", "Working…"], ["completed", ""], ["failed", "Sign in"],
 ] as const)("groups %s and effects under one status", async (state, label) => {
   api.request.mockResolvedValue(reply({ state, page: { nextBefore: null, records: [
     { ...record(1, ""), item: { kind: "turn", state: "accepted", reason: null } },
@@ -367,7 +367,7 @@ it.each([
   if (label) expect(screen.getByText(new RegExp(label))).toBeTruthy();
   expect(screen.queryByText("Done")).toBeNull();
   expect(screen.queryByText(/Started · codex_turn/)).toBeNull();
-  expect(!!screen.queryByText("Technical details")).toBe(state === "failed");
+  expect(screen.getByText("1 step").closest("details")?.open).toBe(false);
 });
 
 it("fills a focused draft and protects IME, Shift+Enter and phone newlines", async () => {

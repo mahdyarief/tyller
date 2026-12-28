@@ -443,7 +443,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
-            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] items-center gap-1 rounded-lg border border-koma-border bg-koma-bg p-1 focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <MessageInput inputRef={el => { composer = el; }}
                   draft={draft()} edit={setDraft} phone={phone}

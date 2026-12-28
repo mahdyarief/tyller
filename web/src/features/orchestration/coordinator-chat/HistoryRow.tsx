@@ -7,7 +7,7 @@ import type { WorkerSession } from "../WorkerPanel";
 import { historyLabel, name, rateLimitMessage } from "./Engine";
 import { reviewing } from "../ApprovalBar";
 import { ChatMarkdown } from "./ChatMarkdown";
-import { TaskCard, activeWorker } from "./Events";
+import { TaskCard } from "./Events";
 import type { HistoryEntry } from "./history";
 import { directTitle } from "./Policy";
 import { wakeLabel } from "./Wake";
@@ -62,7 +62,6 @@ function Progress(props: {
   agent: string;
   row: HistoryEntry;
   activity?: string | null;
-  session?: WorkerSession;
   switchAgent?: () => void;
 }) {
   const [now, setNow] = createSignal(Date.now());
@@ -85,8 +84,7 @@ function Progress(props: {
   );
   const stalled = () => now() - last() >= 20000;
   const label = () => {
-    const worker = activeWorker(props.session);
-    if (worker) return "Waiting for worker · " + worker;
+    if (props.row.state === "queued") return "Queued";
     if (stalled()) return "No recent update from " + props.agent;
     switch (props.activity) {
       case "thinking":
@@ -116,33 +114,43 @@ function Progress(props: {
   );
 }
 
-function Details(props: { agents?: Agent[]; row: HistoryEntry }) {
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+
+function Details(props: { agents?: Agent[]; row: HistoryEntry; memory?: Memory }) {
   const [open, setOpen] = createSignal(false);
+  const notes = () => props.row.events.filter(e => e.item.kind === "memoryUpdated");
+  const steps = () => props.row.events.filter(({ item }) =>
+    item.kind === "turn" || item.kind === "tool" || item.kind === "effectStarted" || item.kind === "effectEnded",
+  );
+  const summary = () => {
+    const count = steps().filter(({item}) => item.kind === "tool" || item.kind === "effectStarted").length;
+    const n = notes().length;
+    return [
+      count && (count === 1 ? "1 step" : count + " steps"),
+      n && (n === 1 ? "1 memory note" : n + " memory notes"),
+    ].filter(Boolean).join(" · ") || "Technical details";
+  };
   return (
-    <details
-      class="text-xs text-koma-dim"
-      onToggle={(e) => setOpen(e.currentTarget.open)}
-    >
-      <summary class="cursor-pointer">
-        {props.row.previousFailure
-          ? "Earlier reply failed"
-          : "Technical details"}
-      </summary>
-      <Show when={open()}>
-        <For
-          each={props.row.events.filter(
-            (event) => event.item.kind !== "memoryUpdated",
-          )}
-          keyed={(event) => event.seq}
-        >
-          {(event) => (
-            <p class="whitespace-pre-wrap">
+    <Show when={notes().length || steps().some(({item}) =>
+      item.kind !== "turn" || !["queued", "running", "accepted"].includes(item.state))}>
+      <details class="text-xs text-koma-dim" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary class="cursor-pointer rounded-md py-1 focus-visible:outline-2 focus-visible:outline-koma-accent max-sm:py-3">
+          {summary()}
+        </summary>
+        <Show when={props.memory}>
+          {(memory) => <For each={notes()} keyed={e => e.seq}>
+            {(event) => <MemoryRow memory={memory()} record={event()} />}
+          </For>}
+        </Show>
+        <Show when={open()}>
+          <For each={steps()} keyed={e => e.seq}>
+            {(event) => <p class="whitespace-pre-wrap">
               {historyLabel(event(), props.agents).filter(Boolean).join(" · ")}
-            </p>
-          )}
-        </For>
-      </Show>
-    </details>
+            </p>}
+          </For>
+        </Show>
+      </details>
+    </Show>
   );
 }
 
@@ -207,7 +215,8 @@ export function HistoryRow(
     if (!worker || (row().report && row().status !== "question")) return false;
     return reviewing(props.session?.key, worker.task, worker.run);
   };
-  const waiting = () =>
+  const queued = () => row().state === "queued" && row().user && !row().answer;
+  const waiting = () => !queued() &&
     (!row().answer || !!props.activity || !!row().partial) &&
     (row().state === "queued" ||
       row().state === "accepted" ||
@@ -220,7 +229,7 @@ export function HistoryRow(
       return record.item.summary;
   };
   return (
-    <article class="flex min-w-0 flex-col gap-3 py-3 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden">
+    <article class={`flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
       <Show when={marker()}>
         {(change) => (
           <div class="border-y border-koma-border py-2 text-center text-xs text-koma-dim">
@@ -239,11 +248,12 @@ export function HistoryRow(
       </Show>
       <Show when={row().user}>
         {(message) => (
-          <p class="max-w-[90%] self-end rounded-xl bg-koma-active px-3 py-2 whitespace-pre-wrap">
+          <p class="mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap">
             <Show when={wakeLabel(row().record)}>
               {(label) => <strong>{label()} · </strong>}
             </Show>
             {message()}
+            <Show when={queued()}><span role="status" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
           </p>
         )}
       </Show>
@@ -263,9 +273,12 @@ export function HistoryRow(
       <Show when={row().answer}>
         {(answer) => (
           <>
-            <Show when={row().showAgent}>
-              <strong class="text-koma-dim">{agent()}</strong>
-            </Show>
+            <div class="flex flex-wrap items-center gap-2 text-koma-dim">
+              <span aria-hidden="true" class="grid size-5 place-items-center rounded-md bg-koma-accent text-koma-bg font-bold">C</span>
+              <strong class="text-koma-fg">Coordinator</strong>
+              <span>{agent()}</span>
+              <time>· {clock.format(row().answeredAt ?? row().record.timestampMs)}</time>
+            </div>
             <ChatMarkdown text={answer().join("")} />
             <Show when={row().truncated}>
               <p class="text-koma-dim">Reply shortened</p>
@@ -278,12 +291,14 @@ export function HistoryRow(
           agent={agent()}
           row={row()}
           activity={props.activity}
-          session={props.session}
           switchAgent={props.switchAgent}
         />
       </Show>
+      <Show when={failure() && row().previousFailure}>
+        <p class="rounded-lg bg-destructive/10 p-2"><strong>Earlier reply failed</strong> · {explanation()}</p>
+      </Show>
       <Show when={failure() && !row().previousFailure}>
-        <div class="rounded-lg border border-koma-border p-2">
+        <div class="rounded-lg border border-destructive/40 bg-destructive/10 p-2">
           <p role="alert">{explanation()}</p>
           <div class="flex flex-wrap gap-1">
             <Show when={props.compose}>
@@ -319,21 +334,14 @@ export function HistoryRow(
             : "Waiting for approval"}
         </p>
       </Show>
-      <Show when={props.memory}>
-        {(memory) => (
-          <For
-            each={row().events.filter(
-              (event) => event.item.kind === "memoryUpdated",
-            )}
-            keyed={(event) => event.seq}
-          >
-            {(event) => <MemoryRow memory={memory()} record={event()} />}
-          </For>
-        )}
-      </Show>
-      <Show when={failure()}>
-        <Details agents={props.agents} row={row()} />
-      </Show>
+      <For each={row().events.filter(({item}) =>
+        (item.kind === "effectEnded" && !item.success) ||
+        (item.kind === "tool" && !item.allowed && !directTitle(item)))} keyed={e => e.seq}>
+        {(event) => <p class="rounded-lg bg-destructive/10 p-2">
+          {historyLabel(event(), props.agents).filter(Boolean).join(" · ")}
+        </p>}
+      </For>
+      <Details agents={props.agents} row={row()} memory={props.memory} />
     </article>
   );
 }

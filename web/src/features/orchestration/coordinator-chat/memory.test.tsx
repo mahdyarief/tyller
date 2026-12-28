@@ -177,6 +177,10 @@ it("shows the first receipt, opens memory and undoes only the latest update", as
   );
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
   await screen.findByText("Memory added: Prefer concise answers");
+  const details = screen.getByText("1 memory note").closest("details");
+  expect(details?.open).toBe(false);
+  expect(screen.getByText("Undo").closest("details")).toBe(details);
+  fireEvent.click(screen.getByText("1 memory note"));
   await screen.findByText(/Every agent selected/);
   await click("Undo");
   await screen.findByText("Memory update undone.");
@@ -249,6 +253,7 @@ it("uses the host author even when an old bot fact still matches after outside e
   );
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
   await screen.findByText("Memory added: Prefer concise answers");
+  fireEvent.click(screen.getByText("1 memory note"));
   expect(screen.queryByText("Undo")).toBeNull();
   await click("Open Memory");
   await screen.findByText("View only");

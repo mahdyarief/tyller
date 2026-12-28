@@ -46,3 +46,8 @@ export function workerBoard(result: import("./WorkerPanel").WorkerResult) {
     }),
   };
 }
+
+export function quietWorker(run: Run | undefined, now: number) {
+  const updated = run?.updatedAt ?? run?.startedAt;
+  return updated != null && now - updated >= 20_000;
+}
