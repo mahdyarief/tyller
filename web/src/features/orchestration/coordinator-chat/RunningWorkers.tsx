@@ -120,7 +120,7 @@ export function RunningWorkers(props: { session?: WorkerSession }) {
           <Popover side="top" label="Active workers" initialFocus="[data-worker]"
             class="w-[min(28rem,100vw-1rem)] p-1 text-xs"
             trigger={({ id, open, toggle }) => (
-              <Button variant="outline" aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"} aria-controls={open() ? id : undefined}
+              <Button data-running-workers="" variant="outline" aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"} aria-controls={open() ? id : undefined}
                 class={`bg-card px-3 shadow-sm pointer-coarse:h-11 ${needs() ? "text-amber-600 dark:text-amber-400" : ""}`}
                 onClick={toggle}>
                 {label()}<Icon aria-hidden="true" icon={ArrowUp01Icon} class={open() ? "rotate-180" : ""} />
