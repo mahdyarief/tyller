@@ -1,13 +1,20 @@
 import { createSignal } from "solid-js";
-import { composerDraft } from "./draft";
+import { remoteContextKey } from "@/core/remoteWorkspace";
+import { messageDraft } from "./attachments/draft";
+import type { Scope } from "./attachments/transfer";
 
 const histories = new Map<string, string[]>();
 const privateText =
-  /-----BEGIN|(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza)|\beyJ|:\/\/[^/\s]*:|\bbearer\s|\b(?:password|passwd|secret|token|cookie|(?:api[_-]?)?key|authorization)["']?\s*[:=]/i;
+  /-----BEGIN|(?:^|[^\w-])(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza)|\beyJ|:\/\/[^/\s]*:|\bbearer\s|\b(?:password|passwd|secret|token|cookie|(?:api[_-]?)?key|authorization)["']?\s*[:=]/i;
 
-export function recalledDraft(space: string, epoch: number, remote: boolean) {
-  const saved = composerDraft(space, epoch, remote);
-  const key = JSON.stringify([space, epoch, remote]);
+export function recalledDraft(scope: Scope, remote: boolean) {
+  const saved = messageDraft(scope, remote);
+  const key = JSON.stringify([
+    scope.spaceId,
+    scope.activationEpoch,
+    remote,
+    remote ? remoteContextKey() : "",
+  ]);
   const [preview, show] = createSignal<string>();
   let index = -1;
   function reset() {
@@ -15,7 +22,8 @@ export function recalledDraft(space: string, epoch: number, remote: boolean) {
     show(undefined);
   }
   return {
-    ...saved,
+    media: saved,
+    submitted: saved.submitted,
     draft: () => preview() ?? saved.draft(),
     edit(text: string) {
       reset();

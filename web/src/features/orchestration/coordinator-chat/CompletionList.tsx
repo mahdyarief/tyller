@@ -1,7 +1,7 @@
 import { Button } from "@/ui/button";
 import { FileIcon, FolderIcon } from "@/ui/file-icon";
 import { createEffect, For, Show } from "solid-js";
-import type { CompletionRow } from "./completion";
+import type { CompletionRow } from "./Completion";
 
 export default function CompletionList(props: {
   id: string;
@@ -34,7 +34,7 @@ export default function CompletionList(props: {
             id={`${props.id}-${index()}`}
             role="option"
             aria-selected={index() === props.active ? "true" : "false"}
-            class="flex w-full justify-start text-left min-h-8 cursor-pointer items-center gap-2 rounded-lg px-2 hover:bg-koma-active aria-selected:bg-koma-accent/15 max-sm:min-h-11"
+            class="flex w-full justify-start text-left min-h-7 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-koma-active aria-selected:bg-koma-accent/15 max-sm:min-h-11 pointer-coarse:min-h-11"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => props.choose(index())}
           >
@@ -67,3 +67,5 @@ export default function CompletionList(props: {
     </div>
   );
 }
+
+export { searchPaths, insertPath } from "./pathCompletion";

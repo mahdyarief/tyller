@@ -12,13 +12,14 @@ import { commandRows, type InputContext } from "./commands";
 import { mention, routeKey } from "./keyRouter";
 import type { PathRow } from "./pathCompletion";
 
-const List = lazy(() => import("./CompletionList"));
+const loadList = () => import("./CompletionList");
+const List = lazy(loadList);
 export type CompletionRow = ReturnType<typeof commandRows>[number] | PathRow;
 
 export function completion(
   field: () => HTMLTextAreaElement,
   props: {
-    context?: InputContext;
+    context: InputContext;
     draft: string;
     edit: (value: string) => void;
     phone: () => boolean;
@@ -48,7 +49,7 @@ export function completion(
   }
   onCleanup(close);
   function place() {
-    const scope = props.context?.place;
+    const scope = props.context.place;
     if (
       !scope?.root ||
       scope.blocked ||
@@ -59,16 +60,9 @@ export function completion(
   }
   const rows = createMemo<CompletionRow[]>(() => {
     const text = typed();
-    if (
-      !text ||
-      props.draft !== text ||
-      !props.connected ||
-      props.readonly ||
-      !props.context
-    )
+    if (!text || props.draft !== text || !props.connected || props.readonly)
       return [];
-    if (text.startsWith("/") && !/\s/.test(text))
-      return commandRows(text, props.context);
+    if (!token) return commandRows(text, props.context);
     return place() ? files() : [];
   });
   function update() {
@@ -78,7 +72,6 @@ export function completion(
     if (
       !props.connected ||
       props.readonly ||
-      !props.context ||
       input.selectionStart !== input.selectionEnd
     )
       return;
@@ -94,7 +87,7 @@ export function completion(
     setTyped(value);
     const request = serial;
     pending = true;
-    void import("./pathCompletion")
+    void loadList()
       .then((module) => {
         if (serial !== request) return;
         if (!place()) return close();
@@ -145,7 +138,7 @@ export function completion(
           rows={rows()}
           active={active()}
           choose={choose}
-          paths={!!rows()[0] && "path" in rows()[0]}
+          paths={!!token}
         />
       </Loading>
     </Show>
@@ -187,9 +180,11 @@ export function completion(
           event,
           field(),
           navigate,
-          props.context?.recall,
+          props.context.recall,
           props.phone(),
-          props.submit,
+          () => {
+            if (!pending && !open()) props.submit();
+          },
         );
       },
     },

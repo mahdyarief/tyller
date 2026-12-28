@@ -23,36 +23,18 @@ export function searchPaths(
   const timer = setTimeout(async () => {
     pending = true;
     try {
-      if (query) {
-        const result = await commands.fsSearch(
-          root,
-          query,
-          limit,
-          env,
-          false,
-          key,
-          false,
-          false,
-        );
-        if (live) publish(result.cancelled ? [] : result.hits.slice(0, limit));
-      } else {
-        // Empty fuzzy searches return nothing. Use a bounded, shallow index sample.
-        const { files } = await commands.fsListFiles(
-          root,
-          limit,
-          2,
-          env,
-          false,
-        );
-        if (!live) return;
-        const rows = new Map<string, PathRow>();
-        for (const file of files) {
-          const [name, child] = file.split(/[\\/]/);
-          const path = `${root.replace(/[\\/]$/, "")}/${name}`;
-          rows.set(name, { name, rel: name, path, is_dir: !!child });
-        }
-        publish([...rows.values()].slice(0, limit));
-      }
+      // The host skips empty queries. A negated dot prefix lists visible paths.
+      const result = await commands.fsSearch(
+        root,
+        query || "!^.",
+        limit,
+        env,
+        false,
+        key,
+        false,
+        false,
+      );
+      if (live) publish(result.cancelled ? [] : result.hits.slice(0, limit));
     } catch {
       if (live) publish([]);
     } finally {
@@ -62,7 +44,7 @@ export function searchPaths(
   return () => {
     live = false;
     clearTimeout(timer);
-    if (query && pending)
+    if (pending)
       void commands.fsWarmIndex(root, env, false, key, true).catch(() => {});
   };
 }

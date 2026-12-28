@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { flush } from "solid-js";
 import { recalledDraft } from "./recall";
-import { pasteWarning } from "./pasteWarning";
+import { pasteWarning } from "./PasteWarning";
 import { commandRows, localCommand } from "./commands";
 import { routeKey, mention } from "./keyRouter";
 import { searchPaths, insertPath } from "./pathCompletion";
@@ -20,12 +20,19 @@ afterEach(() => {
 });
 
 it("recalls only this Space's last 50 accepted text messages without persisting previews", () => {
-  const draft = recalledDraft("history", 4, false);
+  const draft = recalledDraft(
+    { spaceId: "history", activationEpoch: 4 },
+    false,
+  );
   for (let n = 0; n <= 50; n++) draft.accepted({ text: String(n) });
   draft.accepted({ text: "password: xyz" });
   draft.accepted({ text: "see image", images: ["id"] });
-  expect(recalledDraft("other", 4, false).recall("ArrowUp")).toBe(false);
-  const next = recalledDraft("history", 4, false);
+  expect(
+    recalledDraft({ spaceId: "other", activationEpoch: 4 }, false).recall(
+      "ArrowUp",
+    ),
+  ).toBe(false);
+  const next = recalledDraft({ spaceId: "history", activationEpoch: 4 }, false);
   expect(next.recall("ArrowDown")).toBe(false);
   next.recall("ArrowUp");
   flush();

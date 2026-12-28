@@ -8,11 +8,11 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import { completion } from "./completion";
+import { completion } from "./Completion";
 
 const api = vi.hoisted(() => ({
   fsSearch: vi.fn(),
-  fsListFiles: vi.fn(),
+
   remote: false,
 }));
 vi.mock("@/core/commands", () => ({ commands: api }));
@@ -81,6 +81,7 @@ it("chooses local actions with arrows, Enter or Tab and never sends them", async
       ?.textContent,
   ).toContain("/search");
   key("Enter", { isComposing: true });
+  key("Enter", { ctrlKey: true });
   expect(context.search).not.toHaveBeenCalled();
   key("Enter");
   expect(context.search).toHaveBeenCalledOnce();
@@ -101,7 +102,12 @@ it("chooses local actions with arrows, Enter or Tab and never sends them", async
 
 it("keeps phone rows touch sized and inserts folder or file without sending", async () => {
   const { field, type, key, submit } = mount(true);
-  api.fsListFiles.mockResolvedValue({ files: ["src/name.ts", "a file"] });
+  api.fsSearch.mockResolvedValue({
+    hits: [
+      { path: "/work/src", name: "src", rel: "src", is_dir: true },
+      { path: "/work/a file", name: "a file", rel: "a file", is_dir: false },
+    ],
+  });
   type("@");
   const options = await screen.findAllByRole("option");
   expect(options[0].className).toContain("max-sm:min-h-11");

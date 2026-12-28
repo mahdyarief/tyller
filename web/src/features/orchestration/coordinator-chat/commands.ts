@@ -34,10 +34,7 @@ export function commandRows(value: string, context: InputContext) {
 }
 
 export function localCommand(value: string) {
-  return (
-    value.startsWith("/") &&
-    actions.some(([name]) => value.trimEnd().toLowerCase() === `/${name}`)
-  );
+  return /^\/(model|tasks|settings|search)\s*$/i.test(value);
 }
 
 export function openChatSearch(trigger: HTMLElement) {

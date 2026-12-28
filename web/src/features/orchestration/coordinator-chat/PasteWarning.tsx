@@ -34,9 +34,7 @@ export function PasteWarning(props: {
           role="alert"
           class="mx-auto w-full max-w-3xl text-xs text-destructive"
         >
-          <Show when={issue().limit}>
-            <span>Message exceeds 32 KiB.</span>{" "}
-          </Show>
+          <span>{issue().limit && "Message exceeds 32 KiB."}</span>{" "}
           {issue().detail}
         </p>
       )}
