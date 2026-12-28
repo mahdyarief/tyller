@@ -34,6 +34,8 @@ function recovery(reason: string | null | undefined, agent: string) {
       return `Sign in to ${agent} in a terminal, then send a new message.`;
     case "quota_exhausted":
       return "Quota reached. Wait for it to reset or choose another agent.";
+    case "effort_reset":
+      return "The agent refused this thinking level, so it is back to Default. Send your message again.";
     case "model_unavailable":
       return "Model unavailable. Choose the CLI default or another model.";
     case "stale_context":
