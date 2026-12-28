@@ -133,7 +133,7 @@ export async function reuseFlow(run, check) {
   run.open("typed");
   const third = await task("cc three");
   const own = await answer("cc-3");
-  check("a worker with unsent text is left alone and the answer says why", own.sameTab === false && own.name === "writer-next" && /typed/.test(own.conversationReason), JSON.stringify(own));
+  check("a different task leaves a worker with unsent text alone", own.sameTab === false && own.name === "writer-next" && own.conversation === "new" && /different task/.test(own.conversationReason), JSON.stringify(own));
   let alive = false;
   try { alive = process.kill(second.pid, 0); } catch {}
   check("its process and its text are still there", alive && !third.resumed);
