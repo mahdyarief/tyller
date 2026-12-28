@@ -66,8 +66,9 @@ export async function flow(run) {
     return a === "Needs you" && b === "Needs you";
   });
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
+    await run.wait(`step 2: ${name} badge catches up with Tasks`, 5000, async () => (await run.agentCount(page)) === 1);
     const count = await run.agentCount(page);
-    check(`step 2: ${name} Agents count is 1`, count === 1, String(count));
+    check(`step 2: ${name} Coordinator count is 1`, count === 1, String(count));
     const bar = page.getByRole("region", { name: "Approval", exact: true });
     // The bar reads its own list, so it may follow the row by a moment.
     await run.wait(`step 2: ${name} approval bar asks`, 5_000, () => bar.isVisible());
@@ -89,7 +90,7 @@ export async function flow(run) {
     await run.wait(`step 2: ${name} shows In progress after approval`, 10_000, async () =>
       (await run.status(page, 1)) === "In progress");
     check(`step 2: ${name} shows In progress after approval`, (await run.status(page, 1)) === "In progress");
-    check(`step 2: ${name} Agents count is 0 after approval`, (await run.agentCount(page)) === 0, String(await run.agentCount(page)));
+    check(`step 2: ${name} Coordinator count is 0 after approval`, (await run.agentCount(page)) === 0, String(await run.agentCount(page)));
   }
 
   run.open("question");
