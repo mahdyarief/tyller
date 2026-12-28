@@ -91,8 +91,8 @@ impl Host for AppHandle {
             app: Some(self.clone()),
             key: job.key.clone(),
             model: job.policy.model.clone(),
+            context: input.context(job.extra.clone()),
             input,
-            context: job.extra.clone(),
             resume: job.resume.clone(),
             bridge,
         })

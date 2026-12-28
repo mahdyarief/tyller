@@ -89,6 +89,17 @@ impl From<&str> for Prompt {
     }
 }
 
+impl Prompt {
+    pub(super) fn context(&self, mut context: String) -> String {
+        if !self.images.is_empty() {
+            context.push_str(
+                "\n[Image #N] refers to the Nth attached image in this message, starting at 1.",
+            );
+        }
+        context
+    }
+}
+
 #[cfg(unix)]
 impl Prompt {
     pub(super) fn allowance(&self) -> usize {
@@ -161,6 +172,22 @@ pub(super) fn check_images(
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn image_numbers_describe_only_the_current_attachments() {
+        let mut input = Prompt::from("compare [Image #2] with [Image #1]");
+        assert_eq!(input.context("context".into()), "context");
+        for data in ["first", "second"] {
+            input.images.push(Image {
+                mime: "image/png",
+                data: data.into(),
+            });
+        }
+        assert!(input.context("context".into()).contains("[Image #N]"));
+        assert_eq!(input.text, "compare [Image #2] with [Image #1]");
+        assert_eq!(input.images[0].data, "first");
+        assert_eq!(input.images[1].data, "second");
+    }
+
     #[test]
     fn model_support_follows_exact_choices_and_defaults() {
         let engine = ChatEngine::Codex;
