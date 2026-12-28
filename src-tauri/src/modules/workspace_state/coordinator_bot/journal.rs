@@ -23,6 +23,7 @@ pub struct Recovery {
 #[derive(Clone, Default)]
 pub struct Choices {
     pub revision: u64,
+    pub effort: Option<String>,
     pub remembered: HashMap<ChatEngine, Option<String>>,
     pub pending: Option<(u64, ChatChoice)>,
     pub floor: u64,
@@ -413,6 +414,7 @@ impl Writer {
             self.index.engine.unwrap_or(registry::DEFAULT),
             ChatChanged {
                 activity: None,
+                activity_at: None,
                 activation_epoch: activation,
                 generation: self.index.generation,
                 revision: self.index.revision,

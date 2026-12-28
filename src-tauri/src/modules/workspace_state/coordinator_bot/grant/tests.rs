@@ -225,7 +225,24 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
     g.review = Some((7, "r".into()));
     g.tools = vec![TaskList, TaskUpdate, TaskSend, AgentSpawn];
     let id = connect(Arc::new(Mutex::new(Entries::default())), g, 7);
+    assert!(operations(&id).contains(&"ask_owner"));
+    let ask = ReadTool::parse("ask_owner").unwrap();
     for (tool, args, allowed) in [
+        (
+            ask,
+            json!({"task":7,"status":"needs_you","question":"Which?"}),
+            true,
+        ),
+        (
+            ask,
+            json!({"task":8,"status":"needs_you","question":"Which?"}),
+            false,
+        ),
+        (
+            ask,
+            json!({"status":"needs_you","question":"Which?"}),
+            false,
+        ),
         (TaskUpdate, json!({"task":7,"status":"done"}), true),
         (TaskUpdate, json!({"task":8,"status":"done"}), false),
         (TaskUpdate, json!({"task":7,"status":"canceled"}), false),
@@ -246,6 +263,7 @@ fn mindmap_is_not_a_memory_only_tool() {
     g.tools = vec![ReadTool::Memory];
     let id = connect(Default::default(), g, 1);
     assert!(!operations(&id).contains(&bot::MINDMAP));
+    assert!(!operations(&id).contains(&"ask_owner"));
     let tool = ReadTool::parse(bot::MINDMAP).unwrap();
     assert!(!tool.enabled(false));
     assert!(tool.enabled(true));

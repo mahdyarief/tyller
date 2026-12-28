@@ -1,3 +1,4 @@
+import { QueueHint } from "./Activity";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -286,4 +287,34 @@ it("shares one clock across visible live cards and releases the last subscriptio
   flush();
   view.unmount();
   expect(vi.getTimerCount()).toBe(before);
+});
+
+it("keeps a known tool visible and resets silence on same-tool heartbeats", () => {
+  vi.useFakeTimers();
+  const started = Date.now();
+  const [last, setLast] = createSignal(started);
+  render(() => (
+    <>
+      <HistoryRow
+        activity="tool:task_list"
+        activityAt={last()}
+        row={{ record: record(1, ""), seq: 1, events: [], state: "running", started }}
+      />
+      <QueueHint busy={false} queue last={last()} />
+    </>
+  ));
+  vi.advanceTimersByTime(59000);
+  flush();
+  expect(screen.getByRole("status").textContent).toContain("Read tasks…");
+  setLast(Date.now());
+  flush();
+  vi.advanceTimersByTime(59999);
+  flush();
+  expect(screen.getByText("Type to queue")).toBeTruthy();
+  vi.advanceTimersByTime(1);
+  flush();
+  expect(screen.getByText("No response for 60s")).toBeTruthy();
+  setLast(Date.now());
+  flush();
+  expect(screen.queryByText("No response for 60s")).toBeNull();
 });

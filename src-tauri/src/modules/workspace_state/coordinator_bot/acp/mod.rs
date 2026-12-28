@@ -11,6 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod activity;
+mod client;
+mod commandcode;
+mod effort;
 const INVALID: &str = "invalid_engine_response";
 const DENIED: &str = "engine_operation_denied";
 const STALE: &str = "model_unavailable";
@@ -63,6 +67,7 @@ pub(super) fn open_prompt(
         Some(dir),
         model,
         Some(super::engine::Prompt {
+            effort: input.effort,
             text,
             images: input.images,
         }),
@@ -73,7 +78,14 @@ pub(super) fn discover(cmd: Command) -> Result<Vec<ChatModel>, String> {
     discover_for(ENGINE, cmd)
 }
 pub(super) fn discover_for(engine: ChatEngine, cmd: Command) -> Result<Vec<ChatModel>, String> {
-    let mut session = Session::open(engine, cmd, None, None, None, None)?;
+    discover_selected(engine, cmd, None)
+}
+pub(super) fn discover_selected(
+    engine: ChatEngine,
+    cmd: Command,
+    model: Option<String>,
+) -> Result<Vec<ChatModel>, String> {
+    let mut session = Session::open(engine, cmd, None, None, model, None)?;
     // Kilo fetches a new gateway catalogue in every disposable home.
     // A cold session/new can exceed the local OpenCode discovery budget.
     if engine != ChatEngine::Kilo {
@@ -92,10 +104,12 @@ enum Phase {
     Select,
     Prompt,
     Done,
+    Effort,
 }
 
 struct Session {
     paragraph: u64,
+    tools: activity::Tools,
     engine: ChatEngine,
     io: Transport,
     bridge: Option<Bridge>,
@@ -122,6 +136,7 @@ const KILO_DEFAULT: &str = "kilo/kilo-auto/free";
 
 fn catalog(engine: ChatEngine, config: &Value, cwd: &str) -> Result<Vec<ChatModel>, String> {
     let mut rows = Vec::new();
+    let inputs = commandcode::Inputs::load(engine, cwd);
     let options = config["options"].as_array().ok_or(STALE)?;
     // Every isolated launch gets a fresh host-only catalogue, including queued turns.
     let free = if engine == ChatEngine::Kilo {
@@ -151,7 +166,10 @@ fn catalog(engine: ChatEngine, config: &Value, cwd: &str) -> Result<Vec<ChatMode
         }
         if !rows.iter().any(|m: &ChatModel| m.id == id) {
             rows.push(ChatModel {
-                images: super::ImageSupport::advertised(option),
+                probe: true,
+                efforts: vec![],
+                default_effort: None,
+                images: inputs.support(id, option),
                 default_model: if engine == ChatEngine::Kilo {
                     id == KILO_DEFAULT
                 } else {
@@ -193,6 +211,7 @@ impl Session {
         cmd.arg("acp");
         let mut s = Self {
             paragraph: 0,
+            tools: activity::Tools::default(),
             image_capable: false,
             engine,
             io: Transport::open(cmd)?,
@@ -226,8 +245,11 @@ impl Session {
             return Err(INVALID.into());
         }
         if v.get("method").is_some() {
-            if v.get("id").is_some() || v["method"] != "session/update" {
-                return Err(DENIED.into());
+            if v.get("id").is_some() {
+                return self.refuse_request(&v);
+            }
+            if v["method"] != "session/update" {
+                return Ok(None);
             }
             if self.phase == Phase::New {
                 return Ok(None);
@@ -238,16 +260,17 @@ impl Session {
             if self.phase != Phase::Prompt {
                 return Ok(None);
             }
-            return update(
-                &v["params"]["update"],
-                self.bridge.is_some(),
-                &mut self.paragraph,
-            );
+            let frame = &v["params"]["update"];
+            let event = update(frame, self.bridge.is_some(), &mut self.paragraph)?;
+            return Ok(event.map(|e| self.tools.progress(frame, e)));
         }
         if v["id"] != self.phase as u8 {
             return Err(INVALID.into());
         }
         if !v["error"].is_null() {
+            if self.phase == Phase::Effort {
+                return Err(super::effort::REFUSED.into());
+            }
             let mut reason =
                 (self.engine.entry().expect("registered adapter").failure)(&v["error"]);
             // The anonymous gateway can return a generic ACP auth error for an unavailable route.
@@ -296,12 +319,13 @@ impl Session {
                     .into();
                 let config = model_config(r)?;
                 self.models = catalog(self.engine, config, &self.cwd)?;
+                self.advertised(r, &config["currentValue"]);
                 if !self.image_capable {
                     for row in &mut self.models {
                         row.images = super::ImageSupport::Unsupported;
                     }
                 }
-                if self.prompt.is_none() {
+                if self.prompt.is_none() && self.model.is_none() {
                     self.phase = Phase::Done;
                     return Ok(None);
                 }
@@ -334,9 +358,17 @@ impl Session {
                     json!({"sessionId":self.session,"configId":"model","value":self.model}),
                 )?;
             }
-            Phase::Select => {
+            Phase::Select | Phase::Effort => {
                 if model_config(r)?["currentValue"].as_str() != self.model.as_deref() {
                     return Err(STALE.into());
+                }
+                if self.prompt.is_none() {
+                    self.advertised(r, &model_config(r)?["currentValue"]);
+                    self.phase = Phase::Done;
+                    return Ok(None);
+                }
+                if self.apply_effort(r)? {
+                    return Ok(None);
                 }
                 let input = self.prompt.take().ok_or(INVALID)?;
                 if !input.images.is_empty()
@@ -389,12 +421,13 @@ fn update(u: &Value, bridge: bool, paragraph: &mut u64) -> Result<Option<Event>,
             item: format!("answer-{paragraph}"),
             text: u["content"]["text"].as_str().ok_or(INVALID)?.into(),
         }),
+        "usage_update" | "plan" => Some(Event::Activity("working")),
         "agent_thought_chunk" => Some(Event::Activity("thinking")),
         "tool_call" if bridge => {
             *paragraph += 1;
-            Some(Event::Activity("tool"))
+            Some(Event::tool(&u["title"]))
         }
-        "tool_call_update" if bridge => Some(Event::Activity("tool")),
+        "tool_call_update" if bridge => Some(Event::tool(&u["title"])),
         "tool_call" | "tool_call_update" => return Err(DENIED.into()),
         _ => None,
     })

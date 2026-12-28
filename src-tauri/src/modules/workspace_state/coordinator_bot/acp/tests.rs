@@ -2,7 +2,7 @@ use super::*;
 use std::process::Stdio;
 
 const WAIT: Duration = Duration::from_secs(3);
-const FIXTURE: &str = r#"
+pub(super) const FIXTURE: &str = r#"
 import json,os,sys
 assert sys.argv[2:]==['acp']
 assert set(os.environ)<=set(['LC_CTYPE'])
@@ -37,7 +37,13 @@ reply(2,sessionId='fixture',configOptions=options)
 if mode=='catalog': sys.exit()
 assert read('session/set_config_option')==dict(sessionId='fixture',configId='model',value=model)
 options[0]['currentValue']=model
+if mode in ('effort','probe','refuse'): options.append(dict(id='reasoning_effort',type='select',currentValue='low',options=[dict(value='low'),dict(value='high')]))
 reply(3,configOptions=options)
+if mode=='probe': sys.exit()
+if mode in ('effort','refuse'):
+    assert read('session/set_config_option')==dict(sessionId='fixture',configId='reasoning_effort',value='high')
+    if mode=='effort': options[1]['currentValue']='high'
+    reply(6,configOptions=options)
 blocks=[dict(type='text',text='hello')]
 if mode=='image': blocks.append(dict(type='image',mimeType='image/png',data='YWJj'))
 assert read('session/prompt')==dict(sessionId='fixture',prompt=blocks)
@@ -50,7 +56,16 @@ elif mode in ('missing','overload','limited'):
 elif mode=='error':
     print(json.dumps(dict(jsonrpc='2.0',id=4,error=dict(code=-32000,message='private'))))
 elif mode=='denied':
-    print(json.dumps(dict(jsonrpc='2.0',id=9,method='fs/read_text_file')))
+    for method in ('session/request_permission','fs/read_text_file','terminal/create','web/fetch','unknown'):
+        request_id=4 if method=='session/request_permission' else 'abc'
+        print(json.dumps(dict(jsonrpc='2.0',method='unknown_notification')),flush=True)
+        print(json.dumps(dict(jsonrpc='2.0',id=request_id,method=method)),flush=True)
+        v=json.loads(input())
+        assert v['jsonrpc']=='2.0' and v['id']==request_id
+        if method=='session/request_permission':
+            assert v['result']==dict(outcome=dict(outcome='cancelled'))
+        else: assert v['error']==dict(code=-32601,message='Method not found')
+    reply(4,stopReason='end_turn')
 else:
     if mode=='bridge': update('tool_call')
     update('agent_thought_chunk')
@@ -102,7 +117,11 @@ fn for_engine(engine: ChatEngine, mode: &str, model: &str) -> Session {
         bridge,
         Some(dir),
         (mode != "default").then(|| model.into()),
-        Some(if mode == "image" {
+        Some(if mode == "effort" {
+            let mut p = super::super::engine::Prompt::from("hello");
+            p.effort = Some("high".into());
+            p
+        } else if mode == "image" {
             super::super::engine::Prompt::fixture("hello")
         } else {
             "hello".into()
@@ -159,7 +178,7 @@ fn stop_cancels_once_then_reaps_the_turn() {
 #[test]
 fn rejects_client_operations_and_redacts_errors() {
     terminal_error(session("error"));
-    assert!(matches!(session("denied").next(WAIT),Err(e) if e==DENIED));
+    client_refused(session("denied"));
     assert!(update(&json!({"sessionUpdate":"tool_call"}), false, &mut 0).is_err());
     let mut s = session("chat");
     assert!(s
@@ -188,19 +207,10 @@ fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
         ));
         Box::new(s).end(WAIT).unwrap();
         let mut s = for_engine(engine, "cancel", model);
-        for method in [
-            "session/request_permission",
-            "terminal/create",
-            "fs/write_text_file",
-            "web/fetch",
-        ] {
-            let request = json!({"jsonrpc":"2.0","id":42,"method":method});
-            assert!(matches!(s.handle(request), Err(e) if e == DENIED));
-        }
         s.cancel().unwrap();
         Box::new(s).end(WAIT).unwrap();
         terminal_error(for_engine(engine, "error", model));
-        assert!(matches!(for_engine(engine,"denied",model).next(WAIT),Err(e) if e==DENIED));
+        client_refused(for_engine(engine, "denied", model));
     }
     for model in ["kilo/../foo", "kilo/--bad", "kilo/", "openai/foo"] {
         assert!(!registry::models::valid(ChatEngine::Kilo, model));
@@ -291,6 +301,13 @@ fn kilo_never_prompts_a_paid_or_vanished_model() {
     }
 }
 
+fn client_refused(mut s: Session) {
+    assert!(matches!(
+        s.next(WAIT),
+        Ok(Some(Event::Ended(Outcome::Completed)))
+    ));
+    Box::new(s).end(WAIT).unwrap();
+}
 fn terminal_error(mut s: Session) {
     let expected = if s.engine == ChatEngine::Kilo {
         STALE
@@ -424,26 +441,27 @@ fn only_tool_calls_split_streamed_paragraphs() {
 }
 
 #[test]
-fn all_acp_adapters_deliver_images_after_confirmation() {
+fn all_acp_adapters_deliver_images_and_effort_after_confirmation() {
     for (engine, id) in [
         (ChatEngine::Kilo, "kilo/kilo-auto/free"),
         (ChatEngine::Antigravity, "gemini-model"),
         (ChatEngine::CommandCode, "recursive/flint-v1.1:free"),
         (ChatEngine::OpenCode, "opencode/example"),
     ] {
-        let mut s = for_engine(engine, "image", id);
-        assert!(matches!(
-            s.next(WAIT),
-            Ok(Some(Event::Activity("thinking")))
-        ));
-        assert!(matches!(s.next(WAIT), Ok(Some(Event::Delta { .. }))));
-        assert!(matches!(
-            s.next(WAIT),
-            Ok(Some(Event::Ended(Outcome::Completed)))
-        ));
+        for mode in ["image", "effort"] {
+            let mut s = for_engine(engine, mode, id);
+            assert!(matches!(
+                s.next(WAIT),
+                Ok(Some(Event::Activity("thinking")))
+            ));
+            assert!(matches!(s.next(WAIT), Ok(Some(Event::Delta { .. }))));
+            assert!(matches!(
+                s.next(WAIT),
+                Ok(Some(Event::Ended(Outcome::Completed)))
+            ));
+        }
     }
 }
-
 #[test]
 fn missing_image_capability_fails_before_session() {
     let dir = tempfile::tempdir().unwrap();
@@ -457,4 +475,25 @@ fn missing_image_capability_fails_before_session() {
     )
     .unwrap();
     assert!(matches!(s.next(WAIT),Err(e) if e=="images_unsupported"));
+}
+
+#[test]
+fn selected_model_probe_and_refusal_do_not_send_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = Some("opencode/example".to_owned());
+    let rows = discover_selected(ENGINE, command(&dir, "probe"), model.clone()).unwrap();
+    assert_eq!(rows[0].efforts, ["low", "high"]);
+    assert_eq!(rows[0].default_effort.as_deref(), Some("low"));
+    let mut p = super::super::engine::Prompt::from("hello");
+    p.effort = Some("high".into());
+    let mut s = Session::open(
+        ENGINE,
+        command(&dir, "refuse"),
+        None,
+        Some(dir),
+        model,
+        Some(p),
+    )
+    .unwrap();
+    assert!(matches!(s.next(WAIT),Err(e) if e=="effort_refused"));
 }

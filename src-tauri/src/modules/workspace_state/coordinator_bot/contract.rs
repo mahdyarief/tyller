@@ -130,10 +130,22 @@ pub enum ChatAction {
         sharing: Sharing,
     },
     ListModels {
+        // Only the confined Linux engines look a single model up.
+        #[cfg_attr(
+            not(all(target_os = "linux", target_arch = "x86_64")),
+            allow(dead_code)
+        )]
+        #[specta(optional)]
+        model: Option<String>,
         engine: ChatEngine,
         generation: u64,
     },
     SetChoice {
+        #[specta(optional)]
+        effort: Option<String>,
+        #[serde(rename = "choiceRevision")]
+        #[specta(optional)]
+        choice_revision: Option<u64>,
         engine: ChatEngine,
         model: Option<String>,
         generation: u64,
@@ -251,10 +263,14 @@ pub enum ChatItem {
     },
     #[specta(skip)]
     Choice {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
         pending: bool,
         activation: u64,
     },
     EngineChanged {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
         generation: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         handover: Option<ChatHandover>,
@@ -292,17 +308,6 @@ pub struct ChatRecord {
 pub struct ChatPage {
     pub records: Vec<ChatRecord>,
     pub next_before: Option<u64>,
-}
-
-#[derive(Clone, Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatChanged {
-    #[specta(optional)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub activity: Option<String>,
-    pub activation_epoch: u64,
-    pub generation: u64,
-    pub revision: u64,
 }
 
 mod snapshot;

@@ -2,6 +2,7 @@ use super::super::task_list::Task as ListTask;
 use super::*;
 use engine::{Start, Stream};
 use journal::{Durability, Journal};
+use selection::Job;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, LazyLock, Mutex},
@@ -20,13 +21,12 @@ mod submit;
 mod teardown;
 #[cfg(target_os = "linux")]
 pub(crate) use teardown::on_terminate;
+#[cfg(test)]
+mod tests;
 #[path = "wake/mod.rs"]
 pub(in super::super) mod wake;
 pub(in super::super) use teardown::remove;
 pub(super) use wake::recover;
-
-#[cfg(test)]
-mod tests;
 
 const BLOCKED: &str = "chat_unavailable";
 const STALE: &str = "stale_context";
@@ -68,8 +68,6 @@ trait Host: Send + Sync {
     fn revoke(&self, key: &TurnKey) -> Result<(), String>;
     fn notify(&self, space: &SpaceKey, change: &ChatChanged);
 }
-
-use selection::Job;
 
 struct Active {
     key: TurnKey,
@@ -196,6 +194,7 @@ impl Writer {
         let mut change = self.journal.metadata(self.change.activation_epoch)?.1;
         if self.active.is_some() {
             change.activity = self.change.activity.take();
+            change.activity_at = self.change.activity_at;
         }
         self.change = change;
         Ok(self.change.clone())
@@ -400,11 +399,20 @@ impl Writer {
             ChatAction::ConfigureFollow { enabled, .. } => return self.configure_follow(enabled),
             ChatAction::ListModels { engine, .. } => return self.models(host, &c, engine),
             ChatAction::SetChoice {
+                choice_revision,
+                effort,
                 engine,
                 model,
                 revision,
                 ..
-            } => return self.choose(host, &c, engine, model, revision),
+            } => {
+                if (effort.is_some() && choice_revision.is_none())
+                    || choice_revision.is_some_and(|v| v != self.selection.revision)
+                {
+                    return Err(STALE.into());
+                }
+                return self.choose(host, &c, engine, model, effort, revision);
+            }
             ChatAction::SelectEngine { engine, .. } => {
                 let model = self.selection.remembered.get(&engine).cloned().flatten();
                 return Ok((self.preview(host, &c, engine, model)?, false));
@@ -476,6 +484,18 @@ fn dispatch_slot(
         if host.catalog().contains(&engine) && host.available(engine) {
             let _ =
                 registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            if let ChatAction::ListModels {
+                model: Some(id), ..
+            }
+            | ChatAction::SetChoice {
+                model: Some(id),
+                effort: Some(_),
+                ..
+            } = &action
+            {
+                registry::models::probe_effort(&c, engine, id)?;
+            }
         }
         guard = slot.lock().map_err(|_| BLOCKED)?;
         let current = guard.as_ref().ok_or(STALE)?;

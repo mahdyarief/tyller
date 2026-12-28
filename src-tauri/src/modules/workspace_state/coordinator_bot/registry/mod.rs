@@ -247,6 +247,9 @@ fn acp_failure(error: &serde_json::Value) -> String {
 
 #[cfg(unix)]
 fn codex_failure(error: &serde_json::Value) -> String {
+    if super::effort::rejected(error) {
+        return super::effort::REFUSED.into();
+    }
     let info = &error["codexErrorInfo"];
     match (error["code"].as_i64(), info.as_str()) {
         (_, Some("networkError" | "httpConnectionFailed" | "responseStreamConnectionFailed")) => {
@@ -262,6 +265,9 @@ fn codex_failure(error: &serde_json::Value) -> String {
 
 #[cfg(unix)]
 fn claude_failure(v: &serde_json::Value) -> String {
+    if super::effort::rejected(v) {
+        return super::effort::REFUSED.into();
+    }
     let error = &v["error"];
     match error.as_str().or_else(|| error["type"].as_str()) {
         Some("model_not_found" | "model_unavailable" | "invalid_model" | "unsupported_model") => {

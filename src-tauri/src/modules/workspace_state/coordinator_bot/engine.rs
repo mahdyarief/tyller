@@ -43,9 +43,65 @@ pub enum Outcome {
 pub enum EngineEvent {
     Started { thread: String, turn: String },
     Activity(&'static str),
+    Tool(&'static str),
     Delta { item: String, text: String },
     FinalText { item: String, text: String },
     Ended(Outcome),
+}
+
+#[cfg(unix)]
+impl EngineEvent {
+    // Only host constants cross the UI boundary. ACP titles can contain
+    // prompt text, paths, URLs and shell commands after the tool name.
+    pub(super) fn tool(value: &serde_json::Value) -> Self {
+        let raw = value
+            .as_str()
+            .unwrap_or_default()
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .trim();
+        let raw = raw
+            .strip_prefix("mcp__tyller__")
+            .or_else(|| raw.strip_prefix("tyller_"))
+            .unwrap_or(raw);
+        let name = super::policy::bridge_tools()
+            .chain([
+                "Vision",
+                "activate_skill",
+                "ask_user_question",
+                "code_mode",
+                "Read",
+                "Write",
+                "Edit",
+                "List",
+                "Shell",
+                "Monitor",
+                "Search",
+                "Glob",
+                "Fetch",
+                "Agent",
+                "Command",
+                "Diagnostics",
+                "Updating todos",
+                "Ask",
+                "Sleep",
+                "Tool search",
+                "read_file",
+                "write_file",
+                "edit_file",
+                "web_search",
+                "web_fetch",
+                "search_tools",
+                "tool_search",
+                "codemode",
+                "batch",
+                "bash",
+                "grep",
+            ])
+            .find(|known| raw.eq_ignore_ascii_case(known));
+        name.map_or(Self::Activity("tool"), Self::Tool)
+    }
 }
 
 pub trait Adapter: Send + Sync {
@@ -82,6 +138,7 @@ pub(super) fn native(adapter: &dyn Adapter, request: Request) -> Result<Box<dyn 
 use super::{journal::media::Image, ChatEngine, ChatModel, ImageSupport};
 
 pub struct Prompt {
+    pub effort: Option<String>,
     pub text: String,
     pub images: Vec<Image>,
 }
@@ -89,9 +146,21 @@ pub struct Prompt {
 impl From<&str> for Prompt {
     fn from(text: &str) -> Self {
         Self {
+            effort: None,
             text: text.into(),
             images: vec![],
         }
+    }
+}
+
+impl Prompt {
+    pub(super) fn context(&self, mut context: String) -> String {
+        if !self.images.is_empty() {
+            context.push_str(
+                "\n[Image #N] refers to the Nth attached image in this message, starting at 1.",
+            );
+        }
+        context
     }
 }
 
@@ -107,6 +176,7 @@ impl Prompt {
     #[cfg(test)]
     pub(super) fn fixture(text: &str) -> Self {
         Self {
+            effort: None,
             text: text.into(),
             images: vec![Image {
                 mime: "image/png",
@@ -190,16 +260,38 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
+    fn image_numbers_describe_only_the_current_attachments() {
+        let mut input = Prompt::from("compare [Image #2] with [Image #1]");
+        assert_eq!(input.context("context".into()), "context");
+        for data in ["first", "second"] {
+            input.images.push(Image {
+                mime: "image/png",
+                data: data.into(),
+            });
+        }
+        assert!(input.context("context".into()).contains("[Image #N]"));
+        assert_eq!(input.text, "compare [Image #2] with [Image #1]");
+        assert_eq!(input.images[0].data, "first");
+        assert_eq!(input.images[1].data, "second");
+    }
+
+    #[test]
     fn model_support_follows_exact_choices_and_defaults() {
         let engine = ChatEngine::Codex;
         let rows = [
             ChatModel {
+                probe: false,
+                efforts: vec![],
+                default_effort: None,
                 id: "a".into(),
                 label: "A".into(),
                 default_model: true,
                 images: ImageSupport::advertised(&json!({"inputModalities":["text"]})),
             },
             ChatModel {
+                probe: false,
+                efforts: vec![],
+                default_effort: None,
                 id: "b".into(),
                 label: "B".into(),
                 default_model: false,

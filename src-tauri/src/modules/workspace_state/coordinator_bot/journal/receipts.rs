@@ -45,10 +45,13 @@ fn summary(value: &Value) -> String {
         "sameTab",
         "conversation",
     ] {
-        if let Some(v) = value
-            .get(field)
-            .filter(|v| v.is_u64() || v.is_boolean() || v.as_str().is_some_and(|s| s.len() <= 256))
-        {
+        if let Some(v) = value.get(field).filter(|v| {
+            v.is_u64()
+                || v.is_boolean()
+                || v.as_str().is_some_and(|s| {
+                    s.len() <= 256 || (field == "question" && s.chars().count() <= 140)
+                })
+        }) {
             result.insert(field.into(), v.clone());
         }
     }
@@ -153,4 +156,13 @@ pub(in super::super) fn once(
     };
     handle.append(end, Durability::Sync).map_err(|_| UNKNOWN)?;
     result
+}
+
+#[test]
+fn receipt_preserves_multibyte_owner_questions() {
+    let question = "界".repeat(140);
+    let value = serde_json::json!({"task":1,"revision":2,"question":question,"context":"private"});
+    let stored: Value = serde_json::from_str(&summary(&value)).unwrap();
+    assert_eq!(stored["question"], question);
+    assert!(stored.get("context").is_none());
 }

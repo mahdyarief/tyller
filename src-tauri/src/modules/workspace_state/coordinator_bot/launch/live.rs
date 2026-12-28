@@ -87,17 +87,41 @@ fn isolated(question: &str, context: &str, expected: Option<&str>) {
 fn manual_isolated_vision() {
     assert_eq!(std::env::var("TYLLER_MANUAL_VISION").as_deref(), Ok("1"));
     for engine in [ChatEngine::Codex, ChatEngine::Antigravity] {
-        let result = vision(engine).unwrap_or("unavailable");
+        let result = vision(engine, None).unwrap_or("unavailable");
         eprintln!("{} vision {result}", engine.id());
     }
 }
 
-fn vision(engine: ChatEngine) -> Option<&'static str> {
+#[test]
+#[ignore = "isolated CommandCode synthetic image check with explicit consent"]
+fn manual_commandcode_image() {
+    assert_eq!(std::env::var("TYLLER_MANUAL_VISION").as_deref(), Ok("1"));
+    for model in [
+        "stealth/glyph-cluster:free",
+        "minimax/minimax-m3.1-flash:free",
+    ] {
+        let start = Instant::now();
+        let result = vision(ChatEngine::CommandCode, Some(model)).unwrap_or("unavailable");
+        eprintln!("CommandCode {model} {result} in {:?}", start.elapsed());
+        if result != "unsupported" {
+            break;
+        }
+    }
+}
+
+fn vision(engine: ChatEngine, selected: Option<&str>) -> Option<&'static str> {
     use super::super::{acp, engine::Prompt, journal::media::Image};
     use base64::{engine::general_purpose::STANDARD, Engine};
-    let models = discover(engine).ok()?;
-    let model = models.iter().find(|m| m.default_model)?;
-    let name = &model.id;
+    let name = match selected {
+        Some(name) => name.to_owned(),
+        None => {
+            discover(engine)
+                .ok()?
+                .into_iter()
+                .find(|m| m.default_model)?
+                .id
+        }
+    };
     if (name.starts_with("gpt-") || name.starts_with("gemini-"))
         && name.len() <= 40
         && name
@@ -131,6 +155,7 @@ fn vision(engine: ChatEngine) -> Option<&'static str> {
         .write_image_data(&pixels)
         .ok()?;
     let prompt = Prompt {
+        effort: None,
         text: "What shape is in the image? Reply with just one English word. Do not use tools."
             .into(),
         images: vec![Image {
@@ -147,7 +172,7 @@ fn vision(engine: ChatEngine) -> Option<&'static str> {
             String::new(),
             prompt,
         ),
-        ChatEngine::Antigravity => acp::open_prompt(
+        ChatEngine::Antigravity | ChatEngine::CommandCode => acp::open_prompt(
             engine,
             program,
             dir,

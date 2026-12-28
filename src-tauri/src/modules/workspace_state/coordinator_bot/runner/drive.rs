@@ -5,6 +5,13 @@ const PERIOD: Duration = Duration::from_millis(150);
 const POLL: Duration = Duration::from_millis(40);
 const GRACE: Duration = Duration::from_millis(400);
 
+fn activity_time() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 fn with_writer<T>(
     slot: &Slot,
     f: impl FnOnce(&mut Writer) -> Result<T, String>,
@@ -43,6 +50,7 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                 )?;
                 host.begin(&job)?;
                 w.selection.clear();
+                w.change.activity_at = Some(activity_time());
                 w.active = Some(Active {
                     key: job.key.clone(),
                     stopped: false,
@@ -166,6 +174,15 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 }
                 Outcome::Failed(reason) => {
                     let reason = match known_reason(&reason) {
+                        Some("effort_refused") => {
+                            if w.selection.revision == job.choice_revision && job.effort.is_some() {
+                                w.selection.next_effort = None;
+                                w.selection.effort = None;
+                                super::super::effort::RESET
+                            } else {
+                                "The agent refused the requested thinking level. Review the new choice and resend."
+                            }
+                        }
                         Some("images_unsupported") => "The model does not accept images.",
                         Some("image_unavailable") => "An attached image is missing or damaged.",
                         Some(
@@ -200,7 +217,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 )?;
             }
             let resume = reason.as_deref() == Some("engine_exit");
+            let reset = reason.as_deref() == Some(super::super::effort::RESET);
             w.state(turn, state, reason)?;
+            if reset {
+                w.selection.revision = w.journal.choices()?.revision;
+            }
             w.active = None;
             if resume {
                 let _ = w.continue_reply(&*host, None);
@@ -235,6 +256,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
 fn known_reason(reason: &str) -> Option<&str> {
     match reason {
         "network_unavailable"
+        | "effort_refused"
         | "images_unsupported"
         | "image_unavailable"
         | "quota_exhausted"
@@ -275,6 +297,7 @@ fn pump(
             return Ok(Outcome::Interrupted);
         }
         let mut phase = None;
+        let tool;
         match event {
             Ok(Some(Event::Started { thread, turn }))
                 if !started && !thread.is_empty() && !turn.is_empty() =>
@@ -285,6 +308,10 @@ fn pump(
                 started = true
             }
             Ok(Some(Event::Activity(name))) if started => phase = Some(name),
+            Ok(Some(Event::Tool(name))) if started => {
+                tool = format!("tool:{name}");
+                phase = Some(&tool);
+            }
             Ok(Some(Event::Delta { item, text })) if started => {
                 output.update(item, text, false)?;
             }
@@ -299,9 +326,14 @@ fn pump(
         }
         if let Some(name) = phase {
             let change = with_writer(slot, |w| {
-                if w.change.activity.as_deref() == Some(name) || !live(w, job, host)? {
+                let now = activity_time();
+                if (w.change.activity.as_deref() == Some(name)
+                    && now.saturating_sub(w.change.activity_at.unwrap_or(0)) < 1000)
+                    || !live(w, job, host)?
+                {
                     return Ok(None);
                 }
+                w.change.activity_at = Some(now);
                 w.change.activity = Some(name.into());
                 Ok(Some(w.change.clone()))
             })?;
@@ -315,6 +347,7 @@ fn pump(
                 if !live(w, job, host)? {
                     return Err(STALE.into());
                 }
+                w.change.activity_at = Some(activity_time());
                 w.change.activity = Some("writing".into());
                 output.write(w, &job.key.turn, true)?;
                 w.refresh()

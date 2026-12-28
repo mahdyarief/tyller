@@ -1,4 +1,24 @@
 use super::*;
+
+pub(super) fn prepare(
+    app: &AppHandle,
+    identity: &VerifiedConnection,
+    op: &str,
+    input: Value,
+) -> Result<Value, String> {
+    let mut args = bot::validate_task(op, input)?;
+    if op == "ask_owner" {
+        if args.get("task").is_none() {
+            check(app, identity, &identity.key, ReadTool::TaskCreate)?;
+        }
+        // Retries in this turn replay the same card. A later turn can ask again.
+        args["requestId"] =
+            super::super::super::worker_request::fingerprint((&identity.key.turn, &args))?.into();
+        args["status"] = "needs_you".into();
+    }
+    Ok(args)
+}
+
 pub(super) fn restrict(
     identity: &VerifiedConnection,
     tool: ReadTool,

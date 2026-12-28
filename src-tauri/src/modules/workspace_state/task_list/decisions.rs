@@ -54,6 +54,58 @@ impl Change {
     }
 }
 
+/// The caller holds the task lock and validated the private tool arguments.
+/// Stage a new root until the question also fits the persisted list.
+pub fn ask_owner(
+    list: &mut TaskList,
+    args: &Value,
+    worker: WorkerView,
+    now: u64,
+) -> Result<Task, String> {
+    let note = args["context"].as_str().ok_or("invalid_params")?;
+    let question = args["question"].as_str().ok_or("invalid_params")?;
+    if let Some(id) = args.get("task") {
+        let id = id
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or("invalid_params")?;
+        return ask_existing(list, id, args, note, worker, now);
+    }
+    let mut staged = list.clone();
+    let title =
+        text::clean_title(args["title"].as_str().unwrap_or(note)).ok_or("invalid_params")?;
+    let criteria = args["doneMeans"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("Apply the owner's answer to: {question}"));
+    let root = create_with_criteria(&mut staged, &title, note, &criteria, now)
+        .map_err(|e| e.code.to_owned())?;
+    let task = ask_existing(&mut staged, root.id, args, note, worker, now)?;
+    *list = staged;
+    Ok(task)
+}
+
+fn ask_existing(
+    list: &mut TaskList,
+    id: u32,
+    args: &Value,
+    note: &str,
+    worker: WorkerView,
+    now: u64,
+) -> Result<Task, String> {
+    let old = list.task(id).ok_or("not_found")?;
+    let mut change = Change {
+        status: Some(Status::NeedsYou),
+        note: Some(note.into()),
+        ..Default::default()
+    };
+    change.coordinator(old, args)?;
+    agent_update(list, id, old.revision, change, worker, now)
+        .map(|u| u.task)
+        .map_err(|e| e.code.to_owned())
+}
+
 pub fn answer(
     list: &mut TaskList,
     id: u32,
@@ -96,6 +148,39 @@ pub fn answer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_call_creates_or_replaces_and_only_an_explicit_done_requests_confirmation() {
+        let mut list = TaskList::new();
+        let mut args = serde_json::json!({"context":"Export monthly reports","question":"Format?","choices":["PDF","CSV"],"recommended":"CSV"});
+        let first = ask_owner(&mut list, &args, Default::default(), 1).unwrap();
+        assert!(first.pending() && first.parent_task.is_none());
+        assert_eq!(first.title, "Export monthly reports");
+        assert!(first.done_means.unwrap().contains("Format?"));
+        assert_eq!(first.decision.unwrap().recommended.as_deref(), Some("CSV"));
+        args["task"] = first.id.into();
+        args["question"] = "Which file format?".into();
+        let next = ask_owner(&mut list, &args, Default::default(), 2).unwrap();
+        assert_eq!(list.tasks.len(), 1);
+        assert!(answer(&mut list, first.id, first.revision, "PDF", false, 3).is_err());
+        let active = answer(&mut list, next.id, next.revision, "CSV", false, 3).unwrap();
+        assert_eq!(active.status, Status::InProgress);
+        assert!(!active.pending());
+        ask(&mut list, true);
+        assert!(list.tasks[0].decision.as_ref().unwrap().confirm);
+    }
+
+    #[test]
+    fn one_call_keeps_explicit_criteria_and_rejects_missing_targets() {
+        let mut list = TaskList::new();
+        let mut args = serde_json::json!({"title":"Export","doneMeans":"Files open","context":"Choose","question":"Which?"});
+        let task = ask_owner(&mut list, &args, Default::default(), 1).unwrap();
+        assert_eq!(task.title, "Export");
+        assert_eq!(task.done_means.as_deref(), Some("Files open"));
+        args["task"] = 42.into();
+        assert!(ask_owner(&mut list, &args, Default::default(), 2).is_err());
+        assert_eq!(list.tasks.len(), 1);
+    }
+
     fn ask(list: &mut TaskList, done: bool) {
         let old = &list.tasks[0];
         let mut change = Change {

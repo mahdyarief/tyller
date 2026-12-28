@@ -7,7 +7,7 @@ import { type Memory, MemoryRow } from "./Memory";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createEffect, createMemo, createSignal, For, lazy, Loading, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
-import { failureLabel, groupedFailures, turnSteps } from "./steps";
+import { action, failureLabel, groupedFailures, turnSteps } from "./steps";
 import { kiloUnavailable, name, rateLimitMessage } from "./Engine";
 import { reviewing } from "../ApprovalBar";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -36,6 +36,8 @@ function recovery(reason: string | null | undefined, agent: string) {
       return `Sign in to ${agent} in a terminal.`;
     case "quota_exhausted":
       return "Quota reached. Wait for it to reset or choose another agent.";
+    case "effort_reset":
+      return "The agent refused this thinking level, so it is back to Default. Send your message again.";
     case "model_unavailable":
       return "Model unavailable. Choose the CLI default or another model.";
     case "stale_context":
@@ -73,6 +75,7 @@ function Progress(props: {
   agent: string;
   row: HistoryEntry;
   activity?: string | null;
+  activityAt?: number | null;
   switchAgent?: () => void;
 }) {
   const [now, setNow] = createSignal(Date.now());
@@ -88,7 +91,7 @@ function Progress(props: {
     props.row.started ? Math.floor((now() - props.row.started) / 1000) : 0;
   const [last, setLast] = createSignal(Date.now());
   createEffect(
-    () => [props.activity, props.row.answer?.join("")],
+    () => [props.activity, props.activityAt, props.row.answer?.join("")],
     (_, previous) => {
       if (previous) setLast(Date.now());
     },
@@ -96,6 +99,7 @@ function Progress(props: {
   const stalled = () => now() - last() >= 20000;
   const label = () => {
     if (props.row.state === "queued") return "Queued";
+    if (props.activity?.startsWith("tool:")) return action(props.activity.slice(5)) + "…";
     if (stalled()) return "No recent update from " + props.agent;
     switch (props.activity) {
       case "thinking":
@@ -172,6 +176,7 @@ export function HistoryRow(
     visible?: boolean;
     activity?: string | null;
     resume?: (target: string | import("@/core/bindings").FollowReview) => void;
+    activityAt?: number | null;
     compose?: () => void;
     switchAgent?: () => void;
     memory?: Memory;
@@ -263,9 +268,8 @@ export function HistoryRow(
             <Show when={wakeLabel(row().record)}>
               {(label) => <strong>{label()} · </strong>}
             </Show>
-            {row().user}
-            <Show when={row().images && !!row().record.turn && props.scope}>
-              {(scope) => <SentImages scope={scope()} turn={row().record.turn ?? ""} ids={row().images ?? []} />}
+            <Show when={row().images && !!row().record.turn && props.scope} fallback={row().user}>
+              {(scope) => <SentImages text={row().user} scope={scope()} turn={row().record.turn ?? ""} ids={row().images ?? []} />}
             </Show>
             <Show when={queued()}><span role="status" aria-live="off" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
           </div>
@@ -305,6 +309,7 @@ export function HistoryRow(
           agent={agent()}
           row={row()}
           activity={props.activity}
+          activityAt={props.activityAt}
           switchAgent={props.switchAgent}
         />
       </Show>

@@ -76,6 +76,18 @@ impl Host for AppHandle {
             return Err(STALE.into());
         }
         let mut input = engine::Prompt::from(job.input.as_str());
+        if let Some(value) = &job.effort {
+            // Codex and ACP validate against the live turn handshake.
+            if matches!(job.engine, ChatEngine::Claude | ChatEngine::OpenClaude) {
+                registry::models::validate_effort(
+                    &job.context,
+                    job.engine,
+                    job.policy.model.as_deref(),
+                    value,
+                )?;
+            }
+            input.effort = Some(value.clone());
+        }
         if !job.images.is_empty() {
             engine::check_images(&job.context, job.engine, job.policy.model.as_deref())?;
             input.images = journal::open(&job.context.workspace, &job.context.space)?
@@ -102,8 +114,8 @@ impl Host for AppHandle {
             app: Some(self.clone()),
             key: job.key.clone(),
             model: job.policy.model.clone(),
+            context: input.context(job.extra.clone()),
             input,
-            context: job.extra.clone(),
             resume: job.resume.clone(),
             bridge,
         })

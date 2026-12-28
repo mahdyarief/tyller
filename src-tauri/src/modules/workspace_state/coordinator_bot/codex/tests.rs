@@ -240,7 +240,7 @@ fn only_scoped_bridge_events_and_missing_host_fails_closed() {
     assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
     assert!(matches!(
         s.next(WAIT).unwrap(),
-        Some(Event::Activity("tool"))
+        Some(Event::Tool("task_list"))
     ));
     assert!(matches!(
         s.next(WAIT).unwrap(),
@@ -410,5 +410,38 @@ fn only_image_turns_can_write_and_receive_a_large_echo() {
         }
         assert!(start.elapsed() < WAIT);
         std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn effort_is_checked_against_the_turn_catalog() {
+    for level in ["high", "invalid"] {
+        let mut cmd = Command::new("/usr/bin/python3");
+        let script = THREAD
+            .replace(
+                "hidden=False",
+                "hidden=False,supportedReasoningEfforts=[dict(reasoningEffort='high')]",
+            )
+            .replace(
+                "assert read()['params']['input'][0]['text']=='hello'",
+                "assert read()['params']['effort']=='high'",
+            );
+        cmd.args(["-I", "-S", "-c", &format!("{START}{script}{TURN}{DONE}")]);
+        let mut prompt = super::super::engine::Prompt::from("hello");
+        prompt.effort = Some(level.into());
+        let mut session = Session::open(
+            Transport::spawn(cmd).unwrap(),
+            false,
+            None,
+            String::new(),
+            prompt,
+        )
+        .unwrap();
+        let result = session.next(WAIT);
+        if level == "high" {
+            assert!(matches!(result, Ok(Some(Event::Started { .. }))))
+        } else {
+            assert!(matches!(result,Err(e) if e=="effort_refused"))
+        }
     }
 }

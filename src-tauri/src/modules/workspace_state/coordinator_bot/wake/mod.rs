@@ -204,6 +204,7 @@ impl Writer {
     pub(super) fn snapshot_reply(&self, host: &dyn Host, c: &Context) -> Result<ChatReply, String> {
         let mut snapshot = self.journal.snapshot(c.activation)?;
         snapshot.change.activity.clone_from(&self.change.activity);
+        snapshot.change.activity_at = self.change.activity_at;
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
@@ -310,6 +311,7 @@ impl Writer {
             },
             delegation: ChatDelegation::NotPermitted,
             active: ChatChoice {
+                effort: self.selection.effort.clone(),
                 agent_id: snapshot.engine,
                 model_id: self.selection.model.clone(),
             },
@@ -317,8 +319,12 @@ impl Writer {
                 self.selection
                     .remembered
                     .get(&snapshot.engine)
-                    .filter(|model| **model != self.selection.model)
+                    .filter(|model| {
+                        **model != self.selection.model
+                            || self.selection.next_effort != self.selection.effort
+                    })
                     .map(|model| ChatChoice {
+                        effort: self.selection.next_effort.clone(),
                         agent_id: snapshot.engine,
                         model_id: model.clone(),
                     })

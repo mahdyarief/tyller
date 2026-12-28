@@ -876,9 +876,9 @@ export type ChatAccess_Serialize = {
 
 export type ChatAction = ChatAction_Serialize | ChatAction_Deserialize;
 
-export type ChatAction_Deserialize = { kind: "memoryRead"; generation: number; document: string } | { kind: "memorySave"; generation: number; document: string; revision: string; text: string } | { kind: "memoryUndo"; generation: number; undo: string } | { kind: "policy"; generation: number; edit: PolicyEdit } | { kind: "snapshot" } | { kind: "updates"; cursor: string } | { kind: "search"; query: string; before?: number | null } | { kind: "archive" } | { kind: "configureFollow"; enabled: boolean; generation: number } | { kind: "continueWorker"; task: number; seq: number; generation: number } | { kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number } | { kind: "assignWake"; task: number; revision: number; generation: number } | { kind: "page"; before: number } | { kind: "addImage"; generation: number; data: string } | { kind: "readImage"; turn: string; id: string } | { kind: "answerTask"; task: number; revision: number; text: string; close: boolean } | { kind: "sendMessage"; images?: string[]; choiceRevision?: number | null; request: string; text: string; generation: number } | { kind: "continueReply"; turn: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "listModels"; engine: ChatEngine; generation: number } | { kind: "setChoice"; engine: ChatEngine; model?: string | null; generation: number; revision: number } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+export type ChatAction_Deserialize = { kind: "memoryRead"; generation: number; document: string } | { kind: "memorySave"; generation: number; document: string; revision: string; text: string } | { kind: "memoryUndo"; generation: number; undo: string } | { kind: "policy"; generation: number; edit: PolicyEdit } | { kind: "snapshot" } | { kind: "updates"; cursor: string } | { kind: "search"; query: string; before?: number | null } | { kind: "archive" } | { kind: "configureFollow"; enabled: boolean; generation: number } | { kind: "continueReply"; turn: string; generation: number } | { kind: "continueWorker"; task: number; seq: number; generation: number } | { kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number } | { kind: "assignWake"; task: number; revision: number; generation: number } | { kind: "page"; before: number } | { kind: "addImage"; generation: number; data: string } | { kind: "readImage"; turn: string; id: string } | { kind: "answerTask"; task: number; revision: number; text: string; close: boolean } | { kind: "sendMessage"; images?: string[]; choiceRevision?: number | null; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "listModels"; model?: string | null; engine: ChatEngine; generation: number } | { kind: "setChoice"; effort?: string | null; choiceRevision?: number | null; engine: ChatEngine; model?: string | null; generation: number; revision: number } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
 
-export type ChatAction_Serialize = { kind: "memoryRead"; generation: number; document: string } | { kind: "memorySave"; generation: number; document: string; revision: string; text: string } | { kind: "memoryUndo"; generation: number; undo: string } | { kind: "policy"; generation: number; edit: PolicyEdit } | { kind: "snapshot" } | { kind: "updates"; cursor: string } | { kind: "search"; query: string; before: number | null } | { kind: "archive" } | { kind: "configureFollow"; enabled: boolean; generation: number } | { kind: "continueWorker"; task: number; seq: number; generation: number } | { kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number } | { kind: "assignWake"; task: number; revision: number; generation: number } | { kind: "page"; before: number } | { kind: "addImage"; generation: number; data: string } | { kind: "readImage"; turn: string; id: string } | { kind: "answerTask"; task: number; revision: number; text: string; close: boolean } | { kind: "sendMessage"; images?: string[]; choiceRevision?: number | null; request: string; text: string; generation: number } | { kind: "continueReply"; turn: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "listModels"; engine: ChatEngine; generation: number } | { kind: "setChoice"; engine: ChatEngine; model: string | null; generation: number; revision: number } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
+export type ChatAction_Serialize = { kind: "memoryRead"; generation: number; document: string } | { kind: "memorySave"; generation: number; document: string; revision: string; text: string } | { kind: "memoryUndo"; generation: number; undo: string } | { kind: "policy"; generation: number; edit: PolicyEdit } | { kind: "snapshot" } | { kind: "updates"; cursor: string } | { kind: "search"; query: string; before: number | null } | { kind: "archive" } | { kind: "configureFollow"; enabled: boolean; generation: number } | { kind: "continueReply"; turn: string; generation: number } | { kind: "continueWorker"; task: number; seq: number; generation: number } | { kind: "configureWake"; enabled: boolean; hourly: number; daily: number; generation: number } | { kind: "assignWake"; task: number; revision: number; generation: number } | { kind: "page"; before: number } | { kind: "addImage"; generation: number; data: string } | { kind: "readImage"; turn: string; id: string } | { kind: "answerTask"; task: number; revision: number; text: string; close: boolean } | { kind: "sendMessage"; images?: string[]; choiceRevision?: number | null; request: string; text: string; generation: number } | { kind: "stop"; turn: string; generation: number } | { kind: "confirmEngine"; engine: ChatEngine; generation: number; review: string; sharing: Sharing } | { kind: "listModels"; model?: string | null; engine: ChatEngine; generation: number } | { kind: "setChoice"; effort?: string | null; choiceRevision?: number | null; engine: ChatEngine; model: string | null; generation: number; revision: number } | { kind: "selectEngine"; engine: ChatEngine; generation: number };
 
 export type ChatAgent = ChatAgent_Serialize | ChatAgent_Deserialize;
 
@@ -887,7 +887,7 @@ export type ChatAgent_Deserialize = {
 	label: string,
 	available: boolean,
 	reason?: ChatReason | null,
-	models: ChatModel[],
+	models: ChatModel_Deserialize[],
 };
 
 export type ChatAgent_Serialize = {
@@ -895,13 +895,14 @@ export type ChatAgent_Serialize = {
 	label: string,
 	available: boolean,
 	reason: ChatReason | null,
-	models: ChatModel[],
+	models: ChatModel_Serialize[],
 };
 
 export type ChatChanged = ChatChanged_Serialize | ChatChanged_Deserialize;
 
 export type ChatChanged_Deserialize = {
 	activity?: string | null,
+	activityAt?: number | null,
 	activationEpoch: number,
 	generation: number,
 	revision: number,
@@ -909,6 +910,7 @@ export type ChatChanged_Deserialize = {
 
 export type ChatChanged_Serialize = {
 	activity?: string,
+	activityAt?: number,
 	activationEpoch: number,
 	generation: number,
 	revision: number,
@@ -917,11 +919,13 @@ export type ChatChanged_Serialize = {
 export type ChatChoice = ChatChoice_Serialize | ChatChoice_Deserialize;
 
 export type ChatChoice_Deserialize = {
+	effort?: string | null,
 	agentId: ChatEngine,
 	modelId?: string | null,
 };
 
 export type ChatChoice_Serialize = {
+	effort?: string,
 	agentId: ChatEngine,
 	modelId: string | null,
 };
@@ -974,11 +978,26 @@ export type ChatHit = {
 
 export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 
-export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "engineChanged"; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
+export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
 
-export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "engineChanged"; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
+export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
 
-export type ChatModel = {
+export type ChatModel = ChatModel_Serialize | ChatModel_Deserialize;
+
+export type ChatModel_Deserialize = {
+	probe?: boolean,
+	efforts?: string[],
+	defaultEffort?: string | null,
+	defaultModel?: boolean,
+	id: string,
+	label: string,
+};
+
+export type ChatModel_Serialize = {
+	probe?: boolean,
+	efforts?: string[],
+	defaultEffort?: string,
+	defaultModel?: boolean,
 	id: string,
 	label: string,
 };
@@ -1029,9 +1048,9 @@ export type ChatRemedy = "askOwner" | "chooseAgent" | "checkSettings" | "checkSt
 
 export type ChatReply = ChatReply_Serialize | ChatReply_Deserialize;
 
-export type ChatReply_Deserialize = { kind: "imageAdded"; id: string } | { kind: "image"; mime: string; data: string } | { kind: "search"; hits: ChatHit[]; before?: number | null } | { kind: "memory"; document: string; text: string; revision: string; topics: string[]; legacy: boolean; author?: MemoryAuthor | null } | { kind: "models"; engine: ChatEngine; models: ChatModel[]; remembered?: string | null; reason?: string | null } | { kind: "policy"; rows: PolicyRow_Deserialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; empty?: string | null; empty_without_memory?: string | null; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; cursor?: string | null; delta?: ChatDelta_Deserialize | null; access?: ChatAccess_Deserialize | null; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged_Deserialize };
+export type ChatReply_Deserialize = { kind: "imageAdded"; id: string } | { kind: "image"; mime: string; data: string } | { kind: "search"; hits: ChatHit[]; before?: number | null } | { kind: "memory"; document: string; text: string; revision: string; topics: string[]; legacy: boolean; author?: MemoryAuthor | null } | { kind: "models"; engine: ChatEngine; models: ChatModel_Deserialize[]; remembered?: string | null; reason?: string | null } | { kind: "policy"; rows: PolicyRow_Deserialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; empty?: string | null; empty_without_memory?: string | null; model?: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Deserialize; cursor?: string | null; delta?: ChatDelta_Deserialize | null; access?: ChatAccess_Deserialize | null; wake?: WakeStatus_Deserialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Deserialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged_Deserialize };
 
-export type ChatReply_Serialize = { kind: "imageAdded"; id: string } | { kind: "image"; mime: string; data: string } | { kind: "search"; hits: ChatHit[]; before: number | null } | { kind: "memory"; document: string; text: string; revision: string; topics: string[]; legacy: boolean; author?: MemoryAuthor | null } | { kind: "models"; engine: ChatEngine; models: ChatModel[]; remembered: string | null; reason: string | null } | { kind: "policy"; rows: PolicyRow_Serialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; empty?: string | null; empty_without_memory?: string | null; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; cursor?: string; delta?: ChatDelta_Serialize; access?: ChatAccess_Serialize | null; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged_Serialize };
+export type ChatReply_Serialize = { kind: "imageAdded"; id: string } | { kind: "image"; mime: string; data: string } | { kind: "search"; hits: ChatHit[]; before: number | null } | { kind: "memory"; document: string; text: string; revision: string; topics: string[]; legacy: boolean; author?: MemoryAuthor | null } | { kind: "models"; engine: ChatEngine; models: ChatModel_Serialize[]; remembered: string | null; reason: string | null } | { kind: "policy"; rows: PolicyRow_Serialize[]; unavailable?: string | null } | { kind: "preview"; review: string; cursor: number; full: string; without_notes: string; empty?: string | null; empty_without_memory?: string | null; model: string | null } | { kind: "archived"; path: string } | { kind: "snapshot"; snapshot: ChatSnapshot_Serialize; cursor?: string; delta?: ChatDelta_Serialize; access?: ChatAccess_Serialize | null; wake?: WakeStatus_Serialize | null; policy_access?: boolean | null; engines?: ChatEngine[] | null } | { kind: "page"; page: ChatPage_Serialize } | { kind: "accepted"; request: string; turn: string } | { kind: "changed"; change: ChatChanged_Serialize };
 
 export type ChatRequest = ChatRequest_Serialize | ChatRequest_Deserialize;
 

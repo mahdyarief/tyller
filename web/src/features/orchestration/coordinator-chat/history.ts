@@ -211,7 +211,7 @@ export function rows(records: RecordItem[]) {
   let interrupted: HistoryEntry | undefined;
   for (const record of visible(records)) {
     const { seq, item, turn } = record;
-    if (record.source === "tool" && item.kind === "effectEnded" && item.operation === "task_update" && item.success && item.receipt) {
+    if (record.source === "tool" && item.kind === "effectEnded" && ["task_update", "ask_owner"].includes(item.operation) && item.success && item.receipt) {
       try {
         const ask = JSON.parse(item.receipt);
         if (typeof ask?.question === "string" && Number.isInteger(ask.task) && Number.isInteger(ask.revision)) {

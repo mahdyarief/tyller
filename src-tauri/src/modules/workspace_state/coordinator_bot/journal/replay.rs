@@ -95,6 +95,7 @@ impl Index {
         self.restart.track(r);
         match r.item {
             ChatItem::Choice {
+                ref effort,
                 pending,
                 activation,
             } => {
@@ -103,11 +104,13 @@ impl Index {
                     self.choices.pending = Some((
                         activation,
                         ChatChoice {
+                            effort: effort.clone(),
                             agent_id: r.engine,
                             model_id: r.model.clone(),
                         },
                     ));
                 } else {
+                    self.choices.effort = effort.clone();
                     self.generation += 1;
                     self.choices.pending = None;
                     self.choices.remembered.insert(r.engine, r.model.clone());
@@ -115,7 +118,8 @@ impl Index {
             }
             ChatItem::EngineChanged { .. } | ChatItem::User { .. } => {
                 self.engine = Some(r.engine);
-                if matches!(r.item, ChatItem::EngineChanged { .. }) {
+                if let ChatItem::EngineChanged { ref effort, .. } = r.item {
+                    self.choices.effort = effort.clone();
                     self.choices.floor = r.seq;
                     self.choices.revision = r.seq;
                     self.choices.pending = None;
@@ -125,7 +129,7 @@ impl Index {
                     .as_ref()
                     .is_some_and(|(_, p)| p.agent_id == r.engine && p.model_id == r.model)
                 {
-                    self.choices.pending = None;
+                    self.choices.effort = self.choices.pending.take().and_then(|(_, p)| p.effort);
                 }
                 self.choices.remembered.insert(r.engine, r.model.clone());
             }
@@ -157,7 +161,11 @@ impl Index {
                     .entry(r.request.clone().unwrap())
                     .or_insert_with(|| (fingerprint.clone(), turn.clone(), r.seq));
             }
-            ChatItem::Turn { state, .. } => {
+            ChatItem::Turn { state, reason } => {
+                if reason.as_deref() == Some(super::super::effort::RESET) {
+                    self.choices.effort = None;
+                    self.choices.revision = r.seq;
+                }
                 self.states.insert(turn.clone(), *state);
                 self.latest = Some(*state);
                 if *state == Queued {

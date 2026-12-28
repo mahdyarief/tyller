@@ -27,7 +27,7 @@ impl ReadTool {
             "agent_list" => Ok(Self::AgentList),
             "agent_status" => Ok(Self::AgentStatus),
             "task_create" => Ok(Self::TaskCreate),
-            "task_update" => Ok(Self::TaskUpdate),
+            "task_update" | "ask_owner" => Ok(Self::TaskUpdate),
             "agent_spawn" => Ok(Self::AgentSpawn),
             "agent_assign" => Ok(Self::AgentAssign),
             "task_send" => Ok(Self::TaskSend),
@@ -378,7 +378,7 @@ pub(crate) fn dispatch(
     if tool == ReadTool::Direct {
         return policy::call(app, identity, &identity.key, call, connected);
     }
-    let args = bot::validate_task(&call.name, call.arguments)?;
+    let args = review::prepare(app, identity, &call.name, call.arguments)?;
     let review = review::restrict(identity, tool, &args)?;
     if bot::READS.contains(&call.name.as_str()) {
         return authorized(app, identity, Some(tool), |session, owner| {

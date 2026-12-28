@@ -110,7 +110,7 @@ it("pastes image files once, inserts accompanying text at the selection and leav
   ).toBe(false);
   await waitFor(() => expect(api.upload).toHaveBeenCalledOnce());
   await staged();
-  expect(field.value).toBe("anewc");
+  expect(field.value).toBe("anew [Image #1] c");
   expect(api.upload).toHaveBeenCalledOnce();
   expect(api.native).not.toHaveBeenCalled();
   expect(
@@ -151,6 +151,7 @@ it("reserves slots, blocks sending during upload, retries failures and sends onl
   expect(send().disabled).toBe(true);
   release("first");
   const retry = await screen.findByLabelText("Retry image 2");
+  expect((await input()).value).not.toContain("[Image #2]");
   expect(send().disabled).toBe(true);
   fireEvent.click(retry);
   await waitFor(() => expect(send().disabled).toBe(false));
@@ -161,7 +162,7 @@ it("reserves slots, blocks sending during upload, retries failures and sends onl
   expect(api.chat.mock.calls[1][0].action).toMatchObject({
     images: ["first", "second"],
     choiceRevision: 1,
-    text: "",
+    text: "[Image #1] [Image #2]",
   });
   expect(URL.revokeObjectURL).toHaveBeenCalled();
 });
@@ -181,7 +182,7 @@ it("keeps a rejected draft in memory over a remount and blocks only unsupported 
   view.unmount();
   state.snapshot.imageSupport = "unsupported";
   const blocked = mount();
-  expect((await input()).value).toBe("caption");
+  expect((await input()).value).toBe("caption [Image #1]");
   expect(send().disabled).toBe(true);
   expect(screen.getByLabelText("Remove image 1")).toBeTruthy();
   blocked.unmount();
@@ -208,6 +209,7 @@ it("accepts visitor files on the composer and refuses other types without losing
   await staged();
   expect(api.upload).toHaveBeenCalledOnce();
   expect(api.native).not.toHaveBeenCalled();
+  expect(field.value).toBe("[Image #1]");
   expect(send().disabled).toBe(false);
 });
 
@@ -337,7 +339,7 @@ it("inserts desktop files on the image button only", async () => {
   expect(api.encode).not.toHaveBeenCalled();
   fireEvent.drop(screen.getByLabelText("Add image"), drop);
   await waitFor(() => expect(api.upload).toHaveBeenCalledOnce());
-  expect(field.value).toBe("");
+  expect(field.value).toBe("[Image #1]");
 });
 
 it("defers a sent image until visible and releases its URL on unmount", async () => {
@@ -369,4 +371,95 @@ it("defers a sent image until visible and releases its URL on unmount", async ()
   expect(disconnect).toHaveBeenCalled();
   view.unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
+});
+
+it("inserts at the caret, renumbers all references and strips them from storage", async () => {
+  mount();
+  const field = await input();
+  fireEvent.input(field, { target: { value: "use this" } });
+  flush();
+  field.setSelectionRange(4, 4);
+  attach([file(), file()]);
+  await staged();
+  expect(field.value).toBe("use [Image #1] [Image #2] this");
+  expect(document.activeElement).toBe(field);
+  expect(field.selectionStart).toBe(field.value.indexOf("this"));
+  expect(JSON.stringify(localStorage)).not.toContain("[Image");
+  expect(screen.getByText("#2")).toBeTruthy();
+  fireEvent.input(field, {
+    target: {
+      value: "[Image #2] with [Image #1] and [Image #2] or [Image #3]",
+    },
+  });
+  flush();
+  fireEvent.click(screen.getByLabelText("Remove image 1"));
+  flush();
+  expect(field.value).toBe("[Image #1] with and [Image #1] or [Image #3]");
+  expect(screen.queryByText("#2")).toBeNull();
+  expect(document.querySelectorAll(".message-field mark")).toHaveLength(2);
+  fireEvent.click(send());
+  await waitFor(() => expect(field.value).toBe(""));
+  expect(api.chat.mock.calls[1][0].action).toMatchObject({
+    images: ["valid"],
+    text: "[Image #1] with and [Image #1] or [Image #3]",
+  });
+});
+
+it.each(["Backspace", "Delete"])(
+  "treats %s as one native marker edit and keeps the attachment",
+  async (key) => {
+    mount();
+    const field = await input();
+    attach();
+    await staged();
+    const at = key === "Delete" ? 0 : 10;
+    field.setSelectionRange(at, at);
+    fireEvent.keyDown(field, { key, isComposing: true });
+    expect(field.value).toBe("[Image #1]");
+    fireEvent.keyDown(field, { key });
+    flush();
+    expect(field.value).toBe("");
+    expect(screen.getByLabelText("Remove image 1")).toBeTruthy();
+    fireEvent.input(field, { target: { value: "[Image #4]" } });
+    flush();
+    field.setSelectionRange(at, at);
+    expect(fireEvent.keyDown(field, { key })).toBe(true);
+    expect(field.value).toBe("[Image #4]");
+  },
+);
+
+it("a failed first image removes its marker and renumbers later ones", async () => {
+  api.encode.mockRejectedValueOnce(Error("bad image"));
+  mount();
+  const field = await input();
+  attach([file(), file()]);
+  await screen.findByText("Could not read this image.");
+  await staged();
+  expect(field.value).toBe("[Image #1]");
+  expect(screen.queryByLabelText("Open image 2")).toBeNull();
+});
+
+it("opens the matching sent image and leaves an out-of-range marker as text", async () => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const text = "left [Image #1] right [Image #2] literal [Image #4]";
+  api.read.mockResolvedValue(file());
+  render(() => (
+    <SentImages
+      text={text}
+      scope={{ spaceId: space, activationEpoch: 4 }}
+      turn="t"
+      ids={["a", "b"]}
+    />
+  ));
+  expect(api.read).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "[Image #4]" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "[Image #2]" }));
+  expect(await screen.findByRole("dialog", { name: "Image 2" })).toBeTruthy();
+  expect(api.read).toHaveBeenCalledOnce();
 });

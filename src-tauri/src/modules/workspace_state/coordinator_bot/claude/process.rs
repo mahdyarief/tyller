@@ -158,6 +158,9 @@ fn spawn(
         }
         cmd.args(["--model", &model]);
     }
+    if let Some(value) = &input.effort {
+        cmd.args(["--effort", value]);
+    }
     let allowance = input.allowance();
     let text = serde_json::json!({"context":context,"user":input.text});
     let input = if input.images.is_empty() {
