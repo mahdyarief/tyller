@@ -55,7 +55,10 @@ impl Writer {
                     _ => "Engine failed",
                 })?;
             }
-            TurnState::Uncertain if automatic => self.pause("Turn outcome unknown")?,
+            TurnState::Uncertain if automatic => self.pause(match reason {
+                Some("engine_silent") => "The agent was silent for 30 minutes",
+                _ => "Turn outcome unknown",
+            })?,
             TurnState::Cancelled if automatic && self.active.is_none() => {
                 if !crate::modules::workspace_state::session_ending() {
                     let revoked = self

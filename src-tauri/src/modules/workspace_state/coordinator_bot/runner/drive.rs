@@ -99,16 +99,18 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
         }
         let mut output = Output::default();
         let mut attempt = 0;
-        let (stream, mut outcome, exited) = loop {
+        let (stream, mut outcome, cause) = loop {
             let mut stream = restart::launch(&slot, &job, &*host);
             let mut before = true;
-            let mut exited = false;
+            let mut cause = None;
             let outcome = match &mut stream {
                 Ok(Some(s)) => {
                     let result = pump(&slot, &job, &*host, &mut **s, &mut output)
                         .unwrap_or(Outcome::Uncertain);
                     before = s.before_prompt();
-                    exited = matches!(result, Outcome::Uncertain) && s.exited();
+                    if matches!(result, Outcome::Uncertain) {
+                        cause = s.cause();
+                    }
                     result
                 }
                 Ok(None) => Outcome::Interrupted,
@@ -123,12 +125,12 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             if let Some(delay) = delay {
                 drop(stream);
                 if !restart::wait(&slot, &job, &*host, delay) {
-                    break (Ok(None), Outcome::Interrupted, false);
+                    break (Ok(None), Outcome::Interrupted, None);
                 }
                 attempt += 1;
                 continue;
             }
-            break (stream, outcome, exited);
+            break (stream, outcome, cause);
         };
         let stopped = with_writer(&slot, |w| {
             let was_live = live(w, &job, &*host)?;
@@ -210,7 +212,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 }
                 Outcome::Uncertain => (
                     TurnState::Uncertain,
-                    (exited && stopped == Ok(false)).then(|| "engine_exit".into()),
+                    cause.filter(|_| stopped == Ok(false)).map(Into::into),
                 ),
             };
             output.write(w, turn, state != TurnState::Completed)?;
@@ -225,7 +227,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     Durability::Sync,
                 )?;
             }
-            let resume = reason.as_deref() == Some("engine_exit");
+            let resume = matches!(reason.as_deref(), Some("engine_exit" | "engine_silent"));
             let reset = reason.as_deref() == Some(super::super::effort::RESET);
             w.finish_state(turn, state, reason, stats, context)?;
             if reset {

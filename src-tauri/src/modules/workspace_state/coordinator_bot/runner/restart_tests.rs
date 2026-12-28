@@ -51,7 +51,7 @@ fn restart_probe_preserve_desktop_queue_for_revalidation() {
     assert_eq!(f.starts.load(SeqCst), 1);
 }
 
-pub(super) fn kill_at_launch(job: &Job) -> bool {
+fn kill_at_launch(job: &Job) -> bool {
     match std::env::var("TYLLER_TEST_PHASE").as_deref() {
         Ok("before") => job.input == "before",
         Ok("claimed") => job.continuing,
@@ -59,7 +59,7 @@ pub(super) fn kill_at_launch(job: &Job) -> bool {
     }
 }
 
-pub(super) fn kill_self() -> ! {
+fn kill_self() -> ! {
     Command::new("/bin/kill")
         .args(["-9", &std::process::id().to_string()])
         .status()
@@ -420,4 +420,66 @@ fn manual_continue_after_clear_keeps_its_own_goal_and_cannot_seed_the_new_chat()
     let mut job = w.queue.pop_front().unwrap();
     w.prepare(&*f, &mut job).unwrap();
     assert!(!job.extra.contains("Review task 7") && !job.extra.contains("old followup"));
+}
+
+pub(super) fn intercept(job: &Job, dir: &std::path::Path) -> Option<Box<dyn Stream>> {
+    if kill_at_launch(job) {
+        kill_self();
+    }
+    let silent = job.input == "silent" || (job.continuing && dir.join("mute").exists());
+    silent.then(|| Box::new(Silent(false)) as Box<dyn Stream>)
+}
+
+/// Starts a turn, then reports the silence limit.
+struct Silent(bool);
+impl Stream for Silent {
+    fn silent(&self) -> bool {
+        self.0
+    }
+    fn next(&mut self, _: Duration) -> Result<Option<engine::EngineEvent>, String> {
+        if std::mem::replace(&mut self.0, true) {
+            return Err("engine_timeout".into());
+        }
+        Ok(Some(engine::EngineEvent::Started {
+            thread: "thread".into(),
+            turn: "turn".into(),
+        }))
+    }
+    fn cancel(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn end(self: Box<Self>, _: Duration) -> Result<(), String> {
+        Err("uncertain".into())
+    }
+}
+
+#[test]
+fn a_silent_turn_names_its_reason_and_continues_once() {
+    for mute in [false, true] {
+        let f = Fixture::new();
+        if mute {
+            fs::write(f.dir.path().join("mute"), "").unwrap();
+        }
+        f.send(false, "one", "silent");
+        f.idle();
+        let snapshot = f.snapshot(false);
+        let stops = snapshot
+            .page
+            .records
+            .iter()
+            .filter(|r| {
+                matches!(&r.item, ChatItem::Turn { state: TurnState::Uncertain, reason: Some(reason), .. }
+                    if reason == "engine_silent")
+            })
+            .count();
+        // Silent again after the automatic continuation: wait for the person.
+        assert_eq!(f.starts.load(SeqCst), 2);
+        assert_eq!(stops, if mute { 2 } else { 1 });
+        let end = if mute {
+            TurnState::Uncertain
+        } else {
+            TurnState::Completed
+        };
+        assert_eq!(snapshot.state, Some(end));
+    }
 }

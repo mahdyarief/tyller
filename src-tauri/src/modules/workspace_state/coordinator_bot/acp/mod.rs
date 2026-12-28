@@ -383,7 +383,6 @@ impl Session {
                     json!({"sessionId":self.session,"prompt":prompt}),
                 )?;
                 self.meter.start();
-                self.deadline = Instant::now() + Duration::from_secs(600);
                 return Ok(Some(Event::Started {
                     thread: "acp".into(),
                     turn: "prompt".into(),
@@ -436,6 +435,9 @@ impl Stream for Session {
     fn before_prompt(&self) -> bool {
         !matches!(self.phase, Phase::Prompt | Phase::Done)
     }
+    fn silent(&self) -> bool {
+        self.phase == Phase::Prompt && Instant::now() >= self.deadline
+    }
     #[cfg(target_os = "linux")]
     fn exited(&self) -> bool {
         super::engine::exited(&self.io.child)
@@ -448,6 +450,9 @@ impl Stream for Session {
             }
             if let Some(v) = self.io.frame()? {
                 let event = self.handle(v)?;
+                if self.phase == Phase::Prompt {
+                    self.deadline = Instant::now() + super::engine::SILENCE;
+                }
                 if event.is_some() || self.phase == Phase::Done {
                     return Ok(event);
                 }
