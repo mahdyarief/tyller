@@ -38,13 +38,14 @@ function mount(
   initial: ChatDelegation,
   fail: boolean | "revoked" = false,
   signal = true,
+  mcp = false,
 ) {
   const [epoch, change] = createSignal(initial === "allowWorkers" ? 0 : 1);
   const [proposal, propose] = createSignal(false);
   let delegation = initial;
-  const team = { revision: 2, instructions: "keep", mcp: false };
+  const team = { revision: 2, instructions: "keep", mcp };
   api.workspace.mockImplementation(async () => {
-    delegation = "allowCommands";
+    delegation = mcp ? "available" : "allowCommands";
     change(1);
   });
   const send = vi.fn(async (request) => {
@@ -157,6 +158,14 @@ it("requires one explicit click across activation and retries only on demand", a
       action: expect.objectContaining({ kind: "sendMessage", text: prompt }),
     }),
   );
+});
+
+it("needs only orchestration where nobody saved the tools off", async () => {
+  const send = mount("default-on", "allowWorkers", false, true, true);
+  fireEvent.click(await screen.findByText("Allow workers"));
+  await screen.findByText("Retry request");
+  expect(api.workspace).toHaveBeenCalledOnce();
+  expect(send.mock.calls.some(([request]) => request.kind === "saveSettings")).toBe(false);
 });
 
 it("explains partial failure without retrying automatically", async () => {
