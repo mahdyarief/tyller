@@ -2,6 +2,27 @@
 
 use super::*;
 
+/// What a person sees for a task: an open approval, question, stop request
+/// or brief shows Needs you while the stored status stays as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shown {
+    pub status: Status,
+    pub reason: Option<Reason>,
+}
+
+pub fn shown_status(task: &Task, needs: Option<Reason>) -> Shown {
+    match needs {
+        Some(reason) if !task.status.is_closed() => Shown {
+            status: Status::NeedsYou,
+            reason: Some(reason),
+        },
+        _ => Shown {
+            status: task.status,
+            reason: None,
+        },
+    }
+}
+
 /// Table C: what Tyller writes when a worker reports or ends. Tyller never
 /// reopens a closed task.
 pub fn worker_event(
@@ -109,6 +130,10 @@ pub fn worker_event(
             explicit_note = Some(note.to_owned());
         }
     }
+    if old.pending() {
+        task.status = old.status;
+        explicit_note = None;
+    }
     if let Some(note) = explicit_note {
         task.note = note;
     }
@@ -151,6 +176,12 @@ pub fn link_failed(
     }
     let mut task = old.clone();
     let dropped = record_run(&mut task, run);
+    if old.pending() {
+        return Ok(Update {
+            task: old,
+            changed: false,
+        });
+    }
     task.note = clean_note_or(reason, "Failed");
     task.status = if coordinator_live {
         Status::Waiting
@@ -201,7 +232,8 @@ pub fn clear_closed(list: &mut TaskList) -> usize {
 pub fn coordinator_ended(list: &mut TaskList, live_runs: &[String], now: u64) -> usize {
     let mut changed = 0;
     for task in &mut list.tasks {
-        if task.status.is_closed()
+        if task.pending()
+            || task.status.is_closed()
             || (task.status == Status::Waiting && task.note == "Coordinator ended")
         {
             continue;
@@ -233,7 +265,8 @@ pub fn after_restart(
 ) -> usize {
     let mut changed = 0;
     for task in &mut list.tasks {
-        if task.status == Status::NeedsYou
+        if !task.pending()
+            && task.status == Status::NeedsYou
             && task.set_by == SetBy::Agent
             && !task.proposed
             && !coordinator_live
@@ -244,6 +277,8 @@ pub fn after_restart(
             task.updated_at = now;
             changed += 1;
         } else if task.status == Status::InProgress
+            && !(task.set_by == SetBy::Person
+                && task.decision.as_ref().is_some_and(|d| d.answer.is_some()))
             && !task.runs.iter().any(|run| live_runs.contains(run))
         {
             task.status = Status::Waiting;
@@ -269,7 +304,11 @@ pub fn follow_proposals(list: &mut TaskList, open: &[u32], now: u64) -> bool {
         }
         task.proposed = proposed;
         changed = true;
-        if !proposed && task.status == Status::NeedsYou && task.set_by == SetBy::Agent {
+        if !task.pending()
+            && !proposed
+            && task.status == Status::NeedsYou
+            && task.set_by == SetBy::Agent
+        {
             task.status = Status::Waiting;
             task.note = "Approval request expired".to_owned();
             task.set_by = SetBy::Tyller;
@@ -317,6 +356,9 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             updated_at: at,
             reported_run: None,
             proposed: false,
+            parent_task: None,
+            decision: None,
+            checked: false,
         });
         added += 1;
     }
