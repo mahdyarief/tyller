@@ -18,7 +18,7 @@ export function composerDrop(
   const [over, setOver] = createSignal<false | "path" | "image">(false);
   createEffect(enabled, (ready) => {
     const input = field();
-    const surface = input.parentElement;
+    const surface = input.parentElement?.parentElement;
     if (!ready || !surface) return;
     const hit = (x: number, y: number) =>
       enabled() &&

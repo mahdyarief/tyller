@@ -23,6 +23,7 @@ pub struct Recovery {
 #[derive(Clone, Default)]
 pub struct Choices {
     pub revision: u64,
+    pub effort: Option<String>,
     pub remembered: HashMap<ChatEngine, Option<String>>,
     pub pending: Option<(u64, ChatChoice)>,
     pub floor: u64,

@@ -1,3 +1,4 @@
+import { insert, without } from "./markers";
 import {
   remoteContextKey,
   subscribeRemoteContext,
@@ -23,7 +24,26 @@ const invalid = "Only PNG, JPEG and WebP images can be attached.";
 const total = "Images must total 6 MiB or less.";
 
 function create(scope: Scope, remote: boolean, key: string) {
-  const text = composerDraft(scope.spaceId, scope.activationEpoch, remote);
+  const text = composerDraft(
+    scope.spaceId,
+    scope.activationEpoch,
+    remote,
+    () => entries.length,
+  );
+  let field: HTMLTextAreaElement | undefined;
+  let edit = text.edit;
+  function mark(first: number, last = first) {
+    if (!field || last < first) return;
+    insert(field, first, last);
+    edit(field.value);
+  }
+  function unmark(key: number, shift: boolean) {
+    const index = entries.findIndex((i) => i.key === key);
+    if (index < 0) return;
+    const value = field?.value ?? text.draft();
+    const next = without(value, entries.length, index + 1, shift);
+    if (next !== value) edit(next);
+  }
   // Multiple files can be reserved before Solid publishes the next render.
   let entries: Attachment[] = [];
   const [items, publish] = createSignal(entries);
@@ -59,6 +79,7 @@ function create(scope: Scope, remote: boolean, key: string) {
     keep();
   }
   function remove(key: number) {
+    unmark(key, true);
     replace(entries.filter((i) => i.key !== key));
     setError("");
     keep();
@@ -110,6 +131,7 @@ function create(scope: Scope, remote: boolean, key: string) {
         if (current(key)) update(key, { id });
       } catch (e) {
         if (!current(key)) return;
+        unmark(key, false);
         update(key, { failed: true });
         setError(
           errorMessage(e).includes("200 MiB")
@@ -122,6 +144,7 @@ function create(scope: Scope, remote: boolean, key: string) {
 
   function add(files: Source[], generation: number, drop = false) {
     setError("");
+    const first = entries.length + 1;
     for (const source of files) {
       if (source === undefined || typeof source === "string") {
         if (remote) continue;
@@ -144,9 +167,18 @@ function create(scope: Scope, remote: boolean, key: string) {
       keep();
       enqueue(key, generation, source);
     }
+    mark(first, entries.length);
   }
   const model = {
     ...text,
+    bind(input: HTMLTextAreaElement, change: (value: string) => void) {
+      field = input;
+      edit = change;
+      return () => {
+        field = undefined;
+        edit = text.edit;
+      };
+    },
     retry,
     setRetry,
     sending,
@@ -160,6 +192,7 @@ function create(scope: Scope, remote: boolean, key: string) {
       if (!item.failed || !item.blob) return;
       setError("");
       update(item.key, { failed: false });
+      mark(entries.findIndex((i) => i.key === item.key) + 1);
       enqueue(item.key, generation, undefined, item.blob);
     },
     mount() {

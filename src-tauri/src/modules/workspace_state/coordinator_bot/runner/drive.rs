@@ -121,6 +121,15 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 Outcome::Interrupted => (TurnState::Cancelled, None),
                 Outcome::Failed(reason) => {
                     let reason = match known_reason(&reason) {
+                        Some("effort_refused") => {
+                            if w.selection.revision == job.choice_revision && job.effort.is_some() {
+                                w.selection.next_effort = None;
+                                w.selection.effort = None;
+                                super::super::effort::RESET
+                            } else {
+                                "The agent refused the requested thinking level. Review the new choice and resend."
+                            }
+                        }
                         Some("images_unsupported") => "The model does not accept images.",
                         Some("image_unavailable") => "An attached image is missing or damaged.",
                         Some(
@@ -151,7 +160,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     Durability::Sync,
                 )?;
             }
+            let reset = reason.as_deref() == Some(super::super::effort::RESET);
             w.state(turn, state, reason)?;
+            if reset {
+                w.selection.revision = w.journal.choices()?.revision;
+            }
             w.active = None;
             let change = w.refresh()?;
             if state == TurnState::Completed
@@ -182,7 +195,8 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
 
 fn known_reason(reason: &str) -> Option<&str> {
     match reason {
-        "images_unsupported"
+        "effort_refused"
+        | "images_unsupported"
         | "image_unavailable"
         | "quota_exhausted"
         | "login_required"

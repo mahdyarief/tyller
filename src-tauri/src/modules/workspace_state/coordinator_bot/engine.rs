@@ -76,6 +76,7 @@ pub(super) fn native(adapter: &dyn Adapter, request: Request) -> Result<Box<dyn 
 use super::{journal::media::Image, ChatEngine, ChatModel, ImageSupport};
 
 pub struct Prompt {
+    pub effort: Option<String>,
     pub text: String,
     pub images: Vec<Image>,
 }
@@ -83,9 +84,21 @@ pub struct Prompt {
 impl From<&str> for Prompt {
     fn from(text: &str) -> Self {
         Self {
+            effort: None,
             text: text.into(),
             images: vec![],
         }
+    }
+}
+
+impl Prompt {
+    pub(super) fn context(&self, mut context: String) -> String {
+        if !self.images.is_empty() {
+            context.push_str(
+                "\n[Image #N] refers to the Nth attached image in this message, starting at 1.",
+            );
+        }
+        context
     }
 }
 
@@ -101,6 +114,7 @@ impl Prompt {
     #[cfg(test)]
     pub(super) fn fixture(text: &str) -> Self {
         Self {
+            effort: None,
             text: text.into(),
             images: vec![Image {
                 mime: "image/png",
@@ -162,16 +176,38 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
+    fn image_numbers_describe_only_the_current_attachments() {
+        let mut input = Prompt::from("compare [Image #2] with [Image #1]");
+        assert_eq!(input.context("context".into()), "context");
+        for data in ["first", "second"] {
+            input.images.push(Image {
+                mime: "image/png",
+                data: data.into(),
+            });
+        }
+        assert!(input.context("context".into()).contains("[Image #N]"));
+        assert_eq!(input.text, "compare [Image #2] with [Image #1]");
+        assert_eq!(input.images[0].data, "first");
+        assert_eq!(input.images[1].data, "second");
+    }
+
+    #[test]
     fn model_support_follows_exact_choices_and_defaults() {
         let engine = ChatEngine::Codex;
         let rows = [
             ChatModel {
+                probe: false,
+                efforts: vec![],
+                default_effort: None,
                 id: "a".into(),
                 label: "A".into(),
                 default_model: true,
                 images: ImageSupport::advertised(&json!({"inputModalities":["text"]})),
             },
             ChatModel {
+                probe: false,
+                efforts: vec![],
+                default_effort: None,
                 id: "b".into(),
                 label: "B".into(),
                 default_model: false,

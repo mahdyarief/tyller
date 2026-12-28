@@ -1,12 +1,10 @@
+import { privateInput } from "./draft";
 import { createSignal } from "solid-js";
 import { remoteContextKey } from "@/core/remoteWorkspace";
 import { messageDraft } from "./attachments/draft";
 import type { Scope } from "./attachments/transfer";
 
 const histories = new Map<string, string[]>();
-const privateText =
-  /-----BEGIN|(?:^|[^\w-])(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza)|\beyJ|:\/\/[^/\s]*:|\bbearer\s|\b(?:password|passwd|secret|token|cookie|(?:api[_-]?)?key|authorization)["']?\s*[:=]/i;
-
 export function recalledDraft(scope: Scope, remote: boolean) {
   const saved = messageDraft(scope, remote);
   const key = JSON.stringify([
@@ -38,8 +36,8 @@ export function recalledDraft(scope: Scope, remote: boolean) {
       saved.accepted();
       if (
         !message.text.trim() ||
-        message.images?.length ||
-        privateText.test(message.text)
+        (message.images?.length && !message.text.includes("[Image #")) ||
+        privateInput.test(message.text)
       )
         return;
       const history = histories.get(key) ?? [];
@@ -50,7 +48,7 @@ export function recalledDraft(scope: Scope, remote: boolean) {
     recall(direction: "ArrowUp" | "ArrowDown" | "Escape") {
       const history = histories.get(key);
       if (
-        !history?.length ||
+        !history?.length || saved.items().length ||
         (index < 0 && (direction !== "ArrowUp" || saved.draft()))
       )
         return false;

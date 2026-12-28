@@ -1,14 +1,15 @@
+import { without } from "./attachments/markers";
 import { createSignal } from "solid-js";
 import { errorMessage } from "@/core/errorMessage";
 import { defaultStorage } from "@/core/defaultStorage";
 
 // Keep likely credentials out of storage even before host validation.
-const privateInput =
+export const privateInput =
   /-----BEGIN|(?:^|[^\w-])(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|AIza)|\beyJ|:\/\/[^/\s]*:|\bbearer\s|\b(?:password|passwd|secret|token|cookie|(?:api[_-]?)?key|authorization)["']?\s*[:=]/i;
 
 // A host restart changes the boot ID. Keep unsent text with the Space on
 // this client only. A paired browser must never share a draft across tabs.
-export function composerDraft(spaceId: string, epoch: number, remote: boolean) {
+export function composerDraft(spaceId: string, epoch: number, remote: boolean, images = () => 0) {
   const key = `tyller.coordinator.draft:${JSON.stringify([spaceId, epoch])}`;
   let store: Storage | null = null;
   let initial = "";
@@ -35,7 +36,7 @@ export function composerDraft(spaceId: string, epoch: number, remote: boolean) {
     edit(text: string) {
       setDraft(text);
       if (!text) privateDraft = false;
-      if (!privateDraft) save(privateInput.test(text) ? "" : text);
+      if (!privateDraft) save(privateInput.test(text) ? "" : images() ? without(text, images()) : text);
     },
     // Do not restore a potentially delivered request as a new unsent draft.
     submitted() {

@@ -12,6 +12,7 @@ export function intake(
     if (enabled()) draft.add(files, generation());
   }
   return {
+    draft,
     add,
     drop(event: DragEvent) {
       blockFileNavigation(event);

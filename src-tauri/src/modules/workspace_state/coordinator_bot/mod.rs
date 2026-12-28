@@ -12,6 +12,7 @@ mod acp;
 mod claude;
 mod context;
 mod contract;
+mod effort;
 pub(crate) mod image_ipc;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod launch;

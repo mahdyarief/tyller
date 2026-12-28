@@ -1,3 +1,4 @@
+import { marker, parts } from "./markers";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -9,7 +10,12 @@ import type { ImageDraft } from "./draft";
 function Photo(props: {
   index: number;
   blob?: Blob;
-  sent?: { scope: Scope; turn: string; id: string };
+  sent?: {
+    scope: Scope;
+    turn: string;
+    id: string;
+    openers: Map<string, () => void>;
+  };
 }) {
   let tile!: HTMLSpanElement;
   const [url, setUrl] = createSignal("");
@@ -29,7 +35,10 @@ function Photo(props: {
       }
       if (source instanceof Blob) show(source);
       else if (source) {
+        let started = false;
         const load = () => {
+          if (started) return;
+          started = true;
           observer?.disconnect();
           void readImage(source.scope, source.turn, source.id)
             .then(show)
@@ -37,6 +46,10 @@ function Photo(props: {
               if (live) setMissing(true);
             });
         };
+        source.openers.set(source.id, () => {
+          load();
+          setOpen(true);
+        });
         if (typeof IntersectionObserver === "undefined") load();
         else {
           observer = new IntersectionObserver(
@@ -57,10 +70,8 @@ function Photo(props: {
   );
   const label = () => `Image ${props.index + 1}`;
   return (
-    <span
-      ref={tile}
-      class="inline-flex h-[52px] w-[74px] shrink-0 items-center justify-center rounded-md border border-koma-border bg-koma-bg text-center text-xs text-koma-dim"
-    >
+    <span ref={tile} class="chat-photo">
+      <span aria-hidden="true">#{props.index + 1}</span>
       <Show when={!missing()} fallback="Image unavailable">
         <Show when={url()} fallback="…">
           <Button
@@ -100,18 +111,35 @@ export function SentImages(props: {
   scope: Scope;
   turn: string;
   ids: string[];
+  text?: string;
 }) {
+  const openers = new Map<string, () => void>();
   return (
-    <span class="mt-1 flex flex-wrap gap-2">
-      <For each={props.ids} keyed={(id) => id}>
-        {(id, index) => (
-          <Photo
-            index={index()}
-            sent={{ scope: props.scope, turn: props.turn, id: id() }}
-          />
-        )}
-      </For>
-    </span>
+    <>
+      {parts(props.text ?? "", props.ids.length).map((part) =>
+        typeof part === "number" ? (
+          <Button
+            variant="ghost"
+            class="image-reference"
+            onClick={() => openers.get(props.ids[part - 1])?.()}
+          >
+            {marker(part)}
+          </Button>
+        ) : (
+          part
+        ),
+      )}
+      <span class="mt-1 flex flex-wrap gap-2">
+        <For each={props.ids} keyed={(id) => id}>
+          {(id, index) => (
+            <Photo
+              index={index()}
+              sent={{ scope: props.scope, turn: props.turn, id: id(), openers }}
+            />
+          )}
+        </For>
+      </span>
+    </>
   );
 }
 

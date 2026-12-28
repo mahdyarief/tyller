@@ -215,3 +215,19 @@ it.each([
     expect(input.valueAsNumber).toBe(40);
   },
 );
+
+it.each([false, true])("places only compact stops on the thumb path, compact=%s", (compact) => {
+  render(() => (
+    <Slider compact={compact} label="Level" value={4} revision={1}
+      min={2} max={6} step={2} formatValue={String} onValueChange={async () => 1} />
+  ));
+  const track = screen.getByRole("slider").style.getPropertyValue("--slider-stops");
+  if (!compact) {
+    expect(track).toBe("");
+    return;
+  }
+  expect(track.match(/radial-gradient/g)).toHaveLength(3);
+  for (const fraction of [0, 0.5, 1]) {
+    expect(track).toContain(`calc(0.75rem + (100% - 1.5rem) * ${fraction})`);
+  }
+});

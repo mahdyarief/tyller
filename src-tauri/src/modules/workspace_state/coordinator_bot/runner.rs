@@ -359,11 +359,20 @@ impl Writer {
             ChatAction::ConfigureFollow { enabled, .. } => return self.configure_follow(enabled),
             ChatAction::ListModels { engine, .. } => return self.models(host, &c, engine),
             ChatAction::SetChoice {
+                choice_revision,
+                effort,
                 engine,
                 model,
                 revision,
                 ..
-            } => return self.choose(host, &c, engine, model, revision),
+            } => {
+                if (effort.is_some() && choice_revision.is_none())
+                    || choice_revision.is_some_and(|v| v != self.selection.revision)
+                {
+                    return Err(STALE.into());
+                }
+                return self.choose(host, &c, engine, model, effort, revision);
+            }
             ChatAction::SelectEngine { engine, .. } => {
                 let model = self.selection.remembered.get(&engine).cloned().flatten();
                 return Ok((self.preview(host, &c, engine, model)?, false));
@@ -433,6 +442,18 @@ fn dispatch_slot(
         if host.catalog().contains(&engine) && host.available(engine) {
             let _ =
                 registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            if let ChatAction::ListModels {
+                model: Some(id), ..
+            }
+            | ChatAction::SetChoice {
+                model: Some(id),
+                effort: Some(_),
+                ..
+            } = &action
+            {
+                registry::models::probe_effort(&c, engine, id)?;
+            }
         }
         guard = slot.lock().map_err(|_| BLOCKED)?;
         let current = guard.as_ref().ok_or(STALE)?;

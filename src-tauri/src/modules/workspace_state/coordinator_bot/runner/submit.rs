@@ -70,8 +70,13 @@ impl Writer {
                 return Err(BLOCKED.into());
             }
         } else {
+            if let Some(next) = &self.selection.pending {
+                self.selection.next_effort = next.effort.clone();
+            }
             self.selection.accepted(engine, policy.model.clone());
             self.queue.push_back(Job {
+                effort: self.selection.next_effort.clone(),
+                choice_revision: self.selection.revision,
                 review: None,
                 include_memory: true,
                 automatic: source == "automatic",
