@@ -153,7 +153,7 @@ export function ImageStrip(props: {
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  class={`bg-black/75 text-white hover:bg-black/90 hover:text-white pointer-coarse:size-11 ${item().failed ? "" : "pointer-fine:absolute pointer-fine:top-0 pointer-fine:right-0"}`}
+                  class={`pointer-coarse:size-11 ${item().failed ? "" : "pointer-fine:absolute pointer-fine:top-0 pointer-fine:right-0 pointer-fine:bg-black/75 pointer-fine:text-white pointer-fine:hover:bg-black/90 pointer-fine:hover:text-white"}`}
                   aria-label={`Remove image ${index() + 1}`}
                   disabled={props.disabled}
                   onClick={() => d.remove(item().key)}
