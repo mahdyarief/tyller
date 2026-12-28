@@ -1,9 +1,12 @@
 //! Only offer bounded identifiers explicitly advertised by the peer.
+#[cfg(unix)]
 use serde_json::Value;
 
+#[cfg(unix)]
 pub(super) const REFUSED: &str = "effort_refused";
 pub(super) const RESET: &str = "effort_reset";
 
+#[cfg(unix)]
 pub(super) fn levels<'a>(
     values: impl Iterator<Item = &'a str>,
     default: &Value,
@@ -25,6 +28,7 @@ pub(super) fn levels<'a>(
     (levels, default)
 }
 
+#[cfg(unix)]
 pub(super) fn model(row: &Value, codex: bool) -> (Vec<String>, Option<String>) {
     if codex {
         levels(
