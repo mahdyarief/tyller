@@ -251,6 +251,9 @@ impl Writer {
                     false,
                 ))
             }
+            ChatAction::ReadImage { .. } | ChatAction::AddImage { .. } => {
+                return Err("images_unsupported".into())
+            }
             ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }
             | ChatAction::MemoryUndo { generation, .. }
@@ -294,11 +297,15 @@ impl Writer {
                 return Ok((self.document(&c, action)?, true));
             }
             ChatAction::SendMessage {
+                images,
                 request,
                 text,
                 choice_revision,
                 ..
             } => {
+                if !images.is_empty() {
+                    return Err("images_unsupported".into());
+                }
                 ChatItem::check_message(&text)?;
                 if choice_revision.is_some_and(|seen| seen != self.selection.revision) {
                     let turn = self

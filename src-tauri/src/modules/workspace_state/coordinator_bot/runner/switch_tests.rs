@@ -22,6 +22,7 @@ fn run(s: &Slot, h: &Arc<Fake>, generation: u64, request: &str) {
         s,
         h,
         ChatAction::SendMessage {
+            images: vec![],
             choice_revision: None,
             generation,
             request: request.into(),
@@ -137,6 +138,7 @@ fn stale_generation_event_cannot_settle_new_turn() {
         &*h,
         context(),
         ChatAction::SendMessage {
+            images: vec![],
             choice_revision: None,
             generation: 0,
             request: "a".into(),
@@ -313,6 +315,7 @@ fn switch_fixture(path: &std::path::Path) -> Writer {
 
 fn queue(w: &mut Writer, path: &std::path::Path, id: &str) -> Result<(), String> {
     let action = ChatAction::SendMessage {
+        images: vec![],
         choice_revision: None,
         request: id.into(),
         text: id.into(),
@@ -507,6 +510,7 @@ fn choice_revision_guards_immediate_and_queued_sends() {
     let mut w = switch_fixture(path);
     let engine = registry::fixture::ENTRY.id;
     let send = |generation, revision, id: &str| ChatAction::SendMessage {
+        images: vec![],
         choice_revision: Some(revision),
         request: id.into(),
         text: id.into(),

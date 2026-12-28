@@ -24,6 +24,7 @@ impl Job {
         host.current(
             &self.context,
             &ChatAction::SendMessage {
+                images: vec![],
                 choice_revision: None,
                 generation: self.key.generation,
                 request: String::new(),

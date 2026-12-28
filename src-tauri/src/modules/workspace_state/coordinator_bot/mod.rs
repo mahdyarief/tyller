@@ -48,7 +48,8 @@ pub struct Context {
 // still allows history, but cannot authorize a new turn or background work.
 fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
     match action {
-        ChatAction::Snapshot {}
+        ChatAction::ReadImage { .. }
+        | ChatAction::Snapshot {}
         | ChatAction::Updates { .. }
         | ChatAction::Page { .. }
         | ChatAction::Search { .. }
@@ -67,7 +68,8 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
         && match action {
             ChatAction::Archive {} => false,
             ChatAction::Policy { .. } => grant.manage && grant.approve && grant.assign,
-            ChatAction::Snapshot {}
+            ChatAction::ReadImage { .. }
+            | ChatAction::Snapshot {}
             | ChatAction::Updates { .. }
             | ChatAction::Page { .. }
             | ChatAction::Search { .. }
@@ -78,6 +80,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             }
             ChatAction::ContinueWorker { .. }
             | ChatAction::AssignWake { .. }
+            | ChatAction::AddImage { .. }
             | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
             ChatAction::MemorySave { .. }
@@ -267,3 +270,13 @@ impl ChatAccess {
 
 #[cfg(test)]
 mod tests;
+
+#[tauri::command]
+pub(crate) async fn coordinator_add_image(
+    webview: Webview,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ChatReply, String> {
+    workspace_app(&webview)?;
+    let _ = request;
+    Err("images_unsupported".into())
+}

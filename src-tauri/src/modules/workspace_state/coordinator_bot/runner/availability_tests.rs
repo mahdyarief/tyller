@@ -9,6 +9,7 @@ fn missing_bridge_blocks_tool_turns_before_acceptance_but_not_manual_chat() {
         || dispatch_slot(s.clone(), h.clone(), context(), ChatAction::Snapshot {}).unwrap();
     assert!(matches!(snapshot(), ChatReply::Snapshot{snapshot,..} if !snapshot.available));
     let action = ChatAction::SendMessage {
+        images: vec![],
         choice_revision: None,
         request: "blocked".into(),
         text: "finish".into(),

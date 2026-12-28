@@ -156,6 +156,7 @@ mod tests {
             policy_access: None,
             engines: None,
             snapshot: ChatSnapshot {
+                image_support: Some(ImageSupport::Unsupported),
                 change: ChatChanged {
                     activity: None,
                     activation_epoch: 1,

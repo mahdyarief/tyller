@@ -73,6 +73,7 @@ pub fn run() {
     // Keep raw IPC bodies, headers, responses and channels on their existing handlers.
     let raw_handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         pty::pty_write,
+        modules::workspace_state::coordinator_bot::coordinator_add_image,
         lsp::lsp_spawn,
         modules::web_remote::remote_devices_inventory,
         modules::web_remote::remote_device_set_spaces,
@@ -327,6 +328,7 @@ pub fn run() {
             match invoke.message.command() {
                 "lsp_spawn"
                 | "pty_write"
+                | "coordinator_add_image"
                 | "remote_devices_inventory"
                 | "remote_device_set_spaces"
                 | "remote_device_set_orchestration"

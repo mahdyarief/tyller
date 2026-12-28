@@ -57,6 +57,7 @@ impl Journal for Memory {
                 engine,
                 model: None,
                 item: ChatItem::User {
+                    images: vec![],
                     text: text.into(),
                     fingerprint: String::new(),
                 },
@@ -115,6 +116,7 @@ impl Journal for Memory {
         let page = self.page(None)?;
         let d = self.0.lock().unwrap();
         Ok(ChatSnapshot {
+            image_support: Some(ImageSupport::Unsupported),
             cli_only: None,
             can_assign: false,
             can_stop: false,
@@ -279,6 +281,7 @@ fn setup() -> (Slot, Arc<Fake>) {
 }
 fn send(slot: &Slot, h: &Arc<Fake>, request: &str, input: &str) -> String {
     let action = ChatAction::SendMessage {
+        images: vec![],
         choice_revision: None,
         request: request.into(),
         text: input.into(),
@@ -476,6 +479,7 @@ fn stale_root_and_activation_are_denied_before_acceptance() {
     epoch.activation += 1;
     for c in [root, epoch] {
         let action = ChatAction::SendMessage {
+            images: vec![],
             choice_revision: None,
             request: "1".into(),
             text: "hello".into(),

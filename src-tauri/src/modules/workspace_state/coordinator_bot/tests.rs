@@ -29,6 +29,7 @@ fn send_decodes_the_choice_shown_to_the_sender() {
     assert!(matches!(
         request.action,
         ChatAction::SendMessage {
+            images: _,
             choice_revision: Some(3),
             ..
         }
@@ -72,6 +73,7 @@ fn view_is_required_and_each_additional_right_is_independent() {
             before: None,
         },
         ChatAction::SendMessage {
+            images: vec![],
             choice_revision: None,
             request: "1".into(),
             text: "a".into(),

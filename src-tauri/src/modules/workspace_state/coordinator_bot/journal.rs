@@ -263,6 +263,7 @@ impl Journal for Handle {
             engine,
             model: model.map(String::from),
             item: ChatItem::User {
+                images: vec![],
                 text: text.into(),
                 fingerprint: digest,
             },
@@ -314,6 +315,7 @@ impl Journal for Handle {
         let i = &w.index;
         let (engine, change) = w.metadata(activation);
         Ok(ChatSnapshot {
+            image_support: Some(ImageSupport::Unsupported),
             cli_only: None,
             can_assign: false,
             can_stop: false,

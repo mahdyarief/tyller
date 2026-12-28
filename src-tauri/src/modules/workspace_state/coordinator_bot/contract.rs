@@ -90,7 +90,18 @@ pub enum ChatAction {
     Page {
         before: u64,
     },
+    AddImage {
+        generation: u64,
+        data: String,
+    },
+    ReadImage {
+        turn: String,
+        id: String,
+    },
     SendMessage {
+        #[serde(default)]
+        #[specta(optional)]
+        images: Vec<String>,
         #[serde(rename = "choiceRevision")]
         #[specta(optional)]
         choice_revision: Option<u64>,
@@ -197,6 +208,9 @@ pub enum ChatItem {
         change: Option<MemoryChange>,
     },
     User {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[specta(optional)]
+        images: Vec<String>,
         text: String,
         fingerprint: String,
     },
@@ -281,9 +295,19 @@ pub struct ChatChanged {
     pub revision: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageSupport {
+    Unsupported,
+    Unknown,
+    Supported,
+}
+
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatSnapshot {
+    #[specta(optional)]
+    pub image_support: Option<ImageSupport>,
     pub change: ChatChanged,
     pub engine: ChatEngine,
     pub available: bool,
@@ -393,6 +417,13 @@ pub struct ChatAccess {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    ImageAdded {
+        id: String,
+    },
+    Image {
+        mime: String,
+        data: String,
+    },
     Search {
         hits: Vec<ChatHit>,
         before: Option<u64>,
