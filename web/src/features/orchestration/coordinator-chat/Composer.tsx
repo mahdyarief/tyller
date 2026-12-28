@@ -1,3 +1,5 @@
+import { completion } from "./Completion";
+import type { InputContext } from "./commands";
 import type { Intake } from "./attachments/intake";
 import { composerDrop } from "./pathDrop";
 import { Button } from "@/ui/button";
@@ -16,6 +18,7 @@ export function MessageInput(props: {
   inputRef: (el: HTMLTextAreaElement) => void;
   draft: string;
   intake: Intake;
+  context: InputContext;
   connected: boolean;
   readonly: boolean;
   edit: (text: string) => void;
@@ -23,6 +26,7 @@ export function MessageInput(props: {
   phone: () => boolean;
 }) {
   let input!: HTMLTextAreaElement;
+  const picker = completion(() => input, props);
   const over = composerDrop(() => input, () => props.connected && !props.readonly, props.edit, props.intake.add);
   function fit() {
     if (!input.isConnected) return;
@@ -61,13 +65,9 @@ export function MessageInput(props: {
       value={props.draft}
       readonly={props.readonly}
       onPaste={e => props.intake.paste(e, e.currentTarget, props.edit)}
-      onInput={(e) => props.edit(e.currentTarget.value)}
-      onKeyDown={(e) => {
-        if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229 || props.phone()) return;
-        e.preventDefault();
-        if (!e.repeat) props.submit();
-      }}
+      {...picker.attributes}
     />
+    <picker.Popup />
     <Show when={over()}>
       <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border border-primary/45 bg-background text-xs font-medium text-foreground">
         {over() === "image" ? "Drop image here" : "Drop file path here"}
