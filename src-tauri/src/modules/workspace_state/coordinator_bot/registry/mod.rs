@@ -259,7 +259,11 @@ fn codex_failure(error: &serde_json::Value) -> String {
 
 #[cfg(unix)]
 fn claude_failure(v: &serde_json::Value) -> String {
-    match v["error"].as_str() {
+    let error = &v["error"];
+    match error.as_str().or_else(|| error["type"].as_str()) {
+        Some("model_not_found" | "model_unavailable" | "invalid_model" | "unsupported_model") => {
+            "model_unavailable"
+        }
         Some("authentication_failed" | "authentication_error" | "unauthorized") => "login_required",
         Some("rate_limit" | "rate_limit_error" | "billing_error" | "quota_exhausted") => {
             "quota_exhausted"
@@ -325,6 +329,20 @@ pub(super) fn bridge(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(unix)]
+    fn claude_rejects_removed_models_without_exposing_provider_details() {
+        for error in [
+            serde_json::json!("invalid_model"),
+            serde_json::json!({"type":"model_not_found","message":"private"}),
+        ] {
+            assert_eq!(
+                super::claude_failure(&serde_json::json!({"error":error})),
+                "model_unavailable"
+            );
+        }
+    }
+
     #[test]
     fn every_local_command_has_a_host_grant() {
         for tool in tyller_control_protocol::bot::TOOLS {
