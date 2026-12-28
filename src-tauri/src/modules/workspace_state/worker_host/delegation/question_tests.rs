@@ -142,7 +142,7 @@ fn takeover_invalidates_the_outstanding_question() {
 
 #[test]
 #[cfg(target_os = "linux")]
-fn freebuff_and_bot_worker_reports_stay_with_their_owner_once() {
+fn terminal_and_bot_worker_reports_stay_with_their_owner_once() {
     use crate::modules::workspace_state::coordinator_bot::SpaceKey;
     let mut model = Workspace::new();
     model
@@ -158,8 +158,7 @@ fn freebuff_and_bot_worker_reports_stay_with_their_owner_once() {
     let meta = &model.spaces()[0].meta;
     let space = &meta.id;
     let mut host = Workers::default();
-    let mut terminal = tests::coordinator(5, true, 2);
-    terminal.provider = Some("freebuff".into());
+    let terminal = tests::coordinator(5, true, 2);
     host.coordinators.insert(space.clone(), terminal);
     let bot = Owner::Bot(
         SpaceKey {

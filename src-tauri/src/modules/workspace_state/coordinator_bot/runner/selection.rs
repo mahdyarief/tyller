@@ -2,7 +2,6 @@ use super::*;
 use context::Policy;
 
 mod prepare;
-mod terminal;
 
 pub(super) struct Job {
     pub(super) review: Option<(u32, String)>,
@@ -303,8 +302,7 @@ pub(super) fn policy(
     engine: ChatEngine,
     model: Option<String>,
 ) -> Result<Policy, String> {
-    if engine == ChatEngine::Freebuff || !host.catalog().contains(&engine) || !host.ready(c, engine)
-    {
+    if !host.catalog().contains(&engine) || !host.ready(c, engine) {
         return Err("engine_unavailable".into());
     }
     registry::models::validate(c, engine, model.as_deref())?;
@@ -422,14 +420,10 @@ impl Writer {
             .entry()
             .is_none_or(|e| e.destination != entry.destination)
             || self.selection.engine != engine;
-        if engine != ChatEngine::Freebuff && handover && !pending {
+        if handover && !pending {
             return Ok((self.preview(host, c, engine, model)?, false));
         }
-        let selected = if engine == ChatEngine::Freebuff {
-            Policy::default()
-        } else {
-            policy(host, c, engine, model.clone())?
-        };
+        let selected = policy(host, c, engine, model.clone())?;
         let action = ChatAction::SetChoice {
             engine,
             model: model.clone(),
@@ -440,14 +434,6 @@ impl Writer {
             || self.journal.snapshot(c.activation)?.change.revision != revision
         {
             return Err(STALE.into());
-        }
-        if engine == ChatEngine::Freebuff && self.prepare_terminal(host, c, model.as_deref())? {
-            return Ok((
-                ChatReply::Changed {
-                    change: self.refresh()?,
-                },
-                true,
-            ));
         }
         let seq = self.journal.append(
             ChatRecord {

@@ -70,24 +70,24 @@ pub(in super::super) fn tab_title(model: &Workspace, space_id: &str) -> String {
     "coordinator".into()
 }
 
+// The human-driven entry always runs the official CLI directly. Never start
+// an account picker, user wrapper, trust flag, resume or prompt automatically.
 pub(super) fn freebuff_enabled(settings: &Settings) -> bool {
-    agent_command::freebuff_program(settings).is_some()
+    settings
+        .agent_launch("freebuff", WORKER_SCOPE)
+        .is_some_and(|a| matches!(a.command.as_str(), "freebuff" | "freebuff-auth run auto"))
 }
 
 fn local_agent(
     settings: &Settings,
     provider: &str,
-    requested: &str,
 ) -> Result<agent_command::ResolvedAgent, String> {
-    let agent = agent_command::resolve(settings, provider, WORKER_SCOPE).map_err(|e| e.code())?;
-    // The web request names Freebuff. Only host settings choose the executable.
-    let expected = if provider == "freebuff" && freebuff_enabled(settings) {
-        "freebuff"
-    } else {
-        &agent.command
-    };
-    if requested != expected {
-        return Err("stale_context".into());
+    let mut agent =
+        agent_command::resolve(settings, provider, WORKER_SCOPE).map_err(|e| e.code())?;
+    if provider == "freebuff" && freebuff_enabled(settings) {
+        agent.command = "freebuff".into();
+        agent.program = agent.command.clone();
+        agent.args.clear();
     }
     Ok(agent)
 }
@@ -101,7 +101,10 @@ pub(in super::super) fn prepare_launch(
     resume: Option<&str>,
     cli: Option<&str>,
 ) -> Result<Launch, String> {
-    let mut agent = local_agent(settings, provider, command)?;
+    let mut agent = local_agent(settings, provider)?;
+    if agent.command != command {
+        return Err("stale_context".into());
+    }
     let model = team
         .coordinator
         .as_ref()
@@ -179,21 +182,23 @@ pub(in super::super) fn start_run(ctx: Start<'_, '_>) -> Result<Value, String> {
     {
         return Err("local workspace root required".into());
     }
-    let agent = local_agent(ctx.settings, ctx.provider, ctx.command)?;
+    let agent = local_agent(ctx.settings, ctx.provider)?;
     if ctx.provider == "freebuff" && !ctx.permissions.allows(Permission::Assign) {
         return Err("permission denied".into());
     }
     if ctx.provider == "freebuff" && ctx.resume {
         return Err("unsupported".into());
     }
-
+    if agent.command != ctx.command {
+        return Err("stale_context".into());
+    }
     let request_key = fingerprint((
         ctx.caller_session,
         ctx.space_id,
         ctx.view.activation_epoch,
         ctx.request_id,
     ))?;
-    let payload = fingerprint((ctx.provider, &agent.command, ctx.resume))?;
+    let payload = fingerprint((ctx.provider, ctx.command, ctx.resume))?;
     if let Some((known, tab)) = ctx.host.coordinator_starts.get(&request_key) {
         if known != &payload {
             return Err("request_conflict".into());

@@ -13,7 +13,7 @@ fn wire_rejects_identity_and_process_overrides() {
         json!({"kind":"archive","path":"/tmp/other"}),
         json!({"kind":"sendMessage","request":"1","text":"ok","generation":1,"command":"sh"}),
         json!({"kind":"selectEngine","engine":"codex","generation":1,"program":"/tmp/x"}),
-        json!({"kind":"selectEngine","engine":"unknown","generation":1}),
+        json!({"kind":"selectEngine","engine":"freebuff","generation":1}),
         json!({"kind":"stop","turn":"t","generation":1,"pty":3}),
     ] {
         assert!(parse(action).is_err());

@@ -236,11 +236,8 @@ impl Host for Registered {
     fn available(&self, engine: ChatEngine) -> bool {
         engine.entry().is_some()
     }
-    fn policy(&self, _: &Context, engine: ChatEngine) -> Result<context::Policy, String> {
-        Ok(context::Policy {
-            mcp: engine == ChatEngine::Freebuff,
-            ..Default::default()
-        })
+    fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
+        Ok(Default::default())
     }
     fn work(&self, _: &Context) -> Result<context::Work, String> {
         Ok(Default::default())
@@ -503,9 +500,6 @@ fn retired_agent_remains_in_history_but_cannot_be_run() {
 #[path = "memory_tests.rs"]
 mod memory_tests;
 
-#[path = "terminal_tests.rs"]
-mod terminal;
-
 #[test]
 fn choice_revision_guards_immediate_and_queued_sends() {
     let dir = tempfile::tempdir().unwrap();
@@ -547,4 +541,49 @@ fn choice_revision_guards_immediate_and_queued_sends() {
     assert!(matches!(retry, (ChatReply::Accepted { .. }, false)));
     assert_eq!(w.queue.len(), 2);
     assert_eq!(w.queue[0].policy.model.as_deref(), Some("large"));
+}
+
+// Captured from ef4f33af with a temporary Space and no CLI. Keep the original
+// checksums so this exercises disk recovery as well as historical agent IDs.
+#[test]
+fn removed_agent_opens_as_unavailable_and_preserves_the_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let c = fresh(path);
+    let root = journal::directory(&c.workspace, &c.space).unwrap();
+    std::fs::create_dir_all(&root).unwrap();
+    let file = root.join("0000000000000000.jsonl");
+    let bytes = include_bytes!("legacy-choice.jsonl");
+    std::fs::write(&file, bytes).unwrap();
+
+    let mut w = reopen(path);
+    let (
+        ChatReply::Snapshot {
+            snapshot,
+            access: Some(access),
+            ..
+        },
+        false,
+    ) = w.apply(&Registered, c, ChatAction::Snapshot {}).unwrap()
+    else {
+        panic!()
+    };
+    assert!(!snapshot.read_only && !snapshot.available && !access.ready);
+    assert!(matches!(access.reason, Some(ChatReason::AgentDisabled)));
+    assert_eq!(access.active.agent_id.id(), "freebuff");
+    assert!(access.agents.iter().all(|a| a.id != access.active.agent_id));
+    let records = &snapshot.page.records;
+    assert_eq!(records.len(), 5);
+    assert!(matches!(&records[1].item, ChatItem::User {text, ..} if text == "retained"));
+    assert!(matches!(&records[3].item, ChatItem::Turn {
+        state: TurnState::Cancelled, reason: Some(reason)
+    } if reason == "manual_terminal"));
+    assert!(matches!(&records[4].item, ChatItem::Worker {summary, ..} if summary == "report"));
+    assert!(w.queue.is_empty() && w.active.is_none() && !w.scheduled);
+    assert!(matches!(
+        choose(&mut w, path, registry::fixture::ENTRY.id, None).unwrap(),
+        ChatReply::Preview { .. }
+    ));
+    drop(w);
+    assert_eq!(std::fs::read(file).unwrap(), bytes.as_slice());
 }
