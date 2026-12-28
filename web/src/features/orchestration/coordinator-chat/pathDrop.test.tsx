@@ -110,7 +110,8 @@ it("replaces selection without extra spaces and does not send an overlong draft"
   input.setSelectionRange(4, 8);
   drag(["/folder"])();
   expect(input.value).toBe("use /folder now");
-  expect(input.selectionStart).toBe(11);
+  // The caret waits after the space, ready for the next word.
+  expect(input.selectionStart).toBe(12);
   fireEvent.input(input, { target: { value: "a".repeat(32767) } });
   flush();
   drag(["/file"])();
@@ -132,10 +133,10 @@ it("routes one native drop to the composer only and ignores the rest of the chat
   send("over");
   expect(hint()).toBeTruthy();
   send("drop");
-  expect(input.value).toBe("'/outside/new folder'");
+  expect(input.value).toBe("'/outside/new folder' ");
   point.mockReturnValue(screen.getByRole("log"));
   send("drop");
-  expect(input.value).toBe("'/outside/new folder'");
+  expect(input.value).toBe("'/outside/new folder' ");
   expect(api.paste).not.toHaveBeenCalled();
   noSend();
 });

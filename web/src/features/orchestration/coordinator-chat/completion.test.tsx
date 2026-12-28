@@ -113,7 +113,7 @@ it("keeps phone rows touch sized and inserts folder or file without sending", as
   expect(options[0].className).toContain("max-sm:min-h-11");
   fireEvent.click(options[1]);
   flush();
-  expect(field.value).toBe("'/work/a file'");
+  expect(field.value).toBe("'/work/a file' ");
   api.fsSearch.mockResolvedValue({
     hits: [{ path: "/work/src", name: "src", rel: "src", is_dir: true }],
   });
@@ -123,7 +123,7 @@ it("keeps phone rows touch sized and inserts folder or file without sending", as
     expect(screen.getByRole("option").textContent).toBe("src"),
   );
   key("Tab");
-  expect(field.value).toBe("read /work/src");
+  expect(field.value).toBe("read /work/src ");
   key("Enter");
   expect(submit).not.toHaveBeenCalled();
 });

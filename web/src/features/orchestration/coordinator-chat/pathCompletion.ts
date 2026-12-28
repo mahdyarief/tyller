@@ -1,3 +1,4 @@
+import { place } from "./attachments/markers";
 import { commands } from "@/core/commands";
 import type { RulesPlace } from "../rules";
 import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
@@ -55,6 +56,6 @@ export function insertPath(
   end: number,
   path: string,
 ) {
-  input.setRangeText(formatDroppedPaths([path]).trimEnd(), start, end, "end");
+  place(input, formatDroppedPaths([path]).trimEnd(), start, end);
   return input.value;
 }

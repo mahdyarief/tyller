@@ -26,6 +26,23 @@ it("adds one space where needed and leaves the next edit at the caret", () => {
   expect(input.selectionEnd).toBe(input.selectionStart);
 });
 
+it("always leaves the caret after exactly one space", () => {
+  const input = document.createElement("textarea");
+  for (const [value, at, result] of [
+    ["", 0, "[Image #1] "],
+    ["see", 3, "see [Image #1] "],
+    ["see now", 3, "see [Image #1] now"],
+    ["see\nnow", 3, "see [Image #1] \nnow"],
+  ] as const) {
+    input.value = value;
+    input.setSelectionRange(at, at);
+    insert(input, 1, 1);
+    expect(input.value).toBe(result);
+    expect(input.value.slice(0, input.selectionStart)).toMatch(/\] $/);
+    expect(input.selectionEnd).toBe(input.selectionStart);
+  }
+});
+
 it("restores plain words when attachments are not retained", () => {
   const draft = composerDraft("images", 4, false, () => 2);
   draft.edit("use [Image #2] with [Image #1] here");

@@ -28,17 +28,28 @@ export function without(
   );
 }
 
+/** Puts text at a range with one space on each side, ready to type on. */
+export function place(
+  input: HTMLTextAreaElement,
+  text: string,
+  start = input.selectionStart,
+  end = input.selectionEnd,
+) {
+  const lead = start && /\S/.test(input.value[start - 1]) ? " " : "";
+  const spaced = input.value[end] === " ";
+  input.setRangeText(lead + text + (spaced ? "" : " "), start, end, "end");
+  if (spaced) input.selectionStart = input.selectionEnd += 1;
+  input.focus({ preventScroll: true });
+}
+
 export function insert(
   input: HTMLTextAreaElement,
   first: number,
   last: number,
 ) {
-  const { value, selectionStart: start, selectionEnd: end } = input;
-  let text = start && /\S/.test(value[start - 1]) ? " " : "";
-  for (let i = first; i <= last; i++) text += marker(i) + (i < last ? " " : "");
-  if (end < value.length && /\S/.test(value[end])) text += " ";
-  input.setRangeText(text, start, end, "end");
-  input.focus({ preventScroll: true });
+  const all = [];
+  for (let i = first; i <= last; i++) all.push(marker(i));
+  place(input, all.join(" "));
 }
 
 export function erase(

@@ -1,3 +1,4 @@
+import { place } from "./attachments/markers";
 import { listenNativePaths, registerPathTarget } from "@/core/pathDrop";
 import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
 import { createEffect, createSignal } from "solid-js";
@@ -34,19 +35,8 @@ export function composerDrop(
       dropPath(paths: string[], x: number, y: number) {
         setOver(false);
         if (!paths.length || !hit(x, y)) return false;
-        const left = input.value.slice(0, input.selectionStart);
-        const right = input.value.slice(input.selectionEnd);
-        const text = formatDroppedPaths(paths).trimEnd();
-        const insert =
-          (/\S$/.test(left) ? " " : "") + text + (/^\S/.test(right) ? " " : "");
-        input.setRangeText(
-          insert,
-          input.selectionStart,
-          input.selectionEnd,
-          "end",
-        );
+        place(input, formatDroppedPaths(paths).trimEnd());
         edit(input.value);
-        input.focus({ preventScroll: true });
         return true;
       },
     };
