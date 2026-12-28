@@ -367,12 +367,11 @@ fn permission_conflicts_and_quoted_arguments_are_literal() {
     }
     assert!(preview("codex", "codex", "'unfinished").is_err());
     assert!(preview("codex", "codex", "; exit").is_err());
-    let (line, worker, _) =
-        preview("custom-one", "codex", r#"'$(echo hi)' "O'Reilly" ''"#).unwrap();
+    let (line, worker, _) = preview("custom-one", "mine", r#"'$(echo hi)' "O'Reilly" ''"#).unwrap();
     assert_eq!(line, worker);
     assert_eq!(
         split_command(&line, false).unwrap().1,
-        ["codex", "$(echo hi)", "O'Reilly", ""]
+        ["mine", "$(echo hi)", "O'Reilly", ""]
     );
     assert_eq!(
         preview("freebuff", "freebuff", "--bad").unwrap().0,
@@ -449,17 +448,49 @@ fn stored_worker_settings_and_preview_agree_without_changing_engine_commands() {
     let custom = resolve(&settings, "mine", "local").unwrap();
     assert_eq!(custom.args, ["--search"]);
     assert_eq!(custom.permission, AgentPermission::Ask);
+    let (interactive, args) = settings.agent_preferences("mine", false);
+    let (tab, worker, own) = agent_launch_preview(
+        "mine".into(),
+        custom.program,
+        args.into(),
+        "local".into(),
+        interactive,
+        custom.permission,
+    )
+    .unwrap();
+    assert!(!own);
     assert_eq!(
+        tab,
+        "codex --dangerously-bypass-approvals-and-sandbox --search"
+    );
+    assert_eq!(worker, "codex --search");
+}
+
+#[test]
+fn custom_agents_inherit_by_program_unless_the_owner_chose() {
+    use AgentPermission::*;
+    let preview = |command: &str, args: &str| {
         agent_launch_preview(
-            "mine".into(),
-            "codex".into(),
-            "--search".into(),
+            "custom-abcd".into(),
+            command.into(),
+            args.into(),
             "local".into(),
-            AgentPermission::Full,
-            AgentPermission::Full
+            Ask,
+            Full,
         )
         .unwrap()
-        .0,
-        "codex --search"
-    );
+    };
+    let (tab, worker, own) = preview("/opt/opencode", "--print-logs");
+    assert_eq!(tab, "/opt/opencode --print-logs");
+    assert_eq!(worker, "/opt/opencode --auto --print-logs");
+    assert!(!own);
+    for (command, args) in [
+        ("codex --sandbox read-only", ""),
+        ("codex", "--sandbox read-only"),
+    ] {
+        let (tab, worker, own) = preview(command, args);
+        assert!(own);
+        assert_eq!(worker, "codex --sandbox read-only");
+        assert_eq!(tab, worker);
+    }
 }

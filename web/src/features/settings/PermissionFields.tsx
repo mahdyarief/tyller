@@ -96,7 +96,7 @@ export function PermissionFields(props: {
         <p class="text-xs text-muted-foreground">
           {props.agent?.builtin
             ? "Pi has no permission switch."
-            : "Custom agents use their own permissions."}
+            : "Custom agents follow the defaults when their program supports them."}
         </p>
       }
     >

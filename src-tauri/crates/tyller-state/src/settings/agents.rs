@@ -146,9 +146,6 @@ impl super::Settings {
     pub fn agent_preferences(&self, id: &str, worker: bool) -> (AgentPermission, &str) {
         let stored = self.cli_agents.stored.as_ref();
         let own = stored.and_then(|s| s.overrides.get(id));
-        if let Some(custom) = stored.and_then(|s| s.custom.iter().find(|a| a.id == id)) {
-            return (AgentPermission::Ask, &custom.arguments);
-        }
         let mode = if worker {
             own.and_then(|a| a.workers)
                 .or_else(|| stored.and_then(|s| s.workers))
@@ -158,7 +155,14 @@ impl super::Settings {
                 .or_else(|| stored.and_then(|s| s.interactive))
                 .unwrap_or(AgentPermission::Ask)
         };
-        (mode, own.map_or("", |a| &a.arguments))
+        let arguments = own.map(|a| &a.arguments).or_else(|| {
+            stored?
+                .custom
+                .iter()
+                .find(|a| a.id == id)
+                .map(|a| &a.arguments)
+        });
+        (mode, arguments.map_or("", String::as_str))
     }
 }
 

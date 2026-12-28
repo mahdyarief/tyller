@@ -24,8 +24,8 @@ vi.mock("@tauri-apps/api/core", async (original) => ({
 vi.mock("@/core/commands", () => ({
   commands: {
     settingsUpdate: bridge.update,
-    agentLaunchPreview: async (_id: string, command: string, args: string) =>
-      [command, command, args === "--sandbox read-only"],
+    agentLaunchPreview: vi.fn(async (_id: string, command: string, args: string) =>
+      [command, command, args === "--sandbox read-only"]),
     wslListDistros: async () => [],
     remoteSshHosts: async () => [],
   },
@@ -212,10 +212,19 @@ it("offers four ways, ties help to the select, and keeps the option field", asyn
   );
 });
 
-it("starts a new custom agent on Automatic and warns only then", async () => {
+it("previews inherited modes for a new custom agent and warns only on Automatic", async () => {
+  const { commands } = await import("@/core/commands");
   const view = open();
   fireEvent.click(view.getByRole("button", { name: /Add agent/ }));
   flush();
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.queryByRole("button", { name: /Agents you open|Workers/ })).toBeNull();
+  vi.mocked(commands.agentLaunchPreview).mockResolvedValueOnce(["opencode", "opencode --auto", false]);
+  type(dialogField("e.g. aider --model sonnet"), "opencode");
+  await dialog.findByText("opencode --auto");
+  expect(commands.agentLaunchPreview).toHaveBeenCalledWith(
+    expect.stringMatching(/^custom-/), "opencode", "", "local", "ask", "full",
+  );
   expect(briefLabel()).toBe("Automatic: Tyller types it in");
   const warning =
     "Do not use this for Freebuff, also not through another command: your account may be blocked.";

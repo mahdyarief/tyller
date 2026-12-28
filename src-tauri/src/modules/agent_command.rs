@@ -264,7 +264,7 @@ pub fn agent_launch_preview(
     let windows = cfg!(windows) && scope == "local";
     let extra = argument_words(&extra_args, windows)
         .ok_or("Quote special characters and close all quotes.")?;
-    use tyller_state::settings::{builtin_agents, split_at_program};
+    use tyller_state::settings::split_at_program;
     let Some(((_, mut words), end)) = split_at_program(&command, windows) else {
         if !extra.is_empty() {
             return Err("Use a plain start command to add arguments.".into());
@@ -275,14 +275,11 @@ pub fn agent_launch_preview(
     let mut base = command;
     append_words(&mut base, &extra, windows);
     words.extend(extra);
-    let builtin = builtin_agents().iter().any(|a| a.id == id);
     let show = |mode| {
         let mut line = base.clone();
-        if builtin {
-            let options = permission_args(&program, &words, effective_mode(&program, mode, &scope));
-            if !options.is_empty() {
-                line.insert_str(end, &format!(" {}", options.join(" ")));
-            }
+        let options = permission_args(&program, &words, effective_mode(&program, mode, &scope));
+        if !options.is_empty() {
+            line.insert_str(end, &format!(" {}", options.join(" ")));
         }
         line
     };
@@ -291,8 +288,7 @@ pub fn agent_launch_preview(
         return Err("Keep the complete start command within 256 characters.".into());
     }
     let full = permission_args(&program, &[], AgentPermission::Full);
-    let own = builtin
-        && !full.is_empty()
+    let own = !full.is_empty()
         && permission_args(&program, &words, AgentPermission::Full).len() < full.len();
     Ok((tab, show(workers), own))
 }
