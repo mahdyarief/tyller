@@ -46,7 +46,9 @@ it("detects raw controls while allowing shared primitives and ordinary inputs", 
 });
 
 it("keeps native controls behind web/src/ui", () => {
-  const found = globSync("web/src/**/*.{ts,tsx}")
+  const files = globSync("web/src/**/*.{ts,tsx}");
+  expect(files.length).toBeGreaterThan(0);
+  const found = files
     .map(file => file.replaceAll("\\", "/"))
     .filter(file => !file.startsWith("web/src/ui/") && !file.includes("/tests/") && !/\.(test|spec|d)\.tsx?$/.test(file))
     .flatMap(path => {
