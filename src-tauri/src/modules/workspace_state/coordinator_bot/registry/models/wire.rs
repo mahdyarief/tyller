@@ -115,7 +115,11 @@ fn append(rows: &mut Vec<ChatModel>, values: &Value, key: &str) -> Result<(), St
                         .all(|b| b.is_ascii_alphanumeric() || b" ._-()[]".contains(&b))
             })
             .unwrap_or(id);
+        let (efforts, default_effort) = super::super::super::effort::model(row, key == "model");
         rows.push(ChatModel {
+            probe: false,
+            efforts,
+            default_effort,
             images: ImageSupport::advertised(row),
             default_model: row["isDefault"] == true,
             id: id.to_owned(),
@@ -229,18 +233,20 @@ for i in [2,3]:
     r=json.loads(input())
     assert r["method"]=="model/list"
     if i==3: assert r["params"]["cursor"]=="next"
-    print(json.dumps(dict(id=i,result=dict(data=[dict(model="model"+str(i),hidden=False)],nextCursor="next" if i==2 else None))),flush=True)
+    print(json.dumps(dict(id=i,result=dict(data=[dict(model="model"+str(i),hidden=False,supportedReasoningEfforts=[dict(reasoningEffort="high")],defaultReasoningEffort="high")],nextCursor="next" if i==2 else None))),flush=True)
 "#)).unwrap();
         assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].default_effort.as_deref(), Some("high"));
         let rows = claude(command(r#"
 import json,sys
 assert "--input-format" in sys.argv and "--allowedTools" not in sys.argv
 assert sys.argv[sys.argv.index("--tools")+1]==""
 r=json.loads(input())
 assert r["type"]=="control_request" and r["request"]["subtype"]=="list_models"
-print(json.dumps(dict(type="control_response",response=dict(subtype="success",request_id=r["request_id"],response=dict(models=[dict(value="small",displayName="Small")])))),flush=True)
+print(json.dumps(dict(type="control_response",response=dict(subtype="success",request_id=r["request_id"],response=dict(models=[dict(value="small",displayName="Small",supportsEffort=True,supportedEffortLevels=["low","high","ultracode","--bad"])])))),flush=True)
 "#)).unwrap();
         assert_eq!(rows[0].label, "Small");
+        assert_eq!(rows[0].efforts, ["low", "high"]);
     }
 
     #[test]

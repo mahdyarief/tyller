@@ -293,6 +293,9 @@ pub(super) fn summary(home: &Path) -> View {
 pub(in super::super::super) fn model() -> Result<Option<ChatModel>, ()> {
     Ok(
         summary(&dirs::home_dir().ok_or(())?)?.map(|route| ChatModel {
+            probe: false,
+            efforts: vec![],
+            default_effort: None,
             images: crate::modules::workspace_state::coordinator_bot::ImageSupport::Unknown,
             default_model: false,
             id: route.model.clone(),

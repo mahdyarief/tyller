@@ -301,6 +301,12 @@ pub(super) fn model_key(engine: ChatEngine) -> Option<(PathBuf, &'static str)> {
 }
 
 pub(super) fn discover(engine: ChatEngine) -> Result<Vec<super::ChatModel>, String> {
+    discover_selected(engine, None)
+}
+pub(super) fn discover_selected(
+    engine: ChatEngine,
+    model: Option<&str>,
+) -> Result<Vec<super::ChatModel>, String> {
     let (profile, mode) = status(engine).ok_or(ERROR)?;
     if !profile.verify() {
         return Err(ERROR.into());
@@ -313,6 +319,9 @@ pub(super) fn discover(engine: ChatEngine) -> Result<Vec<super::ChatModel>, Stri
         .map_err(|_| ERROR)?;
     let mut cmd = Command::new(program);
     cmd.current_dir(dir.path().join("work")).env_clear();
+    if let Some(id) = model {
+        return super::acp::discover_selected(engine, cmd, Some(id.into()));
+    }
     (engine.entry().ok_or(ERROR)?.discover)(cmd)
 }
 

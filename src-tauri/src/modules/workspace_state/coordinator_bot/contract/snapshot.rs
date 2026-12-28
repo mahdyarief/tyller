@@ -30,17 +30,29 @@ pub struct ChatSnapshot {
 #[derive(Clone, Debug, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatChoice {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub effort: Option<String>,
     pub agent_id: ChatEngine,
     pub model_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Type)]
 pub struct ChatModel {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub probe: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub efforts: Vec<String>,
+    #[serde(rename = "defaultEffort", skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub default_effort: Option<String>,
     #[serde(skip)]
     #[specta(skip)]
     pub images: ImageSupport,
-    #[serde(skip)]
-    #[specta(skip)]
+    #[serde(rename = "defaultModel", skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
     pub default_model: bool,
     pub id: String,
     pub label: String,

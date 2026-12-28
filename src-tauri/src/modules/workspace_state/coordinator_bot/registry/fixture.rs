@@ -43,6 +43,9 @@ pub(super) fn models(_: ChatEngine) -> Result<Vec<ChatModel>, String> {
     Ok(["small", "large"]
         .into_iter()
         .map(|id| ChatModel {
+            probe: false,
+            efforts: vec!["low".into(), "high".into()],
+            default_effort: None,
             images: crate::modules::workspace_state::coordinator_bot::ImageSupport::Unknown,
             default_model: false,
             id: id.into(),
