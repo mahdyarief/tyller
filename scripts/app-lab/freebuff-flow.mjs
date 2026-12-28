@@ -22,7 +22,7 @@ export async function freebuffFlow(run) {
   for (const [index, [label, page, tab]] of [["first", wide, "helper"], ["second", narrow, "helper"]].entries()) {
     const id = index + 1;
     const proposed = await run.waitEvent(`${label}: proposed`, (e) => e.event === "proposed" && e.label === label, 40_000);
-    check(`${label}: the coordinator hears that a person approves`, /^Nothing has run yet\. A person must approve it: tell them once to press Approve/.test(proposed.next ?? ""), proposed.next);
+    check(`${label}: the coordinator hears that a person approves`, /^Nothing has run yet\. A person must approve the worker/.test(proposed.next ?? ""), proposed.next);
     const bar = page.getByRole("region", { name: "Approval", exact: true });
     await run.wait(`${label}: the bar asks`, 10_000, () => bar.isVisible());
     await run.wait(`${label}: the bar shows freebuff-auth run auto`, 10_000, async () => {

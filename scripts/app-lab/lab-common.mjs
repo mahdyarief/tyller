@@ -106,9 +106,12 @@ export async function openTasks(page) {
 }
 
 export async function startFixture(page, agent = "Codex") {
+  const provider = agent.toLowerCase();
+  return workerAction(page, { kind: "startCoordinator", command: provider, provider, requestId: crypto.randomUUID() });
+}
+
+export async function workerAction(page, action) {
   const scope = scopes.get(page);
   if (!scope) throw new Error("Missing worker scope after opening Tasks");
-  const provider = agent.toLowerCase();
-  const action = { kind: "startCoordinator", command: provider, provider, requestId: crypto.randomUUID() };
   return page.evaluate(request => window.__TAURI_INTERNALS__.invoke("orchestration_workers", { request }), { ...scope, action });
 }

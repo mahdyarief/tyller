@@ -15,6 +15,7 @@ import { createFixturePlugin } from "./agents-controls-fixture.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
 const WEB = resolve(ROOT, "web");
 const ALLOWED = [
+  realpathSync(resolve(ROOT, "node_modules/@fontsource/jetbrains-mono")),
   WEB,
   ROOT,
   realpathSync(resolve(WEB, "node_modules")),
@@ -105,8 +106,8 @@ async function measure(page) {
     const refRadius = ref ? getComputedStyle(ref).borderTopLeftRadius : null;
 
     for (const c of ctrl) {
-      if (Math.abs(c.visibleHeight - 28) > 0.5) {
-        issues.push(`${c.name}: visible height ${round(c.visibleHeight)} px, expected 28`);
+      if (Math.abs(c.visibleHeight - 28) > 0.5 && !(coarse && Math.abs(c.visibleHeight - 44) <= 0.5)) {
+        issues.push(`${c.name}: visible height ${round(c.visibleHeight)} px, expected 28${coarse ? " or 44" : ""}`);
       }
       if (Math.abs(c.fontSize - 12) > 0.1) {
         issues.push(`${c.name}: font size ${round(c.fontSize)} px, expected 12`);

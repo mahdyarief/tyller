@@ -1,3 +1,4 @@
+import { workerAction } from "./lab-common.mjs";
 // agents-tasks.mjs --case reuse (#547): new work goes to a free worker first.
 // opencode and claude stand-ins get several tasks; the person sees one tab per
 // worker, clicks in one, and later types in it.
@@ -53,8 +54,7 @@ export async function reuseFlow(run, check) {
 
   const panel = await run.openPanel(wide);
   await run.startFixture(wide, "Codex");
-  await run.choose(wide, "Worker approval", "Always allow");
-  await panel.getByText("Workers start without asking").waitFor();
+  await workerAction(wide, { kind: "setApproval", mode: "always" });
   run.open("begin");
 
   const one = await task("oc one");

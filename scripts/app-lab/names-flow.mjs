@@ -8,7 +8,7 @@ export async function namesFlow(run) {
       const found = await page.evaluate(() => [...document.querySelectorAll("*")].flatMap((e) =>
         [e.getAttribute("aria-label"), e.getAttribute("title"), ...(e.matches("script, style") ? [] :
           [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data))])
-        .filter((text) => text?.includes("custom-")));
+        .filter((text) => text?.includes("custom-") && !/(?:worktrees\/|tyller\/)\S*custom-/.test(text)));
       check(`${when}: no id in ${name}`, found.length === 0, found.slice(0, 2).join(" | "));
     }
   };

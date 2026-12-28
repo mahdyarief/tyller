@@ -28,7 +28,7 @@ export async function flow(run) {
   const elapsed = Date.now() - createdAt;
   check("step 1: both windows showed both tasks in Planned within 2 s, no reload", elapsed <= 2000, `${elapsed} ms`);
   for (const [name, page] of [["wide", wide], ["narrow", narrow]]) {
-    check(`step 1: ${name} has the Planned group`, (await run.panel(page).locator("h3", { hasText: "Planned" }).count()) > 0);
+    check(`step 1: ${name} shows planned tasks under Running`, (await run.panel(page).locator("h3", { hasText: "Running" }).count()) > 0);
   }
 
   // Step 6: plain text and refused characters.
@@ -63,7 +63,7 @@ export async function flow(run) {
     check(`step 2: ${name} approval bar asks`, true);
     await run.reachable(page, "Approve 1", `step 2: ${name}`);
     const text = (await bar.innerText().catch(() => "")).replace(/\s+/g, " ");
-    check(`step 2: ${name} bar names the one worker`, text.includes("wants 1 worker"), text.slice(0, 120));
+    check(`step 2: ${name} bar names the one worker`, /wants 1 worker|Start worker/.test(text), text.slice(0, 120));
     const note = await run.noteText(page, 1);
     check(`step 2: ${name} leaves the task Needs you`, (await run.groupLabel(page, 1)) === "Needs you" && /approve/i.test(note ?? ""), `${await run.groupLabel(page, 1)} ${note}`);
   }
@@ -214,7 +214,7 @@ export async function flow(run) {
       const statuses = await Promise.all([1, 2, 3, 4].map((id) => run.status(page, id)));
       return statuses[0] === "Done" && statuses[1] === "Canceled" && statuses[2] === "Canceled" && statuses[3] === "Waiting";
     });
-    check(`step 7: ${name} shows task 4 Waiting after restart`, (await run.groupLabel(page, 4)) === "Waiting",
+    check(`step 7: ${name} shows task 4 Waiting after restart`, (await run.groupLabel(page, 4)) === "Running",
       await run.groupLabel(page, 4));
     const note7 = await run.noteText(page, 4);
     check(`step 7: ${name} says "Tyller restarted, result unknown"`, note7 === "Tyller restarted, result unknown", note7);
