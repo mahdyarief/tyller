@@ -8,10 +8,12 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+pub(in super::super) mod provider;
+
 pub(in super::super) static OPENCLAUDE: Spec = Spec {
     program: ".nvm/versions/node/v24.24.0/bin/node",
-    version: "0.39.2-by-rayss (OpenClaude)",
-    digest: "11c87c0cba72e95f12b3ab54bd914569a49def9d78b1dc8bd4f0c0b5505d9a95",
+    version: "0.39.3-by-rayss (OpenClaude)",
+    digest: "a1fe8ecc240253eb4169f5ae12b3a46a422d78a3fb236fe3dc1dbd9cedf152c0",
     helper: false,
     audit: || cfg!(engine_guard) && verified_supervisor(include_bytes!("supervisor.py")),
     cache: OnceLock::new(),
@@ -62,7 +64,7 @@ pub(super) struct Mounts {
     changed: AtomicBool,
 }
 static OPEN: Mounts = Mounts {
-    package: Some(".nvm/versions/node/v24.24.0/lib/node_modules/@rayss-dev/openclaude"),
+    package: Some(".local/lib/node_modules/@rayss-dev/openclaude"),
     login: Some(".openclaude/.credentials.json"),
     changed: AtomicBool::new(false),
 };
@@ -103,6 +105,13 @@ impl Mounts {
         Some(login)
     }
     fn login_ok(&self, home: &Path) -> bool {
+        if std::ptr::eq(self, &OPEN) {
+            match provider::active(home) {
+                Ok(Some(_)) => return true,
+                Err(()) => return false,
+                Ok(None) => {}
+            }
+        }
         self.selected_login(home).is_none_or(|login| {
             let path = home.join(login);
             path.symlink_metadata()
@@ -117,7 +126,17 @@ impl Mounts {
         self.changed.store(true, Ordering::Relaxed);
     }
     pub(super) fn verify(&self, p: &Profile) -> bool {
+        // OpenClaude is verified on the private copy inside stage().
         let ok = match self.package {
+            Some(path) if p.engine == ChatEngine::OpenClaude => {
+                let package = p.profile.join(path);
+                package.canonicalize().is_ok_and(|path| path == package)
+                    && package.is_dir()
+                    && p.binary.canonicalize().is_ok_and(|path| path == p.binary)
+                    && p.binary
+                        .metadata()
+                        .is_ok_and(|m| m.is_file() && m.mode() & 0o022 == 0)
+            }
             Some(pkg) => {
                 fingerprint(&p.binary, &p.profile.join(pkg)).is_ok_and(|hash| hash == p.digest)
             }
@@ -134,14 +153,23 @@ impl Mounts {
         }
         ok
     }
-    pub(super) fn script(&self, home: &Path) -> io::Result<String> {
+    pub(super) fn script(&self, profile: &Profile, root: &Path) -> io::Result<String> {
+        let home = &profile.profile;
+        let mut package = self.package.map(|p| home.join(p)).unwrap_or_default();
+        if profile.engine == ChatEngine::OpenClaude {
+            let copy = root.join("pkg");
+            snapshot(&package, &copy)?;
+            if fingerprint(&profile.binary, &copy)? != profile.digest {
+                self.mark_changed();
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            package = copy;
+        }
         let base = include_str!("supervisor.py");
         let (prefix, rest) = base.split_once("def arguments():").unwrap();
         let (_, main) = rest.split_once("def main():").unwrap();
-        let config = serde_json::to_string(&(
-            self.package.map(|p| home.join(p)).unwrap_or_default(),
-            self.selected_login(home).unwrap_or_default(),
-        ))?;
+        let config =
+            serde_json::to_string(&(package, self.selected_login(home).unwrap_or_default()))?;
         Ok(format!(
             "{prefix}\nPACKAGE, LOGIN = {config}\n{}\ndef main():{main}",
             include_str!("extra.py")
@@ -155,6 +183,9 @@ pub(in super::super) fn reason(engine: ChatEngine) -> ChatReason {
             return ChatReason::InstallChanged;
         }
         if let Some(profile) = Profile::installed(engine) {
+            if engine == ChatEngine::OpenClaude && provider::active(&profile.profile).is_err() {
+                return ChatReason::SettingsUnavailable;
+            }
             if profile.binary.is_file() && !m.login_ok(&profile.profile) {
                 return ChatReason::LoginRequired;
             }
@@ -176,6 +207,12 @@ pub(in super::super) fn openclaude(
         return Err(ERROR.into());
     }
     let (program, dir) = Provider(ChatEngine::OpenClaude).prepare(&request.key)?;
+    if let Some(route) = provider::active(&dirs::home_dir().ok_or(ERROR)?).map_err(|_| ERROR)? {
+        if request.model.as_ref().is_some_and(|m| m != &route.model) {
+            return Err("model_unavailable".into());
+        }
+        route.stage(dir.path()).map_err(|_| ERROR)?;
+    }
     let bridge = request
         .bridge
         .map(|proof| proof.launch(&app).map(codex::launcher::Bridge))
@@ -188,6 +225,35 @@ pub(in super::super) fn openclaude(
         request.context,
         request.input,
     )
+}
+
+// npm installed this tree group-writable. Copy only ordinary entries,
+// then hash the exact private tree mounted by the supervisor.
+fn snapshot(src: &Path, dst: &Path) -> io::Result<()> {
+    fs::create_dir(dst)?;
+    fs::set_permissions(dst, fs::Permissions::from_mode(0o700))?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let target = dst.join(entry.file_name());
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            snapshot(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut source = fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(entry.path())?;
+            if !source.metadata()?.is_file() {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            io::copy(&mut source, &mut fs::File::create_new(&target)?)?;
+            fs::set_permissions(target, fs::Permissions::from_mode(0o600))?;
+        } else {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+    }
+    Ok(())
 }
 
 // Prefix-free encoding. Directory names are sorted by raw bytes. Internal

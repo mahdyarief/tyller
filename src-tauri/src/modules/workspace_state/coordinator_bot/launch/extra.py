@@ -8,6 +8,69 @@ endpoints = {
 }[ENGINE]
 
 
+# Validate again at the network boundary. Even a changed env file cannot
+# add an endpoint to this relay. HTTP goes directly to the namespace relay.
+route = root / 'provider.env'
+if ENGINE == 'openclaude' and route.exists():
+    import ipaddress
+    from urllib.parse import urlsplit
+    values = dict(line.split('=', 1) for line in route.read_text().splitlines())
+    base = urlsplit(values['OPENAI_BASE_URL'])
+    if not base.hostname or base.username is not None or base.query or base.fragment or base.port == 0:
+        sys.exit(2)
+    scheme, host, port = json.loads((root / 'endpoint').read_text())
+    if (scheme, host.strip('[]'), port) != (base.scheme, base.hostname, base.port or (443 if base.scheme == 'https' else 80)):
+        sys.exit(2)
+    LOGIN = ''
+    if base.scheme == 'https':
+        host = f'[{base.hostname}]' if ':' in base.hostname else base.hostname
+        endpoints = {f'{host}:{base.port or 443}'.encode()}
+    elif base.scheme == 'http':
+        addr = ipaddress.ip_address('127.0.0.1' if base.hostname == 'localhost' else base.hostname)
+        if not any(addr in ipaddress.ip_network(net) for net in (
+            '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
+            '100.64.0.0/10', '::1/128', 'fc00::/7')):
+            sys.exit(2)
+        endpoints = set()
+        values['OPENAI_BASE_URL'] = proxy + base.path
+        route.write_text(''.join(f'{key}={value}\n' for key, value in values.items()))
+
+        def tunnel(conn):
+            with conn, socket.create_connection((str(addr), base.port or 80), 60) as peer:
+                threading.Thread(target=pipe, args=(conn.makefile('rb', 0), peer.makefile('wb', 0)),
+                                 daemon=True).start()
+                pipe(peer.makefile('rb', 0), conn.makefile('wb', 0))
+    else:
+        sys.exit(2)
+
+
+def run_profile(cmd, env):
+    # An upstream error or response may reflect the Authorization header.
+    # Drop such a stream before it crosses the journal/remote boundary.
+    key = values['OPENAI_API_KEY']
+    tail = ''
+    with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          close_fds=True) as child:
+        try:
+            while line := child.stdout.readline(262145):
+                if len(line) > 262144:
+                    return 2
+                row = json.loads(line)
+                if key in json.dumps(row, ensure_ascii=False):
+                    return 2
+                if row.get('type') == 'stream_event':
+                    text = row['event'].get('delta', {}).get('text', '')
+                    if key in tail + text:
+                        return 2
+                    tail = (tail + text)[-len(key):]
+                sys.stdout.buffer.write(line)
+                sys.stdout.buffer.flush()
+            return child.wait()
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
 def command(confined, probe):
     if not confined:
         sys.exit(2)
@@ -42,6 +105,11 @@ def command(confined, probe):
             sys.exit(2)
         env.update(NODE_USE_ENV_PROXY='1', DISABLE_AUTOUPDATER='1',
                    DISABLE_ERROR_REPORTING='1', OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC='1')
+        if not probe and route.exists():
+            if args[2:4] != ['--provider', 'anthropic']:
+                sys.exit(2)
+            env['NO_PROXY'] = '127.0.0.1' if base.scheme == 'http' else ''
+            args[2:4] = ['--provider', 'openai', '--provider-env-file', '/etc/provider.env']
         args = ['/bin/pkg/dist/cli.mjs', *(['--version'] if probe else args)]
     else:
         sys.exit(2)
@@ -90,6 +158,8 @@ def command(confined, probe):
             ],
         }}))
         cmd.extend(['--ro-bind', str(config), '/home/test/.commandcode/settings.json'])
+    if ENGINE == 'openclaude' and not probe and route.exists():
+        cmd.extend(['--ro-bind', str(route), '/etc/provider.env'])
     if PACKAGE:
         cmd.extend(['--ro-bind', PACKAGE, '/bin/pkg'])
     if LOGIN and not probe:

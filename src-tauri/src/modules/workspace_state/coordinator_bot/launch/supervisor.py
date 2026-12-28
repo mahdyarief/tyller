@@ -55,7 +55,8 @@ def tunnel(conn):
         if len(words) != 3 or words[0] != b'CONNECT' or words[1] not in endpoints:
             conn.sendall(b'HTTP/1.1 403 Forbidden\r\n\r\n')
             return
-        with socket.create_connection((words[1].decode().split(':')[0], 443), 60) as peer:
+        host, port = words[1].decode().rsplit(':', 1)
+        with socket.create_connection((host.strip('[]'), int(port)), 60) as peer:
             conn.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n')
             threading.Thread(target=pipe, args=(conn.makefile('rb', 0), peer.makefile('wb', 0)),
                              daemon=True).start()
@@ -194,6 +195,8 @@ def main():
     if MODE == 'confined':
         listen('transport', tunnel)
     cmd, env = command(MODE == 'confined', False)
+    if ENGINE == 'openclaude' and (root / 'provider.env').exists():
+        return run_profile(cmd, env)
     return subprocess.call(cmd, env=env, stderr=subprocess.DEVNULL, close_fds=True)
 
 

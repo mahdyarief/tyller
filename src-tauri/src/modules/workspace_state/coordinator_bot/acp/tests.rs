@@ -222,7 +222,6 @@ fn commandcode_catalog_preserves_free_model_ids() {
         ChatEngine::Codex,
         ChatEngine::Kilo,
         ChatEngine::Antigravity,
-        ChatEngine::OpenClaude,
     ] {
         assert!(!registry::models::valid(engine, "example:free"));
         assert!(!registry::models::valid(engine, "opencode/example:free"));
