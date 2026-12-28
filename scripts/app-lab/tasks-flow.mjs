@@ -223,12 +223,12 @@ export async function flow(run) {
     await run.wait(`step 7: ${name} shows the tasks after restart`, 15_000, async () => {
       await run.openClosed(page);
       const statuses = await Promise.all([1, 2, 3, 4].map((id) => run.status(page, id)));
-      return statuses[0] === "Done" && statuses[1] === "Canceled" && statuses[2] === "Canceled" && statuses[3] === "Waiting";
+      return statuses[0] === "Done" && statuses[1] === "Canceled" && statuses[2] === "Canceled" && statuses[3] === "Needs you";
     });
-    check(`step 7: ${name} shows task 4 Waiting after restart`, (await run.groupLabel(page, 4)) === "Running",
+    check(`step 7: ${name} shows task 4 under Needs you after restart`, (await run.groupLabel(page, 4)) === "Needs you",
       await run.groupLabel(page, 4));
     const note7 = await run.noteText(page, 4);
-    check(`step 7: ${name} says "Tyller restarted, result unknown"`, note7 === "Tyller restarted, result unknown", note7);
+    check(`step 7: ${name} says "Worker disconnected. Check the terminal before restarting the task."`, note7 === "Worker disconnected. Check the terminal before restarting the task.", note7);
   }
 
   await verifyResult("step 7: ended worker after the restart");
@@ -316,7 +316,7 @@ export async function flow(run) {
     await run.wait(`step 8: going back to the new build finds the tasks in ${name}`, 15_000, async () => {
       await run.openClosed(page);
       const statuses = await Promise.all([1, 2, 3, 4].map((id) => run.status(page, id)));
-      if (statuses.join() === "Done,Canceled,Canceled,Waiting") return true;
+      if (statuses.join() === "Done,Canceled,Canceled,Needs you") return true;
       throw new Error(`tasks 1 to 4 show ${statuses.join()}; panel says ${(await run.panel(page).innerText()).replace(/\s+/g, " ").slice(0, 200)}`);
     });
     check(`step 8: back on the new build ${name} shows tasks 1 to 4 as before`, true);
