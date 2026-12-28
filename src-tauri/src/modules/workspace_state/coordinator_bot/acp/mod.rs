@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod client;
 mod effort;
 const INVALID: &str = "invalid_engine_response";
 const DENIED: &str = "engine_operation_denied";
@@ -239,8 +240,11 @@ impl Session {
             return Err(INVALID.into());
         }
         if v.get("method").is_some() {
-            if v.get("id").is_some() || v["method"] != "session/update" {
-                return Err(DENIED.into());
+            if v.get("id").is_some() {
+                return self.refuse_request(&v);
+            }
+            if v["method"] != "session/update" {
+                return Ok(None);
             }
             if self.phase == Phase::New {
                 return Ok(None);
