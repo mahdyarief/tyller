@@ -34,6 +34,9 @@ pub(super) fn before_setup(
         }
         return Ok(list);
     }
+    if matches!(req.action, Action::Board) {
+        return Ok(board::off(meta));
+    }
     if !manage
         || meta.orchestration.is_some()
         || req.activation_epoch != 0

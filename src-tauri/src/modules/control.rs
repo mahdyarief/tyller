@@ -415,7 +415,7 @@ fn write_response(stream: &mut TcpStream, response: &ControlResponse) -> std::io
     stream.write_all(&bytes)
 }
 
-fn valid_request_id(id: &str) -> bool {
+pub(crate) fn valid_request_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
         && id

@@ -185,6 +185,25 @@ pub(super) fn stop_run(
     Ok(host.snapshot(&view))
 }
 
+/// `change`: the task, its revision, the new status, and whether to stop its worker.
+pub(super) fn set_task_status(
+    admission: Admission<'_>,
+    host: &mut Workers,
+    (task, revision, status, stop_worker): (u32, u64, &str, bool),
+) -> Result<Value, String> {
+    let Admission { app, view, .. } = admission;
+    let parsed = super::super::super::task_list::Status::parse(status).ok_or("invalid_params")?;
+    let stop = |run: &Live| -> Result<(), String> {
+        let target = app.state::<PtyState>();
+        if target.pane_target(run.pane, Some(run.pty)).is_none() {
+            return Err("stale_context".into());
+        }
+        crate::modules::pty::worker::stop(app, &target, run.pty)
+    };
+    host.set_task_status(&view, task, revision, parsed, stop_worker, clock(), stop)?;
+    Ok(host.snapshot(&view))
+}
+
 pub(super) fn waiting(host: &Workers, admission: Admission<'_>) -> Value {
     let Admission {
         req,

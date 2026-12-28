@@ -18,6 +18,7 @@ pub(super) use delegation::{bot_write, finish_call};
 mod actions;
 mod approve;
 mod auto_start;
+mod board;
 mod caller;
 mod changes;
 pub(crate) mod cleanup;

@@ -1,0 +1,399 @@
+use super::super::super::task_list::{Change, WorkerView, MAX_OPEN};
+use super::super::tests::{host_view, live};
+use super::*;
+use crate::modules::web_remote::devices::{Grant, OrchestrationGrant};
+
+fn scope(space: &str) -> SpaceScope {
+    SpaceScope::new("boot", space, "sess").unwrap()
+}
+
+/// Two Spaces with their own files, both known to one host.
+fn two_spaces() -> (Workers, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = Workers::default();
+    for space in ["a", "b"] {
+        load(&mut host, dir.path(), space);
+    }
+    (host, dir)
+}
+
+fn load(host: &mut Workers, dir: &std::path::Path, space: &str) {
+    let workspace = dir.join("workspace.json");
+    host.tasks.ensure(
+        space,
+        super::super::super::team_store::tasks_path(&workspace, space, "/root").unwrap(),
+    );
+    host.ensure_tasklist(
+        space,
+        super::super::super::task_list::tasklist_path(&workspace, space, "/root").unwrap(),
+    );
+}
+
+fn set(host: &mut Workers, id: u32, status: Status, note: &str) {
+    let task = host.tasklists.task("a", id).unwrap();
+    let (revision, change) = (
+        task.revision,
+        Change {
+            status: Some(status),
+            note: Some(note.into()),
+            ..Default::default()
+        },
+    );
+    host.tasklists
+        .agent_update("a", 7, id, revision, change, WorkerView::default(), 9)
+        .unwrap();
+}
+
+fn row(reply: &Value, id: u32) -> &Value {
+    reply["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == json!(id))
+        .unwrap()
+}
+
+#[test]
+fn two_spaces_with_the_same_task_id_stay_apart() {
+    let (mut host, _dir) = two_spaces();
+    let (a, b) = (scope("a"), scope("b"));
+    let first = host.add_task(&host_view(&a), "r", "In A", "note").unwrap();
+    let second = host.add_task(&host_view(&b), "r", "In B", "").unwrap();
+    assert_eq!((&first["added"], &second["added"]), (&json!(1), &json!(1)));
+    let (a, b) = (
+        host.board(&host_view(&a), true).unwrap(),
+        host.board(&host_view(&b), true).unwrap(),
+    );
+    assert_eq!(a["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(row(&a, 1)["title"], "In A");
+    assert_eq!(row(&b, 1)["title"], "In B");
+}
+
+#[test]
+fn the_board_gives_all_six_statuses_and_who_needs_the_person() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    for id in 1..=6 {
+        host.tasklists
+            .create("a", &format!("Task {id}"), "", id)
+            .unwrap();
+    }
+    set(&mut host, 2, Status::InProgress, "");
+    set(&mut host, 3, Status::Waiting, "For the build");
+    set(&mut host, 4, Status::NeedsYou, "Which file?");
+    set(&mut host, 5, Status::Done, "");
+    set(&mut host, 6, Status::Canceled, "");
+    let reply = host.board(&host_view(&scope), true).unwrap();
+    let shown: Vec<_> = (1..=6)
+        .map(|id| {
+            let row = row(&reply, id);
+            (row["status"].as_str().unwrap(), row["attention"].as_str())
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("planned", None),
+            ("in_progress", None),
+            ("waiting", Some("waiting")),
+            ("needs_you", Some("asked")),
+            ("done", None),
+            ("canceled", None),
+        ]
+    );
+    // The rows are those of the Tasks page.
+    let mut rows = reply["tasks"].clone();
+    for row in rows.as_array_mut().unwrap() {
+        row.as_object_mut().unwrap().remove("attention");
+    }
+    assert_eq!(rows, host.snapshot(&host_view(&scope))["tasks"]);
+}
+
+#[test]
+fn attention_follows_the_worker_of_the_task() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    host.tasklists
+        .start_run("a", Some(1), "run", "Task", false, 2)
+        .unwrap();
+    host.live.insert("run".into(), live("a"));
+    let attention = |host: &Workers| {
+        let reply = host.board(&host_view(&scope), true).unwrap();
+        row(&reply, 1)["attention"].as_str().map(str::to_owned)
+    };
+    assert_eq!(attention(&host), None);
+    host.live.get_mut("run").unwrap().output = OutputActivity::QuietSince(3);
+    assert_eq!(attention(&host).as_deref(), Some("quiet"));
+    host.live.get_mut("run").unwrap().output = OutputActivity::Unknown;
+
+    set(&mut host, 1, Status::Waiting, "Worker goes on");
+    assert_eq!(attention(&host), None, "a working worker needs nobody");
+    let run = host.live.get_mut("run").unwrap();
+    run.report_state = Some("question".into());
+    run.report = Some("Which one?".into());
+    assert_eq!(attention(&host).as_deref(), Some("question"));
+    host.live.get_mut("run").unwrap().report_state = Some("failed".into());
+    assert_eq!(attention(&host).as_deref(), Some("failed"));
+    host.live.get_mut("run").unwrap().complete = true;
+    assert_eq!(attention(&host).as_deref(), Some("review"));
+
+    // The worker is gone; its record says how it ended.
+    let run = host.live.remove("run").unwrap();
+    host.tasks
+        .finish("a", tasks::Task::finished("run", &run, "stopped", 5));
+    assert_eq!(attention(&host).as_deref(), Some("stopped"));
+}
+
+#[test]
+fn a_new_task_is_planned_by_the_person_and_reaches_the_file() {
+    let (mut host, dir) = two_spaces();
+    let scope = scope("a");
+    let reply = host
+        .add_task(&host_view(&scope), "r1", "  Fix it ", " soon ")
+        .unwrap();
+    let added = row(&reply, 1);
+    assert_eq!(added["title"], "Fix it");
+    assert_eq!(added["note"], "soon");
+    assert_eq!(added["status"], "planned");
+    assert_eq!(added["setBy"], "person");
+    assert_eq!(added["runs"], json!([]));
+    assert_eq!(host.tasklists.task("a", 1).unwrap().person_revision, 1);
+
+    assert!(tasks::flush(host.take_task_writes()).is_empty());
+    let mut again = Workers::default();
+    load(&mut again, dir.path(), "a");
+    let stored = again.board(&host_view(&scope), true).unwrap();
+    assert_eq!(row(&stored, 1), added);
+}
+
+#[test]
+fn a_request_id_makes_one_task_and_other_content_is_a_conflict() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    let view = host_view(&scope);
+    let first = host.add_task(&view, "r1", "Fix it", "note").unwrap();
+    let again = host.add_task(&view, "r1", "Fix it ", "note").unwrap();
+    assert_eq!(first["added"], again["added"]);
+    assert_eq!(host.tasklists.tasks("a").len(), 1);
+    for (title, note) in [("Other", "note"), ("Fix it", "other")] {
+        assert_eq!(
+            host.add_task(&view, "r1", title, note),
+            Err("request_conflict".into())
+        );
+    }
+    assert_eq!(
+        host.add_task(&view, "r2", "Fix it", "note").unwrap()["added"],
+        2
+    );
+}
+
+#[test]
+fn text_outside_the_limits_is_refused_and_adds_nothing() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    let view = host_view(&scope);
+    let (long_title, long_note) = ("界".repeat(81), "界".repeat(241));
+    for (request, title, note) in [
+        ("r", "", ""),
+        ("r", "   ", ""),
+        ("r", long_title.as_str(), ""),
+        ("r", "a\nb", ""),
+        ("r", "a\u{202e}b", ""),
+        ("r", "ok", long_note.as_str()),
+        ("r", "ok", "a\u{7}b"),
+        ("", "ok", ""),
+        ("a b", "ok", ""),
+    ] {
+        assert_eq!(
+            host.add_task(&view, request, title, note),
+            Err("invalid_params".into()),
+            "{request:?} {title:?} {note:?}"
+        );
+    }
+    assert!(host.tasklists.tasks("a").is_empty());
+    let (title, note) = ("界".repeat(80), "界".repeat(240));
+    assert!(host.add_task(&view, "r", &title, &note).is_ok());
+}
+
+#[test]
+fn a_full_queue_refuses_new_tasks_but_still_answers_a_retry() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    let view = host_view(&scope);
+    for i in 0..MAX_OPEN {
+        host.add_task(&view, &format!("r{i}"), "Task", "").unwrap();
+    }
+    assert_eq!(
+        host.add_task(&view, "more", "Task", ""),
+        Err("queue_full".into())
+    );
+    assert_eq!(host.add_task(&view, "r0", "Task", "").unwrap()["added"], 1);
+    assert_eq!(host.tasklists.open_count("a"), MAX_OPEN);
+}
+
+#[test]
+fn an_unreadable_list_is_an_error_and_not_an_empty_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = Workers::default();
+    // A folder in place of the file cannot be read.
+    host.ensure_tasklist("a", dir.path().to_path_buf());
+    let scope = scope("a");
+    let view = host_view(&scope);
+    assert_eq!(host.board(&view, true), Err("unavailable".into()));
+    assert_eq!(
+        host.add_task(&view, "r", "Task", ""),
+        Err("unavailable".into())
+    );
+}
+
+#[test]
+fn only_a_viewer_with_assign_may_add() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    let view = HostView {
+        permissions: Permissions::none(),
+        ..host_view(&scope)
+    };
+    let reply = host.board(&view, true).unwrap();
+    assert_eq!(reply["canAdd"], false);
+    assert_eq!(reply["canSetStatus"], false);
+    assert_eq!(reply["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        host.add_task(&view, "r", "Task", ""),
+        Err("permission denied".into())
+    );
+    let reply = host.board(&host_view(&scope), false).unwrap();
+    assert_eq!(reply["canAdd"], false, "no local folder");
+}
+
+fn model(names: [&str; 2]) -> (Workspace, [String; 2]) {
+    let mut model = Workspace::new();
+    let ids = names.map(|name| {
+        let command = WorkspaceCommand::CreateSpace {
+            name: name.into(),
+            root: Some("/root".into()),
+            env: WorkspaceEnv::default(),
+        };
+        model.apply(command, 1.).unwrap();
+        model.active_id().unwrap().to_owned()
+    });
+    (model, ids)
+}
+
+fn turn(model: &mut Workspace, id: &str, enabled: bool) -> u64 {
+    let find = |model: &Workspace| {
+        let space = model.spaces().iter().find(|s| s.meta.id == id).unwrap();
+        space.meta.orchestration.unwrap_or_default()
+    };
+    let now = find(model);
+    let command = WorkspaceCommand::SetOrchestration {
+        space_id: id.into(),
+        enabled,
+        expected_revision: now.revision,
+        activation_epoch: now.activation_epoch,
+    };
+    model.apply(command, 2.).unwrap();
+    find(model).activation_epoch.into()
+}
+
+#[test]
+fn an_inactive_space_is_read_and_signals_without_becoming_active() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.json");
+    let (mut model, [inactive, active]) = model(["A", "B"]);
+    let epoch = turn(&mut model, &inactive, true);
+    let mut host = Workers::default();
+    let publish = |host: &mut Workers, model: &Workspace| {
+        let synced =
+            panel_topic::sync_host(host, model, "boot", Some(&inactive), Some(&path), |_, _| {});
+        synced.updates[0].1.clone()
+    };
+    publish(&mut host, &model);
+    let scope = scope(&inactive);
+    let view = HostView {
+        activation_epoch: epoch,
+        ..host_view(&scope)
+    };
+    let before = publish(&mut host, &model);
+    host.add_task(&view, "r", "Task", "").unwrap();
+    let after = publish(&mut host, &model).unwrap();
+    assert_ne!(before, Some(after.clone()));
+    assert_eq!(after["activationEpoch"], json!(epoch));
+    assert_eq!(host.board(&view, true).unwrap()["added"], Value::Null);
+    assert_eq!(row(&host.board(&view, true).unwrap(), 1)["title"], "Task");
+    assert_eq!(model.active_id(), Some(active.as_str()));
+}
+
+#[test]
+fn a_space_turned_off_or_on_again_refuses_the_old_epoch() {
+    let (mut model, [id, _]) = model(["A", "B"]);
+    let meta = |model: &Workspace| {
+        let spaces = model.spaces().iter();
+        spaces.map(|s| s.meta.clone()).find(|m| m.id == id).unwrap()
+    };
+    let first = turn(&mut model, &id, true);
+    turn(&mut model, &id, false);
+    let reply = off(&meta(&model));
+    assert_eq!(reply["enabled"], false);
+    assert_eq!(reply["tasks"], json!([]));
+    assert_eq!(
+        check_enabled(&meta(&model), first),
+        Err("orchestration_disabled".into())
+    );
+    let second = turn(&mut model, &id, true);
+    assert_eq!(
+        check_enabled(&meta(&model), first),
+        Err("stale_context".into())
+    );
+    assert_eq!(check_enabled(&meta(&model), second), Ok(()));
+}
+
+#[test]
+fn a_device_sees_only_granted_spaces_and_none_after_a_revocation() {
+    let (model, [granted, other]) = model(["A", "B"]);
+    let meta = |id: &str| {
+        let spaces = model.spaces().iter();
+        spaces.map(|s| s.meta.clone()).find(|m| m.id == id).unwrap()
+    };
+    let web = WebRemoteState::default();
+    let devices = web.devices();
+    let spaces = [granted.clone()];
+    let (device, _) = devices.add_with_grant_and_spaces("phone", Grant::ALL, spaces.clone().into());
+    let grant = |view: bool, assign: bool| {
+        let epoch = devices.inventory()[0].grant_epoch;
+        let grant = OrchestrationGrant {
+            view,
+            assign,
+            ..Default::default()
+        };
+        devices
+            .set_orchestration_grant(&device.id, epoch, &granted, grant)
+            .unwrap();
+        AccessScope {
+            device_id: device.id.clone(),
+            tab: String::new(),
+            session_id: "session".into(),
+            document_id: "document".into(),
+            grant_epoch: devices.inventory()[0].grant_epoch,
+            space_ids: spaces.clone().into(),
+        }
+    };
+    let viewer = grant(true, false);
+    let rights = browser_rights(&devices, &viewer, &meta(&granted)).unwrap();
+    assert!(!rights.allows(Permission::Assign));
+    assert!(browser_rights(&devices, &viewer, &meta(&other)).is_err());
+
+    let writer = grant(true, true);
+    let rights = browser_rights(&devices, &writer, &meta(&granted)).unwrap();
+    assert!(rights.allows(Permission::Assign));
+    assert!(
+        browser_rights(&devices, &viewer, &meta(&granted)).is_err(),
+        "an older grant epoch is over"
+    );
+    let revoked = grant(false, false);
+    for scope in [&writer, &revoked] {
+        assert!(browser_rights(&devices, scope, &meta(&granted)).is_err());
+    }
+}

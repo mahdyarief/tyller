@@ -100,18 +100,20 @@ pub(super) fn execute_inner(
                         &req.space_id,
                     ),
                 };
+                let local_root = meta.env.is_local()
+                    && !s.model.is_remote_preserved(&meta.id)
+                    && Path::new(root).is_absolute();
                 // Repeat under the workspace lock for every admission. A space
                 // may change location while a human reviews the assignment.
                 if !matches!(
                     &req.action,
                     Action::List
+                        | Action::Board
                         | Action::Waiting
                         | Action::Takeover { .. }
                         | Action::StopRun { .. }
                         | Action::Cancel { .. }
-                ) && (!meta.env.is_local()
-                    || s.model.is_remote_preserved(&meta.id)
-                    || !Path::new(root).is_absolute())
+                ) && !local_root
                 {
                     return Err("local workspace root required".into());
                 }
@@ -209,25 +211,18 @@ pub(super) fn execute_inner(
                         status,
                         stop_worker,
                     } => {
-                        let parsed = super::super::task_list::Status::parse(status)
-                            .ok_or("invalid_params")?;
-                        let stop = |run: &Live| -> Result<(), String> {
-                            let target = app.state::<PtyState>();
-                            if target.pane_target(run.pane, Some(run.pty)).is_none() {
-                                return Err("stale_context".into());
-                            }
-                            crate::modules::pty::worker::stop(app, &target, run.pty)
-                        };
-                        host.set_task_status(
-                            &view,
-                            *task,
-                            *revision,
-                            parsed,
-                            *stop_worker,
-                            clock(),
-                            stop,
-                        )?;
-                        response = host.snapshot(&view);
+                        let change = (*task, *revision, status.as_str(), *stop_worker);
+                        response = review::set_task_status(admission, &mut host, change)?;
+                    }
+                    Action::Board => {
+                        response = host.board(&view, local_root)?;
+                    }
+                    Action::AddTask {
+                        request_id,
+                        title,
+                        note,
+                    } => {
+                        response = host.add_task(&view, request_id, title, note)?;
                     }
                     Action::AllowSession {
                         ids,

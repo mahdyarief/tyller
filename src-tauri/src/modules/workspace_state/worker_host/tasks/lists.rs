@@ -187,6 +187,35 @@ impl TaskLists {
         Ok(task)
     }
 
+    /// The same request id answers with the task it made. The memory of it ends
+    /// with the process, but so does the boot id every request must name.
+    pub(in super::super) fn person_create(
+        &mut self,
+        space: &str,
+        epoch: u64,
+        request_id: &str,
+        title: &str,
+        note: &str,
+        now: u64,
+    ) -> Result<u32, String> {
+        if self.is_blocked(space) {
+            return Err("unavailable".into());
+        }
+        let content = super::super::super::worker_request::fingerprint((title, note))?;
+        let key = format!("person:{epoch}:{request_id}");
+        let s = self.space_mut(space);
+        if let Some((known, id)) = s.creates.get(&key) {
+            if *known != content {
+                return Err("request_conflict".into());
+            }
+            return Ok(*id);
+        }
+        let task = task_list::person_create(&mut s.list, title, note, now).map_err(error_code)?;
+        s.dirty = true;
+        remember(&mut s.creates, &mut s.create_order, key, (content, task.id));
+        Ok(task.id)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(in super::super) fn agent_create(
         &mut self,
