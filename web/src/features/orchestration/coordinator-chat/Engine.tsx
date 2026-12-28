@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import { Checkbox } from "@/ui/checkbox";
 import { Radio } from "@/ui/radio";
 import type {
@@ -314,14 +315,13 @@ export function EngineSelector(props: {
                 Include memory
               </label>
               <p class="text-koma-dim">Applies to the first message only. Instructions are always included.</p>
-              <details>
-                <summary class="cursor-pointer">Show context</summary>
+              <Disclosure summary="Show context">
                 <pre class="max-h-52 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {(history()
                     ? memory() ? p().data.full : p().data.without_notes
                     : memory() ? p().data.empty : p().data.empty_without_memory) || "No previous context."}
                 </pre>
-              </details>
+              </Disclosure>
               <div class="flex flex-wrap gap-1">
                 <Button disabled={blocked()} onClick={() => void confirm()}>
                   Confirm switch

@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import { Radio } from "@/ui/radio";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
@@ -87,8 +88,7 @@ export function ToolFields(props: {
           onInput={(event) => props.patch(main(), event.currentTarget.value)}
         />
       </Field>
-      <details class="space-y-2">
-        <summary class="cursor-pointer">Advanced</summary>
+      <Disclosure class="space-y-2" summary="Advanced">
         <Show when={!remote()}>
           <Field label="Arguments (one per line)">
             <Textarea
@@ -118,7 +118,7 @@ export function ToolFields(props: {
         <p>
           Claude $&#123;KEY&#125;, Freebuff $KEY, OpenCode &#123;env:KEY&#125;.
         </p>
-      </details>
+      </Disclosure>
     </>
   );
 }

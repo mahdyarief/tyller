@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import { Checkbox } from "@/ui/checkbox";
 import { Radio } from "@/ui/radio";
 import type {
@@ -193,13 +194,12 @@ export function PolicyPanel(props: {
         )}
       </For>
       <Show when={props.mode !== "decisions"}>
-      <details
+      <Disclosure
         onToggle={(event) => {
           setOpen(event.currentTarget.open);
           if (event.currentTarget.open) list();
         }}
-      >
-        <summary class="cursor-pointer">Direct action permissions</summary>
+        summary="Direct action permissions">
         <Show when={available()}>
           <p>
             Coordination only by default. Permissions expire on engine switch,
@@ -315,7 +315,7 @@ export function PolicyPanel(props: {
             </Button>
           </form>
         </Show>
-      </details>
+      </Disclosure>
       </Show>
       <Show when={message()}>
         <p role="alert">{message()}</p>

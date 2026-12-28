@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import {
   agentSettings,
   connectAgentSettings,
@@ -225,13 +226,8 @@ export function McpManager(props: { spaceId: string }) {
                   {different ? (
                     "Settings differ across agents"
                   ) : showSources ? (
-                    <details class="text-muted-foreground">
-                      <summary
-                        aria-label={`Details for ${row.name}`}
-                        class="cursor-pointer break-words font-mono pointer-coarse:py-2"
-                      >
-                        {description}
-                      </summary>
+                    <Disclosure class="text-muted-foreground" summaryLabel={`Details for ${row.name}`}
+                        summaryClass="break-words font-mono pointer-coarse:py-2" summary={description}>
                       <For each={sources}>
                         {(source) => (
                           <p class="break-words">
@@ -239,7 +235,7 @@ export function McpManager(props: { spaceId: string }) {
                           </p>
                         )}
                       </For>
-                    </details>
+                    </Disclosure>
                   ) : (
                     <p class="break-words font-mono text-muted-foreground">
                       {description}

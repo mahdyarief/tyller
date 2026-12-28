@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import {
   commands,
   type TaskCreated,
@@ -327,17 +328,13 @@ function Worktrees(props: Props) {
                     </p>
                   )}
                 </Show>
-                <details class="text-koma-dim">
-                  <summary class="cursor-pointer">
-                    Folder · {row.path.split(/[\\/]/).pop()}
-                  </summary>
+                <Disclosure class="text-koma-dim" summary={<>Folder · {row.path.split(/[\\/]/).pop()}</>}>
                   <code>{row.path}</code>
-                </details>
+                </Disclosure>
                 {status.why && <p>{status.why}</p>}
                 <Show when={row.history?.at(-1)}>
                   {(last) => (
-                    <details>
-                      <summary class="cursor-pointer">{last().reason}</summary>
+                    <Disclosure summary={last().reason}>
                       <For each={row.history}>
                         {(item) => (
                           <p class="text-koma-dim">
@@ -346,7 +343,7 @@ function Worktrees(props: Props) {
                           </p>
                         )}
                       </For>
-                    </details>
+                    </Disclosure>
                   )}
                 </Show>
                 <Show when={writable()}>

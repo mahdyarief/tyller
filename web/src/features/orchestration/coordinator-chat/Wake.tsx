@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import { Switch } from "@/ui/switch";
 import { Checkbox } from "@/ui/checkbox";
 import { createSignal, For, Show } from "solid-js";
@@ -29,7 +30,6 @@ export function WakeSettings(props: {
   const [busy, setBusy] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
   const status = () => props.status;
-  const [enabled, setEnabled] = createSignal<boolean>();
   const disabled = () => busy() || props.disabled;
   async function submit(action: ChatAction) {
     if (disabled()) return;
@@ -37,7 +37,6 @@ export function WakeSettings(props: {
     setBusy(true);
     try {
       if ((await props.request(action)).kind !== "changed") throw Error();
-      if (action.kind === "configureWake") setEnabled(undefined);
     } catch {
       setFailed(true);
     } finally {
@@ -53,12 +52,9 @@ export function WakeSettings(props: {
         Automatically review delegated worker reports
       </label>}
     </Show>
-    <details class="text-sm">
-      <summary class="cursor-pointer">
-        Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
+    <Disclosure class="text-sm" summary={<>Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
         {" · "}{status().hourUsed} of {status().hourly} this hour
-        {" · "}{status().dayUsed} of {status().daily} in 24 hours
-      </summary>
+        {" · "}{status().dayUsed} of {status().daily} in 24 hours</>}>
       <Show when={status().canManage && (props.canAssign || status().enabled)}>
         <form
           class="flex flex-wrap items-center gap-2 py-2"
@@ -67,7 +63,7 @@ export function WakeSettings(props: {
             const fields = new FormData(event.currentTarget);
             void submit({
               kind: "configureWake",
-              enabled: enabled() ?? fields.has("enabled"),
+              enabled: fields.has("enabled"),
               hourly: Number(fields.get("hourly")),
               daily: Number(fields.get("daily")),
               generation: props.generation,
@@ -75,7 +71,7 @@ export function WakeSettings(props: {
           }}
         >
           <label class="flex items-center gap-2">
-            <Checkbox name="enabled" checked={enabled() ?? status().enabled} onCheckedChange={setEnabled} />
+            <For each={[status().enabled]}>{enabled => <Checkbox name="enabled" defaultChecked={enabled} />}</For>
             {" "}Enable automatic turns
           </label>
           <label>Per hour{" "}
@@ -109,6 +105,6 @@ export function WakeSettings(props: {
       <Show when={failed()}>
         <p role="alert">Could not apply changes. Check permissions and the latest task state.</p>
       </Show>
-    </details></>
+    </Disclosure></>
   );
 }
