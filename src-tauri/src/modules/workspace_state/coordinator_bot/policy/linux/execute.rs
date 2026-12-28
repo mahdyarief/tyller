@@ -10,6 +10,7 @@ struct Args {
     content: Option<String>,
     name: Option<String>,
 }
+const REPLACE_ONLY: &str = "replace_only";
 fn prepare(scope: Scope, call: Call) -> Result<Request, String> {
     let Args {
         task,
@@ -22,9 +23,10 @@ fn prepare(scope: Scope, call: Call) -> Result<Request, String> {
     }
     let (target, action) = match (call.name.as_str(), path, content, name) {
         ("file_read", Some(p), None, None) => (Target::new(&scope.space.root, &p)?, Action::Read),
-        ("file_write", Some(p), Some(s), None) if s.len() <= INPUT_BYTES => {
-            (Target::new(&scope.space.root, &p)?, Action::Write(s))
-        }
+        ("file_write", Some(p), Some(s), None) if s.len() <= INPUT_BYTES => (
+            Target::new(&scope.space.root, &p).map_err(|_| REPLACE_ONLY)?,
+            Action::Write(s),
+        ),
         ("recipe_run", None, None, Some(n)) => {
             let rows = rules()?;
             let e = rows
@@ -266,12 +268,15 @@ pub(in super::super::super) fn call(
     let r = prepare(scope.clone(), call);
     let result = r
         .as_ref()
-        .map_err(|_| DENY.to_owned())
+        .map_err(Clone::clone)
         .and_then(|r| perform(app, identity, key, r, &name, connected));
-    let detail = r
-        .as_ref()
-        .map(|r| r.detail(false))
-        .unwrap_or_else(|_| "Invalid request".into());
+    let detail = r.as_ref().map(|r| r.detail(false)).unwrap_or_else(|e| {
+        if e == REPLACE_ONLY {
+            "Can only replace an existing file".into()
+        } else {
+            "Invalid request".into()
+        }
+    });
     let ok = result.as_ref().is_ok_and(|(ok, _)| *ok);
     // Raw files and process output belong to the authorized call, never the shared log.
     record(
@@ -283,6 +288,25 @@ pub(in super::super::super) fn call(
         ok,
     )?;
     result.map(|(success, output)| json!({"success":success,"output":output}))
+}
+
+#[test]
+fn file_write_requires_existing_target_without_leaking_paths() {
+    let (dir, c) = super::tests::fixture();
+    let write = |path: &str| {
+        prepare(
+            super::tests::request(&c).scope,
+            Call {
+                name: "file_write".into(),
+                arguments: json!({"path":path,"content":"# Plan"}),
+            },
+        )
+    };
+    assert_eq!(write("plan.mm.md").unwrap_err(), REPLACE_ONLY);
+    assert_eq!(write(".env").unwrap_err(), REPLACE_ONLY);
+    assert!(!dir.path().join("plan.mm.md").exists());
+    std::fs::write(dir.path().join("plan.mm.md"), "").unwrap();
+    assert!(write("plan.mm.md").is_ok());
 }
 
 #[test]

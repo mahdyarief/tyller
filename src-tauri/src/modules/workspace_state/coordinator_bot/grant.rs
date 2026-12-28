@@ -12,12 +12,17 @@ pub enum ReadTool {
     AgentAssign,
     TaskSend,
     Direct,
+    MindMap,
     Memory,
 }
 
 impl ReadTool {
+    fn enabled(self, tools: bool) -> bool {
+        tools || self == Self::Memory
+    }
     pub fn parse(name: &str) -> Result<Self, String> {
         match name {
+            bot::MINDMAP => Ok(Self::MindMap),
             "task_list" => Ok(Self::TaskList),
             "agent_list" => Ok(Self::AgentList),
             "agent_status" => Ok(Self::AgentStatus),
@@ -233,7 +238,7 @@ fn scoped<T>(
 
 pub fn issue(app: &AppHandle, grant: Grant) -> Result<LaunchProof, String> {
     scoped(app, &grant.key.clone(), |registry, _, revision, enabled| {
-        if !enabled && grant.tools.iter().any(|t| *t != ReadTool::Memory) {
+        if grant.tools.iter().any(|t| !t.enabled(enabled)) {
             return Err(DENIED.into());
         }
         registry
@@ -275,7 +280,7 @@ pub(super) fn authorized<T>(
         app,
         &identity.key,
         |registry, session, revision, enabled| {
-            if !enabled && tool.is_some_and(|t| t != ReadTool::Memory) {
+            if tool.is_some_and(|t| !t.enabled(enabled)) {
                 return Err(DENIED.into());
             }
             if !Arc::ptr_eq(&registry.entries, &identity.entries) {
@@ -364,6 +369,9 @@ pub(crate) fn dispatch(
 ) -> Result<Value, String> {
     let tool = ReadTool::parse(&call.name)?;
     check(app, identity, &identity.key, tool)?;
+    if tool == ReadTool::MindMap {
+        return journal::mindmap::dispatch(app, identity, &identity.key, call.arguments, connected);
+    }
     if tool == ReadTool::Memory {
         return runner::knowledge::dispatch(app, identity, &identity.key, call);
     }

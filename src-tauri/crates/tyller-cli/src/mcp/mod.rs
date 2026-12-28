@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Map, Value};
 mod agents;
 use crate::next;
-use tools::{annotations, description, schema};
-use tyller_control_protocol::bot::{DIRECT, MEMORY};
+use tools::{annotations, description, offered, schema};
+use tyller_control_protocol::bot::{DIRECT, MEMORY, MINDMAP};
 use tyller_control_protocol::public::{agents::AGENT_OPS, validate, OPS};
 use tyller_sdk::{Client, Error};
 
@@ -235,7 +235,7 @@ fn request<B: Backend>(
             server.state = State::Initializing;
             Ok(Some(json!({
                 "protocolVersion": PROTOCOL_VERSION,
-                "instructions": crate::PREVIEW_GUIDE,
+                "instructions": if B::BOT { "Use only listed Tyller tools." } else { crate::PREVIEW_GUIDE },
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": { "name": "tyller", "version": env!("CARGO_PKG_VERSION") },
             })))
@@ -249,6 +249,7 @@ fn request<B: Backend>(
                 .map_err(|error| (-32603, format!("{}: {}", error.code, error.message)))?;
             let mut tools: Vec<Value> = OPS
                 .iter()
+                .chain([&MINDMAP])
                 .chain(DIRECT)
                 .chain(MEMORY)
                 .filter(|op| offered(&ops, op))
@@ -278,10 +279,6 @@ fn request<B: Backend>(
         "tools/call" => tools_call(server, params, id),
         _ => Err((-32601, format!("Method not found: {method}"))),
     }
-}
-
-fn offered(ops: &[String], op: &str) -> bool {
-    ops.iter().any(|candidate| candidate == op)
 }
 
 fn coordinates(ops: &[String]) -> bool {
@@ -317,6 +314,7 @@ fn tools_call<B: Backend>(
     }
     if !OPS.contains(&name)
         && !AGENT_OPS.contains(&name)
+        && name != MINDMAP
         && !DIRECT.contains(&name)
         && !MEMORY.contains(&name)
     {
@@ -329,13 +327,13 @@ fn tools_call<B: Backend>(
     if !ops.iter().any(|available| available.as_str() == name) {
         return Err((-32602, format!("unsupported: {name}")));
     }
-    let mut args = if DIRECT.contains(&name) || MEMORY.contains(&name) {
+    let mut args = if name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name) {
         args
     } else {
         validate(name, args).map_err(|error| (-32602, error))?
     };
     if let Some(path) = args.get("path").and_then(Value::as_str) {
-        if !DIRECT.contains(&name) && Path::new(path).is_relative() {
+        if name != MINDMAP && !DIRECT.contains(&name) && Path::new(path).is_relative() {
             let absolute = std::path::absolute(path).map_err(|error| {
                 (
                     -32602,

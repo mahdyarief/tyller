@@ -40,3 +40,9 @@ it("matches bubble type and leaves room for double-digit markers", () => {
   expect(box?.className).toContain("[&_ol]:pl-8");
   expect(container.querySelector("button")?.className).toContain("pointer-coarse:right-2");
 });
+
+it("highlights inline code without painting strips on fenced code", () => {
+  const { container } = render(() => <ChatMarkdown text={"`inline`\n\n```text\n├── A\n└── B\n```"} />);
+  expect(container.querySelector("p code")?.classList.contains("bg-koma-active")).toBe(true);
+  expect(container.querySelector("pre code")?.classList.contains("bg-koma-active")).toBe(false);
+});

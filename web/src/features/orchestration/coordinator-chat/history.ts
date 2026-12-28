@@ -54,6 +54,8 @@ export function describe(item: ChatItem_Serialize, label: string) {
             : `Turn · ${item.state}`,
         item.reason,
       ];
+    case "mindMap":
+      return ["Mind map", item.title];
     case "tool":
       return [
         `${item.name} · ${item.allowed ? "allowed" : "denied"}`,
@@ -135,6 +137,7 @@ export type HistoryEntry = {
   lastSeq?: number;
   events: RecordItem[];
   user?: string;
+  mindMap?: Extract<ChatItem_Serialize, { kind: "mindMap" }>;
   answer?: string[];
   needsWorkers?: boolean;
   partial?: boolean;
@@ -220,6 +223,8 @@ export function rows(records: RecordItem[]) {
       updateTask(row, resolved);
     } else if (item.kind === "user") {
       row.user = item.text;
+    } else if (item.kind === "mindMap") {
+      row.mindMap = item;
     } else if (item.kind === "assistant") {
       if (item.text) {
         row.answeredAt ??= record.timestampMs;

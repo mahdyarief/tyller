@@ -239,3 +239,20 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
         assert_eq!(review::restrict(&id, tool, &args).is_ok(), allowed)
     }
 }
+
+#[test]
+fn mindmap_is_not_a_memory_only_tool() {
+    let mut g = grant();
+    g.tools = vec![ReadTool::Memory];
+    let id = connect(Default::default(), g, 1);
+    assert!(!operations(&id).contains(&bot::MINDMAP));
+    let tool = ReadTool::parse(bot::MINDMAP).unwrap();
+    assert!(!tool.enabled(false));
+    assert!(tool.enabled(true));
+    assert!(id
+        .entries
+        .lock()
+        .unwrap()
+        .validate(&id, &id.key, &revision(), Some(tool))
+        .is_err());
+}

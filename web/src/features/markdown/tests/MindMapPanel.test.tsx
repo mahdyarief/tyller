@@ -84,3 +84,14 @@ it("shows a conflict without opening or adding a file", async () => {
   expect(open).not.toHaveBeenCalled();
   expect(screen.queryByText("Plan.mm.md")).toBeNull();
 });
+
+it("refreshes an open panel only for its own Space root", async () => {
+  fs.fsGlob.mockResolvedValueOnce({ hits: [], truncated: false })
+    .mockResolvedValue({ hits: [{ rel: "hemat.mm.md" }], truncated: false });
+  mount();
+  await screen.findByText("No mind maps found.");
+  window.dispatchEvent(new CustomEvent("tyller:mind-map-created", { detail: "/other" }));
+  expect(fs.fsGlob).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(new CustomEvent("tyller:mind-map-created", { detail: "/work" }));
+  await screen.findByText("hemat.mm.md");
+});

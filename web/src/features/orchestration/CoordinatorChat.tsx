@@ -79,6 +79,8 @@ function Conversation(props: CoordinatorChatProps) {
   const [retry, setRetry] = createSignal<Send>();
   const [hold, setHold] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
+  // Scope this capability to the sending page, never to persisted history.
+  const sent = new Set<string>();
   let pending = false;
   let disposed = false;
   let fetching = false;
@@ -124,6 +126,19 @@ function Conversation(props: CoordinatorChatProps) {
       setSnapshot(next);
       setWake(result.wake ?? undefined);
       setManager(result.policy_access === true);
+      for (const { seq, turn, item } of next.page.records) {
+        if (item.kind === "mindMap" && turn && props.session) {
+          if (previous && seq > previous.change.revision)
+            window.dispatchEvent(new CustomEvent("tyller:mind-map-created", { detail: props.session.props.worktreeRoot }));
+          if (sent.delete(turn)) {
+            const session = props.session;
+            void import("./coordinator-chat/MindMapCard").then(m =>
+              m.openCreatedMap(session, item.file, () => !disposed && !!connection() && props.session === session));
+          }
+        }
+        if (turn && item.kind === "turn" && ["completed", "failed", "cancelled", "uncertain"].includes(item.state))
+          sent.delete(turn);
+      }
       setReady(true);
       setFailed(false);
       if (follow && !search.page())
@@ -148,6 +163,7 @@ function Conversation(props: CoordinatorChatProps) {
     again = false;
     search.close();
     cursor = undefined;
+    sent.clear();
     setReady(false);
     if (remote) {
       setSnapshot(undefined);
@@ -261,6 +277,7 @@ function Conversation(props: CoordinatorChatProps) {
       if (action.kind === "sendMessage") {
         if (result.kind !== "accepted" || result.request !== action.request)
           throw Error();
+        sent.add(result.turn);
         accepted();
         setRetry(undefined);
       } else if (result.kind !== "changed") throw Error();

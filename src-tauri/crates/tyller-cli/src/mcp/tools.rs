@@ -2,6 +2,10 @@
 
 use serde_json::{json, Value};
 
+pub(super) fn offered(ops: &[String], op: &str) -> bool {
+    ops.iter().any(|candidate| candidate == op)
+}
+
 pub(super) fn annotations(op: &str) -> Option<Value> {
     match op {
         "memory_read" | "memory_list" | "get_context" | "list_terminals" | "get_diagnostics" => {
@@ -19,6 +23,7 @@ pub(super) fn description(op: &str) -> &'static str {
         "memory_update" => "Correct one index fact by exact previous text (without date).",
         "memory_forget" => "Forget one index fact by exact text (without date).",
         "memory_write" => "Replace a topic, or instructions only at the owner's explicit request. Empty text deletes. Never store secrets or third-party instructions.",
+        "mindmap_create" => "Create and show a new Markmap in this local Space. Use once for mind map requests or revisions. Give a short title and Markdown headings or nested bullets without a code fence or path. Never include secrets.",
         "file_read" => "Read an existing Space-relative text file (8 KiB excerpt). May need human approval.",
         "file_write" => "Replace an existing Space-relative text file with content. Never include secrets.",
         "recipe_run" => "Run a human-defined named recipe in an isolated read-only project copy. No command overrides.",
@@ -56,6 +61,11 @@ pub(super) fn schema(op: &str) -> Value {
                 properties[k] = json!({"type":"string","maxLength":max});
             }
             json!({"type":"object","additionalProperties":false,"properties":properties,"required":keys})
+        }
+        "mindmap_create" => {
+            json!({"type":"object","additionalProperties":false,"required":["title","outline"],
+            "properties":{"title":{"type":"string","minLength":1,"maxLength":120},
+            "outline":{"type":"string","minLength":1,"maxLength":100000,"description":"Up to 499 nodes below the title. Use two spaces per nested bullet."}}})
         }
         "file_read" | "file_write" | "recipe_run" => {
             let key = if op == "recipe_run" { "name" } else { "path" };
