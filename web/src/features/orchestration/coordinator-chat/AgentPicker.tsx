@@ -23,7 +23,7 @@ const reasons: Record<Exclude<ChatReason, "installChanged">, string> = {
 };
 
 const sandbox: Record<string, string> = {
-  kilo: "Kilo uses only the anonymous free route on its public model gateway, without your local profile. Requires private procfs.",
+  kilo: "Kilo uses free models on its public model gateway without login. Providers may train on your prompts.",
   antigravity: "agy uses its own file login and Google Cloud Code and OAuth only. No shared server or system keyring.",
   commandcode: "CommandCode uses pinned Node, read-only package files, its own login and api.commandcode.ai only.",
   openclaude: "OpenClaude uses pinned Node and read-only package files, the active CLI provider or the default Anthropic login.",

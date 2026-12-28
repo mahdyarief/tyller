@@ -19,6 +19,8 @@ import { describe } from "./history";
 export function name(engine: ChatEngine, agents?: Agent[]) {
   return agents?.find((agent) => agent.id === engine)?.label ?? engine;
 }
+export const kiloUnavailable = "This model is unavailable right now. Choose another model.";
+
 export function rateLimitMessage(engine: ChatEngine) {
   if (engine === "opencode" || engine === "kilo")
     return "The free public models are at their limit (429). Try later or choose another agent.";
@@ -56,6 +58,8 @@ export function historyLabel(record: ChatRecord_Serialize, agents?: Agent[]) {
   const label = choiceLabel(agents ?? [], { agentId: engine, modelId: model });
   const [title, body] = describe(item, label);
   if (item.kind === "user") return [`You → ${label}`, body];
+  if (engine === "kilo" && item.kind === "turn" && item.reason === "model_unavailable")
+    return [title, kiloUnavailable];
   if (item.kind === "turn" && item.reason === "quota_exhausted")
     return [title, rateLimitMessage(engine) ?? actions[item.reason]];
   if (item.kind === "turn" && item.reason)
