@@ -1,6 +1,7 @@
 mod history;
 use super::super::{team_store, worker_host, worker_request::fingerprint};
 use super::*;
+use crate::modules::agent_adapters::reach::TASK_RULES;
 pub(super) use history::history_hint;
 use serde_json::Value;
 
@@ -133,11 +134,11 @@ pub(super) fn notes(c: &Context) -> Result<String, String> {
 fn limited_rules(workers: bool) -> &'static str {
     if workers {
         concat!(
-            "For repo, code, command, git, PR or web work your FIRST call must be Tyller agent_spawn (or agent_assign for a free worker). ",
+            "For repo, code, command, git, PR or web work your FIRST call must be Tyller agent_spawn (or agent_assign for a free worker) with doneMeans: it creates the task. ",
             "No investigation, file_read or questions first. Never try or request Read/Shell. ",
             "Brief: copy the exact Space-relative path, goal, checks and authorized actions. Review and merge means both. ",
             "Izinkan/go ahead: propose now (card confirms). End after proposing. Never poll. ",
-            "Use file_read only for a small direct look. Answer simple questions directly. ",
+            "Use file_read only for a small direct look. ",
             "For missing decisions use ask_owner then stop. Track via task_update. "
         )
     } else {
@@ -188,6 +189,10 @@ fn prefix(policy: &Policy) -> String {
         return super::access::rules(policy);
     }
     let mut out = limited_rules(policy.mcp).to_owned();
+    if policy.mcp {
+        out.push_str(TASK_RULES);
+        out.push(' ');
+    }
     out.push_str(LIMITED);
     out.push_str(RULE);
     out.push_str(
@@ -311,8 +316,8 @@ mod tests {
 
     #[test]
     fn activity_guidance_preserves_the_existing_history_budget() {
-        // The old unconditional rule included 392 bytes of task guidance.
-        for (mcp, previous) in [(true, 392 + 287), (false, 483)] {
+        // The shared task rules are counted apart: both prompts carry them once.
+        for (mcp, previous) in [(true, TASK_RULES.len() + 392 + 287), (false, 483)] {
             let policy = Policy {
                 mcp,
                 ..Default::default()
@@ -320,7 +325,7 @@ mod tests {
             let text = prefix(&policy);
             assert!(text.len() <= LIMITED.len() + RULE.len() + previous);
             assert_eq!(text.contains("ask_owner"), mcp);
-            assert_eq!(text.contains("Answer simple questions"), mcp);
+            assert_eq!(text.contains(TASK_RULES), mcp);
             assert!(text.contains("open/create") && text.contains("Markdown"));
         }
     }

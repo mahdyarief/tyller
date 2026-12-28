@@ -21,6 +21,7 @@ mod restart;
 mod selection;
 mod submit;
 mod teardown;
+mod tracking;
 #[cfg(target_os = "linux")]
 pub(crate) use teardown::on_terminate;
 #[cfg(test)]

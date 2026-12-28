@@ -60,7 +60,7 @@ pub(in super::super::super) fn bot_write(
     }
     live.values_mut()
         .for_each(|r| r.look(&app.state::<PtyState>()));
-    let result = c.once(op, args, |c| {
+    let mut result = c.once(op, args, |c| {
         apply(
             s, app, meta, &team, None, op, args, pending, c, live, tasks, tasklists, exited,
             auto_seq,
@@ -79,6 +79,10 @@ pub(in super::super::super) fn bot_write(
         .or_else(|| pending.as_ref()?.member.task)
     {
         c.events.track(id);
+        // The chat receipt keeps this, so a turn stays bound to its task.
+        if result["proposalId"].is_string() {
+            result["task"] = json!(id);
+        }
     }
     Ok(result)
 }
@@ -142,7 +146,7 @@ pub(super) fn apply(
                 request_id,
                 title,
                 note,
-                args["doneMeans"].as_str().unwrap_or(""),
+                &done_means(args, if note.trim().is_empty() { title } else { note }),
                 clock(),
             )?;
             if let Some(id) = parent {

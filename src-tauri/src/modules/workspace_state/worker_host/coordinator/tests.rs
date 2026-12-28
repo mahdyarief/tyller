@@ -1366,6 +1366,12 @@ fn bind_keeps_its_checks_and_only_enables_on_success() {
             })
         })
     };
+    assert!(rig.team().mcp, "on by default");
+    let off = Team {
+        mcp: false,
+        ..rig.team()
+    };
+    team_store::save(&rig.team_path, off).unwrap();
     assert_eq!(
         adopt_try(&mut rig, pane, &target, false).unwrap_err(),
         "MCP disabled"

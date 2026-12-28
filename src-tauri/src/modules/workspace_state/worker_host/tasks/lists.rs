@@ -181,8 +181,20 @@ impl TaskLists {
         note: &str,
         now: u64,
     ) -> Result<ListTask, String> {
+        self.create_with_criteria(space, title, note, "", now)
+    }
+
+    pub(in super::super) fn create_with_criteria(
+        &mut self,
+        space: &str,
+        title: &str,
+        note: &str,
+        criteria: &str,
+        now: u64,
+    ) -> Result<ListTask, String> {
         let s = self.space_mut(space);
-        let task = task_list::create(&mut s.list, title, note, now).map_err(error_code)?;
+        let task = task_list::create_with_criteria(&mut s.list, title, note, criteria, now)
+            .map_err(error_code)?;
         s.dirty = true;
         Ok(task)
     }

@@ -358,6 +358,21 @@ impl Board {
     }
 }
 
+/// What to check the finished work against: the caller's words, else the
+/// request itself, so a client that sends none still gets a task with criteria.
+pub(super) fn done_means(args: &Value, request: &str) -> String {
+    use tyller_control_protocol::public::agents::forbidden;
+    if let Some(text) = args["doneMeans"].as_str().filter(|t| !t.trim().is_empty()) {
+        return text.to_owned();
+    }
+    let line = request.replace(forbidden, " ");
+    let words = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    format!("Delivered and checked: {words}")
+        .chars()
+        .take(240)
+        .collect()
+}
+
 /// The task a proposal belongs to, looked up only in this Space. A spawn
 /// without a task gets one with the run's title; a follow-up joins its
 /// predecessor's task until that is done, as the next work of a free worker is
@@ -408,7 +423,7 @@ pub(in super::super) fn resolve_proposal_task(
     }
     let brief = args["brief"].as_str().ok_or("invalid_params")?;
     let title = super::super::super::worker_request::resolve_title(args["title"].as_str(), brief)?;
-    let task = lists.create(space, &title, "", now)?;
+    let task = lists.create_with_criteria(space, &title, "", &done_means(args, brief), now)?;
     lists.remember_spawn(space, key, task.id);
     Ok(Some((task.id, true)))
 }

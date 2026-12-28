@@ -214,9 +214,9 @@ fn the_start_text_names_task_list_once_says_free_worker_first_and_stays_short() 
             "{text}"
         );
         assert!(
-            text.chars().count() <= 1240,
+            text.chars().count() - TASK_RULES.len() <= 1240,
             "{}: {text}",
-            text.chars().count()
+            text.chars().count() - TASK_RULES.len()
         );
     }
     // The first step after the plan must work while there is no worker yet.
@@ -356,4 +356,28 @@ fn a_persons_own_sentence_mentioning_the_marker_stays_and_only_our_line_is_repla
     assert_eq!(brief.matches(&new).count(), 1);
     assert!(!brief.contains("tyller task report"));
     assert!(brief.contains(&new));
+}
+
+/// The chat prompts assert the same constant, so the two cannot drift apart.
+#[test]
+fn both_terminal_forms_carry_the_shared_rules_once() {
+    for reach in [Reach::Tools("/x"), Reach::Cli(None)] {
+        let text = fixed_start(reach);
+        assert_eq!(text.matches(TASK_RULES).count(), 1, "{text}");
+        assert!(!text.contains("Plan first") && !text.contains("First plan"));
+    }
+    for (case, rule) in [
+        (
+            "a bug",
+            "Repo, code and long work goes to a terminal worker",
+        ),
+        ("a small direct edit", "still record that task and close it"),
+        ("a question", "lookups directly, without a task"),
+        ("a follow-up", "follow-ups reuse it"),
+        ("a report", "name the best next step"),
+        ("no new work", "never start unrequested work"),
+        ("no filler", "Skip this after a plain question"),
+    ] {
+        assert!(TASK_RULES.contains(rule), "{case}");
+    }
 }

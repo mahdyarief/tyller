@@ -215,6 +215,13 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     cause.filter(|_| stopped == Ok(false)).map(Into::into),
                 ),
             };
+            let reason = match state {
+                // A mark is optional: failing to work it out must not lose the reply.
+                TurnState::Completed if !job.automatic => w
+                    .untracked(&job, &output.visible_text(false), output.edited)
+                    .unwrap_or_default(),
+                _ => reason,
+            };
             output.write(w, turn, state != TurnState::Completed)?;
             if state != TurnState::Uncertain {
                 w.append(
@@ -326,6 +333,7 @@ fn pump(
             }
             Ok(Some(Event::Activity(name))) if started => phase = Some(name),
             Ok(Some(Event::Tool(name))) if started => {
+                output.edited |= tracking::edits(name);
                 tool = format!("tool:{name}");
                 phase = Some(&tool);
             }
@@ -374,6 +382,7 @@ struct Output {
     thread: Option<String>,
     items: Vec<(String, String, bool)>,
     dirty: bool,
+    edited: bool,
     bytes: usize,
 }
 
