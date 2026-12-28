@@ -430,7 +430,8 @@ fn archive_is_explicit_and_independent() {
 #[test]
 fn durable_tool_claim_prevents_duplicate_after_restart() {
     use serde_json::json;
-    for op in ["task_create", "agent_spawn", "agent_assign", "task_update"] {
+    let ops = "task_create agent_spawn agent_assign task_update ask_owner";
+    for op in ops.split_whitespace() {
         for interrupted in [true, false] {
             let f = Fixture::new();
             let j = f.running();
@@ -473,14 +474,11 @@ fn durable_tool_claim_prevents_duplicate_after_restart() {
             }
             if op != "task_update" {
                 let bad = json!({"requestId":"tool-id","title":"changed"});
-                assert_eq!(
-                    receipts::once(&f.workspace, &key, op, &bad, || panic!()).unwrap_err(),
-                    "request_conflict"
-                );
+                let conflict = receipts::once(&f.workspace, &key, op, &bad, || panic!());
+                assert_eq!(conflict.unwrap_err(), "request_conflict");
             }
-            assert!(!fs::read_to_string(f.segment())
-                .unwrap()
-                .contains("private brief"));
+            let log = fs::read_to_string(f.segment()).unwrap();
+            assert!(!log.contains("private brief"));
         }
     }
 }

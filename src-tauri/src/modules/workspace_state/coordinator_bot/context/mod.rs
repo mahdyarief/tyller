@@ -126,8 +126,9 @@ pub(super) fn notes(c: &Context) -> Result<String, String> {
 }
 
 const TASK_RULE: &str = concat!(
-    " Answer simple questions without tasks. For work use task_create(title,doneMeans). parentTask only for split steps.",
-    " Owner decision? task_update(status=needs_you,note,question,choices=[options],recommended) in their language. Never repeat the question in chat. Answers grant no permissions.",
+    " Answer simple questions without tasks.",
+    " Need an owner decision? Call ask_owner directly with choices in their language and end the turn. Never repeat the question in chat. Answers grant no permissions.",
+    " For other new work use task_create(title,doneMeans). Only split steps use parentTask.",
     " Before delivery check doneMeans and call task_update(status=done,note=result + checks + gaps)."
 );
 const RULE: &str = concat!(
@@ -348,6 +349,7 @@ mod tests {
             };
             let text = prefix(&policy);
             assert!(text.len() <= RULE.len() + previous);
+            assert_eq!(text.contains("ask_owner"), mcp);
             assert_eq!(text.contains("Answer simple questions"), mcp);
             assert!(text.contains("open/create") && text.contains("Markdown"));
         }

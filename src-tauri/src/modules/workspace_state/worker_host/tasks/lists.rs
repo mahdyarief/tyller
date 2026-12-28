@@ -264,6 +264,22 @@ impl TaskLists {
         Ok(update.task)
     }
 
+    pub(in super::super) fn ask_owner(
+        &mut self,
+        space: &str,
+        args: &serde_json::Value,
+        worker: WorkerView,
+        now: u64,
+    ) -> Result<ListTask, String> {
+        let s = self.space_mut(space);
+        if !s.rates.entry(None).or_default().allow(now) {
+            return Err("rate_limited".into());
+        }
+        let task = task_list::ask_owner(&mut s.list, args, worker, now)?;
+        s.dirty = true;
+        Ok(task)
+    }
+
     pub(in super::super) fn set_parent(
         &mut self,
         space: &str,

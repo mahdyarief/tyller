@@ -76,7 +76,7 @@ it("projects answered and replaced asks and keeps off-page open questions reacha
   ask.source = "tool";
   ask.item = {
     kind: "effectEnded",
-    operation: "task_update",
+    operation: "ask_owner",
     success: true,
     receipt: JSON.stringify({ task: 2, revision: 1, question: "First?" }),
   };

@@ -25,6 +25,7 @@ pub const TOOLS: &[&str] = &[
     "task_list",
     "agent_list",
     "agent_status",
+    "ask_owner",
     "task_create",
     "task_update",
     "agent_spawn",
@@ -67,6 +68,30 @@ pub fn receive<T: serde::de::DeserializeOwned>(reader: &mut impl BufRead) -> io:
 /// Extensions belong to the private Coordinator bridge only.
 pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
     use crate::public::agents::{forbidden, validate};
+    if op == "ask_owner" {
+        // Reuse the exact question rules. The host resolves the revision under
+        // the task lock, and derives the receipt key, never the caller.
+        let mut update = args.clone();
+        let map = update.as_object_mut().ok_or("invalid_params")?;
+        if map.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "context" | "question" | "choices" | "recommended" | "task" | "title" | "doneMeans"
+            )
+        }) || !map.contains_key("question")
+            || (map.contains_key("task")
+                && (map.contains_key("title") || map.contains_key("doneMeans")))
+        {
+            return Err("invalid_params".into());
+        }
+        let context = map.remove("context").ok_or("invalid_params")?;
+        map.insert("note".into(), context);
+        map.insert("status".into(), "needs_you".into());
+        map.entry("task").or_insert(1.into());
+        map.insert("revision".into(), 1.into());
+        validate_task("task_update", update)?;
+        return Ok(args);
+    }
     if !matches!(op, "task_create" | "task_update") {
         return validate(op, args);
     }
@@ -122,6 +147,34 @@ pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ask_owner_is_private_and_uses_the_question_limits() {
+        use serde_json::json;
+        let ask = json!({"context":"Export","question":"Format?","choices":["CSV","PDF"],"recommended":"CSV"});
+        assert_eq!(validate_task("ask_owner", ask.clone()).unwrap(), ask);
+        assert!(!crate::public::agents::AGENT_OPS.contains(&"ask_owner"));
+        for (key, value) in [
+            ("question", json!("x".repeat(141))),
+            ("context", json!(" ")),
+            ("choices", json!(["1", "2", "3", "4", "5"])),
+            ("recommended", json!("X")),
+            ("task", json!(0)),
+            ("revision", json!(1)),
+            ("status", json!("done")),
+            ("name", json!("worker")),
+            ("title", json!("x".repeat(81))),
+        ] {
+            let mut invalid = ask.clone();
+            invalid[key] = value;
+            assert!(validate_task("ask_owner", invalid).is_err(), "{key}");
+        }
+        let mut existing = ask;
+        existing["task"] = json!(7);
+        assert!(validate_task("ask_owner", existing.clone()).is_ok());
+        existing["title"] = json!("Replace");
+        assert!(validate_task("ask_owner", existing).is_err());
+    }
+
     #[test]
     fn owner_question_is_private_bounded_and_recommended_by_label() {
         use serde_json::json;
