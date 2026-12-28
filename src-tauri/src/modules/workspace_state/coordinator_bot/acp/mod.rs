@@ -217,14 +217,15 @@ impl Session {
             return Err(INVALID.into());
         }
         if !v["error"].is_null() {
-            let reason = if self.engine == ChatEngine::Kilo
+            let mut reason =
+                (self.engine.entry().expect("registered adapter").failure)(&v["error"]);
+            // The anonymous gateway can return a generic ACP auth error for an unavailable route.
+            if self.engine == ChatEngine::Kilo
                 && matches!(self.phase, Phase::Select | Phase::Prompt)
+                && reason != "quota_exhausted"
             {
-                // The anonymous gateway can return a generic ACP auth error for an unavailable route.
-                STALE.to_owned()
-            } else {
-                (self.engine.entry().expect("registered adapter").failure)(&v["error"])
-            };
+                reason = STALE.to_owned();
+            }
             // A JSON-RPC error is the final reply for this request. Sending
             // cancel afterwards and waiting for another response hides failures.
             if self.phase == Phase::Prompt {

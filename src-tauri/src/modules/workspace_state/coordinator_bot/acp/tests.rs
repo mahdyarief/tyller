@@ -42,9 +42,9 @@ assert read('session/prompt')==dict(sessionId='fixture',prompt=[dict(type='text'
 if mode=='cancel':
     assert read('session/cancel')==dict(sessionId='fixture')
     reply(4,stopReason='cancelled')
-elif mode in ('missing','overload'):
-    status=404 if mode=='missing' else 503
-    print(json.dumps(dict(jsonrpc='2.0',id=4,error=dict(code=-32000,message='private',data=dict(statusCode=status)))))
+elif mode in ('missing','overload','limited'):
+    status={'missing':404,'overload':503,'limited':429}[mode]
+    print(json.dumps(dict(jsonrpc='2.0',id=4,error=dict(code=-32603 if status==429 else -32000,message='private',data=dict(statusCode=status)))))
 elif mode=='error':
     print(json.dumps(dict(jsonrpc='2.0',id=4,error=dict(code=-32000,message='private'))))
 elif mode=='denied':
@@ -214,6 +214,12 @@ fn kilo_provider_errors_offer_another_model() {
     for mode in ["missing", "overload"] {
         terminal_error(for_engine(ChatEngine::Kilo, mode, KILO_DEFAULT));
     }
+    let mut limited = for_engine(ChatEngine::Kilo, "limited", KILO_DEFAULT);
+    assert!(matches!(
+        limited.next(WAIT),
+        Ok(Some(Event::Ended(Outcome::Failed(reason)))) if reason == "quota_exhausted"
+    ));
+    Box::new(limited).end(WAIT).unwrap();
 }
 
 #[test]
