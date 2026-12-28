@@ -108,6 +108,16 @@ impl Workers {
 
 #[cfg(all(test, target_os = "linux"))]
 impl Workers {
+    pub(crate) fn install_test_freebuff(&mut self) {
+        let mut terminal = delegation::tests::coordinator(1, true, 9);
+        terminal.provider = Some("freebuff".into());
+        self.coordinators.insert("s".into(), terminal);
+    }
+    pub(crate) fn test_freebuff_live(&self) -> bool {
+        self.coordinators
+            .get("s")
+            .is_some_and(|c| c.live && c.pty == 9)
+    }
     pub(crate) fn install_test_worker(&mut self, owner: Owner) {
         let mut run = super::tests::live("s");
         run.epoch = 1;

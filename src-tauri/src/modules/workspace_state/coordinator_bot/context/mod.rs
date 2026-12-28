@@ -21,14 +21,10 @@ pub(super) fn catalog(app: &AppHandle) -> Vec<ChatEngine> {
                 .iter()
                 .filter_map(|a| {
                     let engine = registry::entries().find(|e| e.id.id() == a.id)?.id;
-                    let launch = s.agent_launch(engine.id(), "local")?;
                     if engine == ChatEngine::Freebuff {
-                        return matches!(
-                            launch.command.as_str(),
-                            "freebuff" | "freebuff-auth run auto"
-                        )
-                        .then_some(engine);
+                        return crate::modules::agent_command::freebuff_program(s).map(|_| engine);
                     }
+                    let launch = s.agent_launch(engine.id(), "local")?;
                     (!tyller_state::settings::starts_freebuff(engine.id(), &launch.command))
                         .then_some(engine)
                 })

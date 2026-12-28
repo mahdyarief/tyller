@@ -214,6 +214,15 @@ pub(crate) fn follow_settings(
     }
 }
 
+/// The Coordinator can launch only these host-configured interactive commands.
+pub(crate) fn freebuff_program(settings: &Settings) -> Option<&'static str> {
+    match settings.agent_launch(FREEBUFF, "local")?.command.as_str() {
+        "freebuff" => Some(FREEBUFF),
+        "freebuff-auth run auto" => Some(FREEBUFF_AUTH),
+        _ => None,
+    }
+}
+
 /// Looks for freebuff-auth where a worker's program is looked up, and stores
 /// what a Freebuff without its own command starts. The first look can take
 /// seconds (login shell), so never call it while holding a lock.

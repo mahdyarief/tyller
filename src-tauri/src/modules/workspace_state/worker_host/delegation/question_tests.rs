@@ -37,7 +37,7 @@ fn routed_questions_are_pending_until_the_right_inbox_receives_one_answer() {
             meta,
             ("r".into(), h.live.get_mut("r").unwrap()),
             (&mut h.tasks, &mut h.tasklists),
-            &mut h.report_seq,
+            (&mut h.report_seq, h.bots.get_mut(space)),
             true,
         )
     };
@@ -138,4 +138,70 @@ fn takeover_invalidates_the_outstanding_question() {
     assert!(run
         .deliver_message("user", &id, "late", "A", (None, None), Some(7))
         .is_err());
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn freebuff_and_bot_worker_reports_stay_with_their_owner_once() {
+    use crate::modules::workspace_state::coordinator_bot::SpaceKey;
+    let mut model = Workspace::new();
+    model
+        .apply(
+            WorkspaceCommand::CreateSpace {
+                name: "A".into(),
+                root: Some("/work".into()),
+                env: WorkspaceEnv::Local,
+            },
+            1.0,
+        )
+        .unwrap();
+    let meta = &model.spaces()[0].meta;
+    let space = &meta.id;
+    let mut host = Workers::default();
+    let mut terminal = tests::coordinator(5, true, 2);
+    terminal.provider = Some("freebuff".into());
+    host.coordinators.insert(space.clone(), terminal);
+    let bot = Owner::Bot(
+        SpaceKey {
+            id: space.clone(),
+            root: "/work".into(),
+        },
+        5,
+    );
+    host.bots.insert(space.clone(), Board::new(bot.clone(), 5));
+    for (id, owner) in [("terminal", Owner::Terminal(2)), ("chat", bot.clone())] {
+        let mut run = live(space);
+        run.coordinator = Some(owner);
+        worker_call(
+            "task_report",
+            &json!({"state":"done","message":id}),
+            meta,
+            (id.into(), &mut run),
+            (&mut host.tasks, &mut host.tasklists),
+            (&mut host.report_seq, host.bots.get_mut(space)),
+            true,
+        )
+        .unwrap();
+        host.live.insert(id.into(), run);
+        let events = &mut host.bots.get_mut(space).unwrap().events;
+        let batch = events.take(Path::new("/work"), &bot);
+        assert_eq!(batch.is_some(), id == "chat");
+        if let Some(batch) = batch {
+            use crate::modules::workspace_state::coordinator_bot::ChatItem;
+            assert!(
+                matches!(batch.test_items(), [ChatItem::Worker{run,summary,..}] if run=="chat" && summary=="tab · done · chat")
+            );
+        }
+        assert!(events.take(Path::new("/work"), &bot).is_none());
+    }
+    let agents = host.test_agents(&bot);
+    assert_eq!(agents.as_array().unwrap().len(), 1);
+    assert_eq!(agents[0]["report"], "chat");
+    let owned: Vec<_> = host
+        .live
+        .values()
+        .filter(|r| r.coordinator.as_ref() == Some(&host.coordinators[space].owner))
+        .collect();
+    assert_eq!(owned.len(), 1);
+    assert_eq!(owned[0].report.as_deref(), Some("terminal"));
 }

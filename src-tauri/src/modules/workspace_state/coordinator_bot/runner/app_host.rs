@@ -22,9 +22,15 @@ impl Host for AppHandle {
         context::notes(c)
     }
     fn available(&self, engine: ChatEngine) -> bool {
-        engine
-            .entry()
-            .is_some_and(|e| (e.stream || engine == ChatEngine::Freebuff) && (e.available)())
+        if engine == ChatEngine::Freebuff {
+            return self
+                .state::<tyller_state::settings_store::SettingsStore>()
+                .read_settings(crate::modules::agent_command::freebuff_program)
+                .is_some_and(|program| {
+                    crate::modules::agent_adapters::executable(program, None).is_ok()
+                });
+        }
+        engine.entry().is_some_and(|e| e.stream && (e.available)())
     }
     fn current(&self, c: &Context, action: &ChatAction) -> bool {
         !super::super::super::session_ending()

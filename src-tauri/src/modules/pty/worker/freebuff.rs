@@ -19,12 +19,14 @@ pub(super) fn project(
     let Some(snapshot) = snapshot else {
         return Ok(None);
     };
-    if !launch.manual
-        || launch.auto
-        || launch.command != "freebuff"
-        || launch.argv.len() != 1
-        || !detected(&launch.argv)
-        || !launch.env.is_empty()
+    let valid = match launch.command.as_str() {
+        "freebuff" => launch.argv.len() == 1,
+        "freebuff-auth run auto" => {
+            matches!(launch.argv.as_slice(), [_, run, auto] if run == "run" && auto == "auto")
+        }
+        _ => false,
+    };
+    if !launch.manual || launch.auto || !valid || !detected(&launch.argv) || !launch.env.is_empty()
     {
         return Err("unsupported_command".into());
     }
@@ -151,6 +153,18 @@ mod tests {
         launch.argv.push("--trust-agents".into());
         assert_eq!(
             project(Some("fixture memory"), &launch, None).unwrap_err(),
+            "unsupported_command"
+        );
+        launch.argv.pop();
+        launch.command = "freebuff-auth run auto".into();
+        launch.argv = vec!["/bin/freebuff-auth".into(), "run".into(), "auto".into()];
+        assert_eq!(
+            project(Some("fixture"), &launch, None).unwrap_err(),
+            "no_context"
+        );
+        launch.argv.push("prompt".into());
+        assert_eq!(
+            project(Some("fixture"), &launch, None).unwrap_err(),
             "unsupported_command"
         );
         launch.argv.pop();

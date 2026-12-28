@@ -100,35 +100,15 @@ pub(super) fn dispatch_scoped(
                     || coordinators
                         .get(&meta.id)
                         .is_some_and(|c| run.coordinator == Some(Owner::Terminal(c.pty))));
-        let id = run_id.clone();
-        let reply = worker_call(
+        return worker_call(
             op,
             args,
             meta,
             (run_id, run),
             (tasks, tasklists),
-            report_seq,
+            (report_seq, bots.get_mut(&meta.id)),
             bound,
-        )?;
-        if bound && op == "task_report" {
-            if let Some(b) = bots
-                .get_mut(&meta.id)
-                .filter(|b| Some(&b.owner) == run.coordinator.as_ref())
-            {
-                let task = tasklists.run_task(&meta.id, &id);
-                b.events.push(
-                    &id,
-                    task,
-                    format!(
-                        "{} · {} · {}",
-                        run.name,
-                        args["state"].as_str().unwrap_or("progress"),
-                        args["message"].as_str().unwrap_or_default()
-                    ),
-                );
-            }
-        }
-        return Ok(reply);
+        );
     }
     let owner = Owner::Terminal(pty);
     let c = coordinator_for_caller(coordinators, &meta.id, pane, pty)?;

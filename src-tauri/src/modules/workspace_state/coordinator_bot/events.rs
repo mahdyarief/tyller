@@ -59,6 +59,11 @@ pub(crate) struct Batch {
     items: Vec<ChatItem>,
 }
 impl Batch {
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn test_items(&self) -> &[ChatItem] {
+        &self.items
+    }
+
     pub(super) fn append(&self, j: &mut dyn Journal) -> Result<ChatChanged, String> {
         let engine = j.metadata(self.activation)?.0;
         for item in &self.items {

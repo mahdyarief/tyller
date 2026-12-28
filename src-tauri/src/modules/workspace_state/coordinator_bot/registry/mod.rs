@@ -203,7 +203,7 @@ static ENTRIES: &[Entry] = &[
         id: ChatEngine::Freebuff,
         label: "Freebuff",
         catalog: |_| Err("engine_unavailable".into()),
-        available: || crate::modules::agent_adapters::executable("freebuff", None).is_ok(),
+        available: || false, // Terminal availability depends on the host settings.
         adapter: |_| Err("engine_unavailable".into()),
         resume: false,
         tools: false,
