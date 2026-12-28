@@ -479,7 +479,8 @@ fn dispatch_slot(
             && host.catalog().contains(&engine)
             && host.available(engine)
         {
-            let _ = registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
+            let _ =
+                registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
         }
         guard = slot.lock().map_err(|_| BLOCKED)?;
         let current = guard.as_ref().ok_or(STALE)?;

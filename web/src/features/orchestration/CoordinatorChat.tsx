@@ -2,7 +2,7 @@ import { FreebuffHeader, FreebuffTerminal } from "./FreebuffTerminal";
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { historySearch } from "./coordinator-chat/Search";
-import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
+import { DeliveryNotice, MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
@@ -455,22 +455,7 @@ function Conversation(props: CoordinatorChatProps) {
                 <p role="alert">Message exceeds 32 KiB.</p>
               </Show>
               <Show when={retry()}>
-                <p role="alert">
-                  Delivery uncertain. Check history before retrying.
-                  {stale()
-                    ? " The engine changed. This message cannot be retried."
-                    : ""}
-                </p>
-                <Button
-                  variant="ghost"
-                  disabled={busy()}
-                  onClick={() => {
-                    setRetry(undefined);
-                    setDraft("");
-                  }}
-                >
-                  Discard draft
-                </Button>
+                <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { setRetry(undefined); setDraft(""); }} />
               </Show>
             </Show>
             <Show when={!terminal()}>

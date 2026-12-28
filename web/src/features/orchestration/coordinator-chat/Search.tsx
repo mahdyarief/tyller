@@ -87,7 +87,7 @@ export function historySearch(
           class="w-full rounded-md border border-koma-border bg-koma-bg p-2 text-xs"
           onInput={(e) => edit(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Escape") close(); }} />
         <For each={results()}>{hit => (
-          <button type="button" class="block w-full border-b border-koma-border p-2 text-left hover:bg-koma-accent/10"
+          <button type="button" class="block w-full border-b border-koma-border px-2 py-1 text-left hover:bg-koma-accent/10"
             onClick={() => void jump(hit.seq)}>
             <span class="text-koma-dim">{hit.who} · {new Date(hit.timestampMs).toLocaleString()}</span>
             <span class="block [overflow-wrap:anywhere]">{hit.snippet}</span>
