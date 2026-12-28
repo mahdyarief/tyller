@@ -63,9 +63,9 @@ function fromLaunchCommands({
 
 /** One save at a time, so an older list never lands after a newer one. */
 function send(next: AgentSettings, migrate: boolean): Promise<void> {
-  const { overrides, custom, order } = next;
+  const { builtins: _, ...stored } = next;
   const cliAgents = {
-    stored: { overrides, custom, order, disableDailyChecks: next.disableDailyChecks },
+    stored,
     migrate,
   } as CliAgentsPatch_Deserialize;
   saving += 1;

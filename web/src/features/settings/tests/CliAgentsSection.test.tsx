@@ -24,6 +24,8 @@ vi.mock("@tauri-apps/api/core", async (original) => ({
 vi.mock("@/core/commands", () => ({
   commands: {
     settingsUpdate: bridge.update,
+    agentLaunchPreview: async (_id: string, command: string, args: string) =>
+      [command, command, args === "--sandbox read-only"],
     wslListDistros: async () => [],
     remoteSshHosts: async () => [],
   },
@@ -411,20 +413,25 @@ it("lets a full-access /app/ device add, edit, toggle and reset agents", async (
   ).toBeUndefined();
 });
 
-it("says that a CommandCode worker asks no permission, only for CommandCode", async () => {
+it("shows both defaults, saves an override and identifies explicit permissions", async () => {
   const view = open();
-  const edit = view.getAllByRole("button", { name: "Edit" });
-  const ids = hostBuiltins.map((agent) => agent.id);
-  for (const id of ["codex", "commandcode"]) {
-    fireEvent.click(edit[ids.indexOf(id)]);
-    flush();
-    await screen.findByRole("dialog");
-    expect(screen.queryAllByText(/without permission questions/)).toHaveLength(
-      id === "commandcode" ? 1 : 0,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    flush();
-  }
+  expect(view.getByRole("button", { name: /Agents you open/ }).textContent).toContain("Ask");
+  expect(view.getByRole("button", { name: /Workers/ }).textContent).toContain("Full access");
+  fireEvent.click(view.getAllByRole("button", { name: "Edit" })[1]);
+  flush();
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: /Agents you open/ }));
+  flush();
+  await vi.dynamicImportSettled();
+  flush();
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Auto" }), { key: "Enter" });
+  await vi.waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  type(dialog.getByRole("textbox", { name: "Arguments" }), "--sandbox read-only");
+  await dialog.findByText("Set by your arguments");
+  fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+  flush();
+  await vi.waitFor(() => expect(bridge.update.mock.calls.at(-1)?.[0].cliAgents.stored.overrides.codex)
+    .toMatchObject({ interactive: "auto", arguments: "--sandbox read-only" }));
 });
 
 it("keeps the switch in the row and the rest in one menu at phone width", async () => {
