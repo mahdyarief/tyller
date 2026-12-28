@@ -46,7 +46,7 @@ assert inventory['method']=='mcpServerStatus/list' and inventory['params']==dict
 send(id=6,result=dict(data=[dict(name='tyller',runtimeStatus='connected',tools=dict(task_list=dict(name='task_list')))]))
 req=read()
 text=req['params']['input'][0]['text']
-assert text in ('hold','finish','crash')
+assert text in ('hold','finish','crash') or text.startswith('Your reply stopped.')
 send(id=3,result=dict(turn=dict(id='turn')))
 send(method='item/agentMessage/delta',params=dict(threadId='thread',turnId='turn',itemId='a',delta='visible'))
 if text=='crash':
@@ -110,6 +110,9 @@ impl Host for Fixture {
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
         self.starts.fetch_add(1, SeqCst);
+        if restart_tests::kill_at_launch(job) {
+            restart_tests::kill_self();
+        }
         let mut bridge = Bridge(
             Command::new("/usr/bin/python3")
                 .args([
@@ -172,7 +175,10 @@ impl Fixture {
     }
     fn context(&self, browser: bool) -> Context {
         Context {
-            workspace: self.dir.path().join("workspace.json"),
+            workspace: std::env::var_os("TYLLER_RUNNER_TEST_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| self.dir.path().to_owned())
+                .join("workspace.json"),
             space: SpaceKey {
                 id: "s".into(),
                 root: "/project".into(),
@@ -488,33 +494,5 @@ fn image_only_retry_is_scoped_and_never_enqueued_twice() {
     assert!(!w.queue[0].authorized(&*f));
 }
 
-#[test]
-fn restart_probe_engine_killed_mid_turn() {
-    let f = Fixture::new();
-    let turn = f.send(false, "one", "crash");
-    f.idle();
-    let snapshot = f.snapshot(false);
-    assert_eq!(snapshot.state, Some(TurnState::Uncertain));
-    assert_eq!(turn, f.send(false, "one", "crash"));
-    assert_eq!(f.starts.load(SeqCst), 1);
-}
-
-#[test]
-#[ignore = "Desktop queue recovery requires reauthorization after restart"]
-fn restart_probe_preserve_desktop_queue_for_revalidation() {
-    let f = Fixture::new();
-    let c = f.context(false);
-    let mut writer = journal::open(&c.workspace, &c.space).unwrap();
-    let key = TurnKey {
-        space: c.space.clone(),
-        activation: 1,
-        generation: 1,
-        turn: "queued".into(),
-    };
-    writer
-        .accept("q", "finish", &key, "desktop", ChatEngine::Codex, None)
-        .unwrap();
-    drop(writer);
-    assert_eq!(f.snapshot(false).state, Some(TurnState::Queued));
-    assert_eq!(f.starts.load(SeqCst), 0);
-}
+#[path = "restart_tests.rs"]
+mod restart_tests;

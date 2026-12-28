@@ -73,6 +73,8 @@ impl Writer {
         } else {
             self.selection.accepted(engine, policy.model.clone());
             self.queue.push_back(Job {
+                restored: false,
+                continuing: false,
                 review: None,
                 include_memory: true,
                 automatic: source == "automatic",

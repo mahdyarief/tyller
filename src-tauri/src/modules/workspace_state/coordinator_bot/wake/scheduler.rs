@@ -106,6 +106,9 @@ fn process(id: &str) -> Result<(), String> {
     if w.blocked || crate::modules::workspace_state::session_ending() {
         return Ok(());
     }
+    if w.draining || w.journal.interruption()?.is_some() {
+        return Ok(());
+    }
     if w.scheduled {
         // Completion publishes another hint. Cover the short gap before drive releases the slot.
         if w.active.is_none() && w.queue.is_empty() {
@@ -127,15 +130,8 @@ fn process(id: &str) -> Result<(), String> {
 }
 
 pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<(), String> {
-    let saved = State::load(&c)?;
-    if (!saved.watching()
-        && saved.answers.is_empty()
-        && delegation::load(&c.workspace, &c.space, c.activation)?
-            .runs
-            .is_empty())
-        || !app.current(&c, &ChatAction::Snapshot {})
-    {
-        return teardown::recover(app, c);
+    if !app.current(&c, &ChatAction::Snapshot {}) {
+        return Ok(());
     }
     let slot = SPACES
         .lock()
@@ -146,7 +142,7 @@ pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<()
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     if guard.is_none() {
         let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space)?)?;
-        w.resume_answers(app)?;
+        w.restore_jobs(app)?;
         *guard = Some(w);
     }
     let w = guard.as_ref().unwrap();

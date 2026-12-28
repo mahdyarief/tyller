@@ -4,6 +4,8 @@ use context::Policy;
 mod prepare;
 
 pub(super) struct Job {
+    pub(super) continuing: bool,
+    pub(super) restored: bool,
     pub(super) review: Option<(u32, String)>,
     pub(super) include_memory: bool,
     pub(super) automatic: bool,

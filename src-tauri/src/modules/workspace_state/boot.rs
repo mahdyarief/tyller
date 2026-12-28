@@ -248,10 +248,11 @@ pub(super) fn boot(app: &AppHandle) -> Result<(), String> {
         Vec::new()
     };
     drop(slot);
-    coordinator_bot::lifecycle::recover(app);
     // Join every saved hosted shell now, so /app/ and every window see it
     // before a pane mounts.
-    crate::modules::pty::adopt_saved(app, saved);
+    let attached = crate::modules::pty::adopt_saved(app, saved);
+    worker_host::recover_terminals(app, &attached);
+    coordinator_bot::lifecycle::recover(app);
     worker_host::cleanup::start(app);
     Ok(())
 }

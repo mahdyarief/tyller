@@ -174,6 +174,11 @@ pub fn run() {
             _app.manage(settings);
             modules::agent_updates::schedule(_app.handle().clone());
             let app_h = _app.handle().clone();
+            #[cfg(target_os = "linux")]
+            if modules::web_remote::is_headless() {
+                let server = app_h.clone();
+                coordinator_bot::on_terminate(move || server.exit(0));
+            }
             std::thread::spawn(move || modules::agent_command::find_freebuff_auth(&app_h));
             #[cfg(target_os = "macos")]
             modules::window_presentation::macos::install(_app.handle());
@@ -362,8 +367,8 @@ pub fn run() {
                 // Servers exit on stdin EOF, but destructors are not guaranteed
                 // on process exit; kill explicitly.
                 tauri::RunEvent::Exit => {
-                    modules::workspace_state::mark_session_ending();
                     coordinator_bot::shutdown(app);
+                    modules::workspace_state::mark_session_ending();
                     // Hosted shells outlive the app: let go, never close.
                     if let Some(state) = app.try_state::<pty::PtyState>() {
                         pty::hosted_client::detach_all(&state);

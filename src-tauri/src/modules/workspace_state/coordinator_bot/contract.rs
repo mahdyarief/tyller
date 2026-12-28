@@ -115,6 +115,10 @@ pub enum ChatAction {
         text: String,
         generation: u64,
     },
+    ContinueReply {
+        turn: String,
+        generation: u64,
+    },
     Stop {
         turn: String,
         generation: u64,

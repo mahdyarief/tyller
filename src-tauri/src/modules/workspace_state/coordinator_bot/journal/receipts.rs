@@ -80,6 +80,24 @@ pub(in super::super) fn once(
             .and_then(Weak::upgrade)
             .ok_or("stale_context")?,
     );
+    let target = if let Some(n) = args["task"].as_u64() {
+        format!("task #{n}")
+    } else if let Some(n) = args["parentTask"].as_u64() {
+        format!("child of task #{n}")
+    } else if let Some(name) = args["name"]
+        .as_str()
+        .or_else(|| args["id"].as_str())
+        .filter(|s| {
+            s.len() <= 128
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
+    {
+        format!("worker {name}")
+    } else {
+        format!("new task request {}", &id[..12])
+    };
+    let operation = format!("{op} {target}");
     let start = {
         let mut writer = handle.lock()?;
         if writer.read_only
@@ -100,7 +118,9 @@ pub(in super::super) fn once(
                     operation,
                     receipt: Some(data),
                     success: true,
-                } if operation == op => serde_json::from_str(&data).map_err(|_| UNKNOWN.into()),
+                } if operation.split_whitespace().next() == Some(op) => {
+                    serde_json::from_str(&data).map_err(|_| UNKNOWN.into())
+                }
                 _ => Err(UNKNOWN.into()),
             };
         }
@@ -115,7 +135,7 @@ pub(in super::super) fn once(
             model: None,
             source: "tool".into(),
             item: ChatItem::EffectStarted {
-                operation: op.into(),
+                operation: operation.clone(),
             },
         };
         writer.write(vec![start.clone()])?;
@@ -125,7 +145,7 @@ pub(in super::super) fn once(
     let result = apply();
     let end = ChatRecord {
         item: ChatItem::EffectEnded {
-            operation: op.into(),
+            operation,
             success: result.is_ok(),
             receipt: result.as_ref().ok().map(summary),
         },

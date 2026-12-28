@@ -137,7 +137,8 @@ it("keeps recovery next to the failed reply and retains it on a later turn", () 
   update([...failure, { ...turn(2, "uncertain"), turn: "next" }]);
   expect(screen.getByText(/Sign in/).closest("details")).toBeNull();
   expect(screen.getByText("Earlier reply failed")).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toContain("Check history");
+  expect(screen.getByText("Tyller stopped while this reply was in progress.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });
 

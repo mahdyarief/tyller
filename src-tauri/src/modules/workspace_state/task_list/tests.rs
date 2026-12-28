@@ -406,7 +406,10 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     )
     .unwrap();
     assert_eq!(update.task.status, Status::Waiting);
-    assert_eq!(update.task.note, "Result unknown");
+    assert_eq!(
+        update.task.note,
+        "Check the worker terminal and task history before trying again."
+    );
 
     let third = create(&mut list, "Third", "", 50).unwrap();
     worker_event(
@@ -582,7 +585,7 @@ fn table_c_coordinator_ended_and_agent_done() {
 }
 
 #[test]
-fn restart_makes_in_progress_wait_and_shown_status_follows_open_needs() {
+fn restart_requests_a_terminal_check_and_shown_status_follows_open_needs() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Fix CSV import", "", 10).unwrap();
     worker_event(
@@ -597,8 +600,11 @@ fn restart_makes_in_progress_wait_and_shown_status_follows_open_needs() {
     .unwrap();
     assert_eq!(after_restart(&mut list, &[], false, 30), 1);
     let task = list.task(task.id).cloned().unwrap();
-    assert_eq!(task.status, Status::Waiting);
-    assert_eq!(task.note, "Tyller restarted, result unknown");
+    assert_eq!(task.status, Status::NeedsYou);
+    assert_eq!(
+        task.note,
+        "Worker disconnected. Check the terminal before restarting the task."
+    );
     assert_eq!(after_restart(&mut list, &[], false, 31), 0);
     for (reason, expected) in [
         (Reason::Approval, "approval"),
@@ -610,7 +616,7 @@ fn restart_makes_in_progress_wait_and_shown_status_follows_open_needs() {
         assert_eq!(shown.status, Status::NeedsYou);
         assert_eq!(shown.reason.map(Reason::as_str), Some(expected));
     }
-    assert_eq!(shown_status(&task, None).status, Status::Waiting);
+    assert_eq!(shown_status(&task, None).status, Status::NeedsYou);
 
     let done = Task {
         status: Status::Done,
@@ -678,8 +684,24 @@ fn import_is_repeatable_and_maps_the_old_states() {
     assert_eq!(state(1), (1, Status::Done, "", "r1"));
     assert_eq!(state(2), (2, Status::Canceled, "", "r2"));
     assert_eq!(state(3), (3, Status::Canceled, "Failed", "r3"));
-    assert_eq!(state(4), (4, Status::Canceled, "Result unknown", "r4"));
-    assert_eq!(state(5), (5, Status::Canceled, "Result unknown", "r5"));
+    assert_eq!(
+        state(4),
+        (
+            4,
+            Status::Canceled,
+            "Check the worker terminal and task history before trying again.",
+            "r4"
+        )
+    );
+    assert_eq!(
+        state(5),
+        (
+            5,
+            Status::Canceled,
+            "Check the worker terminal and task history before trying again.",
+            "r5"
+        )
+    );
     assert_eq!(state(6), (6, Status::InProgress, "", "r6"));
     assert_eq!(list.run_task("r3"), Some(3));
     assert_eq!(list.task(1).unwrap().updated_at, 100);
@@ -1003,7 +1025,10 @@ fn started_makes_a_known_run_the_newest_again() {
     .unwrap();
     assert!(ended.changed);
     assert_eq!(ended.task.status, Status::Waiting);
-    assert_eq!(ended.task.note, "Result unknown");
+    assert_eq!(
+        ended.task.note,
+        "Check the worker terminal and task history before trying again."
+    );
 }
 
 #[test]
@@ -1337,7 +1362,10 @@ fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     .unwrap();
     assert!(ended.changed);
     assert_eq!(ended.task.status, Status::Waiting);
-    assert_eq!(ended.task.note, "Result unknown");
+    assert_eq!(
+        ended.task.note,
+        "Check the worker terminal and task history before trying again."
+    );
 
     let moved = create(&mut list, "Moved on", "", 60).unwrap();
     worker_event(
@@ -1571,8 +1599,11 @@ fn after_restart_keeps_only_tasks_with_a_live_run_in_progress() {
     );
     assert_eq!(list.task(live.id).unwrap().status, Status::InProgress);
     let old = list.task(old.id).unwrap();
-    assert_eq!(old.status, Status::Waiting);
-    assert_eq!(old.note, "Tyller restarted, result unknown");
+    assert_eq!(old.status, Status::NeedsYou);
+    assert_eq!(
+        old.note,
+        "Worker disconnected. Check the terminal before restarting the task."
+    );
 }
 
 /// A file from before `proposed`, or a spawn that did not name its task.

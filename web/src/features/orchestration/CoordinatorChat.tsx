@@ -27,7 +27,7 @@ import { WakeSettings } from "./coordinator-chat/Wake";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
 import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import type { WorkerSession } from "./WorkerPanel";
-import { fallbackStatus, prepend, rows } from "./coordinator-chat/history";
+import { fallbackStatus, prepend, resumeAction, rows } from "./coordinator-chat/history";
 import type { ChatAccess_Serialize, ChatAction, ChatChanged, WakeStatus_Serialize, ChatSnapshot_Serialize, ChatPage_Serialize } from "@/core/bindings";
 import { chatRequest } from "./coordinator-chat/chatRequest";
 export { chatRequest };
@@ -417,7 +417,8 @@ function Conversation(props: CoordinatorChatProps) {
                 {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
                   activity={current().activeTurn === row().record.turn ? (change()?.activationEpoch === scope.activationEpoch && change()?.revision === current().change.revision ? change()?.activity : current().change.activity) : undefined}
                   review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
-                  resume={canSend() && !current().activeTurn ? (r) => void request({kind:"continueWorker",task:r.task,seq:r.seq,generation:current().change.generation}).catch(()=>setNotice("Review unavailable. Check the task and try again.")).finally(refresh) : undefined}
+                  resume={canSend() && !current().activeTurn ? (r) => void request(resumeAction(r, current().change.generation))
+                    .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
                   compose={canSend() ? () => composer?.focus() : undefined}
                   switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
               </For>

@@ -418,6 +418,13 @@ impl Session {
 }
 
 impl Stream for Session {
+    fn before_prompt(&self) -> bool {
+        !matches!(self.phase, Phase::Turn | Phase::Running)
+    }
+    #[cfg(target_os = "linux")]
+    fn exited(&self) -> bool {
+        super::super::engine::exited(&self.io.child)
+    }
     fn next(&mut self, timeout: Duration) -> Result<Option<Event>, String> {
         let begin = Instant::now();
         loop {

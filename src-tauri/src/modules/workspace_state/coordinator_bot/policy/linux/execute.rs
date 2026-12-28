@@ -60,6 +60,7 @@ fn record(
     name: &str,
     summary: String,
     allowed: bool,
+    event: String,
 ) -> Result<(), String> {
     let mut j = journal::open(&scope.workspace, &scope.space)?;
     let snapshot = j.snapshot(scope.activation)?;
@@ -75,7 +76,7 @@ fn record(
             timestamp_ms: 0,
             revision: 0,
             turn: Some(key.turn.clone()),
-            request: None,
+            request: Some(event),
             source: "tool".into(),
             engine: snapshot.engine,
             model: None,
@@ -149,6 +150,7 @@ enum Started {
 }
 fn perform(
     app: &AppHandle,
+    call_id: &str,
     identity: &VerifiedConnection,
     key: &TurnKey,
     r: &Request,
@@ -195,6 +197,7 @@ fn perform(
             name,
             format!("Awaiting approval · {}", r.detail(false)),
             false,
+            format!("review/{call_id}"),
         )?;
         loop {
             std::thread::sleep(Duration::from_millis(250));
@@ -222,6 +225,7 @@ fn perform(
         name,
         format!("Starting · {}", r.detail(false)),
         true,
+        format!("starting/{call_id}"),
     )?;
     let start = authorized(app, identity, Some(Direct), |session, owner| {
         check_task(session, owner)?;
@@ -265,11 +269,14 @@ pub(in super::super::super) fn call(
         generation: key.generation,
     };
     let name = call.name.clone();
+    let mut nonce = [0; 16];
+    getrandom::fill(&mut nonce).map_err(|_| DENY)?;
+    let call_id = format!("{:032x}", u128::from_be_bytes(nonce));
     let r = prepare(scope.clone(), call);
     let result = r
         .as_ref()
         .map_err(Clone::clone)
-        .and_then(|r| perform(app, identity, key, r, &name, connected));
+        .and_then(|r| perform(app, &call_id, identity, key, r, &name, connected));
     let detail = r.as_ref().map(|r| r.detail(false)).unwrap_or_else(|e| {
         if e == REPLACE_ONLY {
             "Can only replace an existing file".into()
@@ -286,6 +293,7 @@ pub(in super::super::super) fn call(
         &name,
         format!("{} · {detail}", if ok { "Completed" } else { "Failed" }),
         ok,
+        format!("finished/{call_id}"),
     )?;
     result.map(|(success, output)| json!({"success":success,"output":output}))
 }

@@ -82,6 +82,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::ContinueWorker { .. }
             | ChatAction::AssignWake { .. }
             | ChatAction::AddImage { .. }
+            | ChatAction::ContinueReply { .. }
             | ChatAction::AnswerTask { .. }
             | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
@@ -126,7 +127,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
                 && images.iter().all(|id| id.len() == 160)
                 && text.len() <= INPUT_BYTES
         }
-        ChatAction::Stop { turn, .. } => valid_id(turn),
+        ChatAction::ContinueReply { turn, .. } | ChatAction::Stop { turn, .. } => valid_id(turn),
         ChatAction::Updates { cursor } => valid_id(cursor),
         ChatAction::Search { query, before } => {
             !query.trim().is_empty() && query.len() <= 256 && *before != Some(0)
@@ -223,6 +224,8 @@ pub(crate) mod lifecycle;
 mod policy;
 mod registry;
 mod runner;
+#[cfg(target_os = "linux")]
+pub(crate) use runner::on_terminate;
 pub(super) use runner::remove;
 pub(super) use runner::wake::delegation;
 pub(crate) use runner::wake::{permissions_changed, recheck, shutdown};

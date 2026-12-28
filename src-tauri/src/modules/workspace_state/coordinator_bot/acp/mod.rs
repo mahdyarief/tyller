@@ -401,6 +401,13 @@ fn update(u: &Value, bridge: bool, paragraph: &mut u64) -> Result<Option<Event>,
 }
 
 impl Stream for Session {
+    fn before_prompt(&self) -> bool {
+        !matches!(self.phase, Phase::Prompt | Phase::Done)
+    }
+    #[cfg(target_os = "linux")]
+    fn exited(&self) -> bool {
+        super::engine::exited(&self.io.child)
+    }
     fn next(&mut self, timeout: Duration) -> Result<Option<Event>, String> {
         let start = Instant::now();
         loop {

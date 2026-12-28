@@ -1,9 +1,16 @@
 import type {
   ChatItem_Serialize,
+  FollowReview,
   ChatSnapshot_Serialize,
   ChatPage_Serialize,
   ChatRecord_Serialize,
 } from "@/core/bindings";
+
+export function resumeAction(target: string | FollowReview, generation: number) {
+  return typeof target === "string"
+    ? { kind: "continueReply" as const, turn: target, generation }
+    : { kind: "continueWorker" as const, task: target.task, seq: target.seq, generation };
+}
 
 export const turnStatus = {
   accepted: "Waiting",
@@ -13,7 +20,7 @@ export const turnStatus = {
   completed: "",
   failed: "Failed",
   cancelled: "Cancelled",
-  uncertain: "Interrupted · outcome unknown",
+  uncertain: "Interrupted · check history",
 };
 
 // A paged journal can omit the latest turn. Text replaces progress, never a failure.
@@ -48,7 +55,7 @@ export function describe(item: ChatItem_Serialize, label: string) {
     case "turn":
       return [
         item.state === "uncertain"
-          ? "Interrupted · outcome unknown"
+          ? "Interrupted · check history"
           : item.state === "awaitingApproval"
             ? "Awaiting approval"
             : `Turn · ${item.state}`,
@@ -149,6 +156,7 @@ export type HistoryEntry = {
   started?: number;
   answeredAt?: number;
   previousFailure?: boolean;
+  continued?: boolean;
   worker?: Worker;
   title?: string;
   status?: string;
@@ -200,6 +208,7 @@ export function rows(records: RecordItem[]) {
   }
   const asks = new Map<string, NonNullable<HistoryEntry["ask"]>>();
   let lastTurn: HistoryEntry | undefined;
+  let interrupted: HistoryEntry | undefined;
   for (const record of visible(records)) {
     const { seq, item, turn } = record;
     if (record.source === "tool" && item.kind === "effectEnded" && item.operation === "task_update" && item.success && item.receipt) {
@@ -251,6 +260,8 @@ export function rows(records: RecordItem[]) {
       row.truncated ||= item.truncated;
       if (item.partial && !row.state) row.state = "running";
     } else if (item.kind === "turn") {
+      if (item.state !== "queued" && item.state !== "cancelled") interrupted = row;
+      if (item.reason === "continuing") row.continued = true;
       row.state = item.state;
       row.reason = item.reason;
       if (item.state === "running") row.started ??= record.timestampMs;
@@ -260,7 +271,7 @@ export function rows(records: RecordItem[]) {
   }
   for (const row of result) {
     if (row.state === "failed" || row.state === "uncertain" || row.state === "cancelled")
-      row.previousFailure = row !== lastTurn;
+      row.previousFailure = row !== (row.state === "uncertain" ? interrupted : lastTurn);
     if (row.answer) {
       const text = row.answer.join("");
       const marker = /(?:^|\n)\s*\[\[worker-permission\]\]\s*$/;

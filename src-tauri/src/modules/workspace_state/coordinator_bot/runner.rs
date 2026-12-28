@@ -14,9 +14,12 @@ mod drive;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
 pub(super) mod knowledge;
+mod restart;
 mod selection;
 mod submit;
 mod teardown;
+#[cfg(target_os = "linux")]
+pub(crate) use teardown::on_terminate;
 #[path = "wake/mod.rs"]
 pub(in super::super) mod wake;
 pub(in super::super) use teardown::remove;
@@ -86,6 +89,7 @@ struct Writer {
     scheduled: bool,
     host: Option<std::sync::Weak<dyn Host>>,
     blocked: bool,
+    draining: bool,
 }
 
 impl Writer {
@@ -109,6 +113,7 @@ impl Writer {
             scheduled: false,
             host: None,
             blocked: recovery.read_only,
+            draining: false,
         };
         if !writer.blocked {
             writer.index_answers(&recovery.queued)?;
@@ -119,7 +124,12 @@ impl Writer {
                     writer.blocked = true;
                     break;
                 }
-                if writer.restoring_answer(&turn) {
+                if writer.restoring_answer(&turn)
+                    || writer
+                        .journal
+                        .saved(&turn)?
+                        .is_some_and(|s| s.origin.is_some())
+                {
                     continue;
                 }
                 writer.state(&turn, TurnState::Cancelled, Some("not_delivered".into()))?;
@@ -218,7 +228,7 @@ impl Writer {
         c: Context,
         action: ChatAction,
     ) -> Result<(ChatReply, bool), String> {
-        if !host.current(&c, &action) {
+        if self.draining || !host.current(&c, &action) {
             return Err(STALE.into());
         }
         if self.change.activation_epoch != c.activation {
@@ -302,6 +312,7 @@ impl Writer {
             | ChatAction::SetChoice { generation, .. }
             | ChatAction::ListModels { generation, .. }
             | ChatAction::SelectEngine { generation, .. }
+            | ChatAction::ContinueReply { generation, .. }
             | ChatAction::Stop { generation, .. } => generation,
         };
         if let ChatAction::SendMessage {
@@ -337,6 +348,7 @@ impl Writer {
                 .as_ref()
                 .is_some_and(|a| a.key.turn == *turn && a.key.activation == c.activation)
             {
+                self.mark_stopping(turn)?;
                 self.stop(host)?;
                 return Ok((
                     ChatReply::Changed {
@@ -370,6 +382,9 @@ impl Writer {
                 close,
             } => return self.answer_task(host, c, task, revision, text, close),
             ChatAction::SendMessage { .. } => return self.submit(host, c, action),
+            ChatAction::ContinueReply { turn, .. } => {
+                self.continue_reply(host, Some((c, &turn)))?;
+            }
             ChatAction::Stop { turn, .. } => {
                 let index = self
                     .queue
@@ -449,7 +464,7 @@ fn dispatch_slot(
     }
     if guard.is_none() {
         let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space)?)?;
-        w.resume_answers(&*host)?;
+        w.restore_jobs(&*host)?;
         *guard = Some(w);
     }
     let writer = guard.as_ref().ok_or(BLOCKED)?;

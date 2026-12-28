@@ -553,3 +553,35 @@ fn restart_probe_writer_killed_mid_turn() {
         ));
     }
 }
+
+#[test]
+fn restart_distinguishes_pending_approval_from_an_open_file_action() {
+    for phase in ["review", "starting", "finished"] {
+        let f = Fixture::new();
+        let mut j = f.running();
+        for stage in ["review", "starting", "finished"] {
+            let mut r = record(ChatItem::Tool {
+                name: "file_write".into(),
+                summary: "Replace src/demo.rs".into(),
+                allowed: stage != "review",
+            });
+            r.request = Some(format!("{stage}/a"));
+            r.source = "tool".into();
+            j.append(r, Durability::Sync).unwrap();
+            if stage == phase {
+                break;
+            }
+        }
+        drop(j);
+        let j = f.open();
+        let cut = j.interruption().unwrap().unwrap();
+        assert_eq!(cut.automatic, phase != "review");
+        let saved = j.saved("one").unwrap().unwrap();
+        assert!(saved.origin.is_none());
+        if phase == "starting" {
+            assert_eq!(saved.effects, ["file_write Replace src/demo.rs"]);
+        } else {
+            assert!(saved.effects.is_empty());
+        }
+    }
+}

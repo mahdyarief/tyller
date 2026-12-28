@@ -256,6 +256,13 @@ impl Session {
     }
 }
 impl Stream for Session {
+    fn before_prompt(&self) -> bool {
+        self.offset == 0 && !self.input.is_empty()
+    }
+    #[cfg(target_os = "linux")]
+    fn exited(&self) -> bool {
+        super::super::engine::exited(&self.child)
+    }
     fn next(&mut self, timeout: Duration) -> Result<Option<EngineEvent>, String> {
         let until = Instant::now() + timeout;
         loop {

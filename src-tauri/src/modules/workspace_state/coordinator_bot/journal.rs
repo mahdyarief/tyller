@@ -34,6 +34,12 @@ pub struct Message<'a> {
     pub caller: Option<&'a Context>,
 }
 pub trait Journal: Send {
+    fn interruption(&self) -> Result<Option<restart::Break>, String> {
+        Ok(None)
+    }
+    fn saved(&self, _turn: &str) -> Result<Option<restart::Saved>, String> {
+        Ok(None)
+    }
     fn stage(&self, _: &Context, _: &str) -> Result<String, String> {
         Err(ERROR.into())
     }
@@ -100,6 +106,7 @@ pub(super) mod media;
 pub(super) mod mindmap;
 pub(super) mod receipts;
 mod replay;
+pub(super) mod restart;
 mod search;
 #[cfg(test)]
 mod tests;
@@ -180,6 +187,8 @@ pub fn remove(workspace: &Path, space: &SpaceKey) -> Result<(), String> {
 #[derive(Default, serde::Serialize)]
 struct Index {
     #[serde(skip)]
+    restart: restart::History,
+    #[serde(skip)]
     choices: Choices,
     revision: u64,
     generation: u64,
@@ -223,6 +232,12 @@ impl Handle {
 }
 
 impl Journal for Handle {
+    fn interruption(&self) -> Result<Option<restart::Break>, String> {
+        Ok(self.lock()?.index.restart.interrupted.clone())
+    }
+    fn saved(&self, turn: &str) -> Result<Option<restart::Saved>, String> {
+        self.lock()?.saved(turn)
+    }
     fn stage(&self, c: &Context, data: &str) -> Result<String, String> {
         self.lock()?.stage(c, data)
     }
@@ -326,7 +341,9 @@ impl Journal for Handle {
         let queued = ChatRecord {
             item: ChatItem::Turn {
                 state: TurnState::Queued,
-                reason: None,
+                reason: caller
+                    .map(|c| restart::Origin::encode(c, key.generation))
+                    .transpose()?,
             },
             ..user.clone()
         };
@@ -417,7 +434,23 @@ impl Writer {
                 next_before = records.last().map(|r: &ChatRecord| r.seq);
                 break;
             }
-            let record = self.disk.read(*pos).map_err(|_| ERROR)?;
+            let mut record = self.disk.read(*pos).map_err(|_| ERROR)?;
+            if let ChatItem::Turn {
+                state: TurnState::Queued,
+                reason,
+            } = &mut record.item
+            {
+                *reason = None;
+            }
+            if record.source == "tool" {
+                if let ChatItem::EffectStarted { operation }
+                | ChatItem::EffectEnded { operation, .. } = &mut record.item
+                {
+                    if let Some(n) = operation.find(' ') {
+                        operation.truncate(n);
+                    }
+                }
+            }
             if matches!(record.item, ChatItem::Choice { .. }) {
                 continue;
             }

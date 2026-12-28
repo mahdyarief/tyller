@@ -1,0 +1,281 @@
+use super::*;
+
+#[test]
+fn restart_probe_engine_killed_mid_turn() {
+    let f = Fixture::new();
+    let turn = f.send(false, "one", "crash");
+    f.idle();
+    let snapshot = f.snapshot(false);
+    assert_eq!(snapshot.state, Some(TurnState::Completed));
+    assert_eq!(turn, f.send(false, "one", "crash"));
+    assert_eq!(f.starts.load(SeqCst), 2);
+    assert_eq!(
+        snapshot
+            .page
+            .records
+            .iter()
+            .filter(|r| matches!(r.item, ChatItem::User { .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn restart_probe_preserve_desktop_queue_for_revalidation() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut writer = journal::open(&c.workspace, &c.space).unwrap();
+    let key = TurnKey {
+        space: c.space.clone(),
+        activation: 1,
+        generation: 1,
+        turn: "queued".into(),
+    };
+    writer
+        .submit(
+            "q",
+            journal::Message {
+                text: "finish",
+                images: &[],
+                caller: Some(&c),
+            },
+            &key,
+            "desktop",
+            ChatEngine::Codex,
+            None,
+        )
+        .unwrap();
+    drop(writer);
+    assert_eq!(f.snapshot(false).state, Some(TurnState::Queued));
+    f.idle();
+    assert_eq!(f.starts.load(SeqCst), 1);
+}
+
+pub(super) fn kill_at_launch(job: &Job) -> bool {
+    match std::env::var("TYLLER_TEST_PHASE").as_deref() {
+        Ok("before") => job.input == "before",
+        Ok("claimed") => job.continuing,
+        _ => false,
+    }
+}
+
+pub(super) fn kill_self() -> ! {
+    Command::new("/bin/kill")
+        .args(["-9", &std::process::id().to_string()])
+        .status()
+        .unwrap();
+    panic!("SIGKILL not delivered")
+}
+
+fn child(f: &Fixture, phase: &str) {
+    use std::os::unix::process::ExitStatusExt;
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.args(["--exact", std::thread::current().name().unwrap()])
+        .env("TYLLER_RUNNER_TEST_DIR", f.dir.path())
+        .env("TMPDIR", f.dir.path())
+        .env("TYLLER_TEST_PHASE", phase);
+    let status = cmd.status().unwrap();
+    if phase == "term" {
+        assert!(status.success());
+    } else {
+        assert_eq!(status.signal(), Some(9));
+    }
+}
+
+#[test]
+fn restart_probe_runner_boundaries() {
+    if let Ok(phase) = std::env::var("TYLLER_TEST_PHASE") {
+        let f = Fixture::new();
+        if phase == "claimed" {
+            f.snapshot(false);
+            f.idle();
+            panic!("claim did not launch");
+        }
+        if phase == "before" {
+            f.send(false, "first", "before");
+            f.idle();
+            panic!("engine did not launch");
+        }
+        f.send(false, "first", "hold");
+        f.streaming();
+        f.send(true, "second", "finish");
+        f.send(false, "third", "finish");
+        if phase == "term" {
+            let main = gtk::glib::MainLoop::new(None, false);
+            let end = main.clone();
+            let slot = f.slot.clone();
+            on_terminate(move || {
+                teardown::drain(&[slot], Duration::from_millis(30));
+                end.quit();
+            });
+            Command::new("/bin/kill")
+                .args(["-TERM", &std::process::id().to_string()])
+                .status()
+                .unwrap();
+            main.run();
+            f.idle();
+            return;
+        }
+        kill_self()
+    }
+    for phase in ["before", "after", "term", "revoked", "twice"] {
+        let f = Fixture::new();
+        child(&f, if phase == "twice" { "before" } else { phase });
+        if phase == "twice" {
+            child(&f, "claimed");
+        }
+        f.revoked.store(phase == "revoked", SeqCst);
+        let initial = f.snapshot(false);
+        f.idle();
+        if phase == "twice" {
+            assert_eq!(f.starts.load(SeqCst), 0);
+            let turn = initial.page.records[0].turn.clone().unwrap();
+            f.call(
+                false,
+                ChatAction::ContinueReply {
+                    turn,
+                    generation: 1,
+                },
+            );
+            f.idle();
+        }
+        let snapshot = f.snapshot(false);
+        let rows = &snapshot.page.records;
+        let users: Vec<_> = rows
+            .iter()
+            .filter(|r| matches!(r.item, ChatItem::User { .. }))
+            .map(|r| r.turn.as_ref().unwrap())
+            .collect();
+        let actual: Vec<_> = rows
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r.item,
+                    ChatItem::Turn {
+                        state: TurnState::Completed,
+                        ..
+                    }
+                )
+            })
+            .map(|r| r.turn.as_ref().unwrap())
+            .collect();
+        if phase == "revoked" {
+            assert_eq!(actual, [users[0], users[2]]);
+            assert!(rows.iter().any(
+                |r| matches!(&r.item,ChatItem::Turn{reason:Some(s),..} if s=="not_delivered")
+            ));
+        } else {
+            assert_eq!(actual, users, "{phase}");
+        }
+        assert_eq!(f.starts.load(SeqCst), actual.len());
+        *f.slot.lock().unwrap() = None;
+        f.snapshot(false);
+        f.idle();
+        assert_eq!(f.starts.load(SeqCst), actual.len());
+    }
+}
+
+fn interrupted(f: &Fixture, request: &str, stop: bool) {
+    let c = f.context(false);
+    let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+    let (ChatReply::Accepted { turn, .. }, _) = w
+        .submit(
+            f,
+            f.context(false),
+            ChatAction::SendMessage {
+                request: request.into(),
+                text: "Review task 7".into(),
+                generation: 1,
+                choice_revision: None,
+                images: vec![],
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    w.state(&turn, TurnState::Running, None).unwrap();
+    if stop {
+        w.state(&turn, TurnState::Running, Some("stopping".into()))
+            .unwrap();
+    } else {
+        w.append(
+            Some(&turn),
+            ChatItem::EffectStarted {
+                operation: "task_update task #7".into(),
+            },
+            Durability::Sync,
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn restart_claim_is_scoped_and_includes_open_effects() {
+    let f = Fixture::new();
+    interrupted(&f, "first", false);
+    let c = f.context(false);
+    let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+    w.restore_jobs(&*f).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    let mut job = w.queue.pop_front().unwrap();
+    w.prepare(&*f, &mut job).unwrap();
+    assert!(job.input.contains("task_update task #7"));
+    assert!(job.input.contains("read tools"));
+    assert!(!job.input.contains("Review task 7"));
+    assert!(job.extra.contains("Review task 7"));
+    assert!(job.resume.is_none());
+    drop(w);
+    interrupted(&f, "second", false);
+    let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+    w.restore_jobs(&*f).unwrap();
+    assert!(w.queue.is_empty());
+}
+
+#[test]
+fn explicit_stop_survives_death_during_cancellation() {
+    let f = Fixture::new();
+    interrupted(&f, "stop", true);
+    f.snapshot(false);
+    f.idle();
+    assert_eq!(f.starts.load(SeqCst), 0);
+}
+
+#[test]
+fn a_legacy_interruption_requires_manual_continue() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+    let key = TurnKey {
+        space: c.space.clone(),
+        activation: 1,
+        generation: 1,
+        turn: "old".into(),
+    };
+    w.journal
+        .accept(
+            "old",
+            "prior request",
+            &key,
+            "desktop",
+            ChatEngine::Codex,
+            None,
+        )
+        .unwrap();
+    w.state("old", TurnState::Running, None).unwrap();
+    drop(w);
+    f.snapshot(false);
+    f.idle();
+    assert_eq!(f.starts.load(SeqCst), 0);
+    f.send(false, "queued", "finish");
+    f.idle();
+    assert_eq!(f.starts.load(SeqCst), 0);
+    let action = || ChatAction::ContinueReply {
+        turn: "old".into(),
+        generation: 1,
+    };
+    f.call(false, action());
+    f.idle();
+    assert_eq!(f.starts.load(SeqCst), 2);
+    assert!(dispatch_slot(f.slot.clone(), f.clone(), f.context(false), action()).is_err());
+}

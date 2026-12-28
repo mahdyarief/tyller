@@ -54,6 +54,12 @@ pub trait Adapter: Send + Sync {
 
 /// Bound each wait so Stop can preempt a silent engine. EOF without Ended is an error.
 pub trait Stream: Send {
+    fn before_prompt(&self) -> bool {
+        false
+    }
+    fn exited(&self) -> bool {
+        false
+    }
     fn next(&mut self, timeout: Duration) -> Result<Option<EngineEvent>, String>;
     fn cancel(&mut self) -> Result<(), String>;
     fn end(self: Box<Self>, timeout: Duration) -> Result<(), String>;
@@ -155,6 +161,28 @@ pub(super) fn check_images(
         return Err("images_unsupported".into());
     }
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn exited(child: &std::process::Child) -> bool {
+    // Keep the process-group leader unreaped until the adapter cleans up.
+    let deadline = std::time::Instant::now() + Duration::from_millis(40);
+    loop {
+        let gone = unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            libc::waitid(
+                libc::P_PID,
+                child.id(),
+                &mut info,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            ) == 0
+                && info.si_pid() == child.id() as libc::pid_t
+        };
+        if gone || std::time::Instant::now() >= deadline {
+            return gone;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
 }
 
 #[cfg(test)]

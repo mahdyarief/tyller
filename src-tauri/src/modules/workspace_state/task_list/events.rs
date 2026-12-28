@@ -102,7 +102,10 @@ pub fn worker_event(
                 return unchanged(old);
             }
             dropped = record_run(&mut task, &run);
-            let note = clean_note_or(reason.as_deref(), "Result unknown");
+            let note = clean_note_or(
+                reason.as_deref(),
+                "Check the worker terminal and task history before trying again.",
+            );
             task.status = if coordinator_live {
                 Status::Waiting
             } else {
@@ -254,7 +257,7 @@ pub fn coordinator_ended(list: &mut TaskList, live_runs: &[String], now: u64) ->
 }
 
 /// After a restart no worker without a live run is attached, so
-/// In progress becomes Waiting. Without a bound coordinator nobody waits for
+/// In progress needs a person to check the terminal. Without a bound coordinator nobody waits for
 /// the answer to its Needs you either: that waits too, with its note, so the
 /// question stays readable. A lost proposal is left to `follow_proposals`.
 pub fn after_restart(
@@ -281,8 +284,9 @@ pub fn after_restart(
                 && task.decision.as_ref().is_some_and(|d| d.answer.is_some()))
             && !task.runs.iter().any(|run| live_runs.contains(run))
         {
-            task.status = Status::Waiting;
-            task.note = "Tyller restarted, result unknown".to_owned();
+            task.status = Status::NeedsYou;
+            task.note =
+                "Worker disconnected. Check the terminal before restarting the task.".to_owned();
             task.set_by = SetBy::Tyller;
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
@@ -339,7 +343,10 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             "stopped" => (Status::Canceled, ""),
             "failed" => (Status::Canceled, "Failed"),
             "running" => (Status::InProgress, ""),
-            _ => (Status::Canceled, "Result unknown"),
+            _ => (
+                Status::Canceled,
+                "Check the worker terminal and task history before trying again.",
+            ),
         };
         let at = if record.at == 0 { now } else { record.at };
         list.tasks.push(Task {

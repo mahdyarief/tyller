@@ -122,7 +122,8 @@ fn adopt(
 pub(crate) fn adopt_saved(
     app: &tauri::AppHandle,
     leaves: Vec<crate::modules::workspace_state::HostedLeaf>,
-) {
+) -> std::collections::HashSet<u32> {
+    let mut attached = std::collections::HashSet::new();
     let state = app.state::<PtyState>();
     for leaf in leaves {
         if let Err(error) = adopt(app, &state, &leaf) {
@@ -130,8 +131,11 @@ pub(crate) fn adopt_saved(
                 "could not join hosted terminal {}: {error}",
                 leaf.target.pty_id
             );
+        } else {
+            attached.insert(leaf.target.pty_id);
         }
     }
+    attached
 }
 
 #[tauri::command]
