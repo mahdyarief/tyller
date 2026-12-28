@@ -262,7 +262,7 @@ it.each(["installChanged", "loginRequired"] as const)("explains OpenClaude %s", 
   fireEvent.click(screen.getByText("Codex · CLI default"));
   const row = await screen.findByRole("button", { name: /^Agent OpenClaude/ }) as HTMLButtonElement;
   expect(row.disabled).toBe(true);
-  expect(row.textContent).toContain(reason === "installChanged" ? "Review again" : "Sign in");
+  expect(row.textContent).toContain(reason === "installChanged" ? "verified Node and CLI package" : "Sign in");
 });
 
 it.each([

@@ -93,6 +93,7 @@ fn user_turn_first_then_three_questions_before_pause() {
         &*h,
         manual,
         ChatAction::SendMessage {
+            choice_revision: None,
             request: "manual".into(),
             text: "hello".into(),
             generation: w.change.generation,
@@ -180,6 +181,7 @@ fn two_workers_report_during_owner_turn_and_each_get_one_review() {
         &*h,
         Principal::from(&c).context(&w),
         ChatAction::SendMessage {
+            choice_revision: None,
             request: "manual".into(),
             text: "next task".into(),
             generation: w.change.generation,

@@ -7,7 +7,10 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::PathBuf,
     process::{Command, Stdio},
-    sync::OnceLock,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
 };
 use tempfile::TempDir;
 
@@ -38,7 +41,7 @@ pub(super) struct Spec {
     digest: &'static str,
     helper: bool,
     audit: fn() -> bool,
-    cache: OnceLock<(Stamp, Option<Mode>)>,
+    cache: OnceLock<Probe>,
 }
 
 pub(super) static CODEX: Spec = Spec {
@@ -205,10 +208,12 @@ impl Profile {
         Ok((path, dir))
     }
 
+    #[cfg(test)]
     fn probe(&self) -> Option<Mode> {
-        if !self.verify() {
-            return None;
-        }
+        self.verify().then(|| self.probe_verified()).flatten()
+    }
+
+    fn probe_verified(&self) -> Option<Mode> {
         let (program, dir) = self.stage("probe").ok()?;
         let result = Command::new(program)
             .env_clear()
@@ -231,6 +236,34 @@ impl Profile {
 struct Provider(ChatEngine);
 type FileStamp = (u64, u64, i64, i64);
 type Stamp = (FileStamp, Option<FileStamp>);
+struct Probe {
+    stamp: Stamp,
+    mode: Option<Mode>,
+    changed: AtomicBool,
+}
+
+impl Probe {
+    fn check(profile: &Profile, stamp: Stamp) -> Self {
+        let verified = profile.verify();
+        Self {
+            stamp,
+            mode: verified.then(|| profile.probe_verified()).flatten(),
+            changed: AtomicBool::new(!verified),
+        }
+    }
+
+    fn mode_for(&self, stamp: Stamp) -> Option<Mode> {
+        if self.stamp != stamp {
+            self.changed.store(true, Ordering::Relaxed);
+            return None;
+        }
+        if self.changed.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.mode
+    }
+}
+
 fn file_stamp(path: &std::path::Path) -> Option<FileStamp> {
     let m = path.metadata().ok()?;
     Some((m.dev(), m.ino(), m.ctime(), m.ctime_nsec()))
@@ -252,17 +285,13 @@ fn status(engine: ChatEngine) -> Option<(Profile, Mode)> {
         None
     };
     let current = (file_stamp(&binary)?, helper);
-    let (stamp, mode) = cache.get_or_init(|| (current, profile.probe()));
-    if *stamp != current {
-        if let Some(m) = extra::mounts(engine) {
-            m.mark_changed()
-        }
-        return None;
-    }
-    if *mode == Some(Mode::Confined) {
+    let mode = cache
+        .get_or_init(|| Probe::check(&profile, current))
+        .mode_for(current)?;
+    if mode == Mode::Confined {
         crate::modules::lsp::resolve_binary_in("/usr/bin/bwrap", None)?;
     }
-    Some((profile, (*mode)?))
+    Some((profile, mode))
 }
 
 // The stamp and exact version are rechecked even on a cache hit.
@@ -368,7 +397,18 @@ mod tests {
         fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
         let mut profile = Profile::installed(ChatEngine::Claude).unwrap();
         profile.binary = binary;
-        assert_eq!(profile.probe(), None);
+        let stamp = (file_stamp(&profile.binary).unwrap(), None);
+        let probe = Probe::check(&profile, stamp);
+        assert_eq!(probe.mode_for(stamp), None);
+        assert!(probe.changed.load(Ordering::Relaxed));
+        let valid = Probe {
+            stamp,
+            mode: Some(Mode::Cli),
+            changed: AtomicBool::new(false),
+        };
+        assert_eq!(valid.mode_for(stamp), Some(Mode::Cli));
+        assert_eq!(valid.mode_for((stamp.0, Some(stamp.0))), None);
+        assert!(valid.changed.load(Ordering::Relaxed));
     }
 }
 

@@ -132,6 +132,7 @@ fn send(w: &mut Writer, h: &Profile, c: Context) -> Result<(ChatReply, bool), St
         h,
         c,
         ChatAction::SendMessage {
+            choice_revision: None,
             request: "one".into(),
             text: "Hi".into(),
             generation: w.change.generation,

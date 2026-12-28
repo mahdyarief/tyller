@@ -1,5 +1,4 @@
 import { FreebuffHeader, FreebuffTerminal } from "./FreebuffTerminal";
-import { createMinuteClock } from "./TaskRowModel";
 import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
@@ -66,7 +65,6 @@ function Conversation(props: CoordinatorChatProps) {
     records: [],
     nextBefore: null,
   });
-  const now = createMinuteClock();
   const entries = createMemo(() => rows(history().records));
   const [setup, setSetup] = createSignal(false);
   const [ready, setReady] = createSignal(false);
@@ -241,6 +239,7 @@ function Conversation(props: CoordinatorChatProps) {
       if (!enabled(text)) return;
       action = retry() ?? {
         kind: "sendMessage",
+        choiceRevision: access()?.choiceRevision ?? undefined,
         request: newRequestId(),
         text,
         generation,
@@ -409,7 +408,7 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <HistoryRow now={now} memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                {(row) => <HistoryRow visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
                   activity={current().activeTurn === row().record.turn ? (change()?.activationEpoch === scope.activationEpoch && change()?.revision === current().change.revision ? change()?.activity : current().change.activity) : undefined}
                   review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
                   resume={canSend() && !current().activeTurn ? (r) => void request({kind:"continueWorker",task:r.task,seq:r.seq,generation:current().change.generation}).catch(()=>setNotice("Review unavailable. Check the task and try again.")).finally(refresh) : undefined}

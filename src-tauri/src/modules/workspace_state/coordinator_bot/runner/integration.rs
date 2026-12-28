@@ -193,6 +193,7 @@ impl Fixture {
         let ChatReply::Accepted { turn, .. } = self.call(
             browser,
             ChatAction::SendMessage {
+                choice_revision: None,
                 generation: 1,
                 request: key.into(),
                 text: text.into(),
@@ -344,6 +345,7 @@ fn disk_full_prevents_dispatch_and_cross_root_never_opens() {
     f.snapshot(false);
     journal::simulate_full(&c.workspace, &c.space);
     let action = ChatAction::SendMessage {
+        choice_revision: None,
         request: "key".into(),
         text: "finish".into(),
         generation: 1,
@@ -426,6 +428,7 @@ send('result',subtype='success',is_error=False,result='received')
         f.call(
             false,
             ChatAction::SendMessage {
+                choice_revision: None,
                 generation: 2,
                 request: label.into(),
                 text: label.into(),

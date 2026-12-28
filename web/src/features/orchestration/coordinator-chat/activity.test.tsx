@@ -253,3 +253,37 @@ it("keeps Open task beside the finished title without an empty action row", () =
   render(() => <TaskCard session={session} row={{ worker, seq: 1, record: record(1, ""), events: [] }} />);
   expect(screen.getByText("Open task").parentElement).toBe(screen.getByText("Study").parentElement);
 });
+
+it("shares one clock across visible live cards and releases the last subscription", () => {
+  vi.useFakeTimers();
+  const [visible, show] = createSignal(true);
+  const [status, change] = createSignal("running");
+  const start = Date.now() - 110_000;
+  const session = {
+    props: {},
+    catalog: () => ({}),
+    runs: () => [{ runId: "a", status: status(), startedAt: start }],
+  } as unknown as WorkerSession;
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  const before = vi.getTimerCount();
+  const view = render(() => <>{Array.from({ length: 6 }, (_, seq) =>
+    <TaskCard visible={visible()} session={session} row={{ worker, seq, record: record(seq, ""), events: [] }} />
+  )}</>);
+  flush();
+  expect(vi.getTimerCount()).toBe(before + 1);
+  vi.advanceTimersByTime(10_000);
+  flush();
+  expect(screen.getAllByText(/2 min/)).toHaveLength(6);
+  show(false);
+  flush();
+  expect(vi.getTimerCount()).toBe(before);
+  show(true);
+  flush();
+  change("failed");
+  flush();
+  expect(vi.getTimerCount()).toBe(before);
+  change("running");
+  flush();
+  view.unmount();
+  expect(vi.getTimerCount()).toBe(before);
+});

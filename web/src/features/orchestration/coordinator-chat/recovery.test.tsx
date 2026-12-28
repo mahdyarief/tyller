@@ -206,3 +206,23 @@ it("forgets submitted drafts and never restores them as a new message", async ()
   expect((restored as HTMLTextAreaElement).value).toBe("");
   expect(request.mock.calls.filter(([r]) => r.action.kind === "sendMessage")).toHaveLength(1);
 });
+
+it.each([
+  ["codex", "CLI and code-mode helper"],
+  ["claude", "CLI binary"],
+  ["opencode", "CLI binary"],
+  ["kilo", "CLI binary"],
+  ["antigravity", "CLI binary"],
+  ["commandcode", "Node and CLI package"],
+  ["openclaude", "Node and CLI package"],
+])("explains how to recover a changed %s installation", async (engine, files) => {
+  const data = fresh(false, 1);
+  data.snapshot.engine = engine;
+  data.access.reason = "installChanged";
+  request.mockResolvedValue(data);
+  render(() => <CoordinatorChat spaceId="recover" activationEpoch={0} />);
+  const status = await screen.findByText(/no longer matches the verified build/);
+  expect(status.textContent).toContain(`Restore the verified ${files} on the host, then restart Tyller.`);
+  expect(screen.queryByText("Check again")).toBeNull();
+  expect(screen.queryByText("Check Space settings.")).toBeNull();
+});

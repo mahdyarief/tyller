@@ -291,8 +291,20 @@ impl Writer {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
             }
-            ChatAction::SendMessage { request, text, .. } => {
+            ChatAction::SendMessage {
+                request,
+                text,
+                choice_revision,
+                ..
+            } => {
                 ChatItem::check_message(&text)?;
+                if choice_revision.is_some_and(|seen| seen != self.selection.revision) {
+                    let turn = self
+                        .journal
+                        .accepted_turn(&request, generation, &text)?
+                        .ok_or(STALE)?;
+                    return Ok((ChatReply::Accepted { request, turn }, false));
+                }
                 let engine = self.selection.engine;
                 let manual = self.terminal_selected();
                 let policy = if manual {
@@ -455,7 +467,7 @@ fn dispatch_slot(
             && host.catalog().contains(&engine)
             && host.available(engine)
         {
-            let _ = registry::models::list(engine);
+            let _ = registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
         }
         guard = slot.lock().map_err(|_| BLOCKED)?;
         let current = guard.as_ref().ok_or(STALE)?;

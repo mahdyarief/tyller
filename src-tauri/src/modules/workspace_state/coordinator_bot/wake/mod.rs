@@ -200,6 +200,7 @@ impl Writer {
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
+                choice_revision: None,
                 request: String::new(),
                 text: String::new(),
                 generation: snapshot.change.generation,

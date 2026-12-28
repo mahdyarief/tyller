@@ -1,5 +1,5 @@
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { createMemo, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { Button } from "@/ui/button";
 import type {
   FinishedTask,
@@ -49,9 +49,23 @@ export type ReviewProps = {
   review?: import("@/core/bindings").FollowReview;
   resume?: (review: import("@/core/bindings").FollowReview) => void;
 };
+const [tick, setTick] = createSignal(Date.now());
+let subscribers = 0;
+let timer: ReturnType<typeof setInterval>;
+function watchClock(live: boolean) {
+  if (!live) return;
+  if (++subscribers === 1) {
+    setTick(Date.now());
+    timer = setInterval(() => setTick(Date.now()), 10_000);
+  }
+  return () => {
+    if (--subscribers === 0) clearInterval(timer);
+  };
+}
+
 export function TaskCard(
   props: ReviewProps & {
-    now?: () => number;
+    visible?: boolean;
     compose?: () => void;
     agents?: Agent[];
     row: HistoryEntry;
@@ -102,7 +116,9 @@ export function TaskCard(
       closed: !!end || !!finished || (same && row.exited),
     };
   });
-  const now = () => Math.max(props.now?.() ?? 0, Date.now());
+  const live = () => props.visible !== false && current().live;
+  createEffect(live, watchClock);
+  const now = () => live() ? Math.max(tick(), Date.now()) : Date.now();
   const quiet = () =>
     current().live && quietWorker(current().run, current().task);
   const elapsed = () => {

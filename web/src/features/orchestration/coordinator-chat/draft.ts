@@ -64,8 +64,10 @@ export function rejectionReason(error: unknown) {
       return "Message not sent. Remove unsupported control characters.";
     case "invalid_request":
       return "Message not sent. Check the message and try again.";
+    case "model_unavailable":
+      return "Message not sent. Choose another model or the CLI default."
     case "stale_context":
-      return "Message not sent. Check the current Space and engine.";
+      return "Message not sent. Check the current Space, agent and model.";
     case "not granted":
       return "Message not sent. You need permission to send messages.";
   }

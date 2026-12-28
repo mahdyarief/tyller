@@ -17,13 +17,11 @@ pub struct SpaceKey {
     pub id: String,
     pub root: String,
 }
-
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Owner {
     Terminal(u32),
     Bot(SpaceKey, u64),
 }
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TurnKey {
     pub space: SpaceKey,
@@ -31,7 +29,6 @@ pub struct TurnKey {
     pub generation: u64,
     pub turn: String,
 }
-
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChatRequest {
@@ -87,6 +84,9 @@ pub enum ChatAction {
         before: u64,
     },
     SendMessage {
+        #[serde(rename = "choiceRevision")]
+        #[specta(optional)]
+        choice_revision: Option<u64>,
         request: String,
         text: String,
         generation: u64,
