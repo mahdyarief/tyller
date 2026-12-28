@@ -118,3 +118,165 @@ fn missing_login_and_changed_install_fail_closed_for_each_layout() {
         assert!(!local.ready(root));
     }
 }
+
+#[test]
+fn openclaude_single_endpoint_and_secret_isolation() {
+    let script = r#"
+import sys, pathlib, json, tempfile, subprocess, socket
+from unittest.mock import patch
+source=sys.stdin.read()
+with tempfile.TemporaryDirectory() as d:
+    root=work=provider=pathlib.Path(d)
+    ENGINE='openclaude'
+    LOGIN='.openclaude/.credentials.json'
+    PACKAGE=proxy=BINARY=''
+    sys.argv=['supervisor','-p','--disable-slash-commands','--provider','anthropic']
+    (root/'provider.env').write_text('OPENAI_API_KEY=fixture-secret\nOPENAI_BASE_URL=https://example.org:8443/v1\n')
+    (root/'endpoint').write_text('["https","example.org",8443]')
+    exec(source)
+    cmd,env=command(True,False)
+    assert endpoints=={b'example.org:8443'}
+    assert not LOGIN and 'fixture-secret' not in str((cmd,env))
+    assert '--provider-env-file' in cmd and 'anthropic' not in cmd
+    for key in ('', 'local', 'none', 'dummy'):
+        values['OPENAI_API_KEY'] = key
+        assert run_profile(['/usr/bin/echo','{"text":"local none dummy"}'],{})==0
+    key = values['OPENAI_API_KEY'] = 'fixture-secret-1234'
+    assert run_profile(['/usr/bin/echo','{"text":"before fixture-secret-1234 after"}'],{})==0
+    def frame(text):
+        return json.dumps(dict(type='stream_event',event=dict(delta=dict(type='text_delta',text=text)))).encode()
+    frames=list(redact_frames([frame('one fixture-'),frame('secret-1234 two')],key))
+    assert ''.join(json.loads(f)['event']['delta']['text'] for f in frames)=='one [redacted] two'
+    def answer(ip):
+        return (socket.AF_INET,socket.SOCK_STREAM,6,'',(ip,8123))
+    with patch.object(socket,'getaddrinfo',return_value=[answer('100.64.2.3')]) as resolve:
+        addresses=private_addresses('router.tailnet.ts.net',8123)
+        with patch.object(socket,'socket') as create:
+            connect_private(addresses)
+            create.return_value.connect.assert_called_once_with(('100.64.2.3',8123))
+        assert resolve.call_count==1
+    for records in [[],[answer('8.8.8.8')],[answer('127.0.0.1'),answer('8.8.8.8')]]:
+        with patch.object(socket,'getaddrinfo',return_value=records):
+            try:
+                private_addresses('router.tailnet.ts.net',8123)
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError()
+    (root/'endpoint').write_text('["https","example.org",443]')
+    try:
+        exec(source)
+    except SystemExit as e:
+        assert e.code==2
+    else:
+        raise AssertionError()
+"#;
+    use std::io::Write;
+    let mut child = Command::new("/usr/bin/python3")
+        .args(["-I", "-c", script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(include_bytes!("../extra.py"))
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(text.matches("local none dummy").count(), 4);
+    assert!(text.contains("before [redacted] after") && !text.contains("fixture-secret"));
+}
+
+#[test]
+#[ignore = "requires the pinned OpenClaude package, Node and Linux engine guard"]
+fn openclaude_loopback_stream_json() {
+    for key in ["fixture-secret-1234", ""] {
+        loopback(key);
+    }
+    package::clear();
+}
+
+fn loopback(key: &'static str) {
+    use super::super::super::engine::{EngineEvent, Outcome};
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+        time::{Duration, Instant},
+    };
+
+    // Use only the installed code. Never consult the operator's profiles.
+    let profile = Profile::installed(ChatEngine::OpenClaude).unwrap();
+    assert_eq!(profile.probe(), Some(Mode::Confined));
+    let (program, dir) = profile.stage("confined").unwrap();
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}/v1", server.local_addr().unwrap());
+    let model = "nm/deepseek/deepseek-v4.1-flash:free";
+    provider::Route::new("openai", &endpoint, model, key)
+        .unwrap()
+        .stage(dir.path())
+        .unwrap();
+    let mock = std::thread::spawn(move || {
+        let (mut socket, _) = server.accept().unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut input = BufReader::new(&socket);
+        let mut headers = String::new();
+        while !headers.ends_with("\r\n\r\n") {
+            assert!(input.read_line(&mut headers).unwrap() > 0);
+            assert!(headers.len() < 16384);
+        }
+        let headers = headers.to_ascii_lowercase();
+        assert!(headers.starts_with("post /v1/chat/completions "));
+        if !key.is_empty() {
+            assert!(headers.contains("authorization: bearer fixture-secret-1234"));
+        }
+        let size: usize = headers
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(size < 1024 * 1024);
+        let mut body = vec![0; size];
+        input.read_exact(&mut body).unwrap();
+        let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(request["model"], model);
+        assert_eq!(request["stream"], true);
+        assert!(request["tools"].as_array().is_none_or(Vec::is_empty));
+        socket
+            .write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
+            )
+            .unwrap();
+        for (delta, finish) in [
+            (serde_json::json!({"role":"assistant","content":"OK"}), None),
+            (serde_json::json!({}), Some("stop")),
+        ] {
+            let data = serde_json::json!({"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":model,"choices":[{"index":0,"delta":delta,"finish_reason":finish}]});
+            write!(socket, "data: {data}\n\n").unwrap();
+        }
+        socket.write_all(b"data: [DONE]\n\n").unwrap();
+    });
+    let mut stream =
+        claude::process::launch_open(&program, dir, None, None, String::new(), "Say OK".into())
+            .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut answered = false;
+    loop {
+        assert!(Instant::now() < deadline);
+        match stream.next(Duration::from_millis(100)).unwrap() {
+            Some(EngineEvent::FinalText { text, .. }) => answered = text == "OK",
+            Some(EngineEvent::Ended(Outcome::Completed)) => break,
+            Some(EngineEvent::Ended(_)) => panic!("failed turn"),
+            _ => (),
+        }
+    }
+    stream.end(Duration::from_secs(2)).unwrap();
+    mock.join().unwrap();
+    assert!(answered);
+}

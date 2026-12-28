@@ -16,7 +16,7 @@ const ERROR: &str = "engine_unavailable";
 // Audit the launch flags together with the pinned code-mode helper.
 fn verified_supervisor(script: &[u8]) -> bool {
     format!("{:x}", Sha256::digest(script))
-        == "2538ac91565688277abbe987fefc89035f983a62cb48db314fbcae97d991753d"
+        == "c5c4e569383d26e2a4932f0e0f86d4556a59507c6b2a73ce0818a577d9a6802b"
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -197,7 +197,7 @@ impl Profile {
             "supervisor",
             (header
                 + &match extra::mounts(self.engine) {
-                    Some(m) => m.script(&self.profile)?,
+                    Some(m) => m.script(self)?,
                     None => include_str!("supervisor.py").into(),
                 })
                 .as_bytes(),

@@ -266,7 +266,7 @@ it.each(["installChanged", "loginRequired"] as const)("explains OpenClaude %s", 
 });
 
 it.each([
-  ["openclaude", "OpenClaude", "Anthropic only"],
+  ["openclaude", "OpenClaude · Example", "active CLI provider"],
   ["kilo", "Kilo Code", "public model gateway"],
   ["antigravity", "Antigravity (agy)", "No shared server"],
   ["commandcode", "CommandCode", "api.commandcode.ai only"],
