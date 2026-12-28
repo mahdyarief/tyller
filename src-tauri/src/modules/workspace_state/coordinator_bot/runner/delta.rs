@@ -155,7 +155,7 @@ mod tests {
             wake: None,
             policy_access: None,
             engines: None,
-            snapshot: ChatSnapshot {
+            snapshot: Box::new(ChatSnapshot {
                 image_support: Some(ImageSupport::Unsupported),
                 change: ChatChanged {
                     context: None,
@@ -178,7 +178,7 @@ mod tests {
                     records,
                     next_before: None,
                 },
-            },
+            }),
         }
     }
 

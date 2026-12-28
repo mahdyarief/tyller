@@ -250,6 +250,12 @@ impl Session {
                 return Ok(None);
             }
             if v["params"]["sessionId"] != self.session {
+                if matches!(
+                    v["params"]["update"]["sessionUpdate"].as_str(),
+                    Some("compaction_update" | "compaction_summary_chunk")
+                ) {
+                    return Ok(None);
+                }
                 return Err(INVALID.into());
             }
             if self.phase != Phase::Prompt {

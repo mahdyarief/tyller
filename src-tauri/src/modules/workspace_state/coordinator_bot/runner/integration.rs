@@ -227,7 +227,7 @@ impl Fixture {
         else {
             panic!()
         };
-        snapshot
+        *snapshot
     }
     fn idle(&self) {
         super::tests::idle(&self.slot);

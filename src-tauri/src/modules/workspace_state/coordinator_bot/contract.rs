@@ -437,7 +437,7 @@ pub enum ChatReply {
         path: String,
     },
     Snapshot {
-        snapshot: ChatSnapshot,
+        snapshot: Box<ChatSnapshot>,
         #[specta(optional)]
         #[serde(skip_serializing_if = "Option::is_none")]
         cursor: Option<String>,

@@ -87,7 +87,10 @@ impl Session {
             return;
         }
         let p = &v["params"];
-        if self.phase != Phase::Running || p["threadId"] != self.thread || p["turnId"] != self.turn
+        let legacy = v["method"] == "thread/compacted" && p["turnId"].is_null();
+        if self.phase != Phase::Running
+            || p["threadId"] != self.thread
+            || (!legacy && p["turnId"] != self.turn)
         {
             return;
         }

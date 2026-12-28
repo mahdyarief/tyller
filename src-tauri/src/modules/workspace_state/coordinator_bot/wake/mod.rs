@@ -354,7 +354,7 @@ impl Writer {
         Ok(ChatReply::Snapshot {
             cursor: None,
             delta: None,
-            snapshot,
+            snapshot: Box::new(snapshot),
             access: Some(Box::new(access)),
             engines,
             policy_access,

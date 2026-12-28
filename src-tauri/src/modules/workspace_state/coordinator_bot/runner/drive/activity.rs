@@ -9,14 +9,10 @@ pub(super) fn activity(
 ) -> Result<Option<ChatChanged>, String> {
     with_writer(slot, |w| {
         let now = activity_time();
-        let changed = w.change.context.as_ref() != context;
-        let heartbeat = phase.is_some()
-            && (w.change.activity.as_deref() != phase
-                || now.saturating_sub(w.change.activity_at.unwrap_or(0)) >= 1000);
-        if !(changed || heartbeat) || !live(w, job, host)? {
+        if !due(&w.change, phase, context, now) || !live(w, job, host)? {
             return Ok(None);
         }
-        if changed {
+        if w.change.context.as_ref() != context {
             w.change.context = context.cloned();
         }
         if let Some(name) = phase {
@@ -49,4 +45,33 @@ impl Writer {
         )?;
         self.forget_answer(turn)
     }
+}
+
+fn due(change: &ChatChanged, phase: Option<&str>, context: Option<&TurnContext>, now: u64) -> bool {
+    change.context.as_ref() != context
+        || (phase.is_some()
+            && (change.activity.as_deref() != phase
+                || now.saturating_sub(change.activity_at.unwrap_or(0)) >= 1000))
+}
+
+#[test]
+fn only_new_context_or_normal_activity_is_published() {
+    let mut change = ChatChanged {
+        context: None,
+        activity: Some("working".into()),
+        activity_at: Some(100),
+        activation_epoch: 1,
+        generation: 1,
+        revision: 1,
+    };
+    let facts = TurnContext {
+        window: Some(ContextWindow { used: 3, size: 10 }),
+        compactions: vec![],
+    };
+    assert!(due(&change, None, Some(&facts), 101));
+    change.context = Some(facts.clone());
+    assert!(!due(&change, Some("working"), Some(&facts), 102));
+    assert!(!due(&change, None, Some(&facts), 2000));
+    assert!(due(&change, Some("working"), Some(&facts), 1100));
+    assert!(due(&change, None, None, 102));
 }
