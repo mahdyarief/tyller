@@ -38,3 +38,26 @@ it("moves picker focus with arrows and typeahead without committing the draft", 
   expect(codex.getAttribute("aria-pressed")).toBe("true");
   expect(select).not.toHaveBeenCalled();
 });
+
+it.each(["disabled", "agentDisabled", "launcherUnavailable", null] as const)("Freebuff has no model catalog and routes %s", async reason => {
+  const select = vi.fn();
+  const discover = vi.fn();
+  const cli = vi.fn();
+  const tools = vi.fn();
+  render(() => <AgentPicker agents={[...pendingReply.access.agents,
+    {id:"freebuff", label:"Freebuff", available: !reason, reason, models:[]}]}
+    active={pendingReply.access.active} next={null} busy={false} disabled={false}
+    select={select} discover={discover} cliSettings={cli} enableTools={tools} />);
+  fireEvent.click(screen.getByRole("button", {name:"Codex · CLI default"}));
+  fireEvent.click(await screen.findByLabelText(/^Agent Freebuff/));
+  expect(discover).not.toHaveBeenCalledWith("freebuff");
+  if (reason) {
+    expect(reason === "disabled" ? tools : cli).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+  } else {
+    await screen.findByText("Use Freebuff");
+    expect(screen.queryByText("Model")).toBeNull();
+    fireEvent.click(await screen.findByText("Use Freebuff"));
+    expect(select).toHaveBeenCalledWith({agentId:"freebuff", modelId:null});
+  }
+});

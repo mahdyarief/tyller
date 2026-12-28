@@ -4,7 +4,7 @@ import { groupStore, seenGroups, staleSeen } from "./workerSessionModel";
 import type { WorkerResult, Request } from "./workerSessionModel";
 import type { createWorkerSessionState } from "./workerSessionState";
 
-export function createWorkerRequests(state: ReturnType<typeof createWorkerSessionState>, focus?: (tabId: number) => void) {
+export function createWorkerRequests(state: ReturnType<typeof createWorkerSessionState>) {
   const { send, scope, group, forgetShown, setGroup, key, setConfirmStop, setBusy, setError, showList, applyResult, setCatalog, relist } = state;
   /** Frees the reserved slots; if this fails the review simply expires. */
   async function withdraw(requestId: string, approvalId?: string) {
@@ -72,7 +72,6 @@ export function createWorkerRequests(state: ReturnType<typeof createWorkerSessio
       else applyResult(result);
       if (request.kind === "startCoordinator") {
         state.listNeeded = true;
-        if (result.tabId != null) focus?.(result.tabId);
       }
       if (
         request.kind === "setTaskStatus" ||

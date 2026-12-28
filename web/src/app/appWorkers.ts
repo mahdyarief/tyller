@@ -104,6 +104,10 @@ export function createAppWorkers(app: AppBase) {
   // revision subscription and applies its action replies to the same store.
   const workerKey = createMemo(() => agentsContext()?.key);
   const workerSnapshot = createMemo(() => workerKey() ? createWorkerSnapshot() : undefined);
+  const freebuffTab = createMemo(() => {
+    const state = workerSnapshot()?.catalog[0]()?.coordinatorState;
+    return state?.provider === "freebuff" && state.state === "running" ? state.tabId : undefined;
+  });
   const workerEnd = (leafId: number) =>
     workerSnapshot()?.catalog[0]()?.ended?.find(end => end.pane === leafId);
   const [openRun, setOpenRun] = createSignal<{ runId: string } | { taskId: number; key: string }>();
@@ -169,6 +173,7 @@ export function createAppWorkers(app: AppBase) {
   );
   return {
     workerEnd,
+    freebuffTab,
     workerSnapshot,
     openTask,
     toggleAgentsPanel,

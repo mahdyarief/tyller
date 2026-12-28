@@ -1,3 +1,4 @@
+import { FreebuffTerminal } from "./FreebuffTerminal";
 import { createMinuteClock } from "./TaskRowModel";
 import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
@@ -11,12 +12,7 @@ import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
 import { Button } from "@/ui/button";
 import {
-  createSignal, createMemo,
-  createEffect,
-  For,
-  onCleanup,
-  Show,
-  untrack,
+  createSignal, createMemo, createEffect, For, onCleanup, Show, untrack,
 } from "solid-js";
 import { EngineSelector } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
@@ -213,7 +209,11 @@ function Conversation(props: CoordinatorChatProps) {
   }
   const writable = () => snapshot() && !snapshot()?.readOnly;
   const space = () => props.session?.props.name || "this Space";
-  const canSend = () => writable() && snapshot()?.canAssign === true && snapshot()?.available &&
+  const terminal = () => snapshot()?.engine === "freebuff";
+  const [showHistory, setShowHistory] = createSignal(false);
+  const embedded = () => terminal() && !showHistory();
+  const visibleRows = createMemo(() => embedded() ? entries().filter(row => row.worker || row.reason === "manual_terminal") : entries());
+  const canSend = () => !terminal() && writable() && snapshot()?.canAssign === true && snapshot()?.available &&
     (access()?.ready ?? true) && (access()?.rights.send ?? true);
   const canStop = () =>
     writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
@@ -286,9 +286,14 @@ function Conversation(props: CoordinatorChatProps) {
     });
   });
   return (
-    <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
+    <section style={{"background-color": terminal() ? "transparent" : "var(--background)"}} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
       <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
         <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
+        <Show when={terminal()}>
+          <Button size="sm" variant="ghost" onClick={() => setShowHistory(!showHistory())}>
+            {showHistory() ? "Terminal" : "History"} {entries().length}
+          </Button>
+        </Show>
         <Show when={props.toggleTasks}>
           <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Tasks</Button>
         </Show>
@@ -369,13 +374,14 @@ function Conversation(props: CoordinatorChatProps) {
               </Show>
             </Show>
             <div
+              hidden={embedded() && !visibleRows().length}
               ref={log}
               role="log"
               aria-label="Chat history"
               aria-live="off"
-              class="mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1 select-text overflow-y-auto [overflow-anchor:none]"
+              class={["mx-auto min-h-0 min-w-0 w-full max-w-3xl select-text overflow-y-auto [overflow-anchor:none]", embedded() ? "max-h-[28%]" : "flex-1"]}
             >
-              <Show when={history().nextBefore !== null}>
+              <Show when={!embedded() && history().nextBefore !== null}>
                 <Button
                   variant="ghost"
                   disabled={paging() || !active()}
@@ -385,10 +391,10 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
               <For
-                each={entries()}
+                each={visibleRows()}
                 keyed={(r) => r.seq}
                 fallback={
-                  <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
+                  <Welcome ready={!!canSend()} examples={!terminal() && !draft() && !busy() && !retry()}
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
@@ -403,6 +409,9 @@ function Conversation(props: CoordinatorChatProps) {
                 {(status) => <p role="status">{status()}</p>}
               </Show>
             </div>
+            <Show when={embedded() && props.session}>
+              {session => <FreebuffTerminal session={session()} visible={active() && (props.focused ?? 1) > 0} ready={active() && current().available} />}
+            </Show>
             <div class="mx-auto max-h-[42%] w-full max-w-3xl shrink-0 overflow-y-auto empty:hidden">
               <Show when={props.session?.key}>
                 {(key) => <DecisionSlot follow={wake()?.follow?.enabled} agents={access()?.agents} sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
@@ -411,7 +420,7 @@ function Conversation(props: CoordinatorChatProps) {
                 <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
                   canApprove={access()?.rights.approve} request={request} />
               </Show>
-              <Show when={active() && canSend() && !current().activeTurn && access()}>
+              <Show when={active() && (canSend() || setup()) && !current().activeTurn && access()}>
                 {(value) => <WorkerPermission follow={wake()?.follow?.enabled} session={props.session} access={value()} spaceId={scope.spaceId}
                   epoch={scope.activationEpoch} refresh={refresh} opened={setup()} close={() => setSetup(false)}
                   latest={entries().filter(row => row.user).at(-1)}
@@ -458,7 +467,9 @@ function Conversation(props: CoordinatorChatProps) {
                   <EngineSelector
                     access={access()}
                     onHold={setHold}
-                    notReady={!canSend()}
+                    notReady={!terminal() && !canSend()}
+                    cliSettings={props.session?.props.cliSettings}
+                    enableTools={() => setSetup(true)}
                     triggerRef={button => { picker = button; }}
                     snapshot={current()}
                     disabled={busy()}

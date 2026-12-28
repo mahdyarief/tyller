@@ -1,3 +1,4 @@
+import { FreebuffInstall } from "./FreebuffInstall";
 import type {
   ChatAgent_Serialize as Agent,
   ChatChoice_Serialize as Choice,
@@ -30,6 +31,7 @@ const sandbox: Record<string, string> = {
 };
 
 export function choiceLabel(agents: Agent[], choice: Choice) {
+  if (choice.agentId === "freebuff") return "Freebuff";
   const agent = agents.find((a) => a.id === choice.agentId);
   return `${agent?.label ?? choice.agentId} · ${agent?.models.find((m) => m.id === choice.modelId)?.label ?? choice.modelId ?? "CLI default"}`;
 }
@@ -37,6 +39,9 @@ export function choiceLabel(agents: Agent[], choice: Choice) {
 export function AgentPicker(props: {
   triggerRef?: (button: HTMLButtonElement) => void;
   agents: Agent[];
+  cliSettings?: () => void;
+  refresh?: () => void;
+  enableTools?: () => void;
   active: Choice;
   next: Choice | null;
   busy: boolean;
@@ -54,6 +59,9 @@ export function AgentPicker(props: {
   const options = createMemo(() => props.agents.map(a => ({
     value: a.id, label: a.label,
     reason: a.available ? undefined
+      : a.id === "freebuff" && a.reason === "disabled" ? "Space tools off · Enable"
+      : a.id === "freebuff" && a.reason === "agentDisabled" ? "Disabled · Open CLI Agents"
+      : a.id === "freebuff" && a.reason === "launcherUnavailable" ? "Not installed · Open CLI Agents"
       : a.id === "antigravity" && a.reason === "loginRequired" ? "Requires an agy file login. System keyring unavailable here."
       : sandbox[a.id] && a.reason === "launcherUnavailable" ? "Check the pinned install and Linux x64 sandbox"
       : a.id === "opencode" && a.reason === "launcherUnavailable"
@@ -74,6 +82,10 @@ export function AgentPicker(props: {
     setDraft(saved ?? { agentId, modelId: null });
     setCatalog(descriptor?.models ?? []);
     setUnavailable(false);
+    if (agentId === "freebuff") {
+      setLoading(false);
+      return;
+    }
     setLoading(!!descriptor?.available);
     if (!descriptor?.available) return;
     try {
@@ -128,10 +140,10 @@ export function AgentPicker(props: {
           <span class="sr-only">{label()}</span>
           <ReadyDot ready={!!selected()?.available} />
           <span aria-hidden="true" class="truncate">
-            {props.next ? "Next · " : ""}{selected()?.label ?? current().agentId} ·
+            {props.next ? "Next · " : ""}{selected()?.label ?? current().agentId}{current().agentId === "freebuff" ? "" : " ·"}
           </span>
           <span aria-hidden="true" class="truncate text-koma-dim">
-            {selected()?.models.find(m => m.id === current().modelId)?.label ?? current().modelId ?? "CLI default"}
+            {current().agentId === "freebuff" ? "" : selected()?.models.find(m => m.id === current().modelId)?.label ?? current().modelId ?? "CLI default"}
           </span>
           <Icon aria-hidden="true" icon={ArrowUp01Icon} size={12} />
         </Button>
@@ -142,13 +154,23 @@ export function AgentPicker(props: {
           <strong class="px-2.5 pt-1">Agent and model</strong>
           <p class="px-2.5 text-koma-dim">Applies to your next message. Current work continues.</p>
           <ChoiceList label="Agent" value={draft().agentId} options={options()}
+            remedy={(id) => {
+              if (id !== "freebuff") return;
+              const reason = props.agents.find(a => a.id === id)?.reason;
+              const fix = reason === "disabled" ? props.enableTools : props.cliSettings;
+              if (fix) return () => { close(); fix(); };
+            }}
             change={(id) => void load(id)} />
+          <Show when={props.agents.some(a => a.id === "freebuff" && a.reason === "launcherUnavailable") && props.refresh}>
+            {refresh => <FreebuffInstall refresh={refresh()} />}
+          </Show>
           <Show when={agent()?.available && draft().agentId === "opencode"}>
             <p class="px-2.5 text-koma-dim">Uses OpenCode’s public models without your local profile.</p>
           </Show>
           <Show when={agent()?.available && sandbox[draft().agentId]}>
             {(note) => <p class="px-2.5 text-koma-dim">{note()}</p>}
           </Show>
+          <Show when={draft().agentId !== "freebuff"} fallback={<p class="px-2.5">Choose the model inside Freebuff. Start the terminal yourself.</p>}>
           <div class="border-t border-border">
             <ChoiceList label="Model" disabled={loading() || !agent()?.available}
               value={draft().modelId ?? ""} options={models()}
@@ -166,6 +188,7 @@ export function AgentPicker(props: {
               Refresh models
             </Button>
           </Show>
+          </Show>
           <div class="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={close}>
               Cancel
@@ -177,7 +200,7 @@ export function AgentPicker(props: {
                 props.select(draft());
               }}
             >
-              {switching() && !props.busy
+              {draft().agentId === "freebuff" ? "Use Freebuff" : switching() && !props.busy
                 ? "Review context"
                 : "Use for next message"}
             </Button>

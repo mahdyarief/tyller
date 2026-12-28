@@ -98,6 +98,17 @@ export function createAppPanes(app: AppAgentActions) {
     activeTerminal,
     refs,
   } = app;
+  // Keep the host tab as the PTY owner. Mount a single pane for its leaf.
+  const embedded = createMemo(() => app.freebuffTab() === shownTabId() ? undefined : app.freebuffTab());
+  const strip = <T extends { id: number }>(tabs: readonly T[]) =>
+    embedded() == null ? tabs : tabs.filter(tab => tab.id !== embedded());
+  function coordinatorTerminal(id: number, visible: () => boolean) {
+    return <Show when={panels().find(tab => tab.id === id && tab.kind === "terminal" && embedded() === id)}>
+      {tab => <PaneTree tab={tab()} visible={visible()} current={visible()} single
+        registry={registry} runtime={paneRuntime} onError={reportError}
+        onVisibleLeavesChanged={(key, leaves) => app.visible.set(key, leaves)} />}
+    </Show>;
+  }
   const renderFilePanel = (FilePanel: typeof DiagramPanel) => (
     <Loading>
       <Show when={meta()?.id} keyed>
@@ -202,8 +213,8 @@ export function createAppPanes(app: AppAgentActions) {
     groups?: () => ReturnType<typeof groupStrip>;
   }) => (
     <TabBar
-      tabs={view.tabs()}
-      groups={view.groups?.()}
+      tabs={strip(view.tabs())}
+      groups={embedded() == null ? view.groups?.() : view.groups?.().filter(group => group.activeTabId !== embedded())}
       onNewGroup={openMainTab}
       activeId={view.active()}
       cards={
@@ -321,12 +332,12 @@ export function createAppPanes(app: AppAgentActions) {
             aria-hidden="true"
             class={[
               "zoom-exempt pointer-events-none absolute inset-0 overflow-hidden",
-              !panels().some(
+              embedded() == null && !panels().some(
                 (tab) => tab.kind === "terminal" && cards.rect(tab.id),
               ) && "opacity-0",
             ]}
           />
-          <For each={panels()} keyed={(tab) => tab.id}>
+          <For each={strip(panels())} keyed={(tab) => tab.id}>
             {(tab) => (
               <Show
                 when={
@@ -422,6 +433,7 @@ export function createAppPanes(app: AppAgentActions) {
     },
   );
   return {
+    coordinatorTerminal,
     tabBar,
     paneChildren,
     renderSidebarView,

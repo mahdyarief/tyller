@@ -1,3 +1,4 @@
+import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import type { AppFiles } from "@/app/appFiles";
 import { reportError } from "@/app/close";
 import {
@@ -103,7 +104,8 @@ export function createAppViews(app: AppFiles) {
     <RemoteTerminalView
       tabId={pane.tab.id}
       leafId={pane.leaf.id}
-      focused={pane.focused && pane.tab.id === active()?.id}
+      focused={pane.focused && (pane.tab.id === active()?.id ||
+        (isCoordinator(active()) && app.freebuffTab() === pane.tab.id))}
       visible={pane.visible}
       spaceId={() =>
         remoteTerminals().find((t) => t.tab.id === pane.tab.id)?.spaceId ?? null
@@ -122,7 +124,7 @@ export function createAppViews(app: AppFiles) {
         heldSpace(chosenSpace() ?? "")?.activeTabId === pane.tab.id
       }
       onPending={(tabId) => {
-        if (pane.focused) remoteTabs?.focusTab(tabId);
+        if (pane.focused && app.freebuffTab() !== tabId) remoteTabs?.focusTab(tabId);
       }}
       workerEnd={workerEnd(pane.leaf.id)}
       onOpenTask={openTask}
