@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { Tooltip } from "@/ui/tooltip";
+import type { ChatItem_Serialize } from "@/core/bindings";
 import type { HistoryEntry } from "./history";
 
 const count = (n: number) => n.toLocaleString("en");
@@ -12,7 +13,7 @@ const took = (ms: number) => {
 export function replyStats(row: HistoryEntry) {
   let since: number | undefined;
   let ms = 0;
-  let usage;
+  let usage: Extract<ChatItem_Serialize, { kind: "turn" }>["stats"];
   for (const { item, timestampMs } of row.events) {
     if (item.kind !== "turn") continue;
     if (item.state === "running") {
