@@ -1,5 +1,6 @@
 use super::*;
 use serde::{Deserialize, Serialize};
+mod answers;
 mod scheduler;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
@@ -95,6 +96,8 @@ struct Task {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct State {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    answers: Vec<answers::Pending>,
     #[serde(default)]
     follow: follow::Follow,
     activation: u64,
@@ -130,6 +133,7 @@ pub(super) fn manage(enabled: bool) -> ChatAction {
 impl State {
     pub(super) fn load(c: &Context) -> Result<Self, String> {
         let mut state = Self {
+            answers: vec![],
             follow: Default::default(),
             activation: c.activation,
             owner: None,

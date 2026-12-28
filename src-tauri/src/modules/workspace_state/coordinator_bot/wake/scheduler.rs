@@ -127,7 +127,9 @@ fn process(id: &str) -> Result<(), String> {
 }
 
 pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<(), String> {
-    if (!State::load(&c)?.watching()
+    let saved = State::load(&c)?;
+    if (!saved.watching()
+        && saved.answers.is_empty()
         && delegation::load(&c.workspace, &c.space, c.activation)?
             .runs
             .is_empty())
@@ -143,14 +145,15 @@ pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<()
         .clone();
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     if guard.is_none() {
-        *guard = Some(Writer::open(&c, journal::open(&c.workspace, &c.space)?)?)
+        let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space)?)?;
+        w.resume_answers(app)?;
+        *guard = Some(w);
     }
     let w = guard.as_ref().unwrap();
     let host: Arc<dyn Host> = Arc::new(app.clone());
     register(&slot, w, &host, true);
     let change = w.change.clone();
-    drop(guard);
-    app.notify(&c.space, &change);
+    finish(slot.clone(), guard, host, c.space.clone(), change, true);
     Ok(())
 }
 

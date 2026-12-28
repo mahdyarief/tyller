@@ -131,6 +131,56 @@ impl Workers {
     }
 }
 
+pub(in super::super) fn answer_task(
+    app: &AppHandle,
+    c: &super::super::coordinator_bot::Context,
+    id: u32,
+    revision: u64,
+    text: &str,
+    close: bool,
+    prepare: &mut dyn FnMut(&super::super::task_list::Task) -> Result<(), String>,
+) -> Result<(), String> {
+    use super::super::task_list;
+    let order = tasks::lock_flush();
+    app.state::<WorkspaceService>().with_session(|s| {
+        let (meta, root) = super::super::usage::local_root(&s.model, &c.space.id)?;
+        let pref = meta.orchestration.unwrap_or_default();
+        if s.path != c.workspace
+            || !pref.enabled
+            || root != c.space.root
+            || u64::from(pref.activation_epoch) != c.activation
+        {
+            return Err("stale_context".into());
+        }
+        if !c.caller.context(app, meta)?.1.allows(Permission::Assign) {
+            return Err("not granted".into());
+        }
+        let path = task_list::tasklist_path(&s.path, &meta.id, &root)?;
+        let registry = app.state::<Mutex<Workers>>();
+        let mut host = registry.lock().map_err(|_| "unavailable")?;
+        host.ensure_tasklist(&meta.id, path.clone());
+        let (mut list, _) = host
+            .tasklists
+            .list_and_dirty(&meta.id)
+            .ok_or("unavailable")?;
+        let now = clock();
+        let task = task_list::answer(&mut list, id, revision, text, close, now)?;
+        let bytes = task_list::encode_list(&list).map_err(|e| e.to_string())?;
+        prepare(&task)?;
+        if !tasks::flush(vec![(path, bytes)]).is_empty() {
+            return Err("Could not save your answer.".into());
+        }
+        host.tasklists.restore(&meta.id, list, false);
+        if close {
+            host.close_task_side_effects(&meta.id, id, now)
+        }
+        Ok(())
+    })?;
+    drop(order);
+    panel_topic::sync(app, None);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
