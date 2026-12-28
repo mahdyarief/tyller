@@ -102,4 +102,6 @@ pub(super) fn probe(
 }
 
 #[cfg(test)]
+mod prompt_tests;
+#[cfg(test)]
 mod tests;
