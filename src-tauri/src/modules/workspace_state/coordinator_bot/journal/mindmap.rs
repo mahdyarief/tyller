@@ -13,6 +13,8 @@ use std::{
     },
 };
 
+mod outline;
+
 const INVALID: &str = "mindmap_invalid";
 const LIMIT: &str = "mindmap_limit";
 const FAILED: &str = "mindmap_unavailable";
@@ -70,7 +72,7 @@ impl Map {
         {
             return Err(INVALID.into());
         }
-        if args.outline.len() > 400_000 {
+        if args.outline.len() > 400_000 || args.outline.encode_utf16().count() > 100_000 {
             return Err(LIMIT.into());
         }
         let slug = title
@@ -82,76 +84,7 @@ impl Map {
             .chars()
             .take(48)
             .collect::<String>();
-        let mut document = format!("# {title}\n\n");
-        let mut nodes = 1;
-        // Kilo sometimes supplies a title followed by indented, unmarked
-        // labels inside the tool arguments. Normalize only this clear shape.
-        let mut lines = args
-            .outline
-            .lines()
-            .filter(|s| !s.trim().is_empty())
-            .peekable();
-        let plain = lines.peek().is_some_and(|s| s.trim() == title);
-        if plain {
-            lines.next();
-        }
-        let mut previous_depth = 0;
-        // Accept one node per line. A second list marker could add uncounted nodes.
-        for raw in lines {
-            let line = raw.trim();
-            if nodes == 1 && line.strip_prefix("# ").is_some_and(|s| s.trim() == title) {
-                continue;
-            }
-            nodes += 1;
-            if nodes > 500 {
-                return Err(LIMIT.into());
-            }
-            let depth = line.bytes().take_while(|b| *b == b'#').count();
-            if (1..=6).contains(&depth) && line[depth..].starts_with(' ') {
-                document.push_str(&"#".repeat(depth.max(2)));
-                document.push_str(&line[depth..]);
-            } else {
-                let label = line
-                    .strip_prefix("- ")
-                    .or_else(|| line.strip_prefix("* "))
-                    .or_else(|| line.strip_prefix("+ "))
-                    .or_else(|| plain.then_some(line))
-                    .ok_or(INVALID)?;
-                let label = label.trim_start();
-                if ["- ", "* ", "+ ", ">", "```"]
-                    .iter()
-                    .any(|s| label.starts_with(s))
-                    || label.split_once(['.', ')']).is_some_and(|(n, rest)| {
-                        rest.starts_with(' ') && n.bytes().all(|b| b.is_ascii_digit())
-                    })
-                {
-                    return Err(INVALID.into());
-                }
-                let indent = raw.len() - raw.trim_start().len();
-                if indent > 32 || raw.contains('\t') {
-                    return Err(INVALID.into());
-                }
-                let indent = if plain {
-                    if indent < 2 || indent % 2 != 0 || indent / 2 > previous_depth + 1 {
-                        return Err(INVALID.into());
-                    }
-                    previous_depth = indent / 2;
-                    indent - 2
-                } else {
-                    indent
-                };
-                document.push_str(&" ".repeat(indent));
-                document.push_str("- ");
-                document.push_str(label);
-            }
-            document.push('\n');
-        }
-        if nodes == 1 {
-            return Err(INVALID.into());
-        }
-        if document.encode_utf16().count() > 100_000 {
-            return Err(LIMIT.into());
-        }
+        let document = outline::document(title, &args.outline)?;
         ChatItem::check_message(&document).map_err(|_| INVALID)?;
         Ok(Self {
             title: title.into(),

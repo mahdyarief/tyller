@@ -108,7 +108,7 @@ fn live_turn_records_one_openable_map_and_rejects_stale_keys() {
     assert!(draw(&key).is_err());
     assert_eq!(
         disk::read_to_string(dir.path().join(&file)).unwrap(),
-        "# Hemat waktu\n\n- Rencana\n  - Prioritas\n"
+        "# Hemat waktu\n\n- Prioritas\n"
     );
     drop(journal);
     let records = open(&workspace, &key.space)
@@ -133,4 +133,61 @@ fn kilo_indented_tool_outline_becomes_markdown_without_a_duplicate_title() {
         "# Hemat waktu\n\n- Rencana\n  - Prioritas\n- Fokus\n"
     );
     assert!(parse("Hemat waktu", "Hemat waktu\nprose").is_err());
+}
+
+fn expect(input: &str, body: &str) {
+    assert_eq!(
+        parse("Plan", input).unwrap().document,
+        format!("# Plan\n\n{body}\n")
+    );
+}
+
+#[test]
+fn single_fence_with_or_without_language() {
+    for language in ["", "markdown"] {
+        expect(&format!("\n```{language}\n- A\n- B\n```\n"), "- A\n- B");
+    }
+    for invalid in [
+        "```\n- A",
+        "```\n- A\n```\n```\n- B\n```",
+        "A paragraph",
+        "- A\nMore prose",
+    ] {
+        assert!(parse("Plan", invalid).is_err());
+    }
+}
+
+#[test]
+fn numbered_items_are_bullets() {
+    expect("1. A\n  1) B\n2) C", "- A\n  - B\n- C");
+    assert!(parse("Plan", "1. 2) B").is_err());
+}
+
+#[test]
+fn tabs_are_one_level() {
+    expect("- A\n\t- B\n\t\t- C\n- D", "- A\n  - B\n    - C\n- D");
+}
+
+#[test]
+fn ignore_horizontal_rules() {
+    expect("---\n- A\n --- \n- B\n---", "- A\n- B");
+    assert!(parse("Plan", "---").is_err());
+}
+
+#[test]
+fn strip_task_markers() {
+    expect("- [ ] A\n* [x] B\n+ [X] C", "- A\n- B\n- C");
+    assert!(parse("Plan", "- [x] - hidden").is_err());
+}
+
+#[test]
+fn promote_only_children_of_a_single_wrapper() {
+    expect("- Parent\n  - A\n    - B\n  - C", "- A\n  - B\n- C");
+    expect("## Parent\n### A\n#### B\n### C", "## A\n### B\n## C");
+    expect("Plan\n  Parent\n    A\n      B\n    C", "- A\n  - B\n- C");
+    expect("- Leaf", "- Leaf");
+    expect("## Leaf", "## Leaf");
+    expect("Plan\n  Leaf", "- Leaf");
+    expect("## A\n- B\n## C", "## A\n- B\n## C");
+    assert!(parse("Plan", &format!("- Parent\n{}", "  - A\n".repeat(499))).is_err());
 }
