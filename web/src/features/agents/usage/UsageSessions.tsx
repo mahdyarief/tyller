@@ -263,20 +263,3 @@ export function SessionRow(props: { name: string; session: Session }) {
 export function listed(labels: Map<string, string>) {
   return [...labels];
 }
-
-function sameRow(a: Row, b: Row) {
-  return (Object.keys(b) as (keyof Row)[]).every((key) => a[key] === b[key]);
-}
-
-/** Keeps what did not change, so a quiet poll recounts and redraws nothing. */
-export function merged(old: UsageSnapshot | undefined, next: UsageSnapshot) {
-  if (!old) return next;
-  const quiet =
-    old.rows.length === next.rows.length &&
-    next.rows.every((row, i) => sameRow(old.rows[i], row));
-  return {
-    ...next,
-    clients: same(old.clients, next.clients) ? old.clients : next.clients,
-    rows: quiet ? old.rows : next.rows,
-  };
-}

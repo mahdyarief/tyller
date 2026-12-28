@@ -29,10 +29,7 @@ import {
 } from "@/features/editor/lib/diagnosticsStore";
 import { SpaceSwitcher } from "@/features/spaces";
 import { groupStrip } from "@/features/tabs";
-import type {
-  UsagePanelProps,
-  UsageSnapshot,
-} from "@/features/agents/usage/UsagePanel";
+import { createUsageSource, type UsageRequest } from "@/features/agents/usage/usageSource";
 import "@/features/orchestration/panel-controls.css";
 import AgentsButton from "@/features/orchestration/AgentsButton";
 import WaitingSpaces from "@/features/orchestration/WaitingSpaces";
@@ -89,7 +86,7 @@ export function App(props: AppProps) {
     ...createAppAgentActions(withAgents),
   };
   const app = { ...withAgentActions, ...createAppPanes(withAgentActions) };
-  const AppStatusBar = createAppStatusBar(app);
+
   const AppOverlays = createAppOverlays(app);
   const AppClosePrompts = createAppClosePrompts(app);
   const {
@@ -148,6 +145,17 @@ export function App(props: AppProps) {
     environment,
     refs,
   } = app;
+  const requestUsage: UsageRequest = (spaceId, action) =>
+    invoke("agent_usage_snapshot", { request: { spaceId, action } });
+  const usage = createUsageSource(
+    () =>
+      (native || remote) && (panelKind() === "usage" || (!zen() && localSpace()))
+        ? panelContext()?.spaceId
+        : undefined,
+    requestUsage,
+    () => panelKind() === "usage",
+  );
+  const AppStatusBar = createAppStatusBar(app, usage);
   const panelColumn = usePanelColumn();
   const panelOpen = () =>
     panelKind() === "agents"
@@ -273,12 +281,8 @@ export function App(props: AppProps) {
                   spaceId={spaceId}
                   remote={remote}
                   close={closePanel}
-                  request={
-                    ((id, action) =>
-                      invoke<UsageSnapshot>("agent_usage_snapshot", {
-                        request: { spaceId: id, action },
-                      })) satisfies UsagePanelProps["request"]
-                  }
+                  request={requestUsage}
+                  source={usage}
                 />
               </div>
             </Loading>

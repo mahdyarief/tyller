@@ -1,7 +1,7 @@
 import { Select } from "@/ui/select";
 import { For, Show } from "solid-js";
 import { button, formatDateTime, partialLabel, providerName, authLabel, windowLabel, formatPercent, quotaAsOf, quotaSentence, chosenButton, field, plural } from "./usageDisplay";
-import type { Action, UsageSnapshot } from "./usageDisplay";
+import type { UsageSource, UsageRequest } from "./usageSource";
 import { createUsagePanel } from "./usagePanelState";
 import { costLabel, costNote, Split, SessionRow } from "./UsageSessions";
 
@@ -34,7 +34,8 @@ export type UsagePanelProps = {
   spaceId: string;
   remote: boolean;
   close: () => void;
-  request: (spaceId: string, action: Action) => Promise<UsageSnapshot>;
+  request: UsageRequest;
+  source?: UsageSource;
 };
 
 export default function UsagePanel(props: UsagePanelProps) {
@@ -195,7 +196,7 @@ export default function UsagePanel(props: UsagePanelProps) {
                         </For>
                         <Show when={client.quotas.length > 0}>
                           <p class="text-koma-dim">
-                            as of {formatDateTime(quotaAsOf(client.quotas))}
+                            {usageState.stale() || client.quotaNote ? "Old reading, " : ""}as of {formatDateTime(quotaAsOf(client.quotas))}
                           </p>
                         </Show>
                         <Show when={client.quotaNote?.trim()}>

@@ -613,12 +613,15 @@ it("refreshes every 15 minutes while open and visible, not while hidden", async 
     />
   ));
   await flushAll();
-  expect(hiddenRequest).toHaveBeenCalledTimes(1);
+  expect(hiddenRequest).not.toHaveBeenCalled();
   vi.advanceTimersByTime(15 * 60 * 1000);
+  await flushAll();
+  expect(hiddenRequest).not.toHaveBeenCalled();
+  Reflect.deleteProperty(document, "visibilityState");
+  document.dispatchEvent(new Event("visibilitychange"));
   await flushAll();
   expect(hiddenRequest).toHaveBeenCalledTimes(1);
   hiddenView.unmount();
-  Reflect.deleteProperty(document, "visibilityState");
 });
 
 it("counts new messages of a running session without moving or folding its row", async () => {

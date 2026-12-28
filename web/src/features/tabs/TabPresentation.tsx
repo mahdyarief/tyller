@@ -238,6 +238,20 @@ export function AgentGlyph(props: {
           <path fill="currentColor" d="M517.36 400H634.72V634.72H517.36Z" />
         </svg>
       </Match>
+      <Match when={name() === "agy" || name().includes("antigravity")}>
+        <svg
+          aria-hidden="true"
+          width={props.size}
+          height={props.size}
+          viewBox="0 0 64 64"
+          class={["shrink-0", props.class]}
+        >
+          <path
+            fill="currentColor"
+            d="M3 58C13 58 16 41 20 28C23 16 26 6 32 6C38 6 41 16 44 28C48 41 51 58 61 58C54 62 48 54 44 48C40 42 36 40 32 40C28 40 24 42 20 48C16 54 10 62 3 58Z"
+          />
+        </svg>
+      </Match>
       <Match when={name().includes("tyller")}>
         <img
           src="/logo.png"
