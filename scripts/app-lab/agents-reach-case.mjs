@@ -105,7 +105,7 @@ export class Case {
     }
     fs.chmodSync(path.join(this.root, "xdg", "run"), 0o700);
     // fakes: controllers (codex, claude, agy) read argv strictly; the helpers stay beside them
-    seedWorkerProject(this.home);
+    this.project = seedWorkerProject(this.home);
     const fakebin = path.join(this.home, "fakebin");
     for (const file of fs.readdirSync(FAKES)) {
       const target = path.join(fakebin, file);
@@ -316,6 +316,15 @@ export class Case {
     this.context = await this.browser.newContext({ viewport: { width: 1440, height: 900 } });
     this.page = await this.context.newPage();
     watchWorkerScope(this.page);
+    this.page.on("websocket", socket => socket.on("framereceived", ({ payload }) => {
+      const text = String(payload);
+      if (!text.includes('"workspace"')) return;
+      try {
+        const frames = JSON.parse(text.slice(text.indexOf("{"))).frames ?? [];
+        const state = frames.find(frame => frame.topic === "workspace")?.data;
+        if (state?.stamp) this.workspace = state;
+      } catch { /* Ignore non-state messages. */ }
+    }));
     this.page.setDefaultTimeout(15_000);
     this.pageErrors = [];
     this.page.on("pageerror", (error) => this.pageErrors.push(error.message));
@@ -353,6 +362,11 @@ export class Case {
   async openAgentsPanel() {
     const panel = this.panel();
     if (await panel.isVisible().catch(() => false)) return panel;
+    if (this.workspace?.spaces.find(space => space.id === "default")?.root !== this.project) {
+      await this.page.evaluate(args => globalThis.__TAURI_INTERNALS__.invoke("workspace_command", args), {
+        base: this.workspace?.stamp, command: { kind: "setSpaceRoot", spaceId: "default", root: this.project },
+      });
+    }
     await enableAgents(this.page);
     return openTasks(this.page);
   }

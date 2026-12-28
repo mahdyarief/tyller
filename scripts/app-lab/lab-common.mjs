@@ -120,13 +120,12 @@ export async function workerAction(page, action) {
 
 // Keep worktrees outside the fixture repository, even when the Space is HOME.
 export function seedWorkerProject(home) {
-  const git = (...args) => execFileSync("git", ["-C", home, ...args], {
+  const project = path.join(home, "project");
+  fs.mkdirSync(project);
+  const git = (...args) => execFileSync("git", ["-C", project, ...args], {
     env: { PATH: "/usr/bin:/bin", HOME: home, GIT_CONFIG_NOSYSTEM: "1" },
   });
   git("init", "-q", "-b", "main");
-  fs.mkdirSync(path.join(home, ".tyller"), { recursive: true });
-  fs.writeFileSync(path.join(home, ".tyller/project.toml"),
-    `[worktree]\ndir = '${path.dirname(home)}/workers/{task}'\n`);
-  git("add", ".tyller/project.toml");
-  git("-c", "user.name=QA", "-c", "user.email=qa@invalid", "commit", "-qm", "base");
+  git("-c", "user.name=QA", "-c", "user.email=qa@invalid", "commit", "--allow-empty", "-qm", "base");
+  return project;
 }
