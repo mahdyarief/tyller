@@ -77,7 +77,7 @@ impl Transport {
         }
         serde_json::to_writer(&mut self.input, &message).map_err(|_| BROKEN)?;
         self.input.push(b'\n');
-        if self.input.len() > 2 * LIMIT + self.image_bytes {
+        if self.input.len() > super::super::engine::PROMPT_BYTES + self.image_bytes {
             return Err(BROKEN.into());
         }
         self.flush()

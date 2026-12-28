@@ -10,7 +10,8 @@ pub const PAGE_BYTES: usize = 256 * 1024;
 pub const SEGMENT_BYTES: usize = 4 * 1024 * 1024;
 pub const WARN_BYTES: u64 = 64 * 1024 * 1024;
 pub const INDEX_TURNS: usize = 200;
-pub const CONTEXT_BYTES: usize = 24 * 1024;
+pub const MEMORY_BYTES: usize = 24 * 1024;
+pub const CONTEXT_BYTES: usize = 96 * 1024;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct SpaceKey {

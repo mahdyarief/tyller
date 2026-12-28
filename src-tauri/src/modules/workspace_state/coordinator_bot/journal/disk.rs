@@ -208,7 +208,7 @@ impl Disk {
             }
             if name == "MEMORY.md" || name == "SOUL.md" || name == "notes.md" {
                 // External edits must pass the same checks before making another copy.
-                let text = super::super::memory::read(&entry.path(), super::super::CONTEXT_BYTES)
+                let text = super::super::memory::read(&entry.path(), super::super::MEMORY_BYTES)
                     .map_err(io::Error::other)?
                     .ok_or(io::ErrorKind::NotFound)?;
                 super::super::memory::check(&text).map_err(io::Error::other)?;

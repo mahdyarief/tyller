@@ -90,7 +90,9 @@ pub(super) struct Selection {
     pub remembered: HashMap<ChatEngine, Option<String>>,
     pub revision: u64,
     checkpoint: Option<Checkpoint>,
-    floor: u64,
+    pub(super) floor: u64,
+    #[cfg(unix)]
+    pub(super) history: history::Window,
     conversation: journal::Conversation,
     delivered: u64,
     review: Option<Review>,
@@ -113,6 +115,8 @@ impl Selection {
             revision: saved.revision,
             checkpoint: None,
             floor: saved.floor,
+            #[cfg(unix)]
+            history: Default::default(),
             conversation: saved.conversation,
             delivered: 0,
             review: None,

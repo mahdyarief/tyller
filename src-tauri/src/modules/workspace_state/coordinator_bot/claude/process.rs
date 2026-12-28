@@ -229,7 +229,7 @@ fn run(
         bytes.push(b'\n');
         bytes
     };
-    if input.len() > 2 * LIMIT + allowance {
+    if input.len() > super::super::engine::PROMPT_BYTES + allowance {
         return Err(BROKEN.into());
     }
     let child = cmd.spawn().map_err(|_| "engine_spawn_failed")?;

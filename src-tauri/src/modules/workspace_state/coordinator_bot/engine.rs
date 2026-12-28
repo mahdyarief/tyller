@@ -1,6 +1,11 @@
 use super::{grant::LaunchProof, TurnKey};
 use std::time::Duration;
 
+// ACP and image prompts nest JSON inside JSON. Allow up to 4x escaped
+// context and 4x escaped input plus framing, independently of response caps.
+#[cfg(unix)]
+pub(super) const PROMPT_BYTES: usize = 4 * (super::CONTEXT_BYTES + super::INPUT_BYTES) + 16 * 1024;
+
 #[cfg_attr(
     not(unix),
     allow(

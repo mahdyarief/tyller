@@ -79,7 +79,14 @@ impl Writer {
                 floor,
                 self.selection.delivered,
             );
+            if !previous && job.review.is_none() && job.policy.mcp && host.bridge_available() {
+                context::history_hint(&mut job.extra);
+            }
             self.selection.delivered = self.selection.delivered.max(cursor);
+        }
+        #[cfg(unix)]
+        {
+            self.selection.history = history::Window::at(job, self.change.revision);
         }
         self.memory.begin(job, host, digest, job.include_memory);
         Ok(())
