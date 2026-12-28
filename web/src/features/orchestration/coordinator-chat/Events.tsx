@@ -9,7 +9,7 @@ import type {
 } from "../WorkerPanel";
 import type { HistoryEntry } from "./history";
 
-import { TaskPill } from "../TaskPill";
+import { TaskPill, workerLabel } from "../TaskPill";
 import { quietWorker, workerStatus } from "../workerStatus";
 import { startReason } from "../StartWait";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -18,27 +18,6 @@ function duration(start: number, end: number) {
   const minutes = Math.floor((end - start) / 60_000);
   return minutes < 1 ? "<1 min" : minutes + " min";
 }
-
-const states: Record<string, string> = {
-  starting: "Starting",
-  planned: "Planned",
-  approval: "Waiting for approval",
-  in_progress: "Running",
-  progress: "Running",
-  running: "Running",
-  question: "Question",
-  manual: "Waiting for input",
-  waiting_paste: "Waiting for input",
-  reported: "Reported",
-  needs_you: "Needs you",
-  waiting: "Waiting",
-  done: "Done",
-  complete: "Done",
-  failed: "Failed",
-  canceled: "Cancelled",
-  stopped: "Stopped",
-  ended: "Ended",
-};
 
 function taskStatus(
   task?: TaskItem,
@@ -118,10 +97,7 @@ export function TaskCard(
         row.title ||
         "Worker task",
       provider: props.agents?.find((a) => a.id === provider)?.label ?? provider,
-      status:
-        status && Object.hasOwn(states, status)
-          ? states[status]
-          : "Worker update",
+      status: workerLabel(status),
       closed: !!end || !!finished || (same && row.exited),
     };
   });
@@ -142,6 +118,8 @@ export function TaskCard(
     const end = live ? now() : finished?.endedAt ?? run?.updatedAt;
     return start != null && end != null ? duration(start, end) : "";
   };
+  const compact = () => !quiet() && !current().report && !props.review && !current().attention && !current().retry;
+  const meta = () => [current().provider, elapsed()].filter(Boolean).join(" · ");
   return (
     <section class="flex min-w-0 flex-col gap-1 rounded-xl border border-koma-border bg-koma-panel px-3.5 py-3 shadow-md">
       <div class="flex flex-wrap items-center gap-2">
@@ -151,7 +129,7 @@ export function TaskCard(
         </span>
       </div>
       <p class="text-koma-dim empty:hidden">
-        {[current().provider, elapsed()].filter(Boolean).join(" · ")}
+        {compact() ? "" : meta()}
         <Show when={current().task?.status === "waiting" && current().status === "Done"}>
           {" "}· Task awaiting review
         </Show>
@@ -208,6 +186,9 @@ export function TaskCard(
         )}
       </Show>
       <div class={`flex flex-wrap items-center gap-1 empty:hidden ${quiet() ? "mt-1 rounded-lg bg-amber-500/10 p-2" : "justify-end"}`}>
+        <Show when={compact() && meta()}>
+          <span class="mr-auto text-koma-dim">{meta()}</span>
+        </Show>
         <Show when={quiet()}>
           <span class="min-w-0 flex-[1_1_200px] text-amber-900 dark:text-amber-200">
             No update for {duration(current().run?.updatedAt ?? current().run?.startedAt ?? now(), now())}. Check the terminal for a prompt.
@@ -247,7 +228,7 @@ export function TaskCard(
           {(id) => (
             <Button
               size="sm"
-              variant={quiet() ? "secondary" : "ghost"}
+              variant={quiet() ? "default" : "ghost"}
               onClick={() => {
                 const live = current();
                 if (live.id === id && live.tab != null)

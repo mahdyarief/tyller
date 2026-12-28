@@ -443,7 +443,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
-            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,38%)_minmax(0,1fr)_auto] coordinator-composer items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <MessageInput inputRef={el => { composer = el; }}
                   draft={draft()} edit={setDraft} phone={phone}
@@ -467,7 +467,7 @@ function Conversation(props: CoordinatorChatProps) {
               </Show>
               <div class="order-last col-start-3 ml-auto flex items-center gap-1">
                 <Show when={canSend() && !retry() && !hold() && (busy() || current().activeTurn)}>
-                  <span class="text-koma-dim">{busy() ? "Confirming…" : "Type to queue"}</span>
+                  <span class="text-koma-dim max-sm:sr-only">{busy() ? "Confirming…" : "Type to queue"}</span>
                 </Show>
                 <Show when={canStop()}>
                   <MessageButton stop label="Stop reply" disabled={!active() || busy()} run={() => void mutate(true)} />

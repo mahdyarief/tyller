@@ -1,3 +1,5 @@
+import { TaskPill, workerLabel } from "./TaskPill";
+import { quietWorker } from "./workerStatus";
 import Checkout from "./Checkout";
 import StartWait, { startReason } from "./StartWait";
 import { Button } from "@/ui/button";
@@ -89,22 +91,23 @@ export default function TaskRow(props: {
   const typingPaste = () =>
     isTypingPaste({ status: item().state, pasteState: item().pasteState });
   return (
-    <article class="flex min-w-0 flex-col gap-1 border-b border-koma-border pb-2">
-      <div class="flex min-w-0 items-start gap-2">
+    <article class="flex min-w-0 flex-col gap-1 rounded-lg bg-koma-hover p-2">
+      <div class="flex min-w-0 flex-wrap items-start gap-2">
         <button
           type="button"
           class="flex min-w-0 flex-1 flex-col items-start gap-1 text-left"
           aria-expanded={open() ? "true" : "false"}
           onClick={() => setOpen(!open())}
         >
-          <strong class="w-full truncate" title={title()}>
+          <strong class="w-full text-[13px] [overflow-wrap:anywhere]" title={title()}>
             {title()}
           </strong>
+          <TaskPill label={item().state === "running" && quietWorker(item().run, now()) ? "Needs check" : workerLabel(item().state)} />
           <span class="w-full truncate text-koma-dim" title={meta()}>
             {meta()}
           </span>
         </button>
-        <div class="flex shrink-0 flex-wrap items-center gap-1">
+        <div class="flex min-w-0 flex-wrap items-center gap-1">
           <Show when={item().canTakeover}>
             <Button
               size="sm"
@@ -202,7 +205,9 @@ export default function TaskRow(props: {
       >
         <p class="break-words text-koma-dim">{item().report}</p>
       </Show>
-      <Checkout value={item().checkout} />
+      <Show when={open() || item().checkout?.dirty || item().checkout?.lowDisk || item().checkout?.history?.length}>
+        <Checkout value={item().checkout} />
+      </Show>
       <StartWait run={item().run} focus={session.focus} showButton={!!item().brief} />
       <Show
         when={item().state === "waiting_paste" && (pasteLine() || item().brief)}

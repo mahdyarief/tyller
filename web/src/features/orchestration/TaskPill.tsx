@@ -23,3 +23,28 @@ export function TaskPill(props: { label: string }) {
     </span>
   );
 }
+
+const states: Record<string, string> = {
+  starting: "Starting",
+  planned: "Planned",
+  approval: "Waiting for approval",
+  in_progress: "Running",
+  progress: "Running",
+  running: "Running",
+  question: "Question",
+  manual: "Waiting for input",
+  waiting_paste: "Waiting for input",
+  reported: "Reported",
+  needs_you: "Needs you",
+  waiting: "Waiting",
+  done: "Done",
+  complete: "Done",
+  failed: "Failed",
+  canceled: "Cancelled",
+  stopped: "Stopped",
+  ended: "Ended",
+};
+
+export function workerLabel(status?: string) {
+  return status && Object.hasOwn(states, status) ? states[status] : "Worker update";
+}

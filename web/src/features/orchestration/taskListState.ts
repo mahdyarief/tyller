@@ -140,12 +140,13 @@ export function createTaskListState(props: TasksPageProps) {
     !session.catalog()?.finished?.length &&
     !tasks()?.some((task) => task.runs?.length);
 
+  const silent = (run: Run) => run.status === "running" && quietWorker(run, now());
   const needs = () =>
     session
       .runs()
       .filter(
         (run) =>
-          run.status === "question" ||
+          silent(run) || run.status === "question" ||
           (run.status === "waiting_paste" && !isTypingPaste(run)),
       )
       .map(runTask);
@@ -161,7 +162,7 @@ export function createTaskListState(props: TasksPageProps) {
       .runs()
       .filter(
         (run) =>
-          run.status !== "question" &&
+          !silent(run) && run.status !== "question" &&
           !DONE_RUN_STATES.has(run.status) &&
           (run.status !== "waiting_paste" || isTypingPaste(run)),
       )
