@@ -68,13 +68,8 @@ impl SolidAccess {
             }
             "agent_decision_respond" => {
                 self.scoped_doc_tokens(scope)?;
-                let label = self.relay_label_of(scope)?;
-                super::super::workspace_state::cli_decision::respond(
-                    &self.app,
-                    scope,
-                    &label,
-                    args.clone(),
-                )
+                self.relay_label_of(scope)?;
+                super::super::workspace_state::cli_decision::respond(&self.app, scope, args.clone())
             }
             "control_page_turn" => {
                 self.scoped_doc_tokens(scope)?;

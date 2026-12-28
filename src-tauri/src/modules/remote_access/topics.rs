@@ -43,16 +43,13 @@ impl SolidAccess {
                     &self.app, &label, &panes,
                 ))
             }
-            "cli-decisions" => super::super::workspace_state::cli_decision::pending(
-                &self.app,
-                scope,
-                &self.relay_label_of(scope)?,
-            )
-            .map(|rows| {
-                self.app
+            "cli-decisions" => {
+                self.relay_label_of(scope)?;
+                let rows = super::super::workspace_state::cli_decision::pending(&self.app, scope)?;
+                Ok(self.app
                     .state::<super::super::agent_state::AgentService>()
-                    .name_deciders(rows)
-            }),
+                    .name_deciders(rows))
+            }
             super::super::control::page::TOPIC => {
                 let client =
                     super::super::control::page::client(scope, self.relay_label_of(scope)?);
