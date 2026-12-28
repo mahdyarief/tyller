@@ -3,6 +3,16 @@ use super::super::tests::{host_view, live};
 use super::*;
 use crate::modules::web_remote::devices::{Grant, OrchestrationGrant};
 
+mod live_view;
+
+fn bot(space: &str, activation: u64) -> Owner {
+    let key = coordinator_bot::SpaceKey {
+        id: space.into(),
+        root: "/root".into(),
+    };
+    Owner::Bot(key, activation)
+}
+
 fn scope(space: &str) -> SpaceScope {
     SpaceScope::new("boot", space, "sess").unwrap()
 }
@@ -183,18 +193,21 @@ fn a_row_names_the_agent_of_its_latest_run() {
 
 #[test]
 fn a_run_of_the_coordinator_is_marked() {
-    let list = json!({"runs":[
-        {"runId":"a","tabName":"w","provider":"codex","role":null,"child":true},
-        {"runId":"b","tabName":"w","provider":"codex","role":null,"child":false},
-    ]});
-    assert_eq!(
-        agent("a", &list),
-        Some(json!({"name":"w","provider":"codex","coordinator":true}))
-    );
-    assert_eq!(
-        agent("b", &list),
-        Some(json!({"name":"w","provider":"codex"}))
-    );
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    host.tasklists
+        .start_run("a", Some(1), "run", "Task", false, 2)
+        .unwrap();
+    host.bots
+        .insert("a".into(), delegation::Board::new(bot("a", 5), 5));
+    for (owner, marked) in [(Some(bot("a", 5)), Some(true)), (None, None)] {
+        let mut run = live("a");
+        run.coordinator = owner;
+        host.live.insert("run".into(), run);
+        let reply = host.board(&host_view(&scope), true).unwrap();
+        assert_eq!(row(&reply, 1)["agent"]["coordinator"].as_bool(), marked);
+    }
 }
 
 #[test]

@@ -43,6 +43,7 @@ pub(in super::super) fn reasons(
     live: &HashMap<String, Live>,
     viewer_session: Option<&str>,
     coordinator: Option<&Coordinator>,
+    bot: Option<&super::delegation::Board>,
     now: u64,
 ) -> Vec<Reason> {
     let mut found = Vec::new();
@@ -58,16 +59,12 @@ pub(in super::super) fn reasons(
             (run.space == space && !run.hidden).then_some((id, run))
         })
         .collect();
-    if let Some(c) = c {
-        if c.proposals.values().any(|p| {
-            p.until > now
-                && p.member
-                    .as_ref()
-                    .and_then(|m| m.task)
-                    .is_some_and(|id| id == task.id)
-        }) {
-            found.push(Reason::Approval);
-        }
+    let boards = c.map(|c| &c.board).into_iter().chain(bot);
+    if boards
+        .flat_map(|b| b.proposals.values())
+        .any(|p| p.until > now && p.member.as_ref().and_then(|m| m.task) == Some(task.id))
+    {
+        found.push(Reason::Approval);
     }
     if runs.iter().any(|(_, run)| {
         run_status(run) == "question"
@@ -163,7 +160,7 @@ pub(in super::super) fn agent_list_json(
         .into_iter()
         .chain(closed)
         .map(|task| {
-            let reason = reasons(task, space, live, None, coordinator, now)
+            let reason = reasons(task, space, live, None, coordinator, None, now)
                 .into_iter()
                 .next();
             let mut value = task_json(task, reason, true);

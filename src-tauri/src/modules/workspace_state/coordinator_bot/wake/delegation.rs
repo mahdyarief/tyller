@@ -4,6 +4,10 @@
 use super::*;
 use std::path::Path;
 
+pub(in super::super::super::super) use super::super::chat_state::{chat_state, Activity};
+#[cfg(test)]
+pub(in super::super::super::super) use super::super::chat_state::{show_chat_state, ChatState};
+
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct Book {
     always: Option<Principal>,

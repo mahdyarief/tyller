@@ -91,7 +91,7 @@ impl Workers {
             .filter(|task| !task.status.is_closed())
         {
             let needs = task.status == task_list::Status::NeedsYou && may_assign
-                || tasks::reasons(task, space, &self.live, session, c, now)
+                || tasks::reasons(task, space, &self.live, session, c, None, now)
                     .iter()
                     .any(|reason| match reason {
                         task_list::Reason::Approval => may_assign && may_approve,
@@ -148,6 +148,50 @@ impl Workers {
                 .is_some_and(|c| c.live && run.coordinator == Some(Owner::Terminal(c.pty)))
     }
 
+    /// Whether a live coordinator of its Space directs this run.
+    pub(super) fn directed(&self, run: &Live) -> bool {
+        self.bots.get(&run.space).is_some_and(|b| {
+            Some(&b.owner) == run.coordinator.as_ref() && !run.manual && !run.taken_over
+        }) || run.coordinator.is_some()
+            && self
+                .coordinators
+                .get(&run.space)
+                .is_some_and(|c| c.live && Some(Owner::Terminal(c.pty)) == run.coordinator)
+    }
+
+    /// The proposals of the Coordinator chat under this activation.
+    pub(super) fn chat_board(&self, space: &str, epoch: u64) -> Option<&delegation::Board> {
+        self.bots.get(space).filter(
+            |b| matches!(&b.owner, Owner::Bot(key, activation) if key.id == space && *activation == epoch),
+        )
+    }
+
+    /// One row per task, in the order of the list.
+    pub(super) fn task_rows(&self, view: &HostView, now: u64) -> Vec<Value> {
+        let space = view.scope.space_id.as_str();
+        let finished = self.tasks.finished(space);
+        self.tasklists
+            .tasks(space)
+            .iter()
+            .map(|task| {
+                let reason = tasks::reasons(
+                    task,
+                    space,
+                    &self.live,
+                    Some(&view.scope.session_id),
+                    self.coordinators.get(space),
+                    self.chat_board(space, view.activation_epoch),
+                    now,
+                )
+                .into_iter()
+                .next();
+                let mut row = tasks::task_json(task, reason, false);
+                placement::task(&mut row, &task.runs, &self.live, finished);
+                row
+            })
+            .collect()
+    }
+
     pub(super) fn snapshot(&self, view: &HostView) -> Value {
         let now = clock();
         let mut runs = Vec::new();
@@ -155,13 +199,7 @@ impl Workers {
             if run.hidden || run.space != view.scope.space_id {
                 continue;
             }
-            let child = self.bots.get(&run.space).is_some_and(|b| {
-                Some(&b.owner) == run.coordinator.as_ref() && !run.manual && !run.taken_over
-            }) || run.coordinator.is_some()
-                && self
-                    .coordinators
-                    .get(&run.space)
-                    .is_some_and(|c| c.live && Some(Owner::Terminal(c.pty)) == run.coordinator);
+            let child = self.directed(run);
             let mut row = json!({"runId":id,"tabId":run.tab,"tabName":run.name,"revision":run.revision,
                 "title":run.title,"startedAt":run.started_at,"updatedAt":run.updated_at,
                 "provider":run.provider,"report":run.report,"complete":run.complete,
@@ -238,31 +276,7 @@ impl Workers {
                 value
             })
             .collect();
-        let tasks: Vec<Value> = self
-            .tasklists
-            .tasks(&view.scope.space_id)
-            .iter()
-            .map(|task| {
-                let reason = tasks::reasons(
-                    task,
-                    &view.scope.space_id,
-                    &self.live,
-                    Some(&view.scope.session_id),
-                    self.coordinators.get(&view.scope.space_id),
-                    now,
-                )
-                .into_iter()
-                .next();
-                let mut row = tasks::task_json(task, reason, false);
-                placement::task(
-                    &mut row,
-                    &task.runs,
-                    &self.live,
-                    self.tasks.finished(&view.scope.space_id),
-                );
-                row
-            })
-            .collect();
+        let tasks = self.task_rows(view, now);
         let ended: Vec<_> = self
             .tasks
             .ended_tabs()

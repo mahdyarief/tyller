@@ -10,6 +10,7 @@ use std::{
 };
 
 mod app_host;
+pub(super) mod chat_state;
 mod delta;
 mod drive;
 #[cfg(unix)]
@@ -75,6 +76,8 @@ trait Host: Send + Sync {
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String>;
     fn revoke(&self, key: &TurnKey) -> Result<(), String>;
     fn notify(&self, space: &SpaceKey, change: &ChatChanged);
+    /// The turn thread of this Space has ended, also after an error.
+    fn settled(&self, _: &SpaceKey) {}
 }
 
 struct Active {

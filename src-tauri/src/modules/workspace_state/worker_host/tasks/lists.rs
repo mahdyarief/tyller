@@ -25,6 +25,23 @@ pub(in super::super) fn error_code(error: TaskError) -> String {
     }
 }
 
+impl SpaceTasks {
+    /// Writes the list now. The caller holds the flush order.
+    fn save(&mut self) -> bool {
+        if self.path.as_os_str().is_empty() {
+            self.dirty = true;
+            return true;
+        }
+        let saved = task_list::encode_list(&self.list)
+            .is_ok_and(|bytes| flush(vec![(self.path.clone(), bytes)]).is_empty());
+        if saved {
+            self.dirty = false;
+            self.unsaved = false;
+        }
+        saved
+    }
+}
+
 impl TaskLists {
     pub(super) fn ensure(
         &mut self,
@@ -153,6 +170,23 @@ impl TaskLists {
         }
     }
 
+    /// Returns whether a list became unsaved or saved again.
+    pub(super) fn note_written(&mut self, written: &[PathBuf], failed: &[PathBuf]) -> bool {
+        let mut turned = false;
+        for space in self.spaces.values_mut() {
+            if written.contains(&space.path) {
+                let unsaved = failed.contains(&space.path);
+                turned |= space.unsaved != unsaved;
+                space.unsaved = unsaved;
+            }
+        }
+        turned
+    }
+
+    pub(in super::super) fn is_unsaved(&self, space: &str) -> bool {
+        self.spaces.get(space).is_some_and(|s| s.unsaved)
+    }
+
     pub(in super::super) fn restore(&mut self, space: &str, list: TaskList, dirty: bool) {
         if let Some(s) = self.spaces.get_mut(space) {
             s.list = list;
@@ -210,8 +244,13 @@ impl TaskLists {
             }
             return Ok(*id);
         }
+        let before = s.list.clone();
         let task = task_list::person_create(&mut s.list, title, note, now).map_err(error_code)?;
-        s.dirty = true;
+        // The person must not see a task that a crash would lose.
+        if !s.save() {
+            s.list = before;
+            return Err("Could not save the task. Check the disk and try again.".into());
+        }
         remember(&mut s.creates, &mut s.create_order, key, (content, task.id));
         Ok(task.id)
     }
