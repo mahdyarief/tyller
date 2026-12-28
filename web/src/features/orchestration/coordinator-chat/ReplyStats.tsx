@@ -57,14 +57,14 @@ export function replyStats(row: HistoryEntry) {
   return { duration, tokens, speed, label };
 }
 
-export function DetailTooltip(props: { label: string; children: Element; ring?: boolean }) {
+function DetailTooltip(props: { label: string; children: Element }) {
   const [open, setOpen] = createSignal(false);
   let tappedOpen = false;
   return (
     <Tooltip label={props.label} open={open()} onOpenChange={setOpen}>
       {(Trigger) => (
         <Trigger
-          class={props.ring ? "relative hit-area [--hit-width:32px] grid size-6 shrink-0 place-items-center text-koma-dim" : "relative hit-area text-xs text-koma-dim"}
+          class="relative hit-area text-xs text-koma-dim"
           onPointerDown={() => { tappedOpen = open(); }}
           aria-label={props.label}
           onClick={() => {
