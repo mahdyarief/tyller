@@ -1,15 +1,12 @@
-import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { writeClipboardText } from "@/core/textClipboard";
-import { portPresetLabel } from "@/features/preview/lib/portPresets";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
+import { writeClipboardText } from "@/core/textClipboard";
+import { liveServerName, useLiveServerStore } from "@/features/live-server/liveServer";
+import { portPresetLabel } from "@/features/preview/lib/portPresets";
 import { remoteProxyUrl } from "@/features/preview/lib/previewUrl";
-import { useLiveServerStore, liveServerName } from "@/features/live-server/liveServer";
 import { Icon } from "@/ui/icon";
 import { MenuItem, MenuLabel, MenuSeparator, statusMenuClass } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { toast } from "@/ui/toast";
-import { dedupeDevServers, type DevServer } from "./lib/devServers";
 import {
   Copy01Icon,
   Globe02Icon,
@@ -17,7 +14,10 @@ import {
   StopCircleIcon,
   Wifi01Icon,
 } from "@hugeicons/core-free-icons";
+import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { createEffect, createMemo, For, Show } from "solid-js";
+import { type DevServer, dedupeDevServers } from "./lib/devServers";
 
 export function DevServersPill(props: {
   devServers?: readonly (string | DevServer)[];

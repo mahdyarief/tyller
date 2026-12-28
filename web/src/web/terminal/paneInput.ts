@@ -1,3 +1,4 @@
+import { writeClipboardText } from "@/core/textClipboard";
 import {
   clipboardShortcut,
   ignoredForIme,
@@ -19,7 +20,6 @@ import {
   wheelRoute,
   wheelUnits,
 } from "@/features/terminal/ghostty/input/terminalWheel";
-import { writeClipboardText } from "@/core/textClipboard";
 import { toast } from "@/ui/toast";
 import { createEffect } from "solid-js";
 import { sendInput } from "../api";
@@ -30,9 +30,9 @@ import {
   NO_MODS,
   type RowKeyCode,
 } from "./namedKey";
+import type { PaneState } from "./paneState";
 import { attachSoftKeyboard } from "./softKeyboard";
 import { isAwayFromBottom } from "./view";
-import type { PaneState } from "./paneState";
 
 /** The key events an input method owns are the same as on the desktop. */
 const IME_CONTEXT: KeyContext = {

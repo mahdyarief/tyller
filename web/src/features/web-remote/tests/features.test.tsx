@@ -1,12 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
 import { render } from "@solidjs/web";
-import { ModeSwitcher } from "../ModeSwitcher";
+import { describe, expect, it, vi } from "vitest";
 import { normalizeRemoteOptions, readRemoteOptions, writeRemoteOptions } from "../lastOptions";
-import { readOtherHosts, addOtherHost, normalizeHostOrigin } from "../otherHosts";
-import { formatBytes, formatTransfer } from "../transfers/format";
-import { planFromFiles } from "../transfers/uploadPlan";
-import { uploadFile } from "../transfers/upload";
+import { ModeSwitcher } from "../ModeSwitcher";
+import { addOtherHost, normalizeHostOrigin, readOtherHosts } from "../otherHosts";
 import { downloadFile } from "../transfers/download";
+import { formatBytes, formatTransfer } from "../transfers/format";
+import { uploadFile } from "../transfers/upload";
+import { planFromFiles } from "../transfers/uploadPlan";
 
 describe("ModeSwitcher", () => {
   it("renders both modes and reports changes", () => {

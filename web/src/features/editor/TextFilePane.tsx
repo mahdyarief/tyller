@@ -2,22 +2,21 @@ import { commands } from "@/core/commands";
 import { formatBytes } from "@/core/formatBytes";
 import { isMarkdownPath, isMermaidPath } from "@/core/utils";
 import { CodeEditor } from "@/features/editor/CodeEditor";
-import { pendingSplitTabs, splitTabs } from "@/features/preview/splitIntent";
-import { Icon } from "@/ui/icon";
-import { CodeIcon, Flowchart01Icon, LayoutTwoColumnIcon, ViewIcon } from "@hugeicons/core-free-icons";
-import { Button } from "@/ui/button";
-import { lazy } from "solid-js";
-import { LiveMarkdownPreview } from "@/features/markdown/MarkdownSourcePreview";
-import { Dialog } from "@/ui/dialog";
-import { Input } from "@/ui/input";
-import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
 import { CsvPreview } from "@/features/editor/CsvPreview";
 import { HtmlPreview } from "@/features/editor/HtmlPreview";
 import { delimitedTextKind } from "@/features/editor/lib/csvPreview";
+import { LiveMarkdownPreview } from "@/features/markdown/MarkdownSourcePreview";
+import { pendingSplitTabs, splitTabs } from "@/features/preview/splitIntent";
+import { Button } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
+import { Icon } from "@/ui/icon";
+import { Input } from "@/ui/input";
+import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
 import { isolateHistory, redo, undo } from "@codemirror/commands";
-import { Show } from "solid-js";
-import { createTextFilePane } from "./textFilePaneState";
+import { CodeIcon, Flowchart01Icon, LayoutTwoColumnIcon, ViewIcon } from "@hugeicons/core-free-icons";
+import { lazy, Show } from "solid-js";
 import type { TextFileProps } from "./textFilePaneState";
+import { createTextFilePane } from "./textFilePaneState";
 
 const mermaidViews = [
   { mode: "rendered", label: "Preview", icon: ViewIcon, hint: "View the rendered diagram" },

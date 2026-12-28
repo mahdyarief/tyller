@@ -3,9 +3,9 @@ import { commands } from "@/core/commands";
 import { hasFullAccess } from "@/core/remoteWorkspace";
 import { displayAgent } from "@/features/agents";
 import { sessionStatus } from "@/features/agents/monitor/activity";
-import { sshHosts } from "@/features/ssh/connections";
 import type { RulesPlace } from "@/features/orchestration/rules";
 import type { DetectedAgent } from "@/features/orchestration/WorkerPanel";
+import { sshHosts } from "@/features/ssh/connections";
 import { createEffect, createMemo, createRoot, createSignal } from "solid-js";
 
 /** The agents found in the Space, the approval bar and turning workers on. */

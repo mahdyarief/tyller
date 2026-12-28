@@ -24,8 +24,8 @@ import {
 import {
   createEffect,
   createSignal,
-  flush,
   For,
+  flush,
   onCleanup,
   Show,
   untrack,

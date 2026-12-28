@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   decodeFrames,
   encodeRequest,
@@ -6,6 +5,7 @@ import {
   PtyWireError,
   tokenBytes,
 } from "@/features/terminal/lib/ptyWire";
+import { describe, expect, it } from "vitest";
 import { decodeRequest, encodeFrames } from "../../lib/ptyWireFixtures";
 
 describe("PTY stream wire format", () => {

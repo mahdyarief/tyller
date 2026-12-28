@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
-import { MessageButton, messageLayout } from "./Composer";
-import { AgentPicker } from "./AgentPicker";
 import { pendingReply } from "../tests/fixtures/coordinator";
+import { AgentPicker } from "./AgentPicker";
+import { MessageButton, messageLayout } from "./Composer";
 
 afterEach(cleanup);
 

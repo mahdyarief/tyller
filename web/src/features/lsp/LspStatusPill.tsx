@@ -1,7 +1,10 @@
 import { commands } from "@/core/commands";
+import type { LspPreset } from "@/core/lspPresets";
+import { serverForLanguage } from "@/core/lspPresets";
 import { writeClipboardText } from "@/core/textClipboard";
-import { Popover } from "@/ui/popover";
+import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { Popover } from "@/ui/popover";
 import { toast } from "@/ui/toast";
 import {
   Cancel01Icon,
@@ -11,9 +14,6 @@ import {
   SourceCodeIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
-import type { LspPreset } from "@/core/lspPresets";
-import { serverForLanguage } from "@/core/lspPresets";
-import { Button } from "@/ui/button";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   createEffect,

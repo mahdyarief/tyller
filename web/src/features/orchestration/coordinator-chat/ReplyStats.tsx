@@ -1,7 +1,7 @@
-import { createSignal, type Element } from "solid-js";
-import { Tooltip } from "@/ui/tooltip";
 import type { ChatItem_Serialize } from "@/core/bindings";
 import { compactFormat } from "@/features/agents/usage/usageDisplay";
+import { Tooltip } from "@/ui/tooltip";
+import { createSignal, type Element } from "solid-js";
 import type { HistoryEntry } from "./history";
 
 const count = (n: number) => n.toLocaleString("en");

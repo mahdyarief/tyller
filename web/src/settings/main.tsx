@@ -1,11 +1,11 @@
 import { installWindowErrorLogging } from "@/core/windowErrors";
 import "@/app/styles/globals.css";
-import { ThemeProvider } from "@/features/theme";
 import { SettingsWindow } from "@/features/settings";
-import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ThemeProvider } from "@/features/theme";
 import WindowOverlays from "@/ui/window-overlays";
 import { render } from "@solidjs/web";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 installWindowErrorLogging();
 const root = document.getElementById("settings-root");

@@ -1,4 +1,3 @@
-import { watchDesktopControl } from "./lib/desktopViewer";
 import { reportError } from "@/app/close";
 import {
   type CloseTarget,
@@ -7,10 +6,8 @@ import {
   type SpaceView_Serialize,
   type WorkspaceEnv,
 } from "@/core/commands";
-import type { PaneContentRegistry } from "@/features/panes";
-import type { BeginEditorNavigation } from "@/features/panes";
-import { toast } from "@/ui/toast";
 import { quotePathArg, shellDialect } from "@/core/shellQuote";
+import type { BeginEditorNavigation, PaneContentRegistry } from "@/features/panes";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import {
   clearGhosttySession,
@@ -20,6 +17,7 @@ import {
   pasteIntoGhosttySession,
 } from "@/features/terminal/ghostty/ghosttySession";
 import type { TerminalSearchController } from "@/features/terminal/search/TerminalSearchController";
+import { toast } from "@/ui/toast";
 import {
   type Accessor,
   createSignal,
@@ -29,8 +27,9 @@ import {
   onSettled,
   untrack,
 } from "solid-js";
-import { createAgentGroupLauncher } from "./launchAgentGroup";
 import type { WorkerEnd } from "./EndedTerminal";
+import { createAgentGroupLauncher } from "./launchAgentGroup";
+import { watchDesktopControl } from "./lib/desktopViewer";
 import { TerminalPane, type TerminalPaneHandle } from "./TerminalPane";
 import { createTerminalFileDrop } from "./terminalFileDrop";
 

@@ -1,4 +1,3 @@
-import { Disclosure } from "@/ui/disclosure";
 import {
   agentSettings,
   connectAgentSettings,
@@ -7,25 +6,25 @@ import {
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { AlertDialog, Dialog } from "@/ui/dialog";
+import { Disclosure } from "@/ui/disclosure";
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { CARD, SettingGroup, SettingsError } from "../SettingsForm";
-
+import { ToolForm } from "./McpToolForm";
+import type { View } from "./mcpTools";
+import { EMPTY, resultText, summary } from "./mcpTools";
+import { ToolActions, ToolComparison } from "./ToolComparison";
+import { createToolStatus, ToolStatus } from "./ToolStatus";
 import {
-  type ToolChange,
-  type SaveResult,
-  type Undo,
-  type ToolConfig,
-  PRESETS,
   fileLabel,
+  PRESETS,
+  type SaveResult,
+  type ToolChange,
+  type ToolConfig,
   toolRows,
   toolTargets,
+  type Undo,
 } from "./tools";
-import { EMPTY, resultText, summary } from "./mcpTools";
-import type { View } from "./mcpTools";
-import { ToolComparison, ToolActions } from "./ToolComparison";
-import { ToolForm } from "./McpToolForm";
-import { createToolStatus, ToolStatus } from "./ToolStatus";
 
 /** The extra tools (MCP servers) of the agents in one project. */
 export function McpManager(props: { spaceId: string }) {

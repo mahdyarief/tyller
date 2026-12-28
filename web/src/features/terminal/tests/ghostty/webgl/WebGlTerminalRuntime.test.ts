@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { requestTerminalFrame } from "../../../ghostty/terminalAnimationFrame";
 import type {
   TerminalFontMetrics,
   TerminalGpuTheme,
 } from "../../../ghostty/gpu/terminalVisuals";
+import { requestTerminalFrame } from "../../../ghostty/terminalAnimationFrame";
+import type {
+  WebGlCellRenderer,
+  WebGlRendererProfile,
+} from "../../../ghostty/webgl/WebGlCellRenderer";
 import { WebGlPoolExhaustedError } from "../../../ghostty/webgl/WebGlPoolExhaustedError";
 import {
   MAX_WEBGL_RENDERER_SLOTS,
@@ -12,10 +16,6 @@ import {
   type WebGlRuntimeSurface,
   WebGlTerminalRuntime,
 } from "../../../ghostty/webgl/WebGlTerminalRuntime";
-import type {
-  WebGlRendererProfile,
-  WebGlCellRenderer,
-} from "../../../ghostty/webgl/WebGlCellRenderer";
 
 describe("WebGlTerminalRuntime", () => {
   it("uses one deadline for all panes and clears it when frames resume", () => {

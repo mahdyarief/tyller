@@ -1,8 +1,8 @@
-import { Disclosure } from "@/ui/disclosure";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
+import { Disclosure } from "@/ui/disclosure";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { providerName, formatMoney, plural, formatCount, compactFormat } from "./usageDisplay";
 import type { UsageSnapshot } from "./usageDisplay";
+import { compactFormat, formatCount, formatMoney, plural, providerName } from "./usageDisplay";
 
 type Row = UsageSnapshot["rows"][number];
 

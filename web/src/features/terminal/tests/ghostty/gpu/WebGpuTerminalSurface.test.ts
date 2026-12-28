@@ -1,9 +1,9 @@
+import { resetTerminalResizeGestureForTest } from "@/core/terminalResizeGesture";
 import {
   beginTerminalResizeInteraction,
   endTerminalResizeInteraction,
 } from "@/core/terminalResizeInteraction";
 import type { TerminalDamage } from "@/features/terminal/backend/contracts";
-import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   GhosttyGpuFrame,
   GhosttyTerminalModelApi,
@@ -14,13 +14,13 @@ import {
   SCREEN_UNIFORM_BYTES,
 } from "@/features/terminal/ghostty/gpu/shaders";
 import { TERMINAL_RIGHT_GUTTER_CSS_PX } from "@/features/terminal/ghostty/gpu/terminalFit";
+import { deriveFontMetrics } from "@/features/terminal/ghostty/gpu/terminalVisuals";
 import { WebGpuTerminalSurface } from "@/features/terminal/ghostty/gpu/WebGpuTerminalSurface";
 import {
   WebGpuWindowCanvas,
   type WindowCanvasPane,
 } from "@/features/terminal/ghostty/gpu/WebGpuWindowCanvas";
-import { deriveFontMetrics } from "@/features/terminal/ghostty/gpu/terminalVisuals";
-import { resetTerminalResizeGestureForTest } from "@/core/terminalResizeGesture";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const bridge = vi.hoisted(() => ({ runtime: {} as unknown, visible: true }));
 vi.mock(

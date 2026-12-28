@@ -1,10 +1,10 @@
-import { markdownMindMap, rememberMarkdownView } from "@/features/markdown/lib/markmapView";
-import { listenPreview } from "@/features/control/preview";
 import { commands, type Settings_Serialize } from "@/core/commands";
 import { parentDir } from "@/core/pathParent";
 import { IS_WINDOWS } from "@/core/platform";
 import { useTopic } from "@/core/state";
 import { isMarkdownPath, isMermaidPath } from "@/core/utils";
+import { listenPreview } from "@/features/control/preview";
+import { selectionReader } from "@/features/control/workspaceTools";
 import { SYNTAX_MAX_BYTES } from "@/features/editor/CodeEditor";
 import type {
   createFileDocument,
@@ -22,13 +22,14 @@ import {
   publishDiagnostics,
 } from "@/features/editor/lib/diagnosticsStore";
 import { createEditorLsp } from "@/features/lsp";
+import { markdownMindMap, rememberMarkdownView } from "@/features/markdown/lib/markmapView";
 import {
+  type MermaidMode,
+  mermaidView,
   pendingSplitLine,
   pendingSplitTabs,
-  splitTabs,
-  mermaidView,
   rememberMermaidView,
-  type MermaidMode,
+  splitTabs,
 } from "@/features/preview/splitIntent";
 import { toast } from "@/ui/toast";
 import { startCompletion } from "@codemirror/autocomplete";
@@ -46,7 +47,6 @@ import {
   SearchQuery,
   setSearchQuery,
 } from "@codemirror/search";
-import { selectionReader } from "@/features/control/workspaceTools";
 import { EditorView } from "@codemirror/view";
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import type {

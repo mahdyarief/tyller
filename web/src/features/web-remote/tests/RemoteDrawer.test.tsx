@@ -1,8 +1,7 @@
 // §8.3: backdrop, Escape and view selection all close the drawer.
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
-import { afterEach, expect, it, vi } from "vitest";
 import { createSignal, flush } from "solid-js";
-
+import { afterEach, expect, it, vi } from "vitest";
 import { RemoteDrawer } from "../RemoteDrawer";
 
 afterEach(cleanup);

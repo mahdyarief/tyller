@@ -1,4 +1,4 @@
-import { tooltipSurface, TooltipText } from "@/ui/tooltip-surface";
+import { TooltipText, tooltipSurface } from "@/ui/tooltip-surface";
 import { Positioner, Root } from "@kobalte/core/popper";
 import { render } from "@solidjs/web";
 

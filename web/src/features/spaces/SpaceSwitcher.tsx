@@ -10,8 +10,8 @@ import {
   createEffect,
   createSignal,
   createUniqueId,
-  lazy,
   Loading,
+  lazy,
   Show,
 } from "solid-js";
 

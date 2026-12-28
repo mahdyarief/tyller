@@ -1,10 +1,10 @@
 import { drivePathKey } from "@/core/desktopPaths";
-import type { Extension } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
 import { type LspPreset, serverById, serverForLanguage } from "@/core/lspPresets";
 import { pathToFileUri } from "@/features/lsp/lib/uri";
-import { CRASH_WINDOW_MS, MAX_CRASHES, MAX_SESSIONS_PER_PRESET, basename, firstLine, EVICTION_MIN_AGE_MS, CRASH_COOLDOWN_MS, IDLE_SHUTDOWN_MS, SHUTDOWN_TIMEOUT_MS } from "./sessionTypes";
-import type { Platform, Managed, Starting, LspDocHandle, LspTransport } from "./sessionTypes";
+import type { Extension } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import type { LspDocHandle, LspTransport, Managed, Platform, Starting } from "./sessionTypes";
+import { basename, CRASH_COOLDOWN_MS, CRASH_WINDOW_MS, EVICTION_MIN_AGE_MS, firstLine, IDLE_SHUTDOWN_MS, MAX_CRASHES, MAX_SESSIONS_PER_PRESET, SHUTDOWN_TIMEOUT_MS } from "./sessionTypes";
 
 export function createLspSessionController(platform: Platform) {
   const sessions = new Map<string, Managed>();
@@ -486,12 +486,4 @@ export function createLspSessionController(platform: Platform) {
   };
 }
 
-export type { LspSpawnConfig } from "./sessionTypes";
-
-export type { LspExitInfo } from "./sessionTypes";
-
-export type { LspTransport } from "./sessionTypes";
-
-export type { LspRuntimeSession } from "./sessionTypes";
-
-export type { LspDocHandle } from "./sessionTypes";
+export type { LspDocHandle, LspExitInfo, LspRuntimeSession, LspSpawnConfig, LspTransport } from "./sessionTypes";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { shortcutNotes } from "../../lib/shortcutConflicts";
 import { SHORTCUTS } from "../../shortcutCatalog";
 import type { KeyBinding, ShortcutId } from "../../shortcutTypes";
-import { shortcutNotes } from "../../lib/shortcutConflicts";
 
 const withUser = (user: Partial<Record<ShortcutId, KeyBinding[]>>) =>
   shortcutNotes(SHORTCUTS, user);

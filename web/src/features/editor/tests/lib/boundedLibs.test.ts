@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
 import { parseDelimitedPreview } from "@/features/editor/lib/csvPreview";
-import { saveFailure } from "@/features/editor/lib/saveFailure";
 import {
   base64ToArrayBuffer,
   validateOfficeArchive,
 } from "@/features/editor/lib/officeArchive";
+import { saveFailure } from "@/features/editor/lib/saveFailure";
 import { buildPreviewSheets, MAX_SHEETS } from "@/features/editor/lib/spreadsheetPreview";
+import { describe, expect, it } from "vitest";
 
 describe("csvPreview bounds", () => {
   it("caps rows and columns", () => {

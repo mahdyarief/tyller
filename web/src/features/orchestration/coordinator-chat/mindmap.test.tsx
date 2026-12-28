@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
+
+import type { ChatRecord_Serialize, ChatRequest } from "@/core/bindings";
+import { parseMarkmap } from "@/features/markdown/lib/markmap";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ChatRequest, ChatRecord_Serialize } from "@/core/bindings";
 import { CoordinatorChat } from "../CoordinatorChat";
 import type { WorkerSession } from "../WorkerPanel";
 import { record, reply } from "./fixtures";
 import { HistoryRow } from "./HistoryRow";
 import { rows } from "./history";
-import { parseMarkmap } from "@/features/markdown/lib/markmap";
 
 const api = vi.hoisted(() => ({ coordinatorChat: vi.fn(), fsStat: vi.fn() }));
 const [revision, publish] = createSignal(1);

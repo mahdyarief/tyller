@@ -3,9 +3,10 @@
 // this file exposes the branded shapes the terminal bridge consumes and
 // rejects with typed LifecycleError objects. Wire ids crossing JSON stay
 // strings; app PtyId is a checked u32 number. No JS-number casts of wire ids.
-import { invoke } from "@tauri-apps/api/core";
 
 import type { OpaqueId } from "@/features/terminal/lib/ptyLifecycleSeam";
+import { invoke } from "@tauri-apps/api/core";
+
 export type { OpaqueId };
 
 export type PaneKey = { spaceId: OpaqueId; paneId: OpaqueId };

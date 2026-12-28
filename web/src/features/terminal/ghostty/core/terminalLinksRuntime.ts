@@ -1,10 +1,10 @@
+import { LinkUnderlineOverlay } from "./LinkUnderlineOverlay";
+import { cellAtPoint } from "./linkCells";
+import { TerminalLinkInteraction } from "./TerminalLinkInteraction";
 import type {
   ActiveTerminalLinks,
   LazyTerminalLinksOptions,
 } from "./terminalLinkReplay";
-import { cellAtPoint } from "./linkCells";
-import { LinkUnderlineOverlay } from "./LinkUnderlineOverlay";
-import { TerminalLinkInteraction } from "./TerminalLinkInteraction";
 import { ViewportLinkResolver } from "./ViewportLinkResolver";
 
 /** The link machinery behind `LazyTerminalLinks`; imported on first use. */

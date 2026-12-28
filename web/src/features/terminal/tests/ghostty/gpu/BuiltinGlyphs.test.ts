@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { loadLazyBuiltin } from "../../../ghostty/gpu/builtin/lazyGlyphs";
 import {
   BuiltinGlyphRenderer,
   builtinGlyphSpec,
   builtinLineThickness,
   isBuiltinGlyph,
 } from "../../../ghostty/gpu/builtinGlyphs";
-import { loadLazyBuiltin } from "../../../ghostty/gpu/builtin/lazyGlyphs";
 import { deriveFontMetrics } from "../../../ghostty/gpu/terminalVisuals";
 
 // Sextants, octants and legacy computing shapes draw from code that loads on first use.

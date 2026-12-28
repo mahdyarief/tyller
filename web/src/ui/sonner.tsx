@@ -1,6 +1,6 @@
 import { toastEntries } from "@/ui/toast";
 import type { JSX } from "@solidjs/web";
-import { createMemo, lazy, Loading, Show } from "solid-js";
+import { createMemo, Loading, lazy, Show } from "solid-js";
 
 export { toast } from "@/ui/toast";
 

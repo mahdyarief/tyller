@@ -1,6 +1,7 @@
-import type { SearchTarget } from "@/core/searchTarget";
 import { WindowControls } from "@/app/WindowControls";
 import type { AgentEntity, AgentsSummary, PendingPermission } from "@/core/commands";
+import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
+import type { SearchTarget } from "@/core/searchTarget";
 import { NotificationBell } from "@/features/header/NotificationBell";
 import {
   SearchInline,
@@ -12,7 +13,6 @@ import {
   Settings01Icon,
   SidebarLeftIcon,
 } from "@hugeicons/core-free-icons";
-import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
 import { type Accessor, createSignal, type Element, onSettled } from "solid-js";
 
 export type WebDecision = { tabId: number; leafId: number; agent?: string; permission: PendingPermission };

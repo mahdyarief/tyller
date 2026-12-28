@@ -1,9 +1,9 @@
-import { DateInput } from "../date-input";
-import { NumberInput } from "../number-input";
-import { flush } from "solid-js";
-import { Disclosure } from "../disclosure";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { DateInput } from "../date-input";
+import { Disclosure } from "../disclosure";
+import { NumberInput } from "../number-input";
 import { Radio } from "../radio";
 
 afterEach(() => {

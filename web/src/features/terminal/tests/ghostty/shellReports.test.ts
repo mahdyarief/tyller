@@ -1,4 +1,3 @@
-import { ghosttyWasmPath } from "../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -8,6 +7,7 @@ import {
   PROMPT_PRESENTATION_WATCHDOG_MS,
   PromptPresentationGate,
 } from "../../ghostty/core/PromptPresentationGate";
+import { ghosttyWasmPath } from "../ghosttyWasmPath";
 
 vi.mock("@/core/platform", () => ({ IS_WINDOWS: true }));
 

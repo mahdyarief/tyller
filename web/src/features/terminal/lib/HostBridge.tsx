@@ -1,9 +1,9 @@
 import { commands } from "@/core/commands";
-import { isRemoteRuntime } from "@/lib/remoteRuntime";
 import { useTopic } from "@/core/state";
+import { isRemoteRuntime } from "@/lib/remoteRuntime";
 import { toast } from "@/ui/toast";
-import { createEffect, onCleanup } from "solid-js";
 import { listen } from "@tauri-apps/api/event";
+import { createEffect, onCleanup } from "solid-js";
 
 export function HostBridge() {
   const remote = isRemoteRuntime();

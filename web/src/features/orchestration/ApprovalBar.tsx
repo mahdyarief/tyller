@@ -1,10 +1,7 @@
-import { Checkbox } from "@/ui/checkbox";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { Portal } from "@solidjs/web";
-import { OpenCoordinator } from "./coordinatorTab";
-import { MessageForm } from "./WorkerHandoff";
-import Checkout from "./Checkout";
 import { Button } from "@/ui/button";
+import { Checkbox } from "@/ui/checkbox";
+import { Portal } from "@solidjs/web";
 import {
   createEffect,
   createSignal,
@@ -16,8 +13,11 @@ import {
 } from "solid-js";
 import { agentName, agentNames, TrustHint } from "./AgentSelect";
 import { ALLOW_AT_ONCE, ALLOW_TOTAL, approvalLabel, errorText, MAX_WORKERS } from "./approveGroup";
+import Checkout from "./Checkout";
+import { OpenCoordinator } from "./coordinatorTab";
 import StopRequests from "./StopRequests";
 import { TOOLS_NOTICE } from "./TaskRow";
+import { MessageForm } from "./WorkerHandoff";
 import { createSession } from "./workerSession";
 import { sessionKey, setBars, type WorkerSessionProps } from "./workerSessionModel";
 

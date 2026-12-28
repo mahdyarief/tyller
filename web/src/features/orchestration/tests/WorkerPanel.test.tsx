@@ -1,3 +1,4 @@
+import { choose } from "@/ui/tests/choose";
 import {
   cleanup,
   fireEvent,
@@ -7,13 +8,12 @@ import {
 } from "@solidjs/testing-library";
 import { createSignal, flush, onCleanup, Show } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { choose } from "@/ui/tests/choose";
+import { ApprovalMode } from "../ApprovalMode";
 import WorkerPanel, {
   type WorkerPanelProps,
   type WorkerRequest,
   type WorkerResult,
 } from "../WorkerPanel";
-import { ApprovalMode } from "../ApprovalMode";
 import { DISPLAY_FIELDS, HOST_KEYS, refuseUnknown } from "./hostMember";
 
 const topics = vi.hoisted(() => ({

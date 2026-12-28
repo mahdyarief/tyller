@@ -1,11 +1,10 @@
 import type { AppCards } from "@/app/appCards";
-import { listShells, remoteShellLoader } from "@/features/terminal/lib/shells";
 import { welcomeOpen } from "@/app/welcomeSeen";
 import {
   type CloseTarget,
   commands,
-  type ShellInfo,
   type Settings_Serialize,
+  type ShellInfo,
   type WorkspaceEnv,
 } from "@/core/commands";
 import { useStateStreamToken } from "@/core/state";
@@ -13,6 +12,7 @@ import { createAgentDecisionReadiness } from "@/features/agents";
 import { reportBrowserBellFocus } from "@/features/agents/lib/notify";
 import { activeTerminalCwd } from "@/features/input-bar";
 import { sshHosts, sshReadyEpochs } from "@/features/ssh/connections";
+import { listShells, remoteShellLoader } from "@/features/terminal/lib/shells";
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal } from "solid-js";
 

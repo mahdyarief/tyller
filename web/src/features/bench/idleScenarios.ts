@@ -1,5 +1,5 @@
-import { pause } from "./scenarioRun";
 import type { ScenarioRun } from "./scenarioRun";
+import { pause } from "./scenarioRun";
 
 /** Idle-wakeup probes: take away one suspected source of page-driven display refreshes. */
 const IDLE_PROBE_CSS: Record<string, string> = {

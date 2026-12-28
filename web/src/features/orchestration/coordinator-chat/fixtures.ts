@@ -1,8 +1,8 @@
-import { coordinatorReply } from "../tests/fixtures/coordinator";
 import type {
   ChatRecord_Serialize,
   ChatSnapshot_Serialize,
 } from "@/core/bindings";
+import { coordinatorReply } from "../tests/fixtures/coordinator";
 export function record(
   seq: number,
   text: string,

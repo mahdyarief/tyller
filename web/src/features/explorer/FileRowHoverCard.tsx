@@ -1,10 +1,10 @@
 import { Content, Portal, Root } from "@kobalte/core/popover";
 import {
-  type Element,
-  Show,
   createEffect,
   createSignal,
+  type Element,
   onCleanup,
+  Show,
 } from "solid-js";
 
 export type GitStatusCode = "M" | "A" | "D" | "U" | "R";

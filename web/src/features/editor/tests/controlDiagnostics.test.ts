@@ -2,11 +2,11 @@ import { flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
   clearDiagnostics,
+  type DiagnosticItem,
+  type DiagnosticsScope,
   diagnosticsByPath,
   publishDiagnostics,
   readDiagnostics,
-  type DiagnosticItem,
-  type DiagnosticsScope,
 } from "../lib/diagnosticsStore";
 
 const MAX_PAGE_BYTES = 24 * 1024;

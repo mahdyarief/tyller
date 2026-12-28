@@ -146,7 +146,7 @@ Types: `feat`, `fix`, `chore`, `docs`, `perf`, `refactor`, `test`, `build`, `ci`
 
 Common scopes: `terminal`, `editor`, `explorer`, `pty`, `agents`, `settings`, `tabs`, `shortcuts`, `ui`, `git`, `preview`, `windows`, `linux`, `macos`, `wsl`.
 
-Within a PR, individual commit messages can be free-form (they get squashed or grouped).
+CI checks each non-merge commit in a PR against the same types. Release bumps such as `Bump version to 1.2.0` are also accepted.
 
 **Fill out the PR template.** Include: what changed, why, how you tested. Screenshots/GIFs for UI changes. "Tested manually by ..." is the bare minimum.
 

@@ -1,10 +1,10 @@
-import { Icon } from "@/ui/icon";
 import { homeRelativePath } from "@/core/homeRelativePath";
+import { Icon } from "@/ui/icon";
 import "@/features/terminal/block/block.css";
-import { Clock01Icon, CommandLineIcon } from "@hugeicons/core-free-icons";
 import type { PositionedBlock, VisibleBlocks } from "@/features/terminal/block/lib/blockTypes";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
 import { ghosttyBlockCellHeight, submitToGhosttySession } from "@/features/terminal/ghostty/ghosttySession";
+import { Clock01Icon, CommandLineIcon } from "@hugeicons/core-free-icons";
 import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createSignal, For, flush, onSettled, Show, untrack } from "solid-js";
 import { BlockSearch, Toolbar, Watermark } from "./TerminalBlockChrome";

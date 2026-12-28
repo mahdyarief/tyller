@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { nativeImage, upload } from "./transfer";
+
 const api = vi.hoisted(() => ({
   invoke: vi.fn(),
   ptyPasteImage: vi.fn(),

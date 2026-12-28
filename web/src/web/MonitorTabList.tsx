@@ -1,9 +1,8 @@
-import { createSignal, For, Show } from "solid-js";
 import { displayAgent } from "@/features/agents/lib/format";
-import { panes, type RemotePane, type RemoteTab } from "./tabs";
+import { createSignal, For, Show } from "solid-js";
 import {
-  type Group,
   attentionCount,
+  type Group,
   groupAccent,
   needsCloseConfirm,
   readStorage,
@@ -12,6 +11,7 @@ import {
   spaceInitial,
   tabKey,
 } from "./monitorTabs";
+import { panes, type RemotePane, type RemoteTab } from "./tabs";
 
 const STATE_LABEL: Record<string, string> = {
   working: "running",

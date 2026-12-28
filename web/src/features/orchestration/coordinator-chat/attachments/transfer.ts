@@ -1,9 +1,9 @@
-import { invoke } from "@tauri-apps/api/core";
 import {
-  commands,
   type ChatReply_Serialize,
   type ChatRequest,
+  commands,
 } from "@/core/bindings";
+import { invoke } from "@tauri-apps/api/core";
 import { chatRequest } from "../chatRequest";
 
 export type Scope = Pick<ChatRequest, "spaceId" | "activationEpoch">;

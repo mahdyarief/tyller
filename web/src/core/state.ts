@@ -9,9 +9,9 @@ import {
   createTopicStream,
   type EntityPatch,
   isRecord,
-  selectStateTransport,
   type StateTransportSource,
   type StateValue,
+  selectStateTransport,
 } from "./stream";
 
 function createTopic() {

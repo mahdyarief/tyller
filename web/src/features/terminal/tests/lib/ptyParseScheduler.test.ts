@@ -1,5 +1,5 @@
-import { afterEach, expect, it, vi } from "vitest";
 import { schedulePtyParse } from "@/features/terminal/lib/ptyParseScheduler";
+import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => vi.unstubAllGlobals());
 

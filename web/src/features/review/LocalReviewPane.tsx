@@ -20,15 +20,17 @@ import { For, Match, Show, Switch } from "solid-js";
 import { Counts, FileDiff } from "./FileDiff";
 import { gaveUpText, STATUS_LETTER, turnLabel } from "./model";
 import { RestoreDialog } from "./RestoreDialog";
-import { createLocalReview } from "./reviewState";
 import type { ReviewPaneProps } from "./reviewState";
+import { createLocalReview } from "./reviewState";
+
 const VIEWS = [
   ["turn", "Turn", "What one agent turn changed"],
   ["new", "New", "Everything since you last marked it reviewed"],
   ["uncommitted", "Uncommitted", "Everything not committed yet"],
   ["branch", "Branch", "Everything this branch changed"],
 ] as const;
-import { Strip, LeftOut } from "./ReviewNotices";
+
+import { LeftOut, Strip } from "./ReviewNotices";
 
 export function LocalReviewPane(props: ReviewPaneProps) {
   const reviewState: ReturnType<typeof createLocalReview> = createLocalReview(props);

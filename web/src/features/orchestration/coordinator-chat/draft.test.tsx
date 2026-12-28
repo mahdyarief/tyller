@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { ChatRequest } from "@/core/bindings";
 import {
   cleanup,
   fireEvent,
@@ -6,9 +8,8 @@ import {
   screen,
   waitFor,
 } from "@solidjs/testing-library";
-import { afterEach, expect, it, vi } from "vitest";
 import { flush } from "solid-js";
-import type { ChatRequest } from "@/core/bindings";
+import { afterEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
 import { composerDraft } from "./draft";
 import { reply } from "./fixtures";

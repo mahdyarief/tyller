@@ -1,7 +1,7 @@
-import { place } from "./attachments/markers";
 import { listenNativePaths, registerPathTarget } from "@/core/pathDrop";
 import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
 import { createEffect, createSignal } from "solid-js";
+import { place } from "./attachments/markers";
 
 export function blockFileNavigation(event: DragEvent) {
   if (event.dataTransfer?.types.includes("Files")) {

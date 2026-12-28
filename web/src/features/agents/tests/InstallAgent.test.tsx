@@ -1,11 +1,11 @@
-import { InstallAgent } from "../InstallAgent";
 import { saveAgentSettings } from "@/features/agents";
 import { DEFAULT_AGENT_SETTINGS } from "@/features/agents/lib/profiles";
 import { hostBuiltins } from "@/features/agents/tests/hostAgents";
-import { invoke } from "@tauri-apps/api/core";
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
+import { invoke } from "@tauri-apps/api/core";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { InstallAgent } from "../InstallAgent";
 
 const host = vi.hoisted(() => ({
   npm: true,

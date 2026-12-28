@@ -1,15 +1,6 @@
 import { ensureMonoFontsLoaded } from "@/core/fonts";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { loadSessionRenderer } from "@/features/terminal/ghostty/loadSessionRenderer";
-import {
-  fontSpecKey,
-  measureTerminalFont,
-  readTerminalGpuTheme,
-  rgbToInt,
-  type TerminalFontSpec,
-} from "./gpu/terminalVisuals";
-import { TextTerminalSurface } from "./TextTerminalSurface";
-import type { WebGlTerminalSurface } from "./webgl/WebGlTerminalSurface";
 import { applyBlockInputMode, createGhosttyInput, focusSessionSurface } from "./ghosttySessionInput";
 import {
   type GhosttySession,
@@ -21,6 +12,15 @@ import {
   sessionFailure,
   toError,
 } from "./ghosttySessionTypes";
+import {
+  fontSpecKey,
+  measureTerminalFont,
+  readTerminalGpuTheme,
+  rgbToInt,
+  type TerminalFontSpec,
+} from "./gpu/terminalVisuals";
+import { TextTerminalSurface } from "./TextTerminalSurface";
+import type { WebGlTerminalSurface } from "./webgl/WebGlTerminalSurface";
 
 export function updateCursorOptions(
   session: GhosttySession,

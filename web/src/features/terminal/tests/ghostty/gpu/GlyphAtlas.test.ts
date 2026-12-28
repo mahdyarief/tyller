@@ -1,3 +1,4 @@
+import { TerminalGlyphMap } from "@/features/terminal/ghostty/gpu/TerminalGlyphMap";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ATLAS_FULL,
@@ -8,7 +9,6 @@ import {
   GLYPH_ENTRY_WORDS,
   GlyphAtlas,
 } from "../../../ghostty/gpu/GlyphAtlas";
-import { TerminalGlyphMap } from "@/features/terminal/ghostty/gpu/TerminalGlyphMap";
 import { deriveFontMetrics } from "../../../ghostty/gpu/terminalVisuals";
 
 const METRICS = deriveFontMetrics(

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { ChatRequest } from "@/core/bindings";
 import {
   cleanup,
   fireEvent,
@@ -10,7 +12,6 @@ import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
 import { record, reply } from "./fixtures";
-import type { ChatRequest } from "@/core/bindings";
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock("@/core/bindings", () => ({ commands: { coordinatorChat: request } }));

@@ -1,10 +1,10 @@
 import { leafAt } from "@/core/terminalSurfaceTarget";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
+import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import {
   encodeTerminalPaste,
   encodeTerminalSubmission,
 } from "@/features/terminal/ghostty/input/terminalInputEncoding";
-import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
 import { toast } from "@/ui/toast";
 import { createSignal } from "solid-js";

@@ -2,10 +2,10 @@ import type {
   SpaceView_Serialize,
   WorkspaceView_Serialize,
 } from "@/core/commands";
-import { useTopic } from "@/core/state";
 import { setRenderedWorkspaceStamp } from "@/core/commands";
 import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
+import { useTopic } from "@/core/state";
 import { createEffect, createMemo, mapArray } from "solid-js";
 
 export function workspaceTopics(

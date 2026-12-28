@@ -4,9 +4,9 @@ import { places, rememberPlace } from "@/features/explorer/lib/places";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { createExplorerDrag } from "./drag";
 import type { ExplorerProps } from "./ExplorerTree";
-import type { createExplorerState } from "./explorerState";
 import type { createExplorerOperations } from "./explorerOperations";
 import { SLOW_MS } from "./explorerScope";
+import type { createExplorerState } from "./explorerState";
 
 export function createExplorerLifecycle(props: ExplorerProps, state: ReturnType<typeof createExplorerState>, operations: ReturnType<typeof createExplorerOperations>) {
   const { enabled, query, edit, isDirectory, windows, root, selected, select, names, reportError, expanded, expand, setContextOpen, setEdit, shownMeta, node, token, explorer, liveId, tree, setSelected, anchor, setAnchor, keyPath, placeKey, search, focusTree, selectWhenListed, setSelectWhenListed, scrollTo, reveal, setReveal, held, closeSearch, setSearch, spaceId } = state;

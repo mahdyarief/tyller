@@ -1,7 +1,7 @@
-import { layoutTable } from "./tableImage";
-import type { TableImageData } from "./tableImage";
 import { pngSize, TABLE_TOO_LARGE_MESSAGE } from "./mermaidExport";
 import { canvasToPngBlob } from "./pngClipboard";
+import type { TableImageData } from "./tableImage";
+import { layoutTable } from "./tableImage";
 
 export type TableTheme = {
   background: string;

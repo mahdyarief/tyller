@@ -3,18 +3,26 @@ import {
   type Settings_Serialize,
   type WorkspaceEnv,
 } from "@/core/commands";
-import { runScopeHandlers } from "@codemirror/view";
 import { IS_MAC, IS_WINDOWS } from "@/core/platform";
-import { useTopic } from "@/core/state";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
+import { useTopic } from "@/core/state";
 import { completeShellPath } from "@/features/terminal/block/lib/completeShellPath";
 import type { BlockMode } from "@/features/terminal/block/lib/modeMachine";
-import { shellPasteChange } from "@/features/terminal/block/lib/shellPaste";
 import {
   createShellEditor,
   shellPlaceholder,
 } from "@/features/terminal/block/lib/shellEditorCore";
+import { shellPasteChange } from "@/features/terminal/block/lib/shellPaste";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
+import {
+  copyNativeSelectionForLeaf,
+  focusGhosttySession,
+  ghosttyCwdForLeaf,
+  ghosttySelectionForLeaf,
+  interruptGhosttySession,
+  queuePromptPaste,
+  submitToGhosttySession,
+} from "@/features/terminal/ghostty/ghosttySession";
 import {
   clipboardShortcut,
   isSmartCopy,
@@ -27,18 +35,10 @@ import {
 } from "@/features/terminal/lib/terminalClipboard";
 import { toast } from "@/ui/toast";
 import {
-  copyNativeSelectionForLeaf,
-  focusGhosttySession,
-  ghosttyCwdForLeaf,
-  ghosttySelectionForLeaf,
-  interruptGhosttySession,
-  queuePromptPaste,
-  submitToGhosttySession,
-} from "@/features/terminal/ghostty/ghosttySession";
-import {
   interruptRemoteCommand,
   submitRemoteCommand,
 } from "@/web/terminal/remoteFileDrop";
+import { runScopeHandlers } from "@codemirror/view";
 import {
   createEffect,
   createMemo,

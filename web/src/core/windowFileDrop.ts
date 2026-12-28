@@ -1,4 +1,4 @@
-import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
+import { type DragDropEvent, getCurrentWebview } from "@tauri-apps/api/webview";
 
 type Subscriber = {
   receive(payload: DragDropEvent): void;

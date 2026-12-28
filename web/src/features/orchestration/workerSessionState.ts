@@ -2,8 +2,8 @@ import { errorMessage } from "@/core/errorMessage";
 import { keyedTopic } from "@/core/keyedTopic";
 import { useTopic } from "@/core/state";
 import { createEffect, createSignal, onSettled, untrack } from "solid-js";
-import { sessionKey, continues, groupVersion, groupStore, setGroupVersion, seenGroups, staleSeen, mergeCatalog, flights } from "./workerSessionModel";
-import type { WorkerSessionProps, WorkerResult, Run, Team, Continuing, GroupReview, Member } from "./workerSessionModel";
+import type { Continuing, GroupReview, Member, Run, Team, WorkerResult, WorkerSessionProps } from "./workerSessionModel";
+import { continues, flights, groupStore, groupVersion, mergeCatalog, seenGroups, sessionKey, setGroupVersion, staleSeen } from "./workerSessionModel";
 
 export function createWorkerSessionState(props: WorkerSessionProps, syncHeldGroup: (result: WorkerResult) => void) {
   const scope = untrack(() => ({

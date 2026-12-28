@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
 import type { WorkspaceEnv } from "@/core/commands";
+import { invoke } from "@tauri-apps/api/core";
 
 /** Downloads a file the terminal produced. Session-scoped like upload. */
 export async function downloadFile(

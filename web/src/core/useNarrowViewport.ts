@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, type Accessor } from "solid-js";
+import { type Accessor, createSignal, onCleanup } from "solid-js";
 
 export const NARROW_QUERY = "(max-width: 767px)";
 const COARSE_QUERY = "(pointer: coarse)";

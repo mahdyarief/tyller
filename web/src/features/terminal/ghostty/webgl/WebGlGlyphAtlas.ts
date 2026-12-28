@@ -11,7 +11,6 @@ import {
   builtinLineThickness,
   isBuiltinGlyph,
 } from "../gpu/builtinGlyphs";
-import { hasIntrinsicColor } from "../gpu/glyphColor";
 import {
   drawGlyph,
   isExtendedSymbol,
@@ -19,18 +18,19 @@ import {
   layoutGlyph,
   placeGlyph,
 } from "../gpu/GlyphPlacement";
+import { hasIntrinsicColor } from "../gpu/glyphColor";
 import { SkylineAtlasAllocator } from "../gpu/SkylineAtlasAllocator";
 import { fontCss, type TerminalFontMetrics } from "../gpu/terminalVisuals";
 import {
   ATLAS_SIZE,
   COLOR_ATLAS_SIZE,
+  createAtlasTextures,
   type DirtyRectangle,
   GLYPH_PADDING,
+  mergeDirty,
   NULL_GLYPH,
   RASTER_SIZE,
   type WebGlGlyphEntry,
-  createAtlasTextures,
-  mergeDirty,
 } from "./webGlAtlasTextures";
 
 export type { WebGlGlyphEntry } from "./webGlAtlasTextures";

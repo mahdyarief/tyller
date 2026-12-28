@@ -4,8 +4,8 @@ import { reportError } from "@/app/close";
 import { commands } from "@/core/commands";
 import {
   installShortcuts,
-  type ShortcutHandlers,
   SHELL_KEYS,
+  type ShortcutHandlers,
   shellShortcutDisabled,
   shortcutLabel,
   tabDigit,

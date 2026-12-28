@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import {
+  resolveRemoteContext,
+  resolveRemoteWorkspace,
+} from "@/core/remoteResolve";
+import { setRemoteContext } from "@/core/remoteWorkspace";
+import { useExplorer } from "@/features/explorer/useExplorer";
+import {
   cleanup,
   fireEvent,
   render,
@@ -10,22 +16,16 @@ import { render as mount } from "@solidjs/web";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  type Device,
+  documentQuery,
   normalizeDevice,
   RemoteError,
   requestTabAction,
   sendInput,
   sendResize,
-  documentQuery,
-  type Device,
 } from "../api";
-import { createTabsSnapshot } from "../tabs";
 import RemoteApp, { UNASSIGNED_MESSAGE } from "../RemoteApp";
-import { setRemoteContext } from "@/core/remoteWorkspace";
-import {
-  resolveRemoteContext,
-  resolveRemoteWorkspace,
-} from "@/core/remoteResolve";
-import { useExplorer } from "@/features/explorer/useExplorer";
+import { createTabsSnapshot } from "../tabs";
 import { NO_MODS, TypingBar } from "../terminal/TypingBar";
 
 const read = (p: string) => readFileSync(p, "utf8");

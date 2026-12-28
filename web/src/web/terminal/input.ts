@@ -1,7 +1,7 @@
+import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import { buildKeyEvent } from "@/features/terminal/ghostty/input/keyRouting";
 import { KEY_MAP } from "@/features/terminal/ghostty/input/keyTable";
 import { encodeTerminalPaste } from "@/features/terminal/ghostty/input/terminalInputEncoding";
-import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import { KeyAction } from "@tyller/ghostty-core/protocol";
 import { applyStickyMods, type StickyMods } from "./namedKey";
 

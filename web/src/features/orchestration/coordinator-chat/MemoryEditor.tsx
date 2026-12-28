@@ -1,11 +1,10 @@
-import { Disclosure } from "@/ui/disclosure";
-import { EditorView } from "@codemirror/view";
-import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
-import { Select } from "@/ui/select";
 import { CodeEditor } from "@/features/editor/CodeEditor";
-import { renderChatText } from "./ChatMarkdown";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { Disclosure } from "@/ui/disclosure";
+import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
+import { Select } from "@/ui/select";
+import { EditorView } from "@codemirror/view";
 import {
   createEffect,
   createSignal,
@@ -14,6 +13,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { renderChatText } from "./ChatMarkdown";
 import type { DocumentReply, Memory } from "./Memory";
 
 function Preview(props: { text: string }) {

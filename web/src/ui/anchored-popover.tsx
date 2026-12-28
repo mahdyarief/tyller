@@ -1,7 +1,7 @@
 import { cn } from "@/core/utils";
-import { Placement, floatingSurface } from "@/ui/popover-styles";
-import { Root, Portal, Content } from "@kobalte/core/popover";
-import { onSettled, untrack, type Element } from "solid-js";
+import { floatingSurface, Placement } from "@/ui/popover-styles";
+import { Content, Portal, Root } from "@kobalte/core/popover";
+import { type Element, onSettled, untrack } from "solid-js";
 
 export default function AnchoredPopover(props: {
   anchor: HTMLElement;

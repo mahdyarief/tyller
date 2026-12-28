@@ -3,12 +3,12 @@ import { FileIcon, FolderIcon } from "@/ui/file-icon";
 import { Icon } from "@/ui/icon";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, Show } from "solid-js";
-import { InlineName } from "./InlineName";
-import { FileRowHoverCard, GIT_TEXT } from "./FileRowHoverCard";
-import { isLoading, type Row } from "./tree";
 import type { ExplorerProps } from "./ExplorerTree";
-import type { createExplorerState } from "./explorerState";
 import type { createExplorerLifecycle } from "./explorerLifecycle";
+import type { createExplorerState } from "./explorerState";
+import { FileRowHoverCard, GIT_TEXT } from "./FileRowHoverCard";
+import { InlineName } from "./InlineName";
+import { isLoading, type Row } from "./tree";
 
 export function createExplorerRows(props: ExplorerProps, state: ReturnType<typeof createExplorerState>, lifecycle: ReturnType<typeof createExplorerLifecycle>) {
   const { root, explorer, names, isDirectory, expanded, edit, selected, node, shownMeta, rowId, held, focusTree, selectWithModifiers, expand, setEdit, finishEdit } = state;

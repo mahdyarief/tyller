@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+
+import * as markdown from "@/features/markdown/markdownContent";
 import { cleanup, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import * as markdown from "@/features/markdown/markdownContent";
 import { ChatMarkdown } from "./ChatMarkdown";
 
 afterEach(() => {

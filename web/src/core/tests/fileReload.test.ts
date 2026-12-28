@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCoalescer, touchesPath, type Timers } from "../fileReload";
+import { createCoalescer, type Timers, touchesPath } from "../fileReload";
 
 function fakeTimers() {
   let time = 0;

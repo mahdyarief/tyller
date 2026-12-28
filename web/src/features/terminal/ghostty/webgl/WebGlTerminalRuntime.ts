@@ -1,20 +1,20 @@
-import { SurfaceFramePacer } from "@/features/terminal/ghostty/SurfaceFramePacer";
-import { requestTerminalFrame } from "@/features/terminal/ghostty/terminalAnimationFrame";
 import {
   subscribeWindowPresentation,
   terminalWindowPresentation,
 } from "@/core/windowPresentation";
+import { SurfaceFramePacer } from "@/features/terminal/ghostty/SurfaceFramePacer";
+import { requestTerminalFrame } from "@/features/terminal/ghostty/terminalAnimationFrame";
 import {
   bindTerminalWindowFocus,
   terminalFrameIntervalMs,
   terminalWindowFocused,
 } from "../../../../core/renderScheduling";
-import { WebGlPoolExhaustedError } from "./WebGlPoolExhaustedError";
 import {
   rendererProfileKey,
-  type WebGlRendererProfile,
   WebGlCellRenderer,
+  type WebGlRendererProfile,
 } from "./WebGlCellRenderer";
+import { WebGlPoolExhaustedError } from "./WebGlPoolExhaustedError";
 
 /**
  * Live WebGL contexts the pool holds. Chromium and WebKit drop the oldest context of a page

@@ -10,8 +10,8 @@ import { Icon } from "@/ui/icon";
 import { Cancel01Icon, type Delete02Icon } from "@hugeicons/core-free-icons";
 import type { JSX } from "@solidjs/web";
 import { Show, untrack } from "solid-js";
-import { edgeFor } from "./spaceListState";
 import type { Source, Target } from "./spaceListState";
+import { edgeFor } from "./spaceListState";
 
 const colors = [
   "oklch(0.62 0.17 254)",

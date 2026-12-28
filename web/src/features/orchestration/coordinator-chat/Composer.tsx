@@ -1,13 +1,13 @@
 import "./attachments/markers.css";
-import { erase, marker, parts } from "./attachments/markers";
-import { completion } from "./Completion";
-import type { InputContext } from "./commands";
-import type { Intake } from "./attachments/intake";
-import { composerDrop } from "./pathDrop";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ArrowUp02Icon, StopCircleIcon } from "@hugeicons/core-free-icons";
 import { createEffect, Show } from "solid-js";
+import type { Intake } from "./attachments/intake";
+import { erase, marker, parts } from "./attachments/markers";
+import { completion } from "./Completion";
+import type { InputContext } from "./commands";
+import { composerDrop } from "./pathDrop";
 
 export function messageLayout(width: number, height: number, line: number) {
   return {

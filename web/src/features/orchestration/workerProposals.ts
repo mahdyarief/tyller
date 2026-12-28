@@ -4,10 +4,10 @@ import {
   newRequestId,
   withoutShown,
 } from "./approveGroup";
-import type { createWorkerSessionState } from "./workerSessionState";
 import type { createWorkerRequests } from "./workerRequests";
+import type { GroupReview, Member, Team } from "./workerSessionModel";
 import { flights } from "./workerSessionModel";
-import type { Member, GroupReview, Team } from "./workerSessionModel";
+import type { createWorkerSessionState } from "./workerSessionState";
 
 export function createProposalActions(session: ReturnType<typeof createWorkerSessionState>, requests: ReturnType<typeof createWorkerRequests>) {
   const { setConfirmStop, setBusy, setError, group, setGroup, send, scope, applyResult, setRuns, forgetShown, setCatalog, refreshShown, setShown, relist, key, catalog, setConfig } = session;

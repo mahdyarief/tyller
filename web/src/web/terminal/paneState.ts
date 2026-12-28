@@ -1,11 +1,13 @@
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
+import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
 import type { GhosttyBlocks } from "@/features/terminal/ghostty/GhosttyBlocks";
-import { WheelAccumulator } from "@/features/terminal/ghostty/input/terminalWheel";
 import { fitTerminalViewport } from "@/features/terminal/ghostty/gpu/terminalFit";
 import type { TerminalFontMetrics } from "@/features/terminal/ghostty/gpu/terminalVisuals";
+import { WheelAccumulator } from "@/features/terminal/ghostty/input/terminalWheel";
 import type { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { sendResize } from "../api";
+import { createSlow } from "./Connecting";
 import type { RemoteTerminalFeed } from "./feed";
 import { NO_MODS, type StickyMods } from "./namedKey";
 import { setRemotePtyFocus, setRemotePtyModel } from "./remoteFileDrop";
@@ -18,8 +20,6 @@ import {
   resizeToSend,
   ZOOM_KEY,
 } from "./view";
-import { createSlow } from "./Connecting";
-import type { TerminalLinkHit } from "@/features/terminal/ghostty/core/terminalLinks";
 
 /** The longest wait for the shell to take this pane's size. */
 const FIT_MS = 400;

@@ -1,8 +1,8 @@
-import { commands } from "@/core/commands";
 import type { WorkspaceEnv } from "@/core/commands";
+import { commands } from "@/core/commands";
 import { FileMedia } from "@/features/editor/FileMedia";
-import { cleanup, render } from "@solidjs/testing-library";
 import { installWindowActivity } from "@/features/theme/windowActivity";
+import { cleanup, render } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 

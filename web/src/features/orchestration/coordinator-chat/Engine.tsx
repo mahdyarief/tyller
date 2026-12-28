@@ -1,24 +1,24 @@
-import { ContextRing, measuredWindow } from "./ContextUsage";
-import { Disclosure } from "@/ui/disclosure";
-import { Checkbox } from "@/ui/checkbox";
-import { Radio } from "@/ui/radio";
 import type {
   ChatAccess_Serialize as Access,
-  ChatChoice_Serialize as Choice,
   ChatAgent_Serialize as Agent,
   ChatAction,
   ChatEngine,
   ChatRecord_Serialize,
   ChatReply_Serialize,
   ChatSnapshot_Serialize,
+  ChatChoice_Serialize as Choice,
   Sharing,
 } from "@/core/bindings";
-import { AgentPicker, choiceLabel } from "./AgentPicker";
-import { Dialog } from "@/ui/dialog";
-import { createSignal, createEffect, For, Show, untrack } from "solid-js";
 import { Button } from "@/ui/button";
-import { Readiness } from "./Policy";
+import { Checkbox } from "@/ui/checkbox";
+import { Dialog } from "@/ui/dialog";
+import { Disclosure } from "@/ui/disclosure";
+import { Radio } from "@/ui/radio";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { AgentPicker, choiceLabel } from "./AgentPicker";
+import { ContextRing, measuredWindow } from "./ContextUsage";
 import { describe } from "./history";
+import { Readiness } from "./Policy";
 
 export function name(engine: ChatEngine, agents?: Agent[]) {
   return agents?.find((agent) => agent.id === engine)?.label ?? engine;

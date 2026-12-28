@@ -1,6 +1,6 @@
-import { SearchInput } from "@/ui/search-input";
-import { Icon } from "@/ui/icon";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
+import { Icon } from "@/ui/icon";
+import { SearchInput } from "@/ui/search-input";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 

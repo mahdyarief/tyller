@@ -1,11 +1,11 @@
-import { Disclosure } from "@/ui/disclosure";
-import { Radio } from "@/ui/radio";
-import { Input } from "@/ui/input";
-import { Textarea } from "@/ui/textarea";
-import { text, lines, envText, parseEnv, summary } from "./mcpTools";
 import { Checkbox } from "@/ui/checkbox";
-import { type Element, For, Show, createSignal } from "solid-js";
+import { Disclosure } from "@/ui/disclosure";
+import { Input } from "@/ui/input";
+import { Radio } from "@/ui/radio";
+import { Textarea } from "@/ui/textarea";
+import { createSignal, type Element, For, Show } from "solid-js";
 import { Field } from "../SettingsForm";
+import { envText, lines, parseEnv, summary, text } from "./mcpTools";
 import type { ToolEntry } from "./tools";
 
 export function CheckRow(props: {

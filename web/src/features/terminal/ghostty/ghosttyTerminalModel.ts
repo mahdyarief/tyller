@@ -4,14 +4,14 @@ import type {
   TerminalModel,
   TerminalRowRange,
 } from "@/features/terminal/backend/contracts";
+import type { TerminalCellReader } from "@/features/terminal/ghostty/core/packedCells";
+import type { ViewportLinkSource } from "@/features/terminal/ghostty/core/ViewportLinkResolver";
 import type { TyllerGhosttyGpuGlyph } from "@tyller/ghostty-core/adapted";
 import type {
   GhosttyTerminalConfig,
   GhosttyTerminalEvent,
   KeyEvent,
 } from "@tyller/ghostty-core/protocol";
-import type { TerminalCellReader } from "@/features/terminal/ghostty/core/packedCells";
-import type { ViewportLinkSource } from "@/features/terminal/ghostty/core/ViewportLinkResolver";
 
 export type GhosttyTerminalModelOptions = {
   readonly backend: Extract<TerminalBackendKind, `ghostty-${string}`>;

@@ -1,9 +1,9 @@
 import type { AppAgents } from "@/app/appAgents";
 import { reportError } from "@/app/close";
-import { toast } from "@/ui/toast";
 import { commands } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
 import type { WorkerResult } from "@/features/orchestration/WorkerPanel";
+import { toast } from "@/ui/toast";
 
 /** Focus terminal tabs, paste text and update worker approval. */
 export function createAppAgentActions(app: AppAgents) {

@@ -9,15 +9,15 @@ import { MenuPopup } from "@/ui/menu-popup";
 import { VirtualList } from "@/ui/virtual-list/virtual-list";
 import { ArrowUp01Icon, FileAddIcon, Folder01Icon, FolderAddIcon, Refresh01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
+import { createExplorerRows } from "./ExplorerRows";
 import { ExplorerSearch } from "./ExplorerSearch";
-import { rootName, rowKey } from "./tree";
-import { ROW_HEIGHT } from "./explorerScope";
-import type { Props, Scope } from "./explorerScope";
-import { createExplorerState } from "./explorerState";
-import { createExplorerOperations } from "./explorerOperations";
 import { createExplorerLifecycle } from "./explorerLifecycle";
 import { createExplorerMenu } from "./explorerMenu";
-import { createExplorerRows } from "./ExplorerRows";
+import { createExplorerOperations } from "./explorerOperations";
+import type { Props, Scope } from "./explorerScope";
+import { ROW_HEIGHT } from "./explorerScope";
+import { createExplorerState } from "./explorerState";
+import { rootName, rowKey } from "./tree";
 
 export type ExplorerProps = Props & {
   scope: Scope;

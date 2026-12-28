@@ -4,7 +4,7 @@ import {
   MenuLabel,
   MenuSeparator,
 } from "@/ui/menu-items";
-import { DropdownMenu, MenuPopup, type MenuAnchor } from "@/ui/menu-popup";
+import { DropdownMenu, type MenuAnchor, MenuPopup } from "@/ui/menu-popup";
 import { quietSolid } from "@/ui/tests/quietSolid";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";

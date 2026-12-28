@@ -8,13 +8,12 @@ vi.mock("@tauri-apps/api/core", () => ({
   isTauri: () => false,
 }));
 
+import type { DeviceInventoryEntry as Device } from "../nativeAdmin";
 import {
-  RemoteAccessPill,
   type RemoteAccessBridge,
   type RemoteAccessInfo,
+  RemoteAccessPill,
 } from "../RemoteAccessPill";
-
-import type { DeviceInventoryEntry as Device } from "../nativeAdmin";
 
 const device = (overrides: Partial<Device> = {}): Device => ({
   id: "dev-1",

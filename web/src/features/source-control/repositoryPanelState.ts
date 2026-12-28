@@ -5,8 +5,8 @@ import { useStateStreamToken, useTopic } from "@/core/state";
 import { createMemo, createSignal, createUniqueId, onCleanup, untrack } from "solid-js";
 import { fileName } from "./ChangedFiles";
 import type { HunkTarget } from "./HunkDialog";
+import type { Draft, Feedback, Props, RepoAction } from "./repositoryPanelModel";
 import { emptyDraft } from "./repositoryPanelModel";
-import type { Props, Draft, RepoAction, Feedback } from "./repositoryPanelModel";
 
 export type RepositoryPanelProps = {
   panel: Props;

@@ -1,4 +1,3 @@
-import { desktopViewer, viewerBounds } from "./lib/desktopViewer";
 import type { BeginEditorNavigation } from "@/features/panes";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { ghosttyBlockGeometry } from "@/features/terminal/ghostty/ghosttySession";
@@ -16,6 +15,7 @@ import {
 } from "solid-js";
 import { createTerminalSession } from "./createTerminalSession";
 import { EndedTerminal, type WorkerEnd } from "./EndedTerminal";
+import { desktopViewer, viewerBounds } from "./lib/desktopViewer";
 
 const AccessibleOutput = lazy(() => import("./TerminalAccessibleOutput"));
 const BlockOverlay = lazy(() => import("./TerminalBlockOverlay"));

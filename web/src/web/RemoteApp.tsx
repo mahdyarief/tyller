@@ -1,3 +1,4 @@
+import { isTabGone } from "@/core/errorMessage";
 import { SearchInput } from "@/ui/search-input";
 import {
   createEffect,
@@ -6,23 +7,14 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { isTabGone } from "@/core/errorMessage";
 import {
+  type Device,
   fetchDevice,
+  type Grant,
   normalizeDevice,
   RemoteError,
   requestTabAction,
-  type Device,
-  type Grant,
 } from "./api";
-import {
-  activePane,
-  panes,
-  createTabsSnapshot,
-  type RemoteTab,
-  type TabsSnapshotController,
-} from "./tabs";
-import { RemoteTerminal } from "./terminal/RemoteTerminal";
 import { PanePicker, TabList } from "./MonitorTabList";
 import {
   filterGroups,
@@ -36,22 +28,30 @@ import {
   tabKey,
   waitingTabs,
 } from "./monitorTabs";
+import {
+  activePane,
+  createTabsSnapshot,
+  panes,
+  type RemoteTab,
+  type TabsSnapshotController,
+} from "./tabs";
+import { RemoteTerminal } from "./terminal/RemoteTerminal";
 
 export {
-  SPACE_COLORS,
-  spaceInitial,
+  attentionCount,
+  filterGroups,
   type Group,
   groupAccent,
-  waitingTabs,
-  attentionCount,
+  groupBySpace,
+  needsCloseConfirm,
   newlyWaiting,
   notificationsSupported,
-  filterGroups,
-  groupBySpace,
-  shortCwd,
-  needsCloseConfirm,
-  tabKey,
   pickCurrent,
+  SPACE_COLORS,
+  shortCwd,
+  spaceInitial,
+  tabKey,
+  waitingTabs,
 } from "./monitorTabs";
 
 export const UNASSIGNED_MESSAGE =

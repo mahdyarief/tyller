@@ -1,14 +1,14 @@
 import {
-  ALL_LANGUAGES,
-  EXPOSED_LANGUAGES,
-  resolveDisplayName,
-} from "@/features/tabs/languageCatalog";
-import {
   LANGUAGES,
   ALL_LANGUAGES as legacyAll,
   EXPOSED_LANGUAGES as legacyExposed,
 } from "@/features/editor/lib/languageDefinitions";
 import { resolveDisplayName as legacyDisplayName } from "@/features/editor/lib/languageResolver";
+import {
+  ALL_LANGUAGES,
+  EXPOSED_LANGUAGES,
+  resolveDisplayName,
+} from "@/features/tabs/languageCatalog";
 import { expect, it } from "vitest";
 import catalogue from "virtual:tyller-editor-language-catalog";
 

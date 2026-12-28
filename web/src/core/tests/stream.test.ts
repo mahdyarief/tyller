@@ -1,7 +1,7 @@
+import { resolveRemoteContext } from "@/core/remoteResolve";
+import { setRemoteContext } from "@/core/remoteWorkspace";
 import { createStateClient } from "@/core/state";
 import { selectStateTransport } from "@/core/stream";
-import { setRemoteContext } from "@/core/remoteWorkspace";
-import { resolveRemoteContext } from "@/core/remoteResolve";
 import { createRoot, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

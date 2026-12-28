@@ -1,6 +1,6 @@
 import { createEffect, untrack } from "solid-js";
-import { GROUPS } from "./taskListState";
 import type { createTaskListState } from "./taskListState";
+import { GROUPS } from "./taskListState";
 
 export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListState>) {
   const { setOrder, buildOrder, plannedLimit, closedOpen, locked, liveTasks, order, session, setClosedOpen, setOpened } = taskState;

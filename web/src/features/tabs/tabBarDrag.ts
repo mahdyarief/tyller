@@ -1,7 +1,7 @@
-import type { TabBarProps } from "./TabBar";
 import { finishTabPointerGesture, tabDragStarted } from "@/features/tabs/tabPointerGesture";
-import { workspaceAction } from "./workspaceAction";
+import type { TabBarProps } from "./TabBar";
 import type { createTabBarState } from "./tabBarState";
+import { workspaceAction } from "./workspaceAction";
 
 export function createTabBarDrag(props: TabBarProps, tabState: ReturnType<typeof createTabBarState>) {
   const { setDrop, activate, tabs } = tabState;

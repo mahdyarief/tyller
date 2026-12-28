@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+
+import { createExplorerDrag } from "@/features/explorer/drag";
+import { createTerminalFileDrop } from "@/features/terminal/terminalFileDrop";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createExplorerDrag } from "@/features/explorer/drag";
-import { createTerminalFileDrop } from "@/features/terminal/terminalFileDrop";
 import { CoordinatorChat } from "../CoordinatorChat";
 import { reply } from "./fixtures";
 

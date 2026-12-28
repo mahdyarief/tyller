@@ -2,17 +2,17 @@ import { commands } from "@/core/commands";
 import { hostRevealPath, revealLabel } from "@/core/desktopPaths";
 import { errorMessage } from "@/core/errorMessage";
 import { parentDir, relativePathForCopy } from "@/core/pathParent";
-import { writeClipboardText } from "@/core/textClipboard";
 import { IS_MAC, isPrimaryModifierPressed } from "@/core/platform";
+import { writeClipboardText } from "@/core/textClipboard";
 import { downloadMenuItem, isZipPath, showsUploadItems, uploadTargetDir } from "@/features/explorer/lib/transferMenu";
 import { isLiveServerPage } from "@/features/live-server/liveServer";
-import { invoke } from "@tauri-apps/api/core";
 import type { MenuAction } from "@/ui/menu-items";
+import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { ExplorerProps } from "./ExplorerTree";
-import type { createExplorerState } from "./explorerState";
 import type { createExplorerOperations } from "./explorerOperations";
-import type { Target, Context } from "./explorerScope";
+import type { Context, Target } from "./explorerScope";
+import type { createExplorerState } from "./explorerState";
 
 export function createExplorerMenu(props: ExplorerProps, state: ReturnType<typeof createExplorerState>, operations: ReturnType<typeof createExplorerOperations>) {
   const { enabled, rowId, selected, select, setConfirmDelete, setContext, setContextOpen, reportError, windows, root, workspace, perform, setSelectWhenListed, remote, confirmDelete, explorer, beginCreate, setEdit, refresh, isDirectory, edit, contextOpen, anchor, tree, destinationDir, expanded, expand, scrollTo } = state;

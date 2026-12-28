@@ -1,11 +1,11 @@
-import { marker, parts } from "./markers";
-import { createEffect, createSignal, For, Show } from "solid-js";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import { Cancel01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
-import { readImage, type Scope } from "./transfer";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import type { ImageDraft } from "./draft";
+import { marker, parts } from "./markers";
+import { readImage, type Scope } from "./transfer";
 
 function Photo(props: {
   index: number;

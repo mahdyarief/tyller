@@ -9,10 +9,10 @@ import { setLeaveToMonitorHandler } from "@/features/web-remote/leaveToMonitor";
 import { toast } from "@/ui/toast";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { requestTabAction } from "./api";
-import { createInputGuard } from "./terminal/inputGuard";
 import { leavePage } from "./remoteApi";
 import { isConflictError, isStaleRevisionError } from "./tabErrors";
 import type { TabsSnapshotController } from "./tabs";
+import { createInputGuard } from "./terminal/inputGuard";
 
 /** Bounded stale-revision recovery: 1 initial attempt + this many retries. */
 export const MAX_STALE_RETRIES = 3;

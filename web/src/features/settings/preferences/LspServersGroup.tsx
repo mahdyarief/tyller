@@ -26,6 +26,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
+import { RowActions } from "../RowActions";
 import {
   DIALOG_ACTIONS,
   describeError,
@@ -35,7 +36,6 @@ import {
   SettingsError,
   useSettings,
 } from "../SettingsForm";
-import { RowActions } from "../RowActions";
 
 const [detected, setDetected] = createSignal<
   ReadonlyMap<string, string | null>

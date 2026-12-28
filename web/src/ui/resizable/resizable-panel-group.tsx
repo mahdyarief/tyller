@@ -1,8 +1,8 @@
 import { cn } from "@/core/utils";
 import { createEffect, createSignal, omit, onSettled } from "solid-js";
 import { EPSILON, type Limits, normalize, percentage, resizeDivider, transfer } from "./layout";
+import type { GroupProps, Layout, Orientation, Panel, ResizablePanelHandle, Size } from "./resizable-context";
 import { Group } from "./resizable-context";
-import type { GroupProps, Layout, Panel, Size, Orientation, ResizablePanelHandle } from "./resizable-context";
 
 export function ResizablePanelGroup(props: GroupProps) {
   const rest = omit(

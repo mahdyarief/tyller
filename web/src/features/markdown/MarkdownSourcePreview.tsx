@@ -1,5 +1,5 @@
-import type { WorkspaceEnv } from "@/core/commands";
 import { createAssetGrant } from "@/core/assetGrant";
+import type { WorkspaceEnv } from "@/core/commands";
 import { previewBoundary } from "@/features/markdown/lib/assetPath";
 import { splitFrontmatter } from "@/features/markdown/lib/frontmatter";
 import { findMarkdownFragment } from "@/features/markdown/lib/headingAnchors";
@@ -13,8 +13,7 @@ import {
   type HeadingAnchorInfo,
 } from "@/features/markdown/lib/splitDocument";
 import { createEffect, createMemo, createRenderEffect, createSignal, For, onCleanup, Show } from "solid-js";
-import { parseMarkdownForPreview } from "./markdownContent";
-import { parseMarkdown } from "./markdownContent";
+import { parseMarkdown, parseMarkdownForPreview } from "./markdownContent";
 import { OnThisPage, OUTLINE_MIN_WIDTH } from "./OnThisPage";
 import { renderMarkdown } from "./renderMarkdown";
 import type { TocHeading } from "./useMarkdownHeadings";

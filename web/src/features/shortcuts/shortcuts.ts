@@ -1,4 +1,5 @@
 import type { KeyBinding, ShortcutId, Tab } from "@/core/commands";
+import { isTerminalSurfaceTarget } from "@/core/terminalSurfaceTarget";
 import { resolveShortcut } from "@/features/shortcuts/lib/resolveShortcut";
 import {
   isShellKeyShortcut,
@@ -11,21 +12,20 @@ import {
   getBindingTokens,
   SHORTCUTS,
 } from "@/features/shortcuts/shortcutCatalog";
-import { isTerminalSurfaceTarget } from "@/core/terminalSurfaceTarget";
 import { createMemo, onSettled } from "solid-js";
 
 export type { ShortcutId } from "@/core/commands";
-export {
-  buildShortcuts,
-  SHORTCUTS,
-  tabDigit,
-} from "@/features/shortcuts/shortcutCatalog";
 export {
   isShellKeyShortcut,
   isTheShellsOwnChord,
   SHELL_KEYS,
   type ShellKeyShortcutId,
 } from "@/features/shortcuts/lib/shellKeys";
+export {
+  buildShortcuts,
+  SHORTCUTS,
+  tabDigit,
+} from "@/features/shortcuts/shortcutCatalog";
 
 export type ShortcutHandlers = Partial<
   Record<ShortcutId, (event: KeyboardEvent) => void>

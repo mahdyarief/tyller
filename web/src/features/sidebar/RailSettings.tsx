@@ -1,5 +1,5 @@
-import { Checkbox } from "@/ui/checkbox";
 import { Button } from "@/ui/button";
+import { Checkbox } from "@/ui/checkbox";
 import { createSignal, For, onSettled, untrack } from "solid-js";
 import type { SidebarView } from "./Sidebar";
 

@@ -1,9 +1,9 @@
-import { awaitingReview, waitingLabel } from "./waitingLabel";
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
-import { quietWorker } from "./workerStatus";
-import { createMemo, createEffect, createSignal, onCleanup } from "solid-js";
-import { DONE_STATES, continueRow, createMinuteClock, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { continueRow, createMinuteClock, DONE_STATES, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
+import { awaitingReview, waitingLabel } from "./waitingLabel";
+import { quietWorker } from "./workerStatus";
 
 export function taskNextAction(
   task: TaskItem,

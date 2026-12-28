@@ -1,7 +1,7 @@
+import { ImagePreview } from "@/features/editor/ImagePreview";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import { ImagePreview } from "@/features/editor/ImagePreview";
 
 afterEach(() => cleanup());
 

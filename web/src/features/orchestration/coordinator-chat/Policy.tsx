@@ -1,18 +1,18 @@
-import { NumberInput } from "@/ui/number-input";
-import { Disclosure } from "@/ui/disclosure";
-import { Checkbox } from "@/ui/checkbox";
-import { Radio } from "@/ui/radio";
 import type {
-  ChatAction,
   ChatAccess_Serialize,
+  ChatAction,
   ChatItem_Serialize,
   ChatReply_Serialize,
   ChatSnapshot_Serialize,
 } from "@/core/bindings";
-import { Select } from "@/ui/select";
-import { installRecovery } from "./installRecovery";
 import { Button } from "@/ui/button";
+import { Checkbox } from "@/ui/checkbox";
+import { Disclosure } from "@/ui/disclosure";
+import { NumberInput } from "@/ui/number-input";
+import { Radio } from "@/ui/radio";
+import { Select } from "@/ui/select";
 import { createEffect, createSignal, For, Show } from "solid-js";
+import { installRecovery } from "./installRecovery";
 
 type Edit = Extract<ChatAction, { kind: "policy" }>["edit"];
 type Row = Extract<ChatReply_Serialize, { kind: "policy" }>["rows"][number];

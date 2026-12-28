@@ -1,6 +1,6 @@
 import { Button } from "@/ui/button";
-import type { WorkerSession } from "./workerSession";
 import { Show } from "solid-js";
+import type { WorkerSession } from "./workerSession";
 import type { CheckoutSummary } from "./workerSessionModel";
 
 export default function Checkout(props: { value?: CheckoutSummary; session?: WorkerSession }) {

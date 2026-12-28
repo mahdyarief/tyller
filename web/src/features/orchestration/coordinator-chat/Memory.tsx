@@ -3,16 +3,16 @@ import type {
   ChatRecord_Serialize,
   ChatReply_Serialize,
 } from "@/core/bindings";
-import { memoryLabel } from "./history";
 import { Button } from "@/ui/button";
 import {
   createMemo,
   createSignal,
-  lazy,
   Loading,
+  lazy,
   onCleanup,
   Show,
 } from "solid-js";
+import { memoryLabel } from "./history";
 
 export type DocumentReply = Extract<ChatReply_Serialize, { kind: "memory" }>;
 const Editor = lazy(() => import("./MemoryEditor"));

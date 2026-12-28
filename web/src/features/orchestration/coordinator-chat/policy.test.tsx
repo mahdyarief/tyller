@@ -7,8 +7,8 @@ import {
   waitFor,
 } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
-import { PolicyPanel } from "./Policy";
 import { record, reply } from "./fixtures";
+import { PolicyPanel } from "./Policy";
 
 afterEach(cleanup);
 function mount(task: number | null = 2, canAssign = true) {

@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-
 import {
+  type TerminalKeyEvent,
   terminalDeleteSequence,
   terminalLineNavigationSequence,
   terminalReadlineSequence,
   terminalWordNavigationSequence,
-  type TerminalKeyEvent,
 } from "../../lib/keymap";
 
 const evt = (partial: Partial<TerminalKeyEvent>): TerminalKeyEvent => ({

@@ -5,12 +5,11 @@ import {
   type PaneNode,
   type Tab,
 } from "@/core/commands";
-import type { PaneRuntime } from "@/features/panes/paneRuntime";
 import {
   beginTerminalResizeInteraction,
   endTerminalResizeInteraction,
 } from "@/core/terminalResizeInteraction";
-import { MaximizeButton } from "./MaximizeButton";
+import type { PaneRuntime } from "@/features/panes/paneRuntime";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -24,6 +23,7 @@ import {
   onSettled,
   Show,
 } from "solid-js";
+import { MaximizeButton } from "./MaximizeButton";
 import {
   PaneContent,
   type PaneContentData,

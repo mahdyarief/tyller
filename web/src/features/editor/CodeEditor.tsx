@@ -1,16 +1,3 @@
-import { acceptCompletion } from "@codemirror/autocomplete";
-import { indentWithTab } from "@codemirror/commands";
-import { gotoLine } from "@codemirror/search";
-import {
-  Annotation,
-  Compartment,
-  EditorState,
-  type Extension,
-  Prec,
-  Transaction,
-} from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
-import { vim } from "@replit/codemirror-vim";
 import {
   buildSharedExtensions,
   indentCompartment,
@@ -30,6 +17,19 @@ import {
   initVimGlobals,
   vimHandlersExtension,
 } from "@/features/editor/lib/vim";
+import { acceptCompletion } from "@codemirror/autocomplete";
+import { indentWithTab } from "@codemirror/commands";
+import { gotoLine } from "@codemirror/search";
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  type Extension,
+  Prec,
+  Transaction,
+} from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
+import { vim } from "@replit/codemirror-vim";
 import { basicSetup } from "@uiw/codemirror-extensions-basic-setup";
 import { createEffect, createSignal, untrack } from "solid-js";
 import {

@@ -1,5 +1,5 @@
 // Guards the rules in docs/contributing/code-standards.md: source files stay
-// within 500 lines and new files and folders follow the naming convention.
+// within size limits, names follow conventions and web violations decrease.
 // What already broke a rule is listed in code-standards-baseline.json, and
 // that list may only shrink.
 //
@@ -8,10 +8,13 @@
 //       baseline entries; never adds or raises one)
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MAX_LINES = 500;
+const MAX_TOKENS = 5000;
+const require = createRequire(import.meta.url);
 const BASELINE = "scripts/code-standards-baseline.json";
 
 const CODE = /\.(rs|tsx?|mts|cts|[mc]?js|css|py|sh|bash|zsh|fish|swift|zig)$/;
@@ -39,10 +42,14 @@ const isGenerated = (path) => GENERATED.some((pattern) => pattern.test(path));
 const RUST_INLINE_TESTS =
   /^#\[cfg\((?:test|all\(test, .*\))\)\]\n(?:#\[.*\]\n)*(?:pub(?:\(.*\))? )?mod (?:\w+_)?tests \{\n[\s\S]*?^\}\n?/gm;
 
-export function countLines(path, text) {
-  const source = path.endsWith(".rs")
+function productionSource(path, text) {
+  return path.endsWith(".rs")
     ? text.replaceAll("\r\n", "\n").replace(RUST_INLINE_TESTS, "")
     : text;
+}
+
+export function countLines(path, text) {
+  const source = productionSource(path, text);
   if (source === "") return 0;
   return source.split("\n").length - (source.endsWith("\n") ? 1 : 0);
 }
@@ -104,18 +111,72 @@ function folderNameProblem(folder) {
   return KEBAB.test(name) ? null : "kebab-case";
 }
 
+// Parse JSX so comments, strings and unrelated objects do not count.
+function nativeCalls(path, text) {
+  const ts = require("typescript");
+  const tree = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
+  const names = new Set();
+  for (const node of tree.statements) {
+    if (!ts.isImportDeclaration(node)) continue;
+    if (!/(^|\/)(commands|bindings|\w+Bindings)$/.test(node.moduleSpecifier.text)) continue;
+    const imports = node.importClause?.namedBindings;
+    if (!imports || !ts.isNamedImports(imports)) continue;
+    for (const item of imports.elements) {
+      if ((item.propertyName ?? item.name).text === "commands") {
+        names.add(item.name.text);
+      }
+    }
+  }
+  if (!names.size) return 0;
+  let count = 0;
+  function visit(node) {
+    if (ts.isCallExpression(node) && isCommand(node.expression)) count++;
+    ts.forEachChild(node, visit);
+  }
+  function isCommand(callee) {
+    if (!ts.isPropertyAccessExpression(callee) && !ts.isElementAccessExpression(callee)) return false;
+    return ts.isIdentifier(callee.expression) && names.has(callee.expression.text);
+  }
+  visit(tree);
+  return count;
+}
+
+// Isolate this rule so Biome's ordinary lint pass can still reject all errors.
+function nestedTernaries() {
+  const json = execFileSync(process.execPath, [
+    require.resolve("@biomejs/biome/bin/biome"),
+    "lint", "--only=style/noNestedTernary", "--max-diagnostics=none",
+    "--reporter=json", "web",
+  ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 });
+  const counts = {};
+  for (const diagnostic of JSON.parse(json).diagnostics) {
+    if (diagnostic.category !== "lint/style/noNestedTernary") continue;
+    const path = diagnostic.location.path.replaceAll("\\", "/");
+    counts[path] = (counts[path] ?? 0) + 1;
+  }
+  return counts;
+}
+
 function measure(files) {
   const size = {};
+  const tokens = {};
+  const commands = {};
   const naming = {};
   const folders = new Set();
   for (const [path, text] of Object.entries(files)) {
     if (!CODE.test(path) || isGenerated(path)) continue;
 
     if (!TEST.test(path) && !DATA_TABLES.includes(path)) {
+      const estimate = Math.ceil(Buffer.byteLength(productionSource(path, text)) / 4);
+      if (estimate > MAX_TOKENS) tokens[path] = estimate;
       const lines = countLines(path, text);
       if (lines > MAX_LINES) size[path] = lines;
     }
 
+    if (path.endsWith(".tsx")) {
+      const calls = nativeCalls(path, text);
+      if (calls) commands[path] = calls;
+    }
     const problem = fileNameProblem(path, text);
     if (problem) naming[path] = problem;
     for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
@@ -126,56 +187,57 @@ function measure(files) {
     const problem = folderNameProblem(folder);
     if (problem) naming[`${folder}/`] = problem;
   }
-  return { size, naming };
+  return { size, tokens, commands, naming };
 }
 
-/**
- * @param files path to text, for every file of the repository
- * @param baseline the committed list, or null to record today's state
- */
-export function checkStandards(files, baseline) {
-  const { size, naming } = measure(files);
-  const known = baseline ?? { size, naming: Object.keys(naming) };
+export function checkStandards(files, baseline, ternaries = {}) {
+  const { naming, ...metrics } = measure(files);
+  metrics.ternaries = ternaries;
   const errors = [];
   const notices = [];
-
-  for (const [path, lines] of Object.entries(size)) {
-    const recorded = known.size[path];
-    if (recorded === undefined) {
-      errors.push(`${path}: ${lines} lines, the limit is ${MAX_LINES}`);
-    } else if (lines > recorded) {
-      errors.push(`${path}: grew from ${recorded} to ${lines} lines`);
-    } else if (lines < recorded) {
-      notices.push(
-        `${path}: shrank from ${recorded} to ${lines} lines, lower its number (--update)`,
-      );
+  const next = {};
+  for (const [key, unit, limit] of [
+    ["size", "lines", MAX_LINES],
+    ["tokens", "tokens", MAX_TOKENS],
+    ["commands", "direct native calls in a view", 0],
+    ["ternaries", "nested ternaries", 0],
+  ]) {
+    const current = metrics[key];
+    const previous = baseline[key] ?? {};
+    next[key] = {};
+    for (const [path, value] of Object.entries(current)) {
+      const recorded = previous[path];
+      if (recorded === undefined) {
+        errors.push(`${path}: ${value} ${unit}, the limit is ${limit}`);
+        continue;
+      }
+      if (value > recorded) {
+        errors.push(`${path}: grew from ${recorded} to ${value} ${unit}`);
+      }
+      if (value < recorded) {
+        notices.push(`${path}: shrank from ${recorded} to ${value} ${unit}, lower its number (--update)`);
+      }
+    }
+    for (const path of Object.keys(previous).sort()) {
+      if (!(path in current)) {
+        errors.push(`${path}: gone or within the limit for ${unit}, unlist it (--update)`);
+        continue;
+      }
+      next[key][path] = Math.min(current[path], previous[path]);
     }
   }
   for (const [path, problem] of Object.entries(naming)) {
-    if (!known.naming.includes(path)) {
+    if (!baseline.naming.includes(path)) {
       errors.push(`${path}: name should be ${problem}`);
     }
   }
-  for (const path of Object.keys(known.size)) {
-    if (!(path in size)) {
-      errors.push(`${path}: gone or within the limit, unlist it (--update)`);
-    }
-  }
-  for (const path of known.naming) {
+  for (const path of baseline.naming) {
     if (!(path in naming)) {
       errors.push(`${path}: gone or well named, unlist it (--update)`);
     }
   }
 
-  const next = {
-    size: Object.fromEntries(
-      Object.keys(known.size)
-        .filter((path) => path in size)
-        .sort()
-        .map((path) => [path, Math.min(size[path], known.size[path])]),
-    ),
-    naming: known.naming.filter((path) => path in naming).sort(),
-  };
+  next.naming = baseline.naming.filter((path) => path in naming).sort();
   return { errors, notices, next };
 }
 
@@ -188,6 +250,7 @@ function readRepository() {
   return Object.fromEntries(
     paths
       .split("\0")
+      .filter((path) => !/^(graft|\.trail|\.omc)\//.test(path))
       .filter((path) => CODE.test(path) && existsSync(path))
       .map((path) => [path, readFileSync(path, "utf8")]),
   );
@@ -195,15 +258,12 @@ function readRepository() {
 
 function main() {
   const files = readRepository();
-  const baseline = existsSync(BASELINE)
-    ? JSON.parse(readFileSync(BASELINE, "utf8"))
-    : null;
-  let result = checkStandards(files, baseline);
+  const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+  const ternaries = nestedTernaries();
+  let result = checkStandards(files, baseline, ternaries);
   if (process.argv.includes("--update")) {
     writeFileSync(BASELINE, `${JSON.stringify(result.next, null, 2)}\n`);
-    result = checkStandards(files, result.next);
-  } else if (!baseline) {
-    throw new Error(`${BASELINE} is missing`);
+    result = checkStandards(files, result.next, ternaries);
   }
 
   for (const notice of result.notices) console.log(`note: ${notice}`);
@@ -212,9 +272,7 @@ function main() {
     console.error("See docs/contributing/code-standards.md");
     process.exit(1);
   }
-  console.log(
-    `code standards: ok (${Object.keys(result.next.size).length} files over ${MAX_LINES} lines and ${result.next.naming.length} names still listed)`,
-  );
+  console.log("code standards: ok");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -1,8 +1,8 @@
 import { cn } from "@/core/utils";
 import { Icon } from "@/ui/icon";
+import type { SelectOption } from "@/ui/select";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 import * as SelectPrimitive from "@kobalte/core/select";
-import type { SelectOption } from "@/ui/select";
 
 export function SelectSurface(props: {
   id: string;

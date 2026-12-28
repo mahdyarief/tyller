@@ -4,6 +4,7 @@ import { FilePane } from "@/features/editor/FilePane";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+
 vi.mock("@/core/editorBindings", () => ({ commands: { fsSaveFileAs: vi.fn(), fsReadEditorFile: vi.fn(), fsSaveEditorFile: vi.fn() } }));
 vi.mock("@/core/commands", () => ({ commands: {
   workspaceCommand: vi.fn().mockResolvedValue(null), assetGrant: vi.fn().mockResolvedValue("g"), assetRevoke: vi.fn().mockResolvedValue(null),

@@ -2,19 +2,19 @@ import { toast } from "@/ui/toast";
 import { createEffect, Show } from "solid-js";
 import { encodePaste } from "./input";
 import { NO_MODS } from "./namedKey";
+import { startFeed } from "./paneConnect";
+import { createPaneInput } from "./paneInput";
+import { createPaneState, type RemoteTerminalProps } from "./paneState";
 import { RemoteBlockOverlay } from "./RemoteBlockOverlay";
 import { setRemotePtyFocus } from "./remoteFileDrop";
 import { TypingBar } from "./TypingBar";
 import {
   clampZoom,
   cursorInView,
-  viewportCanScroll,
-  isAwayFromBottom,
   cursorSpan,
+  isAwayFromBottom,
+  viewportCanScroll,
 } from "./view";
-import { startFeed } from "./paneConnect";
-import { createPaneInput } from "./paneInput";
-import { createPaneState, type RemoteTerminalProps } from "./paneState";
 
 /**
  * One terminal as the browser sees it. Ported from React RemoteTerminal.

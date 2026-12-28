@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { checkStandards, countLines } from "../check-code-standards.mjs";
 
 const lines = (count) => "x\n".repeat(count);
-const empty = { size: {}, naming: [] };
+const empty = { size: {}, tokens: {}, commands: {}, ternaries: {}, naming: [] };
 const big = "web/src/core/big.ts";
 
 describe("file size", () => {
@@ -142,11 +143,50 @@ test("the command sees untracked files, and --update never excuses them", () => 
       script,
     );
     execFileSync("git", ["init", "-q"], { cwd: root });
+    const project = fileURLToPath(new URL("../../", import.meta.url));
+    symlinkSync(join(project, "node_modules"), join(root, "node_modules"), "junction");
+    cpSync(join(project, "biome.json"), join(root, "biome.json"));
+    mkdirSync(join(root, "web/src"), { recursive: true });
     writeFileSync(list, JSON.stringify(empty));
     const run = (...args) =>
       spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
 
+    const view = "web/src/View.tsx";
+    const source = (n) =>
+      'import {commands as api} from "@/core/commands";\n' +
+      "api\n.run(a ? b : c ? d : e);\n".repeat(n);
+    const large = "scripts/large.mjs";
+    const write = (n) => {
+      writeFileSync(join(root, view), source(n));
+      writeFileSync(join(root, large), "é".repeat(10000 + n * 2));
+    };
+    const expected = (n) => ({
+      ...empty,
+      commands: { [view]: n },
+      ternaries: { [view]: n },
+      tokens: { [large]: 5000 + n },
+    });
+    write(0);
+    const clean = run();
+    assert.equal(clean.status, 0, clean.stderr);
+    write(3);
+    const added = run("--update");
+    assert.equal(added.status, 1);
+    for (const rule of ["tokens", "nested ternaries", "direct native calls"]) {
+      assert.ok(added.stderr.includes(rule), added.stderr);
+    }
+    assert.deepEqual(JSON.parse(readFileSync(list, "utf8")), empty);
+    writeFileSync(list, JSON.stringify(expected(2)));
+    const grown = run("--update");
+    assert.equal(grown.status, 1);
+    assert.equal(grown.stderr.match(/grew from/g)?.length, 3);
+    assert.deepEqual(JSON.parse(readFileSync(list, "utf8")), expected(2));
+    write(1);
     assert.equal(run().status, 0);
+    assert.equal(run("--update").status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(list, "utf8")), expected(1));
+    write(0);
+    assert.equal(run("--update").status, 0);
     writeFileSync(join(root, "scripts/big.mjs"), lines(501));
     assert.equal(run().status, 1);
     assert.equal(run("--update").status, 1);
@@ -154,4 +194,42 @@ test("the command sees untracked files, and --update never excuses them", () => 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("size exemptions cover tokens and measure UTF-8 bytes", () => {
+  const long = "é".repeat(10001);
+  const files = {
+    "web/src/core/state.test.ts": long,
+    "web/src/core/file-icons/fileIcons.ts": long,
+    "web/src/core/bindings.ts": long,
+    "a.rs": `#[cfg(test)]\nmod tests {\n    // ${long}\n}\n`,
+  };
+  assert.deepEqual(checkStandards(files, empty).errors, []);
+  assert.match(checkStandards({ [big]: long }, empty).errors[0], /5001 tokens/);
+});
+
+test("view calls exclude strings, comments and feature functions", () => {
+  const code = `import { commands } from "@/core/bindings";
+    // commands.run()
+    const label = "commands.run()";
+    const view = <button onClick={() => load()} />;`;
+  const view = "web/src/View.tsx";
+  assert.deepEqual(checkStandards({ [view]: code }, empty).errors, []);
+  const call = code + 'commands["run"]()';
+  assert.equal(checkStandards({ [view]: call }, empty).errors.length, 1);
+  assert.deepEqual(checkStandards({ [big]: call }, empty).errors, []);
+});
+
+test("PR subjects accept documented types and release bumps", async () => {
+  const { validSubject } = await import("../check-commits.mjs");
+  for (const subject of [
+    "feat: add a view", "fix(ui)!: rename a prop", "security(fs): validate paths",
+    "chore(deps): bump a package", "build: publish assets", "ci: check subjects",
+    "perf: trim startup", "refactor: split views", "docs: update rules",
+    "test: cover release bumps", "Bump version to 1.2.0",
+  ]) assert.ok(validSubject(subject), subject);
+  for (const subject of [
+    "wip", "style: unsupported", "feat(): empty scope", "fix:  ",
+    "docs:no space", "Bump version to something", "Merge branch 'main'",
+  ]) assert.equal(validSubject(subject), false, subject);
 });

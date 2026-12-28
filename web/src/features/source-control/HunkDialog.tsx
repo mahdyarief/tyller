@@ -5,8 +5,8 @@ import {
   type GitFileDiff_Serialize,
   type WorkspaceEnv,
 } from "@/core/commands";
-import { notifyRepositoryChanged, requestFileRefresh } from "@/core/gitChanges";
 import { errorMessage } from "@/core/errorMessage";
+import { notifyRepositoryChanged, requestFileRefresh } from "@/core/gitChanges";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";

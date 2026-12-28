@@ -11,8 +11,8 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import defaults from "../../../../../src-tauri/crates/tyller-state/src/settings/tests/fixtures/defaults.json";
-import { SettingsProvider } from "../SettingsForm";
 import { GeneralSection } from "../GeneralSection";
+import { SettingsProvider } from "../SettingsForm";
 
 vi.mock("@/ui/toast", () => ({ toast: { error: vi.fn() } }));
 

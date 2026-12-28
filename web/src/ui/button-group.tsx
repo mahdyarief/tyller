@@ -1,5 +1,5 @@
-import { Separator } from "@/ui/separator";
 import { cn } from "@/core/utils";
+import { Separator } from "@/ui/separator";
 import { type ComponentProps, dynamic, type JSX } from "@solidjs/web";
 import { cva, type VariantProps } from "class-variance-authority";
 import { omit } from "solid-js";

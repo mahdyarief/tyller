@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  diskFor,
   type DiskInfo,
+  diskFor,
   formatBytes,
   formatDisk,
   formatFolderSize,

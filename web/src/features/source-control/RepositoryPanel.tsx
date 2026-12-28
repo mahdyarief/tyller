@@ -19,15 +19,15 @@ import {
   GitCompareIcon,
   Refresh01Icon,
 } from "@hugeicons/core-free-icons";
-import { lazy, Loading, Match, Show, Switch } from "solid-js";
+import { Loading, lazy, Match, Show, Switch } from "solid-js";
 import { BranchPicker } from "./BranchPicker";
-import { RecentCommits } from "./RecentCommits";
-import { WORK } from "./section";
 import { ChangedFiles } from "./ChangedFiles";
 import { HunkDialog } from "./HunkDialog";
-import { createRepositoryPanel } from "./repositoryPanelState";
+import { RecentCommits } from "./RecentCommits";
 import type { RepositoryPanelProps } from "./repositoryPanelState";
+import { createRepositoryPanel } from "./repositoryPanelState";
 import { PanelCenter } from "./SourceControlPanel";
+import { WORK } from "./section";
 
 // The GitHub index provides this lazy section when that feature lands.
 type PullSectionProps = { repo: string; env: WorkspaceEnv | null };

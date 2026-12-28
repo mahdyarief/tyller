@@ -1,20 +1,19 @@
 // @vitest-environment jsdom
 import type { ChatAction } from "@/core/bindings";
 import {
-  coordinatorReply,
-  pendingReply,
-  viewOnlyReply,
-} from "../tests/fixtures/coordinator";
-import { createSignal } from "solid-js";
-
-import {
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
 } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import {
+  coordinatorReply,
+  pendingReply,
+  viewOnlyReply,
+} from "../tests/fixtures/coordinator";
 import { EngineSelector, historyLabel } from "./Engine";
 import { record, reply } from "./fixtures";
 

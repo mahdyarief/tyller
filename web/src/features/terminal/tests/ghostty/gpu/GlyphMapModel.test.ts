@@ -1,4 +1,3 @@
-import { ghosttyWasmPath } from "../../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -6,9 +5,10 @@ import { AdaptedGhosttyTerminalModel } from "../../../ghostty/AdaptedGhosttyTerm
 import type { GhosttyGpuFrame } from "../../../ghostty/ghosttyTerminalModel";
 import {
   GLYPH_EVICTED,
-  TerminalGlyphMap,
   type GlyphResolver,
+  TerminalGlyphMap,
 } from "../../../ghostty/gpu/TerminalGlyphMap";
+import { ghosttyWasmPath } from "../../ghosttyWasmPath";
 
 const encoder = new TextEncoder();
 

@@ -1,7 +1,6 @@
 import { canOptOutOfClosePrompt } from "@/app/close";
-import { commands, type ClosePlan } from "@/core/commands";
+import { type ClosePlan, commands } from "@/core/commands";
 import { useTopic } from "@/core/state";
-
 import { isRemoteRuntime } from "@/lib/remoteRuntime";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";

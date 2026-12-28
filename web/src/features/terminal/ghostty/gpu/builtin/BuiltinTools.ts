@@ -1,10 +1,10 @@
-import type { SHADE_MEDIUM, fillBlock, fillFractions } from "./blockElements";
+import type { fillBlock, fillFractions, SHADE_MEDIUM } from "./blockElements";
 import type {
-  LINE_HEAVY,
-  LINE_LIGHT,
   diagonalUpperLeftToLowerRight,
   diagonalUpperRightToLowerLeft,
   drawLines,
+  LINE_HEAVY,
+  LINE_LIGHT,
 } from "./boxDrawing";
 import type { signedArea } from "./SpriteMask";
 

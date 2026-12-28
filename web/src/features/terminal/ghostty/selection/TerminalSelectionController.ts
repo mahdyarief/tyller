@@ -5,13 +5,9 @@ import type {
 import { SelectionAutoScroll } from "./SelectionAutoScroll";
 import {
   MOUSE_DRAG_THRESHOLD_PX,
-  type SelectionMode,
-  TOUCH_LONG_PRESS_MS,
-  type TerminalSelectionBounds,
-  type TerminalSelectionControllerOptions,
-  type TouchPress,
   movedBeyondTap,
   normalizeSelectionBounds,
+  type SelectionMode,
   selectionBoundsContain,
   selectionChangedByPointer,
   selectionForRanges,
@@ -19,17 +15,21 @@ import {
   selectionRangeForPoint,
   selectionsEqual,
   shouldStartTerminalSelection,
+  type TerminalSelectionBounds,
+  type TerminalSelectionControllerOptions,
+  TOUCH_LONG_PRESS_MS,
+  type TouchPress,
 } from "./selectionGeometry";
 
 export {
+  normalizeSelection,
+  normalizeSelectionBounds,
+  selectionBoundsContain,
   selectionChangedByPointer,
+  selectionContains,
+  shouldStartTerminalSelection,
   type TerminalSelectionBounds,
   type TerminalSelectionControllerOptions,
-  shouldStartTerminalSelection,
-  selectionContains,
-  selectionBoundsContain,
-  normalizeSelectionBounds,
-  normalizeSelection,
 } from "./selectionGeometry";
 
 export class TerminalSelectionController {

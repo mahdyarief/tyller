@@ -1,8 +1,8 @@
-import { pathTargetAt, type PathDropTarget } from "@/core/pathDrop";
 import { nativeDropClientPoint } from "@/core/nativeDropPoint";
+import { type PathDropTarget, pathTargetAt } from "@/core/pathDrop";
 import { IS_WINDOWS } from "@/core/platform";
-import { isTauri } from "@tauri-apps/api/core";
 import { listenWindowFileDrop } from "@/core/windowFileDrop";
+import { isTauri } from "@tauri-apps/api/core";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
 type Hit = { inside: boolean; path: string | null };

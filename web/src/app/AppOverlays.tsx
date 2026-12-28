@@ -1,13 +1,13 @@
 import type { AppPanes } from "@/app/AppPanes";
 import { runPaneAction } from "@/app/appParts";
-import { setWelcomeSeen } from "@/app/welcomeSeen";
 import { reportError } from "@/app/close";
+import { setWelcomeSeen } from "@/app/welcomeSeen";
 import { commands } from "@/core/commands";
 import { loadBenchBridge } from "@/features/bench";
 import { loadWorkspacePalette } from "@/features/palette";
 import { openSshPicker } from "@/features/ssh/connections";
-import { isRemoteRuntime } from "@/lib/remoteRuntime";
 import { loadAgentLauncher } from "@/features/tabs";
+import { isRemoteRuntime } from "@/lib/remoteRuntime";
 import { Dialog } from "@/ui/dialog";
 import { Loading, lazy, Show } from "solid-js";
 

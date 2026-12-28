@@ -85,8 +85,8 @@ jobs:
       - name: Create PR
         uses: peter-evans/create-pull-request@v8
         with:
-          commit-message: "update nix sources to ${{ steps.hashes.outputs.version }}"
-          title: "nix: update sources to ${{ steps.hashes.outputs.version }}"
+          commit-message: "chore(nix): update sources to ${{ steps.hashes.outputs.version }}"
+          title: "chore(nix): update sources to ${{ steps.hashes.outputs.version }}"
           body: 'Automated update of `nix/sources.json` for release ${{ steps.tag.outputs.tag }}.'
           base: ${{ github.event.repository.default_branch }}
           # Only commit the manifest; the downloaded release assets sit in the

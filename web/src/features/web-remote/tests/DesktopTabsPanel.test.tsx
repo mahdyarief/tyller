@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { afterEach, expect, it, vi } from "vitest";
-import { emitTo } from "@tauri-apps/api/event";
 import type { RemoteTab, TabsSnapshotController } from "@/web/tabs";
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { emitTo } from "@tauri-apps/api/event";
+import { afterEach, expect, it, vi } from "vitest";
 import { DesktopTabsPanel } from "../DesktopTabsPanel";
 
 vi.mock("@tauri-apps/api/event", () => ({ emitTo: vi.fn() }));

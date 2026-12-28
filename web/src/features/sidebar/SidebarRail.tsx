@@ -1,15 +1,15 @@
 import { Icon } from "@/ui/icon";
 import {
-  ComputerTerminal02Icon,
-  Flowchart01Icon,
-  HierarchyIcon,
-  Settings01Icon,
   Alert02Icon,
   ComputerIcon,
+  ComputerTerminal02Icon,
+  Flowchart01Icon,
   FolderGitTwoIcon,
   FolderTreeIcon,
+  HierarchyIcon,
+  Settings01Icon,
 } from "@hugeicons/core-free-icons";
-import { createMemo, createSignal, For, lazy, Loading, Show } from "solid-js";
+import { createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
 import type { SidebarView } from "./Sidebar";
 import { read, write } from "./storage";
 

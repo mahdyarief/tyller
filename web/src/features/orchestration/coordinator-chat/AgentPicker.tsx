@@ -1,17 +1,17 @@
-import { Thinking, carry, level } from "./Thinking";
-import { LoadingStatus } from "@/ui/loading-status";
 import type {
-  ChatAgent_Serialize as Agent,
+  ChatAgent_Serialize as Agent,ChatModel_Serialize as ChatModel,
+  ChatReason, ChatReply_Serialize,
   ChatChoice_Serialize as Choice,
-  ChatReason, ChatReply_Serialize, ChatModel_Serialize as ChatModel,
 } from "@/core/bindings";
-import { installRecovery } from "./installRecovery";
 import { Button } from "@/ui/button";
-import { Popover } from "@/ui/popover";
-import { ChoiceList, ReadyDot } from "./ChoiceList";
 import { Icon } from "@/ui/icon";
+import { LoadingStatus } from "@/ui/loading-status";
+import { Popover } from "@/ui/popover";
 import { ArrowUp01Icon } from "@hugeicons/core-free-icons";
-import { createSignal, createMemo, onCleanup, Show, untrack } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { ChoiceList, ReadyDot } from "./ChoiceList";
+import { installRecovery } from "./installRecovery";
+import { carry, level, Thinking } from "./Thinking";
 
 const reasons: Record<Exclude<ChatReason, "installChanged">, string> = {
   disabled: "Disabled for this Space",

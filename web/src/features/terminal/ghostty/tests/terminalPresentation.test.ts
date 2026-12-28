@@ -1,5 +1,5 @@
-import { URL as FileURL } from "node:url";
 import { readFile } from "node:fs/promises";
+import { URL as FileURL } from "node:url";
 import { NativeTerminalModel } from "@/features/terminal/ghostty/core/NativeTerminalModel";
 import { NativeFrameReceiver } from "@/features/terminal/ghostty/core/nativeFrame";
 import { createNativePtyOutput } from "@/features/terminal/ghostty/core/nativePtyOutput";

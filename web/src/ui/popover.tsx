@@ -1,10 +1,10 @@
 import {
   createSignal,
   createUniqueId,
-  lazy,
-  Loading,
-  Show,
   type Element,
+  Loading,
+  lazy,
+  Show,
 } from "solid-js";
 
 const Panel = lazy(() => import("./anchored-popover"));

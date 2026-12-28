@@ -1,5 +1,5 @@
 import type { ChatAction, ChatReply_Serialize, ChatSnapshot_Serialize } from "@/core/bindings";
-import { visible, latest } from "./history";
+import { latest, visible } from "./history";
 
 type Reply = Extract<ChatReply_Serialize, { kind: "snapshot" }>;
 type Snapshot = ChatSnapshot_Serialize;

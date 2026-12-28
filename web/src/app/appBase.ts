@@ -8,21 +8,21 @@ import type {
 } from "@/core/commands";
 import { getRemoteContext, isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
-import { workspaceTopics } from "@/core/workspace";
 import { useNarrowViewport } from "@/core/useNarrowViewport";
-import type {
-  RemoteAccessBridge,
-  RemoteAccessInfo,
-} from "@/features/web-remote/RemoteAccessPill";
+import { workspaceTopics } from "@/core/workspace";
+import type { PaneContentRegistry } from "@/features/panes";
 import {
   type createTerminalFeature,
   loadTerminalDiagnostics,
   terminalDiagnosticsEnabled,
 } from "@/features/terminal";
-import { isTauri, invoke } from "@tauri-apps/api/core";
+import type {
+  RemoteAccessBridge,
+  RemoteAccessInfo,
+} from "@/features/web-remote/RemoteAccessPill";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
-import type { PaneContentRegistry } from "@/features/panes";
 
 export type AppProps = {
   registry?: PaneContentRegistry;

@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import { ghosttyWasmPath } from "@/features/terminal/tests/ghosttyWasmPath";
+import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RemoteTerminalFeed } from "../terminal/feed";
 
 // What bash with the shell integration prints: at its start, then on SIGWINCH.

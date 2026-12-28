@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+
+import type {
+  ChatRequest,
+  ChatRecord_Serialize as Record,
+} from "@/core/bindings";
 import {
   cleanup,
   fireEvent,
@@ -6,12 +11,8 @@ import {
   screen,
   waitFor,
 } from "@solidjs/testing-library";
-import { afterEach, expect, it, vi } from "vitest";
 import { createSignal, flush } from "solid-js";
-import type {
-  ChatRecord_Serialize as Record,
-  ChatRequest,
-} from "@/core/bindings";
+import { afterEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
 import { coordinatorReply, pendingReply } from "../tests/fixtures/coordinator";
 import { record, reply } from "./fixtures";

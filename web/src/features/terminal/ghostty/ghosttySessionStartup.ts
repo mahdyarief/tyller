@@ -1,4 +1,3 @@
-import type { TerminalCoreSession } from "./terminalCoreSession";
 import { ensureMonoFontsLoaded } from "@/core/fonts";
 import type { TerminalCoreKind } from "@/features/terminal/backend/selection";
 import { ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
@@ -11,12 +10,6 @@ import { LatestClipboardWrite } from "@/features/terminal/lib/LatestClipboardWri
 import { writeTerminalClipboard } from "../lib/terminalClipboard";
 import { loadAdaptedCore } from "./adaptedCore";
 import { GhosttySemanticEventRouter } from "./core/GhosttySemanticEventRouter";
-import type { GhosttyTerminalModelOptions } from "./ghosttyTerminalModel";
-import { fontSpecKey, measureTerminalFont, readTerminalGpuTheme, rgbToInt } from "./gpu/terminalVisuals";
-import { getWebGpuTerminalRuntime } from "./gpu/WebGpuTerminalRuntime";
-import { WebGpuTerminalSurface } from "./gpu/WebGpuTerminalSurface";
-import { NativeTerminalInitializationError } from "./initializeTerminalCore";
-import { TextTerminalSurface } from "./TextTerminalSurface";
 import { applyBlockInputMode, createGhosttyInput } from "./ghosttySessionInput";
 import {
   applySessionFont,
@@ -28,18 +21,25 @@ import {
   updateCursorOptions,
 } from "./ghosttySessionRenderer";
 import {
+  createStartupTimings,
   DEFAULT_COLS,
   DEFAULT_ROWS,
   type GhosttySession,
   type GhosttyStartupTimings,
   type GhosttySurface,
   type GhosttySurfaceBaseOptions,
-  createStartupTimings,
   isWebGlUnavailable,
   logSurfaceError,
   sessionFailure,
   toError,
 } from "./ghosttySessionTypes";
+import type { GhosttyTerminalModelOptions } from "./ghosttyTerminalModel";
+import { fontSpecKey, measureTerminalFont, readTerminalGpuTheme, rgbToInt } from "./gpu/terminalVisuals";
+import { getWebGpuTerminalRuntime } from "./gpu/WebGpuTerminalRuntime";
+import { WebGpuTerminalSurface } from "./gpu/WebGpuTerminalSurface";
+import { NativeTerminalInitializationError } from "./initializeTerminalCore";
+import { TextTerminalSurface } from "./TextTerminalSurface";
+import type { TerminalCoreSession } from "./terminalCoreSession";
 
 const oscClipboard = new LatestClipboardWrite(writeTerminalClipboard);
 

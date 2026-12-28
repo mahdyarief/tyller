@@ -1,8 +1,8 @@
 import { errorMessage } from "@/core/errorMessage";
 import { Button } from "@/ui/button";
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import QuestionChoices from "./QuestionChoices";
 import { errorText } from "./approveGroup";
+import QuestionChoices from "./QuestionChoices";
 import type { Run, WorkerRequest, WorkerResult } from "./WorkerPanel";
 
 type Scope = {

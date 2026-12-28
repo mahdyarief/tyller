@@ -1,6 +1,4 @@
-import { MenuItem, statusMenuClass } from "@/ui/menu-items";
 import { commands, type WorkspaceEnv } from "@/core/commands";
-import { DropdownMenu } from "@/ui/menu-popup";
 import { type Segment, segmentsFromCwd } from "@/features/statusbar/pathUtils";
 import { Badge } from "@/ui/badge";
 import {
@@ -11,6 +9,8 @@ import {
   BreadcrumbSeparator,
 } from "@/ui/breadcrumb";
 import { Icon } from "@/ui/icon";
+import { MenuItem, statusMenuClass } from "@/ui/menu-items";
+import { DropdownMenu } from "@/ui/menu-popup";
 import {
   ArrowDown01Icon,
   Folder01Icon,

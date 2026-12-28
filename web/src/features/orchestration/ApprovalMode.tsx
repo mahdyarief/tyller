@@ -1,5 +1,5 @@
-import { useTopic } from "@/core/state";
 import type { Settings_Serialize } from "@/core/commands";
+import { useTopic } from "@/core/state";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/select";
 import type { JSX } from "@solidjs/web";

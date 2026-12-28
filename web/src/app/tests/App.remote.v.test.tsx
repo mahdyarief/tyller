@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { App } from "@/app/App";
+import { commands } from "@/core/commands";
 import { setRemoteContext } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
-import { commands } from "@/core/commands";
 import { toast } from "@/ui/toast";
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

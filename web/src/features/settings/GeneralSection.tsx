@@ -12,14 +12,14 @@ import {
 } from "@hugeicons/core-free-icons";
 import { disable, enable } from "@tauri-apps/plugin-autostart";
 import { For, lazy, Show } from "solid-js";
-import { OnOff, SectionHeader, SettingGroup, SettingRow, SLIDERS } from "./SettingsForm";
+import type { NotificationTestState } from "./generalSettings";
+import { createGeneralSettings } from "./generalSettings";
 import {
   PreferenceInput,
   PreferenceSelect,
   ToggleRow,
 } from "./preferences/PreferenceControls";
-import { createGeneralSettings } from "./generalSettings";
-import type { NotificationTestState } from "./generalSettings";
+import { OnOff, SectionHeader, SettingGroup, SettingRow, SLIDERS } from "./SettingsForm";
 
 const Slider = lazy(() => import("@/ui/slider"), { export: "Slider" });
 const ResumeAgents = lazy(() =>

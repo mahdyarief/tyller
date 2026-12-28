@@ -1,7 +1,7 @@
+import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
 import { createSignal } from "solid-js";
 import type { RulesPlace } from "./rules";
 import type { StopRequest } from "./StopRequests";
-import type { WorkerEnd } from "@/features/terminal/EndedTerminal";
 
 /** The stored team file. The panel changes only mcp and preserves other fields. */
 export type Team = {

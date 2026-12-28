@@ -1,5 +1,5 @@
-import { commands, type AgentPermission } from "@/core/commands";
-import { agentSettings, type AgentProfile } from "@/features/agents";
+import { type AgentPermission, commands } from "@/core/commands";
+import { type AgentProfile, agentSettings } from "@/features/agents";
 import type { Modes } from "@/features/agents/lib/profiles";
 import { Select } from "@/ui/select";
 import { createEffect, createSignal, Show } from "solid-js";

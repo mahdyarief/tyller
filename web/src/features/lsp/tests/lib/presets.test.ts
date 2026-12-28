@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import type { LspCustomServer } from "@/core/commands";
 import {
   allServers,
@@ -7,6 +6,7 @@ import {
   serverForLanguage,
   serversForLanguage,
 } from "@/core/lspPresets";
+import { describe, expect, it } from "vitest";
 
 const customPy: LspCustomServer = {
   id: "my-py",

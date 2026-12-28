@@ -5,11 +5,13 @@
 // the host advances it, so a refused action is sent again under the newer
 // stamp. A caller that passes its own `base` handles the conflict itself.
 export * from "@/core/bindings";
+
+import type { WorkspaceView_Serialize } from "@/core/bindings";
 import {
-  commands as generated,
-  type ClosePlan_Serialize,
   type ClosePlan,
+  type ClosePlan_Serialize,
   type CloseTarget,
+  commands as generated,
   type PaneAction_Deserialize,
   type Stamp,
   type WorkspaceCommand_Deserialize,
@@ -17,8 +19,7 @@ import {
 } from "@/core/bindings";
 import { errorMessage, TAB_GONE } from "@/core/errorMessage";
 import { useTopic } from "@/core/state";
-import { createMemo, untrack, type Accessor } from "solid-js";
-import type { WorkspaceView_Serialize } from "@/core/bindings";
+import { type Accessor, createMemo, untrack } from "solid-js";
 
 /** Accessor for the current document stamp, or null before first publish. */
 export function useWorkspaceStamp(): Accessor<Stamp | null> {

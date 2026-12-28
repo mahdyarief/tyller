@@ -1,8 +1,8 @@
 import {
   cleanup,
   fireEvent,
-  screen,
   render,
+  screen,
   waitFor,
 } from "@solidjs/testing-library";
 import { flush, onCleanup } from "solid-js";

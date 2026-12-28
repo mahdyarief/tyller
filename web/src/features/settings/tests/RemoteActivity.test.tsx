@@ -1,7 +1,7 @@
 import { RemoteActivity } from "@/features/settings/RemoteActivity";
 import { groupActivity } from "@/features/settings/remoteActivityModel";
 import { cleanup, render, screen } from "@solidjs/testing-library";
-import { afterEach, it, expect } from "vitest";
+import { afterEach, expect, it } from "vitest";
 
 afterEach(cleanup);
 

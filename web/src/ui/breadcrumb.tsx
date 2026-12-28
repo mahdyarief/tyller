@@ -1,8 +1,8 @@
+import { cn } from "@/core/utils";
 import { Icon } from "@/ui/icon";
 import {
   ArrowRight01Icon,
 } from "@hugeicons/core-free-icons";
-import { cn } from "@/core/utils";
 import { dynamic, type JSX } from "@solidjs/web";
 import { omit } from "solid-js";
 

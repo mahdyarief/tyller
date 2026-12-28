@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { installWindowErrorLogging } from "../windowErrors";
+
 const { error } = vi.hoisted(() => ({ error: vi.fn(async () => {}) }));
 vi.mock("@tauri-apps/plugin-log", () => ({ error }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));

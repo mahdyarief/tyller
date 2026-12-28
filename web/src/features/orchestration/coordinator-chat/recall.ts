@@ -1,8 +1,8 @@
-import { privateInput } from "./draft";
-import { createSignal } from "solid-js";
 import { remoteContextKey } from "@/core/remoteWorkspace";
+import { createSignal } from "solid-js";
 import { messageDraft } from "./attachments/draft";
 import type { Scope } from "./attachments/transfer";
+import { privateInput } from "./draft";
 
 const histories = new Map<string, string[]>();
 export function recalledDraft(scope: Scope, remote: boolean) {

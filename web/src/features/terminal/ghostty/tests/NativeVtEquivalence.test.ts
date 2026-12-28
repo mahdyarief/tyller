@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { URL as FileURL } from "node:url";
+
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { URL as FileURL } from "node:url";
 import { TyllerGhostty } from "@tyller/ghostty-core/adapted";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
@@ -14,9 +15,9 @@ import {
   workload,
 } from "../../../../../../scripts/vt-spike/workloads.mjs";
 import { decodeFrames } from "../../lib/ptyWire";
+import { AdaptedGhosttyTerminalModel } from "../AdaptedGhosttyTerminalModel";
 import { NativeTerminalModel } from "../core/NativeTerminalModel";
 import { NativeFrameReceiver } from "../core/nativeFrame";
-import { AdaptedGhosttyTerminalModel } from "../AdaptedGhosttyTerminalModel";
 
 const native = process.env.TYLLER_VT_SPIKE_BIN;
 const editors = ["vim", "nvim"].map(

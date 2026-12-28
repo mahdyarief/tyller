@@ -1,10 +1,10 @@
-import type { ViewportLinkSource } from "@/features/terminal/ghostty/core/ViewportLinkResolver";
 import type {
   PackedTerminalViewport,
   TerminalCursor,
   TerminalDamage,
   TerminalModelDiagnostics,
 } from "@/features/terminal/backend/contracts";
+import type { ViewportLinkSource } from "@/features/terminal/ghostty/core/ViewportLinkResolver";
 import {
   type TyllerGhostty,
   validateDimensions,

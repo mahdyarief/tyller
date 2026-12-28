@@ -1,6 +1,5 @@
-import { listenNativePaths } from "@/core/pathDrop";
 import { commands } from "@/core/commands";
-import { toast } from "@/ui/toast";
+import { listenNativePaths } from "@/core/pathDrop";
 import { shellDialect } from "@/core/shellQuote";
 import { leafAt } from "@/core/terminalSurfaceTarget";
 import {
@@ -8,6 +7,7 @@ import {
   pasteIntoGhosttySession,
 } from "@/features/terminal/ghostty/ghosttySession";
 import { formatDroppedPaths } from "@/features/terminal/lib/quoteShellPath";
+import { toast } from "@/ui/toast";
 import { createSignal, onCleanup, onSettled } from "solid-js";
 
 export function createTerminalFileDrop() {

@@ -1,7 +1,7 @@
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import {
-  commands as editor,
   type EditorFileVersion,
+  commands as editor,
 } from "@/core/editorBindings";
 
 /** The folder of a Space, as the editor reaches it. */

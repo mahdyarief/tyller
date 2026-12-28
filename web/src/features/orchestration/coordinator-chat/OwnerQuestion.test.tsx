@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import { OwnerQuestion, ownerQuestions } from "./OwnerQuestion";
+import type { TaskItem } from "../workerSessionModel";
 import { chatRequest } from "./chatRequest";
 import { record } from "./fixtures";
 import { rows } from "./history";
-import type { TaskItem } from "../workerSessionModel";
+import { OwnerQuestion, ownerQuestions } from "./OwnerQuestion";
 
 vi.mock("./chatRequest", () => ({ chatRequest: vi.fn() }));
 const send = vi.mocked(chatRequest);

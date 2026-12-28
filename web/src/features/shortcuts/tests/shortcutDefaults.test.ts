@@ -8,7 +8,6 @@ import { lintKeymap } from "@codemirror/lint";
 import { searchKeymap } from "@codemirror/search";
 import type { KeyBinding as CodeMirrorBinding } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
-import { MAC_DEFAULTS, WIN_LINUX_DEFAULTS } from "../shortcutDefaults";
 import { isShellKeyShortcut } from "../lib/shellKeys";
 import {
   type KeyBinding,
@@ -17,6 +16,7 @@ import {
   type ShortcutId,
   tabDigit,
 } from "../shortcutCatalog";
+import { MAC_DEFAULTS, WIN_LINUX_DEFAULTS } from "../shortcutDefaults";
 
 // Both tables are tested regardless of the platform the tests run on.
 

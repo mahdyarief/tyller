@@ -1,7 +1,7 @@
 import { render } from "@solidjs/web";
 import "./web.css";
-import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
-import { fetchDevice, type Device } from "./api";
+import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
+import { type Device, fetchDevice } from "./api";
 import { PairingScreen } from "./PairingScreen";
 
 const RemoteApp = lazy(() => import("./RemoteApp"));

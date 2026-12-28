@@ -1,17 +1,17 @@
 import type { SpaceView_Serialize } from "@/core/commands";
 import { useTopic } from "@/core/state";
-import { isCoordinator } from "./coordinatorTab";
 import { Button } from "@/ui/button";
 import { createEffect, createSignal, Show } from "solid-js";
-import { errorText } from "./approveGroup";
 import ApprovalBar from "./ApprovalBar";
+import { errorText } from "./approveGroup";
 import CoordinatorPage from "./CoordinatorPage";
+import { isCoordinator } from "./coordinatorTab";
+import SessionsPage from "./SessionsPage";
 import type { StopRequest } from "./StopRequests";
 import TasksPage from "./TasksPage";
-import SessionsPage from "./SessionsPage";
-import { sessionKey, bars } from "./workerSessionModel";
-import type { WorkerPanelProps } from "./workerSessionModel";
 import { createSession } from "./workerSession";
+import type { WorkerPanelProps } from "./workerSessionModel";
+import { bars, sessionKey } from "./workerSessionModel";
 
 export type { StopRequest };
 
@@ -112,48 +112,7 @@ function Panel(props: WorkerPanelProps) {
   );
 }
 
-export type { Team } from "./workerSessionModel";
-
-export type { Member } from "./workerSessionModel";
-
-export type { Reach } from "./workerSessionModel";
-
-export type { WorkerRequest } from "./workerSessionModel";
-
-export type { PasteState } from "./workerSessionModel";
-
-export type { Run } from "./workerSessionModel";
-
-export type { TaskStatus } from "./workerSessionModel";
-
-export type { TaskReason } from "./workerSessionModel";
-
-export type { TaskItem } from "./workerSessionModel";
-
-export type { WorkerMessage } from "./workerSessionModel";
-
-export type { FinishedTask } from "./workerSessionModel";
-
-export type { CoordinatorState } from "./workerSessionModel";
-
-export type { Allowed } from "./workerSessionModel";
-
-export type { DetectedAgent } from "./workerSessionModel";
-
-export type { WorkerResult } from "./workerSessionModel";
-
-export type { WorkerSessionProps } from "./workerSessionModel";
-
-export type { WorkerPanelProps } from "./workerSessionModel";
-
-export type { GroupReview } from "./workerSessionModel";
-
-export type { Continuing } from "./workerSessionModel";
-
-export { sessionKey } from "./workerSessionModel";
-
 export type { WorkerSession } from "./workerSession";
-
 export { createSession } from "./workerSession";
-
-export { setBars } from "./workerSessionModel";
+export type { Allowed, Continuing, CoordinatorState, DetectedAgent, FinishedTask, GroupReview, Member, PasteState, Reach, Run, TaskItem, TaskReason, TaskStatus, Team, WorkerMessage, WorkerPanelProps, WorkerRequest, WorkerResult, WorkerSessionProps } from "./workerSessionModel";
+export { sessionKey, setBars } from "./workerSessionModel";

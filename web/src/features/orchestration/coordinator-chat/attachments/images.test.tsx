@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { ChatRequest } from "@/core/bindings";
 import {
   cleanup,
   fireEvent,
@@ -9,11 +11,10 @@ import {
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../../CoordinatorChat";
-import { reply, record } from "../fixtures";
+import { record, reply } from "../fixtures";
 import { rows } from "../history";
 import { messageDraft } from "./draft";
 import { SentImages } from "./Photo";
-import type { ChatRequest } from "@/core/bindings";
 
 const api = vi.hoisted(() => ({
   chat: vi.fn(),

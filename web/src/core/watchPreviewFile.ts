@@ -1,8 +1,8 @@
 import { commands, type WorkspaceEnv } from "@/core/commands";
-import { onFileRefresh, worktreePathKey } from "@/core/gitChanges";
-import { IS_WINDOWS } from "@/core/platform";
-import { parentDir } from "@/core/pathParent";
 import { touchesPath } from "@/core/fileReload";
+import { onFileRefresh, worktreePathKey } from "@/core/gitChanges";
+import { parentDir } from "@/core/pathParent";
+import { IS_WINDOWS } from "@/core/platform";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 function toWorkspacePath(path: string, workspace: WorkspaceEnv | null): string {

@@ -1,16 +1,16 @@
-import { requestTerminalFrame } from "@/features/terminal/ghostty/terminalAnimationFrame";
-import { ghosttyWasmPath } from "../ghosttyWasmPath";
 import { readFile } from "node:fs/promises";
+import { requestTerminalFrame } from "@/features/terminal/ghostty/terminalAnimationFrame";
 import {
+  decodeGpuCell,
   GPU_CELL_BYTES,
   TyllerGhostty,
-  decodeGpuCell,
 } from "@tyller/ghostty-core/adapted";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { AdaptedGhosttyTerminalModel } from "../../ghostty/AdaptedGhosttyTerminalModel";
 import { linkUriAt } from "../../ghostty/core/ViewportLinkResolver";
-import { GhosttySearchEngine } from "../../ghostty/search/GhosttySearchEngine";
 import type { GhosttyGpuFrame } from "../../ghostty/ghosttyTerminalModel";
+import { GhosttySearchEngine } from "../../ghostty/search/GhosttySearchEngine";
+import { ghosttyWasmPath } from "../ghosttyWasmPath";
 
 const encoder = new TextEncoder();
 

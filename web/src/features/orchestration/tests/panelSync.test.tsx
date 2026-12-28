@@ -1,15 +1,15 @@
+import type { Tab_Serialize } from "@/core/commands";
+import WorkspaceAgents from "@/features/sidebar/WorkspaceAgents";
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Tab_Serialize } from "@/core/commands";
-import WorkspaceAgents from "@/features/sidebar/WorkspaceAgents";
-import WorkerPanel from "../WorkerPanel";
-import { createWorkerSnapshot, type WorkerResult, type TaskStatus } from "../workerSessionModel";
-import { workerBoard } from "../workerStatus";
 import { TaskCard } from "../coordinator-chat/Events";
 import { record } from "../coordinator-chat/fixtures";
-import type { WorkerSession } from "../workerSession";
 import { statusLabel } from "../TaskStatus";
+import WorkerPanel from "../WorkerPanel";
+import type { WorkerSession } from "../workerSession";
+import { createWorkerSnapshot, type TaskStatus, type WorkerResult } from "../workerSessionModel";
+import { workerBoard } from "../workerStatus";
 
 const topic = vi.hoisted(() => ({ revision: (): number => 0 }));
 vi.mock("@/core/state", () => ({

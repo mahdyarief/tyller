@@ -1,10 +1,12 @@
-import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import type {
   Activity,
   AgentEntity_Serialize,
   PaneNode_Serialize,
   Tab_Serialize,
 } from "@/core/commands";
+import { agentIcon, displayAgent } from "@/features/agents/lib/format";
+import { sessionStatus } from "@/features/agents/monitor/activity";
+import { isCoordinator } from "@/features/orchestration/coordinatorTab";
 import { FileIcon } from "@/ui/file-icon";
 import { Icon } from "@/ui/icon";
 import {
@@ -23,8 +25,6 @@ import {
   IncognitoIcon,
   Message02Icon,
 } from "@hugeicons/core-free-icons";
-import { agentIcon, displayAgent } from "@/features/agents/lib/format";
-import { sessionStatus } from "@/features/agents/monitor/activity";
 import { createMemo, Match, Show, Switch } from "solid-js";
 
 export type TabAgents = Readonly<

@@ -29,18 +29,18 @@ import {
 import type { RendererResources } from "./webGlShaders";
 
 export {
-  type WebGlRendererProfile,
-  type WebGlRendererFrame,
-  type WebGlCellRendererStats,
+  nextWebGlCellCapacity,
   rendererProfileKey,
   resetGlyphGrid,
-  nextWebGlCellCapacity,
+  type WebGlCellRendererStats,
+  type WebGlRendererFrame,
+  type WebGlRendererProfile,
 } from "./webGlRendererModel";
 export {
-  COLOR_VERTEX_SHADER,
   COLOR_FRAGMENT_SHADER,
-  GLYPH_VERTEX_SHADER,
+  COLOR_VERTEX_SHADER,
   GLYPH_FRAGMENT_SHADER,
+  GLYPH_VERTEX_SHADER,
 } from "./webGlShaders";
 
 export class WebGlCellRenderer {

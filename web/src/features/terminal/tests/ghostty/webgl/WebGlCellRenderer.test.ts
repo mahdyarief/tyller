@@ -3,7 +3,6 @@ import type { GhosttyTerminalModelApi } from "../../../ghostty/ghosttyTerminalMo
 import { GLYPH_SHADER } from "../../../ghostty/gpu/shaders";
 import type { TerminalGpuTheme } from "../../../ghostty/gpu/terminalVisuals";
 import {
-  WebGlCellRenderer,
   COLOR_FRAGMENT_SHADER,
   COLOR_VERTEX_SHADER,
   GLYPH_FRAGMENT_SHADER,
@@ -11,6 +10,7 @@ import {
   nextWebGlCellCapacity,
   rendererProfileKey,
   resetGlyphGrid,
+  WebGlCellRenderer,
   type WebGlRendererProfile,
 } from "../../../ghostty/webgl/WebGlCellRenderer";
 

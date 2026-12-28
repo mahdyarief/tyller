@@ -1,7 +1,7 @@
 import { cn } from "@/core/utils";
 import { Icon } from "@/ui/icon";
-import type { JSX } from "@solidjs/web";
 import { SearchIcon } from "@hugeicons/core-free-icons";
+import type { JSX } from "@solidjs/web";
 import { omit } from "solid-js";
 
 export const commandHeadingClass =

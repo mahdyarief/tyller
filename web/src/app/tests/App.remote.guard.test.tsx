@@ -4,7 +4,6 @@ import { setRemoteContext } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-
 import { loadAllowedCommands } from "./remoteAppHarness";
 
 vi.mock("@tauri-apps/api/core", async (original) => ({

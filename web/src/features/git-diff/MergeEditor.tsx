@@ -1,4 +1,9 @@
 import type { EditorTheme } from "@/core/commands";
+import {
+  buildSharedExtensions,
+  DEFAULT_INDENT,
+} from "@/core/editor/extensions";
+import { EDITOR_THEME_EXT } from "@/core/editor/themes";
 import { useTheme } from "@/features/theme";
 import { defaultKeymap } from "@codemirror/commands";
 import {
@@ -17,11 +22,6 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import {
-  buildSharedExtensions,
-  DEFAULT_INDENT,
-} from "@/core/editor/extensions";
-import { EDITOR_THEME_EXT } from "@/core/editor/themes";
 import { createEffect, createMemo, onSettled, untrack } from "solid-js";
 
 const DIFF_THEME = EditorView.theme({

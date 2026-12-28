@@ -1,6 +1,6 @@
 import { useCoarsePointer } from "@/core/useNarrowViewport";
-import { Calendar } from "@kobalte/core/calendar";
 import { ArrowLeft01Icon, ArrowRight01Icon, Calendar03Icon } from "@hugeicons/core-free-icons";
+import { Calendar } from "@kobalte/core/calendar";
 import { Show } from "solid-js";
 import { Icon } from "./icon";
 import { Input } from "./input";

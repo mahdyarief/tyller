@@ -1,10 +1,5 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
-import { EXT_TO_LANGUAGE_ID } from "@/core/file-icons/constants";
-import { fileExtensions, fileNames } from "@/core/file-icons/fileIcons";
-import { folderNames } from "@/core/file-icons/folderIcons";
-import { iconEngine } from "@/core/file-icons/iconEngine";
-import iconSet from "@iconify-json/catppuccin/icons.json";
 import {
   existsSync,
   mkdtempSync,
@@ -15,6 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { EXT_TO_LANGUAGE_ID } from "@/core/file-icons/constants";
+import { fileExtensions, fileNames } from "@/core/file-icons/fileIcons";
+import { folderNames } from "@/core/file-icons/folderIcons";
+import { iconEngine } from "@/core/file-icons/iconEngine";
+import iconSet from "@iconify-json/catppuccin/icons.json";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   analyzeDist,

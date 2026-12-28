@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { encodeKeydown } from "../terminal/input";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
 import { Key, Mods } from "@tyller/ghostty-core/protocol";
+import { describe, expect, it } from "vitest";
+import { encodeKeydown } from "../terminal/input";
 
 // buildKeyEvent output: numeric Key enum + Mods bitmask (keyRouting.ts).
 type CapturedKey = {

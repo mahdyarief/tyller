@@ -1,11 +1,11 @@
-import { Disclosure } from "@/ui/disclosure";
 import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
 import { For, Match, Show, Switch } from "solid-js";
 import TaskRow, { TaskItemRow } from "./TaskRow";
-import { createTaskListState, rowKey } from "./taskListState";
-import type { TasksPageProps } from "./taskListState";
-import { maintainTaskOrder } from "./taskOrder";
 import { createTaskEntries } from "./taskEntries";
+import type { TasksPageProps } from "./taskListState";
+import { createTaskListState, rowKey } from "./taskListState";
+import { maintainTaskOrder } from "./taskOrder";
 import WorkerWorktrees from "./WorkerWorktrees";
 
 export default function TasksPage(props: TasksPageProps) {

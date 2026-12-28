@@ -1,16 +1,15 @@
+import type { ScmSummary_Serialize } from "@/core/commands";
+import { errorMessage } from "@/core/errorMessage";
+import { keyedTopic } from "@/core/keyedTopic";
+import { useStateStreamToken, useTopic } from "@/core/state";
+import { type ScmOpenScoped, scmOpenScoped } from "@/web/remoteApi";
 import {
+  type Accessor,
   createEffect,
   createMemo,
   createSignal,
   onCleanup,
-  type Accessor,
 } from "solid-js";
-import type { ScmSummary_Serialize } from "@/core/commands";
-import { keyedTopic } from "@/core/keyedTopic";
-import { useStateStreamToken, useTopic } from "@/core/state";
-
-import { errorMessage } from "@/core/errorMessage";
-import { scmOpenScoped, type ScmOpenScoped } from "@/web/remoteApi";
 
 type RemoteScm =
   | { state: "loading" }

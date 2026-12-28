@@ -1,9 +1,9 @@
 import { commands, type WorkspaceEnv } from "@/core/commands";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import WorkspaceFilePanel, {
-  workspaceFileName,
   type WorkspaceFilePanelProps,
+  workspaceFileName,
 } from "@/features/sidebar/WorkspaceFilePanel";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 const suffix = ".mm.md";
 

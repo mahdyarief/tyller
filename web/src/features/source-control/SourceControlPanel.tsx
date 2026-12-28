@@ -1,9 +1,9 @@
-import type { Props, Draft, RepoAction, Feedback } from "./repositoryPanelModel";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ArrowRight01Icon, Download01Icon, FolderCloudIcon, FolderGitTwoIcon, GitBranchIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { RepositoryPanel } from "./RepositoryPanel";
+import type { Draft, Feedback, Props, RepoAction } from "./repositoryPanelModel";
 
 /** The header the panel keeps while no repository is open: the same pill and
  * actions as a repository, idle, and the Commit Graph row. */

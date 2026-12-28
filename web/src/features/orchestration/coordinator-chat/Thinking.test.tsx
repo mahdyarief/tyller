@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { EngineSelector } from "./Engine";
-import { coordinatorReply } from "../tests/fixtures/coordinator";
-import { flush } from "solid-js";
+
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { coordinatorReply } from "../tests/fixtures/coordinator";
 import { AgentPicker } from "./AgentPicker";
+import { EngineSelector } from "./Engine";
 import { carry } from "./Thinking";
 
 afterEach(cleanup);

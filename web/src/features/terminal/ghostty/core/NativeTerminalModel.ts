@@ -13,11 +13,11 @@ import type {
   TerminalBufferSelection,
 } from "@/features/terminal/ghostty/ghosttyTerminalModel";
 import type { NativeInput } from "@/features/terminal/ghostty/input/nativeInput";
+import { NativeScreen } from "./NativeScreen";
+import { NativeSearch } from "./NativeSearch";
 import type { NativeCellView } from "./nativeCells";
 import type { NativeFrame, NativeFrameMetadata } from "./nativeFrame";
 import { EMPTY_CURSOR, EMPTY_INPUT, type Intent } from "./nativeGrid";
-import { NativeScreen } from "./NativeScreen";
-import { NativeSearch } from "./NativeSearch";
 
 export class NativeTerminalModel implements GhosttyTerminalModelApi {
   readonly backend;

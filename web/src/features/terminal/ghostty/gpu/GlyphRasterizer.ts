@@ -5,13 +5,13 @@ import {
   builtinGlyphSpec,
   isBuiltinGlyph,
 } from "./builtinGlyphs";
-import { hasIntrinsicColor } from "./glyphColor";
 import {
   drawGlyph,
   isExtendedSymbol,
   layoutGlyph,
   placeGlyph,
 } from "./GlyphPlacement";
+import { hasIntrinsicColor } from "./glyphColor";
 import { fontCss, type TerminalFontMetrics } from "./terminalVisuals";
 
 const RASTER_SIZE = 256;

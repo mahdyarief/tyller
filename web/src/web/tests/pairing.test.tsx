@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it, vi } from "vitest";
 import { flush } from "solid-js";
-import { PairingScreen, normalizePairingCode, isCompletePairingCode } from "../PairingScreen";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isCompletePairingCode, normalizePairingCode, PairingScreen } from "../PairingScreen";
 
 const read = (p: string) => readFileSync(p, "utf8");
 

@@ -2,8 +2,8 @@
 // them; this mirrors its `cliAgents` setting and moves over what an older
 // release kept in this origin's localStorage.
 import {
-  commands,
   type CliAgentsPatch_Deserialize,
+  commands,
   type Settings_Serialize,
 } from "@/core/commands";
 import {

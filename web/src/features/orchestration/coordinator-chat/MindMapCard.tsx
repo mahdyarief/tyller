@@ -1,6 +1,6 @@
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
-import { commands, type ChatItem_Serialize } from "@/core/bindings";
+import { type ChatItem_Serialize, commands } from "@/core/bindings";
 import { Button } from "@/ui/button";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
 
 type MapItem = Extract<ChatItem_Serialize, { kind: "mindMap" }>;

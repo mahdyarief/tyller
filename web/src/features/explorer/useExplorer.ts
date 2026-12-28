@@ -4,9 +4,9 @@ import {
   type Preferences,
   type WorkspaceEnv,
 } from "@/core/commands";
-import { useStateStreamToken, useTopic } from "@/core/state";
 import { errorMessage } from "@/core/errorMessage";
 import { keyedTopic } from "@/core/keyedTopic";
+import { useStateStreamToken, useTopic } from "@/core/state";
 import {
   createEffect,
   createMemo,

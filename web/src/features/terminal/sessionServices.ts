@@ -4,16 +4,16 @@ import {
   type WorkspaceEnv,
   type WorkspaceView_Serialize,
 } from "@/core/commands";
-import { useTopic } from "@/core/state";
 import { ptyLifecycle, type WorkspaceProjection } from "@/core/ptyLifecycle";
+import { useTopic } from "@/core/state";
 import type { BeginEditorNavigation } from "@/features/panes";
-import { toast } from "@/ui/toast";
 import {
   createPtyBridge,
   type PtyColors,
 } from "@/features/terminal/lib/ptyBridge";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { toast } from "@/ui/toast";
 import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { untrack } from "solid-js";
 import { useTerminalAgents } from "./terminalAgents";
 import {

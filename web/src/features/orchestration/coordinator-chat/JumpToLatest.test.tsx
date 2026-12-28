@@ -2,9 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import { historySearch } from "./Search";
-import { latestMessages } from "./JumpToLatest";
 import { record, reply } from "./fixtures";
+import { latestMessages } from "./JumpToLatest";
+import { historySearch } from "./Search";
 
 afterEach(() => {
   cleanup();

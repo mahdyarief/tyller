@@ -1,11 +1,14 @@
 import { isBuiltinGlyph } from "./builtinGlyphs";
 import { isNeighbourAware, isNonGraphicsSymbol } from "./GlyphPlacement";
 import { GlyphRasterizer, type RasterizedGlyph } from "./GlyphRasterizer";
-import type { TerminalFontMetrics } from "./terminalVisuals";
 import {
   ATLAS_FULL,
+  bytesPerTexel,
   COLOR_SIZES,
   COVERAGE_SIZES,
+  createGlyphTable,
+  createPlane,
+  createPlaneTexture,
   GLYPH_ENTRY_FLAG_COLOR,
   GLYPH_ENTRY_FLAG_EXACT,
   GLYPH_ENTRY_FLAG_NEIGHBOUR,
@@ -15,19 +18,16 @@ import {
   MIN_TABLE_ENTRIES,
   type Plane,
   type Retired,
-  bytesPerTexel,
-  createGlyphTable,
-  createPlane,
-  createPlaneTexture,
 } from "./glyphAtlasPlane";
+import type { TerminalFontMetrics } from "./terminalVisuals";
 
 export {
-  GLYPH_ENTRY_WORDS,
+  ATLAS_FULL,
   GLYPH_ENTRY_FLAG_COLOR,
   GLYPH_ENTRY_FLAG_EXACT,
   GLYPH_ENTRY_FLAG_NEIGHBOUR,
   GLYPH_ENTRY_FLAG_SYMBOL,
-  ATLAS_FULL,
+  GLYPH_ENTRY_WORDS,
 } from "./glyphAtlasPlane";
 
 /**

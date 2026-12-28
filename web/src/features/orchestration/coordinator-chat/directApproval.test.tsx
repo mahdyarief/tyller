@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { ChatRequest } from "@/core/bindings";
 import {
   cleanup,
   fireEvent,
@@ -8,7 +10,6 @@ import {
 } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
-import type { ChatRequest } from "@/core/bindings";
 import { record, reply } from "./fixtures";
 
 const { request, remote } = vi.hoisted(() => ({

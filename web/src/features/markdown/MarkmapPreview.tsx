@@ -1,3 +1,5 @@
+import { ZoomControls } from "@/features/editor/lib/ZoomControls";
+import { stepZoom } from "@/features/editor/lib/zoomPan";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
@@ -5,15 +7,13 @@ import { ArrowExpandDiagonal01Icon } from "@hugeicons/core-free-icons";
 import { render } from "@solidjs/web";
 import type { Markmap } from "markmap-view";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
-import { ZoomControls } from "@/features/editor/lib/ZoomControls";
-import { stepZoom } from "@/features/editor/lib/zoomPan";
 import {
   createMermaidCopy,
   MermaidCopyButtons,
 } from "./lib/MermaidCopyButtons";
+import { activateLink } from "./lib/markdownLinks";
 import { mermaidTheme, watchMermaidTheme } from "./loadMermaid";
 import { classifyLink } from "./markdownContent";
-import { activateLink } from "./lib/markdownLinks";
 
 type Props = {
   code: string;

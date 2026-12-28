@@ -1,3 +1,4 @@
+import { GhosttySemanticEventRouter } from "@/features/terminal/ghostty/core/GhosttySemanticEventRouter";
 import { describe, expect, it, vi } from "vitest";
 import {
   parseOsc7,
@@ -5,7 +6,7 @@ import {
   parseOsc94,
   selectTabProgress,
 } from "../../lib/oscHandlers";
-import { GhosttySemanticEventRouter } from "@/features/terminal/ghostty/core/GhosttySemanticEventRouter";
+
 vi.mock("@/core/platform", () => ({ IS_WINDOWS: true }));
 
 describe("terminal semantic boundaries", () => {

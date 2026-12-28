@@ -1,11 +1,11 @@
 import { cn } from "@/core/utils";
-import { Placement, floatingSurface } from "@/ui/popover-styles";
+import { floatingSurface, Placement } from "@/ui/popover-styles";
 import { Anchor, Content, Portal, Root } from "@kobalte/core/popover";
 import {
   createSignal,
   createUniqueId,
-  onCleanup,
   type Element,
+  onCleanup,
 } from "solid-js";
 
 export function HoverPopover(props: {

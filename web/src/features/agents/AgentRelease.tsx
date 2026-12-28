@@ -2,7 +2,9 @@ import type { AgentVersion } from "@/core/bindings";
 import { invoke } from "@tauri-apps/api/core";
 import { createRoot, createSignal, onSettled, Show } from "solid-js";
 import { InstallAgent } from "./InstallAgent";
+
 export { InstallAgent };
+
 import type { AgentProfile } from "./lib/profiles";
 
 // Check agents can be open over Settings. Keep both rows in sync.

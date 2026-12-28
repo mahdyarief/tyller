@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { replaceSessionSurface } from "../../../ghostty/replaceSessionSurface";
 import type {
   GhosttySearchStatus,
   GhosttyTerminalModelApi,
 } from "../../../ghostty/ghosttyTerminalModel";
+import { replaceSessionSurface } from "../../../ghostty/replaceSessionSurface";
 import { GhosttySearchController } from "../../../ghostty/search/GhosttySearchController";
 
 const status: GhosttySearchStatus = {

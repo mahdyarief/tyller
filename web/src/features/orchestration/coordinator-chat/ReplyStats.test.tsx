@@ -1,6 +1,6 @@
+import type { ChatItem_Serialize } from "@/core/bindings";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ChatItem_Serialize } from "@/core/bindings";
 import { CoordinatorChat } from "../CoordinatorChat";
 import { record, reply } from "./fixtures";
 import { rows } from "./history";

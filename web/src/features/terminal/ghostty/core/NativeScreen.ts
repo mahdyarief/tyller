@@ -4,8 +4,8 @@ import type {
   GhosttyGpuGlyph,
   TerminalBufferSelection,
 } from "@/features/terminal/ghostty/ghosttyTerminalModel";
-import { NativeCellView } from "./nativeCells";
 import { NativeDamage } from "./NativeDamage";
+import { NativeCellView } from "./nativeCells";
 import type { NativeFrame } from "./nativeFrame";
 import {
   EMPTY_CURSOR,

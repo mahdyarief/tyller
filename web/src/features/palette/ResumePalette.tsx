@@ -1,5 +1,4 @@
 import type { AgentEntity_Serialize, Tab_Serialize } from "@/core/commands";
-import { closeThen } from "./lib/closeThen";
 import {
   type ActiveResumeRow,
   flattenGroups,
@@ -28,6 +27,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
+import { closeThen } from "./lib/closeThen";
 
 type Props = {
   spaceId: string;

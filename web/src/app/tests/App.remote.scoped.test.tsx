@@ -1,11 +1,11 @@
 // SpaceSwitcher loads this chunk lazily. Loading it with the file keeps its
 // import time (seconds on a busy machine) out of the wait for the dialog.
 import "@/features/web-remote/panels";
+import { commands } from "@/core/commands";
 import { SpaceSwitcher } from "@/features/spaces/SpaceSwitcher";
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import { commands } from "@/core/commands";
 
 vi.mock("@/core/commands", () => ({
   commands: { workspaceCommand: vi.fn().mockResolvedValue(null) },

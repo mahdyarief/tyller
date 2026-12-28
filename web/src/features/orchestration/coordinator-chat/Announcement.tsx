@@ -1,5 +1,5 @@
-import { createMemo, Show } from "solid-js";
 import type { ChatSnapshot_Serialize as Snapshot } from "@/core/bindings";
+import { createMemo, Show } from "solid-js";
 
 const messages = {
   completed: "Coordinator reply complete.",

@@ -9,7 +9,7 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { McpManager } from "../McpManager";
-import { parseTool, type ToolConfig, toolRows, replaceFields } from "../tools";
+import { parseTool, replaceFields, type ToolConfig, toolRows } from "../tools";
 
 const flushHandler = <T extends (...args: never[]) => unknown>(fn: T) =>
   ((...args: Parameters<T>) => {

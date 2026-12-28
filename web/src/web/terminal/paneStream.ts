@@ -1,17 +1,17 @@
-import { rememberScroll } from "./scrollMemory";
+import { commands, type TerminalColors } from "@/core/commands";
 import type { AdaptedGhosttyTerminalModel } from "@/features/terminal/ghostty/AdaptedGhosttyTerminalModel";
+import type { DeferredTerminalLinks } from "@/features/terminal/ghostty/core/terminalLinksLoader";
 import { ensureGhosttyBlocks } from "@/features/terminal/ghostty/ghosttyBlockSessions";
 import {
   rgbToInt,
   type TerminalFontMetrics,
 } from "@/features/terminal/ghostty/gpu/terminalVisuals";
-import type { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
-import { commands, type TerminalColors } from "@/core/commands";
-import type { DeferredTerminalLinks } from "@/features/terminal/ghostty/core/terminalLinksLoader";
 import type { TerminalSelectionController } from "@/features/terminal/ghostty/selection/TerminalSelectionController";
+import type { WebGlCellRenderer } from "@/features/terminal/ghostty/webgl/WebGlCellRenderer";
 import type { RemoteTerminalFeed } from "./feed";
 import { fallbackTheme } from "./model";
 import type { PaneState } from "./paneState";
+import { rememberScroll } from "./scrollMemory";
 
 /** What the parts of one stream share and write to. */
 interface StreamRun {

@@ -1,13 +1,13 @@
 import {
-  present,
-  SHARED,
   isObject,
-  type SaveResult,
   type Preset,
+  present,
+  type SaveResult,
+  SHARED,
   type ToolConfig,
   type ToolEntry,
-  type ToolRow,
   type ToolGroup,
+  type ToolRow,
 } from "./tools";
 
 export type View =

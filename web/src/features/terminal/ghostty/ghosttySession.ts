@@ -1,12 +1,8 @@
-import { ghosttyBlocks, disposeGhosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
+import { selectedTerminalCore } from "@/features/terminal/backend/selection";
+import { disposeGhosttyBlocks, ghosttyBlocks } from "@/features/terminal/ghostty/blockSessionRegistry";
 import { initializeSessionGeneration as startSessionInitialization } from "@/features/terminal/ghostty/sessionInitialization";
 import { forgetLeafPresentation, setLeafPresentation } from "@/features/terminal/lib/ptyPresentation";
-import { selectedTerminalCore } from "@/features/terminal/backend/selection";
 import type { PasteSnapshot } from "../lib/terminalClipboard";
-import type { TerminalFontSpec } from "./gpu/terminalVisuals";
-import { initializeTerminalCore } from "./initializeTerminalCore";
-import { encodeTerminalSubmission, enqueueTerminalInput } from "./input/terminalInputEncoding";
-import { TextTerminalSurface } from "./TextTerminalSurface";
 import { focusSessionSurface } from "./ghosttySessionInput";
 import {
   applyThemeToSession,
@@ -19,18 +15,22 @@ import {
 import { initializeSessionGeneration } from "./ghosttySessionStartup";
 import {
   type Attachment,
+  createGhosttySession,
   type GhosttyBackend,
   type GhosttySession,
   type GhosttySessionFailure,
   type GhosttySessionPreferences,
   type GhosttySessionServices,
-  createGhosttySession,
   sessionFailure,
   toError,
 } from "./ghosttySessionTypes";
+import type { TerminalFontSpec } from "./gpu/terminalVisuals";
+import { initializeTerminalCore } from "./initializeTerminalCore";
+import { encodeTerminalSubmission, enqueueTerminalInput } from "./input/terminalInputEncoding";
+import { TextTerminalSurface } from "./TextTerminalSurface";
 
-export { toError };
 export type { GhosttyBackend, GhosttySession, GhosttySessionFailure, GhosttySessionPreferences };
+export { toError };
 
 const sessions = new Map<number, GhosttySession>();
 const textEncoder = new TextEncoder();

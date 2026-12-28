@@ -1,15 +1,4 @@
-import { InstallAgent } from "@/features/agents/AgentRelease";
-import { commands, type AgentLaunchCommands, type WorkspaceEnv } from "@/core/commands";
-import { toast } from "@/ui/toast";
-import { Button } from "@/ui/button";
-import { Icon } from "@/ui/icon";
-import { Input } from "@/ui/input";
-import {
-  ArrowLeft01Icon,
-  PlayIcon,
-  Refresh01Icon,
-  Settings01Icon,
-} from "@hugeicons/core-free-icons";
+import { type AgentLaunchCommands, commands, type WorkspaceEnv } from "@/core/commands";
 import {
   type AgentInstanceCount,
   type AgentLaunchRequest,
@@ -26,6 +15,17 @@ import {
   updateAgent,
   validateAgentLaunchCommand,
 } from "@/features/agents";
+import { InstallAgent } from "@/features/agents/AgentRelease";
+import { Button } from "@/ui/button";
+import { Icon } from "@/ui/icon";
+import { Input } from "@/ui/input";
+import { toast } from "@/ui/toast";
+import {
+  ArrowLeft01Icon,
+  PlayIcon,
+  Refresh01Icon,
+  Settings01Icon,
+} from "@hugeicons/core-free-icons";
 import {
   createEffect,
   createMemo,
@@ -35,9 +35,9 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
+import { counts, PaneGlyph } from "./PaneGlyph";
 import { AgentGlyph } from "./TabPresentation";
 import { workspaceAction } from "./workspaceAction";
-import { PaneGlyph, counts } from "./PaneGlyph";
 
 function scopeKey(env: WorkspaceEnv | undefined) {
   if (!env || env.kind === "local") return "local";

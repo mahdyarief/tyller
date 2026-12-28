@@ -1,7 +1,7 @@
-import { flush } from "solid-js";
-import { beforeEach, expect, it, vi } from "vitest";
 import { commands } from "@/core/commands";
 import { toast } from "@/ui/toast";
+import { flush } from "solid-js";
+import { beforeEach, expect, it, vi } from "vitest";
 import {
   bringBackSpace,
   openSpaceInWindow,

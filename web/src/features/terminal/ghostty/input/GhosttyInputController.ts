@@ -1,6 +1,6 @@
 import type { ImeAnchor } from "@/features/terminal/ghostty/input/ImeAnchor";
-import type { TerminalMouse } from "@/features/terminal/ghostty/input/TerminalMouse";
 import { TerminalInputProxy } from "@/features/terminal/ghostty/input/TerminalInputProxy";
+import type { TerminalMouse } from "@/features/terminal/ghostty/input/TerminalMouse";
 import { TerminalNativeSelection } from "@/features/terminal/ghostty/input/TerminalNativeSelection";
 import {
   type PasteSnapshot,
@@ -8,19 +8,19 @@ import {
 } from "@/features/terminal/lib/terminalClipboard";
 import type { Key } from "@tyller/ghostty-core/protocol";
 import { ClipboardPasteKey } from "./ClipboardPasteKey";
-import { KeyReporter } from "./KeyReporter";
-import { ignoredForIme, type KeyContext, routeKeyDown } from "./keyRouting";
-import { optionActsAsMeta } from "./macOptionAsAlt";
-import { encodeTerminalPaste } from "./terminalInputEncoding";
-import { PasteQueue } from "./PasteQueue";
-import { WheelInput } from "./WheelInput";
 import {
   BEFORE_INPUT_BYTES,
+  consume,
   DUPLICATE_INPUT_WINDOW_MS,
   type GhosttyInputControllerOptions,
   type InputSource,
-  consume,
 } from "./inputTypes";
+import { KeyReporter } from "./KeyReporter";
+import { ignoredForIme, type KeyContext, routeKeyDown } from "./keyRouting";
+import { optionActsAsMeta } from "./macOptionAsAlt";
+import { PasteQueue } from "./PasteQueue";
+import { encodeTerminalPaste } from "./terminalInputEncoding";
+import { WheelInput } from "./WheelInput";
 
 export type { GhosttyInputControllerOptions } from "./inputTypes";
 
