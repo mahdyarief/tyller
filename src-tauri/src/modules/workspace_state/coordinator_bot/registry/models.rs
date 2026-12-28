@@ -86,13 +86,28 @@ pub(in super::super) fn list(
     let mut slot = CACHE[index].lock().map_err(|_| FAILED)?;
     let (key, probe) = discover(c, engine)?;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if key.1 != "full" && engine == ChatEngine::OpenClaude {
-        if let Some(model) = launch::extra::provider::model().map_err(|_| FAILED)? {
+    if engine == ChatEngine::OpenClaude {
+        if let Some(rows) = active_provider(key.1 == "full", launch::extra::provider::model())? {
             *slot = None;
-            return Ok(vec![model]);
+            return Ok(rows);
         }
     }
     lookup(&mut slot, key, for_turn, || probe(engine))
+}
+
+// The CLI lists Anthropic names even while its active provider serves every
+// turn. With Full access it can also use a provider the relay cannot carry:
+// offer only the CLI default then.
+#[cfg(any(test, all(target_os = "linux", target_arch = "x86_64")))]
+fn active_provider(
+    full: bool,
+    model: Result<Option<ChatModel>, ()>,
+) -> Result<Option<Vec<ChatModel>>, String> {
+    match model {
+        Ok(model) => Ok(model.map(|m| vec![m])),
+        Err(()) if full => Ok(Some(vec![])),
+        Err(()) => Err(FAILED.into()),
+    }
 }
 
 fn lookup(
@@ -129,10 +144,10 @@ pub(in super::super) fn image_support(
 }
 fn cached_rows(c: &Context, engine: ChatEngine, for_turn: bool) -> Vec<ChatModel> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if !access::full(c) && engine == ChatEngine::OpenClaude {
-        match launch::extra::provider::model() {
-            Ok(Some(model)) => return filter(c, engine, vec![model]).unwrap_or_default(),
-            Err(()) => return vec![],
+    if engine == ChatEngine::OpenClaude {
+        match active_provider(access::full(c), launch::extra::provider::model()) {
+            Ok(Some(rows)) => return filter(c, engine, rows).unwrap_or_default(),
+            Err(_) => return vec![],
             Ok(None) => {}
         }
     }
@@ -254,6 +269,23 @@ pub(super) use wire::{claude, codex, openclaude};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn openclaude_offers_its_active_provider_with_either_access() {
+        let model = super::super::fixture::models(ChatEngine::Claude)
+            .unwrap()
+            .remove(0);
+        for full in [true, false] {
+            let rows = active_provider(full, Ok(Some(model.clone())))
+                .unwrap()
+                .unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].id, model.id);
+            assert!(active_provider(full, Ok(None)).unwrap().is_none());
+        }
+        assert!(active_provider(true, Err(())).unwrap().unwrap().is_empty());
+        assert!(active_provider(false, Err(())).is_err());
+    }
 
     #[test]
     fn stale_success_is_reused_only_for_turns_with_the_same_install() {

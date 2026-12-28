@@ -304,10 +304,12 @@ pub(in super::super::super) fn model() -> Result<Option<ChatModel>, ()> {
     )
 }
 
-pub(in super::super::super) fn label() -> String {
+pub(in super::super::super) fn label(full: bool) -> String {
     match dirs::home_dir().ok_or(()).and_then(|home| summary(&home)) {
         Ok(Some(route)) => return format!("OpenClaude · {}", route.name),
         Ok(None) => "OpenClaude · Anthropic",
+        // Full access runs the CLI itself, which supports more providers.
+        Err(()) if full => "OpenClaude",
         Err(()) => "OpenClaude · Invalid profile or unsupported protocol. Choose an OpenAI-compatible provider with /provider.",
     }
     .into()
