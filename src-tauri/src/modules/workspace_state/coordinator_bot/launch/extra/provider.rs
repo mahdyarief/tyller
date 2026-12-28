@@ -38,6 +38,48 @@ fn read(path: &Path) -> Result<Option<Value>, ()> {
     value.is_object().then_some(Some(value)).ok_or(())
 }
 
+// Pinned CLI vendor and gateway descriptors with chat/completions or
+// local OpenAI shims. OAuth, Azure and native protocol routes stay out.
+fn compatible(kind: &str) -> bool {
+    matches!(
+        kind,
+        "openai"
+            | "custom"
+            | "openrouter"
+            | "deepseek"
+            | "ollama"
+            | "lmstudio"
+            | "groq"
+            | "together"
+            | "fireworks"
+            | "moonshot"
+            | "longcat"
+            | "nearai"
+            | "venice"
+            | "xai"
+            | "xiaomi-mimo"
+            | "zai"
+            | "aimlapi"
+            | "api-route"
+            | "apismart"
+            | "atomic-chat"
+            | "concentrate"
+            | "dashscope-cn"
+            | "dashscope-intl"
+            | "hicap"
+            | "llmtr"
+            | "merge-gateway"
+            | "nvidia-nim"
+            | "opencode"
+            | "opencode-go"
+            | "orcarouter"
+            | "rapid-mlx"
+            | "requesty"
+            | "runcrate"
+            | "straitly"
+    )
+}
+
 fn local(host: &str) -> bool {
     match host.trim_matches(['[', ']']).parse::<IpAddr>() {
         Ok(IpAddr::V4(ip)) => {
@@ -58,21 +100,29 @@ impl Route {
     pub(super) fn new(kind: &str, url: &str, model: &str, key: &str) -> Result<Self, ()> {
         let base = tauri::Url::parse(url).map_err(|_| ())?;
         let host = base.host_str().ok_or(())?;
-        if !matches!(kind, "openai" | "custom" | "openrouter")
+        // The relay resolves DNS names once, outside the snapshot lock, and
+        // rejects the whole answer set if any address is public.
+        let domain = base.domain().is_some();
+        let key_optional = base.scheme() == "http"
+            || local(host)
+            || host.ends_with(".local")
+            || base.port() == Some(11434)
+            || host.contains("ollama")
+            || base.path().to_ascii_lowercase().contains("ollama");
+        if !compatible(kind)
             || !models::valid(ChatEngine::OpenClaude, model)
             || !base.username().is_empty()
             || base.password().is_some()
             || base.query().is_some()
             || base.fragment().is_some()
             || base.port() == Some(0)
-            || !(base.scheme() == "https" || base.scheme() == "http" && local(host))
-            || key.is_empty()
+            || !(base.scheme() == "https" || base.scheme() == "http" && (domain || local(host)))
+            || (key.is_empty() && !key_optional)
             || key.len() > 4096
             || !key
                 .bytes()
                 .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'\'' | b'\\'))
-            || model.contains(key)
-            || url.contains(key)
+            || (key.len() >= 16 && (model.contains(key) || url.contains(key)))
         {
             return Err(());
         }
@@ -128,7 +178,6 @@ fn load(home: &Path, config: Option<PathBuf>) -> Result<Option<Route>, ()> {
                     ["id", "name", "provider", "model", "baseUrl"]
                         .iter()
                         .all(|k| !field(row, k).is_empty())
-                        && field(row, "provider") != "gemini-vertex"
                 };
                 let mut profiles = rows.iter().filter(valid);
                 let first = profiles.next().ok_or(())?;
@@ -148,7 +197,7 @@ fn load(home: &Path, config: Option<PathBuf>) -> Result<Option<Route>, ()> {
                     && name
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b" ._-".contains(&b))
-                    && !name.contains(&route.key)
+                    && (route.key.len() < 16 || !name.contains(&route.key))
                 {
                     route.name = name.into();
                 }
@@ -169,18 +218,81 @@ fn load(home: &Path, config: Option<PathBuf>) -> Result<Option<Route>, ()> {
     .map(Some)
 }
 
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("OPENCLAUDE_CONFIG_DIR")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+}
+
+// Every send uses a fresh route. Only the non-secret UI projection is cached.
 pub(super) fn active(home: &Path) -> Result<Option<Route>, ()> {
-    load(
-        home,
-        std::env::var_os("OPENCLAUDE_CONFIG_DIR")
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from),
-    )
+    load(home, config_dir())
+}
+
+#[derive(Clone)]
+pub(super) struct Summary {
+    name: String,
+    model: String,
+}
+type View = Result<Option<Summary>, ()>;
+
+#[derive(PartialEq)]
+struct Source {
+    path: PathBuf,
+    stamp: Option<(FileStamp, i64, i64, u64)>,
+}
+
+fn source(path: PathBuf) -> Result<Source, ()> {
+    let stamp = match path.symlink_metadata() {
+        Ok(m) => Some((
+            (m.dev(), m.ino(), m.ctime(), m.ctime_nsec()),
+            m.mtime(),
+            m.mtime_nsec(),
+            m.len(),
+        )),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => return Err(()),
+    };
+    Ok(Source { path, stamp })
+}
+
+struct Cached {
+    files: [Source; 3],
+    view: View,
+}
+
+fn cached(home: &Path, config: Option<PathBuf>, slot: &mut Option<Cached>) -> View {
+    let dir = config.clone().unwrap_or_else(|| home.join(".openclaude"));
+    let files = [
+        source(dir.join(".config.json"))?,
+        source(config.as_deref().unwrap_or(home).join(".openclaude.json"))?,
+        source(dir.join(".openclaude-profile.json"))?,
+    ];
+    if let Some(hit) = slot.as_ref().filter(|hit| hit.files == files) {
+        return hit.view.clone();
+    }
+    let view = load(home, config).map(|route| {
+        route.map(|r| Summary {
+            name: r.name,
+            model: r.model,
+        })
+    });
+    *slot = Some(Cached {
+        files,
+        view: view.clone(),
+    });
+    view
+}
+
+pub(super) fn summary(home: &Path) -> View {
+    static CACHE: std::sync::Mutex<Option<Cached>> = std::sync::Mutex::new(None);
+    let mut slot = CACHE.lock().map_err(|_| ())?;
+    cached(home, config_dir(), &mut slot)
 }
 
 pub(in super::super::super) fn model() -> Result<Option<ChatModel>, ()> {
     Ok(
-        active(&dirs::home_dir().ok_or(())?)?.map(|route| ChatModel {
+        summary(&dirs::home_dir().ok_or(())?)?.map(|route| ChatModel {
             id: route.model.clone(),
             label: route.model,
         }),
@@ -188,10 +300,10 @@ pub(in super::super::super) fn model() -> Result<Option<ChatModel>, ()> {
 }
 
 pub(in super::super::super) fn label() -> String {
-    match dirs::home_dir().ok_or(()).and_then(|home| active(&home)) {
+    match dirs::home_dir().ok_or(()).and_then(|home| summary(&home)) {
         Ok(Some(route)) => return format!("OpenClaude · {}", route.name),
         Ok(None) => "OpenClaude · Anthropic",
-        Err(()) => "OpenClaude · Unsupported or invalid provider",
+        Err(()) => "OpenClaude · Invalid profile or unsupported protocol. Choose an OpenAI-compatible provider with /provider.",
     }
     .into()
 }
@@ -247,7 +359,7 @@ mod tests {
     #[test]
     fn reject_unsafe_routes_and_unsupported_providers() {
         for url in [
-            "http://example.org",
+            "http://8.8.8.8",
             "http://100.128.0.1",
             "http://169.254.169.254",
             "https://user:pass@example.org",
@@ -271,5 +383,84 @@ mod tests {
         for bad in ["../secret", "x//y", "combo:", "-flag", "x:--help"] {
             assert!(!models::valid(ChatEngine::OpenClaude, bad));
         }
+    }
+
+    #[test]
+    fn short_keys_and_compatible_routes() {
+        for kind in [
+            "deepseek",
+            "ollama",
+            "lmstudio",
+            "groq",
+            "together",
+            "fireworks",
+            "openrouter",
+        ] {
+            for key in ["", "local", "dummy", "none"] {
+                assert!(Route::new(kind, "http://localhost:1234/v1", "local-model", key).is_ok());
+            }
+        }
+        for kind in [
+            "bedrock",
+            "vertex",
+            "gemini",
+            "anthropic",
+            "github",
+            "chatgpt-plan",
+        ] {
+            assert!(
+                Route::new(kind, "https://example.org", "model", "long-secret-fixture").is_err()
+            );
+        }
+        assert!(Route::new("openai", "https://example.org", "model", "").is_err());
+        assert!(Route::new(
+            "openai",
+            "https://example.org",
+            "long-secret-fixture",
+            "long-secret-fixture"
+        )
+        .is_err());
+        assert!(Route::new("openai", "http://router.tailnet.ts.net:8088", "local", "").is_ok());
+    }
+
+    #[test]
+    fn metadata_invalidates_views_but_send_always_reloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let path = home.join(".openclaude.json");
+        let write = |path: &Path, model: &str| {
+            fs::write(path,json!({"providerProfiles":[{"name":"Local","provider":"lmstudio","id":"one","model":model,"baseUrl":"http://localhost:1234/v1"}]}).to_string()).unwrap()
+        };
+        let mut slot = None;
+        assert!(cached(home, None, &mut slot).unwrap().is_none());
+        write(&path, "first");
+        assert_eq!(
+            cached(home, None, &mut slot).unwrap().unwrap().model,
+            "first"
+        );
+        slot.as_mut()
+            .unwrap()
+            .view
+            .as_mut()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .model = "hit".into();
+        assert_eq!(cached(home, None, &mut slot).unwrap().unwrap().model, "hit");
+        assert_eq!(load(home, None).unwrap().unwrap().model, "first");
+        let next = home.join("next");
+        write(&next, "other");
+        fs::rename(next, &path).unwrap();
+        assert_eq!(
+            cached(home, None, &mut slot).unwrap().unwrap().model,
+            "other"
+        );
+        fs::write(&path, b"{").unwrap();
+        assert!(cached(home, None, &mut slot).is_err());
+        write(&path, "recovered");
+        assert_eq!(
+            cached(home, None, &mut slot).unwrap().unwrap().model,
+            "recovered"
+        );
     }
 }

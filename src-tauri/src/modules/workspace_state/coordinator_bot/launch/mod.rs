@@ -197,7 +197,7 @@ impl Profile {
             "supervisor",
             (header
                 + &match extra::mounts(self.engine) {
-                    Some(m) => m.script(self, root)?,
+                    Some(m) => m.script(self)?,
                     None => include_str!("supervisor.py").into(),
                 })
                 .as_bytes(),

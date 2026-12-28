@@ -122,7 +122,8 @@ fn missing_login_and_changed_install_fail_closed_for_each_layout() {
 #[test]
 fn openclaude_single_endpoint_and_secret_isolation() {
     let script = r#"
-import sys, pathlib, json, tempfile, subprocess
+import sys, pathlib, json, tempfile, subprocess, socket
+from unittest.mock import patch
 source=sys.stdin.read()
 with tempfile.TemporaryDirectory() as d:
     root=work=provider=pathlib.Path(d)
@@ -137,7 +138,31 @@ with tempfile.TemporaryDirectory() as d:
     assert endpoints=={b'example.org:8443'}
     assert not LOGIN and 'fixture-secret' not in str((cmd,env))
     assert '--provider-env-file' in cmd and 'anthropic' not in cmd
-    assert run_profile(['/usr/bin/echo','{"text":"fixture-secret"}'],{})==2
+    for key in ('', 'local', 'none', 'dummy'):
+        values['OPENAI_API_KEY'] = key
+        assert run_profile(['/usr/bin/echo','{"text":"local none dummy"}'],{})==0
+    key = values['OPENAI_API_KEY'] = 'fixture-secret-1234'
+    assert run_profile(['/usr/bin/echo','{"text":"before fixture-secret-1234 after"}'],{})==0
+    def frame(text):
+        return json.dumps(dict(type='stream_event',event=dict(delta=dict(type='text_delta',text=text)))).encode()
+    frames=list(redact_frames([frame('one fixture-'),frame('secret-1234 two')],key))
+    assert ''.join(json.loads(f)['event']['delta']['text'] for f in frames)=='one [redacted] two'
+    def answer(ip):
+        return (socket.AF_INET,socket.SOCK_STREAM,6,'',(ip,8123))
+    with patch.object(socket,'getaddrinfo',return_value=[answer('100.64.2.3')]) as resolve:
+        addresses=private_addresses('router.tailnet.ts.net',8123)
+        with patch.object(socket,'socket') as create:
+            connect_private(addresses)
+            create.return_value.connect.assert_called_once_with(('100.64.2.3',8123))
+        assert resolve.call_count==1
+    for records in [[],[answer('8.8.8.8')],[answer('127.0.0.1'),answer('8.8.8.8')]]:
+        with patch.object(socket,'getaddrinfo',return_value=records):
+            try:
+                private_addresses('router.tailnet.ts.net',8123)
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError()
     (root/'endpoint').write_text('["https","example.org",443]')
     try:
         exec(source)
@@ -160,12 +185,22 @@ with tempfile.TemporaryDirectory() as d:
         .write_all(include_bytes!("../extra.py"))
         .unwrap();
     let output = child.wait_with_output().unwrap();
-    assert!(output.status.success() && output.stdout.is_empty());
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(text.matches("local none dummy").count(), 4);
+    assert!(text.contains("before [redacted] after") && !text.contains("fixture-secret"));
 }
 
 #[test]
 #[ignore = "requires the pinned OpenClaude package, Node and Linux engine guard"]
 fn openclaude_loopback_stream_json() {
+    for key in ["fixture-secret-1234", ""] {
+        loopback(key);
+    }
+    package::clear();
+}
+
+fn loopback(key: &'static str) {
     use super::super::super::engine::{EngineEvent, Outcome};
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -180,7 +215,7 @@ fn openclaude_loopback_stream_json() {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}/v1", server.local_addr().unwrap());
     let model = "nm/deepseek/deepseek-v4.1-flash:free";
-    provider::Route::new("openai", &endpoint, model, "fixture-secret")
+    provider::Route::new("openai", &endpoint, model, key)
         .unwrap()
         .stage(dir.path())
         .unwrap();
@@ -197,7 +232,9 @@ fn openclaude_loopback_stream_json() {
         }
         let headers = headers.to_ascii_lowercase();
         assert!(headers.starts_with("post /v1/chat/completions "));
-        assert!(headers.contains("authorization: bearer fixture-secret"));
+        if !key.is_empty() {
+            assert!(headers.contains("authorization: bearer fixture-secret-1234"));
+        }
         let size: usize = headers
             .lines()
             .find_map(|line| line.strip_prefix("content-length: "))

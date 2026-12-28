@@ -8,11 +8,39 @@ endpoints = {
 }[ENGINE]
 
 
+def private_addresses(host, port):
+    import ipaddress
+    networks = tuple(map(ipaddress.ip_network, (
+        '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
+        '100.64.0.0/10', '::1/128', 'fc00::/7')))
+    answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not answers:
+        sys.exit(2)
+    for family, _, _, _, address in answers:
+        ip = ipaddress.ip_address(address[0])
+        if not any(ip in network for network in networks):
+            sys.exit(2)
+    return [(family, address) for family, _, _, _, address in answers]
+
+
+def connect_private(addresses):
+    # Use the original numeric sockaddr, including IPv6 scope. Never resolve
+    # the hostname again between validation and connect.
+    for family, address in addresses:
+        peer = socket.socket(family, socket.SOCK_STREAM)
+        try:
+            peer.settimeout(60)
+            peer.connect(address)
+            return peer
+        except OSError:
+            peer.close()
+    raise OSError('No reachable private address')
+
+
 # Validate again at the network boundary. Even a changed env file cannot
 # add an endpoint to this relay. HTTP goes directly to the namespace relay.
 route = root / 'provider.env'
 if ENGINE == 'openclaude' and route.exists():
-    import ipaddress
     from urllib.parse import urlsplit
     values = dict(line.split('=', 1) for line in route.read_text().splitlines())
     base = urlsplit(values['OPENAI_BASE_URL'])
@@ -26,17 +54,13 @@ if ENGINE == 'openclaude' and route.exists():
         host = f'[{base.hostname}]' if ':' in base.hostname else base.hostname
         endpoints = {f'{host}:{base.port or 443}'.encode()}
     elif base.scheme == 'http':
-        addr = ipaddress.ip_address('127.0.0.1' if base.hostname == 'localhost' else base.hostname)
-        if not any(addr in ipaddress.ip_network(net) for net in (
-            '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
-            '100.64.0.0/10', '::1/128', 'fc00::/7')):
-            sys.exit(2)
+        addresses = private_addresses(base.hostname, port)
         endpoints = set()
         values['OPENAI_BASE_URL'] = proxy + base.path
         route.write_text(''.join(f'{key}={value}\n' for key, value in values.items()))
 
         def tunnel(conn):
-            with conn, socket.create_connection((str(addr), base.port or 80), 60) as peer:
+            with conn, connect_private(addresses) as peer:
                 threading.Thread(target=pipe, args=(conn.makefile('rb', 0), peer.makefile('wb', 0)),
                                  daemon=True).start()
                 pipe(peer.makefile('rb', 0), conn.makefile('wb', 0))
@@ -44,25 +68,42 @@ if ENGINE == 'openclaude' and route.exists():
         sys.exit(2)
 
 
-def run_profile(cmd, env):
-    # An upstream error or response may reflect the Authorization header.
-    # Drop such a stream before it crosses the journal/remote boundary.
-    key = values['OPENAI_API_KEY']
+def redact_frames(lines, key):
+    # Delay only a suffix which may be the beginning of a split credential.
+    # The completed assistant block is independently redacted below.
+    pending = None
     tail = ''
+    for line in lines:
+        if len(line) > 262144:
+            raise ValueError('oversized frame')
+        row = json.loads(line)
+        delta = (row.get('event') or {}).get('delta') or {}
+        if row.get('type') == 'stream_event' and delta.get('type') == 'text_delta':
+            text = (tail + delta['text']).replace(key, '[redacted]')
+            size = min(len(text), len(key) - 1)
+            while size and not text.endswith(key[:size]):
+                size -= 1
+            tail = text[len(text) - size:]
+            delta['text'] = text[:len(text) - size]
+            pending = row if tail else None
+            if not delta['text']:
+                continue
+        elif pending:
+            pending['event']['delta']['text'] = tail
+            yield json.dumps(pending).replace(key, '[redacted]').encode() + b'\n'
+            pending, tail = None, ''
+        yield json.dumps(row).replace(key, '[redacted]').encode() + b'\n'
+
+
+def run_profile(cmd, env):
+    key = values['OPENAI_API_KEY']
+    if len(key) < 16:
+        return subprocess.call(cmd, env=env, stderr=subprocess.DEVNULL, close_fds=True)
     with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           close_fds=True) as child:
         try:
-            while line := child.stdout.readline(262145):
-                if len(line) > 262144:
-                    return 2
-                row = json.loads(line)
-                if key in json.dumps(row, ensure_ascii=False):
-                    return 2
-                if row.get('type') == 'stream_event':
-                    text = row['event'].get('delta', {}).get('text', '')
-                    if key in tail + text:
-                        return 2
-                    tail = (tail + text)[-len(key):]
+            lines = iter(lambda: child.stdout.readline(262145), b'')
+            for line in redact_frames(lines, key):
                 sys.stdout.buffer.write(line)
                 sys.stdout.buffer.flush()
             return child.wait()

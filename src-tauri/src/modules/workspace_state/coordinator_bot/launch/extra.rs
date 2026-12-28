@@ -8,7 +8,12 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+mod package;
 pub(in super::super) mod provider;
+
+pub(in super::super) fn shutdown() {
+    package::clear()
+}
 
 pub(in super::super) static OPENCLAUDE: Spec = Spec {
     program: ".nvm/versions/node/v24.24.0/bin/node",
@@ -106,7 +111,7 @@ impl Mounts {
     }
     fn login_ok(&self, home: &Path) -> bool {
         if std::ptr::eq(self, &OPEN) {
-            match provider::active(home) {
+            match provider::summary(home) {
                 Ok(Some(_)) => return true,
                 Err(()) => return false,
                 Ok(None) => {}
@@ -153,17 +158,11 @@ impl Mounts {
         }
         ok
     }
-    pub(super) fn script(&self, profile: &Profile, root: &Path) -> io::Result<String> {
+    pub(super) fn script(&self, profile: &Profile) -> io::Result<String> {
         let home = &profile.profile;
         let mut package = self.package.map(|p| home.join(p)).unwrap_or_default();
         if profile.engine == ChatEngine::OpenClaude {
-            let copy = root.join("pkg");
-            snapshot(&package, &copy)?;
-            if fingerprint(&profile.binary, &copy)? != profile.digest {
-                self.mark_changed();
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            package = copy;
+            package = package::get(profile, &package).inspect_err(|_| self.mark_changed())?;
         }
         let base = include_str!("supervisor.py");
         let (prefix, rest) = base.split_once("def arguments():").unwrap();
@@ -183,7 +182,7 @@ pub(in super::super) fn reason(engine: ChatEngine) -> ChatReason {
             return ChatReason::InstallChanged;
         }
         if let Some(profile) = Profile::installed(engine) {
-            if engine == ChatEngine::OpenClaude && provider::active(&profile.profile).is_err() {
+            if engine == ChatEngine::OpenClaude && provider::summary(&profile.profile).is_err() {
                 return ChatReason::SettingsUnavailable;
             }
             if profile.binary.is_file() && !m.login_ok(&profile.profile) {
