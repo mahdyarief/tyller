@@ -128,7 +128,7 @@ export function AgentPicker(props: {
       trigger={(trigger) => (
         <Button
           variant="ghost"
-          class="min-w-0 max-w-[min(100%,15rem)] bg-koma-panel px-2 max-sm:min-h-11"
+          class="min-w-0 max-w-60 bg-koma-panel px-2 max-sm:min-h-11 max-sm:max-w-full"
           ref={button => props.triggerRef?.(button)}
           title={label()}
           aria-expanded={trigger.open() ? "true" : "false"}
