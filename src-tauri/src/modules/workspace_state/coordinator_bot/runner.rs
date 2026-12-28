@@ -2,6 +2,7 @@ use super::super::task_list::Task as ListTask;
 use super::*;
 use engine::{Start, Stream};
 use journal::{Durability, Journal};
+use selection::Job;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, LazyLock, Mutex},
@@ -65,8 +66,6 @@ trait Host: Send + Sync {
     fn revoke(&self, key: &TurnKey) -> Result<(), String>;
     fn notify(&self, space: &SpaceKey, change: &ChatChanged);
 }
-
-use selection::Job;
 
 struct Active {
     key: TurnKey,
