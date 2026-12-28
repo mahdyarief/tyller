@@ -23,7 +23,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     let mut entry = tool(op)?;
     if matches!(op, "agent_spawn" | "agent_assign") {
         entry["inputSchema"]["properties"]["brief"]["description"] = json!(
-            "Start with the exact Space-relative repository folder when given. The worker may start at the Space root. Include the goal, checks and authorized actions."
+            "Start with the exact Space-relative repository folder from the original request, even after a short approval. Include the goal, checks and authorized actions."
         );
     }
     match op {
