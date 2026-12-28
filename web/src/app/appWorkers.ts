@@ -42,6 +42,8 @@ export function createAppWorkers(app: AppBase) {
     if (panelKind() === "usage") closePanel();
     else openPanel("usage");
   }
+  /** The open task board, and the Space it starts with. */
+  const [board, setBoard] = createSignal<{ spaceId?: string }>();
   const spacePanelKey = createMemo(
     () => `${remoteContext?.session.label ?? "local"}:${meta()?.id ?? ""}`,
   );
@@ -183,6 +185,8 @@ export function createAppWorkers(app: AppBase) {
     closePanel,
     openRun,
     openChatTask,
+    board,
+    setBoard,
   };
 }
 

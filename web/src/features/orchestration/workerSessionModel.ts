@@ -342,6 +342,8 @@ export type WorkerPanelProps = WorkerSessionProps & {
   chat?: boolean;
   focused?: number;
   openChat?: () => void;
+  /** The board of all Spaces, starting with this one. */
+  openBoard?: () => void;
   toggleTasks?: () => void;
   name: string;
   focus: (tabId: number) => void;
