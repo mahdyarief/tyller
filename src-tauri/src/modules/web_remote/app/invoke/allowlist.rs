@@ -5,6 +5,7 @@
 /// denied by default.
 pub(crate) const RELAY_ALLOWLIST: &[&str] = &[
     "agent_command_available",
+    "agent_launch_preview",
     "agent_decisions_ready",
     "agent_disable_hooks",
     "agent_enable_hooks",

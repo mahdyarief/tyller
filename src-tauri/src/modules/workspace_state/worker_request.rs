@@ -2,7 +2,7 @@
 use super::coordinator_bot::Owner;
 use super::worker_roles::Team;
 use crate::modules::agent_adapters::reach::{self, Reach};
-use crate::modules::agent_adapters::{executable, launch, without_questions, Launch};
+use crate::modules::agent_adapters::{executable, launch, permission_args, Launch};
 use crate::modules::agent_command;
 use crate::modules::agent_resume::continue_args;
 use serde::{Deserialize, Serialize};
@@ -234,7 +234,7 @@ pub(super) fn with_program(agent: &mut agent_command::ResolvedAgent) -> Result<S
         .find(|(name, _)| name == "PATH" || cfg!(windows) && name.eq_ignore_ascii_case("PATH"));
     let program = executable(&agent.program, path.map(|(_, value)| value.as_str()))
         .map_err(|e| e.to_string())?;
-    for option in without_questions(&program, &agent.args) {
+    for option in permission_args(&program, &agent.args, agent.permission) {
         agent.command = format!("{} {option}", agent.command);
     }
     if path.is_some() && program != agent.program {

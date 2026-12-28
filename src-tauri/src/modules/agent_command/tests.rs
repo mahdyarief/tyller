@@ -297,3 +297,169 @@ fn a_program_on_path_is_found_and_a_made_up_one_is_not() {
     assert_eq!(available_here("cargo"), Some(true));
     assert_eq!(available_here("tyller-no-such-agent-cli"), Some(false));
 }
+
+#[test]
+fn permissions_follow_host_defaults_overrides_and_workspace_on_resume() {
+    use crate::modules::agent_resume::resume_line_for;
+    use tyller_state::workspace::AgentSessionRef;
+    let stored = json!({"interactive":"full","workers":"ask","overrides":{
+        "codex":{"interactive":"auto","arguments":"--model 'two words'",
+                 "workspaceCommands":{"ssh:box":"codex --sandbox=read-only","wsl:dev":"/opt/codex"}}
+    }});
+    let s = settings(stored);
+    let reference = AgentSessionRef {
+        agent: "codex".into(),
+        session_id: "sid".into(),
+    };
+    for (scope, expected) in [
+        (
+            "local",
+            "codex --approve-for-me --model 'two words' resume sid",
+        ),
+        (
+            "wsl:dev",
+            "/opt/codex --approve-for-me --model 'two words' resume sid",
+        ),
+        (
+            "ssh:box",
+            "codex --sandbox=read-only --model 'two words' resume sid",
+        ),
+    ] {
+        assert_eq!(
+            resume_line_for(&reference, &s, scope).as_deref(),
+            Some(expected)
+        );
+        let agent = resolve(&s, "codex", scope).unwrap();
+        assert_eq!(agent.permission, AgentPermission::Ask);
+        assert_eq!(agent.args.last().unwrap(), "two words");
+    }
+    assert_eq!(s.agent_preferences("kilo", false).0, AgentPermission::Full);
+    assert_eq!(
+        Settings::default().agent_preferences("kilo", true).0,
+        AgentPermission::Full
+    );
+}
+
+#[test]
+fn permission_conflicts_and_quoted_arguments_are_literal() {
+    use AgentPermission::*;
+    let preview = |id: &str, command: &str, extra: &str| {
+        agent_launch_preview(
+            id.into(),
+            command.into(),
+            extra.into(),
+            "ssh:box".into(),
+            Auto,
+            Full,
+        )
+    };
+    for arg in [
+        "-anever",
+        "--sandbox=read-only",
+        "--approve-for-me",
+        "-c approval_policy=never",
+        "--config=sandbox_mode=read-only",
+    ] {
+        let (tab, worker, own) = preview("codex", "codex", arg).unwrap();
+        assert!(own);
+        assert_eq!(tab, worker);
+        assert_eq!(tab, format!("codex {arg}"));
+    }
+    assert!(preview("codex", "codex", "'unfinished").is_err());
+    assert!(preview("codex", "codex", "; exit").is_err());
+    let (line, worker, _) =
+        preview("custom-one", "codex", r#"'$(echo hi)' "O'Reilly" ''"#).unwrap();
+    assert_eq!(line, worker);
+    assert_eq!(
+        split_command(&line, false).unwrap().1,
+        ["codex", "$(echo hi)", "O'Reilly", ""]
+    );
+    assert_eq!(
+        preview("freebuff", "freebuff", "--bad").unwrap().0,
+        "freebuff"
+    );
+    assert_eq!(
+        preview("codex", "freebuff-auth run auto", "--bad")
+            .unwrap()
+            .1,
+        "freebuff-auth run auto"
+    );
+    assert_eq!(effective_mode("claude", Full, "ssh:root@box"), Ask);
+}
+
+#[test]
+fn auto_is_only_added_by_supported_programs() {
+    use super::super::agent_adapters::permission_args;
+    use AgentPermission::*;
+    for (program, auto) in [
+        ("codex", "--approve-for-me"),
+        ("claude", "--permission-mode auto"),
+        ("openclaude", "--permission-mode auto"),
+        ("agy", "--mode auto"),
+        ("grok", ""),
+        ("pi", ""),
+        ("commandcode", ""),
+        ("freebuff", ""),
+        ("kilo", ""),
+        ("opencode", ""),
+    ] {
+        assert!(permission_args(program, &[], Ask).is_empty());
+        let added = permission_args(program, &[], Auto);
+        assert_eq!(added.join(" "), auto);
+        assert!(permission_args(program, &added, Auto).is_empty());
+    }
+}
+
+#[test]
+fn stored_worker_settings_and_preview_agree_without_changing_engine_commands() {
+    use super::super::agent_adapters::launch;
+    let disk = json!({"cliAgents": {"stored": {
+        "interactive":"full","workers":"ask",
+        "overrides":{"codex":{"command":"codex --search","arguments":"--model 'my model'","workers":"auto"}},
+        "custom":[{"id":"mine","label":"Mine","command":"codex","arguments":"--search"}]
+    }}});
+    let settings = Settings::from_store(disk.as_object().unwrap().clone());
+    let base = settings.agent_launch("codex", "local").unwrap();
+    assert_eq!(base.command, "codex --search");
+    let agent = resolve(&settings, "codex", "local").unwrap();
+    let (mode, extra) = settings.agent_preferences("codex", true);
+    let (_, worker, own) = agent_launch_preview(
+        "codex".into(),
+        base.command,
+        extra.into(),
+        "local".into(),
+        AgentPermission::Full,
+        mode,
+    )
+    .unwrap();
+    assert!(!own);
+    let made = launch(agent, None, "task", &[]).unwrap();
+    assert_eq!(
+        made.argv,
+        [
+            "codex",
+            "--approve-for-me",
+            "--search",
+            "--model",
+            "my model",
+            "task"
+        ]
+    );
+    assert_eq!(split_command(&worker, false).unwrap().1, made.argv[..5]);
+    let custom = resolve(&settings, "mine", "local").unwrap();
+    assert_eq!(custom.args, ["--search"]);
+    assert_eq!(custom.permission, AgentPermission::Ask);
+    assert_eq!(
+        agent_launch_preview(
+            "mine".into(),
+            "codex".into(),
+            "--search".into(),
+            "local".into(),
+            AgentPermission::Full,
+            AgentPermission::Full
+        )
+        .unwrap()
+        .0,
+        "codex --search"
+    );
+}

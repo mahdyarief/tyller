@@ -7,7 +7,7 @@ use super::delegation::Coordinator;
 use super::*;
 use crate::modules::agent_adapters::reach::{self, Reach};
 use crate::modules::agent_adapters::trust::asks_for_home;
-use crate::modules::agent_adapters::{executable, launch, without_questions, Launch};
+use crate::modules::agent_adapters::{executable, launch, permission_args, Launch};
 use crate::modules::pty::worker::Ended;
 use crate::modules::{agent_command, agent_resume};
 use serde_json::{json, Value};
@@ -232,7 +232,7 @@ pub(super) struct ListCtx<'a> {
 fn added_options(settings: &Settings) -> Value {
     let added = settings.agent_names().into_iter().filter_map(|(id, _)| {
         let agent = agent_command::resolve(settings, &id, WORKER_SCOPE).ok()?;
-        let options = without_questions(&agent.program, &agent.args).join(" ");
+        let options = permission_args(&agent.program, &agent.args, agent.permission).join(" ");
         (!options.is_empty()).then(|| (id, json!(options)))
     });
     Value::Object(added.collect())

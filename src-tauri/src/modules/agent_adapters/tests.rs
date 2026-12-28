@@ -6,6 +6,7 @@ fn launch(agent: ResolvedAgent, model: Option<&str>, brief: &str) -> Result<Laun
 
 fn agent(brief: AgentBrief, model_flag: Option<&str>) -> ResolvedAgent {
     ResolvedAgent {
+        permission: tyller_state::settings::AgentPermission::Full,
         command: "A=1 agent --auto 'two words'".into(),
         program: "/opt/agent".into(),
         args: vec!["--auto".into(), "two words".into()],
@@ -119,7 +120,7 @@ fn each_program_gets_its_full_access_option_once_unless_the_person_chose() {
     let codex = "--dangerously-bypass-approvals-and-sandbox";
     let added = |program: &str, args: &[&str]| {
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
-        super::without_questions(program, &args).join(" ")
+        super::permission_args(program, &args, AgentPermission::Full).join(" ")
     };
     for (program, option, own) in [
         (
@@ -145,6 +146,7 @@ fn each_program_gets_its_full_access_option_once_unless_the_person_chose() {
             &[
                 "--yolo",
                 "--approve-for-me",
+                "--not-so-yolo",
                 "--full-auto",
                 "-a never",
                 "-anever",
@@ -153,7 +155,7 @@ fn each_program_gets_its_full_access_option_once_unless_the_person_chose() {
                 "--sandbox read-only",
             ],
         ),
-        ("agy", skip, &["--sandbox", "--mode plan"]),
+        ("agy", skip, &["--sandbox", "--mode plan", "-mode=auto"]),
         (
             "grok",
             "--permission-mode bypassPermissions",

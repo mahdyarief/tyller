@@ -88,6 +88,7 @@ pub(super) fn command_bindings() -> tauri_specta::Builder<tauri::Wry> {
         pty::pty_session_shell,
         pty::paste_image::pty_paste_image,
         modules::agent_command::agent_command_available,
+        modules::agent_command::agent_launch_preview,
         modules::agent_install::agent_install,
         modules::agent_install::agent_installing,
         modules::agent_updates::agent_version,

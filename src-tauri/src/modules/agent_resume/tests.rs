@@ -40,6 +40,7 @@ fn invalid_ids_never_resume() {
 
 fn agent(program: &str, args: &[&str]) -> ResolvedAgent {
     ResolvedAgent {
+        permission: tyller_state::settings::AgentPermission::Full,
         command: String::new(),
         program: program.into(),
         args: args.iter().map(|a| a.to_string()).collect(),
@@ -324,6 +325,7 @@ fn a_custom_agent_is_what_its_program_is() {
 
 #[test]
 fn resume_line_for_ref_parses_agent_and_id() {
+    let resume_line_for = |r| super::resume_line_for(r, &Default::default(), "local");
     let ok = tyller_state::workspace::AgentSessionRef {
         agent: "codex".into(),
         session_id: "abc-123".into(),

@@ -3,6 +3,7 @@ use tyller_control_protocol::public::agents::AGENT_OPS;
 
 fn agent(program: &str, args: &[&str]) -> ResolvedAgent {
     ResolvedAgent {
+        permission: tyller_state::settings::AgentPermission::Full,
         command: String::new(),
         program: program.into(),
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),

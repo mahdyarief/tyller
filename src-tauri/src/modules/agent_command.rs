@@ -10,6 +10,8 @@
 
 use tauri::{AppHandle, Manager};
 use tyller_pty_core::agent_detect::{default_agents, register_agents, KnownAgent};
+pub(crate) use tyller_state::settings::is_env_name;
+use tyller_state::settings::{argument_words, split_command, AgentPermission};
 use tyller_state::settings::{starts_freebuff, AgentBrief, Settings, FREEBUFF, FREEBUFF_AUTH};
 use tyller_state::settings_store::{SettingsStore, SETTINGS_TOPIC};
 use tyller_state::Change;
@@ -20,6 +22,7 @@ pub struct ResolvedAgent {
     /// The command as the owner wrote it, to show before approval.
     pub command: String,
     pub program: String,
+    pub permission: AgentPermission,
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
     pub brief: AgentBrief,
@@ -65,93 +68,25 @@ pub fn resolve(settings: &Settings, id: &str, scope: &str) -> Result<ResolvedAge
     let (env, mut words) =
         split_command(&agent.command, windows).ok_or(ResolveError::UnsupportedCommand)?;
     let program = words.remove(0);
+    let (permission, extra) = settings.agent_preferences(id, true);
+    let mut command = agent.command;
+    let permission = if starts_freebuff(id, &command) {
+        AgentPermission::Ask
+    } else {
+        let extra = argument_words(extra, windows).ok_or(ResolveError::UnsupportedCommand)?;
+        append_words(&mut command, &extra, windows);
+        words.extend(extra);
+        permission
+    };
     Ok(ResolvedAgent {
-        command: agent.command,
+        command,
+        permission: effective_mode(&program, permission, scope),
         program,
         args: words,
         env,
         brief: agent.brief,
         model_flag: agent.model_flag,
     })
-}
-
-type SplitCommand = (Vec<(String, String)>, Vec<String>);
-
-/// Splits a command into leading `NAME=value` pairs and at least one word.
-/// `None` for anything only a shell can run: refusing beats passing `$HOME`
-/// or `|` on as literal text. On Windows a backslash is a path separator.
-fn split_command(command: &str, windows: bool) -> Option<SplitCommand> {
-    let (mut env, mut words) = (Vec::new(), Vec::<String>::new());
-    let mut chars = command.chars().peekable();
-    loop {
-        while chars.next_if(|c| matches!(c, ' ' | '\t')).is_some() {}
-        if chars.peek().is_none() {
-            break;
-        }
-        let mut word = String::new();
-        // Where an unquoted NAME ends, when this word starts with `NAME=`.
-        let mut equals = None;
-        let mut quoted = false;
-        while let Some(c) = chars.next_if(|c| !matches!(c, ' ' | '\t')) {
-            match c {
-                '\'' => {
-                    quoted = true;
-                    loop {
-                        match chars.next()? {
-                            '\'' => break,
-                            c => word.push(c),
-                        }
-                    }
-                }
-                '"' => {
-                    quoted = true;
-                    loop {
-                        match chars.next()? {
-                            '"' => break,
-                            '$' | '`' => return None,
-                            '\\' if !windows => {
-                                let next = chars.next()?;
-                                if !matches!(next, '"' | '\\' | '$' | '`') {
-                                    word.push('\\');
-                                }
-                                word.push(next);
-                            }
-                            c => word.push(c),
-                        }
-                    }
-                }
-                '\\' if !windows => {
-                    quoted = true;
-                    word.push(chars.next()?);
-                }
-                '#' if word.is_empty() && !quoted => return None,
-                c if c.is_control() || "|&;<>()$`*?[]{}~!".contains(c) => return None,
-                c => {
-                    if c == '=' && !quoted && equals.is_none() {
-                        equals = Some(word.len());
-                    }
-                    word.push(c);
-                }
-            }
-        }
-        match equals {
-            Some(at) if words.is_empty() && is_env_name(&word[..at]) => {
-                env.push((word[..at].to_owned(), word[at + 1..].to_owned()));
-            }
-            _ => words.push(word),
-        }
-    }
-    const SHELL_ONLY: [&str; 9] = [
-        "", ".", "alias", "builtin", "cd", "command", "eval", "exec", "source",
-    ];
-    let program = words.first()?;
-    (!SHELL_ONLY.contains(&program.as_str())).then_some((env, words))
-}
-
-pub(crate) fn is_env_name(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with(|c: char| c.is_ascii_digit())
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// The program a start command runs, or `None` when that cannot be told
@@ -276,6 +211,90 @@ pub async fn agent_command_available(
         })
     })
     .await
+}
+
+fn append_words(command: &mut String, words: &[String], windows: bool) {
+    for word in words {
+        command.push(' ');
+        if !word.is_empty()
+            && word
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_./:=,+@".contains(&b))
+        {
+            command.push_str(word);
+        } else {
+            command.push('\'');
+            command.push_str(&word.replace('\'', if windows { "''" } else { "'\\''" }));
+            command.push('\'');
+        }
+    }
+}
+
+fn effective_mode(program: &str, mode: AgentPermission, scope: &str) -> AgentPermission {
+    #[cfg(unix)]
+    // SAFETY: geteuid takes no arguments and has no preconditions.
+    let root = scope == "local" && unsafe { libc::geteuid() } == 0;
+    #[cfg(not(unix))]
+    let root = false;
+    if mode == AgentPermission::Full
+        && program.rsplit('/').next() == Some("claude")
+        && (root || scope.starts_with("ssh:root@"))
+    {
+        AgentPermission::Ask
+    } else {
+        mode
+    }
+}
+
+/// Formats only caller-supplied text. Never probes or runs the command.
+#[tauri::command]
+#[specta::specta]
+pub fn agent_launch_preview(
+    id: String,
+    command: String,
+    extra_args: String,
+    scope: String,
+    interactive: AgentPermission,
+    workers: AgentPermission,
+) -> Result<(String, String, bool), String> {
+    use super::agent_adapters::permission_args;
+    if starts_freebuff(&id, &command) {
+        return Ok((command.clone(), command, false));
+    }
+    let windows = cfg!(windows) && scope == "local";
+    let extra = argument_words(&extra_args, windows)
+        .ok_or("Quote special characters and close all quotes.")?;
+    use tyller_state::settings::{builtin_agents, split_at_program};
+    let Some(((_, mut words), end)) = split_at_program(&command, windows) else {
+        if !extra.is_empty() {
+            return Err("Use a plain start command to add arguments.".into());
+        }
+        return Ok((command, "Requires a plain command".into(), false));
+    };
+    let program = words.remove(0);
+    let mut base = command;
+    append_words(&mut base, &extra, windows);
+    words.extend(extra);
+    let builtin = builtin_agents().iter().any(|a| a.id == id);
+    let show = |mode| {
+        let mut line = base.clone();
+        if builtin {
+            let options = permission_args(&program, &words, effective_mode(&program, mode, &scope));
+            if !options.is_empty() {
+                line.insert_str(end, &format!(" {}", options.join(" ")));
+            }
+        }
+        line
+    };
+    let tab = show(interactive);
+    if tab.encode_utf16().count() > 256 {
+        return Err("Keep the complete start command within 256 characters.".into());
+    }
+    let full = permission_args(&program, &[], AgentPermission::Full);
+    let own = builtin
+        && !full.is_empty()
+        && permission_args(&program, &words, AgentPermission::Full).len() < full.len();
+    Ok((tab, show(workers), own))
 }
 
 #[cfg(test)]

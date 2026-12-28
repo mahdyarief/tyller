@@ -807,11 +807,7 @@ fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
     let made = look(&custom, "mine");
     assert_eq!(
         made.launches[0].argv,
-        [
-            codex_named.as_str(),
-            "--dangerously-bypass-approvals-and-sandbox",
-            brief.as_str()
-        ]
+        [codex_named.as_str(), brief.as_str()]
     );
 
     let dir = tempfile::tempdir().unwrap();
