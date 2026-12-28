@@ -8,10 +8,10 @@ export async function monitorFlow(run) {
   const pages = [["wide", wide], ["narrow", narrow]];
   const mode = (name) => fs.writeFileSync(path.join(run.home, "reach-fake/freebuff-mode"), `${name}\n`);
   const freebuff = (name) => run.events().filter((e) => e.agent === "freebuff" && e.event === name);
-  const list = (page) => page.getByRole("region", { name: "Workspace agents", exact: true });
+  const list = (page) => page.getByRole("region", { name: "Terminal agents", exact: true });
   const openList = async (page) => {
     if (await list(page).isVisible().catch(() => false)) return;
-    const view = page.locator("button[aria-label=Agents][aria-pressed]").filter({ visible: true });
+    const view = page.locator("button[aria-label=Terminals][aria-pressed]").filter({ visible: true });
     if (!(await view.count())) await page.getByRole("button", { name: "Toggle sidebar", exact: true }).first().click();
     await view.first().click();
     await list(page).waitFor({ timeout: 8000 });
