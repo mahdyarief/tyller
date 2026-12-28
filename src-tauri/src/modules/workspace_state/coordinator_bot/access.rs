@@ -88,7 +88,12 @@ mod tests {
             ..Default::default()
         };
         let text = super::rules(&policy);
-        for tool in ["mindmap_create", "memory_remember", "task_create", "ask_owner"] {
+        for tool in [
+            "mindmap_create",
+            "memory_remember",
+            "task_create",
+            "ask_owner",
+        ] {
             assert!(text.contains(tool), "{tool}");
         }
         assert!(!text.contains("Only use authorized Tyller tools"));
