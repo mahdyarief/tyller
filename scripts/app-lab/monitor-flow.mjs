@@ -47,8 +47,7 @@ export async function monitorFlow(run) {
   await run.wait("the hand-opened stand-in started", 15_000, async () => freebuff("started").length === 1);
 
   await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await run.panel(wide).getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, "Codex");
   await run.waitEvent("the worker was proposed", (e) => e.event === "proposed" && e.label === "monitor", 40_000);
   const bar = wide.getByRole("region", { name: "Approval", exact: true });
   await run.wait("the bar asks", 10_000, () => bar.isVisible());

@@ -56,7 +56,7 @@ export async function portFree(port) {
 }
 /** The first paired device can enable orchestration in Settings for its active Space. */
 export async function enableAgents(page, space = "Default") {
-  const button = page.locator("button[title=Agents][aria-expanded]");
+  const button = page.getByRole("button", { name: /^Open Coordinator/ }).first();
   if (await button.isVisible()) return;
   await page.evaluate(() => (location.hash = "#settings/orchestration"));
   const toggle = page.getByRole("switch", { name: `Agent Orchestration for ${space}`, exact: true });
@@ -70,4 +70,45 @@ export async function enableAgents(page, space = "Default") {
 export async function closePanel(run, page) {
   const panel = run.panel(page);
   if (await panel.isVisible().catch(() => false)) await panel.getByRole("button", { name: "Close", exact: true }).click();
+}
+
+// The 1.2 chat no longer offers a terminal coordinator form. For the worker
+// scenarios only, start the existing stand-in through the same host action.
+// Scope it to the worker list actually requested by this test page.
+const scopes = new WeakMap();
+export function watchWorkerScope(page) {
+  function record(body) {
+    if (!body) return;
+    let call;
+    try { call = JSON.parse(body); } catch { return; }
+    if (call.cmd !== "orchestration_workers") return;
+    const { spaceId, activationEpoch, bootId } = call.args.request;
+    scopes.set(page, { spaceId, activationEpoch, bootId });
+  }
+  page.on("request", r => {
+    if (r.url().endsWith("/api/app/invoke")) record(r.postData());
+  });
+  page.on("websocket", ws => ws.on("framesent", ({ payload }) => {
+    if (!String(payload).startsWith("{")) return;
+    const frame = JSON.parse(String(payload));
+    if (frame.path === "/api/app/invoke" && frame.body) record(Buffer.from(frame.body, "base64"));
+  }));
+}
+
+export async function openTasks(page) {
+  const tasks = page.getByRole("complementary", { name: "Tasks", exact: true });
+  if (!await tasks.isVisible()) {
+    await page.getByRole("button", { name: /^Open Coordinator/ }).first().click();
+    await page.getByRole("region", { name: "Space chat" }).getByRole("button", { name: "Tasks", exact: true }).click();
+    await tasks.waitFor();
+  }
+  return tasks;
+}
+
+export async function startFixture(page, agent = "Codex") {
+  const scope = scopes.get(page);
+  if (!scope) throw new Error("Missing worker scope after opening Tasks");
+  const provider = agent.toLowerCase();
+  const action = { kind: "startCoordinator", command: provider, provider, requestId: crypto.randomUUID() };
+  return page.evaluate(request => window.__TAURI_INTERNALS__.invoke("orchestration_workers", { request }), { ...scope, action });
 }

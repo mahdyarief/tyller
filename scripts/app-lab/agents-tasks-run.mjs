@@ -1,3 +1,4 @@
+import { watchWorkerScope } from "./lab-common.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -350,6 +351,7 @@ exec "$(dirname "$0")/claude" "$@"
 
   async newPage(context, label) {
     const page = await context.newPage();
+    watchWorkerScope(page);
     this.pageLabels.set(page, label);
     page.setDefaultTimeout(15_000);
     page.on("pageerror", (error) => this.pageErrors.push(`${label}: ${error.message}`));

@@ -52,8 +52,7 @@ export async function reuseFlow(run, check) {
   };
 
   const panel = await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await panel.getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, "Codex");
   await run.choose(wide, "Worker approval", "Always allow");
   await panel.getByText("Workers start without asking").waitFor();
   run.open("begin");

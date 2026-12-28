@@ -9,8 +9,7 @@ export async function flow(run) {
   const narrowPanel = await run.openPanel(narrow);
 
   // Step 1: the coordinator starts by the button and writes two tasks.
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await widePanel.getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, "Codex");
   await run.wait("step 1: two task_create calls", 30_000, async () => {
     const all = run.events().filter((e) => e.event === "created");
     return all.length >= 2 ? all[1] : null;

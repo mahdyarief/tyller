@@ -55,8 +55,7 @@ export async function approvalFlow(run, check, { cli = false, own = false } = {}
   if (own) {
     // Default has a task that needs the person, which is nothing for the bar.
     const first = await run.openPanel(wide);
-    await run.choose(wide, "Coordinator agent", "Claude");
-    await first.getByRole("button", { name: "Start", exact: true }).click();
+    await run.startFixture(wide, "Claude");
     const mark = await run.waitEvent("Default's own task", (e) => e.event === "needs-you");
     check("Default has a task that needs the person", mark.ok, mark.reason);
     await first.getByText("Choose a colour", { exact: true }).waitFor();
@@ -66,8 +65,7 @@ export async function approvalFlow(run, check, { cli = false, own = false } = {}
     await enableAgents(wide, home.name);
   }
   const panel = await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", cli ? "OpenCode" : "Codex");
-  await panel.getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, cli ? "OpenCode" : "Codex");
 
   const one = await propose();
   if (cli) {

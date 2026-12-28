@@ -16,8 +16,7 @@ export async function freebuffFlow(run) {
 
   await run.openPanel(narrow);
   await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await run.panel(wide).getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, "Codex");
 
   // The first task by the wide window, the follow-up by the narrow one.
   for (const [index, [label, page, tab]] of [["first", wide, "helper"], ["second", narrow, "helper"]].entries()) {

@@ -7,8 +7,7 @@ export async function smallFlow(run, check) {
   const pages = [["wide", wide], ["narrow", narrow]];
 
   await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await run.panel(wide).getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, "Codex");
   const ready = await run.waitEvent("the coordinator's two tasks", (e) => e.event === "small-ready");
   check("a worker is proposed and both tasks need the person", ready.status === "pending_review" && ready.ok, JSON.stringify(ready));
   await run.wait("both tasks ask", 10_000, async () =>

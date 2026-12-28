@@ -1,19 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { check, note } from "./lab-common.mjs";
+import { check, note, openTasks, startFixture } from "./lab-common.mjs";
 
 export const panelMethods = {
   panel(page) {
-    return page.getByRole("complementary", { name: "Agents", exact: true });
+    return page.getByRole("complementary", { name: "Tasks", exact: true });
   },
 
-  async openPanel(page) {
-    const panel = this.panel(page);
-    if (await panel.isVisible().catch(() => false)) return panel;
-    await page.locator("button[title=Agents][aria-expanded]").first().click();
-    await panel.waitFor({ timeout: 8000 });
-    return panel;
-  },
+  openPanel: openTasks,
+  startFixture,
 
   /** Chooses in a dropdown of the panel; its list opens outside the panel. */
   async choose(page, label, option) {

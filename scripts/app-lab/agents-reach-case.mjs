@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
-import { check, enableAgents, fail, firstLine, freePort, note, randomCode, readJsonLines } from "./lab-common.mjs";
+import { check, watchWorkerScope, startFixture, openTasks, enableAgents, fail, firstLine, freePort, note, randomCode, readJsonLines } from "./lab-common.mjs";
 import { FAKES, HERE, TMP, sleep, waitPortFree } from "./agents-reach-helpers.mjs";
 
 export class Case {
@@ -314,6 +314,7 @@ export class Case {
     });
     this.context = await this.browser.newContext({ viewport: { width: 1440, height: 900 } });
     this.page = await this.context.newPage();
+    watchWorkerScope(this.page);
     this.page.setDefaultTimeout(15_000);
     this.pageErrors = [];
     this.page.on("pageerror", (error) => this.pageErrors.push(error.message));
@@ -346,21 +347,17 @@ export class Case {
   }
 
   panel() {
-    return this.page.getByRole("complementary", { name: "Agents", exact: true });
+    return this.page.getByRole("complementary", { name: "Tasks", exact: true });
   }
   async openAgentsPanel() {
     const panel = this.panel();
     if (await panel.isVisible().catch(() => false)) return panel;
     await enableAgents(this.page);
-    await this.page.locator("button[title=Agents][aria-expanded]").first().click();
-    await panel.waitFor({ timeout: 8000 });
-    return panel;
+    return openTasks(this.page);
   }
   async startCoordinator(agent = "Codex") {
-    const panel = await this.openAgentsPanel();
-    await panel.getByLabel("Coordinator agent").click();
-    await this.page.getByRole("option", { name: agent, exact: true }).click();
-    await panel.getByRole("button", { name: "Start", exact: true }).click();
+    await this.openAgentsPanel();
+    await startFixture(this.page, agent);
   }
   async bodyText() {
     return this.page.locator("body").innerText().catch(() => "");
@@ -368,8 +365,8 @@ export class Case {
   /** The panel is one page: the coordinator is on it, and it has no tabs. */
   async checkOnePage() {
     const panel = await this.openAgentsPanel();
-    check("panel: one page with the coordinator, no tabs",
-      (await panel.getByRole("region", { name: "Coordinator", exact: true }).isVisible()) && (await panel.getByRole("tab").count()) === 0);
+    check("panel: Tasks and Sessions are available",
+      (await panel.getByRole("button", { name: "Sessions", exact: true }).isVisible()) && (await panel.getByRole("tab").count()) === 0);
   }
 
   async stop() {

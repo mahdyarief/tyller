@@ -13,14 +13,9 @@ export async function namesFlow(run) {
     }
   };
   const panel = await run.openPanel(wide);
-  await panel.getByLabel("Coordinator agent").click();
-  await wide.getByRole("option", { name: "Codex", exact: true }).waitFor();
-  const agents = (await wide.getByRole("option").allInnerTexts()).map((text) => text.trim());
-  check("the coordinator list has the label", agents.includes("Command Code"), agents.join(", "));
-  await wide.getByRole("option", { name: "Codex", exact: true }).click();
   await noId("before the start");
   await run.shot("names-1-start");
-  await panel.getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide);
   const asked = await run.waitEvent("the worker was proposed", (e) => e.event === "proposed" && e.label === "names", 40_000);
   check("the start text has the short name", asked.names.at(-1) === "command-code", asked.names.join(", "));
   check("an unknown name is answered with the names", /unknown_agent/.test(asked.wrong) && asked.wrong.includes(asked.names.join(", ")), asked.wrong);
