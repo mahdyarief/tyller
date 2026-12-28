@@ -1,5 +1,6 @@
 import { InstallAgent } from "@/features/agents/AgentRelease";
-import type { AgentLaunchCommands, WorkspaceEnv } from "@/core/commands";
+import { commands, type AgentLaunchCommands, type WorkspaceEnv } from "@/core/commands";
+import { toast } from "@/ui/toast";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/input";
@@ -176,13 +177,21 @@ export function AgentLauncher(props: {
       instances: count,
       hooks: hooks !== null,
     };
-    if (props.onRemoteLaunch) {
-      props.onRemoteLaunch(title, request);
-      return;
-    }
+
     launching = true;
     setPending(true);
     try {
+      const mode = selected.interactive ?? agentSettings().interactive ?? "ask";
+      if (selected.arguments || mode !== "ask") {
+        [request.command] = await commands.agentLaunchPreview(
+          selected.id, command, selected.arguments ?? "", scope(), mode, "ask",
+        );
+        if (disposed) return;
+      }
+      if (props.onRemoteLaunch) {
+        props.onRemoteLaunch(title, request);
+        return;
+      }
       const id = await workspaceAction({
         kind: "openTab",
         spaceId,
@@ -195,6 +204,8 @@ export function AgentLauncher(props: {
         },
       });
       if (id != null) onLaunched(id, request, spaceId);
+    } catch (error) {
+      toast.error(String(error));
     } finally {
       launching = false;
       if (!disposed) setPending(false);

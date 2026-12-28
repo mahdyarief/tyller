@@ -1,5 +1,6 @@
 import type {
   AgentBrief,
+  AgentPermission,
   BuiltinAgent_Serialize as HostBuiltin,
 } from "@/core/commands";
 import { type AgentLauncherId, validateAgentLaunchCommand } from "./launcher";
@@ -35,20 +36,17 @@ export const AGENT_ICON_KEYS = [
 
 export type AgentIconKey = (typeof AGENT_ICON_KEYS)[number];
 
+export type Modes = { interactive?: AgentPermission; workers?: AgentPermission };
+type LaunchOptions = Modes & { arguments?: string };
+
 /** A CLI agent the launcher can start: a command typed into a new terminal. */
-export type AgentProfile = {
-  /** Stable: tabs and settings refer to it, never to the label. */
+export type AgentProfile = LaunchOptions & {
   id: string;
   label: string;
   command: string;
   enabled: boolean;
   integration: AgentIntegration | null;
   icon: AgentIconKey;
-  /**
-   * Commands for particular workspaces, by workspace scope key (`local`,
-   * `wsl:<distro>`, `ssh:<host>`): a server where the CLI sits elsewhere, or
-   * a distro that needs other flags. Any other workspace uses `command`.
-   */
   workspaceCommands: Record<string, string>;
   /** The command outside this computer, when a built-in one differs there. */
   elsewhere?: string;
@@ -56,7 +54,6 @@ export type AgentProfile = {
   brief: AgentBrief;
   /** The option that takes a model name; null when the CLI has none. */
   modelFlag: string | null;
-  /** Shipped with Tyller: it can be reset, but not deleted. */
   builtin: boolean;
 };
 
@@ -112,7 +109,7 @@ export const BUILTIN_AGENTS: readonly BuiltinAgent[] = [
 ];
 
 /** What a user changed about a built-in agent. */
-export type BuiltinOverride = {
+export type BuiltinOverride = LaunchOptions & {
   label?: string;
   command?: string;
   enabled?: boolean;
@@ -128,18 +125,12 @@ export type CustomAgent = Omit<
   workspaceCommands?: Record<string, string>;
 };
 
-/**
- * The agents preference. Built-ins live on the host and only the user's changes
- * are stored, so an agent added in a later release shows up on its own and a
- * reset just drops the override.
- */
-export type AgentSettings = {
+export type AgentSettings = Modes & {
   disableDailyChecks?: boolean;
   /** The host's table; empty until it has been read. Never saved. */
   builtins: readonly HostBuiltin[];
   overrides: Record<string, BuiltinOverride>;
   custom: CustomAgent[];
-  /** Agent ids in the user's order; agents not listed follow in default order. */
   order: string[];
 };
 
@@ -285,6 +276,7 @@ export function resolveAgentProfiles(settings: AgentSettings): AgentProfile[] {
       const o = settings.overrides[b.id] ?? {};
       const look = BUILTIN_AGENTS.find((l) => l.id === b.id);
       return {
+        ...o,
         id: b.id,
         integration: look?.integration ?? null,
         icon: look?.icon ?? "agent",
@@ -349,6 +341,7 @@ export function updateAgent(
     Pick<
       AgentProfile,
       | "label"
+      | keyof LaunchOptions
       | "command"
       | "enabled"
       | "integration"
@@ -361,14 +354,10 @@ export function updateAgent(
 ): AgentSettings {
   const builtin = builtinAgent(settings, id);
   if (builtin) {
-    const current: BuiltinOverride = { ...(settings.overrides[id] ?? {}) };
-    if (change.label !== undefined) current.label = change.label;
-    if (change.command !== undefined) current.command = change.command;
-    if (change.enabled !== undefined) current.enabled = change.enabled;
-    if (change.workspaceCommands !== undefined)
-      current.workspaceCommands = change.workspaceCommands;
-    if (change.brief !== undefined) current.brief = change.brief;
-    if (change.modelFlag !== undefined) current.modelFlag = change.modelFlag;
+    const { icon: _icon, integration: _integration, ...fields } = change;
+    const current: BuiltinOverride = { ...settings.overrides[id], ...fields };
+    for (const key of ["arguments", "interactive", "workers"] as const)
+      if (!current[key]) delete current[key];
     if (current.brief && sameBrief(current.brief, builtin.brief))
       delete current.brief;
     if (current.modelFlag === builtin.modelFlag) delete current.modelFlag;

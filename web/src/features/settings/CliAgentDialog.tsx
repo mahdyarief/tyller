@@ -16,6 +16,7 @@ import { createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { DIALOG_ACTIONS, Field, FieldLabel } from "./SettingsForm";
 import { FREEBUFF_NOTE, BRIEFS, BRIEF_HELP, AUTOMATIC_NOTE, NO_INTEGRATION, workspaceName } from "./cliAgentOptions";
 import type { BriefChoice } from "./cliAgentOptions";
+import { PermissionFields, launchPreview } from "./PermissionFields";
 import { IconButton } from "./CliAgentRow";
 
 export function AgentDialog(props: {
@@ -25,6 +26,7 @@ export function AgentDialog(props: {
   onSave: (agent: AgentProfile) => void;
 }) {
   const [draft, setDraft] = createSignal<AgentProfile>(props.agent);
+  const preview = launchPreview(draft);
   const label = () => validateAgentLabel(draft().label);
   const command = () => validateAgentLaunchCommand(draft().command);
   const workspaceCommands = () =>
@@ -62,7 +64,7 @@ export function AgentDialog(props: {
       });
   };
   const canSave = () =>
-    label().ok &&
+    !preview.error() && label().ok &&
     command().ok &&
     (isFreebuff() || (briefOk() && modelOk())) &&
     workspaceCommands().every(([, c]) => c.ok);
@@ -149,7 +151,7 @@ export function AgentDialog(props: {
               autocapitalize="off"
               autocorrect="off"
               aria-invalid={commandError() ? "true" : undefined}
-              class="font-mono"
+              class="font-mono max-sm:min-h-11 pointer-coarse:min-h-11"
             />
           </Field>
           <span
@@ -161,12 +163,6 @@ export function AgentDialog(props: {
             {commandError() ??
               "Typed into a new terminal; aliases and flags work."}
           </span>
-          <Show when={draft().id === "commandcode"}>
-            <span class="text-[11px] text-muted-foreground">
-              As a worker it runs without permission questions,
-              unless the command sets another permission mode.
-            </span>
-          </Show>
           <span class="text-[11px] text-muted-foreground">
             Paired devices with full app access can read commands, so do not put
             passwords or keys in them.
@@ -180,9 +176,29 @@ export function AgentDialog(props: {
               <p class="break-words text-[11px] text-muted-foreground">
                 {FREEBUFF_NOTE}
               </p>
+              <p class="text-[11px] text-muted-foreground">
+                Freebuff has no permission switch.
+              </p>
             </div>
           }
         >
+          <Field label="Arguments">
+            <Input class="font-mono max-sm:min-h-11 pointer-coarse:min-h-11" value={draft().arguments ?? ""}
+              placeholder='--model "my model"' spellcheck={false} autocapitalize="off"
+              onInput={(e) => setDraft({ ...draft(), arguments: e.currentTarget.value })} />
+          </Field>
+          <PermissionFields value={draft()} agent={draft()}
+            change={(patch) => setDraft({ ...draft(), ...patch })} />
+          <Show when={preview.error()}><p role="alert" class="text-xs text-destructive">{preview.error()}</p></Show>
+          <Show when={preview.result()}>{(lines) => (
+            <div class="grid gap-1 rounded-md border border-border/60 bg-muted/50 p-2 text-[11px] text-muted-foreground">
+              <Show when={draft().workspaceCommands.local}>This computer</Show>
+              <Show when={lines()[2]}>Set by your arguments</Show>
+              {["Agents you open", "Workers"].map((title,i) => (
+                <div>{title}<code class="block break-all text-foreground">{lines()[i]}</code></div>
+              ))}
+            </div>
+          )}</Show>
           <div class="flex flex-col gap-1">
             <FieldLabel>How the task is given</FieldLabel>
             <div class="flex flex-wrap items-center gap-1.5">
@@ -192,7 +208,7 @@ export function AgentDialog(props: {
                 value={briefChoice()}
                 options={BRIEFS}
                 onChange={changeBrief}
-                class="w-48 max-w-full"
+                class="w-full max-w-full sm:w-60"
                 itemClass="text-[12px]"
               />
               <Show when={briefFlag() !== null}>

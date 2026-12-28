@@ -117,6 +117,8 @@ export const commands = {
 	 *  told. A server over SSH is never asked: its PATH is the server's.
 	 */
 	agentCommandAvailable: (command: string, distro: string | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean | null>("agent_command_available", { command, distro }, options),
+	/**  Formats only caller-supplied text. Never probes or runs the command. */
+	agentLaunchPreview: (id: string, command: string, extraArgs: string, scope: string, interactive: AgentPermission, workers: AgentPermission, options?: InvokeOptions) => __TAURI_INVOKE<[string, string, boolean]>("agent_launch_preview", { id, command, extraArgs, scope, interactive, workers }, options),
 	/**  Desktop windows; `/app/` comes through `remote_access`. */
 	agentInstall: (agent: string, update: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_install", { agent, update }, options),
 	agentInstalling: (agent: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("agent_installing", { agent }, options),
@@ -484,6 +486,9 @@ export type AgentOverride = AgentOverride_Serialize | AgentOverride_Deserialize;
 
 /**  What the owner changed about a built-in agent; an absent field follows it. */
 export type AgentOverride_Deserialize = {
+	arguments?: string,
+	interactive?: AgentPermission | null,
+	workers?: AgentPermission | null,
 	label?: string | null,
 	command?: string | null,
 	enabled?: boolean | null,
@@ -495,6 +500,9 @@ export type AgentOverride_Deserialize = {
 
 /**  What the owner changed about a built-in agent; an absent field follows it. */
 export type AgentOverride_Serialize = {
+	arguments?: string,
+	interactive?: AgentPermission,
+	workers?: AgentPermission,
 	label?: string,
 	command?: string,
 	enabled?: boolean,
@@ -503,6 +511,8 @@ export type AgentOverride_Serialize = {
 	modelFlag?: string,
 	workspaceCommands?: { [key in string]: string },
 };
+
+export type AgentPermission = "ask" | "auto" | "full";
 
 export type AgentSessionRef = {
 	agent: string,
@@ -1413,6 +1423,7 @@ export type CurrentTool_Serialize = {
 export type CustomAgent = CustomAgent_Serialize | CustomAgent_Deserialize;
 
 export type CustomAgent_Deserialize = {
+	arguments?: string,
 	id: string,
 	label: string,
 	command: string,
@@ -1425,6 +1436,7 @@ export type CustomAgent_Deserialize = {
 };
 
 export type CustomAgent_Serialize = {
+	arguments?: string,
 	id: string,
 	label: string,
 	command: string,
@@ -4017,6 +4029,8 @@ export type Step = "previous" | "next";
 export type StoredAgents = StoredAgents_Serialize | StoredAgents_Deserialize;
 
 export type StoredAgents_Deserialize = {
+	interactive?: AgentPermission | null,
+	workers?: AgentPermission | null,
 	disableDailyChecks?: boolean,
 	overrides?: { [key in string]: AgentOverride_Deserialize },
 	custom?: CustomAgent_Deserialize[],
@@ -4025,6 +4039,8 @@ export type StoredAgents_Deserialize = {
 };
 
 export type StoredAgents_Serialize = {
+	interactive?: AgentPermission,
+	workers?: AgentPermission,
 	disableDailyChecks?: boolean,
 	overrides: { [key in string]: AgentOverride_Serialize },
 	custom: CustomAgent_Serialize[],

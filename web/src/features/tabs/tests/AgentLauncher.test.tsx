@@ -16,6 +16,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/core/commands", () => ({
   commands: {
+    agentLaunchPreview: vi.fn().mockResolvedValue(["codex --search --approve-for-me", "", false]),
     settingsUpdate: vi.fn().mockResolvedValue(0),
     workspaceCommand: vi.fn().mockResolvedValue(44),
   },
@@ -430,4 +431,20 @@ it("offers Install for a missing agent only where Tyller can install it", async 
     vi.mocked(invoke).mockResolvedValue(true);
     vi.useRealTimers();
   }
+});
+
+it("uses the host preview on SSH without saving generated arguments", async () => {
+  saveAgentSettings({ ...DEFAULT_AGENT_SETTINGS, interactive: "auto",
+    overrides: { codex: { arguments: "--search" } } });
+  const launch = vi.fn();
+  const ui = render(() => <AgentLauncher spaceId="a" cwd="/work"
+    env={{ kind: "ssh", host: "box" }} commands={DEFAULT_AGENT_LAUNCH_COMMANDS}
+    onLaunched={vi.fn()} onRemoteLaunch={launch} onBack={vi.fn()} />);
+  fireEvent.click(ui.getByRole("button", { name: "Codex" }));
+  flush();
+  fireEvent.submit((ui.getByRole("textbox", {name: "Start command"}) as HTMLInputElement).form as HTMLFormElement);
+  await waitFor(() => expect(launch).toHaveBeenCalledOnce());
+  expect(commands.agentLaunchPreview).toHaveBeenCalledWith("codex","codex","--search","ssh:box","auto","ask");
+  expect(launch.mock.calls[0][1].command).toBe("codex --search --approve-for-me");
+  expect(agentSettings().overrides.codex).toEqual({ arguments: "--search" });
 });

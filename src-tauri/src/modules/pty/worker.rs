@@ -258,20 +258,19 @@ pub(crate) fn spawn_worker(
 }
 
 fn continued_command(
+    settings: &tyller_state::settings::Settings,
     root: &Path,
     login_path: Option<&str>,
     identity: &tyller_state::workspace::AgentSessionRef,
 ) -> Result<CommandBuilder, String> {
-    use crate::modules::agent_resume::resume_argv;
-    use tyller_control_protocol::hook::AgentName;
-
-    let argv = AgentName::parse(&identity.agent)
-        .and_then(|name| resume_argv(name, &identity.session_id))
+    let line = crate::modules::agent_resume::resume_line_for(identity, settings, "local")
         .ok_or("Invalid session identity.")?;
+    let (env, argv) = tyller_state::settings::split_command(&line, cfg!(windows))
+        .ok_or("Unsupported resume command.")?;
     let launch = Launch {
         command: String::new(),
         argv,
-        env: Vec::new(),
+        env,
         manual: true,
         auto: false,
     };
@@ -288,7 +287,9 @@ pub(crate) fn spawn_continued(
     root: &Path,
     identity: &tyller_state::workspace::AgentSessionRef,
 ) -> Result<u32, String> {
-    let command = continued_command(root, lsp::login_path(), identity)?;
+    let command = app
+        .state::<tyller_state::settings_store::SettingsStore>()
+        .read_settings(|s| continued_command(s, root, lsp::login_path(), identity))?;
     let state = app.state::<PtyState>();
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     let owner: Arc<str> = Arc::from(window);

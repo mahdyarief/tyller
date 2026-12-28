@@ -333,12 +333,23 @@ pub async fn pty_open_view(
         // The leaf was just bound to the fresh pty by record_target above,
         // so the stored ref (if restored) is now readable by pty id.
         if let Some(session_ref) = service.leaf_session_ref(spawned_id) {
-            let resume_enabled = app
+            use crate::modules::workspace::WorkspaceEnv;
+            let scope = match request.workspace.as_ref() {
+                Some(WorkspaceEnv::Wsl { distro }) => format!("wsl:{distro}"),
+                Some(WorkspaceEnv::Ssh { host }) => format!("ssh:{}", host.as_str()),
+                _ => "local".to_string(),
+            };
+            let (resume_enabled, line) = app
                 .state::<tyller_state::settings_store::SettingsStore>()
-                .read_settings(|s| s.terminal_resume_agents);
+                .read_settings(|s| {
+                    (
+                        s.terminal_resume_agents,
+                        crate::modules::agent_resume::resume_line_for(&session_ref, s, &scope),
+                    )
+                });
             // Setting disabled: do not type, leave the id stored.
             if resume_enabled {
-                if let Some(line) = crate::modules::agent_resume::resume_line_for(&session_ref) {
+                if let Some(line) = line {
                     let session = state.sessions.read().unwrap().get(&spawned_id).cloned();
                     if let Some(session) = session {
                         let clear_app = app.clone();
