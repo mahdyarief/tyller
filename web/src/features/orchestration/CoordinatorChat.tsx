@@ -224,6 +224,7 @@ function Conversation(props: CoordinatorChatProps) {
   }
   const writable = () => snapshot() && !snapshot()?.readOnly;
   const space = () => props.session?.props.name || "this Space";
+  const canApprove = () => !!(manager() && writable() && snapshot()?.canAssign && access()?.rights.approve !== false);
   const canSend = () => writable() && snapshot()?.canAssign === true && snapshot()?.available &&
     (access()?.ready ?? true) && (access()?.rights.send ?? true);
   const canStop = () =>
@@ -413,7 +414,7 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow canApprove={canApprove()} scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
                   activity={current().activeTurn === row().record.turn ? progress()?.activity : undefined}
                   activityAt={current().activeTurn === row().record.turn ? progress()?.activityAt : undefined}
                   review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
@@ -431,9 +432,9 @@ function Conversation(props: CoordinatorChatProps) {
               <Show when={props.session?.key}>
                 {(key) => <DecisionSlot follow={wake()?.follow?.enabled} agents={access()?.agents} sessionKey={key()} visible={(props.focused ?? 1) > 0} />}
               </Show>
-              <Show when={active() && manager() && writable() && current().state === "awaitingApproval"}>
+              <Show when={active() && current().state === "awaitingApproval"}>
                 <PolicyPanel mode="decisions" snapshot={current()} refresh={refresh}
-                  canApprove={access()?.rights.approve} request={request} />
+                  canApprove={canApprove()} request={request} />
               </Show>
               <Show when={active() && canSend() && !current().activeTurn && access()}>
                 {(value) => <WorkerPermission follow={wake()?.follow?.enabled} session={props.session} access={value()} spaceId={scope.spaceId}

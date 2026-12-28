@@ -90,6 +90,7 @@ export function PolicyPanel(props: {
       if (sequence === serial) setBusy(false);
     }
   }
+  const viewer = () => props.mode === "decisions" && (props.canApprove === false || !props.snapshot.canAssign);
   const list = () => void send({ kind: "list" });
   createEffect(generation, () => {
     sequence++;
@@ -102,7 +103,7 @@ export function PolicyPanel(props: {
   createEffect(() => {
     if (props.mode === "settings") return;
     if (props.mode === "decisions") {
-      if (props.snapshot.state === "awaitingApproval") return props.snapshot.change.revision;
+      if (!viewer() && props.snapshot.state === "awaitingApproval") return props.snapshot.change.revision;
       return;
     }
     return props.snapshot.page.records.filter((r) => r.item.kind === "tool").at(-1)?.seq;
@@ -150,7 +151,8 @@ export function PolicyPanel(props: {
   }
   return (
     <section aria-label="Direct actions" class="grid min-w-0 gap-2">
-      <For each={visible().filter((row) => row.pending && props.mode !== "settings")}>
+      <Show when={viewer()}><p class="text-koma-dim">The Space owner needs to approve this action.</p></Show>
+      <For each={visible().filter((row) => !viewer() && row.pending && props.mode !== "settings")}>
         {(row) => (
           <fieldset
             class="grid min-w-0 gap-2 rounded border border-koma-border p-3"
@@ -170,7 +172,7 @@ export function PolicyPanel(props: {
               >
                 Allow once
               </Button>
-              <Show when={row.task != null && !props.mode}>
+              <Show when={row.task != null}>
                 <Button
                   variant="outline"
                   disabled={busy() || !props.snapshot.canAssign || props.canApprove === false}

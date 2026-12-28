@@ -176,6 +176,7 @@ function Details(props: { row: HistoryEntry; memory?: Memory }) {
 export function HistoryRow(
   props: Omit<import("./Events").ReviewProps, "resume"> & {
     scope?: Scope;
+    canApprove?: boolean;
     visible?: boolean;
     activity?: string | null;
     resume?: (target: string | import("@/core/bindings").FollowReview) => void;
@@ -368,7 +369,7 @@ export function HistoryRow(
         <p class="text-koma-dim">
           {row().state === "cancelled"
             ? "Reply stopped"
-            : "Waiting for approval"}
+            : props.canApprove ? "Waiting for your approval" : "Waiting for approval from the Space owner"}
         </p>
       </Show>
       <Show when={row().mindMap}>
