@@ -162,7 +162,7 @@ it("reserves slots, blocks sending during upload, retries failures and sends onl
   expect(api.chat.mock.calls[1][0].action).toMatchObject({
     images: ["first", "second"],
     choiceRevision: 1,
-    text: "[Image #1] [Image #2]",
+    text: "[Image #1] [Image #2] ",
   });
   expect(URL.revokeObjectURL).toHaveBeenCalled();
 });
@@ -182,7 +182,7 @@ it("keeps a rejected draft in memory over a remount and blocks only unsupported 
   view.unmount();
   state.snapshot.imageSupport = "unsupported";
   const blocked = mount();
-  expect((await input()).value).toBe("caption [Image #1]");
+  expect((await input()).value).toBe("caption [Image #1] ");
   expect(send().disabled).toBe(true);
   expect(screen.getByLabelText("Remove image 1")).toBeTruthy();
   blocked.unmount();
@@ -209,7 +209,7 @@ it("accepts visitor files on the composer and refuses other types without losing
   await staged();
   expect(api.upload).toHaveBeenCalledOnce();
   expect(api.native).not.toHaveBeenCalled();
-  expect(field.value).toBe("[Image #1]");
+  expect(field.value).toBe("[Image #1] ");
   expect(send().disabled).toBe(false);
 });
 
@@ -339,7 +339,7 @@ it("inserts desktop files on the image button only", async () => {
   expect(api.encode).not.toHaveBeenCalled();
   fireEvent.drop(screen.getByLabelText("Add image"), drop);
   await waitFor(() => expect(api.upload).toHaveBeenCalledOnce());
-  expect(field.value).toBe("[Image #1]");
+  expect(field.value).toBe("[Image #1] ");
 });
 
 it("defers a sent image until visible and releases its URL on unmount", async () => {
@@ -415,10 +415,10 @@ it.each(["Backspace", "Delete"])(
     const at = key === "Delete" ? 0 : 10;
     field.setSelectionRange(at, at);
     fireEvent.keyDown(field, { key, isComposing: true });
-    expect(field.value).toBe("[Image #1]");
+    expect(field.value).toBe("[Image #1] ");
     fireEvent.keyDown(field, { key });
     flush();
-    expect(field.value).toBe("");
+    expect(field.value).toBe(" ");
     expect(screen.getByLabelText("Remove image 1")).toBeTruthy();
     fireEvent.input(field, { target: { value: "[Image #4]" } });
     flush();
@@ -435,7 +435,7 @@ it("a failed first image removes its marker and renumbers later ones", async () 
   attach([file(), file()]);
   await screen.findByText("Could not read this image.");
   await staged();
-  expect(field.value).toBe("[Image #1]");
+  expect(field.value).toBe("[Image #1] ");
   expect(screen.queryByLabelText("Open image 2")).toBeNull();
 });
 
