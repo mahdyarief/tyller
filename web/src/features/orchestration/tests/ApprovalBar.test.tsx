@@ -166,6 +166,23 @@ it("shows a two-line proposal summary with at most four and N more", async () =>
   expect(view.getByText(/Do part 1/)).toBeTruthy();
 });
 
+it("warns before approving two workers in the shared Space folder", async () => {
+  const { view, send } = await mountBar({
+    initial: {
+      runs: [],
+      canManage: true,
+      coordinatorName: "Coordinator chat",
+      proposals: proposals(2).map((p) => ({
+        ...p,
+        member: { ...p.member, placement: "shared" },
+      })),
+    },
+  });
+  expect(view.getByText(/share the Space folder and can edit the same files/)).toBeTruthy();
+  expect(view.getByRole("button", { name: "Approve 2" })).toBeTruthy();
+  expect(kinds(send)).not.toContain("claimProposals");
+});
+
 it("claims, reserves and approves a group once on two fast clicks", async () => {
   const initial: WorkerResult = {
     runs: [],

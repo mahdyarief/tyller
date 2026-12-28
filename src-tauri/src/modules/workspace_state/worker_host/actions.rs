@@ -142,6 +142,18 @@ pub(super) fn list_response(
     }
     if manage || permissions.allows(Permission::Assign) {
         response["mcp"] = json!(team.mcp);
+        if team.mcp
+            && permissions.allows(Permission::Assign)
+            && permissions.allows(Permission::Approve)
+        {
+            if let Some(board) = host
+                .bots
+                .get_mut(&req.space_id)
+                .filter(|b| b.current(&req.space_id, root, req.activation_epoch))
+            {
+                board.prepare_shared_review(&app.state::<workspace::WorkspaceRegistry>(), root);
+            }
+        }
         let terminal = host
             .coordinators
             .get(&req.space_id)
