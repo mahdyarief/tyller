@@ -20,14 +20,14 @@ const run: Run = {
   report: "Output",
 };
 
-function row(change: Partial<TaskItem>, catalog: WorkerResult = {}, chat = false) {
+function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
   const focus = vi.fn();
   const [opened, setOpened] = createSignal(false);
   const onOpen = vi.fn(() => {
     setOpened(true);
   });
   const session = {
-    props: { focus, chat },
+    props: { focus },
     catalog: () => catalog,
     runs: () => catalog.runs ?? [],
     focus,
@@ -101,7 +101,7 @@ it("prioritizes the host approval over a question and stored waiting without gra
   );
   expect(view.getByText("Awaiting approval")).toBeTruthy();
   expect(
-    view.queryByText(/Approve the worker|Open tab|Review result/),
+    view.queryByText(/To approve|Open tab|Review result/),
   ).toBeNull();
 });
 
@@ -127,7 +127,7 @@ it.each(["done", "canceled"] as const)(
   },
 );
 
-it.each([[true, "Start worker"], [false, "Approve 1"]] as const)("names the approval control when chat is %s", (chat, label) => {
+it("names the matching action outside Coordinator chat", () => {
   const view = row(
     { status: "needs_you", reason: "approval" },
     {
@@ -143,10 +143,9 @@ it.each([[true, "Start worker"], [false, "Approve 1"]] as const)("names the appr
         },
       ],
     },
-    chat,
   );
   expect(
-    view.getByText(`To approve tests, choose “${label}”.`),
+    view.getByText("To approve tests, choose “Approve 1”."),
   ).toBeTruthy();
 });
 

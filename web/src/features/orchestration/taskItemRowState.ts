@@ -1,3 +1,4 @@
+import { reviewing } from "./ApprovalBar";
 import { approvalLabel, MAX_WORKERS } from "./approveGroup";
 import { waitingLabel } from "./waitingLabel";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
@@ -99,7 +100,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
         if (!name || !proposal) return "Awaiting approval";
         const batch = props.proposals?.slice(0, MAX_WORKERS) ?? [];
         if (!batch.includes(proposal)) return "Awaiting approval";
-        return `To approve ${name}, choose “${approvalLabel(batch.length, session.props.chat)}”.`;
+        const inChat = reviewing(session.key, String(task().id), "");
+        return `To approve ${name}, choose “${approvalLabel(batch.length, inChat)}”.`;
       }
       if (reason === "stop") {
         const stop = session.catalog()?.stops?.find((item) => task().runs?.includes(item.runId));

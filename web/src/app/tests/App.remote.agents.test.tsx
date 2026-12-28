@@ -550,11 +550,8 @@ it.each([
       expect(found).toBeTruthy();
       return found!;
     });
-    await view.findByText(
-      inPanel
-        ? "Approve the worker backend in the bar below."
-        : "Approve the worker backend in the bar below the terminal.",
-    );
+    await view.findByText("To approve backend, choose “Approve 1”.");
+    await view.findByRole("button", { name: "Approve 1" });
     expect(view.getAllByRole("region", { name: "Approval" })).toEqual([bar]);
     expect(frame.contains(bar)).toBe(inPanel);
     togglePanel();

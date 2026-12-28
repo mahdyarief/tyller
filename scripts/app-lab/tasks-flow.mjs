@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { check, fail, firstLine, note } from "./lab-common.mjs";
+import { check, fail, firstLine, note, workerAction } from "./lab-common.mjs";
 import { BASE_ID, TMP } from "./agents-tasks-helpers.mjs";
 
 export async function flow(run) {
@@ -20,6 +20,7 @@ export async function flow(run) {
   const narrowPanel = await run.openPanel(narrow);
 
   // Step 1: the fixture starts and writes two tasks.
+  await workerAction(wide, { kind: "setApproval", mode: "ask" });
   await run.startFixture(wide, "Codex");
   await run.wait("step 1: two task_create calls", 30_000, async () => {
     const all = run.events().filter((e) => e.event === "created");
@@ -77,6 +78,8 @@ export async function flow(run) {
     const text = (await bar.innerText().catch(() => "")).replace(/\s+/g, " ");
     check(`step 2: ${name} bar names the one worker`, /wants 1 worker|Start worker/.test(text), text.slice(0, 120));
     const note = await run.noteText(page, 1);
+    const action = await bar.getByRole("button", { name: /^(Start worker|Approve 1)$/ }).innerText();
+    check(`step 2: ${name} names the visible approval button`, note?.includes(action), note);
     check(`step 2: ${name} leaves the task Needs you`, (await run.groupLabel(page, 1)) === "Needs you" && /approve/i.test(note ?? ""), `${await run.groupLabel(page, 1)} ${note}`);
   }
   await run.shot("step2");
