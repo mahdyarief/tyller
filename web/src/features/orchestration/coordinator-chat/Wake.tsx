@@ -71,7 +71,7 @@ export function WakeSettings(props: {
             });
           }}
         >
-          <label class="flex items-center gap-2">
+          <label class="flex items-center gap-2 basis-full">
             <For each={[status().enabled]}>{enabled => <Checkbox name="enabled" defaultChecked={enabled} />}</For>
             {" "}Enable automatic turns
           </label>

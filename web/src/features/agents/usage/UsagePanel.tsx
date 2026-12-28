@@ -50,9 +50,9 @@ export default function UsagePanel(props: UsagePanelProps) {
       class="flex h-full w-full min-w-0 flex-col gap-3 overflow-auto bg-koma-panel p-3 text-xs text-koma-fg"
     >
       <header class="flex items-center gap-2">
-        <h2 class="min-w-0 flex-1 truncate text-sm font-semibold">Usage</h2>
+        <h2 class="min-w-fit flex-1 text-sm font-semibold">Usage</h2>
         <Show when={!props.remote}>
-          <span class="border border-koma-border px-1.5 py-0.5 text-koma-dim">
+          <span class="truncate border border-koma-border px-1.5 py-0.5 text-koma-dim">
             Workspace {props.spaceId}
           </span>
         </Show>

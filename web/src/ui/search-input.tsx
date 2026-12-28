@@ -18,7 +18,7 @@ export function SearchInput(props: {
     input.focus();
   }
   return (
-    <div class="relative min-w-0 flex-1">
+    <div class="relative w-full min-w-0">
       <Icon icon={Search01Icon} size={14} class="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={el => { input = el; props.ref?.(el); }}
@@ -26,7 +26,7 @@ export function SearchInput(props: {
         aria-label={props["aria-label"]}
         placeholder={props.placeholder}
         disabled={props.disabled}
-        class="px-7 [&::-webkit-search-cancel-button]:appearance-none"
+        class="px-7 pointer-coarse:pr-11 [&::-webkit-search-cancel-button]:appearance-none"
         value={props.value}
         onInput={event => props.onValue(event.currentTarget.value)}
         onKeyDown={event => {

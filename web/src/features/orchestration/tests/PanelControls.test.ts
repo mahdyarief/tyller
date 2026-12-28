@@ -26,14 +26,15 @@ describe("Agents panel controls", () => {
     expect(css).toMatch(/border-radius:\s*calc\(var\(--radius-md\)/);
   });
 
-  it("hides coarse touch areas in ::after and keeps fields out of them", () => {
+  it("expands coarse labels without covering their inputs", () => {
     expect(css).toContain("@media (pointer: coarse)");
     expect(css).toMatch(/min-width:\s*44px/);
     expect(css).toMatch(/min-height:\s*44px/);
     expect(css).toMatch(/height:\s*calc\(100% \+ 16px\)/);
-    expect(css).toContain(
-      '.agents-ui label:has(> input[type="checkbox"])::after',
+    expect(css).toMatch(
+      /label:has\(> \[data-slot="checkbox"\], > \[data-slot="switch"\], > input\[type="radio"\]\)\s*\{\s*min-height: 44px/,
     );
+    expect(css).not.toMatch(/label:has\([^)]*\)::after/);
     expect(css).not.toContain("input::after");
   });
 
