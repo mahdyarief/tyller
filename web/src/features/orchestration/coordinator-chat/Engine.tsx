@@ -1,3 +1,4 @@
+import { ContextRing, measuredWindow } from "./ContextUsage";
 import { Disclosure } from "@/ui/disclosure";
 import { Checkbox } from "@/ui/checkbox";
 import { Radio } from "@/ui/radio";
@@ -79,6 +80,7 @@ const sharingOptions: [boolean, string][] = [
 ];
 
 export function EngineSelector(props: {
+  liveContext?: import("@/core/bindings").TurnContext | null;
   fullAccess?: boolean;
   snapshot: ChatSnapshot_Serialize;
   disabled: boolean;
@@ -255,6 +257,7 @@ export function EngineSelector(props: {
           snapshot={props.snapshot} refresh={props.refresh} first={alternative()} disabled={blocked()}
           choose={id => void select({ agentId: id, modelId: null }, true)} />
       </Show>
+      <div class="flex min-w-0 items-center gap-1 max-sm:gap-0">
       <Show
         keyed
         when={editable() && stamp()}
@@ -285,6 +288,8 @@ export function EngineSelector(props: {
           />
         )}
       </Show>
+      <ContextRing value={measuredWindow(props.snapshot, props.access, props.liveContext)} />
+      </div>
       <Show when={props.access?.pending && props.access.pending.agentId !== active().agentId}>
         <p role="status">{!editable() ? "A Space manager must confirm the next agent." : busy() ? "Review after this reply." : "Review the next agent before sending."}</p>
       </Show>

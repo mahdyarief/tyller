@@ -142,7 +142,7 @@ export function AgentPicker(props: {
         >
           <span class="sr-only">{label()}</span>
           <ReadyDot ready={!!selected()?.available} />
-          <span aria-hidden="true" class="shrink-0">
+          <span aria-hidden="true" class="truncate">
             {props.next ? "Next · " : ""}{selected()?.label ?? current().agentId}
           </span>
           <span aria-hidden="true" class="truncate text-koma-dim max-sm:hidden">
