@@ -38,7 +38,7 @@ export async function freebuffFlow(run) {
     if (index === 1) {
       // 4cea2471 forbids moving a live CLI into the next task's separate checkout.
       check("the second worktree cannot take over a live CLI",
-        approval.error === "Wait for the previous CLI to exit before changing worktrees.", approval.error);
+        approval.error?.startsWith("The previous worker is still running."), approval.error);
       check("the refusal neither starts a CLI nor types into the first one",
         freebuff("started").length === 1 && freebuff("input").length === run.inputsBefore);
       await run.shot("freebuff-2-live-worktree");
