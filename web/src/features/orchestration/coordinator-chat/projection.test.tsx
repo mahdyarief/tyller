@@ -220,3 +220,61 @@ it("folds routine steps but keeps approvals and failed operations visible", () =
   expect(screen.getByText("Waiting for approval").closest("details")).toBeNull();
   expect(screen.getByText(/Failed · assign/).closest("details")).toBeNull();
 });
+
+it("folds repeated tools in sequence without counting the engine", () => {
+  const read = { kind: "tool", name: "task_list", allowed: true, summary: "" } as const;
+  mount([
+    turn(1, "queued"), turn(2, "running"),
+    event(3, { kind: "effectStarted", operation: "openclaude_turn" }),
+    event(4, read), event(5, read),
+    event(6, { kind: "effectStarted", operation: "task_create" }),
+    event(7, { kind: "effectEnded", operation: "task_create", success: true }),
+    event(8, { kind: "effectStarted", operation: "agent_spawn" }),
+    event(9, { kind: "effectEnded", operation: "agent_spawn", success: true }),
+    turn(10, "completed"),
+  ]);
+  const details = screen.getByText("4 steps").closest("details");
+  if (!details) throw new Error("Missing disclosure");
+  expect(details.open).toBe(false);
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  flush();
+  expect(details.textContent).toContain("Read tasks ×2› Created task› Started worker");
+  expect(details.textContent).not.toMatch(/Turn ·|openclaude_turn|task_list/);
+});
+
+it.each(["failed", "uncertain"] as const)("keeps %s diagnostics without a second error", state => {
+  mount([
+    event(1, { kind: "effectEnded", operation: "openclaude_turn", success: false }),
+    turn(2, state, "effect_uncertain"),
+  ]);
+  expect(screen.queryByText(/Failed ·/)).toBeNull();
+  const details = screen.getByText("Technical details").closest("details");
+  if (!details) throw new Error("Missing disclosure");
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  flush();
+  expect(details.textContent).toContain(`${state} · effect_uncertain`);
+});
+
+it("overrides a stale running report after restart", () => {
+  mount([report(1, "Worker · running", "lost")], {
+    props: {}, runs: () => [],
+    catalog: () => ({ tasks: [{ id: 9, status: "waiting", setBy: "tyller",
+      runs: ["lost"], note: "Tyller restarted, result unknown" }] }),
+  } as unknown as WorkerSession);
+  expect(screen.getByText("Needs check")).toBeTruthy();
+  expect(screen.queryByText("Running")).toBeNull();
+});
+
+it("counts one direct action and keeps its failure visible", () => {
+  const tool = { kind: "tool", name: "file_read" } as const;
+  mount([
+    event(1, { ...tool, allowed: false, summary: "Awaiting approval · Read plan" }),
+    event(2, { ...tool, allowed: true, summary: "Starting · Read plan" }),
+    event(3, { ...tool, allowed: false, summary: "Failed · Read plan" }),
+    turn(4, "failed"),
+  ]);
+  expect(screen.getByText("1 step")).toBeTruthy();
+  expect(screen.getByText("Failed · Read plan").closest("details")).toBeNull();
+});

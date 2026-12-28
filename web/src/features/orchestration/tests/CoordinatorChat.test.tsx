@@ -367,7 +367,8 @@ it.each([
   if (label) expect(screen.getByText(new RegExp(label))).toBeTruthy();
   expect(screen.queryByText("Done")).toBeNull();
   expect(screen.queryByText(/Started · codex_turn/)).toBeNull();
-  expect(screen.getByText("1 step").closest("details")?.open).toBe(false);
+  expect(screen.queryByText(/^\d+ steps?$/)).toBeNull();
+  expect(screen.queryByText("Technical details") !== null).toBe(state === "failed");
 });
 
 it("fills a focused draft and protects IME, Shift+Enter and phone newlines", async () => {

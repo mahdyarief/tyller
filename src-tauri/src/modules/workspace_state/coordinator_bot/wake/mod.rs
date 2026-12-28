@@ -200,6 +200,7 @@ impl Writer {
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
+                choice_revision: None,
                 request: String::new(),
                 text: String::new(),
                 generation: snapshot.change.generation,
@@ -333,6 +334,8 @@ impl Writer {
             },
         ));
         Ok(ChatReply::Snapshot {
+            cursor: None,
+            delta: None,
             snapshot,
             access: Some(Box::new(access)),
             engines,

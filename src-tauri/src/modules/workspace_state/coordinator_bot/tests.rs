@@ -21,6 +21,21 @@ fn wire_rejects_identity_and_process_overrides() {
 }
 
 #[test]
+fn send_decodes_the_choice_shown_to_the_sender() {
+    let request = parse(
+        json!({"kind":"sendMessage","request":"1","text":"ok","generation":1,"choiceRevision":3}),
+    )
+    .unwrap();
+    assert!(matches!(
+        request.action,
+        ChatAction::SendMessage {
+            choice_revision: Some(3),
+            ..
+        }
+    ));
+}
+
+#[test]
 fn input_is_bounded_in_bytes() {
     let send = |text: &str| {
         parse(json!({"kind":"sendMessage","request":"1","text":text,"generation":1})).unwrap()
@@ -48,8 +63,16 @@ fn view_is_required_and_each_additional_right_is_independent() {
             undo: "u".into(),
         },
         ChatAction::Snapshot {},
+        ChatAction::Updates {
+            cursor: "key".into(),
+        },
         ChatAction::Page { before: 8 },
+        ChatAction::Search {
+            query: "cari".into(),
+            before: None,
+        },
         ChatAction::SendMessage {
+            choice_revision: None,
             request: "1".into(),
             text: "a".into(),
             generation: 1,
@@ -75,7 +98,7 @@ fn view_is_required_and_each_additional_right_is_independent() {
         assert!(!permitted(&grant, &ChatAction::Archive {}));
         assert_eq!(
             actions.each_ref().map(|a| permitted(&grant, a)),
-            [1, 9, 9, 1, 1, 3, 5, 9].map(|mask| bits & mask == mask)
+            [1, 9, 9, 1, 1, 1, 1, 3, 5, 9].map(|mask| bits & mask == mask)
         );
     }
 }
@@ -131,4 +154,15 @@ fn only_scoped_tools_are_recognized() {
     ] {
         assert!(grant::ReadTool::parse(name).is_err());
     }
+}
+
+#[test]
+fn search_is_bounded_and_allowed_for_read_only_history() {
+    for query in ["".to_owned(), " ".into(), "é".repeat(129)] {
+        let request = parse(json!({"kind":"search","query":query})).unwrap();
+        assert!(validate(&request).is_err());
+    }
+    let request = parse(json!({"kind":"search","query":"cari"})).unwrap();
+    assert!(validate(&request).is_ok());
+    assert!(space_allows(None, &request.action));
 }

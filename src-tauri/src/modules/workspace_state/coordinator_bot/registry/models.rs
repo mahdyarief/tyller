@@ -62,7 +62,7 @@ pub(super) fn native(engine: ChatEngine) -> Result<(Key, Discover), String> {
     Err(FAILED.into())
 }
 
-pub(in super::super) fn list(engine: ChatEngine) -> Result<Vec<ChatModel>, String> {
+pub(in super::super) fn list(engine: ChatEngine, for_turn: bool) -> Result<Vec<ChatModel>, String> {
     let index = entries().position(|e| e.id == engine).ok_or(FAILED)?;
     // A waiter only shares discovery for this registered adapter. The launcher
     // invalidates changed binary/helper stamps before any cached result is used.
@@ -75,13 +75,23 @@ pub(in super::super) fn list(engine: ChatEngine) -> Result<Vec<ChatModel>, Strin
             return Ok(vec![model]);
         }
     }
-    if let Some(cached) = slot.as_ref() {
+    lookup(&mut slot, key, for_turn, || probe(engine))
+}
+
+fn lookup(
+    slot: &mut Option<Cached>,
+    key: Key,
+    for_turn: bool,
+    probe: impl FnOnce() -> Result<Vec<ChatModel>, String>,
+) -> Result<Vec<ChatModel>, String> {
+    if let Some(cached) = slot.as_ref().filter(|c| c.key == key) {
+        // Picker refreshes expire, but the turn CLI also checks the selected model.
         let ttl = if cached.rows.is_ok() { 45 } else { 5 };
-        if cached.key == key && cached.at.elapsed() < Duration::from_secs(ttl) {
+        if (for_turn && cached.rows.is_ok()) || cached.at.elapsed() < Duration::from_secs(ttl) {
             return cached.rows.clone();
         }
     }
-    let rows = probe(engine).map_err(|_| FAILED.to_owned());
+    let rows = probe().map_err(|_| FAILED.to_owned());
     *slot = Some(Cached {
         key,
         at: Instant::now(),
@@ -120,7 +130,7 @@ pub(in super::super) fn cached(c: &Context, engine: ChatEngine) -> Vec<ChatModel
 }
 
 pub(in super::super) fn allowed(c: &Context, engine: ChatEngine) -> Result<Vec<ChatModel>, String> {
-    filter(c, engine, list(engine)?)
+    filter(c, engine, list(engine, false)?)
 }
 
 fn filter(
@@ -142,7 +152,9 @@ pub(in super::super) fn validate(
     engine.entry().ok_or("engine_unavailable")?;
     if let Some(id) = model {
         if !valid(engine, id)
-            || !allowed(c, engine).is_ok_and(|rows| rows.iter().any(|r| r.id == id))
+            || !list(engine, true)
+                .and_then(|rows| filter(c, engine, rows))
+                .is_ok_and(|rows| rows.iter().any(|r| r.id == id))
         {
             return Err(STALE.into());
         }
@@ -154,3 +166,65 @@ pub(in super::super) fn validate(
 mod wire;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(super) use wire::{claude, codex, openclaude};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_success_is_reused_only_for_turns_with_the_same_install() {
+        let key = (PathBuf::from("fixture"), "1");
+        let mut slot = None;
+        let probe = || super::super::fixture::models(ChatEngine::Claude);
+        lookup(&mut slot, key.clone(), false, probe).unwrap();
+        slot.as_mut().unwrap().at -= Duration::from_secs(46);
+        let rows = lookup(&mut slot, key.clone(), true, || panic!()).unwrap();
+        assert!(rows.iter().any(|m| m.id == "small"));
+        assert!(lookup(&mut slot, key.clone(), false, || Err("expired".into())).is_err());
+        slot.as_mut().unwrap().at -= Duration::from_secs(6);
+        lookup(&mut slot, key, true, probe).unwrap();
+        assert!(
+            lookup(&mut slot, (PathBuf::from("fixture"), "2"), true, || Err(
+                "changed".into()
+            ))
+            .is_err()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "manual fake CLI startup measurement"]
+    fn fake_cli_start() {
+        let cli = |mode: &str| {
+            assert!(std::process::Command::new("/usr/bin/python3")
+                .env_clear()
+                .args([
+                    "-I",
+                    "-c",
+                    "import sys,time; time.sleep(.1 if sys.argv[1]=='list' else 0)",
+                    mode
+                ])
+                .status()
+                .unwrap()
+                .success());
+        };
+        for reuse in [false, true] {
+            let key = (PathBuf::from("fixture"), "1");
+            let mut slot = None;
+            let probe = || {
+                cli("list");
+                super::super::fixture::models(ChatEngine::Claude)
+            };
+            lookup(&mut slot, key.clone(), false, probe).unwrap();
+            let mut times = Vec::new();
+            for _ in 0..5 {
+                slot.as_mut().unwrap().at -= Duration::from_secs(46);
+                let start = Instant::now();
+                lookup(&mut slot, key.clone(), reuse, probe).unwrap();
+                cli("turn");
+                times.push(start.elapsed());
+            }
+            eprintln!("reuse={reuse} {times:?}");
+        }
+    }
+}

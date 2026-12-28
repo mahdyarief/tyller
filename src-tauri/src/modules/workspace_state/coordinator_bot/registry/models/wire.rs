@@ -248,7 +248,7 @@ print(json.dumps(dict(type="control_response",response=dict(subtype="success",re
             let result = if !(entry.available)() {
                 "unverified or unavailable".to_owned()
             } else {
-                list(entry.id)
+                list(entry.id, false)
                     .map(|rows| format!("{} models", rows.len()))
                     .unwrap_or_else(|_| "default only".into())
             };

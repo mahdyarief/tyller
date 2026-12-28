@@ -84,3 +84,17 @@ export function MessageButton(props: {
     </Button>
   );
 }
+
+export function DeliveryNotice(props: { stale?: boolean; disabled: boolean; discard: () => void }) {
+  return (
+    <>
+      <p role="alert">
+        Delivery uncertain. Check history before retrying.
+        {props.stale ? " The engine changed. This message cannot be retried." : ""}
+      </p>
+      <Button variant="ghost" disabled={props.disabled} onClick={() => props.discard()}>
+        Discard draft
+      </Button>
+    </>
+  );
+}

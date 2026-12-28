@@ -177,6 +177,14 @@ impl Mounts {
 }
 
 pub(in super::super) fn reason(engine: ChatEngine) -> ChatReason {
+    if engine
+        .entry()
+        .and_then(|e| e.profile)
+        .and_then(|s| s.cache.get())
+        .is_some_and(|probe| probe.changed.load(Ordering::Relaxed))
+    {
+        return ChatReason::InstallChanged;
+    }
     if let Some(m) = mounts(engine) {
         if m.changed.load(Ordering::Relaxed) {
             return ChatReason::InstallChanged;

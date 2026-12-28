@@ -35,6 +35,14 @@ def send(kind,**v):
 send('system',subtype='init',claude_code_version='2.1.358',permissionMode='dontAsk',mcp_servers=[dict(name='tyller',status='connected')],plugins=[],tools=['mcp__tyller__agent_list','mcp__tyller__task_list'])
 send('stream_event',event=dict(type='content_block_delta',index=2,delta=dict(type='text_delta',text='part')))
 if p['user']=='hold':time.sleep(30)
+if p['user'].startswith('proposal'):
+ send('assistant',message=dict(content=[dict(type='tool_use',name='mcp__tyller__agent_spawn')]))
+ call=dict(jsonrpc='2.0',id=1,method='tools/call',params=dict(name='agent_spawn',arguments=dict(name='fixture')))
+ os.write(4,(json.dumps(call)+'\n').encode())
+ reply=json.loads(os.read(3,1024))
+ assert reply['id']==1 and reply['result']['structuredContent']['status']=='pending'
+ send('tool_progress',tool_name='mcp__tyller__agent_spawn')
+ if p['user']=='proposal-delay':time.sleep(.3)
 send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
 if p['user']=='progress':send('tool_progress',tool_name='mcp__tyller__task_list')
 send('result',subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
@@ -56,8 +64,24 @@ fn fixture(input: &str, open: bool) -> Box<dyn Stream> {
     };
     fs::write(&file, script).unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
-    let bridge = Bridge(
+    let mut server = if input.starts_with("proposal") {
+        let mut server = Command::new("/usr/bin/python3");
+        server.env_clear().args(["-I", "-c", r#"
+import json
+assert input() == 'ping'
+print('ping',flush=True)
+call=json.loads(input())
+assert call['method']=='tools/call' and call['params']['name']=='agent_spawn'
+content=dict(proposalId='fixture',status='pending')
+print(json.dumps(dict(jsonrpc='2.0',id=call['id'],result=dict(structuredContent=content))),flush=True)
+for line in __import__('sys').stdin: pass
+"#]);
+        server
+    } else {
         Command::new("/bin/cat")
+    };
+    let bridge = Bridge(
+        server
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -236,4 +260,34 @@ fn only_the_pinned_openclaude_descriptions_can_coexist_with_bridge_tools() {
     }
     init["skills"][2] = json!("local-skill");
     assert!(parse(init).is_err());
+}
+
+#[test]
+fn openclaude_proposal_does_not_wait_for_approval_or_replace_result() {
+    for input in ["proposal", "proposal-delay"] {
+        let mut stream = fixture(input, true);
+        let timeout = Duration::from_secs(2);
+        assert!(matches!(
+            stream.next(timeout),
+            Ok(Some(Event::Delta { .. }))
+        ));
+        assert!(matches!(
+            stream.next(timeout),
+            Ok(Some(Event::Activity("tool")))
+        ));
+        let start = Instant::now();
+        if input == "proposal-delay" {
+            assert!(matches!(stream.next(Duration::from_millis(40)), Ok(None)));
+        }
+        assert!(matches!(
+            stream.next(timeout),
+            Ok(Some(Event::FinalText { .. }))
+        ));
+        assert!(matches!(
+            stream.next(timeout),
+            Ok(Some(Event::Ended(Outcome::Completed)))
+        ));
+        eprintln!("{input} to completed {:?}", start.elapsed());
+        stream.end(timeout).unwrap();
+    }
 }

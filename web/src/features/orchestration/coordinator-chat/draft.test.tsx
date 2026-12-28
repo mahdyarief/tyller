@@ -28,12 +28,15 @@ afterEach(() => {
 const mount = () =>
   render(() => <CoordinatorChat spaceId="recover" activationEpoch={4} />);
 it.each([
+  ["stale_context", /agent and model/],
+  ["model_unavailable", /Choose another model/],
   ["memory_secret", /Remove the secret/],
   ["memory_invalid", /control characters/],
 ])("keeps %s editable and private", async (error, reason) => {
   request.mockImplementation(async ({ action }: ChatRequest) => {
     if (action.kind === "sendMessage") throw error;
-    return reply();
+    const data = reply();
+    return { ...data, access: { ...data.access, choiceRevision: 17 } };
   });
   mount();
   const input = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
@@ -41,6 +44,7 @@ it.each([
   flush();
   fireEvent.click(screen.getByText("Send"));
   await screen.findByText(reason);
+  expect(request.mock.calls[1][0].action).toMatchObject({ kind: "sendMessage", choiceRevision: 17 });
   expect(input.readOnly).toBe(false);
   expect(input.value).toBe("example");
   expect(screen.queryByText(/Delivery uncertain/)).toBeNull();
