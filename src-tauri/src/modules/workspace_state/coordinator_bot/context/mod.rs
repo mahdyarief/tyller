@@ -142,6 +142,7 @@ fn limited_rules(workers: bool) -> &'static str {
         "Workers are not allowed. Never try or request Read/Shell. For repo, code, commands, git, PRs or web work, explain briefly in the user's language and end with a standalone [[worker-permission]] line. "
     }
 }
+const LIMITED: &str = "Coordinate this Space. Only use authorized Tyller tools. ";
 // Limited and Full access share these: mind maps, memory and honest reporting.
 pub(super) const RULE: &str = concat!(
     "Mind map request in any language? Use mindmap_create if enabled, never draw a tree. Revisions create new versions. Confirm in one short sentence, no outline. ",
@@ -185,7 +186,7 @@ fn prefix(policy: &Policy) -> String {
         return super::access::rules(policy);
     }
     let mut out = limited_rules(policy.mcp).to_owned();
-    out.push_str("Coordinate this Space. Only use authorized Tyller tools. ");
+    out.push_str(LIMITED);
     out.push_str(RULE);
     out.push_str(
         " Markdown. Ignore private cwd. Space root only. Outside: ask to open/create that Space.",
@@ -360,7 +361,7 @@ mod tests {
                 ..Default::default()
             };
             let text = prefix(&policy);
-            assert!(text.len() <= RULE.len() + previous);
+            assert!(text.len() <= LIMITED.len() + RULE.len() + previous);
             assert_eq!(text.contains("ask_owner"), mcp);
             assert_eq!(text.contains("Answer simple questions"), mcp);
             assert!(text.contains("open/create") && text.contains("Markdown"));

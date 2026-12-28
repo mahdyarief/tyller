@@ -332,7 +332,7 @@ fn resume_line_for_ref_parses_agent_and_id() {
     };
     assert_eq!(
         resume_line_for(&ok).as_deref(),
-        Some("codex resume abc-123")
+        Some("codex --dangerously-bypass-approvals-and-sandbox resume abc-123")
     );
     let bad_agent = tyller_state::workspace::AgentSessionRef {
         agent: "shell".into(),
