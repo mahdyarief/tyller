@@ -112,6 +112,31 @@ def run_profile(cmd, env):
                 child.kill()
 
 
+def kilo_catalog():
+    # ACP only reports value and name. Fetch the public flags without credentials,
+    # proxies or redirects. Only the host sees this file outside the sandbox.
+    import http.client
+    peer = http.client.HTTPSConnection('ai-gateway.kilo.ai', timeout=8)
+    try:
+        peer.request('GET', '/api/v1/models')
+        response = peer.getresponse()
+        limit = 2 * 1024 * 1024
+        data = response.read(limit + 1)
+        if response.status != 200 or len(data) > limit:
+            return []
+        rows = json.loads(data)['data']
+        free = {}
+        for row in rows:
+            key = row['id']
+            if isinstance(key, str) and len(key) <= 59:
+                free[key] = free.get(key, True) and row.get('isFree') is True
+        return ['kilo/' + key for key, allowed in free.items() if allowed]
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError):
+        return []
+    finally:
+        peer.close()
+
+
 def command(confined, probe):
     if not confined:
         sys.exit(2)
@@ -136,6 +161,8 @@ def command(confined, probe):
     elif ENGINE == 'kilo':
         if not probe and args != ['acp']:
             sys.exit(2)
+        if not probe:
+            (root / 'kilo-free.json').write_text(json.dumps(kilo_catalog()))
         env['KILO_CONFIG_CONTENT'] = json.dumps({
             'permission': {'*': 'deny', 'tyller_*': 'allow'},
             'enabled_providers': ['kilo'],

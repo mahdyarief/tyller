@@ -267,7 +267,7 @@ it.each(["installChanged", "loginRequired"] as const)("explains OpenClaude %s", 
 
 it.each([
   ["openclaude", "OpenClaude · Example", "active CLI provider"],
-  ["kilo", "Kilo Code", "public model gateway"],
+  ["kilo", "Kilo Code", "may train on your prompts"],
   ["antigravity", "Antigravity (agy)", "No shared server"],
   ["commandcode", "CommandCode", "api.commandcode.ai only"],
 ])("shows %s confinement before selecting its model", async (id,label,note) => {
@@ -299,4 +299,12 @@ it.each(["opencode", "kilo", "commandcode", "antigravity"])("explains 429 limits
   });
   expect(text).toContain("(429). Try later or choose another agent.");
   expect(text?.includes("free public")).toBe(["opencode", "kilo"].includes(engine));
+});
+
+it("offers another model after a Kilo provider failure", () => {
+  const [, text] = historyLabel({
+    ...record(1, "hello"), engine: "kilo",
+    item: { kind: "turn", state: "failed", reason: "model_unavailable" },
+  });
+  expect(text).toContain("unavailable right now. Choose another model");
 });
