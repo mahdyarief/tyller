@@ -187,3 +187,8 @@
 .dark .task-pill:is([data-label="Question"], [data-label="Needs you"], [data-label="Needs check"], [data-label="Waiting for approval"], [data-label="Waiting for input"]) {
   color: var(--color-amber-200);
 }
+
+/* The workers popover opens over the transcript on short screens. */
+section:has(> div > [data-running-workers][aria-expanded="true"]) [aria-label="Jump to latest"] {
+  display: none;
+}
