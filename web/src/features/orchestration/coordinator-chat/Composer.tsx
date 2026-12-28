@@ -66,7 +66,7 @@ export function MessageInput(props: {
       }}
     />
     <Show when={over()}>
-      <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border border-primary/45 bg-background/95 text-xs font-medium text-foreground">
+      <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border border-primary/45 bg-background text-xs font-medium text-foreground">
         Drop file path here
       </div>
     </Show>
