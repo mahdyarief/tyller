@@ -189,6 +189,16 @@ export type TaskStatus =
 export type TaskReason = "approval" | "question" | "stop" | "brief";
 
 export type TaskItem = {
+  checked?: boolean;
+  decision?: {
+    revision: number;
+    question: string;
+    choices: string[];
+    recommended?: string | null;
+    confirm: boolean;
+    closed?: boolean;
+    answer?: string | null;
+  };
   checkout?: CheckoutSummary;
   id: number;
   title: string;

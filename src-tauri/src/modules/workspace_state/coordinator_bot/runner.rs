@@ -1,3 +1,4 @@
+use super::super::task_list::Task as ListTask;
 use super::*;
 use engine::{Start, Stream};
 use journal::{Durability, Journal};
@@ -30,6 +31,17 @@ type Slot = Arc<Mutex<Option<Writer>>>;
 static SPACES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Default::default);
 
 trait Host: Send + Sync {
+    fn answer(
+        &self,
+        _c: &Context,
+        _id: u32,
+        _revision: u64,
+        _text: &str,
+        _close: bool,
+        _prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
+    ) -> Result<(), String> {
+        Err(STALE.into())
+    }
     fn available(&self, engine: ChatEngine) -> bool;
     fn catalog(&self) -> Vec<ChatEngine>;
     fn bridge_available(&self) -> bool {
@@ -98,11 +110,17 @@ impl Writer {
             host: None,
             blocked: recovery.read_only,
         };
+        if !writer.blocked {
+            writer.index_answers(&recovery.queued)?;
+        }
         if !writer.blocked && !recovery.queued.is_empty() {
             for turn in recovery.queued {
                 if recovery.uncertain.binary_search(&turn).is_ok() {
                     writer.blocked = true;
                     break;
+                }
+                if writer.restoring_answer(&turn) {
+                    continue;
                 }
                 writer.state(&turn, TurnState::Cancelled, Some("not_delivered".into()))?;
             }
@@ -160,7 +178,8 @@ impl Writer {
             Some(turn),
             ChatItem::Turn { state, reason },
             Durability::Sync,
-        )
+        )?;
+        self.forget_answer(turn)
     }
 
     fn refresh(&mut self) -> Result<ChatChanged, String> {
@@ -269,6 +288,7 @@ impl Writer {
                     false,
                 ));
             }
+            ChatAction::AnswerTask { .. } => self.change.generation,
             ChatAction::AddImage { generation, .. }
             | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }
@@ -343,6 +363,12 @@ impl Writer {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
             }
+            ChatAction::AnswerTask {
+                task,
+                revision,
+                text,
+                close,
+            } => return self.answer_task(host, c, task, revision, text, close),
             ChatAction::SendMessage { .. } => return self.submit(host, c, action),
             ChatAction::Stop { turn, .. } => {
                 let index = self
@@ -422,7 +448,9 @@ fn dispatch_slot(
         }
     }
     if guard.is_none() {
-        *guard = Some(Writer::open(&c, journal::open(&c.workspace, &c.space)?)?)
+        let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space)?)?;
+        w.resume_answers(&*host)?;
+        *guard = Some(w);
     }
     let writer = guard.as_ref().ok_or(BLOCKED)?;
     // Never hold the writer across a picker probe. Stop and stream updates must

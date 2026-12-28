@@ -117,6 +117,17 @@ pub(super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     if bot && op == "agent_spawn" {
         entry["description"] = json!("Propose one named worker with provider and brief. Reuse a free worker with agent_assign where possible. Propose independent jobs together (up to four). Report what started or needs approval and end the turn. Worker reports trigger review when enabled. Never poll.");
     }
+    if bot && op == "task_create" {
+        entry["inputSchema"]["properties"]["parentTask"] = task_number();
+        entry["description"]=json!("Create work with title, doneMeans and requestId. Only split steps use parentTask. Only worker follow-ups use name and brief.");
+    }
+    if bot && op == "task_update" {
+        let props = &mut entry["inputSchema"]["properties"];
+        props["question"] = text(140);
+        props["choices"] = json!({"type":"array","maxItems":4,"items":text(80)});
+        props["recommended"] = text(80);
+        entry["description"]=json!("Use current revision. For owner decisions send needs_you with note and question. Put options in choices and one exact label in recommended. Before delivering work send done with result, checks and gaps in note. Owners confirm root results.");
+    }
     Some(entry)
 }
 

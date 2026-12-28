@@ -40,6 +40,11 @@ pub(super) fn quiesce(slot: &Slot, target: Option<(&Path, &SpaceKey)>) -> Result
             .as_ref()
             .and_then(|h| h.upgrade())
             .ok_or(BLOCKED)?;
+        if target.is_none() {
+            writer
+                .queue
+                .retain(|job| !writer.wake.is_answer(&job.key.turn));
+        }
         writer.invalidate(&*host)?;
         drop(guard);
         if Instant::now() >= deadline {

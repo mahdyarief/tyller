@@ -42,55 +42,21 @@ export const continueRow = (item: { id: string; task?: number }) =>
 
 export function runTask(run: Run): TaskRowData {
   return {
+    ...run,
     kind: "run",
-    checkout: run.checkout,
-    conversation: run.conversation,
     id: run.runId,
-    retryOf: run.retryOf,
-    title: run.title,
-    tabName: run.tabName,
-    provider: run.provider,
-    model: run.model,
-    role: run.role,
     state: run.status,
-    pasteState: run.pasteState,
-    report: run.report,
-    artifact: run.artifact,
     startedAt: run.startedAt ?? run.updatedAt,
-    updatedAt: run.updatedAt,
-    tabId: run.tabId,
-    brief: run.brief,
-    messages: run.messages,
-    revision: run.revision,
-    canTakeover: run.canTakeover,
-    canReturn: run.canReturn,
-    canStop: run.canStop,
-    canSend: run.canSend,
-    complete: run.complete,
-    reach: run.reach,
     run,
   };
 }
 
 export function finishedTask(task: FinishedTask): TaskRowData {
-  const name = task.tabName ?? task.title ?? task.taskId;
   return {
+    ...task,
     kind: "finished",
-    checkout: task.checkout,
     id: task.taskId,
-    retryOf: task.retryOf,
-    title: task.title,
-    tabName: name,
-    provider: task.provider,
-    model: task.model,
-    role: task.role,
-    state: task.state,
-    report: task.report,
-    artifact: task.artifact,
-    startedAt: task.startedAt,
-    endedAt: task.endedAt,
-    reach: task.reach,
-    stoppedBy: task.stoppedBy,
+    tabName: task.tabName ?? task.title ?? task.taskId,
   };
 }
 
@@ -142,7 +108,9 @@ export function isTypingPaste(run: {
   return run.status === "waiting_paste" && run.pasteState === "typing";
 }
 
-export function createMinuteClock() {
+export function createMinuteClock(props?: { now?: number | (() => number) }) {
+  if (props?.now !== undefined)
+    return () => typeof props.now === "function" ? props.now() : (props.now ?? Date.now());
   const [now, setNow] = createSignal(Date.now());
   const timer = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(timer));

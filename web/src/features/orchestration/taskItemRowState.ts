@@ -9,29 +9,15 @@ import { taskNextAction } from "./taskListState";
 import { taskLiveRun } from "./TaskItemRow";
 import { canFollowUp } from "./WorkerHandoff";
 import type { TaskItemRowProps } from "./TaskItemRow";
-import { taskAttempts, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./TaskRowModel";
+import { taskAttempts, createMinuteClock, formatTaskTime, pasteStateLine, reachNotice, isTypingPaste } from "./TaskRowModel";
 import type { TaskRowData } from "./TaskRowModel";
 
 export function createTaskItemRow(props: TaskItemRowProps) {
   const session = props.session;
   let rowRef: HTMLElement | undefined;
-  const [ownNow, setOwnNow] = createSignal(Date.now());
-  if (props.now === undefined) {
-    const timer = setInterval(() => setOwnNow(Date.now()), 60_000);
-    onCleanup(() => clearInterval(timer));
-  }
-  const now = () =>
-    typeof props.now === "function" ? props.now() : (props.now ?? ownNow());
+  const now = createMinuteClock(props);
   const task = () => props.task;
   const title = () => task().title.trim() || `Task ${task().id}`;
-  const runsForTask = () => {
-    const found: Run[] = [];
-    for (const id of task().runs ?? []) {
-      const run = session.runs().find((item) => item.runId === id);
-      if (run) found.push(run);
-    }
-    return found;
-  };
   const attempts = createMemo(() =>
     taskAttempts(task().runs ?? [], session.runs(), session.catalog()?.finished ?? [], !!props.opened),
   );
@@ -82,22 +68,14 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   };
   const meta = () => {
     const run = newest();
-    const ended = lastFinished();
-    const parts: string[] = [];
-    if (run) {
-      parts.push(run.tabName || run.role || "worker");
-      if (run.provider) parts.push(agentName(run.provider));
-      if (run.free) parts.push("Free");
-      const at = time();
-      if (at) parts.push(at);
-      return parts.join(" · ");
-    }
-    if (ended) {
-      parts.push(ended.tabName || ended.role || "worker");
-      if (ended.provider) parts.push(agentName(ended.provider));
-      const at = time();
-      if (at) parts.push(at);
-      return parts.join(" · ");
+    const item = run ?? lastFinished();
+    if (item) {
+      return [
+        item.tabName || item.role || "worker",
+        item.provider && agentName(item.provider),
+        run?.free && "Free",
+        time(),
+      ].filter(Boolean).join(" · ");
     }
     if (task().status === "in_progress") {
       const at = time();
@@ -162,8 +140,6 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const [ask, setAsk] = createSignal<{ kind: "stop" | "keep"; run: Run }>();
   createEffect(ask, (pending) => {
     props.onConfirmOpen?.(!!pending);
-  });
-  createEffect(ask, (pending) => {
     if (pending)
       rowRef
         ?.querySelector<HTMLButtonElement>("[data-back]")
@@ -201,7 +177,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const stopTarget = () => {
     const pending = session.confirmStop();
     if (!pending) return undefined;
-    return runsForTask().some((run) => run.runId === pending.runId)
+    return task().runs?.includes(pending.runId) && session.runs().some(run => run.runId === pending.runId)
       ? pending
       : undefined;
   };
@@ -247,31 +223,18 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   }
   function rowData(): TaskRowData {
     const run = newest();
-    if (run) {
-      return {
-        kind: "run",
-        id: run.runId,
-        title: task().title,
-        tabName: run.tabName ?? "worker-1",
-        provider: run.provider,
-        model: run.model,
-        role: run.role,
-        state: run.status ?? task().status,
-        task: task().id,
-        run,
-      };
-    }
-    const ended = lastFinished();
+    const item = run ?? lastFinished();
     return {
-      kind: "finished",
-      id: ended?.id ?? `task-${task().id}`,
+      kind: run ? "run" : "finished",
+      id: run?.runId ?? lastFinished()?.id ?? `task-${task().id}`,
       title: task().title,
-      tabName: ended?.tabName ?? "worker-1",
-      provider: ended?.provider,
-      model: ended?.model,
-      role: ended?.role,
-      state: ended?.state ?? task().status,
+      tabName: item?.tabName ?? "worker-1",
+      provider: item?.provider,
+      model: item?.model,
+      role: item?.role,
+      state: run?.status ?? lastFinished()?.state ?? task().status,
       task: task().id,
+      run,
     };
   }
   const openTabId = () => liveRun()?.tabId ?? newest()?.tabId;

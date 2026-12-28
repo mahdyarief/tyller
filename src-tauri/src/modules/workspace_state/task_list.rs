@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod decisions;
+pub use decisions::*;
 mod events;
 mod store;
 mod text;
@@ -111,6 +113,12 @@ pub struct Task {
     /// proposal itself does not survive a restart.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub proposed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_task: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<Decision>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub checked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -163,27 +171,6 @@ impl TaskList {
     }
 }
 
-/// What a person sees for a task: an open approval, question, stop request
-/// or brief shows Needs you while the stored status stays as it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Shown {
-    pub status: Status,
-    pub reason: Option<Reason>,
-}
-
-pub fn shown_status(task: &Task, needs: Option<Reason>) -> Shown {
-    match needs {
-        Some(reason) if !task.status.is_closed() => Shown {
-            status: Status::NeedsYou,
-            reason: Some(reason),
-        },
-        _ => Shown {
-            status: task.status,
-            reason: None,
-        },
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct TaskError {
     pub code: &'static str,
@@ -224,6 +211,8 @@ pub struct Change {
     pub note: Option<String>,
     pub done_means: Option<String>,
     pub status: Option<Status>,
+    pub ask: Option<Decision>,
+    pub checked: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -387,6 +376,9 @@ pub fn create_with_criteria(
         updated_at: now,
         reported_run: None,
         proposed: false,
+        parent_task: None,
+        decision: None,
+        checked: false,
     };
     store::insert(list, task.clone(), previous)?;
     Ok(task)
@@ -412,10 +404,16 @@ fn apply_change(
         return Err(TaskError::new("note_required", "needs you requires a note"));
     }
     let same_text = title == old.title && note == old.note && done_means == old.done_means;
-    if same_text && status == old.status {
+    if same_text && status == old.status && change.ask.is_none() && !change.checked {
         return Ok(None);
     }
     Ok(Some(Task {
+        decision: change.ask.clone().or_else(|| {
+            old.decision
+                .clone()
+                .filter(|d| d.answer.is_some() || status == Status::NeedsYou)
+        }),
+        checked: change.checked,
         title,
         note,
         done_means,
@@ -475,7 +473,8 @@ pub fn agent_update(
         return Err(TaskError::new("task_closed", "task was closed by a person").current(&old));
     }
     if let Some(status) = change.status {
-        if matches!(status, Status::Done | Status::Canceled)
+        if (matches!(status, Status::Done | Status::Canceled)
+            || change.ask.as_ref().is_some_and(|d| d.confirm))
             && worker.running
             && !worker.reported_done
         {

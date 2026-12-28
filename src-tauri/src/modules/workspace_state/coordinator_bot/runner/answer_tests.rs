@@ -1,0 +1,171 @@
+use super::*;
+use crate::modules::workspace_state::task_list::{self, Change, Status};
+
+fn path(c: &Context) -> PathBuf {
+    task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root).unwrap()
+}
+fn ask(c: &Context, confirm: bool) -> ChatAction {
+    let mut list = task_list::TaskList::new();
+    let old = task_list::create(&mut list, "Release", "", 1).unwrap();
+    let mut change = Change {
+        status: Some(if confirm {
+            Status::Done
+        } else {
+            Status::NeedsYou
+        }),
+        note: Some("Tests passed, phone unchecked".into()),
+        ..Default::default()
+    };
+    let args = if confirm {
+        serde_json::Value::Null
+    } else {
+        serde_json::json!({"question":"When?"})
+    };
+    change.coordinator(&old, &args).unwrap();
+    task_list::agent_update(&mut list, old.id, 1, change, Default::default(), 2).unwrap();
+    fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
+    ChatAction::AnswerTask {
+        task: old.id,
+        revision: 2,
+        text: "Tomorrow".into(),
+        close: false,
+    }
+}
+pub(super) fn apply(
+    c: &Context,
+    id: u32,
+    revision: u64,
+    text: &str,
+    close: bool,
+    prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut list = task_list::load(&path(c)).unwrap();
+    let task = task_list::answer(&mut list, id, revision, text, close, 3)?;
+    prepare(&task)?;
+    fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
+    Ok(())
+}
+fn open(c: &Context) -> Writer {
+    Writer::open(c, journal::open(&c.workspace, &c.space).unwrap()).unwrap()
+}
+#[test]
+fn remote_answer_is_queued_once_and_recovers_under_original_device() {
+    let f = Fixture::new();
+    let c = f.context(true);
+    let action = ask(&c, false);
+    let mut w = open(&c);
+    w.active = Some(Active {
+        key: TurnKey {
+            space: c.space.clone(),
+            activation: 1,
+            generation: 1,
+            turn: "running".into(),
+        },
+        stopped: false,
+    });
+    w.apply(&*f, f.context(true), action).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    assert!(!w.queue[0].automatic);
+    assert!(w.queue[0].input.contains("When?"));
+    let turn = w.queue[0].key.turn.clone();
+    assert!(w
+        .apply(
+            &*f,
+            f.context(false),
+            ChatAction::AnswerTask {
+                task: 1,
+                revision: 2,
+                text: "Other".into(),
+                close: false
+            }
+        )
+        .is_err());
+    drop(w);
+    let mut w = open(&f.context(false));
+    w.resume_answers(&*f).unwrap();
+    w.resume_answers(&*f).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    assert_eq!(w.queue[0].key.turn, turn);
+    assert!(matches!(w.queue[0].context.caller, Caller::Browser(_)));
+    drop(w);
+    f.revoked.store(true, SeqCst);
+    let mut w = open(&f.context(false));
+    w.resume_answers(&*f).unwrap();
+    assert!(w.queue.is_empty());
+}
+#[test]
+fn close_never_turns_and_revision_is_owner_text() {
+    for close in [true, false] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        let mut action = ask(&c, true);
+        if let ChatAction::AnswerTask { close: flag, .. } = &mut action {
+            *flag = close;
+        }
+        let mut w = open(&c);
+        w.apply(&*f, c, action).unwrap();
+        if close {
+            assert!(w.queue.is_empty());
+            assert_eq!(w.change.revision, 0)
+        } else {
+            assert!(w.queue[0].input.contains("Needs changes: Tomorrow"));
+            assert!(!w.queue[0].automatic);
+        }
+    }
+}
+
+#[test]
+fn a_recovered_queue_never_inherits_a_new_caller() {
+    let f = Fixture::new();
+    let c = f.context(true);
+    let mut writer = journal::open(&c.workspace, &c.space).unwrap();
+    let key = TurnKey {
+        space: c.space.clone(),
+        activation: 1,
+        generation: 1,
+        turn: "queued".into(),
+    };
+    writer
+        .accept("q", "finish", &key, "browser", ChatEngine::Codex, None)
+        .unwrap();
+    drop(writer);
+    let snapshot = f.snapshot(false);
+    assert_eq!(snapshot.state, Some(TurnState::Cancelled));
+    assert!(snapshot.page.records.iter().any(|r|
+        matches!(&r.item, ChatItem::Turn {reason: Some(reason), ..} if reason == "not_delivered")
+    ));
+    assert_eq!(f.starts.load(SeqCst), 0);
+    assert_eq!(f.send(false, "q", "finish"), "queued");
+    assert_eq!(f.starts.load(SeqCst), 0);
+}
+
+#[test]
+fn restart_before_journal_submit_requires_the_committed_task() {
+    for committed in [false, true] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        let action = ask(&c, false);
+        let before = fs::read(path(&c)).unwrap();
+        let mut w = open(&c);
+        w.apply(&*f, f.context(false), action).unwrap();
+        drop(w);
+        let other = Fixture::new();
+        let target = other.context(false);
+        let saved = |ctx: &Context| {
+            journal::directory(&ctx.workspace, &ctx.space)
+                .unwrap()
+                .join("wake.json")
+        };
+        drop(open(&target));
+        fs::copy(saved(&c), saved(&target)).unwrap();
+        let bytes = if committed {
+            fs::read(path(&c)).unwrap()
+        } else {
+            before
+        };
+        fs::write(path(&target), bytes).unwrap();
+        let mut w = open(&target);
+        w.resume_answers(&*other).unwrap();
+        assert_eq!(w.queue.len(), usize::from(committed));
+    }
+}

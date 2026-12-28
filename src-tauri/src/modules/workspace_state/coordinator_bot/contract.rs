@@ -98,6 +98,12 @@ pub enum ChatAction {
         turn: String,
         id: String,
     },
+    AnswerTask {
+        task: u32,
+        revision: u64,
+        text: String,
+        close: bool,
+    },
     SendMessage {
         #[serde(default)]
         #[specta(optional)]

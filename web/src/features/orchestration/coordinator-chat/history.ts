@@ -132,6 +132,7 @@ type Worker = Extract<ChatItem_Serialize, { kind: "worker" }>;
 type Turn = Extract<ChatItem_Serialize, { kind: "turn" }>;
 
 export type HistoryEntry = {
+  ask?: { task: number; revision: number; question: string; answer?: string };
   seq: number;
   record: RecordItem;
   lastSeq?: number;
@@ -197,9 +198,20 @@ export function rows(records: RecordItem[]) {
     if (item.kind === "worker" && item.run && item.task)
       taskByRun.set(item.run, item.task);
   }
+  const asks = new Map<string, NonNullable<HistoryEntry["ask"]>>();
   let lastTurn: HistoryEntry | undefined;
   for (const record of visible(records)) {
     const { seq, item, turn } = record;
+    if (record.source === "tool" && item.kind === "effectEnded" && item.operation === "task_update" && item.success && item.receipt) {
+      try {
+        const ask = JSON.parse(item.receipt);
+        if (typeof ask?.question === "string" && Number.isInteger(ask.task) && Number.isInteger(ask.revision)) {
+          asks.set(`answer/${ask.task}/${ask.revision}`, ask);
+          result.push({ seq, record, events: [], ask });
+          continue;
+        }
+      } catch { /* Older tools may have plain text receipts. */ }
+    }
     const worker =
       item.kind === "worker" && (item.task || item.run) ? item : undefined;
     const task = worker && (worker.task || taskByRun.get(worker.run));
@@ -223,7 +235,9 @@ export function rows(records: RecordItem[]) {
       row.worker ??= resolved;
       updateTask(row, resolved);
     } else if (item.kind === "user") {
-      row.user = (row.user ?? "") + item.text;
+      const ask = asks.get(record.request ?? "");
+      if (ask) ask.answer = item.text.split("\n").slice(2).join(" ").replace(/^.*?: /, "");
+      else row.user = (row.user ?? "") + item.text;
       if (item.images?.length) row.images = item.images;
     } else if (item.kind === "mindMap") {
       row.mindMap = item;

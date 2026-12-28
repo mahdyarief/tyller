@@ -5,11 +5,10 @@ import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import {
   CheckmarkCircle02Icon,
-  CircleDashedIcon,
   CircleIcon,
-  CircleMinusIcon,
-  CircleSlashIcon,
-  ProgressIcon,
+  MinusSignCircleIcon,
+  CancelCircleIcon,
+  Loading03Icon,
 } from "@hugeicons/core-free-icons";
 import { createEffect, For } from "solid-js";
 import type { TaskItem, TaskStatus } from "./WorkerPanel";
@@ -33,16 +32,16 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 };
 
 const ICONS = {
-  planned: CircleDashedIcon,
-  in_progress: ProgressIcon,
-  waiting: CircleMinusIcon,
+  planned: CircleIcon,
+  in_progress: Loading03Icon,
+  waiting: MinusSignCircleIcon,
   needs_you: CircleIcon,
   done: CheckmarkCircle02Icon,
-  canceled: CircleSlashIcon,
+  canceled: CancelCircleIcon,
 } as const;
 
 const COLORS: Record<TaskStatus, string> = {
-  planned: "text-koma-dim",
+  planned: "text-koma-dim [stroke-dasharray:3_3]",
   in_progress: "text-amber-600 dark:text-amber-400",
   waiting: "text-koma-dim",
   needs_you: "text-amber-600 dark:text-amber-400",

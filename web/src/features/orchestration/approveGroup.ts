@@ -43,6 +43,7 @@ const ERROR_TEXT: Record<string, string> = {
   unsupported:
     "This version of Tyller cannot do that yet. Update and try again.",
   invalid_params: "That request could not be sent. Try again.",
+  invalid_parent: "Choose an open task as the parent for this step.",
   permission_denied: "You do not have permission to do that here.",
   stale_context: "This task changed meanwhile. Choose again.",
   not_found: "That task or worker is no longer there. Check the list again.",
