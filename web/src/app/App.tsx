@@ -209,6 +209,7 @@ export function App(props: AppProps) {
       <Loading>
         <WorkerPanel
           snapshot={app.workerSnapshot()}
+          embedTerminal={app.embedTerminal}
           terminal={app.coordinatorTerminal}
           closeTerminal={tabId => void requestClose({kind:"tab", tabId})}
           cliSettings={() => settings("cli-agents")}

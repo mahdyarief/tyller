@@ -121,7 +121,7 @@ export function AgentPicker(props: {
   return (
     <Popover
       label="Agent and model"
-      side="top"
+      side={props.active.agentId === "freebuff" ? "bottom" : "top"}
       class="w-88 max-w-[calc(100vw-1rem)] gap-1 p-1.5 text-xs"
       initialFocus="button[aria-pressed=true]:enabled"
       onOpen={() => void load(current().agentId)}

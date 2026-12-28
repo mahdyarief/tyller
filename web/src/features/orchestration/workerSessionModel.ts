@@ -309,6 +309,7 @@ export type WorkerSessionProps = {
   bootId: string;
   enabled?: boolean;
   send: (request: WorkerRequest) => Promise<WorkerResult>;
+  embedTerminal?: (tabId: number) => () => void;
   terminal?: (tabId: number, visible: () => boolean) => import("@solidjs/web").JSX.Element;
   closeTerminal?: (tabId: number) => void;
   cliSettings?: () => void;

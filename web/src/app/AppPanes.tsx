@@ -13,7 +13,7 @@ import {
 } from "@/features/panes";
 import type { SidebarView } from "@/features/sidebar";
 import { type groupStrip, TabBar } from "@/features/tabs";
-import { createEffect, createMemo, For, Loading, lazy, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
 
 const DiagramPanel = lazy(() => import("@/features/diagram/DiagramPanel"));
 
@@ -99,7 +99,11 @@ export function createAppPanes(app: AppAgentActions) {
     refs,
   } = app;
   // Keep the host tab as the PTY owner. Mount a single pane for its leaf.
-  const embedded = createMemo(() => app.freebuffTab() === shownTabId() ? undefined : app.freebuffTab());
+  const [embedded, setEmbedded] = createSignal<number>();
+  function embedTerminal(id: number) {
+    setEmbedded(id);
+    return () => setEmbedded(current => current === id ? undefined : current);
+  }
   const strip = <T extends { id: number }>(tabs: readonly T[]) =>
     embedded() == null ? tabs : tabs.filter(tab => tab.id !== embedded());
   function coordinatorTerminal(id: number, visible: () => boolean) {
@@ -433,6 +437,7 @@ export function createAppPanes(app: AppAgentActions) {
     },
   );
   return {
+    embedTerminal,
     coordinatorTerminal,
     tabBar,
     paneChildren,

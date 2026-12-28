@@ -1,4 +1,4 @@
-import { FreebuffTerminal } from "./FreebuffTerminal";
+import { FreebuffHeader, FreebuffTerminal } from "./FreebuffTerminal";
 import { createMinuteClock } from "./TaskRowModel";
 import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
@@ -277,6 +277,14 @@ function Conversation(props: CoordinatorChatProps) {
     generation: () => snapshot()?.change.generation ?? 0,
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   let picker: HTMLButtonElement | undefined;
+  const selector = () => (
+    <Show when={active() && snapshot()}>
+      {current => <EngineSelector access={access()} onHold={setHold} notReady={!terminal() && !canSend()}
+        cliSettings={props.session?.props.cliSettings} enableTools={() => setSetup(true)}
+        triggerRef={button => { picker = button; }} snapshot={current()}
+        disabled={busy()} request={request} refresh={refresh} />}
+    </Show>
+  );
   let composer: HTMLTextAreaElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
@@ -334,6 +342,9 @@ function Conversation(props: CoordinatorChatProps) {
           />
         </Show>
       </header>
+      <Show when={terminal()}>
+        <FreebuffHeader session={props.session} visible={(props.focused ?? 1) > 0} picker={selector} />
+      </Show>
       <MemoryDialog memory={memory} />
       <Show when={props.session?.error?.()}>
         {(error) => <p role="alert">{errorText(error())}</p>}
@@ -454,6 +465,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
+            <Show when={!terminal()}>
             <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,38%)_minmax(0,1fr)_auto] coordinator-composer items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <MessageInput inputRef={el => { composer = el; }}
@@ -462,22 +474,7 @@ function Conversation(props: CoordinatorChatProps) {
                   submit={() => { if (!retry()) void mutate(false); }}
                 />
               </Show>
-              <Show when={active() && snapshot()}>
-                {(current) => (
-                  <EngineSelector
-                    access={access()}
-                    onHold={setHold}
-                    notReady={!terminal() && !canSend()}
-                    cliSettings={props.session?.props.cliSettings}
-                    enableTools={() => setSetup(true)}
-                    triggerRef={button => { picker = button; }}
-                    snapshot={current()}
-                    disabled={busy()}
-                    request={request}
-                    refresh={refresh}
-                  />
-                )}
-              </Show>
+              {selector()}
               <div class="order-last col-start-3 ml-auto flex items-center gap-1">
                 <Show when={canSend() && !retry() && !hold() && (busy() || current().activeTurn)}>
                   <span class="text-koma-dim max-sm:sr-only">{busy() ? "Confirming…" : "Type to queue"}</span>
@@ -491,6 +488,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Show>
               </div>
             </div>
+            </Show>
           </>
         )}
       </Show>
