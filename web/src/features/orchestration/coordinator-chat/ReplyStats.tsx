@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { Tooltip } from "@/ui/tooltip";
 import type { ChatItem_Serialize } from "@/core/bindings";
+import { compactFormat } from "@/features/agents/usage/usageDisplay";
 import type { HistoryEntry } from "./history";
 
 const count = (n: number) => n.toLocaleString("en");
@@ -34,7 +35,10 @@ export function replyStats(row: HistoryEntry) {
   const duration = ms > 0 && took(ms);
   const output = usage?.output || undefined;
   if (!duration && !output) return;
-  const tokens = output && (output >= 1000 ? Math.round(output / 100) / 10 + "k" : output) + " tokens";
+  // Replies saved before totals existed only know what was generated.
+  const total = usage?.total || undefined;
+  const tokens = total ? compactFormat.format(total) + " tokens" : output && compactFormat.format(output) + " output";
+  const input = total && output ? total - output : usage?.input;
   // Provider timers can cover concurrent requests. Never include a review
   // pause if the reported time exceeds the known running intervals.
   const modelMs = ms && usage?.modelMs != null && usage.modelMs > ms ? undefined : usage?.modelMs;
@@ -44,9 +48,10 @@ export function replyStats(row: HistoryEntry) {
   const label = [
     row.continued && "Since continuation",
     duration,
-    output && count(output) + " output tokens",
-    usage?.input && count(usage.input) + " input",
+    total && count(total) + " total tokens",
+    input && count(input) + " input",
     usage?.cached && count(usage.cached) + " cached input",
+    output && count(output) + " output",
     speed && speed + (modelMs == null ? " including tools" : " during generation"),
   ].filter(Boolean).join(" · ");
   return { duration, tokens, speed, label };
