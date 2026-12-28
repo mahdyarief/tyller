@@ -47,6 +47,7 @@ pub(super) fn parts(
             terminal: terminal.clone(),
             exit: exit.clone(),
         }),
+        replay_bytes: first.len(),
         reader: Box::new(Reader {
             terminal: terminal.clone(),
             events,

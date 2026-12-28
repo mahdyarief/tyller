@@ -381,17 +381,45 @@ pub(super) fn only_wheel_reports(mut rest: &[u8]) -> bool {
     true
 }
 
-pub(super) fn queue_reply(input: &mpsc::Sender<InputMessage>, bytes: Vec<u8>) {
-    if !bytes.is_empty()
-        && input
+/// Only generated replies expire when shell integration announces a new
+/// prompt. The writer checks cancellation after earlier writes unblock.
+pub(super) struct Replies {
+    input: mpsc::Sender<InputMessage>,
+    pending: Mutex<watch::Sender<bool>>,
+}
+
+impl Replies {
+    pub(super) fn new(input: mpsc::Sender<InputMessage>) -> Self {
+        Self {
+            input,
+            pending: Mutex::new(watch::channel(false).0),
+        }
+    }
+
+    pub(super) fn prompt(&self) {
+        let mut pending = self.pending.lock().unwrap();
+        if pending.receiver_count() != 0 {
+            pending.send_replace(true);
+            *pending = watch::channel(false).0;
+        }
+    }
+
+    pub(super) fn queue(&self, bytes: Vec<u8>) {
+        if bytes.is_empty() {
+            return;
+        }
+        let cancel = self.pending.lock().unwrap().subscribe();
+        if self
+            .input
             .try_send(InputMessage {
                 payload: InputPayload::Bytes(bytes),
-                cancel: None,
+                cancel: Some(cancel),
                 done: None,
             })
             .is_err()
-    {
-        log::debug!("pty terminal reply dropped: input queue is full");
+        {
+            log::debug!("pty terminal reply dropped: input queue is full");
+        }
     }
 }
 
