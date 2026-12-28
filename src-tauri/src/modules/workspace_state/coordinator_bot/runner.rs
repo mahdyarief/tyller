@@ -431,7 +431,8 @@ fn dispatch_slot(
         let revision = writer.selection.revision;
         drop(guard);
         if host.catalog().contains(&engine) && host.available(engine) {
-            let _ = registry::models::list(engine);
+            let _ =
+                registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
         }
         guard = slot.lock().map_err(|_| BLOCKED)?;
         let current = guard.as_ref().ok_or(STALE)?;
