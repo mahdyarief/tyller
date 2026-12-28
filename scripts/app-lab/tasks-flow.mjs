@@ -291,6 +291,12 @@ export async function flow(run) {
     await run.wait(`step 8: the base version shows the complete run history in ${name}`, 15_000, async () => {
       await run.openClosed(page);
       const text = await panel.innerText();
+      // Closed rows show the worker identity only when expanded.
+      for (const id of [1, 3]) {
+        const row = panel.locator(`article[data-task-id="${id}"]`);
+        const head = row.locator(".agents-task-title");
+        if (await head.getAttribute("aria-expanded") === "false") await head.click();
+      }
       if (text.includes("backend") && text.includes("frontend")) return true;
       throw new Error(`panel says ${text.replace(/\s+/g, " ").slice(0, 200)}`);
     });
