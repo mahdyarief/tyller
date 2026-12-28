@@ -9,12 +9,7 @@ import { ThemeProvider } from "@/features/theme";
 import { render } from "@solidjs/web";
 import { lazy } from "solid-js";
 
-// Toaster is deferred: it is interactive chrome, not startup-critical.
-// Lazy keeps sonner out of the eager startup graph (main budget).
-const Toaster = lazy(async () => {
-  const m = await import("@/ui/sonner");
-  return { default: m.Toaster };
-});
+const WindowOverlays = lazy(() => import("@/ui/window-overlays"));
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -75,7 +70,7 @@ async function start(root: HTMLElement) {
     () => (
       <ThemeProvider mainWindow>
         <App terminals={terminals} tabs={tabs} spaceWindowId={spaceWindowId} />
-        <Toaster position="bottom-right" />
+        <WindowOverlays />
       </ThemeProvider>
     ),
     root,
