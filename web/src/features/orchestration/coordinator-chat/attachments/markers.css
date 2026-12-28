@@ -70,8 +70,11 @@
   pointer-events: none;
 }
 @media (pointer: coarse), (width < 640px) {
-  .image-reference[data-slot] {
-    display: inline-flex;
-    min-height: 44px;
+  /* A 44px touch area around a chip that keeps the text's line height. */
+  .image-reference[data-slot] { position: relative; }
+  .image-reference[data-slot]::after {
+    content: "";
+    position: absolute;
+    inset: -13px 0;
   }
 }
