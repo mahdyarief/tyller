@@ -911,6 +911,7 @@ export type ChatAgent_Serialize = {
 export type ChatChanged = ChatChanged_Serialize | ChatChanged_Deserialize;
 
 export type ChatChanged_Deserialize = {
+	context?: TurnContext_Deserialize | null,
 	activity?: string | null,
 	activityAt?: number | null,
 	activationEpoch: number,
@@ -919,6 +920,7 @@ export type ChatChanged_Deserialize = {
 };
 
 export type ChatChanged_Serialize = {
+	context?: TurnContext_Serialize,
 	activity?: string,
 	activityAt?: number,
 	activationEpoch: number,
@@ -988,9 +990,9 @@ export type ChatHit = {
 
 export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 
-export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
+export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; context?: TurnContext_Deserialize | null; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
 
-export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
+export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; context?: TurnContext_Serialize; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
 
 export type ChatModel = ChatModel_Serialize | ChatModel_Deserialize;
 
@@ -1333,6 +1335,18 @@ export type CommitMessage = string | { amend: string };
 
 export type ContentsOmitted = "tooLarge" | "binary" | "submodule" | "disabled";
 
+export type ContextCompaction = ContextCompaction_Serialize | ContextCompaction_Deserialize;
+
+export type ContextCompaction_Deserialize = {
+	before?: number | null,
+	after?: number | null,
+};
+
+export type ContextCompaction_Serialize = {
+	before?: number,
+	after?: number,
+};
+
 export type ContextInput = ContextInput_Serialize | ContextInput_Deserialize;
 
 export type ContextInput_Deserialize = {
@@ -1388,6 +1402,11 @@ export type ContextPlan_Serialize = {
 };
 
 export type ContextRefresh = "reset" | "refresh" | "reuse" | "clear" | "keep";
+
+export type ContextWindow = {
+	used: number,
+	size: number,
+};
 
 export type ControlError = {
 	code: string,
@@ -4447,6 +4466,18 @@ export type TreeRequest_Serialize = {
 	tip: string | null,
 	revision: string | null,
 	destination: string | null,
+};
+
+export type TurnContext = TurnContext_Serialize | TurnContext_Deserialize;
+
+export type TurnContext_Deserialize = {
+	window?: ContextWindow | null,
+	compactions: ContextCompaction_Deserialize[],
+};
+
+export type TurnContext_Serialize = {
+	window?: ContextWindow,
+	compactions: ContextCompaction_Serialize[],
 };
 
 export type TurnState = "accepted" | "queued" | "running" | "awaitingApproval" | "completed" | "failed" | "cancelled" | "uncertain";

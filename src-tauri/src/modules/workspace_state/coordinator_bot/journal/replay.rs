@@ -48,12 +48,12 @@ impl Index {
                 state: next,
                 reason,
                 stats,
+                context,
             } => {
-                stats.is_none_or(|s| {
-                    matches!(next, Completed | Failed | Cancelled | Uncertain) && s.valid()
-                }) && (state.allows(*next)
-                    || (r.source == "bot"
-                        && self.restart.permits(*state, *next, reason.as_deref(), t)))
+                TurnContext::valid_end(*next, *stats, context.as_ref())
+                    && (state.allows(*next)
+                        || (r.source == "bot"
+                            && self.restart.permits(*state, *next, reason.as_deref(), t)))
                     && (*next != Running || self.active.as_ref().is_none_or(|a| a == t))
             }
             ChatItem::EffectEnded { operation, .. } => self
@@ -277,6 +277,7 @@ impl Writer {
                 model: None,
                 item: ChatItem::Turn {
                     state: Uncertain,
+                    context: None,
                     stats: None,
                     reason: Some(reason.into()),
                 },

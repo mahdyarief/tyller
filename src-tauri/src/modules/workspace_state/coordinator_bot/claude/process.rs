@@ -313,6 +313,9 @@ impl Session {
     }
 }
 impl Stream for Session {
+    fn turn_context(&self) -> Option<&super::super::TurnContext> {
+        self.protocol.tracker.facts()
+    }
     fn stats(&self) -> Option<super::super::ReplyStats> {
         self.protocol.meter.snapshot()
     }

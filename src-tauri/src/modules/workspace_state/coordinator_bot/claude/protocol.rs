@@ -7,6 +7,7 @@ const DENIED: &str = "engine_operation_denied";
 
 #[derive(Default)]
 pub(super) struct Protocol {
+    pub tracker: super::super::context_events::Tracker,
     pub meter: super::super::reply_stats::Meter,
     pub events: VecDeque<Event>,
     session: Option<String>,
@@ -73,6 +74,12 @@ impl Protocol {
             return Err(DENIED.into());
         }
         if kind == "system" && v["subtype"] == "compact_boundary" {
+            if v["parent_tool_use_id"].is_null()
+                && self.session.is_some()
+                && self.session.as_deref() == v["session_id"].as_str()
+            {
+                self.tracker.claude_boundary(&v);
+            }
             return Ok(());
         }
         if !v["parent_tool_use_id"].is_null() {
@@ -145,6 +152,7 @@ impl Protocol {
         }
         if kind == "result" {
             self.meter.result(&v);
+            self.tracker.claude_result(&v);
         }
         let item = |index: u64| format!("{}-{index}", self.message);
         match kind {
@@ -197,6 +205,7 @@ impl Protocol {
             }
             "assistant" => {
                 self.meter.assistant(&v["message"]);
+                self.tracker.claude_message(&v["message"]);
                 for (index, block) in v["message"]["content"]
                     .as_array()
                     .ok_or(INVALID)?

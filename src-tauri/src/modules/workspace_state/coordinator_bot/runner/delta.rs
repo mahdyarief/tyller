@@ -158,6 +158,7 @@ mod tests {
             snapshot: ChatSnapshot {
                 image_support: Some(ImageSupport::Unsupported),
                 change: ChatChanged {
+                    context: None,
                     activity: None,
                     activity_at: None,
                     activation_epoch: 1,

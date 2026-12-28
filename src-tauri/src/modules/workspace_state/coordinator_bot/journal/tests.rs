@@ -69,6 +69,7 @@ fn append(j: &mut dyn Journal, item: ChatItem) -> u64 {
 }
 fn state(state: TurnState) -> ChatItem {
     ChatItem::Turn {
+        context: None,
         stats: None,
         state,
         reason: None,

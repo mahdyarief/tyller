@@ -110,6 +110,9 @@ pub trait Adapter: Send + Sync {
 
 /// Bound each wait so Stop can preempt a silent engine. EOF without Ended is an error.
 pub trait Stream: Send {
+    fn turn_context(&self) -> Option<&super::TurnContext> {
+        None
+    }
     fn stats(&self) -> Option<super::ReplyStats> {
         None
     }

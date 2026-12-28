@@ -470,13 +470,29 @@ event('item/started',turnId='turn',item=dict(type='contextCompaction',id='c'))
 event('thread/compacted',turnId='turn')
 event('item/completed',turnId='turn',item=dict(type='contextCompaction',id='c'))
 "#;
-    let mut s = fake(&[THREAD, TURN, notice, r#"
+    let mut s = fake(&[
+        THREAD,
+        TURN,
+        notice,
+        r#"
 event('item/completed',turnId='turn',item=dict(type='agentMessage',id='a',text='ok'))
 event('turn/completed',turn=dict(id='turn',status='completed',items=[dict(type='contextCompaction',id='c')]))
-"#]);
+"#,
+    ]);
     assert!(matches!(s.next(WAIT), Ok(Some(Event::Started { .. }))));
     assert!(matches!(s.next(WAIT), Ok(Some(Event::FinalText { .. }))));
-    assert!(matches!(s.next(WAIT), Ok(Some(Event::Ended(Outcome::Completed)))));
-    assert_eq!(error(&[THREAD, TURN, notice,
-        "event('item/started',turnId='turn',item=dict(type='unknownTool'))\n"]), "engine_operation_denied");
+    assert!(matches!(
+        s.next(WAIT),
+        Ok(Some(Event::Ended(Outcome::Completed)))
+    ));
+    assert_eq!(s.turn_context().unwrap().compactions.len(), 1);
+    assert_eq!(
+        error(&[
+            THREAD,
+            TURN,
+            notice,
+            "event('item/started',turnId='turn',item=dict(type='unknownTool'))\n"
+        ]),
+        "engine_operation_denied"
+    );
 }
