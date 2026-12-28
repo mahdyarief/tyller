@@ -1,5 +1,5 @@
 .slider {
-  --track: linear-gradient(
+  --track: var(--slider-stops, none), linear-gradient(
     to right,
     var(--primary) var(--slider-fill),
     color-mix(in oklab, var(--input) 90%, transparent) var(--slider-fill)

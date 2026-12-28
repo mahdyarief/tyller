@@ -1,7 +1,8 @@
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import styles from "./slider.module.css";
 
 type SliderProps = {
+  compact?: boolean;
   label: string;
   value: number;
   revision: number;
@@ -18,7 +19,16 @@ export function Slider(props: SliderProps) {
     revision?: number;
   }>();
   const value = () => pending()?.value ?? props.value;
-  const fraction = () => (value() - props.min) / (props.max - props.min || 1);
+  // The native thumb travels one half-thumb in from either edge.
+  const position = (fraction: number) =>
+    `calc(0.75rem + (100% - 1.5rem) * ${fraction})`;
+  const stops = createMemo(() => {
+    if (!props.compact) return;
+    const steps = Math.round((props.max - props.min) / props.step);
+    return Array.from({ length: steps + 1 }, (_, i) =>
+      `radial-gradient(circle at ${position(steps ? i / steps : 0.5)} 50%, var(--muted-foreground) 1.25px, transparent 2px)`
+    ).join(",");
+  });
   let request = 0;
   onCleanup(() => request++);
   createEffect(
@@ -33,7 +43,7 @@ export function Slider(props: SliderProps) {
 
   const update = (input: HTMLInputElement) => {
     const next = input.valueAsNumber;
-    if (next === value()) return;
+    if (!props.compact && next === value()) return;
     const write = ++request;
     setPending({ value: next });
     void props.onValueChange(next).then(
@@ -50,7 +60,7 @@ export function Slider(props: SliderProps) {
 
   return (
     <>
-      <div class="flex items-center justify-between gap-3 text-muted-foreground">
+      <div class={props.compact ? "sr-only" : "flex items-center justify-between gap-3 text-muted-foreground"}>
         <span class="text-[11.5px]">{props.label}</span>
         <span class="tabular-nums text-[11px]">
           {props.formatValue(value())}
@@ -60,8 +70,11 @@ export function Slider(props: SliderProps) {
         type="range"
         data-slot="slider"
         class={styles.slider}
+        onClick={event => { if (props.compact) update(event.currentTarget); }}
         style={{
-          "--slider-fill": `calc(12px + (100% - 24px) * ${fraction()})`,
+          ...(props.compact ? { height: "44px", "min-width": "0", flex: "1" } : {}),
+          "--slider-stops": stops(),
+          "--slider-fill": position(props.max === props.min ? 0.5 : (value() - props.min) / (props.max - props.min)),
         }}
         aria-label={props.label}
         aria-valuetext={props.formatValue(value())}

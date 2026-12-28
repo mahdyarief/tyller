@@ -120,10 +120,17 @@ pub enum ChatAction {
         sharing: Sharing,
     },
     ListModels {
+        #[specta(optional)]
+        model: Option<String>,
         engine: ChatEngine,
         generation: u64,
     },
     SetChoice {
+        #[specta(optional)]
+        effort: Option<String>,
+        #[serde(rename = "choiceRevision")]
+        #[specta(optional)]
+        choice_revision: Option<u64>,
         engine: ChatEngine,
         model: Option<String>,
         generation: u64,
@@ -241,10 +248,14 @@ pub enum ChatItem {
     },
     #[specta(skip)]
     Choice {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
         pending: bool,
         activation: u64,
     },
     EngineChanged {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
         generation: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         handover: Option<ChatHandover>,

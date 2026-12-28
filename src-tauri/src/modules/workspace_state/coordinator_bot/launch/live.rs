@@ -131,6 +131,7 @@ fn vision(engine: ChatEngine) -> Option<&'static str> {
         .write_image_data(&pixels)
         .ok()?;
     let prompt = Prompt {
+        effort: None,
         text: "What shape is in the image? Reply with just one English word. Do not use tools."
             .into(),
         images: vec![Image {

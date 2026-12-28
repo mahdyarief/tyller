@@ -36,6 +36,8 @@ if '--input-format' in args:
  p=json.loads(text['text'])
  assert p['user']=='image'
 else: assert p['user']!='image'
+if p['user']=='effort':assert option('--effort')=='high'
+else:assert '--effort' not in args
 assert p['context']=='private text'
 assert ('--continue' in args)==(p['user']=='resume')
 def send(kind,**v):
@@ -95,11 +97,14 @@ for line in __import__('sys').stdin: pass
             .spawn()
             .unwrap(),
     );
-    let prompt = if input == "image" {
+    let mut prompt = if input == "image" {
         super::super::engine::Prompt::fixture(input)
     } else {
         input.into()
     };
+    if input == "effort" {
+        prompt.effort = Some("high".into());
+    }
     let stream = if open {
         process::launch_open(
             &file,
@@ -127,6 +132,16 @@ for line in __import__('sys').stdin: pass
         Ok(Some(Event::Started { .. }))
     ));
     stream
+}
+#[test]
+fn both_stream_clis_receive_effort() {
+    for open in [true, false] {
+        let mut s = fixture("effort", open);
+        assert!(matches!(
+            s.next(Duration::from_secs(3)),
+            Ok(Some(Event::Delta { .. }))
+        ));
+    }
 }
 #[test]
 fn isolated_fake_reconciles_partial_and_final() {

@@ -150,6 +150,14 @@ impl Session {
                 {
                     return Err("images_unsupported".into());
                 }
+                if self
+                    .input
+                    .effort
+                    .as_ref()
+                    .is_some_and(|v| !super::super::effort::model(row, true).0.contains(v))
+                {
+                    return Err(super::super::effort::REFUSED.into());
+                }
                 self.expected_model = id(&row["model"])?.into();
                 let mut params = json!({
                     "threadSource":"user","ephemeral":true,"sandbox":"read-only","approvalPolicy":"never",
@@ -234,10 +242,15 @@ impl Session {
                 for image in self.input.images.drain(..) {
                     input.push(json!({"type":"image","url":format!("data:{};base64,{}",image.mime,image.data)}));
                 }
-                self.io.send(json!({"id":3,"method":"turn/start","params":{"threadId":self.thread,
+                let mut params = json!({"threadId":self.thread,
                     "input":input,
                     "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
-                }}))?;
+                });
+                if let Some(level) = &self.input.effort {
+                    params["effort"] = json!(level);
+                }
+                self.io
+                    .send(json!({"id":3,"method":"turn/start","params":params}))?;
             }
             Phase::Turn => {
                 self.phase = Phase::Running;

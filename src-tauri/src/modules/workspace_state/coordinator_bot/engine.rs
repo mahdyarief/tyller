@@ -76,6 +76,7 @@ pub(super) fn native(adapter: &dyn Adapter, request: Request) -> Result<Box<dyn 
 use super::{journal::media::Image, ChatEngine, ChatModel, ImageSupport};
 
 pub struct Prompt {
+    pub effort: Option<String>,
     pub text: String,
     pub images: Vec<Image>,
 }
@@ -83,6 +84,7 @@ pub struct Prompt {
 impl From<&str> for Prompt {
     fn from(text: &str) -> Self {
         Self {
+            effort: None,
             text: text.into(),
             images: vec![],
         }
@@ -112,6 +114,7 @@ impl Prompt {
     #[cfg(test)]
     pub(super) fn fixture(text: &str) -> Self {
         Self {
+            effort: None,
             text: text.into(),
             images: vec![Image {
                 mime: "image/png",
@@ -193,12 +196,18 @@ mod tests {
         let engine = ChatEngine::Codex;
         let rows = [
             ChatModel {
+                probe: false,
+                efforts: vec![],
+                default_effort: None,
                 id: "a".into(),
                 label: "A".into(),
                 default_model: true,
                 images: ImageSupport::advertised(&json!({"inputModalities":["text"]})),
             },
             ChatModel {
+                probe: false,
+                efforts: vec![],
+                default_effort: None,
                 id: "b".into(),
                 label: "B".into(),
                 default_model: false,

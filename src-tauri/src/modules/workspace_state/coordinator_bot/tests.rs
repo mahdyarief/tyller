@@ -83,6 +83,14 @@ fn view_is_required_and_each_additional_right_is_independent() {
             turn: "t".into(),
             generation: 1,
         },
+        ChatAction::SetChoice {
+            engine: ChatEngine::Codex,
+            effort: Some("high".into()),
+            choice_revision: Some(1),
+            model: None,
+            generation: 1,
+            revision: 1,
+        },
         ChatAction::SelectEngine {
             engine: ChatEngine::Codex,
             generation: 1,
@@ -100,7 +108,7 @@ fn view_is_required_and_each_additional_right_is_independent() {
         assert!(!permitted(&grant, &ChatAction::Archive {}));
         assert_eq!(
             actions.each_ref().map(|a| permitted(&grant, a)),
-            [1, 9, 9, 1, 1, 1, 1, 3, 5, 9].map(|mask| bits & mask == mask)
+            [1, 9, 9, 1, 1, 1, 1, 3, 5, 9, 9].map(|mask| bits & mask == mask)
         );
     }
 }
