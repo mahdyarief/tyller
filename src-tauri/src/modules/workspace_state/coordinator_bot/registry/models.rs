@@ -30,6 +30,9 @@ pub(in super::super) fn valid(engine: ChatEngine, id: &str) -> bool {
     if engine == ChatEngine::Kilo {
         return id == "kilo/kilo-auto/free";
     }
+    if engine == ChatEngine::OpenClaude {
+        return id.len() <= 64 && id.split(['/', ':']).all(safe);
+    }
     if engine == ChatEngine::CommandCode {
         // The bundled catalogue uses both bare names and provider/model.
         let name = id.strip_suffix(":free").unwrap_or(id);
@@ -65,6 +68,13 @@ pub(in super::super) fn list(engine: ChatEngine) -> Result<Vec<ChatModel>, Strin
     // invalidates changed binary/helper stamps before any cached result is used.
     let mut slot = CACHE[index].lock().map_err(|_| FAILED)?;
     let (key, probe) = discover(engine)?;
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if engine == ChatEngine::OpenClaude {
+        if let Some(model) = launch::extra::provider::model().map_err(|_| FAILED)? {
+            *slot = None;
+            return Ok(vec![model]);
+        }
+    }
     if let Some(cached) = slot.as_ref() {
         let ttl = if cached.rows.is_ok() { 45 } else { 5 };
         if cached.key == key && cached.at.elapsed() < Duration::from_secs(ttl) {
@@ -81,6 +91,14 @@ pub(in super::super) fn list(engine: ChatEngine) -> Result<Vec<ChatModel>, Strin
 }
 
 pub(in super::super) fn cached(c: &Context, engine: ChatEngine) -> Vec<ChatModel> {
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if engine == ChatEngine::OpenClaude {
+        match launch::extra::provider::model() {
+            Ok(Some(model)) => return filter(c, engine, vec![model]).unwrap_or_default(),
+            Err(()) => return vec![],
+            Ok(None) => {}
+        }
+    }
     let Some(index) = entries().position(|e| e.id == engine) else {
         return vec![];
     };

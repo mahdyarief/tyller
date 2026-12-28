@@ -173,4 +173,6 @@ pub(crate) fn shutdown(app: &AppHandle) {
         all.clear()
     }
     teardown::shutdown(app);
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    launch::extra::shutdown();
 }

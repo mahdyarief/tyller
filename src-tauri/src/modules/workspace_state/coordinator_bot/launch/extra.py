@@ -8,6 +8,110 @@ endpoints = {
 }[ENGINE]
 
 
+def private_addresses(host, port):
+    import ipaddress
+    networks = tuple(map(ipaddress.ip_network, (
+        '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
+        '100.64.0.0/10', '::1/128', 'fc00::/7')))
+    answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not answers:
+        sys.exit(2)
+    for family, _, _, _, address in answers:
+        ip = ipaddress.ip_address(address[0])
+        if not any(ip in network for network in networks):
+            sys.exit(2)
+    return [(family, address) for family, _, _, _, address in answers]
+
+
+def connect_private(addresses):
+    # Use the original numeric sockaddr, including IPv6 scope. Never resolve
+    # the hostname again between validation and connect.
+    for family, address in addresses:
+        peer = socket.socket(family, socket.SOCK_STREAM)
+        try:
+            peer.settimeout(60)
+            peer.connect(address)
+            return peer
+        except OSError:
+            peer.close()
+    raise OSError('No reachable private address')
+
+
+# Validate again at the network boundary. Even a changed env file cannot
+# add an endpoint to this relay. HTTP goes directly to the namespace relay.
+route = root / 'provider.env'
+if ENGINE == 'openclaude' and route.exists():
+    from urllib.parse import urlsplit
+    values = dict(line.split('=', 1) for line in route.read_text().splitlines())
+    base = urlsplit(values['OPENAI_BASE_URL'])
+    if not base.hostname or base.username is not None or base.query or base.fragment or base.port == 0:
+        sys.exit(2)
+    scheme, host, port = json.loads((root / 'endpoint').read_text())
+    if (scheme, host.strip('[]'), port) != (base.scheme, base.hostname, base.port or (443 if base.scheme == 'https' else 80)):
+        sys.exit(2)
+    LOGIN = ''
+    if base.scheme == 'https':
+        host = f'[{base.hostname}]' if ':' in base.hostname else base.hostname
+        endpoints = {f'{host}:{base.port or 443}'.encode()}
+    elif base.scheme == 'http':
+        addresses = private_addresses(base.hostname, port)
+        endpoints = set()
+        values['OPENAI_BASE_URL'] = proxy + base.path
+        route.write_text(''.join(f'{key}={value}\n' for key, value in values.items()))
+
+        def tunnel(conn):
+            with conn, connect_private(addresses) as peer:
+                threading.Thread(target=pipe, args=(conn.makefile('rb', 0), peer.makefile('wb', 0)),
+                                 daemon=True).start()
+                pipe(peer.makefile('rb', 0), conn.makefile('wb', 0))
+    else:
+        sys.exit(2)
+
+
+def redact_frames(lines, key):
+    # Delay only a suffix which may be the beginning of a split credential.
+    # The completed assistant block is independently redacted below.
+    pending = None
+    tail = ''
+    for line in lines:
+        if len(line) > 262144:
+            raise ValueError('oversized frame')
+        row = json.loads(line)
+        delta = (row.get('event') or {}).get('delta') or {}
+        if row.get('type') == 'stream_event' and delta.get('type') == 'text_delta':
+            text = (tail + delta['text']).replace(key, '[redacted]')
+            size = min(len(text), len(key) - 1)
+            while size and not text.endswith(key[:size]):
+                size -= 1
+            tail = text[len(text) - size:]
+            delta['text'] = text[:len(text) - size]
+            pending = row if tail else None
+            if not delta['text']:
+                continue
+        elif pending:
+            pending['event']['delta']['text'] = tail
+            yield json.dumps(pending).replace(key, '[redacted]').encode() + b'\n'
+            pending, tail = None, ''
+        yield json.dumps(row).replace(key, '[redacted]').encode() + b'\n'
+
+
+def run_profile(cmd, env):
+    key = values['OPENAI_API_KEY']
+    if len(key) < 16:
+        return subprocess.call(cmd, env=env, stderr=subprocess.DEVNULL, close_fds=True)
+    with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          close_fds=True) as child:
+        try:
+            lines = iter(lambda: child.stdout.readline(262145), b'')
+            for line in redact_frames(lines, key):
+                sys.stdout.buffer.write(line)
+                sys.stdout.buffer.flush()
+            return child.wait()
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
 def command(confined, probe):
     if not confined:
         sys.exit(2)
@@ -42,6 +146,11 @@ def command(confined, probe):
             sys.exit(2)
         env.update(NODE_USE_ENV_PROXY='1', DISABLE_AUTOUPDATER='1',
                    DISABLE_ERROR_REPORTING='1', OPENCLAUDE_DISABLE_NONESSENTIAL_TRAFFIC='1')
+        if not probe and route.exists():
+            if args[2:4] != ['--provider', 'anthropic']:
+                sys.exit(2)
+            env['NO_PROXY'] = '127.0.0.1' if base.scheme == 'http' else ''
+            args[2:4] = ['--provider', 'openai', '--provider-env-file', '/etc/provider.env']
         args = ['/bin/pkg/dist/cli.mjs', *(['--version'] if probe else args)]
     else:
         sys.exit(2)
@@ -90,6 +199,8 @@ def command(confined, probe):
             ],
         }}))
         cmd.extend(['--ro-bind', str(config), '/home/test/.commandcode/settings.json'])
+    if ENGINE == 'openclaude' and not probe and route.exists():
+        cmd.extend(['--ro-bind', str(route), '/etc/provider.env'])
     if PACKAGE:
         cmd.extend(['--ro-bind', PACKAGE, '/bin/pkg'])
     if LOGIN and not probe:
