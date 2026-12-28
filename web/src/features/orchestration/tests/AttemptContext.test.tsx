@@ -76,14 +76,15 @@ function mount(ids: string[], canOpen = false, conversation = "continues") {
 
 it("shows the latest update on the panel clock and wraps long reports on expansion", () => {
   const { view, tick, changeSpace } = mount(["first", "second"]);
-  expect(view.getByText(/Continued/).textContent).toContain("1 min ago");
+  expect(view.queryByText(/Continued|Updated/)).toBeNull();
   expect(view.getByText(/Long/).classList.contains("truncate")).toBe(true);
   expect(view.queryByText("First result")).toBeNull();
+  fireEvent.click(view.getByText("Export"));
+  flush();
+  expect(view.getByText(/Continued/).textContent).toContain("1 min ago");
   tick(240_000);
   flush();
   expect(view.getByText(/Continued/).textContent).toContain("2 min ago");
-  fireEvent.click(view.getByText("Export"));
-  flush();
   expect(view.getByText(/Long/).classList.contains("break-words")).toBe(true);
   expect(view.getByText("First result")).toBeTruthy();
   expect(view.queryByText("Private")).toBeNull();
@@ -119,6 +120,8 @@ it("does not infer continuity or another task's report from a reused tab", () =>
 
 it("uses the explicit new flag even on an existing tab", () => {
   const { view } = mount(["first", "second"], false, "new");
+  fireEvent.click(view.getByText("Export"));
+  flush();
   expect(view.getByText(/New conversation/)).toBeTruthy();
 });
 

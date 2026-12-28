@@ -264,7 +264,7 @@ describe("the task list", () => {
     }
     const icons = view
       .getAllByRole("button", { name: /Change status of/ })
-      .map((el) => el.querySelector("svg")?.getAttribute("data-status"));
+      .map((el) => el.querySelector("[data-status]")?.getAttribute("data-status"));
     expect(new Set(icons).size).toBe(icons.length);
     expect(view.getByText("Ask the question needs you")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Show" }));
@@ -325,7 +325,7 @@ describe("the task list", () => {
     expect(many.view.getByText("Plan 10")).toBeTruthy();
     expect(many.view.getByText("Plan 19")).toBeTruthy();
     expect(many.view.queryByText("Plan 20")).toBeNull();
-    expect(many.view.getByText("Running").parentElement?.textContent).toContain(
+    expect(many.view.getByRole("heading", { name: /Running/ })?.textContent).toContain(
       "32",
     );
     expect(many.view.queryByText("Old 50")).toBeNull();
@@ -1085,10 +1085,12 @@ describe("rows, menus and text", () => {
     });
     expect(view.getByText(/look here/)).toBeTruthy();
     expect(view.getByRole("group", { name: "Inbox for backend" })).toBeTruthy();
-    fireEvent.click(view.getByRole("button", { name: "Take over" }));
+    await openMore(view, "More: Fix CSV");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Take over" }));
     await waitFor(() => expect(kinds(send)).toContain("takeover"));
     await settle();
-    fireEvent.click(view.getByText("Return to coordinator").closest("button")!);
+    await openMore(view, "More: Fix CSV");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Return to coordinator" }));
     await waitFor(() => expect(kinds(send)).toContain("returnRun"));
   });
 
@@ -1612,12 +1614,13 @@ describe("rows, menus and text", () => {
       props: { onOpenFile },
     });
     const row = view.getByText("Fix CSV").closest("article")!;
+    expect(row.textContent).not.toContain("backend");
+    fireEvent.click(view.getByText("Fix CSV").closest("button")!);
+    flush();
     expect(row.textContent).toContain("backend");
     expect(row.textContent).toContain("Claude");
     expect(row.textContent).toContain("4 min ago");
     expect(row.textContent).not.toContain("nobody yet");
-    fireEvent.click(view.getByText("Fix CSV").closest("button")!);
-    flush();
     expect(view.getByText("Checked the rows.")).toBeTruthy();
     expect(view.getByText("src/report.md")).toBeTruthy();
     expect(view.getByRole("button", { name: "View result" })).toBeTruthy();
@@ -1931,4 +1934,18 @@ describe("stillness and the focus clock", () => {
     expect(rowOrder(view)).toEqual(["2", "1"]);
     expect(document.activeElement).toBe(focused);
   });
+});
+
+it("places a quiet worker before running and finished tasks without changing its stored status", async () => {
+  const { view } = await mount({
+    initial: { ...base, tasks: [
+      task(3, "done"),
+      task(2, "in_progress", { title: "Active" }),
+      task(1, "in_progress", { title: "Quiet", runs: ["rr"] }),
+    ], runs: [{ ...liveRuns[1], updatedAt: Date.now() - 433000 }] },
+  });
+  const list = view.getByRole("list", { name: "Task list" });
+  expect(list.textContent).toMatch(/Needs you.*Quiet.*Needs check.*Running.*Active.*Finished/);
+  expect(view.getByRole("button", {name: "Status: In progress. Change status of Quiet"})).toBeTruthy();
+  expect(view.getByRole("button", {name: "Open terminal"})).toBeTruthy();
 });

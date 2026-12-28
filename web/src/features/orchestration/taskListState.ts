@@ -1,5 +1,6 @@
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { quietWorker } from "./workerStatus";
+import { createMemo, createEffect, createSignal, onCleanup } from "solid-js";
 import { continueRow, createMinuteClock, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
 
@@ -17,7 +18,12 @@ function awaitingReview(task: TaskItem) {
     task.note === "Reported, coordinator checks it";
 }
 
-export function taskGroup(task: TaskItem) {
+export function needsCheck(task: TaskItem, run: Run | undefined, now: number) {
+  return (task.status === "in_progress" || task.status === "needs_you") &&
+    !task.reason && run?.status === "running" && quietWorker(run, now);
+}
+
+function groupOf(task: TaskItem) {
   return task.status === "waiting" && awaitingReview(task) ? "needs_you" : task.status;
 }
 
@@ -178,6 +184,12 @@ export function createTaskListState(props: TasksPageProps) {
   }
 
   const liveTasks = () => tasks() ?? [];
+  const byRun = createMemo(() => new Map(session.runs().map(run => [run.runId, run])));
+  const taskGroup = (task: TaskItem) => {
+    const id = task.runs?.at(-1);
+    if (id && needsCheck(task, byRun().get(id), now())) return "needs_you";
+    return groupOf(task);
+  };
   const openGroup = (status: string) => {
     const list = liveTasks().filter(
       (task) =>
@@ -250,6 +262,7 @@ export function createTaskListState(props: TasksPageProps) {
     setClosedOpen,
     setOpened,
     closedTasks,
+    taskGroup,
     openGroup,
     setMenuIds,
     neverRan,

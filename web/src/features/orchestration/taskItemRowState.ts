@@ -3,7 +3,7 @@ import { agentName } from "./AgentSelect";
 import { startReason } from "./StartWait";
 import { pasteHint } from "./PasteText";
 import type { Run, TaskStatus } from "./WorkerPanel";
-import { taskNextAction } from "./taskListState";
+import { needsCheck, taskNextAction } from "./taskListState";
 import { taskLiveRun } from "./TaskItemRow";
 import { canFollowUp } from "./WorkerHandoff";
 import type { TaskItemRowProps } from "./TaskItemRow";
@@ -37,6 +37,16 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const lastFinished = () => {
     const item = attempts().current;
     return item?.kind === "finished" ? item : undefined;
+  };
+  const quiet = () => needsCheck(task(), newest(), now());
+  const pill = () => {
+    const { status, reason } = task();
+    if (status === "done" || status === "canceled") return;
+    if (reason === "approval") return "Waiting for approval";
+    if (reason === "question" || newest()?.status === "question") return "Question";
+    if (newest()?.status === "failed" || lastFinished()?.state === "failed") return "Failed";
+    if (quiet()) return "Needs check";
+    if (status === "in_progress") return "Running";
   };
   const nextAction = createMemo(() =>
     taskNextAction(task(), newest(), lastFinished()),
@@ -123,7 +133,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
           pasteHint(run?.tabName)
         );
       }
-      return task().note || "Needs you";
+      return task().note || (quiet() ? "" : "Needs you");
     }
     const note = task().note ?? "";
     const stopped = "Stopped by the coordinator";
@@ -182,7 +192,6 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       run?.status === "waiting_paste" && !isTypingPaste(run);
   };
   // Freebuff's card has one button; the others are in its menu.
-  const onlyCopy = () => waitingBrief() && !!newest()?.byHand;
   createEffect(waitingBrief, (waiting) => {
     if (waiting) props.onOpen?.();
   });
@@ -322,6 +331,12 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     canContinue,
     rowData,
     attempts,
+    checkoutWarning: () => {
+      const checkout = task().checkout ?? newest()?.checkout;
+      return checkout?.dirty || checkout?.lowDisk || checkout?.history?.length;
+    },
+    pill,
+    quiet,
     nextAction,
     focusDecision() {
       const tab = nextAction()?.tab;
@@ -344,7 +359,6 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     artifactPath,
     lastFinished,
     waitingBrief,
-    onlyCopy,
     showViewResult,
     setResultOpen,
     reach,
