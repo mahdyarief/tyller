@@ -1335,6 +1335,20 @@ export type CommitMessage = string | { amend: string };
 
 export type ContentsOmitted = "tooLarge" | "binary" | "submodule" | "disabled";
 
+export type ContextCategory = ContextCategory_Serialize | ContextCategory_Deserialize;
+
+export type ContextCategory_Deserialize = {
+	name: string,
+	tokens: number,
+	isDeferred?: boolean,
+};
+
+export type ContextCategory_Serialize = {
+	name: string,
+	tokens: number,
+	isDeferred: boolean,
+};
+
 export type ContextCompaction = ContextCompaction_Serialize | ContextCompaction_Deserialize;
 
 export type ContextCompaction_Deserialize = {
@@ -1403,9 +1417,18 @@ export type ContextPlan_Serialize = {
 
 export type ContextRefresh = "reset" | "refresh" | "reuse" | "clear" | "keep";
 
-export type ContextWindow = {
+export type ContextWindow = ContextWindow_Serialize | ContextWindow_Deserialize;
+
+export type ContextWindow_Deserialize = {
 	used: number,
 	size: number,
+	categories?: ContextCategory_Deserialize[],
+};
+
+export type ContextWindow_Serialize = {
+	used: number,
+	size: number,
+	categories?: ContextCategory_Serialize[],
 };
 
 export type ControlError = {
@@ -4471,12 +4494,12 @@ export type TreeRequest_Serialize = {
 export type TurnContext = TurnContext_Serialize | TurnContext_Deserialize;
 
 export type TurnContext_Deserialize = {
-	window?: ContextWindow | null,
+	window?: ContextWindow_Deserialize | null,
 	compactions: ContextCompaction_Deserialize[],
 };
 
 export type TurnContext_Serialize = {
-	window?: ContextWindow,
+	window?: ContextWindow_Serialize,
 	compactions: ContextCompaction_Serialize[],
 };
 

@@ -11,6 +11,22 @@ use std::{
 
 const BROKEN: &str = "engine_transport";
 const LIMIT: usize = 256 * 1024;
+const CONTROL_LIMIT: usize = 4 * 1024 * 1024;
+
+fn control_prefix(mut line: &[u8]) -> bool {
+    for token in [
+        b"{".as_slice(),
+        br#""type""#,
+        b":",
+        br#""control_response""#,
+    ] {
+        let Some(rest) = line.trim_ascii_start().strip_prefix(token) else {
+            return false;
+        };
+        line = rest;
+    }
+    true
+}
 
 // The isolated supervisor provides this relay and maps only the already authenticated
 // pipes to it. The CLI has no host environment or authority to choose another server.
@@ -214,9 +230,7 @@ fn run(
     }
     let allowance = input.allowance();
     let text = serde_json::json!({"context":context,"user":input.text});
-    let input = if input.images.is_empty() {
-        text.to_string().into_bytes()
-    } else {
+    let input = {
         cmd.args(["--input-format", "stream-json"]);
         let mut content = vec![serde_json::json!({"type":"text","text":text.to_string()})];
         for image in input.images {
@@ -240,10 +254,13 @@ fn run(
         input,
         limit: LIMIT + allowance,
         scanned: 0,
+        skipping: false,
         offset: 0,
         output: Vec::new(),
         protocol,
         started: Instant::now(),
+        early: false,
+        pending: None,
     };
     nonblocking(session.child.stdin.as_ref().unwrap())?;
     nonblocking(session.child.stdout.as_ref().unwrap())?;
@@ -257,14 +274,74 @@ struct Session {
     limit: usize,
     input: Vec<u8>,
     scanned: usize,
+    skipping: bool,
     offset: usize,
     output: Vec<u8>,
     protocol: Protocol,
     started: Instant,
+    early: bool,
+    pending: Option<(&'static str, Instant)>,
 }
 impl Session {
+    fn ask(&mut self, id: &'static str) {
+        self.pending = None;
+        if !self.input.is_empty() {
+            return;
+        }
+        let Some(pipe) = self.child.stdin.as_mut() else {
+            return;
+        };
+        let request = serde_json::json!({"type":"control_request","request_id":id,
+            "request":{"subtype":"get_context_usage","detail":"summary"}});
+        // One nonblocking write below PIPE_BUF is atomic.
+        let line = format!("{request}\n");
+        if pipe.write(line.as_bytes()).ok() == Some(line.len()) {
+            self.pending = Some((id, Instant::now() + Duration::from_millis(200)));
+        }
+    }
+
+    fn finishing(&self) -> bool {
+        matches!(self.protocol.events.front(), Some(EngineEvent::Ended(_)))
+    }
+
+    fn frame(&mut self, frame: serde_json::Value) -> Result<(), String> {
+        if frame["type"] == "control_response" {
+            let r = &frame["response"];
+            if self
+                .pending
+                .is_some_and(|(id, until)| r["request_id"] == id && Instant::now() < until)
+            {
+                self.pending = None;
+                if r["subtype"] == "success" {
+                    self.protocol.tracker.claude_usage(&r["response"]);
+                }
+            }
+            return Ok(());
+        }
+        if self.finishing() {
+            return Ok(());
+        }
+        let main = frame["parent_tool_use_id"].is_null();
+        let assistant = main && frame["type"] == "assistant";
+        let result = main && frame["type"] == "result";
+        let boundary = main && frame["type"] == "system" && frame["subtype"] == "compact_boundary";
+        self.protocol.frame(frame)?;
+        if boundary {
+            self.pending = None;
+        }
+        if assistant && !self.early {
+            self.early = true;
+            self.ask("early");
+        }
+        if result {
+            self.ask("final");
+        }
+        Ok(())
+    }
+
     fn step(&mut self) -> Result<bool, String> {
-        if let Some(stdin) = self.child.stdin.as_mut() {
+        if !self.input.is_empty() {
+            let stdin = self.child.stdin.as_mut().ok_or(BROKEN)?;
             match stdin.write(&self.input[self.offset..]) {
                 Ok(0) => return Err(BROKEN.into()),
                 Ok(n) => self.offset += n,
@@ -272,24 +349,42 @@ impl Session {
                 Err(_) => return Err(BROKEN.into()),
             }
             if self.offset == self.input.len() {
-                self.child.stdin.take();
                 self.input = Vec::new();
             }
         }
-        if let Some(index) = self.output[self.scanned..].iter().position(|&b| b == b'\n') {
-            let end = index + self.scanned;
-            self.scanned = 0;
-            if end > self.limit {
-                return Err(BROKEN.into());
-            }
-            let frame = serde_json::from_slice(&self.output[..end]).map_err(|_| BROKEN)?;
-            self.output.drain(..=end);
-            self.protocol.frame(frame)?;
-            return Ok(true);
-        }
-        self.scanned = self.output.len();
-        if self.output.len() > self.limit {
+        let newline = self.output[self.scanned..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map(|i| i + self.scanned);
+        let end = newline.unwrap_or(self.output.len());
+        let line = &self.output[..end];
+        let control = control_prefix(line);
+        if !self.skipping && !control && end > self.limit {
             return Err(BROKEN.into());
+        }
+        if self.skipping || (control && end > CONTROL_LIMIT) {
+            // Discard up to the newline, preserving any subsequent frame in this read.
+            self.skipping = newline.is_none();
+            self.scanned = 0;
+            self.output.drain(..end + usize::from(newline.is_some()));
+        } else if newline.is_some() {
+            let frame = serde_json::from_slice::<serde_json::Value>(line);
+            self.output.drain(..=end);
+            self.scanned = 0;
+            match frame {
+                Ok(v) if end > self.limit && v["type"] != "control_response" => {
+                    return Err(BROKEN.into())
+                }
+                Ok(v) => self.frame(v)?,
+                Err(_) if control => (),
+                Err(_) => return Err(BROKEN.into()),
+            }
+            return Ok(true);
+        } else {
+            self.scanned = end;
+        }
+        if newline.is_some() {
+            return Ok(true);
         }
         let mut buf = [0; 16384];
         match self.child.stdout.as_mut().unwrap().read(&mut buf) {
@@ -329,17 +424,27 @@ impl Stream for Session {
     fn next(&mut self, timeout: Duration) -> Result<Option<EngineEvent>, String> {
         let until = Instant::now() + timeout;
         loop {
-            if let Some(event) = self.protocol.events.pop_front() {
-                return Ok(Some(event));
+            let waiting = self.finishing()
+                && self
+                    .pending
+                    .is_some_and(|(_, deadline)| Instant::now() < deadline);
+            if !waiting && !self.protocol.events.is_empty() {
+                return Ok(self.protocol.events.pop_front());
             }
             if self.started.elapsed() > Duration::from_secs(600) {
+                if waiting {
+                    return Ok(self.protocol.events.pop_front());
+                }
                 return Err(BROKEN.into());
             }
             if Instant::now() >= until {
                 return Ok(None);
             }
-            if !self.step()? {
-                std::thread::sleep(Duration::from_millis(2))
+            match self.step() {
+                Ok(true) => (),
+                Ok(false) => std::thread::sleep(Duration::from_millis(2)),
+                Err(_) if waiting => self.pending = None,
+                Err(e) => return Err(e),
             }
         }
     }

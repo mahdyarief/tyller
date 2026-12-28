@@ -18,7 +18,7 @@ assert value('--permission-mode')=='dontAsk' and value('--permission-prompts')==
 assert json.loads(value('--mcp-config'))==dict(mcpServers=dict(tyller=dict(command='tyller-bridge',args=[])))
 assert not os.listdir('.') and os.path.dirname(os.environ['HOME'])==os.path.dirname(os.getcwd())
 assert set(os.environ)<=set('PATH HOME TMPDIR LANG LC_CTYPE DISABLE_ERROR_REPORTING DISABLE_AUTOUPDATER CLAUDE_CODE_DISABLE_AUTO_MEMORY CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'.split())
-assert json.load(sys.stdin)['user']=='hello'
+assert json.loads(json.loads(input())['message']['content'][0]['text'])['user']=='hello'
 relay=subprocess.Popen(['tyller-bridge'],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
 relay.stdin.write(b'ping\n')
 relay.stdin.flush()
@@ -109,7 +109,7 @@ if codex:
 else:
     assert '--allowedTools' not in sys.argv and '--strict-mcp-config' in sys.argv
     assert json.loads(sys.argv[sys.argv.index('--mcp-config')+1])==dict(mcpServers={})
-    assert json.load(sys.stdin)['user']=='hello'
+    assert json.loads(json.loads(input())['message']['content'][0]['text'])['user']=='hello'
     send(type='system',subtype='init',session_id='synthetic',claude_code_version='2.1.358',permissionMode='dontAsk',plugins=[],mcp_servers=[],tools=[])
     send(type='result',subtype='success',is_error=False,session_id='synthetic',result='ok')
 "#;

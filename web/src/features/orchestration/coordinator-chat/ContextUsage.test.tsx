@@ -1,9 +1,9 @@
 import type { ChatChanged, ChatRecord_Serialize } from "@/core/bindings";
-import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
-import { contextLabel, measuredWindow } from "./ContextUsage";
+import { ContextRing, contextLabel, measuredWindow } from "./ContextUsage";
 import { record, reply } from "./fixtures";
 
 const request = vi.hoisted(() => vi.fn());
@@ -23,7 +23,7 @@ const end: ChatRecord_Serialize = {
   item: { kind: "turn", state: "completed", reason: null, context },
 };
 const page = { nextBefore: null, records: [record(1, "Answer"), end] };
-const label = "Context 104.9K / 400K · Last measured request";
+const label = "Context 104.9k/400k";
 const line = "Context compacted · 367.8K → 24.4K tokens";
 const original = window.location.href;
 afterEach(() => {
@@ -55,7 +55,8 @@ it("shows the saved status and tap details for a viewer in /app", async () => {
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} />);
   await screen.findByText(line);
   fireEvent.click(screen.getByLabelText(label));
-  expect((await screen.findByRole("tooltip")).textContent).toBe(label);
+  await screen.findByText("From the last request.");
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("104900");
   expect(request).toHaveBeenCalledTimes(1);
 });
 
@@ -77,4 +78,39 @@ it("uses bound live activity without a snapshot request on each change", async (
   flush();
   expect(screen.queryByLabelText(label)).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("opens by keyboard, orders shares and separates deferred tokens at 90%", async () => {
+  const categories = [
+    { name: "Skills", tokens: 4000 },
+    { name: "Messages", tokens: 356000 },
+    { name: "Tools (deferred)", tokens: 20000, isDeferred: true },
+  ];
+  render(() => <ContextRing value={{ used: 360000, size: 400000, categories }} />);
+  const ring = screen.getByRole("button", { name: "Context 360k/400k" });
+  expect(ring.querySelector(".text-destructive")).toBeTruthy();
+  ring.focus();
+  const panel = await screen.findByRole("dialog");
+  expect(panel.textContent).toContain("Messages89%Skills1%Loaded on demand. Not counted in the used total.Tools20k");
+  expect(screen.queryByText("From the last request.")).toBeNull();
+  fireEvent.keyDown(ring, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(document.activeElement).toBe(ring);
+});
+
+it("preserves composer focus on hover and tap below the warning threshold", async () => {
+  render(() => <><textarea aria-label="Message" /><ContextRing value={{ used: 899, size: 1000 }} /></>);
+  const field = screen.getByRole("textbox");
+  field.focus();
+  const ring = screen.getByRole("button");
+  expect(ring.querySelector(".text-destructive")).toBeNull();
+  fireEvent.pointerEnter(ring, { pointerType: "mouse" });
+  await screen.findByRole("dialog");
+  expect(document.activeElement).toBe(field);
+  fireEvent.pointerLeave(ring);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.pointerDown(ring, { pointerType: "touch" });
+  fireEvent.click(ring);
+  await screen.findByRole("dialog");
+  expect(document.activeElement).toBe(field);
 });
