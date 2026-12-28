@@ -2,7 +2,7 @@ use super::*;
 use std::process::Stdio;
 
 const WAIT: Duration = Duration::from_secs(3);
-const FIXTURE: &str = r#"
+pub(super) const FIXTURE: &str = r#"
 import json,os,sys
 assert sys.argv[2:]==['acp']
 assert set(os.environ)<=set(['LC_CTYPE'])
@@ -178,7 +178,7 @@ fn stop_cancels_once_then_reaps_the_turn() {
 #[test]
 fn rejects_client_operations_and_redacts_errors() {
     terminal_error(session("error"));
-    assert!(matches!(session("denied").next(WAIT),Ok(Some(Event::Ended(Outcome::Completed)))));
+    client_refused(session("denied"));
     assert!(update(&json!({"sessionUpdate":"tool_call"}), false, &mut 0).is_err());
     let mut s = session("chat");
     assert!(s
@@ -210,7 +210,7 @@ fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
         s.cancel().unwrap();
         Box::new(s).end(WAIT).unwrap();
         terminal_error(for_engine(engine, "error", model));
-        assert!(matches!(for_engine(engine,"denied",model).next(WAIT),Ok(Some(Event::Ended(Outcome::Completed)))));
+        client_refused(for_engine(engine, "denied", model));
     }
     for model in ["kilo/../foo", "kilo/--bad", "kilo/", "openai/foo"] {
         assert!(!registry::models::valid(ChatEngine::Kilo, model));
@@ -301,6 +301,13 @@ fn kilo_never_prompts_a_paid_or_vanished_model() {
     }
 }
 
+fn client_refused(mut s: Session) {
+    assert!(matches!(
+        s.next(WAIT),
+        Ok(Some(Event::Ended(Outcome::Completed)))
+    ));
+    Box::new(s).end(WAIT).unwrap();
+}
 fn terminal_error(mut s: Session) {
     let expected = if s.engine == ChatEngine::Kilo {
         STALE

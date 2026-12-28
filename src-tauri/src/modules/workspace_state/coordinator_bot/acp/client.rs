@@ -5,9 +5,10 @@ impl Session {
     // cancellation. Reply on the engine's request id, independent of our phase.
     pub(super) fn refuse_request(&mut self, request: &Value) -> Result<Option<Event>, String> {
         let id = &request["id"];
-        if !id.is_string() && !id.is_number() && !id.is_null() {
-            return self.io.send(json!({"jsonrpc":"2.0","id":null,
-                "error":{"code":-32600,"message":"Invalid Request"}})).map(|_| None);
+        if !request["method"].is_string() || !(id.is_string() || id.is_number() || id.is_null()) {
+            self.io.send(json!({"jsonrpc":"2.0","id":null,
+                "error":{"code":-32600,"message":"Invalid Request"}}))?;
+            return Ok(None);
         }
         let response = if request["method"] == "session/request_permission" {
             json!({"jsonrpc":"2.0","id":id,"result":{"outcome":{"outcome":"cancelled"}}})
