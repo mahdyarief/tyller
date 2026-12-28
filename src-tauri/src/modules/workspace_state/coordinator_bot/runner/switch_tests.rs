@@ -518,15 +518,25 @@ fn choice_revision_guards_immediate_and_queued_sends() {
         choose(&mut w, path, engine, Some(model)).unwrap();
         let generation = w.change.generation;
         let len = w.queue.len();
-        assert!(matches!(w.apply(&Registered, fresh(path), send(generation, old, id)), Err(e) if e == STALE));
+        assert!(
+            matches!(w.apply(&Registered, fresh(path), send(generation, old, id)), Err(e) if e == STALE)
+        );
         assert_eq!(w.queue.len(), len);
-        w.apply(&Registered, fresh(path), send(generation, w.selection.revision, id))
-            .unwrap();
+        w.apply(
+            &Registered,
+            fresh(path),
+            send(generation, w.selection.revision, id),
+        )
+        .unwrap();
         assert_eq!(w.queue[len].policy.model.as_deref(), Some(model));
         first.get_or_insert(w.selection.revision);
     }
     let retry = w
-        .apply(&Registered, fresh(path), send(w.change.generation, first.unwrap(), "one"))
+        .apply(
+            &Registered,
+            fresh(path),
+            send(w.change.generation, first.unwrap(), "one"),
+        )
         .unwrap();
     assert!(matches!(retry, (ChatReply::Accepted { .. }, false)));
     assert_eq!(w.queue.len(), 2);
