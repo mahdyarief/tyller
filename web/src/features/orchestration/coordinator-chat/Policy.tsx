@@ -161,7 +161,7 @@ export function PolicyPanel(props: {
             <pre class="max-h-24 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
               {row.detail}
             </pre>
-            <div class="sticky bottom-0 flex flex-wrap gap-2 bg-koma-panel max-sm:[&_button]:min-h-11">
+            <div class="flex flex-wrap gap-2 max-sm:[&_button]:min-h-11">
               <Button
                 disabled={busy() || !props.snapshot.canAssign || props.canApprove === false}
                 onClick={() =>
@@ -170,7 +170,7 @@ export function PolicyPanel(props: {
               >
                 Allow once
               </Button>
-              <Show when={row.task != null && !props.mode}>
+              <Show when={row.task != null}>
                 <Button
                   variant="outline"
                   disabled={busy() || !props.snapshot.canAssign || props.canApprove === false}

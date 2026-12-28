@@ -157,7 +157,9 @@ impl History {
             Running => {
                 self.interrupted = None;
                 self.stopping = reason.as_deref() == Some("stopping");
-                self.claimed = reason.as_deref() == Some("continuing");
+                if reason.as_deref() != Some("review_finished") {
+                    self.claimed = reason.as_deref() == Some("continuing");
+                }
             }
             Uncertain => {
                 if reason.as_deref() == Some("image_unavailable") {

@@ -354,6 +354,7 @@ impl Fake {
             else {
                 panic!()
             };
+            assert_eq!(snapshot.state, Some(TurnState::AwaitingApproval));
             assert_eq!((status.hour_used, status.day_used), (1, 1));
             assert!(status.paused.unwrap().contains("Waiting for a person"));
             assert!(snapshot.page.records.iter().any(|r|matches!(&r.item,ChatItem::Worker{summary,..} if summary.contains("Waiting for a person"))));
@@ -464,3 +465,6 @@ fn automatic_job_loses_authority_if_manage_alone_is_revoked() {
     assert!(w.wake.paused.is_some());
 }
 mod follow_tests;
+
+#[cfg(target_os = "linux")]
+mod direct;

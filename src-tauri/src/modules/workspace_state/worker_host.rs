@@ -127,6 +127,10 @@ mod continuation;
 mod coordinator;
 mod delegation;
 mod panel_topic;
+#[cfg(target_os = "linux")]
+pub(super) fn direct_decision_changed(app: &AppHandle, space: &str) {
+    panel_topic::sync(app, Some(space));
+}
 mod placement;
 mod restart;
 mod tasks;

@@ -228,6 +228,7 @@ pub mod grant;
 pub mod journal;
 pub(crate) mod lifecycle;
 mod policy;
+pub(super) use policy::pending_actions;
 mod registry;
 mod runner;
 #[cfg(target_os = "linux")]
