@@ -349,7 +349,7 @@ fn restored_choices_and_images_belong_to_the_original_turn() {
         w.restore_jobs(&*f).unwrap();
         if missing {
             assert!(w.queue.is_empty());
-            assert!(w.journal.page(None).unwrap().records.iter().any(|r| matches!(&r.item,ChatItem::Turn{state:TurnState::Uncertain,reason:Some(reason)} if reason=="image_unavailable")));
+            assert!(w.journal.page(None).unwrap().records.iter().any(|r| matches!(&r.item,ChatItem::Turn{state:TurnState::Uncertain,reason:Some(reason),..} if reason=="image_unavailable")));
             w.continue_reply(&*f, Some((f.context(false), "photo")))
                 .unwrap();
             assert!(w.queue[0].images.is_empty());

@@ -7,6 +7,7 @@ const DENIED: &str = "engine_operation_denied";
 
 #[derive(Default)]
 pub(super) struct Protocol {
+    pub meter: super::super::reply_stats::Meter,
     pub events: VecDeque<Event>,
     session: Option<String>,
     expected: Option<String>,
@@ -139,6 +140,9 @@ impl Protocol {
         if self.session.as_deref() != Some(sid) {
             return Err(INVALID.into());
         }
+        if kind == "result" {
+            self.meter.result(&v);
+        }
         let item = |index: u64| format!("{}-{index}", self.message);
         match kind {
             "stream_event" => {
@@ -184,6 +188,7 @@ impl Protocol {
                 self.events.push_back(Event::tool(&v["tool_name"]));
             }
             "assistant" => {
+                self.meter.assistant(&v["message"]);
                 for (index, block) in v["message"]["content"]
                     .as_array()
                     .ok_or(INVALID)?

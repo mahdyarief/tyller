@@ -53,9 +53,9 @@ if p['user'].startswith('proposal'):
  assert reply['id']==1 and reply['result']['structuredContent']['status']=='pending'
  send('tool_progress',tool_name='mcp__tyller__agent_spawn')
  if p['user']=='proposal-delay':time.sleep(.3)
-send('assistant',message=dict(content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
+send('assistant',message=dict(id='a',usage=dict(output_tokens=3),content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
 if p['user']=='progress':send('tool_progress',tool_name='mcp__tyller__task_list')
-send('result',subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
+send('result',usage=dict(output_tokens=0 if p['user']=='zero' else 8),subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
 "#;
 
 fn fake(input: &str) -> Box<dyn Stream> {
@@ -349,4 +349,16 @@ fn full_profile_ignores_startup_hooks_before_binding_the_session() {
     assert!(p
         .frame(serde_json::json!({"type":"result","session_id":"other"}))
         .is_err());
+}
+
+#[test]
+fn both_stream_clis_prefer_nonzero_result_totals_to_message_snapshots() {
+    for (open, input, expected) in [(false, "finish", 8), (true, "zero", 3)] {
+        let mut s = fixture(input, open);
+        while !matches!(
+            s.next(Duration::from_secs(3)).unwrap().unwrap(),
+            Event::Ended(_)
+        ) {}
+        assert_eq!(s.stats().unwrap().output, expected);
+    }
 }

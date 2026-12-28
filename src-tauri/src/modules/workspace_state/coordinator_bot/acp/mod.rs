@@ -138,6 +138,7 @@ enum Phase {
 }
 
 struct Session {
+    meter: super::reply_stats::Meter,
     initial: Option<Value>,
     paragraph: u64,
     tools: activity::Tools,
@@ -198,6 +199,7 @@ impl Session {
         let mut s = Self {
             initial: None,
             paragraph: 0,
+            meter: Default::default(),
             tools: activity::Tools::default(),
             image_capable: false,
             engine,
@@ -252,6 +254,7 @@ impl Session {
                 return Ok(None);
             }
             let frame = &v["params"]["update"];
+            self.meter.acp(frame);
             let event = update(
                 frame,
                 self.io.full || self.bridge.is_some(),
@@ -370,6 +373,7 @@ impl Session {
                     "session/prompt",
                     json!({"sessionId":self.session,"prompt":prompt}),
                 )?;
+                self.meter.start();
                 self.deadline = Instant::now() + Duration::from_secs(600);
                 return Ok(Some(Event::Started {
                     thread: "acp".into(),
@@ -377,6 +381,8 @@ impl Session {
                 }));
             }
             Phase::Prompt => {
+                self.meter.total(&r["usage"]);
+                self.meter.finish();
                 self.phase = Phase::Done;
                 return Ok(Some(Event::Ended(match r["stopReason"].as_str() {
                     Some("end_turn") => Outcome::Completed,
@@ -412,6 +418,9 @@ fn update(u: &Value, bridge: bool, paragraph: &mut u64) -> Result<Option<Event>,
 }
 
 impl Stream for Session {
+    fn stats(&self) -> Option<super::ReplyStats> {
+        self.meter.snapshot()
+    }
     fn before_prompt(&self) -> bool {
         !matches!(self.phase, Phase::Prompt | Phase::Done)
     }

@@ -37,6 +37,7 @@ pub(in super::super) struct Session {
     early: VecDeque<Value>,
     commentary_only: bool,
     finalized: HashSet<String>,
+    meter: super::super::reply_stats::Meter,
     pending: VecDeque<Event>,
     deadline: Instant,
     ended: bool,
@@ -94,6 +95,7 @@ impl Session {
             thread: String::new(),
             turn: String::new(),
             early: VecDeque::new(),
+            meter: Default::default(),
             pending: VecDeque::new(),
             commentary_only: false,
             finalized: HashSet::new(),
@@ -299,36 +301,6 @@ impl Session {
             }}))
     }
 
-    fn item(&mut self, item: &Value, done: bool) -> Result<(), String> {
-        match item["type"].as_str() {
-            Some("agentMessage") if done => {
-                let key = id(&item["id"])?;
-                if self.finalized.len() >= 1024 {
-                    return Err(INVALID.into());
-                }
-                if self.finalized.insert(key.into()) {
-                    self.commentary_only = item["phase"] == "commentary";
-                    self.pending.push_back(Event::FinalText {
-                        item: key.into(),
-                        text: item["text"].as_str().ok_or(INVALID)?.into(),
-                    });
-                }
-            }
-            Some("reasoning") if !done => self.pending.push_back(Event::Activity("thinking")),
-            Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
-            _ if !self.chat_only && bridge_item(item) => {
-                self.pending.push_back(if done {
-                    Event::Activity("working")
-                } else {
-                    Event::tool(&item["tool"])
-                });
-            }
-            _ if self.io.full => self.pending.push_back(Event::Activity("working")),
-            _ => return Err(DENIED.into()),
-        }
-        Ok(())
-    }
-
     fn handle(&mut self, v: Value) -> Result<(), String> {
         if v.get("method").is_none() {
             return self.reply(v);
@@ -358,6 +330,15 @@ impl Session {
         }
         let method = v["method"].as_str().ok_or(INVALID)?;
         let p = &v["params"];
+        if method == "thread/tokenUsage/updated" {
+            if self.phase == Phase::Running
+                && p["threadId"] == self.thread
+                && p["turnId"] == self.turn
+            {
+                self.meter.total(&p["tokenUsage"]["total"]);
+            }
+            return Ok(());
+        }
         if self.io.full
             && !matches!(
                 method,
@@ -409,7 +390,6 @@ impl Session {
             }
             "thread/started"
             | "thread/status/changed"
-            | "thread/tokenUsage/updated"
             | "account/updated"
             | "account/rateLimits/updated" => return Ok(()),
             "item/started" | "item/completed"
@@ -440,8 +420,8 @@ impl Session {
             return Err(INVALID.into());
         }
         match method {
-            "turn/started"
-            | "turn/moderationMetadata"
+            "turn/started" => self.meter.start(),
+            "turn/moderationMetadata"
             | "model/verification"
             | "model/safetyBuffering/updated"
             | "item/mcpToolCall/progress"
@@ -449,6 +429,8 @@ impl Session {
             | "item/reasoning/textDelta"
             | "item/reasoning/summaryPartAdded" => (),
             "item/started" | "item/completed" => {
+                self.meter
+                    .codex_item(&p["item"], method == "item/completed");
                 self.item(&p["item"], method == "item/completed")?
             }
             "item/agentMessage/delta" => {
@@ -461,6 +443,7 @@ impl Session {
                 }
             }
             "turn/completed" => {
+                self.meter.finish();
                 let t = &p["turn"];
                 if let Some(items) = t["items"].as_array() {
                     for item in items {

@@ -70,7 +70,7 @@ else:
     if mode=='bridge': update('tool_call')
     update('agent_thought_chunk')
     update('agent_message_chunk')
-    reply(4,stopReason='end_turn')
+    reply(4,stopReason='end_turn',usage=dict(outputTokens=21,inputTokens=50))
 "#;
 
 fn command(dir: &tempfile::TempDir, mode: &str) -> Command {
@@ -459,6 +459,7 @@ fn all_acp_adapters_deliver_images_and_effort_after_confirmation() {
                 s.next(WAIT),
                 Ok(Some(Event::Ended(Outcome::Completed)))
             ));
+            assert_eq!(s.stats().unwrap().output, 21);
         }
     }
 }

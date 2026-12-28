@@ -60,6 +60,7 @@ impl Writer {
         self.append(
             Some(turn),
             ChatItem::Turn {
+                stats: None,
                 state: TurnState::Running,
                 reason: Some("stopping".into()),
             },

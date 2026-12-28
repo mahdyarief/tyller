@@ -153,13 +153,7 @@ impl Writer {
         state: TurnState,
         reason: Option<String>,
     ) -> Result<(), String> {
-        self.wake_transition(turn, state, reason.as_deref())?;
-        self.append(
-            Some(turn),
-            ChatItem::Turn { state, reason },
-            Durability::Sync,
-        )?;
-        self.forget_answer(turn)
+        self.finish_state(turn, state, reason, None)
     }
 
     fn refresh(&mut self) -> Result<ChatChanged, String> {

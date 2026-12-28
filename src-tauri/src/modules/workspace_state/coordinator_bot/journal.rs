@@ -350,6 +350,7 @@ impl Journal for Handle {
         let queued = ChatRecord {
             item: ChatItem::Turn {
                 state: TurnState::Queued,
+                stats: None,
                 reason: caller
                     .map(|c| restart::Origin::encode(c, key.generation))
                     .transpose()?,
@@ -448,6 +449,7 @@ impl Writer {
             if let ChatItem::Turn {
                 state: TurnState::Queued,
                 reason,
+                ..
             } = &mut record.item
             {
                 *reason = None;

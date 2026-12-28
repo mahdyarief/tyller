@@ -445,3 +445,20 @@ fn effort_is_checked_against_the_turn_catalog() {
         }
     }
 }
+
+#[test]
+fn usage_is_correlated_and_never_enqueued_as_activity() {
+    let mut s = fake(&[
+        THREAD,
+        TURN,
+        r#"
+event('turn/started',turn=dict(id='turn'))
+for turn,n in [('turn',3),('turn',11),('turn',11),('other',500)]:
+    event('thread/tokenUsage/updated',turnId=turn,tokenUsage=dict(total=dict(outputTokens=n),last=dict(outputTokens=8)))
+"#,
+        DONE,
+    ]);
+    assert!(matches!(s.next(WAIT), Ok(Some(Event::Started { .. }))));
+    assert!(matches!(s.next(WAIT), Ok(Some(Event::Ended(_)))));
+    assert_eq!(s.stats().unwrap().output, 11);
+}
