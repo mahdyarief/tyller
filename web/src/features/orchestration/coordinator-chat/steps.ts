@@ -22,7 +22,7 @@ const labels = new Map<string, [string, string]>([
 
 type Item = HistoryEntry["record"]["item"];
 
-function action(name: string, completed = false) {
+export function action(name: string, completed = false) {
   return labels.get(name)?.[completed ? 1 : 0] ?? name.replaceAll("_", " ");
 }
 

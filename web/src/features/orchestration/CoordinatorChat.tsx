@@ -23,6 +23,7 @@ import { createSignal, createMemo, createEffect, For, onCleanup, Show, untrack }
 import { EngineSelector } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
 import { WakeSettings } from "./coordinator-chat/Wake";
+import { latestActivity, QueueHint } from "./coordinator-chat/Activity";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
 import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import type { WorkerSession } from "./WorkerPanel";
@@ -88,12 +89,10 @@ function Conversation(props: CoordinatorChatProps) {
   const search = historySearch(request, () => log);
   const viewed = () => search.page() ?? history();
   const displayed = createMemo(() => search.page() ? rows(viewed().records) : entries());
-  onCleanup(() => {
-    disposed = true;
-    serial++;
-  });
+  onCleanup(() => { disposed = true; serial++; });
   const active = () => !!connection() && ready() && !failed();
   const change = () => topic()?.value;
+  const progress = () => latestActivity(snapshot(), change());
   function refresh() {
     if (disposed || !connection()) return;
     if (fetching) {
@@ -417,7 +416,8 @@ function Conversation(props: CoordinatorChatProps) {
                 }
               >
                 {(row) => <HistoryRow scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
-                  activity={current().activeTurn === row().record.turn ? (change()?.activationEpoch === scope.activationEpoch && change()?.revision === current().change.revision ? change()?.activity : current().change.activity) : undefined}
+                  activity={current().activeTurn === row().record.turn ? progress()?.activity : undefined}
+                  activityAt={current().activeTurn === row().record.turn ? progress()?.activityAt : undefined}
                   review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
                   resume={canSend() && !current().activeTurn ? (r) => void request({kind:"continueWorker",task:r.task,seq:r.seq,generation:current().change.generation}).catch(()=>setNotice("Review unavailable. Check the task and try again.")).finally(refresh) : undefined}
                   compose={canSend() ? () => composer?.focus() : undefined}
@@ -479,9 +479,8 @@ function Conversation(props: CoordinatorChatProps) {
                 )}
               </Show>
               <div class="order-last col-start-3 ml-auto flex items-center gap-1">
-                <Show when={canSend() && !retry() && !hold() && (busy() || current().activeTurn)}>
-                  <span class="text-koma-dim max-sm:sr-only">{busy() ? "Confirming…" : "Type to queue"}</span>
-                </Show>
+                <QueueHint busy={busy()} queue={!!(canSend() && !retry() && !hold() && (busy() || current().activeTurn))}
+                  last={canStop() && current().state === "running" ? progress()?.activityAt : undefined} />
                 <Show when={canStop()}>
                   <MessageButton stop label="Stop reply" disabled={!active() || busy()} run={() => void mutate(true)} />
                 </Show>
