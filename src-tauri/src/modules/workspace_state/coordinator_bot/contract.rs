@@ -90,7 +90,18 @@ pub enum ChatAction {
     Page {
         before: u64,
     },
+    AddImage {
+        generation: u64,
+        data: String,
+    },
+    ReadImage {
+        turn: String,
+        id: String,
+    },
     SendMessage {
+        #[serde(default)]
+        #[specta(optional)]
+        images: Vec<String>,
         #[serde(rename = "choiceRevision")]
         #[specta(optional)]
         choice_revision: Option<u64>,
@@ -197,6 +208,9 @@ pub enum ChatItem {
         change: Option<MemoryChange>,
     },
     User {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[specta(optional)]
+        images: Vec<String>,
         text: String,
         fingerprint: String,
     },
@@ -281,44 +295,8 @@ pub struct ChatChanged {
     pub revision: u64,
 }
 
-#[derive(Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatSnapshot {
-    pub change: ChatChanged,
-    pub engine: ChatEngine,
-    pub available: bool,
-    #[specta(optional)]
-    pub cli_only: Option<bool>,
-    pub can_assign: bool,
-    pub can_stop: bool,
-    pub active_turn: Option<String>,
-    pub state: Option<TurnState>,
-    pub read_only: bool,
-    pub storage_warning: bool,
-    pub page: ChatPage,
-}
-
-#[derive(Clone, Debug, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatChoice {
-    pub agent_id: ChatEngine,
-    pub model_id: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize, Type)]
-pub struct ChatModel {
-    pub id: String,
-    pub label: String,
-}
-
-#[derive(Debug, Serialize, Type)]
-pub struct ChatAgent {
-    pub id: ChatEngine,
-    pub label: String,
-    pub available: bool,
-    pub reason: Option<ChatReason>,
-    pub models: Vec<ChatModel>,
-}
+mod snapshot;
+pub use snapshot::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -393,6 +371,13 @@ pub struct ChatAccess {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    ImageAdded {
+        id: String,
+    },
+    Image {
+        mime: String,
+        data: String,
+    },
     Search {
         hits: Vec<ChatHit>,
         before: Option<u64>,

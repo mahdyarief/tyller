@@ -200,6 +200,7 @@ impl Writer {
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
+                images: vec![],
                 choice_revision: None,
                 request: String::new(),
                 text: String::new(),
@@ -317,6 +318,16 @@ impl Writer {
             }),
             agents,
         };
+        let choice = access.pending.as_ref().unwrap_or(&access.active);
+        snapshot.image_support = Some(
+            access
+                .agents
+                .iter()
+                .find(|a| a.id == choice.agent_id && a.available)
+                .map_or(ImageSupport::Unsupported, |agent| {
+                    ImageSupport::resolve(agent.id, choice.model_id.as_deref(), &agent.models)
+                }),
+        );
         let wake = Some(self.wake.status(host, c));
         let policy_access = Some(host.current(
             c,

@@ -28,19 +28,53 @@ pub struct Choices {
     pub floor: u64,
 }
 
+pub struct Message<'a> {
+    pub text: &'a str,
+    pub images: &'a [String],
+    pub caller: Option<&'a Context>,
+}
 pub trait Journal: Send {
-    fn choices(&self) -> Result<Choices, String> {
-        Ok(Choices::default())
+    fn stage(&self, _: &Context, _: &str) -> Result<String, String> {
+        Err(ERROR.into())
     }
-    fn recover(&mut self) -> Result<Recovery, String>;
-    fn accepted_turn(&self, _: &str, _: u64, _: &str) -> Result<Option<String>, String> {
-        Ok(None)
+    fn images(&self, _: &str, _: &[String]) -> Result<Vec<media::Image>, String> {
+        Err(ERROR.into())
     }
-    /// Sync before returning. Reject a reused request key with a different payload.
+    #[cfg(test)]
     fn accept(
         &mut self,
         request: &str,
         text: &str,
+        key: &TurnKey,
+        source: &str,
+        engine: ChatEngine,
+        model: Option<&str>,
+    ) -> Result<Receipt, String> {
+        self.submit(
+            request,
+            Message {
+                text,
+                images: &[],
+                caller: None,
+            },
+            key,
+            source,
+            engine,
+            model,
+        )
+    }
+    fn choices(&self) -> Result<Choices, String> {
+        Ok(Choices::default())
+    }
+    fn recover(&mut self) -> Result<Recovery, String>;
+    fn accepted_turn(&self, _: &str, _: u64, _: Message<'_>) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// Sync before returning. Reject a reused request key with a different payload.
+    fn submit(
+        &mut self,
+        request: &str,
+        message: Message<'_>,
         key: &TurnKey,
         source: &str,
         engine: ChatEngine,
@@ -61,6 +95,7 @@ pub trait Journal: Send {
 }
 
 mod disk;
+pub(super) mod media;
 #[cfg(unix)]
 pub(super) mod mindmap;
 pub(super) mod receipts;
@@ -95,7 +130,10 @@ pub fn open(workspace: &Path, space: &SpaceKey) -> Result<Box<dyn Journal>, Stri
 pub fn archive(workspace: &Path, space: &SpaceKey, parent: &Path) -> Result<PathBuf, String> {
     let handle = connect(workspace, space)?;
     let writer = handle.lock()?;
-    writer.disk.archive(parent).map_err(|_| ERROR.into())
+    writer
+        .disk
+        .archive(parent, &writer.index)
+        .map_err(|_| ERROR.into())
 }
 
 fn connect(workspace: &Path, space: &SpaceKey) -> Result<Handle, String> {
@@ -121,6 +159,7 @@ fn connect(workspace: &Path, space: &SpaceKey) -> Result<Handle, String> {
                 read_only: false,
             };
             writer.restore().map_err(|_| ERROR)?;
+            writer.sweep();
             Ok(Mutex::new(writer))
         })
         .as_ref()
@@ -144,6 +183,8 @@ struct Index {
     choices: Choices,
     revision: u64,
     generation: u64,
+    #[serde(skip)]
+    images: HashMap<String, String>,
     requests: HashMap<String, (String, String, u64)>,
     states: HashMap<String, TurnState>,
     queued: Vec<String>,
@@ -182,13 +223,20 @@ impl Handle {
 }
 
 impl Journal for Handle {
+    fn stage(&self, c: &Context, data: &str) -> Result<String, String> {
+        self.lock()?.stage(c, data)
+    }
+    fn images(&self, turn: &str, ids: &[String]) -> Result<Vec<media::Image>, String> {
+        self.lock()?.images(ids, Some(turn))
+    }
     fn accepted_turn(
         &self,
         request: &str,
         generation: u64,
-        text: &str,
+        message: Message<'_>,
     ) -> Result<Option<String>, String> {
-        let digest = fingerprint((generation, text))?;
+        let digest = media::digest(generation, message.text, message.images)?;
+        media::check_owner(message.caller, message.images)?;
         Ok(self
             .lock()?
             .index
@@ -218,27 +266,33 @@ impl Journal for Handle {
         })
     }
 
-    fn accept(
+    fn submit(
         &mut self,
         request: &str,
-        text: &str,
+        message: Message<'_>,
         key: &TurnKey,
         source: &str,
         engine: ChatEngine,
         model: Option<&str>,
     ) -> Result<Receipt, String> {
         let mut w = self.lock()?;
+        let Message {
+            text,
+            images,
+            caller,
+        } = message;
         if key.space != w.space
             || request.trim().is_empty()
             || request.len() > 128
-            || text.trim().is_empty()
+            || (text.trim().is_empty() && images.is_empty())
             || text.len() > INPUT_BYTES
             || key.turn.trim().is_empty()
             || key.turn.len() > 128
         {
             return Err("invalid_request".into());
         }
-        let digest = fingerprint((key.generation, text))?;
+        let digest = media::digest(key.generation, text, images)?;
+        media::check_owner(caller, images)?;
         if let Some((old, turn, seq)) = w.index.requests.get(request) {
             if old != &digest {
                 return Err("request_conflict".into());
@@ -252,6 +306,7 @@ impl Journal for Handle {
         if w.index.generation != key.generation || w.index.states.contains_key(&key.turn) {
             return Err("stale_context".into());
         }
+        w.images(images, None)?;
         let user = ChatRecord {
             version: 1,
             seq: 0,
@@ -263,6 +318,7 @@ impl Journal for Handle {
             engine,
             model: model.map(String::from),
             item: ChatItem::User {
+                images: images.to_vec(),
                 text: text.into(),
                 fingerprint: digest,
             },
@@ -314,6 +370,7 @@ impl Journal for Handle {
         let i = &w.index;
         let (engine, change) = w.metadata(activation);
         Ok(ChatSnapshot {
+            image_support: Some(ImageSupport::Unsupported),
             cli_only: None,
             can_assign: false,
             can_stop: false,

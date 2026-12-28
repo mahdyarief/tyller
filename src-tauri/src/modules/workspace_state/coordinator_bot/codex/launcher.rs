@@ -1,3 +1,4 @@
+use super::super::engine::Prompt;
 use super::{process::Transport, protocol::Session, Stream, UNAVAILABLE};
 use std::{
     os::{
@@ -33,7 +34,7 @@ pub(in super::super) fn launch(
     mut bridge: Option<Bridge>,
     model: Option<String>,
     context: String,
-    input: String,
+    input: Prompt,
 ) -> Result<Box<dyn Stream>, String> {
     let work = if executable == directory.path().join("supervisor") {
         directory.path().join("work")

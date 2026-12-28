@@ -10,6 +10,9 @@ const BROKEN: &str = "engine_transport";
 pub(in super::super) struct Transport {
     child: Child,
     pub(super) bridge: Option<(Option<super::launcher::Bridge>, tempfile::TempDir)>,
+    pub(in super::super) image_bytes: usize,
+    sent: usize,
+    scanned: usize,
     input: Vec<u8>,
     output: Vec<u8>,
 }
@@ -44,6 +47,9 @@ impl Transport {
         let this = Self {
             child,
             bridge: None,
+            image_bytes: 0,
+            sent: 0,
+            scanned: 0,
             input: Vec::new(),
             output: Vec::new(),
         };
@@ -54,9 +60,13 @@ impl Transport {
     }
 
     pub(in super::super) fn send(&mut self, message: serde_json::Value) -> Result<(), String> {
+        if self.sent != 0 {
+            self.input.drain(..self.sent);
+            self.sent = 0;
+        }
         serde_json::to_writer(&mut self.input, &message).map_err(|_| BROKEN)?;
         self.input.push(b'\n');
-        if self.input.len() > 2 * LIMIT {
+        if self.input.len() > 2 * LIMIT + self.image_bytes {
             return Err(BROKEN.into());
         }
         self.flush()
@@ -64,10 +74,24 @@ impl Transport {
 
     fn flush(&mut self) -> Result<(), String> {
         if !self.input.is_empty() {
-            match self.child.stdin.as_mut().unwrap().write(&self.input) {
+            match self
+                .child
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write(&self.input[self.sent..])
+            {
                 Ok(0) => return Err(BROKEN.into()),
                 Ok(n) => {
-                    self.input.drain(..n);
+                    self.sent += n;
+                    if self.sent == self.input.len() {
+                        self.sent = 0;
+                        if self.image_bytes > 0 {
+                            self.input = Vec::new();
+                        } else {
+                            self.input.clear();
+                        }
+                    }
                 }
                 Err(e) if e.kind() == ErrorKind::WouldBlock => (),
                 Err(_) => return Err(BROKEN.into()),
@@ -80,7 +104,8 @@ impl Transport {
         self.flush()?;
         let mut buf = [0; 16384];
         let _ = self.child.stderr.as_mut().unwrap().read(&mut buf);
-        if !self.output.contains(&b'\n') {
+        if !self.output[self.scanned..].contains(&b'\n') {
+            self.scanned = self.output.len();
             match self.child.stdout.as_mut().unwrap().read(&mut buf) {
                 Ok(0) => return Err(BROKEN.into()),
                 Ok(n) => self.output.extend_from_slice(&buf[..n]),
@@ -88,13 +113,17 @@ impl Transport {
                 Err(_) => return Err(BROKEN.into()),
             }
         }
-        let end = self.output.iter().position(|b| *b == b'\n');
-        if end.unwrap_or(self.output.len()) > LIMIT {
+        let end = self.output[self.scanned..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map(|n| self.scanned + n);
+        if end.unwrap_or(self.output.len()) > LIMIT + self.image_bytes {
             return Err("frame_too_large".into());
         }
         let Some(end) = end else { return Ok(None) };
         let value = serde_json::from_slice(&self.output[..end]).map_err(|_| "invalid_frame")?;
         self.output.drain(..=end);
+        self.scanned = 0;
         Ok(Some(value))
     }
 }

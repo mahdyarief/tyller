@@ -55,9 +55,16 @@ export function composerDraft(spaceId: string, epoch: number, remote: boolean) {
 export function rejectionReason(error: unknown) {
   const code =
     error && typeof error === "object" && "code" in error
-      ? error.code
+      ? error.code === "forbidden" ? errorMessage(error) : error.code
       : errorMessage(error);
   switch (code) {
+    case "images_unsupported":
+      return "This model can't read images. Switch models or remove the images.";
+    case "invalid_image":
+    case "image_unavailable":
+      return "Message not sent. Remove the unavailable image and add it again.";
+    case "image_message_too_large":
+      return "Images must total 6 MiB or less.";
     case "memory_secret":
       return "Message not sent. Remove the secret before sending.";
     case "memory_invalid":

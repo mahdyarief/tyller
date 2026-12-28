@@ -14,6 +14,7 @@ mod drive;
 mod integration;
 pub(super) mod knowledge;
 mod selection;
+mod submit;
 mod teardown;
 #[path = "wake/mod.rs"]
 pub(in super::super) mod wake;
@@ -251,7 +252,25 @@ impl Writer {
                     false,
                 ))
             }
-            ChatAction::MemoryRead { generation, .. }
+            ChatAction::ReadImage { ref turn, ref id } => {
+                let image = self
+                    .journal
+                    .images(turn, std::slice::from_ref(id))?
+                    .pop()
+                    .ok_or(BLOCKED)?;
+                if !host.current(&c, &action) {
+                    return Err(STALE.into());
+                }
+                return Ok((
+                    ChatReply::Image {
+                        mime: image.mime.into(),
+                        data: image.data,
+                    },
+                    false,
+                ));
+            }
+            ChatAction::AddImage { generation, .. }
+            | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }
             | ChatAction::MemoryUndo { generation, .. }
             | ChatAction::SendMessage { generation, .. }
@@ -265,6 +284,30 @@ impl Writer {
             | ChatAction::SelectEngine { generation, .. }
             | ChatAction::Stop { generation, .. } => generation,
         };
+        if let ChatAction::SendMessage {
+            ref images,
+            ref text,
+            ref request,
+            ..
+        } = action
+        {
+            if !images.is_empty() {
+                let msg = journal::Message {
+                    text,
+                    images,
+                    caller: Some(&c),
+                };
+                if let Some(turn) = self.journal.accepted_turn(request, generation, msg)? {
+                    return Ok((
+                        ChatReply::Accepted {
+                            request: request.clone(),
+                            turn,
+                        },
+                        false,
+                    ));
+                }
+            }
+        }
         if generation != self.change.generation {
             return Err(STALE.into());
         }
@@ -289,85 +332,18 @@ impl Writer {
         if self.blocked {
             return Err(BLOCKED.into());
         }
+        if let ChatAction::AddImage { ref data, .. } = action {
+            let id = self.journal.stage(&c, data)?;
+            if !host.current(&c, &action) {
+                return Err(STALE.into());
+            }
+            return Ok((ChatReply::ImageAdded { id }, false));
+        }
         match action {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
             }
-            ChatAction::SendMessage {
-                request,
-                text,
-                choice_revision,
-                ..
-            } => {
-                ChatItem::check_message(&text)?;
-                if choice_revision.is_some_and(|seen| seen != self.selection.revision) {
-                    let turn = self
-                        .journal
-                        .accepted_turn(&request, generation, &text)?
-                        .ok_or(STALE)?;
-                    return Ok((ChatReply::Accepted { request, turn }, false));
-                }
-                let engine = self.selection.engine;
-                let policy = self.next_policy(host, &c, request.starts_with("wake/"))?;
-                let mut bytes = [0; 16];
-                getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
-                let key = TurnKey {
-                    space: c.space.clone(),
-                    activation: c.activation,
-                    generation,
-                    turn: format!("{:032x}", u128::from_be_bytes(bytes)),
-                };
-                let source = if request.starts_with("wake/") {
-                    "automatic"
-                } else {
-                    match c.caller {
-                        Caller::Desktop(_) => "desktop",
-                        Caller::Browser(_) => "browser",
-                    }
-                };
-                let receipt = self.journal.accept(
-                    &request,
-                    &text,
-                    &key,
-                    source,
-                    engine,
-                    policy.model.as_deref(),
-                )?;
-                if receipt.duplicate {
-                    let original = self.journal.read(receipt.seq)?.ok_or(BLOCKED)?;
-                    if original.request.as_ref() != Some(&request)
-                        || original.turn.as_ref() != Some(&receipt.turn)
-                    {
-                        return Err(BLOCKED.into());
-                    }
-                } else {
-                    self.selection.accepted(engine, policy.model.clone());
-                    self.queue.push_back(Job {
-                        review: None,
-                        include_memory: true,
-                        automatic: source == "automatic",
-                        engine,
-                        seq: receipt.seq,
-                        policy,
-                        extra: String::new(),
-                        resume: None,
-                        key: TurnKey {
-                            turn: receipt.turn.clone(),
-                            ..key
-                        },
-                        context: c,
-                        input: text,
-                    });
-                }
-                self.refresh()?;
-                return Ok((
-                    ChatReply::Accepted {
-                        request,
-                        turn: receipt.turn,
-                    },
-                    !receipt.duplicate,
-                ));
-            }
+            ChatAction::SendMessage { .. } => return self.submit(host, c, action),
             ChatAction::Stop { turn, .. } => {
                 let index = self
                     .queue

@@ -120,7 +120,20 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 }
                 Outcome::Interrupted => (TurnState::Cancelled, None),
                 Outcome::Failed(reason) => {
-                    let reason = known_reason(&reason).unwrap_or("engine_failed");
+                    let reason = match known_reason(&reason) {
+                        Some("images_unsupported") => "The model does not accept images.",
+                        Some("image_unavailable") => "An attached image is missing or damaged.",
+                        Some(
+                            code @ ("quota_exhausted"
+                            | "login_required"
+                            | "stale_context"
+                            | "engine_operation_denied"),
+                        ) => code,
+                        _ if !job.images.is_empty() => {
+                            "The model could not process the attached images."
+                        }
+                        other => other.unwrap_or("engine_failed"),
+                    };
                     log::warn!("Coordinator {} turn failed: {}", job.engine.id(), reason);
                     (TurnState::Failed, Some(reason.into()))
                 }
@@ -142,6 +155,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             w.active = None;
             let change = w.refresh()?;
             if state == TurnState::Completed
+                && job.images.is_empty()
                 && job.review.is_none()
                 && w.queue.is_empty()
                 && !w.memory.changed
@@ -168,7 +182,9 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
 
 fn known_reason(reason: &str) -> Option<&str> {
     match reason {
-        "quota_exhausted"
+        "images_unsupported"
+        | "image_unavailable"
+        | "quota_exhausted"
         | "login_required"
         | "model_unavailable"
         | "engine_version_failed"

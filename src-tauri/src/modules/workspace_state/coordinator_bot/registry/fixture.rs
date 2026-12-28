@@ -18,7 +18,11 @@ pub(in super::super) const ENTRY: Entry = Entry {
             },
             EngineEvent::FinalText {
                 item: "answer".into(),
-                text: format!("{} {}", r.model.as_deref().unwrap_or("default"), r.input),
+                text: format!(
+                    "{} {}",
+                    r.model.as_deref().unwrap_or("default"),
+                    r.input.text
+                ),
             },
             EngineEvent::Ended(Outcome::Completed),
         ]))))
@@ -39,6 +43,8 @@ pub(super) fn models(_: ChatEngine) -> Result<Vec<ChatModel>, String> {
     Ok(["small", "large"]
         .into_iter()
         .map(|id| ChatModel {
+            images: crate::modules::workspace_state::coordinator_bot::ImageSupport::Unknown,
+            default_model: false,
             id: id.into(),
             label: id.into(),
         })

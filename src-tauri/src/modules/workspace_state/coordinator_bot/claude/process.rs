@@ -1,3 +1,4 @@
+use super::super::engine::Prompt;
 use super::super::{codex::launcher::Bridge, engine::EngineEvent};
 use super::{protocol::Protocol, Stream, UNAVAILABLE};
 use std::{
@@ -84,7 +85,7 @@ pub(in super::super) fn launch(
     bridge: Option<Bridge>,
     model: Option<String>,
     context: String,
-    input: String,
+    input: Prompt,
     resume: Option<String>,
 ) -> Result<Box<dyn Stream>, String> {
     spawn(
@@ -99,7 +100,7 @@ pub(in super::super) fn launch_open(
     bridge: Option<Bridge>,
     model: Option<String>,
     context: String,
-    input: String,
+    input: Prompt,
 ) -> Result<Box<dyn Stream>, String> {
     spawn(
         program, dir, bridge, model, context, input, None, OPEN_FLAGS, true,
@@ -113,7 +114,7 @@ fn spawn(
     mut bridge: Option<Bridge>,
     model: Option<String>,
     context: String,
-    input: String,
+    input: Prompt,
     resume: Option<String>,
     flags: &[&str],
     open: bool,
@@ -157,14 +158,34 @@ fn spawn(
         }
         cmd.args(["--model", &model]);
     }
-    let input = serde_json::to_vec(&serde_json::json!({"context":context,"user":input}))
-        .map_err(|_| BROKEN)?;
+    let allowance = input.allowance();
+    let text = serde_json::json!({"context":context,"user":input.text});
+    let input = if input.images.is_empty() {
+        text.to_string().into_bytes()
+    } else {
+        cmd.args(["--input-format", "stream-json"]);
+        let mut content = vec![serde_json::json!({"type":"text","text":text.to_string()})];
+        for image in input.images {
+            content.push(serde_json::json!({"type":"image","source":{"type":"base64","media_type":image.mime,"data":image.data}}));
+        }
+        let mut bytes =
+            serde_json::json!({"type":"user","message":{"role":"user","content":content}})
+                .to_string()
+                .into_bytes();
+        bytes.push(b'\n');
+        bytes
+    };
+    if input.len() > 2 * LIMIT + allowance {
+        return Err(BROKEN.into());
+    }
     let child = cmd.spawn().map_err(|_| "engine_spawn_failed")?;
     let session = Session {
         child,
         _dir: dir,
         _bridge: bridge,
         input,
+        limit: LIMIT + allowance,
+        scanned: 0,
         offset: 0,
         output: Vec::new(),
         protocol: Protocol::new(resume, chat_only).openclaude(open),
@@ -179,7 +200,9 @@ struct Session {
     child: Child,
     _dir: tempfile::TempDir,
     _bridge: Option<Bridge>,
+    limit: usize,
     input: Vec<u8>,
+    scanned: usize,
     offset: usize,
     output: Vec<u8>,
     protocol: Protocol,
@@ -196,10 +219,13 @@ impl Session {
             }
             if self.offset == self.input.len() {
                 self.child.stdin.take();
+                self.input = Vec::new();
             }
         }
-        if let Some(end) = self.output.iter().position(|&b| b == b'\n') {
-            if end > LIMIT {
+        if let Some(index) = self.output[self.scanned..].iter().position(|&b| b == b'\n') {
+            let end = index + self.scanned;
+            self.scanned = 0;
+            if end > self.limit {
                 return Err(BROKEN.into());
             }
             let frame = serde_json::from_slice(&self.output[..end]).map_err(|_| BROKEN)?;
@@ -207,7 +233,8 @@ impl Session {
             self.protocol.frame(frame)?;
             return Ok(true);
         }
-        if self.output.len() > LIMIT {
+        self.scanned = self.output.len();
+        if self.output.len() > self.limit {
             return Err(BROKEN.into());
         }
         let mut buf = [0; 16384];

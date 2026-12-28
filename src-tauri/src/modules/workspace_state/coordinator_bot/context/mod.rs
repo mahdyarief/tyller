@@ -256,7 +256,16 @@ pub(super) fn build(
         .next_before
         .is_some_and(|n| n > floor.min(delivered).saturating_add(1));
     for r in page.records.iter().rev().take_while(|r| r.seq > floor) {
+        let marked;
         let (role, text) = match &r.item {
+            ChatItem::User { text, images, .. } if !images.is_empty() => {
+                marked = format!(
+                    "[{} images attached previously, reattach to inspect] {}",
+                    images.len(),
+                    text
+                );
+                ("User", &marked)
+            }
             ChatItem::User { text, .. } => ("User", text),
             ChatItem::Assistant { text, partial, .. } => (
                 if *partial {

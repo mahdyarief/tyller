@@ -3,7 +3,13 @@ import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { Announcement } from "./coordinator-chat/Announcement";
 import { historySearch } from "./coordinator-chat/Search";
 import { DeliveryNotice, MessageButton, MessageInput } from "./coordinator-chat/Composer";
-import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
+import { ImageFilePicker } from "@/ui/image-file-picker";
+import { recalledDraft } from "./coordinator-chat/recall";
+import { localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
+import { PasteWarning, pasteWarning } from "./coordinator-chat/PasteWarning";
+import { intake } from "./coordinator-chat/attachments/intake";
+import { ImageStrip } from "./coordinator-chat/attachments/Photo";
+import { rejectionReason } from "./coordinator-chat/draft";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { DecisionSlot } from "./ApprovalBar";
@@ -13,14 +19,7 @@ import { keyedTopic } from "@/core/keyedTopic";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import * as state from "@/core/state";
 import { Button } from "@/ui/button";
-import {
-  createSignal, createMemo,
-  createEffect,
-  For,
-  onCleanup,
-  Show,
-  untrack,
-} from "solid-js";
+import { createSignal, createMemo, createEffect, For, onCleanup, Show, untrack } from "solid-js";
 import { EngineSelector } from "./coordinator-chat/Engine";
 import { errorText, newRequestId } from "./approveGroup";
 import { WakeSettings } from "./coordinator-chat/Wake";
@@ -28,12 +27,7 @@ import { HistoryRow } from "./coordinator-chat/HistoryRow";
 import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import type { WorkerSession } from "./WorkerPanel";
 import { fallbackStatus, prepend, rows } from "./coordinator-chat/history";
-import type {
-  ChatAccess_Serialize, ChatAction, ChatChanged,
-  WakeStatus_Serialize,
-  ChatSnapshot_Serialize,
-  ChatPage_Serialize,
-} from "@/core/bindings";
+import type { ChatAccess_Serialize, ChatAction, ChatChanged, WakeStatus_Serialize, ChatSnapshot_Serialize, ChatPage_Serialize } from "@/core/bindings";
 import { chatRequest } from "./coordinator-chat/chatRequest";
 export { chatRequest };
 export interface CoordinatorChatProps {
@@ -76,10 +70,12 @@ function Conversation(props: CoordinatorChatProps) {
   const [failed, setFailed] = createSignal(false);
   const [paging, setPaging] = createSignal(false);
   const [notice, setNotice] = createSignal("");
-  const { draft, edit: setDraft, submitted, rejected, accepted } = composerDraft(scope.spaceId, scope.activationEpoch, remote);
-  const [retry, setRetry] = createSignal<Send>();
+  const { media, recall, draft, edit: setDraft, submitted, rejected, accepted } = recalledDraft(scope, remote);
+  onCleanup(media.mount());
+  const { retry, setRetry } = media;
   const [hold, setHold] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
+  const [working, setBusy] = createSignal(false);
+  const busy = () => working() || media.sending();
   // Scope this capability to the sending page, never to persisted history.
   const sent = new Set<string>();
   let pending = false;
@@ -237,9 +233,10 @@ function Conversation(props: CoordinatorChatProps) {
     (access()?.ready ?? true) && (access()?.rights.send ?? true);
   const canStop = () =>
     writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
-  const tooLong = (text = draft()) => new TextEncoder().encode(text).length > 32768;
-  const stale = () =>
-    retry() && retry()?.generation !== snapshot()?.change.generation;
+  const warning = createMemo(() => pasteWarning(draft()));
+  const stale = () => retry() && retry()?.generation !== snapshot()?.change.generation;
+  const attached = () => media.items().length > 0;
+  const intakeFiles = intake(media, remote, () => snapshot()?.change.generation ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
   const enabled = (text = draft()) =>
     active() &&
     !busy() &&
@@ -247,8 +244,10 @@ function Conversation(props: CoordinatorChatProps) {
     !hold() &&
     (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId) &&
     !stale() &&
-    !!text.trim() &&
-    !tooLong(text);
+    (!!text.trim() || attached()) &&
+    (!attached() || (access()?.choiceRevision != null) &&
+      (snapshot()?.imageSupport === "supported" || snapshot()?.imageSupport === "unknown") && media.items().every(i => i.id)) &&
+    !localCommand(text) && !(text === draft() ? warning() : pasteWarning(text));
   async function mutate(stop: boolean, text = draft()) {
     const current = snapshot();
     if (pending || !current || !active()) return;
@@ -264,6 +263,7 @@ function Conversation(props: CoordinatorChatProps) {
         kind: "sendMessage",
         choiceRevision: access()?.choiceRevision ?? undefined,
         request: newRequestId(),
+        ...(attached() ? {images: media.items().map(i=>i.id ?? "")} : {}),
         text,
         generation,
       };
@@ -272,15 +272,14 @@ function Conversation(props: CoordinatorChatProps) {
     setBusy(true);
     setNotice("");
     try {
-      if (action.kind === "sendMessage") submitted();
+      if (action.kind === "sendMessage") { media.setSending(true); submitted(); }
       const result = await chatRequest(scope, action);
-      if (disposed) return;
       if (action.kind === "sendMessage") {
         if (result.kind !== "accepted" || result.request !== action.request)
           throw Error();
         sent.add(result.turn);
-        accepted();
-        setRetry(undefined);
+        accepted(action);
+        media.clear();
       } else if (result.kind !== "changed") throw Error();
     } catch (error) {
       if (action.kind === "sendMessage") {
@@ -291,6 +290,7 @@ function Conversation(props: CoordinatorChatProps) {
         } else setRetry(action);
       } else setNotice("Stop was not confirmed. Check the turn status.");
     } finally {
+      media.setSending(false);
       pending = false;
       setBusy(false);
       refresh();
@@ -299,7 +299,7 @@ function Conversation(props: CoordinatorChatProps) {
   const memory = createMemory({request, refresh, active, space, records: () => history().records,
     generation: () => snapshot()?.change.generation ?? 0,
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
-  let picker: HTMLButtonElement | undefined;
+  let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
   let composer: HTMLTextAreaElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
@@ -312,7 +312,7 @@ function Conversation(props: CoordinatorChatProps) {
     <section onDragOver={blockFileNavigation} onDrop={blockFileNavigation} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
       <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
         <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
-        <Show when={active()}><search.Toggle /></Show>
+        <Show when={active()}><span class="contents" ref={searchTrigger}><search.Toggle /></span></Show>
         <Show when={props.toggleTasks}>
           <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Tasks</Button>
         </Show>
@@ -356,9 +356,7 @@ function Conversation(props: CoordinatorChatProps) {
       <search.Panel />
       <Announcement snapshot={ready() ? snapshot() : undefined} />
       <MemoryDialog memory={memory} />
-      <Show when={props.session?.error?.()}>
-        {(error) => <p role="alert">{errorText(error())}</p>}
-      </Show>
+      <Show when={props.session?.error?.()}>{(error) => <p role="alert">{errorText(error())}</p>}</Show>
       <Show when={!active()}>
         <div aria-live="polite">
           {!connection()
@@ -418,7 +416,7 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <HistoryRow visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                {(row) => <HistoryRow scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
                   activity={current().activeTurn === row().record.turn ? (change()?.activationEpoch === scope.activationEpoch && change()?.revision === current().change.revision ? change()?.activity : current().change.activity) : undefined}
                   review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
                   resume={canSend() && !current().activeTurn ? (r) => void request({kind:"continueWorker",task:r.task,seq:r.seq,generation:current().change.generation}).catch(()=>setNotice("Review unavailable. Check the task and try again.")).finally(refresh) : undefined}
@@ -440,8 +438,8 @@ function Conversation(props: CoordinatorChatProps) {
               <Show when={active() && canSend() && !current().activeTurn && access()}>
                 {(value) => <WorkerPermission follow={wake()?.follow?.enabled} session={props.session} access={value()} spaceId={scope.spaceId}
                   epoch={scope.activationEpoch} refresh={refresh} opened={setup()} close={() => setSetup(false)}
-                  latest={entries().filter(row => row.user).at(-1)}
-                  canRetry={!draft() && !busy() && !retry() && !hold() && !value().pending}
+                  latest={entries().filter(row => row.user !== undefined).at(-1)}
+                  canRetry={!attached() && !draft() && !busy() && !retry() && !hold() && !value().pending}
                   retry={text => { setDraft(text); void mutate(false, text); }} />}
               </Show>
             </div>
@@ -449,17 +447,19 @@ function Conversation(props: CoordinatorChatProps) {
               <p role="alert" class="mx-auto w-full max-w-3xl">{notice()}</p>
             </Show>
             <Show when={canSend()}>
-              <Show when={tooLong()}>
-                <p role="alert">Message exceeds 32 KiB.</p>
-              </Show>
+              <PasteWarning issue={warning()} />
               <Show when={retry()}>
-                <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { setRetry(undefined); setDraft(""); }} />
+                <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { media.clear(); setDraft(""); }} />
               </Show>
             </Show>
-            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,38%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(28%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
-                <MessageInput inputRef={el => { composer = el; }}
+                <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={current().change.generation} />
+                <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
                   connected={active()} draft={draft()} edit={setDraft} phone={phone}
+                  context={{ recall, manage: !!access()?.rights.manage, place: props.session?.props.rules,
+                    tasks: props.toggleTasks, model: () => picker?.click(), search: () => openChatSearch(searchTrigger),
+                    settings: () => openChatSettings(searchTrigger) }}
                   readonly={busy() || !!retry()}
                   submit={() => { if (!retry()) void mutate(false); }}
                 />
@@ -485,12 +485,13 @@ function Conversation(props: CoordinatorChatProps) {
                 <Show when={canStop()}>
                   <MessageButton stop label="Stop reply" disabled={!active() || busy()} run={() => void mutate(true)} />
                 </Show>
-                <Show when={canSend() && (draft().trim() || !current().activeTurn)}>
+                <Show when={canSend()}><ImageFilePicker disabled={!active() || busy() || !!retry()} add={intakeFiles.add} /></Show>
+                <Show when={canSend() && (attached() || draft().trim() || !current().activeTurn)}>
                   <MessageButton disabled={!enabled()} run={() => void mutate(false)}
                     label={retry() ? "Retry message" : current().activeTurn ? "Queue message" : "Send"} />
                 </Show>
               </div>
-            </div>
+            </section>
           </>
         )}
       </Show>
