@@ -53,9 +53,9 @@ export function createSession(props: WorkerSessionProps) {
     },
     onOpenFile:
       props.onOpenFile &&
-      ((path: string) => {
+      ((path: string, opened?: boolean) => {
         if (props.barInPanel) props.close?.(); // it would hide the file
-        props.onOpenFile?.(path);
+        if (!opened) props.onOpenFile?.(path);
       }),
     onOpenWorktree: props.onOpenWorktree,
     worktreeRoot: () => props.worktreeRoot,

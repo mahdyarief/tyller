@@ -174,3 +174,15 @@ it("opens a reported result file and shows a refusal to someone who cannot send"
     artifact: "out/report.md",
   });
 });
+
+it("lets the panel uncover a file already opened by the browser host", async () => {
+  const onOpen = vi.fn();
+  const { view, send } = setup({
+    onOpen,
+    run: run({ artifact: "out/report.md", report: "Done" }),
+  });
+  send.mockResolvedValueOnce({ path: "/checkout/out/report.md", opened: true });
+  fireEvent.click(view.getByRole("button", { name: /Open artifact/ }));
+  await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/checkout/out/report.md", true));
+  expect(onOpen).toHaveBeenCalledTimes(1);
+});

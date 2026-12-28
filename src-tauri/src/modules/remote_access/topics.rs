@@ -46,7 +46,8 @@ impl SolidAccess {
             "cli-decisions" => {
                 self.relay_label_of(scope)?;
                 let rows = super::super::workspace_state::cli_decision::pending(&self.app, scope)?;
-                Ok(self.app
+                Ok(self
+                    .app
                     .state::<super::super::agent_state::AgentService>()
                     .name_deciders(rows))
             }

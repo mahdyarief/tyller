@@ -219,10 +219,7 @@ fn visit_allowed(
     })
 }
 
-pub(crate) fn pending(
-    app: &AppHandle,
-    scope: &AccessScope,
-) -> Result<Value, AccessError> {
+pub(crate) fn pending(app: &AppHandle, scope: &AccessScope) -> Result<Value, AccessError> {
     let devices = app.state::<WebRemoteState>().devices();
     if !scope.space_ids.iter().any(|space| {
         devices

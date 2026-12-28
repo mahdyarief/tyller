@@ -285,6 +285,7 @@ export type WorkerResult = {
   proposals?: { id: string; member: Member }[];
   members?: Member[];
   path?: string;
+  opened?: boolean;
   finished?: FinishedTask[];
   ended?: WorkerEnd[];
   tasks?: TaskItem[];
