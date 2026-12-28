@@ -19,19 +19,38 @@ const allowed = new Set(
 
 // A reply has no workspace file or image authority. Only pass web links
 // through to the preview's external link handler. Drop author attributes.
-function chatTree(node: HastNode): HastNode {
+function chatTree(node: HastNode, links: boolean): HastNode {
   if (node.type === "text") return node;
   if (node.tagName === "img")
     return { type: "text", value: String(node.properties?.alt ?? "") };
-  const children = node.children?.map(chatTree);
+  const children = node.children?.map(child => chatTree(child, links));
   const href = String(node.properties?.href ?? "");
-  if (node.tagName === "a" && /^https?:\/\//i.test(href))
+  if (links && node.tagName === "a" && /^https?:\/\//i.test(href))
     return { type: "element", tagName: "a", properties: { href }, children };
   return {
     type: node.type,
     tagName: node.tagName && allowed.has(node.tagName) ? node.tagName : "span",
     children,
   };
+}
+
+export function renderChatText(box: HTMLElement, text: string, signal: AbortSignal, links = false) {
+  try {
+    const { fragment } = renderMarkdown(chatTree(parseMarkdown(text), links), {
+      path: "", boundary: "", signal,
+    });
+    if (links) {
+      for (const p of fragment.querySelectorAll("p"))
+        p.className = "w-full min-w-0";
+      for (const code of fragment.querySelectorAll("code")) {
+        code.classList.add("[overflow-wrap:anywhere]");
+        if (!code.closest("pre")) code.classList.add("bg-koma-active");
+      }
+    }
+    box.replaceChildren(fragment);
+  } catch {
+    box.textContent = text;
+  }
 }
 
 export function ChatMarkdown(props: { text: string; report?: boolean }) {
@@ -61,22 +80,7 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
     (text) => {
       const controller = new AbortController();
       setCopied("");
-      try {
-        const { fragment } = renderMarkdown(chatTree(parseMarkdown(text)), {
-          path: "",
-          boundary: "",
-          signal: controller.signal,
-        });
-        for (const p of fragment.querySelectorAll("p"))
-          p.className = "w-full min-w-0";
-        for (const code of fragment.querySelectorAll("code")) {
-          code.classList.add("[overflow-wrap:anywhere]");
-          if (!code.closest("pre")) code.classList.add("bg-koma-active");
-        }
-        box.replaceChildren(fragment);
-      } catch {
-        box.textContent = text;
-      }
+      renderChatText(box, text, controller.signal, true);
       if (props.report) {
         const measure = () =>
           setLong(
