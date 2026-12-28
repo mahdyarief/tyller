@@ -147,6 +147,11 @@ impl Protocol {
         match kind {
             "stream_event" => {
                 let e = &v["event"];
+                match e["type"].as_str() {
+                    Some("message_start") => self.meter.start(),
+                    Some("message_stop") => self.meter.finish(),
+                    _ => (),
+                }
                 if e["type"] == "content_block_start" || e["type"] == "content_block_stop" {
                     self.streaming = None;
                 }
