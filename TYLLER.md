@@ -12,6 +12,8 @@ Tyller loads `TYLLER.md` from the workspace root as agent memory (similar to AGE
 - Frontend checks: `pnpm lint`, `pnpm check-types`, `pnpm test`
 - Rust checks: `cd src-tauri && cargo clippy --all-targets --locked -- -D warnings`, `cd src-tauri && cargo nextest run --locked` (local fallback: `cargo test --locked`)
 
+Before implementing a new feature or wiring it up, agree with the user on expected behavior, scope and edge cases.
+
 ## Quality bar
 
 Production-grade or it does not ship. Every change is judged against all of these, not just "it works":
