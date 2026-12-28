@@ -300,6 +300,10 @@ fn a_program_on_path_is_found_and_a_made_up_one_is_not() {
 
 #[test]
 fn permissions_follow_host_defaults_overrides_and_workspace_on_resume() {
+    assert_eq!(
+        Settings::default().agent_preferences("codex", false).0,
+        AgentPermission::Full
+    );
     use crate::modules::agent_resume::resume_line_for;
     use tyller_state::workspace::AgentSessionRef;
     let stored = json!({"interactive":"full","workers":"ask","overrides":{

@@ -153,7 +153,7 @@ impl super::Settings {
         } else {
             own.and_then(|a| a.interactive)
                 .or_else(|| stored.and_then(|s| s.interactive))
-                .unwrap_or(AgentPermission::Ask)
+                .unwrap_or(AgentPermission::Full)
         };
         let arguments = own.map(|a| &a.arguments).or_else(|| {
             stored?

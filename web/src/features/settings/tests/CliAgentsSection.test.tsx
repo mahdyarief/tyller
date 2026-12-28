@@ -223,7 +223,7 @@ it("previews inherited modes for a new custom agent and warns only on Automatic"
   type(dialogField("e.g. aider --model sonnet"), "opencode");
   await dialog.findByText("opencode --auto");
   expect(commands.agentLaunchPreview).toHaveBeenCalledWith(
-    expect.stringMatching(/^custom-/), "opencode", "", "local", "ask", "full",
+    expect.stringMatching(/^custom-/), "opencode", "", "local", "full", "full",
   );
   expect(briefLabel()).toBe("Automatic: Tyller types it in");
   const warning =
@@ -424,7 +424,7 @@ it("lets a full-access /app/ device add, edit, toggle and reset agents", async (
 
 it("shows both defaults, saves an override and identifies explicit permissions", async () => {
   const view = open();
-  expect(view.getByRole("button", { name: /Agents you open/ }).textContent).toContain("Ask");
+  expect(view.getByRole("button", { name: /Agents you open/ }).textContent).toContain("Full access");
   expect(view.getByRole("button", { name: /Workers/ }).textContent).toContain("Full access");
   fireEvent.click(view.getAllByRole("button", { name: "Edit" })[1]);
   flush();
