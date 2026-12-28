@@ -398,6 +398,7 @@ pub(super) fn approve_member(
                 paste: (launches[i].manual || kept.is_some()).then(|| members[i].brief.clone()),
                 handed: None,
                 watched: false,
+                output: Default::default(),
                 wait: None,
                 paste_state: (launches[i].auto && kept.is_none()).then_some("typing"),
                 coordinator: coordinator.clone(),

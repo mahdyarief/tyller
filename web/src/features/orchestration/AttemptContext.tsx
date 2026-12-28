@@ -22,10 +22,10 @@ export function AttemptContext(props: Props) {
     const { current, history } = props.attempts;
     const item = current ?? (!props.opened && history[0]);
     if (!item) return "";
-    const parts = [conversationLabel(item.conversation)];
+    const parts = props.opened ? [conversationLabel(item.conversation)] : [];
     if (item.retryOf) parts.unshift("Retry");
     if (!current) parts.unshift("Last available");
-    if (item.run && item.updatedAt !== undefined)
+    if (props.opened && item.run && item.updatedAt !== undefined)
       parts.push(`Updated ${formatTaskTime(item.updatedAt, now(), false)}`);
     if (!props.opened && item.report && !props.note?.includes(item.report))
       parts.push(`Report: ${item.report}`);
@@ -35,7 +35,7 @@ export function AttemptContext(props: Props) {
   return (
     <>
       <Show when={summary()}>
-        {(line) => <p class="ml-9 min-w-0 truncate text-koma-dim">{line()}</p>}
+        {(line) => <p class={props.opened ? "ml-9 min-w-0 break-words text-koma-dim" : "min-w-0 truncate text-koma-dim"}>{line()}</p>}
       </Show>
       <Show when={history().length}>
         <section class="ml-9 min-w-0" aria-label="Previous attempts">

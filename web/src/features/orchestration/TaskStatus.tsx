@@ -1,3 +1,4 @@
+import { TaskPill } from "./TaskPill";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
@@ -77,17 +78,17 @@ export function MenuOpenWatcher(props: {
   return null;
 }
 
-export function StatusText(props: { status: TaskStatus }) {
+export function StatusText(props: { status: TaskStatus; label?: string }) {
   return (
-    <span class={`inline-flex items-center gap-1 ${COLORS[props.status]}`}>
-      <StatusIcon status={props.status} />
-      <span>{statusLabel(props.status)}</span>
+    <span data-status={props.status}>
+      <TaskPill label={props.label ?? statusLabel(props.status)} />
     </span>
   );
 }
 
 export default function StatusMenu(props: {
   task: TaskItem;
+  pill?: string;
   disabled?: boolean;
   /** Why choosing Canceled is not possible, when it is not. */
   cancelBlocked?: string;
@@ -107,7 +108,8 @@ export default function StatusMenu(props: {
           <Button
             id={triggerId}
             variant="ghost"
-            size="icon-sm"
+            size="sm"
+            class="px-0 max-sm:min-h-11 max-sm:items-start max-sm:pt-0.5"
             aria-haspopup="menu"
             aria-expanded={open() ? "true" : "false"}
             aria-controls={open() ? id : undefined}
@@ -117,7 +119,7 @@ export default function StatusMenu(props: {
             onClick={toggle}
             onKeyDown={onKeyDown}
           >
-            <StatusIcon status={props.task.status} />
+            <StatusText status={props.task.status} label={props.pill} />
           </Button>
         </>
       )}

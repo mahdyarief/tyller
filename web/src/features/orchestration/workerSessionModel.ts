@@ -172,6 +172,8 @@ export type Run = {
   byHand?: boolean;
   startedAt?: number;
   updatedAt?: number;
+  /** Last PTY output in Unix ms, only while the host confirms silence. */
+  quietSince?: number;
   child?: boolean;
   reach?: Reach;
   messages?: WorkerMessage[];

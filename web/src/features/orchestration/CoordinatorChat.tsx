@@ -1,3 +1,4 @@
+import { createMinuteClock } from "./TaskRowModel";
 import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
@@ -69,6 +70,7 @@ function Conversation(props: CoordinatorChatProps) {
     records: [],
     nextBefore: null,
   });
+  const now = createMinuteClock();
   const entries = createMemo(() => rows(history().records));
   const [setup, setSetup] = createSignal(false);
   const [ready, setReady] = createSignal(false);
@@ -390,7 +392,7 @@ function Conversation(props: CoordinatorChatProps) {
                     fill={(text) => { setDraft(text); composer?.focus(); }} />
                 }
               >
-                {(row) => <HistoryRow memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                {(row) => <HistoryRow now={now} memory={memory} agents={access()?.agents} row={row()} session={props.session}
                   activity={current().activeTurn === row().record.turn ? (change()?.activationEpoch === scope.activationEpoch && change()?.revision === current().change.revision ? change()?.activity : current().change.activity) : undefined}
                   review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
                   resume={canSend() && !current().activeTurn ? (r) => void request({kind:"continueWorker",task:r.task,seq:r.seq,generation:current().change.generation}).catch(()=>setNotice("Review unavailable. Check the task and try again.")).finally(refresh) : undefined}
@@ -443,7 +445,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
             </Show>
-            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] items-center gap-1 rounded-lg border border-koma-border bg-koma-bg p-1 focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <div class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,38%)_minmax(0,1fr)_auto] coordinator-composer items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <MessageInput inputRef={el => { composer = el; }}
                   draft={draft()} edit={setDraft} phone={phone}
@@ -467,7 +469,7 @@ function Conversation(props: CoordinatorChatProps) {
               </Show>
               <div class="order-last col-start-3 ml-auto flex items-center gap-1">
                 <Show when={canSend() && !retry() && !hold() && (busy() || current().activeTurn)}>
-                  <span class="text-koma-dim">{busy() ? "Confirming…" : "Type to queue"}</span>
+                  <span class="text-koma-dim max-sm:sr-only">{busy() ? "Confirming…" : "Type to queue"}</span>
                 </Show>
                 <Show when={canStop()}>
                   <MessageButton stop label="Stop reply" disabled={!active() || busy()} run={() => void mutate(true)} />

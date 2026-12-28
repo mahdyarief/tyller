@@ -7,7 +7,7 @@ import type {
 
 export const turnStatus = {
   accepted: "Waiting",
-  queued: "Waiting",
+  queued: "Queued",
   running: "Working",
   awaitingApproval: "Awaiting approval",
   completed: "",
@@ -141,7 +141,7 @@ export type HistoryEntry = {
   state?: Turn["state"];
   reason?: string | null;
   started?: number;
-  showAgent?: boolean;
+  answeredAt?: number;
   previousFailure?: boolean;
   worker?: Worker;
   title?: string;
@@ -220,6 +220,7 @@ export function rows(records: RecordItem[]) {
       row.user = item.text;
     } else if (item.kind === "assistant") {
       if (item.text) {
+        row.answeredAt ??= record.timestampMs;
         row.answer ??= [];
         row.answer.push(item.text);
       }
@@ -234,7 +235,6 @@ export function rows(records: RecordItem[]) {
     if (item.kind !== "user" && item.kind !== "assistant")
       row.events.push(record);
   }
-  let previous: RecordItem["engine"] | undefined;
   for (const row of result) {
     if (row.state === "failed" || row.state === "uncertain" || row.state === "cancelled")
       row.previousFailure = row !== lastTurn;
@@ -246,8 +246,6 @@ export function rows(records: RecordItem[]) {
           (row.state === "completed" || !row.state);
         row.answer = [text.replace(marker, "")];
       }
-      row.showAgent = previous !== row.record.engine;
-      previous = row.record.engine;
     }
   }
   return result;

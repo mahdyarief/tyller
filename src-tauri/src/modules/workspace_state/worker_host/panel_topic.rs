@@ -57,7 +57,7 @@ impl Workers {
                     (&r.report, file, &r.talk.checkout),
                     mail,
                     child,
-                    (r.paste_state, r.is_free()),
+                    (r.paste_state, r.is_free(), r.quiet_since()),
                     r.reach(&self.contacts, now),
                 )
             })
@@ -160,7 +160,7 @@ impl Workers {
                     .live
                     .values()
                     .filter(|r| r.space == *space && !r.hidden)
-                    .filter_map(|r| r.reach_wake(&self.contacts, now))
+                    .filter_map(|r| earliest(r.reach_wake(&self.contacts, now), r.output_wake()))
                     .min();
                 let bot = self.bots.get(space).and_then(|b| {
                     b.proposals

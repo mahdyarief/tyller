@@ -105,7 +105,8 @@ fn reuse_until_a_nested_file_changes() {
         copy.parent().unwrap().metadata().unwrap().mode() & 0o777,
         0o700
     );
-    fs::write(&entry, "evil").unwrap();
+    // Another size: two writes in one clock tick share a ctime.
+    fs::write(&entry, "tampered").unwrap();
     assert!(verified(&mut slot, &node, &pkg, &digest).is_err());
     assert_eq!(fs::read(copy.join("dist/cli.mjs")).unwrap(), b"good");
     drop(slot);

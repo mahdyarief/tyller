@@ -100,11 +100,11 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
     },
   );
   return (
-    <div class="min-w-0 max-w-full text-xs">
+    <div class={`relative min-w-0 max-w-full pr-9 ${props.report ? "text-xs" : "text-sm leading-relaxed text-koma-fg"}`}>
       <div
         ref={box}
         class={
-          "min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_code]:bg-koma-active [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_th]:border [&_td]:px-2 [&_th]:px-2 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[13px] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold" +
+          "min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_code]:bg-koma-active [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_th]:border [&_td]:px-2 [&_th]:px-2 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[1.05em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold" +
           (long() && !expanded() ? " max-h-24 overflow-hidden" : "")
         }
       />
@@ -121,7 +121,7 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
         </Show>
         <button
           type="button"
-          class="hit-area relative ml-auto grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-foreground"
+          class="hit-area absolute right-0 top-0 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-foreground"
           aria-label={copyLabel()}
           title={copyLabel()}
           onClick={copy}

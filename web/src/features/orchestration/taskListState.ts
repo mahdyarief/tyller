@@ -1,5 +1,6 @@
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { quietWorker } from "./workerStatus";
+import { createMemo, createEffect, createSignal, onCleanup } from "solid-js";
 import { continueRow, createMinuteClock, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
 
@@ -17,7 +18,7 @@ function awaitingReview(task: TaskItem) {
     task.note === "Reported, coordinator checks it";
 }
 
-export function taskGroup(task: TaskItem) {
+function groupOf(task: TaskItem) {
   return task.status === "waiting" && awaitingReview(task) ? "needs_you" : task.status;
 }
 
@@ -139,7 +140,7 @@ export function createTaskListState(props: TasksPageProps) {
       .runs()
       .filter(
         (run) =>
-          run.status === "question" ||
+          quietWorker(run) || run.status === "question" ||
           (run.status === "waiting_paste" && !isTypingPaste(run)),
       )
       .map(runTask);
@@ -155,7 +156,7 @@ export function createTaskListState(props: TasksPageProps) {
       .runs()
       .filter(
         (run) =>
-          run.status !== "question" &&
+          !quietWorker(run) && run.status !== "question" &&
           !DONE_RUN_STATES.has(run.status) &&
           (run.status !== "waiting_paste" || isTypingPaste(run)),
       )
@@ -178,6 +179,12 @@ export function createTaskListState(props: TasksPageProps) {
   }
 
   const liveTasks = () => tasks() ?? [];
+  const byRun = createMemo(() => new Map(session.runs().map(run => [run.runId, run])));
+  const taskGroup = (task: TaskItem) => {
+    const id = task.runs?.at(-1);
+    if (id && quietWorker(byRun().get(id), task)) return "needs_you";
+    return groupOf(task);
+  };
   const openGroup = (status: string) => {
     const list = liveTasks().filter(
       (task) =>
@@ -250,6 +257,7 @@ export function createTaskListState(props: TasksPageProps) {
     setClosedOpen,
     setOpened,
     closedTasks,
+    taskGroup,
     openGroup,
     setMenuIds,
     neverRan,

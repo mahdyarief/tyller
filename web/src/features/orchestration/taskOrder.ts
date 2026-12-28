@@ -1,10 +1,10 @@
 import { createEffect, untrack } from "solid-js";
 import type { TaskItem } from "./WorkerPanel";
-import { GROUPS, taskGroup } from "./taskListState";
+import { GROUPS } from "./taskListState";
 import type { createTaskListState } from "./taskListState";
 
 export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListState>) {
-  const { setOrder, holdsBox, buildOrder, plannedLimit, closedOpen, locked, liveTasks, order, session, setClosedOpen, setOpened } = taskState;
+  const { taskGroup, setOrder, holdsBox, buildOrder, plannedLimit, closedOpen, locked, liveTasks, order, session, setClosedOpen, setOpened } = taskState;
 
   function setOrderKeepingPlace(next: string[]) {
     const active = document.activeElement;

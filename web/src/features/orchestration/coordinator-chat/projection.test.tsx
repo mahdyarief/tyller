@@ -49,10 +49,13 @@ it("keeps one message through queue, streaming, replacement and completion", asy
     event(1, { kind: "user", text: "Help", fingerprint: "private" }),
     turn(2, "queued"),
   ];
-  const update = mount(start);
+  const update = mount(start, {
+    runs: () => [{ status: "running", title: "Other work" }],
+  } as unknown as WorkerSession);
+  expect(screen.getByRole("status").parentElement?.textContent).toContain("Help");
   const first = screen.getByRole("article");
   expect(screen.getByRole("status").textContent).toContain(
-    "Waiting for Codex…",
+    "Queued",
   );
   const running = [
     ...start,
@@ -106,7 +109,7 @@ it("reassembles only the latest cumulative batch across pages", () => {
   ).toBe("ef");
 });
 
-it("shows agent changes once and handles interleaved turns", () => {
+it("labels each reply and handles interleaved turns", () => {
   mount([
     turn(1, "running"),
     { ...turn(2, "queued"), turn: "second" },
@@ -114,7 +117,7 @@ it("shows agent changes once and handles interleaved turns", () => {
     { ...record(4, "Second"), turn: "second" },
     { ...record(5, "Third"), turn: "third", engine: "claude", model: "secret" },
   ]);
-  expect(screen.getAllByText("Codex")).toHaveLength(1);
+  expect(screen.getAllByText("Codex")).toHaveLength(2);
   expect(screen.getByText("Claude Code")).toBeTruthy();
   expect(screen.queryByText(/secret/)).toBeNull();
   expect(screen.queryByRole("status")).toBeNull();
@@ -127,12 +130,12 @@ it("distinguishes incompatible commands from a CLI startup failure", () => {
   expect(screen.getByRole("alert").textContent).toContain("CLI runs in a terminal");
 });
 
-it("keeps recovery next to the failed reply and collapses it on a later turn", () => {
+it("keeps recovery next to the failed reply and retains it on a later turn", () => {
   const failure = [turn(1, "failed", "login_required")];
   const update = mount(failure);
   expect(screen.getByRole("alert").textContent).toContain("Sign in to Codex");
   update([...failure, { ...turn(2, "uncertain"), turn: "next" }]);
-  expect(screen.queryByText(/Sign in/)).toBeNull();
+  expect(screen.getByText(/Sign in/).closest("details")).toBeNull();
   expect(screen.getByText("Earlier reply failed")).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toContain("Check history");
   expect(screen.queryByRole("button")).toBeNull();
@@ -159,10 +162,11 @@ it("updates one task through approval, running, question and a retry without sta
   expect(screen.getByText(/Waiting for approval/)).toBeTruthy();
   change("");
   flush();
-  expect(screen.getByText("Claude Code · Running")).toBeTruthy();
+  expect(screen.getByText("Claude Code")).toBeTruthy();
+  expect(screen.getByText("Running")).toBeTruthy();
   change("question");
   update([...initial, report(2, "helper · question · Which file?", "one")]);
-  expect(screen.getByText(/Needs answer/)).toBeTruthy();
+  expect(screen.getByText("Question")).toBeTruthy();
   expect(screen.getByText("Which file?")).toBeTruthy();
   fireEvent.click(screen.getByText("Open task"));
   const terminal = screen.getByText("Open terminal");
@@ -202,6 +206,17 @@ it("retains offline report text across exit and task updates without inventing l
   expect(card.textContent).toContain("Exported · 4 files\nAll checked");
   expect(card.textContent).not.toContain("private-run");
   expect(screen.getByText("Terminal closed")).toBeTruthy();
-  expect(screen.getByText("Finished")).toBeTruthy();
+  expect(screen.getByText("Done")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Open terminal|Open task/ })).toBeNull();
+});
+
+it("folds routine steps but keeps approvals and failed operations visible", () => {
+  mount([
+    event(1, { kind: "effectStarted", operation: "assign" }),
+    event(2, { kind: "effectEnded", operation: "assign", success: false }),
+    turn(3, "awaitingApproval"),
+  ]);
+  expect(screen.getByText("1 step").closest("details")?.open).toBe(false);
+  expect(screen.getByText("Waiting for approval").closest("details")).toBeNull();
+  expect(screen.getByText(/Failed · assign/).closest("details")).toBeNull();
 });

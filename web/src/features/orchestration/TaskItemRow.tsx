@@ -80,7 +80,7 @@ export function taskLiveRun(task: TaskItem, runs: Run[]): Run | undefined {
 
 export function TaskItemRow(props: TaskItemRowProps) {
   const rowState: ReturnType<typeof createTaskItemRow> = createTaskItemRow(props);
-  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, noteText, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, resultOpen, reportText, artifactPath, lastFinished, waitingBrief, onlyCopy, showViewResult, setResultOpen, reach } = rowState;
+  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, noteText, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, resultOpen, reportText, artifactPath, lastFinished, waitingBrief, showViewResult, setResultOpen, reach } = rowState;
 
   return (
     <article
@@ -88,20 +88,36 @@ export function TaskItemRow(props: TaskItemRowProps) {
         rowState.rowRef = el;
       }}
       data-task-id={task().id}
-      class="flex min-w-0 flex-col gap-1"
+      class={`flex min-w-0 flex-col gap-1 rounded-lg px-3 py-2 ${task().status === "done" || task().status === "canceled" ? "text-koma-dim" : "bg-koma-hover"}`}
     >
       <div class="agents-task-head min-w-0">
-        <div class="self-center">
+        <button
+          type="button"
+          class="col-start-1 row-start-1 flex max-sm:min-h-11 max-sm:justify-end min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-koma-accent flex-col items-start justify-center gap-0 py-1 text-left leading-[18px]"
+          aria-expanded={props.opened ? "true" : "false"}
+          onClick={() => props.onToggleOpened?.()}
+        >
+          <strong data-task-title class="w-full text-[13px] font-bold [overflow-wrap:anywhere]" title={title()}>
+            {title()}
+          </strong>
+          <Show when={props.opened || newest()?.free}>
+            <span data-task-meta class="w-full break-words text-koma-dim">
+              {meta()}
+            </span>
+          </Show>
+        </button>
+        <div class="col-start-1 row-start-2 justify-self-start">
           <Show
             when={session.catalog()?.canSetStatus === true}
             fallback={
-              <span class="flex min-h-11 min-w-11 shrink-0 items-center justify-center px-1">
-                <StatusText status={task().status} />
+              <span class="flex min-h-7 items-center">
+                <StatusText status={task().status} label={rowState.pill()} />
               </span>
             }
           >
             <StatusMenu
               task={task()}
+              pill={rowState.pill()}
               disabled={session.busy()}
               cancelBlocked={cancelBlocked()}
               onPick={pickStatus}
@@ -109,24 +125,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
             />
           </Show>
         </div>
-        <button
-          type="button"
-          class="flex min-w-0 flex-col items-start justify-center gap-0 py-1 text-left leading-[18px]"
-          aria-expanded={props.opened ? "true" : "false"}
-          onClick={() => props.onToggleOpened?.()}
-        >
-          <strong data-task-title class="w-full truncate" title={title()}>
-            {title()}
-          </strong>
-          <span
-            data-task-meta
-            class="w-full truncate text-koma-dim"
-            title={meta()}
-          >
-            {meta()}
-          </span>
-        </button>
-        <div class="self-center">
+        <div class="col-start-2 row-start-1 row-span-2 self-start">
           <Show when={hasActions()}>
             <DropdownMenu
               label={`More: ${title()}`}
@@ -242,9 +241,9 @@ export function TaskItemRow(props: TaskItemRowProps) {
           {(text) => (
             <p
               data-task-note
-              class={`col-start-2 col-end-4 min-w-0 whitespace-pre-wrap break-words ${
+              class={`col-span-full min-w-0 whitespace-pre-wrap break-words ${
                 task().status === "needs_you"
-                  ? "text-amber-600 dark:text-amber-400"
+                  ? "text-amber-900 dark:text-amber-200"
                   : "text-koma-dim"
               }`}
             >
@@ -253,7 +252,9 @@ export function TaskItemRow(props: TaskItemRowProps) {
           )}
         </Show>
       </div>
-      <Checkout session={session} value={task().checkout ?? newest()?.checkout} />
+      <Show when={props.opened || rowState.checkoutWarning()}>
+        <Checkout session={session} value={task().checkout ?? newest()?.checkout} />
+      </Show>
       <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
         <Button size="sm" variant="outline" onClick={() => {
           const tab = newest()?.tabId;
@@ -424,41 +425,6 @@ export function TaskItemRow(props: TaskItemRowProps) {
                 }}
               >
                 Open tab
-              </Button>
-            </Show>
-            <Show when={!onlyCopy() && stopRun()}>
-              {(run) => (
-                <Button
-                  variant="outline"
-                  disabled={session.busy()}
-                  onClick={() => stopWorker(run())}
-                >
-                  Stop worker
-                </Button>
-              )}
-            </Show>
-            <Show when={!onlyCopy() && newest()?.canTakeover}>
-              <Button
-                variant="outline"
-                disabled={session.busy()}
-                onClick={() => {
-                  const run = newest();
-                  if (run) move("takeover", run);
-                }}
-              >
-                Take over
-              </Button>
-            </Show>
-            <Show when={newest()?.canReturn}>
-              <Button
-                variant="outline"
-                disabled={session.busy()}
-                onClick={() => {
-                  const run = newest();
-                  if (run) move("returnRun", run);
-                }}
-              >
-                Return to coordinator
               </Button>
             </Show>
             <Show when={showViewResult()}>

@@ -5,7 +5,7 @@ import { createEffect } from "solid-js";
 
 export function messageLayout(width: number, height: number, line: number) {
   return {
-    footer: width < 12 * line || height > line,
+    footer: width < 8 * line || height > line,
     height: Math.max(line, Math.min(height, 8 * line)),
   };
 }
@@ -73,7 +73,7 @@ export function MessageButton(props: {
   return (
     <Button
       size="icon"
-      class="max-sm:size-11"
+      class={props.stop || props.disabled ? "max-sm:size-11" : "max-sm:size-11 bg-koma-accent text-koma-bg hover:bg-koma-accent/90 motion-reduce:transition-none"}
       variant={props.stop ? "secondary" : "default"}
       title={props.label}
       disabled={props.disabled}

@@ -139,6 +139,7 @@ struct Live {
     title: String,
     started_at: u64,
     updated_at: u64,
+    output: OutputActivity,
     owner_session: String,
     coordinator: Option<Owner>,
     role: Option<String>,

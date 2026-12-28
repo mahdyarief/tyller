@@ -2,7 +2,56 @@
 
 use super::*;
 
+const QUIET_MS: u64 = 120_000;
+
+#[derive(Default)]
+pub(super) enum OutputActivity {
+    #[default]
+    Unknown,
+    CheckAt(u64),
+    QuietSince(u64),
+}
+
 impl Live {
+    fn monitors_output(&self) -> bool {
+        !self.hidden
+            && run_status(self) == "running"
+            && !self.wait.as_ref().is_some_and(snapshot::RunWait::pending)
+    }
+
+    /// True when the next output must wake the panel instead of a deadline.
+    pub(super) fn observe_output(&mut self, last: Option<u64>, now: u64) -> bool {
+        self.output = OutputActivity::Unknown;
+        if !self.monitors_output() {
+            return false;
+        }
+        // A reused terminal can still carry the previous assignment's timestamp.
+        let Some(since) = last.filter(|at| *at >= self.started_at) else {
+            return true;
+        };
+        let check = since.saturating_add(QUIET_MS);
+        if now < check {
+            self.output = OutputActivity::CheckAt(check);
+            return false;
+        }
+        self.output = OutputActivity::QuietSince(since);
+        true
+    }
+
+    pub(super) fn quiet_since(&self) -> Option<u64> {
+        match self.output {
+            OutputActivity::QuietSince(at) if self.monitors_output() => Some(at),
+            _ => None,
+        }
+    }
+
+    pub(super) fn output_wake(&self) -> Option<u64> {
+        match self.output {
+            OutputActivity::CheckAt(at) => Some(at),
+            _ => None,
+        }
+    }
+
     pub(super) fn is_freebuff(&self) -> bool {
         self.seen_freebuff || tyller_state::settings::starts_freebuff(&self.provider, &self.ran)
     }

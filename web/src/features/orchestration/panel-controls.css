@@ -51,7 +51,7 @@
 
 .agents-ui .agents-task-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 8px;
   row-gap: 0;
   align-items: center;
@@ -112,5 +112,13 @@
     min-height: 44px;
     border-radius: inherit;
     transform: translate(-50%, -50%);
+  }
+}
+
+/* Keep the selected agent legible beside a single-line draft.
+   The full model remains in the picker and its accessible label. */
+@media (width < 40rem) {
+  .coordinator-composer button[aria-haspopup="dialog"] > span.truncate.text-koma-dim {
+    display: none;
   }
 }

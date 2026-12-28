@@ -134,9 +134,9 @@ it.each([
   ["running", "Running"],
   ["waiting_paste", "Needs attention"],
   ["manual", "Needs attention"],
-  ["question", "Needs answer"],
+  ["question", "Question"],
   ["failed", "Failed"],
-  ["complete", "Finished"],
+  ["complete", "Done"],
   ["exit", "Worker exited without a report"],
   ["person", "Stopped"],
 ])("shows worker state %s without re-sending", (status, label) => {
@@ -213,4 +213,43 @@ it("shows a manual continuation only when a report is pending without a review",
     paused: true,
     reviewing: false,
   });
+});
+
+it("uses only host-confirmed silence and clears the banner on resumed output", () => {
+  const now = Date.now();
+  const [quietSince, output] = createSignal<number>();
+  const focus = vi.fn();
+  const session = {
+    props: { openChatTask: vi.fn() },
+    catalog: () => ({ tasks: [{id: 1, runs: ["a"], status: "in_progress"}] }),
+    focus,
+    runs: () => [{
+      runId: "a", status: "running", startedAt: now - 600000,
+      updatedAt: now - 600000, quietSince: quietSince(), tabId: 7,
+    }],
+  } as unknown as WorkerSession;
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  render(() => <TaskCard session={session} row={{ worker, seq: 1, record: record(1, ""), events: [] }} />);
+  expect(screen.getByText("Running")).toBeTruthy();
+  output(now - 120000);
+  flush();
+  expect(screen.getByText("Needs check")).toBeTruthy();
+  expect(screen.getByText("No terminal output for 2 min. Check the terminal for a prompt.")).toBeTruthy();
+  expect(screen.getByText("Open task").parentElement).toBe(screen.getByText("Open terminal").parentElement);
+  fireEvent.click(screen.getByText("Open terminal"));
+  expect(focus).toHaveBeenCalledWith(7);
+  output(undefined);
+  flush();
+  expect(screen.getByText("Running")).toBeTruthy();
+  expect(screen.queryByText(/No terminal output/)).toBeNull();
+});
+
+it("keeps Open task beside the finished title without an empty action row", () => {
+  const session = {
+    props: { openChatTask: vi.fn() }, runs: () => [],
+    catalog: () => ({tasks: [{ id: 1, title: "Study", status: "done" }]}),
+  } as unknown as WorkerSession;
+  const worker = { kind: "worker", run: "", task: "1", summary: "" } as const;
+  render(() => <TaskCard session={session} row={{ worker, seq: 1, record: record(1, ""), events: [] }} />);
+  expect(screen.getByText("Open task").parentElement).toBe(screen.getByText("Study").parentElement);
 });

@@ -183,7 +183,7 @@ it("distinguishes progress from the system review note and ignores lookalike hum
     },
     { runs: [run] },
   );
-  expect(view.getByText("Waiting for worker")).toBeTruthy();
+  expect(view.queryByText("Waiting for worker")).toBeNull();
   expect(view.queryByText("Review result")).toBeNull();
 });
 

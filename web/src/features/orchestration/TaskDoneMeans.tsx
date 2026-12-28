@@ -4,7 +4,7 @@ export function TaskDoneMeans(props: { text?: string }) {
   return (
     <Show when={props.text}>
       {(text) => (
-        <p class="col-start-2 col-end-4 min-w-0 [overflow-wrap:anywhere]">
+        <p class="col-span-full min-w-0 [overflow-wrap:anywhere]">
           <strong>Done means</strong> {text()}
         </p>
       )}
