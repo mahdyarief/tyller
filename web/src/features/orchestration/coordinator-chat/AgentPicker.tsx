@@ -23,7 +23,7 @@ const reasons: Record<Exclude<ChatReason, "installChanged">, string> = {
 };
 
 const sandbox: Record<string, string> = {
-  kilo: "Kilo uses only the anonymous free route on its public model gateway, without your local profile. Requires private procfs.",
+  kilo: "Kilo uses free models on its public model gateway without login. Providers may train on your prompts.",
   antigravity: "agy uses its own file login and Google Cloud Code and OAuth only. No shared server or system keyring.",
   commandcode: "CommandCode uses pinned Node, read-only package files, its own login and api.commandcode.ai only.",
   openclaude: "OpenClaude uses pinned Node and read-only package files, the active CLI provider or the default Anthropic login.",
@@ -96,7 +96,7 @@ export function AgentPicker(props: {
     }
   }
   const missingFreeModel = () => draft().agentId === "kilo" && !loading() && !catalog().length;
-  const models = () => {
+  const models = createMemo(() => {
     if (missingFreeModel()) return [];
     const options = [
       { value: "", label: "CLI default" },
@@ -106,7 +106,7 @@ export function AgentPicker(props: {
     if (id && !options.some((m) => m.value === id))
       options.push({ value: id, label: id });
     return options;
-  };
+  });
   return (
     <Popover
       label="Agent and model"
@@ -140,8 +140,8 @@ export function AgentPicker(props: {
     >
       {(close) => (
         <>
-          <strong class="px-2.5 pt-1">Agent and model</strong>
-          <p class="px-2.5 text-koma-dim">Applies to your next message. Current work continues.</p>
+          <strong class="px-2.5 pt-1 [@media(max-height:480px)]:sr-only">Agent and model</strong>
+          <p class="px-2.5 text-koma-dim [@media(max-height:480px)]:sr-only">Applies to your next message. Current work continues.</p>
           <ChoiceList label="Agent" value={draft().agentId} options={options()}
             change={(id) => void load(id)} />
           <Show when={agent()?.available && draft().agentId === "opencode"}>
@@ -151,9 +151,13 @@ export function AgentPicker(props: {
             {(note) => <p class="px-2.5 text-koma-dim">{note()}</p>}
           </Show>
           <div class="border-t border-border">
-            <ChoiceList label="Model" disabled={loading() || !agent()?.available}
-              value={draft().modelId ?? ""} options={models()}
-              change={(id) => setDraft({ ...draft(), modelId: id || null })} />
+            <Show keyed when={draft().agentId}>
+              {(agentId) => (
+                <ChoiceList label="Model" disabled={loading() || !agent()?.available}
+                  value={draft().modelId ?? ""} options={models()}
+                  change={(id) => setDraft({ agentId, modelId: id || null })} />
+              )}
+            </Show>
           </div>
           <Show when={loading()}><p role="status">Loading models…</p></Show>
           <Show when={missingFreeModel()}>
@@ -167,7 +171,7 @@ export function AgentPicker(props: {
               Refresh models
             </Button>
           </Show>
-          <div class="flex flex-wrap justify-end gap-2">
+          <div class="sticky bottom-0 flex shrink-0 flex-wrap justify-end gap-2 bg-popover">
             <Button variant="ghost" onClick={close}>
               Cancel
             </Button>

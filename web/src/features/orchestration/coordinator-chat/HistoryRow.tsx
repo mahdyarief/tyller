@@ -5,7 +5,7 @@ import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createEffect, createMemo, createSignal, For, lazy, Loading, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
 import { failureLabel, groupedFailures, turnSteps } from "./steps";
-import { name, rateLimitMessage } from "./Engine";
+import { kiloUnavailable, name, rateLimitMessage } from "./Engine";
 import { reviewing } from "../ApprovalBar";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { TaskCard } from "./Events";
@@ -208,6 +208,7 @@ export function HistoryRow(
     if (reason === "effect_uncertain") return recovery(reason, agent());
     if (row().state === "uncertain")
       return "Reply interrupted. Check history and Tasks before continuing.";
+    if (reason === "model_unavailable" && row().record.engine === "kilo") return kiloUnavailable;
     const detail = (reason === "quota_exhausted" ? rateLimitMessage(row().record.engine) : undefined)
       ?? recovery(reason, agent());
     return !row().answer &&
