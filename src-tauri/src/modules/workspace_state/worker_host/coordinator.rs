@@ -274,6 +274,7 @@ pub(super) fn list_off(
 pub(super) fn list_extra(ctx: &ListCtx<'_>) -> Value {
     let mut value = json!({
         "canStart": ctx.manage && ctx.permissions.allows(Permission::Approve),
+        "access": if ctx.team.full_access() {"full"} else {"limited"},
         "approval": ctx.team.approval_mode().as_str(),
         "canSetApproval": super::allow::may_set_approval(ctx.manage, ctx.permissions),
     });
