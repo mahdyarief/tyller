@@ -54,12 +54,14 @@ pub(super) fn digest(generation: u64, text: &str, ids: &[String]) -> Result<Stri
 fn directory(dir: &Path, create: bool) -> Result<PathBuf, String> {
     let path = dir.join("media");
     if create && !path.try_exists().map_err(|_| MISSING)? {
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
             use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
+            let mut private = builder;
+            private.mode(0o700);
+            private
+        };
         builder
             .create(&path)
             .and_then(|_| disk::sync(dir))
