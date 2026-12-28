@@ -132,11 +132,11 @@ pub fn parse_magic_dns(status_json: &str) -> Option<String> {
 }
 
 /// This machine's MagicDNS name, which is what the browser opens.
-pub async fn magic_dns() -> Result<String, String> {
+pub(super) async fn magic_dns() -> Result<Option<String>, String> {
     magic_dns_from(TAILSCALE.as_ref(), STATUS_TIMEOUT).await
 }
 
-async fn magic_dns_from(program: &OsStr, timeout: Duration) -> Result<String, String> {
+async fn magic_dns_from(program: &OsStr, timeout: Duration) -> Result<Option<String>, String> {
     let program = program.to_os_string();
     let status = tauri::async_runtime::spawn_blocking(move || {
         capture::run(
@@ -167,8 +167,7 @@ async fn magic_dns_from(program: &OsStr, timeout: Duration) -> Result<String, St
             text
         });
     }
-    parse_magic_dns(&String::from_utf8_lossy(&status.stdout))
-        .ok_or_else(|| "Tailscale did not report a DNS name for this machine.".to_string())
+    Ok(parse_magic_dns(&String::from_utf8_lossy(&status.stdout)))
 }
 
 /// Claims `https://<magic dns>/` for the listener behind `target`, or adopts
@@ -343,13 +342,13 @@ mod tests {
             tauri::async_runtime::block_on(magic_dns_from(program.as_ref(), timeout))
         };
         let long = Duration::from_secs(20);
+        assert_eq!(ask(r#"echo '{"Self":{}}'"#, long), Ok(None));
         assert_eq!(
             ask(
                 r#"[ "$*" = "status --json" ] && echo '{"Self":{"DNSName":"box.tail1.ts.net."}}'"#,
                 long
-            )
-            .as_deref(),
-            Ok("box.tail1.ts.net")
+            ),
+            Ok(Some("box.tail1.ts.net".to_string()))
         );
         assert_eq!(
             ask("echo 'not logged in' >&2; exit 1", long),
