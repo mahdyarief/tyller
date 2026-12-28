@@ -1,3 +1,4 @@
+import { LoadingStatus } from "@/ui/loading-status";
 import { createSignal, createEffect, Switch, Match } from "solid-js";
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import {
@@ -80,7 +81,7 @@ function ShowFallback(props: { loading: boolean; error: string | null; content: 
         {(message) => <PreviewMessage>{message()}</PreviewMessage>}
       </Match>
       <Match when={!props.content}>
-        <PreviewMessage>Loading Word document…</PreviewMessage>
+        <LoadingStatus label="Loading Word document…" shape="document" />
       </Match>
       <Match when={true}>
         <div class="h-full w-full overflow-auto bg-background px-8 py-6">

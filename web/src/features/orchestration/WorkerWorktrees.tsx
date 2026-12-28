@@ -1,3 +1,4 @@
+import { LoadingStatus } from "@/ui/loading-status";
 import { Disclosure } from "@/ui/disclosure";
 import {
   commands,
@@ -253,7 +254,7 @@ function Worktrees(props: Props) {
           Copies configured files. Setup scripts stay off.
         </p>
       </Show>
-      {checking() && <p role="status">Checking worktrees…</p>}
+      {checking() && <LoadingStatus label="Checking worktrees…" />}
       <Show when={error()}>
         <p role="alert" class="text-[11px] text-destructive">
           {error()}

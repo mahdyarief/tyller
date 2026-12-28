@@ -1,3 +1,4 @@
+import { LoadingStatus } from "@/ui/loading-status";
 import { commands } from "@/core/commands";
 import { cn } from "@/core/utils";
 import { Button } from "@/ui/button";
@@ -275,7 +276,7 @@ function FolderPicker(props: { host: string }) {
           );
         }
         if (l.phase === "loading")
-          return <div class={cn(frame, "grid place-items-center text-muted-foreground")}>Loading…</div>;
+          return <div class={cn(frame, "text-muted-foreground")}><LoadingStatus label="Loading…" shape="list" /></div>;
         if (l.phase === "error")
           return (
             <div class={cn(frame, "flex flex-col items-center justify-center gap-2 p-4 text-center")}>
@@ -330,12 +331,7 @@ function LogDialog(props: { host: string }) {
   refresh();
   const text = () =>
     error() ??
-    ((log) =>
-      log === null
-        ? "Loading…"
-        : log.length === 0
-          ? "Nothing logged yet."
-          : log.join("\n"))(lines());
+    (lines()?.length ? lines()?.join("\n") : "Nothing logged yet.");
   return (
     <Dialog
       title={`SSH log: ${props.host}`}
@@ -343,9 +339,11 @@ function LogDialog(props: { host: string }) {
       class="sm:max-w-2xl"
       onDismiss={() => showSshLog(null)}
     >
+      <Show when={error() || lines()} fallback={<LoadingStatus label="Loading…" />}>
       <pre class="max-h-[50vh] select-text overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 font-mono text-[11px] leading-relaxed">
         {text()}
       </pre>
+      </Show>
       <div class="flex justify-end gap-2">
         <CopyButton
           label="Copy log"

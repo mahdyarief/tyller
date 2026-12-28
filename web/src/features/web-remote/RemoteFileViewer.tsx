@@ -1,3 +1,4 @@
+import { LoadingStatus } from "@/ui/loading-status";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import type { HighlightedNode } from "@/core/codeHighlight";
 import type { GitDiffContentResult } from "@/core/commands";
@@ -179,7 +180,7 @@ export function RemoteFileViewer(props: {
             {(e) => <p role="alert" class="p-4 text-xs text-destructive">{e()}</p>}
           </Show>
           <Show when={!error() && !body()}>
-            <p class="p-4 text-xs text-muted-foreground">Loading…</p>
+            <LoadingStatus label="Loading…" shape="document" />
           </Show>
           <Show when={diff()}>
             <Show when={patch()}>

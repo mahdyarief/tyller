@@ -45,6 +45,7 @@ const SshDialogs = lazy(() => import("@/features/ssh/SshDialogs"), {
   export: "SshDialogs",
 });
 
+const LoadingStatus = lazy(() => import("@/ui/loading-status"), { export: "LoadingStatus" });
 const AgentLauncher = lazy(loadAgentLauncher, { export: "AgentLauncher" });
 
 const AgentLauncherPopover = lazy(() => import("@/ui/anchored-popover"));
@@ -273,7 +274,7 @@ export function createAppOverlays(app: AppPanes) {
               {(s) => (
                 <Loading
                   fallback={
-                    <p class="text-sm text-muted-foreground">Loading agents…</p>
+                    <LoadingStatus label="Loading agents…" shape="list" />
                   }
                 >
                   <AgentLauncher
