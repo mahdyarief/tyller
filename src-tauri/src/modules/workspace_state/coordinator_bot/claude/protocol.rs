@@ -11,6 +11,7 @@ pub(super) struct Protocol {
     session: Option<String>,
     expected: Option<String>,
     chat_only: bool,
+    pub full: bool,
     open: bool,
     // Partial events use the position in the whole stream. Claude may then
     // finalize each block separately, with text at position zero every time.
@@ -71,6 +72,9 @@ impl Protocol {
             return Err(DENIED.into());
         }
         if !v["parent_tool_use_id"].is_null() {
+            if self.full {
+                return Ok(());
+            }
             return Err(INVALID.into());
         }
         if kind == "rate_limit_event" && v["rate_limit_info"]["status"] == "rejected" {
@@ -79,38 +83,51 @@ impl Protocol {
         if kind == "assistant" && !v["error"].is_null() {
             return Err(failure(&v));
         }
+        // Normal profiles emit hook and plugin lifecycle events before init.
+        // Only answer-bearing events and init participate in session binding.
+        if self.full
+            && !(kind == "system" && v["subtype"] == "init")
+            && !matches!(
+                kind,
+                "assistant" | "result" | "stream_event" | "tool_progress"
+            )
+        {
+            return Ok(());
+        }
         let sid = v["session_id"]
             .as_str()
             .filter(|s| !s.is_empty() && s.len() <= 256)
             .ok_or(INVALID)?;
         if kind == "system" && v["subtype"] == "init" {
-            if v["claude_code_version"] != if self.open { "99.0.0" } else { "2.1.358" } {
-                return Err("engine_version_failed".into());
-            }
-            if ["skills", "memory_paths", "additional_directories"]
-                .iter()
-                .any(|k| {
-                    if self.open && *k == "skills" && bundled_skills(&v["skills"]) {
-                        return false;
-                    }
-                    v.get(k)
-                        .is_some_and(|a| a.as_array().is_none_or(|a| !a.is_empty()))
-                })
-                || self.expected.as_deref().is_some_and(|s| s != sid)
-                || self.session.is_some()
-                || v["tools"]
-                    .as_array()
-                    .is_none_or(|a| a.is_empty() != self.chat_only || a.iter().any(|t| !tool(t)))
-                || v["mcp_servers"].as_array().is_none_or(|a| {
-                    if self.chat_only {
-                        return !a.is_empty();
-                    }
-                    a.len() != 1 || a[0]["name"] != "tyller" || a[0]["status"] != "connected"
-                })
-                || v["plugins"].as_array().is_none_or(|a| !a.is_empty())
-                || v["permissionMode"] != "dontAsk"
-            {
-                return Err(DENIED.into());
+            if !self.full {
+                if v["claude_code_version"] != if self.open { "99.0.0" } else { "2.1.358" } {
+                    return Err("engine_version_failed".into());
+                }
+                if ["skills", "memory_paths", "additional_directories"]
+                    .iter()
+                    .any(|k| {
+                        if self.open && *k == "skills" && bundled_skills(&v["skills"]) {
+                            return false;
+                        }
+                        v.get(k)
+                            .is_some_and(|a| a.as_array().is_none_or(|a| !a.is_empty()))
+                    })
+                    || self.expected.as_deref().is_some_and(|s| s != sid)
+                    || self.session.is_some()
+                    || v["tools"].as_array().is_none_or(|a| {
+                        a.is_empty() != self.chat_only || a.iter().any(|t| !tool(t))
+                    })
+                    || v["mcp_servers"].as_array().is_none_or(|a| {
+                        if self.chat_only {
+                            return !a.is_empty();
+                        }
+                        a.len() != 1 || a[0]["name"] != "tyller" || a[0]["status"] != "connected"
+                    })
+                    || v["plugins"].as_array().is_none_or(|a| !a.is_empty())
+                    || v["permissionMode"] != "dontAsk"
+                {
+                    return Err(DENIED.into());
+                }
             }
             self.session = Some(sid.into());
             self.events.push_back(Event::Started {
@@ -131,6 +148,7 @@ impl Protocol {
                 }
                 if e["type"] == "content_block_start"
                     && e["content_block"]["type"] == "tool_use"
+                    && !self.full
                     && (self.chat_only || !tool(&e["content_block"]["name"]))
                 {
                     return Err(DENIED.into());
@@ -160,7 +178,7 @@ impl Protocol {
                 }
             }
             "tool_progress" => {
-                if self.chat_only || !tool(&v["tool_name"]) {
+                if !self.full && (self.chat_only || !tool(&v["tool_name"])) {
                     return Err(DENIED.into());
                 }
                 self.events.push_back(Event::tool(&v["tool_name"]));
@@ -184,9 +202,12 @@ impl Protocol {
                             })
                         }
                         Some("thinking" | "redacted_thinking") => (),
-                        Some("tool_use") if !self.chat_only && tool(&block["name"]) => {
+                        Some("tool_use")
+                            if self.full || !self.chat_only && tool(&block["name"]) =>
+                        {
                             self.events.push_back(Event::tool(&block["name"]));
                         }
+                        _ if self.full => (),
                         _ => return Err(DENIED.into()),
                     }
                 }
@@ -213,6 +234,7 @@ impl Protocol {
                 self.events.push_back(Event::Ended(outcome));
             }
             "system" | "user" | "rate_limit_event" => (),
+            _ if self.full => (),
             _ => return Err(INVALID.into()),
         }
         Ok(())

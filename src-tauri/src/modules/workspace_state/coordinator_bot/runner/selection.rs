@@ -23,6 +23,9 @@ pub(super) struct Job {
 }
 impl Job {
     pub(super) fn authorized(&self, host: &dyn Host) -> bool {
+        if self.policy.full && !host.terminal(&self.context) {
+            return false;
+        }
         if self.automatic && !host.current(&self.context, &wake::manage(true)) {
             return false;
         }
@@ -371,7 +374,7 @@ impl Writer {
         c: &Context,
         engine: ChatEngine,
     ) -> Result<(ChatReply, bool), String> {
-        if !host.catalog().contains(&engine) || !host.available(engine) {
+        if !host.catalog().contains(&engine) || !host.installed(c, engine) {
             return Err("engine_unavailable".into());
         }
         let models = registry::models::allowed(c, engine).unwrap_or_default();

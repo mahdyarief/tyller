@@ -45,13 +45,19 @@ trait Host: Send + Sync {
     ) -> Result<(), String> {
         Err(STALE.into())
     }
+    fn terminal(&self, _: &Context) -> bool {
+        false
+    }
     fn available(&self, engine: ChatEngine) -> bool;
     fn catalog(&self) -> Vec<ChatEngine>;
     fn bridge_available(&self) -> bool {
         true
     }
-    fn ready(&self, c: &Context, engine: ChatEngine) -> bool {
+    fn installed(&self, _c: &Context, engine: ChatEngine) -> bool {
         self.available(engine)
+    }
+    fn ready(&self, c: &Context, engine: ChatEngine) -> bool {
+        self.installed(c, engine)
             && (self.bridge_available() || self.policy(c, engine).is_ok_and(|p| !p.mcp))
     }
     fn cli_only(&self, _engine: ChatEngine) -> bool {
@@ -435,9 +441,12 @@ fn dispatch_slot(
     if let Some(engine) = writer.probe_for(&action) {
         let revision = writer.selection.revision;
         drop(guard);
-        if host.catalog().contains(&engine) && host.available(engine) {
-            let _ =
-                registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
+        if host.catalog().contains(&engine) && host.installed(&c, engine) {
+            let _ = registry::models::list(
+                &c,
+                engine,
+                matches!(action, ChatAction::SendMessage { .. }),
+            );
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             if let ChatAction::ListModels {
                 model: Some(id), ..

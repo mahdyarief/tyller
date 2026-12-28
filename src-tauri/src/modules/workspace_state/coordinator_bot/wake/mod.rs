@@ -231,7 +231,7 @@ impl Writer {
                 let id = entry.id;
                 let reason = if !catalog.contains(&id) {
                     Some(ChatReason::AgentDisabled)
-                } else if !host.available(id) {
+                } else if !host.installed(c, id) {
                     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
                     let reason = launch::extra::reason(id);
                     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
@@ -250,7 +250,10 @@ impl Writer {
                 };
                 let label = entry.label.to_owned();
                 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-                let label = if id == ChatEngine::OpenClaude && catalog.contains(&id) {
+                let label = if !policy.as_ref().is_some_and(|p| p.full)
+                    && id == ChatEngine::OpenClaude
+                    && catalog.contains(&id)
+                {
                     launch::extra::provider::label()
                 } else {
                     label
@@ -279,7 +282,8 @@ impl Writer {
         };
         snapshot.available = reason.is_none();
         if snapshot.available {
-            snapshot.cli_only = Some(host.cli_only(snapshot.engine));
+            snapshot.cli_only =
+                Some(!policy.as_ref().is_some_and(|p| p.full) && host.cli_only(snapshot.engine));
         }
         let manage = host.current(
             c,

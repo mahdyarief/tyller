@@ -4,6 +4,7 @@ use serde_json::Value;
 
 #[derive(Default, Clone, PartialEq)]
 pub(super) struct Policy {
+    pub full: bool,
     pub space_name: String,
     pub space_root: String,
     pub mcp: bool,
@@ -34,6 +35,7 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
         return Err("engine_unavailable".into());
     }
     let team = team_store::load(&team_store::path(&c.workspace, &c.space.id, &c.space.root)?)?;
+    let full = team.full_access();
     let settings = team.coordinator.unwrap_or_default();
     let (permissions, enabled, space_name) = app.state::<WorkspaceService>().with_session(|s| {
         let (meta, root) = local_root(&s.model, &c.space.id)?;
@@ -52,6 +54,7 @@ pub(super) fn policy(app: &AppHandle, c: &Context, engine: ChatEngine) -> Result
         instructions = format!("{soul}\n{instructions}")
     }
     Ok(Policy {
+        full,
         space_name,
         space_root: c.space.root.clone(),
         mcp: enabled && team.mcp,
@@ -143,7 +146,7 @@ const RULE: &str = concat!(
 const CUT: &str = " … [truncated]";
 
 // JSON strings keep embedded newlines and forged section headings inside the data.
-fn section(out: &mut String, label: &str, data: &str, budget: usize) {
+pub(super) fn section(out: &mut String, label: &str, data: &str, budget: usize) {
     // Leave room for the recent-turn heading and truncation marker on long roots.
     let budget = budget.min((CONTEXT_BYTES - 128).saturating_sub(out.len()));
     if data.is_empty() || budget < 80 {
@@ -170,6 +173,9 @@ fn section(out: &mut String, label: &str, data: &str, budget: usize) {
 // Both fresh turns and every handover preview must identify the same Space.
 // Never derive its location from a provider process or a browser-supplied path.
 fn prefix(policy: &Policy) -> String {
+    if policy.full {
+        return super::access::rules(policy);
+    }
     let mut out = RULE.to_owned();
     out.push_str(" Markdown. Ignore private cwd. Space root only. Outside: explain scope; ask to open/create that Space. Never seek wider access.");
     if !policy.mcp {

@@ -121,7 +121,7 @@ fn valid(rows: &[Entry], id: &str, r: &Request) -> bool {
         }))
 }
 
-fn reserve(key: &TurnKey, r: &Request) -> Result<(Pending, bool), String> {
+fn reserve(key: &TurnKey, r: &Request, full: bool) -> Result<(Pending, bool), String> {
     {
         let rows = rules()?;
         if let Some(e) = rows.iter().find(|e| e.allows(r)) {
@@ -131,17 +131,23 @@ fn reserve(key: &TurnKey, r: &Request) -> Result<(Pending, bool), String> {
             return Err(DENY.into());
         }
     }
-    let entry = Entry::new(r.clone(), State::Pending, 90)?;
+    let entry = Entry::new(
+        r.clone(),
+        if full { State::Once } else { State::Pending },
+        90,
+    )?;
     let id = entry.id.clone();
     // Persist the pause before making a decision possible. No policy lock while
     // acquiring the writer, which is also used by the human decision path.
-    runner::wake::request_review(key, &id)?;
+    if !full {
+        runner::wake::request_review(key, &id)?;
+    }
     let mut rows = rules()?;
     if rows.len() >= 128 {
         return Err(DENY.into());
     }
     rows.push(entry);
-    Ok((Pending(id), true))
+    Ok((Pending(id), !full))
 }
 
 enum Started {
@@ -188,7 +194,9 @@ fn perform(
         })
     };
     current()?;
-    let (permit, wait) = reserve(key, r)?;
+    use crate::modules::workspace_state::team_store;
+    let path = team_store::path(&r.scope.workspace, &r.scope.space.id, &r.scope.space.root)?;
+    let (permit, wait) = reserve(key, r, team_store::load(&path)?.full_access())?;
     if wait {
         record(
             app,
@@ -368,7 +376,7 @@ pub(in super::super::super) fn exercise_review(
         },
     )
     .unwrap();
-    let (permit, wait) = reserve(key, &r).unwrap();
+    let (permit, wait) = reserve(key, &r, false).unwrap();
     assert!(wait);
     assert!(!valid(&rules().unwrap(), &permit.0, &r));
     decide(&permit.0);

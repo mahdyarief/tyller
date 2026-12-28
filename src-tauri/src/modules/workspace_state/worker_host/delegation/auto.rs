@@ -82,7 +82,8 @@ pub(in super::super) fn admit_auto(
     }
     let member = proposal.member.clone()?;
     let digest = proposal.digest.clone();
-    let clean_only = ctx.settings.auto_approve_worker_requests;
+    let clean_only = ctx.settings.auto_approve_worker_requests
+        && !(matches!(owner, Owner::Bot(..)) && ctx.team.full_access());
     if clean_only
         && (!matches!(ctx.op, "agent_spawn" | "agent_assign")
             || !ctx.meta.env.is_local()

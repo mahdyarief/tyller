@@ -1,6 +1,7 @@
 //! One request, under the workspace and the registry lock.
 
 use super::*;
+mod access;
 mod review;
 mod step;
 pub(super) use step::ApproveStep;
@@ -49,21 +50,8 @@ pub(super) fn execute_inner(
             let meta = &meta;
             let (session, permissions) = caller.context(app, meta)?;
             let on = check_enabled(meta, req.activation_epoch);
-            if matches!(req.action, Action::List) && on == Err("orchestration_disabled".into()) {
-                let manage = match caller {
-                    Caller::Desktop(_) => true,
-                    Caller::Browser(scope) => browser_manage(
-                        &app.state::<WebRemoteState>().devices(),
-                        scope,
-                        &req.space_id,
-                    ),
-                };
-                return Ok(coordinator::list_off(
-                    &agent_settings(app),
-                    meta,
-                    manage,
-                    permissions,
-                ));
+            if on == Err("orchestration_disabled".into()) {
+                return access::before_setup(app, caller, req, s, meta, permissions);
             }
             on?;
             if let Some(start) = auto.filter(|start| matches!(start.owner, Owner::Bot(..))) {
@@ -306,8 +294,11 @@ pub(super) fn execute_inner(
                             return Err("manage permission required".into());
                         }
                         let team = if let Action::SaveSettings { team } = &req.action {
-                            // Only setApproval writes the approval mode.
-                            let saved = super::super::team_store::save_settings(
+                            use super::super::coordinator_bot::save_settings;
+                            let saved = save_settings(
+                                app,
+                                caller,
+                                &req.space_id,
                                 &admission.team_path,
                                 team.clone(),
                             )?;

@@ -5,7 +5,7 @@ pub(super) mod launcher;
 #[cfg(unix)]
 pub(super) mod process;
 #[cfg(unix)]
-mod protocol;
+pub(super) mod protocol;
 #[cfg(all(test, unix))]
 mod tests;
 

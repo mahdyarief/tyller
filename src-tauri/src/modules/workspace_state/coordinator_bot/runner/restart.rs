@@ -1,7 +1,7 @@
 use super::*;
 
 const CHECK: &str = concat!(
-    "Your reply stopped. First use read tools to inspect the latest action and any running work. ",
+    "Your reply stopped. Commands may already have run. First use read tools to inspect the latest action and any running work. ",
     "Skip completed actions. Continue the remaining task. ",
     "Ask before proceeding if the result or permission is unclear."
 );
