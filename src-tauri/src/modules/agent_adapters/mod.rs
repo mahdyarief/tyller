@@ -8,6 +8,7 @@
 
 use std::fmt;
 use std::path::Path;
+use tyller_state::settings::AgentPermission;
 
 use serde::Serialize;
 pub(crate) use tyller_state::settings::names_freebuff;
@@ -96,7 +97,7 @@ pub fn launch(
         && !never_auto(&agent.program, &agent.args);
     let mut argv = vec![agent.program];
     argv.extend(tools.iter().cloned());
-    argv.extend(without_questions(&argv[0], &agent.args));
+    argv.extend(permission_args(&argv[0], &agent.args, agent.permission));
     argv.extend(agent.args);
     if let (Some(flag), Some(model)) = (agent.model_flag, model) {
         argv.extend([flag, model.to_string()]);
@@ -122,7 +123,12 @@ const FULL_ACCESS: &[(&str, &str, &[&str])] = &[
     (
         "claude",
         CLAUDE_SKIP,
-        &["--permission-mode", "--allow-dangerously-skip-permissions"],
+        &[
+            "--permission-mode",
+            "--allow-dangerously-skip-permissions",
+            "--permission-prompts",
+            "--permission-prompt-tool",
+        ],
     ),
     (
         "openclaude",
@@ -139,6 +145,7 @@ const FULL_ACCESS: &[(&str, &str, &[&str])] = &[
         &[
             "--yolo",
             "--approve-for-me",
+            "--not-so-yolo",
             "--full-auto",
             "-a",
             "--ask-for-approval",
@@ -146,7 +153,17 @@ const FULL_ACCESS: &[(&str, &str, &[&str])] = &[
             "--sandbox",
         ],
     ),
-    ("agy", CLAUDE_SKIP, &["--sandbox", "--mode"]),
+    (
+        "agy",
+        CLAUDE_SKIP,
+        &[
+            "--sandbox",
+            "-sandbox",
+            "--mode",
+            "-mode",
+            "-dangerously-skip-permissions",
+        ],
+    ),
     ("commandcode", "--trust", &["-t"]),
     (
         "commandcode",
@@ -154,7 +171,11 @@ const FULL_ACCESS: &[(&str, &str, &[&str])] = &[
         &[CLAUDE_SKIP, "--permission-mode", "--plan", "--accept-edits"],
     ),
     ("commandcode", "--skip-onboarding", &[]),
-    ("grok", "--permission-mode bypassPermissions", &[]),
+    (
+        "grok",
+        "--permission-mode bypassPermissions",
+        &["--always-approve", "--yolo", CLAUDE_SKIP],
+    ),
     ("opencode", "--auto", &[]),
     ("kilo", "--auto", &[]),
 ];
@@ -163,7 +184,14 @@ const CLAUDE_SKIP: &str = "--dangerously-skip-permissions";
 /// The options of [`FULL_ACCESS`] this command lacks. They go right after the
 /// program, before a subcommand such as `codex resume`. Chosen by the program
 /// alone: behind a shell or a runner nothing is added.
-pub(crate) fn without_questions(program: &str, args: &[String]) -> Vec<String> {
+pub(crate) fn permission_args(
+    program: &str,
+    args: &[String],
+    mode: AgentPermission,
+) -> Vec<String> {
+    if mode == AgentPermission::Ask {
+        return Vec::new();
+    }
     if tyller_state::settings::starts_freebuff("", &args.join(" ")) {
         return Vec::new();
     }
@@ -175,14 +203,42 @@ pub(crate) fn without_questions(program: &str, args: &[String]) -> Vec<String> {
                 || (option.len() == 2 && arg.starts_with(option))
         })
     };
-    FULL_ACCESS
+    if program == "codex"
+        && args.iter().any(|word| {
+            let value = word
+                .strip_prefix("--config=")
+                .or_else(|| word.strip_prefix("-c"))
+                .unwrap_or(word);
+            matches!(
+                value.trim_start_matches('=').split('=').next(),
+                Some(
+                    "approval_policy"
+                        | "sandbox_mode"
+                        | "approvals_reviewer"
+                        | "permissions.default"
+                )
+            )
+        })
+    {
+        return Vec::new();
+    }
+    let full: Vec<_> = FULL_ACCESS
         .iter()
         .filter(|(name, option, same)| {
             let flag = option.split(' ').next().unwrap_or(option);
             *name == program && !given(flag) && !same.iter().any(|same| given(same))
         })
         .flat_map(|(_, option, _)| option.split(' ').map(str::to_owned))
-        .collect()
+        .collect();
+    if mode == AgentPermission::Full || full.is_empty() {
+        return full;
+    }
+    match program.as_str() {
+        "codex" => vec!["--approve-for-me".into()],
+        "claude" | "openclaude" => vec!["--permission-mode".into(), "auto".into()],
+        "agy" => vec!["--mode".into(), "auto".into()],
+        _ => Vec::new(),
+    }
 }
 
 /// Freebuff blocks input from other programs, and a shell would run the task

@@ -8,6 +8,7 @@ import { Add01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { CARD, SectionHeader, SettingGroup, SettingRow, OnOff } from "./SettingsForm";
 import { AgentRow } from "./CliAgentRow";
+import { PermissionFields } from "./PermissionFields";
 import { AgentDialog } from "./CliAgentDialog";
 
 /**
@@ -27,6 +28,14 @@ export function CliAgentsSection() {
         title="CLI Agents"
         description="Agents you can start in a new terminal, and the command for each."
       />
+      <SettingGroup title="Default permissions" plain>
+        <div class={CARD}>
+          <div class="p-3">
+            <PermissionFields value={agentSettings()} disabled={readOnly}
+              change={(patch) => save({ ...agentSettings(), ...patch })} />
+          </div>
+        </div>
+      </SettingGroup>
       <SettingGroup
         title="Agents"
         note={
@@ -128,6 +137,7 @@ export function CliAgentsSection() {
                         id: next.id,
                         label: next.label,
                         command: next.command,
+                        arguments: next.arguments?.trim() || undefined,
                         enabled: true,
                         integration: next.integration,
                         icon: next.icon,
@@ -138,11 +148,12 @@ export function CliAgentsSection() {
                     : updateAgent(settings, next.id, {
                         label: next.label,
                         command: next.command,
+                        arguments: next.arguments?.trim() || undefined,
                         brief: next.brief,
                         modelFlag: next.modelFlag,
                         workspaceCommands: next.workspaceCommands,
                         ...(next.builtin
-                          ? {}
+                          ? { interactive: next.interactive, workers: next.workers }
                           : { integration: next.integration, icon: next.icon }),
                       }),
                 );

@@ -17,15 +17,16 @@ const summary: any = {
 };
 
 describe("GitBranchPill", () => {
-  it("loading shows sync unknown, not up-to-date", () => {
-    const { getByLabelText } = render(() => <GitBranchPill summary={summary} workspace={null} />);
-    const btn = getByLabelText("Git branch");
+  it("loading shows sync unknown, not up-to-date", async () => {
+    const { findByRole } = render(() => <GitBranchPill summary={summary} workspace={null} />);
+    // The loading fallback has the same label while BranchPicker imports.
+    const btn = await findByRole("button", { name: "Git branch" });
     expect(btn.getAttribute("title")).toContain("sync unknown");
     expect(btn.textContent).toContain("sync ?");
   });
-  it("loaded zero shows no sync-unknown marker", () => {
-    const { getByLabelText } = render(() => <GitBranchPill summary={{ ...summary, isLoading: false }} workspace={null} />);
-    expect(getByLabelText("Git branch").getAttribute("title")).toContain("up to date with origin/main");
+  it("loaded zero shows no sync-unknown marker", async () => {
+    const { findByRole } = render(() => <GitBranchPill summary={{ ...summary, isLoading: false }} workspace={null} />);
+    expect((await findByRole("button", { name: "Git branch" })).getAttribute("title")).toContain("up to date with origin/main");
   });
   it("readOnly renders a label with no popover and never lists branches", () => {
     const { getByLabelText, queryByRole } = render(() => (

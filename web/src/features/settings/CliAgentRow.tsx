@@ -1,4 +1,5 @@
-import { AgentRelease, AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand, InstallAgent } from "@/features/agents";
+import { AgentRelease, InstallAgent } from "@/features/agents/AgentRelease";
+import { AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand } from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -6,6 +7,7 @@ import { Switch } from "@/ui/switch";
 import { ArrowDown01Icon, ArrowUp01Icon, Delete02Icon, Edit02Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, onSettled, Show } from "solid-js";
 import { OnOff } from "./SettingsForm";
+import { launchPreview } from "./PermissionFields";
 import { RowActions } from "./RowActions";
 import { workspaceName } from "./cliAgentOptions";
 
@@ -53,6 +55,7 @@ export function AgentRow(props: {
       setFound,
     );
   });
+  const preview = launchPreview(() => props.agent, true);
   const workspaces = () => Object.keys(props.agent.workspaceCommands);
   const resetLabel = () =>
     `Reset to ${builtinAgent(agentSettings(), props.agent.id)?.command ?? "default"}`;
@@ -75,7 +78,7 @@ export function AgentRow(props: {
         <span class="flex items-center gap-1.5 text-xs font-medium max-md:gap-1">
           <span class="truncate">{props.agent.label}</span>
           <Show when={props.agent.builtin}>
-            <span class="shrink-0 rounded border border-border/60 px-1 text-[10px] whitespace-nowrap text-muted-foreground max-[374px]:hidden">
+            <span class="shrink-0 rounded border border-border/60 px-1 text-[10px] whitespace-nowrap text-muted-foreground max-sm:hidden">
               Built-in
             </span>
           </Show>
@@ -91,7 +94,8 @@ export function AgentRow(props: {
           </Show>
         </span>
         <span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
-          <code class="truncate font-mono">{props.agent.command}</code>
+          <code class="truncate font-mono">{props.agent.command}{props.agent.arguments && ` ${props.agent.arguments}`}</code>
+          <Show when={preview.result()?.[2]}>Set by your arguments</Show>
           <Show when={found() && props.agent.builtin && props.agent.enabled}>
             <AgentRelease agent={props.agent} readOnly={props.readOnly} onChecked={setFound} />
           </Show>

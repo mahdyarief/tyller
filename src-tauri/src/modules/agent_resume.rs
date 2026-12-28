@@ -310,11 +310,40 @@ pub fn can_continue(id: &str, agent: &ResolvedAgent) -> bool {
 /// Resume line for a stored leaf ref (`{agent, sessionId}`): parses the
 /// agent name and validates the id. Unknown agents or invalid ids resume
 /// nothing (the pane opens a plain shell).
-pub fn resume_line_for(reference: &tyller_state::workspace::AgentSessionRef) -> Option<String> {
-    let agent = AgentName::parse(&reference.agent)?;
-    resume_line(agent, &reference.session_id)
+pub fn resume_line_for(
+    reference: &tyller_state::workspace::AgentSessionRef,
+    settings: &tyller_state::settings::Settings,
+    scope: &str,
+) -> Option<String> {
+    use tyller_state::settings::{starts_freebuff, AgentPermission};
+    let name = AgentName::parse(&reference.agent)?;
+    let argv = resume_argv(name, &reference.session_id)?;
+    let id = name.as_str();
+    let Some(launch) = settings.agent_launch(id, scope) else {
+        return (name == AgentName::Gemini).then(|| argv.join(" "));
+    };
+    if starts_freebuff(id, &launch.command) {
+        return None;
+    }
+    let (mode, extra) = settings.agent_preferences(id, false);
+    let (line, _, _) = super::agent_command::agent_launch_preview(
+        id.into(),
+        launch.command,
+        extra.into(),
+        scope.into(),
+        mode,
+        AgentPermission::Ask,
+    )
+    .ok()?;
+    let (_, words) =
+        tyller_state::settings::split_command(&line, cfg!(windows) && scope == "local")?;
+    if entry(id, &words[0]).is_none() || words.iter().skip(1).any(|a| a == &argv[1]) {
+        return None;
+    }
+    Some(format!("{line} {} {}", argv[1], argv[2]))
 }
 
+#[cfg(test)]
 pub fn resume_line(agent: AgentName, session_id: &str) -> Option<String> {
     Some(resume_argv(agent, session_id)?.join(" "))
 }

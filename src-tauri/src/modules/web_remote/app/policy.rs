@@ -318,6 +318,7 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
 
         // Agent hooks
         "agent_command_available"
+        | "agent_launch_preview"
         | "agent_installing"
         | "agent_version"
         | "agent_hooks_plan"

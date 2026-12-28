@@ -715,7 +715,7 @@ async fn agent_settings_need_full_access_from_the_current_device_grant() {
         vec![
             (
                 "settings_update",
-                serde_json::json!({"patch": {"cliAgents": {"stored": null}}}),
+                serde_json::json!({"patch": {"cliAgents": {"stored": {"workers": "ask", "overrides": {"codex": {"arguments": "--search", "interactive": "auto"}}}}}}),
             ),
             (
                 "settings_update",
@@ -786,7 +786,7 @@ async fn agent_settings_need_full_access_from_the_current_device_grant() {
         &doc,
         &session,
         "settings_update",
-        serde_json::json!({"patch": {"cliAgents": {"stored": null}}}),
+        serde_json::json!({"patch": {"cliAgents": {"stored": {"workers": "ask", "overrides": {"codex": {"arguments": "--search", "interactive": "auto"}}}}}}),
     )
     .await;
     assert_eq!(status, 403, "{}", String::from_utf8_lossy(&body));

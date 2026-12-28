@@ -1,4 +1,5 @@
-import { InstallAgent, saveAgentSettings } from "@/features/agents";
+import { InstallAgent } from "../InstallAgent";
+import { saveAgentSettings } from "@/features/agents";
 import { DEFAULT_AGENT_SETTINGS } from "@/features/agents/lib/profiles";
 import { hostBuiltins } from "@/features/agents/tests/hostAgents";
 import { invoke } from "@tauri-apps/api/core";

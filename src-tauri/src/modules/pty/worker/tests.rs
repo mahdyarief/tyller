@@ -22,7 +22,13 @@ fn a_continued_session_starts_directly_and_without_hook_settings() {
         ("claude", ["claude", "--resume", "made-up"]),
         ("codex", ["codex", "resume", "made-up"]),
     ] {
-        let command = continued_command(&root, None, &identity(agent, "made-up")).unwrap();
+        let command = continued_command(
+            &Default::default(),
+            &root,
+            None,
+            &identity(agent, "made-up"),
+        )
+        .unwrap();
         assert_eq!(command.get_argv(), &expected.map(OsString::from));
         for name in INHERITED_CONTROL_VARS {
             assert_eq!(command.get_env(name), None, "{name}");
@@ -31,8 +37,20 @@ fn a_continued_session_starts_directly_and_without_hook_settings() {
             .iter_full_env_as_str()
             .any(|(_, value)| value.contains("made-up")));
     }
-    assert!(continued_command(&root, None, &identity("claude", "--help")).is_err());
-    assert!(continued_command(&root, None, &identity("claude", "a; b")).is_err());
+    assert!(continued_command(
+        &Default::default(),
+        &root,
+        None,
+        &identity("claude", "--help")
+    )
+    .is_err());
+    assert!(continued_command(
+        &Default::default(),
+        &root,
+        None,
+        &identity("claude", "a; b")
+    )
+    .is_err());
 }
 
 #[cfg(unix)]

@@ -2,6 +2,8 @@
 //! start from it. Built-ins live here; only the owner's changes are stored.
 
 mod launch;
+mod words;
+pub use words::*;
 mod valid;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -132,10 +134,49 @@ pub fn builtin_agents() -> Vec<BuiltinAgent> {
     ]
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentPermission {
+    Ask,
+    Auto,
+    Full,
+}
+
+impl super::Settings {
+    pub fn agent_preferences(&self, id: &str, worker: bool) -> (AgentPermission, &str) {
+        let stored = self.cli_agents.stored.as_ref();
+        let own = stored.and_then(|s| s.overrides.get(id));
+        let mode = if worker {
+            own.and_then(|a| a.workers)
+                .or_else(|| stored.and_then(|s| s.workers))
+                .unwrap_or(AgentPermission::Full)
+        } else {
+            own.and_then(|a| a.interactive)
+                .or_else(|| stored.and_then(|s| s.interactive))
+                .unwrap_or(AgentPermission::Ask)
+        };
+        let arguments = own.map(|a| &a.arguments).or_else(|| {
+            stored?
+                .custom
+                .iter()
+                .find(|a| a.id == id)
+                .map(|a| &a.arguments)
+        });
+        (mode, arguments.map_or("", String::as_str))
+    }
+}
+
 /// What the owner changed about a built-in agent; an absent field follows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentOverride {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[specta(optional)]
+    pub arguments: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interactive: Option<AgentPermission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workers: Option<AgentPermission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,6 +204,9 @@ fn present<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<String>>
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CustomAgent {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[specta(optional)]
+    pub arguments: String,
     pub id: String,
     pub label: String,
     pub command: String,
@@ -193,6 +237,10 @@ fn manual() -> AgentBrief {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(deny_unknown_fields)]
 pub struct StoredAgents {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interactive: Option<AgentPermission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workers: Option<AgentPermission>,
     #[serde(
         default,
         rename = "disableDailyChecks",
@@ -290,6 +338,8 @@ impl CliAgents {
 impl StoredAgents {
     fn validate(self) -> Result<Self, String> {
         let mut clean = Self {
+            interactive: self.interactive,
+            workers: self.workers,
             disable_daily_checks: self.disable_daily_checks,
             ..Self::default()
         };
@@ -308,6 +358,8 @@ impl StoredAgents {
             from_value(value.clone()).ok()
         }
         let mut clean = Self {
+            interactive: stored.get("interactive").and_then(read),
+            workers: stored.get("workers").and_then(read),
             disable_daily_checks: stored
                 .get("disableDailyChecks")
                 .and_then(Value::as_bool)
@@ -340,6 +392,11 @@ impl StoredAgents {
             agent.brief.as_ref(),
             agent.model_flag.iter().flatten().next(),
         )?;
+        if !agent.arguments.is_empty() {
+            agent.arguments = valid_command(&agent.arguments)?;
+            argument_words(&agent.arguments, cfg!(windows))
+                .ok_or("Use quoted, single-line arguments")?;
+        }
         agent.workspace_commands = valid_workspaces(agent.workspace_commands)?;
         if id == FREEBUFF {
             if let Some(AgentBrief::Manual { auto }) = agent.brief.as_mut() {
@@ -371,6 +428,11 @@ impl StoredAgents {
         agent.label = valid_label(&agent.label)?;
         agent.command = valid_command(&agent.command)?;
         valid_options(Some(&agent.brief), agent.model_flag.as_ref())?;
+        if !agent.arguments.is_empty() {
+            agent.arguments = valid_command(&agent.arguments)?;
+            argument_words(&agent.arguments, cfg!(windows))
+                .ok_or("Use quoted, single-line arguments")?;
+        }
         agent.workspace_commands = valid_workspaces(agent.workspace_commands)?;
         self.custom.push(agent);
         Ok(())
