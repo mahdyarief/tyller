@@ -8,7 +8,7 @@ import { CoordinatorChat } from "../CoordinatorChat";
 import { reply } from "./fixtures";
 
 const api = vi.hoisted(() => ({
-  coordinatorChat: vi.fn(), listen: vi.fn(), paste: vi.fn(), native: false, remote: false,
+  fsReadBinary: vi.fn(), coordinatorChat: vi.fn(), listen: vi.fn(), paste: vi.fn(), native: false, remote: false,
 }));
 const [token, connect] = createSignal("connected");
 vi.mock("@/core/bindings", () => ({ commands: api }));
@@ -174,4 +174,25 @@ it("blocks visitor file navigation without fabricating a host path or uploading"
   expect(input.value).toBe("keep");
   expect(hint()).toBeNull();
   noSend();
+});
+
+it("reads a native image only on Add image and keeps Explorer paths as text", async () => {
+  api.native = true;
+  api.fsReadBinary.mockResolvedValue({ kind: "toolarge" });
+  const input = await editor("keep");
+  point.mockReturnValue(screen.getByRole("button", { name: "Add image" }));
+  const paths = ["/fixture/chart.png"];
+  const native = (type: string) => {
+    api.listen.mock.calls[0][0]({ payload: { type, paths, position: { x: 20, y: 10 } } });
+    flush();
+  };
+  native("enter");
+  expect(screen.getByText("Drop image here")).toBeTruthy();
+  native("drop");
+  await screen.findByText("Image is too large.");
+  expect(input.value).toBe("keep");
+  expect(api.fsReadBinary).toHaveBeenCalledWith(paths[0], { kind: "local" });
+  drag(paths)();
+  expect(input.value).toContain(paths[0]);
+  expect(api.fsReadBinary).toHaveBeenCalledOnce();
 });

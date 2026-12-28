@@ -39,7 +39,7 @@ export function memoryLabel(item: Extract<ChatItem_Serialize, { kind: "memoryUpd
 export function describe(item: ChatItem_Serialize, label: string) {
   switch (item.kind) {
     case "user":
-      return ["You", item.text];
+      return ["You", item.text, ...(item.images?.length ? [`${item.images.length} attached images`] : [])];
     case "assistant":
       return [
         `${label}${item.partial ? " · responding" : ""}${item.truncated ? " · truncated" : ""}`,
@@ -138,6 +138,7 @@ export type HistoryEntry = {
   lastSeq?: number;
   events: RecordItem[];
   user?: string;
+  images?: string[];
   mindMap?: Extract<ChatItem_Serialize, { kind: "mindMap" }>;
   answer?: string[];
   needsWorkers?: boolean;
@@ -236,7 +237,8 @@ export function rows(records: RecordItem[]) {
     } else if (item.kind === "user") {
       const ask = asks.get(record.request ?? "");
       if (ask) ask.answer = item.text.split("\n").slice(2).join(" ").replace(/^.*?: /, "");
-      else row.user = item.text;
+      else row.user = (row.user ?? "") + item.text;
+      if (item.images?.length) row.images = item.images;
     } else if (item.kind === "mindMap") {
       row.mindMap = item;
     } else if (item.kind === "assistant") {
