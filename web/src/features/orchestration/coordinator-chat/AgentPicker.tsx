@@ -172,7 +172,7 @@ export function AgentPicker(props: {
               )}
             </Show>
           </div>
-          <Show when={!loading() && model()?.efforts?.length && model()} keyed>
+          <Show when={!loading() && !!model()?.efforts?.length && model()} keyed>
             {(row) => <Thinking model={row} value={draft().effort}
               change={effort => setDraft({ ...draft(), effort })} />}
           </Show>
