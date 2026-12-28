@@ -1,3 +1,4 @@
+import { LoadingStatus } from "@/ui/loading-status";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import {
   delimitedTextKind,
@@ -42,7 +43,7 @@ export function BoundedPreview(props: {
   return (
     <div class="h-full overflow-auto p-4">
       <Show when={isCsv()}>
-        <Show when={preview()} fallback={<p class="text-xs text-muted-foreground">Loading…</p>}>
+        <Show when={preview()} fallback={<LoadingStatus label="Loading…" />}>
           {(p) => (
             <div class="overflow-x-auto">
               <table class="w-full text-sm">

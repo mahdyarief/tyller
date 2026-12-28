@@ -6,10 +6,6 @@ import { Switch } from "@/ui/switch";
 import { createEffect, createSignal } from "solid-js";
 import { SettingRow, useSettings } from "../SettingsForm";
 
-/** Right-aligned digits without the browser's step buttons. */
-export const NUMBER_INPUT =
-  "text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
-
 type ToggleField = {
   [K in keyof SettingsPatch_Deserialize]-?: NonNullable<
     SettingsPatch_Deserialize[K]

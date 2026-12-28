@@ -1,3 +1,4 @@
+import { SearchInput } from "@/ui/search-input";
 import { stateText } from "@/features/agents/monitor/activity";
 import { statusLabel } from "./TaskStatus";
 import { workerBoard } from "./workerStatus";
@@ -11,7 +12,6 @@ import {
 import { errorMessage } from "@/core/errorMessage";
 import { useTopic } from "@/core/state";
 import { Button } from "@/ui/button";
-import { Input } from "@/ui/input";
 import {
   For,
   Show,
@@ -185,13 +185,11 @@ export default function SessionsPage(props: {
   return (
     <section class="grid min-w-0 gap-3" aria-label="Sessions">
       <div class="flex min-w-0 gap-2">
-        <Input
-          type="search"
+        <SearchInput
           aria-label="Search sessions"
           placeholder="Search sessions"
-          class="min-w-0 flex-1 border-koma-border"
           value={words()}
-          onInput={(event) => setWords(event.currentTarget.value)}
+          onValue={setWords}
         />
         <Button size="sm" variant="ghost" onClick={() => void load()}>
           Refresh

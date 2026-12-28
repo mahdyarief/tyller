@@ -1,3 +1,5 @@
+import { Disclosure } from "@/ui/disclosure";
+import { Radio } from "@/ui/radio";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 import { text, lines, envText, parseEnv, summary } from "./mcpTools";
@@ -64,8 +66,7 @@ export function ToolFields(props: {
           <For each={["Command", "URL"]}>
             {(label) => (
               <label class="flex items-center gap-2">
-                <input
-                  type="radio"
+                <Radio
                   name="transport"
                   checked={remote() === (label === "URL")}
                   onChange={() => {
@@ -87,8 +88,7 @@ export function ToolFields(props: {
           onInput={(event) => props.patch(main(), event.currentTarget.value)}
         />
       </Field>
-      <details class="space-y-2">
-        <summary class="cursor-pointer">Advanced</summary>
+      <Disclosure class="space-y-2" summary="Advanced">
         <Show when={!remote()}>
           <Field label="Arguments (one per line)">
             <Textarea
@@ -118,7 +118,7 @@ export function ToolFields(props: {
         <p>
           Claude $&#123;KEY&#125;, Freebuff $KEY, OpenCode &#123;env:KEY&#125;.
         </p>
-      </details>
+      </Disclosure>
     </>
   );
 }

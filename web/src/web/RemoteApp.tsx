@@ -1,3 +1,4 @@
+import { SearchInput } from "@/ui/search-input";
 import {
   createEffect,
   createMemo,
@@ -286,13 +287,11 @@ export default function RemoteApp(props: {
     <>
       <Show when={terminals().length > 8}>
         <div class="p-2 pb-0">
-          <input
-            type="search"
+          <SearchInput
             value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
+            onValue={setQuery}
             placeholder="Filter tabs"
             aria-label="Filter tabs"
-            class="w-full rounded border border-border bg-background px-2 py-1 text-xs"
           />
         </div>
       </Show>

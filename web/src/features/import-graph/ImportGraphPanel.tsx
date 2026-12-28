@@ -1,3 +1,4 @@
+import { SearchInput } from "@/ui/search-input";
 import { commands } from "@/core/commands";
 import {
   createEffect,
@@ -180,8 +181,6 @@ export default function ImportGraphPanel(props: ImportGraphPanelProps) {
     }
   }
 
-  const input =
-    "h-7 w-full min-w-0 rounded-md border border-koma-border bg-koma-bg px-2 text-xs focus-visible:outline-koma-accent";
   return (
     <section
       aria-label="Import graph"
@@ -228,13 +227,11 @@ export default function ImportGraphPanel(props: ImportGraphPanelProps) {
             </p>
           )}
         </Show>
-        <input
-          type="search"
+        <SearchInput
           aria-label="Search files in import graph"
           placeholder="Search files…"
-          class={input}
           value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
+          onValue={setQuery}
         />
         <Show when={notice()}>
           <p role="status" class="break-words text-koma-dim">

@@ -1,3 +1,7 @@
+import { NumberInput } from "@/ui/number-input";
+import { Disclosure } from "@/ui/disclosure";
+import { Checkbox } from "@/ui/checkbox";
+import { Radio } from "@/ui/radio";
 import type {
   ChatAction,
   ChatAccess_Serialize,
@@ -191,13 +195,12 @@ export function PolicyPanel(props: {
         )}
       </For>
       <Show when={props.mode !== "decisions"}>
-      <details
+      <Disclosure
         onToggle={(event) => {
           setOpen(event.currentTarget.open);
           if (event.currentTarget.open) list();
         }}
-      >
-        <summary class="cursor-pointer">Direct action permissions</summary>
+        summary="Direct action permissions">
         <Show when={available()}>
           <p>
             Coordination only by default. Permissions expire on engine switch,
@@ -224,18 +227,16 @@ export function PolicyPanel(props: {
           <form onSubmit={submit} class="mt-2 grid min-w-0 gap-2">
             <fieldset class="flex flex-wrap gap-2">
               <legend>Grant type</legend>
-              <label>
-                <input
-                  type="radio"
+              <label class="flex items-center gap-2">
+                <Radio
                   name="grant"
                   checked={!recipe()}
                   onChange={() => setRecipe(false)}
                 />{" "}
                 Read and replace existing files
               </label>
-              <label>
-                <input
-                  type="radio"
+              <label class="flex items-center gap-2">
+                <Radio
                   name="grant"
                   checked={recipe()}
                   onChange={() => setRecipe(true)}
@@ -277,11 +278,9 @@ export function PolicyPanel(props: {
                 aria-label="Fixed arguments"
                 placeholder="Space-separated arguments, no quotes"
               />
-              <label>
+              <label class="flex items-center gap-2">
                 Timeout (seconds){" "}
-                <input
-                  class={field}
-                  type="number"
+                <NumberInput
                   name="seconds"
                   min="1"
                   max="60"
@@ -293,16 +292,14 @@ export function PolicyPanel(props: {
                 Runs offline in a read-only copy of this directory. Hidden
                 files, dependencies in node_modules and target are excluded.
               </p>
-              <label>
-                <input type="checkbox" name="automatic" /> Allow without asking
+              <label class="flex items-center gap-2">
+                <Checkbox name="automatic" /> Allow without asking
                 until expiry
               </label>
             </Show>
-            <label>
+            <label class="flex items-center gap-2">
               Expires in minutes{" "}
-              <input
-                class={field}
-                type="number"
+              <NumberInput
                 name="minutes"
                 min="1"
                 max="60"
@@ -315,7 +312,7 @@ export function PolicyPanel(props: {
             </Button>
           </form>
         </Show>
-      </details>
+      </Disclosure>
       </Show>
       <Show when={message()}>
         <p role="alert">{message()}</p>

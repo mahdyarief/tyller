@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import { checkAgentCommand } from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
@@ -259,12 +260,11 @@ export function ToolForm(props: {
           {row && (
             <>
               <p>Blank keeps values.</p>
-              <details>
-                <summary class="cursor-pointer">Clear fields</summary>
+              <Disclosure summary="Clear fields">
                 <For each={fields}>
                   {(field) => option(field, `Clear ${field}`)}
                 </For>
-              </details>
+              </Disclosure>
               <Show when={entry().url}>
                 {option(
                   "authorization",
@@ -281,15 +281,14 @@ export function ToolForm(props: {
             onSwitch={() => update({})}
           />
           {adding && (
-            <details>
-              <summary class="cursor-pointer">JSON</summary>
+            <Disclosure summary="JSON">
               <Textarea
                 class="max-h-60 font-mono"
                 aria-label="Tool as JSON"
                 value={JSON.stringify(entry(), null, 2)}
                 onChange={(event) => onJson(event.currentTarget.value)}
               />
-            </details>
+            </Disclosure>
           )}
           <SettingsError message={invalid()} />
         </>

@@ -48,6 +48,7 @@ Checked in review.
 
 - A function becomes shared when it gets its **second caller**. Before writing a helper, search for it; do not copy one.
 - Frontend: code without a view goes in `web/src/core/`, a view primitive in `web/src/ui/`. A hook that belongs to neither goes in `web/src/lib/`.
+- Follow the [shared UI control rule](../../TYLLER.md#ui-conventions) for product views.
 - Rust: next to its callers' closest common module; in the crate that owns the domain when a second crate needs it. Crates never depend on the `src-tauri` app.
 
 ## Module boundaries

@@ -1,3 +1,7 @@
+import { NumberInput } from "@/ui/number-input";
+import { Disclosure } from "@/ui/disclosure";
+import { Switch } from "@/ui/switch";
+import { Checkbox } from "@/ui/checkbox";
 import { createSignal, For, Show } from "solid-js";
 import type {
   ChatAction,
@@ -45,16 +49,13 @@ export function WakeSettings(props: {
     <>
     <Show when={status().canManage && status().follow}>
       {(follow)=><label class="flex items-center gap-2 text-xs">
-        <input type="checkbox" checked={follow().enabled} disabled={disabled()} onChange={(e)=>void submit({kind:"configureFollow",enabled:e.currentTarget.checked,generation:props.generation})}/>
+        <Switch size="sm" role="checkbox" checked={follow().enabled} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureFollow", enabled, generation:props.generation})} />
         Automatically review delegated worker reports
       </label>}
     </Show>
-    <details class="text-sm">
-      <summary class="cursor-pointer">
-        Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
+    <Disclosure class="text-xs" summary={<>Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
         {" · "}{status().hourUsed} of {status().hourly} this hour
-        {" · "}{status().dayUsed} of {status().daily} in 24 hours
-      </summary>
+        {" · "}{status().dayUsed} of {status().daily} in 24 hours</>}>
       <Show when={status().canManage && (props.canAssign || status().enabled)}>
         <form
           class="flex flex-wrap items-center gap-2 py-2"
@@ -70,15 +71,15 @@ export function WakeSettings(props: {
             });
           }}
         >
-          <label>
-            <input type="checkbox" name="enabled" checked={status().enabled} />
+          <label class="flex items-center gap-2 basis-full">
+            <For each={[status().enabled]}>{enabled => <Checkbox name="enabled" defaultChecked={enabled} />}</For>
             {" "}Enable automatic turns
           </label>
-          <label>Per hour{" "}
-            <input class="w-16" name="hourly" type="number" required min="1" max="120" value={status().hourly} />
+          <label class="flex items-center gap-2">Per hour{" "}
+            <NumberInput name="hourly" required min="1" max="120" value={status().hourly} />
           </label>
-          <label>Per day{" "}
-            <input class="w-16" name="daily" type="number" required min="1" max="1000" value={status().daily} />
+          <label class="flex items-center gap-2">Per day{" "}
+            <NumberInput name="daily" required min="1" max="1000" value={status().daily} />
           </label>
           <Button type="submit" size="sm" disabled={disabled()}>
             {status().paused ? "Apply and resume if enabled" : "Apply"}
@@ -105,6 +106,6 @@ export function WakeSettings(props: {
       <Show when={failed()}>
         <p role="alert">Could not apply changes. Check permissions and the latest task state.</p>
       </Show>
-    </details></>
+    </Disclosure></>
   );
 }

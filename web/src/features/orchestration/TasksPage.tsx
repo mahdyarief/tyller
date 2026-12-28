@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import { Button } from "@/ui/button";
 import { For, Match, Show, Switch } from "solid-js";
 import TaskRow, { TaskItemRow } from "./TaskRow";
@@ -209,8 +210,7 @@ export default function TasksPage(props: TasksPageProps) {
         keyed
       >
         {(folder) => (
-          <details onToggle={(e) => setShowTrees(e.currentTarget.open)}>
-            <summary>Isolated Git worktrees</summary>
+          <Disclosure onToggle={(e) => setShowTrees(e.currentTarget.open)} summary="Isolated Git worktrees">
             <Show when={showTrees()}>
               <WorkerWorktrees
                 session={session}
@@ -219,7 +219,7 @@ export default function TasksPage(props: TasksPageProps) {
                 onOpen={(path) => session.onOpenWorktree?.(path)}
               />
             </Show>
-          </details>
+          </Disclosure>
         )}
       </Show>
     </section>

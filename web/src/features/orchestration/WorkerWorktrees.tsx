@@ -1,3 +1,5 @@
+import { LoadingStatus } from "@/ui/loading-status";
+import { Disclosure } from "@/ui/disclosure";
 import {
   commands,
   type TaskCreated,
@@ -252,7 +254,7 @@ function Worktrees(props: Props) {
           Copies configured files. Setup scripts stay off.
         </p>
       </Show>
-      {checking() && <p role="status">Checking worktrees…</p>}
+      {checking() && <LoadingStatus label="Checking worktrees…" />}
       <Show when={error()}>
         <p role="alert" class="text-[11px] text-destructive">
           {error()}
@@ -327,17 +329,13 @@ function Worktrees(props: Props) {
                     </p>
                   )}
                 </Show>
-                <details class="text-koma-dim">
-                  <summary class="cursor-pointer">
-                    Folder · {row.path.split(/[\\/]/).pop()}
-                  </summary>
+                <Disclosure class="text-koma-dim" summary={<>Folder · {row.path.split(/[\\/]/).pop()}</>}>
                   <code>{row.path}</code>
-                </details>
+                </Disclosure>
                 {status.why && <p>{status.why}</p>}
                 <Show when={row.history?.at(-1)}>
                   {(last) => (
-                    <details>
-                      <summary class="cursor-pointer">{last().reason}</summary>
+                    <Disclosure summary={last().reason}>
                       <For each={row.history}>
                         {(item) => (
                           <p class="text-koma-dim">
@@ -346,7 +344,7 @@ function Worktrees(props: Props) {
                           </p>
                         )}
                       </For>
-                    </details>
+                    </Disclosure>
                   )}
                 </Show>
                 <Show when={writable()}>

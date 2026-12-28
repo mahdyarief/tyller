@@ -666,14 +666,13 @@ it("requires separate confirmation before restoring a global file", async () => 
   await pick(/Browser/);
   fireEvent.click(box("Confirm global changes"));
   fireEvent.click(button("Add"));
-  const confirm = vi
-    .spyOn(window, "confirm")
-    .mockReturnValueOnce(false)
-    .mockReturnValue(true);
   fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Undo global changes?" });
+  expect(dialog.textContent).toContain(".codex/config.toml");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(saves()).toHaveLength(1);
   fireEvent.click(button("Undo"));
-  confirm.mockRestore();
+  fireEvent.click(await screen.findByRole("button", { name: "Undo changes" }));
   await vi.waitFor(() => expect(saves()).toHaveLength(2));
   expect(saves()[1]).toMatchObject({ agent: "codex", allowGlobal: true });
 });

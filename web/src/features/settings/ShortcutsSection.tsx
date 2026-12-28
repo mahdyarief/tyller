@@ -1,3 +1,4 @@
+import { SearchInput } from "@/ui/search-input";
 import type { KeyBinding, ShortcutId } from "@/core/commands";
 import {
   SHORTCUT_GROUPS,
@@ -8,12 +9,10 @@ import {
 import { Button } from "@/ui/button";
 import { AlertDialog } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
-import { Input } from "@/ui/input";
 import { Kbd, KbdGroup } from "@/ui/kbd";
 import {
   ArrowTurnBackwardIcon,
   Delete02Icon,
-  Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { ROW, SectionHeader, SettingGroup, useSettings } from "./SettingsForm";
@@ -123,22 +122,8 @@ export function ShortcutsSection() {
           </Button>
         }
       />
-      <div class="relative">
-        <Icon
-          icon={Search01Icon}
-          size={14}
-          strokeWidth={2}
-          class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          aria-label="Search shortcuts"
-          placeholder="Search shortcuts..."
-          value={search()}
-          onInput={(event) => setSearch(event.currentTarget.value)}
-          class="pl-9"
-        />
-      </div>
+      <SearchInput aria-label="Search shortcuts" placeholder="Search shortcuts..."
+        value={search()} onValue={setSearch} />
       <div class="flex flex-col gap-5">
         <For each={SHORTCUT_GROUPS}>
           {(group) => {

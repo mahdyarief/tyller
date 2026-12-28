@@ -1,6 +1,5 @@
+import { Disclosure } from "@/ui/disclosure";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
-import { Icon } from "@/ui/icon";
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { providerName, formatMoney, plural, formatCount, compactFormat } from "./usageDisplay";
 import type { UsageSnapshot } from "./usageDisplay";
@@ -195,10 +194,7 @@ export function SessionRow(props: { name: string; session: Session }) {
   );
   return (
     <li>
-      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        {/* The shared touch area would reach into the next row. */}
-        <summary class="block cursor-pointer list-none rounded-sm outline-none after:hidden! hover:bg-koma-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-koma-accent [&::-webkit-details-marker]:hidden">
-          <span class="flex items-start gap-2">
+      <Disclosure onToggle={(e) => setOpen(e.currentTarget.open)} summaryClass="rounded-sm after:hidden! hover:bg-koma-hover" summary={<><span class="flex items-start gap-2">
             <span class="flex h-4 items-center">
               <AgentGlyph
                 agent={
@@ -220,14 +216,7 @@ export function SessionRow(props: { name: string; session: Session }) {
               {compactFormat.format(tokens())} tokens ·{" "}
               {plural(sum().count, "message")}
             </span>
-            <Icon
-              icon={ArrowDown01Icon}
-              size={12}
-              strokeWidth={2}
-              class={["shrink-0", open() && "rotate-180"]}
-            />
-          </span>
-        </summary>
+          </span></>}>
         <Show when={open()}>
           <div class="space-y-1 pt-0! pb-2 pl-[22px]">
             <Show when={models().length > 1}>
@@ -255,7 +244,7 @@ export function SessionRow(props: { name: string; session: Session }) {
             </For>
           </div>
         </Show>
-      </details>
+      </Disclosure>
     </li>
   );
 }

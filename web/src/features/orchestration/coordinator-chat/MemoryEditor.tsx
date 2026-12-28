@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import { EditorView } from "@codemirror/view";
 import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
 import { Select } from "@/ui/select";
@@ -279,8 +280,7 @@ export default function MemoryEditor(props: {
                   />
                 </div>
                 <Show when={id() === "index" && draft() && m.writable()}>
-                  <details>
-                    <summary class="cursor-pointer">Delete a line</summary>
+                  <Disclosure summary="Delete a line">
                     <div class="max-h-36 overflow-auto">
                       <For each={draft().split("\n")}>
                         {(line, i) => (
@@ -306,7 +306,7 @@ export default function MemoryEditor(props: {
                         )}
                       </For>
                     </div>
-                  </details>
+                  </Disclosure>
                 </Show>
               </Show>
               <div class="flex flex-wrap gap-2">

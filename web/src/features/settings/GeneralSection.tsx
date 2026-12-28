@@ -3,7 +3,7 @@ import { dyPrefs, setDyPref } from "@/core/dyPrefs";
 import { IS_MAC } from "@/core/platform";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { Input } from "@/ui/input";
+import { NumberInput } from "@/ui/number-input";
 import { Switch } from "@/ui/switch";
 import {
   ComputerIcon,
@@ -14,7 +14,6 @@ import { disable, enable } from "@tauri-apps/plugin-autostart";
 import { For, lazy, Show } from "solid-js";
 import { OnOff, SectionHeader, SettingGroup, SettingRow, SLIDERS } from "./SettingsForm";
 import {
-  NUMBER_INPUT,
   PreferenceInput,
   PreferenceSelect,
   ToggleRow,
@@ -143,8 +142,7 @@ export function GeneralSection() {
           label="Base port"
           description="A served folder takes this port or the next free one."
         >
-          <Input
-            type="number"
+          <NumberInput
             min={1024}
             max={65535}
             step={1}
@@ -162,7 +160,7 @@ export function GeneralSection() {
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
-            class={`w-24 ${NUMBER_INPUT}`}
+            class="w-24"
           />
         </SettingRow>
       </SettingGroup>

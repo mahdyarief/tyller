@@ -1,3 +1,4 @@
+import { LoadingStatus } from "@/ui/loading-status";
 import { createSignal, createEffect, Switch, Match } from "solid-js";
 import { commands, type WorkspaceEnv } from "@/core/commands";
 import {
@@ -71,7 +72,7 @@ export function SpreadsheetPreview(props: { path: string; size: number; workspac
   return (
     <Switch>
       <Match when={loading() && !sheets() && !error()}>
-        <PreviewMessage>Loading spreadsheet…</PreviewMessage>
+        <LoadingStatus label="Loading spreadsheet…" shape="sheet" />
       </Match>
       <Match when={error()}>
         {(message) => <PreviewMessage>{message()}</PreviewMessage>}

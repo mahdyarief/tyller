@@ -1,6 +1,7 @@
+import { DateInput } from "@/ui/date-input";
 import { Select } from "@/ui/select";
 import { For, Show } from "solid-js";
-import { button, formatDateTime, partialLabel, providerName, authLabel, windowLabel, formatPercent, quotaAsOf, quotaSentence, chosenButton, field, plural } from "./usageDisplay";
+import { button, formatDateTime, partialLabel, providerName, authLabel, windowLabel, formatPercent, quotaAsOf, quotaSentence, chosenButton, plural } from "./usageDisplay";
 import type { UsageSource, UsageRequest } from "./usageSource";
 import { createUsagePanel } from "./usagePanelState";
 import { costLabel, costNote, Split, SessionRow } from "./UsageSessions";
@@ -49,9 +50,9 @@ export default function UsagePanel(props: UsagePanelProps) {
       class="flex h-full w-full min-w-0 flex-col gap-3 overflow-auto bg-koma-panel p-3 text-xs text-koma-fg"
     >
       <header class="flex items-center gap-2">
-        <h2 class="min-w-0 flex-1 truncate text-sm font-semibold">Usage</h2>
+        <h2 class="min-w-fit flex-1 text-sm font-semibold">Usage</h2>
         <Show when={!props.remote}>
-          <span class="border border-koma-border px-1.5 py-0.5 text-koma-dim">
+          <span class="truncate border border-koma-border px-1.5 py-0.5 text-koma-dim">
             Workspace {props.spaceId}
           </span>
         </Show>
@@ -260,26 +261,14 @@ export default function UsagePanel(props: UsagePanelProps) {
               </div>
               <Show when={range() === "custom"}>
                 <div class="flex flex-wrap items-center gap-2">
-                  <label class="flex items-center gap-1">
-                    From
-                    <input
-                      type="date"
-                      aria-label="From date"
-                      class={field}
-                      value={customFrom()}
-                      onChange={(e) => setCustomFrom(e.currentTarget.value)}
-                    />
-                  </label>
-                  <label class="flex items-center gap-1">
-                    To
-                    <input
-                      type="date"
-                      aria-label="To date"
-                      class={field}
-                      value={customTo()}
-                      onChange={(e) => setCustomTo(e.currentTarget.value)}
-                    />
-                  </label>
+                  <div class="flex items-center gap-1">
+                    <span class="min-w-7">From</span>
+                    <DateInput label="From date" value={customFrom()} max={customTo()} onChange={setCustomFrom} />
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <span class="min-w-7">To</span>
+                    <DateInput label="To date" value={customTo()} min={customFrom()} onChange={setCustomTo} />
+                  </div>
                 </div>
               </Show>
               <div class="flex flex-wrap gap-2">

@@ -1,3 +1,4 @@
+import { Disclosure } from "@/ui/disclosure";
 import {
   agentSettings,
   connectAgentSettings,
@@ -5,7 +6,7 @@ import {
 } from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
-import { Dialog } from "@/ui/dialog";
+import { AlertDialog, Dialog } from "@/ui/dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { CARD, SettingGroup, SettingsError } from "../SettingsForm";
@@ -34,11 +35,13 @@ export function McpManager(props: { spaceId: string }) {
   const [error, setError] = createSignal("");
   const [steps, setSteps] = createSignal("");
 
+  const [undo, setUndo] = createSignal<SaveResult>();
   const [view, setView] = createSignal<View>();
   const status = createToolStatus();
   let generation = 0;
 
   async function load(results?: SaveResult[]) {
+    setUndo(undefined);
     const current = ++generation;
     setLoading(true);
     const next = await invoke<ToolConfig>("mcp_config_read", {
@@ -132,11 +135,14 @@ export function McpManager(props: { spaceId: string }) {
     return problem;
   }
 
-  async function restore(result: SaveResult) {
+  async function restore(result: SaveResult, confirmed = false) {
     if (!result.undo || loading()) return;
     const global = target(result.agent)?.file?.scope === "global";
-    if (global && !window.confirm(`Undo global changes to ${result.file}?`))
+    if (global && !confirmed) {
+      setUndo(result);
       return;
+    }
+    setUndo(undefined);
     const problem = await save(
       { v: 2, agent: result.agent, undo: result.undo, allowGlobal: global },
       "",
@@ -220,13 +226,8 @@ export function McpManager(props: { spaceId: string }) {
                   {different ? (
                     "Settings differ across agents"
                   ) : showSources ? (
-                    <details class="text-muted-foreground">
-                      <summary
-                        aria-label={`Details for ${row.name}`}
-                        class="cursor-pointer break-words font-mono pointer-coarse:py-2"
-                      >
-                        {description}
-                      </summary>
+                    <Disclosure class="text-muted-foreground" summaryLabel={`Details for ${row.name}`}
+                        summaryClass="break-words font-mono pointer-coarse:py-2" summary={description}>
                       <For each={sources}>
                         {(source) => (
                           <p class="break-words">
@@ -234,7 +235,7 @@ export function McpManager(props: { spaceId: string }) {
                           </p>
                         )}
                       </For>
-                    </details>
+                    </Disclosure>
                   ) : (
                     <p class="break-words font-mono text-muted-foreground">
                       {description}
@@ -292,6 +293,12 @@ export function McpManager(props: { spaceId: string }) {
         </div>
       )}
       <SettingsError message={error() || problems()} />
+      <Show when={undo()} keyed>
+        {(result) => (
+          <UndoDialog file={result.file} cancel={() => setUndo(undefined)}
+            confirm={() => void restore(result, true)} />
+        )}
+      </Show>
       <Show when={view()}>
         {(shown) => (
           <Dialog
@@ -346,5 +353,20 @@ function PresetList(props: { onView: (view: View) => void }) {
         )}
       </For>
     </ul>
+  );
+}
+
+function UndoDialog(props: { file: string; cancel: () => void; confirm: () => void }) {
+  return (
+    <AlertDialog
+      title="Undo global changes?"
+      description={<span class="[overflow-wrap:anywhere]">Restore the previous tool configuration in <strong>{props.file}</strong>. This affects all projects that use this file.</span>}
+      onDismiss={props.cancel}
+    >
+      <div class="flex justify-end gap-2">
+        <Button variant="outline" data-dialog-initial-focus onClick={props.cancel}>Cancel</Button>
+        <Button variant="destructive" onClick={props.confirm}>Undo changes</Button>
+      </div>
+    </AlertDialog>
   );
 }

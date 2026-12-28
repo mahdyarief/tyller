@@ -1,3 +1,4 @@
+import { LoadingStatus } from "@/ui/loading-status";
 import type {
   ChatAgent_Serialize as Agent,
   ChatChoice_Serialize as Choice,
@@ -159,7 +160,7 @@ export function AgentPicker(props: {
               )}
             </Show>
           </div>
-          <Show when={loading()}><p role="status">Loading models…</p></Show>
+          <Show when={loading()}><LoadingStatus label="Loading models…" /></Show>
           <Show when={missingFreeModel()}>
             <p role="status">No anonymous Kilo model available. Refresh models.</p>
           </Show>

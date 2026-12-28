@@ -1,3 +1,4 @@
+import { SearchInput } from "@/ui/search-input";
 import { workspaceAction } from "@/features/tabs";
 import Panel from "@/ui/anchored-popover";
 import {
@@ -12,13 +13,11 @@ import {
   ArrowLeft02Icon,
   ArrowRight01Icon,
   ArrowUpRight02Icon,
-  Cancel01Icon,
   Delete02Icon,
   Folder01Icon,
   FolderAddIcon,
   PencilEdit02Icon,
   PlusSignIcon,
-  Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { Portal } from "@solidjs/web";
 import { For, Show, untrack } from "solid-js";
@@ -96,36 +95,12 @@ export default function SpaceList(props: SpaceListProps) {
             </Show>
           </div>
           <div class="relative px-1.5 pb-1.5">
-            <Icon
-              icon={Search01Icon}
-              size={13}
-              strokeWidth={1.75}
-              class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/60"
-            />
-            <input
-              type="search"
+            <SearchInput
               value={search()}
               placeholder="Search spaces…"
               aria-label="Search spaces"
-              class="h-7 w-full rounded-md border border-input/60 bg-muted/40 pl-7 pr-7 text-xs text-foreground placeholder:text-muted-foreground/60 transition-colors focus:border-ring focus:bg-background focus:outline-none"
-              onInput={(event) => setSearch(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  setSearch("");
-                }
-              }}
+              onValue={setSearch}
             />
-            <Show when={search()}>
-              <button
-                type="button"
-                class="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground/70 transition-colors hover:text-foreground"
-                title="Clear search"
-                onClick={() => setSearch("")}
-              >
-                <Icon icon={Cancel01Icon} size={11} strokeWidth={2} />
-              </button>
-            </Show>
           </div>
           <div class="-mx-0.5 max-h-[60vh] overflow-y-auto px-0.5">
             <For each={visibleSpaces()} keyed={(space) => space.id}>

@@ -1,3 +1,4 @@
+import { Checkbox } from "@/ui/checkbox";
 import type { Grant_Deserialize } from "@/core/bindings";
 import { errorMessage } from "@/core/errorMessage";
 import { ROW, SettingGroup } from "@/features/settings/SettingsForm";
@@ -326,15 +327,14 @@ export function DeviceList(props: {
                         <For each={GRANTS}>
                           {([key, text]) => (
                             <label class={CHECK}>
-                              <input
-                                type="checkbox"
+                              <Checkbox
                                 checked={device().grant[key]}
                                 aria-label={`${name()} ${text}`}
-                                onChange={(e) =>
+                                onCheckedChange={(checked) =>
                                   void updateGrant(
                                     device(),
                                     key,
-                                    e.currentTarget.checked,
+                                    checked,
                                   )
                                 }
                               />
@@ -352,15 +352,14 @@ export function DeviceList(props: {
                         </div>
                         <Show when={device().restrictedSpaces !== undefined}>
                           <label class={CHECK}>
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               aria-label={`${name()} all current and future Spaces`}
                               checked={!device().restrictedSpaces}
                               disabled={devices().some(
                                 (row) => ownDevice(row) && row.restrictedSpaces,
                               )}
-                              onChange={(event) =>
-                                void setSpaces(device(), null, event.currentTarget.checked)
+                              onCheckedChange={(checked) =>
+                                void setSpaces(device(), null, checked)
                               }
                             />
                             All current and future Spaces
@@ -382,15 +381,14 @@ export function DeviceList(props: {
                                 <li>
                                   <div class="flex flex-wrap items-center justify-between gap-x-3">
                                     <label class={CHECK}>
-                                      <input
-                                        type="checkbox"
+                                      <Checkbox
                                         checked={assigned()}
                                         aria-label={`${name()} space ${space().name}`}
-                                        onChange={(e) =>
+                                        onCheckedChange={(checked) =>
                                           void setSpaces(
                                             device(),
                                             space().id,
-                                            e.currentTarget.checked,
+                                            checked,
                                           )
                                         }
                                       />
@@ -446,21 +444,14 @@ export function DeviceList(props: {
                                                 : undefined
                                             }
                                           >
-                                            <input
-                                              type="checkbox"
+                                            <Checkbox
                                               checked={
                                                 device().orchestration?.[
                                                   space().id
                                                 ]?.[action] === true
                                               }
                                               aria-label={`${name()} ${space().name} ${actionLabel(action)}`}
-                                              onChange={(e) => {
-                                                const checked =
-                                                  e.currentTarget.checked;
-                                                e.currentTarget.checked =
-                                                  device().orchestration?.[
-                                                    space().id
-                                                  ]?.[action] === true;
+                                              onCheckedChange={(checked) => {
                                                 void setAction(
                                                   device(),
                                                   space().id,

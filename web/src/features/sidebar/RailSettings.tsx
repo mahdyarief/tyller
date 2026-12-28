@@ -1,3 +1,4 @@
+import { Checkbox } from "@/ui/checkbox";
 import { Button } from "@/ui/button";
 import { createSignal, For, onSettled, untrack } from "solid-js";
 import type { SidebarView } from "./Sidebar";
@@ -42,13 +43,12 @@ export default function RailSettings(props: {
           return (
             <div class="flex h-10 items-center border-t border-koma-border pointer-coarse:h-11 pointer-coarse:gap-4">
               <label class="flex flex-1 items-center gap-2">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={index() >= 0}
                   disabled={index() >= 0 && order().length === 1}
-                  onChange={(event) =>
+                  onCheckedChange={(checked) =>
                     setOrder(
-                      event.currentTarget.checked
+                      checked
                         ? [...order(), id]
                         : order().filter((v) => v !== id),
                     )

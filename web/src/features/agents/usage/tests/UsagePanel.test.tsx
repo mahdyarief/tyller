@@ -291,6 +291,7 @@ it("filters rows by provider, model, session, worker and local date range", asyn
   fireEvent.change(view.getByLabelText("From date"), {
     target: { value: "2026-03-10" },
   });
+  flush();
   fireEvent.change(view.getByLabelText("To date"), {
     target: { value: "2026-03-10" },
   });
@@ -358,6 +359,7 @@ it("renders per-row estimates separately from actual cost and keeps zero distinc
   fireEvent.change(view.getByLabelText("From date"), {
     target: { value: "2026-06-15" },
   });
+  flush();
   fireEvent.change(view.getByLabelText("To date"), {
     target: { value: "2026-06-15" },
   });
