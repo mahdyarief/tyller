@@ -14,13 +14,18 @@ export function without(
   removed = 0,
   shift = true,
 ) {
-  return text.replace(/\[Image #([1-4])\]( ?)/g, (word, digit, gap, at) => {
-    const n = Number(digit);
-    if (n > count || n < removed) return word;
-    if (!removed || n === removed)
-      return gap && at && !/\s/.test(text[at - 1]) ? gap : "";
-    return shift ? marker(n - 1) + gap : word;
-  });
+  return text.replace(
+    /( ?)\[Image #([1-4])\]( ?)/g,
+    (word, lead, digit, gap, at) => {
+      const n = Number(digit);
+      if (n > count || n < removed) return word;
+      if (!removed || n === removed)
+        return at && at + word.length < text.length && !/\s/.test(text[at - 1])
+          ? lead || gap
+          : "";
+      return shift ? lead + marker(n - 1) + gap : word;
+    },
+  );
 }
 
 export function insert(
