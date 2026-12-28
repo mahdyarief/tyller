@@ -8,7 +8,7 @@ import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
-import { agentName } from "./AgentSelect";
+import { ConfirmStop } from "./ConfirmStop";
 import { AttemptContext } from "./AttemptContext";
 import ContinueBox from "./ContinueBox";
 import { TaskDoneMeans } from "./TaskDoneMeans";
@@ -69,14 +69,20 @@ export function copyBrief(
 }
 
 export function taskLiveRun(task: TaskItem, runs: Run[]): Run | undefined {
-  const list: Run[] = [];
-  for (const id of task.runs ?? []) {
-    const run = runs.find((item) => item.runId === id);
-    if (run) list.push(run);
-  }
-  for (let i = list.length - 1; i >= 0; i--)
-    if (!DONE_STATES.has(list[i].status)) return list[i];
-  return undefined;
+  return taskNewestRun(task, runs.filter(run => !DONE_STATES.has(run.status)));
+}
+
+function action<T>(label: string | (() => string), target: () => T | undefined, select: (item: T) => void) {
+  return (
+    <Show when={target() !== undefined}>
+      <MenuItem class="min-h-7 py-0 text-xs" onSelect={() => {
+        const item = target();
+        if (item !== undefined) select(item);
+      }}>
+        {typeof label === "string" ? label : label()}
+      </MenuItem>
+    </Show>
+  );
 }
 
 export function TaskItemRow(props: TaskItemRowProps) {
@@ -94,7 +100,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       <div class="agents-task-head min-w-0">
         <button
           type="button"
-          class="col-start-1 row-start-1 flex max-sm:min-h-11 max-sm:justify-end min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-koma-accent flex-col items-start justify-center gap-0 py-1 text-left leading-[18px]"
+          class="agents-task-title flex flex-col"
           aria-expanded={props.opened ? "true" : "false"}
           onClick={() => props.onToggleOpened?.()}
         >
@@ -158,79 +164,14 @@ export function TaskItemRow(props: TaskItemRowProps) {
             >
               {() => (
                 <>
-                  <Show when={openTabId() !== undefined}>
-                    <MenuItem
-                      class="min-h-7 py-0 text-xs"
-                      onSelect={() => {
-                        const tabId = openTabId();
-                        if (tabId !== undefined) session.focus(tabId);
-                      }}
-                    >
-                      Open tab
-                    </MenuItem>
-                  </Show>
-                  <Show when={handedBrief(newest())}>
-                    {(run) => (
-                      <MenuItem
-                        class="min-h-7 py-0 text-xs"
-                        onSelect={() =>
-                          copyBrief(run(), session.focus, setNotCopied)
-                        }
-                      >
-                        Copy & open tab
-                      </MenuItem>
-                    )}
-                  </Show>
-                  <Show when={!writesNow() && writes()}>
-                    {(run) => (
-                      <MenuItem
-                        class="min-h-7 py-0 text-xs"
-                        onSelect={() => setWriting(run().runId)}
-                      >
-                        Message
-                      </MenuItem>
-                    )}
-                  </Show>
-                  <Show when={stopRun()}>
-                    {(run) => (
-                      <MenuItem
-                        class="min-h-7 py-0 text-xs"
-                        onSelect={() => stopWorker(run())}
-                      >
-                        Stop worker
-                      </MenuItem>
-                    )}
-                  </Show>
-                  <Show when={newest()?.canTakeover}>
-                    <MenuItem
-                      class="min-h-7 py-0 text-xs"
-                      onSelect={() => {
-                        const run = newest();
-                        if (run) move("takeover", run);
-                      }}
-                    >
-                      Take over
-                    </MenuItem>
-                  </Show>
-                  <Show when={newest()?.canReturn}>
-                    <MenuItem
-                      class="min-h-7 py-0 text-xs"
-                      onSelect={() => {
-                        const run = newest();
-                        if (run) move("returnRun", run);
-                      }}
-                    >
-                      Return to coordinator
-                    </MenuItem>
-                  </Show>
-                  <Show when={canContinue()}>
-                    <MenuItem
-                      class="min-h-7 py-0 text-xs"
-                      onSelect={() => props.onContinue?.(rowData())}
-                    >
-                      {newest()?.canRetry ? "Retry in existing tab" : "Continue with a new worker"}
-                    </MenuItem>
-                  </Show>
+                  {action("Open tab", openTabId, session.focus)}
+                  {action("Copy & open tab", () => handedBrief(newest()), run => copyBrief(run, session.focus, setNotCopied))}
+                  {action("Message", () => writesNow() ? undefined : writes(), run => setWriting(run.runId))}
+                  {action("Stop worker", stopRun, stopWorker)}
+                  {action("Take over", () => newest()?.canTakeover ? newest() : undefined, run => move("takeover", run))}
+                  {action("Return to coordinator", () => newest()?.canReturn ? newest() : undefined, run => move("returnRun", run))}
+                  {action(() => newest()?.canRetry ? "Retry in existing tab" : "Continue with a new worker",
+                    () => canContinue() ? true : undefined, () => props.onContinue?.(rowData()))}
                 </>
               )}
             </DropdownMenu>
@@ -332,39 +273,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </div>
         )}
       </Show>
-      <Show when={stopTarget()}>
-        {(stop) => (
-          <div
-            role="group"
-            aria-label={`Confirm stop ${stop().tabName}`}
-            class="ml-9 flex flex-col gap-1 border-l-2 border-destructive pl-2 text-xs"
-          >
-            <p class="break-words">
-              Stop {stop().tabName} ·{" "}
-              {stop().provider
-                ? agentName(stop().provider ?? "")
-                : "unknown agent"}
-              ? Stops the worker process and may lose unsaved work.
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <Button
-                variant="destructive"
-                disabled={session.busy()}
-                onClick={() => session.confirmStopRun()}
-              >
-                Confirm stop
-              </Button>
-              <Button
-                variant="outline"
-                disabled={session.busy()}
-                onClick={() => session.setConfirmStop(undefined)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
-        )}
-      </Show>
+      <ConfirmStop session={session} target={stopTarget()} />
       <Show when={props.opened}>
         <div class="ml-9 flex min-w-0 flex-col gap-2 border-l-2 border-koma-border pl-2">
           <Show when={resultOpen()}>

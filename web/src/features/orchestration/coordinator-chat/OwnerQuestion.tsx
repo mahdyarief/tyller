@@ -60,8 +60,8 @@ function Answer(props: {
       sending(false);
       fail(
         /changed|already answered|stale_context/.test(String(e))
-          ? "This question changed or was already answered. Check Tasks for the latest question."
-          : "Couldn’t confirm your answer. Check Tasks and try again.",
+          ? "Question changed or already answered. Check Tasks."
+          : "Check Tasks and try again.",
       );
     }
   }
@@ -73,7 +73,7 @@ function Answer(props: {
       <section
         data-owner-question={props.task.id}
         aria-label="Needs you"
-        class={`my-1 flex min-w-0 flex-col gap-2 [font-family:system-ui,sans-serif] text-[13px] leading-5 text-koma-fg [overflow-wrap:anywhere] ${props.inline ? "" : "rounded-xl border border-koma-border bg-card p-3"}`}
+        class={`owner-question flex flex-col ${props.inline ? "" : "rounded-xl border border-koma-border bg-card p-3"}`}
       >
         <Show when={!props.inline}>
           <div class="flex items-center gap-2 text-xs">
@@ -194,6 +194,9 @@ export function ownerQuestions(
       </Show>
     );
   }
+  const card = (task: () => TaskItem) => (
+    <OwnerQuestion scope={scope} task={task()} disabled={disabled()} />
+  );
   function At(props: { row: HistoryEntry }) {
     const ask = () => props.row.ask;
     const task = () =>
@@ -214,18 +217,14 @@ export function ownerQuestions(
           </p>
         }
       >
-        {(t) => (
-          <OwnerQuestion scope={scope} task={t()} disabled={disabled()} />
-        )}
+        {card}
       </Show>
     );
   }
   function Earlier() {
     return (
       <For each={missing()} keyed={(t) => t.id}>
-        {(t) => (
-          <OwnerQuestion scope={scope} task={t()} disabled={disabled()} />
-        )}
+        {card}
       </For>
     );
   }

@@ -2,17 +2,8 @@ import { awaitingReview, waitingLabel } from "./waitingLabel";
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { quietWorker } from "./workerStatus";
 import { createMemo, createEffect, createSignal, onCleanup } from "solid-js";
-import { continueRow, createMinuteClock, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
+import { DONE_STATES, continueRow, createMinuteClock, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-
-const DONE_RUN_STATES = new Set([
-  "failed",
-  "done",
-  "stopped",
-  "ended",
-  "unknown",
-  "complete",
-]);
 
 export function taskNextAction(
   task: TaskItem,
@@ -33,7 +24,7 @@ export function taskNextAction(
     return run?.tabId != null ? { tab: run.tabId } : undefined;
   if (status === "needs_you") return { text: "Review task" };
   if (status === "planned") return { text: "Awaiting assignment" };
-  if (status === "in_progress" && run) return { text: "Waiting for worker" };
+  if (status === "in_progress") return run ? { text: "Waiting for worker" } : undefined;
 
   // A live "reported" can be progress. Only the host's review note or
   // a finished done record identifies a result awaiting review.
@@ -54,12 +45,7 @@ export function rowKey(item: TaskRowData) {
   return `${item.kind}:${item.id}`;
 }
 
-export const GROUPS = [
-  { key: "needs_you", label: "Needs you", status: "needs_you" },
-  { key: "in_progress", label: "In progress", status: "in_progress" },
-  { key: "waiting", label: "Waiting", status: "waiting" },
-  { key: "planned", label: "Planned", status: "planned" },
-] as const;
+export const GROUPS = ["needs_you", "in_progress", "waiting", "planned"] as const;
 
 export type Entry = {
   key: string;
@@ -115,44 +101,22 @@ export function createTaskListState(props: TasksPageProps) {
 
   const canStart = () => {
     const result = session.catalog();
-    if (!result) return false;
-    if (result.canStart !== undefined) return result.canStart;
-    if (result.canManage !== undefined) return result.canManage;
-    return true;
+    return !!result && (result.canStart ?? result.canManage ?? true);
   };
-  /** Nothing has run here yet, so say how work starts. */
-  const neverRan = () =>
-    !!session.catalog() &&
-    !session.runs().length &&
-    !session.catalog()?.finished?.length &&
-    !tasks()?.some((task) => task.runs?.length);
-
-  const needs = () =>
-    session
-      .runs()
-      .filter(
-        (run) =>
-          quietWorker(run) || run.status === "question" ||
-          (run.status === "waiting_paste" && !isTypingPaste(run)),
-      )
-      .map(runTask);
+  const needsOwner = (run: Run) =>
+    quietWorker(run) || run.status === "question" ||
+    (run.status === "waiting_paste" && !isTypingPaste(run));
+  const needs = () => session.runs().filter(needsOwner).map(runTask);
   const done = () => [
     ...(session.catalog()?.finished ?? []).map(finishedTask),
     ...session
       .runs()
-      .filter((run) => DONE_RUN_STATES.has(run.status))
+      .filter((run) => DONE_STATES.has(run.status))
       .map(runTask),
   ];
-  const running = () =>
-    session
-      .runs()
-      .filter(
-        (run) =>
-          !quietWorker(run) && run.status !== "question" &&
-          !DONE_RUN_STATES.has(run.status) &&
-          (run.status !== "waiting_paste" || isTypingPaste(run)),
-      )
-      .map(runTask);
+  const running = () => session.runs()
+    .filter((run) => !needsOwner(run) && !DONE_STATES.has(run.status))
+    .map(runTask);
 
   function continueTask(item: TaskRowData) {
     const provider =
@@ -199,15 +163,16 @@ export function createTaskListState(props: TasksPageProps) {
   /** A task with the open box stays visible when it closes meanwhile. */
   const holdsBox = (id: number) => session.continuing()?.member.task === id;
 
-  const buildOrder = () => {
+  const buildOrder = (known?: Set<number>) => {
     const keys: string[] = [];
     for (const group of GROUPS) {
-      const list = openGroup(group.status);
+      const list = openGroup(group);
       if (!list.length) continue;
-      keys.push(`h:${group.key}`);
-      const limit = group.key === "planned" ? plannedLimit() : list.length;
-      for (const task of list.slice(0, limit)) keys.push(`t:${task.id}`);
-      if (group.key === "planned" && list.length > limit)
+      keys.push(`h:${group}`);
+      const limit = group === "planned" ? plannedLimit() : list.length;
+      for (const [i, task] of list.entries())
+        if (i < limit || (known && !known.has(task.id))) keys.push(`t:${task.id}`);
+      if (group === "planned" && list.length > limit)
         keys.push("m:planned");
     }
     const closed = closedTasks();
@@ -226,9 +191,6 @@ export function createTaskListState(props: TasksPageProps) {
     !!session.confirmStop() ||
     !!session.continuing();
   const [order, setOrder] = createSignal<string[]>([]);
-  let lastLimit = -1;
-  let lastClosed = false;
-  let knownIds = new Set<number>();
   return {
     get listRef() { return listRef; },
     set listRef(value: typeof listRef) { listRef = value; },
@@ -240,20 +202,12 @@ export function createTaskListState(props: TasksPageProps) {
     locked,
     liveTasks,
     order,
-    get knownIds() { return knownIds; },
-    set knownIds(value: typeof knownIds) { knownIds = value; },
-    get lastLimit() { return lastLimit; },
-    set lastLimit(value: typeof lastLimit) { lastLimit = value; },
-    get lastClosed() { return lastClosed; },
-    set lastClosed(value: typeof lastClosed) { lastClosed = value; },
     session,
     setClosedOpen,
     setOpened,
     closedTasks,
-    taskGroup,
     openGroup,
     setMenuIds,
-    neverRan,
     hasTaskList,
     needs,
     now,

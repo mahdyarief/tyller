@@ -1,5 +1,4 @@
 import { createEffect, createSignal } from "solid-js";
-import { GROUPS } from "./taskListState";
 import type { createTaskListState, Entry } from "./taskListState";
 
 export function createTaskEntries(taskState: ReturnType<typeof createTaskListState>) {
@@ -7,8 +6,9 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
 
   const entries = (): Entry[] => {
     const byId = new Map(liveTasks().map((task) => [task.id, task]));
-    const keys = [...order()];
+    const keys = order();
     const result: Entry[] = [];
+    let running: Entry | undefined;
     for (const key of keys) {
       if (key.startsWith("t:")) {
         const id = Number(key.slice(2));
@@ -43,10 +43,14 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
       }
       if (key.startsWith("h:")) {
         const group = key.slice(2);
-        const found = GROUPS.find((item) => item.key === group);
-        if (!found) continue;
-        const count = openGroup(found.status).length;
-        if (count) result.push({ key, kind: "header", group, count });
+        const count = openGroup(group).length;
+        if (!count) continue;
+        if (group === "needs_you") result.push({ key, kind: "header", group, count });
+        else if (running) running.count = (running.count ?? 0) + count;
+        else {
+          running = { key: "h:running", kind: "header", group: "running", count };
+          result.push(running);
+        }
       }
     }
     return result;
@@ -77,10 +81,6 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
     });
   };
 
-  const groupLabel = (key: string) =>
-    key === "closed"
-      ? "Closed"
-      : (GROUPS.find((group) => group.key === key)?.label ?? key);
   const [needsSpoken, setNeedsSpoken] = createSignal("");
   let knownNeeds = new Set<number>();
   let needsSpace = "";
@@ -104,7 +104,6 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
   return {
     needsSpoken,
     entries,
-    groupLabel,
     toggleOpened,
     openRow,
     setMenuOpen,

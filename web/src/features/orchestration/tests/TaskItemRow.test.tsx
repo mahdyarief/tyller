@@ -199,3 +199,9 @@ it("does not send a reviewer to a previous result after history expires", () => 
   expect(view.getByText("Review result")).toBeTruthy();
   expect(view.queryByRole("button", { name: "Review result" })).toBeNull();
 });
+
+it("shows running without a review prompt while the Coordinator works alone", () => {
+  const view = row({ status: "in_progress", runs: [] });
+  expect(view.getByText("Running")).toBeTruthy();
+  expect(view.queryByText("Review task")).toBeNull();
+});
