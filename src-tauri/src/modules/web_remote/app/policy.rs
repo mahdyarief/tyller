@@ -268,6 +268,7 @@ pub fn class(cmd: &str) -> Option<CommandClass> {
         "workspace_command"
         | "orchestration_workers"
         | "coordinator_chat"
+        | "coordinator_add_image"
         | "agent_usage_snapshot"
         | "control_page_turn" => Some(CommandClass::Control),
 

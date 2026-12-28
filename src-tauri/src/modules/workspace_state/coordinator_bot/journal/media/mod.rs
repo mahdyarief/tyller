@@ -20,12 +20,7 @@ pub struct Image {
 }
 
 fn owner(c: &Context, nonce: &str) -> Result<String, String> {
-    match &c.caller {
-        Caller::Desktop(label) => fingerprint((nonce, c.activation, "desktop", label)),
-        Caller::Browser(scope) => {
-            fingerprint((nonce, c.activation, &scope.device_id, scope.grant_epoch))
-        }
-    }
+    fingerprint((nonce, c.activation, context::principal(c)?))
 }
 
 pub(super) fn check_owner(caller: Option<&Context>, ids: &[String]) -> Result<(), String> {
