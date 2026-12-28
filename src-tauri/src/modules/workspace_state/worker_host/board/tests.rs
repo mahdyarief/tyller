@@ -104,6 +104,7 @@ fn the_board_gives_all_six_statuses_and_who_needs_the_person() {
     // The rows are those of the Tasks page.
     let mut rows = reply["tasks"].clone();
     for row in rows.as_array_mut().unwrap() {
+        assert!(row.get("agent").is_none(), "no run, no agent");
         row.as_object_mut().unwrap().remove("attention");
     }
     assert_eq!(rows, host.snapshot(&host_view(&scope))["tasks"]);
@@ -143,6 +144,57 @@ fn attention_follows_the_worker_of_the_task() {
     host.tasks
         .finish("a", tasks::Task::finished("run", &run, "stopped", 5));
     assert_eq!(attention(&host).as_deref(), Some("stopped"));
+}
+
+#[test]
+fn a_row_names_the_agent_of_its_latest_run() {
+    let (mut host, _dir) = two_spaces();
+    let scope = scope("a");
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    let agent = |host: &Workers| {
+        let reply = host.board(&host_view(&scope), true).unwrap();
+        row(&reply, 1).get("agent").cloned()
+    };
+    for (id, name) in [("old", "worker-1"), ("new", "worker-2")] {
+        host.tasklists
+            .start_run("a", Some(1), id, "Task", false, 2)
+            .unwrap();
+        let mut run = live("a");
+        run.name = name.into();
+        host.live.insert(id.into(), run);
+    }
+    assert_eq!(
+        agent(&host),
+        Some(json!({"name":"worker-2","provider":"codex","role":"worker"}))
+    );
+    let run = host.live.get_mut("new").unwrap();
+    (run.model, run.role) = (Some("gpt".into()), None);
+    let known = Some(json!({"name":"worker-2","provider":"codex","model":"gpt"}));
+    assert_eq!(agent(&host), known);
+
+    // An ended run still says who it was, until the history forgets it.
+    let run = host.live.remove("new").unwrap();
+    host.tasks
+        .finish("a", tasks::Task::finished("new", &run, "done", 5));
+    assert_eq!(agent(&host), known);
+    host.tasks.clear("a");
+    assert_eq!(agent(&host), None);
+}
+
+#[test]
+fn a_run_of_the_coordinator_is_marked() {
+    let list = json!({"runs":[
+        {"runId":"a","tabName":"w","provider":"codex","role":null,"child":true},
+        {"runId":"b","tabName":"w","provider":"codex","role":null,"child":false},
+    ]});
+    assert_eq!(
+        agent("a", &list),
+        Some(json!({"name":"w","provider":"codex","coordinator":true}))
+    );
+    assert_eq!(
+        agent("b", &list),
+        Some(json!({"name":"w","provider":"codex"}))
+    );
 }
 
 #[test]

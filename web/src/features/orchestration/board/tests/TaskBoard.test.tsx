@@ -282,3 +282,23 @@ it("offers no form without permission, and Escape closes the form before the boa
   flush();
   expect(close).toHaveBeenCalled();
 });
+
+it("names the agent and its provider only on a card with a run", async () => {
+  replies.a = () => boardReply([
+    task(1, "Alpha plan"),
+    task(2, "Build it", {
+      status: "in_progress",
+      agent: { name: "worker-1", provider: "claude", model: "opus", role: "builder", coordinator: true },
+    }),
+    task(3, "Check it", { status: "done", agent: { name: "worker-2", provider: "codex" } }),
+  ]);
+  open({ spaceId: "a" });
+  const running = await card("Build it");
+  const line = column("Working").getByText(/^worker-1 · claude/i);
+  expect(line.className).toContain("truncate");
+  expect(line.parentElement?.title).toBe("opus · builder · Directed by the coordinator");
+  expect(line.parentElement?.querySelector("svg, img")).toBeTruthy();
+  expect(running.getAttribute("aria-describedby")).toContain(line.parentElement?.id);
+  expect(column("Done").getByText(/^worker-2 · codex/i)).toBeTruthy();
+  expect(column("Backlog").getByRole("listitem").textContent).not.toContain("·");
+});

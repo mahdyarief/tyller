@@ -1,7 +1,9 @@
 import { cn } from "@/core/utils";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { ScrollArea } from "@/ui/scroll-area";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { agentName } from "../AgentSelect";
 import { TaskPill } from "../TaskPill";
 import { formatTaskTime } from "../TaskRowModel";
 import { type BoardCard, type COLUMNS, cardLabel } from "./boardState";
@@ -30,7 +32,7 @@ function Card(props: {
       <button
         type="button"
         class="line-clamp-2 min-w-0 text-left text-xs font-medium break-words text-koma-fg outline-none after:absolute after:inset-0"
-        aria-describedby={about}
+        aria-describedby={`${about}-agent ${about}`}
         aria-busy={props.opening ? "true" : undefined}
         onClick={() => props.open(props.card)}
       >
@@ -38,6 +40,22 @@ function Card(props: {
       </button>
       <Show when={task().note}>
         <p class="truncate text-[11px] text-koma-dim">{task().note}</p>
+      </Show>
+      <Show when={task().agent}>
+        {(agent) => (
+          <p
+            id={`${about}-agent`}
+            class="flex min-w-0 items-center gap-1.5 text-[11px] text-koma-dim"
+            title={[agent().model, agent().role, agent().coordinator && "Directed by the coordinator"]
+              .filter(Boolean)
+              .join(" · ")}
+          >
+            <AgentGlyph agent={agent().provider} size={12} class="shrink-0" />
+            <span class="truncate">
+              {agent().name} · {agentName(agent().provider)}
+            </span>
+          </p>
+        )}
       </Show>
       <div
         id={about}

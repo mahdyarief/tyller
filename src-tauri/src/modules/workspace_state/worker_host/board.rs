@@ -15,6 +15,25 @@ pub(super) fn off(meta: &SpaceMeta) -> Value {
     })
 }
 
+/// Who works, or last worked, on a run of this Space's snapshot.
+fn agent(id: &str, list: &Value) -> Option<Value> {
+    let find = |rows: &str, key: &str| {
+        let rows = list[rows].as_array()?;
+        rows.iter().find(|row| row[key] == *id)
+    };
+    let run = find("runs", "runId").or_else(|| find("finished", "taskId"))?;
+    let mut agent = json!({"name": run["tabName"], "provider": run["provider"]});
+    for key in ["model", "role"] {
+        if !run[key].is_null() {
+            agent[key] = run[key].clone();
+        }
+    }
+    if run["child"] == true {
+        agent["coordinator"] = json!(true);
+    }
+    Some(agent)
+}
+
 impl Workers {
     pub(super) fn board(&self, view: &HostView, local_root: bool) -> Result<Value, String> {
         let space = view.scope.space_id.as_str();
@@ -36,6 +55,9 @@ impl Workers {
             };
             if let Some(attention) = attention {
                 row["attention"] = json!(attention);
+            }
+            if let Some(agent) = task.runs.last().and_then(|id| agent(id, &list)) {
+                row["agent"] = agent;
             }
         }
         Ok(json!({

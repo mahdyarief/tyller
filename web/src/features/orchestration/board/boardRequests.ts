@@ -23,7 +23,18 @@ export type Attention =
   | "waiting"
   | "quiet";
 
-export type BoardTask = TaskItem & { attention?: Attention };
+/** The agent of the task's latest run. */
+export type BoardAgent = {
+  /** Its tab. */
+  name: string;
+  provider: string;
+  model?: string;
+  role?: string;
+  /** The coordinator directs it. */
+  coordinator?: true;
+};
+
+export type BoardTask = TaskItem & { attention?: Attention; agent?: BoardAgent };
 
 export type BoardReply = {
   enabled: boolean;
