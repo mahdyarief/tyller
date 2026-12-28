@@ -319,10 +319,9 @@ export function App(props: AppProps) {
           }}
           agentsButton={(compact) => (
             <>
-            <Show when={askingSpaces().length}>
-              {/* A phone has no room for both; there the Tasks panel opens it. */}
+            <Show when={app.boardSpaces().length}>
               <Button variant="ghost" size="icon" title="Board" aria-label="Board"
-                class={["text-koma-dim hover:bg-koma-hover hover:text-koma-fg", agentsContext() && "max-sm:hidden"]}
+                class="text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
                 onClick={() => app.setBoard({})}>
                 <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />
               </Button>

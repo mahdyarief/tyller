@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-lib
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { BoardReply, BoardSpace } from "../boardRequests";
+import type { BoardView } from "../boardState";
 import TaskBoard from "../TaskBoard";
 import { boardReply, space, task } from "./fixtures";
 
@@ -11,10 +12,12 @@ type Topic = { activationEpoch: number; revision: number };
 const topics = vi.hoisted(() => ({
   read: (_name: string): unknown => undefined,
   held: new Map<string, number>(),
+  token: (): string | undefined => "one",
 }));
 vi.mock("@/core/state", async () => {
   const { onCleanup } = await import("solid-js");
   return {
+    useStateStreamToken: () => () => topics.token(),
     useTopic: (name: string) => {
       const count = (by: number) =>
         topics.held.set(name, (topics.held.get(name) ?? 0) + by);
@@ -31,15 +34,22 @@ vi.mock("@/core/state", async () => {
 
 const alpha = space("a", "Alpha");
 const beta = space("b", "Beta");
-let publish: (id: string, topic: Topic) => void;
+let publish: (id: string, topic?: Topic) => void;
+let connect: (token: string | undefined) => void;
 let replies: Record<string, () => Promise<BoardReply> | BoardReply>;
 const add = vi.fn();
 const reads = vi.fn();
 
 beforeEach(() => {
-  const [store, setStore] = createSignal<Record<string, Topic>>({});
+  const [store, setStore] = createSignal<Record<string, Topic | undefined>>({});
   topics.read = (name) => store()[name];
   topics.held.clear();
+  const [token, setToken] = createSignal<string | undefined>("one");
+  topics.token = token;
+  connect = (next) => {
+    setToken(next);
+    flush();
+  };
   publish = (id, topic) => {
     setStore((previous) => ({ ...previous, [`workers:${id}`]: topic }));
     flush();
@@ -52,15 +62,22 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   // A closed dialog leaves an inert copy for its exit animation.
   document.body.replaceChildren();
 });
 
-function open(more: { spaces?: BoardSpace[]; spaceId?: string } = {}) {
+function open(more: {
+  spaces?: BoardSpace[];
+  spaceId?: string;
+  view?: BoardView;
+  off?: string[];
+  paired?: boolean;
+} = {}) {
   const [spaces, setSpaces] = createSignal(more.spaces ?? [alpha, beta]);
   const [currentKey, setCurrentKey] = createSignal(alpha.key);
-  const calls = { switchSpace: vi.fn(), openTask: vi.fn(), close: vi.fn() };
+  const calls = { switchSpace: vi.fn(), openTask: vi.fn(), close: vi.fn(), showWindow: vi.fn(async (_id: string): Promise<unknown> => null) };
   const send = async (request: { kind: string; spaceId: string }) => {
     if (request.kind === "addTask") return add(request);
     // The subscription is there before the read.
@@ -73,6 +90,9 @@ function open(more: { spaces?: BoardSpace[]; spaceId?: string } = {}) {
       spaces={spaces()}
       spaceId={more.spaceId}
       currentKey={currentKey()}
+      off={more.off ?? []}
+      paired={more.paired ?? false}
+      view={more.view ?? {}}
       send={send as never}
       {...calls}
     />
@@ -82,20 +102,28 @@ function open(more: { spaces?: BoardSpace[]; spaceId?: string } = {}) {
 const column = (name: string) => within(screen.getByRole("region", { name }));
 const card = (name: string) => screen.findByRole("button", { name });
 
-it("starts with the given Space and shows all with one press", async () => {
+const tile = (name: RegExp) =>
+  within(screen.getByRole("group", { name: "Spaces" })).getByRole("button", { name });
+const press = (name: RegExp) => {
+  fireEvent.click(tile(name));
+  flush();
+};
+
+it("starts with the given Space and filters with one press, without another read", async () => {
   open({ spaceId: "a" });
   await card("Alpha plan");
-  expect(reads.mock.calls).toEqual([["a"]]);
-  expect(topics.held.get("workers:b")).toBeUndefined();
+  await vi.waitFor(() => tile(/^Beta/));
+  expect(reads.mock.calls).toEqual([["a"], ["b"]]);
+  expect(tile(/^Alpha/).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByText("Beta plan")).toBeNull();
   expect(column("Backlog").queryByText("Alpha")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "All Spaces" }));
-  await card("Beta plan");
+  press(/^All Spaces/);
   expect(column("Backlog").getAllByRole("listitem")).toHaveLength(2);
   expect(column("Backlog").getByText("Alpha")).toBeTruthy();
   expect(column("Backlog").getByText("Beta")).toBeTruthy();
-  await choose(screen.getByRole("button", { name: "Show All Spaces" }), "Beta");
-  await vi.waitFor(() => expect(screen.queryByText("Alpha plan")).toBeNull());
-  expect(topics.held.get("workers:a")).toBe(0);
+  press(/^Beta/);
+  expect(screen.queryByText("Alpha plan")).toBeNull();
+  expect(reads).toHaveBeenCalledTimes(2);
 });
 
 it("drops a revoked Space at once, also with a reply on its way", async () => {
@@ -186,7 +214,7 @@ it("opens a card in its own Space once that is on screen", async () => {
   expect(openTask).not.toHaveBeenCalled();
   setCurrentKey(beta.key);
   flush();
-  await vi.waitFor(() => expect(openTask).toHaveBeenCalledWith(1));
+  await vi.waitFor(() => expect(openTask).toHaveBeenCalledWith(1, beta.key));
   expect(close).toHaveBeenCalledTimes(1);
 });
 
@@ -194,7 +222,7 @@ it("opens a card of the shown Space without a switch", async () => {
   const { switchSpace, openTask } = open();
   fireEvent.click(await card("Ask me"));
   flush();
-  await vi.waitFor(() => expect(openTask).toHaveBeenCalledWith(2));
+  await vi.waitFor(() => expect(openTask).toHaveBeenCalledWith(2, alpha.key));
   expect(switchSpace).not.toHaveBeenCalled();
 });
 
@@ -295,10 +323,304 @@ it("names the agent and its provider only on a card with a run", async () => {
   open({ spaceId: "a" });
   const running = await card("Build it");
   const line = column("Working").getByText(/^worker-1 · claude/i);
-  expect(line.className).toContain("truncate");
-  expect(line.parentElement?.title).toBe("opus · builder · Directed by the coordinator");
+  // All of it is text: nothing waits for a pointer.
+  expect(line.textContent).toMatch(/opus · builder · for the Coordinator$/);
   expect(line.parentElement?.querySelector("svg, img")).toBeTruthy();
-  expect(running.getAttribute("aria-describedby")).toContain(line.parentElement?.id);
+  expect(document.getElementById(running.getAttribute("aria-describedby") ?? "")?.contains(line)).toBe(true);
   expect(column("Done").getByText(/^worker-2 · codex/i)).toBeTruthy();
   expect(column("Backlog").getByRole("listitem").textContent).not.toContain("·");
+});
+
+const running = (startedAt: number, more = {}) => ({
+  status: "in_progress" as const,
+  run: { active: true, startedAt, ...more },
+});
+
+it("shows per Space what runs, what needs the person and the Coordinator", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const start = Date.now();
+  replies.a = () => boardReply(
+    [task(1, "Build", running(start - 61_000, { progress: "Half way", reportedAt: start - 180_000 })), task(2, "Ask me", { status: "needs_you", attention: "question" })],
+    { coordinator: { state: "working", since: start - 5000 } },
+  );
+  replies.b = () => boardReply([], { coordinator: { state: "waiting" } });
+  open({ off: ["Docs"] });
+  await card("Build");
+  await vi.waitFor(() => tile(/^Beta/));
+  expect(tile(/^Alpha/).textContent).toMatch(/1 running · 1 needs you.*Coordinator working 0:0\d/);
+  // A Coordinator shows also with no task at all.
+  expect(tile(/^Beta/).textContent).toMatch(/0 running · 0 need you.*waiting for you/);
+  expect(tile(/^Beta/).querySelector("[data-state]")?.getAttribute("data-state")).toBe("waiting");
+  expect(screen.getByText(/^Covers 2 of 2 Spaces · Off: Docs · Last refresh /)).toBeTruthy();
+  expect(column("Working").getByText(/Half way/).textContent).toMatch(/Half way [23] min ago/);
+  const before = column("Working").getByText(/^for 1:0/).textContent;
+  await vi.advanceTimersByTimeAsync(3000);
+  flush();
+  expect(column("Working").getByText(/^for 1:0/).textContent).not.toBe(before);
+});
+
+it("uses one timer for all cards and stops it on close", async () => {
+  const set = vi.spyOn(globalThis, "setInterval");
+  const clear = vi.spyOn(globalThis, "clearInterval");
+  replies.a = () => boardReply(Array.from({ length: 30 }, (_, i) => task(i + 1, `Run ${i}`, running(1))));
+  const { unmount } = open();
+  await card("Run 29");
+  const clocks = set.mock.calls.flatMap(([, ms], i) => (ms === 1000 ? [set.mock.results[i].value] : []));
+  expect(clocks).toHaveLength(1);
+  unmount();
+  expect(clear.mock.calls.flat()).toContain(clocks[0]);
+  set.mockRestore();
+  clear.mockRestore();
+});
+
+it("never names a Space that a paired device may not see", async () => {
+  replies.b = () => Promise.reject({ code: "forbidden", message: "not granted" });
+  open({ paired: true, off: ["Docs"] });
+  await card("Alpha plan");
+  await screen.findByText(/^Covers 1 of 2 Spaces · 1 not visible to this device · 1 off/);
+  expect(document.body.textContent).not.toMatch(/Beta|Docs/);
+});
+
+it("does not name an unread Space on a paired device when its read fails", async () => {
+  replies.b = () => Promise.reject(new Error("offline"));
+  open({ paired: true });
+  expect((await screen.findByRole("alert")).textContent).toContain("The tasks of a Space could not be read.");
+  expect(document.body.textContent).not.toContain("Beta");
+});
+
+it("follows a rename everywhere without another read", async () => {
+  const { setSpaces } = open();
+  await card("Beta plan");
+  setSpaces([alpha, { ...beta, name: "Gamma" }]);
+  flush();
+  expect(tile(/^Gamma/)).toBeTruthy();
+  expect(column("Backlog").getByText("Gamma")).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/Beta(?! plan)/);
+  expect(reads).toHaveBeenCalledTimes(2);
+});
+
+it("opens the right one of two tasks with the same number while Spaces switch fast", async () => {
+  const { switchSpace, openTask, close, setCurrentKey } = open();
+  fireEvent.click(await card("Beta plan"));
+  flush();
+  // Beta comes on screen, and Alpha replaces it before the task can open.
+  setCurrentKey(beta.key);
+  flush();
+  setCurrentKey(alpha.key);
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(openTask).not.toHaveBeenCalled();
+  // The person presses the other task #1 instead; only that one opens.
+  fireEvent.click(await card("Alpha plan"));
+  flush();
+  await vi.waitFor(() => expect(openTask).toHaveBeenCalled());
+  setCurrentKey(beta.key);
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(openTask.mock.calls).toEqual([[1, alpha.key]]);
+  expect(switchSpace.mock.calls).toEqual([["b"]]);
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+it("opens nothing after the board closed or the filter changed", async () => {
+  const first = open();
+  fireEvent.click(await card("Ask me"));
+  flush();
+  first.unmount();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(first.openTask).not.toHaveBeenCalled();
+  document.body.replaceChildren();
+  const second = open();
+  fireEvent.click(await card("Beta plan"));
+  flush();
+  press(/^Alpha/);
+  second.setCurrentKey(beta.key);
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(second.openTask).not.toHaveBeenCalled();
+});
+
+it("does not open a task that is gone when its Space arrives", async () => {
+  const { openTask, setCurrentKey } = open();
+  fireEvent.click(await card("Beta plan"));
+  replies.b = () => boardReply([task(2, "Another")]);
+  publish("b", { activationEpoch: 1, revision: 4 });
+  await card("Another");
+  setCurrentKey(beta.key);
+  flush();
+  expect((await screen.findByText(/did not open/)).getAttribute("role")).toBe("alert");
+  expect(openTask).not.toHaveBeenCalled();
+});
+
+it("comes back to the same filter, column and place after a card", async () => {
+  const view: BoardView = {};
+  const first = open({ view });
+  await card("Alpha plan");
+  await vi.waitFor(() => tile(/^Alpha/));
+  press(/^Alpha/);
+  fireEvent.click(screen.getByRole("radio", { name: "Backlog 1" }));
+  flush();
+  const list = () => document.querySelector('[data-column="backlog"] [data-slot="scroll-area-viewport"]') as HTMLElement;
+  list().scrollTop = 120;
+  fireEvent.scroll(list());
+  fireEvent.click(await card("Alpha plan"));
+  flush();
+  await vi.waitFor(() => expect(first.close).toHaveBeenCalled());
+  first.unmount();
+  document.body.replaceChildren();
+  // Also from the Board button of another Space's Tasks.
+  const second = open({ view, spaceId: "b" });
+  await card("Alpha plan");
+  expect(screen.queryByText("Beta plan")).toBeNull();
+  expect(screen.getByRole("radio", { name: "Backlog 1" }).getAttribute("aria-checked")).toBe("true");
+  await vi.waitFor(() => expect(list().scrollTop).toBe(120));
+  second.unmount();
+  document.body.replaceChildren();
+  // Closed without a card, that button means its own Space again.
+  open({ view, spaceId: "b" });
+  await card("Beta plan");
+  expect(screen.queryByText("Alpha plan")).toBeNull();
+});
+
+it("keeps the draft on its Space when that one goes, and asks again", async () => {
+  const { setSpaces } = open({ spaceId: "b" });
+  await card("Beta plan");
+  const form = await openForm();
+  type(form.getByLabelText("Title"), "Export");
+  setSpaces([alpha]);
+  flush();
+  fireEvent.submit(screen.getByRole("form"));
+  flush();
+  expect(form.getByRole("alert").textContent).toBe("Choose a Space for the task.");
+  expect(add).not.toHaveBeenCalled();
+  expect(form.getByLabelText("Title")).toHaveProperty("value", "Export");
+});
+
+it("keeps the draft on its Space when the filter changes", async () => {
+  open({ spaceId: "a" });
+  await card("Alpha plan");
+  await vi.waitFor(() => tile(/^Beta/));
+  const form = await openForm();
+  type(form.getByLabelText("Title"), "Export");
+  press(/^Beta/);
+  add.mockResolvedValue({ ...boardReply([task(3, "Export")]), added: 3 });
+  fireEvent.submit(screen.getByRole("form"));
+  await form.findByText("Added to the backlog of Alpha.");
+  expect(add.mock.calls[0][0].spaceId).toBe("a");
+});
+
+it("ignores an add reply that is older than the rows on screen", async () => {
+  open({ spaceId: "a" });
+  await card("Alpha plan");
+  const form = await openForm();
+  const old = { ...boardReply([task(1, "Alpha plan"), task(3, "Export")]), added: 3 };
+  let answer!: (reply: unknown) => void;
+  add.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  type(form.getByLabelText("Title"), "Export");
+  fireEvent.submit(screen.getByRole("form"));
+  flush();
+  replies.a = () => boardReply([task(1, "Alpha plan"), task(3, "Export, renamed")]);
+  publish("a", { activationEpoch: 1, revision: 2 });
+  await card("Export, renamed");
+  answer(old);
+  await form.findByText("Added to the backlog of Alpha.");
+  expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Export, renamed" })).toBeTruthy();
+});
+
+it("reads again on a new connection at the same revision", async () => {
+  open();
+  await card("Beta plan");
+  publish("a", { activationEpoch: 1, revision: 5 });
+  await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+  reads.mockClear();
+  replies.a = () => boardReply([task(1, "Alpha later")]);
+  connect(undefined);
+  expect(reads).not.toHaveBeenCalled();
+  connect("two");
+  await card("Alpha later");
+  expect(reads.mock.calls.flat().sort()).toEqual(["a", "b"]);
+});
+
+it("tries a failed read again by itself, keeping the rows meanwhile", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  open({ spaces: [alpha] });
+  await card("Alpha plan");
+  replies.a = () => Promise.reject(new Error("offline"));
+  publish("a", { activationEpoch: 1, revision: 5 });
+  await vi.advanceTimersByTimeAsync(200);
+  expect((await screen.findByRole("alert")).textContent).toContain("Alpha may be out of date");
+  expect(screen.getByRole("button", { name: "Alpha plan" })).toBeTruthy();
+  replies.a = () => boardReply([task(1, "Alpha later")]);
+  await vi.advanceTimersByTimeAsync(5100);
+  await card("Alpha later");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("drops the rows of a Space whose topic goes, also from a read under way", async () => {
+  open();
+  await card("Beta plan");
+  publish("b", { activationEpoch: 1, revision: 1 });
+  await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+  let answer!: (reply: BoardReply) => void;
+  replies.b = () => new Promise((resolve) => { answer = resolve; });
+  publish("b", { activationEpoch: 1, revision: 2 });
+  await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(4));
+  replies.b = () => Promise.reject({ code: "forbidden", message: "View permission is missing: b" });
+  publish("b", undefined);
+  expect(screen.queryByText("Beta plan")).toBeNull();
+  answer(boardReply([task(1, "Beta plan")]));
+  await screen.findByText(/1 not visible to this device/);
+  expect(screen.queryByText("Beta plan")).toBeNull();
+  expect(screen.getByRole("button", { name: "Alpha plan" })).toBeTruthy();
+});
+
+it("says that changes are not saved until they are", async () => {
+  replies.a = () => boardReply([task(1, "Alpha plan")], { unsaved: true });
+  open();
+  expect((await screen.findByRole("alert")).textContent).toContain("The last changes in Alpha are not saved yet.");
+  replies.a = () => boardReply([task(1, "Alpha plan")]);
+  publish("a", { activationEpoch: 1, revision: 2 });
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+it("marks a Space of another window and opens that window instead of the task", async () => {
+  const other = { ...beta, window: "space-b" };
+  replies.b = () => boardReply([task(1, "Beta plan")], { canAdd: false, window: "space-b" });
+  const { showWindow, switchSpace, openTask, setSpaces } = open({ spaces: [alpha, other] });
+  fireEvent.click(await card("Beta plan"));
+  await screen.findByText(/^The window of Beta is in front/);
+  expect(column("Backlog").getByText("other window")).toBeTruthy();
+  expect(tile(/^Beta/).textContent).toContain("other window");
+  expect(showWindow).toHaveBeenCalledWith("b");
+  showWindow.mockRejectedValue("not open");
+  fireEvent.click(await card("Beta plan"));
+  await screen.findByText(/^Beta is shown in another window/);
+  // The main window cannot be brought to the front from here.
+  setSpaces([alpha, { ...beta, window: "main" }]);
+  flush();
+  showWindow.mockClear();
+  fireEvent.click(await card("Beta plan"));
+  await screen.findByText(/^Beta is shown in another window/);
+  expect(showWindow).not.toHaveBeenCalled();
+  expect(switchSpace).not.toHaveBeenCalled();
+  expect(openTask).not.toHaveBeenCalled();
+});
+
+it("shows Working first on a phone while nothing needs the person", async () => {
+  replies.a = () => boardReply([task(1, "Build", running(1))]);
+  open();
+  await card("Build");
+  const radio = (name: string) => screen.getByRole("radio", { name });
+  expect(radio("Working 1").getAttribute("aria-checked")).toBe("true");
+  expect(document.querySelector('[data-column="working"]')?.classList.contains("max-md:hidden")).toBe(false);
+  replies.b = () => boardReply([task(1, "Ask", { status: "waiting", attention: "question" })]);
+  publish("b", { activationEpoch: 1, revision: 2 });
+  await vi.waitFor(() => expect(radio("Needs you 1").getAttribute("aria-checked")).toBe("true"));
+  // The person's own choice stays.
+  fireEvent.click(radio("Working 1"));
+  flush();
+  publish("b", { activationEpoch: 1, revision: 3 });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(radio("Working 1").getAttribute("aria-checked")).toBe("true");
 });

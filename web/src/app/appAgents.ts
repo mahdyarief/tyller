@@ -164,6 +164,21 @@ export function createAppAgents(app: AppViews) {
         return context?.enabled ? [context] : [];
       }),
   );
+  /** The board reads the Spaces of every window. */
+  const boardSpaces = createMemo(() =>
+    (workspace()?.spaces ?? []).flatMap((space) => {
+      const context = spaceContext(space);
+      const view = space.view ?? "main";
+      return context?.enabled
+        ? [{ ...context, window: native && view !== windowLabel ? view : undefined }]
+        : [];
+    }),
+  );
+  // Only the main window may open one; the others bring an open one forward.
+  const showSpaceWindow = (spaceId: string) =>
+    commands
+      .openSpaceWindow(spaceId)
+      .catch(() => commands.focusSpaceWindow(spaceId));
   const [waitingSpaces, setWaitingSpaces] = createSignal<
     Record<string, number | undefined>
   >({});
@@ -283,6 +298,8 @@ export function createAppAgents(app: AppViews) {
     barSlot,
     barKeys,
     askingSpaces,
+    boardSpaces,
+    showSpaceWindow,
     shownBar,
     noteApprovalHold,
     rulesPlace,

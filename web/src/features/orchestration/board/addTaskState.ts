@@ -1,5 +1,5 @@
 import { errorMessage } from "@/core/errorMessage";
-import { errorText } from "../approveGroup";
+import { errorText, newRequestId } from "../approveGroup";
 import type { NewTask } from "./boardRequests";
 
 /** As the host counts them: characters, not UTF-16 units. */
@@ -41,13 +41,7 @@ export function createRequestIds() {
     idFor(spaceId: string, task: Omit<NewTask, "requestId">) {
       const content = JSON.stringify([spaceId, task.title, task.note]);
       if (held?.content !== content)
-        held = {
-          content,
-          // `randomUUID` is missing on a page opened over plain http.
-          id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-            byte.toString(16).padStart(2, "0"),
-          ).join(""),
-        };
+        held = { content, id: newRequestId() };
       return held.id;
     },
     stored() {

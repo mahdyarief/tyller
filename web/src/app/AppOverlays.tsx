@@ -113,7 +113,9 @@ export function createAppOverlays(app: AppPanes) {
     refs,
     board,
     setBoard,
-    askingSpaces,
+    boardView,
+    boardSpaces,
+    showSpaceWindow,
     agentsContext,
     workersRequest,
     openChatTask,
@@ -362,7 +364,13 @@ export function createAppOverlays(app: AppPanes) {
         {(from) => (
           <Loading>
             <TaskBoard
-              spaces={askingSpaces()}
+              spaces={boardSpaces()}
+              off={(workspace()?.spaces ?? [])
+                .filter((s) => !s.orchestration?.enabled)
+                .map((s) => s.name)}
+              paired={!native}
+              view={boardView}
+              showWindow={showSpaceWindow}
               spaceId={from().spaceId}
               currentKey={agentsContext()?.key}
               send={workersRequest}

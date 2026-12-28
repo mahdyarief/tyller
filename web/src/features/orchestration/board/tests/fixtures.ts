@@ -14,6 +14,8 @@ export const task = (
   more: Partial<BoardTask> = {},
 ): BoardTask => ({ id, title, status: "planned", revision: 1, ...more });
 
+let generation = 0;
+/** Each reply is newer than the one made before it. */
 export const boardReply = (
   tasks: BoardTask[],
   more: Partial<BoardReply> = {},
@@ -22,6 +24,7 @@ export const boardReply = (
   activationEpoch: 1,
   canAdd: true,
   canSetStatus: true,
+  generation: ++generation,
   tasks,
   ...more,
 });
