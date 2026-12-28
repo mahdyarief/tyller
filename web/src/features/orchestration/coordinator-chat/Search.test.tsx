@@ -5,8 +5,9 @@ import { historySearch } from "./Search";
 import { record } from "./fixtures";
 
 it("cancels stale scans, opens the exact message and returns to latest", async () => {
-  const late = Promise.withResolvers<unknown>();
-  const request = vi.fn().mockReturnValueOnce(late.promise)
+  let finish!: (value: unknown) => void;
+  const late = new Promise(resolve => { finish = resolve; });
+  const request = vi.fn().mockReturnValueOnce(late)
     .mockResolvedValueOnce({ kind: "search", hits: [], before: 30 })
     .mockResolvedValueOnce({ kind: "search", before: null, hits: [
       { seq: 8, who: "Worker", timestampMs: 1000, snippet: "Laporan selesai" },
@@ -21,7 +22,7 @@ it("cancels stale scans, opens the exact message and returns to latest", async (
   fireEvent.input(field, { target: { value: "stale" } });
   await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
   fireEvent.input(field, { target: { value: "selesai" } });
-  late.resolve({ kind: "search", before: 99, hits: [] });
+  finish({ kind: "search", before: 99, hits: [] });
   fireEvent.click(await screen.findByText("Laporan selesai"));
   await screen.findByText("Latest");
   expect(request).toHaveBeenCalledTimes(4);
