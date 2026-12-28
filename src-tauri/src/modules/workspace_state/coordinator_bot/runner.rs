@@ -231,6 +231,9 @@ impl Writer {
                     false,
                 ));
             }
+            ChatAction::Search { query, before } => {
+                return Ok((self.journal.search(&query, before)?, false))
+            }
             ChatAction::Page { before } => {
                 return Ok((
                     ChatReply::Page {

@@ -1,3 +1,4 @@
+import { historySearch } from "./coordinator-chat/Search";
 import { createMinuteClock } from "./TaskRowModel";
 import { MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { composerDraft, rejectionReason } from "./coordinator-chat/draft";
@@ -66,10 +67,7 @@ function Conversation(props: CoordinatorChatProps) {
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [wake, setWake] = createSignal<WakeStatus_Serialize>();
   const [manager, setManager] = createSignal(false);
-  const [history, setHistory] = createSignal<ChatPage_Serialize>({
-    records: [],
-    nextBefore: null,
-  });
+  const [history, setHistory] = createSignal<ChatPage_Serialize>({ records: [], nextBefore: null });
   const now = createMinuteClock();
   const entries = createMemo(() => rows(history().records));
   const [setup, setSetup] = createSignal(false);
@@ -87,6 +85,9 @@ function Conversation(props: CoordinatorChatProps) {
   let again = false;
   let serial = 0;
   let log: HTMLDivElement | undefined;
+  const search = historySearch(request, () => log);
+  const viewed = () => search.page() ?? history();
+  const displayed = createMemo(() => search.page() ? rows(viewed().records) : entries());
   onCleanup(() => {
     disposed = true;
     serial++;
@@ -128,7 +129,7 @@ function Conversation(props: CoordinatorChatProps) {
       setManager(result.policy_access === true);
       setReady(true);
       setFailed(false);
-      if (follow)
+      if (follow && !search.page())
         queueMicrotask(() => {
           if (log) log.scrollTop = log.scrollHeight;
         });
@@ -148,6 +149,7 @@ function Conversation(props: CoordinatorChatProps) {
     serial++;
     fetching = false;
     again = false;
+    search.close();
     setReady(false);
     if (remote) {
       setSnapshot(undefined);
@@ -176,17 +178,19 @@ function Conversation(props: CoordinatorChatProps) {
     },
   );
   async function older() {
-    const before = history().nextBefore;
+    const selected = search.page();
+    const before = viewed().nextBefore;
     if (before === null || paging() || !active()) return;
     const token = connection();
     setPaging(true);
     setNotice("");
     try {
       const result = await chatRequest(scope, { kind: "page", before });
-      if (disposed || token !== connection() || !active()) return;
+      if (selected !== search.page() || disposed || token !== connection() || !active()) return;
       if (result.kind !== "page") throw Error();
       const height = log?.scrollHeight ?? 0;
-      setHistory((old) => prepend(old, result.page, before));
+      if (selected) search.select(prepend(selected, result.page, before));
+      else setHistory((old) => prepend(old, result.page, before));
       queueMicrotask(() => {
         if (log) log.scrollTop += log.scrollHeight - height;
       });
@@ -239,6 +243,7 @@ function Conversation(props: CoordinatorChatProps) {
       action = { kind: "stop", turn: current.activeTurn, generation };
     } else {
       if (!enabled(text)) return;
+      search.close();
       action = retry() ?? {
         kind: "sendMessage",
         request: newRequestId(),
@@ -289,6 +294,7 @@ function Conversation(props: CoordinatorChatProps) {
     <section aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
       <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
         <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
+        <Show when={active()}><search.Toggle /></Show>
         <Show when={props.toggleTasks}>
           <Button variant="ghost" size="sm" onClick={() => props.toggleTasks?.()}>Tasks</Button>
         </Show>
@@ -329,6 +335,7 @@ function Conversation(props: CoordinatorChatProps) {
           />
         </Show>
       </header>
+      <search.Panel />
       <MemoryDialog memory={memory} />
       <Show when={props.session?.error?.()}>
         {(error) => <p role="alert">{errorText(error())}</p>}
@@ -375,7 +382,7 @@ function Conversation(props: CoordinatorChatProps) {
               aria-live="off"
               class="mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1 select-text overflow-y-auto [overflow-anchor:none]"
             >
-              <Show when={history().nextBefore !== null}>
+              <Show when={viewed().nextBefore !== null}>
                 <Button
                   variant="ghost"
                   disabled={paging() || !active()}
@@ -385,7 +392,7 @@ function Conversation(props: CoordinatorChatProps) {
                 </Button>
               </Show>
               <For
-                each={entries()}
+                each={displayed()}
                 keyed={(r) => r.seq}
                 fallback={
                   <Welcome ready={!!canSend()} examples={!draft() && !busy() && !retry()}
@@ -399,7 +406,7 @@ function Conversation(props: CoordinatorChatProps) {
                   compose={canSend() ? () => composer?.focus() : undefined}
                   switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} />}
               </For>
-              <Show when={fallbackStatus(current(), history())}>
+              <Show when={!search.page() && fallbackStatus(current(), history())}>
                 {(status) => <p role="status">{status()}</p>}
               </Show>
             </div>

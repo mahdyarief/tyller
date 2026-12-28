@@ -230,7 +230,7 @@ export function HistoryRow(
       return record.item.summary;
   };
   return (
-    <article class={`flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
+    <article data-last-seq={row().lastSeq} class={`flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
       <Show when={marker()}>
         {(change) => (
           <div class="border-y border-koma-border py-2 text-center text-xs text-koma-dim">
