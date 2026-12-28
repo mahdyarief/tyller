@@ -81,3 +81,120 @@ fn isolated(question: &str, context: &str, expected: Option<&str>) {
     }
     assert_eq!(passed, 2);
 }
+
+#[test]
+#[ignore = "one synthetic image per installed provider with explicit consent"]
+fn manual_isolated_vision() {
+    assert_eq!(std::env::var("TYLLER_MANUAL_VISION").as_deref(), Ok("1"));
+    for engine in [ChatEngine::Codex, ChatEngine::Antigravity] {
+        let result = vision(engine).unwrap_or("unavailable");
+        eprintln!("{} vision {result}", engine.id());
+    }
+}
+
+fn vision(engine: ChatEngine) -> Option<&'static str> {
+    use super::super::{acp, engine::Prompt, journal::media::Image};
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let models = discover(engine).ok()?;
+    let model = models.iter().find(|m| m.default_model)?;
+    let name = &model.id;
+    if (name.starts_with("gpt-") || name.starts_with("gemini-"))
+        && name.len() <= 40
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".-".contains(&b))
+    {
+        eprintln!("{} model {name}", engine.id());
+    }
+    let (profile, mode) = status(engine)?;
+    if !profile.verify() {
+        return None;
+    }
+    let (program, dir) = profile
+        .stage(if mode == Mode::Cli { "cli" } else { "confined" })
+        .ok()?;
+    let mut bytes = vec![];
+    let pixels: Vec<_> = (0..256)
+        .flat_map(|y| {
+            (0_i32..256).map(move |x| {
+                if (24..=226).contains(&y) && 2 * (x - 128).abs() <= y - 24 {
+                    0u8
+                } else {
+                    255
+                }
+            })
+        })
+        .collect();
+    png::Encoder::new(&mut bytes, 256, 256)
+        .write_header()
+        .ok()?
+        .write_image_data(&pixels)
+        .ok()?;
+    let prompt = Prompt {
+        text: "What shape is in the image? Reply with just one English word. Do not use tools."
+            .into(),
+        images: vec![Image {
+            mime: "image/png",
+            data: STANDARD.encode(bytes),
+        }],
+    };
+    let mut stream = match engine {
+        ChatEngine::Codex => codex::launcher::launch(
+            &program,
+            dir,
+            None,
+            Some(name.clone()),
+            String::new(),
+            prompt,
+        ),
+        ChatEngine::Antigravity => acp::open_prompt(
+            engine,
+            program,
+            dir,
+            None,
+            Some(name.clone()),
+            String::new(),
+            prompt,
+        ),
+        _ => return None,
+    }
+    .ok()?;
+    let mut answer = String::new();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut result = "timeout";
+    while Instant::now() < deadline {
+        match stream.next(Duration::from_millis(100)) {
+            Ok(Some(EngineEvent::Delta { text, .. })) => answer.push_str(&text),
+            Ok(Some(EngineEvent::FinalText { text, .. })) => answer = text,
+            Ok(Some(EngineEvent::Ended(Outcome::Completed))) => {
+                result = if answer
+                    .trim()
+                    .trim_matches(|c: char| !c.is_alphabetic())
+                    .eq_ignore_ascii_case("triangle")
+                {
+                    "correct"
+                } else {
+                    "incorrect"
+                };
+                break;
+            }
+            Ok(Some(EngineEvent::Ended(Outcome::Failed(reason)))) | Err(reason) => {
+                result = match reason.as_str() {
+                    "login_required" => "login required",
+                    "images_unsupported" => "unsupported",
+                    "model_unavailable" => "model unavailable",
+                    "quota_exhausted" => "quota exhausted",
+                    _ => "failed",
+                };
+                break;
+            }
+            Ok(Some(EngineEvent::Ended(_))) => break,
+            _ => (),
+        }
+    }
+    if result == "timeout" {
+        let _ = stream.cancel();
+    }
+    let _ = stream.end(Duration::from_secs(1));
+    Some(result)
+}

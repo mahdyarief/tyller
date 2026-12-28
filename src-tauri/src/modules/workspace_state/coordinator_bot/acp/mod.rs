@@ -33,18 +33,38 @@ pub(super) fn start_for(engine: ChatEngine, request: Request) -> Result<Box<dyn 
         .bridge
         .map(|proof| proof.launch(&app).map(Bridge))
         .transpose()?;
+    open_prompt(
+        engine,
+        program,
+        dir,
+        bridge,
+        request.model,
+        request.context,
+        request.input,
+    )
+}
+
+pub(super) fn open_prompt(
+    engine: ChatEngine,
+    program: std::path::PathBuf,
+    dir: tempfile::TempDir,
+    bridge: Option<Bridge>,
+    model: Option<String>,
+    context: String,
+    input: super::engine::Prompt,
+) -> Result<Box<dyn Stream>, String> {
     let mut cmd = Command::new(program);
     cmd.current_dir(dir.path().join("work"));
-    let text = json!({"context":request.context,"user":request.input.text}).to_string();
+    let text = json!({"context":context,"user":input.text}).to_string();
     Ok(Box::new(Session::open(
         engine,
         cmd,
         bridge,
         Some(dir),
-        request.model,
+        model,
         Some(super::engine::Prompt {
             text,
-            images: request.input.images,
+            images: input.images,
         }),
     )?))
 }
