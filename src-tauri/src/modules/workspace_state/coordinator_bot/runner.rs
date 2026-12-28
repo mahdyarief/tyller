@@ -12,6 +12,8 @@ use std::{
 mod app_host;
 mod delta;
 mod drive;
+#[cfg(unix)]
+pub(super) mod history;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
 pub(super) mod knowledge;

@@ -110,6 +110,8 @@ pub trait Journal: Send {
 }
 
 mod disk;
+#[cfg(unix)]
+pub(super) mod history;
 pub(super) mod media;
 #[cfg(unix)]
 pub(super) mod mindmap;

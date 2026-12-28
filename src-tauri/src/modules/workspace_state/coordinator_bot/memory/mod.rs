@@ -10,7 +10,7 @@ use std::{
 pub(super) const INVALID: &str = "memory_invalid";
 pub(super) const CONFLICT: &str = "memory_conflict";
 pub(super) const IO: &str = "memory_unavailable";
-const LIMIT: usize = 24 * 1024;
+const LIMIT: usize = super::MEMORY_BYTES;
 const TOPICS: usize = 16;
 pub(super) const STATE: &str = "memory-state.json";
 mod validate;
