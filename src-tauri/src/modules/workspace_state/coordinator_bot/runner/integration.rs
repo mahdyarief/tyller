@@ -46,9 +46,11 @@ assert inventory['method']=='mcpServerStatus/list' and inventory['params']==dict
 send(id=6,result=dict(data=[dict(name='tyller',runtimeStatus='connected',tools=dict(task_list=dict(name='task_list')))]))
 req=read()
 text=req['params']['input'][0]['text']
-assert text in ('hold','finish')
+assert text in ('hold','finish','crash')
 send(id=3,result=dict(turn=dict(id='turn')))
 send(method='item/agentMessage/delta',params=dict(threadId='thread',turnId='turn',itemId='a',delta='visible'))
+if text=='crash':
+    os.kill(os.getpid(),9)
 if text=='hold':
     assert read()['method']=='turn/interrupt'
 else:
@@ -496,4 +498,35 @@ fn image_only_retry_is_scoped_and_never_enqueued_twice() {
     f.revoked.store(true, SeqCst);
     assert!(w.apply(&*f, f.context(true), read()).is_err());
     assert!(!w.queue[0].authorized(&*f));
+}
+
+#[test]
+fn restart_probe_engine_killed_mid_turn() {
+    let f = Fixture::new();
+    let turn = f.send(false, "one", "crash");
+    f.idle();
+    let snapshot = f.snapshot(false);
+    assert_eq!(snapshot.state, Some(TurnState::Uncertain));
+    assert_eq!(turn, f.send(false, "one", "crash"));
+    assert_eq!(f.starts.load(SeqCst), 1);
+}
+
+#[test]
+#[ignore = "Desktop queue recovery requires reauthorization after restart"]
+fn restart_probe_preserve_desktop_queue_for_revalidation() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut writer = journal::open(&c.workspace, &c.space).unwrap();
+    let key = TurnKey {
+        space: c.space.clone(),
+        activation: 1,
+        generation: 1,
+        turn: "queued".into(),
+    };
+    writer
+        .accept("q", "finish", &key, "desktop", ChatEngine::Codex, None)
+        .unwrap();
+    drop(writer);
+    assert_eq!(f.snapshot(false).state, Some(TurnState::Queued));
+    assert_eq!(f.starts.load(SeqCst), 0);
 }

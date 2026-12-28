@@ -499,3 +499,57 @@ fn metadata_does_not_read_history() {
     assert_eq!(change.generation, snapshot.change.generation);
 }
 mod images;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn restart_probe_writer_killed_mid_turn() {
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::Command;
+    let f = Fixture::new();
+    if let Some(path) = std::env::var_os("TYLLER_TEST_RESTART_WORKSPACE") {
+        let mut child = f;
+        child.workspace = path.into();
+        let mut j = child.running();
+        append(
+            &mut *j,
+            ChatItem::EffectStarted {
+                operation: "codex_turn".into(),
+            },
+        );
+        append(&mut *j, answer("visible", true));
+        Command::new("/bin/kill")
+            .args(["-9", &std::process::id().to_string()])
+            .status()
+            .unwrap();
+        panic!("writer survived");
+    }
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", std::thread::current().name().unwrap()])
+        .env("TYLLER_TEST_RESTART_WORKSPACE", &f.workspace)
+        .env("TMPDIR", f._dir.path())
+        .status()
+        .unwrap();
+    assert_eq!(status.signal(), Some(9));
+    for _ in 0..2 {
+        let mut j = f.open();
+        assert_eq!(j.recover().unwrap().uncertain, ["one"]);
+        assert!(f.send(&mut *j, "hello").unwrap().duplicate);
+        let page = j.page(None).unwrap();
+        assert_eq!(
+            page.records
+                .iter()
+                .filter(|r| matches!(
+                    r.item,
+                    ChatItem::Turn {
+                        state: Uncertain,
+                        ..
+                    }
+                ))
+                .count(),
+            1
+        );
+        assert!(page.records.iter().any(
+            |r| matches!(&r.item, ChatItem::Assistant {text, partial:true,..} if text=="visible")
+        ));
+    }
+}
