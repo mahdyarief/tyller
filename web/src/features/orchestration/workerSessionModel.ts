@@ -68,7 +68,6 @@ export type Member = {
 };
 
 export type Request =
-  | { kind: "startCoordinator"; provider: "freebuff"; command: "freebuff"; requestId: string }
   | { kind: "reserve"; requestId: string; members: Member[] }
   | {
       kind: "approve";
@@ -281,7 +280,6 @@ export type WorkerResult = {
   canSetStatus?: boolean;
   canClear?: boolean;
   canStart?: boolean;
-  canStartFreebuff?: boolean;
   lastProvider?: string;
   /** Per agent id, the options Tyller adds to its command. */
   added?: Record<string, string>;
@@ -309,10 +307,6 @@ export type WorkerSessionProps = {
   bootId: string;
   enabled?: boolean;
   send: (request: WorkerRequest) => Promise<WorkerResult>;
-  embedTerminal?: (tabId: number) => () => void;
-  terminal?: (tabId: number, visible: () => boolean) => import("@solidjs/web").JSX.Element;
-  closeTerminal?: (tabId: number) => void;
-  cliSettings?: () => void;
   focus?: (tabId: number) => void;
   close?: () => void;
   activePane?: number;

@@ -203,7 +203,6 @@ export function HistoryRow(
     (row().state === "cancelled" && !!row().reason);
   const explanation = () => {
     const reason = row().reason;
-    if (reason === "manual_terminal") return "Saved in history. Type directly in Freebuff to continue.";
     if (reason === "effect_uncertain") return recovery(reason, agent());
     if (row().state === "uncertain")
       return "Reply interrupted. Check history and Tasks before continuing.";
