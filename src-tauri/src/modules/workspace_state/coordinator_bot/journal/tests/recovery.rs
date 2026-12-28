@@ -161,7 +161,11 @@ fn context_survives_reopen_without_spend_and_rejects_invalid_windows() {
         let f = Fixture::new();
         let mut j = f.running();
         let context = TurnContext {
-            window: Some(ContextWindow { used, size: 200 }),
+            window: Some(ContextWindow {
+                used,
+                size: 200,
+                categories: vec![],
+            }),
             compactions: vec![ContextCompaction {
                 before: Some(180),
                 after: None,

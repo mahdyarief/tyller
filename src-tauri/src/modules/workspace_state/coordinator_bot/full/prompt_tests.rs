@@ -29,7 +29,7 @@ if model=='codex':
     assert read()['params']['input'][0]['text']==user
     reply(3,turn=dict(id='u'))
 elif model in ('claude','openclaude'):
-    assert json.load(sys.stdin)==dict(context=context,user=user)
+    assert json.loads(json.loads(input())['message']['content'][0]['text'])==dict(context=context,user=user)
     send(type='system',subtype='init',session_id='synthetic',permissionMode='dontAsk',
          tools=[],plugins=[],mcp_servers=[],claude_code_version='2.1.358' if model=='claude' else '99.0.0')
 else:

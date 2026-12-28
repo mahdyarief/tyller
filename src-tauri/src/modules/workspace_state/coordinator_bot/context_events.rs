@@ -1,14 +1,38 @@
-//! Only these numeric facts cross the adapter boundary. Correlation keys die with the stream.
+//! Only counts and category labels cross the adapter boundary. Correlation keys die with the stream.
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 const MAX: u32 = 1_000_000_000;
 const LIMIT: usize = 8;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct ContextWindow {
     pub used: u32,
     pub size: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<ContextCategory>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ContextCategory {
+    pub name: String,
+    pub tokens: u32,
+    #[serde(default, rename = "isDeferred")]
+    pub deferred: bool,
+}
+
+const CATEGORY_LIMIT: usize = 32;
+
+impl ContextCategory {
+    fn valid(&self) -> bool {
+        !self.name.trim().is_empty()
+            && self.name.len() <= 64
+            && self
+                .name
+                .chars()
+                .all(|c| c.is_alphanumeric() || " ()_-".contains(c))
+            && self.tokens <= MAX
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -40,9 +64,13 @@ impl TurnContext {
     }
 
     fn valid(&self) -> bool {
-        self.window
-            .is_none_or(|w| w.used > 0 && w.used <= w.size && w.size <= MAX)
-            && self.compactions.len() <= LIMIT
+        self.window.as_ref().is_none_or(|w| {
+            w.used > 0
+                && w.used <= w.size
+                && w.size <= MAX
+                && w.categories.len() <= CATEGORY_LIMIT
+                && w.categories.iter().all(ContextCategory::valid)
+        }) && self.compactions.len() <= LIMIT
             && self.compactions.iter().all(|c| {
                 [c.before, c.after]
                     .into_iter()
@@ -86,10 +114,14 @@ mod native {
 
         fn measure(&mut self, used: Option<u32>, size: Option<u32>) {
             self.last = used;
-            self.facts.window = used
-                .zip(size)
-                .filter(|(u, s)| u <= s)
-                .map(|(used, size)| ContextWindow { used, size });
+            self.facts.window =
+                used.zip(size)
+                    .filter(|(u, s)| u <= s)
+                    .map(|(used, size)| ContextWindow {
+                        used,
+                        size,
+                        categories: vec![],
+                    });
         }
 
         fn compact(&mut self, id: &Value, counts: ContextCompaction) {
@@ -187,7 +219,33 @@ mod native {
                 .as_str()
                 .filter(|m| !m.is_empty() && m.len() <= 256)
                 .map(str::to_owned);
-            self.measure(tokens(), None);
+            self.last = tokens();
+        }
+
+        pub fn claude_usage(&mut self, body: &Value) {
+            let Some(used) = count(&body["totalTokens"]) else {
+                return;
+            };
+            let Some(size) = count(&body["rawMaxTokens"]).or_else(|| count(&body["maxTokens"]))
+            else {
+                return;
+            };
+            if used > size {
+                return;
+            }
+            let categories = body["categories"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|row| ContextCategory::deserialize(row).ok())
+                .filter(ContextCategory::valid)
+                .take(CATEGORY_LIMIT)
+                .collect();
+            self.facts.window = Some(ContextWindow {
+                used,
+                size,
+                categories,
+            });
         }
 
         pub fn claude_result(&mut self, frame: &Value) {
@@ -234,7 +292,7 @@ mod tests {
         let mut t = Tracker::default();
         let item = json!({"id":"private-key"});
         t.codex_usage(&usage(367800, 500000));
-        assert_eq!(t.facts().unwrap().window.unwrap().used, 367800);
+        assert_eq!(t.facts().unwrap().window.as_ref().unwrap().used, 367800);
         t.codex_item(&item, false);
         t.codex_usage(&usage(370000, 600000));
         t.codex_usage(&usage(24400, 600000));
@@ -249,7 +307,7 @@ mod tests {
                 after: Some(24400)
             }]
         );
-        assert_eq!(f.window.unwrap().used, 24400);
+        assert_eq!(f.window.as_ref().unwrap().used, 24400);
         assert!(!serde_json::to_string(f).unwrap().contains("private-key"));
         t.codex_item(&json!({"id":"next"}), false);
         t.codex_usage(&usage(28000, 610000));
@@ -271,12 +329,13 @@ mod tests {
             t.facts().unwrap().window,
             Some(ContextWindow {
                 used: 35,
-                size: 200
+                size: 200,
+                categories: vec![]
             })
         );
         t.claude_message(&message);
         t.claude_result(&json!({"modelUsage":{"nm/a":{"contextWindow":500}}}));
-        assert_eq!(t.facts().unwrap().window.unwrap().size, 500);
+        assert_eq!(t.facts().unwrap().window.as_ref().unwrap().size, 500);
         message["usage"]["is_estimated"] = json!(true);
         t.claude_message(&message);
         t.claude_result(&result);

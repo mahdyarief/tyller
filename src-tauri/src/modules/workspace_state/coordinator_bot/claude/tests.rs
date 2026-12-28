@@ -27,15 +27,14 @@ assert set(os.environ)<= {'LC_CTYPE'}
 assert 'private text' not in str(args)
 os.write(4,b'ping\n')
 assert os.read(3,10)==b'ping\n'
-p=json.load(sys.stdin)
-if '--input-format' in args:
- assert option('--input-format')=='stream-json' and p['type']=='user' and p['message']['role']=='user'
- text,image=p['message']['content']
- assert image==dict(type='image',source=dict(type='base64',media_type='image/png',data='YWJj'))
- assert text['type']=='text' and 'YWJj' not in str(args)
- p=json.loads(text['text'])
- assert p['user']=='image'
-else: assert p['user']!='image'
+p=json.loads(input())
+assert option('--input-format')=='stream-json' and p['type']=='user' and p['message']['role']=='user'
+text,*images=p['message']['content']
+assert text['type']=='text' and 'YWJj' not in str(args)
+p=json.loads(text['text'])
+if p['user']=='image':
+ assert images==[dict(type='image',source=dict(type='base64',media_type='image/png',data='YWJj'))]
+else: assert not images
 if p['user']=='effort':assert option('--effort')=='high'
 else:assert '--effort' not in args
 assert p['context']=='private text'
@@ -53,9 +52,32 @@ if p['user'].startswith('proposal'):
  assert reply['id']==1 and reply['result']['structuredContent']['status']=='pending'
  send('tool_progress',tool_name='mcp__tyller__agent_spawn')
  if p['user']=='proposal-delay':time.sleep(.3)
-send('assistant',message=dict(id='a',usage=dict(output_tokens=3),content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
+send('assistant',message=dict(id='a',model='m',usage=dict(input_tokens=21,output_tokens=3),content=[dict(type='text',text='complete'),dict(type='thinking',thinking='hidden')]))
 if p['user']=='progress':send('tool_progress',tool_name='mcp__tyller__task_list')
-send('result',usage=dict(output_tokens=0 if p['user']=='zero' else 8),subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
+mode=p['user']
+def answer(stage):
+ req=json.loads(input())
+ assert req['type']=='control_request' and req['request']==dict(subtype='get_context_usage',detail='summary')
+ if mode=='silent': return
+ if mode=='broken':
+  print('{"type":"control_response","response":',flush=True)
+  return
+ rows=[dict(name='private/path',tokens=1),dict(name='a'*65,tokens=1),dict(name='Bad',tokens=10**10)]
+ rows+=[dict(name='Skills',tokens=23,id='secret',isDeferred=True)]*50
+ body=dict(totalTokens=40 if stage==1 else 45,maxTokens=399999,categories=rows,account='secret')
+ if mode!='max':body['rawMaxTokens']=400000
+ if mode=='invalid':body['totalTokens']=-1
+ send('control_response',response=dict(request_id='wrong' if mode=='wrong' else req['request_id'],subtype='error' if mode=='error' else 'success',response=body))
+if mode in ('usage','max','silent','wrong','error','invalid','broken'):
+ answer(1)
+ send('tool_progress',tool_name='mcp__tyller__task_list')
+ send('system',subtype='compact_boundary',uuid='boundary')
+ send('assistant',message=dict(model='m',usage=dict(input_tokens=21),content=[]))
+send('result',modelUsage=dict(m=dict(contextWindow=1000000)),usage=dict(output_tokens=0 if p['user']=='zero' else 8),subtype='success',is_error=False,result='file result' if p['user']=='progress' else 'complete')
+if mode=='silent':time.sleep(30)
+if mode in ('usage','max','wrong','error','invalid','broken'):
+ answer(2)
+ time.sleep(30)
 "#;
 
 fn fake(input: &str) -> Box<dyn Stream> {
@@ -398,4 +420,50 @@ fn only_bound_root_compaction_is_published() {
             assert_eq!(p.tracker.facts().unwrap().compactions.len(), 1);
         }
     }
+}
+
+#[test]
+fn context_control_is_bounded_optional_and_remeasured_after_compaction() {
+    for mode in [
+        "usage", "max", "silent", "wrong", "error", "invalid", "broken",
+    ] {
+        let mut stream = fixture(mode, mode == "max");
+        let start = Instant::now();
+        let mut early = false;
+        loop {
+            let event = stream.next(Duration::from_secs(1)).unwrap().unwrap();
+            if matches!(event, Event::Ended(Outcome::Completed)) {
+                break;
+            }
+            early |= stream
+                .turn_context()
+                .and_then(|c| c.window.as_ref())
+                .is_some_and(|w| w.used == 40);
+        }
+        let facts = stream.turn_context().unwrap();
+        let window = facts.window.as_ref().unwrap();
+        assert_eq!(facts.compactions.len(), 1);
+        if matches!(mode, "usage" | "max") {
+            assert!(early);
+            assert_eq!(
+                (window.used, window.size),
+                (45, if mode == "max" { 399999 } else { 400000 })
+            );
+            assert_eq!(window.categories.len(), 32);
+            assert!(window
+                .categories
+                .iter()
+                .all(|row| row.name == "Skills" && row.tokens == 23 && row.deferred));
+            let stored = serde_json::to_string(facts).unwrap();
+            assert!(!stored.contains("secret") && !stored.contains("account"));
+        } else {
+            assert_eq!((window.used, window.size), (21, 1000000));
+            assert!(window.categories.is_empty());
+        }
+        stream.end(Duration::from_secs(1)).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(1));
+    }
+    let old = json!({"window":{"used":5,"size":10},"compactions":[]});
+    let facts: super::super::TurnContext = serde_json::from_value(old.clone()).unwrap();
+    assert_eq!(serde_json::to_value(facts).unwrap(), old);
 }

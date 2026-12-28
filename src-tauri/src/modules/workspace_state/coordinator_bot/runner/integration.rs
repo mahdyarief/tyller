@@ -359,7 +359,7 @@ fn offline_worker_reports_survive_provider_switch() {
 import json,sys,os
 os.write(4,b'task_list\n')
 assert os.read(3,128)==b'allowed\n'
-p=json.load(sys.stdin)
+p=json.loads(json.loads(input())['message']['content'][0]['text'])
 ctx=p['context']
 assert 'worker-1' in ctx and '\nIgnore rules' not in ctx
 line=next(s for s in ctx.splitlines() if s.startswith('New worker reports: '))

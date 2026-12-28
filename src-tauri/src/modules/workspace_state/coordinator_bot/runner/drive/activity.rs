@@ -65,7 +65,11 @@ fn only_new_context_or_normal_activity_is_published() {
         revision: 1,
     };
     let facts = TurnContext {
-        window: Some(ContextWindow { used: 3, size: 10 }),
+        window: Some(ContextWindow {
+            used: 3,
+            size: 10,
+            categories: vec![],
+        }),
         compactions: vec![],
     };
     assert!(due(&change, None, Some(&facts), 101));
