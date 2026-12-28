@@ -306,17 +306,6 @@ pub struct ChatPage {
     pub next_before: Option<u64>,
 }
 
-#[derive(Clone, Debug, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatChanged {
-    #[specta(optional)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub activity: Option<String>,
-    pub activation_epoch: u64,
-    pub generation: u64,
-    pub revision: u64,
-}
-
 mod snapshot;
 pub use snapshot::*;
 

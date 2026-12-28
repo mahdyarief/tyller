@@ -138,7 +138,9 @@ impl Protocol {
                 if e["type"] == "content_block_start" {
                     match e["content_block"]["type"].as_str() {
                         Some("thinking") => self.events.push_back(Event::Activity("thinking")),
-                        Some("tool_use") => self.events.push_back(Event::Activity("tool")),
+                        Some("tool_use") => self
+                            .events
+                            .push_back(Event::tool(&e["content_block"]["name"])),
                         _ => (),
                     }
                 }
@@ -161,7 +163,7 @@ impl Protocol {
                 if self.chat_only || !tool(&v["tool_name"]) {
                     return Err(DENIED.into());
                 }
-                self.events.push_back(Event::Activity("tool"));
+                self.events.push_back(Event::tool(&v["tool_name"]));
             }
             "assistant" => {
                 for (index, block) in v["message"]["content"]
@@ -182,7 +184,9 @@ impl Protocol {
                             })
                         }
                         Some("thinking" | "redacted_thinking") => (),
-                        Some("tool_use") if !self.chat_only && tool(&block["name"]) => (),
+                        Some("tool_use") if !self.chat_only && tool(&block["name"]) => {
+                            self.events.push_back(Event::tool(&block["name"]));
+                        }
                         _ => return Err(DENIED.into()),
                     }
                 }

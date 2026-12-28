@@ -292,9 +292,11 @@ impl Session {
             Some("reasoning") if !done => self.pending.push_back(Event::Activity("thinking")),
             Some("agentMessage" | "userMessage" | "reasoning" | "plan") => (),
             _ if !self.chat_only && bridge_item(item) => {
-                if !done {
-                    self.pending.push_back(Event::Activity("tool"));
-                }
+                self.pending.push_back(if done {
+                    Event::Activity("working")
+                } else {
+                    Event::tool(&item["tool"])
+                });
             }
             _ => return Err(DENIED.into()),
         }

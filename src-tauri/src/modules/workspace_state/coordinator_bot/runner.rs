@@ -18,13 +18,12 @@ pub(super) mod knowledge;
 mod selection;
 mod submit;
 mod teardown;
+#[cfg(test)]
+mod tests;
 #[path = "wake/mod.rs"]
 pub(in super::super) mod wake;
 pub(in super::super) use teardown::remove;
 pub(super) use wake::recover;
-
-#[cfg(test)]
-mod tests;
 
 const BLOCKED: &str = "chat_unavailable";
 const STALE: &str = "stale_context";
@@ -185,6 +184,7 @@ impl Writer {
         let mut change = self.journal.metadata(self.change.activation_epoch)?.1;
         if self.active.is_some() {
             change.activity = self.change.activity.take();
+            change.activity_at = self.change.activity_at;
         }
         self.change = change;
         Ok(self.change.clone())

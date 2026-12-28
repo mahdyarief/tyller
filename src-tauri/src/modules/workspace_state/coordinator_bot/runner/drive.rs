@@ -5,6 +5,13 @@ const PERIOD: Duration = Duration::from_millis(150);
 const POLL: Duration = Duration::from_millis(40);
 const GRACE: Duration = Duration::from_millis(400);
 
+fn activity_time() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
 fn with_writer<T>(
     slot: &Slot,
     f: impl FnOnce(&mut Writer) -> Result<T, String>,
@@ -30,6 +37,7 @@ fn take(w: &mut Writer, host: &dyn Host) -> Result<Option<Job>, String> {
                 )?;
                 host.begin(&job)?;
                 w.selection.clear();
+                w.change.activity_at = Some(activity_time());
                 w.active = Some(Active {
                     key: job.key.clone(),
                     stopped: false,
@@ -236,6 +244,7 @@ fn pump(
             return Ok(Outcome::Interrupted);
         }
         let mut phase = None;
+        let tool;
         match event {
             Ok(Some(Event::Started { thread, turn }))
                 if !started && !thread.is_empty() && !turn.is_empty() =>
@@ -246,6 +255,10 @@ fn pump(
                 started = true
             }
             Ok(Some(Event::Activity(name))) if started => phase = Some(name),
+            Ok(Some(Event::Tool(name))) if started => {
+                tool = format!("tool:{name}");
+                phase = Some(&tool);
+            }
             Ok(Some(Event::Delta { item, text })) if started => {
                 output.update(item, text, false)?;
             }
@@ -260,9 +273,14 @@ fn pump(
         }
         if let Some(name) = phase {
             let change = with_writer(slot, |w| {
-                if w.change.activity.as_deref() == Some(name) || !live(w, job, host)? {
+                let now = activity_time();
+                if (w.change.activity.as_deref() == Some(name)
+                    && now.saturating_sub(w.change.activity_at.unwrap_or(0)) < 1000)
+                    || !live(w, job, host)?
+                {
                     return Ok(None);
                 }
+                w.change.activity_at = Some(now);
                 w.change.activity = Some(name.into());
                 Ok(Some(w.change.clone()))
             })?;
@@ -276,6 +294,7 @@ fn pump(
                 if !live(w, job, host)? {
                     return Err(STALE.into());
                 }
+                w.change.activity_at = Some(activity_time());
                 w.change.activity = Some("writing".into());
                 output.write(w, &job.key.turn, true)?;
                 w.refresh()

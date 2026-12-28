@@ -2,7 +2,7 @@ use super::*;
 use std::process::Stdio;
 
 const WAIT: Duration = Duration::from_secs(3);
-const FIXTURE: &str = r#"
+pub(super) const FIXTURE: &str = r#"
 import json,os,sys
 assert sys.argv[2:]==['acp']
 assert set(os.environ)<=set(['LC_CTYPE'])
@@ -56,7 +56,16 @@ elif mode in ('missing','overload','limited'):
 elif mode=='error':
     print(json.dumps(dict(jsonrpc='2.0',id=4,error=dict(code=-32000,message='private'))))
 elif mode=='denied':
-    print(json.dumps(dict(jsonrpc='2.0',id=9,method='fs/read_text_file')))
+    for method in ('session/request_permission','fs/read_text_file','terminal/create','web/fetch','unknown'):
+        request_id=4 if method=='session/request_permission' else 'abc'
+        print(json.dumps(dict(jsonrpc='2.0',method='unknown_notification')),flush=True)
+        print(json.dumps(dict(jsonrpc='2.0',id=request_id,method=method)),flush=True)
+        v=json.loads(input())
+        assert v['jsonrpc']=='2.0' and v['id']==request_id
+        if method=='session/request_permission':
+            assert v['result']==dict(outcome=dict(outcome='cancelled'))
+        else: assert v['error']==dict(code=-32601,message='Method not found')
+    reply(4,stopReason='end_turn')
 else:
     if mode=='bridge': update('tool_call')
     update('agent_thought_chunk')
@@ -169,7 +178,7 @@ fn stop_cancels_once_then_reaps_the_turn() {
 #[test]
 fn rejects_client_operations_and_redacts_errors() {
     terminal_error(session("error"));
-    assert!(matches!(session("denied").next(WAIT),Err(e) if e==DENIED));
+    client_refused(session("denied"));
     assert!(update(&json!({"sessionUpdate":"tool_call"}), false, &mut 0).is_err());
     let mut s = session("chat");
     assert!(s
@@ -198,19 +207,10 @@ fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
         ));
         Box::new(s).end(WAIT).unwrap();
         let mut s = for_engine(engine, "cancel", model);
-        for method in [
-            "session/request_permission",
-            "terminal/create",
-            "fs/write_text_file",
-            "web/fetch",
-        ] {
-            let request = json!({"jsonrpc":"2.0","id":42,"method":method});
-            assert!(matches!(s.handle(request), Err(e) if e == DENIED));
-        }
         s.cancel().unwrap();
         Box::new(s).end(WAIT).unwrap();
         terminal_error(for_engine(engine, "error", model));
-        assert!(matches!(for_engine(engine,"denied",model).next(WAIT),Err(e) if e==DENIED));
+        client_refused(for_engine(engine, "denied", model));
     }
     for model in ["kilo/../foo", "kilo/--bad", "kilo/", "openai/foo"] {
         assert!(!registry::models::valid(ChatEngine::Kilo, model));
@@ -301,6 +301,13 @@ fn kilo_never_prompts_a_paid_or_vanished_model() {
     }
 }
 
+fn client_refused(mut s: Session) {
+    assert!(matches!(
+        s.next(WAIT),
+        Ok(Some(Event::Ended(Outcome::Completed)))
+    ));
+    Box::new(s).end(WAIT).unwrap();
+}
 fn terminal_error(mut s: Session) {
     let expected = if s.engine == ChatEngine::Kilo {
         STALE

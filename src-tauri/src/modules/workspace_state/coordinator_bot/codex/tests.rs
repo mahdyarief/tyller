@@ -240,7 +240,7 @@ fn only_scoped_bridge_events_and_missing_host_fails_closed() {
     assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
     assert!(matches!(
         s.next(WAIT).unwrap(),
-        Some(Event::Activity("tool"))
+        Some(Event::Tool("task_list"))
     ));
     assert!(matches!(
         s.next(WAIT).unwrap(),

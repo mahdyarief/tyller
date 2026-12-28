@@ -7,7 +7,7 @@ import { type Memory, MemoryRow } from "./Memory";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createEffect, createMemo, createSignal, For, lazy, Loading, Show } from "solid-js";
 import type { WorkerSession } from "../WorkerPanel";
-import { failureLabel, groupedFailures, turnSteps } from "./steps";
+import { action, failureLabel, groupedFailures, turnSteps } from "./steps";
 import { kiloUnavailable, name, rateLimitMessage } from "./Engine";
 import { reviewing } from "../ApprovalBar";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -74,6 +74,7 @@ function Progress(props: {
   agent: string;
   row: HistoryEntry;
   activity?: string | null;
+  activityAt?: number | null;
   switchAgent?: () => void;
 }) {
   const [now, setNow] = createSignal(Date.now());
@@ -89,7 +90,7 @@ function Progress(props: {
     props.row.started ? Math.floor((now() - props.row.started) / 1000) : 0;
   const [last, setLast] = createSignal(Date.now());
   createEffect(
-    () => [props.activity, props.row.answer?.join("")],
+    () => [props.activity, props.activityAt, props.row.answer?.join("")],
     (_, previous) => {
       if (previous) setLast(Date.now());
     },
@@ -97,6 +98,7 @@ function Progress(props: {
   const stalled = () => now() - last() >= 20000;
   const label = () => {
     if (props.row.state === "queued") return "Queued";
+    if (props.activity?.startsWith("tool:")) return action(props.activity.slice(5)) + "…";
     if (stalled()) return "No recent update from " + props.agent;
     switch (props.activity) {
       case "thinking":
@@ -172,6 +174,7 @@ export function HistoryRow(
     scope?: Scope;
     visible?: boolean;
     activity?: string | null;
+    activityAt?: number | null;
     compose?: () => void;
     switchAgent?: () => void;
     memory?: Memory;
@@ -308,6 +311,7 @@ export function HistoryRow(
           agent={agent()}
           row={row()}
           activity={props.activity}
+          activityAt={props.activityAt}
           switchAgent={props.switchAgent}
         />
       </Show>
