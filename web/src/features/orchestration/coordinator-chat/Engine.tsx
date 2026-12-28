@@ -31,6 +31,7 @@ export function rateLimitMessage(engine: ChatEngine) {
     return "The provider is at its request limit (429). Try later or choose another agent.";
 }
 const actions: Record<string, string> = {
+  effort_reset: "The agent refused this thinking level. Reset to Default. Resend the message.",
   quota_exhausted:
     "Quota exhausted. Wait for the limit to reset or select another engine.",
   login_required: "Sign in using the CLI, then send a new message.",
@@ -131,7 +132,7 @@ export function EngineSelector(props: {
       requested &&
       untrack(editable) &&
       target.agentId === requested.agentId &&
-      target.modelId === requested.modelId;
+      target.modelId === requested.modelId && target.effort === requested.effort;
     setExpected(undefined);
     setReview(undefined);
     setNotice(own ? "" : stale);
@@ -168,7 +169,7 @@ export function EngineSelector(props: {
     if (
       !props.access?.pending &&
       choice.agentId === active().agentId &&
-      choice.modelId === active().modelId
+      choice.modelId === active().modelId && choice.effort === active().effort
     ) {
       return;
     }
@@ -179,6 +180,7 @@ export function EngineSelector(props: {
         kind: "setChoice",
         engine: choice.agentId,
         model: choice.modelId,
+        ...(choice.effort || active().effort || props.access?.pending?.effort ? { effort: choice.effort, choiceRevision: props.access?.choiceRevision } : {}),
         generation: change.generation,
         revision: change.revision,
       });
@@ -212,8 +214,12 @@ export function EngineSelector(props: {
         choice,
         stamp: before,
       });
-    } catch {
-      failed();
+    } catch (error) {
+      if (String(error).includes("effort_refused")) {
+        setExpected(undefined);
+        setNotice("This thinking level is unavailable. Choose Default and try again.");
+        props.refresh();
+      } else failed();
     } finally {
       setSaving(false);
     }
@@ -270,7 +276,8 @@ export function EngineSelector(props: {
             busy={busy()}
             disabled={blocked()}
             select={select}
-            discover={(engine) => props.request({
+            discover={(engine, model) => props.request({
+              ...(model ? { model } : {}),
               kind: "listModels", engine, generation: props.snapshot.change.generation,
             })}
           />

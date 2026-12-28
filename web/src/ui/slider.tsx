@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 import styles from "./slider.module.css";
 
 type SliderProps = {
+  compact?: boolean;
   label: string;
   value: number;
   revision: number;
@@ -33,7 +34,7 @@ export function Slider(props: SliderProps) {
 
   const update = (input: HTMLInputElement) => {
     const next = input.valueAsNumber;
-    if (next === value()) return;
+    if (!props.compact && next === value()) return;
     const write = ++request;
     setPending({ value: next });
     void props.onValueChange(next).then(
@@ -50,7 +51,7 @@ export function Slider(props: SliderProps) {
 
   return (
     <>
-      <div class="flex items-center justify-between gap-3 text-muted-foreground">
+      <div class={props.compact ? "sr-only" : "flex items-center justify-between gap-3 text-muted-foreground"}>
         <span class="text-[11.5px]">{props.label}</span>
         <span class="tabular-nums text-[11px]">
           {props.formatValue(value())}
@@ -60,7 +61,9 @@ export function Slider(props: SliderProps) {
         type="range"
         data-slot="slider"
         class={styles.slider}
+        onClick={event => { if (props.compact) update(event.currentTarget); }}
         style={{
+          ...(props.compact ? { height: "44px", "min-width": "0", flex: "1" } : {}),
           "--slider-fill": `calc(12px + (100% - 24px) * ${fraction()})`,
         }}
         aria-label={props.label}

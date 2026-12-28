@@ -1,8 +1,9 @@
+import { Thinking, carry, level } from "./Thinking";
 import { LoadingStatus } from "@/ui/loading-status";
 import type {
   ChatAgent_Serialize as Agent,
   ChatChoice_Serialize as Choice,
-  ChatReason, ChatReply_Serialize, ChatModel,
+  ChatReason, ChatReply_Serialize, ChatModel_Serialize as ChatModel,
 } from "@/core/bindings";
 import { installRecovery } from "./installRecovery";
 import { Button } from "@/ui/button";
@@ -32,7 +33,7 @@ const sandbox: Record<string, string> = {
 
 export function choiceLabel(agents: Agent[], choice: Choice) {
   const agent = agents.find((a) => a.id === choice.agentId);
-  return `${agent?.label ?? choice.agentId} · ${agent?.models.find((m) => m.id === choice.modelId)?.label ?? choice.modelId ?? "CLI default"}`;
+  return `${agent?.label ?? choice.agentId} · ${agent?.models.find((m) => m.id === choice.modelId)?.label ?? choice.modelId ?? "CLI default"}${choice.effort ? " " + level(choice.effort) : ""}`;
 }
 
 export function AgentPicker(props: {
@@ -43,7 +44,7 @@ export function AgentPicker(props: {
   busy: boolean;
   disabled: boolean;
   select: (choice: Choice) => void;
-  discover: (id: string) => Promise<ChatReply_Serialize>;
+  discover: (id: string, model?: string) => Promise<ChatReply_Serialize>;
 }) {
   const current = () => props.next ?? props.active;
   const [draft, setDraft] = createSignal<Choice>(untrack(current));
@@ -69,24 +70,28 @@ export function AgentPicker(props: {
   let sequence = 0;
   onCleanup(() => { sequence++; });
 
-  async function load(agentId: string) {
+  function model(id = draft().modelId, rows = catalog()) {
+    return rows.find(m => id ? m.id === id : m.defaultModel);
+  }
+  async function load(agentId: string, pick?: Choice): Promise<void> {
     const token = ++sequence;
     const descriptor = props.agents.find((a) => a.id === agentId);
-    const saved = [props.next, props.active].find((c) => c?.agentId === agentId);
+    const saved = pick ?? [props.next, props.active].find((c) => c?.agentId === agentId);
     setDraft(saved ?? { agentId, modelId: null });
     setCatalog(descriptor?.models ?? []);
     setUnavailable(false);
     setLoading(!!descriptor?.available);
     if (!descriptor?.available) return;
     try {
-      const result = await props.discover(agentId);
+      const result = await props.discover(agentId, pick?.modelId ?? undefined);
       if (token !== sequence) return;
       if (result.kind !== "models" || result.engine !== agentId || result.reason)
         throw Error();
       setCatalog(result.models);
       const modelId = saved ? saved.modelId : result.remembered;
-      if (modelId && result.models.some((m) => m.id === modelId))
-        setDraft({ agentId, modelId });
+      const row = model(modelId, result.models);
+      if (modelId && row?.probe && !pick) return load(agentId, { ...saved, agentId, modelId });
+      if (row) setDraft({ agentId, modelId, effort: carry(row, saved?.effort) });
       else if (modelId) setUnavailable(true);
     } catch {
       if (token !== sequence) return;
@@ -95,6 +100,12 @@ export function AgentPicker(props: {
     } finally {
       if (token === sequence) setLoading(false);
     }
+  }
+  function choose(modelId: string) {
+    const row = model(modelId);
+    const next = { ...draft(), modelId: modelId || null };
+    if (row?.probe) void load(next.agentId, next);
+    else setDraft({ ...next, effort: carry(row, next.effort) });
   }
   const missingFreeModel = () => draft().agentId === "kilo" && !loading() && !catalog().length;
   const models = createMemo(() => {
@@ -129,11 +140,12 @@ export function AgentPicker(props: {
         >
           <span class="sr-only">{label()}</span>
           <ReadyDot ready={!!selected()?.available} />
-          <span aria-hidden="true" class="truncate">
+          <span aria-hidden="true" class="shrink-0">
             {props.next ? "Next · " : ""}{selected()?.label ?? current().agentId}
           </span>
-          <span aria-hidden="true" class="truncate text-koma-dim">
+          <span aria-hidden="true" class="truncate text-koma-dim max-sm:hidden">
             · {selected()?.models.find(m => m.id === current().modelId)?.label ?? current().modelId ?? "CLI default"}
+            {current().effort && " " + level(current().effort)}
           </span>
           <Icon aria-hidden="true" icon={ArrowUp01Icon} size={12} />
         </Button>
@@ -153,13 +165,17 @@ export function AgentPicker(props: {
           </Show>
           <div class="border-t border-border">
             <Show keyed when={draft().agentId}>
-              {(agentId) => (
+              {(_agentId) => (
                 <ChoiceList label="Model" disabled={loading() || !agent()?.available}
                   value={draft().modelId ?? ""} options={models()}
-                  change={(id) => setDraft({ agentId, modelId: id || null })} />
+                  change={choose} />
               )}
             </Show>
           </div>
+          <Show when={!loading() && model()?.efforts?.length && model()} keyed>
+            {(row) => <Thinking model={row} value={draft().effort}
+              change={effort => setDraft({ ...draft(), effort })} />}
+          </Show>
           <Show when={loading()}><LoadingStatus label="Loading models…" /></Show>
           <Show when={missingFreeModel()}>
             <p role="status">No anonymous Kilo model available. Refresh models.</p>
