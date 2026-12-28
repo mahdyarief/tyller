@@ -1,3 +1,4 @@
+import { NumberInput } from "@/ui/number-input";
 import { Disclosure } from "@/ui/disclosure";
 import { Switch } from "@/ui/switch";
 import { Checkbox } from "@/ui/checkbox";
@@ -52,7 +53,7 @@ export function WakeSettings(props: {
         Automatically review delegated worker reports
       </label>}
     </Show>
-    <Disclosure class="text-sm" summary={<>Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
+    <Disclosure class="text-xs" summary={<>Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
         {" · "}{status().hourUsed} of {status().hourly} this hour
         {" · "}{status().dayUsed} of {status().daily} in 24 hours</>}>
       <Show when={status().canManage && (props.canAssign || status().enabled)}>
@@ -74,11 +75,11 @@ export function WakeSettings(props: {
             <For each={[status().enabled]}>{enabled => <Checkbox name="enabled" defaultChecked={enabled} />}</For>
             {" "}Enable automatic turns
           </label>
-          <label>Per hour{" "}
-            <input class="w-16" name="hourly" type="number" required min="1" max="120" value={status().hourly} />
+          <label class="flex items-center gap-2">Per hour{" "}
+            <NumberInput name="hourly" required min="1" max="120" value={status().hourly} />
           </label>
-          <label>Per day{" "}
-            <input class="w-16" name="daily" type="number" required min="1" max="1000" value={status().daily} />
+          <label class="flex items-center gap-2">Per day{" "}
+            <NumberInput name="daily" required min="1" max="1000" value={status().daily} />
           </label>
           <Button type="submit" size="sm" disabled={disabled()}>
             {status().paused ? "Apply and resume if enabled" : "Apply"}

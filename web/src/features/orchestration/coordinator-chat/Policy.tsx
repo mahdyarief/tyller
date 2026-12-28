@@ -1,3 +1,4 @@
+import { NumberInput } from "@/ui/number-input";
 import { Disclosure } from "@/ui/disclosure";
 import { Checkbox } from "@/ui/checkbox";
 import { Radio } from "@/ui/radio";
@@ -277,11 +278,9 @@ export function PolicyPanel(props: {
                 aria-label="Fixed arguments"
                 placeholder="Space-separated arguments, no quotes"
               />
-              <label>
+              <label class="flex items-center gap-2">
                 Timeout (seconds){" "}
-                <input
-                  class={field}
-                  type="number"
+                <NumberInput
                   name="seconds"
                   min="1"
                   max="60"
@@ -298,11 +297,9 @@ export function PolicyPanel(props: {
                 until expiry
               </label>
             </Show>
-            <label>
+            <label class="flex items-center gap-2">
               Expires in minutes{" "}
-              <input
-                class={field}
-                type="number"
+              <NumberInput
                 name="minutes"
                 min="1"
                 max="60"

@@ -1,3 +1,4 @@
+import { NUMBER_INPUT } from "@/ui/number-input";
 import type { EditorFormatter } from "@/core/commands";
 import { shortcutLabel } from "@/features/shortcuts";
 import { EXPOSED_LANGUAGES } from "@/features/tabs";
@@ -7,7 +8,6 @@ import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
 import { SectionHeader, SettingGroup, SettingRow, useSettings } from "./SettingsForm";
 import {
-  NUMBER_INPUT,
   PreferenceInput,
   PreferenceSelect,
   ToggleRow,

@@ -52,9 +52,6 @@ export const chosenButton = cn(
   "border-primary bg-primary text-primary-foreground hover:bg-primary",
 );
 
-export const field =
-  "min-w-0 border border-koma-border bg-koma-bg px-1.5 py-1 text-xs text-koma-fg";
-
 const countFormat = new Intl.NumberFormat("en-US");
 
 const percentFormat = new Intl.NumberFormat("en-US", {

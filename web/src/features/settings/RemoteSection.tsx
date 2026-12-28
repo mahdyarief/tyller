@@ -19,7 +19,7 @@ import {
   writeRemoteOptions,
 } from "@/features/web-remote/lastOptions";
 import { Button } from "@/ui/button";
-import { Input } from "@/ui/input";
+import { NumberInput } from "@/ui/number-input";
 import { Select } from "@/ui/select";
 import { Switch } from "@/ui/switch";
 import { toast } from "@/ui/toast";
@@ -34,7 +34,6 @@ import {
   SettingRow,
   SettingsError,
 } from "./SettingsForm";
-import { NUMBER_INPUT } from "./preferences/PreferenceControls";
 import { OtherHostsInBrowser } from "./OtherHostsInBrowser";
 import { RemoteActivity } from "@/features/settings/RemoteActivity";
 import type { AuditEntry } from "@/features/settings/remoteActivityModel";
@@ -260,15 +259,14 @@ export function RemoteSection() {
           description={fixed() ? undefined : "Tyller uses 7681 by default."}
         >
           <Show when={!fixed()} fallback={known() ? port() : "—"}>
-            <Input
-              type="number"
+            <NumberInput
               min={1}
               max={65535}
               value={port()}
               disabled={busy()}
               aria-label="Port"
               onChange={(e) => setPort(Number(e.currentTarget.value) || 7681)}
-              class={`w-24 ${NUMBER_INPUT}`}
+              class="w-24"
             />
           </Show>
         </SettingRow>
