@@ -8,6 +8,8 @@ use std::io::{Read, Write};
 pub(in crate::modules::pty) struct Parts {
     pub master: Box<dyn MasterPty + Send>,
     pub child: Box<dyn portable_pty::Child + Send + Sync>,
+    /// Initial history bytes. Hosted reads never mix history and live output.
+    pub replay_bytes: usize,
     pub reader: Box<dyn Read + Send>,
     pub writer: Box<dyn Write + Send>,
     pub shell_program: String,
@@ -91,6 +93,7 @@ fn spawn_local(
             shell_program,
             #[cfg(unix)]
             reader_control: Some(reader_control),
+            replay_bytes: 0,
             hosted: false,
         },
         resume,

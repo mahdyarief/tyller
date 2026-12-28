@@ -2,7 +2,6 @@ use super::super::agent_detect::{AgentDetector, Signal};
 use super::super::hub::Command;
 #[cfg(unix)]
 use super::app_host::look_for_agent;
-use super::input::queue_reply;
 use super::*;
 use crate::modules::agent_state;
 use std::thread;
@@ -126,6 +125,7 @@ pub(super) fn run_filtered(
     let Parts {
         master,
         mut child,
+        mut replay_bytes,
         mut reader,
         mut writer,
         shell_program,
@@ -171,6 +171,7 @@ pub(super) fn run_filtered(
         })
     });
     let (input, mut input_rx) = mpsc::channel::<InputMessage>(INPUT_QUEUE);
+    let replies = Arc::new(Replies::new(input.clone()));
     let (touched, _) = watch::channel(false);
     let color_state = Arc::new(ColorState::new(colors.map(Into::into)));
 
@@ -208,6 +209,7 @@ pub(super) fn run_filtered(
         owner,
         killer,
         input: input.clone(),
+        replies: replies.clone(),
         touched,
         typed_at: Default::default(),
         line: Default::default(),
@@ -249,7 +251,7 @@ pub(super) fn run_filtered(
 
     let spawn_at = Instant::now();
     let output_r = output.clone();
-    let input_r = input.clone();
+    let input_r = input;
     let resume_r = session.resume.clone();
     let recorded = session.cwd.clone();
     let agent_exited_r = agent_exited.clone();
@@ -282,6 +284,12 @@ pub(super) fn run_filtered(
                             continue;
                             #[cfg(not(windows))]
                             break;
+                        }
+                        // Reader drains the attach snapshot before receiving any
+                        // live event. Restore parser state but never send its answers.
+                        let replay = replay_bytes != 0;
+                        if replay {
+                            replay_bytes -= n;
                         }
                         let read = match redaction.as_mut() {
                             Some(filter) => filter.filter(&buf[..n], n == 0),
@@ -319,7 +327,9 @@ pub(super) fn run_filtered(
                                 #[cfg(not(unix))]
                                 let _ = command;
                             }
+                            Signal::Prompt if replay => {}
                             Signal::Prompt => {
+                                replies.prompt();
                                 let line = {
                                     let mut slot = resume_r.lock().unwrap();
                                     slot.prompted = true;
@@ -341,7 +351,10 @@ pub(super) fn run_filtered(
                         #[cfg(feature = "native-vt")]
                         if let Some(native) = &native {
                             let _ = native.run("parse output", |model| {
-                                queue_reply(&input, model.feed(read, &output_r));
+                                let answer = model.feed(read, &output_r);
+                                if !replay {
+                                    replies.queue(answer);
+                                }
                                 Ok(())
                             });
                             if n == 0 {
@@ -356,7 +369,9 @@ pub(super) fn run_filtered(
                             da_filter.process(read, &mut filtered, |reply| {
                                 // Replies share the ordered input queue; a full
                                 // queue drops one rather than stalling output.
-                                queue_reply(&input, reply.to_vec());
+                                if !replay {
+                                    replies.queue(reply.to_vec());
+                                }
                             });
                             &filtered
                         };

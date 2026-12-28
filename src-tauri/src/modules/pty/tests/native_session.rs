@@ -369,3 +369,67 @@ fn model_flood() {
     let bytes = frozen.replay().unwrap().len();
     println!("snapshot: locked {locked:?}, whole {:?}, {bytes} bytes", start.elapsed());
 }
+
+const STARTUP: &[u8] = b"\x1b[?2031h\x1b[2;1H\x1b[>0q\x1b[6n\x1b[?1016$p\x1b[?2027$p\x1b[?2031$p\x1b[?1004$p\x1b[?2004$p\x1b[?2026$p\x1b[?u\x1b[H\x1b[6n\x1b[6n\x1b[14t\x1b_Gi=31337,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\\x1b[c";
+
+#[test]
+fn hosted_replay_answers_only_live_queries() {
+    use crate::modules::pty::{
+        hosted::tests::{connect_agent, HOST_CAPS},
+        hosted_session,
+    };
+    use tyller_remote_protocol::client::PtyEvent;
+
+    struct Capture(std_mpsc::Sender<Vec<u8>>);
+    impl std::io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.send(bytes.to_vec()).unwrap();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let size = PtySize {
+        cols: 87,
+        rows: 51,
+        ..Default::default()
+    };
+    let mut answers = Vec::new();
+    for _ in 0..3 {
+        let hub = Hub::new();
+        let (mut owner, _reaped) = host(1, &hub);
+        owner.native = Some(NativeModel::new(size.cols, size.rows, None, false).unwrap());
+        let (ws, _agent) = connect_agent(&HOST_CAPS, &[]);
+        let (events, rx) = std_mpsc::channel();
+        let (tx, writes) = std_mpsc::channel();
+        let mut history = vec![0; 20_000];
+        history.extend_from_slice(STARTUP);
+        let mut parts = hosted_session::parts(ws, 7, rx, history, size, "sh".into());
+        parts.writer = Box::new(Capture(tx));
+        let session = run(owner, parts, None).unwrap();
+        events.send(PtyEvent::Data(b"\x1b[5n".to_vec())).unwrap();
+        loop {
+            let bytes = writes.recv_timeout(Duration::from_secs(5)).unwrap();
+            if bytes == b"\x1b[0n" {
+                break;
+            }
+            answers.push(String::from_utf8(bytes).unwrap());
+        }
+        // Two viewers reading the log never cause another answer.
+        for _ in 0..2 {
+            assert!(session.replay_snapshot().2.ends_with(b"\x1b[5n"));
+        }
+        events.send(PtyEvent::Data(STARTUP.to_vec())).unwrap();
+        assert_eq!(writes.recv_timeout(Duration::from_secs(5)).unwrap(),
+            b"\x1bP>|libghostty\x1b\\\x1b[2;1R\x1b[?1016;2$y\x1b[?2027;2$y\x1b[?2031;1$y\x1b[?1004;2$y\x1b[?2004;2$y\x1b[?2026;2$y\x1b[?0u\x1b[1;1R\x1b[1;1R\x1b[4;51;87t\x1b_Gi=31337;OK\x1b\\\x1b[?62;22;52c");
+        events
+            .send(PtyEvent::Exit {
+                code: Some(0),
+                reason: None,
+            })
+            .unwrap();
+    }
+    assert!(answers.is_empty(), "{answers:?}");
+}
