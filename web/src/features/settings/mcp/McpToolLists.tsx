@@ -1,3 +1,4 @@
+import { Radio } from "@/ui/radio";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 import { text, lines, envText, parseEnv, summary } from "./mcpTools";
@@ -64,8 +65,7 @@ export function ToolFields(props: {
           <For each={["Command", "URL"]}>
             {(label) => (
               <label class="flex items-center gap-2">
-                <input
-                  type="radio"
+                <Radio
                   name="transport"
                   checked={remote() === (label === "URL")}
                   onChange={() => {

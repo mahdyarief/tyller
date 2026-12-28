@@ -1,3 +1,4 @@
+import { Switch } from "@/ui/switch";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Wifi01Icon, WifiOff01Icon } from "@hugeicons/core-free-icons";
@@ -127,14 +128,7 @@ export function RemoteAccessPill(props: {
         <div role="dialog" aria-label="Remote access" class="absolute right-0 bottom-full z-50 mb-2 max-h-[70vh] w-80 max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-md">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-medium">Remote access</span>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={running()}
-              aria-checked={running() ? "true" : "false"}
-              aria-label="Toggle remote access"
-              onChange={() => void toggle()}
-            />
+            <Switch size="sm" checked={running()} aria-label="Toggle remote access" onCheckedChange={() => void toggle()} />
           </div>
           <Show when={error()}>
             <p role="alert" class="mt-2 text-xs text-destructive">{error()}</p>

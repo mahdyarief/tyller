@@ -1,3 +1,5 @@
+import { Checkbox } from "@/ui/checkbox";
+import { Radio } from "@/ui/radio";
 import type {
   ChatAccess_Serialize as Access,
   ChatChoice_Serialize as Choice,
@@ -296,8 +298,7 @@ export function EngineSelector(props: {
               <For each={sharingOptions}>
                 {([value, label]) => (
                   <label class="flex items-center gap-2 max-sm:min-h-11">
-                    <input
-                      type="radio"
+                    <Radio
                       name="sharing"
                       disabled={saving()}
                       checked={history() === value}
@@ -308,8 +309,8 @@ export function EngineSelector(props: {
                 )}
               </For>
               <label class="flex items-center gap-2 max-sm:min-h-11">
-                <input type="checkbox" checked={memory()} disabled={saving()}
-                  onChange={(event) => setMemory(event.currentTarget.checked)} />
+                <Checkbox checked={memory()} disabled={saving()}
+                  onCheckedChange={setMemory} />
                 Include memory
               </label>
               <p class="text-koma-dim">Applies to the first message only. Instructions are always included.</p>

@@ -1,3 +1,4 @@
+import { Checkbox } from "@/ui/checkbox";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { Portal } from "@solidjs/web";
 import { OpenCoordinator } from "./coordinatorTab";
@@ -266,11 +267,10 @@ function Bar(props: ApprovalBarProps) {
             </For>
             <Show when={showAllow()}>
               <label class="flex min-w-0 items-start gap-2">
-                <input
-                  type="checkbox"
+                <Checkbox
                   class="mt-0.5 shrink-0"
                   checked={allow()}
-                  onChange={(e) => setAllow(e.currentTarget.checked)}
+                  onCheckedChange={setAllow}
                 />
                 <span class="min-w-0 break-words">
                   Allow for this session: {agentNames(shown().map((member) => member.provider))} with these

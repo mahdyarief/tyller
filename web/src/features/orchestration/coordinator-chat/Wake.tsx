@@ -1,3 +1,5 @@
+import { Switch } from "@/ui/switch";
+import { Checkbox } from "@/ui/checkbox";
 import { createSignal, For, Show } from "solid-js";
 import type {
   ChatAction,
@@ -27,6 +29,7 @@ export function WakeSettings(props: {
   const [busy, setBusy] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
   const status = () => props.status;
+  const [enabled, setEnabled] = createSignal<boolean>();
   const disabled = () => busy() || props.disabled;
   async function submit(action: ChatAction) {
     if (disabled()) return;
@@ -34,6 +37,7 @@ export function WakeSettings(props: {
     setBusy(true);
     try {
       if ((await props.request(action)).kind !== "changed") throw Error();
+      if (action.kind === "configureWake") setEnabled(undefined);
     } catch {
       setFailed(true);
     } finally {
@@ -45,7 +49,7 @@ export function WakeSettings(props: {
     <>
     <Show when={status().canManage && status().follow}>
       {(follow)=><label class="flex items-center gap-2 text-xs">
-        <input type="checkbox" checked={follow().enabled} disabled={disabled()} onChange={(e)=>void submit({kind:"configureFollow",enabled:e.currentTarget.checked,generation:props.generation})}/>
+        <Switch size="sm" role="checkbox" checked={follow().enabled} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureFollow", enabled, generation:props.generation})} />
         Automatically review delegated worker reports
       </label>}
     </Show>
@@ -63,15 +67,15 @@ export function WakeSettings(props: {
             const fields = new FormData(event.currentTarget);
             void submit({
               kind: "configureWake",
-              enabled: fields.has("enabled"),
+              enabled: enabled() ?? fields.has("enabled"),
               hourly: Number(fields.get("hourly")),
               daily: Number(fields.get("daily")),
               generation: props.generation,
             });
           }}
         >
-          <label>
-            <input type="checkbox" name="enabled" checked={status().enabled} />
+          <label class="flex items-center gap-2">
+            <Checkbox name="enabled" checked={enabled() ?? status().enabled} onCheckedChange={setEnabled} />
             {" "}Enable automatic turns
           </label>
           <label>Per hour{" "}

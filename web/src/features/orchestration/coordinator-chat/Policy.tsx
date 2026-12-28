@@ -1,3 +1,5 @@
+import { Checkbox } from "@/ui/checkbox";
+import { Radio } from "@/ui/radio";
 import type {
   ChatAction,
   ChatAccess_Serialize,
@@ -224,18 +226,16 @@ export function PolicyPanel(props: {
           <form onSubmit={submit} class="mt-2 grid min-w-0 gap-2">
             <fieldset class="flex flex-wrap gap-2">
               <legend>Grant type</legend>
-              <label>
-                <input
-                  type="radio"
+              <label class="flex items-center gap-2">
+                <Radio
                   name="grant"
                   checked={!recipe()}
                   onChange={() => setRecipe(false)}
                 />{" "}
                 Read and replace existing files
               </label>
-              <label>
-                <input
-                  type="radio"
+              <label class="flex items-center gap-2">
+                <Radio
                   name="grant"
                   checked={recipe()}
                   onChange={() => setRecipe(true)}
@@ -293,8 +293,8 @@ export function PolicyPanel(props: {
                 Runs offline in a read-only copy of this directory. Hidden
                 files, dependencies in node_modules and target are excluded.
               </p>
-              <label>
-                <input type="checkbox" name="automatic" /> Allow without asking
+              <label class="flex items-center gap-2">
+                <Checkbox name="automatic" /> Allow without asking
                 until expiry
               </label>
             </Show>
