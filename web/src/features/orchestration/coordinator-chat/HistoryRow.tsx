@@ -1,3 +1,5 @@
+import { SentImages } from "./attachments/Photo";
+import type { Scope } from "./attachments/transfer";
 import { Disclosure } from "@/ui/disclosure";
 import { Button } from "@/ui/button";
 import { choiceLabel } from "./AgentPicker";
@@ -18,6 +20,10 @@ const MindMapCard = lazy(() => import("./MindMapCard"));
 
 function recovery(reason: string | null | undefined, agent: string) {
   switch (reason) {
+    case "The model could not process the attached images.":
+    case "The model does not accept images.":
+    case "An attached image is missing or damaged.":
+      return reason;
     case "not_delivered":
       return "Your message was not delivered.";
     case "effect_uncertain":
@@ -161,6 +167,7 @@ function Details(props: { row: HistoryEntry; memory?: Memory }) {
 
 export function HistoryRow(
   props: import("./Events").ReviewProps & {
+    scope?: Scope;
     visible?: boolean;
     activity?: string | null;
     compose?: () => void;
@@ -222,7 +229,7 @@ export function HistoryRow(
     if (!worker || (row().report && row().status !== "question")) return false;
     return reviewing(props.session?.key, worker.task, worker.run);
   };
-  const queued = () => row().state === "queued" && row().user && !row().answer;
+  const queued = () => row().state === "queued" && row().user !== undefined && !row().answer;
   const waiting = () => !queued() &&
     (!row().answer || !!props.activity || !!row().partial) &&
     (row().state === "queued" ||
@@ -253,16 +260,17 @@ export function HistoryRow(
           </div>
         )}
       </Show>
-      <Show when={row().user}>
-        {(message) => (
-          <p class="mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap">
+      <Show when={row().user !== undefined}>
+          <div class="mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap">
             <Show when={wakeLabel(row().record)}>
               {(label) => <strong>{label()} · </strong>}
             </Show>
-            {message()}
+            {row().user}
+            <Show when={row().images && !!row().record.turn && props.scope}>
+              {(scope) => <SentImages scope={scope()} turn={row().record.turn ?? ""} ids={row().images ?? []} />}
+            </Show>
             <Show when={queued()}><span role="status" aria-live="off" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
-          </p>
-        )}
+          </div>
       </Show>
       <Show when={row().worker && !covered()}>
         <TaskCard

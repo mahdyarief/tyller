@@ -30,7 +30,7 @@ where
 
 /// Starts (or restarts) the listener. Shared by the Settings command and the
 /// `--remote-serve` flag, which has no window in front of it.
-pub async fn start_listener(
+pub(super) async fn start_listener(
     app: &tauri::AppHandle,
     state: &WebRemoteState,
     bind: RemoteBind,
@@ -38,7 +38,7 @@ pub async fn start_listener(
     allow_plain_lan: bool,
     https: bool,
     public_host: Option<String>,
-) -> Result<RemoteAccessInfo, String> {
+) -> Result<RemoteAccessInfo, StartError> {
     // `tailscale serve` terminates TLS on 443 and proxies to the listener,
     // which this bind puts on the tailnet address, never on loopback.
     let https = https && bind == RemoteBind::Tailscale;
@@ -56,9 +56,8 @@ pub async fn start_listener(
     let mut serve_claimed = false;
     let mut own_name = None;
     if https {
-        let dns = https::magic_dns().await?;
-        let ip = server::tailscale_ipv4()
-            .ok_or_else(|| "No Tailscale address on this machine.".to_string())?;
+        let ip = server::tailscale_ipv4().ok_or(StartError::NoAddress)?;
+        let dns = https::magic_dns().await?.ok_or(StartError::NoDns)?;
         let target = format!("http://{ip}:{port}");
         let legacy = format!("http://127.0.0.1:{port}");
         match https::claim(&target, &dns, &[target.as_str(), legacy.as_str()]).await? {
@@ -179,7 +178,16 @@ pub async fn start_listener(
         let app = app.clone();
         let port = bound.port;
         tauri::async_runtime::spawn(async move {
-            let Some(name) = learn_own_name(https::magic_dns, &mut name_stopped).await else {
+            let Some(name) = learn_own_name(
+                || async {
+                    https::magic_dns()
+                        .await?
+                        .ok_or_else(|| StartError::NoDns.message())
+                },
+                &mut name_stopped,
+            )
+            .await
+            else {
                 return;
             };
             own.set(&name);

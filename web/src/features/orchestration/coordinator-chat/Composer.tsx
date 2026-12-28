@@ -1,3 +1,4 @@
+import type { Intake } from "./attachments/intake";
 import { composerDrop } from "./pathDrop";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -14,6 +15,7 @@ export function messageLayout(width: number, height: number, line: number) {
 export function MessageInput(props: {
   inputRef: (el: HTMLTextAreaElement) => void;
   draft: string;
+  intake: Intake;
   connected: boolean;
   readonly: boolean;
   edit: (text: string) => void;
@@ -21,7 +23,7 @@ export function MessageInput(props: {
   phone: () => boolean;
 }) {
   let input!: HTMLTextAreaElement;
-  const over = composerDrop(() => input, () => props.connected && !props.readonly, props.edit);
+  const over = composerDrop(() => input, () => props.connected && !props.readonly, props.edit, props.intake.add);
   function fit() {
     if (!input.isConnected) return;
     // Always probe the inline width. Measuring the wider footer layout
@@ -31,8 +33,8 @@ export function MessageInput(props: {
     input.style.height = "auto";
     const line = parseFloat(getComputedStyle(input).lineHeight) || 16;
     const inline = messageLayout(input.clientWidth, input.scrollHeight, line);
-    if (inline.footer) input.setAttribute("data-footer", "");
-    const size = inline.footer ? messageLayout(input.clientWidth, input.scrollHeight, line) : inline;
+    if (inline.footer && input.value) input.setAttribute("data-footer", "");
+    const size = !input.value ? {height: line} : inline.footer ? messageLayout(input.clientWidth, input.scrollHeight, line) : inline;
     input.style.height = `${size.height}px`;
     input.scrollTop = scroll;
   }
@@ -58,6 +60,7 @@ export function MessageInput(props: {
       placeholder="Message coordinator…"
       value={props.draft}
       readonly={props.readonly}
+      onPaste={e => props.intake.paste(e, e.currentTarget, props.edit)}
       onInput={(e) => props.edit(e.currentTarget.value)}
       onKeyDown={(e) => {
         if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229 || props.phone()) return;
@@ -67,7 +70,7 @@ export function MessageInput(props: {
     />
     <Show when={over()}>
       <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border border-primary/45 bg-background text-xs font-medium text-foreground">
-        Drop file path here
+        {over() === "image" ? "Drop image here" : "Drop file path here"}
       </div>
     </Show>
     </>
@@ -83,7 +86,7 @@ export function MessageButton(props: {
   return (
     <Button
       size="icon"
-      class={props.stop || props.disabled ? "max-sm:size-11" : "max-sm:size-11 bg-koma-accent text-koma-bg hover:bg-koma-accent/90 motion-reduce:transition-none"}
+      class={props.stop || props.disabled ? "max-sm:size-11 pointer-coarse:size-11" : "max-sm:size-11 pointer-coarse:size-11 bg-koma-accent text-koma-bg hover:bg-koma-accent/90 motion-reduce:transition-none"}
       variant={props.stop ? "secondary" : "default"}
       title={props.label}
       disabled={props.disabled}

@@ -1,5 +1,6 @@
 //! Binding the listener and accepting its connections.
 
+use super::super::StartError;
 use super::*;
 
 pub(crate) async fn accept_loop(
@@ -73,23 +74,20 @@ pub(crate) struct Bound {
 
 /// Opens the listener where `bind` says, and works out the Host names and
 /// URLs that go with it.
-pub(crate) async fn bind(
+pub(in crate::modules::web_remote) async fn bind(
     bind: RemoteBind,
     port: u16,
     allow_plain_lan: bool,
     extra_names: Vec<String>,
     https: bool,
-) -> Result<Bound, String> {
+) -> Result<Bound, StartError> {
     let (address, mut names) = match bind {
         RemoteBind::Loopback => (
             IpAddr::V4(Ipv4Addr::LOCALHOST),
             vec!["localhost".to_string(), "127.0.0.1".into(), "[::1]".into()],
         ),
         RemoteBind::Tailscale => {
-            let ip = tailscale_ipv4().ok_or_else(|| {
-                "No Tailscale address on this machine (100.64.0.0/10). Is Tailscale running?"
-                    .to_string()
-            })?;
+            let ip = tailscale_ipv4().ok_or(StartError::NoAddress)?;
             (
                 IpAddr::V4(ip),
                 vec!["localhost".to_string(), ip.to_string(), "[::1]".into()],
@@ -98,7 +96,9 @@ pub(crate) async fn bind(
         RemoteBind::All => {
             if !allow_plain_lan {
                 return Err(
-                    "Binding every interface over plain HTTP needs its own opt-in.".to_string(),
+                    "Binding every interface over plain HTTP needs its own opt-in."
+                        .to_string()
+                        .into(),
                 );
             }
             (
@@ -110,7 +110,14 @@ pub(crate) async fn bind(
     names.extend(extra_names.iter().cloned());
     let listener = tokio::net::TcpListener::bind(SocketAddr::new(address, port))
         .await
-        .map_err(|e| format!("Could not listen on {address}:{port}: {e}"))?;
+        .map_err(|error| {
+            if bind == RemoteBind::Tailscale && error.kind() == std::io::ErrorKind::AddrNotAvailable
+            {
+                StartError::NoAddress
+            } else {
+                StartError::Permanent(format!("Could not listen on {address}:{port}: {error}"))
+            }
+        })?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let scheme = if https { "https" } else { "http" };
     let mut urls = match bind {
