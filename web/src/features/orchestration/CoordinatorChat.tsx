@@ -6,7 +6,7 @@ import { historySearch } from "./coordinator-chat/Search";
 import { DeliveryNotice, MessageButton, MessageInput } from "./coordinator-chat/Composer";
 import { ImageFilePicker } from "@/ui/image-file-picker";
 import { recalledDraft } from "./coordinator-chat/recall";
-import { localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
+import { isClear, localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
 import { PasteWarning, pasteWarning } from "./coordinator-chat/PasteWarning";
 import { intake } from "./coordinator-chat/attachments/intake";
 import { ImageStrip } from "./coordinator-chat/attachments/Photo";
@@ -30,7 +30,7 @@ import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import type { WorkerSession } from "./WorkerPanel";
 import { fallbackStatus, prepend, resumeAction, rows } from "./coordinator-chat/history";
 import type { ChatAccess_Serialize, ChatAction, ChatChanged, WakeStatus_Serialize, ChatSnapshot_Serialize, ChatPage_Serialize } from "@/core/bindings";
-import { chatRequest } from "./coordinator-chat/chatRequest";
+import { acceptedTurn, chatRequest } from "./coordinator-chat/chatRequest";
 export { chatRequest };
 export interface CoordinatorChatProps {
   session?: WorkerSession;
@@ -233,11 +233,10 @@ function Conversation(props: CoordinatorChatProps) {
   const attached = () => media.items().length > 0;
   const intakeFiles = intake(media, remote, () => snapshot()?.change.generation ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
   const enabled = (text = draft()) =>
-    active() &&
-    !busy() &&
-    canSend() &&
-    !hold() &&
-    (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId) &&
+    active() && !busy() && canSend() &&
+    (isClear(text)
+      ? !attached()
+      : !hold() && (!access()?.pending || access()?.pending?.agentId === access()?.active.agentId)) &&
     !stale() &&
     (!!text.trim() || attached()) &&
     (!attached() || (access()?.choiceRevision != null) &&
@@ -268,17 +267,16 @@ function Conversation(props: CoordinatorChatProps) {
     setNotice("");
     try {
       if (action.kind === "sendMessage") { media.setSending(true); submitted(); }
-      const result = await chatRequest(scope, action);
+      const result = await request(action);
       if (action.kind === "sendMessage") {
-        if (result.kind !== "accepted" || result.request !== action.request)
-          throw Error();
-        sent.add(result.turn);
-        accepted(action);
+        const turn = acceptedTurn(action, result);
+        if (turn) sent.add(turn);
+        accepted(isClear(action.text) ? { text: "" } : action);
         media.clear();
       } else if (result.kind !== "changed") throw Error();
     } catch (error) {
       if (action.kind === "sendMessage") {
-        const reason = !retry() && rejectionReason(error);
+        const reason = !retry() && (rejectionReason(error) ?? (isClear(action.text) && "Couldn’t start a new conversation."));
         if (reason) {
           rejected(action.text);
           setNotice(reason);
@@ -457,7 +455,8 @@ function Conversation(props: CoordinatorChatProps) {
                 <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={current().change.generation} />
                 <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
                   connected={active()} draft={draft()} edit={setDraft} phone={phone}
-                  context={{ recall, manage: !!access()?.rights.manage, place: props.session?.props.rules,
+                  context={{ recall, clear: attached() ? undefined : () => void mutate(false, "/clear"),
+                    manage: !!access()?.rights.manage, place: props.session?.props.rules,
                     tasks: props.toggleTasks, model: () => picker?.click(), search: () => openChatSearch(searchTrigger),
                     settings: () => openChatSettings(searchTrigger) }}
                   readonly={busy() || !!retry()}

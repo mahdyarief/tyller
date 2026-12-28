@@ -252,6 +252,12 @@ export function HistoryRow(
   };
   return (
     <article data-last-seq={row().lastSeq} class={`flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
+      <Show when={row().record.item.kind === "newConversation"}>
+        <div class="flex items-center gap-3 text-koma-dim before:flex-1 before:border-t before:border-koma-border after:flex-1 after:border-t after:border-koma-border">
+          New conversation
+          <time>{clock.format(row().record.timestampMs)}</time>
+        </div>
+      </Show>
       <Show when={marker()}>
         {(change) => (
           <div class="border-y border-koma-border py-2 text-center text-xs text-koma-dim">

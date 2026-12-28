@@ -75,6 +75,8 @@ export function describe(item: ChatItem_Serialize, label: string) {
       ];
     case "memoryUpdated":
       return memoryLabel(item);
+    case "newConversation":
+      return ["New conversation", ""];
     case "engineChanged":
       return ["Engine changed", label];
     case "effectStarted":
