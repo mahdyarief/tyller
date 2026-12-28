@@ -61,6 +61,18 @@ impl Index {
                 .effects
                 .get(t)
                 .is_some_and(|ops| ops.contains(operation)),
+            ChatItem::MindMap { title, file } => {
+                r.source == "tool"
+                    && *state == Running
+                    && self.active.as_ref() == Some(t)
+                    && self.mapped_turn.as_ref() != Some(t)
+                    && !title.is_empty()
+                    && title.len() <= 480
+                    && file.ends_with(".mm.md")
+                    && file.len() <= 255
+                    && !file.contains(['/', '\\'])
+                    && !file.starts_with('.')
+            }
             ChatItem::Tool { summary, .. } | ChatItem::Worker { summary, .. } => {
                 summary.len() <= TOOL_BYTES && self.active.as_ref() == Some(t)
             }
@@ -120,6 +132,7 @@ impl Index {
             return;
         };
         match &r.item {
+            ChatItem::MindMap { .. } => self.mapped_turn = Some(turn.clone()),
             ChatItem::Assistant {
                 batch: Some(batch), ..
             } => {

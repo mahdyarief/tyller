@@ -10,7 +10,7 @@ struct Args {
     content: Option<String>,
     name: Option<String>,
 }
-const REPLACE_ONLY: &str = "invalid_request:this tool only replaces an existing file";
+const REPLACE_ONLY: &str = "replace_only";
 fn prepare(scope: Scope, call: Call) -> Result<Request, String> {
     let Args {
         task,

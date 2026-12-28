@@ -63,7 +63,7 @@ pub(crate) fn current_turn(
                 .state::<WebRemoteState>()
                 .devices()
                 .orchestration_grant(&scope.device_id, scope.grant_epoch, &space.id)?;
-            if !rights.view || !rights.assign || (*automatic && !rights.manage) {
+            if !can_run_tools(&rights, *automatic) {
                 return None;
             }
             scope.grant_epoch
@@ -71,6 +71,20 @@ pub(crate) fn current_turn(
         _ => return None,
     };
     Some((key.clone(), epoch))
+}
+
+fn can_run_tools(rights: &OrchestrationGrant, automatic: bool) -> bool {
+    rights.view && rights.assign && (!automatic || rights.manage)
+}
+
+#[test]
+fn view_only_cannot_use_turn_tools_including_mind_maps() {
+    let view = OrchestrationGrant {
+        view: true,
+        ..Default::default()
+    };
+    assert!(!can_run_tools(&view, false));
+    assert!(!can_run_tools(&view, true));
 }
 
 pub(in super::super) fn recover(app: &AppHandle) {
