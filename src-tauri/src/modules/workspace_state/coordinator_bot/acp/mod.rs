@@ -33,16 +33,39 @@ pub(super) fn start_for(engine: ChatEngine, request: Request) -> Result<Box<dyn 
         .bridge
         .map(|proof| proof.launch(&app).map(Bridge))
         .transpose()?;
+    open_prompt(
+        engine,
+        program,
+        dir,
+        bridge,
+        request.model,
+        request.context,
+        request.input,
+    )
+}
+
+pub(super) fn open_prompt(
+    engine: ChatEngine,
+    program: std::path::PathBuf,
+    dir: tempfile::TempDir,
+    bridge: Option<Bridge>,
+    model: Option<String>,
+    context: String,
+    input: super::engine::Prompt,
+) -> Result<Box<dyn Stream>, String> {
     let mut cmd = Command::new(program);
     cmd.current_dir(dir.path().join("work"));
-    let text = json!({"context":request.context,"user":request.input}).to_string();
+    let text = json!({"context":context,"user":input.text}).to_string();
     Ok(Box::new(Session::open(
         engine,
         cmd,
         bridge,
         Some(dir),
-        request.model,
-        Some(text),
+        model,
+        Some(super::engine::Prompt {
+            text,
+            images: input.images,
+        }),
     )?))
 }
 
@@ -84,7 +107,8 @@ struct Session {
     session: String,
     model: Option<String>,
     models: Vec<ChatModel>,
-    prompt: Option<String>,
+    image_capable: bool,
+    prompt: Option<super::engine::Prompt>,
 }
 
 fn model_config(result: &Value) -> Result<&Value, String> {
@@ -127,6 +151,12 @@ fn catalog(engine: ChatEngine, config: &Value, cwd: &str) -> Result<Vec<ChatMode
         }
         if !rows.iter().any(|m: &ChatModel| m.id == id) {
             rows.push(ChatModel {
+                images: super::ImageSupport::advertised(option),
+                default_model: if engine == ChatEngine::Kilo {
+                    id == KILO_DEFAULT
+                } else {
+                    config["currentValue"] == id
+                },
                 id: id.into(),
                 label: id
                     .strip_prefix(engine.id())
@@ -149,7 +179,7 @@ impl Session {
         mut bridge: Option<Bridge>,
         dir: Option<tempfile::TempDir>,
         model: Option<String>,
-        prompt: Option<String>,
+        prompt: Option<super::engine::Prompt>,
     ) -> Result<Self, String> {
         let cwd = cmd
             .get_current_dir()
@@ -163,6 +193,7 @@ impl Session {
         cmd.arg("acp");
         let mut s = Self {
             paragraph: 0,
+            image_capable: false,
             engine,
             io: Transport::open(cmd)?,
             bridge,
@@ -240,6 +271,11 @@ impl Session {
                 if r["protocolVersion"] != 1 {
                     return Err("engine_version_failed".into());
                 }
+                self.image_capable = r["agentCapabilities"]["promptCapabilities"]["image"] == true;
+                if !self.image_capable && self.prompt.as_ref().is_some_and(|p| !p.images.is_empty())
+                {
+                    return Err("images_unsupported".into());
+                }
                 let mut servers = vec![];
                 if self.bridge.is_some() {
                     servers.push(
@@ -260,6 +296,11 @@ impl Session {
                     .into();
                 let config = model_config(r)?;
                 self.models = catalog(self.engine, config, &self.cwd)?;
+                if !self.image_capable {
+                    for row in &mut self.models {
+                        row.images = super::ImageSupport::Unsupported;
+                    }
+                }
                 if self.prompt.is_none() {
                     self.phase = Phase::Done;
                     return Ok(None);
@@ -278,6 +319,14 @@ impl Session {
                 if !self.models.iter().any(|m| m.id == id) {
                     return Err(STALE.into());
                 }
+                if self.prompt.as_ref().is_some_and(|p| !p.images.is_empty())
+                    && self
+                        .models
+                        .iter()
+                        .any(|m| m.id == id && m.images == super::ImageSupport::Unsupported)
+                {
+                    return Err("images_unsupported".into());
+                }
                 self.model = Some(id.into());
                 self.send(
                     Phase::Select,
@@ -289,11 +338,27 @@ impl Session {
                 if model_config(r)?["currentValue"].as_str() != self.model.as_deref() {
                     return Err(STALE.into());
                 }
-                let text = self.prompt.take().ok_or(INVALID)?;
+                let input = self.prompt.take().ok_or(INVALID)?;
+                if !input.images.is_empty()
+                    && model_config(r)?["options"].as_array().is_some_and(|rows| {
+                        rows.iter().any(|row| {
+                            row["value"].as_str() == self.model.as_deref()
+                                && super::ImageSupport::advertised(row)
+                                    == super::ImageSupport::Unsupported
+                        })
+                    })
+                {
+                    return Err("images_unsupported".into());
+                }
+                self.io.image_bytes = input.allowance();
+                let mut prompt = vec![json!({"type":"text","text":input.text})];
+                for image in input.images {
+                    prompt.push(json!({"type":"image","data":image.data,"mimeType":image.mime}));
+                }
                 self.send(
                     Phase::Prompt,
                     "session/prompt",
-                    json!({"sessionId":self.session,"prompt":[{"type":"text","text":text}]}),
+                    json!({"sessionId":self.session,"prompt":prompt}),
                 )?;
                 self.deadline = Instant::now() + Duration::from_secs(600);
                 return Ok(Some(Event::Started {

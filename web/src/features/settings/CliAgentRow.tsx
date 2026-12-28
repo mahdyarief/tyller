@@ -1,4 +1,5 @@
-import { AgentRelease, AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand, InstallAgent } from "@/features/agents";
+import { AgentRelease, InstallAgent } from "@/features/agents/AgentRelease";
+import { AGENT_INTEGRATIONS, type AgentProfile, agentSettings, builtinAgent, checkAgentCommand } from "@/features/agents";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";

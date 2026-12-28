@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 import { editorLanguageCatalogPlugin } from "./editorLanguageCatalogPlugin.ts";
 import { fileIconAssetsPlugin } from "./fileIconAssetsPlugin.ts";
+import { htmlEntitiesPlugin } from "./htmlEntitiesPlugin.ts";
 
 const root = import.meta.dirname;
 const bench = process.env.TYLLER_BENCH === "1";
@@ -37,6 +38,7 @@ export default defineConfig(async () => ({
         if (id === "\0markmap-unused-renderer") return "export default {};";
       },
     },
+    htmlEntitiesPlugin(),
     editorLanguageCatalogPlugin(),
     fileIconAssetsPlugin(),
     solid(),

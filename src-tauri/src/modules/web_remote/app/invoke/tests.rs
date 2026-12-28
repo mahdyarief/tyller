@@ -177,6 +177,8 @@ fn every_web_command_is_relayed_or_excepted() {
         "orchestration_settings_snapshot",
         "remote_report_ports",
         "remote_relay_push",
+        // Binary-only framing decoded into the scoped coordinator_chat action.
+        "coordinator_add_image",
         "pty_write",
         "bench_config",
         "bench_exit",
@@ -522,8 +524,13 @@ async fn invoke_enforces_grant_policy_and_forwards_json_and_raw() {
     assert_eq!(status, 400);
     assert_eq!(body, b"\"boom\"");
 
-    // Raw invoke -> 403 (ALL raw rejected, HTTP; WS shares handler)
-    for raw_cmd in ["pty_list_shells", "sys_resource_usage", "fs_read_dir"] {
+    // Raw relay and arbitrary chat actions remain forbidden.
+    for raw_cmd in [
+        "coordinator_chat",
+        "pty_list_shells",
+        "sys_resource_usage",
+        "fs_read_dir",
+    ] {
         let (status, _) = client(
             "/api/app/invoke",
             &[

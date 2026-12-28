@@ -13,7 +13,7 @@ pub(super) struct Position {
 }
 
 pub(super) struct Disk {
-    dir: PathBuf,
+    pub(super) dir: PathBuf,
     lock: File,
     pub segment: u64,
     pub offset: u64,
@@ -43,7 +43,7 @@ fn private(path: &Path) -> io::Result<File> {
     Ok(f)
 }
 
-fn sync(dir: &Path) -> io::Result<()> {
+pub(super) fn sync(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     File::open(dir)?.sync_all()?;
     #[cfg(not(unix))]
@@ -60,7 +60,10 @@ fn check_files(dir: &Path, root: bool) -> io::Result<()> {
     }
     for entry in fs::read_dir(dir)? {
         let e = entry?;
-        if root && e.file_name() == "memory" && e.file_type()?.is_dir() {
+        if root
+            && (e.file_name() == "memory" || e.file_name() == "media")
+            && e.file_type()?.is_dir()
+        {
             check_files(&e.path(), false)?;
             continue;
         }
@@ -175,7 +178,7 @@ impl Disk {
         })
     }
 
-    pub fn archive(&self, parent: &Path) -> io::Result<PathBuf> {
+    pub fn archive(&self, parent: &Path, index: &Index) -> io::Result<PathBuf> {
         if parent.canonicalize()?.starts_with(self.dir.canonicalize()?) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -218,6 +221,7 @@ impl Disk {
                 out.sync_all()?;
             }
         }
+        super::media::archive(&self.dir, archive.path(), index).map_err(io::Error::other)?;
         sync(archive.path())?;
         sync(parent)?;
         Ok(archive.keep())

@@ -1,3 +1,4 @@
+import { InstallAgent } from "@/features/agents/AgentRelease";
 import { commands, type AgentLaunchCommands, type WorkspaceEnv } from "@/core/commands";
 import { toast } from "@/ui/toast";
 import { Button } from "@/ui/button";
@@ -16,7 +17,6 @@ import {
   builtinAgent,
   canChangeAgents,
   checkAgentCommand,
-  InstallAgent,
   commandForWorkspace,
   connectAgentSettings,
   enabledAgentProfiles,

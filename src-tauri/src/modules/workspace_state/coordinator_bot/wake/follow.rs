@@ -125,6 +125,7 @@ impl Writer {
         );
         let text = format!("Worker update · Review task #{id}");
         let action = ChatAction::SendMessage {
+            images: vec![],
             choice_revision: None,
             generation,
             request,

@@ -9,6 +9,7 @@ fn start(w: &mut Writer, h: &Fake, p: &Path, id: &str, input: &str) -> Job {
         h,
         fresh(p),
         ChatAction::SendMessage {
+            images: vec![],
             choice_revision: None,
             request: id.into(),
             text: input.into(),

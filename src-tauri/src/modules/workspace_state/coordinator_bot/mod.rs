@@ -12,6 +12,7 @@ mod acp;
 mod claude;
 mod context;
 mod contract;
+pub(crate) mod image_ipc;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod launch;
 mod memory;
@@ -48,7 +49,8 @@ pub struct Context {
 // still allows history, but cannot authorize a new turn or background work.
 fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
     match action {
-        ChatAction::Snapshot {}
+        ChatAction::ReadImage { .. }
+        | ChatAction::Snapshot {}
         | ChatAction::Updates { .. }
         | ChatAction::Page { .. }
         | ChatAction::Search { .. }
@@ -67,7 +69,8 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
         && match action {
             ChatAction::Archive {} => false,
             ChatAction::Policy { .. } => grant.manage && grant.approve && grant.assign,
-            ChatAction::Snapshot {}
+            ChatAction::ReadImage { .. }
+            | ChatAction::Snapshot {}
             | ChatAction::Updates { .. }
             | ChatAction::Page { .. }
             | ChatAction::Search { .. }
@@ -78,6 +81,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             }
             ChatAction::ContinueWorker { .. }
             | ChatAction::AssignWake { .. }
+            | ChatAction::AddImage { .. }
             | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
             ChatAction::MemorySave { .. }
@@ -100,10 +104,21 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
             ..
         } => valid_id(document) && valid_id(revision) && text.len() <= CONTEXT_BYTES,
         ChatAction::MemoryUndo { undo, .. } => valid_id(undo),
-        ChatAction::SendMessage { request, text, .. } => {
+        ChatAction::AddImage { data, .. } => {
+            data.len() <= journal::media::MAX_IMAGE.div_ceil(3) * 4
+        }
+        ChatAction::ReadImage { turn, id } => valid_id(turn) && id.len() == 160,
+        ChatAction::SendMessage {
+            request,
+            text,
+            images,
+            ..
+        } => {
             valid_id(request)
                 && !request.starts_with("wake/")
-                && !text.trim().is_empty()
+                && (!text.trim().is_empty() || !images.is_empty())
+                && images.len() <= 4
+                && images.iter().all(|id| id.len() == 160)
                 && text.len() <= INPUT_BYTES
         }
         ChatAction::Stop { turn, .. } => valid_id(turn),
@@ -263,6 +278,18 @@ impl ChatAccess {
             _ => ChatRemedy::CheckSettings,
         });
     }
+}
+
+#[tauri::command]
+pub(crate) async fn coordinator_add_image(
+    webview: Webview,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ChatReply, String> {
+    let bytes =
+        crate::modules::ipc_body::bytes_of(request.body(), image_ipc::FRAME, image_ipc::FRAME)?;
+    let mut args = image_ipc::image_args(&bytes)?;
+    let chat = serde_json::from_value(args["request"].take()).map_err(|_| "invalid_image")?;
+    coordinator_chat(webview, chat).await
 }
 
 #[cfg(test)]

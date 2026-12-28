@@ -64,6 +64,18 @@ impl Host for AppHandle {
         {
             return Err(STALE.into());
         }
+        let mut input = engine::Prompt::from(job.input.as_str());
+        if !job.images.is_empty() {
+            engine::check_images(&job.context, job.engine, job.policy.model.as_deref())?;
+            input.images = journal::open(&job.context.workspace, &job.context.space)?
+                .images(&job.key.turn, &job.images)?;
+            if input.text.trim().is_empty() {
+                input.text = "Describe the attached images.".into();
+            }
+            if !job.authorized(self) {
+                return Err(STALE.into());
+            }
+        }
         let bridge = registry::bridge(
             self,
             &job.key,
@@ -79,7 +91,7 @@ impl Host for AppHandle {
             app: Some(self.clone()),
             key: job.key.clone(),
             model: job.policy.model.clone(),
-            input: job.input.clone(),
+            input,
             context: job.extra.clone(),
             resume: job.resume.clone(),
             bridge,

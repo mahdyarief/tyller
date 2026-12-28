@@ -18,7 +18,7 @@ def update(kind):
     print(json.dumps(dict(jsonrpc='2.0',method='session/update',
         params=dict(sessionId='fixture',update=data))),flush=True)
 assert read('initialize')==dict(protocolVersion=1,clientCapabilities={})
-reply(1,protocolVersion=1)
+reply(1,protocolVersion=1,agentCapabilities=dict(promptCapabilities=dict(image=True)) if mode=='image' else {})
 params=read('session/new')
 assert params['cwd']==os.getcwd()
 if mode=='bridge':
@@ -38,7 +38,9 @@ if mode=='catalog': sys.exit()
 assert read('session/set_config_option')==dict(sessionId='fixture',configId='model',value=model)
 options[0]['currentValue']=model
 reply(3,configOptions=options)
-assert read('session/prompt')==dict(sessionId='fixture',prompt=[dict(type='text',text='hello')])
+blocks=[dict(type='text',text='hello')]
+if mode=='image': blocks.append(dict(type='image',mimeType='image/png',data='YWJj'))
+assert read('session/prompt')==dict(sessionId='fixture',prompt=blocks)
 if mode=='cancel':
     assert read('session/cancel')==dict(sessionId='fixture')
     reply(4,stopReason='cancelled')
@@ -100,7 +102,11 @@ fn for_engine(engine: ChatEngine, mode: &str, model: &str) -> Session {
         bridge,
         Some(dir),
         (mode != "default").then(|| model.into()),
-        Some("hello".into()),
+        Some(if mode == "image" {
+            super::super::engine::Prompt::fixture("hello")
+        } else {
+            "hello".into()
+        }),
     )
     .unwrap();
     assert!(matches!(s.next(WAIT), Ok(Some(Event::Started { .. }))));
@@ -415,4 +421,40 @@ fn only_tool_calls_split_streamed_paragraphs() {
     )
     .unwrap();
     assert_eq!(second, item(&mut paragraph));
+}
+
+#[test]
+fn all_acp_adapters_deliver_images_after_confirmation() {
+    for (engine, id) in [
+        (ChatEngine::Kilo, "kilo/kilo-auto/free"),
+        (ChatEngine::Antigravity, "gemini-model"),
+        (ChatEngine::CommandCode, "recursive/flint-v1.1:free"),
+        (ChatEngine::OpenCode, "opencode/example"),
+    ] {
+        let mut s = for_engine(engine, "image", id);
+        assert!(matches!(
+            s.next(WAIT),
+            Ok(Some(Event::Activity("thinking")))
+        ));
+        assert!(matches!(s.next(WAIT), Ok(Some(Event::Delta { .. }))));
+        assert!(matches!(
+            s.next(WAIT),
+            Ok(Some(Event::Ended(Outcome::Completed)))
+        ));
+    }
+}
+
+#[test]
+fn missing_image_capability_fails_before_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::open(
+        ENGINE,
+        command(&dir, "chat"),
+        None,
+        Some(dir),
+        None,
+        Some(super::super::engine::Prompt::fixture("hello")),
+    )
+    .unwrap();
+    assert!(matches!(s.next(WAIT),Err(e) if e=="images_unsupported"));
 }
