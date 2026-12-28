@@ -327,7 +327,9 @@ fn tools_call<B: Backend>(
     if !ops.iter().any(|available| available.as_str() == name) {
         return Err((-32602, format!("unsupported: {name}")));
     }
-    let mut args = if name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name) {
+    let mut args = if B::BOT && matches!(name, "task_create" | "task_update") {
+        tyller_control_protocol::bot::validate_task(name, args).map_err(|error| (-32602, error))?
+    } else if name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name) {
         args
     } else {
         validate(name, args).map_err(|error| (-32602, error))?

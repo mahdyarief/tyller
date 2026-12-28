@@ -378,7 +378,7 @@ pub(crate) fn dispatch(
     if tool == ReadTool::Direct {
         return policy::call(app, identity, &identity.key, call, connected);
     }
-    let args = tyller_control_protocol::public::agents::validate(&call.name, call.arguments)?;
+    let args = bot::validate_task(&call.name, call.arguments)?;
     let review = review::restrict(identity, tool, &args)?;
     if bot::READS.contains(&call.name.as_str()) {
         return authorized(app, identity, Some(tool), |session, owner| {
