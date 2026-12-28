@@ -255,7 +255,7 @@ impl Host for Registered {
             app: None,
             key: j.key.clone(),
             model: j.policy.model.clone(),
-            input: j.input.clone(),
+            input: j.input.as_str().into(),
             context: j.extra.clone(),
             resume: j.resume.clone(),
             bridge: None,

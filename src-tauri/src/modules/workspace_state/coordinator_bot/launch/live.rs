@@ -40,7 +40,7 @@ fn isolated(question: &str, context: &str, expected: Option<&str>) {
         let (program, dir) = profile
             .stage(if mode == Mode::Cli { "cli" } else { "confined" })
             .unwrap();
-        let input = question.to_owned();
+        let input = question.into();
         let stream = match engine {
             ChatEngine::Codex => {
                 codex::launcher::launch(&program, dir, None, None, context.to_owned(), input)

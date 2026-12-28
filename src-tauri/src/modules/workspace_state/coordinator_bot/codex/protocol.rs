@@ -1,3 +1,4 @@
+use super::super::engine::Prompt;
 use super::super::engine::{EngineEvent as Event, Outcome};
 use super::{process::Transport, Stream};
 use serde_json::{json, Value};
@@ -32,7 +33,7 @@ pub(super) struct Session {
     turn: String,
     model: Option<String>,
     context: String,
-    input: String,
+    input: Prompt,
     early: VecDeque<Value>,
     commentary_only: bool,
     finalized: HashSet<String>,
@@ -75,7 +76,7 @@ impl Session {
         chat_only: bool,
         model: Option<String>,
         context: String,
-        input: String,
+        input: Prompt,
     ) -> Result<Self, String> {
         io.send(json!({"id":1,"method":"initialize","params":{
             "clientInfo":{"name":"tyller","version":env!("CARGO_PKG_VERSION")},
@@ -143,6 +144,12 @@ impl Session {
                     }
                     return Err(MODEL.into());
                 };
+                if !self.input.images.is_empty()
+                    && super::super::ImageSupport::advertised(row)
+                        == super::super::ImageSupport::Unsupported
+                {
+                    return Err("images_unsupported".into());
+                }
                 self.expected_model = id(&row["model"])?.into();
                 let mut params = json!({
                     "threadSource":"user","ephemeral":true,"sandbox":"read-only","approvalPolicy":"never",
@@ -221,8 +228,14 @@ impl Session {
                     return Err(DENIED.into());
                 }
                 self.phase = Phase::Turn;
+                self.io.image_bytes = self.input.allowance();
+                let mut input =
+                    vec![json!({"type":"text","text":self.input.text,"text_elements":[]})];
+                for image in self.input.images.drain(..) {
+                    input.push(json!({"type":"image","url":format!("data:{};base64,{}",image.mime,image.data)}));
+                }
                 self.io.send(json!({"id":3,"method":"turn/start","params":{"threadId":self.thread,
-                    "input":[{"type":"text","text":self.input,"text_elements":[]}],
+                    "input":input,
                     "approvalPolicy":"never","sandboxPolicy":{"type":"readOnly","networkAccess":false}
                 }}))?;
             }

@@ -28,6 +28,14 @@ assert 'private text' not in str(args)
 os.write(4,b'ping\n')
 assert os.read(3,10)==b'ping\n'
 p=json.load(sys.stdin)
+if '--input-format' in args:
+ assert option('--input-format')=='stream-json' and p['type']=='user' and p['message']['role']=='user'
+ text,image=p['message']['content']
+ assert image==dict(type='image',source=dict(type='base64',media_type='image/png',data='YWJj'))
+ assert text['type']=='text' and 'YWJj' not in str(args)
+ p=json.loads(text['text'])
+ assert p['user']=='image'
+else: assert p['user']!='image'
 assert p['context']=='private text'
 assert ('--continue' in args)==(p['user']=='resume')
 def send(kind,**v):
@@ -87,6 +95,11 @@ for line in __import__('sys').stdin: pass
             .spawn()
             .unwrap(),
     );
+    let prompt = if input == "image" {
+        super::super::engine::Prompt::fixture(input)
+    } else {
+        input.into()
+    };
     let stream = if open {
         process::launch_open(
             &file,
@@ -94,7 +107,7 @@ for line in __import__('sys').stdin: pass
             Some(bridge),
             Some("local-model".into()),
             "private text".into(),
-            input.into(),
+            prompt,
         )
     } else {
         process::launch(
@@ -103,7 +116,7 @@ for line in __import__('sys').stdin: pass
             Some(bridge),
             Some("local-model".into()),
             "private text".into(),
-            input.into(),
+            prompt,
             (input == "resume").then(|| "s".into()),
         )
     }
@@ -289,5 +302,17 @@ fn openclaude_proposal_does_not_wait_for_approval_or_replace_result() {
         ));
         eprintln!("{input} to completed {:?}", start.elapsed());
         stream.end(timeout).unwrap();
+    }
+}
+
+#[test]
+fn both_peers_require_image_blocks_and_unchanged_permission_flags() {
+    for open in [true, false] {
+        let mut s = fixture("image", open);
+        assert!(matches!(
+            s.next(Duration::from_secs(2)),
+            Ok(Some(Event::Delta { .. }))
+        ));
+        s.end(Duration::from_millis(400)).unwrap();
     }
 }

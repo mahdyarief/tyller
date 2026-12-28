@@ -1,0 +1,56 @@
+use super::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageSupport {
+    Unsupported,
+    Unknown,
+    Supported,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSnapshot {
+    #[specta(optional)]
+    pub image_support: Option<ImageSupport>,
+    pub change: ChatChanged,
+    pub engine: ChatEngine,
+    pub available: bool,
+    #[specta(optional)]
+    pub cli_only: Option<bool>,
+    pub can_assign: bool,
+    pub can_stop: bool,
+    pub active_turn: Option<String>,
+    pub state: Option<TurnState>,
+    pub read_only: bool,
+    pub storage_warning: bool,
+    pub page: ChatPage,
+}
+
+#[derive(Clone, Debug, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatChoice {
+    pub agent_id: ChatEngine,
+    pub model_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct ChatModel {
+    #[serde(skip)]
+    #[specta(skip)]
+    pub images: ImageSupport,
+    #[serde(skip)]
+    #[specta(skip)]
+    pub default_model: bool,
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct ChatAgent {
+    pub id: ChatEngine,
+    pub label: String,
+    pub available: bool,
+    pub reason: Option<ChatReason>,
+    pub models: Vec<ChatModel>,
+}

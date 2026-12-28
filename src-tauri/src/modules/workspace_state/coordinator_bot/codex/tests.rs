@@ -365,3 +365,50 @@ event('item/completed',turnId='turn',item=dict(id='a',type='agentMessage',phase=
         }
     }
 }
+
+#[test]
+fn image_requires_model_permission_and_uses_inline_url() {
+    for modality in ["image", "text"] {
+        let mut cmd = Command::new("/usr/bin/python3");
+        let script=THREAD.replace("hidden=False",&format!("hidden=False,inputModalities=['{modality}']")).replace("assert read()['params']['input'][0]['text']=='hello'","blocks=read()['params']['input']\nassert blocks[0]['text']=='hello' and blocks[1]==dict(type='image',url='data:image/png;base64,YWJj')");
+        cmd.args(["-I", "-S", "-c", &format!("{START}{script}{TURN}{DONE}")]);
+        let mut s = Session::open(
+            Transport::spawn(cmd).unwrap(),
+            false,
+            None,
+            String::new(),
+            super::super::engine::Prompt::fixture("hello"),
+        )
+        .unwrap();
+        let result = s.next(WAIT);
+        if modality == "image" {
+            assert!(matches!(result, Ok(Some(Event::Started { .. }))));
+        } else {
+            assert!(matches!(result,Err(e) if e=="images_unsupported"));
+        }
+    }
+}
+
+#[test]
+fn only_image_turns_can_write_and_receive_a_large_echo() {
+    let echo = |allowance| {
+        let mut cmd = Command::new("/usr/bin/python3");
+        cmd.args(["-I", "-S", "-c", "import sys;print(input(),flush=True)"]);
+        let mut t = Transport::spawn(cmd).unwrap();
+        t.image_bytes = allowance;
+        t
+    };
+    let payload = serde_json::json!({"data":"A".repeat(600*1024)});
+    assert!(echo(0).send(payload.clone()).is_err());
+    let mut t = echo(600 * 1024);
+    t.send(payload.clone()).unwrap();
+    let start = Instant::now();
+    loop {
+        if let Some(frame) = t.frame().unwrap() {
+            assert!(frame == payload);
+            break;
+        }
+        assert!(start.elapsed() < WAIT);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}

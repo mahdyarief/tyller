@@ -116,6 +116,8 @@ fn append(rows: &mut Vec<ChatModel>, values: &Value, key: &str) -> Result<(), St
             })
             .unwrap_or(id);
         rows.push(ChatModel {
+            images: ImageSupport::advertised(row),
+            default_model: row["isDefault"] == true,
             id: id.to_owned(),
             label: label.to_owned(),
         });

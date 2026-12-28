@@ -106,6 +106,16 @@ fn lookup(
 }
 
 pub(in super::super) fn cached(c: &Context, engine: ChatEngine) -> Vec<ChatModel> {
+    cached_rows(c, engine, false)
+}
+pub(in super::super) fn image_support(
+    c: &Context,
+    engine: ChatEngine,
+    model: Option<&str>,
+) -> ImageSupport {
+    ImageSupport::resolve(engine, model, &cached_rows(c, engine, true))
+}
+fn cached_rows(c: &Context, engine: ChatEngine, for_turn: bool) -> Vec<ChatModel> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     if engine == ChatEngine::OpenClaude {
         match launch::extra::provider::model() {
@@ -122,7 +132,7 @@ pub(in super::super) fn cached(c: &Context, engine: ChatEngine) -> Vec<ChatModel
     };
     let Some(hit) = slot
         .as_ref()
-        .filter(|v| v.at.elapsed() < Duration::from_secs(45))
+        .filter(|v| for_turn || v.at.elapsed() < Duration::from_secs(45))
     else {
         return vec![];
     };

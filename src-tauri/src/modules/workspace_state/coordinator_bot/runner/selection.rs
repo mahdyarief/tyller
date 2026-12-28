@@ -15,6 +15,7 @@ pub(super) struct Job {
     pub(super) key: TurnKey,
     pub(super) context: Context,
     pub(super) input: String,
+    pub(super) images: Vec<String>,
 }
 impl Job {
     pub(super) fn authorized(&self, host: &dyn Host) -> bool {
@@ -329,6 +330,7 @@ impl Writer {
                 model: Some(_),
                 ..
             } => Some(*engine),
+            ChatAction::SendMessage { images, .. } if !images.is_empty() => Some(s.engine),
             ChatAction::SendMessage { .. } => {
                 if let Some(p) = &s.pending {
                     return (p.agent_id == s.engine && p.model_id.is_some()).then_some(s.engine);
