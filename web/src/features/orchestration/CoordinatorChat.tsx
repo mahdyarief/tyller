@@ -403,6 +403,7 @@ function Conversation(props: CoordinatorChatProps) {
                     }
                   >
                     {(row) => <Show when={!row().ask} fallback={<questions.At row={row()} />}><HistoryRow canApprove={canApprove()} scope={scope} visible={(props.focused ?? 1) > 0} memory={memory} agents={access()?.agents} row={row()} session={props.session}
+                      liveContext={current().activeTurn === row().record.turn ? progress()?.context : undefined}
                       activity={current().activeTurn === row().record.turn ? progress()?.activity : undefined}
                       activityAt={current().activeTurn === row().record.turn ? progress()?.activityAt : undefined}
                       review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
@@ -446,7 +447,7 @@ function Conversation(props: CoordinatorChatProps) {
               </Show>
             </Show>
             <RunningWorkers session={props.session} />
-            <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(28%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
+            <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(36%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={current().change.generation} />
                 <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
@@ -462,6 +463,7 @@ function Conversation(props: CoordinatorChatProps) {
               <Show when={active() && snapshot()}>
                 {(current) => (
                   <EngineSelector
+                    liveContext={progress()?.context}
                     fullAccess={props.session?.catalog?.()?.access !== "limited"}
                     access={access()}
                     onHold={setHold}

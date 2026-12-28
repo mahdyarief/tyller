@@ -154,6 +154,7 @@ export type HistoryEntry = {
   partial?: boolean;
   truncated?: boolean;
   state?: Turn["state"];
+  context?: Turn["context"];
   reason?: string | null;
   started?: number;
   answeredAt?: number;
@@ -268,6 +269,7 @@ export function rows(records: RecordItem[]) {
         row.answer?.push("\n\n");
         row.started = record.timestampMs;
       }
+      row.context = item.context;
       row.state = item.state;
       row.reason = item.reason;
       if (item.state === "running") row.started ??= record.timestampMs;

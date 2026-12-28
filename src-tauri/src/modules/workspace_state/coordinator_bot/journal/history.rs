@@ -1,0 +1,127 @@
+//! Private Coordinator projection. Never pass the unfiltered UI search through.
+use super::*;
+use serde_json::{json, Value};
+
+const INVALID: &str = "invalid history request";
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    query: Option<String>,
+    before: Option<u64>,
+    seq: Option<u64>,
+    offset: Option<usize>,
+}
+
+pub(in super::super) fn read(
+    workspace: &Path,
+    space: &SpaceKey,
+    floor: u64,
+    before: u64,
+    visible: impl Fn(&str, &ChatRecord) -> bool,
+    args: Value,
+) -> Result<Value, String> {
+    let req: Request = serde_json::from_value(args).map_err(|_| INVALID)?;
+    if req
+        .query
+        .as_ref()
+        .is_some_and(|q| q.len() > 256 || q.trim().is_empty())
+        || req.before == Some(0)
+        || req.seq == Some(0)
+        || (req.seq.is_some() && (req.query.is_some() || req.before.is_some()))
+        || (req.seq.is_none() && req.offset.is_some())
+    {
+        return Err(INVALID.into());
+    }
+    let query = req.query.map(|q| q.trim().to_lowercase());
+    let mut hits = Vec::new();
+    let mut cursor = None;
+    let mut bytes = 0;
+    let handle = connect(workspace, space)?;
+    let w = handle.lock()?;
+    if w.read_only {
+        return Err(ERROR.into());
+    }
+    let start = floor.saturating_add(1).max(req.seq.unwrap_or(0));
+    let end = before
+        .min(req.before.unwrap_or(u64::MAX))
+        .min(req.seq.unwrap_or(u64::MAX).saturating_add(1));
+    for (count, (&seq, pos)) in w
+        .index
+        .positions
+        .range(start.min(end)..end)
+        .rev()
+        .enumerate()
+    {
+        if count == 512 || bytes + pos.len > PAGE_BYTES * 2 || hits.len() == 5 {
+            cursor = Some(seq + 1);
+            break;
+        }
+        bytes += pos.len;
+        let record = w.disk.read(*pos).map_err(|_| ERROR)?;
+        let Some(turn) = record.turn.as_deref().filter(|t| visible(t, &record)) else {
+            continue;
+        };
+        let (role, text) = match record.item {
+            ChatItem::User { text, .. } => ("user", text),
+            ChatItem::Assistant {
+                batch,
+                text,
+                partial,
+                ..
+            } => {
+                if batch.is_some() && batch.as_ref() != w.index.latest_answer.get(turn) {
+                    continue;
+                }
+                (
+                    if partial {
+                        "partial answer"
+                    } else {
+                        "assistant"
+                    },
+                    text,
+                )
+            }
+            _ => continue,
+        };
+        let mut offset = req.offset.unwrap_or(0);
+        if let Some(needle) = &query {
+            let Some(found) = text.to_lowercase().find(needle) else {
+                continue;
+            };
+            // Lowercasing can change UTF-8 byte length. Map back into the original.
+            let mut remaining = found;
+            offset = text
+                .char_indices()
+                .find_map(|(i, c)| {
+                    let len = c.to_lowercase().map(char::len_utf8).sum::<usize>();
+                    if remaining < len {
+                        return Some(i);
+                    }
+                    remaining -= len;
+                    None
+                })
+                .unwrap_or(0)
+                .saturating_sub(160);
+            offset = text.floor_char_boundary(offset);
+        }
+        if !text.is_char_boundary(offset) {
+            return Err(INVALID.into());
+        }
+        // Bound encoded bytes too, including control characters and quotes.
+        let budget = if req.seq.is_some() { 7800 } else { 1450 };
+        let mut stop = text.floor_char_boundary(offset.saturating_add(budget).min(text.len()));
+        loop {
+            let excerpt = &text[offset..stop];
+            if serde_json::to_string(excerpt).map_err(|_| ERROR)?.len() <= budget + 2 {
+                hits.push(
+                    json!({"seq":seq, "role":role, "text":excerpt, "offset":offset,
+                    "nextOffset":(stop < text.len()).then_some(stop)}),
+                );
+                break;
+            }
+            stop = text.floor_char_boundary(offset + (stop - offset) / 2);
+        }
+    }
+    Ok(json!({"messages": hits, "before": cursor}))
+}

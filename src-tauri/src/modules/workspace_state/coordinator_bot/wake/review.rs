@@ -45,6 +45,7 @@ pub(in super::super::super) fn request_review(
             w.append(
                 Some(&key.turn),
                 ChatItem::Turn {
+                    context: None,
                     stats: None,
                     state: TurnState::AwaitingApproval,
                     reason: None,
@@ -67,6 +68,7 @@ pub(in super::super::super) fn finish_review(key: &TurnKey, id: &str) -> Result<
             w.append(
                 Some(&key.turn),
                 ChatItem::Turn {
+                    context: None,
                     stats: None,
                     state: TurnState::Running,
                     reason: Some("review_finished".into()),

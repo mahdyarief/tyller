@@ -1,4 +1,4 @@
-use super::*;
+use super::{super::team_store, *};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -14,6 +14,7 @@ pub enum ReadTool {
     Direct,
     MindMap,
     Memory,
+    History,
 }
 
 impl ReadTool {
@@ -22,6 +23,7 @@ impl ReadTool {
     }
     pub fn parse(name: &str) -> Result<Self, String> {
         match name {
+            bot::HISTORY => Ok(Self::History),
             bot::MINDMAP => Ok(Self::MindMap),
             "task_list" => Ok(Self::TaskList),
             "agent_list" => Ok(Self::AgentList),
@@ -46,7 +48,6 @@ pub struct Grant {
     pub expires: Instant,
 }
 
-use super::super::team_store;
 #[cfg(unix)]
 use super::super::worker_host;
 #[cfg(unix)]
@@ -368,15 +369,16 @@ pub(crate) fn dispatch(
     connected: &dyn Fn() -> bool,
 ) -> Result<Value, String> {
     let tool = ReadTool::parse(&call.name)?;
-    check(app, identity, &identity.key, tool)?;
-    if tool == ReadTool::MindMap {
-        return journal::mindmap::dispatch(app, identity, &identity.key, call.arguments, connected);
-    }
-    if tool == ReadTool::Memory {
-        return runner::knowledge::dispatch(app, identity, &identity.key, call);
-    }
-    if tool == ReadTool::Direct {
-        return policy::call(app, identity, &identity.key, call, connected);
+    let key = &identity.key;
+    check(app, identity, key, tool)?;
+    match tool {
+        ReadTool::History => return runner::history::dispatch(app, identity, key, call.arguments),
+        ReadTool::MindMap => {
+            return journal::mindmap::dispatch(app, identity, key, call.arguments, connected)
+        }
+        ReadTool::Memory => return runner::knowledge::dispatch(app, identity, key, call),
+        ReadTool::Direct => return policy::call(app, identity, key, call, connected),
+        _ => {}
     }
     let args = review::prepare(app, identity, &call.name, call.arguments)?;
     let review = review::restrict(identity, tool, &args)?;
@@ -396,7 +398,7 @@ pub(crate) fn dispatch(
         Ok(session.path.clone())
     })?;
     let mut replay = true;
-    let result = journal::receipts::once(&workspace, &identity.key, &call.name, &args, || {
+    let result = journal::receipts::once(&workspace, key, &call.name, &args, || {
         replay = false;
         let mut pending = None;
         let result = authorized(app, identity, Some(tool), |session, owner| {
@@ -414,7 +416,7 @@ pub(crate) fn dispatch(
         })??;
         if let Some(start) = pending.as_mut() {
             start.permit = Some(AutoPermit {
-                key: identity.key.clone(),
+                key: key.clone(),
                 connection: identity.connection,
                 tool,
             });

@@ -93,6 +93,10 @@ impl State {
     pub(super) fn floor(&self) -> u64 {
         self.seen.floor
     }
+    #[cfg(unix)]
+    pub(super) fn excluded(&self) -> Option<&str> {
+        self.seen.excluded_turn.as_deref()
+    }
     pub(super) fn filter(&self, page: &mut ChatPage) {
         if let Some(turn) = &self.seen.excluded_turn {
             page.records.retain(|r| r.turn.as_ref() != Some(turn))

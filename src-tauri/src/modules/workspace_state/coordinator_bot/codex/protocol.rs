@@ -37,6 +37,7 @@ pub(in super::super) struct Session {
     early: VecDeque<Value>,
     commentary_only: bool,
     finalized: HashSet<String>,
+    tracker: super::super::context_events::Tracker,
     meter: super::super::reply_stats::Meter,
     pending: VecDeque<Event>,
     deadline: Instant,
@@ -95,6 +96,7 @@ impl Session {
             thread: String::new(),
             turn: String::new(),
             early: VecDeque::new(),
+            tracker: Default::default(),
             meter: Default::default(),
             pending: VecDeque::new(),
             commentary_only: false,
@@ -330,13 +332,11 @@ impl Session {
         }
         let method = v["method"].as_str().ok_or(INVALID)?;
         let p = &v["params"];
-        if method == "thread/tokenUsage/updated" {
-            if self.phase == Phase::Running
-                && p["threadId"] == self.thread
-                && p["turnId"] == self.turn
-            {
-                self.meter.total(&p["tokenUsage"]["total"]);
-            }
+        if matches!(method, "thread/compacted" | "thread/tokenUsage/updated")
+            || (matches!(method, "item/started" | "item/completed")
+                && p["item"]["type"] == "contextCompaction")
+        {
+            self.observe_context(v);
             return Ok(());
         }
         if self.io.full

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 mod agents;
 use crate::next;
 use tools::{annotations, description, offered, schema};
-use tyller_control_protocol::bot::{DIRECT, MEMORY, MINDMAP};
+use tyller_control_protocol::bot::{DIRECT, HISTORY, MEMORY, MINDMAP};
 use tyller_control_protocol::public::{agents::AGENT_OPS, validate, OPS};
 use tyller_sdk::{Client, Error};
 
@@ -247,6 +247,7 @@ fn request<B: Backend>(
             let mut tools: Vec<Value> = OPS
                 .iter()
                 .chain([&MINDMAP])
+                .chain(B::BOT.then_some(&HISTORY))
                 .chain(DIRECT)
                 .chain(MEMORY)
                 .filter(|op| offered(&ops, op))
@@ -310,14 +311,9 @@ fn tools_call<B: Backend>(
     if name == "agent_wait" {
         return agent_wait_call(server, args, id);
     }
-    let private_ask = B::BOT && name == "ask_owner";
-    if !OPS.contains(&name)
-        && !AGENT_OPS.contains(&name)
-        && !private_ask
-        && name != MINDMAP
-        && !DIRECT.contains(&name)
-        && !MEMORY.contains(&name)
-    {
+    let private = B::BOT && matches!(name, "ask_owner" | HISTORY);
+    let direct = name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name);
+    if !OPS.contains(&name) && !AGENT_OPS.contains(&name) && !private && !direct {
         return Err((-32602, format!("unsupported: {name}")));
     }
     let ops = server
@@ -329,7 +325,7 @@ fn tools_call<B: Backend>(
     }
     let mut args = if B::BOT && matches!(name, "task_create" | "task_update" | "ask_owner") {
         tyller_control_protocol::bot::validate_task(name, args).map_err(|error| (-32602, error))?
-    } else if name == MINDMAP || DIRECT.contains(&name) || MEMORY.contains(&name) {
+    } else if direct || (B::BOT && name == HISTORY) {
         args
     } else {
         validate(name, args).map_err(|error| (-32602, error))?

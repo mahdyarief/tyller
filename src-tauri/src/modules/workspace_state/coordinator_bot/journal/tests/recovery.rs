@@ -141,6 +141,7 @@ fn only_a_terminal_record_can_carry_bounded_stats_across_reopen() {
         let item = ChatItem::Turn {
             state: next,
             reason: None,
+            context: None,
             stats: Some(stats),
         };
         assert_eq!(j.append(record(item), Durability::Sync).is_ok(), ok);
@@ -149,6 +150,35 @@ fn only_a_terminal_record_can_carry_bounded_stats_across_reopen() {
             let snap = f.open().snapshot(1).unwrap();
             assert!(
                 matches!(snap.page.records.last().unwrap().item,ChatItem::Turn{stats:Some(s),..} if s==stats)
+            );
+        }
+    }
+}
+
+#[test]
+fn context_survives_reopen_without_spend_and_rejects_invalid_windows() {
+    for (used, ok) in [(0, false), (100, true), (201, false)] {
+        let f = Fixture::new();
+        let mut j = f.running();
+        let context = TurnContext {
+            window: Some(ContextWindow { used, size: 200 }),
+            compactions: vec![ContextCompaction {
+                before: Some(180),
+                after: None,
+            }],
+        };
+        let item = ChatItem::Turn {
+            state: Completed,
+            reason: None,
+            stats: None,
+            context: Some(context.clone()),
+        };
+        assert_eq!(j.append(record(item), Durability::Sync).is_ok(), ok);
+        drop(j);
+        if ok {
+            let snap = f.open().snapshot(1).unwrap();
+            assert!(
+                matches!(&snap.page.records.last().unwrap().item,ChatItem::Turn{context:Some(c),..} if *c==context)
             );
         }
     }

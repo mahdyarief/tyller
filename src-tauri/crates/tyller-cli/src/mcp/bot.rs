@@ -100,6 +100,14 @@ mod tests {
             .find(|t| t["name"] == bot::MINDMAP)
             .unwrap();
         assert_eq!(map["inputSchema"]["required"], json!(["title", "outline"]));
+        let history = list["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "history_read")
+            .unwrap();
+        assert_eq!(history["annotations"]["readOnlyHint"], true);
+        assert_eq!(history["inputSchema"]["additionalProperties"], false);
         assert!(!list.to_string().contains("agent_wait"));
         assert!(list.to_string().contains("Never poll"));
         assert!(agent_wait_call(&mut server, json!({}), &json!(2)).is_err());
@@ -110,6 +118,7 @@ mod tests {
             .iter()
             .any(|t| t["name"] == "ask_owner"));
         for (name, args) in [
+            ("history_read", json!({"query":"decision","before":64})),
             ("ask_owner", json!({"context":"Export","question":"Which?"})),
             (
                 "task_update",
@@ -178,5 +187,35 @@ mod tests {
         drop(peer);
         assert!(bridge.call("task_list", json!({})).is_err());
         assert!(bridge.call("agent_list", json!({})).is_err());
+    }
+}
+
+#[cfg(test)]
+mod isolation {
+    use super::*;
+
+    #[test]
+    fn public_backend_cannot_list_or_call_history_even_if_offered() {
+        struct Public;
+        impl Backend for Public {
+            fn operations(&mut self) -> Result<Vec<String>, Error> {
+                Ok(vec![HISTORY.into()])
+            }
+            fn call(&mut self, _: &str, _: Value) -> Result<Value, Error> {
+                panic!("private call")
+            }
+        }
+        let mut server = Server {
+            backend: &mut Public,
+            state: State::Ready,
+            incoming: mpsc::channel().1,
+            deferred: VecDeque::new(),
+            closed: false,
+        };
+        let list = request(&mut server, "tools/list", json!({}), &json!(1))
+            .unwrap()
+            .unwrap();
+        assert_eq!(list["tools"], json!([]));
+        assert!(tools_call(&mut server, json!({"name":HISTORY}), &json!(2)).is_err());
     }
 }

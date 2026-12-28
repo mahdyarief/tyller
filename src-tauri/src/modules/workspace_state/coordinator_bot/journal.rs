@@ -110,6 +110,8 @@ pub trait Journal: Send {
 }
 
 mod disk;
+#[cfg(unix)]
+pub(super) mod history;
 pub(super) mod media;
 #[cfg(unix)]
 pub(super) mod mindmap;
@@ -350,6 +352,7 @@ impl Journal for Handle {
         let queued = ChatRecord {
             item: ChatItem::Turn {
                 state: TurnState::Queued,
+                context: None,
                 stats: None,
                 reason: caller
                     .map(|c| restart::Origin::encode(c, key.generation))
@@ -422,6 +425,7 @@ impl Writer {
         (
             self.index.engine.unwrap_or(registry::DEFAULT),
             ChatChanged {
+                context: None,
                 activity: None,
                 activity_at: None,
                 activation_epoch: activation,

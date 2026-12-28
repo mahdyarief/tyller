@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, type Element } from "solid-js";
 import { Tooltip } from "@/ui/tooltip";
 import type { ChatItem_Serialize } from "@/core/bindings";
 import { compactFormat } from "@/features/agents/usage/usageDisplay";
@@ -57,16 +57,16 @@ export function replyStats(row: HistoryEntry) {
   return { duration, tokens, speed, label };
 }
 
-export function ReplyStats(props: { value: NonNullable<ReturnType<typeof replyStats>> }) {
+export function DetailTooltip(props: { label: string; children: Element; ring?: boolean }) {
   const [open, setOpen] = createSignal(false);
   let tappedOpen = false;
   return (
-    <Tooltip label={props.value.label} open={open()} onOpenChange={setOpen}>
+    <Tooltip label={props.label} open={open()} onOpenChange={setOpen}>
       {(Trigger) => (
         <Trigger
-          class="relative hit-area text-xs text-koma-dim"
+          class={props.ring ? "relative hit-area [--hit-width:32px] grid size-6 shrink-0 place-items-center text-koma-dim" : "relative hit-area text-xs text-koma-dim"}
           onPointerDown={() => { tappedOpen = open(); }}
-          aria-label={props.value.label}
+          aria-label={props.label}
           onClick={() => {
             // Kobalte dismisses on click. Reopen after tap for touch screens.
             const next = !tappedOpen;
@@ -74,11 +74,19 @@ export function ReplyStats(props: { value: NonNullable<ReturnType<typeof replySt
             queueMicrotask(() => setOpen(next));
           }}
         >
-          {props.value.duration && "· " + props.value.duration}
-          {props.value.tokens && <span class={props.value.duration ? "hidden @min-[440px]:inline" : ""}> · {props.value.tokens}</span>}
-          {props.value.speed && <span class="hidden @min-[540px]:inline"> · {props.value.speed}</span>}
+          {props.children}
         </Trigger>
       )}
     </Tooltip>
+  );
+}
+
+export function ReplyStats(props: { value: NonNullable<ReturnType<typeof replyStats>> }) {
+  return (
+    <DetailTooltip label={props.value.label}>
+      {props.value.duration && "· " + props.value.duration}
+      {props.value.tokens && <span class={props.value.duration ? "hidden @min-[440px]:inline" : ""}> · {props.value.tokens}</span>}
+      {props.value.speed && <span class="hidden @min-[540px]:inline"> · {props.value.speed}</span>}
+    </DetailTooltip>
   );
 }

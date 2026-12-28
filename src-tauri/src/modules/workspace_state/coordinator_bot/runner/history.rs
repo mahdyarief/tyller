@@ -1,0 +1,81 @@
+use super::*;
+use serde_json::Value;
+
+pub(in super::super) fn dispatch(
+    app: &AppHandle,
+    identity: &grant::VerifiedConnection,
+    key: &TurnKey,
+    args: Value,
+) -> Result<Value, String> {
+    let slot = SPACES
+        .lock()
+        .map_err(|_| BLOCKED)?
+        .get(&key.space.id)
+        .cloned()
+        .ok_or(STALE)?;
+    let guard = slot.lock().map_err(|_| BLOCKED)?;
+    let writer = guard.as_ref().ok_or(STALE)?;
+    if writer.blocked
+        || writer.space != key.space
+        || !writer
+            .active
+            .as_ref()
+            .is_some_and(|a| !a.stopped && a.key == *key)
+    {
+        return Err(STALE.into());
+    }
+    // As for memory, lock writer -> workspace -> grant and revalidate before returning.
+    grant::authorized(
+        app,
+        identity,
+        Some(grant::ReadTool::History),
+        |session, _| {
+            if session.path != writer.workspace {
+                return Err(STALE.into());
+            }
+            Ok(writer.history(args))
+        },
+    )?
+}
+
+// A previous answer can arrive after the current input was queued. Keep it
+// visible, but never expose later queued inputs or this turn's live output.
+#[derive(Default)]
+pub(super) struct Window {
+    before: u64,
+    input: u64,
+    continued: Option<String>,
+}
+
+impl Window {
+    pub(super) fn at(job: &Job, revision: u64) -> Self {
+        Self {
+            before: revision.saturating_add(1),
+            input: job.seq,
+            continued: job.continuing.then(|| job.key.turn.clone()),
+        }
+    }
+}
+
+impl Writer {
+    pub(super) fn history(&self, args: Value) -> Result<Value, String> {
+        let window = &self.selection.history;
+        if window.input <= self.selection.floor {
+            return Err(STALE.into());
+        }
+        journal::history::read(
+            &self.workspace,
+            &self.space,
+            self.selection.floor.max(self.memory.floor()),
+            window.before,
+            |turn, record| {
+                !self.selection.before_clear(turn)
+                    && self.memory.excluded() != Some(turn)
+                    && (record.seq < window.input
+                        || !matches!(record.item, ChatItem::User { .. })
+                        || window.continued.as_deref() == Some(turn))
+            },
+            args,
+        )
+    }
+}

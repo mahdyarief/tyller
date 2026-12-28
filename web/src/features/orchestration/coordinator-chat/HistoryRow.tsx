@@ -1,3 +1,4 @@
+import { Compactions } from "./ContextUsage";
 import { ReplyStats, replyStats } from "./ReplyStats";
 import { SentImages } from "./attachments/Photo";
 import type { Scope } from "./attachments/transfer";
@@ -179,6 +180,7 @@ export function HistoryRow(
     scope?: Scope;
     canApprove?: boolean;
     visible?: boolean;
+    liveContext?: import("@/core/bindings").TurnContext | null;
     activity?: string | null;
     resume?: (target: string | import("@/core/bindings").FollowReview) => void;
     activityAt?: number | null;
@@ -302,6 +304,7 @@ export function HistoryRow(
       <Show when={notice()}>
         {(text) => <p class="text-koma-dim">{text()}</p>}
       </Show>
+      <Compactions context={props.liveContext ?? row().context} />
       <Show when={row().answer || stats()}>
         <div class="@container flex items-center gap-1.5 whitespace-nowrap text-koma-dim">
           <span aria-hidden="true" class="grid size-5 place-items-center rounded-md bg-koma-accent text-koma-bg font-bold">C</span>

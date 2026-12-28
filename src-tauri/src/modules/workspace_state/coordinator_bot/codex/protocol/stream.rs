@@ -1,6 +1,9 @@
 use super::*;
 
 impl Stream for Session {
+    fn turn_context(&self) -> Option<&super::super::super::TurnContext> {
+        self.tracker.facts()
+    }
     fn stats(&self) -> Option<super::super::super::ReplyStats> {
         self.meter.snapshot()
     }
@@ -78,8 +81,33 @@ impl Stream for Session {
 }
 
 impl Session {
+    pub(super) fn observe_context(&mut self, v: Value) {
+        if self.phase == Phase::Turn && self.early.len() < 32 {
+            self.early.push_back(v);
+            return;
+        }
+        let p = &v["params"];
+        let legacy = v["method"] == "thread/compacted" && p["turnId"].is_null();
+        if self.phase != Phase::Running
+            || p["threadId"] != self.thread
+            || (!legacy && p["turnId"] != self.turn)
+        {
+            return;
+        }
+        match v["method"].as_str() {
+            Some("thread/tokenUsage/updated") => {
+                self.meter.total(&p["tokenUsage"]["total"]);
+                self.tracker.codex_usage(&p["tokenUsage"]);
+            }
+            Some("thread/compacted") => self.tracker.codex_legacy(),
+            _ => self
+                .tracker
+                .codex_item(&p["item"], v["method"] == "item/completed"),
+        }
+    }
     pub(super) fn item(&mut self, item: &Value, done: bool) -> Result<(), String> {
         match item["type"].as_str() {
+            Some("contextCompaction") => self.tracker.codex_item(item, done),
             Some("agentMessage") if done => {
                 let key = id(&item["id"])?;
                 if self.finalized.len() >= 1024 {

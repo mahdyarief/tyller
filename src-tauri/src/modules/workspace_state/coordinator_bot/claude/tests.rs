@@ -362,3 +362,40 @@ fn both_stream_clis_prefer_nonzero_result_totals_to_message_snapshots() {
         assert_eq!(s.stats().unwrap().output, expected);
     }
 }
+
+#[test]
+fn passive_boundaries_never_bind_a_session_or_admit_control_requests() {
+    for open in [false, true] {
+        for full in [false, true] {
+            let mut p = Protocol::new(None, true).openclaude(open);
+            p.full = full;
+            p.frame(json!({"type":"system","subtype":"compact_boundary"}))
+                .unwrap();
+            assert!(p.events.is_empty());
+            assert!(p
+                .frame(json!({"type":"control_request","subtype":"compact_boundary"}))
+                .is_err());
+        }
+    }
+}
+
+#[test]
+fn only_bound_root_compaction_is_published() {
+    for open in [false, true] {
+        for full in [false, true] {
+            let mut p = Protocol::new(None, true).openclaude(open);
+            p.full = full;
+            let version = if open { "99.0.0" } else { "2.1.358" };
+            p.frame(json!({"type":"system","subtype":"init","session_id":"root","claude_code_version":version,"permissionMode":"dontAsk","plugins":[],"mcp_servers":[],"tools":[]})).unwrap();
+            let mut frame = json!({"type":"system","subtype":"compact_boundary","session_id":"other","uuid":"key"});
+            p.frame(frame.clone()).unwrap();
+            frame["session_id"] = json!("root");
+            frame["parent_tool_use_id"] = json!("child");
+            p.frame(frame.clone()).unwrap();
+            assert!(p.tracker.facts().is_none());
+            frame["parent_tool_use_id"] = json!(null);
+            p.frame(frame).unwrap();
+            assert_eq!(p.tracker.facts().unwrap().compactions.len(), 1);
+        }
+    }
+}

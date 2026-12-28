@@ -229,7 +229,7 @@ fn run(
         bytes.push(b'\n');
         bytes
     };
-    if input.len() > 2 * LIMIT + allowance {
+    if input.len() > super::super::engine::PROMPT_BYTES + allowance {
         return Err(BROKEN.into());
     }
     let child = cmd.spawn().map_err(|_| "engine_spawn_failed")?;
@@ -313,6 +313,9 @@ impl Session {
     }
 }
 impl Stream for Session {
+    fn turn_context(&self) -> Option<&super::super::TurnContext> {
+        self.protocol.tracker.facts()
+    }
     fn stats(&self) -> Option<super::super::ReplyStats> {
         self.protocol.meter.snapshot()
     }

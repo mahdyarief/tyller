@@ -205,6 +205,7 @@ impl Writer {
         let mut snapshot = self.journal.snapshot(c.activation)?;
         snapshot.change.activity.clone_from(&self.change.activity);
         snapshot.change.activity_at = self.change.activity_at;
+        snapshot.change.context.clone_from(&self.change.context);
         snapshot.can_assign = host.current(
             c,
             &ChatAction::SendMessage {
@@ -353,7 +354,7 @@ impl Writer {
         Ok(ChatReply::Snapshot {
             cursor: None,
             delta: None,
-            snapshot,
+            snapshot: Box::new(snapshot),
             access: Some(Box::new(access)),
             engines,
             policy_access,

@@ -138,6 +138,7 @@ enum Phase {
 }
 
 struct Session {
+    tracker: super::context_events::Tracker,
     meter: super::reply_stats::Meter,
     initial: Option<Value>,
     paragraph: u64,
@@ -199,6 +200,7 @@ impl Session {
         let mut s = Self {
             initial: None,
             paragraph: 0,
+            tracker: Default::default(),
             meter: Default::default(),
             tools: activity::Tools::default(),
             image_capable: false,
@@ -248,6 +250,12 @@ impl Session {
                 return Ok(None);
             }
             if v["params"]["sessionId"] != self.session {
+                if matches!(
+                    v["params"]["update"]["sessionUpdate"].as_str(),
+                    Some("compaction_update" | "compaction_summary_chunk")
+                ) {
+                    return Ok(None);
+                }
                 return Err(INVALID.into());
             }
             if self.phase != Phase::Prompt {
@@ -255,6 +263,7 @@ impl Session {
             }
             let frame = &v["params"]["update"];
             self.meter.acp(frame);
+            self.tracker.acp(frame);
             let event = update(
                 frame,
                 self.io.full || self.bridge.is_some(),
@@ -418,6 +427,9 @@ fn update(u: &Value, bridge: bool, paragraph: &mut u64) -> Result<Option<Event>,
 }
 
 impl Stream for Session {
+    fn turn_context(&self) -> Option<&super::TurnContext> {
+        self.tracker.facts()
+    }
     fn stats(&self) -> Option<super::ReplyStats> {
         self.meter.snapshot()
     }

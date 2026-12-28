@@ -13,6 +13,8 @@ mod acp;
 pub(super) use access::save_settings;
 mod claude;
 mod context;
+mod context_events;
+pub use context_events::*;
 mod contract;
 mod effort;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -114,7 +116,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
             revision,
             text,
             ..
-        } => valid_id(document) && valid_id(revision) && text.len() <= CONTEXT_BYTES,
+        } => valid_id(document) && valid_id(revision) && text.len() <= MEMORY_BYTES,
         ChatAction::MemoryUndo { undo, .. } => valid_id(undo),
         ChatAction::AddImage { data, .. } => {
             data.len() <= journal::media::MAX_IMAGE.div_ceil(3) * 4

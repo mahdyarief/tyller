@@ -12,6 +12,8 @@ use std::{
 mod app_host;
 mod delta;
 mod drive;
+#[cfg(unix)]
+pub(super) mod history;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
 pub(super) mod knowledge;
@@ -153,12 +155,13 @@ impl Writer {
         state: TurnState,
         reason: Option<String>,
     ) -> Result<(), String> {
-        self.finish_state(turn, state, reason, None)
+        self.finish_state(turn, state, reason, None, None)
     }
 
     fn refresh(&mut self) -> Result<ChatChanged, String> {
         let mut change = self.journal.metadata(self.change.activation_epoch)?.1;
         if self.active.is_some() {
+            change.context = self.change.context.take();
             change.activity = self.change.activity.take();
             change.activity_at = self.change.activity_at;
         }
