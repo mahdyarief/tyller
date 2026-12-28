@@ -1,3 +1,4 @@
+import { waitingLabel } from "../waitingLabel";
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { Button } from "@/ui/button";
@@ -94,13 +95,14 @@ export function TaskCard(
       status !== "failed"
     )
       status = "ended";
+    const waiting = waitingLabel(task, run, finished?.state);
     const provider = run?.provider ?? finished?.provider;
     return {
       task,
       run,
       finished,
       report,
-      live: ["running", "starting", "progress"].includes(status ?? ""),
+      live: !waiting && ["running", "starting", "progress"].includes(status ?? ""),
       attention: status === "manual" || status === "waiting_paste",
       retry: status === "failed" || status === "ended",
       tab: run?.tabId,
@@ -112,7 +114,7 @@ export function TaskCard(
         row.title ||
         "Worker task",
       provider: props.agents?.find((a) => a.id === provider)?.label ?? provider,
-      status: workerLabel(status),
+      status: waiting ?? workerLabel(status),
       closed: !!end || !!finished || (same && row.exited),
     };
   });

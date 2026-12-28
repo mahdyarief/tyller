@@ -837,3 +837,16 @@ it("groups a worker report awaiting review under Needs you", async () => {
   expect(view.getByRole("heading", { name: /Needs you/ })).toBeTruthy();
   expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
 });
+
+it("groups waiting tasks without a live run under Needs you", async () => {
+  const { view } = await mount({ initial: { runs: [], tasks: [
+    { id: 1, title: "Verify output", status: "waiting", revision: 2,
+      runs: ["lost"], note: "Tyller restarted, result unknown", setBy: "tyller" },
+    { id: 2, title: "Get feedback", status: "waiting", revision: 1, runs: [] },
+  ] } });
+  await settle();
+  expect(view.getByRole("heading", { name: /Needs you/ }).textContent).toContain("2");
+  expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
+  expect(view.getByText("Needs check")).toBeTruthy();
+  expect(view.getByText("Waiting")).toBeTruthy();
+});

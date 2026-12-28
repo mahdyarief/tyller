@@ -1,3 +1,4 @@
+import { awaitingReview, waitingLabel } from "./waitingLabel";
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { quietWorker } from "./workerStatus";
 import { createMemo, createEffect, createSignal, onCleanup } from "solid-js";
@@ -12,15 +13,6 @@ const DONE_RUN_STATES = new Set([
   "unknown",
   "complete",
 ]);
-
-function awaitingReview(task: TaskItem) {
-  return (task.setBy === "tyller" || task.setBy === "terax") &&
-    task.note === "Reported, coordinator checks it";
-}
-
-function groupOf(task: TaskItem) {
-  return task.status === "waiting" && awaitingReview(task) ? "needs_you" : task.status;
-}
 
 export function taskNextAction(
   task: TaskItem,
@@ -182,8 +174,9 @@ export function createTaskListState(props: TasksPageProps) {
   const byRun = createMemo(() => new Map(session.runs().map(run => [run.runId, run])));
   const taskGroup = (task: TaskItem) => {
     const id = task.runs?.at(-1);
-    if (id && quietWorker(byRun().get(id), task)) return "needs_you";
-    return groupOf(task);
+    const run = id ? byRun().get(id) : undefined;
+    if (waitingLabel(task, run) || quietWorker(run, task)) return "needs_you";
+    return task.status;
   };
   const openGroup = (status: string) => {
     const list = liveTasks().filter(
