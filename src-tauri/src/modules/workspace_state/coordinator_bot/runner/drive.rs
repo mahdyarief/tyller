@@ -140,10 +140,6 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             }
             w.state(turn, state, reason)?;
             w.active = None;
-            if w.terminal_selected() {
-                w.select_terminal()?;
-                return w.refresh();
-            }
             let change = w.refresh()?;
             if state == TurnState::Completed
                 && job.review.is_none()

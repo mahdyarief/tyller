@@ -102,8 +102,7 @@ impl Writer {
             }
             return Ok(());
         }
-        if self.terminal_selected()
-            || !host.available(self.selection.engine)
+        if !host.available(self.selection.engine)
             || !host.bridge_available()
             || !host.policy(&c, self.selection.engine).is_ok_and(|p| p.mcp)
         {

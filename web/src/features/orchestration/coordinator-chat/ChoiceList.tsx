@@ -20,7 +20,6 @@ export function ChoiceList(props: {
   value: string;
   options: { value: string; label: string; reason?: string }[];
   disabled?: boolean;
-  remedy?: (id: string) => (() => void) | undefined;
   change: (id: string) => void;
 }) {
   let prefix = "";
@@ -61,9 +60,9 @@ export function ChoiceList(props: {
               aria-label={`${props.label} ${item.label}${item.reason ? ` · ${item.reason}` : ""}`}
               aria-pressed={item.value === props.value ? "true" : "false"}
               data-name={item.label}
-              disabled={props.disabled || (!!item.reason && !props.remedy?.(item.value))}
+              disabled={props.disabled || !!item.reason}
               onKeyDown={navigate}
-              onClick={() => { if (item.reason) return props.remedy?.(item.value)?.(); if (item.value !== props.value) props.change(item.value); }}
+              onClick={() => { if (item.value !== props.value) props.change(item.value); }}
             >
               <Show when={props.label === "Agent"}>
                 <Icon icon={glyph(item.value)} class="shrink-0" size={14} />

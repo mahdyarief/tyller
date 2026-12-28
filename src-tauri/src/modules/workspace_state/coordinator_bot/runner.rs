@@ -107,16 +107,6 @@ impl Writer {
             }
             writer.refresh()?;
         }
-        if !writer.blocked
-            && writer
-                .selection
-                .pending
-                .as_ref()
-                .is_some_and(|p| p.agent_id == ChatEngine::Freebuff)
-        {
-            writer.select_terminal()?;
-            writer.refresh()?;
-        }
         Ok(writer)
     }
 
@@ -318,12 +308,7 @@ impl Writer {
                     return Ok((ChatReply::Accepted { request, turn }, false));
                 }
                 let engine = self.selection.engine;
-                let manual = self.terminal_selected();
-                let policy = if manual {
-                    context::Policy::default()
-                } else {
-                    self.next_policy(host, &c, request.starts_with("wake/"))?
-                };
+                let policy = self.next_policy(host, &c, request.starts_with("wake/"))?;
                 let mut bytes = [0; 16];
                 getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
                 let key = TurnKey {
@@ -355,12 +340,6 @@ impl Writer {
                     {
                         return Err(BLOCKED.into());
                     }
-                } else if manual {
-                    self.state(
-                        &receipt.turn,
-                        TurnState::Cancelled,
-                        Some("manual_terminal".into()),
-                    )?;
                 } else {
                     self.selection.accepted(engine, policy.model.clone());
                     self.queue.push_back(Job {
@@ -475,10 +454,7 @@ fn dispatch_slot(
     if let Some(engine) = writer.probe_for(&action) {
         let revision = writer.selection.revision;
         drop(guard);
-        if engine != ChatEngine::Freebuff
-            && host.catalog().contains(&engine)
-            && host.available(engine)
-        {
+        if host.catalog().contains(&engine) && host.available(engine) {
             let _ =
                 registry::models::list(engine, matches!(action, ChatAction::SendMessage { .. }));
         }
