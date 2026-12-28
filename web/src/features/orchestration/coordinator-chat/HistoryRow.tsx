@@ -103,7 +103,7 @@ function Progress(props: {
     }
   };
   return (
-    <p role="status" class="text-koma-dim">
+    <p role="status" aria-live="off" class="text-koma-dim">
       {label()}
       <Show when={seconds() >= 3}> · {seconds()}s</Show>
       <Show when={stalled() && props.switchAgent}>
@@ -236,7 +236,7 @@ export function HistoryRow(
       return record.item.summary;
   };
   return (
-    <article class={`flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
+    <article data-last-seq={row().lastSeq} class={`flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}>
       <Show when={marker()}>
         {(change) => (
           <div class="border-y border-koma-border py-2 text-center text-xs text-koma-dim">
@@ -260,7 +260,7 @@ export function HistoryRow(
               {(label) => <strong>{label()} · </strong>}
             </Show>
             {message()}
-            <Show when={queued()}><span role="status" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
+            <Show when={queued()}><span role="status" aria-live="off" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
           </p>
         )}
       </Show>
@@ -307,7 +307,7 @@ export function HistoryRow(
       </Show>
       <Show when={failure() && !row().previousFailure}>
         <div class="rounded-lg border border-destructive/40 bg-destructive/10 p-2">
-          <p role="alert">{explanation()}</p>
+          <p role="alert" aria-live="off">{explanation()}</p>
           <div class="flex flex-wrap gap-1">
             <Show when={props.compose}>
               <Button

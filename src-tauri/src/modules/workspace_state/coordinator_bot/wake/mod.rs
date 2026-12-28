@@ -334,6 +334,8 @@ impl Writer {
             },
         ));
         Ok(ChatReply::Snapshot {
+            cursor: None,
+            delta: None,
             snapshot,
             access: Some(Box::new(access)),
             engines,

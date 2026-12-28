@@ -8,6 +8,7 @@ use std::{
 };
 
 mod app_host;
+mod delta;
 mod drive;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
@@ -59,6 +60,7 @@ struct Active {
     stopped: bool,
 }
 struct Writer {
+    windows: delta::Windows,
     memory: knowledge::State,
     wake: wake::State,
     selection: selection::Selection,
@@ -81,6 +83,7 @@ impl Writer {
             return Err(STALE.into());
         }
         let mut writer = Self {
+            windows: delta::Windows::default(),
             memory: knowledge::State::load(c)?,
             wake: wake::State::load(c)?,
             selection: selection::Selection::recover(&*journal, &snapshot)?,
@@ -216,8 +219,14 @@ impl Writer {
             self.change.activation_epoch = c.activation;
         }
         let generation = match action {
-            ChatAction::Snapshot {} => {
-                return Ok((self.snapshot_reply(host, &c)?, false));
+            ChatAction::Snapshot {} | ChatAction::Updates { .. } => {
+                let mut reply = self.snapshot_reply(host, &c)?;
+                let since = match &action {
+                    ChatAction::Updates { cursor } => Some(cursor.as_str()),
+                    _ => None,
+                };
+                self.windows.encode(&mut reply, since);
+                return Ok((reply, false));
             }
             ChatAction::Policy {
                 generation,
@@ -240,6 +249,9 @@ impl Writer {
                     },
                     false,
                 ));
+            }
+            ChatAction::Search { query, before } => {
+                return Ok((self.journal.search(&query, before)?, false))
             }
             ChatAction::Page { before } => {
                 return Ok((

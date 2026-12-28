@@ -50,6 +50,9 @@ pub trait Journal: Send {
     fn read(&self, seq: u64) -> Result<Option<ChatRecord>, String>;
     /// Exclusive cursor. None selects the newest page. Return oldest first.
     fn page(&self, before: Option<u64>) -> Result<ChatPage, String>;
+    fn search(&self, _query: &str, _before: Option<u64>) -> Result<ChatReply, String> {
+        Err(ERROR.into())
+    }
     fn metadata(&self, activation: u64) -> Result<(ChatEngine, ChatChanged), String> {
         let snapshot = self.snapshot(activation)?;
         Ok((snapshot.engine, snapshot.change))
@@ -60,6 +63,7 @@ pub trait Journal: Send {
 mod disk;
 pub(super) mod receipts;
 mod replay;
+mod search;
 #[cfg(test)]
 mod tests;
 
@@ -294,6 +298,9 @@ impl Journal for Handle {
     }
     fn page(&self, before: Option<u64>) -> Result<ChatPage, String> {
         self.lock()?.page(before)
+    }
+    fn search(&self, query: &str, before: Option<u64>) -> Result<ChatReply, String> {
+        self.lock()?.search(query, before)
     }
     fn metadata(&self, activation: u64) -> Result<(ChatEngine, ChatChanged), String> {
         Ok(self.lock()?.metadata(activation))

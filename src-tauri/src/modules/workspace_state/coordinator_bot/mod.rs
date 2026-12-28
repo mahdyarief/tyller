@@ -48,7 +48,11 @@ pub struct Context {
 // still allows history, but cannot authorize a new turn or background work.
 fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
     match action {
-        ChatAction::Snapshot {} | ChatAction::Page { .. } | ChatAction::MemoryRead { .. } => true,
+        ChatAction::Snapshot {}
+        | ChatAction::Updates { .. }
+        | ChatAction::Page { .. }
+        | ChatAction::Search { .. }
+        | ChatAction::MemoryRead { .. } => true,
         ChatAction::ConfigureFollow { .. }
         | ChatAction::ContinueWorker { .. }
         | ChatAction::ConfigureWake { .. }
@@ -63,9 +67,11 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
         && match action {
             ChatAction::Archive {} => false,
             ChatAction::Policy { .. } => grant.manage && grant.approve && grant.assign,
-            ChatAction::Snapshot {} | ChatAction::Page { .. } | ChatAction::MemoryRead { .. } => {
-                true
-            }
+            ChatAction::Snapshot {}
+            | ChatAction::Updates { .. }
+            | ChatAction::Page { .. }
+            | ChatAction::Search { .. }
+            | ChatAction::MemoryRead { .. } => true,
             ChatAction::ConfigureFollow { enabled, .. }
             | ChatAction::ConfigureWake { enabled, .. } => {
                 grant.manage && (!enabled || grant.assign)
@@ -101,6 +107,10 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
                 && text.len() <= INPUT_BYTES
         }
         ChatAction::Stop { turn, .. } => valid_id(turn),
+        ChatAction::Updates { cursor } => valid_id(cursor),
+        ChatAction::Search { query, before } => {
+            !query.trim().is_empty() && query.len() <= 256 && *before != Some(0)
+        }
         ChatAction::Page { before } => *before > 0,
         _ => true,
     };

@@ -59,6 +59,13 @@ pub enum ChatAction {
         edit: PolicyEdit,
     },
     Snapshot {},
+    Updates {
+        cursor: String,
+    },
+    Search {
+        query: String,
+        before: Option<u64>,
+    },
     Archive {},
     ConfigureFollow {
         enabled: bool,
@@ -382,6 +389,10 @@ pub struct ChatAccess {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    Search {
+        hits: Vec<ChatHit>,
+        before: Option<u64>,
+    },
     Memory {
         document: String,
         text: String,
@@ -419,6 +430,12 @@ pub enum ChatReply {
     Snapshot {
         snapshot: ChatSnapshot,
         #[specta(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cursor: Option<String>,
+        #[specta(optional)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        delta: Option<Box<ChatDelta>>,
+        #[specta(optional)]
         access: Option<Box<ChatAccess>>,
         #[specta(optional)]
         wake: Option<WakeStatus>,
@@ -451,50 +468,21 @@ pub enum Sharing {
 mod wake;
 pub use wake::*;
 
-#[derive(Debug, Deserialize, Type)]
-#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-#[cfg_attr(
-    not(target_os = "linux"),
-    allow(dead_code, reason = "Linux-only IPC policy operations")
-)]
-pub enum PolicyEdit {
-    List {},
-    Remove {
-        id: String,
-    },
-    Decide {
-        id: String,
-        choice: PolicyChoice,
-    },
-    Files {
-        path: String,
-        minutes: u32,
-    },
-    Recipe {
-        name: String,
-        program: String,
-        args: Vec<String>,
-        cwd: String,
-        seconds: u32,
-        minutes: u32,
-        automatic: bool,
-    },
-}
-
-#[derive(Debug, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub enum PolicyChoice {
-    Once,
-    Task,
-    Deny,
-}
+mod policy;
+pub use policy::*;
 
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct PolicyRow {
-    pub id: String,
-    pub detail: String,
-    pub remaining: u64,
-    pub pending: bool,
-    pub task: Option<u32>,
+pub struct ChatHit {
+    pub seq: u64,
+    pub timestamp_ms: u64,
+    pub who: String,
+    pub snippet: String,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct ChatDelta {
+    pub base: String,
+    pub keep: Vec<u64>,
+    pub prefix: Option<(u64, u64)>,
 }
