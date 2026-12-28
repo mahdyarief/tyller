@@ -265,9 +265,8 @@ export function HistoryRow(
             <Show when={wakeLabel(row().record)}>
               {(label) => <strong>{label()} · </strong>}
             </Show>
-            {row().user}
-            <Show when={row().images && !!row().record.turn && props.scope}>
-              {(scope) => <SentImages scope={scope()} turn={row().record.turn ?? ""} ids={row().images ?? []} />}
+            <Show when={row().images && !!row().record.turn && props.scope} fallback={row().user}>
+              {(scope) => <SentImages text={row().user} scope={scope()} turn={row().record.turn ?? ""} ids={row().images ?? []} />}
             </Show>
             <Show when={queued()}><span role="status" aria-live="off" class="ml-2 text-xs text-koma-dim">Queued</span></Show>
           </div>
