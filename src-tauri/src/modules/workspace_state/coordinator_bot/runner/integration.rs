@@ -481,6 +481,7 @@ fn codex_runs_after_switch_while_freebuff_stays_live() {
         false,
         ChatAction::SendMessage {
             generation: generation + 1,
+            choice_revision: None,
             request: "codex-after-terminal".into(),
             text: "finish".into(),
         },
