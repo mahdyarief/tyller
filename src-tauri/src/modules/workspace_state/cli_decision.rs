@@ -26,7 +26,6 @@ fn once(decision: &HookDecision) -> bool {
 pub(crate) fn respond(
     app: &AppHandle,
     scope: &AccessScope,
-    label: &str,
     args: Value,
 ) -> Result<Value, AccessError> {
     let Answer {
@@ -44,7 +43,7 @@ pub(crate) fn respond(
     let Some(id) = broker.pending_pty(&request_id) else {
         return Ok(Value::Bool(false));
     };
-    let accepted = visit_allowed(app, scope, label, Some(id), |_, _, _| {
+    let accepted = visit_allowed(app, scope, Some(id), |_, _, _| {
         broker.respond_for_pty(&request_id, id, decision.clone())
     })?;
     if accepted {
@@ -170,7 +169,6 @@ fn full_access_device_decides_cli_in_its_space_not_another() {
 fn visit_allowed(
     app: &AppHandle,
     scope: &AccessScope,
-    label: &str,
     wanted: Option<u32>,
     mut visit: impl FnMut(u32, u32, u32) -> bool,
 ) -> Result<bool, AccessError> {
@@ -178,7 +176,9 @@ fn visit_allowed(
     app.state::<WorkspaceService>().with_session_access(|s| {
         for space in s.model.spaces().iter() {
             let meta = &space.meta;
-            if meta.window() != label || !scope.space_ids.contains(&meta.id) {
+            // A shared terminal can have several authorized viewers. The broker
+            // accepts only the first answer for the exact live PTY below.
+            if !scope.space_ids.contains(&meta.id) {
                 continue;
             }
             for tab in &space.tabs {
@@ -219,11 +219,7 @@ fn visit_allowed(
     })
 }
 
-pub(crate) fn pending(
-    app: &AppHandle,
-    scope: &AccessScope,
-    label: &str,
-) -> Result<Value, AccessError> {
+pub(crate) fn pending(app: &AppHandle, scope: &AccessScope) -> Result<Value, AccessError> {
     let devices = app.state::<WebRemoteState>().devices();
     if !scope.space_ids.iter().any(|space| {
         devices
@@ -238,7 +234,7 @@ pub(crate) fn pending(
         .unwrap_or_default();
     let control = app.state::<ControlState>();
     let mut items = Vec::new();
-    visit_allowed(app, scope, label, None, |id, tab, leaf| {
+    visit_allowed(app, scope, None, |id, tab, leaf| {
         if let Some(permissions) =
             entities[id.to_string()]["session"]["pendingPermissions"].as_array()
         {

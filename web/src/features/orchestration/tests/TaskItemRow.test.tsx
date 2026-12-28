@@ -101,7 +101,7 @@ it("prioritizes the host approval over a question and stored waiting without gra
   );
   expect(view.getByText("Awaiting approval")).toBeTruthy();
   expect(
-    view.queryByText(/Approve the worker|Open tab|Review result/),
+    view.queryByText(/To approve|Open tab|Review result/),
   ).toBeNull();
 });
 
@@ -127,7 +127,7 @@ it.each(["done", "canceled"] as const)(
   },
 );
 
-it("names the approval bar only for a matching visible proposal", () => {
+it("names the matching action outside Coordinator chat", () => {
   const view = row(
     { status: "needs_you", reason: "approval" },
     {
@@ -145,7 +145,7 @@ it("names the approval bar only for a matching visible proposal", () => {
     },
   );
   expect(
-    view.getByText("Approve the worker tests in the bar below the terminal."),
+    view.getByText("To approve tests, choose “Approve 1”."),
   ).toBeTruthy();
 });
 

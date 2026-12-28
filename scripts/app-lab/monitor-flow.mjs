@@ -8,10 +8,10 @@ export async function monitorFlow(run) {
   const pages = [["wide", wide], ["narrow", narrow]];
   const mode = (name) => fs.writeFileSync(path.join(run.home, "reach-fake/freebuff-mode"), `${name}\n`);
   const freebuff = (name) => run.events().filter((e) => e.agent === "freebuff" && e.event === name);
-  const list = (page) => page.getByRole("region", { name: "Workspace agents", exact: true });
+  const list = (page) => page.getByRole("region", { name: "Terminal agents", exact: true });
   const openList = async (page) => {
     if (await list(page).isVisible().catch(() => false)) return;
-    const view = page.locator("button[aria-label=Agents][aria-pressed]").filter({ visible: true });
+    const view = page.locator("button[aria-label=Terminals][aria-pressed]").filter({ visible: true });
     if (!(await view.count())) await page.getByRole("button", { name: "Toggle sidebar", exact: true }).first().click();
     await view.first().click();
     await list(page).waitFor({ timeout: 8000 });
@@ -21,13 +21,13 @@ export async function monitorFlow(run) {
       await page.getByRole("button", { name: "Toggle sidebar", exact: true }).first().click();
     }
   };
-  /** Both terminals show `want` in both windows. */
+  /** Worker task status takes precedence over terminal activity (613a3f80). */
   const shows = async (what, want, ms) => {
     for (const [name, page] of pages) {
       await openList(page);
       await run.wait(`${what} in ${name}`, ms, async () => {
         const rows = await list(page).locator('button[data-agent-row][aria-label*="Freebuff"]').evaluateAll((found) => found.map((row) => row.getAttribute("aria-label")));
-        if (rows.length === 2 && rows.every((row) => want.test(row))) return true;
+        if (rows.length === 2 && rows.some(row => row.startsWith("Fix the icon,") && row.endsWith("in progress")) && rows.some(row => !row.startsWith("Fix the icon,") && want.test(row))) return true;
         throw new Error(JSON.stringify(rows));
       });
       check(`${what} in ${name}`, true);
@@ -47,8 +47,7 @@ export async function monitorFlow(run) {
   await run.wait("the hand-opened stand-in started", 15_000, async () => freebuff("started").length === 1);
 
   await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", "Codex");
-  await run.panel(wide).getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, "Codex");
   await run.waitEvent("the worker was proposed", (e) => e.event === "proposed" && e.label === "monitor", 40_000);
   const bar = wide.getByRole("region", { name: "Approval", exact: true });
   await run.wait("the bar asks", 10_000, () => bar.isVisible());
@@ -88,7 +87,7 @@ export async function monitorFlow(run) {
   const stopped = await run.wait("the stand-ins stopped printing", 5000, async () =>
     freebuff("mode").filter((e) => e.mode === "still").length === 2 && Date.now());
   await shows("still running at first", /running/, 1000);
-  await shows("both are quiet", /quiet since/, 75_000);
+  await shows("the manual terminal is quiet and the worker keeps its task status", /quiet since/, 75_000);
   const after = Math.round((Date.now() - stopped) / 1000);
   check("quiet came after a minute, not earlier", after >= 55, `${after} s`);
   await run.shot("monitor-2-quiet");

@@ -48,7 +48,7 @@ describe("Agents panel controls", () => {
   });
 
   it("separates coarse rows, keeps task rows 44 px and lets labels wrap", () => {
-    expect(css).toMatch(/row-gap:\s*16px/);
+    expect(css).toMatch(/@media \(pointer: coarse\)[\s\S]*\.agents-task-head,[\s\S]*?row-gap:\s*16px/);
     expect(css).toMatch(/article\s*\{[\s\S]*min-height:\s*44px/);
     expect(css).toMatch(/white-space:\s*normal/);
     expect(css).toMatch(/overflow-wrap:\s*anywhere/);

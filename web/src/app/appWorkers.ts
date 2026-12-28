@@ -86,6 +86,7 @@ export function createAppWorkers(app: AppBase) {
   function workersRequest<T = WorkerResult>(request: WorkerCall): Promise<T> {
     const { spaceId, bootId, activationEpoch, ...action } = request;
     return invoke<T>("orchestration_workers", {
+      ...(action.kind === "resolveArtifact" && { open: true }),
       request: { spaceId, bootId, activationEpoch, action },
     });
   }

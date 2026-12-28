@@ -34,6 +34,10 @@ export type ApproveOutcome =
 
 /** As MAX_ACTIVE_WORKERS_PER_SPACE of the host. */
 export const MAX_WORKERS = 4;
+export function approvalLabel(count: number, chat?: boolean) {
+  if (!chat) return `Approve ${count}`;
+  return count === 1 ? "Start worker" : `Start ${count} workers`;
+}
 export const ALLOW_AT_ONCE = MAX_WORKERS;
 export const ALLOW_TOTAL = 10;
 
@@ -61,7 +65,7 @@ const ERROR_TEXT: Record<string, string> = {
   rate_limited: "Too many changes in a minute. Wait a moment and try again.",
   request_conflict:
     "That request was already used for something else. Try again.",
-  worker_still_running: "Wait for the previous CLI to exit before changing worktrees.",
+  worker_still_running: "The previous worker is still running. Stop it or wait for it to exit, then try again.",
   shared_required: "This folder has no Git checkout. Use shared placement to edit the same files.",
   task_busy: "Choose a separate task for each worker.",
   detached_head: "HEAD is detached. Specify a target branch or switch to a branch before retrying.",

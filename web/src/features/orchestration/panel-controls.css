@@ -83,6 +83,7 @@
     row-gap: 16px;
   }
 
+  .agents-ui .agents-task-head,
   .agents-ui .agents-task-list {
     row-gap: 16px;
   }

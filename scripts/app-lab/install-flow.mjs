@@ -98,7 +98,7 @@ export async function installFlow(run, check) {
 
   const launcher = async () => {
     await wide.getByRole("button", { name: "New tab", exact: true }).click();
-    await wide.getByRole("menuitem", { name: /^Agents/ }).click();
+    await wide.getByRole("menuitem", { name: "Launch terminal agent" }).click();
     await wide.getByRole("button", { name: "Codex", exact: true }).click();
   };
   await launcher();

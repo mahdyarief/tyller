@@ -11,7 +11,14 @@ import { enableAgents } from "./lab-common.mjs";
 
 export async function approvalFlow(run, check, { cli = false, own = false } = {}) {
   const { wide, narrow } = run;
-  const made = run.workspaceFrames.findLast((frame) => frame.label === "wide").spaces.find((space) => space.id !== "default");
+  const second = () => run.workspaceFrames.findLast(frame => frame.label === "wide").spaces.find(space => space.id !== "default");
+  if (!second()) {
+    await wide.locator("button[aria-haspopup=dialog][data-state]:has(>span.truncate)").click();
+    await wide.getByRole("button", { name: "New space", exact: true }).click();
+    await run.wait("created a second Space", 15_000, async () => second());
+    await run.alignWindows(wide, narrow);
+  }
+  const made = second();
   if (!made) throw new Error("there is no second Space");
   const [home, away] = own ? [made, { id: "default", name: "Default" }] : [{ id: "default", name: "Default" }, made];
   const named = `In Space ${home.name}`;
@@ -21,11 +28,11 @@ export async function approvalFlow(run, check, { cli = false, own = false } = {}
     for (const [name, page] of on) {
       const text = await run.wait(`${when}: ${name} asks for ${worker}`, 10_000, async () => {
         const seen = (await bar(page).innerText({ timeout: 1000 })).replace(/\s+/g, " ");
-        return seen.includes(`${worker} (${worker === "w2" ? "Kilo Code" : "OpenCode"})`) && (space === undefined || seen.includes(named) === space) ? seen : null;
+        return seen.includes(worker === "w2" ? "Kilo Code" : "OpenCode") && (space === undefined || seen.includes(named) === space) ? seen : null;
       });
-      check(`${when}: ${name} asks for ${worker}`, /Decline Approve 1/.test(text), text);
+      check(`${when}: ${name} asks for ${worker}`, text.includes("Decline") && /Approve 1|Start worker/.test(text), text);
       if (space !== undefined) check(`${when}: ${name} ${space ? "names the Space" : "does not name its own Space"}`, text.includes(named) === space, text);
-      const box = await bar(page).getByRole("button", { name: "Approve 1", exact: true }).boundingBox();
+      const box = await bar(page).getByRole("button", { name: /^(Approve 1|Start worker)$/ }).boundingBox();
       const { width, height } = page.viewportSize();
       check(`${when}: ${name} has Approve on the screen`, box && box.x >= 0 && box.x + box.width <= width && box.y + box.height <= height, JSON.stringify(box));
     }
@@ -41,9 +48,9 @@ export async function approvalFlow(run, check, { cli = false, own = false } = {}
     run.open(`ask-${++n}`);
     const mine = (event) => (e) => e.event === event && e.n === n;
     const asked = await run.waitEvent(`proposal ${n}`, mine("asked"));
-    check(`proposal ${n} waits for the person`, asked.answer.status === "pending_review" && /tell them once to press Approve/.test(asked.answer.next), asked.answer.next);
+    check(`proposal ${n} waits for the person`, asked.answer.status === "pending_review" && /review the proposal in Coordinator and choose Start worker/.test(asked.answer.next), asked.answer.next);
     const waited = await run.waitEvent(`wait ${n}`, mine("waited"));
-    check(`waiting says that a person must approve proposal ${n}, and where`, /^A person must approve a worker: tell them once to press Approve in the bar at the bottom/.test(waited.answer.next), waited.answer.next);
+    check(`waiting says that a person must approve proposal ${n}, and where`, /review the proposal in Coordinator and choose Start worker/.test(waited.answer.next), waited.answer.next);
     return cli && n === 1 ? "opencode" : `w${n}`;
   };
   /** The Space that a page of its own opens, which is not the coordinator's. */
@@ -55,8 +62,7 @@ export async function approvalFlow(run, check, { cli = false, own = false } = {}
   if (own) {
     // Default has a task that needs the person, which is nothing for the bar.
     const first = await run.openPanel(wide);
-    await run.choose(wide, "Coordinator agent", "Claude");
-    await first.getByRole("button", { name: "Start", exact: true }).click();
+    await run.startFixture(wide, "Claude");
     const mark = await run.waitEvent("Default's own task", (e) => e.event === "needs-you");
     check("Default has a task that needs the person", mark.ok, mark.reason);
     await first.getByText("Choose a colour", { exact: true }).waitFor();
@@ -66,8 +72,7 @@ export async function approvalFlow(run, check, { cli = false, own = false } = {}
     await enableAgents(wide, home.name);
   }
   const panel = await run.openPanel(wide);
-  await run.choose(wide, "Coordinator agent", cli ? "OpenCode" : "Codex");
-  await panel.getByRole("button", { name: "Start", exact: true }).click();
+  await run.startFixture(wide, cli ? "OpenCode" : "Codex");
 
   const one = await propose();
   if (cli) {

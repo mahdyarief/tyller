@@ -34,12 +34,11 @@ function expectedNames(scenario) {
 async function waitForApproval(caseLabel, run, count) {
   const bar = run.page.getByRole("region", { name: "Approval", exact: true });
   const word = count === 1 ? "worker" : "workers";
+  const approve = bar.getByRole("button", { name: new RegExp(`^(Approve ${count}|Start ${count === 1 ? "" : count + " "}${word})$`) });
   await run.guard(`${caseLabel}: the coordinator wants ${count} ${word}`, async () => {
     if (!(await bar.isVisible().catch(() => false))) return null;
-    const text = (await bar.innerText().catch(() => "")).replace(/\s+/g, " ");
-    return text.includes(`wants ${count} ${word}`) || text.includes(`wants ${count}`) ? text : null;
+    return approve.isVisible();
   }, 30_000);
-  const approve = bar.getByRole("button", { name: `Approve ${count}`, exact: true });
   await approve.click();
   await sleep(2500);
   // A changed proposal asks once more; one more click is harmless.
