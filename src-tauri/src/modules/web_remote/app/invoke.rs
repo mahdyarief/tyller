@@ -81,22 +81,21 @@ pub(crate) async fn handle_invoke(deps: &Deps, mut request: Request<ReqBody>) ->
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
 
-    // Reject ALL raw relay invocations (header-form / InvokeBody::Raw)
-    // for remote browser sessions: the positive allowlist must never
-    // admit a raw body. WS reaches this same handler via ws::carry/respond,
-    // so both transports get 403 ("No raw command ... fallback").
-    if header_cmd.is_some() && header_session.is_some() {
-        return secure(text(StatusCode::FORBIDDEN, "403 forbidden"));
-    }
+    // Decode the one binary chat command into a scoped action. Raw relay stays forbidden.
     let (session_id, cmd, class, body, caller) =
         if let (Some(cmd), Some(session_id)) = (header_cmd, header_session) {
+            use crate::modules::workspace_state::coordinator_bot::image_ipc;
+            if cmd != "coordinator_add_image" {
+                return secure(text(StatusCode::FORBIDDEN, "403 forbidden"));
+            }
+            let cmd = "coordinator_chat".to_owned();
             let Some(class) = policy::class(&cmd) else {
                 return secure(text(StatusCode::FORBIDDEN, "Command is not allowed."));
             };
             if !policy::allowed_class(class, &cmd, caller.grant.app, transport) {
                 return secure(text(StatusCode::FORBIDDEN, "Command is not allowed."));
             }
-            let bytes = match read_limited(request.into_body(), max_body_for(class)).await {
+            let bytes = match read_limited(request.into_body(), image_ipc::FRAME).await {
                 Ok(b) => b,
                 Err(resp) => return *resp,
             };
@@ -108,7 +107,10 @@ pub(crate) async fn handle_invoke(deps: &Deps, mut request: Request<ReqBody>) ->
                 session_id,
                 cmd,
                 class,
-                InvokeRequestBody::Raw(bytes),
+                InvokeRequestBody::Json(match image_ipc::image_args(&bytes) {
+                    Ok(args) => args,
+                    Err(_) => return secure(text(StatusCode::BAD_REQUEST, "Invalid image.")),
+                }),
                 caller,
             )
         } else {

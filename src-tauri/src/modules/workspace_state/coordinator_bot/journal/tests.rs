@@ -498,3 +498,4 @@ fn metadata_does_not_read_history() {
     assert_eq!(change.revision, snapshot.change.revision);
     assert_eq!(change.generation, snapshot.change.generation);
 }
+mod images;

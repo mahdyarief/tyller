@@ -28,15 +28,16 @@ impl Journal for Memory {
             read_only: false,
         })
     }
-    fn accept(
+    fn submit(
         &mut self,
         request: &str,
-        text: &str,
+        message: journal::Message<'_>,
         key: &TurnKey,
         _: &str,
         engine: ChatEngine,
         _: Option<&str>,
     ) -> Result<Receipt, String> {
+        let text = message.text;
         let mut d = self.0.lock().unwrap();
         let duplicate = d.accepted.contains_key(request);
         let turn = d

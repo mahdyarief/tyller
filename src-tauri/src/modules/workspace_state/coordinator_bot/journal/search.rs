@@ -22,7 +22,16 @@ impl Writer {
             }
             bytes += pos.len;
             let record = self.disk.read(*pos).map_err(|_| ERROR)?;
+            let marked;
             let (who, text) = match &record.item {
+                ChatItem::User { text, images, .. } if !images.is_empty() => {
+                    marked = format!(
+                        "[{} images attached previously, reattach to inspect] {}",
+                        images.len(),
+                        text
+                    );
+                    ("You", &marked)
+                }
                 ChatItem::User { text, .. } => ("You", text),
                 ChatItem::Assistant { batch, text, .. } => {
                     if let (Some(turn), Some(batch)) = (&record.turn, batch) {

@@ -168,3 +168,26 @@ fn search_is_bounded_and_allowed_for_read_only_history() {
     assert!(validate(&request).is_ok());
     assert!(space_allows(None, &request.action));
 }
+
+#[test]
+fn readers_can_only_fetch_sent_images() {
+    let mut grant = OrchestrationGrant {
+        view: true,
+        ..Default::default()
+    };
+    let stage = ChatAction::AddImage {
+        generation: 1,
+        data: String::new(),
+    };
+    let read = ChatAction::ReadImage {
+        turn: "t".into(),
+        id: "i".into(),
+    };
+    assert!(permitted(&grant, &read));
+    assert!(!permitted(&grant, &stage));
+    grant.assign = true;
+    assert!(permitted(&grant, &stage));
+    grant.view = false;
+    assert!(!permitted(&grant, &stage));
+    assert!(!permitted(&grant, &read));
+}

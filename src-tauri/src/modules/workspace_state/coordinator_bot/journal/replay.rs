@@ -138,7 +138,14 @@ impl Index {
             } => {
                 self.latest_answer.insert(turn.clone(), *batch);
             }
-            ChatItem::User { fingerprint, .. } => {
+            ChatItem::User {
+                fingerprint,
+                images,
+                ..
+            } => {
+                for id in images {
+                    self.images.insert(id.clone(), turn.clone());
+                }
                 self.requests
                     .entry(r.request.clone().unwrap())
                     .or_insert_with(|| (fingerprint.clone(), turn.clone(), r.seq));
@@ -192,8 +199,17 @@ fn committed(index: &Index, pending: &[Entry], queued: &ChatRecord) -> bool {
     {
         return false;
     }
+    let ChatItem::User { images, .. } = &first.item else {
+        return false;
+    };
+    if images.iter().any(|id| index.images.contains_key(id)) {
+        return false;
+    }
     let mut text = String::new();
     for (r, _) in pending {
+        if r.seq != first.seq && matches!(&r.item,ChatItem::User{images,..} if !images.is_empty()) {
+            return false;
+        }
         let ChatItem::User { text: chunk, .. } = &r.item else {
             return false;
         };
@@ -206,7 +222,7 @@ fn committed(index: &Index, pending: &[Entry], queued: &ChatRecord) -> bool {
         }
         text.push_str(chunk);
     }
-    let Ok(digest) = fingerprint((index.generation, &text)) else {
+    let Ok(digest) = media::digest(index.generation, &text, images) else {
         return false;
     };
     text.len() <= INPUT_BYTES
@@ -435,6 +451,9 @@ fn split(mut r: ChatRecord) -> Result<Vec<ChatRecord>, String> {
         };
         if used + cost > RECORD_BYTES {
             parts.push(chunk(r.clone(), &text[start..at]));
+            if let ChatItem::User { images, .. } = &mut r.item {
+                images.clear();
+            }
             start = at;
             used = overhead;
         }

@@ -251,10 +251,25 @@ impl Writer {
                     false,
                 ))
             }
-            ChatAction::ReadImage { .. } | ChatAction::AddImage { .. } => {
-                return Err("images_unsupported".into())
+            ChatAction::ReadImage { ref turn, ref id } => {
+                let image = self
+                    .journal
+                    .images(turn, std::slice::from_ref(id))?
+                    .pop()
+                    .ok_or(BLOCKED)?;
+                if !host.current(&c, &action) {
+                    return Err(STALE.into());
+                }
+                return Ok((
+                    ChatReply::Image {
+                        mime: image.mime.into(),
+                        data: image.data,
+                    },
+                    false,
+                ));
             }
-            ChatAction::MemoryRead { generation, .. }
+            ChatAction::AddImage { generation, .. }
+            | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }
             | ChatAction::MemoryUndo { generation, .. }
             | ChatAction::SendMessage { generation, .. }
@@ -292,6 +307,13 @@ impl Writer {
         if self.blocked {
             return Err(BLOCKED.into());
         }
+        if let ChatAction::AddImage { ref data, .. } = action {
+            let id = self.journal.stage(&c, data)?;
+            if !host.current(&c, &action) {
+                return Err(STALE.into());
+            }
+            return Ok((ChatReply::ImageAdded { id }, false));
+        }
         match action {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
@@ -303,14 +325,28 @@ impl Writer {
                 choice_revision,
                 ..
             } => {
+                ChatItem::check_message(&text)?;
+                let message = || journal::Message {
+                    text: &text,
+                    images: &images,
+                    caller: Some(&c),
+                };
                 if !images.is_empty() {
+                    if let Some(turn) =
+                        self.journal
+                            .accepted_turn(&request, generation, message())?
+                    {
+                        return Ok((ChatReply::Accepted { request, turn }, false));
+                    }
+                    if choice_revision.is_none() {
+                        return Err(STALE.into());
+                    }
                     return Err("images_unsupported".into());
                 }
-                ChatItem::check_message(&text)?;
                 if choice_revision.is_some_and(|seen| seen != self.selection.revision) {
                     let turn = self
                         .journal
-                        .accepted_turn(&request, generation, &text)?
+                        .accepted_turn(&request, generation, message())?
                         .ok_or(STALE)?;
                     return Ok((ChatReply::Accepted { request, turn }, false));
                 }
@@ -332,9 +368,9 @@ impl Writer {
                         Caller::Browser(_) => "browser",
                     }
                 };
-                let receipt = self.journal.accept(
+                let receipt = self.journal.submit(
                     &request,
-                    &text,
+                    message(),
                     &key,
                     source,
                     engine,
