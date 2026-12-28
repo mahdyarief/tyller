@@ -45,6 +45,7 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_params: "That request could not be sent. Try again.",
   invalid_parent: "Choose an open task as the parent for this step.",
   permission_denied: "You do not have permission to do that here.",
+  terminal_input_required: "This device needs permission to type in terminals to use Full access.",
   stale_context: "This task changed meanwhile. Choose again.",
   not_found: "That task or worker is no longer there. Check the list again.",
   ambiguous_name: "Two workers share that name. Rename one first.",

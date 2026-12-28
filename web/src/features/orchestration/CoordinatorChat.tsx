@@ -171,8 +171,8 @@ function Conversation(props: CoordinatorChatProps) {
     },
   );
   // Saving Space permissions changes readiness without adding chat records.
-  createEffect(() => props.session?.catalog?.()?.mcp, (mcp, previous) => {
-    if (previous !== undefined && mcp !== previous) refresh();
+  createEffect(() => [props.session?.catalog?.()?.mcp, props.session?.catalog?.()?.access] as const, ([mcp, mode], old) => {
+    if (old && (mcp !== old[0] || mode !== old[1])) refresh();
   });
   // A remote stream can miss the final change. Recheck only a stalled turn,
   // resetting the timer on streamed progress and stopping on disconnect.
@@ -467,6 +467,7 @@ function Conversation(props: CoordinatorChatProps) {
               <Show when={active() && snapshot()}>
                 {(current) => (
                   <EngineSelector
+                    fullAccess={props.session?.catalog?.()?.access !== "limited"}
                     access={access()}
                     onHold={setHold}
                     notReady={!canSend()}

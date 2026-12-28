@@ -27,7 +27,7 @@ function recovery(reason: string | null | undefined, agent: string) {
     case "not_delivered":
       return "Your message was not delivered.";
     case "effect_uncertain":
-      return "An action was in progress. Its outcome is unknown. Check history and Tasks before taking further action.";
+      return "An action was in progress. Its outcome is unknown. Commands may already have run. Check history and Tasks before taking further action.";
     case "network_unavailable":
       return "Check your connection.";
     case "image_unavailable":
@@ -66,7 +66,7 @@ function recovery(reason: string | null | undefined, agent: string) {
       return "Agent commands are incompatible. Install matching versions of Tyller and tyller-cli, then restart.";
     case "engine_launch_failed":
     case "engine_startup_failed":
-      return `${agent} did not finish starting. Check that its CLI runs in a terminal or choose another agent.`;
+      return `${agent} could not start or returned an incompatible response. Check that its CLI runs in a terminal or choose another agent.`;
     case "engine_unavailable":
       return `${agent} couldn’t start. Check its installation or choose another agent.`;
     default:

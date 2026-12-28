@@ -1,3 +1,4 @@
+import CoordinatorAccess from "./CoordinatorAccess";
 import { Button } from "@/ui/button";
 import { createEffect, Show } from "solid-js";
 import { CoordinatorChat } from "./CoordinatorChat";
@@ -24,6 +25,7 @@ export default function CoordinatorPage(props: {
       class="flex min-w-0 flex-col gap-2 empty:hidden"
     >
       <Show when={part !== "advanced"}>
+        <CoordinatorAccess session={session} />
         <Show when={part !== "rules"}>
           <ApprovalMode
             compact={props.chat}
