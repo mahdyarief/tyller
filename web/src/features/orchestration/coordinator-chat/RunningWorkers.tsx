@@ -80,7 +80,7 @@ function WorkerList(props: { session: WorkerSession; rows: ReturnType<typeof wor
               <Button data-worker="" aria-label={`${title()} ${detail()}`} variant="ghost" class="min-w-0 flex-1 justify-start gap-3 px-2" onClick={open}>
                 <span class="relative shrink-0">
                   <AgentGlyph agent={run().provider ?? ""} size={18} />
-                  <span class={`absolute -right-1 -bottom-1 size-2 rounded-full ring-2 ring-popover ${item().waiting ? "bg-koma-dim" : "bg-amber-600 dark:bg-amber-400"}`} />
+                  <span class={`absolute -right-1 -bottom-1 size-2 rounded-full ring-2 ring-popover ${item().needs ? "bg-amber-600 dark:bg-amber-400" : item().waiting ? "bg-koma-dim" : "bg-koma-accent"}`} />
                 </span>
                 <span class="truncate" title={title()}>{title()}</span>
                 <span class={`ml-auto font-normal ${item().needs ? "text-amber-600 dark:text-amber-400" : "text-koma-dim"}`}>
