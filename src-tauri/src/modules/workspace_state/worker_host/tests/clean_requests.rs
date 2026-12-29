@@ -32,12 +32,11 @@ fn default_and_disabled_wait_for_a_person() {
 }
 
 #[test]
-fn freebuff_and_non_local_requests_stay_pending() {
+fn every_agent_is_admitted_but_non_local_requests_stay_pending() {
     let mut rig = enabled();
     let mut args = spawn_args("w", "r");
     args["provider"] = json!("freebuff");
-    assert!(rig.admit(&args, false, false).is_none());
-    pending(&rig);
+    assert!(rig.admit(&args, false, false).is_some());
     rig = enabled();
     rig.meta.env = serde_json::from_value(json!({"kind":"ssh","host":"example"})).unwrap();
     assert!(rig.admit(&spawn_args("w", "r"), false, false).is_none());

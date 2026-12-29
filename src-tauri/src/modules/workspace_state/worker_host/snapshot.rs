@@ -49,7 +49,6 @@ impl Workers {
                 continue;
             }
             let target = state.pane_target(run.pane, Some(run.pty));
-            run.seen_freebuff |= target.as_ref().is_some_and(|t| t.link.is_freebuff());
             if run.talk.ended() || target.is_none() {
                 let _ = self.registry.record_exit(view, id, &run.pty.to_string());
                 gone.push(id.clone());
@@ -233,10 +232,6 @@ impl Workers {
             if run.is_free() {
                 row["free"] = json!(true);
             }
-            // Only a person writes to Freebuff, in its own tab.
-            if run.is_freebuff() {
-                row["byHand"] = json!(true);
-            }
             if run.can_mark_reported() && view.permissions.allows(Permission::Assign) {
                 row["canReport"] = json!(true);
             }
@@ -329,7 +324,7 @@ impl RunWait {
 
 impl Live {
     pub(super) fn add_wait(&self, row: &mut Value) {
-        if self.manual || self.hidden || self.complete || self.is_freebuff() {
+        if self.manual || self.hidden || self.complete {
             return;
         }
         if self.report_state.as_deref() == Some("question") {

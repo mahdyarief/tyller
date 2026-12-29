@@ -377,7 +377,7 @@ export function GeneralSection() {
       <SettingGroup title="Agents">
         <ToggleRow
           label="Auto-approve worker requests"
-          description="Start coordinator requests in clean local worktrees automatically, but ask for shared folders, Freebuff or placement warnings."
+          description="Start coordinator requests in clean local worktrees automatically, but ask for shared folders or placement warnings."
           field="autoApproveWorkerRequests"
         />
         <ToggleRow

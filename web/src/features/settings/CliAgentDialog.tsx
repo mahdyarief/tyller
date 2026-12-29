@@ -2,8 +2,6 @@ import { commands } from "@/core/commands";
 import { AGENT_ICON_KEYS, AGENT_INTEGRATIONS, type AgentIntegration, type AgentProfile, isAgentOption, MANUAL_BRIEF, validateAgentLabel, validateAgentLaunchCommand } from "@/features/agents";
 import {
   AUTO_BRIEF,
-  namesFreebuff,
-  startsFreebuff,
 } from "@/features/agents/lib/profiles";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
@@ -15,7 +13,7 @@ import { Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { IconButton } from "./CliAgentRow";
 import type { BriefChoice } from "./cliAgentOptions";
-import { AUTOMATIC_NOTE, BRIEF_HELP, BRIEFS, FREEBUFF_NOTE, NO_INTEGRATION, workspaceName } from "./cliAgentOptions";
+import { BRIEF_HELP, BRIEFS, NO_INTEGRATION, workspaceName } from "./cliAgentOptions";
 import { launchPreview, PermissionFields } from "./PermissionFields";
 import { DIALOG_ACTIONS, Field, FieldLabel } from "./SettingsForm";
 
@@ -46,7 +44,6 @@ export function AgentDialog(props: {
     return !flag || isAgentOption(flag);
   };
   const helpId = createUniqueId();
-  const isFreebuff = () => startsFreebuff(draft());
   const briefChoice = (): BriefChoice => {
     const brief = draft().brief;
     if (brief.kind === "manual" && brief.auto === true) return "automatic";
@@ -66,7 +63,8 @@ export function AgentDialog(props: {
   const canSave = () =>
     !preview.error() && label().ok &&
     command().ok &&
-    (isFreebuff() || (briefOk() && modelOk())) &&
+    briefOk() &&
+    modelOk() &&
     workspaceCommands().every(([, c]) => c.ok);
   // A built-in agent keeps its own icon and hooks.
   const fixed = () => draft().builtin;
@@ -90,12 +88,11 @@ export function AgentDialog(props: {
             ...draft(),
             label: l.label,
             command: c.command,
-            brief: isFreebuff()
-              ? MANUAL_BRIEF
-              : briefFlag() === null
+            brief:
+              briefFlag() === null
                 ? draft().brief
                 : { kind: "flag", flag: briefFlag()?.trim() ?? "" },
-            modelFlag: isFreebuff() ? null : draft().modelFlag?.trim() || null,
+            modelFlag: draft().modelFlag?.trim() || null,
             workspaceCommands: Object.fromEntries(
               workspaceCommands().flatMap(([key, v]) =>
                 v.ok ? [[key, v.command]] : [],
@@ -168,121 +165,92 @@ export function AgentDialog(props: {
             passwords or keys in them.
           </span>
         </div>
-        <Show
-          when={!isFreebuff()}
-          fallback={
-            <div class="flex flex-col gap-1">
-              <FieldLabel>How the task is given</FieldLabel>
-              <p class="break-words text-[11px] text-muted-foreground">
-                {FREEBUFF_NOTE}
-              </p>
-              <p class="text-[11px] text-muted-foreground">
-                Freebuff has no permission switch.
-              </p>
-            </div>
-          }
-        >
-          <Field label="Arguments">
-            <Input class="font-mono max-sm:min-h-11 pointer-coarse:min-h-11" value={draft().arguments ?? ""}
-              placeholder='--model "my model"' spellcheck={false} autocapitalize="off"
-              onInput={(e) => setDraft({ ...draft(), arguments: e.currentTarget.value })} />
-          </Field>
-          <PermissionFields value={draft()} agent={draft()}
-            change={(patch) => setDraft({ ...draft(), ...patch })} />
-          <Show when={preview.error()}><p role="alert" class="text-xs text-destructive">{preview.error()}</p></Show>
-          <Show when={preview.result()}>{(lines) => (
-            <div class="grid gap-1 rounded-md border border-border/60 bg-muted/50 p-2 text-[11px] text-muted-foreground">
-              <Show when={draft().workspaceCommands.local}>This computer</Show>
-              <Show when={lines()[2]}>Set by your arguments</Show>
-              {["Agents you open", "Workers"].map((title,i) => (
-                <div>{title}<code class="block break-all text-foreground">{lines()[i]}</code></div>
-              ))}
-            </div>
-          )}</Show>
-          <div class="flex flex-col gap-1">
-            <FieldLabel>How the task is given</FieldLabel>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <Select<BriefChoice>
-                label="How the task is given"
-                describedBy={helpId}
-                value={briefChoice()}
-                options={BRIEFS}
-                onChange={changeBrief}
-                class="w-full max-w-full sm:w-60"
-                itemClass="text-[12px]"
-              />
-              <Show when={briefFlag() !== null}>
-                <Input
-                  value={briefFlag() ?? ""}
-                  onInput={(e) =>
-                    setDraft({
-                      ...draft(),
-                      brief: { kind: "flag", flag: e.currentTarget.value },
-                    })
-                  }
-                  placeholder="--prompt"
-                  spellcheck={false}
-                  autocapitalize="off"
-                  autocorrect="off"
-                  aria-label="Task option"
-                  aria-invalid={briefOk() ? undefined : "true"}
-                  class="min-w-32 flex-1 font-mono"
-                />
-              </Show>
-            </div>
-            <p
-              id={helpId}
-              class="break-words text-[11px] text-muted-foreground"
-            >
-              {BRIEF_HELP[briefChoice()]}
-            </p>
-            <Show when={!briefOk()}>
-              <span class="break-words text-[11px] text-destructive">
-                Enter one option, such as --prompt.
-              </span>
-            </Show>
-            <Show
-              when={Object.values(draft().workspaceCommands).some(
-                namesFreebuff,
-              )}
-            >
-              <p class="break-words text-[11px] text-muted-foreground">
-                Where a workspace command starts Freebuff: {FREEBUFF_NOTE}
-              </p>
-            </Show>
-            <Show when={!draft().builtin && briefChoice() === "automatic"}>
-              <p class="break-words text-[11px] text-amber-600 dark:text-amber-400">
-                {AUTOMATIC_NOTE}
-              </p>
-            </Show>
+        <Field label="Arguments">
+          <Input class="font-mono max-sm:min-h-11 pointer-coarse:min-h-11" value={draft().arguments ?? ""}
+            placeholder='--model "my model"' spellcheck={false} autocapitalize="off"
+            onInput={(e) => setDraft({ ...draft(), arguments: e.currentTarget.value })} />
+        </Field>
+        <PermissionFields value={draft()} agent={draft()}
+          change={(patch) => setDraft({ ...draft(), ...patch })} />
+        <Show when={preview.error()}><p role="alert" class="text-xs text-destructive">{preview.error()}</p></Show>
+        <Show when={preview.result()}>{(lines) => (
+          <div class="grid gap-1 rounded-md border border-border/60 bg-muted/50 p-2 text-[11px] text-muted-foreground">
+            <Show when={draft().workspaceCommands.local}>This computer</Show>
+            <Show when={lines()[2]}>Set by your arguments</Show>
+            {["Agents you open", "Workers"].map((title,i) => (
+              <div>{title}<code class="block break-all text-foreground">{lines()[i]}</code></div>
+            ))}
           </div>
-          <div class="flex flex-col gap-1">
-            <FieldLabel>Model option</FieldLabel>
-            <Input
-              value={draft().modelFlag ?? ""}
-              onInput={(e) =>
-                setDraft({ ...draft(), modelFlag: e.currentTarget.value })
-              }
-              placeholder="None"
-              spellcheck={false}
-              autocapitalize="off"
-              autocorrect="off"
-              aria-label="Model option"
-              aria-invalid={modelOk() ? undefined : "true"}
-              class="font-mono"
+        )}</Show>
+        <div class="flex flex-col gap-1">
+          <FieldLabel>How the task is given</FieldLabel>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <Select<BriefChoice>
+              label="How the task is given"
+              describedBy={helpId}
+              value={briefChoice()}
+              options={BRIEFS}
+              onChange={changeBrief}
+              class="w-full max-w-full sm:w-60"
+              itemClass="text-[12px]"
             />
-            <span
-              class={[
-                "text-[11px]",
-                modelOk() ? "text-muted-foreground" : "text-destructive",
-              ]}
-            >
-              {modelOk()
-                ? "The option that takes a model name, such as --model. Leave empty if the agent has none."
-                : "Enter one option, such as --model."}
-            </span>
+            <Show when={briefFlag() !== null}>
+              <Input
+                value={briefFlag() ?? ""}
+                onInput={(e) =>
+                  setDraft({
+                    ...draft(),
+                    brief: { kind: "flag", flag: e.currentTarget.value },
+                  })
+                }
+                placeholder="--prompt"
+                spellcheck={false}
+                autocapitalize="off"
+                autocorrect="off"
+                aria-label="Task option"
+                aria-invalid={briefOk() ? undefined : "true"}
+                class="min-w-32 flex-1 font-mono"
+              />
+            </Show>
           </div>
-        </Show>
+          <p
+            id={helpId}
+            class="break-words text-[11px] text-muted-foreground"
+          >
+            {BRIEF_HELP[briefChoice()]}
+          </p>
+          <Show when={!briefOk()}>
+            <span class="break-words text-[11px] text-destructive">
+              Enter one option, such as --prompt.
+            </span>
+          </Show>
+        </div>
+        <div class="flex flex-col gap-1">
+          <FieldLabel>Model option</FieldLabel>
+          <Input
+            value={draft().modelFlag ?? ""}
+            onInput={(e) =>
+              setDraft({ ...draft(), modelFlag: e.currentTarget.value })
+            }
+            placeholder="None"
+            spellcheck={false}
+            autocapitalize="off"
+            autocorrect="off"
+            aria-label="Model option"
+            aria-invalid={modelOk() ? undefined : "true"}
+            class="font-mono"
+          />
+          <span
+            class={[
+              "text-[11px]",
+              modelOk() ? "text-muted-foreground" : "text-destructive",
+            ]}
+          >
+            {modelOk()
+              ? "The option that takes a model name, such as --model. Leave empty if the agent has none."
+              : "Enter one option, such as --model."}
+          </span>
+        </div>
         <WorkspaceCommandsField
           value={draft().workspaceCommands}
           fallback={draft().command}

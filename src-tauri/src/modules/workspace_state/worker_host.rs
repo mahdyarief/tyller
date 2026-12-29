@@ -209,8 +209,6 @@ struct Live {
     reach_tools: bool,
     /// Contact before this time does not count (launch or takeover).
     reach_since: u64,
-    /// Freebuff was seen in its terminal, also behind another command's name.
-    seen_freebuff: bool,
 }
 /// Deletes what the data folder keeps for one Space: team, runs, tasks, usage.
 pub(super) fn remove_space_files(workspace: &std::path::Path, space: &str, root: &str) {

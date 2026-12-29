@@ -81,7 +81,6 @@ impl Past {
             checkout: self.talk.checkout.as_ref().map(|c| json!(c)),
             session: self.talk.proven().map(str::to_owned),
             taken_over: self.taken_over,
-            freebuff: self.freebuff,
             left,
             at: clock(),
         }
@@ -114,7 +113,6 @@ impl Past {
             busy: false,
             settled: true,
             in_use: false,
-            freebuff: kept.freebuff,
             recalled: true,
             talk,
         })

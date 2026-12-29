@@ -145,12 +145,7 @@ fn a_tab_the_person_uses_is_never_closed() {
         done(run);
         run.taken_over = true;
     };
-    let freebuff = |run: &mut Live| {
-        done(run);
-        run.provider = "freebuff".into();
-    };
     assert!(leave(Some("stopped"), taken, |_, _, _| {}).0);
-    assert!(leave(Some("stopped"), freebuff, |_, _, _| {}).0);
     // Another pane beside the worker's.
     let (open, told, _) = leave(Some("stopped"), done, |model, tab, pane| {
         let leaf = PaneAction::Focus { leaf_id: pane };

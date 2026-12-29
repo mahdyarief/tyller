@@ -2,7 +2,7 @@
 
 use super::super::Settings;
 use super::valid::slug;
-use super::{manual, starts_freebuff, AgentLaunch};
+use super::AgentLaunch;
 
 impl Settings {
     /// Every agent as (id, short name), built-ins first. The id is the key
@@ -97,17 +97,6 @@ impl Settings {
     /// How to start an agent in a workspace (`local`, `wsl:<distro>`,
     /// `ssh:<host>`); `None` when it is unknown or turned off.
     pub fn agent_launch(&self, id: &str, scope: &str) -> Option<AgentLaunch> {
-        let mut launch = self.stored_launch(id, scope)?;
-        // Freebuff ends at once on an unknown argument and may block an account
-        // for typed input, so a stored `brief` or `modelFlag` does not count.
-        if starts_freebuff(id, &launch.command) {
-            launch.brief = manual();
-            launch.model_flag = None;
-        }
-        Some(launch)
-    }
-
-    fn stored_launch(&self, id: &str, scope: &str) -> Option<AgentLaunch> {
         let stored = self.cli_agents.stored.as_ref();
         if let Some(base) = self.cli_agents.builtins.iter().find(|agent| agent.id == id) {
             let mut base = base.clone();

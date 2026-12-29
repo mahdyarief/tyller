@@ -78,7 +78,7 @@ impl Live {
         file: (Option<&str>, Option<&str>),
         revision: Option<u32>,
     ) -> Result<bool, String> {
-        if self.manual || self.complete || self.hidden || self.is_freebuff() {
+        if self.manual || self.complete || self.hidden {
             return Err("stale_context".into());
         }
         if let Some(q) = &self.inbox.pending {

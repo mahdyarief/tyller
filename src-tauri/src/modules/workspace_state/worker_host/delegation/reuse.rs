@@ -91,11 +91,7 @@ impl Workers {
                 boards.iter().flatten().find_map(|board| {
                     let run =
                         free_worker(&self.live, board, at.space, at.epoch, at.root, agent, None)?;
-                    // Freebuff stays in the folder where its person works.
-                    let (id, _) = self
-                        .live
-                        .iter()
-                        .find(|(_, r)| std::ptr::eq(*r, run) && !r.is_freebuff())?;
+                    let (id, _) = self.live.iter().find(|(_, r)| std::ptr::eq(*r, run))?;
                     self.seat_of(at, mcp, task, &self.past(id)?, now)
                 })
             })

@@ -187,6 +187,7 @@ fn codex(dir: &Path, args: &str) -> Settings {
 fn the_review_covers_whether_the_conversation_continues() {
     let dir = tempfile::tempdir().unwrap();
     let scope = ReviewScope {
+        space: "Shop",
         root: ROOT,
         session: "s",
         epoch: 5,
@@ -356,6 +357,7 @@ fn opencode_and_agy_get_their_own_session_back_for_a_follow_up() {
         let (mut workers, model, scope, [a, _]) = rig();
         let at = place(&model, &scope.space_id);
         let review_scope = ReviewScope {
+            space: "Shop",
             root: ROOT,
             session: "s",
             epoch: 5,
@@ -503,6 +505,7 @@ fn a_worker_started_by_tyller_continues_without_anyone_enabling_alerts() {
             let (mut workers, model, scope, [a, _]) = rig();
             let at = place(&model, &scope.space_id);
             let review_scope = ReviewScope {
+                space: "Shop",
                 root: ROOT,
                 session: "s",
                 epoch: 5,
@@ -626,6 +629,7 @@ fn an_idle_kilo_worker_gets_its_next_job_in_the_same_tab() {
     assert_eq!(seat.tab, tab);
 
     let review_scope = ReviewScope {
+        space: "Shop",
         root: ROOT,
         session: "s",
         epoch: 5,
@@ -758,65 +762,6 @@ fn a_commandcode_worker_continues_though_its_hooks_never_see_the_token() {
     };
     let resumes = workers.resumes(&at, std::slice::from_ref(&follow));
     assert_eq!(resumes, [Some(id.to_owned())]);
-}
-
-#[test]
-fn a_custom_freebuff_never_gets_a_follow_up_task_from_tyller() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut workers, model, scope, [a, _]) = rig();
-    let id = "custom-abcd";
-    // `opencode` could continue a session; Freebuff behind it may not.
-    for (name, args) in [("freebuff-auth", "run auto"), ("opencode", "freebuff")] {
-        let program = dir.path().join(if cfg!(windows) {
-            format!("{name}.exe")
-        } else {
-            name.into()
-        });
-        std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
-        for brief in [
-            json!({"kind":"argument"}),
-            json!({"kind":"flag","flag":"--prompt"}),
-        ] {
-            let mut settings = Settings::default();
-            let patch = json!({"cliAgents":{"stored":{"custom":[{"id":id,"label":"Night Shift",
-                "command":format!("'{}' {args}", program.display()),
-                "brief":brief,"modelFlag":"--model"}]}}});
-            settings
-                .apply_patch(patch.as_object().unwrap().clone())
-                .unwrap();
-            assert_eq!(settings.agent_id("night-shift").as_deref(), Some(id));
-
-            // Even a session that was proven for it is not continued.
-            workers.live.get_mut(&a).unwrap().provider = id.into();
-            let member = Member {
-                provider: id.into(),
-                ..next(&a)
-            };
-            let at = place(&model, &scope.space_id);
-            let session = workers.resumes(&at, std::slice::from_ref(&member));
-            assert_eq!(session, [Some("s-0".into())]);
-            assert_eq!(
-                workers.past(&a).unwrap().why_new(&settings, &model, ROOT),
-                Some(CANNOT)
-            );
-            let scope = ReviewScope {
-                root: ROOT,
-                session: "s",
-                epoch: 5,
-                coordinator: Some(Owner::Terminal(2)),
-                cli: None,
-            };
-            let made = review(&scope, &Default::default(), &settings, &[member], &session).unwrap();
-            assert_eq!(made.continues, [false]);
-            let launch = &made.launches[0];
-            assert!(launch.manual && !launch.auto, "{name} {brief}");
-            assert_eq!(
-                launch.argv[1..],
-                *args.split(' ').collect::<Vec<_>>(),
-                "{name} {brief}"
-            );
-        }
-    }
 }
 
 #[test]
@@ -1159,20 +1104,6 @@ fn a_worker_a_person_uses_took_or_keeps_busy_is_left_alone() {
         !look(&workers, &closed).0,
         "a closed tab does not come back"
     );
-
-    // Freebuff keeps its process; an ended one keeps what it left.
-    set(&mut workers, &|r| {
-        r.seen_freebuff = true;
-        r.report = Some("done".into());
-    });
-    let member = next(&alpha);
-    let seat = workers
-        .seats(&place(&model, &space), std::slice::from_ref(&member))
-        .remove(0);
-    assert!(seat.is_some());
-    assert!(!workers.ends_live(&member, false, seat.as_ref()));
-    workers.retire(&alpha);
-    assert!(workers.seats(&place(&model, &space), &[member])[0].is_none());
 }
 
 #[test]

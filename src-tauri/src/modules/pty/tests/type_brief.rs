@@ -583,21 +583,15 @@ fn a_stopped_process_ends_the_thread() {
 }
 
 #[test]
-fn a_terminal_detected_as_freebuff_gets_no_byte() {
-    // Nothing in the process list says Freebuff; only the detection does.
+fn a_detected_freebuff_gets_its_brief_like_any_agent() {
     let spawned = spawn_script(ECHO_SCRIPT, 60, 10);
     wait_screen(&spawned.session, "READY");
     let link = &spawned.session.link;
     assert!(link.arm());
-    let run = link.watch_freebuff(1).unwrap();
-    assert!(spawned.session.runs_freebuff());
+    link.watch_freebuff(1).unwrap();
     let rx = run_brief(spawned.session.clone(), TEXT, || true, timing());
-    assert_eq!(result(rx), TypeBrief::Stopped);
-    // Looking at its silence, and calling it quiet, writes nothing either.
-    let _ = link.look_for_quiet(run, crate::modules::agent_state::now_ms() + 100_000);
-    assert!(link.quiet_since().is_some());
-    thread::sleep(Duration::from_millis(100));
-    assert_eq!(log_text(&spawned.log), "");
+    assert_eq!(result(rx), TypeBrief::Sent);
+    assert_eq!(log_text(&spawned.log).matches("^[[200~").count(), 1);
     stop(&spawned);
 }
 

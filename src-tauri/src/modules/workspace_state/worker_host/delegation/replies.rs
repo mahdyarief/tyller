@@ -260,10 +260,6 @@ pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
     if let Some(state) = run.paste_state {
         value["pasteState"] = json!(state);
     }
-    if run.paste.is_some() && run.paste_state != Some("typing") && run.is_freebuff() {
-        value["note"] =
-            json!("The person pastes the task into this Freebuff tab. No setting changes that.");
-    }
     if let Some(model) = &run.model {
         value["model"] = json!(model);
     }

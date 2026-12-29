@@ -68,8 +68,6 @@ export function commentTarget(
   if (!turn)
     return { reason: "Changes in this view belong to no single turn." };
   const name = displayAgent(turn.agent);
-  if (turn.agent.toLowerCase() === "freebuff")
-    return { reason: "Tyller never types into Freebuff." };
   const agent = agents.find(
     (item) =>
       item.pane === turn.pane &&

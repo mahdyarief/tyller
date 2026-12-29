@@ -173,7 +173,7 @@ export type Run = {
   canSend?: boolean;
   /** It has reported, so it reads no messages until its next task. */
   settled?: boolean;
-  /** Freebuff: only a person writes to it, in its own tab. */
+  /** Only a person writes to it, in its own tab. */
   byHand?: boolean;
   /** The person gave it its prompt and may say that it is finished. */
   canReport?: boolean;

@@ -120,8 +120,9 @@ that had a role keeps that role.
 
 Freebuff has no hooks, so Tyller knows only three things about it: that its
 process runs, whether its terminal prints, and what the program signals to the
-terminal (OSC 9, 99 or 777, shown as `waiting`). Tyller only looks; it writes
-nothing into that terminal.
+terminal (OSC 9, 99 or 777, shown as `waiting`). After the brief Tyller only
+looks; it writes nothing more into that terminal. Its report comes through the
+`tyller` command that its brief names.
 
 - `running`: it runs, and printed something in the last minute.
 - `quiet`: it runs, and printed nothing for a minute. This can mean that it is
@@ -196,6 +197,16 @@ For `agent_spawn`:
   never types into the terminal. The wait ends when the person presses Enter
   there after a text about as long as the brief, or with the worker's first
   call.
+
+### What a worker is told
+
+`brief` is the whole task: the worker sees nothing of the coordinator's
+conversation. `agent_spawn` and `agent_assign` without a `brief`, or without
+`doneMeans` on the call or on the task, start nothing and answer
+`incomplete_brief` with `missing` and `advice`. Tyller puts in front of the
+task that this is a worker under the Coordinator of the Space, its task number,
+title and name, the other workers that run at that moment, how to report done,
+progress, a question or a failure, and what to do after that.
 
 ### Proposal flow and human review
 
@@ -332,10 +343,12 @@ follow-up is a new conversation. A worker can get one task after the other this
 way, but one session is continued by one follow-up only. The session id is never
 shown to a caller.
 
-Freebuff is never ended or typed into. The next task of a free Freebuff worker
-is offered for pasting, like the first one, and its terminal goes on.
+Freebuff is started like any other agent: Tyller opens it and types the whole
+brief in once, as its first prompt. It has no session to continue, so its next
+task ends the old process and starts a new one with a new brief.
 
-A worker whose prompt the person pastes answers `agent_spawn` and `agent_assign`
+A worker whose prompt the person pastes (its agent is set to "By hand", or its
+start screen did not take the text) answers `agent_spawn` and `agent_assign`
 with `status: "waiting_paste"`, the whole `prompt` and `advice`. Assigning the same
 task again before the paste replaces that prompt and starts nothing. The task card
 has the prompt with a copy button, and `Mark as reported` in its More menu for a worker that never

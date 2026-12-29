@@ -1,25 +1,23 @@
 //! Starting a coordinator in a new tab.
 
 use super::*;
+use tyller_state::settings::AgentBrief;
 
 pub(super) const DEFAULT_INSTRUCTIONS: &str =
     "Wait for the person's task. Split it only when parts are independent.";
 
-/// The short names of the agents that are turned on, as an agent reads them,
-/// with what it must know about Freebuff.
+/// The short names of the agents that are turned on, as an agent reads them.
 pub(in super::super) fn agents_line(settings: &Settings) -> String {
     let names: Vec<String> = settings
         .agent_names()
         .into_iter()
         .filter_map(|(id, name)| {
             let launch = settings.agent_launch(&id, WORKER_SCOPE)?;
-            Some(
-                if tyller_state::settings::starts_freebuff(&id, &launch.command) {
-                    format!("{name} (the person pastes its task, no setting changes that)")
-                } else {
-                    name
-                },
-            )
+            Some(if launch.brief == (AgentBrief::Manual { auto: false }) {
+                format!("{name} (the person pastes its task)")
+            } else {
+                name
+            })
         })
         .collect();
     if names.is_empty() {
@@ -88,6 +86,7 @@ fn local_agent(
         agent.command = "freebuff".into();
         agent.program = agent.command.clone();
         agent.args.clear();
+        agent.brief = AgentBrief::Manual { auto: false };
     }
     Ok(agent)
 }

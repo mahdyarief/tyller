@@ -42,7 +42,6 @@ pub(in super::super::super::super) struct Kept {
     pub checkout: Option<serde_json::Value>,
     pub session: Option<String>,
     pub taken_over: bool,
-    pub freebuff: bool,
     /// Written when it left. Otherwise it was still running.
     pub left: bool,
     pub at: u64,

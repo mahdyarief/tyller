@@ -86,41 +86,8 @@ fn resolves_builtin_agents_without_any_stored_change() {
     let agent = resolve(&Settings::default(), "freebuff", "local").unwrap();
     assert_eq!(
         (agent.brief, agent.model_flag),
-        (AgentBrief::Manual { auto: false }, None)
+        (AgentBrief::Manual { auto: true }, None)
     );
-}
-
-#[test]
-fn a_stored_brief_never_reaches_the_arguments_of_freebuff() {
-    use crate::modules::agent_adapters::{check_model, launch, reach};
-    for brief in [
-        json!({"kind": "argument"}),
-        json!({"kind": "flag", "flag": "--prompt"}),
-    ] {
-        let auth = "freebuff-auth run auto";
-        let settings = settings(json!({
-            "overrides": {
-                "freebuff": {"brief": brief, "modelFlag": "--model"},
-                "claude": {"brief": brief, "workspaceCommands": {"local": auth}}
-            },
-            "custom": [{"id": "mine", "label": "Mine", "command": auth, "brief": brief}]
-        }));
-        for (id, argv) in [
-            ("freebuff", vec!["freebuff"]),
-            ("claude", vec!["freebuff-auth", "run", "auto"]),
-            ("mine", vec!["freebuff-auth", "run", "auto"]),
-        ] {
-            let agent = resolve(&settings, id, "local").unwrap();
-            assert!(
-                check_model(&agent, Some("m")).is_err(),
-                "{id} takes no model"
-            );
-            assert_eq!(reach::tools(id, &agent, Some("/opt/tyller-cli")), None);
-            let made = launch(agent, None, "do it", &[]).unwrap();
-            assert_eq!(made.argv, argv, "{id} {brief}");
-            assert!(made.manual && !made.auto);
-        }
-    }
 }
 
 /// Under systemd the host's own PATH is only the system folders; the login
@@ -378,14 +345,8 @@ fn permission_conflicts_and_quoted_arguments_are_literal() {
         ["mine", "$(echo hi)", "O'Reilly", ""]
     );
     assert_eq!(
-        preview("freebuff", "freebuff", "--bad").unwrap().0,
-        "freebuff"
-    );
-    assert_eq!(
-        preview("codex", "freebuff-auth run auto", "--bad")
-            .unwrap()
-            .1,
-        "freebuff-auth run auto"
+        preview("freebuff", "freebuff", "--x").unwrap().1,
+        "freebuff --x"
     );
     assert_eq!(effective_mode("claude", Full, "ssh:root@box"), Ask);
 }

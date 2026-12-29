@@ -1,39 +1,75 @@
-//! A worker whose prompt only a person may paste, such as Freebuff. Tyller
-//! opens its tab and reads it, and never types there.
+//! A worker whose prompt a person pastes: its agent is set to that, or the
+//! automatic start did not get the prompt in.
 
 use super::*;
-use tyller_state::settings::AgentBrief;
 
-const PASTE: &str = "Only the owner can paste into this tab, and Tyller types nothing there. In your reply show this prompt unchanged in one code block and name the tab to paste it in. It is also on the task card with a copy button. Do not write another prompt. You still monitor: agent_status shows whether it waits, runs or has reported. If no report comes, the owner presses Mark as reported on the card or tells you that it is finished. Then review the result.";
+const PASTE: &str = "The owner pastes the prompt into this tab. In your reply show this prompt unchanged in one code block and name the tab to paste it in. It is also on the task card with a copy button. Do not write another prompt. You still monitor: agent_status shows whether it waits, runs or has reported. If no report comes, the owner presses Mark as reported on the card or tells you that it is finished. Then review the result.";
 const REPORTED: &str = "The owner marked this work as finished. The worker sent no final report, so check the result itself.";
 
-/// Whether the owner pastes every prompt of this agent.
-fn pasted(settings: &Settings, provider: &str) -> bool {
-    let id = settings
-        .agent_id(provider)
-        .unwrap_or_else(|| provider.to_owned());
-    agent_command::resolve(settings, &id, WORKER_SCOPE)
-        .is_ok_and(|agent| matches!(agent.brief, AgentBrief::Manual { auto: false }))
-}
-
-/// A pasted prompt is all the worker gets, so it also says what done means.
-pub(super) fn add_done_means(
-    request: &mut Value,
-    provider: &str,
-    settings: &Settings,
-    stored: Option<&str>,
-) {
+/// The brief is all the worker gets, so it also says what done means.
+pub(super) fn add_done_means(request: &mut Value, stored: Option<&str>) {
     let given = request["doneMeans"]
         .as_str()
         .filter(|t| !t.trim().is_empty());
     let Some(done) = given.or(stored).map(str::to_owned) else {
         return;
     };
-    if pasted(settings, provider) {
-        if let Some(brief) = request["brief"].as_str() {
-            request["brief"] = json!(format!("{brief}\n\nDone means: {done}"));
-        }
+    if let Some(brief) = request["brief"].as_str().filter(|b| !b.contains(&done)) {
+        request["brief"] = json!(format!("{brief}\n\nDone means: {done}"));
     }
+}
+
+/// A worker gets a whole brief or none: says what this request lacks.
+pub(super) fn check_brief(args: &Value, stored: Option<&str>) -> Result<(), String> {
+    let blank = |text: Option<&str>| text.is_none_or(|t| t.trim().is_empty());
+    let missing: Vec<&str> = [
+        ("brief", blank(args["brief"].as_str())),
+        (
+            "doneMeans",
+            blank(args["doneMeans"].as_str()) && blank(stored),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(field, lacks)| lacks.then_some(field))
+    .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "incomplete_brief:{}",
+        json!({"missing":missing,"advice":"Nothing started. Send it again with what is missing: \
+            brief is the whole task for the worker, doneMeans is what must be true when it is \
+            finished. For a task that exists, save doneMeans with task_update."})
+    ))
+}
+
+/// The workers that have work in this Space now, as another worker reads them.
+pub(in super::super) fn beside(
+    live: &HashMap<String, Live>,
+    lists: &tasks::TaskLists,
+    settings: &Settings,
+    (space, epoch): (&str, u64),
+    without: &[&str],
+) -> Vec<String> {
+    let mut others: Vec<String> = live
+        .iter()
+        .filter(|(id, r)| {
+            r.space == space
+                && r.epoch == epoch
+                && !r.hidden
+                && !without.contains(&id.as_str())
+                && matches!(run_status(r), "running" | "waiting_paste" | "question")
+        })
+        .map(|(id, r)| {
+            let agent = settings.agent_name(&r.provider);
+            let number = lists
+                .run_task(space, id)
+                .map_or(String::new(), |n| format!("#{n} "));
+            format!("{} ({agent}, {number}{})", r.name, r.title)
+        })
+        .collect();
+    others.sort();
+    others
 }
 
 /// New criteria go on the task first, at its current revision. Then the brief
@@ -78,15 +114,14 @@ impl Live {
             && self.report_state.is_none()
             && match run_status(self) {
                 "waiting_paste" => self.to_paste().is_some(),
-                "running" => self.handed.is_some() || self.is_freebuff(),
-                "reported" => self.is_freebuff(),
+                "running" => self.handed.is_some(),
                 _ => false,
             }
     }
 
     /// What the chat reads about such a worker; `prompt` only for one worker.
     pub(in super::super) fn add_by_hand(&self, row: &mut Value, prompt: bool) {
-        if self.can_mark_reported() || self.is_freebuff() {
+        if self.can_mark_reported() {
             row["byHand"] = json!(true);
             if let Some(since) = self.quiet_since() {
                 row["quietSince"] = json!(since);
@@ -109,6 +144,7 @@ fn waits(run: &Live, task: u32) -> Option<Value> {
 /// What a second assignment of the same work needs to answer.
 pub(super) struct Again<'a> {
     pub(super) space: &'a str,
+    pub(super) space_name: &'a str,
     pub(super) root: &'a str,
     pub(super) epoch: u64,
     pub(super) owner: &'a Owner,
@@ -131,7 +167,7 @@ pub(super) fn again(
     let provider = args["provider"]
         .as_str()
         .map(|name| at.settings.agent_id(name).unwrap_or_else(|| name.into()));
-    let found = live.iter_mut().find_map(|(id, run)| {
+    let found = live.iter().find_map(|(id, run)| {
         let own = lists.run_task(at.space, id)?;
         let same = task.is_none_or(|n| n == u64::from(own))
             && match op {
@@ -142,16 +178,19 @@ pub(super) fn again(
             && run.to_paste().is_some()
             && run.coordinator.as_ref() == Some(at.owner)
             && current(run))
-        .then_some((own, run))
+        .then(|| (own, id.clone()))
     });
-    let Some((task, run)) = found else {
+    let Some((task, id)) = found else {
         return Ok(None);
     };
+    let beside = beside(live, lists, at.settings, (at.space, at.epoch), &[&id]);
+    let run = live.get_mut(&id).ok_or("not_found")?;
     let mut request = args.clone();
     let stored = lists
         .task(at.space, task)
         .and_then(|t| t.done_means.clone());
-    add_done_means(&mut request, &run.provider, at.settings, stored.as_deref());
+    check_brief(args, stored.as_deref())?;
+    add_done_means(&mut request, stored.as_deref());
     let member = Member {
         provider: run.provider.clone(),
         model: run.model.clone(),
@@ -162,6 +201,7 @@ pub(super) fn again(
         ..Default::default()
     };
     let scope = ReviewScope {
+        space: at.space_name,
         root: at.root,
         session: "",
         epoch: at.epoch,
@@ -169,6 +209,7 @@ pub(super) fn again(
         cli: at.cli,
     };
     let mut review = review(&scope, at.team, at.settings, &[member], &[None])?;
+    review.complete(0, task, beside);
     run.paste = Some(review.members.remove(0).brief);
     run.paste_state = None;
     run.updated_at = clock();

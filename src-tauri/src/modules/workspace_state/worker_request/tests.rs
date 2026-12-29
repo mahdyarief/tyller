@@ -1,5 +1,18 @@
 use super::*;
 
+/// The brief of a worker in the Space "Shop" without a task number.
+fn whole(name: &str, text: &str, reach: Reach<'_>) -> String {
+    let brief = WorkerBrief {
+        space: "Shop".into(),
+        name: name.into(),
+        title: text.into(),
+        reports: reach::reports(reach, false),
+        text: text.into(),
+        ..Default::default()
+    };
+    brief.render()
+}
+
 #[test]
 fn title_defaults_to_the_first_line_and_enforces_limits() {
     assert_eq!(
@@ -34,6 +47,7 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
     };
     let look = |coordinator: Option<Owner>, team: &Team| {
         let scope = ReviewScope {
+            space: "Shop",
             root: "/root",
             session: "s",
             epoch: 1,
@@ -49,7 +63,7 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
         )
         .unwrap()
     };
-    let line = reach::report_line(Reach::Cli(None));
+    let line = reach::reports(Reach::Cli(None), false);
     let bound = look(Some(Owner::Terminal(7)), &team);
     assert_eq!(bound.members[0].brief.matches(&line).count(), 1);
     let argv = bound.launches[0].argv.join("\0");
@@ -72,6 +86,7 @@ fn the_report_line_is_in_the_review_and_the_argv_once_and_absent_without_a_bound
         ..task.clone()
     };
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -91,6 +106,7 @@ fn the_title_is_part_of_the_reviewed_content() {
         ..Team::default()
     };
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -210,6 +226,7 @@ pub(in super::super) fn named_settings(
 #[test]
 fn approval_binds_scope_content_and_resolved_command() {
     let scope = |root, session, epoch, coordinator| ReviewScope {
+        space: "Shop",
         root,
         session,
         epoch,
@@ -275,6 +292,7 @@ fn approval_binds_scope_content_and_resolved_command() {
 #[test]
 fn review_refuses_unknown_agents_shell_commands_and_option_models() {
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "doc",
         epoch: 1,
@@ -310,6 +328,7 @@ fn the_last_path_in_the_command_decides_the_program() {
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "doc",
         epoch: 1,
@@ -359,6 +378,7 @@ fn the_last_path_in_the_command_decides_the_program() {
 fn a_stored_command_of_any_built_in_agent_reaches_the_worker() {
     let dir = tempfile::tempdir().unwrap();
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "doc",
         epoch: 1,
@@ -550,6 +570,7 @@ fn codex_gets_its_server_argument_before_owner_arguments_model_and_brief() {
         ..Default::default()
     };
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -568,7 +589,7 @@ fn codex_gets_its_server_argument_before_owner_arguments_model_and_brief() {
     let config = format!(
         "mcp_servers.tyller_pane={{command={quoted},args=[\"mcp\"],env_vars=[\"TYLLER_CONTROL_ADDR\",\"TYLLER_CONTROL_TOKEN\",\"TYLLER_PANE_ID\"]}}"
     );
-    let brief = format!("do the work\n\n{}", reach::report_line(Reach::Tools(cli)));
+    let brief = whole("review", "do the work", Reach::Tools(cli));
     assert_eq!(
         made.launches[0].argv,
         [
@@ -600,6 +621,7 @@ fn claude_gets_both_arguments_for_new_model_resume_and_owner_arguments() {
         ..Team::default()
     };
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -611,7 +633,7 @@ fn claude_gets_both_arguments_for_new_model_resume_and_owner_arguments() {
         "--mcp-config={{\"mcpServers\":{{\"tyller_pane\":{{\"command\":{quoted},\"args\":[\"mcp\"]}}}}}}"
     );
     let allowed = format!("--allowedTools={}", reach::claude_tools().join(","));
-    let brief = format!("do the work\n\n{}", reach::report_line(Reach::Tools(cli)));
+    let brief = whole("review", "do the work", Reach::Tools(cli));
     let look = |session: Option<&str>, model: Option<&str>| {
         let member = Member {
             provider: "claude".into(),
@@ -678,7 +700,7 @@ fn codex_resume_keeps_its_root_argument_and_the_owner_arguments() {
     let config = format!(
         "mcp_servers.tyller_pane={{command={quoted},args=[\"mcp\"],env_vars=[\"TYLLER_CONTROL_ADDR\",\"TYLLER_CONTROL_TOKEN\",\"TYLLER_PANE_ID\"]}}"
     );
-    let brief = format!("do the work\n\n{}", reach::report_line(Reach::Tools(cli)));
+    let brief = whole("review", "do the work", Reach::Tools(cli));
     let member = Member {
         provider: "codex".into(),
         model: Some("m".into()),
@@ -687,6 +709,7 @@ fn codex_resume_keeps_its_root_argument_and_the_owner_arguments() {
         ..Default::default()
     };
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -726,9 +749,9 @@ fn codex_resume_keeps_its_root_argument_and_the_owner_arguments() {
 #[test]
 fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
     let cli = "/opt/tyller-cli";
-    let cli_line = reach::report_line(Reach::Cli(Some(cli)));
-    let brief = format!("do\n\n{cli_line}");
+    let brief = whole("review", "do", Reach::Cli(Some(cli)));
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -828,20 +851,9 @@ fn wrapper_remote_agy_custom_and_freebuff_get_no_arguments_and_the_cli_text() {
     let (freebuff, freebuff_program, _) = named_settings(dir.path(), "freebuff", "");
     let made = look(&freebuff, "freebuff");
     assert_eq!(made.launches[0].argv, [freebuff_program.as_str()]);
-    // The rule reads the command, so another label or id changes nothing.
-    let mut disguised = Settings::default();
-    let patch = serde_json::json!({"cliAgents": {"stored": {"custom": [{
-        "id": "custom-abcd", "label": "Nice Helper", "command": format!("'{freebuff_program}'"),
-        "brief": {"kind": "manual", "auto": true}
-    }]}}});
-    disguised
-        .apply_patch(patch.as_object().unwrap().clone())
-        .unwrap();
-    let named = look(&disguised, "custom-abcd");
-    assert_eq!(named.launches[0].argv, [freebuff_program.as_str()]);
-    assert!(named.launches[0].manual && !named.launches[0].auto);
-    let pasted = reach::pasted_report_line(Reach::Cli(Some(cli)));
-    assert_eq!(made.members[0].brief, format!("do\n\n{pasted}"));
+    let started = &made.launches[0];
+    assert!(started.manual && started.auto, "Tyller types it in");
+    assert_eq!(made.members[0].brief, brief);
 }
 
 #[test]
@@ -860,6 +872,7 @@ fn tools_change_the_digest_and_not_the_preview_command() {
             ..Default::default()
         };
         let scope = ReviewScope {
+            space: "Shop",
             root: "/root",
             session: "s",
             epoch: 1,
@@ -904,6 +917,7 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
         ..Default::default()
     };
     let scope = |coordinator, cli| ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -975,46 +989,43 @@ fn review_tools_is_true_only_for_a_launch_that_really_gets_the_arguments() {
 }
 
 #[test]
-fn a_follow_up_brief_with_an_old_report_line_is_replaced_once() {
+fn the_start_adds_the_task_number_and_the_others_and_keeps_the_digest() {
     let dir = tempfile::tempdir().unwrap();
     let (settings, _, _) = named_settings(dir.path(), "codex", "");
-    let cli = "/new/tyller-cli";
-    let old = reach::report_line(Reach::Cli(Some("/old/tyller-cli")));
     let member = Member {
         provider: "codex".into(),
         tab_name: "a".into(),
-        brief: format!("follow up\n\n{old}"),
+        brief: "do".into(),
         ..Default::default()
     };
-    let scope = ReviewScope {
+    let scope = |coordinator| ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
-        coordinator: Some(Owner::Terminal(7)),
-        cli: Some(cli),
+        coordinator,
+        cli: Some("/opt/tyller-cli"),
     };
-    let made = review(
-        &scope,
-        &Team {
-            mcp: true,
-            ..Team::default()
-        },
-        &settings,
-        &[member],
-        &[None],
-    )
-    .unwrap();
-    let line = reach::report_line(Reach::Tools(cli));
-    assert_eq!(
-        made.members[0].brief.matches(reach::REPORT_START).count(),
-        1
-    );
-    assert!(made.members[0].brief.contains(&line));
-    assert!(!made.members[0].brief.contains("/old/tyller-cli"));
-    assert_eq!(
-        made.launches[0].argv.last().unwrap(),
-        &made.members[0].brief
-    );
+    let team = Team {
+        mcp: true,
+        ..Team::default()
+    };
+    let look = |scope: ReviewScope<'_>| {
+        let member = std::slice::from_ref(&member);
+        review(&scope, &team, &settings, member, &[None]).unwrap()
+    };
+    let mut made = look(scope(Some(Owner::Terminal(7))));
+    let digest = made.digest.clone();
+    made.complete(0, 12, vec!["web (claude, #13 Header)".into()]);
+    let brief = &made.members[0].brief;
+    assert!(brief.contains("Your task is: #12 do\n"), "{brief}");
+    assert!(brief.contains("own task: web (claude, #13 Header)."));
+    assert_eq!(made.launches[0].argv.last(), Some(brief));
+    assert_eq!(made.digest, digest);
+    // Without a Coordinator the person's own words are the whole brief.
+    let mut alone = look(scope(None));
+    alone.complete(0, 12, vec![]);
+    assert_eq!(alone.members[0].brief, "do");
 }
 
 #[test]

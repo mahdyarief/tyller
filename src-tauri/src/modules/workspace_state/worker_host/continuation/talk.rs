@@ -87,9 +87,6 @@ impl Talk {
     pub(in super::super) fn ended(&self) -> bool {
         self.ended.now()
     }
-    pub(in super::super) fn process(&self) -> Ended {
-        self.ended.clone()
-    }
     pub(in super::super) fn lose(&mut self) {
         self.lost = true;
         self.kept = false;

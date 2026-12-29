@@ -151,7 +151,6 @@
     "web/src/features/review/FileDiff.tsx": 2,
     "web/src/features/review/LocalReviewPane.tsx": 1,
     "web/src/features/review/reviewState.ts": 1,
-    "web/src/features/settings/CliAgentDialog.tsx": 1,
     "web/src/features/settings/GeneralSection.tsx": 1,
     "web/src/features/settings/RemoteActivity.tsx": 1,
     "web/src/features/settings/RemoteSection.tsx": 3,

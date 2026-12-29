@@ -52,6 +52,7 @@ fn ask(host: &mut Workers, op: &str, args: Value) -> Option<Value> {
     };
     let at = Again {
         space: "s",
+        space_name: "Shop",
         root: ROOT,
         epoch: 5,
         owner: &owner(),
@@ -74,7 +75,7 @@ fn a_second_assignment_replaces_the_prompt_that_was_not_pasted() {
         (&json!("tab"), &json!(task))
     );
     let prompt = reply["prompt"].as_str().unwrap();
-    assert!(prompt.starts_with("Shorter\n\nDone means: Three findings"));
+    assert!(prompt.ends_with("Shorter\n\nDone means: Three findings"));
     assert!(prompt.contains("task report --message"), "{prompt}");
     assert!(!prompt.contains("Old prompt"));
     assert_eq!(host.live["r"].paste.as_deref(), Some(prompt));
@@ -82,7 +83,7 @@ fn a_second_assignment_replaces_the_prompt_that_was_not_pasted() {
 
     let assign = json!({"name":"tab","brief":"Once more","requestId":"3"});
     let reply = ask(&mut host, "agent_assign", assign.clone()).unwrap();
-    assert!(reply["prompt"].as_str().unwrap().starts_with("Once more"));
+    assert!(reply["prompt"].as_str().unwrap().contains("Once more"));
 
     // Other work, another agent and a prompt that was pasted go the usual way.
     let other = |change: Value| {
@@ -100,20 +101,69 @@ fn a_second_assignment_replaces_the_prompt_that_was_not_pasted() {
 }
 
 #[test]
-fn only_a_prompt_the_person_pastes_says_what_done_means() {
-    let settings = settings();
-    let brief = |provider: &str, args: Value, stored| {
+fn every_brief_says_what_done_means_once() {
+    let brief = |args: Value, stored| {
         let mut args = args;
-        add_done_means(&mut args, provider, &settings, stored);
+        add_done_means(&mut args, stored);
         args["brief"].as_str().unwrap().to_owned()
     };
     let given = json!({"brief":"Do it","doneMeans":"Tests pass"});
+    let said = "Do it\n\nDone means: Tests pass";
+    assert_eq!(brief(given, Some("Old")), said);
+    assert_eq!(brief(json!({"brief":"Do it"}), Some("Tests pass")), said);
+    assert_eq!(brief(json!({"brief":said}), Some("Tests pass")), said);
+    assert_eq!(brief(json!({"brief":"Do it"}), None), "Do it");
+}
+
+#[test]
+fn a_request_without_a_task_or_done_means_says_what_is_missing() {
+    let missing = |args: Value, stored| {
+        let error = check_brief(&args, stored).err()?;
+        let told: Value = serde_json::from_str(error.strip_prefix("incomplete_brief:")?).unwrap();
+        assert!(told["advice"].as_str().unwrap().contains("Nothing started"));
+        Some(told["missing"].clone())
+    };
     assert_eq!(
-        brief("pi", given.clone(), Some("Old")),
-        "Do it\n\nDone means: Tests pass"
+        missing(json!({"brief":" "}), None),
+        Some(json!(["brief", "doneMeans"]))
     );
-    assert_eq!(brief("codex", given, None), "Do it");
-    assert_eq!(brief("pi", json!({"brief":"Do it"}), None), "Do it");
+    assert_eq!(
+        missing(json!({"brief":"Do it","doneMeans":""}), Some(" ")),
+        Some(json!(["doneMeans"]))
+    );
+    assert_eq!(missing(json!({"brief":"Do it"}), Some("Tests pass")), None);
+    let given = json!({"brief":"Do it","doneMeans":"Tests pass"});
+    assert_eq!(missing(given, None), None);
+}
+
+#[test]
+fn a_worker_is_told_who_else_works_in_its_space_now() {
+    let (mut host, task) = waiting();
+    for (id, space, report) in [
+        ("me", "s", None),
+        ("done", "s", Some("done")),
+        ("asks", "s", Some("question")),
+        ("far", "other", None),
+    ] {
+        let mut run = live(space);
+        run.name = id.into();
+        if let Some(state) = report {
+            run.set_report_state("x", None, Some(state));
+        }
+        host.live.insert(id.into(), run);
+    }
+    let epoch = host.live["r"].epoch;
+    let told = beside(
+        &host.live,
+        &host.tasklists,
+        &settings(),
+        ("s", epoch),
+        &["me"],
+    );
+    let name = |id: &str| host.live[id].name.clone();
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[0].starts_with(&format!("{} (", name("asks"))));
+    assert!(told[1].starts_with(&format!("{} (pi, #{task} ", name("r"))));
 }
 
 #[test]
@@ -198,7 +248,6 @@ fn a_worker_that_tyller_gives_its_task_reports_itself() {
 #[test]
 fn a_closed_tab_before_the_paste_is_no_failure() {
     let (mut host, task) = waiting();
-    host.live.get_mut("r").unwrap().seen_freebuff = true;
     host.retire("r");
     let listed = host.tasklists.task("s", task).unwrap();
     assert!(listed

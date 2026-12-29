@@ -87,8 +87,7 @@ pub(in super::super) fn admit_auto(
     if clean_only
         && (!matches!(ctx.op, "agent_spawn" | "agent_assign")
             || !ctx.meta.env.is_local()
-            || ctx.followup_ends_live
-            || member.provider == tyller_state::settings::FREEBUFF)
+            || ctx.followup_ends_live)
     {
         return None;
     }
