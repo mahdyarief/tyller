@@ -8,10 +8,12 @@ export function ReviewAction(props: { review?: TaskReview }) {
     <Show when={props.review}>
       {(review) => (
         <>
-          <span role="status" class="w-full break-words text-koma-dim">{review().note}</span>
+          <Show when={review().note}>
+            <span role="status" class="w-full break-words text-koma-dim">{review().note}</span>
+          </Show>
           <Show when={review().ask}>
             <Button size="sm" class="max-sm:min-h-11 pointer-coarse:min-h-11" disabled={review().busy} onClick={() => review().ask?.()}>
-              Ask Coordinator to review
+              Continue with Coordinator
             </Button>
           </Show>
         </>

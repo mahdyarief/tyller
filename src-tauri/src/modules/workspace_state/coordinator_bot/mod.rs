@@ -245,7 +245,7 @@ mod runner;
 pub(crate) use runner::on_terminate;
 pub(super) use runner::remove;
 pub(super) use runner::wake::delegation;
-pub(crate) use runner::wake::{permissions_changed, recheck, shutdown};
+pub(crate) use runner::wake::{permissions_changed, recheck, remember, shutdown};
 pub(super) use runner::wake::{report as wake_report, signal as wake_signal};
 
 pub fn publish(app: &AppHandle, space: &SpaceKey, change: &ChatChanged) {

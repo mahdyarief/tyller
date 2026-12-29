@@ -4,17 +4,20 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-li
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import TasksPage from "../TasksPage";
-import type { TaskItem, WorkerSession } from "../WorkerPanel";
+import { OpenCoordinator } from "../coordinatorTab";
+import type { Run, TaskItem, WorkerResult, WorkerSession } from "../WorkerPanel";
 import { coordinatorReply } from "./fixtures/coordinator";
 
 const api = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("../coordinator-chat/chatRequest", () => ({ chatRequest: api.request }));
 vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: () => ({ value: undefined }) }));
 
-const review = { task: 2, seq: 8, reviewing: false, paused: false };
-const NAME = "Ask Coordinator to review";
+const review = { task: 2, seq: 8, reviewing: false, paused: false, waiting: false, reason: null };
+const NAME = "Continue with Coordinator";
+const calls = { focus: vi.fn(), openContinue: vi.fn(), openChat: vi.fn() };
 let pending: object[], chat: object, rights: object;
 beforeEach(() => {
+  vi.clearAllMocks();
   pending = [review];
   chat = {};
   rights = {};
@@ -30,16 +33,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function mount(change: Partial<TaskItem> = {}) {
+function mount(change: Partial<TaskItem> = {}, catalog: WorkerResult = {}, live?: Run[]) {
   const [task, setTask] = createSignal<TaskItem>({ id: 2, title: "Fix the page", status: "waiting", revision: 1,
     runs: ["r"], setBy: "tyller", note: "Reported, coordinator checks it", ...change });
   const session = {
     key: "k", props: {}, scope: { spaceId: "a", activationEpoch: 1 }, busy: () => false, error: () => undefined,
-    runs: () => [{ runId: "r", tabId: 7, tabName: "page", provider: "codex", status: "complete", complete: true, revision: 1, report: "Two files changed" }],
-    catalog: () => ({ tasks: [task()] }), confirmStop: () => undefined, continuing: () => undefined,
-    worktreeRoot: () => undefined, focus: vi.fn(),
+    runs: () => live ?? [{ runId: "r", tabId: 7, tabName: "page", provider: "codex", status: "complete", complete: true, revision: 1, report: "Two files changed" }],
+    catalog: () => ({ tasks: [task()], ...catalog }), confirmStop: () => undefined, continuing: () => undefined,
+    worktreeRoot: () => undefined, focus: calls.focus, openContinue: calls.openContinue,
   } as unknown as WorkerSession;
-  render(() => <TasksPage session={session} />);
+  render(() => <OpenCoordinator value={() => calls.openChat}><TasksPage session={session} /></OpenCoordinator>);
   flush();
   return setTask;
 }
@@ -60,7 +63,7 @@ it("asks the Coordinator from the task card and then shows the running review", 
 it.each<[string, object, object, string, "ready" | "disabled" | "none"]>([
   ["the host names a reason", { reason: "Hourly limit reached" }, {}, "Not reviewed yet. Hourly limit reached.", "ready"],
   ["three tries were made", { paused: true }, {}, "Not reviewed yet. Automatic reviews paused after three tries.", "ready"],
-  ["an automatic review follows", { waiting: true }, {}, "The Coordinator reviews it next.", "none"],
+  ["an automatic review follows", { waiting: true }, {}, "Coordinator reviews it next.", "none"],
   ["another reply runs", {}, { activeTurn: "t" }, "Not reviewed yet. The Coordinator is busy with another reply.", "disabled"],
   ["this person may not assign", {}, { canAssign: false }, "Not reviewed yet.", "none"],
 ])("explains the card when %s", async (_, change, snapshot, note, action) => {
@@ -92,4 +95,32 @@ it("reads nothing while no task waits, and hides the action once the task is don
   setTask((task) => ({ ...task, status: "done", revision: 3 }));
   flush();
   expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+});
+
+const gone = (state: string, more: object = {}): WorkerResult => ({ finished: [{ taskId: "r", state, ...more }] });
+const worker = (change: Partial<Run>): Run[] => [{ runId: "r", tabName: "page", provider: "codex", status: "running", revision: 1, canTakeover: false, ...change }];
+it.each<[string, Partial<TaskItem>, WorkerResult, Run[], string, keyof typeof calls]>([
+  ["reported, with no review open", {}, {}, worker({ status: "complete", complete: true }), "Continue with a new worker", "openContinue"],
+  ["needs you without a question", { status: "needs_you", note: "Check it" }, gone("done"), [], "Continue with a new worker", "openContinue"],
+  ["stopped", { note: "Stopped" }, gone("stopped"), [], "Continue with a new worker", "openContinue"],
+  ["ended", { note: "Ended" }, gone("ended"), [], "Continue with a new worker", "openContinue"],
+  ["failed, with its tab open", { note: "Failed" }, {}, worker({ status: "failed", tabId: 7 }), "Open tab", "focus"],
+  ["failed and gone", { note: "Failed" }, gone("failed"), [], "Open Coordinator", "openChat"],
+  ["resumable after a restart", { note: "Open the worker tab" }, gone("unknown", { tabId: 9 }), [], "Open tab", "focus"],
+  ["still connected", { note: "Reconnected" }, {}, worker({ tabId: 7 }), "Open tab", "focus"],
+])("gives a task that is %s one clear action", async (_, task, catalog, live, name, call) => {
+  pending = [];
+  mount(task, { canStart: true, ...catalog }, live);
+  const button = await screen.findByRole("button", { name });
+  expect(screen.queryByText(/^Review (task|result)$/)).toBeNull();
+  expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+  fireEvent.click(button);
+  expect(calls[call]).toHaveBeenCalledOnce();
+});
+
+it("offers a new worker only after it knows that no review is open", async () => {
+  mount({}, { canStart: true });
+  expect(screen.queryByRole("button", { name: "Continue with a new worker" })).toBeNull();
+  await screen.findByRole("button", { name: NAME });
+  expect(screen.queryByRole("button", { name: "Continue with a new worker" })).toBeNull();
 });

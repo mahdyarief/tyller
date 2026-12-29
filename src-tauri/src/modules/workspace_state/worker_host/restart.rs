@@ -72,6 +72,27 @@ fn outcome(node: Option<&PaneNode>, attached: bool, settings: &Settings) -> (Sta
     }
 }
 
+impl Workers {
+    /// Names the tab of a worker lost in a restart while it is still open, so
+    /// that its task can lead there.
+    pub(super) fn show_lost_tabs(&self, model: &Workspace, space: &str, response: &mut Value) {
+        for row in response["finished"].as_array_mut().into_iter().flatten() {
+            let lost = self
+                .tasks
+                .finished(space)
+                .iter()
+                .find(|t| t.state == "unknown" && row["taskId"] == t.task_id.as_str());
+            if let Some((tab, leaf, _)) = lost.and_then(|t| t.pane) {
+                if terminal_leaf(model, tab, leaf)
+                    .is_some_and(|(term, owner)| !term.private && owner.id == space)
+                {
+                    row["tabId"] = json!(tab);
+                }
+            }
+        }
+    }
+}
+
 /// A worker that is gone needs a decision, like one that exits while Tyller runs.
 fn event(name: &str, status: Status, note: &str) -> String {
     match status {
@@ -200,4 +221,43 @@ fn a_lost_worker_is_reported_as_exited_and_a_resumable_one_is_not() {
         event("oak", Status::Waiting, "Reconnected."),
         "Reconnected."
     );
+}
+
+#[test]
+fn only_a_lost_worker_whose_tab_is_still_open_names_it() {
+    use tyller_state::workspace::{TabKind, WorkspaceCommand};
+    let mut model = Workspace::new();
+    let (name, root, env) = ("A".into(), None, Default::default());
+    model
+        .apply(WorkspaceCommand::CreateSpace { name, root, env }, 1.)
+        .unwrap();
+    let space = model.active_id().unwrap().to_owned();
+    let open = model.spaces().iter().find(|s| s.meta.id == space).unwrap();
+    let (tab, leaf) = open
+        .tabs
+        .iter()
+        .find_map(|t| match &t.kind {
+            TabKind::Terminal(term) => Some((t.id, term.tree.leaf_ids()[0])),
+            _ => None,
+        })
+        .unwrap();
+    let entry = |id: &str, state: &str, tab: u32| {
+        json!({"pane": [tab, leaf, 9], "taskId": id, "title": id, "tabName": id,
+            "provider": "codex", "state": state, "startedAt": 1, "endedAt": 2})
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tasks.json");
+    let saved = json!({"tasks": [entry("lost", "running", tab),
+        entry("closed", "running", tab + 100), entry("done", "done", tab)]});
+    std::fs::write(&path, saved.to_string()).unwrap();
+    let mut host = Workers::default();
+    host.tasks.ensure(&space, path);
+    let rows = |space: &str| {
+        let ids = ["lost", "closed", "done"].map(|id| json!({"taskId": id}));
+        let mut response = json!({ "finished": ids });
+        host.show_lost_tabs(&model, space, &mut response);
+        [0, 1, 2].map(|i| response["finished"][i]["tabId"].as_u64())
+    };
+    assert_eq!(rows(&space), [Some(u64::from(tab)), None, None]);
+    assert_eq!(rows("other"), [None, None, None]);
 }

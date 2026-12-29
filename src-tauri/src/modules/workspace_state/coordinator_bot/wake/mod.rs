@@ -6,7 +6,7 @@ pub(in super::super) use look::look;
 mod scheduler;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
-pub(crate) use scheduler::{permissions_changed, shutdown};
+pub(crate) use scheduler::{permissions_changed, remember, shutdown};
 pub(in super::super::super) use scheduler::{report, signal};
 
 pub(super) fn finish(

@@ -1,7 +1,8 @@
-import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, useContext } from "solid-js";
 import { agentName } from "./AgentSelect";
 import { reviewing } from "./ApprovalBar";
 import { approvalLabel, MAX_WORKERS } from "./approveGroup";
+import { OpenCoordinator } from "./coordinatorTab";
 import { pasteHint } from "./PasteText";
 import { startReason } from "./StartWait";
 import type { TaskItemRowProps } from "./TaskItemRow";
@@ -260,7 +261,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       run,
     };
   }
-  const openTabId = () => liveRun()?.tabId ?? newest()?.tabId;
+  const openTabId = () => liveRun()?.tabId ?? newest()?.tabId ?? lastFinished()?.tabId;
   const canContinue = () => {
     if (!props.onContinue || liveRun()) return false;
     const draft = session.continuing();
@@ -268,6 +269,19 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (retry && (!newest()?.canRetry || newest()?.runId !== retry)) return false;
     return canFollowUp(newest(), lastFinished()?.state);
   }
+  const continueLabel = () => newest()?.canRetry ? "Retry in existing tab" : "Continue with a new worker";
+  /** The one thing to do for a task that waits for the person and asks nothing. */
+  const openChat = useContext(OpenCoordinator);
+  const nextStep = (): { label: string; run: () => void } | undefined => {
+    const { status, reason } = task();
+    if ((status !== "waiting" && status !== "needs_you") || reason || asking() || waitingBrief()) return;
+    if (newest()?.recipient === "coordinator" || session.continuing()?.row === `task:${task().id}`) return;
+    if (canContinue()) return { label: continueLabel(), run: () => props.onContinue?.(rowData()) };
+    const tab = openTabId();
+    if (tab !== undefined) return { label: "Open tab", run: () => session.focus(tab) };
+    const chat = openChat();
+    return chat && { label: "Open Coordinator", run: chat };
+  };
   const hasActions = () =>
     openTabId() !== undefined ||
     !!stopRun() ||
@@ -332,6 +346,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     pill,
     quiet,
     nextAction,
+    nextStep,
+    continueLabel,
     focusDecision() {
       const tab = nextAction()?.tab;
       if (tab != null) session.focus(tab);

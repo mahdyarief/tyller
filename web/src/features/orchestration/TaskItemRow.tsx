@@ -188,7 +188,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
                   {action("Stop worker", stopRun, stopWorker)}
                   {action("Take over", () => newest()?.canTakeover ? newest() : undefined, run => move("takeover", run))}
                   {action("Return to coordinator", () => newest()?.canReturn ? newest() : undefined, run => move("returnRun", run))}
-                  {action(() => newest()?.canRetry ? "Retry in existing tab" : "Continue with a new worker",
+                  {action(rowState.continueLabel,
                     () => canContinue() ? true : undefined, () => props.onContinue?.(rowData()))}
                 </>
               )}
@@ -203,7 +203,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
         <span class="truncate">{meta()}</span>
       </p>
       <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
-      <Show when={!waiting(task()) && !(props.review && awaitingReview(task())) && noteText()}>
+      <Show when={!waiting(task()) && !(props.review?.note && awaitingReview(task())) && noteText()}>
         {(text) => (
           <ClampedText
             data-task-note=""
@@ -374,7 +374,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       <div class="flex min-w-0 flex-wrap items-center gap-2 [&:not(:has(span,button))]:hidden">
         <Show when={!waiting(task())}>
           <ReviewAction review={props.review} />
-          <TaskNextAction row={rowState} opened={props.opened} />
+          <TaskNextAction row={rowState} review={props.review} opened={props.opened} />
         </Show>
         <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
           <Button size="sm" variant="outline" onClick={() => {
