@@ -53,6 +53,43 @@ fn granted_roots(app: &AppHandle, label: &str, write: bool) -> Result<Option<Vec
     Ok(Some(access.granted_space_roots(&scope)))
 }
 
+/// A pull request that a task links to, only of the repository of its folder.
+/// It blocks, and the caller has checked who may ask.
+pub(crate) fn read_pull(app: &AppHandle, folder: &str, link: &str) -> Result<(u32, GithubItem)> {
+    let github = GITHUB.get_or_init(Github::default);
+    let registry = app.state::<WorkspaceRegistry>();
+    let repo = github.discover(&registry, folder, &WorkspaceEnv::Local, None)?;
+    let number = pull_number(&repo, link).ok_or(GithubProblem::NotFound)?;
+    Ok((number, github.item(&repo, number, None)?))
+}
+
+fn pull_number(repo: &GithubRepo, link: &str) -> Option<u32> {
+    let own = format!("https://{}/{}/{}/pull/", repo.host, repo.owner, repo.name);
+    let number = match link.get(..own.len()) {
+        Some(start) if start.eq_ignore_ascii_case(&own) => &link[own.len()..],
+        _ => link.strip_prefix('#')?,
+    };
+    number.parse().ok()
+}
+
+#[test]
+fn a_link_is_read_only_in_the_repository_of_its_folder() {
+    let repo = GithubRepo {
+        host: "github.com".into(),
+        owner: "o".into(),
+        name: "r".into(),
+    };
+    for (link, number) in [
+        ("https://github.com/O/r/pull/12", Some(12)),
+        ("#7", Some(7)),
+        ("https://github.com/o/other/pull/12", None),
+        ("https://github.com/o/r/pull/12/files", None),
+        ("1234567", None),
+    ] {
+        assert_eq!(pull_number(&repo, link), number, "{link}");
+    }
+}
+
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce(&Github) -> Result<T> + Send + 'static,
 ) -> Result<T> {

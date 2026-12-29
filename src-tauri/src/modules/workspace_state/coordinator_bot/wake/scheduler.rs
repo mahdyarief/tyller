@@ -1,5 +1,6 @@
 //! No timers while idle, except one per Space with scheduled looks on. The worker lock can post a hint, never acquire a writer.
 use super::*;
+use crate::modules::workspace_state::worker_host;
 
 struct Watch {
     slot: std::sync::Weak<Mutex<Option<Writer>>>,
@@ -97,11 +98,11 @@ pub(super) fn tell(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Sets or ends the reminder of one task for a person.
-pub(in super::super::super) fn remind(
+/// One change by a person, with the rights checked again under the lock.
+fn change(
     app: &AppHandle,
     c: Context,
-    ask: Reminding,
+    apply: impl FnOnce(&mut Writer, &dyn Host, &Context) -> Result<(), String>,
 ) -> Result<ChatReply, String> {
     let (id, by) = (c.space.id.clone(), Principal::from(&c));
     // The usual entry opens the journal and replaces a writer of an older Space.
@@ -113,12 +114,43 @@ pub(in super::super::super) fn remind(
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     let w = guard.as_mut().ok_or(STALE)?;
     let c = by.context(w);
-    w.set_reminder(&*host, &c, ask, now())?;
+    apply(w, &*host, &c)?;
     register(&slot, w, &host, false);
     let (space, change) = (w.space.clone(), w.refresh()?);
     drop(guard);
     host.notify(&space, &change);
     Ok(ChatReply::Changed { change })
+}
+
+/// Sets or ends the reminder of one task for a person.
+pub(in super::super::super) fn remind(
+    app: &AppHandle,
+    c: Context,
+    ask: Reminding,
+) -> Result<ChatReply, String> {
+    change(app, c, |w, host, c| w.set_reminder(host, c, ask, now()))
+}
+
+/// Asks GitHub once, for a person and without holding the chat.
+pub(in super::super::super) fn read_pull(
+    app: &AppHandle,
+    c: Context,
+    ask: PullAsk,
+) -> Result<ChatReply, String> {
+    let action = ChatAction::ReadPull(ask.clone());
+    if !app.current(&c, &action) || !worker_host::has_link(app, &c.space.id, ask.task, &ask.link) {
+        return Err(STALE.into());
+    }
+    let (number, item) = crate::modules::github::commands::read_pull(app, &c.space.root, &ask.link)
+        .map_err(|_| "github_unavailable")?;
+    let pull = item.pull.ok_or("github_unavailable")?;
+    let seen = pr::Seen {
+        number,
+        state: item.state,
+        head: pull.head_sha,
+        checks: pull.checks.map(|checks| checks.state),
+    };
+    change(app, c, |w, host, c| w.note_pull(host, c, ask, seen, now()))
 }
 
 fn look_due(id: &str, due: u64) -> Result<(), String> {

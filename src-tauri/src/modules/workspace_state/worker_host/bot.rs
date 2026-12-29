@@ -165,6 +165,15 @@ pub(in super::super) fn answer_task(
     })
 }
 
+/// Whether the task of this Space names this commit or pull request.
+pub(in super::super) fn has_link(app: &AppHandle, space: &str, task: u32, link: &str) -> bool {
+    app.state::<Mutex<Workers>>().lock().is_ok_and(|host| {
+        host.tasklists
+            .task(space, task)
+            .is_some_and(|t| t.links.iter().any(|known| known == link))
+    })
+}
+
 /// The task of a chat request that ended without one.
 pub(in super::super) fn track_request(
     app: &AppHandle,

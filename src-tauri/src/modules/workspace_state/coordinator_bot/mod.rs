@@ -71,6 +71,7 @@ fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
         | ChatAction::AssignWake { .. }
         | ChatAction::Look(_)
         | ChatAction::Remind(_)
+        | ChatAction::ReadPull(_)
         | ChatAction::Policy { .. } => pref.is_some_and(|p| p.enabled),
         _ => pref.is_none_or(|p| p.enabled),
     }
@@ -96,6 +97,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::ContinueWorker { .. }
             | ChatAction::InstructTask(_)
             | ChatAction::Remind(_)
+            | ChatAction::ReadPull(_)
             | ChatAction::AssignWake { .. }
             | ChatAction::AddImage { .. }
             | ChatAction::ContinueReply { .. }
@@ -124,6 +126,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
                 && !ask.text.trim().is_empty()
                 && ask.text.len() <= 6000
         }
+        ChatAction::ReadPull(ask) => ask.task > 0 && ask.link.len() <= 512,
         ChatAction::Remind(ask) => ask.task > 0 && ask.reason.len() <= 1024,
         ChatAction::MemoryRead { document, .. } => valid_id(document),
         ChatAction::MemorySave {
@@ -229,6 +232,7 @@ pub(crate) async fn dispatch(
         access::check(&app, &context, &request.action)?;
         let mut reply = match request.action {
             ChatAction::Look(edit) => runner::wake::look(&app, context, edit)?,
+            ChatAction::ReadPull(ask) => runner::wake::read_pull(&app, context, ask)?,
             ChatAction::Remind(ask) => runner::wake::remind(&app, context, ask)?,
             action => runner::execute(&app, context, action)?,
         };

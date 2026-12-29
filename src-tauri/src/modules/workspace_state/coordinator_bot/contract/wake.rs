@@ -8,6 +8,8 @@ pub struct WakeStatus {
     pub look: Option<LookStatus>,
     #[specta(optional)]
     pub reminders: Option<Vec<ReminderStatus>>,
+    #[specta(optional)]
+    pub pulls: Option<Vec<PullStatus>>,
     pub enabled: bool,
     pub hourly: u32,
     pub daily: u32,
@@ -29,6 +31,27 @@ pub struct ReminderStatus {
     pub told: Option<u64>,
     /// The owner set it. Otherwise the Coordinator promised it.
     pub by_owner: bool,
+}
+
+/// A pull request as GitHub showed it at `at`, in Unix seconds.
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PullStatus {
+    pub task: u32,
+    pub link: String,
+    pub number: u32,
+    pub state: crate::modules::github::GithubState,
+    pub head: String,
+    pub checks: Option<crate::modules::github::GithubCheckState>,
+    pub at: u64,
+}
+
+/// A person asks GitHub about a pull request that the task links to.
+#[derive(Clone, Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PullAsk {
+    pub task: u32,
+    pub link: String,
 }
 
 /// `due` 0 ends the reminder of the task.

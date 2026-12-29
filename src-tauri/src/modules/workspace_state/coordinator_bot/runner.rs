@@ -264,9 +264,10 @@ impl Writer {
                     false,
                 ));
             }
-            ChatAction::Look(_) | ChatAction::Remind(_) | ChatAction::AnswerTask { .. } => {
-                self.change.generation
-            }
+            ChatAction::Look(_)
+            | ChatAction::Remind(_)
+            | ChatAction::ReadPull(_)
+            | ChatAction::AnswerTask { .. } => self.change.generation,
             ChatAction::AddImage { generation, .. }
             | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }

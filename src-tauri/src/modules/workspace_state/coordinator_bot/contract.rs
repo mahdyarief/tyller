@@ -61,6 +61,7 @@ pub enum ChatAction {
     },
     Look(LookRequest),
     Remind(Reminding),
+    ReadPull(PullAsk),
     InstructTask(Instruction),
     Snapshot {},
     Updates {

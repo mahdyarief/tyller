@@ -7,8 +7,8 @@ mod scheduler;
 use principal::Principal;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
-pub(in super::super) use scheduler::remind;
 pub(crate) use scheduler::{permissions_changed, remember, shutdown};
+pub(in super::super) use scheduler::{read_pull, remind};
 pub(in super::super::super) use scheduler::{report, signal};
 
 pub(super) fn finish(
@@ -51,6 +51,7 @@ pub(super) fn finish(
 pub(in super::super::super) mod delegation;
 mod follow;
 pub(crate) use follow::OWNER;
+pub(super) mod pr;
 mod principal;
 mod reconcile;
 mod reminder;
@@ -79,6 +80,8 @@ pub(super) struct State {
     look: look::Look,
     #[serde(default)]
     pub(super) reminders: reminder::Reminders,
+    #[serde(default)]
+    pulls: pr::Pulls,
     activation: u64,
     owner: Option<Principal>,
     hourly: u32,
@@ -116,6 +119,7 @@ impl State {
             follow: Default::default(),
             look: Default::default(),
             reminders: Default::default(),
+            pulls: Default::default(),
             activation: c.activation,
             owner: None,
             hourly: 12,
@@ -138,6 +142,7 @@ impl State {
                 state.spent = saved.spent;
                 // The tasks stay too, so what was promised on them still holds.
                 state.reminders = saved.reminders;
+                state.pulls = saved.pulls;
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err(BLOCKED.into()),
@@ -194,6 +199,7 @@ impl State {
             follow: Some(follow),
             look: Some(self.look.status(host, engine)),
             reminders: Some(self.reminders.status()),
+            pulls: Some(self.pulls.status()),
             enabled: self.owner.is_some(),
             hourly: self.hourly,
             daily: self.daily,
