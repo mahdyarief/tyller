@@ -100,6 +100,12 @@ with tempfile.TemporaryDirectory() as d:
     exec(source)
     cmd,_=command(True,False)
     assert cmd[-2:]==['/bin/pkg/dist/index.mjs','acp']
+    (root/'rules').mkdir()
+    with_rules,_=command(True,False)
+    assert with_rules[-4:]==['/bin/pkg/dist/index.mjs','--mod','/etc/tyller/rules.mjs','acp']
+    i=with_rules.index('/etc/tyller')
+    assert with_rules[i-2:i]==['--ro-bind',str(root/'rules')]
+    assert command(True,True)[0][-2:]==['/bin/pkg/dist/index.mjs','--version']
     assert cmd[cmd.index(PACKAGE)-1]=='--ro-bind'
     rules=json.loads((root/'settings.json').read_text())['permissions']
     assert rules['defaultMode']=='dont-ask' and rules['allow']==['mcp__tyller__*']

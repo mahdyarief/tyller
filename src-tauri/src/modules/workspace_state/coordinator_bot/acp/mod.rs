@@ -12,9 +12,11 @@ use std::{
 };
 
 mod activity;
+use activity::update;
 mod client;
 mod commandcode;
 mod effort;
+mod rules;
 const INVALID: &str = "invalid_engine_response";
 const DENIED: &str = "engine_operation_denied";
 const STALE: &str = "model_unavailable";
@@ -57,42 +59,32 @@ pub(super) fn open_prompt(
     context: String,
     input: super::engine::Prompt,
 ) -> Result<Box<dyn Stream>, String> {
+    if engine == ChatEngine::CommandCode {
+        // The supervisor mounts the folder and passes the mod.
+        rules::write(dir.path(), &context)?;
+    }
     let mut cmd = Command::new(program);
     cmd.current_dir(dir.path().join("work"));
-    let text = json!({"context":context,"user":input.text}).to_string();
-    Ok(Box::new(Session::open(
-        engine,
-        cmd,
-        bridge,
-        Some(dir),
-        model,
-        Some(super::engine::Prompt {
-            effort: input.effort,
-            text,
-            images: input.images,
-        }),
-    )?))
+    let mut session = Session::open(engine, cmd, bridge, Some(dir), model, Some(input))?;
+    session.context = Some(context);
+    Ok(Box::new(session))
 }
 
 pub(super) fn full(
     engine: ChatEngine,
-    cmd: Command,
+    mut cmd: Command,
     dir: tempfile::TempDir,
     bridge: Option<Bridge>,
     model: Option<String>,
     context: String,
-    mut input: super::engine::Prompt,
+    input: super::engine::Prompt,
 ) -> Result<Box<dyn Stream>, String> {
-    input.text = json!({"context":context,"user":input.text}).to_string();
-    Ok(Box::new(Session::launch(
-        engine,
-        cmd,
-        bridge,
-        Some(dir),
-        model,
-        Some(input),
-        true,
-    )?))
+    if engine == ChatEngine::CommandCode {
+        cmd.arg("--mod").arg(rules::write(dir.path(), &context)?);
+    }
+    let mut session = Session::launch(engine, cmd, bridge, Some(dir), model, Some(input), true)?;
+    session.context = Some(context);
+    Ok(Box::new(session))
 }
 
 pub(super) fn discover(cmd: Command) -> Result<Vec<ChatModel>, String> {
@@ -156,6 +148,7 @@ struct Session {
     models: Vec<ChatModel>,
     image_capable: bool,
     prompt: Option<super::engine::Prompt>,
+    context: Option<String>,
 }
 
 mod selection;
@@ -220,6 +213,7 @@ impl Session {
             model,
             models: vec![],
             prompt,
+            context: None,
         };
         s.send(
             Phase::Initialize,
@@ -227,6 +221,17 @@ impl Session {
             json!({"protocolVersion":1,"clientCapabilities":{}}),
         )?;
         Ok(s)
+    }
+
+    /// The owner's words alone when the engine holds the rules in its system prompt.
+    fn message(&self, user: &str) -> String {
+        let held = |d: &tempfile::TempDir| rules::loaded(d.path(), self.io.full);
+        match &self.context {
+            Some(context) if !self._dir.as_ref().is_some_and(held) => {
+                json!({"context":context,"user":user}).to_string()
+            }
+            _ => user.to_owned(),
+        }
     }
 
     fn send(&mut self, phase: Phase, method: &str, params: Value) -> Result<(), String> {
@@ -373,7 +378,7 @@ impl Session {
                     return Err("images_unsupported".into());
                 }
                 self.io.image_bytes = input.allowance();
-                let mut prompt = vec![json!({"type":"text","text":input.text})];
+                let mut prompt = vec![json!({"type":"text","text":self.message(&input.text)})];
                 for image in input.images {
                     prompt.push(json!({"type":"image","data":image.data,"mimeType":image.mime}));
                 }
@@ -405,24 +410,6 @@ impl Session {
         }
         Ok(None)
     }
-}
-
-fn update(u: &Value, bridge: bool, paragraph: &mut u64) -> Result<Option<Event>, String> {
-    Ok(match u["sessionUpdate"].as_str().ok_or(INVALID)? {
-        "agent_message_chunk" if u["content"]["type"] == "text" => Some(Event::Delta {
-            item: format!("answer-{paragraph}"),
-            text: u["content"]["text"].as_str().ok_or(INVALID)?.into(),
-        }),
-        "usage_update" | "plan" => Some(Event::Activity("working")),
-        "agent_thought_chunk" => Some(Event::Activity("thinking")),
-        "tool_call" if bridge => {
-            *paragraph += 1;
-            Some(Event::tool(&u["title"]))
-        }
-        "tool_call_update" if bridge => Some(Event::tool(&u["title"])),
-        "tool_call" | "tool_call_update" => return Err(DENIED.into()),
-        _ => None,
-    })
 }
 
 impl Stream for Session {

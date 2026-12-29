@@ -5,7 +5,7 @@ use std::{fs, time::Duration};
 // A fake process acknowledges the prompt only after decoding both strings.
 // Repeated escapes stress the nested JSON frame on ACP.
 const FAKE: &str = r#"#!/usr/bin/python3 -I
-import json,sys
+import json,os,sys
 def read(): return json.loads(input())
 def send(**v): print(json.dumps(v),flush=True)
 def reply(i,**r): send(jsonrpc='2.0',id=i,result=r)
@@ -36,11 +36,19 @@ else:
     read()
     reply(1,protocolVersion=1,agentCapabilities={})
     read()
+    full='--mod' in sys.argv
+    rules=os.path.dirname(sys.argv[2]) if full else '../rules'
+    if full and model.startswith('recursive/'): open(rules+'/loaded','w').close()
     options=[dict(id='model',currentValue=model,options=[dict(value=model)])]
     reply(2,sessionId='fixture',configOptions=options)
     assert read()['method']=='session/set_config_option'
     reply(3,configOptions=options)
-    assert json.loads(read()['params']['prompt'][0]['text'])==dict(context=context,user=user)
+    text=read()['params']['prompt'][0]['text']
+    # The first CommandCode model stands for a version that loads mods.
+    if model.startswith('recursive/'):
+        assert text==user and open(rules+'/rules.txt',newline='').read()==context
+    else:
+        assert json.loads(text)==dict(context=context,user=user)
     reply(4,stopReason='end_turn')
 "#;
 
@@ -53,9 +61,13 @@ fn full_and_limited_deliver_maximum_context_intact() {
         (ChatEngine::OpenCode, "opencode/example"),
         (ChatEngine::Kilo, "kilo/kilo-auto/free"),
         (ChatEngine::CommandCode, "recursive/flint-v1.1:free"),
+        (ChatEngine::CommandCode, "older/version"),
         (ChatEngine::Antigravity, "gemini-model"),
     ] {
         for full in [false, true] {
+            if !full && model == "older/version" {
+                continue; // Limited runs only the verified version.
+            }
             let bin = tempfile::tempdir().unwrap();
             let program = bin.path().join("fake");
             fs::write(&program, FAKE.replace("MODEL", model)).unwrap();

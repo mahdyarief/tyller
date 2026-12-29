@@ -23,6 +23,8 @@ const labels = new Map<string, [string, string]>([
 // The agent's own tools. Whether one succeeded is not recorded.
 const native: Record<string, string> = {
   tool: "Use a tool",
+  codemode: "Use a tool",
+  search_tools: "Find a tool",
   Read: "Read file",
   read_file: "Read file",
   Write: "Write file",

@@ -162,7 +162,8 @@ def command(confined, probe):
         if not probe and args != ['acp']:
             sys.exit(2)
         env['NODE_USE_ENV_PROXY'] = '1'
-        args = ['/bin/pkg/dist/index.mjs', '--version' if probe else 'acp']
+        rules = [] if probe or not (root / 'rules').is_dir() else ['--mod', '/etc/tyller/rules.mjs']
+        args = ['/bin/pkg/dist/index.mjs', *rules, '--version' if probe else 'acp']
     elif ENGINE == 'antigravity':
         if not probe and args != ['acp']:
             sys.exit(2)
@@ -231,6 +232,8 @@ def command(confined, probe):
         user = root / 'config.json'
         user.write_text(json.dumps({'imageVisionEnabled': False, 'tasteLearning': False}))
         cmd.extend(['--ro-bind', str(user), '/home/test/.commandcode/config.json'])
+        if rules:  # The guard lets the engine read /etc, not a new root folder.
+            cmd.extend(['--ro-bind', str(root / 'rules'), '/etc/tyller'])
         if not probe:
             (root / 'commandcode-images.json').write_text(json.dumps(commandcode_inputs(PACKAGE)))
         config.write_text(json.dumps({'tasteLearning': False, 'permissions': {

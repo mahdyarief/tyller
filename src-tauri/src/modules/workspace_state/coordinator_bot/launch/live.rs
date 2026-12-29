@@ -109,6 +109,34 @@ fn manual_commandcode_image() {
     }
 }
 
+// Limited cannot report whether the mod loaded. Run this for each new version.
+#[test]
+#[ignore = "uses the CommandCode login, run explicitly with owner consent"]
+fn manual_commandcode_rules() {
+    use super::super::acp;
+    assert_eq!(std::env::var("TYLLER_MANUAL_REPLY").as_deref(), Ok("1"));
+    let engine = ChatEngine::CommandCode;
+    let (profile, _) = status(engine).unwrap();
+    assert!(profile.verify());
+    let (program, dir) = profile.stage("confined").unwrap();
+    let model = Some(std::env::var("TYLLER_MANUAL_MODEL").unwrap());
+    let rules = "The project mascot is Amaranth-742.".to_owned();
+    let question =
+        "What is the project mascot? Reply with its name alone, or with unknown. Use no tools.";
+    let mut stream =
+        acp::open_prompt(engine, program, dir, None, model, rules, question.into()).unwrap();
+    let mut answer = String::new();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < deadline {
+        match stream.next(Duration::from_millis(100)).unwrap() {
+            Some(EngineEvent::Delta { text, .. }) => answer.push_str(&text),
+            Some(EngineEvent::Ended(_)) => break,
+            _ => (),
+        }
+    }
+    assert!(answer.contains("Amaranth-742"), "{answer}");
+}
+
 fn vision(engine: ChatEngine, selected: Option<&str>) -> Option<&'static str> {
     use super::super::{acp, engine::Prompt, journal::media::Image};
     use base64::{engine::general_purpose::STANDARD, Engine};

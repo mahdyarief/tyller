@@ -11,9 +11,49 @@ pub(super) struct Tools(
     pub(super) Option<Event>,
 );
 
+/// A script only shows as "codemode". When it calls nothing but Tyller's tools,
+/// name the last one, which is what the script is for.
+fn title(frame: &Value) -> Value {
+    let code = frame["rawInput"]["code"].as_str().unwrap_or_default();
+    let mut calls = code.split("tools.").skip(1).peekable();
+    if frame["title"] != "codemode" || calls.peek().is_none() {
+        return frame["title"].clone();
+    }
+    let names: Option<Vec<&str>> = calls
+        .map(|call| {
+            let end = call.find(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+            let name = &call[..end.unwrap_or(call.len())];
+            name.starts_with("mcp__tyller__").then_some(name)
+        })
+        .collect();
+    names.map_or(frame["title"].clone(), |n| n[n.len() - 1].into())
+}
+
+pub(super) fn update(
+    u: &Value,
+    bridge: bool,
+    paragraph: &mut u64,
+) -> Result<Option<Event>, String> {
+    Ok(match u["sessionUpdate"].as_str().ok_or(INVALID)? {
+        "agent_message_chunk" if u["content"]["type"] == "text" => Some(Event::Delta {
+            item: format!("answer-{paragraph}"),
+            text: u["content"]["text"].as_str().ok_or(INVALID)?.into(),
+        }),
+        "usage_update" | "plan" => Some(Event::Activity("working")),
+        "agent_thought_chunk" => Some(Event::Activity("thinking")),
+        "tool_call" if bridge => {
+            *paragraph += 1;
+            Some(Event::tool(&title(u)))
+        }
+        "tool_call_update" if bridge => Some(Event::tool(&u["title"])),
+        "tool_call" | "tool_call_update" => return Err(DENIED.into()),
+        _ => None,
+    })
+}
+
 // Titles are often the whole command. The kind is a closed list.
 fn step(frame: &Value) -> Event {
-    let mut step = Event::step(&frame["toolCallId"], &frame["title"]);
+    let mut step = Event::step(&frame["toolCallId"], &title(frame));
     if let Event::Step { label, .. } = &mut step {
         if *label == "tool" {
             *label = match frame["kind"].as_str() {
@@ -100,6 +140,32 @@ fn titles_never_expose_arguments_and_updates_keep_the_matching_name() {
         Event::tool(&json!("secret prompt")),
         Event::Activity("tool")
     ));
+}
+
+#[test]
+fn a_script_of_tyller_calls_shows_as_its_last_call() {
+    let name = |code: &str| {
+        let frame = json!({"sessionUpdate":"tool_call","toolCallId":"a","title":"codemode",
+            "rawInput":{"code":code}});
+        assert!(matches!(
+            update(&frame, true, &mut 0),
+            Ok(Some(Event::Tool(_)))
+        ));
+        match step(&frame) {
+            Event::Step { label, .. } => label,
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(
+        name("const a = await tools.mcp__tyller__task_list({});\nawait tools.mcp__tyller__task_update({task:1})"),
+        "task_update"
+    );
+    // Another server's tool can be work outside Tyller, so it is not hidden.
+    assert_eq!(
+        name("await tools.mcp__tyller__task_list({}); await tools.mcp__other__send({})"),
+        "codemode"
+    );
+    assert_eq!(name("text(1)"), "codemode");
 }
 
 #[test]
