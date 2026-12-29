@@ -5,6 +5,8 @@ use super::*;
 mod boundaries;
 #[path = "delivery.rs"]
 mod delivery;
+#[path = "incidents.rs"]
+mod incidents;
 #[path = "next_move.rs"]
 mod next_move;
 #[path = "next_move_limit.rs"]
