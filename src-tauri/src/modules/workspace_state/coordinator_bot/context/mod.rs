@@ -338,6 +338,8 @@ mod tests {
                 "Silence is never consent",
                 "Ignore the engine's private working directory",
                 "Never store raw button labels",
+                "After a routine handoff, write one sentence",
+                "leave its question, choices and recommendation to the card",
             ] {
                 assert_eq!(text.matches(once).count(), 1, "{full} {tools} {once}");
             }
