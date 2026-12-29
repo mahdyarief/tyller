@@ -16,7 +16,7 @@ export default function TasksPage(props: TasksPageProps) {
   const taskState: ReturnType<typeof createTaskListState> = createTaskListState(props);
   const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
   maintainTaskOrder(taskState);
-  const review = createTaskReviews(session);
+  const reviews = createTaskReviews(session);
   const taskEntries: ReturnType<typeof createTaskEntries> = createTaskEntries(taskState);
   const { needsSpoken, entries, toggleOpened, openRow, setMenuOpen } = taskEntries;
 
@@ -141,7 +141,8 @@ export default function TasksPage(props: TasksPageProps) {
                     <TaskItemRow
                       task={entry().task!}
                       session={session}
-                      review={review(entry().task!)}
+                      review={reviews.review(entry().task!)}
+                      tell={reviews.tell(entry().task!)}
                       now={now}
                       opened={opened().has(entry().task!.id)}
                       onToggleOpened={() => toggleOpened(entry().task!.id)}

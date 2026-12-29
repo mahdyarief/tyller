@@ -173,8 +173,13 @@ export type HistoryEntry = {
   title?: string;
   status?: string;
   report?: string;
+  /** What the person last wrote on the task card. */
+  asked?: string;
   exited?: boolean;
 };
+
+// The host starts a message of the person with this line. No worker name holds a break.
+const OWNER = "Owner message\n";
 
 // Host task changes use "title · status", reports use "name · state · message".
 // Keep separators in the report itself and never derive navigation from prose.
@@ -192,9 +197,14 @@ function updateTask(row: HistoryEntry, item: Worker) {
   if (item.run !== row.worker?.run) {
     row.status = undefined;
     row.report = undefined;
+    row.asked = undefined;
     row.exited = false;
   }
   row.worker = item;
+  if (item.summary.startsWith(OWNER)) {
+    row.asked = item.summary.slice(OWNER.length);
+    return;
+  }
   const report = /^(.+?) · (progress|question|failed|done) · ([\s\S]*)$/.exec(
     item.summary,
   );

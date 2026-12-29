@@ -54,6 +54,13 @@ impl Live {
         }
     }
 
+    fn has_message(&self, run_id: &str, request: &str) -> bool {
+        let known = self.inbox.list(run_id).unwrap_or_default();
+        known
+            .iter()
+            .any(|m| m.sender == "user" && m.request_id == request)
+    }
+
     pub(super) fn deliver_message(
         &mut self,
         sender: &str,
@@ -77,5 +84,35 @@ impl Live {
             .deliver(sender, run_id, request, message, file, revision)
             .map_err(failure)?;
         Ok(self.answered())
+    }
+}
+
+impl Workers {
+    /// Gives a working worker the owner's message. The chat Coordinator that
+    /// started it reads the same words when it reviews the report.
+    pub(super) fn tell(
+        &mut self,
+        run_id: &str,
+        request: &str,
+        message: &str,
+        file: (Option<&str>, Option<&str>),
+        revision: Option<u32>,
+    ) -> Result<bool, String> {
+        let run = self.live.get_mut(run_id).ok_or("stale_context")?;
+        // It reads no inbox now, so the message would wait forever.
+        if run.has_reported() {
+            return Err("stale_context".into());
+        }
+        let repeated = run.has_message(run_id, request);
+        let answered = run.deliver_message("user", run_id, request, message, file, revision)?;
+        let board = self.bots.get_mut(&run.space);
+        if let Some(b) = board.filter(|b| !repeated && Some(&b.owner) == run.coordinator.as_ref()) {
+            b.events.push(
+                run_id,
+                self.tasklists.run_task(&run.space, run_id),
+                format!("{}{message}", super::super::coordinator_bot::OWNER),
+            );
+        }
+        Ok(answered)
     }
 }

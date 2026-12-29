@@ -240,3 +240,56 @@ fn new_work_always_gets_something_to_check() {
         240
     );
 }
+
+#[test]
+fn an_owner_message_reaches_the_chat_coordinator_until_the_worker_reports() {
+    use super::super::super::coordinator_bot::{ChatItem, SpaceKey, OWNER};
+    let owner = Owner::Bot(
+        SpaceKey {
+            id: "s".into(),
+            root: "/work".into(),
+        },
+        1,
+    );
+    let mut host = Workers::default();
+    let mut run = live("s");
+    run.coordinator = Some(owner.clone());
+    host.live.insert("r".into(), run);
+    host.live.insert("own".into(), live("s"));
+    host.bots.insert("s".into(), Board::new(owner.clone(), 1));
+    let events = |host: &mut Workers| {
+        let board = host.bots.get_mut("s").unwrap();
+        let batch = board.events.take(std::path::Path::new("/w.json"), &owner);
+        batch.map_or(vec![], |b| b.test_items().to_vec())
+    };
+    let tell = |host: &mut Workers, run: &str, id: &str| {
+        host.tell(run, id, "commit and push", (None, None), None)
+    };
+    tell(&mut host, "r", "one").unwrap();
+    tell(&mut host, "r", "one").unwrap();
+    // A worker of the person has no Coordinator that reviews it.
+    tell(&mut host, "own", "one").unwrap();
+    let sent = events(&mut host);
+    assert!(matches!(&sent[..], [ChatItem::Worker { run, summary, .. }]
+        if run == "r" && *summary == format!("{OWNER}commit and push")));
+
+    for (state, heard) in [("question", true), ("done", false), ("failed", false)] {
+        let run = host.live.get_mut("r").unwrap();
+        run.set_report_state("report", None, Some(state));
+        let sent = tell(&mut host, "r", state);
+        assert_eq!(sent.is_ok(), heard, "{state}");
+        assert_eq!(events(&mut host).len(), usize::from(heard));
+        let row = host_view_row(&host, "r");
+        assert_eq!(
+            row["settled"],
+            if heard { Value::Null } else { json!(true) }
+        );
+    }
+}
+
+fn host_view_row(host: &Workers, id: &str) -> Value {
+    let scope = SpaceScope::new("boot", "s", "host").unwrap();
+    let reply = host.snapshot(&host_view(&scope));
+    let runs = reply["runs"].as_array().unwrap();
+    runs.iter().find(|r| r["runId"] == id).unwrap().clone()
+}

@@ -64,7 +64,7 @@ export default function TaskRow(props: {
   const asks = () => item().state === "question";
   const writes = () => {
     const run = item().run;
-    return run?.canSend && !run.byHand ? run : undefined;
+    return run?.canSend && !run.settled && !run.byHand ? run : undefined;
   };
   const pasteLine = () => pasteStateLine(item().pasteState);
   const reachText = () => {

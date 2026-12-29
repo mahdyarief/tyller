@@ -21,6 +21,7 @@ import { TaskNextAction } from "./TaskNextAction";
 import type { TaskRowData } from "./TaskRowModel";
 import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
+import { type Tell, TellCoordinator } from "./TellCoordinator";
 import { createTaskItemRow } from "./taskItemRowState";
 import type { TaskReview } from "./taskReviews";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
@@ -31,6 +32,7 @@ export type TaskItemRowProps = {
   task: TaskItem;
   session: WorkerSession;
   review?: TaskReview;
+  tell?: Tell;
   now?: number | (() => number);
   opened?: boolean;
   onToggleOpened?: () => void;
@@ -375,6 +377,9 @@ export function TaskItemRow(props: TaskItemRowProps) {
         <Show when={!waiting(task())}>
           <ReviewAction review={props.review} />
           <TaskNextAction row={rowState} review={props.review} opened={props.opened} />
+          <Show when={!writes() && !asking()}>
+            <TellCoordinator title={title()} tell={props.tell} />
+          </Show>
         </Show>
         <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
           <Button size="sm" variant="outline" onClick={() => {
