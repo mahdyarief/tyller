@@ -13,6 +13,7 @@ import { kiloUnavailable, name, rateLimitMessage } from "./Engine";
 import { TaskCard } from "./Events";
 import type { HistoryEntry } from "./history";
 import { type Memory, MemoryRow } from "./Memory";
+import { NextStep, type NextStepActions } from "./NextStep";
 import { directTitle } from "./Policy";
 import { ReplyStats, replyStats } from "./ReplyStats";
 import { action, failureLabel, groupedFailures, turnSteps } from "./steps";
@@ -187,6 +188,8 @@ export function HistoryRow(
     compose?: () => void;
     switchAgent?: () => void;
     memory?: Memory;
+    /** Given only to the newest reply, while a message can be sent. */
+    next?: NextStepActions;
     row: HistoryEntry;
     session?: WorkerSession;
     agents?: Agent[];
@@ -334,6 +337,7 @@ export function HistoryRow(
           </>
         )}
       </Show>
+      <Show when={props.next}>{(actions) => <NextStep row={row()} actions={actions()} />}</Show>
       <Show when={waiting()}>
         <Progress
           agent={agent()}
