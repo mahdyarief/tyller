@@ -78,6 +78,10 @@ pub trait Journal: Send {
             model,
         )
     }
+    /// Takes the words out of every record, and these undos away.
+    fn forget(&mut self, _: &memory::Words, _undos: &[String]) -> Result<(), String> {
+        Err(ERROR.into())
+    }
     fn choices(&self) -> Result<Choices, String> {
         Ok(Choices::default())
     }
@@ -111,11 +115,13 @@ pub trait Journal: Send {
 
 mod closures;
 mod disk;
+mod forget;
 #[cfg(unix)]
 pub(super) mod history;
 pub(super) mod media;
 #[cfg(unix)]
 pub(super) mod mindmap;
+mod page;
 pub(super) mod receipts;
 mod replay;
 pub(super) mod restart;
@@ -275,6 +281,10 @@ impl Journal for Handle {
             .filter(|(old, _, _)| *old == digest)
             .map(|(_, turn, _)| turn.clone()))
     }
+    fn forget(&mut self, words: &memory::Words, undos: &[String]) -> Result<(), String> {
+        let done = self.lock()?.forget(words, undos);
+        done.map_err(|_| ERROR.into())
+    }
     fn choices(&self) -> Result<Choices, String> {
         Ok(self.lock()?.index.choices.clone())
     }
@@ -420,76 +430,6 @@ impl Journal for Handle {
             read_only: w.read_only,
             storage_warning: w.disk.bytes >= WARN_BYTES,
             page: w.page(None)?,
-        })
-    }
-}
-
-impl Writer {
-    fn metadata(&self, activation: u64) -> (ChatEngine, ChatChanged) {
-        (
-            self.index.engine.unwrap_or(registry::DEFAULT),
-            ChatChanged {
-                activation_epoch: activation,
-                generation: self.index.generation,
-                revision: self.index.revision,
-                ..Default::default()
-            },
-        )
-    }
-
-    fn page(&self, before: Option<u64>) -> Result<ChatPage, String> {
-        let mut records = Vec::new();
-        let mut next_before = None;
-        let mut bytes = 64;
-        for (_, pos) in self
-            .index
-            .positions
-            .range(..before.unwrap_or(u64::MAX))
-            .rev()
-        {
-            if records.len() == PAGE_RECORDS || bytes + pos.len > PAGE_BYTES {
-                next_before = records.last().map(|r: &ChatRecord| r.seq);
-                break;
-            }
-            let mut record = self.disk.read(*pos).map_err(|_| ERROR)?;
-            if let ChatItem::Turn {
-                state: TurnState::Queued,
-                reason,
-                ..
-            } = &mut record.item
-            {
-                *reason = None;
-            }
-            if record.source == "tool" {
-                if let ChatItem::EffectStarted { operation }
-                | ChatItem::EffectEnded { operation, .. } = &mut record.item
-                {
-                    if let Some(n) = operation.find(' ') {
-                        operation.truncate(n);
-                    }
-                }
-            }
-            if matches!(record.item, ChatItem::Choice { .. }) {
-                continue;
-            }
-            if let (
-                Some(turn),
-                ChatItem::Assistant {
-                    batch: Some(batch), ..
-                },
-            ) = (&record.turn, &record.item)
-            {
-                if self.index.latest_answer.get(turn) != Some(batch) {
-                    continue;
-                }
-            }
-            bytes += pos.len;
-            records.push(record);
-        }
-        records.reverse();
-        Ok(ChatPage {
-            records,
-            next_before,
         })
     }
 }

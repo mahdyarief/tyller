@@ -86,7 +86,12 @@ export function describe(item: ChatItem_Serialize, label: string) {
 // Replace the whole live tail, including provisional text that disappeared.
 export function latest(previous: ChatPage_Serialize, page: ChatPage_Serialize) {
   const first = page.records[0]?.seq;
+  // Older pages may still hold the words of a note that is forgotten by now.
+  const forgot = page.records.some(({ seq, item }) =>
+    item.kind === "memoryUpdated" && item.change === "forgotten" &&
+    !previous.records.some((r) => r.seq === seq));
   if (
+    forgot ||
     page.nextBefore === null ||
     first === undefined ||
     !previous.records.some((r) => r.seq === first)

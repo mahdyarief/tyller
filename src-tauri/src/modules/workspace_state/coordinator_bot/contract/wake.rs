@@ -10,6 +10,9 @@ pub struct WakeStatus {
     pub reminders: Option<Vec<ReminderStatus>>,
     #[specta(optional)]
     pub pulls: Option<Vec<PullStatus>>,
+    /// Whether old memory notes are tidied automatically.
+    #[specta(optional)]
+    pub tidy: Option<bool>,
     pub enabled: bool,
     pub hourly: u32,
     pub daily: u32,
@@ -92,6 +95,13 @@ pub struct Closure {
 pub struct ClosureLink {
     pub space: String,
     pub task: u32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Tidying {
+    pub enabled: bool,
+    pub generation: u64,
 }
 
 /// `due` 0 ends the reminder of the task.

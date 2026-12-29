@@ -69,6 +69,7 @@ fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
         | ChatAction::Search { .. }
         | ChatAction::MemoryRead { .. } => true,
         ChatAction::ConfigureFollow { .. }
+        | ChatAction::ConfigureTidy(_)
         | ChatAction::ContinueWorker { .. }
         | ChatAction::InstructTask(_)
         | ChatAction::ConfigureWake { .. }
@@ -112,6 +113,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             ChatAction::Stop { .. } => grant.stop,
             ChatAction::MemorySave { .. }
             | ChatAction::MemoryUndo { .. }
+            | ChatAction::ConfigureTidy(_)
             | ChatAction::ConfirmEngine { .. }
             | ChatAction::SelectEngine { .. }
             | ChatAction::ListModels { .. }

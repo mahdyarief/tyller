@@ -275,6 +275,7 @@ impl Writer {
             | ChatAction::MemoryUndo { generation, .. }
             | ChatAction::SendMessage { generation, .. }
             | ChatAction::ConfigureFollow { generation, .. }
+            | ChatAction::ConfigureTidy(Tidying { generation, .. })
             | ChatAction::ContinueWorker { generation, .. }
             | ChatAction::ConfigureWake { generation, .. }
             | ChatAction::AssignWake { generation, .. }
@@ -368,6 +369,7 @@ impl Writer {
             ChatAction::ContinueWorker { .. }
             | ChatAction::InstructTask(_)
             | ChatAction::ConfigureFollow { .. } => return self.follow_action(host, c, action),
+            ChatAction::ConfigureTidy(ask) => return self.configure_tidy(ask.enabled),
             ChatAction::ListModels { engine, .. } => return self.models(host, &c, engine),
             ChatAction::SetChoice {
                 choice_revision,

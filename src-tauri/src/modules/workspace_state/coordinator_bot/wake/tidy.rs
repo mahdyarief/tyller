@@ -19,6 +19,9 @@ pub(super) const RULES: &str = concat!(
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Tidy {
+    /// The owner turned it off for this Space.
+    #[serde(default)]
+    off: bool,
     at: u64,
     /// The notes as they were after the last run. Nobody asks twice about them.
     revision: String,
@@ -26,6 +29,9 @@ pub(super) struct Tidy {
     running: Option<String>,
 }
 impl Tidy {
+    pub(super) fn enabled(&self) -> bool {
+        !self.off
+    }
     pub(super) fn busy(&self) -> bool {
         self.running.is_some()
     }
@@ -75,9 +81,26 @@ impl Writer {
         memory::Document::load(&journal::directory(&self.workspace, &self.space)?, "index")
     }
 
+    pub(in super::super) fn configure_tidy(
+        &mut self,
+        enabled: bool,
+    ) -> Result<(ChatReply, bool), String> {
+        let mut next = self.wake.clone();
+        next.tidy.off = !enabled;
+        // A run that is under way changes nothing any more.
+        next.tidy.running = None;
+        next.save(self)?;
+        self.wake = next;
+        let word = if enabled { "on" } else { "off" };
+        self.notice(format!("Automatic memory tidying {word}"))?;
+        let change = self.refresh()?;
+        Ok((ChatReply::Changed { change }, true))
+    }
+
     /// One turn, reserved on disk before anything starts.
     pub(super) fn tidy_due(&mut self, host: &dyn Host, at: u64) -> Result<Option<Ticket>, String> {
-        if at.saturating_sub(self.wake.tidy.at) < EVERY || self.wake.tidy.busy() {
+        let tidy = &self.wake.tidy;
+        if tidy.off || at.saturating_sub(tidy.at) < EVERY || self.wake.tidy.busy() {
             return Ok(None);
         }
         let c = Principal::Desktop(scheduler::window(&self.space)).context(self);
@@ -100,6 +123,7 @@ impl Writer {
         let mut ticket = self.ticket("tidy", c, RULES, data)?;
         let mut next = self.wake.clone();
         next.tidy = Tidy {
+            off: false,
             at,
             revision: doc.revision.clone(),
             running: Some(ticket.id.clone()),

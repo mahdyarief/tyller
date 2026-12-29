@@ -79,6 +79,7 @@ pub enum ChatAction {
         enabled: bool,
         generation: u64,
     },
+    ConfigureTidy(Tidying),
     ContinueWorker {
         task: u32,
         seq: u64,

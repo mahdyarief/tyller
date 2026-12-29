@@ -8,6 +8,7 @@ use std::path::Path;
 
 #[cfg(unix)]
 mod call;
+mod forget;
 mod tidy;
 #[cfg(unix)]
 pub(in super::super) use call::dispatch;
@@ -52,6 +53,8 @@ pub(super) struct State {
     owner_text: String,
     allowed: bool,
     removed: std::collections::HashSet<String>,
+    /// What this turn made the bot forget. Its reply may still name it.
+    pub(super) forgotten: Vec<memory::Words>,
 }
 
 impl Job {
@@ -250,6 +253,11 @@ impl Writer {
         let bot = false;
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| IO)?;
+        let gone = forget::gone(&old, text, by)?;
+        let forgotten = !gone.is_empty();
+        if forgotten {
+            self.forget(dir, gone)?;
+        }
         let new = old.save(dir, text)?;
         if old.revision == new.revision {
             return Ok(new);
@@ -269,7 +277,7 @@ impl Writer {
             MemoryChange::Undone
         } else if tidied {
             MemoryChange::Tidied
-        } else if removed && added.is_none() {
+        } else if forgotten || (removed && added.is_none()) {
             MemoryChange::Forgotten
         } else if removed || (!index && !old.text.is_empty()) {
             MemoryChange::Corrected
@@ -311,7 +319,7 @@ impl Writer {
         self.memory.persist(dir)?;
 
         let token = match by {
-            _ if undo || old.legacy => String::new(),
+            _ if undo || forgotten || old.legacy => String::new(),
             By::Tidy(run) => run.id.clone(),
             _ => format!("{:032x}", u128::from_be_bytes(bytes)),
         };
@@ -321,6 +329,7 @@ impl Writer {
             "Change undone".into()
         } else if index {
             added
+                .filter(|_| !forgotten)
                 .map(|l| memory::fact(l).to_owned())
                 .unwrap_or_else(|| "Fact removed".into())
         } else {
@@ -462,6 +471,10 @@ impl Writer {
                 "memory_remember" => None,
                 _ => return Err(INVALID.into()),
             };
+            if op == "memory_forget" && !lines.iter().any(|l| memory::fact(l) == value) {
+                self.forget_copy(&dir, value)?;
+                return Ok(json!({"saved":true}));
+            }
             if let Some(prev) = previous {
                 let n = lines.len();
                 lines.retain(|l| memory::fact(l) != prev);

@@ -155,3 +155,29 @@ fn a_message_of_the_owner_ends_a_run_and_keeps_the_notes() {
     assert!(notes(&w).contains(OLD));
     assert_eq!(records(&w)[0].result, "Nothing changed. Stopped");
 }
+
+#[test]
+fn turned_off_it_reserves_nothing_and_stops_a_run_under_way() {
+    let (_d, c, mut w, h) = with_notes(&[NEW, OLD]);
+    let enabled = |w: &Writer| w.wake.status(&*h, &c, ChatEngine::Codex).tidy;
+    assert_eq!(enabled(&w), Some(true), "on until the owner says no");
+    let t = w.tidy_due(&*h, now()).unwrap().unwrap();
+    w.configure_tidy(false).unwrap();
+    let mut w = finish(w, &h, &t, r#"[{"pair":1,"why":"replaced"}]"#);
+    assert!(notes(&w).contains(OLD) && records(&w).is_empty());
+    let spent = w.wake.spent.len();
+    write(&mut w, &c, &[NEW, OLD, RULE].join("\n"));
+    for at in [now(), now() + 90_000, now() + 900_000] {
+        assert!(w.tidy_due(&*h, at).unwrap().is_none());
+    }
+    assert_eq!(w.wake.spent.len(), spent);
+    drop(w);
+    // Also after a restart and when the Space was closed in between.
+    let mut c = c;
+    c.activation = 2;
+    let mut w = open(&c);
+    assert_eq!(w.wake.status(&*h, &c, ChatEngine::Codex).tidy, Some(false));
+    assert!(w.tidy_due(&*h, now() + 90_000).unwrap().is_none());
+    w.configure_tidy(true).unwrap();
+    assert!(w.tidy_due(&*h, now() + 90_000).unwrap().is_some());
+}

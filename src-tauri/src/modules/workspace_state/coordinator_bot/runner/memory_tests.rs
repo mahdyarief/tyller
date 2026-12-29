@@ -326,6 +326,8 @@ fn author_tracks_only_the_saved_revision_and_receipts_classify_changes() {
 
 #[path = "first_run_tests.rs"]
 mod first_run_tests;
+#[path = "forget_tests.rs"]
+mod forget_tests;
 #[cfg(unix)]
 #[path = "history_tests.rs"]
 mod history_tests;

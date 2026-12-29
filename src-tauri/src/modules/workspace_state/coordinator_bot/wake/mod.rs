@@ -4,6 +4,7 @@ mod answers;
 mod comments;
 pub(in super::super) use comments::bound;
 mod check_back;
+mod forget;
 mod look;
 mod tidy;
 pub(in super::super) use look::look;
@@ -223,6 +224,7 @@ impl State {
         WakeStatus {
             follow: Some(self.reviews()),
             look: Some(self.look.status(host, engine)),
+            tidy: Some(self.tidy.enabled()),
             reminders: Some(self.reminders.status()),
             pulls: Some(self.pulls.status()),
             enabled: self.owner.is_some(),

@@ -84,6 +84,12 @@ export function WakeSettings(props: {
         Automatically review delegated worker reports
       </label>}
     </Show>
+    <Show when={status().canManage && status().tidy != null}>
+      <label class="flex items-center gap-2 text-xs">
+        <Switch size="sm" role="checkbox" checked={!!status().tidy} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureTidy", enabled, generation:props.generation})} />
+        Automatically tidy old memory notes
+      </label>
+    </Show>
     <p class="text-xs text-koma-dim">
       {mode()} {left()} automatic {left() === 1 ? "turn" : "turns"} left now. Each review uses one model turn. Workers have their own usage.
     </p>

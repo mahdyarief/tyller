@@ -69,6 +69,17 @@ it("allows the manager to opt out of delegated reviews separately",async()=>{
  await waitFor(()=>expect(request).toHaveBeenCalledWith({kind:"configureFollow",enabled:false,generation:1}));
 });
 
+it("turns automatic tidying off for the Space, and only for a manager", async () => {
+  const request = vi.fn().mockResolvedValue({ kind: "changed" });
+  const status = { tidy: true, enabled: false, paused: null, hourly: 12, daily: 48, hourUsed: 0, dayUsed: 0, canManage: true };
+  const view = render(() => <WakeSettings status={status} canAssign generation={3} disabled={false} request={request} refresh={vi.fn()} />);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Automatically tidy old memory notes", checked: true }));
+  await waitFor(() => expect(request).toHaveBeenCalledWith({ kind: "configureTidy", enabled: false, generation: 3 }));
+  view.unmount();
+  render(() => <WakeSettings status={{ ...status, canManage: false }} canAssign={false} generation={3} disabled={false} request={request} refresh={vi.fn()} />);
+  expect(screen.queryByText("Automatically tidy old memory notes")).toBeNull();
+});
+
 it.each([
   [{ enabled: false, follow: false }, "Off. Reports wait for you."],
   [{ enabled: false, follow: true }, "Each report gets its own review. 9 automatic turns left now."],

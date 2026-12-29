@@ -3,7 +3,7 @@
 //! put back.
 use super::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 const FILE: &str = "memory-tidy.json";
 const RUNS: usize = 30;
@@ -56,6 +56,15 @@ fn words(text: &str) -> HashSet<String> {
         .collect()
 }
 
+fn close(a: &HashSet<String>, b: &HashSet<String>) -> bool {
+    let both = a.intersection(b).count();
+    both > 1 && both * 2 >= a.len().min(b.len())
+}
+
+pub(in super::super) fn alike(a: &str, b: &str) -> bool {
+    close(&words(a), &words(b))
+}
+
 /// Pairs that share at least half of their words, newest first. Everything else
 /// costs no model turn. Only dated notes from before `today` can be the older one.
 pub(in super::super) fn pairs(text: &str, today: &str) -> Vec<Pair> {
@@ -68,11 +77,10 @@ pub(in super::super) fn pairs(text: &str, today: &str) -> Vec<Pair> {
         if *day >= today || rule(fact(older)) {
             continue;
         }
-        let close = notes[..i].iter().find(|(_, later, other)| {
-            let both = own.intersection(other).count();
-            later >= day && both > 1 && both * 2 >= own.len().min(other.len())
-        });
-        if let Some((newer, ..)) = close {
+        let newer = notes[..i]
+            .iter()
+            .find(|(_, later, other)| later >= day && close(own, other));
+        if let Some((newer, ..)) = newer {
             found.push(Pair {
                 older: (*older).into(),
                 newer: (*newer).into(),
@@ -129,6 +137,57 @@ pub(in super::super) fn record(dir: &Path, run: Run) -> Result<(), String> {
     let from = all.len().saturating_sub(RUNS);
     let text = serde_json::to_string(&all[from..]).map_err(|_| IO)?;
     replace(&dir.join(FILE), &text)
+}
+
+pub(in super::super) fn mentions(dir: &Path, words: &Words) -> bool {
+    let gone = runs(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|r| r.gone);
+    gone.into_iter().any(|(p, _)| words.is(fact(&p.older)))
+}
+
+/// Takes forgotten notes out of every record, with the older notes that went
+/// because of them: those said the same or an earlier version of it. Adds them
+/// to `facts` and returns the runs that have nothing left to undo.
+pub(in super::super) fn forget(
+    dir: &Path,
+    facts: &mut BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    let file = dir.join(FILE);
+    let Ok(mut all) = runs(dir) else {
+        // Nobody can tell what a damaged record holds.
+        return disk::remove_file(file)
+            .map(|()| vec![])
+            .map_err(|_| IO.into());
+    };
+    let pairs = || all.iter().flat_map(|r| &r.gone).map(|(p, _)| p);
+    loop {
+        let words = Words::new(facts)?;
+        let older = pairs().filter(|p| words.is(fact(&p.newer)));
+        let more: Vec<_> = older.map(|p| fact(&p.older).to_owned()).collect();
+        let known = facts.len();
+        facts.extend(more);
+        if facts.len() == known {
+            break;
+        }
+    }
+    let words = Words::new(facts)?;
+    let mut empty = vec![];
+    let mut changed = false;
+    for run in &mut all {
+        let had = run.gone.len();
+        run.gone
+            .retain(|(p, _)| words.hide(&p.older).is_none() && words.hide(&p.newer).is_none());
+        changed |= run.gone.len() < had;
+        if had > 0 && run.gone.is_empty() {
+            empty.push(run.id.clone());
+        }
+    }
+    if changed {
+        replace(&file, &serde_json::to_string(&all).map_err(|_| IO)?)?;
+    }
+    Ok(empty)
 }
 
 #[cfg(test)]

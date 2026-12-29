@@ -255,6 +255,9 @@ export default function MemoryEditor(props: {
                 </div>
                 <Show when={id() === "index" && draft() && m.writable()}>
                   <Disclosure summary="Delete a line">
+                    <p class="text-xs text-koma-dim">
+                      After you save, a deleted note is also erased from the chat and cannot be brought back.
+                    </p>
                     <div class="max-h-36 overflow-auto">
                       <For each={draft().split("\n")}>
                         {(line, i) => (
