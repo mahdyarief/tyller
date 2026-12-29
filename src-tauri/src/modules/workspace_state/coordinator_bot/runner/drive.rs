@@ -217,7 +217,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             };
             let reason = match state {
                 // A mark is optional: failing to work it out must not lose the reply.
-                TurnState::Completed if !job.automatic => w
+                TurnState::Completed if !job.automatic && job.review.is_none() => w
                     .untracked(&job, &output.visible_text(false), output.edited)
                     .unwrap_or_default(),
                 _ => reason,

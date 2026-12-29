@@ -26,7 +26,7 @@ function Tile(props: {
       variant="outline"
       aria-pressed={props.pressed ? "true" : "false"}
       class={cn(
-        "h-auto min-h-11 max-w-60 flex-col items-start justify-start gap-0.5 px-2.5 py-1.5 text-[11px] font-normal text-koma-dim",
+        "h-auto max-w-60 flex-col items-start justify-start gap-0.5 px-2.5 py-1.5 text-[11px] font-normal text-koma-dim",
         props.pressed && "border-ring bg-koma-hover",
       )}
       onClick={() => props.onClick()}
