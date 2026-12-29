@@ -277,7 +277,8 @@ export const commands = {
 	taskProjectConfig: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectConfig_Serialize>("task_project_config", { repoRoot, workspace }, options),
 	taskWorktreeList: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskRecord_Serialize[]>("task_worktree_list", { repoRoot, workspace }, options),
 	taskWorktreeInventory: (repoRoot: string, options?: InvokeOptions) => __TAURI_INVOKE<AssignmentRow_Serialize[]>("task_worktree_inventory", { repoRoot }, options),
-	taskWorktreeView: (repoRoot: string, spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeCard_Serialize[]>("task_worktree_view", { repoRoot, spaceId }, options),
+	/**  `None` when the folder is not a Git repository, so nothing can be isolated. */
+	taskWorktreeView: (repoRoot: string, spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeCard_Serialize[] | null>("task_worktree_view", { repoRoot, spaceId }, options),
 	taskWorktreeAction: (repoRoot: string, spaceId: string, request: TreeRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize | null>("task_worktree_action", { repoRoot, spaceId, request }, options),
 	taskWorktreeCreate: (repoRoot: string, request: TaskCreateRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_create", { repoRoot, request, workspace }, options),
 	taskWorktreePrepareArchive: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_prepare_archive", { repoRoot, taskId, workspace }, options),

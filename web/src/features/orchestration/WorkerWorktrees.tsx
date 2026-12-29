@@ -43,6 +43,7 @@ function Worktrees(props: Props) {
   const [tasks, setTasks] = createSignal<Card[]>([]);
   const [checking, setChecking] = createSignal(true);
   const [fresh, setFresh] = createSignal(false);
+  const [noRepo, setNoRepo] = createSignal(false);
   const [selected, setSelected] = createSignal<Card>();
   const [branches, setBranches] = createSignal<GitBranchEntry_Serialize[]>([]);
   let disposed = false;
@@ -63,7 +64,8 @@ function Worktrees(props: Props) {
     try {
       const list = await commands.taskWorktreeView(root, space);
       if (current !== generation) return;
-      setTasks(list);
+      setNoRepo(!list);
+      setTasks(list ?? []);
       setFresh(true);
       setError("");
     } catch (e) {
@@ -199,7 +201,14 @@ function Worktrees(props: Props) {
           Reload
         </Button>
       </header>
-      <Show when={settings.value}>
+      <Show when={noRepo()}>
+        <p class="text-koma-dim">
+          Isolated worktrees need a Git repository, and this folder is not one.
+          Workers can still work here in the shared folder. To isolate work on a
+          project inside it, open that project as its own Space.
+        </p>
+      </Show>
+      <Show when={!noRepo() && settings.value}>
         {(prefs) => (
           <label
             for="worktree-cleanup"
@@ -222,37 +231,39 @@ function Worktrees(props: Props) {
           </label>
         )}
       </Show>
-      <Show when={writable()} fallback={<p>Read only</p>}>
-        <form
-          class="space-y-1.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void create();
-          }}
-        >
-          <label class="block text-[11px]" for="worktree-name">
-            New worktree name · branch from current HEAD
-          </label>
-          <div class="flex gap-1">
-            <input
-              id="worktree-name"
-              type="text"
-              value={name()}
-              onInput={(e) => setName(e.currentTarget.value)}
-              class="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-1 text-xs"
-            />
-            <Button
-              type="submit"
-              size="xs"
-              disabled={busy() || checking() || !name().trim()}
-            >
-              Create worktree
-            </Button>
-          </div>
-        </form>
-        <p class="text-[11px] text-muted-foreground">
-          Copies configured files. Setup scripts stay off.
-        </p>
+      <Show when={!noRepo()}>
+        <Show when={writable()} fallback={<p>Read only</p>}>
+          <form
+            class="space-y-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void create();
+            }}
+          >
+            <label class="block text-[11px]" for="worktree-name">
+              New worktree name · branch from current HEAD
+            </label>
+            <div class="flex gap-1">
+              <input
+                id="worktree-name"
+                type="text"
+                value={name()}
+                onInput={(e) => setName(e.currentTarget.value)}
+                class="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-1 text-xs"
+              />
+              <Button
+                type="submit"
+                size="xs"
+                disabled={busy() || checking() || !name().trim()}
+              >
+                Create worktree
+              </Button>
+            </div>
+          </form>
+          <p class="text-[11px] text-muted-foreground">
+            Copies configured files. Setup scripts stay off.
+          </p>
+        </Show>
       </Show>
       {checking() && <LoadingStatus label="Checking worktrees…" />}
       <Show when={error()}>
@@ -279,7 +290,7 @@ function Worktrees(props: Props) {
         )}
       </Show>
       <section aria-label="Worktree list" class="space-y-2">
-        {fresh() && !tasks().length && "No worktrees yet."}
+        {fresh() && !noRepo() && !tasks().length && "No worktrees yet."}
         <For each={tasks()}>
           {(row) => {
             const status = treeState(row);
@@ -329,7 +340,10 @@ function Worktrees(props: Props) {
                     </p>
                   )}
                 </Show>
-                <Disclosure class="text-koma-dim" summary={<>Folder · {row.path.split(/[\\/]/).pop()}</>}>
+                <Disclosure
+                  class="text-koma-dim"
+                  summary={<>Folder · {row.path.split(/[\\/]/).pop()}</>}
+                >
                   <code>{row.path}</code>
                 </Disclosure>
                 {status.why && <p>{status.why}</p>}
