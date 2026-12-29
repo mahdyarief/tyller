@@ -7,9 +7,9 @@ export type InputContext = {
   clear?: () => void;
   place?: RulesPlace;
   tasks?: () => void;
-  model: () => void;
-  search: () => void;
-  settings: () => void;
+  model?: () => void;
+  search?: () => void;
+  settings?: () => void;
 };
 
 const actions = [

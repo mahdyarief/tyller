@@ -150,17 +150,19 @@ impl Workers {
     }
 }
 
+/// Saves what follows from the change before the change itself is saved.
+pub(in super::super) type Prepare<'a> =
+    &'a mut dyn FnMut(&super::super::task_list::Task) -> Result<(), String>;
+
 pub(in super::super) fn answer_task(
     app: &AppHandle,
     c: &super::super::coordinator_bot::Context,
-    id: u32,
-    revision: u64,
-    text: &str,
-    close: bool,
-    prepare: &mut dyn FnMut(&super::super::task_list::Task) -> Result<(), String>,
+    ask: &super::super::coordinator_bot::TaskAnswer,
+    prepare: Prepare,
 ) -> Result<(), String> {
-    change_list(app, c, "Could not save your answer.", |list, now| {
-        let task = super::super::task_list::answer(list, id, revision, text, close, now)?;
+    change_list(app, c, true, "Could not save your answer.", |list, now| {
+        let (id, close) = (ask.task, ask.close);
+        let task = super::super::task_list::answer(list, id, ask.revision, &ask.text, close, now)?;
         prepare(&task)?;
         Ok((close.then_some(id), ()))
     })
@@ -183,7 +185,7 @@ pub(in super::super) fn track_request(
     since: u64,
     named: Option<u64>,
 ) -> Result<u32, String> {
-    change_list(app, c, "unavailable", |list, now| {
+    change_list(app, c, true, "unavailable", |list, now| {
         Ok((None, record_request(list, request, since, now, named)?))
     })
 }
@@ -231,10 +233,12 @@ pub(in super::super) fn record_request(
 }
 
 /// Changes the list of the chat's Space for its sender and saves it at once.
-/// `change` also names a task it closed.
-fn change_list<T>(
+/// `change` also names a task it closed. Only what a person asks for needs the
+/// rights of that person.
+pub(super) fn change_list<T>(
     app: &AppHandle,
     c: &super::super::coordinator_bot::Context,
+    asked: bool,
     unsaved: &str,
     change: impl FnOnce(&mut super::super::task_list::TaskList, u64) -> Result<(Option<u32>, T), String>,
 ) -> Result<T, String> {
@@ -250,7 +254,7 @@ fn change_list<T>(
         {
             return Err("stale_context".into());
         }
-        if !c.caller.context(app, meta)?.1.allows(Permission::Assign) {
+        if asked && !c.caller.context(app, meta)?.1.allows(Permission::Assign) {
             return Err("not granted".into());
         }
         let path = task_list::tasklist_path(&s.path, &meta.id, &root)?;

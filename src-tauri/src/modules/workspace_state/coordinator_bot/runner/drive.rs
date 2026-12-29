@@ -249,6 +249,7 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 w.selection.revision = w.journal.choices()?.revision;
             }
             w.active = None;
+            w.settle_comments(&*host);
             if resume {
                 let _ = w.continue_reply(&*host, None);
             }

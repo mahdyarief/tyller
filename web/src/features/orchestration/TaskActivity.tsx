@@ -2,12 +2,22 @@ import type { TaskActivity_Serialize as Activity, TaskEntry_Serialize as Entry }
 import { Button } from "@/ui/button";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { ClampedText } from "./ClampedText";
+import { ChatProse } from "./coordinator-chat/ChatMarkdown";
 import { chatRequest } from "./coordinator-chat/chatRequest";
+import TaskComposer from "./coordinator-chat/TaskComposer";
 import { LinkChip } from "./LinkChip";
 import { formatTaskTime } from "./TaskRowModel";
 import { statusLabel } from "./TaskStatus";
 import { readLink } from "./taskLinks";
+import type { WorkerSession } from "./WorkerPanel";
 import type { TaskItem } from "./workerSessionModel";
+
+/** Why a comment has no reply under it. */
+const OPEN: Record<string, string> = {
+  failed: "The Coordinator could not reply. See the chat.",
+  stopped: "The reply was stopped.",
+  interrupted: "The reply was interrupted. See the chat.",
+};
 
 /** How many entries an open task shows at first. */
 const NEWEST = 3;
@@ -28,6 +38,8 @@ export function entryLine(entry: Entry): [who: string, what: string] {
     case "report": return [worker, REPORTS[entry.outcome ?? ""] ?? "reported"];
     case "question": return [who, "asked you"];
     case "answer": return [who, entry.outcome ? "asked for changes" : "answered"];
+    case "comment": return [who, "commented"];
+    case "reply": return [who, "replied"];
     case "links": return [who, "added links"];
     case "status": {
       if (entry.outcome === "checked") return [who, "checked the result and closed it"];
@@ -51,12 +63,22 @@ function Row(props: { entry: Entry; now: number }) {
       </p>
       <Show when={props.entry.text}>
         {(text) => (
-          <Show when={props.entry.kind === "links"} fallback={<ClampedText class="text-koma-fg/80" text={text()} />}>
+          <Show when={props.entry.kind === "links"} fallback={
+            <Show when={props.entry.kind === "reply"} fallback={<ClampedText class="text-koma-fg/80" text={text()} />}>
+              <div class="max-h-48 overflow-y-auto text-koma-fg/80"><ChatProse text={text()} /></div>
+            </Show>
+          }>
             <p class="flex flex-wrap gap-1 pt-0.5">
               <For each={text().split("\n")}>{(link) => <LinkChip link={readLink(link)} />}</For>
             </p>
           </Show>
         )}
+      </Show>
+      <Show when={props.entry.images}>
+        {(count) => <p>{count() === 1 ? "1 image" : `${count()} images`}, in the chat</p>}
+      </Show>
+      <Show when={props.entry.kind === "comment" && props.entry.outcome !== "answered"}>
+        <p role="status">{OPEN[props.entry.outcome ?? ""] ?? "Waiting for the Coordinator…"}</p>
       </Show>
     </li>
   );
@@ -65,7 +87,10 @@ function Row(props: { entry: Entry; now: number }) {
 /** What happened to a task. Read when the task is opened, the newest at the end. */
 export default function TaskActivity(props: {
   task: TaskItem;
-  scope: Parameters<typeof chatRequest>[0];
+  session: WorkerSession;
+  comment?: boolean;
+  /** Moves the focus to the comment each time it changes. */
+  focus?: number;
   now?: number | (() => number);
 }) {
   const [activity, setActivity] = createSignal<Activity>();
@@ -75,7 +100,7 @@ export default function TaskActivity(props: {
   async function load(task = props.task.id) {
     const id = ++serial;
     try {
-      const reply = await chatRequest(props.scope, { kind: "taskActivity", task });
+      const reply = await chatRequest(props.session.scope, { kind: "taskActivity", task });
       if (id !== serial) return;
       if (reply.kind !== "activity") throw Error();
       setActivity(reply.activity);
@@ -113,6 +138,16 @@ export default function TaskActivity(props: {
           Could not load the activity.{" "}
           <Button size="xs" variant="link" class="px-0" onClick={() => void load()}>Try again</Button>
         </p>
+      </Show>
+      <Show when={props.comment}>
+        <div class="pt-2">
+          <TaskComposer scope={props.session.scope} about={`comment/${props.task.id}`} label={`Comment on ${props.task.title}`}
+            placeholder="Comment…" place={props.session.props.rules} limit={6144} focus={props.focus}
+            refused={(e) => String(e).includes("task_closed") ? "This task is closed. Reopen it to comment." : undefined}
+            send={async ({ request, text, images, generation, choiceRevision }) => {
+              await chatRequest(props.session.scope, { kind: "commentTask", task: props.task.id, request, text, images, generation, choiceRevision });
+            }} />
+        </div>
       </Show>
     </section>
   );

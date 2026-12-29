@@ -275,7 +275,7 @@ impl Writer {
         let (Some(request), ChatItem::User { text, .. }) = (&record.request, &record.item) else {
             return Ok(None);
         };
-        if request.starts_with("answer/")
+        if wake::bound(request)
             || text.trim().is_empty()
             || self.task_of(turn, record.seq)?.is_some()
         {

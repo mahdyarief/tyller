@@ -3,6 +3,9 @@
 
 use super::*;
 
+mod comment;
+pub use comment::{comment, comment_ended, Ended};
+
 const MAX_ENTRIES: usize = 80;
 /// As saved. With `MAX_OPEN` tasks this stays well below the file limit.
 const MAX_HISTORY: usize = 16 * 1024;
@@ -22,10 +25,13 @@ pub enum EntryKind {
     Report,
     Question,
     Answer,
+    Comment,
+    Reply,
     Links,
 }
 
-/// `outcome` is the verdict of a closing or an answer, or the state of a report.
+/// `outcome` is the verdict of a closing or an answer, the state of a report, or
+/// how the turn of a comment ended. `key` binds a reply to its comment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 #[serde(rename = "TaskEntry")]
@@ -45,6 +51,10 @@ pub struct Entry {
     pub worker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<u32>,
 }
 
 impl Entry {
@@ -59,6 +69,8 @@ impl Entry {
             run: None,
             worker: None,
             outcome: None,
+            key: None,
+            images: None,
         }
     }
 }

@@ -16,7 +16,7 @@ mod store;
 mod text;
 
 pub use events::*;
-pub use history::{report, Entry, EntryKind};
+pub use history::{comment, comment_ended, report, Ended, Entry, EntryKind};
 pub use links::*;
 pub use retention::*;
 pub use store::*;

@@ -104,7 +104,8 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             | ChatAction::AssignWake { .. }
             | ChatAction::AddImage { .. }
             | ChatAction::ContinueReply { .. }
-            | ChatAction::AnswerTask { .. }
+            | ChatAction::AnswerTask(_)
+            | ChatAction::CommentTask(_)
             | ChatAction::SendMessage { .. } => grant.assign,
             ChatAction::Stop { .. } => grant.stop,
             ChatAction::MemorySave { .. }
@@ -118,10 +119,25 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
 
 fn validate(request: &ChatRequest) -> Result<(), String> {
     let valid_id = |id: &str| !id.trim().is_empty() && id.len() <= 128;
+    let valid_images = |ids: &[String]| ids.len() <= 4 && ids.iter().all(|id| id.len() == 160);
     let valid = match &request.action {
-        ChatAction::AnswerTask {
-            task, text, close, ..
-        } => *task > 0 && text.len() <= 2048 && (*close || !text.trim().is_empty()),
+        ChatAction::AnswerTask(ask) => {
+            ask.task > 0
+                && ask.text.len() <= 2048
+                && valid_images(&ask.images)
+                && match ask.close {
+                    true => ask.images.is_empty(),
+                    false => !ask.text.trim().is_empty(),
+                }
+        }
+        ChatAction::CommentTask(ask) => {
+            ask.task > 0
+                && valid_id(&ask.request)
+                && !ask.request.contains('/')
+                && !ask.text.trim().is_empty()
+                && ask.text.len() <= 6 * 1024
+                && valid_images(&ask.images)
+        }
         ChatAction::InstructTask(ask) => {
             ask.task > 0
                 && valid_id(&ask.request)
@@ -152,10 +168,9 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
         } => {
             valid_id(request)
                 && !request.starts_with("wake/")
-                && !request.starts_with("answer/")
+                && !runner::wake::bound(request)
                 && (!text.trim().is_empty() || !images.is_empty())
-                && images.len() <= 4
-                && images.iter().all(|id| id.len() == 160)
+                && valid_images(images)
                 && text.len() <= INPUT_BYTES
         }
         ChatAction::ContinueReply { turn, .. } | ChatAction::Stop { turn, .. } => valid_id(turn),

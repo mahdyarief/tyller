@@ -117,16 +117,6 @@ export function createTaskReviews(session: WorkerSession) {
       refresh(0);
     }
   }
-  /** Sends the person's words about a task to the Coordinator, when this person may. */
-  function tell(task: TaskItem) {
-    const current = reply();
-    if (!listed(task) || !current || !maySend(current.snapshot, current.access ?? undefined)) return;
-    const { generation } = current.snapshot.change;
-    return async (text: string, request: string) => {
-      await chatRequest(scope, { kind: "instructTask", task: task.id, text, request, generation });
-      refresh(0);
-    };
-  }
   /** Tyller gets no events from GitHub, so only a new reading ends this wait. */
   function pullHold(task: TaskItem, { wake, snapshot, access }: Snapshot): TaskReview | undefined {
     const seen = wake?.pulls?.find((item) => item.task === task.id);
@@ -166,5 +156,5 @@ export function createTaskReviews(session: WorkerSession) {
     };
   }
   const asked = (task: TaskItem) => listed(task) || owing(task) ? owed(task) : undefined;
-  return { review, tell, asked };
+  return { review, asked };
 }

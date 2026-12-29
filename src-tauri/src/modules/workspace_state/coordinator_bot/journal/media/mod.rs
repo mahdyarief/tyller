@@ -196,6 +196,8 @@ impl Writer {
     }
 
     pub(super) fn images(&self, ids: &[String], turn: Option<&str>) -> Result<Vec<Image>, String> {
+        // An empty turn stands for images that are only attached.
+        let turn = turn.filter(|turn| !turn.is_empty());
         let mut total = 0;
         let mut result = Vec::new();
         for id in ids {

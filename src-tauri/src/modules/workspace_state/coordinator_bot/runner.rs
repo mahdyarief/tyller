@@ -1,4 +1,5 @@
-use super::super::task_list::Task as ListTask;
+use super::super::task_list::{Ended, Task as ListTask};
+use super::super::worker_host::Prepare;
 use super::*;
 use engine::{Start, Stream};
 use journal::{Durability, Journal};
@@ -39,15 +40,13 @@ type Slot = Arc<Mutex<Option<Writer>>>;
 static SPACES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Default::default);
 
 trait Host: Send + Sync {
-    fn answer(
-        &self,
-        _c: &Context,
-        _id: u32,
-        _revision: u64,
-        _text: &str,
-        _close: bool,
-        _prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
-    ) -> Result<(), String> {
+    fn answer(&self, _: &Context, _: &TaskAnswer, _: Prepare) -> Result<(), String> {
+        Err(STALE.into())
+    }
+    fn comment(&self, _: &Context, _: &TaskComment, _: Prepare) -> Result<(), String> {
+        Err(STALE.into())
+    }
+    fn comment_ended(&self, _: &Context, _: &Ended) -> Result<(), String> {
         Err(STALE.into())
     }
     fn track(&self, _: &Context, _: &str, _: u64, _named: Option<u64>) -> Result<u32, String> {
@@ -268,7 +267,7 @@ impl Writer {
             | ChatAction::TaskActivity { .. }
             | ChatAction::Remind(_)
             | ChatAction::ReadPull(_)
-            | ChatAction::AnswerTask { .. } => self.change.generation,
+            | ChatAction::AnswerTask(_) => self.change.generation,
             ChatAction::AddImage { generation, .. }
             | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }
@@ -284,6 +283,7 @@ impl Writer {
             | ChatAction::SelectEngine { generation, .. }
             | ChatAction::ContinueReply { generation, .. }
             | ChatAction::InstructTask(Instruction { generation, .. })
+            | ChatAction::CommentTask(TaskComment { generation, .. })
             | ChatAction::Stop { generation, .. } => generation,
         };
         if let ChatAction::SendMessage {
@@ -346,12 +346,8 @@ impl Writer {
             ChatAction::MemorySave { .. } | ChatAction::MemoryUndo { .. } => {
                 return Ok((self.document(&c, action)?, true));
             }
-            ChatAction::AnswerTask {
-                task,
-                revision,
-                text,
-                close,
-            } => return self.answer_task(host, c, task, revision, text, close),
+            ChatAction::AnswerTask(ask) => return self.answer_task(host, c, ask),
+            ChatAction::CommentTask(ask) => return self.comment_task(host, c, ask),
             ChatAction::SendMessage { ref text, .. } if selection::is_clear(text) => {
                 return self.new_conversation(&c);
             }
@@ -484,7 +480,9 @@ fn dispatch_slot(
         }
     }
     let writer = guard.as_mut().ok_or(STALE)?;
-    let (reply, changed) = writer.apply(&*host, c, action)?;
+    let applied = writer.apply(&*host, c, action);
+    writer.settle_comments(&*host);
+    let (reply, changed) = applied?;
     let change = writer.change.clone();
     let space = writer.space.clone();
     wake::finish(slot.clone(), guard, host, space, change, changed);

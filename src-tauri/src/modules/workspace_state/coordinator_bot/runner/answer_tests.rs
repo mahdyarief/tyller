@@ -18,23 +18,21 @@ fn ask(c: &Context, confirm: bool) -> ChatAction {
     change.ask.as_mut().unwrap().confirm = confirm;
     task_list::agent_update(&mut list, old.id, 1, change, Default::default(), 2).unwrap();
     fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
-    ChatAction::AnswerTask {
+    ChatAction::AnswerTask(TaskAnswer {
         task: old.id,
         revision: 2,
         text: "Tomorrow".into(),
         close: false,
-    }
+        ..Default::default()
+    })
 }
 pub(super) fn apply(
     c: &Context,
-    id: u32,
-    revision: u64,
-    text: &str,
-    close: bool,
-    prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
+    prepare: Prepare,
+    change: impl FnOnce(&mut task_list::TaskList) -> Result<ListTask, String>,
 ) -> Result<(), String> {
     let mut list = task_list::load(&path(c)).unwrap();
-    let task = task_list::answer(&mut list, id, revision, text, close, 3)?;
+    let task = change(&mut list)?;
     prepare(&task)?;
     fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
     Ok(())
@@ -66,12 +64,13 @@ fn remote_answer_is_queued_once_and_recovers_under_original_device() {
         .apply(
             &*f,
             f.context(false),
-            ChatAction::AnswerTask {
+            ChatAction::AnswerTask(TaskAnswer {
                 task: 1,
                 revision: 2,
                 text: "Other".into(),
-                close: false
-            }
+                close: false,
+                ..Default::default()
+            })
         )
         .is_err());
     drop(w);
@@ -101,12 +100,13 @@ fn offer(c: &Context, text: &str, close: bool) -> ChatAction {
     change.coordinator(&old, &args).unwrap();
     task_list::agent_update(&mut list, old.id, 1, change, Default::default(), 2).unwrap();
     fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
-    ChatAction::AnswerTask {
+    ChatAction::AnswerTask(TaskAnswer {
         task: 2,
         revision: 2,
         text: text.into(),
         close,
-    }
+        ..Default::default()
+    })
 }
 fn status(c: &Context, id: u32) -> Status {
     task_list::load(&path(c)).unwrap().task(id).unwrap().status
@@ -125,12 +125,13 @@ fn a_picked_next_step_starts_once_on_its_linked_task() {
         (status(&c, 1), status(&c, 2)),
         (Status::Done, Status::InProgress)
     );
-    let again = ChatAction::AnswerTask {
+    let again = ChatAction::AnswerTask(TaskAnswer {
         task: 2,
         revision: 2,
         text: "Start with the P1 fixes".into(),
         close: false,
-    };
+        ..Default::default()
+    });
     assert!(w.apply(&*f, f.context(false), again).is_err());
     assert_eq!(w.queue.len(), 1);
     let input = w.queue[0].input.clone();
@@ -183,7 +184,7 @@ fn a_saved_confirmation_closes_quietly_and_changes_reach_the_worker() {
         fs::write(f.dir.path().join("mcp"), "").unwrap();
         let c = f.context(false);
         let mut action = ask(&c, true);
-        if let ChatAction::AnswerTask { close: flag, .. } = &mut action {
+        if let ChatAction::AnswerTask(TaskAnswer { close: flag, .. }) = &mut action {
             *flag = close;
         }
         let mut w = open(&c);
@@ -209,7 +210,7 @@ fn closing_works_without_an_agent_and_silence_starts_nothing() {
     // An open confirmation alone starts no turn.
     w.resume_answers(&*f).unwrap();
     assert!(w.queue.is_empty());
-    if let ChatAction::AnswerTask { close, .. } = &mut action {
+    if let ChatAction::AnswerTask(TaskAnswer { close, .. }) = &mut action {
         *close = true;
     }
     // Another agent waits for its review, so no turn can start.
@@ -292,12 +293,13 @@ fn ask_owner_answer_is_not_requeued_by_restore_jobs() {
     w.apply(
         &*f,
         f.context(false),
-        ChatAction::AnswerTask {
+        ChatAction::AnswerTask(TaskAnswer {
             task: task.id,
             revision: task.revision,
             text: "CSV".into(),
             close: false,
-        },
+            ..Default::default()
+        }),
     )
     .unwrap();
     let turn = w.queue[0].key.turn.clone();
@@ -394,12 +396,13 @@ fn questions(
     tasks
 }
 fn reply(task: &ListTask, text: &str) -> ChatAction {
-    ChatAction::AnswerTask {
+    ChatAction::AnswerTask(TaskAnswer {
         task: task.id,
         revision: task.revision,
         text: text.into(),
         close: false,
-    }
+        ..Default::default()
+    })
 }
 fn guides(job: &Job) -> usize {
     job.input

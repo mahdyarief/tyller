@@ -1,8 +1,35 @@
 //! The history of one task, as its owner reads it.
 
-use super::super::coordinator_bot::{Context, TaskActivity};
+use super::super::coordinator_bot::{Context, TaskActivity, TaskComment};
 use super::super::task_list::{self, EntryKind, Task};
 use super::*;
+
+/// Saves what the owner says on a task.
+pub(in super::super) fn comment_task(
+    app: &AppHandle,
+    c: &Context,
+    ask: &TaskComment,
+    prepare: bot::Prepare,
+) -> Result<(), String> {
+    bot::change_list(app, c, true, "Could not save your comment.", |list, now| {
+        let (key, images) = (&ask.request, ask.images.len());
+        let task = task_list::comment(list, ask.task, key, &ask.text, images, now)?;
+        prepare(&task)?;
+        Ok((None, ()))
+    })
+}
+
+/// Saves what the Coordinator answered. This is the host's own note.
+pub(in super::super) fn comment_ended(
+    app: &AppHandle,
+    c: &Context,
+    end: &task_list::Ended,
+) -> Result<(), String> {
+    bot::change_list(app, c, false, "unavailable", |list, now| {
+        task_list::comment_ended(list, end, now);
+        Ok((None, ()))
+    })
+}
 
 /// The caller checked that this person may read the Space.
 pub(in super::super) fn task_activity(

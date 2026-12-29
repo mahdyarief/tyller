@@ -340,14 +340,15 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     return [...new Set(all.filter((text): text is string => !!text))];
   });
   const canCancel = () => session.catalog()?.canSetStatus === true && !closed() && !cancelBlocked();
-  const [telling, setTelling] = createSignal(false);
-  const canTell = () => !!props.tell && !waiting(task()) && !writes() && !asking();
-  function endTelling() {
-    setTelling(false);
-    setTimeout(() => rowRef?.querySelector<HTMLButtonElement>("[data-continue]")?.focus());
+  /** Counts the asks, so that each one moves the focus again. */
+  const [commenting, setCommenting] = createSignal(0);
+  const canComment = () => session.catalog()?.canSetStatus === true && !closed();
+  function comment() {
+    props.onOpen?.();
+    setCommenting((count) => count + 1);
   }
   const hasActions = () =>
-    canTell() ||
+    canComment() ||
     canCancel() ||
     showsResult() ||
     openTabId() !== undefined ||
@@ -394,10 +395,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     title,
     meta,
     hasActions,
-    telling,
-    setTelling,
-    canTell,
-    endTelling,
+    commenting,
+    canComment,
+    comment,
     setMoreMenuOpen,
     openTabId,
     newest,

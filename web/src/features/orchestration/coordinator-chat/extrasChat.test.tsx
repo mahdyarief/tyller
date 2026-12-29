@@ -92,7 +92,7 @@ it.each([
   expect(messages).toEqual([]);
 });
 
-it("keeps owner answers separate from composer shortcuts, paste and drops", async () => {
+it("keeps an owner answer and its shortcuts separate from the chat composer", async () => {
   const actions: ChatRequest["action"][] = [];
   const session = {
     props: { name: "Coordinator" },
@@ -130,26 +130,17 @@ it("keeps owner answers separate from composer shortcuts, paste and drops", asyn
   answer.focus();
   fireEvent.input(answer, { target: { value: "/search" } });
   flush();
-  for (const key of ["ArrowUp", "Escape", "Tab", "Enter"]) {
+  for (const key of ["ArrowUp", "Escape", "Tab"]) {
     expect(fireEvent.keyDown(answer, { key })).toBe(true);
   }
-  const data = {
-    types: ["Files", "text/plain"],
-    files: [new File(["image"], "image.png", { type: "image/png" })],
-    getData: () => "pasted",
-  };
-  expect(fireEvent.paste(answer, { clipboardData: data })).toBe(true);
-  expect(fireEvent.drop(answer, { dataTransfer: data })).toBe(false);
-  flush();
   expect(screen.queryByLabelText("Search chat history")).toBeNull();
   expect(composer.value).toBe("Keep draft");
   expect(answer.value).toBe("/search");
   expect(actions).toEqual([]);
-  fireEvent.click(
-    screen
-      .getByLabelText("Needs you")
-      .querySelector("button") as HTMLButtonElement,
-  );
+  // A command of the chat is only text here.
+  await waitFor(() => expect(screen.getByLabelText("Needs you")
+    .querySelector<HTMLButtonElement>('button[title="Send"]')?.disabled).toBe(false));
+  fireEvent.keyDown(answer, { key: "Enter" });
   await waitFor(() =>
     expect(actions).toEqual([
       {

@@ -46,7 +46,7 @@ assert inventory['method']=='mcpServerStatus/list' and inventory['params']==dict
 send(id=6,result=dict(data=[dict(name='tyller',runtimeStatus='connected',tools=dict(task_list=dict(name='task_list')))]))
 req=read()
 text=req['params']['input'][0]['text']
-assert text in ('hold','finish','crash') or text.startswith('Your reply stopped.')
+assert text in ('hold','finish','crash') or text.startswith('Your reply stopped.') or '\nComment: finish\n' in text
 send(id=3,result=dict(turn=dict(id='turn')))
 send(method='item/agentMessage/delta',params=dict(threadId='thread',turnId='turn',itemId='a',delta='visible'))
 if text=='crash':
@@ -61,6 +61,9 @@ send(method='turn/completed',params=dict(threadId='thread',turn=dict(id='turn',s
 
 #[path = "answer_tests.rs"]
 mod answer_tests;
+#[path = "comment_tests.rs"]
+mod comment_tests;
+use crate::modules::workspace_state::task_list;
 struct Fixture {
     workers: std::sync::Mutex<crate::modules::workspace_state::worker_host::Workers>,
     dir: tempfile::TempDir,
@@ -70,16 +73,21 @@ struct Fixture {
 }
 
 impl Host for Fixture {
-    fn answer(
-        &self,
-        c: &Context,
-        id: u32,
-        revision: u64,
-        text: &str,
-        close: bool,
-        prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
-    ) -> Result<(), String> {
-        answer_tests::apply(c, id, revision, text, close, prepare)
+    fn answer(&self, c: &Context, ask: &TaskAnswer, prepare: Prepare) -> Result<(), String> {
+        answer_tests::apply(c, prepare, |list| {
+            task_list::answer(list, ask.task, ask.revision, &ask.text, ask.close, 3)
+        })
+    }
+    fn comment(&self, c: &Context, ask: &TaskComment, prepare: Prepare) -> Result<(), String> {
+        answer_tests::apply(c, prepare, |list| {
+            task_list::comment(list, ask.task, &ask.request, &ask.text, ask.images.len(), 3)
+        })
+    }
+    fn comment_ended(&self, c: &Context, end: &Ended) -> Result<(), String> {
+        answer_tests::apply(c, &mut |_| Ok(()), |list| {
+            task_list::comment_ended(list, end, 4);
+            Ok(list.task(end.task).unwrap().clone())
+        })
     }
     fn track(
         &self,

@@ -302,6 +302,17 @@ export function HistoryRow(
           <Show when={quiet() && stats()}>{(value) => <ReplyStats value={value()} timed={stepped()} />}</Show>
         </p>}
       </Show>
+      <Show when={row().about}>
+        {(task) => {
+          const title = () => props.session?.catalog?.()?.tasks?.find((item) => item.id === task())?.title;
+          return (
+            <Button size="xs" variant="ghost" class="max-w-[90%] self-end text-koma-dim" title={title()}
+              disabled={!props.session?.props.openChatTask} onClick={() => props.session?.props.openChatTask?.(task())}>
+              <span class="truncate">Comment on task #{task()}{title() ? ` · ${title()}` : ""}</span>
+            </Button>
+          );
+        }}
+      </Show>
       <Show when={row().user !== undefined && !woken()}>
           <div class="mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap">
             <Show when={row().images && !!row().record.turn && props.scope} fallback={row().user}>

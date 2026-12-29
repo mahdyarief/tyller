@@ -10,6 +10,23 @@ import { OwnerQuestion, ownerQuestions } from "./OwnerQuestion";
 vi.mock("./chatRequest", () => ({ chatRequest: vi.fn() }));
 const send = vi.mocked(chatRequest);
 const scope = { spaceId: "work", activationEpoch: 7 };
+const snapshot = {
+  kind: "snapshot", access: { ready: true, choiceRevision: 1, rights: {} },
+  snapshot: { available: true, canAssign: true, readOnly: false, change: { generation: 1 } },
+} as never;
+/** The composer first reads the chat; everything else gets this. */
+const answers = (reply: () => Promise<unknown>) =>
+  send.mockImplementation((_scope, action) => (action.kind === "snapshot" ? Promise.resolve(snapshot) : reply()) as never);
+const accept = () => answers(() => Promise.resolve({ kind: "accepted", request: "a", turn: "b" }));
+const sent = () => send.mock.calls.filter(([, action]) => action.kind !== "snapshot");
+type View = ReturnType<typeof render>;
+async function write(view: View, text: string) {
+  fireEvent.input(await view.findByRole("textbox"), { target: { value: text } });
+  flush();
+  const button = view.getByRole<HTMLButtonElement>("button", { name: "Send" });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+}
 const task = {
   id: 2,
   title: "Ship",
@@ -27,6 +44,7 @@ const task = {
 afterEach(() => {
   cleanup();
   send.mockReset();
+  localStorage.clear();
 });
 
 it("sends one answer across rapid clicks and shows stale replies", async () => {
@@ -47,8 +65,8 @@ it("sends one answer across rapid clicks and shows stale replies", async () => {
     expect(view.getByRole("alert").textContent).toContain("already answered"),
   );
 });
-it("keeps revision feedback distinct from closing", () => {
-  send.mockResolvedValue({ kind: "accepted", request: "a", turn: "b" });
+it("keeps revision feedback distinct from closing", async () => {
+  accept();
   const result = {
     ...task,
     decision: {
@@ -60,19 +78,12 @@ it("keeps revision feedback distinct from closing", () => {
   const view = render(() => <OwnerQuestion scope={scope} task={result} />);
   fireEvent.click(view.getByText("Needs changes"));
   flush();
-  expect(send).not.toHaveBeenCalled();
-  fireEvent.input(view.getByRole("textbox"), {
-    target: { value: "Check mobile" },
-  });
-  flush();
-  fireEvent.click(view.getByText("Send"));
-  expect(send).toHaveBeenCalledWith(
-    scope,
-    expect.objectContaining({ text: "Check mobile", close: false }),
-  );
+  expect(sent()).toHaveLength(0);
+  await write(view, "Check mobile");
+  await waitFor(() => expect(sent()).toEqual([[scope, expect.objectContaining({ text: "Check mobile", close: false })]]));
 });
 it("lists the recommended choice first and Other last, which opens a focused field", async () => {
-  send.mockResolvedValue({ kind: "accepted", request: "a", turn: "b" });
+  accept();
   const view = render(() => <OwnerQuestion scope={scope} task={task} />);
   const labels = () => view.getAllByRole("button").map((b) => b.textContent);
   expect(labels()).toEqual(["TomorrowRecommended", "Today", "Other"]);
@@ -80,25 +91,24 @@ it("lists the recommended choice first and Other last, which opens a focused fie
   fireEvent.click(view.getByText("Other"));
   flush();
   await waitFor(() => expect(document.activeElement).toBe(view.getByRole("textbox")));
-  expect(send).not.toHaveBeenCalled();
+  expect(sent()).toHaveLength(0);
   fireEvent.click(view.getByText("Back"));
   flush();
   await waitFor(() => expect(document.activeElement?.textContent).toContain("Tomorrow"));
   fireEvent.click(view.getByText("Other"));
   flush();
-  fireEvent.input(view.getByRole("textbox"), { target: { value: "Next week" } });
-  flush();
-  fireEvent.click(view.getByText("Send"));
-  expect(send).toHaveBeenCalledWith(scope, expect.objectContaining({ text: "Next week", close: false }));
+  await write(view, "Next week");
+  await waitFor(() => expect(sent()).toEqual([[scope, expect.objectContaining({ text: "Next week", close: false })]]));
 });
-it("never recommends closing by its place and asks a missing fact directly", () => {
+it("never recommends closing by its place and asks a missing fact directly", async () => {
+  accept();
   const confirm = { ...task, decision: { ...task.decision, confirm: true, recommended: undefined, choices: ["Yes, close it", "Needs changes"] } };
   const view = render(() => <OwnerQuestion scope={scope} task={confirm} />);
   expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["Yes, close it", "Needs changes", "Other"]);
   view.unmount();
   const fact = { ...task, decision: { ...task.decision, choices: [], recommended: undefined } };
   const open = render(() => <OwnerQuestion scope={scope} task={fact} />);
-  expect(open.getByRole("textbox")).toBeTruthy();
+  expect(await open.findByRole("textbox")).toBeTruthy();
   expect(open.queryByText("Other")).toBeNull();
   expect(open.queryByText("Back")).toBeNull();
 });
@@ -130,13 +140,13 @@ it("starts the recommended next step and stops only on the last choice", () => {
   }
 });
 it("keeps what each button does when the recommended choice moves first", () => {
-  send.mockResolvedValue({ kind: "accepted", request: "a", turn: "b" });
+  accept();
   const confirm = { ...task, decision: { ...task.decision, confirm: true, recommended: "Needs changes", choices: ["Yes, close it", "Needs changes"] } };
   const view = render(() => <OwnerQuestion scope={scope} task={confirm} />);
   expect(view.getAllByRole("button")[0].textContent).toBe("Needs changesRecommended");
   fireEvent.click(view.getByText("Needs changes"));
   flush();
-  expect(send).not.toHaveBeenCalled();
+  expect(sent()).toHaveLength(0);
   fireEvent.click(view.getByText("Back"));
   flush();
   fireEvent.click(view.getByText("Yes, close it"));

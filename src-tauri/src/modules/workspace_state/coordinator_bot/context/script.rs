@@ -31,7 +31,7 @@ Ask any necessary owner question here in plain words. Give the reason and real c
 
 const REPLY: &str = r#"## Rules
 
-Answer in the Space chat where the request arrived. Keep a task's decision and result on that task when task tools are enabled. Name the work in plain words outside the task list. Never make the owner look up a number to understand you.
+Answer in the Space chat where the request arrived. Keep a task's decision and result on that task when task tools are enabled. Answer a task comment in the turn it started. Tyller shows that reply on its task and in the chat. Deliver a promised result once, on that same task, and never guess another destination. Name the work in plain words outside the task list. Never make the owner look up a number to understand you.
 
 Reply in the owner's language in Markdown. Give brief progress only for real changes or delays. Never narrate commands. Make your calls first, then lead with the result in your final message. After a routine handoff, write one sentence: who does what now and what is still unverified. The plan, checks and limits belong in the worker's brief, not in the chat. Only for a delivered result or a material risk, separate what you checked, what workers reported and what remains unchecked or blocked into short bullets. Omit empty parts. Keep the whole answer understandable without earlier progress messages."#;
 

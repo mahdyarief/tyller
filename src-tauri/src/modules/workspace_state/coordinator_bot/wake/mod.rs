@@ -1,6 +1,8 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 mod answers;
+mod comments;
+pub(in super::super) use comments::bound;
 mod check_back;
 mod look;
 pub(in super::super) use look::look;
@@ -108,6 +110,10 @@ fn now() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
+}
+#[cfg(test)]
+pub(super) fn saved_path(c: &Context) -> PathBuf {
+    path(&c.workspace, &c.space).unwrap()
 }
 fn path(workspace: &std::path::Path, space: &SpaceKey) -> Result<PathBuf, String> {
     Ok(journal::directory(workspace, space)?.join("wake.json"))

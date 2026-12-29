@@ -20,7 +20,6 @@ import { TaskLinks } from "./TaskLinks";
 import type { TaskRowData } from "./TaskRowModel";
 import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { StatusText } from "./TaskStatus";
-import { type Tell, TellCoordinator } from "./TellCoordinator";
 import { createTaskItemRow } from "./taskItemRowState";
 import type { TaskReview } from "./taskReviews";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
@@ -33,7 +32,6 @@ export type TaskItemRowProps = {
   session: WorkerSession;
   review?: TaskReview;
   asked?: WorkerAsk;
-  tell?: Tell;
   now?: number | (() => number);
   opened?: boolean;
   onToggleOpened?: () => void;
@@ -155,7 +153,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
               {() => (
                 <>
                   {action("View result", () => rowState.showsResult() ? true : undefined, rowState.reviewResult)}
-                  {action("Message Coordinator", () => rowState.canTell() ? true : undefined, () => rowState.setTelling(true))}
+                  {action("Comment", () => rowState.canComment() ? true : undefined, rowState.comment)}
                   {action("Open tab", openTabId, session.focus)}
                   {action("Copy & open tab", () => handedBrief(newest()), run => copyBrief(run, session.focus, setNotCopied))}
                   {action("Message", () => writesNow() ? undefined : writes(), run => setWriting(run.runId))}
@@ -193,7 +191,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
         <p class="text-[11px]">{task().checked ? "Checked by Coordinator" : "Confirmed by you"}</p>
       </Show>
       <Show when={waiting(task())}>
-        <OwnerQuestion inline scope={session.scope} task={task()} disabled={!session.catalog()?.canSetStatus} />
+        <OwnerQuestion inline place={session.props.rules} scope={session.scope} task={task()} disabled={!session.catalog()?.canSetStatus} />
       </Show>
       <Show when={(props.opened || rowState.checkoutWarning()) && rowState.checkoutLine()}>
         {(line) => (
@@ -334,8 +332,8 @@ export function TaskItemRow(props: TaskItemRowProps) {
         </div>
       </Show>
       <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} reason={rowState.reasons().length > 0} decision={task().activity ? undefined : task().decision} />
-      <Show when={props.opened && task().activity}>
-        <Loading><TaskActivity task={task()} scope={session.scope} now={props.now} /></Loading>
+      <Show when={props.opened && task().activity !== undefined}>
+        <Loading><TaskActivity task={task()} session={session} now={props.now} comment={rowState.canComment()} focus={rowState.commenting()} /></Loading>
       </Show>
       <Show when={reach()}>
         {(line) => (
@@ -347,9 +345,6 @@ export function TaskItemRow(props: TaskItemRowProps) {
             {line()}
           </p>
         )}
-      </Show>
-      <Show when={!waiting(task()) && !writes() && !asking()}>
-        <TellCoordinator title={title()} tell={props.tell} open={rowState.telling()} onClose={rowState.endTelling} />
       </Show>
     </article>
   );

@@ -11,12 +11,12 @@ use std::path::Component;
 
 mod activity;
 mod bot;
-pub(super) use activity::task_activity;
+pub(super) use activity::{comment_ended, comment_task, task_activity};
 #[cfg(test)]
 pub(super) use bot::record_request;
 #[cfg(unix)]
 pub(super) use bot::refresh_proposal;
-pub(super) use bot::{answer_task, bot_read, has_link, track_request};
+pub(super) use bot::{answer_task, bot_read, has_link, track_request, Prepare};
 #[cfg(unix)]
 pub(super) use delegation::{bot_write, finish_call};
 #[cfg(unix)]

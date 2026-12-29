@@ -1,9 +1,14 @@
 import { Button } from "@/ui/button";
-import { Textarea } from "@/ui/textarea";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
+import type { RulesPlace } from "../rules";
 import type { TaskItem } from "../workerSessionModel";
 import { chatRequest } from "./chatRequest";
 import type { HistoryEntry } from "./history";
+import type { TaskMessage } from "./TaskComposer";
+
+const TaskComposer = lazy(() => import("./TaskComposer"));
+const GONE = "Question changed or already answered. Check Tasks.";
+const gone = (e: unknown) => /changed|already answered|stale_context/.test(String(e)) ? GONE : undefined;
 
 type Scope = Parameters<typeof chatRequest>[0];
 export const waiting = (t: TaskItem) =>
@@ -14,6 +19,7 @@ export function OwnerQuestion(props: {
   scope: Scope;
   disabled?: boolean;
   inline?: boolean;
+  place?: RulesPlace;
 }) {
   return (
     <Show keyed when={props.task.decision?.revision}>
@@ -27,8 +33,8 @@ function Answer(props: {
   scope: Scope;
   inline?: boolean;
   disabled?: boolean;
+  place?: RulesPlace;
 }) {
-  const [text, edit] = createSignal("");
   const [field, open] = createSignal<"" | "changes" | "other">("");
   let choices: HTMLDivElement | undefined;
   const [busy, sending] = createSignal(false);
@@ -51,33 +57,29 @@ function Answer(props: {
   const typing = () => !!field() || !ordered().length;
   const disabled = () => props.disabled || busy();
   let pending = false;
+  async function answer(text: string, close: boolean, message?: TaskMessage) {
+    const result = await chatRequest(props.scope, {
+      kind: "answerTask",
+      task: props.task.id,
+      revision: props.task.revision,
+      text: close ? "" : text,
+      close,
+      ...(message?.images ? { images: message.images, choiceRevision: message.choiceRevision } : {}),
+    });
+    if (result.kind !== (close ? "changed" : "accepted")) throw Error();
+    accepted(text);
+  }
   async function send(value: string, close = false) {
-    if (pending || disabled() || !value.trim()) return;
-    if (new TextEncoder().encode(value).length > 2048) {
-      fail("Shorten your answer to 2,048 bytes or less.");
-      return;
-    }
+    if (pending || disabled()) return;
     pending = true;
     sending(true);
     fail("");
     try {
-      const result = await chatRequest(props.scope, {
-        kind: "answerTask",
-        task: props.task.id,
-        revision: props.task.revision,
-        text: close ? "" : value.trim(),
-        close,
-      });
-      if (result.kind !== (close ? "changed" : "accepted")) throw Error();
-      accepted(value);
+      await answer(value, close);
     } catch (e) {
       pending = false;
       sending(false);
-      fail(
-        /changed|already answered|stale_context/.test(String(e))
-          ? "Question changed or already answered. Check Tasks."
-          : "Check Tasks and try again.",
-      );
+      fail(gone(e) ?? "Check Tasks and try again.");
     }
   }
   return (
@@ -136,30 +138,20 @@ function Answer(props: {
           </div>
         </Show>
         <Show when={typing()}>
-          <div class="flex min-w-0 items-end gap-2">
-            <Textarea
-              ref={(el) => {
-                if (field()) queueMicrotask(() => el.focus());
-              }}
-              rows={1}
-              class="max-h-36 min-h-7 min-w-0 flex-1 py-1 max-sm:min-h-11"
-              aria-label={field() === "changes" ? "Requested changes" : "Your answer"}
-              placeholder={
-                field() === "changes" ? "What should change?" : "Write your answer"
-              }
-              value={text()}
+          <Loading>
+            <TaskComposer
+              scope={props.scope}
+              about={`answer/${props.task.id}/${decision()?.revision}`}
+              label={field() === "changes" ? "Requested changes" : "Your answer"}
+              placeholder={field() === "changes" ? "What should change?" : "Write your answer"}
+              place={props.place}
+              limit={2048}
               disabled={disabled()}
-              onInput={(e) => edit(e.currentTarget.value)}
+              focus={!!field()}
+              refused={gone}
+              send={(message) => answer(message.text, false, message)}
             />
-            <Button
-              class="max-sm:min-h-11"
-              variant="secondary"
-              disabled={disabled() || !text().trim()}
-              onClick={() => void send(text())}
-            >
-              Send
-            </Button>
-          </div>
+          </Loading>
           <Show when={field()}>
             <Button
               class="self-start max-sm:min-h-11"

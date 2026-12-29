@@ -1,16 +1,14 @@
 use super::*;
 
 impl Host for AppHandle {
-    fn answer(
-        &self,
-        c: &Context,
-        id: u32,
-        revision: u64,
-        text: &str,
-        close: bool,
-        prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
-    ) -> Result<(), String> {
-        super::super::super::worker_host::answer_task(self, c, id, revision, text, close, prepare)
+    fn answer(&self, c: &Context, ask: &TaskAnswer, prepare: Prepare) -> Result<(), String> {
+        super::super::super::worker_host::answer_task(self, c, ask, prepare)
+    }
+    fn comment(&self, c: &Context, ask: &TaskComment, prepare: Prepare) -> Result<(), String> {
+        super::super::super::worker_host::comment_task(self, c, ask, prepare)
+    }
+    fn comment_ended(&self, c: &Context, end: &Ended) -> Result<(), String> {
+        super::super::super::worker_host::comment_ended(self, c, end)
     }
     fn track(
         &self,

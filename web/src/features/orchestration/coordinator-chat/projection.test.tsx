@@ -309,3 +309,13 @@ it("starts a new activity clock and paragraph when a reply continues", () => {
   expect(row.started).toBe(15000);
   expect(row.answer?.join("")).toBe("Checking files.\n\nAll tests passed.");
 });
+
+it("shows a comment without its frame and links it to the task", () => {
+  const openChatTask = vi.fn();
+  const said = event(1, { kind: "user", text: 'Task #9 ("Export")\nComment: Use CSV\nplease', fingerprint: "x" });
+  said.request = "comment/9/a";
+  mount([said], { props: { openChatTask }, runs: () => [], catalog: () => ({ tasks: [{ id: 9, title: "Export" }] }) } as unknown as WorkerSession);
+  expect(screen.getByText((_, node) => node?.textContent === "Use CSV\nplease" && !node.children.length)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Comment on task #9 · Export" }));
+  expect(openChatTask).toHaveBeenCalledWith(9);
+});

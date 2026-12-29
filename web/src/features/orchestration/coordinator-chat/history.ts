@@ -172,6 +172,8 @@ export type HistoryEntry = {
   lastSeq?: number;
   events: RecordItem[];
   user?: string;
+  /** The task this message is a comment on. */
+  about?: number;
   images?: string[];
   mindMap?: Extract<ChatItem_Serialize, { kind: "mindMap" }>;
   answer?: string[];
@@ -306,7 +308,11 @@ export function rows(records: RecordItem[]) {
     } else if (item.kind === "user") {
       const ask = asks.get(record.request ?? "");
       if (ask) ask.answer = item.text.split("\n").slice(2).join(" ").replace(/^.*?: /, "");
-      else row.user = (row.user ?? "") + item.text;
+      else {
+        const about = /^comment\/(\d+)\//.exec(record.request ?? "");
+        if (about) row.about = Number(about[1]);
+        row.user = (row.user ?? "") + (about ? item.text.replace(/^Task #.*\nComment: /, "") : item.text);
+      }
       if (item.images?.length) row.images = item.images;
     } else if (item.kind === "mindMap") {
       row.mindMap = item;

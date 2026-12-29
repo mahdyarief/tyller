@@ -9,8 +9,8 @@ export const privateInput =
 
 // A host restart changes the boot ID. Keep unsent text with the Space on
 // this client only. A paired browser must never share a draft across tabs.
-export function composerDraft(spaceId: string, epoch: number, remote: boolean, images = () => 0) {
-  const key = `tyller.coordinator.draft:${JSON.stringify([spaceId, epoch])}`;
+export function composerDraft(spaceId: string, epoch: number, remote: boolean, images = () => 0, about?: string) {
+  const key = `tyller.coordinator.draft:${JSON.stringify(about ? [spaceId, epoch, about] : [spaceId, epoch])}`;
   let store: Storage | null = null;
   let initial = "";
   try {

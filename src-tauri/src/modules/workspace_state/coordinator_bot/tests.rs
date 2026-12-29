@@ -86,12 +86,13 @@ fn view_is_required_and_each_additional_right_is_independent() {
             text: "/clear".into(),
             generation: 1,
         },
-        ChatAction::AnswerTask {
+        ChatAction::AnswerTask(TaskAnswer {
             task: 1,
             revision: 1,
             text: "ok".into(),
             close: false,
-        },
+            ..Default::default()
+        }),
         ChatAction::Stop {
             turn: "t".into(),
             generation: 1,

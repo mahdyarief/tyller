@@ -23,12 +23,13 @@ const extension = /\.(png|jpe?g|webp)$/i;
 const invalid = "Only PNG, JPEG and WebP images can be attached.";
 const total = "Images must total 6 MiB or less.";
 
-function create(scope: Scope, remote: boolean, key: string) {
+function create(scope: Scope, remote: boolean, key: string, about?: string) {
   const text = composerDraft(
     scope.spaceId,
     scope.activationEpoch,
     remote,
     () => entries.length,
+    about,
   );
   let field: HTMLTextAreaElement | undefined;
   let edit = text.edit;
@@ -208,12 +209,14 @@ function create(scope: Scope, remote: boolean, key: string) {
 }
 
 export type ImageDraft = ReturnType<typeof create>;
-export function messageDraft(scope: Scope, remote: boolean) {
+/** `about` keeps the words on one task apart from the chat's own draft. */
+export function messageDraft(scope: Scope, remote: boolean, about?: string) {
   const key = JSON.stringify([
     scope.spaceId,
     scope.activationEpoch,
     remote,
     remote ? remoteContextKey() : "",
+    about,
   ]);
-  return retained.get(key) ?? create(scope, remote, key);
+  return retained.get(key) ?? create(scope, remote, key, about);
 }

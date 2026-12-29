@@ -364,7 +364,15 @@ impl Writer {
             } => Some(*engine),
             ChatAction::SendMessage { text, .. } if is_clear(text) => None,
             ChatAction::SendMessage { images, .. } if !images.is_empty() => Some(s.engine),
-            ChatAction::SendMessage { .. } | ChatAction::AnswerTask { close: false, .. } => {
+            ChatAction::AnswerTask(TaskAnswer { images, .. })
+            | ChatAction::CommentTask(TaskComment { images, .. })
+                if !images.is_empty() =>
+            {
+                Some(s.engine)
+            }
+            ChatAction::SendMessage { .. }
+            | ChatAction::CommentTask(_)
+            | ChatAction::AnswerTask(TaskAnswer { close: false, .. }) => {
                 if let Some(p) = &s.pending {
                     return (p.agent_id == s.engine && p.model_id.is_some()).then_some(s.engine);
                 }

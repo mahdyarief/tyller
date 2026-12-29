@@ -4,7 +4,7 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { chatRequest } from "../coordinator-chat/chatRequest";
 import TaskActivity from "../TaskActivity";
-import type { TaskItem } from "../WorkerPanel";
+import type { TaskItem, WorkerSession } from "../WorkerPanel";
 
 vi.mock("../coordinator-chat/chatRequest", () => ({ chatRequest: vi.fn() }));
 const request = vi.mocked(chatRequest);
@@ -12,6 +12,7 @@ beforeEach(() => { request.mockReset(); });
 afterEach(cleanup);
 
 const scope = { spaceId: "s", activationEpoch: 1 };
+const session = { scope, props: {} } as unknown as WorkerSession;
 const entry = (id: number, more: Partial<Entry>): Entry =>
   ({ id, at: 1000 * id, by: "agent", kind: "note", ...more });
 const reply = (entries: Entry[], earlier = false) =>
@@ -21,7 +22,7 @@ const rows = () => screen.getAllByRole("listitem").map((row) => row.textContent)
 
 function show(first = task(1)) {
   const [item, update] = createSignal(first);
-  render(() => <TaskActivity task={item()} scope={scope} now={60_000} />);
+  render(() => <TaskActivity task={item()} session={session} now={60_000} />);
   return (next: TaskItem) => { update(next); flush(); };
 }
 
@@ -69,4 +70,19 @@ it("offers another try when it cannot be read", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   await waitFor(() => expect(rows()).toHaveLength(1));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("shows a comment, why it has no reply, and the reply as formatted text", async () => {
+  request.mockResolvedValue(reply([
+    entry(1, { kind: "comment", by: "person", text: "Use CSV", images: 2, key: "a" }),
+    entry(2, { kind: "comment", by: "person", text: "And JSON", outcome: "failed", key: "b" }),
+    entry(3, { kind: "reply", text: "**Done** for CSV", key: "a" }),
+  ]));
+  show();
+  await waitFor(() => expect(rows()).toHaveLength(3));
+  expect(rows()[0]).toContain("You commented");
+  expect(rows()[0]).toContain("2 images, in the chat");
+  expect(rows()[0]).toContain("Waiting for the Coordinator…");
+  expect(rows()[1]).toContain("The Coordinator could not reply.");
+  await waitFor(() => expect(screen.getByText("Done").tagName).toBe("STRONG"));
 });

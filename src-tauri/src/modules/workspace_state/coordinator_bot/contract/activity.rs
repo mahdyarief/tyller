@@ -19,3 +19,33 @@ pub enum Sharing {
     Empty,
     EmptyWithoutMemory,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskAnswer {
+    pub task: u32,
+    pub revision: u64,
+    pub text: String,
+    pub close: bool,
+    #[serde(default)]
+    #[specta(optional)]
+    pub images: Vec<String>,
+    #[specta(optional)]
+    pub choice_revision: Option<u64>,
+}
+
+/// What the owner says on an open task. It is no answer and no decision.
+#[derive(Clone, Debug, Default, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskComment {
+    pub task: u32,
+    pub generation: u64,
+    /// Chosen by the sender. A second try with it is no second comment.
+    pub request: String,
+    pub text: String,
+    #[serde(default)]
+    #[specta(optional)]
+    pub images: Vec<String>,
+    #[specta(optional)]
+    pub choice_revision: Option<u64>,
+}

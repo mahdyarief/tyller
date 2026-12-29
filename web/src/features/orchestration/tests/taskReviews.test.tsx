@@ -176,51 +176,15 @@ it("offers a new worker only after it knows that no review is open", async () =>
   expect(screen.queryByRole("button", { name: "Continue with a new worker" })).toBeNull();
 });
 
-const TELL = "Message Coordinator";
-const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to Coordinator" });
-const sends = () => api.request.mock.calls.map(([, action]) => action).filter((action) => action.kind === "instructTask");
-it("sends the person's words about a reported task to the Coordinator", async () => {
-  mount({}, {}, worker({ status: "reported", report: "Two files changed", canSend: true, settled: true, tabId: 7 }));
-  await screen.findByRole("button", { name: NAME });
-  fireEvent.click(screen.getByRole("button", { name: /^More:/ }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: TELL }));
+it("comments from More, on any open task and never on a closed one", async () => {
+  const setTask = mount({ activity: 1 }, { canSetStatus: true });
+  fireEvent.click(await screen.findByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Comment" }));
+  const field = await screen.findByRole("textbox", { name: /^Comment on / });
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  setTask((task) => ({ ...task, status: "done", revision: 2 }));
   flush();
-  fireEvent.input(box(), { target: { value: " commit and push " } });
-  flush();
-  api.request.mockRejectedValueOnce(new Error("turn_busy"));
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await screen.findByRole("alert");
-  expect(box().value).toBe(" commit and push ");
-  pending = [{ ...review, seq: 9, waiting: true }];
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  expect(await screen.findByText("Sent to Coordinator.")).toBeTruthy();
-  expect(await screen.findByText("Coordinator reviews it next.")).toBeTruthy();
-  const [first, second] = sends();
-  expect(second).toEqual({ kind: "instructTask", task: 2, text: "commit and push", generation: 1, request: expect.stringMatching(/^[\w-]+$/) });
-  expect(second.request).toBe(first.request);
-});
-
-it.each<[string, Partial<TaskItem>, object, Run[], boolean]>([
-  ["reported", {}, {}, worker({ status: "reported", canSend: true, settled: true, tabId: 7 }), true],
-  ["failed", {}, {}, worker({ status: "failed", canSend: true, settled: true, tabId: 7 }), true],
-  ["gone", {}, {}, [], true],
-  ["still working", {}, {}, worker({ canSend: true, tabId: 7 }), false],
-  ["reported, for a person who may not send", {}, { canAssign: false }, worker({ status: "reported", settled: true, tabId: 7 }), false],
-  ["asking the person", { status: "needs_you", reason: "question" }, {}, worker({ status: "question", canSend: true, tabId: 7 }), false],
-])("offers one place to write when the worker is %s", async (_, task, snapshot, live, coordinator) => {
-  chat = snapshot;
-  mount(task, {}, live);
-  if (!task.reason) await waitFor(() => expect(api.request).toHaveBeenCalled());
-  await new Promise((done) => setTimeout(done, 20));
-  flush();
-  // A question has its answer field open at once.
-  expect(!!screen.queryByRole("textbox", { name: "Message to page" })).toBe(!!task.reason);
-  const more = screen.queryByRole("button", { name: /^More:/ });
-  if (more) fireEvent.click(more);
-  flush();
-  expect(!!screen.queryByRole("menuitem", { name: TELL })).toBe(coordinator);
-  if (task.reason) return;
-  expect(!!screen.queryByRole("menuitem", { name: "Message" })).toBe(!!live[0]?.canSend && !live[0].settled);
+  expect(screen.queryByRole("textbox", { name: /^Comment on / })).toBeNull();
 });
 
 it("drops \"not read\" once the worker has read the request, without another change", async () => {
@@ -273,7 +237,6 @@ it("keeps the paste as the one main action next to an older review and the links
   expect(screen.getByText("Waiting for paste")).toBeTruthy();
   expect(main()).toEqual(["Copy prompt"]);
   expect(screen.queryByRole("button", { name: NAME })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Message Coordinator" })).toBeNull();
 });
 
 it("offers one main action for a manual worker: the open review first, else its tab", async () => {
