@@ -46,6 +46,8 @@ pub(super) fn restrict(
                     && args.get("title").is_none()
                     && match args.get("status").and_then(Value::as_str) {
                         Some("waiting") => args["remindIn"].as_u64().is_some_and(|n| n > 0),
+                        // Nobody ever had it, so its check may leave it for later.
+                        Some("planned") => run.is_empty(),
                         Some(status) => matches!(status, "done" | "needs_you"),
                         None => args.get("doneMeans").is_some(),
                     }
@@ -58,7 +60,7 @@ pub(super) fn restrict(
             return Err(DENIED.into());
         }
         // The host names the worker. Its name can belong to another one by now.
-        if matches!(tool, ReadTool::AgentAssign) {
+        if matches!(tool, ReadTool::AgentAssign) && !run.is_empty() {
             args["reviewedRun"] = run.as_str().into();
         }
     }

@@ -61,15 +61,12 @@ impl SolidAccess {
             }
             "focusTab" => self.focus_tab_command(scope, command)?,
             "setOrchestration" => {
-                let parsed: tyller_state::workspace::WorkspaceCommand =
-                    serde_json::from_value(command.clone())
-                        .map_err(|_| AccessError::invalid_request("invalid setOrchestration"))?;
-                let tyller_state::workspace::WorkspaceCommand::SetOrchestration {
+                let Ok(tyller_state::workspace::WorkspaceCommand::SetOrchestration {
                     space_id,
                     enabled,
                     expected_revision,
                     activation_epoch,
-                } = parsed
+                }) = serde_json::from_value(command.clone())
                 else {
                     return Err(AccessError::invalid_request("invalid setOrchestration"));
                 };
@@ -82,6 +79,7 @@ impl SolidAccess {
                     activation_epoch,
                     &stamp,
                 )?;
+                crate::modules::workspace_state::space_switched(&self.app, &space_id);
             }
             "renameSpace" => {
                 let space_id = command

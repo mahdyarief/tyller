@@ -17,6 +17,8 @@ pub(super) mod drive;
 mod first_run;
 #[cfg(unix)]
 pub(super) mod history;
+mod host;
+use host::Host;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
 pub(super) mod knowledge;
@@ -39,55 +41,6 @@ const BLOCKED: &str = "chat_unavailable";
 const STALE: &str = "stale_context";
 type Slot = Arc<Mutex<Option<Writer>>>;
 static SPACES: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Default::default);
-
-trait Host: Send + Sync {
-    fn answer(&self, _: &Context, _: &TaskAnswer, _: Prepare) -> Result<(), String> {
-        Err(STALE.into())
-    }
-    fn comment(&self, _: &Context, _: &TaskComment, _: Prepare) -> Result<(), String> {
-        Err(STALE.into())
-    }
-    fn comment_ended(&self, _: &Context, _: &Ended) -> Result<(), String> {
-        Err(STALE.into())
-    }
-    fn track(&self, _: &Context, _: &str, _: u64, _named: Option<u64>) -> Result<u32, String> {
-        Err(STALE.into())
-    }
-    fn terminal(&self, _: &Context) -> bool {
-        false
-    }
-    fn available(&self, engine: ChatEngine) -> bool;
-    fn catalog(&self) -> Vec<ChatEngine>;
-    fn bridge_available(&self) -> bool {
-        true
-    }
-    fn installed(&self, _c: &Context, engine: ChatEngine) -> bool {
-        self.available(engine)
-    }
-    fn ready(&self, c: &Context, engine: ChatEngine) -> bool {
-        self.installed(c, engine)
-            && (self.bridge_available() || self.policy(c, engine).is_ok_and(|p| !p.mcp))
-    }
-    fn cli_only(&self, _engine: ChatEngine) -> bool {
-        false
-    }
-    fn policy(&self, c: &Context, engine: ChatEngine) -> Result<context::Policy, String>;
-    fn work(&self, c: &Context) -> Result<context::Work, String>;
-    fn worker_models(&self, _: &Context) -> serde_json::Value {
-        serde_json::Value::Null
-    }
-    fn warm_models(&self, _: &Context) {}
-    fn notes(&self, c: &Context) -> Result<String, String>;
-    fn current(&self, c: &Context, action: &ChatAction) -> bool;
-    fn begin(&self, _job: &Job) -> Result<(), String> {
-        Ok(())
-    }
-    fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String>;
-    fn revoke(&self, key: &TurnKey) -> Result<(), String>;
-    fn notify(&self, space: &SpaceKey, change: &ChatChanged);
-    /// The turn thread of this Space has ended, also after an error.
-    fn settled(&self, _: &SpaceKey) {}
-}
 
 struct Active {
     key: TurnKey,

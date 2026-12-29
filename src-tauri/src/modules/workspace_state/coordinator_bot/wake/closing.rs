@@ -107,7 +107,8 @@ impl State {
         });
         // A hint for later is no promise that the Coordinator could name.
         let reminders = self.reminders.status().into_iter();
-        let reminders = reminders.filter(|r| !r.check_back || r.told.is_some());
+        let reminders =
+            reminders.filter(|r| !r.check_back || (r.told.is_some() && !r.reason.is_empty()));
         let reminders = reminders.map(|r| {
             json!({"task":r.task,"reminder":r.reason,"told":r.told.is_some(),
                 "dueInMinutes":r.due.saturating_sub(time).div_ceil(60)})

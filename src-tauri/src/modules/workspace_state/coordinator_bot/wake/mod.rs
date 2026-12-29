@@ -56,6 +56,7 @@ pub(in super::super::super) mod delegation;
 mod follow;
 pub(crate) use follow::OWNER;
 pub(super) mod closing;
+mod next_move;
 pub(super) mod pr;
 mod principal;
 mod reconcile;
@@ -75,7 +76,7 @@ struct Task {
     last_assignment: u64,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct State {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     answers: Vec<answers::Pending>,
@@ -92,6 +93,8 @@ pub(super) struct State {
     waits: check_back::Waits,
     #[serde(default)]
     pulls: pr::Pulls,
+    #[serde(default)]
+    moves: next_move::Moves,
     activation: u64,
     owner: Option<Principal>,
     hourly: u32,
@@ -132,24 +135,10 @@ pub(super) fn manage(enabled: bool) -> ChatAction {
 impl State {
     pub(super) fn load(c: &Context) -> Result<Self, String> {
         let mut state = Self {
-            answers: vec![],
-            follow: Default::default(),
-            look: Default::default(),
-            tidy: Default::default(),
-            reminders: Default::default(),
-            waits: Default::default(),
-            pulls: Default::default(),
             activation: c.activation,
-            owner: None,
             hourly: 12,
             daily: 48,
-            spent: vec![],
-            paused: None,
-            cursor: 0,
-            tasks: HashMap::new(),
-            stalled: HashMap::new(),
-            pending: None,
-            review: None,
+            ..Default::default()
         };
         match std::fs::read(path(&c.workspace, &c.space)?) {
             Ok(bytes) => {
@@ -164,6 +153,7 @@ impl State {
                 state.tidy = saved.tidy;
                 state.reminders = saved.reminders;
                 state.pulls = saved.pulls;
+                state.moves = saved.moves;
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err(BLOCKED.into()),

@@ -31,8 +31,9 @@ it("says what the task waits for and that the owner checks it when nothing else 
 });
 
 it.each([
-  ["a hint", { reminders: [hint] }, /It asks you to check .*\d:\d\d/],
-  ["a told hint", { reminders: [{ ...hint, told: 9 }] }, /Check it by hand now/],
+  ["a hint", { reminders: [hint] }, /It is checked again .*\d:\d\d/],
+  ["a told hint", { reminders: [{ ...hint, told: 9, reason: "No change" }] }, /Check it by hand now/],
+  ["a hint the Coordinator takes", { reminders: [{ ...hint, told: 9 }] }, /The Coordinator checks it now/],
   ["a reminder", { reminders: [{ ...hint, checkBack: false }] }, /Tyller reminds you .*\d:\d\d/],
   ["an open request", { follow: { asked: [{ task: 5, state: "read" }], pending: [] } }, /answer from its worker/],
   ["a review", { follow: { asked: [], pending: [{ task: 5, waiting: true }] } }, /checks the report next/],

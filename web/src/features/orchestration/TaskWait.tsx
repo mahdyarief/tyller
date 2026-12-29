@@ -19,8 +19,9 @@ function end(task: TaskItem, wake: Wake, reminder?: ReminderStatus) {
   if (review?.reviewing) return "The Coordinator checks the report now.";
   if (review?.waiting) return "The Coordinator checks the report next.";
   if (review) return `The report waits for you. ${review.reason ?? ""}`.trim();
-  if (reminder?.told) return "Check it by hand now.";
-  if (reminder?.checkBack) return `Nothing reports this to Tyller. It asks you to check ${reminderTime(reminder.due)}.`;
+  // A told hint without words is the Coordinator's to check.
+  if (reminder?.told) return reminder.reason ? "Check it by hand now." : "The Coordinator checks it now.";
+  if (reminder?.checkBack) return `Nothing reports this to Tyller. It is checked again ${reminderTime(reminder.due)}.`;
   if (reminder) return `Tyller reminds you ${reminderTime(reminder.due)}.`;
   return "Nothing reports this to Tyller. Check it by hand.";
 }

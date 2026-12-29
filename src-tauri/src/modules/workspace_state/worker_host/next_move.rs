@@ -1,0 +1,283 @@
+//! Who moves each open task next, read from the full records: the saved list,
+//! the live terminals, the open proposals and the finished runs. A status or a
+//! note alone names nobody.
+
+use super::super::coordinator_bot::Context;
+use super::super::task_list::{self, Reason, SetBy, Task as ListTask};
+use super::tasks::Task;
+use super::*;
+
+/// A worker without any sign of life for this long no longer counts as working.
+pub(crate) const SILENT: u64 = 1800;
+/// Nothing in Tyller ends a wait or a terminal that the person uses, so
+/// somebody looks at it again after this long.
+pub(crate) const AFTER: u64 = 3 * 86400;
+
+/// What moves a task next. Times are Unix seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Next {
+    Nobody,
+    /// An open question of the owner, or a step that reports its own end.
+    Event,
+    /// Counts only until then.
+    Until(u64),
+}
+
+/// One open task as the wake machinery judges it.
+pub(crate) struct Open {
+    pub task: u32,
+    pub revision: u64,
+    pub person: u64,
+    pub parent: Option<u32>,
+    /// The Coordinator took it on.
+    pub accepted: bool,
+    /// The owner put it aside.
+    pub backlog: bool,
+    pub planned: bool,
+    /// Its note names something outside Tyller, since then.
+    pub outside: Option<u64>,
+    pub run: Option<String>,
+    /// What became of the newest worker.
+    pub state: String,
+    pub next: Next,
+    /// The task as the Coordinator reads it.
+    pub text: Value,
+}
+
+/// The newest worker of a task.
+pub(crate) struct Worker {
+    pub state: String,
+    /// Its terminal still runs.
+    pub live: bool,
+    /// The person uses it, or somebody else than the chat's Coordinator started it.
+    pub by_hand: bool,
+    /// The last output, report or start in milliseconds.
+    pub seen: u64,
+}
+
+impl Worker {
+    fn next(&self, now: u64) -> Next {
+        let until = |after: u64| {
+            let end = self.seen / 1000 + after;
+            if end > now {
+                Next::Until(end)
+            } else {
+                Next::Nobody
+            }
+        };
+        match self.state.as_str() {
+            _ if !self.live => Next::Nobody,
+            "complete" | "reported" | "failed" => Next::Nobody,
+            _ if self.by_hand => until(AFTER),
+            "running" | "waiting_paste" => until(SILENT),
+            _ => Next::Nobody,
+        }
+    }
+}
+
+/// `asks`: the person has something to decide about it, and until when.
+pub(crate) fn describe(
+    task: &ListTask,
+    worker: Option<Worker>,
+    asks: Option<Next>,
+    now: u64,
+) -> Open {
+    let snoozed = task.snoozed(now * 1000).map(|at| Next::Until(at / 1000));
+    let owner = task.pending().then_some(Next::Event);
+    let moves = worker.as_ref().map_or(Next::Nobody, |w| w.next(now));
+    let next = owner.or(asks).or(snoozed).unwrap_or(moves);
+    let state = match &worker {
+        Some(w) if w.live && w.state == "running" && next == Next::Nobody => "silent".into(),
+        Some(w) => w.state.clone(),
+        None => "none".into(),
+    };
+    Open {
+        task: task.id,
+        revision: task.revision,
+        person: task.person_revision,
+        parent: task.parent_task,
+        accepted: task.accepted(),
+        backlog: task.backlog(),
+        planned: task.status == task_list::Status::Planned,
+        outside: task.waits_outside().then_some(task.updated_at / 1000),
+        run: task.runs.last().cloned(),
+        next,
+        text: json!({"id":task.id,"revision":task.revision,"title":task.title,"status":task.status.as_str(),
+            "note":task.note,"doneMeans":task.done_means,"lastWorker":state}),
+        state,
+    }
+}
+
+impl Workers {
+    fn worker(
+        &self,
+        task: &ListTask,
+        owner: &Owner,
+        past: &[Task],
+        ptys: &PtyState,
+    ) -> Option<Worker> {
+        let id = task.runs.last()?;
+        let Some(run) = self.live.get(id) else {
+            let past = past.iter().find(|t| t.task_id == *id);
+            // Only the stop itself. What anybody did to the task since is newer.
+            let by_owner = task.set_by == SetBy::Tyller && !self.tasks.stopped_by_coordinator(id);
+            let state = match past.map(|t| t.state.as_str()) {
+                Some("stopped") if !by_owner => "ended",
+                Some(state) => state,
+                None => "unknown",
+            };
+            return Some(Worker {
+                state: state.into(),
+                live: false,
+                by_hand: false,
+                seen: 0,
+            });
+        };
+        let target = ptys.pane_target(run.pane, Some(run.pty));
+        // A reused terminal still carries the output of its previous task.
+        let output = target.as_ref().and_then(|t| t.link.last_output());
+        let state = match run_status(run) {
+            "running" | "waiting_paste" if target.is_none() => "exited",
+            state => state,
+        };
+        Some(Worker {
+            state: state.into(),
+            live: target.is_some(),
+            by_hand: !bot::visible(run, owner) || run.hands.in_use(),
+            seen: output
+                .unwrap_or_default()
+                .max(run.started_at)
+                .max(run.updated_at),
+        })
+    }
+
+    /// The person answers these on the card. A proposal ends by its own time.
+    fn asks(&self, task: &ListTask, space: &str, epoch: u64, now: u64) -> Option<Next> {
+        let board = self.chat_board(space, epoch);
+        let run = task.runs.last().and_then(|id| self.live.get(id));
+        // The review of its report answers a question for the Coordinator.
+        let theirs =
+            run.is_some_and(|r| r.to_coordinator(matches!(r.coordinator, Some(Owner::Bot(..)))));
+        let mut reasons = tasks::reasons(task, space, &self.live, None, None, board, now);
+        reasons.retain(|r| !theirs || *r != Reason::Question);
+        let reason = *reasons.first()?;
+        let until = |b: &delegation::Board| {
+            let own = b.proposals.values().filter(|p| {
+                p.until > now && p.member.as_ref().and_then(|m| m.task) == Some(task.id)
+            });
+            own.map(|p| p.until).max()
+        };
+        Some(match board.and_then(until) {
+            Some(end) if reason == Reason::Approval => Next::Until(end / 1000 + 1),
+            _ => Next::Event,
+        })
+    }
+}
+
+/// Every open task of the chat's Space.
+pub(in super::super) fn open_work(app: &AppHandle, c: &Context) -> Result<Vec<Open>, String> {
+    let ptys = app.state::<PtyState>();
+    app.state::<WorkspaceService>().with_session(|s| {
+        let (meta, root) = super::super::usage::local_root(&s.model, &c.space.id)?;
+        let pref = meta.orchestration.unwrap_or_default();
+        if s.path != c.workspace
+            || !pref.enabled
+            || root != c.space.root
+            || u64::from(pref.activation_epoch) != c.activation
+        {
+            return Err("stale_context".into());
+        }
+        let registry = app.state::<Mutex<Workers>>();
+        let mut host = registry.lock().map_err(|_| "unavailable")?;
+        // A terminal Coordinator decides about the tasks while it runs.
+        if host.coordinators.get(&meta.id).is_some_and(|c| c.live) {
+            return Ok(vec![]);
+        }
+        host.tasks.ensure(
+            &meta.id,
+            super::super::team_store::tasks_path(&s.path, &meta.id, &root)?,
+        );
+        host.ensure_tasklist(
+            &meta.id,
+            task_list::tasklist_path(&s.path, &meta.id, &root)?,
+        );
+        let owner = Owner::Bot(c.space.clone(), c.activation);
+        let (host, now) = (&*host, clock());
+        let open = host.tasklists.tasks(&meta.id).iter();
+        let open = open.filter(|t| !t.status.is_closed()).map(|task| {
+            let worker = host.worker(task, &owner, host.tasks.finished(&meta.id), &ptys);
+            let asks = host.asks(task, &meta.id, c.activation, now);
+            describe(task, worker, asks, now / 1000)
+        });
+        Ok(open.collect())
+    })
+}
+
+/// Asks the owner what happens with a task that nobody moves.
+pub(in super::super) fn ask_next(
+    app: &AppHandle,
+    c: &Context,
+    (task, revision): (u32, u64),
+    question: &str,
+) -> Result<(), String> {
+    bot::change_list(app, c, false, "unavailable", |list, now| {
+        task_list::ask_idle(list, task, revision, question, now)?;
+        Ok((None, ()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: u64 = 10_000_000;
+
+    fn worker(state: &str, live: bool, by_hand: bool, ago: u64) -> Next {
+        let seen = (NOW - ago) * 1000;
+        let state = state.into();
+        Worker {
+            state,
+            live,
+            by_hand,
+            seen,
+        }
+        .next(NOW)
+    }
+
+    #[test]
+    fn a_worker_counts_only_while_it_shows_life() {
+        assert_eq!(
+            worker("running", true, false, 60),
+            Next::Until(NOW - 60 + SILENT)
+        );
+        assert_eq!(
+            worker("waiting_paste", true, true, SILENT),
+            Next::Until(NOW - SILENT + AFTER)
+        );
+        for (state, live, by_hand, ago) in [
+            ("running", true, false, SILENT),
+            ("running", false, false, 0),
+            ("exited", false, true, 0),
+            ("complete", true, true, 0),
+            ("reported", true, false, 0),
+            ("failed", true, false, 0),
+            ("question", true, false, 0),
+        ] {
+            assert_eq!(worker(state, live, by_hand, ago), Next::Nobody, "{state}");
+        }
+    }
+
+    #[test]
+    fn a_question_or_a_named_time_moves_a_task_without_a_worker() {
+        let mut list = task_list::TaskList::new();
+        task_list::create(&mut list, "Export", "", 1).unwrap();
+        let open = |list: &task_list::TaskList, asks| describe(&list.tasks[0], None, asks, NOW);
+        let idle = open(&list, None);
+        assert_eq!((idle.next, idle.state.as_str()), (Next::Nobody, "none"));
+        assert!(idle.accepted && idle.planned && idle.outside.is_none());
+        let proposal = Some(Next::Until(NOW + 5));
+        assert_eq!(open(&list, proposal).next, Next::Until(NOW + 5));
+        task_list::ask_idle(&mut list, 1, 1, "How should it go on?", 2).unwrap();
+        assert_eq!(open(&list, proposal).next, Next::Event);
+    }
+}

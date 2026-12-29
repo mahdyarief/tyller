@@ -42,8 +42,9 @@ it("leaves out the reminder of a canceled task", () => {
 
 it("keeps the day-three hint out of the way until it is told", () => {
   const session = { catalog: () => ({ tasks: [] }), runs: () => [] } as unknown as WorkerSession;
-  const wake = { reminders: [item({ checkBack: true }), item({ task: 6, checkBack: true, told: 9 })] } as unknown as Parameters<typeof FollowUps>[0]["wake"];
+  const wake = { reminders: [item({ checkBack: true }), item({ task: 6, checkBack: true, told: 9 }), item({ task: 7, checkBack: true, told: 9, reason: "" })] } as unknown as Parameters<typeof FollowUps>[0]["wake"];
   render(() => <FollowUps session={session} wake={wake} canAct request={vi.fn()} refresh={vi.fn()} />);
   expect(screen.queryByText(/Task #5/)).toBeNull();
   expect(screen.getByRole("button", { name: "Dismiss reminder for task #6" })).toBeTruthy();
+  expect(screen.queryByText(/Task #7/)).toBeNull();
 });

@@ -1,0 +1,385 @@
+//! Every open task has something that moves it, also when nobody writes again.
+use super::super::super::board::Board;
+use super::*;
+use crate::modules::workspace_state::task_list::{
+    self, person_create, Change, SetBy, Status, TaskList, WorkerEvent, WorkerView,
+};
+
+const MIN: u64 = 60;
+const HOUR: u64 = 3600;
+const DAY: u64 = 86400;
+
+/// One Space over time. Only `at` moves the clock.
+pub(super) struct Kit {
+    _dir: tempfile::TempDir,
+    pub c: Context,
+    pub w: Writer,
+    pub h: Arc<Fake>,
+    pub at: u64,
+}
+
+impl Kit {
+    pub fn new(on: bool) -> Self {
+        let (dir, c, mut w, h) = setup(on);
+        let at = now();
+        let board = Board {
+            list: TaskList::new(),
+            workers: HashMap::new(),
+            at,
+            closed: false,
+        };
+        *h.board.lock().unwrap() = Some(board);
+        // The owner has written in this chat once.
+        w.wake = serde_json::from_value({
+            let mut saved = serde_json::to_value(&w.wake).unwrap();
+            saved["moves"]["used"] = true.into();
+            saved
+        })
+        .unwrap();
+        w.wake.save(&w).unwrap();
+        let _dir = dir;
+        Self { _dir, c, w, h, at }
+    }
+    /// A task as the Coordinator makes it.
+    pub fn task(&self, status: Status, note: &str) -> u32 {
+        let at = self.at * 1000;
+        self.h.on_board(|b| {
+            let id = task_list::create(&mut b.list, "Export", "", at).unwrap().id;
+            let change = Change {
+                status: Some(status),
+                note: Some(note.into()),
+                ..Default::default()
+            };
+            let worker = WorkerView::default();
+            task_list::agent_update(&mut b.list, id, 1, change, worker, at + 1).unwrap();
+            id
+        })
+    }
+    pub fn event(&self, id: u32, event: WorkerEvent) {
+        let at = self.at * 1000;
+        self.h
+            .on_board(|b| task_list::worker_event(&mut b.list, id, event, true, at).unwrap());
+    }
+    /// A live worker of the Coordinator.
+    pub fn start(&self, id: u32, run: &str) {
+        self.event(id, WorkerEvent::Started { run: run.into() });
+        self.work(run, ("running", true, self.at));
+        let owner = Owner::Bot(self.c.space.clone(), self.c.activation);
+        delegation::approved(
+            &self.c.workspace,
+            Some(&owner),
+            id,
+            run,
+            Some(&self.c.caller),
+            false,
+        );
+    }
+    pub fn work(&self, run: &str, worker: (&'static str, bool, u64)) {
+        self.h.on_board(|b| b.workers.insert(run.into(), worker));
+    }
+    pub fn end(&self, id: u32, run: &str) {
+        self.work(run, ("ended", false, 0));
+        let (run, reason) = (run.into(), None);
+        self.event(id, WorkerEvent::Ended { run, reason });
+    }
+    pub fn get(&self, id: u32) -> task_list::Task {
+        self.h.on_board(|b| b.list.task(id).unwrap().clone())
+    }
+    /// One pass of the scheduler, `after` seconds later.
+    pub fn look(&mut self, after: u64) {
+        self.at += after;
+        let at = self.at;
+        self.h.on_board(|b| b.at = at);
+        self.w.hear_promises().unwrap();
+        self.w.watch_waits(&*self.h, at).unwrap();
+        self.w.remind(&*self.h, at).unwrap();
+        pass(&mut self.w, &self.h);
+        self.w.next_move(&*self.h, at, false).unwrap();
+    }
+    /// A signal and the due time that follows it.
+    pub fn settle(&mut self) {
+        self.look(0);
+        self.look(21);
+    }
+    pub fn checks(&self) -> Vec<u32> {
+        let of = |job: &Job| job.review.as_ref().map(|(id, _)| *id);
+        self.w.queue.iter().filter_map(of).collect()
+    }
+    pub fn end_turn(&mut self, tool: Option<(&str, serde_json::Value)>, end: TurnState) {
+        turn(&mut self.w, &self.c, tool, end);
+    }
+    pub fn asked(&self, id: u32) -> Option<String> {
+        let task = self.get(id);
+        let question = task.decision.as_ref().map(|d| d.question.clone());
+        question.filter(|_| task.pending())
+    }
+    pub fn restart(&mut self) {
+        // The journal has one writer, so the old one goes first.
+        let (_dir, _, other, _) = setup(false);
+        drop(std::mem::replace(&mut self.w, other));
+        self.w = open(&self.c);
+        self.w.restore_jobs(&*self.h).unwrap();
+    }
+    pub fn person(&self, id: u32, status: Status) {
+        let at = self.at * 1000;
+        let change = Change {
+            status: Some(status),
+            ..Default::default()
+        };
+        self.h.on_board(|b| {
+            let revision = b.list.task(id).unwrap().revision;
+            task_list::person_update(&mut b.list, id, revision, change, at).unwrap()
+        });
+    }
+}
+
+#[test]
+fn every_open_status_without_an_actor_gets_one_check_and_then_one_question() {
+    for on in [false, true] {
+        for (status, note) in [
+            (Status::Planned, "Asked for in the chat"),
+            (Status::InProgress, "Working on it"),
+            (Status::Waiting, ""),
+            (Status::NeedsYou, "Worker disconnected"),
+        ] {
+            let mut k = Kit::new(on);
+            let id = k.task(status, note);
+            k.look(0);
+            assert!(k.w.queue.is_empty(), "a start may still be on its way");
+            assert_eq!(k.w.wake.moves.due(), Some(k.at + 20));
+            // Many signals and no further chat.
+            for _ in 0..4 {
+                k.look(7);
+            }
+            assert_eq!(k.checks(), [id], "{on} {status:?}");
+            let job = &k.w.queue[0];
+            assert!(job.automatic && job.input.contains("Prose settles nothing"));
+            k.end_turn(None, TurnState::Completed);
+            assert_eq!(k.w.wake.spent.len(), 1);
+            for _ in 0..3 {
+                k.look(MIN);
+            }
+            assert!(k.w.queue.is_empty());
+            let task = k.get(id);
+            let asked = task.decision.clone().unwrap();
+            assert!(task.pending() && asked.choices.len() == 3);
+            assert!(
+                asked.question.contains("could not go on"),
+                "{}",
+                asked.question
+            );
+            for _ in 0..3 {
+                k.look(DAY);
+            }
+            assert_eq!(k.get(id).revision, task.revision, "asked once");
+            assert_eq!((k.w.queue.len(), k.w.wake.spent.len()), (0, 1));
+        }
+    }
+}
+
+#[test]
+fn what_moves_a_task_leaves_it_alone_until_its_own_time() {
+    let mut k = Kit::new(false);
+    let worked = k.task(Status::InProgress, "");
+    k.start(worked, "oak");
+    let parent = k.task(Status::InProgress, "Two steps");
+    k.h.on_board(|b| b.list.tasks[0].parent_task = Some(parent));
+    let shop = k.task(Status::Waiting, "The shop confirms the order");
+    let later = k.task(Status::InProgress, "Look again");
+    let at = k.at;
+    let remind = Reminding {
+        task: later,
+        revision: 2,
+        due: at + 2 * HOUR,
+        reason: "The build is done".into(),
+    };
+    let desktop = Principal::from(&k.c).context(&k.w);
+    k.w.set_reminder(&*k.h, &desktop, remind, at).unwrap();
+    let own = k.h.on_board(|b| {
+        person_create(&mut b.list, "Someday", "", at * 1000)
+            .unwrap()
+            .id
+    });
+    k.settle();
+    assert!(k.w.queue.is_empty() && k.w.wake.moves.due() == Some(at + 30 * MIN));
+
+    // Output keeps a worker alive. Without any it is checked at its own time.
+    k.work("oak", ("running", true, at + 20 * MIN));
+    k.look(30 * MIN);
+    assert!(k.w.queue.is_empty());
+    k.look(21 * MIN);
+    k.look(21);
+    assert_eq!(k.checks(), [worked]);
+    assert!(k.w.queue[0].input.contains("silent"));
+    k.h.on_board(|b| b.list.tasks[0].status = Status::Done);
+    k.end_turn(None, TurnState::Completed);
+    k.settle();
+    assert_eq!(k.checks(), [parent], "its last step is closed");
+    k.h.on_board(|b| b.list.tasks[1].status = Status::Done);
+    k.end_turn(None, TurnState::Completed);
+
+    // The named time comes before the three days of a wait without one.
+    k.look(2 * HOUR);
+    k.look(21);
+    assert_eq!(k.checks(), [later]);
+    k.h.on_board(|b| b.list.tasks[3].status = Status::Done);
+    k.end_turn(None, TurnState::Completed);
+    k.look(DAY);
+    assert!(k.w.queue.is_empty());
+    k.look(2 * DAY);
+    k.look(21);
+    assert_eq!(k.checks(), [shop]);
+    let words = notices(&k.w).join("\n");
+    assert!(
+        !words.contains("No change for 3 days"),
+        "no homework for the owner"
+    );
+    assert_eq!(k.get(own).revision, 1, "the owner's own plan");
+}
+
+#[test]
+fn a_crash_before_launch_keeps_the_obligation_and_starts_one_check() {
+    for on in [false, true] {
+        let mut k = Kit::new(on);
+        let id = k.task(Status::InProgress, "");
+        k.look(0);
+        k.restart();
+        k.look(21);
+        assert_eq!(k.checks(), [id], "it was saved before anything started");
+        k.restart();
+        assert!(k.w.queue.is_empty(), "nothing ran, so nothing continues");
+        k.settle();
+        assert_eq!(k.checks(), [id]);
+        assert!(k.w.wake.spent.is_empty());
+        k.end_turn(None, TurnState::Completed);
+        k.restart();
+        k.settle();
+        assert!(k.w.queue.is_empty() && k.asked(id).is_some());
+        assert_eq!(k.w.wake.spent.len(), 1);
+    }
+}
+
+#[test]
+fn a_restart_during_a_check_goes_on_with_the_same_narrow_tools() {
+    let mut k = Kit::new(false);
+    let id = k.task(Status::InProgress, "");
+    k.start(id, "oak");
+    k.end(id, "oak");
+    k.settle();
+    assert_eq!(k.w.queue[0].review, Some((id, "oak".into())));
+    let key = k.w.queue.pop_front().unwrap().key;
+    k.w.state(&key.turn, TurnState::Running, None).unwrap();
+    k.restart();
+    assert_eq!(k.w.queue.len(), 1);
+    let job = &k.w.queue[0];
+    assert!(job.continuing && job.key.turn == key.turn);
+    assert_eq!(job.review, Some((id, "oak".into())));
+    let job = k.w.queue.pop_front().unwrap();
+    k.w.resume_follow(&job);
+    let going_on = Some("continuing".into());
+    k.w.state(&key.turn, TurnState::Running, going_on).unwrap();
+    k.w.state(&key.turn, TurnState::Completed, None).unwrap();
+    k.settle();
+    assert!(k.w.queue.is_empty() && k.asked(id).is_some());
+}
+
+#[test]
+fn concurrent_reports_and_idle_tasks_get_one_turn_each() {
+    let mut k = Kit::new(false);
+    let (a, b) = (k.task(Status::InProgress, ""), k.task(Status::Waiting, ""));
+    let c = k.task(Status::InProgress, "");
+    k.start(c, "oak");
+    k.settle();
+    assert_eq!(k.checks(), [a]);
+    // A worker reports while the check waits for its turn.
+    k.work("oak", ("reported", true, k.at));
+    k.event(c, WorkerEvent::ReportedDone { run: "oak".into() });
+    let owner = Owner::Bot(k.c.space.clone(), k.c.activation);
+    for _ in 0..2 {
+        let mut inbox = events::Inbox::default();
+        inbox.push("oak", Some(c), "Oak · done · exported".into());
+        let batch = inbox.take(&k.c.workspace, &owner).unwrap();
+        batch.append(&mut *k.w.journal).unwrap();
+        k.look(1);
+    }
+    assert_eq!(k.checks(), [a]);
+    let mut seen = vec![];
+    for _ in 0..8 {
+        if !k.w.queue.is_empty() {
+            seen.push((
+                k.checks()[0],
+                k.w.queue[0].input.contains("Prose settles nothing"),
+            ));
+            k.end_turn(None, TurnState::Completed);
+        }
+        k.look(30);
+    }
+    // The report had its review, so its task goes to the owner without a check.
+    assert_eq!(seen, [(a, true), (c, false), (b, true)]);
+    for id in [a, b, c] {
+        assert!(k.asked(id).is_some(), "#{id}");
+    }
+    assert_eq!(k.w.wake.spent.len(), 3);
+}
+
+#[test]
+fn only_a_new_fact_allows_another_check() {
+    let mut k = Kit::new(false);
+    let id = k.task(Status::InProgress, "");
+    k.settle();
+    k.end_turn(None, TurnState::Completed);
+    // The check only wrote a note. That is no new fact.
+    k.h.on_board(|b| {
+        let note = Some("Still looking".into());
+        let change = Change {
+            note,
+            ..Default::default()
+        };
+        task_list::agent_update(&mut b.list, id, 2, change, WorkerView::default(), 9).unwrap()
+    });
+    k.look(0);
+    assert!(k.w.queue.is_empty() && k.asked(id).is_some());
+    // A new worker ends the question. When it fails, that is one.
+    k.start(id, "elm");
+    assert!(k.asked(id).is_none());
+    k.settle();
+    assert!(k.w.queue.is_empty());
+    k.end(id, "elm");
+    k.settle();
+    assert_eq!(k.checks(), [id]);
+    k.end_turn(None, TurnState::Completed);
+    k.look(0);
+    assert!(k.asked(id).is_some());
+    // So is a change by the owner.
+    k.person(id, Status::InProgress);
+    k.settle();
+    assert_eq!(k.checks(), [id]);
+}
+
+#[test]
+fn a_check_that_moves_the_task_asks_nobody() {
+    let mut k = Kit::new(false);
+    let id = k.task(Status::Planned, "Asked for in the chat");
+    k.settle();
+    k.start(id, "oak");
+    let started = json!({"proposalId":"p","status":"starting","task":id});
+    k.end_turn(Some(("agent_spawn", started)), TurnState::Completed);
+    k.settle();
+    assert!(k.w.queue.is_empty() && k.asked(id).is_none());
+    assert_eq!(k.get(id).set_by, SetBy::Tyller);
+
+    // One that nobody ever had may be left for later, by a receipt only.
+    for (status, aside) in [(Status::Planned, true), (Status::InProgress, false)] {
+        let id = k.task(status, "Idea");
+        k.settle();
+        assert_eq!(k.checks(), [id]);
+        let planned = json!({"task":id,"revision":2,"status":"planned","question":null});
+        k.end_turn(Some(("task_update", planned)), TurnState::Completed);
+        for _ in 0..3 {
+            k.work("oak", ("running", true, k.at));
+            k.look(HOUR / 4);
+        }
+        assert!(k.w.queue.is_empty());
+        assert_eq!(k.asked(id).is_none(), aside, "{status:?}");
+    }
+}

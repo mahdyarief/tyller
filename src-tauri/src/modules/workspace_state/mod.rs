@@ -144,7 +144,11 @@ pub(crate) async fn workspace_command(
     base: Stamp,
 ) -> Result<Option<TabId>, String> {
     let label = webview.label().to_owned();
-    let orchestration = matches!(command, WorkspaceCommand::SetOrchestration { .. });
+    let switched = match &command {
+        WorkspaceCommand::SetOrchestration { space_id, .. } => Some(space_id.clone()),
+        _ => None,
+    };
+    let orchestration = switched.is_some();
     let app = if label == "settings" && orchestration {
         webview.app_handle().clone()
     } else {
@@ -152,7 +156,7 @@ pub(crate) async fn workspace_command(
     };
     fs::blocking(move || {
         let service = app.state::<WorkspaceService>();
-        service.with_session(|s| {
+        let result = service.with_session(|s| {
             // A resize may advance the view stamp. Toggle uses its own CAS within a boot.
             if !orchestration || s.stamp.boot_id != base.boot_id {
                 check_base(&s.stamp, &base)?;
@@ -211,7 +215,11 @@ pub(crate) async fn workspace_command(
                 service.changed(s);
             }
             Ok(result)
-        })
+        })?;
+        if let Some(id) = switched {
+            space_switched(&app, &id);
+        }
+        Ok(result)
     })
     .await
 }

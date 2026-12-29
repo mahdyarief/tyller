@@ -253,7 +253,7 @@ pub(super) fn boot(app: &AppHandle) -> Result<(), String> {
     let attached = crate::modules::pty::adopt_saved(app, saved);
     worker_host::recover_terminals(app, &attached);
     coordinator_bot::remember(app);
-    coordinator_bot::lifecycle::recover(app);
+    coordinator_bot::lifecycle::recover(app, None);
     worker_host::cleanup::start(app);
     worker_host::retention::start(app);
     Ok(())

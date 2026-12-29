@@ -161,3 +161,8 @@ pub(crate) fn session_ending() -> bool {
 pub(crate) fn mark_session_ending() {
     SESSION_ENDING.store(true, std::sync::atomic::Ordering::SeqCst);
 }
+
+/// Call this after a Space was switched on or off, without holding the session.
+pub(crate) fn space_switched(app: &AppHandle, space: &str) {
+    coordinator_bot::lifecycle::recover(app, Some(space));
+}

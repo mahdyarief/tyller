@@ -1,3 +1,4 @@
+use super::super::super::worker_host::next_move::{self, Open};
 use super::*;
 
 impl Host for AppHandle {
@@ -18,6 +19,12 @@ impl Host for AppHandle {
         named: Option<u64>,
     ) -> Result<u32, String> {
         super::super::super::worker_host::track_request(self, c, request, since, named)
+    }
+    fn open_work(&self, c: &Context) -> Result<Vec<Open>, String> {
+        next_move::open_work(self, c)
+    }
+    fn ask_next(&self, c: &Context, task: (u32, u64), question: &str) -> Result<(), String> {
+        next_move::ask_next(self, c, task, question)
     }
     #[cfg(unix)]
     fn bridge_available(&self) -> bool {

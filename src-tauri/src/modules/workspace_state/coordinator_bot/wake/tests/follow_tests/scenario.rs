@@ -1,6 +1,10 @@
 //! The owner's three cards: #4 claims a push without proof, #3 waits for its
 //! own checks and #2 for the owner's test.
 use super::*;
+#[path = "next_move.rs"]
+mod next_move;
+#[path = "next_move_owner.rs"]
+mod next_move_owner;
 
 fn report(w: &mut Writer, c: &Context, run: &str, text: &str) {
     let owner = Owner::Bot(c.space.clone(), c.activation);

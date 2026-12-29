@@ -7,7 +7,7 @@ const AT: u64 = 2_000_000_000;
 
 fn row(revision: u64, change: serde_json::Value) -> serde_json::Value {
     let mut row = json!({"id":5,"revision":revision,"personRevision":0,"title":"Order","status":"waiting",
-        "setBy":"agent","next":"coordinator","note":"The shop confirms the order","updatedAt":AT * 1000});
+        "setBy":"person","next":"coordinator","note":"The shop confirms the order","updatedAt":AT * 1000});
     let fields = change.as_object().unwrap().clone();
     row.as_object_mut().unwrap().extend(fields);
     row

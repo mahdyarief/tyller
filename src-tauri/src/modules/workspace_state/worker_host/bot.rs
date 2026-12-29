@@ -1,7 +1,7 @@
 use super::super::coordinator_bot::grant::ReadTool;
 use super::*;
 
-fn visible(run: &Live, owner: &Owner) -> bool {
+pub(super) fn visible(run: &Live, owner: &Owner) -> bool {
     matches!(owner,Owner::Bot(key,activation) if key.id==run.space && *activation==run.epoch)
         && run.coordinator.as_ref() == Some(owner)
         && !run.hidden
@@ -164,7 +164,7 @@ pub(in super::super) fn answer_task(
         let (id, close) = (ask.task, ask.close);
         let task = super::super::task_list::answer(list, id, ask.revision, &ask.text, close, now)?;
         prepare(&task)?;
-        Ok((close.then_some(id), ()))
+        Ok((task.status.is_closed().then_some(id), ()))
     })
 }
 

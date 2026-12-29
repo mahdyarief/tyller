@@ -10,6 +10,7 @@ pub use create::*;
 pub use decisions::*;
 mod events;
 mod history;
+mod idle;
 mod links;
 mod retention;
 mod snooze;
@@ -19,6 +20,7 @@ mod text;
 
 pub use events::*;
 pub use history::{comment, comment_ended, report, Ended, Entry, EntryKind};
+pub use idle::ask_idle;
 pub use links::*;
 pub use retention::*;
 pub use store::*;

@@ -1,8 +1,10 @@
 use super::*;
+use crate::modules::workspace_state::worker_host::next_move::Open;
 use engine::{EngineEvent, Outcome};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 
+mod board;
 #[derive(Default)]
 struct Fake {
     unavailable: AtomicBool,
@@ -13,6 +15,7 @@ struct Fake {
     started: Option<std::sync::mpsc::Sender<()>>,
     tasks: Mutex<Vec<serde_json::Value>>,
     failure: Mutex<Option<String>>,
+    board: Mutex<Option<board::Board>>,
     #[cfg(target_os = "linux")]
     recipe: bool,
 }
@@ -31,6 +34,12 @@ impl Stream for StreamEnd {
     }
 }
 impl Host for Fake {
+    fn open_work(&self, _: &Context) -> Result<Vec<Open>, String> {
+        self.board_open()
+    }
+    fn ask_next(&self, _: &Context, task: (u32, u64), text: &str) -> Result<(), String> {
+        self.board_ask(task, text)
+    }
     fn terminal(&self, c: &Context) -> bool {
         match &c.caller {
             Caller::Desktop(_) => true,
@@ -63,7 +72,8 @@ impl Host for Fake {
         if matches!(action, ChatAction::ConfigureWake { .. }) && self.manage_revoked.load(SeqCst) {
             return false;
         }
-        !matches!(c.caller, Caller::Browser(_)) || !self.revoked.load(SeqCst)
+        !self.board_closed()
+            && (!matches!(c.caller, Caller::Browser(_)) || !self.revoked.load(SeqCst))
     }
     fn start(&self, _job: &Job) -> Result<Box<dyn Stream>, String> {
         self.starts.fetch_add(1, SeqCst);

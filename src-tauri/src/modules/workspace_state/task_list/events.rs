@@ -47,6 +47,8 @@ pub fn worker_event(
             changed: false,
         });
     }
+    // A new worker answers what the host asked about an idle task.
+    let moves = old.asks_idle() && matches!(event, WorkerEvent::Started { .. });
     let mut task = old.clone();
     let mut explicit_note: Option<String> = None;
     let dropped: Vec<String>;
@@ -144,7 +146,9 @@ pub fn worker_event(
             explicit_note = Some(note.to_owned());
         }
     }
-    if old.pending() {
+    if moves {
+        task.decision = None;
+    } else if old.pending() {
         task.status = old.status;
         explicit_note = None;
     }

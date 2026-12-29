@@ -240,7 +240,7 @@ impl Writer {
     }
 
     /// Lost permission also cancels a turn, but leaves its report open.
-    fn stopped_by_person(&self, turn: &str) -> Result<bool, String> {
+    pub(super) fn stopped_by_person(&self, turn: &str) -> Result<bool, String> {
         // Only Stop cancels a waiting turn before it leaves the queue.
         if self.queue.iter().any(|job| job.key.turn == turn) {
             return Ok(true);
@@ -271,6 +271,9 @@ impl Writer {
         let ChatItem::User { text, .. } = &record.item else {
             return Err(STALE.into());
         };
+        if let Some(number) = text.strip_prefix(next_move::CHECK) {
+            return self.restore_check(number, record.turn.as_deref()).map(Some);
+        }
         let Some(number) = text.strip_prefix("Worker update · Review task #") else {
             return Ok(None);
         };
@@ -295,7 +298,8 @@ impl Writer {
     }
 
     pub(in super::super) fn resume_follow(&mut self, job: &Job) {
-        if let Some((task, _)) = &job.review {
+        let check = self.wake.moves.owns(&job.key.turn);
+        if let Some((task, _)) = job.review.as_ref().filter(|_| !check) {
             self.wake.follow.active = Some(Active {
                 turn: job.key.turn.clone(),
                 tasks: vec![*task],
@@ -430,11 +434,7 @@ impl Writer {
         if !host.current(&c, &manage(true)) {
             return Err(denied);
         }
-        let engine = self.selection.engine;
-        if !host.installed(&c, engine)
-            || !host.bridge_available()
-            || !host.policy(&c, engine).is_ok_and(|p| p.mcp)
-        {
+        if !self.engine_ready(host, &c) {
             return Err("The Coordinator agent or its task tools are unavailable");
         }
         Ok(c)

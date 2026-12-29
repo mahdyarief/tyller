@@ -88,7 +88,15 @@ pub(super) fn tell(id: &str) -> Result<(), String> {
     let Some(w) = guard.as_mut().filter(|w| !w.blocked) else {
         return Ok(());
     };
-    if crate::modules::workspace_state::session_ending() || !w.remind(&*host, now())? {
+    if crate::modules::workspace_state::session_ending() {
+        return Ok(());
+    }
+    let owed = w.wake.moves.due().is_some_and(|due| due <= now());
+    let told = w.remind(&*host, now())?;
+    if owed || told {
+        signal(id);
+    }
+    if !told {
         return Ok(());
     }
     register(&slot, w, &host, false);
@@ -204,7 +212,8 @@ pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: b
         if watch.timer.as_ref().map(|t| t.key) != key {
             watch.timer = key.map(|key| timer(w.space.id.clone(), key));
         }
-        let key = w.wake.reminders.due().map(|due| (due, 0));
+        let due = w.wake.reminders.due().into_iter().chain(w.wake.moves.due());
+        let key = due.min().map(|due| (due, 0));
         if watch.reminder.as_ref().map(|t| t.key) != key {
             watch.reminder = key.map(|key| Timer {
                 key,
@@ -274,6 +283,7 @@ impl Writer {
         } else {
             self.delegated(host)?;
         }
+        self.next_move(host, now(), restart)?;
         let mut change = self.refresh()?;
         if self.wake.follow.status().asked != asked {
             change.asks = Some(drive::activity_time());
@@ -310,7 +320,13 @@ fn process(id: &str) -> Result<(), String> {
     if promised {
         register(&slot, w, &host, false);
     }
-    if w.draining || w.journal.interruption()?.is_some() {
+    if w.draining {
+        return Ok(());
+    }
+    if w.journal.interruption()?.is_some() {
+        // No turn can start, but what stays open gets its question in time.
+        w.next_move(&*host, now(), restart)?;
+        register(&slot, w, &host, false);
         return Ok(());
     }
     if w.scheduled {
@@ -351,11 +367,16 @@ pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<()
         w.restore_jobs(app)?;
         *guard = Some(w);
     }
-    let w = guard.as_ref().unwrap();
+    let w = guard.as_mut().unwrap();
+    // Also moves the writer of a Space that was off to its new activation.
+    // shortcut: refused while the old turn is still being stopped, then the next
+    // opening of the chat does it. Retry here when that is seen.
+    let space = c.space.clone();
+    w.apply(app, c, ChatAction::Snapshot {})?;
     let host: Arc<dyn Host> = Arc::new(app.clone());
     register(&slot, w, &host, true);
     let change = w.change.clone();
-    finish(slot.clone(), guard, host, c.space.clone(), change, true);
+    finish(slot.clone(), guard, host, space, change, true);
     Ok(())
 }
 

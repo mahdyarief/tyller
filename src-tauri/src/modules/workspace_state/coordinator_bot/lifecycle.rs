@@ -87,12 +87,15 @@ fn view_only_cannot_use_turn_tools_including_mind_maps() {
     assert!(!can_run_tools(&view, true));
 }
 
-pub(in super::super) fn recover(app: &AppHandle) {
+/// Picks up what the Coordinator still owes, in one Space or in all. A Space that
+/// is switched on again starts here, because nobody may open its chat.
+pub(in super::super) fn recover(app: &AppHandle, only: Option<&str>) {
     let service = app.state::<WorkspaceService>();
     let Ok(spaces) = service.with_session(|s| {
         Ok(s.model
             .spaces()
             .iter()
+            .filter(|space| only.is_none_or(|id| space.meta.id == id))
             .filter_map(|space| {
                 let (meta, root) = local_root(&s.model, &space.meta.id).ok()?;
                 Some(Context {

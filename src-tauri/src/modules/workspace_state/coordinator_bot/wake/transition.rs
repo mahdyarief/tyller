@@ -18,6 +18,7 @@ impl Writer {
         state: TurnState,
         reason: Option<&str>,
     ) -> Result<(), String> {
+        self.move_transition(turn, state)?;
         if self.wake.review.is_some()
             && matches!(
                 state,

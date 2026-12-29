@@ -124,7 +124,7 @@ impl Reminders {
                 task,
                 revision: r.revision,
                 reason: r.reason.clone(),
-                at: r.told?,
+                at: r.told.filter(|_| !r.reason.is_empty())?,
             })
         };
         self.tasks.iter().filter_map(told).collect()
@@ -241,6 +241,11 @@ impl Writer {
             }
             r.told = Some(at);
             r.revision = row["revision"].as_u64().unwrap_or(r.revision);
+            if r.check && row["setBy"] == "agent" {
+                // The Coordinator set this wait, so it looks again. See `next_move`.
+                r.reason.clear();
+                return true;
+            }
             lines.push(format!("Reminder · Task #{id} · {}", r.reason));
             true
         });

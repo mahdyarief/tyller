@@ -50,7 +50,7 @@ impl Task {
 impl Change {
     pub fn coordinator(&mut self, old: &Task, args: &Value) -> Result<(), String> {
         let ask = args["question"].as_str();
-        if ask.is_none() && old.pending() {
+        if ask.is_none() && old.pending() && !old.asks_idle() {
             return Err("owner_answer_pending".into());
         }
         if self.status == Some(Status::Done) {
@@ -226,7 +226,7 @@ pub fn answer(
     task.status = if close {
         Status::Done
     } else {
-        Status::InProgress
+        idle::answered(task.decision.as_ref().and_then(|d| d.answer.as_deref()))
     };
     task.set_by = SetBy::Person;
     task.revision = task.revision.checked_add(1).ok_or(stale)?;

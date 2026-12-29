@@ -1,6 +1,6 @@
 //! A task can wait for something that no part of Tyller will report. After three
-//! days without a change the owner gets one hint to check it by hand. It is a
-//! reminder of the task, so it costs no turn and never asks a second time.
+//! days without a change somebody looks again: the Coordinator where it set the
+//! wait, through `next_move`, else the owner by one hint, which costs no turn.
 use super::*;
 use crate::modules::workspace_state::task_list::one_line;
 use serde_json::Value;
