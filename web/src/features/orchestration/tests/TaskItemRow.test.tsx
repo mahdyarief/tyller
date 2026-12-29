@@ -349,3 +349,45 @@ it("cancels a task from More only for a person who may set its status", async ()
   await screen.findByRole("menuitem", { name: "Open tab" });
   expect(screen.queryByRole("menuitem", { name: "Cancel task" })).toBeNull();
 });
+
+const title = (view: ReturnType<typeof row>) => view.getByText("Export").parentElement!;
+
+it.each<[string, Partial<TaskItem>, WorkerResult]>([
+  ["nobody has it yet", { runs: [] }, {}],
+  ["its one reason fits", { runs: [], note: "Stopped" }, {}],
+  ["its worker left nothing", { note: "The worker could not start." }, { finished: [{ taskId: "r", state: "failed" }] }],
+  ["all its links are on the closed card", { runs: [], links: ["https://github.com/o/r/pull/5"] }, {}],
+])("is no control when %s", (_, change, catalog) => {
+  const view = row(change, catalog);
+  expect(title(view).tagName).toBe("DIV");
+  expect(title(view).hasAttribute("aria-expanded")).toBe(false);
+  expect(view.queryByRole("button", { name: "Export" })).toBeNull();
+});
+
+it.each<[string, Partial<TaskItem>, WorkerResult, RegExp]>([
+  ["done means", { runs: [], doneMeans: "All rows" }, {}, /All rows/],
+  ["a report", { note: "Follow up" }, { finished: [{ taskId: "r", state: "stopped", report: "Half done" }] }, /Half done/],
+  ["a file", {}, { finished: [{ taskId: "r", state: "done", artifact: "out.csv" }] }, /out\.csv/],
+  ["an earlier attempt", { runs: ["old", "r"] }, { finished: [{ taskId: "old", state: "failed", tabName: "first" }] }, /Previous attempts/],
+  ["an answered question", { runs: [], decision: { revision: 1, question: "Which format?", choices: [], recommended: null, confirm: false, answer: "CSV" } }, {}, /Your answer: CSV/],
+  ["messages", {}, { runs: [{ ...run, report: undefined, messages: [{ sender: "coordinator", text: "Look here" }] }] }, /Look here/],
+  ["a prompt", { status: "needs_you", reason: "brief" }, { runs: [{ ...run, report: undefined, status: "waiting_paste", brief: "Do it", tabId: 7 }] }, /Do it/],
+  ["more links than fit", { runs: [], links: [1, 2, 3, 4].map((n) => `https://github.com/o/r/pull/${n}`) }, {}, /^(?!.*Task).*#1$/],
+])("opens to show %s", (_, change, catalog, text) => {
+  const view = row(change, catalog);
+  expect(view.queryByText(text)).toBeNull();
+  expect(title(view).getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(title(view));
+  flush();
+  expect(title(view).getAttribute("aria-expanded")).toBe("true");
+  expect(view.getByText(text)).toBeTruthy();
+});
+
+it("opens a card whose reason does not fit on its line", () => {
+  const wide = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500);
+  try {
+    expect(title(row({ runs: [], note: "A long reason" })).tagName).toBe("BUTTON");
+  } finally {
+    wide.mockRestore();
+  }
+});
