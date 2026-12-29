@@ -125,10 +125,12 @@ pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
                 "context" | "question" | "choices" | "recommended" | "task" | "title" | "doneMeans"
             )
         }) || !map.contains_key("question")
-            || (map.contains_key("task")
-                && (map.contains_key("title") || map.contains_key("doneMeans")))
         {
             return Err("invalid_params".into());
+        }
+        if map.contains_key("task") && (map.contains_key("title") || map.contains_key("doneMeans"))
+        {
+            return Err("invalid_params: with task, leave out title and doneMeans".into());
         }
         let context = map.remove("context").ok_or("invalid_params")?;
         map.insert("note".into(), context);
@@ -263,7 +265,8 @@ mod tests {
         existing["task"] = json!(7);
         assert!(validate_task("ask_owner", existing.clone()).is_ok());
         existing["title"] = json!("Replace");
-        assert!(validate_task("ask_owner", existing).is_err());
+        let error = validate_task("ask_owner", existing).unwrap_err();
+        assert!(error.contains("leave out title and doneMeans"), "{error}");
     }
 
     #[test]

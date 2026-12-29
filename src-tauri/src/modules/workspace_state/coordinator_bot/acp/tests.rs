@@ -421,6 +421,12 @@ fn acp_rate_limits_are_actionable_without_provider_details() {
             "model_unavailable"
         );
         assert_eq!(
+            failure(
+                &json!({"code":-32603,"message":"403 MODEL_NOT_IN_PLAN: Example available in Provider and above plans or extra on demand usage"})
+            ),
+            "model_unavailable"
+        );
+        assert_eq!(
             failure(&json!({"code":403,"message":"Forbidden"})),
             "engine_failed"
         );

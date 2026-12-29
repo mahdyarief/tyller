@@ -234,7 +234,9 @@ fn acp_failure(error: &serde_json::Value) -> String {
         && sources.iter().any(|v| {
             v["message"].as_str().is_some_and(|m| {
                 let m = m.to_ascii_lowercase();
-                m.contains("model") && (m.contains("not available") || m.contains("unavailable"))
+                m.contains("model_not_in_plan")
+                    || m.contains("model")
+                        && (m.contains("not available") || m.contains("unavailable"))
             })
         })
     {
