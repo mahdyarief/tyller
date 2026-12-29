@@ -11,7 +11,21 @@ pub struct Decision {
     pub answer: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
+    /// The finished task this follows. The last choice stops, the others are the go
+    /// for that work on this task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u32>,
 }
+
+/// New work that a finished result offers the owner.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NextSteps {
+    pub choices: Vec<String>,
+    pub why: String,
+}
+
+/// Always the last choice of a next-step question, and never the recommended one.
+pub const NO_FOLLOW_UP: &str = "Close without follow-up";
 
 impl Task {
     pub fn pending(&self) -> bool {
@@ -22,36 +36,84 @@ impl Task {
 
 impl Change {
     pub fn coordinator(&mut self, old: &Task, args: &Value) -> Result<(), String> {
-        let done = self.status == Some(Status::Done);
-        if done && self.note.as_deref().is_none_or(|s| s.trim().is_empty()) {
-            return Err("note_required: describe result, checks and gaps".into());
+        let ask = args["question"].as_str();
+        if ask.is_none() && old.pending() {
+            return Err("owner_answer_pending".into());
         }
-        self.checked = done && old.parent_task.is_some();
-        let confirm = done && !self.checked;
-        if confirm || args["question"].is_string() {
+        if self.status == Some(Status::Done) {
+            let note = self.note.as_deref().unwrap_or_default().trim();
+            if note.is_empty() {
+                return Err("note_required: describe result, checks and gaps".into());
+            }
+            self.checked = true;
+            let mut choices: Vec<String> =
+                serde_json::from_value(args["nextSteps"].clone()).unwrap_or_default();
+            for choice in &mut choices {
+                *choice = choice.trim().into();
+            }
+            choices.retain(|c| !c.eq_ignore_ascii_case(NO_FOLLOW_UP));
+            if !choices.is_empty() {
+                if old.status.is_closed() {
+                    return Err("task_closed: use ask_owner for a new choice".into());
+                }
+                choices.push(NO_FOLLOW_UP.into());
+                self.next = Some(NextSteps {
+                    choices,
+                    why: args["why"].as_str().unwrap_or(note).into(),
+                });
+            }
+        } else if let Some(question) = ask {
             self.status = Some(Status::NeedsYou);
             self.ask = Some(Decision {
                 revision: old.revision.saturating_add(1),
-                confirm,
-                question: if confirm {
-                    "Does this meet your expectations?".into()
-                } else {
-                    args["question"].as_str().unwrap().into()
-                },
-                choices: if confirm {
-                    vec!["Yes, close it".into(), "Needs changes".into()]
-                } else {
-                    serde_json::from_value(args["choices"].clone()).unwrap_or_default()
-                },
+                question: question.into(),
+                choices: serde_json::from_value(args["choices"].clone()).unwrap_or_default(),
                 recommended: args["recommended"].as_str().map(String::from),
+                confirm: false,
                 answer: None,
                 closed: false,
+                next: None,
             });
-        } else if old.pending() {
-            return Err("owner_answer_pending".into());
         }
         Ok(())
     }
+}
+
+/// One linked decision for the new work that a finished task offers.
+pub(super) fn offer_next(
+    list: &mut TaskList,
+    from: &Task,
+    next: NextSteps,
+    now: u64,
+) -> Result<(), TaskError> {
+    let id = from.id;
+    let title = text::one_line(&format!("Next after #{id}: {}", from.title), MAX_TITLE);
+    let criteria = format!("Follow-up to #{id}: the owner picks what happens next");
+    let task = create_with_criteria(list, &title, &next.why, &criteria, now)?;
+    let ask = Decision {
+        revision: task.revision.saturating_add(1),
+        question: "What should happen next?".into(),
+        recommended: next.choices.first().cloned(),
+        choices: next.choices,
+        confirm: false,
+        answer: None,
+        closed: false,
+        next: Some(id),
+    };
+    let change = Change {
+        status: Some(Status::NeedsYou),
+        ask: Some(ask),
+        ..Default::default()
+    };
+    agent_update(
+        list,
+        task.id,
+        task.revision,
+        change,
+        WorkerView::default(),
+        now,
+    )?;
+    Ok(())
 }
 
 /// The caller holds the task lock and validated the private tool arguments.
@@ -122,15 +184,26 @@ pub fn answer(
         return Err(stale.into());
     }
     let d = task.decision.as_mut().ok_or(stale)?;
-    if close && !d.confirm || !close && (text.trim().is_empty() || text.len() > 2048) {
+    if close && !(d.confirm || d.next.is_some())
+        || !close && (text.trim().is_empty() || text.len() > 2048)
+    {
         return Err("Enter an answer of up to 2048 bytes.".into());
     }
     d.closed = close;
-    d.answer = Some(if close {
-        "Yes, close it".into()
-    } else {
-        text.trim().into()
+    d.answer = Some(match close {
+        true if d.next.is_some() => NO_FOLLOW_UP.into(),
+        true => "Yes, close it".into(),
+        false => text.trim().into(),
     });
+    // A picked step turns this question into the task for exactly that work.
+    let picked = d
+        .answer
+        .clone()
+        .filter(|a| d.choices.contains(a) && a != NO_FOLLOW_UP);
+    if let (Some(from), Some(step)) = (d.next, picked) {
+        task.done_means = Some(format!("Follow-up to #{from}: {step}"));
+        task.title = step;
+    }
     task.status = if close {
         Status::Done
     } else {
@@ -166,7 +239,7 @@ mod tests {
         assert_eq!(active.status, Status::InProgress);
         assert!(!active.pending());
         ask(&mut list, true);
-        assert!(list.tasks[0].decision.as_ref().unwrap().confirm);
+        assert!(list.tasks[0].checked && list.tasks[0].status == Status::Done);
     }
 
     #[test]
@@ -212,12 +285,117 @@ mod tests {
         let task = answer(&mut list, t.id, 3, "Later", false, 4).unwrap();
         assert_eq!(task.status, Status::InProgress);
         assert!(answer(&mut list, t.id, 3, "Now", false, 4).is_err());
-        ask(&mut list, true);
+        // Saved by an older version, which asked for acceptance.
+        let old = &mut list.tasks[0];
+        old.status = Status::NeedsYou;
+        let d = old.decision.as_mut().unwrap();
+        (d.confirm, d.answer) = (true, None);
         assert_eq!(
-            answer(&mut list, t.id, 5, "", true, 5).unwrap().status,
+            answer(&mut list, t.id, 4, "", true, 5).unwrap().status,
             Status::Done
         );
     }
+    fn finish(list: &mut TaskList, args: Value) -> Result<Task, String> {
+        let old = list.tasks[0].clone();
+        let mut change = Change {
+            status: Some(Status::Done),
+            note: Some("3 P1 and 5 P2 found, phone unchecked".into()),
+            ..Default::default()
+        };
+        change.coordinator(&old, &args)?;
+        agent_update(list, old.id, old.revision, change, WorkerView::default(), 2)
+            .map(|u| u.task)
+            .map_err(|e| e.to_string())
+    }
+    fn audit() -> TaskList {
+        let mut list = TaskList::new();
+        create(&mut list, "UX audit", "", 1).unwrap();
+        list
+    }
+
+    #[test]
+    fn a_study_or_leftovers_close_and_offer_the_next_step_once() {
+        for steps in [
+            serde_json::json!(["Start with the P1 fixes", "Redesign the flow"]),
+            serde_json::json!(["Add the missing phone layout "]),
+        ] {
+            let mut list = audit();
+            let args = serde_json::json!({"nextSteps":steps,"why":"Totals differ"});
+            let study = finish(&mut list, args.clone()).unwrap();
+            assert!(study.status == Status::Done && study.checked && study.decision.is_none());
+            assert!(finish(&mut list, args).is_err());
+            assert_eq!(list.tasks.len(), 2);
+            let ask = list.tasks[1].clone();
+            let d = ask.decision.clone().unwrap();
+            assert!(ask.pending() && d.next == Some(1) && !d.confirm);
+            assert_eq!(ask.title, "Next after #1: UX audit");
+            assert_eq!(ask.note, "Totals differ");
+            assert_eq!(d.recommended.as_ref(), d.choices.first());
+            assert_eq!(d.choices.last().unwrap(), NO_FOLLOW_UP);
+
+            let mut picked = list.clone();
+            let reply = |list: &mut TaskList, text: &str, close| {
+                answer(list, 2, ask.revision, text, close, 3)
+            };
+            let task = reply(&mut picked, &d.choices[0], false).unwrap();
+            assert_eq!(task.status, Status::InProgress);
+            assert_eq!(task.title, d.choices[0]);
+            assert!(task.done_means.unwrap().starts_with("Follow-up to #1: "));
+            assert!(reply(&mut picked, &d.choices[0], false).is_err());
+            assert_eq!(picked.tasks.len(), 2);
+
+            let mut stopped = list.clone();
+            let task = reply(&mut stopped, "", true).unwrap();
+            assert_eq!(task.status, Status::Done);
+            assert_eq!(task.decision.unwrap().answer.unwrap(), NO_FOLLOW_UP);
+
+            let task = reply(&mut list, "Test phones first", false).unwrap();
+            assert_eq!(task.status, Status::InProgress);
+            assert_eq!(task.title, ask.title);
+        }
+    }
+
+    #[test]
+    fn a_verified_result_without_new_work_closes_without_a_question() {
+        for steps in [
+            Value::Null,
+            serde_json::json!([]),
+            serde_json::json!([NO_FOLLOW_UP]),
+        ] {
+            let mut list = audit();
+            let task = finish(&mut list, serde_json::json!({"nextSteps":steps})).unwrap();
+            assert!(task.status == Status::Done && task.decision.is_none());
+            assert_eq!(list.tasks.len(), 1);
+        }
+    }
+
+    #[test]
+    fn unfinished_work_offers_nothing_and_an_open_question_blocks_closing() {
+        let mut list = audit();
+        let mut change = Change {
+            status: Some(Status::InProgress),
+            note: Some("Phone check missing".into()),
+            ..Default::default()
+        };
+        let args = serde_json::json!({"nextSteps":["Fix"]});
+        change.coordinator(&list.tasks[0], &args).unwrap();
+        assert!(change.ask.is_none() && change.next.is_none() && !change.checked);
+        ask(&mut list, false);
+        assert_eq!(finish(&mut list, args).unwrap_err(), "owner_answer_pending");
+        assert!(list.tasks[0].pending());
+    }
+
+    #[test]
+    fn closing_a_task_leaves_room_for_its_decision() {
+        let mut list = audit();
+        while list.open_count() < MAX_OPEN {
+            create(&mut list, "Other", "", 1).unwrap();
+        }
+        // Closing frees one place, so the decision always fits.
+        finish(&mut list, serde_json::json!({"nextSteps":["Fix"]})).unwrap();
+        assert_eq!(list.open_count(), MAX_OPEN);
+    }
+
     #[test]
     fn checked_step_closes_without_confirmation() {
         let mut list = TaskList::new();

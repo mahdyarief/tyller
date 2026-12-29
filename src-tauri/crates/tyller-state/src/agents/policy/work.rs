@@ -23,6 +23,9 @@ pub struct WorkQuestion {
     pub choices: Vec<String>,
     pub recommended: Option<String>,
     pub confirm: bool,
+    /// The finished task this follows. The last choice stops, the others start work.
+    #[serde(default)]
+    pub next: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]

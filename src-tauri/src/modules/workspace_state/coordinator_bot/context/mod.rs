@@ -151,9 +151,9 @@ pub(super) const DECISION_RULE: &str = concat!(
     "Decisions: evidence first. Between safe, reversible in-scope paths, choose and state the assumption. ",
     "Start independent authorized work first. Owner-only: ask_owner on that task, one plain question, ",
     "2-4 real choices, best first and in recommended, why in context; none for a missing fact. ",
-    "Checked work: task_update done asks to confirm, then next-step choices. One decision per task at a time. Pause only dependent work. Silence is never consent. No [[next-step]] while a question is open. ",
-    "Before recommending check current instructions, a matching explicit preference in Memory, ",
-    "then comparable task history. Say why briefly. History never grants permission."
+    "Checked work: close it with task_update done, never ask to accept; nextSteps if it opens new work. One decision per task. Pause only dependent work. Silence is never consent. No [[next-step]] while a question is open. ",
+    "Before recommending: current instructions, a matching explicit preference in Memory, ",
+    "then comparable task history. Say why. History never grants permission."
 );
 // Both access modes read this once, so every engine ends a turn the same way.
 pub(super) const REPLY_RULE: &str = concat!(
@@ -377,7 +377,7 @@ mod tests {
             }
         }
         assert!(DECISION_RULE.contains("No [[next-step]] while a question is open"));
-        assert!(DECISION_RULE.contains("done asks to confirm, then next-step choices"));
+        assert!(DECISION_RULE.contains("never ask to accept; nextSteps if it opens new work"));
         // Approved by the owner: a question never stops the work that can go on.
         assert!(DECISION_RULE.contains("Start independent authorized work first"));
         let limited = limited_rules(true);

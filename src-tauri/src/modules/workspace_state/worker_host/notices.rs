@@ -236,6 +236,7 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
         choices: asked.choices.clone(),
         recommended: asked.recommended.clone(),
         confirm: asked.confirm,
+        next: asked.next,
     });
     let asked = question.map_or(0, |asked| asked.revision);
     let run = task.runs.last().map_or("", String::as_str);
