@@ -104,6 +104,13 @@ fn the_host_tracks_finished_work_once_and_says_why_it_could_not() {
             Some(r#"{"untracked":"unavailable"}"#),
         ),
         ("what is this?", true, shell(), None),
+        // A request about a task stays on that task.
+        (
+            "Verify #14 and close it, review it first",
+            true,
+            shell(),
+            Some(r#"{"auto":true,"task":14}"#),
+        ),
         // The person turned tasks off for this Space.
         ("fix the bug", false, shell(), None),
     ] {
@@ -190,5 +197,21 @@ fn a_refused_call_still_names_the_task_the_turn_was_about() {
         w.append(Some(&turn), item, Durability::Sync).unwrap();
         assert_eq!(w.find_task(&turn, 1, named_task).unwrap(), expected);
         assert_eq!(w.task_of(&turn, 1).unwrap(), None);
+    }
+}
+
+#[test]
+fn the_words_of_a_request_name_its_task() {
+    for (request, expected) in [
+        ("verify #14 and close it", Some(14)),
+        ("Tolong cek tugas 14.", Some(14)),
+        ("Is task #14 done? Close #14.", Some(14)),
+        ("merge #14 into #15", None),
+        ("fix PR #14", None),
+        ("review pull request #14", None),
+        ("add 14 rows", None),
+        ("fix the login", None),
+    ] {
+        assert_eq!(mentioned(request), expected, "{request}");
     }
 }

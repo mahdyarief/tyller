@@ -289,11 +289,14 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
         (AgentSpawn, json!({"task":8,"newWorker":true}), false),
         (TaskSend, json!({"id":"r"}), true),
         (TaskSend, json!({"id":"other"}), false),
+        (AgentStatus, json!({"name":"Oak"}), true),
         (Direct, json!({}), false),
         (Memory, json!({}), false),
     ] {
         let mut args = args.clone();
-        assert_eq!(review::restrict(&id, tool, &mut args).is_ok(), allowed);
+        let answer = review::restrict(&id, tool, &mut args);
+        assert_eq!(answer.is_ok(), allowed);
+        assert!(answer.is_ok() || answer.is_err_and(|e| e.contains("only task #7")));
         // Only the host names the worker of the review.
         let host = matches!(tool, AgentAssign) && allowed;
         assert_eq!(args["reviewedRun"] == "r", host);
@@ -338,4 +341,26 @@ fn a_long_turn_keeps_its_tools_until_it_ends() {
     id.entries.lock().unwrap().revoke(&key);
     assert!(owner(&id).is_err());
     assert!(operations(&id).is_empty());
+}
+
+#[test]
+fn a_read_that_fails_leaves_the_turn_its_tools() {
+    let id = connect(Default::default(), grant(), 7);
+    let failed: Result<(), String> = settle(&id, Ok(Err("not_found".into())));
+    assert_eq!(failed, Err("not_found".into()));
+    assert!(owner(&id).is_ok(), "the next call of this turn still works");
+    let refused: Result<(), String> = settle(&id, Err(DENIED.into()));
+    assert!(refused.is_err() && owner(&id).is_err());
+}
+
+#[test]
+fn a_review_reads_only_workers_of_its_task() {
+    use serde_json::json;
+    let review = (7, "r".to_string());
+    let read = |mut value: Value| review::keep(Some(&review), &mut value).map(|()| value);
+    assert!(read(json!({"name":"Oak","task":7})).is_ok());
+    assert!(read(json!({"name":"Oak","task":8})).is_err());
+    assert!(read(json!({"name":"Oak","task":null})).is_err());
+    let rows = read(json!({"tasks":[{"id":7},{"id":8}]})).unwrap();
+    assert_eq!(rows, json!({"tasks":[{"id":7}]}));
 }

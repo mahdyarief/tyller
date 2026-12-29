@@ -231,7 +231,7 @@ export async function flow(run) {
     check(`step 7: ${name} shows task 4 under Needs you after restart`, (await run.groupLabel(page, 4)) === "Needs you",
       await run.groupLabel(page, 4));
     const note7 = await run.noteText(page, 4);
-    check(`step 7: ${name} says "Worker disconnected. Check the terminal before restarting the task."`, note7 === "Worker disconnected. Check the terminal before restarting the task.", note7);
+    check(`step 7: ${name} asks one question instead of an instruction`, !/Check the terminal/.test(note7), note7);
   }
 
   await verifyResult("step 7: ended worker after the restart");

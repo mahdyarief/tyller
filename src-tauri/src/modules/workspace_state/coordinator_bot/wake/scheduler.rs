@@ -321,6 +321,14 @@ fn process(id: &str) -> Result<(), String> {
         return Ok(());
     }
     let (change, changed) = w.look_again(&*host, restart)?;
+    if let Some(app) = APP.get() {
+        let desktop = Principal::Desktop(window(&w.space)).context(w);
+        for task in w.unattended(&*host) {
+            if worker_host::ask_lost(app, &desktop, task).is_err() {
+                log::warn!("Could not ask the owner about lost work");
+            }
+        }
+    }
     let changed = changed || promised;
     let space = w.space.clone();
     let tidy = w.tidy_due(&*host, now()).unwrap_or_else(|_| {

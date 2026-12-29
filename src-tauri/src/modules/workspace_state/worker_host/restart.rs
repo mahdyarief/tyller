@@ -1,9 +1,6 @@
 //! The saved leaf owns reconnection and CLI resume. Never submit the old brief.
 use super::*;
-use crate::modules::agent_resume;
-use task_list::Status;
-use tyller_state::settings::Settings;
-use tyller_state::workspace::PaneNode;
+use std::path::Path;
 
 /// Check the saved run at fresh spawn, before applying worker permissions.
 pub(crate) fn worker_pane(service: &WorkspaceService, tab: u32, leaf: u32, agent: &str) -> bool {
@@ -24,52 +21,6 @@ pub(crate) fn worker_pane(service: &WorkspaceService, tab: u32, leaf: u32, agent
             }))
         })
         .unwrap_or(false)
-}
-
-fn pane(node: &PaneNode, id: u32) -> Option<&PaneNode> {
-    match node {
-        PaneNode::Leaf { id: leaf, .. } => (*leaf == id).then_some(node),
-        PaneNode::Split { children, .. } => children.iter().find_map(|c| pane(c, id)),
-    }
-}
-
-fn outcome(node: Option<&PaneNode>, attached: bool, settings: &Settings) -> (Status, &'static str) {
-    let Some(PaneNode::Leaf {
-        session, pty_id, ..
-    }) = node
-    else {
-        return (
-            Status::NeedsYou,
-            "Worker tab unavailable. Check the task history before starting another worker.",
-        );
-    };
-    if attached {
-        return (
-            Status::Waiting,
-            "Worker terminal reconnected. Check its progress in the tab.",
-        );
-    }
-    if pty_id.is_some() {
-        return (
-            Status::NeedsYou,
-            "Could not reach the worker terminal. Retry connecting in its tab.",
-        );
-    }
-    if !settings.terminal_resume_agents {
-        return (
-            Status::NeedsYou,
-            "Agent resume is off. Open the worker tab and review the task.",
-        );
-    }
-    if session
-        .as_ref()
-        .and_then(|r| agent_resume::resume_line_for_role(r, settings, "local", true))
-        .is_some()
-    {
-        (Status::Waiting,"Open the worker tab to resume its conversation. Check the last action before continuing.")
-    } else {
-        (Status::NeedsYou,"No resumable worker conversation. Check the last action before assigning the task again.")
-    }
 }
 
 impl Workers {
@@ -93,134 +44,91 @@ impl Workers {
     }
 }
 
-/// A worker that is gone needs a decision, like one that exits while Tyller runs.
-fn event(name: &str, status: Status, note: &str) -> String {
-    match status {
-        Status::NeedsYou => format!("{name} · exited · {note}"),
-        _ => note.into(),
+/// What the Coordinator reads about a worker that a restart ended: what it last
+/// reported, or what an earlier worker of the task did.
+fn event(task: &task_list::Task, runs: &[tasks::Task], attached: &HashSet<u32>) -> String {
+    let find = |id: &String| runs.iter().find(|r| r.task_id == *id);
+    let newest = task.runs.last().and_then(find);
+    let name = newest.map_or("Worker", |r| r.tab_name.as_str());
+    let mut text = format!("{name} · exited · {}", task_list::LOST_EVENT);
+    if newest.is_some_and(|r| r.pane.is_some_and(|(_, _, pty)| attached.contains(&pty))) {
+        text.push_str(" Its terminal is still open and it may still work there.");
     }
+    let told = task.runs.iter().rev().filter_map(find);
+    match told.into_iter().find(|r| r.report.is_some()) {
+        Some(r) if task.reported() => {
+            text.push_str(" It had reported done. Check that result: ");
+            text.push_str(r.report.as_deref().unwrap_or_default());
+        }
+        Some(r) => text.push_str(&format!(
+            " It reported no result. The last report on this task, by {}: {}",
+            r.tab_name,
+            r.report.as_deref().unwrap_or_default()
+        )),
+        None => text.push_str(" No report is known."),
+    }
+    text
+}
+
+/// Gives the lost work of a chat's workers back to its Coordinator, also work that
+/// an earlier version left with the owner. The rest gets a question on first use.
+fn hand_over(
+    workspace: &Path,
+    key: &coordinator_bot::SpaceKey,
+    epoch: u64,
+    attached: &HashSet<u32>,
+) -> Result<(), String> {
+    let list_path = task_list::tasklist_path(workspace, &key.id, &key.root)?;
+    let journal = coordinator_bot::journal::directory(workspace, key)?;
+    if !list_path.is_file() || !journal.is_dir() {
+        return Ok(());
+    }
+    let mut list = task_list::load(&list_path).map_err(|_| "unreadable")?;
+    let runs = tasks::saved(&team_store::tasks_path(workspace, &key.id, &key.root)?);
+    let mut inbox = coordinator_bot::events::Inbox::default();
+    let mut changed = false;
+    for task in list.tasks.iter_mut().filter(|t| t.lost(&[])) {
+        let Some(run) = task.runs.last().cloned() else {
+            continue;
+        };
+        if !coordinator_bot::delegation::reviews(workspace, key, epoch, &run, task.id) {
+            continue;
+        }
+        inbox.push(&run, Some(task.id), event(task, &runs, attached));
+        task.hand_over(clock());
+        changed = true;
+    }
+    if !changed {
+        return Ok(());
+    }
+    let bytes = task_list::encode_list(&list).map_err(|e| e.to_string())?;
+    crate::modules::fs::file::write_atomic(&list_path, &bytes).map_err(|e| e.to_string())?;
+    // Without its event the Coordinator gets no review, and then the owner is asked.
+    if let Some(batch) = inbox.take(workspace, &Owner::Bot(key.clone(), epoch)) {
+        batch.append(&mut *coordinator_bot::journal::open(workspace, key)?)?;
+    }
+    Ok(())
 }
 
 pub(in super::super) fn recover_terminals(app: &AppHandle, attached: &HashSet<u32>) {
-    let settings = app.state::<SettingsStore>().read_settings(Clone::clone);
     let _ = app.state::<WorkspaceService>().with_session(|s| {
         for space in s.model.spaces() {
-            let id = &space.meta.id;
-            let Ok((meta, root)) = usage::local_root(&s.model, id) else {
+            let Ok((meta, root)) = usage::local_root(&s.model, &space.meta.id) else {
                 continue;
             };
-            let Ok(path) = team_store::tasks_path(&s.path, id, &root) else {
-                continue;
+            let key = coordinator_bot::SpaceKey {
+                id: meta.id.clone(),
+                root,
             };
-            if !path.is_file() {
-                continue;
-            }
-            let runs = tasks::read(&path);
-            if !runs.iter().any(|r| r.state == "running") {
-                continue;
-            }
-            let Ok(list_path) = task_list::tasklist_path(&s.path, id, &root) else {
-                continue;
-            };
-            let Ok(mut list) = task_list::load(&list_path) else {
-                continue;
-            };
-            let mut inbox = coordinator_bot::events::Inbox::default();
-            let owner = Owner::Bot(
-                coordinator_bot::SpaceKey {
-                    id: id.clone(),
-                    root,
-                },
-                u64::from(meta.orchestration.unwrap_or_default().activation_epoch),
-            );
-            let mut changed = false;
-            for task in &mut list.tasks {
-                if task.status != Status::InProgress
-                    || task.pending()
-                    || task.decision.as_ref().is_some_and(|d| d.answer.is_some())
-                {
-                    continue;
-                }
-                let Some(run) = runs
-                    .iter()
-                    .find(|r| r.state == "running" && task.runs.last() == Some(&r.task_id))
-                else {
-                    continue;
-                };
-                let leaf = run.pane.and_then(|(tab, leaf, _)| {
-                    let (term, owner) = terminal_leaf(&s.model, tab, leaf)?;
-                    if term.private || owner.id != *id {
-                        return None;
-                    }
-                    pane(&term.tree, leaf)
-                });
-                let connected = run.pane.is_some_and(|(_, _, pty)| {
-                    attached.contains(&pty)
-                        && matches!(leaf,Some(PaneNode::Leaf{pty_id:Some(p),..}) if *p==pty)
-                });
-                let (status, note) = outcome(leaf, connected, &settings);
-                task.status = status;
-                task.note = note.into();
-                task.set_by = task_list::SetBy::Tyller;
-                task.revision = task.revision.saturating_add(1);
-                task.updated_at = clock();
-                inbox.push(
-                    &run.task_id,
-                    Some(task.id),
-                    event(&run.tab_name, status, note),
-                );
-                changed = true;
-            }
-            if !changed {
-                continue;
-            }
-            let Ok(bytes) = task_list::encode_list(&list) else {
-                continue;
-            };
-            if crate::modules::fs::file::write_atomic(&list_path, &bytes).is_err() {
-                continue;
-            }
-            if let Some(batch) = inbox.take(&s.path, &owner) {
-                if let Owner::Bot(key, _) = &owner {
-                    if coordinator_bot::journal::directory(&s.path, key).is_ok_and(|d| d.is_dir()) {
-                        let _ = coordinator_bot::journal::open(&s.path, key)
-                            .and_then(|mut j| batch.append(&mut *j));
-                    }
-                }
+            let pref = meta.orchestration.unwrap_or_default();
+            if pref.enabled
+                && hand_over(&s.path, &key, pref.activation_epoch.into(), attached).is_err()
+            {
+                log::warn!("Could not hand lost work to the Coordinator");
             }
         }
         Ok(())
     });
-}
-
-#[test]
-fn reconnect_never_requires_a_second_prompt() {
-    let mut enabled = Settings::default();
-    enabled.terminal_resume_agents = true;
-    let mut disabled = enabled.clone();
-    disabled.terminal_resume_agents = false;
-    let mut leaf = PaneNode::leaf(1, None);
-    assert_eq!(outcome(Some(&leaf), true, &disabled).0, Status::Waiting);
-    assert_eq!(outcome(None, false, &enabled).0, Status::NeedsYou);
-    assert_eq!(outcome(Some(&leaf), false, &enabled).0, Status::NeedsYou);
-    if let PaneNode::Leaf { session, .. } = &mut leaf {
-        *session = Some(tyller_state::workspace::AgentSessionRef {
-            agent: "codex".into(),
-            session_id: "abc-123".into(),
-        });
-    }
-    assert_eq!(outcome(Some(&leaf), false, &enabled).0, Status::Waiting);
-    assert_eq!(outcome(Some(&leaf), false, &disabled).0, Status::NeedsYou);
-}
-
-#[test]
-fn a_lost_worker_is_reported_as_exited_and_a_resumable_one_is_not() {
-    let lost = event("oak", Status::NeedsYou, "Worker tab unavailable.");
-    assert_eq!(lost.split(" · ").nth(1), Some("exited"));
-    assert_eq!(
-        event("oak", Status::Waiting, "Reconnected."),
-        "Reconnected."
-    );
 }
 
 #[test]
@@ -260,4 +168,88 @@ fn only_a_lost_worker_whose_tab_is_still_open_names_it() {
     };
     assert_eq!(rows(&space), [Some(u64::from(tab)), None, None]);
     assert_eq!(rows("other"), [None, None, None]);
+}
+
+/// Three tasks as a stopped app leaves them: one that an older version left with
+/// the owner, one whose worker had reported, and one without a chat Coordinator.
+#[test]
+fn lost_work_goes_to_the_coordinator_and_only_the_rest_asks_the_owner() {
+    use coordinator_bot::{delegation, journal, SpaceKey};
+    use task_list::{Status, WorkerEvent};
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = dir.path().join("workspace.json");
+    let key = SpaceKey {
+        id: "s".into(),
+        root: "/root".into(),
+    };
+    drop(journal::open(&workspace, &key).unwrap());
+    let list_path = task_list::tasklist_path(&workspace, "s", "/root").unwrap();
+    let runs_path = team_store::tasks_path(&workspace, "s", "/root").unwrap();
+    let mut list = task_list::TaskList::new();
+    let mut start = |title: &str, runs: &[&str]| {
+        let id = task_list::create(&mut list, title, "", 1).unwrap().id;
+        for run in runs {
+            let run = (*run).to_owned();
+            task_list::worker_event(&mut list, id, WorkerEvent::Started { run }, true, 2).unwrap();
+        }
+        id
+    };
+    let (sync, build, own) = (
+        start("Sync", &["first", "second"]),
+        start("Build", &["built"]),
+        start("Own", &["mine"]),
+    );
+    let run = "built".to_owned();
+    task_list::worker_event(&mut list, build, WorkerEvent::ReportedDone { run }, true, 3).unwrap();
+    list.tasks[1].status = Status::InProgress;
+    // The owner once picked this work as a next step, and an old version gave up on it.
+    let old = "Worker disconnected. Check the terminal before restarting the task.";
+    let mut saved = serde_json::to_value(&list).unwrap();
+    saved["tasks"][0]["status"] = json!("needs_you");
+    saved["tasks"][0]["note"] = json!(old);
+    saved["tasks"][0]["decision"] = json!({"revision":1,"question":"What should happen next?",
+        "choices":["Sync"],"recommended":null,"confirm":false,"answer":"Sync","next":9});
+    std::fs::write(&list_path, saved.to_string()).unwrap();
+    let record = |id: &str, state: &str, report: Value| {
+        json!({"taskId":id,"title":id,"tabName":format!("w-{id}"),"provider":"codex",
+            "state":state,"report":report,"startedAt":1,"endedAt":2})
+    };
+    let dead = "Check the worker terminal before restarting this task.";
+    let runs = json!({"tasks":[record("second","unknown",json!(dead)),
+        record("built","running",json!("Built and pushed 2ed720b")),
+        record("first","done",json!("Pushed 1a2b3c4")), record("mine","running",Value::Null)]});
+    std::fs::write(&runs_path, runs.to_string()).unwrap();
+    let owner = Owner::Bot(key.clone(), 1);
+    for (task, run) in [(sync, "second"), (build, "built")] {
+        delegation::approved(&workspace, Some(&owner), task, run, None, false);
+    }
+
+    for _ in 0..2 {
+        hand_over(&workspace, &key, 1, &HashSet::new()).unwrap();
+    }
+    let mut host = Workers::default();
+    host.tasks.ensure("s", runs_path);
+    host.ensure_tasklist("s", list_path);
+    let shown = |id| host.tasklists.task("s", id).unwrap();
+    assert_eq!(shown(sync).note, task_list::LOST_NOTE);
+    assert_eq!(shown(build).note, task_list::REVIEW_NOTE);
+    for id in [sync, build] {
+        assert_eq!(shown(id).status, Status::Waiting);
+    }
+    assert!(shown(own).pending(), "nobody else can go on with it");
+    assert!(host
+        .tasks
+        .finished("s")
+        .iter()
+        .all(|t| t.report.as_deref() != Some(dead)));
+
+    let page = journal::open(&workspace, &key).unwrap().page(None).unwrap();
+    let told: Vec<_> = page
+        .records
+        .iter()
+        .map(|r| serde_json::to_value(&r.item).unwrap()["summary"].to_string())
+        .collect();
+    assert_eq!(told.len(), 2, "once, however often it starts: {told:?}");
+    assert!(told[0].contains("w-second · exited · ") && told[0].contains("Pushed 1a2b3c4"));
+    assert!(told[1].contains("had reported done") && told[1].contains("2ed720b"));
 }

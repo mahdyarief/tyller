@@ -50,7 +50,7 @@ impl Task {
 impl Change {
     pub fn coordinator(&mut self, old: &Task, args: &Value) -> Result<(), String> {
         let ask = args["question"].as_str();
-        if ask.is_none() && old.pending() {
+        if ask.is_none() && old.pending() && !old.asks_lost() {
             return Err("owner_answer_pending".into());
         }
         if self.status == Some(Status::Done) {

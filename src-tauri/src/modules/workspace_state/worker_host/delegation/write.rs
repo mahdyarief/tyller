@@ -45,7 +45,8 @@ pub(in super::super::super) fn bot_write(
         &key.id,
         super::super::super::task_list::tasklist_path(&s.path, &key.id, &root)?,
     );
-    let prior = match args["reviewedRun"].as_str() {
+    let lost = host.lost_run(&key.id, args);
+    let prior = match args["reviewedRun"].as_str().or(lost.as_deref()) {
         Some(run) if op == "agent_assign" => {
             let ptys = app.state::<PtyState>();
             let open = |pane| ptys.pane_has_agent(pane);

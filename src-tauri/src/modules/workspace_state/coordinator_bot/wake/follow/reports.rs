@@ -1,5 +1,6 @@
 //! Which worker reports still wait for a decision, and what closes them.
 use super::*;
+use crate::modules::workspace_state::task_list::{LOST_EVENT, LOST_NOTE};
 
 pub(super) fn runs(book: &delegation::Book, id: u32) -> usize {
     book.runs.values().filter(|(task, _)| *task == id).count()
@@ -12,6 +13,13 @@ pub(in super::super) fn reviewable(summary: &str) -> bool {
             summary.split(" · ").nth(1),
             Some("done" | "failed" | "question" | "exited")
         )
+}
+
+/// The host lost this worker in a restart. Its task is open again, also after a
+/// review of the same worker.
+fn lost(summary: &str) -> bool {
+    let mut parts = summary.split(" · ").skip(1);
+    parts.next() == Some("exited") && parts.next().is_some_and(|s| s.starts_with(LOST_EVENT))
 }
 
 impl Review {
@@ -54,6 +62,26 @@ impl Review {
 }
 
 impl Writer {
+    /// Lost work that no review runs for or will start for by itself.
+    pub(in super::super) fn unattended(&self, host: &dyn Host) -> Vec<u32> {
+        if self.active.is_some() || !self.queue.is_empty() {
+            return vec![];
+        }
+        let desktop = Principal::Desktop(scheduler::window(&self.space)).context(self);
+        let Ok(work) = host.work(&desktop) else {
+            return vec![];
+        };
+        let next = self.wake.follow.ready();
+        let coming = |id| self.wake.paused.is_none() && next.iter().any(|(task, _)| *task == id);
+        let lost = |t: &&serde_json::Value| {
+            t["note"] == LOST_NOTE && t["status"] == "waiting" && t["next"] == "coordinator"
+        };
+        let ids = work.tasks.iter().filter(lost);
+        ids.filter_map(|t| u32::try_from(t["id"].as_u64()?).ok())
+            .filter(|id| !coming(*id))
+            .collect()
+    }
+
     /// Closes the reports that a tool receipt or a newly started worker answers.
     pub(super) fn settle(&mut self) -> Result<(), String> {
         if !self.wake.follow.tasks.values().any(|r| r.pending) {
@@ -150,7 +178,10 @@ impl Writer {
             if r.stopped
                 || book.stopped.contains(&id)
                 || (record.seq <= r.seq && r.asked == 0)
-                || (r.run == run && !answered && (r.terminal || r.last == digest))
+                || (r.run == run
+                    && !answered
+                    && !lost(&summary)
+                    && (r.terminal || r.last == digest))
             {
                 continue;
             }

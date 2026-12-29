@@ -8,6 +8,7 @@ import type {
   WorkerResult,
   WorkerSession,
 } from "../WorkerPanel";
+import { waitingLabel } from "../waitingLabel";
 
 vi.mock("@/features/agents", async (original) => ({
   ...(await original<object>()),
@@ -409,4 +410,20 @@ it("opens a card that has only a history, and closes one that was opened to comm
   fireEvent.click(title(bare));
   flush();
   expect(title(bare).tagName).toBe("DIV");
+});
+
+it("leaves work that a restart stopped with the Coordinator and out of Needs you", () => {
+  const task: TaskItem = {
+    id: 14,
+    title: "Sync",
+    revision: 3,
+    runs: ["gone"],
+    status: "waiting",
+    setBy: "tyller",
+    note: "Tyller restarted and this work stopped. The Coordinator checks what is done and goes on.",
+  };
+  expect(waitingLabel(task)).toBeUndefined();
+  expect(waitingLabel(task, undefined, "ended")).toBeUndefined();
+  expect(waitingLabel({ ...task, note: "Reported, coordinator checks it" })).toBe("Ready for review");
+  expect(waitingLabel({ ...task, note: "Something else" })).toBe("Needs check");
 });
