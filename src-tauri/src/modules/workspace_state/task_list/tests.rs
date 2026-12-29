@@ -406,10 +406,7 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     )
     .unwrap();
     assert_eq!(update.task.status, Status::Waiting);
-    assert_eq!(
-        update.task.note,
-        "Check the worker terminal and task history before trying again."
-    );
+    assert_eq!(update.task.note, ENDED_REVIEW);
 
     let third = create(&mut list, "Third", "", 50).unwrap();
     worker_event(
@@ -434,7 +431,7 @@ fn table_c_worker_failed_or_ended_with_and_without_a_coordinator() {
     )
     .unwrap();
     assert_eq!(update.task.status, Status::NeedsYou);
-    assert_eq!(update.task.note, "Failed");
+    assert_eq!(update.task.note, FAILED);
 
     let fourth = create(&mut list, "Fourth", "", 70).unwrap();
     worker_event(
@@ -689,7 +686,7 @@ fn import_is_repeatable_and_maps_the_old_states() {
         (
             4,
             Status::Canceled,
-            "Check the worker terminal and task history before trying again.",
+            "The worker ended without a result.",
             "r4"
         )
     );
@@ -698,7 +695,7 @@ fn import_is_repeatable_and_maps_the_old_states() {
         (
             5,
             Status::Canceled,
-            "Check the worker terminal and task history before trying again.",
+            "The worker ended without a result.",
             "r5"
         )
     );
@@ -1025,10 +1022,7 @@ fn started_makes_a_known_run_the_newest_again() {
     .unwrap();
     assert!(ended.changed);
     assert_eq!(ended.task.status, Status::Waiting);
-    assert_eq!(
-        ended.task.note,
-        "Check the worker terminal and task history before trying again."
-    );
+    assert_eq!(ended.task.note, ENDED_REVIEW);
 }
 
 #[test]
@@ -1362,10 +1356,7 @@ fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     .unwrap();
     assert!(ended.changed);
     assert_eq!(ended.task.status, Status::Waiting);
-    assert_eq!(
-        ended.task.note,
-        "Check the worker terminal and task history before trying again."
-    );
+    assert_eq!(ended.task.note, ENDED_REVIEW);
 
     let moved = create(&mut list, "Moved on", "", 60).unwrap();
     worker_event(

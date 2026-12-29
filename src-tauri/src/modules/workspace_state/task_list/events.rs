@@ -3,6 +3,10 @@
 use super::*;
 
 /// The note Tyller writes on a reported result that still has to be checked.
+pub const FAILED: &str = "The worker failed and gave no reason.";
+pub const ENDED: &str = "The worker ended without a result. Open its history, then continue with a new worker or cancel the task.";
+pub const ENDED_REVIEW: &str =
+    "The worker ended without a result. The Coordinator decides what happens next.";
 pub const REVIEW_NOTE: &str = "Reported, coordinator checks it";
 
 /// What a person sees for a task: an open approval, question, stop request
@@ -89,7 +93,7 @@ pub fn worker_event(
                 return unchanged(old);
             }
             dropped = record_run(&mut task, &run);
-            let note = clean_note_or(reason.as_deref(), "Failed");
+            let note = clean_note_or(reason.as_deref(), FAILED);
             task.status = if coordinator_live {
                 Status::Waiting
             } else {
@@ -107,7 +111,11 @@ pub fn worker_event(
             dropped = record_run(&mut task, &run);
             let note = clean_note_or(
                 reason.as_deref(),
-                "Check the worker terminal and task history before trying again.",
+                if coordinator_live {
+                    ENDED_REVIEW
+                } else {
+                    ENDED
+                },
             );
             task.status = if coordinator_live {
                 Status::Waiting
@@ -188,7 +196,7 @@ pub fn link_failed(
             changed: false,
         });
     }
-    task.note = clean_note_or(reason, "Failed");
+    task.note = clean_note_or(reason, "The worker could not start.");
     task.status = if coordinator_live {
         Status::Waiting
     } else {
@@ -346,10 +354,7 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             "stopped" => (Status::Canceled, ""),
             "failed" => (Status::Canceled, "Failed"),
             "running" => (Status::InProgress, ""),
-            _ => (
-                Status::Canceled,
-                "Check the worker terminal and task history before trying again.",
-            ),
+            _ => (Status::Canceled, "The worker ended without a result."),
         };
         let at = if record.at == 0 { now } else { record.at };
         list.tasks.push(Task {

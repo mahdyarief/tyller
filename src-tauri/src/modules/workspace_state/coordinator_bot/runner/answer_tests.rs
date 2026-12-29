@@ -95,9 +95,10 @@ fn remote_answer_is_queued_once_and_recovers_under_original_device() {
     assert!(w.queue.is_empty());
 }
 #[test]
-fn close_never_turns_and_revision_is_owner_text() {
+fn a_confirmed_task_asks_for_the_next_step_and_changes_reach_the_worker() {
     for close in [true, false] {
         let f = Fixture::new();
+        fs::write(f.dir.path().join("mcp"), "").unwrap();
         let c = f.context(false);
         let mut action = ask(&c, true);
         if let ChatAction::AnswerTask { close: flag, .. } = &mut action {
@@ -106,13 +107,61 @@ fn close_never_turns_and_revision_is_owner_text() {
         let mut w = open(&c);
         w.apply(&*f, c, action).unwrap();
         if close {
-            assert!(w.queue.is_empty());
-            assert_eq!(w.change.revision, 0)
+            assert_eq!(w.queue.len(), 1);
+            let input = &w.queue[0].input;
+            assert!(input.contains("My answer: Yes, close it"));
+            for part in [
+                "ask_owner once without task",
+                "Never invent choices",
+                "before the owner picks",
+            ] {
+                assert_eq!(input.matches(part).count(), 1, "{part}");
+            }
+            assert!(!input.contains("Follow this answer"));
+            // The same instructions and one turn after a restart.
+            let before = input.clone();
+            let turn = w.queue[0].key.turn.clone();
+            drop(w);
+            let mut w = open(&f.context(false));
+            w.restore_jobs(&*f).unwrap();
+            w.resume_answers(&*f).unwrap();
+            assert_eq!(w.queue.len(), 1);
+            assert_eq!((&w.queue[0].input, &w.queue[0].key.turn), (&before, &turn));
         } else {
+            assert!(w.queue[0]
+                .input
+                .contains("give them to the worker of this task"));
+            assert!(w.queue[0]
+                .input
+                .contains("owner's go for exactly that work"));
             assert!(w.queue[0].input.contains("Needs changes: Tomorrow"));
             assert!(!w.queue[0].automatic);
         }
     }
+}
+
+#[test]
+fn closing_works_without_an_agent_and_silence_starts_nothing() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut action = ask(&c, true);
+    let mut w = open(&c);
+    // An open confirmation alone starts no turn.
+    w.resume_answers(&*f).unwrap();
+    assert!(w.queue.is_empty());
+    if let ChatAction::AnswerTask { close, .. } = &mut action {
+        *close = true;
+    }
+    // Another agent waits for its review, so no turn can start.
+    w.selection.pending = Some(ChatChoice {
+        effort: None,
+        agent_id: ChatEngine::Claude,
+        model_id: None,
+    });
+    w.apply(&*f, f.context(false), action).unwrap();
+    assert!(w.queue.is_empty());
+    let list = task_list::load(&path(&c)).unwrap();
+    assert_eq!(list.task(1).unwrap().status, Status::Done);
 }
 
 #[test]

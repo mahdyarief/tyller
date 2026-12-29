@@ -145,6 +145,7 @@ impl Writer {
             r.runs = Some(runs(&book, id));
             r.pending = true;
             r.fresh = true;
+            r.why = None;
             r.grouped = grouped;
             self.wake.follow.checked = self.wake.follow.checked.min(record.seq);
             found = true;

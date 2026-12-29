@@ -13,7 +13,7 @@
     "src-tauri/src/app_run.rs": 5106,
     "src-tauri/src/modules/remote_access/workspace_command.rs": 5562,
     "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5348,
-    "web/src/features/orchestration/CoordinatorChat.tsx": 6253
+    "web/src/features/orchestration/CoordinatorChat.tsx": 6250
   },
   "commands": {
     "web/src/app/App.tsx": 1,
@@ -131,7 +131,6 @@
     "web/src/features/orchestration/coordinator-chat/RunningWorkers.tsx": 4,
     "web/src/features/orchestration/coordinator-chat/Search.tsx": 2,
     "web/src/features/orchestration/coordinator-chat/Thinking.tsx": 1,
-    "web/src/features/orchestration/coordinator-chat/Wake.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/attachments/transfer.ts": 1,
     "web/src/features/orchestration/coordinator-chat/draft.ts": 2,
     "web/src/features/orchestration/coordinator-chat/history.ts": 2,

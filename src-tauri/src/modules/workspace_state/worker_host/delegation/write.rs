@@ -1,5 +1,7 @@
 use super::*;
 
+const WORKER_IDLE: &str = "worker_idle: this worker has reported and reads no messages now. Use agent_assign with its name and the same task";
+
 #[cfg(unix)]
 pub(in super::super::super) fn bot_write(
     s: &Session,
@@ -244,6 +246,10 @@ pub(super) fn apply(
             let revision = args["questionRevision"]
                 .as_u64()
                 .and_then(|n| u32::try_from(n).ok());
+            // A worker that has reported reads no inbox, so the chat would wait forever.
+            if pane.is_none() && run.has_reported() {
+                return Err(WORKER_IDLE.into());
+            }
             if run.deliver_message(
                 "coordinator",
                 key,

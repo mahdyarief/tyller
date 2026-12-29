@@ -1,4 +1,4 @@
-import type { ChatAccess_Serialize, ChatReply_Serialize, ChatSnapshot_Serialize, FollowReview } from "@/core/bindings";
+import type { ChatAccess_Serialize, ChatReply_Serialize, ChatSnapshot_Serialize, FollowReview, FollowReview_Serialize } from "@/core/bindings";
 import { keyedTopic } from "@/core/keyedTopic";
 import * as state from "@/core/state";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
@@ -7,7 +7,7 @@ import type { TaskItem, WorkerSession } from "./WorkerPanel";
 
 type Snapshot = Extract<ChatReply_Serialize, { kind: "snapshot" }>;
 
-/** An unreviewed report on a task card. */
+/** An unreviewed report on a task card. The note is empty until the Coordinator was read once. */
 export type TaskReview = {
   note: string;
   /** Asks the Coordinator to review it. Missing when this person may not. */
@@ -21,22 +21,26 @@ export function maySend(snapshot?: ChatSnapshot_Serialize, access?: ChatAccess_S
 }
 
 /** Why a report still waits. The host tells the reason when it knows one. */
-export function reviewNote(review: FollowReview & { waiting?: boolean; reason?: string | null }) {
+export function reviewNote(review: FollowReview) {
   if (review.reviewing) return "Coordinator reviewing…";
-  if (review.waiting) return "The Coordinator reviews it next.";
+  if (review.waiting) return "Coordinator reviews it next.";
   if (review.paused) return "Not reviewed yet. Automatic reviews paused after three tries.";
   return review.reason ? `Not reviewed yet. ${review.reason}.` : "Not reviewed yet.";
 }
+
+const listed = (task: TaskItem) =>
+  (task.status === "waiting" || task.status === "needs_you") && !task.reason && !!task.runs?.length;
 
 /** The open reviews of the Coordinator, read only while a listed task waits. */
 export function createTaskReviews(session: WorkerSession) {
   const scope = session.scope;
   const connection = state.useStateStreamToken();
   const [reply, setReply] = createSignal<Snapshot>();
+  const [read, setRead] = createSignal(false);
   const [asking, setAsking] = createSignal<number>();
   const [refused, setRefused] = createSignal<number>();
   const waits = createMemo(() => (session.catalog()?.tasks ?? [])
-    .filter((task) => task.status === "waiting" && task.runs?.length)
+    .filter(listed)
     .map((task) => `${task.id}:${task.revision}`).join());
   const topic = keyedTopic(
     () => waits() ? scope.spaceId : undefined,
@@ -67,6 +71,7 @@ export function createTaskReviews(session: WorkerSession) {
       if (!disposed) setReply(undefined);
     } finally {
       loading = false;
+      if (!disposed) setRead(true);
       if (again) refresh();
     }
   }
@@ -76,7 +81,7 @@ export function createTaskReviews(session: WorkerSession) {
       if (waiting) refresh(reply() ? 1000 : 0);
     },
   );
-  async function ask({ task, seq }: FollowReview, generation: number) {
+  async function ask({ task, seq }: FollowReview_Serialize, generation: number) {
     if (asking() !== undefined) return;
     setAsking(task);
     setRefused(undefined);
@@ -90,12 +95,14 @@ export function createTaskReviews(session: WorkerSession) {
     }
   }
   return (task: TaskItem): TaskReview | undefined => {
+    if (!listed(task)) return;
+    if (!read()) return { note: "" };
     const current = reply();
     const review = current?.wake?.follow?.pending.find((item) => item.task === task.id);
-    if (!current || !review || task.status !== "waiting") return;
+    if (!current || !review) return;
     const { snapshot, access } = current;
     const note = reviewNote(review);
-    if (review.reviewing || (review as { waiting?: boolean }).waiting || !maySend(snapshot, access ?? undefined))
+    if (review.reviewing || review.waiting || !maySend(snapshot, access ?? undefined))
       return { note };
     const busy = !!snapshot.activeTurn;
     let line = busy ? "Not reviewed yet. The Coordinator is busy with another reply." : note;

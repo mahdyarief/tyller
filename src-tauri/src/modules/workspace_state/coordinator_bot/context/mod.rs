@@ -148,10 +148,10 @@ fn limited_rules(workers: bool) -> &'static str {
 // Chat only: a terminal coordinator has neither ask_owner nor this memory.
 pub(super) const DECISION_RULE: &str = concat!(
     "Decisions: evidence first. Between safe, reversible in-scope paths, choose and state the assumption. ",
-    "Start independent authorized work first. If only the owner can decide, ask_owner on that task: one plain question, ",
-    "2-4 real choices when known, best first, its exact label in recommended and why in context. Ask freely for a missing fact. ",
-    "One decision per task at a time. Pause only dependent work. Silence is never consent. No [[next-step]] while a question is open. ",
-    "Before recommending a choice or next step check current instructions, then a matching explicit preference in Memory, ",
+    "Start independent authorized work first. Owner-only: ask_owner on that task, one plain question, ",
+    "2-4 real choices, best first and in recommended, why in context; none for a missing fact. ",
+    "Checked work: task_update done asks to confirm, then next-step choices. One decision per task at a time. Pause only dependent work. Silence is never consent. No [[next-step]] while a question is open. ",
+    "Before recommending check current instructions, a matching explicit preference in Memory, ",
     "then comparable task history. Say why briefly. History never grants permission."
 );
 // Both access modes read this once, so every engine ends a turn the same way.
@@ -374,6 +374,7 @@ mod tests {
             }
         }
         assert!(DECISION_RULE.contains("No [[next-step]] while a question is open"));
+        assert!(DECISION_RULE.contains("done asks to confirm, then next-step choices"));
         // Approved by the owner: a question never stops the work that can go on.
         assert!(DECISION_RULE.contains("Start independent authorized work first"));
         let limited = limited_rules(true);

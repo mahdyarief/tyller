@@ -133,7 +133,7 @@ fn prior_worker_with_reused_handle_cannot_trigger_another_task() {
 }
 
 #[test]
-fn always_allow_requires_a_recorded_manager_and_rechecks_rights() {
+fn default_start_is_reviewed_as_the_desktop_and_rechecks_rights() {
     for mode in ["missing", "manager", "revoked"] {
         let (_dir, c, mut w, h) = setup(false);
         task(&h, 1, 0);
@@ -146,7 +146,11 @@ fn always_allow_requires_a_recorded_manager_and_rechecks_rights() {
         event(&mut w, &c, "done", false);
         h.manage_revoked.store(mode == "revoked", SeqCst);
         w.delegated(&*h).unwrap();
-        assert_eq!(w.queue.len(), usize::from(mode == "manager"));
+        assert_eq!(w.queue.len(), usize::from(mode != "revoked"), "{mode}");
+        if let Some(job) = w.queue.front() {
+            assert!(job.automatic);
+            assert!(matches!(&job.context.caller, Caller::Desktop(l) if l == "main"));
+        }
     }
 }
 
@@ -513,7 +517,10 @@ fn a_task_closed_by_the_person_needs_no_review() {
     assert_eq!(pending(&w), 0);
 }
 
-const RULE: [&str; 6] = [
+const RULE: [&str; 9] = [
+    "agent_assign with its name and the same task",
+    "Never leave it at failed",
+    "asks the owner to confirm",
     "doneMeans with the evidence",
     "what stays unchecked",
     "send it back to the worker",
@@ -641,4 +648,138 @@ fn a_restart_drops_a_queued_review_of_a_closed_task() {
     assert!(w.queue.is_empty());
     pass(&mut w, &h);
     assert_eq!(pending(&w), 0);
+}
+
+/// A worker the host started by the default, with no saved setting.
+fn default_report(w: &mut Writer, c: &Context, kind: &str) {
+    let owner = Owner::Bot(c.space.clone(), c.activation);
+    delegation::approved(&c.workspace, Some(&owner), 5, "run", None, true);
+    event(w, c, kind, false);
+}
+fn card(w: &Writer, h: &Arc<Fake>, c: &Context) -> FollowReview {
+    let status = w.wake.status(&**h, c, w.selection.engine);
+    status.follow.unwrap().pending.remove(0)
+}
+
+#[test]
+fn nothing_saved_reviews_by_default_and_says_what_stops_it() {
+    // A first report in a Space with no wake file, also after a restart.
+    for restart in [false, true] {
+        let (_dir, c, mut w, h) = setup(false);
+        task(&h, 1, 0);
+        assert!(!path(&c.workspace, &c.space).unwrap().exists());
+        default_report(&mut w, &c, "done");
+        if restart {
+            drop(w);
+            w = open(&c);
+        }
+        w.observe(&*h).unwrap();
+        assert!(card(&w, &h, &c).waiting);
+        pass(&mut w, &h);
+        assert_eq!(w.queue.len(), 1);
+        assert!(card(&w, &h, &c).reviewing);
+        turn(&mut w, &c, None, TurnState::Completed);
+        assert_eq!(w.wake.spent.len(), 1);
+        let left = card(&w, &h, &c);
+        assert!(!left.waiting && left.reason.is_some());
+    }
+    for (stop, reason) in [
+        ("off", follow::OFF),
+        ("limit", "Hourly limit reached"),
+        (
+            "tools",
+            "The Coordinator agent or its task tools are unavailable",
+        ),
+        ("rights", "No permission for an automatic review"),
+    ] {
+        let (_dir, c, mut w, h) = setup(false);
+        task(&h, 1, 0);
+        match stop {
+            "off" => {
+                w.configure_follow(false).unwrap();
+            }
+            "limit" => w.wake.spent = vec![now(); 12],
+            "tools" => h.unavailable.store(true, SeqCst),
+            _ => h.manage_revoked.store(true, SeqCst),
+        }
+        default_report(&mut w, &c, "done");
+        pass(&mut w, &h);
+        assert!(w.queue.is_empty(), "{stop}");
+        w = open_after(&c, &h);
+        let review = card(&w, &h, &c);
+        assert!(!review.waiting);
+        assert_eq!(review.reason.as_deref(), Some(reason));
+    }
+}
+
+#[test]
+fn a_saved_automatic_mode_shows_its_pause_on_the_report() {
+    let (_dir, c, mut w, h) = setup(true);
+    task(&h, 1, 0);
+    w.wake.spent = vec![now(); 12];
+    default_report(&mut w, &c, "done");
+    pass(&mut w, &h);
+    let review = card(&w, &h, &c);
+    assert!(!review.waiting && w.queue.is_empty());
+    assert_eq!(review.reason.as_deref(), Some("Hourly limit reached"));
+}
+
+#[test]
+fn a_device_reviews_only_its_own_workers_and_only_with_the_typing_grant() {
+    let (_dir, c, mut w, h) = setup(false);
+    *h.tasks.lock().unwrap() = [5, 6]
+        .map(|id| json!({"id":id,"revision":1,"personRevision":0,"title":"Test"}))
+        .into();
+    h.typing.lock().unwrap().push("typing".into());
+    let owner = Owner::Bot(c.space.clone(), c.activation);
+    for (id, run, device) in [(5, "oak", "plain"), (6, "elm", "typing")] {
+        let by = Principal::Device(device.into(), 3).context(&w).caller;
+        delegation::approved(&c.workspace, Some(&owner), id, run, Some(&by), false);
+        let mut inbox = events::Inbox::default();
+        inbox.push(run, Some(id), format!("{run} · done · result"));
+        let batch = inbox.take(&c.workspace, &owner).unwrap();
+        batch.append(&mut *w.journal).unwrap();
+    }
+    pass(&mut w, &h);
+    // The plain device never runs and the desktop does not stand in for it.
+    assert_eq!(w.queue.len(), 1);
+    assert_eq!(w.queue[0].review, Some((6, "elm".into())));
+    assert!(matches!(&w.queue[0].context.caller, Caller::Browser(s) if s.device_id == "typing"));
+    let status = w.wake.follow.status().pending;
+    let plain = status.iter().find(|r| r.task == 5).unwrap();
+    assert!(!plain.waiting && plain.reason.as_ref().unwrap().contains("may not type"));
+}
+
+#[test]
+fn a_follow_up_answer_and_a_failure_wake_by_default_until_the_cap() {
+    // The reassigned worker is a new run of the same task, started by the default.
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    default_report(&mut w, &c, "done");
+    pass(&mut w, &h);
+    turn(&mut w, &c, None, TurnState::Completed);
+    assert_eq!(pending(&w), 1);
+    let owner = Owner::Bot(c.space.clone(), c.activation);
+    for (n, kind) in ["done", "failed", "exited"].into_iter().enumerate() {
+        let name = format!("again-{n}");
+        delegation::approved(&c.workspace, Some(&owner), 5, &name, None, true);
+        pass(&mut w, &h);
+        // The new worker is the answer to the open report.
+        assert_eq!(pending(&w), 0, "{kind}");
+        let mut inbox = events::Inbox::default();
+        inbox.push(&name, Some(5), format!("Oak · {kind} · evidence"));
+        let batch = inbox.take(&c.workspace, &owner).unwrap();
+        batch.append(&mut *w.journal).unwrap();
+        // The answer also wakes when Tyller restarted in between.
+        drop(w);
+        w = open(&c);
+        pass(&mut w, &h);
+        assert_eq!(w.queue.len(), usize::from(n < 2), "{kind}");
+        if n < 2 {
+            turn(&mut w, &c, None, TurnState::Completed);
+        }
+    }
+    let left = card(&w, &h, &c);
+    assert!(left.paused && !left.waiting && left.reason.is_some());
+    assert_eq!(w.wake.spent.len(), 3);
 }

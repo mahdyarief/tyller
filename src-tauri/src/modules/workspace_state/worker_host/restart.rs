@@ -72,6 +72,14 @@ fn outcome(node: Option<&PaneNode>, attached: bool, settings: &Settings) -> (Sta
     }
 }
 
+/// A worker that is gone needs a decision, like one that exits while Tyller runs.
+fn event(name: &str, status: Status, note: &str) -> String {
+    match status {
+        Status::NeedsYou => format!("{name} · exited · {note}"),
+        _ => note.into(),
+    }
+}
+
 pub(in super::super) fn recover_terminals(app: &AppHandle, attached: &HashSet<u32>) {
     let settings = app.state::<SettingsStore>().read_settings(Clone::clone);
     let _ = app.state::<WorkspaceService>().with_session(|s| {
@@ -135,7 +143,11 @@ pub(in super::super) fn recover_terminals(app: &AppHandle, attached: &HashSet<u3
                 task.set_by = task_list::SetBy::Tyller;
                 task.revision = task.revision.saturating_add(1);
                 task.updated_at = clock();
-                inbox.push(&run.task_id, Some(task.id), note.into());
+                inbox.push(
+                    &run.task_id,
+                    Some(task.id),
+                    event(&run.tab_name, status, note),
+                );
                 changed = true;
             }
             if !changed {
@@ -178,4 +190,14 @@ fn reconnect_never_requires_a_second_prompt() {
     }
     assert_eq!(outcome(Some(&leaf), false, &enabled).0, Status::Waiting);
     assert_eq!(outcome(Some(&leaf), false, &disabled).0, Status::NeedsYou);
+}
+
+#[test]
+fn a_lost_worker_is_reported_as_exited_and_a_resumable_one_is_not() {
+    let lost = event("oak", Status::NeedsYou, "Worker tab unavailable.");
+    assert_eq!(lost.split(" · ").nth(1), Some("exited"));
+    assert_eq!(
+        event("oak", Status::Waiting, "Reconnected."),
+        "Reconnected."
+    );
 }

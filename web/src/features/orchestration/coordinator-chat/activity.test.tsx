@@ -194,7 +194,7 @@ it("tells in chat that a report is unreviewed and leaves the action to the task 
   } as unknown as WorkerSession;
   const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
   render(() => (
-    <TaskCard session={session} review={{ seq: 8, task: 1, paused: true, reviewing: reviewing() }}
+    <TaskCard session={session} review={{ seq: 8, task: 1, paused: true, waiting: false, reason: null, reviewing: reviewing() }}
       row={{ worker, seq: 1, record: record(1, ""), events: [], report: "**Oak**" }} />
   ));
   expect(screen.getByText("Coordinator reviewing…")).toBeTruthy();
@@ -204,6 +204,19 @@ it("tells in chat that a report is unreviewed and leaves the action to the task 
   expect(screen.queryByRole("button", { name: /Coordinator/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Open task" }));
   expect(openChatTask).toHaveBeenCalledWith(1);
+});
+
+it.each([
+  [{ waiting: true, reason: null }, "Coordinator reviews it next."],
+  [{ waiting: false, reason: "Hourly limit reached" }, "Not reviewed yet. Hourly limit reached."],
+  [{ waiting: false, reason: null }, "Not reviewed yet."],
+])("says in chat what happens to a report", (state, text) => {
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  render(() => (
+    <TaskCard review={{ seq: 8, task: 1, paused: false, reviewing: false, ...state }}
+      row={{ worker, seq: 1, record: record(1, ""), events: [] }} />
+  ));
+  expect(screen.getByText(text)).toBeTruthy();
 });
 
 it("uses only host-confirmed silence and clears the banner on resumed output", () => {

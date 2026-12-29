@@ -1835,16 +1835,40 @@ export type FolderTurns_Serialize = {
 	lastUndo: LastUndo | null,
 };
 
-export type FollowReview = {
+export type FollowReview = FollowReview_Serialize | FollowReview_Deserialize;
+
+export type FollowReview_Deserialize = {
 	task: number,
 	seq: number,
 	reviewing: boolean,
 	paused: boolean,
+	/**  An automatic review follows without a click. */
+	waiting: boolean,
+	/**  Why no automatic review follows, when known. */
+	reason?: string | null,
 };
 
-export type FollowStatus = {
+export type FollowReview_Serialize = {
+	task: number,
+	seq: number,
+	reviewing: boolean,
+	paused: boolean,
+	/**  An automatic review follows without a click. */
+	waiting: boolean,
+	/**  Why no automatic review follows, when known. */
+	reason: string | null,
+};
+
+export type FollowStatus = FollowStatus_Serialize | FollowStatus_Deserialize;
+
+export type FollowStatus_Deserialize = {
 	enabled: boolean,
-	pending: FollowReview[],
+	pending: FollowReview_Deserialize[],
+};
+
+export type FollowStatus_Serialize = {
+	enabled: boolean,
+	pending: FollowReview_Serialize[],
 };
 
 export type FrontendResponse = FrontendResponse_Serialize | FrontendResponse_Deserialize;
@@ -4764,7 +4788,7 @@ export type WaitingReason = "permission" | "input" | "idle" | "elicitation" | "a
 export type WakeStatus = WakeStatus_Serialize | WakeStatus_Deserialize;
 
 export type WakeStatus_Deserialize = {
-	follow?: FollowStatus | null,
+	follow?: FollowStatus_Deserialize | null,
 	look?: LookStatus_Deserialize | null,
 	enabled: boolean,
 	hourly: number,
@@ -4776,7 +4800,7 @@ export type WakeStatus_Deserialize = {
 };
 
 export type WakeStatus_Serialize = {
-	follow?: FollowStatus | null,
+	follow?: FollowStatus_Serialize | null,
 	look?: LookStatus_Serialize | null,
 	enabled: boolean,
 	hourly: number,
