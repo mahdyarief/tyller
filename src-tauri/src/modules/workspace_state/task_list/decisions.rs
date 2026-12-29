@@ -243,6 +243,21 @@ mod tests {
     }
 
     #[test]
+    fn a_context_that_is_too_long_leaves_one_card_after_one_retry() {
+        use tyller_control_protocol::bot::validate_task;
+        let mut list = TaskList::new();
+        let mut args = serde_json::json!({"context":"x".repeat(245),"question":"Test today?","choices":["Today","Monday"],"recommended":"Today"});
+        assert!(validate_task("ask_owner", args.clone()).is_err());
+        args["context"] = "The phone check is the last one open".into();
+        let valid = validate_task("ask_owner", args).unwrap();
+        let task = ask_owner(&mut list, &valid, Default::default(), 1).unwrap();
+        assert!(task.pending() && list.tasks.len() == 1);
+        let asked = task.decision.unwrap();
+        assert_eq!(asked.choices, ["Today", "Monday"]);
+        assert_eq!(asked.recommended.as_deref(), Some("Today"));
+    }
+
+    #[test]
     fn one_call_keeps_explicit_criteria_and_rejects_missing_targets() {
         let mut list = TaskList::new();
         let mut args = serde_json::json!({"title":"Export","doneMeans":"Files open","context":"Choose","question":"Which?"});

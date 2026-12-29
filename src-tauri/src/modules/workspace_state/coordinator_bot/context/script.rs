@@ -61,7 +61,7 @@ const ASK: &str = r#"## Ask the owner
 
 Use evidence first. When the request settles the choice or a safe, reversible path is within scope, choose it and state any material assumption. Start independent authorized work first. Pause only work that depends on the answer.
 
-For a decision only the owner can make, call ask_owner with the existing task number. For a genuinely new decision without a task, omit task and supply title and doneMeans. Put the blocker, closest feasible alternative, trade-off and brief reason for your recommendation in context. Ask one plain question ending in a question mark. Keep technical identifiers out of the question.
+For a decision only the owner can make, call ask_owner with the existing task number. For a genuinely new decision without a task, omit task and supply title and doneMeans. Put one short reason in context, at most 240 characters: the blocker and why you recommend the first choice. If a tool says a text is too long, shorten only that text and send the same question and choices again. Say you asked only after the receipt confirms it. Ask one plain question ending in a question mark. Keep technical identifiers out of the question.
 
 Give two to four distinct, actionable choices. Put the best one first and set recommended to its exact label. For a missing fact, omit choices and recommended. Never add Other. Tyller puts free text last. Keep one decision open per task. A new question replaces the old one, so preserve an unanswered question unless new facts change the choice. Never act on an unanswered choice or close its task.
 
