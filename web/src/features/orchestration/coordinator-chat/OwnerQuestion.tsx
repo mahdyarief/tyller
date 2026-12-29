@@ -35,12 +35,18 @@ function Answer(props: {
   const [error, fail] = createSignal("");
   const [sent, accepted] = createSignal("");
   const decision = () => props.task.decision;
-  // The host lists "Yes, close it" first in every confirmation.
-  const best = () => decision()?.confirm ? decision()?.choices?.[0] : decision()?.recommended;
+  // Only the host recommends. A place in the list never does.
+  const best = () => decision()?.recommended;
   const ordered = () => {
     const all = decision()?.choices ?? [];
     const first = all.filter((choice) => choice === best());
     return [...first, ...all.filter((choice) => choice !== best())];
+  };
+  // Read from the host's own order, before the recommended choice moves first.
+  const closes = (choice: string) => {
+    const d = decision();
+    if (d?.confirm) return choice === d.choices[0];
+    return !!d?.next && choice === d.choices.at(-1);
   };
   const typing = () => !!field() || !ordered().length;
   const disabled = () => props.disabled || busy();
@@ -99,7 +105,7 @@ function Answer(props: {
         <Show when={!typing()}>
           <div ref={choices} class="flex flex-wrap gap-2 empty:hidden">
             <For each={ordered()}>
-              {(choice, index) => (
+              {(choice) => (
                 <Button
                   class="h-auto min-h-7 max-w-full flex-wrap whitespace-normal py-1 max-sm:min-h-11"
                   disabled={disabled()}
@@ -107,9 +113,9 @@ function Answer(props: {
                     choice === best() ? "default" : "outline"
                   }
                   onClick={() =>
-                    decision()?.confirm && index()
+                    decision()?.confirm && !closes(choice)
                       ? open("changes")
-                      : void send(choice, decision()?.confirm === true)
+                      : void send(choice, closes(choice))
                   }
                 >
                   {choice}

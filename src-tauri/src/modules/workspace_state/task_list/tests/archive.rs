@@ -239,6 +239,7 @@ fn worst(id: u32) -> Task {
         confirm: true,
         answer: Some("\u{1}".repeat(2048)),
         closed: true,
+        next: Some(u32::MAX),
     });
     task
 }

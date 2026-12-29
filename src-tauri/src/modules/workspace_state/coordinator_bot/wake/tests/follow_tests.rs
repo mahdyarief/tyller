@@ -518,10 +518,12 @@ fn a_task_closed_by_the_person_needs_no_review() {
     assert_eq!(pending(&w), 0);
 }
 
-const RULE: [&str; 9] = [
+const RULE: [&str; 11] = [
     "agent_assign with its name and the same task",
     "Never leave it at failed",
-    "asks the owner to confirm",
+    "Never ask for acceptance",
+    "add nextSteps, best next action first",
+    "task_update with status needs_you",
     "doneMeans with the evidence",
     "what stays unchecked",
     "send it back to the worker",

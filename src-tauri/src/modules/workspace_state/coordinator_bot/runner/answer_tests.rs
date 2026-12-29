@@ -8,20 +8,14 @@ fn ask(c: &Context, confirm: bool) -> ChatAction {
     let mut list = task_list::TaskList::new();
     let old = task_list::create(&mut list, "Release", "", 1).unwrap();
     let mut change = Change {
-        status: Some(if confirm {
-            Status::Done
-        } else {
-            Status::NeedsYou
-        }),
         note: Some("Tests passed, phone unchecked".into()),
         ..Default::default()
     };
-    let args = if confirm {
-        serde_json::Value::Null
-    } else {
-        serde_json::json!({"question":"When?"})
-    };
-    change.coordinator(&old, &args).unwrap();
+    change
+        .coordinator(&old, &serde_json::json!({"question":"When?"}))
+        .unwrap();
+    // Older versions asked for acceptance, and such a card can still wait.
+    change.ask.as_mut().unwrap().confirm = confirm;
     task_list::agent_update(&mut list, old.id, 1, change, Default::default(), 2).unwrap();
     fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
     ChatAction::AnswerTask {
@@ -94,8 +88,96 @@ fn remote_answer_is_queued_once_and_recovers_under_original_device() {
     w.resume_answers(&*f).unwrap();
     assert!(w.queue.is_empty());
 }
+/// A finished audit that offers its next execution step.
+fn offer(c: &Context, text: &str, close: bool) -> ChatAction {
+    let mut list = task_list::TaskList::new();
+    let old = task_list::create(&mut list, "UX audit", "", 1).unwrap();
+    let mut change = Change {
+        status: Some(Status::Done),
+        note: Some("3 P1 found, phone unchecked".into()),
+        ..Default::default()
+    };
+    let args = serde_json::json!({"nextSteps":["Start with the P1 fixes","Test phones"],"why":"Totals differ"});
+    change.coordinator(&old, &args).unwrap();
+    task_list::agent_update(&mut list, old.id, 1, change, Default::default(), 2).unwrap();
+    fs::write(path(c), task_list::encode_list(&list).unwrap()).unwrap();
+    ChatAction::AnswerTask {
+        task: 2,
+        revision: 2,
+        text: text.into(),
+        close,
+    }
+}
+fn status(c: &Context, id: u32) -> Status {
+    task_list::load(&path(c)).unwrap().task(id).unwrap().status
+}
+
 #[test]
-fn a_confirmed_task_asks_for_the_next_step_and_changes_reach_the_worker() {
+fn a_picked_next_step_starts_once_on_its_linked_task() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut w = open(&c);
+    let action = offer(&c, "Start with the P1 fixes", false);
+    w.resume_answers(&*f).unwrap();
+    assert!(w.queue.is_empty(), "silence starts nothing");
+    w.apply(&*f, f.context(false), action).unwrap();
+    assert_eq!(
+        (status(&c, 1), status(&c, 2)),
+        (Status::Done, Status::InProgress)
+    );
+    let again = ChatAction::AnswerTask {
+        task: 2,
+        revision: 2,
+        text: "Start with the P1 fixes".into(),
+        close: false,
+    };
+    assert!(w.apply(&*f, f.context(false), again).is_err());
+    assert_eq!(w.queue.len(), 1);
+    let input = w.queue[0].input.clone();
+    for part in [
+        "My answer: Start with the P1 fixes",
+        "Task #2 (\"Start with the P1 fixes\")",
+        "without asking again",
+        "start nothing else",
+    ] {
+        assert_eq!(input.matches(part).count(), 1, "{part}");
+    }
+    assert!(!w.queue[0].automatic);
+    // The same instructions and one turn after a restart.
+    let turn = w.queue[0].key.turn.clone();
+    drop(w);
+    let mut w = open(&c);
+    w.restore_jobs(&*f).unwrap();
+    w.resume_answers(&*f).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    assert_eq!((&w.queue[0].input, &w.queue[0].key.turn), (&input, &turn));
+}
+
+#[test]
+fn stopping_starts_no_turn_and_other_text_is_followed() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut w = open(&c);
+    w.apply(&*f, f.context(false), offer(&c, "", true)).unwrap();
+    assert!(w.queue.is_empty());
+    assert_eq!(status(&c, 2), Status::Done);
+
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut w = open(&c);
+    let other = offer(&c, "Check the contrast first", false);
+    w.apply(&*f, f.context(false), other).unwrap();
+    assert_eq!(
+        (status(&c, 1), status(&c, 2)),
+        (Status::Done, Status::InProgress)
+    );
+    let input = &w.queue[0].input;
+    assert!(input.contains("My answer: Check the contrast first"));
+    assert!(input.contains("even if it was not one of the choices"));
+}
+
+#[test]
+fn a_saved_confirmation_closes_quietly_and_changes_reach_the_worker() {
     for close in [true, false] {
         let f = Fixture::new();
         fs::write(f.dir.path().join("mcp"), "").unwrap();
@@ -105,36 +187,14 @@ fn a_confirmed_task_asks_for_the_next_step_and_changes_reach_the_worker() {
             *flag = close;
         }
         let mut w = open(&c);
-        w.apply(&*f, c, action).unwrap();
+        w.apply(&*f, f.context(false), action).unwrap();
         if close {
-            assert_eq!(w.queue.len(), 1);
-            let input = &w.queue[0].input;
-            assert!(input.contains("My answer: Yes, close it"));
-            for part in [
-                "ask_owner once without task",
-                "Never invent choices",
-                "before the owner picks",
-            ] {
-                assert_eq!(input.matches(part).count(), 1, "{part}");
-            }
-            assert!(!input.contains("Follow this answer"));
-            // The same instructions and one turn after a restart.
-            let before = input.clone();
-            let turn = w.queue[0].key.turn.clone();
-            drop(w);
-            let mut w = open(&f.context(false));
-            w.restore_jobs(&*f).unwrap();
-            w.resume_answers(&*f).unwrap();
-            assert_eq!(w.queue.len(), 1);
-            assert_eq!((&w.queue[0].input, &w.queue[0].key.turn), (&before, &turn));
+            assert!(w.queue.is_empty());
+            assert_eq!(status(&c, 1), Status::Done);
         } else {
-            assert!(w.queue[0]
-                .input
-                .contains("give them to the worker of this task"));
-            assert!(w.queue[0]
-                .input
-                .contains("owner's go for exactly that work"));
-            assert!(w.queue[0].input.contains("Needs changes: Tomorrow"));
+            let input = &w.queue[0].input;
+            assert!(input.contains("give them to the worker of this task"));
+            assert!(input.contains("Needs changes: Tomorrow"));
             assert!(!w.queue[0].automatic);
         }
     }

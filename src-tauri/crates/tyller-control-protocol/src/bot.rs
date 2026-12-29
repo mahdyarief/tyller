@@ -102,6 +102,20 @@ pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
         return Err(bad.into());
     };
     let mut extra = serde_json::Map::new();
+    let valid = |v: &Value, n| {
+        v.as_str().is_some_and(|s| {
+            !s.trim().is_empty() && s.chars().count() <= n && !s.chars().any(forbidden)
+        })
+    };
+    let labels = |list: &Value, n| {
+        list.as_array().is_some_and(|items| {
+            items.len() <= n
+                && items
+                    .iter()
+                    .enumerate()
+                    .all(|(i, v)| valid(v, 80) && !items[..i].contains(v))
+        })
+    };
     if op == "task_create" {
         if let Some(parent) = map.remove("parentTask") {
             if map.contains_key("name") || !matches!(parent.as_u64(), Some(1..=4294967295)) {
@@ -109,36 +123,45 @@ pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
             }
             extra.insert("parentTask".into(), parent);
         }
-    } else if let Some(question) = map.remove("question") {
-        let valid = |v: &Value, n| {
-            v.as_str().is_some_and(|s| {
-                !s.trim().is_empty() && s.chars().count() <= n && !s.chars().any(forbidden)
-            })
-        };
-        if !valid(&question, 140)
-            || map.get("status").and_then(Value::as_str) != Some("needs_you")
-            || !map.get("note").is_some_and(|v| valid(v, 240))
+    } else {
+        let done = map.get("status").and_then(Value::as_str) == Some("done");
+        if let Some(steps) = map
+            .remove("nextSteps")
+            .filter(|v| v != &Value::Array(vec![]))
         {
-            return Err(bad.into());
+            if !done || !labels(&steps, 3) {
+                return Err(
+                    "invalid_params: nextSteps needs status done and up to 3 short labels".into(),
+                );
+            }
+            extra.insert("nextSteps".into(), steps);
+            if let Some(why) = map.remove("why") {
+                if !valid(&why, 240) {
+                    return Err(bad.into());
+                }
+                extra.insert("why".into(), why);
+            }
         }
-        extra.insert("question".into(), question);
-        if let Some(choices) = map.remove("choices") {
-            let items = choices.as_array().ok_or(bad)?;
-            if items.len() > 4
-                || items
-                    .iter()
-                    .enumerate()
-                    .any(|(i, v)| !valid(v, 80) || items[..i].contains(v))
+        if let Some(question) = map.remove("question") {
+            if !valid(&question, 140)
+                || map.get("status").and_then(Value::as_str) != Some("needs_you")
+                || !map.get("note").is_some_and(|v| valid(v, 240))
             {
                 return Err(bad.into());
             }
-            if let Some(rec) = map.remove("recommended") {
-                if !items.contains(&rec) {
+            extra.insert("question".into(), question);
+            if let Some(choices) = map.remove("choices") {
+                if !labels(&choices, 4) {
                     return Err(bad.into());
                 }
-                extra.insert("recommended".into(), rec);
+                if let Some(rec) = map.remove("recommended") {
+                    if !choices.as_array().is_some_and(|items| items.contains(&rec)) {
+                        return Err(bad.into());
+                    }
+                    extra.insert("recommended".into(), rec);
+                }
+                extra.insert("choices".into(), choices);
             }
-            extra.insert("choices".into(), choices);
         }
     }
     let mut result = validate(op, args)?;
@@ -197,6 +220,25 @@ mod tests {
         args.as_object_mut().unwrap().remove("recommended");
         args["choices"] = json!([]);
         assert!(validate_task("task_update", args).is_ok());
+    }
+    #[test]
+    fn next_steps_need_finished_work_and_stay_private() {
+        use serde_json::json;
+        let args = json!({"task":1,"revision":1,"status":"done","note":"Audit done","nextSteps":["Fix P1"],"why":"Totals differ"});
+        assert_eq!(validate_task("task_update", args.clone()).unwrap(), args);
+        assert!(crate::public::agents::validate("task_update", args.clone()).is_err());
+        for (field, value) in [
+            ("nextSteps", json!(["1", "2", "3", "4"])),
+            ("nextSteps", json!(["1", "1"])),
+            ("nextSteps", json!("1")),
+            ("why", json!(" ")),
+            ("status", json!("needs_you")),
+            ("question", json!("Which?")),
+        ] {
+            let mut bad = args.clone();
+            bad[field] = value;
+            assert!(validate_task("task_update", bad).is_err(), "{field}");
+        }
     }
     #[test]
     fn reject_claims_and_truncated_frames() {

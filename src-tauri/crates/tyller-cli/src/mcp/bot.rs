@@ -77,6 +77,43 @@ impl Backend for Bridge {
 mod tests {
     use super::*;
     #[test]
+    fn a_report_review_can_ask_through_its_task_update() {
+        // The same five tools that the host grants to a review.
+        let review = [
+            "task_list",
+            "task_update",
+            "task_send",
+            "agent_spawn",
+            "agent_assign",
+        ];
+        let mut bridge = Bridge {
+            socket: BufReader::new(UnixStream::pair().unwrap().0),
+            tools: review.map(String::from).to_vec(),
+        };
+        let mut server = Server {
+            backend: &mut bridge,
+            state: State::Ready,
+            incoming: mpsc::channel().1,
+            deferred: VecDeque::new(),
+            closed: false,
+        };
+        let list = request(&mut server, "tools/list", json!({}), &json!(1))
+            .unwrap()
+            .unwrap();
+        let tool = |name: &str| {
+            let tools = list["tools"].as_array().unwrap();
+            tools.iter().find(|t| t["name"] == name).cloned()
+        };
+        assert!(tool("ask_owner").is_none());
+        let update = tool("task_update").unwrap();
+        for field in ["question", "choices", "recommended", "nextSteps", "why"] {
+            assert!(
+                update["inputSchema"]["properties"][field].is_object(),
+                "{field}"
+            );
+        }
+    }
+    #[test]
     fn granted_writes_offer_neither_wait_nor_approval() {
         let (socket, peer) = UnixStream::pair().unwrap();
         let mut bridge = Bridge {

@@ -201,6 +201,8 @@ export type TaskItem = {
     recommended?: string | null;
     confirm: boolean;
     closed?: boolean;
+    /** The finished task this follows: the last choice stops, the others start work. */
+    next?: number | null;
     answer?: string | null;
   };
   checkout?: CheckoutSummary;
