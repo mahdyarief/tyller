@@ -19,7 +19,7 @@ import { isClear, localCommand, openChatSearch, openChatSettings } from "./coord
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { rejectionReason } from "./coordinator-chat/draft";
 import { EngineSelector } from "./coordinator-chat/Engine";
-import { FollowUps } from "./coordinator-chat/FollowUps";
+import { ChatTitle, FollowUps } from "./coordinator-chat/FollowUps";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
 import { fallbackStatus, prepend, rows } from "./coordinator-chat/history";
 import { latestMessages } from "./coordinator-chat/JumpToLatest";
@@ -297,7 +297,7 @@ function Conversation(props: CoordinatorChatProps) {
   return (
     <section onDragOver={blockFileNavigation} onDrop={blockFileNavigation} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
       <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
-        <strong class="mr-auto min-w-0 flex-1 truncate">{props.session?.props.name || "Coordinator"}</strong>
+        <ChatTitle session={props.session} wake={wake()} ready={!!snapshot()} />
         <questions.Jump />
         <Show when={active()}><span class="contents" ref={searchTrigger}><search.Toggle /></span></Show>
         <Show when={props.toggleTasks}>
