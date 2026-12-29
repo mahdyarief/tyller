@@ -63,6 +63,8 @@ send(method='turn/completed',params=dict(threadId='thread',turn=dict(id='turn',s
 mod answer_tests;
 #[path = "comment_tests.rs"]
 mod comment_tests;
+#[path = "request_tests.rs"]
+mod request_tests;
 use crate::modules::workspace_state::task_list;
 struct Fixture {
     workers: std::sync::Mutex<crate::modules::workspace_state::worker_host::Workers>,
@@ -89,13 +91,7 @@ impl Host for Fixture {
             Ok(list.task(end.task).unwrap().clone())
         })
     }
-    fn track(
-        &self,
-        c: &Context,
-        request: &str,
-        since: u64,
-        named: Option<u64>,
-    ) -> Result<u32, String> {
+    fn track(&self, c: &Context, request: &str, since: u64, named: &[u64]) -> Result<u32, String> {
         restart_tests::track(self.dir.path(), c, request, since, named)
     }
     fn catalog(&self) -> Vec<ChatEngine> {
@@ -127,7 +123,8 @@ impl Host for Fixture {
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
         self.starts.fetch_add(1, SeqCst);
-        if let Some(stream) = restart_tests::intercept(job, self.dir.path()) {
+        let own = request_tests::intercept(job, self.dir.path());
+        if let Some(stream) = own.or_else(|| restart_tests::intercept(job, self.dir.path())) {
             return Ok(stream);
         }
         let mut bridge = Bridge(

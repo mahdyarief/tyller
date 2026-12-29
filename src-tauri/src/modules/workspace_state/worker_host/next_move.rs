@@ -106,7 +106,7 @@ pub(crate) fn describe(
         run: task.runs.last().cloned(),
         next,
         text: json!({"id":task.id,"revision":task.revision,"title":task.title,"status":task.status.as_str(),
-            "note":task.note,"doneMeans":task.done_means,"lastWorker":state}),
+            "note":task.note,"doneMeans":task.done_means,"ownerSaid":task.owner_said(),"lastWorker":state}),
         state,
     }
 }

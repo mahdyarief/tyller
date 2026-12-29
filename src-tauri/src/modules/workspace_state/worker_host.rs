@@ -12,8 +12,6 @@ use std::path::Component;
 mod activity;
 mod bot;
 pub(super) use activity::{comment_ended, comment_task, task_activity};
-#[cfg(test)]
-pub(super) use bot::record_request;
 #[cfg(unix)]
 pub(super) use bot::refresh_proposal;
 pub(super) use bot::{answer_task, ask_lost, bot_read, has_link, track_request, Prepare};

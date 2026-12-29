@@ -11,6 +11,8 @@ pub(super) struct Job {
     pub(super) effort: Option<String>,
     pub(super) choice_revision: u64,
     pub(super) review: Option<(u32, String)>,
+    /// The task that the owner's message names.
+    pub(super) about: Option<u32>,
     pub(super) include_memory: bool,
     pub(super) automatic: bool,
     pub(super) resume: Option<String>,

@@ -25,18 +25,16 @@ pub(super) fn restrict(
     identity: &VerifiedConnection,
     tool: ReadTool,
     args: &mut Value,
-) -> Result<Option<(u32, String)>, String> {
-    let review = identity
-        .entries
-        .lock()
-        .map_err(|_| DENIED)?
+) -> Result<(Option<(u32, String)>, Option<u32>), String> {
+    let entries = identity.entries.lock().map_err(|_| DENIED)?;
+    let grant = &entries
         .0
         .get(&identity.key.space.id)
         .filter(|e| identity.matches(e))
         .ok_or(DENIED)?
-        .grant
-        .review
-        .clone();
+        .grant;
+    let (review, about) = (grant.review.clone(), grant.about);
+    drop(entries);
     if let Some((task, run)) = &review {
         let valid = match tool {
             ReadTool::TaskList | ReadTool::AgentStatus => true,
@@ -64,7 +62,7 @@ pub(super) fn restrict(
             args["reviewedRun"] = run.as_str().into();
         }
     }
-    Ok(review)
+    Ok((review, about))
 }
 
 fn scope(task: u32) -> String {

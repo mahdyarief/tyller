@@ -1,8 +1,8 @@
 //! What only the owner decides, and the owner's reports of work that hung.
 use super::next_move::Kit;
 use super::*;
+use crate::modules::workspace_state::task_list::record_request;
 use crate::modules::workspace_state::task_list::{self, Status, WorkerEvent};
-use crate::modules::workspace_state::worker_host::record_request;
 
 #[test]
 fn automatic_work_that_is_off_or_paused_ends_in_one_question() {
@@ -186,7 +186,7 @@ fn the_task_of_an_untracked_request_is_checked_and_closed_without_the_owner() {
     let at = k.at * 1000;
     let text = format!("Verify the report of #14\n{}", "with its files ".repeat(9));
     let id =
-        k.h.on_board(|b| record_request(&mut b.list, &text, at, at, None).unwrap());
+        k.h.on_board(|b| record_request(&mut b.list, &text, at, at, &[]).unwrap());
     k.settle();
     assert_eq!(k.checks(), [id]);
     k.h.on_board(|b| b.list.tasks[0].status = Status::Done);

@@ -105,14 +105,25 @@ pub(super) fn offer_next(
     next: NextSteps,
     now: u64,
 ) -> Result<(), TaskError> {
+    link_next(list, from, "What should happen next?", next, now).map(|_| ())
+}
+
+/// A task with one question about what follows a closed one. That one stays closed.
+pub(super) fn link_next(
+    list: &mut TaskList,
+    from: &Task,
+    question: &str,
+    next: NextSteps,
+    now: u64,
+) -> Result<Task, TaskError> {
     let id = from.id;
     let title = text::one_line(&format!("Next after #{id}: {}", from.title), MAX_TITLE);
     let criteria = format!("Follow-up to #{id}: the owner picks what happens next");
     let task = create_with_criteria(list, &title, &next.why, &criteria, now)?;
     let ask = Decision {
         revision: task.revision.saturating_add(1),
-        question: "What should happen next?".into(),
-        recommended: next.choices.first().cloned(),
+        question: question.into(),
+        recommended: next.choices.first().filter(|c| *c != NO_FOLLOW_UP).cloned(),
         choices: next.choices,
         confirm: false,
         answer: None,
@@ -131,8 +142,8 @@ pub(super) fn offer_next(
         change,
         WorkerView::default(),
         now,
-    )?;
-    Ok(())
+    )
+    .map(|u| u.task)
 }
 
 /// The caller holds the task lock and validated the private tool arguments.
@@ -176,6 +187,9 @@ fn ask_existing(
     now: u64,
 ) -> Result<Task, String> {
     let old = list.task(id).ok_or("not_found")?;
+    if old.closed_by_person() {
+        return ask_after(list, id, args, note, worker, now);
+    }
     let mut change = Change {
         status: Some(Status::NeedsYou),
         note: Some(note.into()),
@@ -185,6 +199,33 @@ fn ask_existing(
     agent_update(list, id, old.revision, change, worker, now)
         .map(|u| u.task)
         .map_err(|e| e.code.to_owned())
+}
+
+/// The owner closed it, so the question stands next to it and reopens nothing.
+fn ask_after(
+    list: &mut TaskList,
+    id: u32,
+    args: &Value,
+    note: &str,
+    worker: WorkerView,
+    now: u64,
+) -> Result<Task, String> {
+    if let Some(open) = request::follow_up(&list.tasks, id) {
+        if list.task(open).is_some_and(Task::pending) {
+            return Err("owner_answer_pending".into());
+        }
+        return ask_existing(list, open, args, note, worker, now);
+    }
+    let from = list.task(id).cloned().ok_or("not_found")?;
+    let mut next = NextSteps {
+        choices: serde_json::from_value(args["choices"].clone()).unwrap_or_default(),
+        why: note.into(),
+    };
+    next.choices
+        .retain(|c| !c.eq_ignore_ascii_case(NO_FOLLOW_UP));
+    next.choices.push(NO_FOLLOW_UP.into());
+    let question = args["question"].as_str().ok_or("invalid_params")?;
+    link_next(list, &from, question, next, now).map_err(|e| e.code.to_owned())
 }
 
 pub fn answer(

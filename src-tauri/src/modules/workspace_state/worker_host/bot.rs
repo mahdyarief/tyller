@@ -221,53 +221,18 @@ pub(in super::super) fn track_request(
     c: &super::super::coordinator_bot::Context,
     request: &str,
     since: u64,
-    named: Option<u64>,
+    named: &[u64],
 ) -> Result<u32, String> {
+    // An old one can be in the archive only.
+    let state = app.state::<Mutex<Workers>>();
+    for id in named.iter().filter_map(|id| u32::try_from(*id).ok()) {
+        let mut host = state.lock().map_err(|_| "unavailable")?;
+        host.tasklists.recall(&c.space.id, id)?;
+    }
     change_list(app, c, true, "unavailable", |list, now| {
-        Ok((None, record_request(list, request, since, now, named)?))
+        let id = super::super::task_list::record_request(list, request, since, now, named)?;
+        Ok((None, id))
     })
-}
-
-/// One request makes one task. The list itself remembers it, so a restart or a
-/// second try finds the task by its title and time.
-///
-/// The host cannot tell finished work from a claim, so the task waits for a look.
-pub(in super::super) fn record_request(
-    list: &mut super::super::task_list::TaskList,
-    request: &str,
-    since: u64,
-    now: u64,
-    named: Option<u64>,
-) -> Result<u32, String> {
-    use super::super::task_list::{self, Change, Status};
-    // "Go on" is about the open task its turn named, not new work.
-    let open = |t: &&task_list::Task| Some(u64::from(t.id)) == named && !t.status.is_closed();
-    if let Some(task) = list.tasks.iter().find(open) {
-        return Ok(task.id);
-    }
-    let first = request.trim().lines().next().unwrap_or_default();
-    let title = task_list::one_line(first, task_list::MAX_TITLE);
-    let note = task_list::one_line(request, task_list::MAX_NOTE);
-    let known = |t: &&task_list::Task| t.title == title && t.created_at >= since;
-    if let Some(task) = list.tasks.iter().find(known) {
-        return Ok(task.id);
-    }
-    let note = if note == title { "" } else { &note };
-    let task = task_list::create(list, &title, note, now).map_err(tasks::error_code)?;
-    let change = Change {
-        status: Some(Status::Waiting),
-        ..Default::default()
-    };
-    task_list::agent_update(
-        list,
-        task.id,
-        task.revision,
-        change,
-        Default::default(),
-        now,
-    )
-    .map_err(tasks::error_code)?;
-    Ok(task.id)
 }
 
 /// Changes the list of the chat's Space for its sender and saves it at once.
@@ -326,10 +291,10 @@ mod tests {
     use super::*;
     #[test]
     fn one_request_is_one_waiting_task_until_the_list_is_full() {
-        use super::super::super::task_list::{SetBy, Status, TaskList, MAX_OPEN};
+        use super::super::super::task_list::{record_request, SetBy, Status, TaskList, MAX_OPEN};
         let mut list = TaskList::new();
         let text = format!("  Fix\u{202e} it\n{}", "x".repeat(300));
-        let id = record_request(&mut list, &text, 100, 110, None).unwrap();
+        let id = record_request(&mut list, &text, 100, 110, &[]).unwrap();
         let task = list.task(id).unwrap();
         assert_eq!(
             (task.title.as_str(), task.status),
@@ -341,23 +306,23 @@ mod tests {
         );
         // Found again also when closed. The same words sent later are new work.
         list.tasks[0].status = Status::Done;
-        assert_eq!(record_request(&mut list, &text, 100, 120, None), Ok(id));
-        assert_ne!(record_request(&mut list, &text, 115, 120, None), Ok(id));
+        assert_eq!(record_request(&mut list, &text, 100, 120, &[]), Ok(id));
+        assert_ne!(record_request(&mut list, &text, 115, 120, &[]), Ok(id));
         // The turn was about an open task, so its words make no second one.
-        let open = record_request(&mut list, "Fix P2", 200, 210, None).unwrap();
+        let open = record_request(&mut list, "Fix P2", 200, 210, &[]).unwrap();
         let before = list.tasks.len();
         let near = |list: &mut TaskList, named| {
-            record_request(list, "lanjut P2", 220, 230, Some(u64::from(named)))
+            record_request(list, "lanjut P2", 220, 230, &[u64::from(named)])
         };
         assert_eq!(near(&mut list, open), Ok(open));
         assert_eq!(list.tasks.len(), before);
         list.tasks[before - 1].status = Status::Done;
-        assert_ne!(near(&mut list, open), Ok(open), "a closed task is not it");
+        assert_eq!(near(&mut list, open), Ok(open), "also when it was closed");
         for i in list.open_count()..MAX_OPEN {
-            record_request(&mut list, &format!("Task {i}"), 0, 1, None).unwrap();
+            record_request(&mut list, &format!("Task {i}"), 0, 1, &[]).unwrap();
         }
         assert_eq!(list.open_count(), MAX_OPEN);
-        let error = record_request(&mut list, "More", 0, 1, None).unwrap_err();
+        let error = record_request(&mut list, "More", 0, 1, &[]).unwrap_err();
         assert_eq!(error, "queue_full");
     }
     use crate::modules::workspace_state::coordinator_bot::SpaceKey;

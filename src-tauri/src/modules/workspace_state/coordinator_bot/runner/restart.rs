@@ -110,6 +110,7 @@ impl Writer {
         else {
             return Err(STALE.into());
         };
+        let about = tracking::about(r.request.as_deref().unwrap_or_default(), &text);
         let mut policy = host.policy(&c, r.engine)?;
         policy.model = r.model;
         let mut input = text;
@@ -128,7 +129,7 @@ impl Writer {
             }
             let answer = r.request.as_deref().is_some_and(wake::bound);
             if policy.mcp && review.is_none() && r.source != "automatic" && !answer {
-                input.push_str(&self.continued_task(turn, r.seq));
+                input.push_str(&self.continued_task(turn, r.seq, about));
             }
             if input.len() > INPUT_BYTES {
                 return Err(BLOCKED.into());
@@ -145,6 +146,7 @@ impl Writer {
             restored: true,
             continuing,
             review,
+            about,
             include_memory: true,
             automatic: r.source == "automatic",
             engine: r.engine,

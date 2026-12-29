@@ -20,6 +20,7 @@ mod write;
 pub(in super::super) use write::bot_write;
 mod calls;
 mod dispatch;
+mod named;
 mod proposals;
 #[cfg(test)]
 mod question_tests;

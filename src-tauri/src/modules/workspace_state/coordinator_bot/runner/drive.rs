@@ -219,8 +219,11 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     cause.filter(|_| stopped == Ok(false)).map(Into::into),
                 ),
             };
-            if matches!(state, TurnState::Completed | TurnState::Uncertain) {
-                let interrupted = state == TurnState::Uncertain;
+            // A failed reply is there to send again. That may not make a second task,
+            // so only a request about a known one stays with it.
+            let failed = state == TurnState::Failed && job.about.is_some();
+            if failed || matches!(state, TurnState::Completed | TurnState::Uncertain) {
+                let interrupted = state != TurnState::Completed;
                 let text = output.visible_text(false);
                 // Tracking must not lose the reply.
                 if let Err(error) = w.track(&*host, &job, &text, &output.work, interrupted) {

@@ -114,6 +114,14 @@ const WORK: &[&str] = &[
     "tinjau",
     "periksa",
     "lanjutkan",
+    "verify",
+    "check",
+    "close",
+    "finish",
+    "continue",
+    "verifikasi",
+    "cek",
+    "tutup",
 ];
 const PROMISE: &[&str] = &[
     "i'll ",
@@ -141,10 +149,12 @@ fn asks_for_work(request: &str) -> Option<bool> {
 }
 
 /// Words alone are only a guess, so an unnamed change needs both a request for
-/// work and a tool that ran. An interrupted turn could not finish either.
-fn accepted(request: &str, reply: &str, work: &Work, interrupted: bool) -> bool {
+/// work and a tool that ran. An interrupted turn could not finish either. One
+/// that `names` its task leaves no doubt what it is about, also when every call
+/// was refused or none was made.
+fn accepted(request: &str, reply: &str, work: &Work, interrupted: bool, names: bool) -> bool {
     work.edited
-        || ((work.used || interrupted)
+        || ((work.used || interrupted || names)
             && asks_for_work(request).unwrap_or_else(|| {
                 let reply = reply.to_lowercase();
                 PROMISE.iter().any(|words| reply.contains(words))
@@ -181,13 +191,13 @@ impl Writer {
         let Some(text) = self.request_text(&record, turn)? else {
             return Ok(());
         };
-        if !accepted(&text, reply, work, interrupted) {
+        let words = mentioned(&text);
+        if !accepted(&text, reply, work, interrupted, !words.is_empty()) {
             return Ok(());
         }
-        let named = self
-            .find_task(turn, record.seq, named_task)?
-            .or(mentioned(&text));
-        let result = host.track(&job.context, &text, record.timestamp_ms, named);
+        let named = self.find_task(turn, record.seq, named_task)?;
+        let named = named.map_or(words, |task| vec![task]);
+        let result = host.track(&job.context, &text, record.timestamp_ms, &named);
         let receipt = match &result {
             Ok(task) => serde_json::json!({"task": task, "auto": true}),
             Err(error) => serde_json::json!({"untracked": refusal(error)}),
@@ -243,15 +253,14 @@ impl Writer {
         };
         if stopped
             || record.source == "automatic"
-            || !accepted(&text, "", &Work::default(), true)
+            || !accepted(&text, "", &Work::default(), true, false)
             || !host.policy(&c, record.engine)?.mcp
         {
             return Ok(());
         }
-        let named = self
-            .find_task(turn, record.seq, named_task)?
-            .or(mentioned(&text));
-        let Err(error) = host.track(&c, &text, record.timestamp_ms, named) else {
+        let named = self.find_task(turn, record.seq, named_task)?;
+        let named = named.map_or_else(|| mentioned(&text), |task| vec![task]);
+        let Err(error) = host.track(&c, &text, record.timestamp_ms, &named) else {
             return Ok(());
         };
         let summary = match refusal(&error) {
@@ -290,8 +299,9 @@ impl Writer {
 
     /// What a continued turn is told about its task. The turn may have begun
     /// before the task rules existed, and its input no longer holds the request.
-    pub(super) fn continued_task(&self, turn: &str, first: u64) -> String {
-        match self.task_of(turn, first) {
+    pub(super) fn continued_task(&self, turn: &str, first: u64, about: Option<u32>) -> String {
+        let known = self.task_of(turn, first);
+        match known.map(|task| task.or(about.map(u64::from))) {
             Ok(Some(task)) => format!("\nThis request belongs to task #{task}. Reuse it."),
             Ok(None) => {
                 "\nNo task is recorded for this request (Goal). Unless it is a plain question, \
@@ -355,10 +365,22 @@ fn named_task(record: &ChatRecord) -> Option<u64> {
     target.strip_prefix("task #")?.parse().ok()
 }
 
-/// The one task that the person's words are about. With two numbers nobody knows.
-fn mentioned(request: &str) -> Option<u64> {
+/// The one task that an ordinary message names. A call that would make another
+/// one is held to it. An answer or a comment has its task already.
+pub(super) fn about(request: &str, text: &str) -> Option<u32> {
+    if wake::bound(request) || request.starts_with("wake/") {
+        return None;
+    }
+    let [task] = mentioned(text)[..] else {
+        return None;
+    };
+    task.try_into().ok()
+}
+
+/// The tasks that the person's words name.
+fn mentioned(request: &str) -> Vec<u64> {
     let request = request.to_lowercase();
-    let (mut before, mut found) = ("", None);
+    let (mut before, mut found) = ("", vec![]);
     for word in request.split_whitespace() {
         let word = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '#');
         let number = match word.strip_prefix('#') {
@@ -367,10 +389,7 @@ fn mentioned(request: &str) -> Option<u64> {
             None if matches!(before, "task" | "tugas") => word.parse().ok(),
             None => None,
         };
-        if number.is_some() && found.is_some() && number != found {
-            return None;
-        }
-        found = number.or(found);
+        found.extend(number.filter(|n| !found.contains(n)));
         before = word;
     }
     found

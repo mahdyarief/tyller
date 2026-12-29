@@ -40,19 +40,22 @@ fn work_is_told_from_questions() {
     ] {
         let work = did(tools);
         assert_eq!(
-            accepted(request, reply, &work, false),
+            accepted(request, reply, &work, false, false),
             expected,
             "{request}"
         );
     }
-    assert!(accepted("Fix the login bug", "", &did(&[]), true));
-    assert!(!accepted("Is it green?", "", &did(&[]), true));
+    assert!(accepted("Fix the login bug", "", &did(&[]), true, false));
+    // Nothing ran, but the request names its task.
+    let said = |text| accepted(text, "Tyller refused access.", &did(&[]), false, true);
+    assert!(said("verify #14 and close it") && !said("what is #14 about?"));
+    assert!(!accepted("Is it green?", "", &did(&[]), true, false));
 }
 
 /// The answer of the fake host. The words of the request choose it.
-pub(in super::super) fn track(request: &str, named: Option<u64>) -> Result<u32, String> {
-    if let Some(task) = named {
-        return Ok(task as u32);
+pub(in super::super) fn track(request: &str, named: &[u64]) -> Result<u32, String> {
+    if let [task] = named {
+        return Ok(*task as u32);
     }
     match request {
         "fix when full" => Err("queue_full".into()),
@@ -203,14 +206,14 @@ fn a_refused_call_still_names_the_task_the_turn_was_about() {
 #[test]
 fn the_words_of_a_request_name_its_task() {
     for (request, expected) in [
-        ("verify #14 and close it", Some(14)),
-        ("Tolong cek tugas 14.", Some(14)),
-        ("Is task #14 done? Close #14.", Some(14)),
-        ("merge #14 into #15", None),
-        ("fix PR #14", None),
-        ("review pull request #14", None),
-        ("add 14 rows", None),
-        ("fix the login", None),
+        ("verify #14 and close it", &[14][..]),
+        ("Tolong cek tugas 14.", &[14][..]),
+        ("Is task #14 done? Close #14.", &[14][..]),
+        ("merge #14 into #15", &[14, 15]),
+        ("fix PR #14", &[]),
+        ("review pull request #14", &[]),
+        ("add 14 rows", &[]),
+        ("fix the login", &[]),
     ] {
         assert_eq!(mentioned(request), expected, "{request}");
     }

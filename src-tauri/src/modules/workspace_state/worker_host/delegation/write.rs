@@ -9,6 +9,7 @@ pub(in super::super::super) fn bot_write(
     owner: Owner,
     op: &str,
     args: &Value,
+    about: Option<u32>,
     pending: &mut Option<PendingStart>,
 ) -> Result<Value, String> {
     let Owner::Bot(key, epoch) = &owner else {
@@ -75,7 +76,9 @@ pub(in super::super::super) fn bot_write(
     live.values_mut()
         .for_each(|r| r.look(&app.state::<PtyState>()));
     let mut result = c.once(op, args, |c| {
-        apply(
+        let named::Bound { args, after } = named::bind(tasklists, &meta.id, op, args, about)?;
+        let args = &args;
+        let made = apply(
             s,
             app,
             meta,
@@ -91,7 +94,11 @@ pub(in super::super::super) fn bot_write(
             exited,
             prior.as_ref(),
             auto_seq,
-        )
+        )?;
+        if let Some((parent, task)) = after.zip(made["task"].as_u64()) {
+            tasklists.set_parent(&meta.id, task as u32, parent)?;
+        }
+        Ok(made)
     })?;
     if let Some(id) = result["task"]
         .as_u64()

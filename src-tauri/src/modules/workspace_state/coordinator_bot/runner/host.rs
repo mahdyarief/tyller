@@ -12,7 +12,7 @@ pub(super) trait Host: Send + Sync {
     fn comment_ended(&self, _: &Context, _: &Ended) -> Result<(), String> {
         Err(STALE.into())
     }
-    fn track(&self, _: &Context, _: &str, _: u64, _named: Option<u64>) -> Result<u32, String> {
+    fn track(&self, _: &Context, _: &str, _: u64, _named: &[u64]) -> Result<u32, String> {
         Err(STALE.into())
     }
     /// Every open task with what moves it next, from the full records.

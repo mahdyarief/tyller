@@ -1,5 +1,5 @@
 use super::*;
-use crate::modules::workspace_state::{task_list, worker_host};
+use crate::modules::workspace_state::task_list;
 
 #[test]
 fn restart_probe_engine_killed_mid_turn() {
@@ -298,7 +298,7 @@ pub(super) fn track(
     c: &Context,
     request: &str,
     since: u64,
-    named: Option<u64>,
+    named: &[u64],
 ) -> Result<u32, String> {
     if dir.join("denied").exists() {
         return Err("not granted".into());
@@ -306,7 +306,7 @@ pub(super) fn track(
     let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root)?;
     let mut list = task_list::load(&path).unwrap();
     let now = drive::activity_time();
-    let id = worker_host::record_request(&mut list, request, since, now, named)?;
+    let id = task_list::record_request(&mut list, request, since, now, named)?;
     fs::write(path, task_list::encode_list(&list).unwrap()).unwrap();
     Ok(id)
 }
@@ -366,7 +366,7 @@ fn a_restarted_turn_that_waits_for_the_person_is_tracked_once() {
         }
         if case == "full" {
             for i in 0..task_list::MAX_OPEN {
-                track(f.dir.path(), &c, &format!("Task {i}"), 0, None).unwrap();
+                track(f.dir.path(), &c, &format!("Task {i}"), 0, &[]).unwrap();
             }
         }
         // The second interruption within ten minutes waits for the person.

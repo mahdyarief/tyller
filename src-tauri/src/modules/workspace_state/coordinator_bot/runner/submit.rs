@@ -90,6 +90,7 @@ impl Writer {
                 effort: self.selection.next_effort.clone(),
                 choice_revision: self.selection.revision,
                 review: None,
+                about: tracking::about(&request, &text),
                 include_memory: true,
                 automatic: source == "automatic",
                 engine,

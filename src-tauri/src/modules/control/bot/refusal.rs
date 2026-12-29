@@ -3,10 +3,11 @@
 use crate::modules::workspace_state::worker_host::failed_code;
 
 /// Tyller writes the text after these codes for an agent.
-const WRITTEN: [&str; 10] = [
+const WRITTEN: [&str; 11] = [
     "list_too_large",
     "not_found",
     "name_in_use",
+    "request_names_task",
     "worker_idle",
     "task_held",
     "wait_unnamed",
@@ -27,7 +28,7 @@ fn explained(reason: &str) -> Option<&'static str> {
         "owner_answer_pending" => "owner_answer_pending:The owner has not answered the question on this task. Nothing was done. Go on with this task after the answer.",
         "queue_full" => "queue_full:The task list or the approval queue is full. Nothing was done. Close finished tasks first, or let the owner decide the open proposals.",
         "invalid_parent" => "invalid_parent:The parent task is closed or not in this Space. Use an open task, or leave parentTask out.",
-        "task_closed" => "task_closed:This task is closed. Only the owner can reopen it.",
+        "task_closed" => "task_closed:The owner closed this task, so it stays closed. When this request needs more work there, ask once with ask_owner and this task number.",
         "worker_running" => "worker_running:A worker still runs on this task. Wait for its report, or let the owner stop it.",
         "not_found" => "not_found:No such task, worker or record in this Space. Read task_list for the current ones.",
         "ambiguous_name" => "ambiguous_name:Two workers have this name. Read agent_list and use a name that only one has, or start a new worker under another name.",

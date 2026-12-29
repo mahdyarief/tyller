@@ -43,6 +43,9 @@ impl ReadTool {
 pub struct Grant {
     #[cfg(unix)]
     pub review: Option<(u32, String)>,
+    /// The task that the owner's message names.
+    #[cfg(unix)]
+    pub about: Option<u32>,
     pub key: TurnKey,
     pub tools: Vec<ReadTool>,
     pub expires: Instant,
@@ -374,7 +377,7 @@ pub(crate) fn dispatch(
         _ => {}
     }
     let mut args = review::prepare(app, identity, &call.name, call.arguments)?;
-    let review = review::restrict(identity, tool, &mut args)?;
+    let (review, about) = review::restrict(identity, tool, &mut args)?;
     if bot::READS.contains(&call.name.as_str()) {
         return authorized(app, identity, Some(tool), |session, owner| {
             let mut value = worker_host::bot_read(app, session, owner, tool, &args)?;
@@ -399,6 +402,7 @@ pub(crate) fn dispatch(
                 owner,
                 &call.name,
                 &args,
+                about,
                 &mut pending,
             ))
         })??;

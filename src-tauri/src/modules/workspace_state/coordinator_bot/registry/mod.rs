@@ -304,6 +304,7 @@ pub(super) fn bridge(
     enabled: bool,
     automatic: bool,
     review: Option<(u32, String)>,
+    about: Option<u32>,
     memory: bool,
 ) -> Result<Option<grant::LaunchProof>, String> {
     if review.is_some() && !enabled {
@@ -339,6 +340,7 @@ pub(super) fn bridge(
                 .map_err(|_| "engine_tool_mismatch")?,
             #[cfg(unix)]
             review,
+            about,
             expires: std::time::Instant::now() + GRANT_LIFE,
         },
     )

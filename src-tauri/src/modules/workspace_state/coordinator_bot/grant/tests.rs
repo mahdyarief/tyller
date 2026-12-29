@@ -5,6 +5,7 @@ fn grant() -> Grant {
     Grant {
         #[cfg(unix)]
         review: None,
+        about: None,
         key: TurnKey {
             space: SpaceKey {
                 id: "s".into(),
