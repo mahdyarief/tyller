@@ -35,6 +35,14 @@ impl Live {
         bound && self.inbox.pending.as_ref().is_some_and(|q| q.coordinator)
     }
 
+    /// The revision that the panel shows for its open question.
+    pub(super) fn question_revision(&self) -> u64 {
+        if self.inbox.pending.is_some() && !self.manual && !self.complete {
+            return self.task_revision.into();
+        }
+        self.revision
+    }
+
     pub(super) fn show_question(&self, row: &mut Value, bound: bool) {
         let Some(q) = &self.inbox.pending else { return };
         if self.manual || self.complete {

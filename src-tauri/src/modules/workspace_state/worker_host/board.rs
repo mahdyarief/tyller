@@ -88,6 +88,10 @@ impl Workers {
                 Some(reason) => Some(reason.to_owned()),
                 None => self.attention(task, space).map(str::to_owned),
             };
+            let evidence = row["reason"]
+                .as_str()
+                .and_then(|reason| self.evidence(task, reason, view));
+            put(row, "evidence", evidence);
             put(row, "attention", attention);
             put(row, "parentTask", task.parent_task);
             let branch = row["checkout"]["branch"].as_str().map(str::to_owned);
@@ -107,6 +111,63 @@ impl Workers {
             "coordinator": self.coordinator_state(space, view.activation_epoch),
             "tasks": rows,
         }))
+    }
+
+    /// Which question, proposals or stop requests a task waits on, written as
+    /// `evidenceOf` in TaskSuggestions.tsx does, so one dismissal counts in both
+    /// views. Like the panel, it names a request only to who may decide it.
+    fn evidence(&self, task: &ListTask, reason: &str, view: &HostView) -> Option<String> {
+        let space = view.scope.space_id.as_str();
+        let now = clock();
+        let terminal = self.coordinators.get(space).filter(|c| c.live);
+        let mut ids: Vec<String> = match reason {
+            "question" => task
+                .runs
+                .iter()
+                .filter_map(|id| Some((id, self.live.get(id)?)))
+                .filter(|(_, run)| run.space == space && !run.hidden)
+                .filter(|(_, run)| {
+                    run_status(run) == "question" && !run.to_coordinator(self.directed(run))
+                })
+                .map(|(id, run)| format!("{id}:{}", run.question_revision()))
+                .collect(),
+            "approval"
+                if view.permissions.allows(Permission::Assign)
+                    && view.permissions.allows(Permission::Approve) =>
+            {
+                let open = |board: &delegation::Board| -> Vec<(String, Option<u32>)> {
+                    let proposals = board.proposals.iter().filter(|(_, p)| p.until > now);
+                    proposals
+                        .filter_map(|(id, p)| Some((id.clone(), p.member.as_ref()?.task)))
+                        .collect()
+                };
+                // The panel lists the proposals of one owner at a time, the chat first.
+                let chat = self.chat_board(space, view.activation_epoch).map(open);
+                chat.filter(|found| !found.is_empty())
+                    .or_else(|| terminal.map(|c| open(&c.board)))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(_, of)| *of == Some(task.id))
+                    .map(|(id, _)| id)
+                    .collect()
+            }
+            "stop" if view.permissions.allows(Permission::Stop) => terminal
+                .into_iter()
+                .flat_map(|c| c.stops.iter().map(move |stop| (c.pty, stop)))
+                .filter(|(pty, (_, stop))| {
+                    stop.until > now
+                        && task.runs.contains(&stop.run)
+                        && self
+                            .live
+                            .get(&stop.run)
+                            .is_some_and(|run| stop.matches(run, &view.scope.session_id, *pty))
+                })
+                .map(|(_, (id, _))| id.clone())
+                .collect(),
+            _ => return None,
+        };
+        ids.sort();
+        Some(ids.join(","))
     }
 
     /// Who works, or last worked, on a run of this Space, and how far it is.
