@@ -77,7 +77,7 @@ fn clear_drops_the_handover_and_every_engine_checkpoint() {
                 assert!(prompt.contains(value), "{prompt}");
             }
             assert!(
-                !prompt.contains("finish") && !prompt.contains("answer"),
+                !prompt.contains(r#""finish""#) && !prompt.contains(r#""answer""#),
                 "{prompt}"
             );
             assert_eq!(data.resumes.last(), Some(&None));

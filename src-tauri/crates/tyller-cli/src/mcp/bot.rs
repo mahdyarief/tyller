@@ -77,10 +77,11 @@ impl Backend for Bridge {
 mod tests {
     use super::*;
     #[test]
-    fn a_report_review_can_ask_through_its_task_update() {
-        // The same five tools that the host grants to a review.
+    fn a_report_review_sees_the_question_and_completion_fields() {
+        // What the host offers a review: ask_owner shares the grant of task_update.
         let review = [
             "task_list",
+            "ask_owner",
             "task_update",
             "task_send",
             "agent_spawn",
@@ -104,14 +105,14 @@ mod tests {
             let tools = list["tools"].as_array().unwrap();
             tools.iter().find(|t| t["name"] == name).cloned()
         };
-        assert!(tool("ask_owner").is_none());
-        let update = tool("task_update").unwrap();
-        for field in ["question", "choices", "recommended", "nextSteps", "why"] {
-            assert!(
-                update["inputSchema"]["properties"][field].is_object(),
-                "{field}"
-            );
-        }
+        let has = |name: &str, field: &str| {
+            tool(name).unwrap()["inputSchema"]["properties"][field].is_object()
+        };
+        assert!(["question", "choices", "recommended"]
+            .iter()
+            .all(|f| has("ask_owner", f)));
+        assert!(["nextSteps", "why"].iter().all(|f| has("task_update", f)));
+        assert!(tool("coordinator_guide").is_none());
     }
     #[test]
     fn granted_writes_offer_neither_wait_nor_approval() {
@@ -156,6 +157,7 @@ mod tests {
             .any(|t| t["name"] == "ask_owner"));
         for (name, args) in [
             ("history_read", json!({"query":"decision","before":64})),
+            ("coordinator_guide", json!({"name":"tasks"})),
             ("ask_owner", json!({"context":"Export","question":"Which?"})),
             (
                 "task_update",

@@ -15,9 +15,12 @@ pub const MEMORY: &[&str] = &[
 ];
 pub const HISTORY: &str = "history_read";
 pub const MINDMAP: &str = "mindmap_create";
+pub const GUIDE: &str = "coordinator_guide";
+pub const GUIDES: [&str; 5] = ["tasks", "workers", "decisions", "evidence", "notes"];
 pub const TOOLS: &[&str] = &[
     MINDMAP,
     HISTORY,
+    GUIDE,
     "memory_list",
     "memory_read",
     "memory_remember",
