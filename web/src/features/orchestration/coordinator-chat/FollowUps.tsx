@@ -1,10 +1,10 @@
 import type { ChatAction, ChatReply_Serialize } from "@/core/bindings";
+import { Show } from "solid-js";
 import { TaskPullRequest } from "../TaskPullRequest";
 import { TaskWait } from "../TaskWait";
 import type { WorkerSession } from "../WorkerPanel";
 import { Reminders } from "./Reminders";
 import { RunningWorkers } from "./RunningWorkers";
-import { Show } from "solid-js";
 
 type Wake = NonNullable<Extract<ChatReply_Serialize, { kind: "snapshot" }>["wake"]>;
 
