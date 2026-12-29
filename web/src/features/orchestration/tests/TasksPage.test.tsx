@@ -787,9 +787,9 @@ it("names the coordinator's stop in the row and opens the task a tab asks for", 
   await settle();
   const note = (id: number) =>
     view.container.querySelector(`[data-task-id="${id}"] [data-task-note]`)?.textContent;
-  expect(note(1)).toBe("Reported, coordinator checks it. Stopped by the coordinator");
-  expect(note(2)).toBe("Stopped by the coordinator");
-  expect(note(3)).toBe("Stopped");
+  expect(note(1)).toBe("No idle worker · Reported, coordinator checks it. Stopped by the coordinator");
+  expect(note(2)).toBe("No idle worker · Stopped by the coordinator");
+  expect(note(3)).toBe("No idle worker · Stopped");
   expect(note(4)).toBe("Stopped by the coordinator");
   expect(view.getByText("Result 4")).toBeTruthy();
   expect(view.queryByText("Result 1")).toBeNull();
@@ -812,7 +812,7 @@ it("shows wrapping acceptance criteria above progress only when expanded", async
   const criteria = view.getByText("Done means").parentElement;
   expect(criteria?.textContent).toContain(doneMeans);
   expect(criteria?.className).toContain("overflow-wrap:anywhere");
-  expect(criteria?.nextElementSibling?.textContent).toBe("Review");
+  expect(criteria?.nextElementSibling?.textContent).toBe("No idle worker · Review");
 });
 
 it("groups a worker report awaiting review under Needs you", async () => {

@@ -118,6 +118,47 @@ it.each<[string, Partial<TaskItem>, WorkerResult, Run[], string, keyof typeof ca
   expect(calls[call]).toHaveBeenCalledOnce();
 });
 
+const reuse = { runId: "q", name: "question-ux", provider: "claude", model: null, role: null, placement: "shared" as const };
+const NEW = "Continue with a new worker";
+it("continues in the idle worker the host names, not in a new one", async () => {
+  pending = [];
+  mount({ note: "", reuse }, { canStart: true }, worker({ status: "complete", complete: true, model: "gpt", role: "reviewer" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Continue with question-ux" }));
+  expect(calls.openContinue).toHaveBeenCalledExactlyOnceWith("task:2", {
+    provider: "claude", model: undefined, role: undefined, title: "Fix the page", origin: "q", placement: "shared",
+    task: 2, tabName: "question-ux", brief: "",
+  });
+  expect(screen.queryByText(/No idle worker/)).toBeNull();
+  expect(screen.queryByRole("button", { name: NEW })).toBeNull();
+});
+
+it("says why it offers a new worker", async () => {
+  pending = [];
+  mount({}, { canStart: true }, worker({ status: "complete", complete: true }));
+  fireEvent.click(await screen.findByRole("button", { name: NEW }));
+  expect(screen.getByText("No idle worker · Reported, coordinator checks it")).toBeTruthy();
+  expect(calls.openContinue.mock.calls[0][1]).toMatchObject({ origin: "r", tabName: "page", provider: "codex" });
+});
+
+it("keeps a failed worker and a verified retry as they were", async () => {
+  pending = [];
+  mount({ reuse }, { canStart: true }, worker({ status: "failed", tabId: 7 }));
+  await screen.findByRole("button", { name: "Open tab" });
+  cleanup();
+  mount({ reuse }, { canStart: true }, worker({ status: "failed", tabId: 7, canRetry: true, canStop: true }));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry in existing tab" }));
+  expect(calls.openContinue.mock.calls[0][1]).toMatchObject({ origin: "r", retryOf: "r", tabName: "page", provider: "codex" });
+  expect(screen.queryByText(/No idle worker/)).toBeNull();
+});
+
+it("keeps the card's buttons at the compact size of the app", async () => {
+  mount({}, { canStart: true });
+  await screen.findByRole("button", { name: NAME });
+  for (const name of [NAME, "View result", "Message Coordinator"])
+    expect(screen.getByRole("button", { name }).className).toMatch(/(^| )h-7( |$)/);
+  expect(document.querySelector("[data-task-id] button[class*='min-h-11']")).toBeNull();
+});
+
 it("offers a new worker only after it knows that no review is open", async () => {
   mount({}, { canStart: true });
   expect(screen.queryByRole("button", { name: "Continue with a new worker" })).toBeNull();

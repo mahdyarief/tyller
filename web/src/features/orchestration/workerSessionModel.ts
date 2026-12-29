@@ -209,6 +209,8 @@ export type TaskItem = {
     answer?: string | null;
   };
   checkout?: CheckoutSummary;
+  /** The idle worker the host would continue this task with. */
+  reuse?: { runId: string; name: string; provider: string; model?: string | null; role?: string | null; placement?: "shared" | null };
   id: number;
   title: string;
   status: TaskStatus;

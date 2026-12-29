@@ -250,7 +250,7 @@ describe("the task list", () => {
       "Finished",
     ]);
     expect(view.getByText("Question: keep the old format?")).toBeTruthy();
-    expect(view.getByText("Reported, coordinator checks it")).toBeTruthy();
+    expect(view.getByText("No idle worker · Reported, coordinator checks it")).toBeTruthy();
     expect(view.queryByText("Finished work")).toBeNull();
     expect(view.queryByText("Dropped work")).toBeNull();
     for (const label of [
