@@ -17,6 +17,8 @@ pub(super) use bot::refresh_proposal;
 pub(super) use bot::{answer_task, bot_read, track_request};
 #[cfg(unix)]
 pub(super) use delegation::{bot_write, finish_call};
+#[cfg(unix)]
+pub(super) use tasks::page;
 mod actions;
 mod approve;
 mod auto_start;
@@ -26,11 +28,13 @@ mod changes;
 pub(crate) mod cleanup;
 mod execute;
 mod files;
+mod links;
 mod live;
 pub(crate) mod notices;
 mod questions;
 mod reach;
 mod reserve;
+pub(crate) mod retention;
 mod snapshot;
 mod typing;
 
@@ -207,6 +211,11 @@ struct Live {
 /// Deletes what the data folder keeps for one Space: team, runs, tasks, usage.
 pub(super) fn remove_space_files(workspace: &std::path::Path, space: &str, root: &str) {
     let _order = tasks::lock_flush();
+    if let Ok(list) = super::task_list::tasklist_path(workspace, space, root) {
+        if let Err(e) = super::task_list::remove_archive(&list) {
+            log::warn!("could not remove the closed tasks of a deleted Space: {e}");
+        }
+    }
     for path in [
         super::team_store::path(workspace, space, root),
         super::team_store::tasks_path(workspace, space, root),

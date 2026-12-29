@@ -282,6 +282,11 @@ impl Begun {
         self.save(None);
     }
 
+    pub(in super::super) fn stale(&self) -> String {
+        self.undo();
+        "stale_context".into()
+    }
+
     fn save(&self, claim: Option<Claim>) {
         if let Some(origin) = &self.origin {
             book::claim(&self.path, self.owner.as_ref(), origin, claim);

@@ -21,6 +21,7 @@
   {"op": "task_create", "args": {"title": "Fix CSV import", "note": "Read the parser first", "requestId": "task-1"}, "normalized": {"title": "Fix CSV import", "note": "Read the parser first", "requestId": "task-1"}},
   {"op": "task_update", "args": {"task": 3, "revision": 5, "status": "waiting", "note": "Waiting for review"}, "normalized": {"task": 3, "revision": 5, "status": "waiting", "note": "Waiting for review"}},
   {"op": "task_list", "args": {}, "normalized": {}},
+  {"op": "task_list", "args": {"after": 40}, "normalized": {"after": 40}},
   {"op": "task_create", "args": {"name": "backend", "brief": "Add tests.", "note": "mixed", "requestId": "r"}, "error": "invalid_params"},
   {"op": "task_update", "args": {"task": 3, "revision": 5}, "error": "invalid_params"},
   {"op": "task_send", "args": {"id": "run-1", "requestId": "msg-1", "message": "The schema changed."}, "normalized": {"id": "run-1", "requestId": "msg-1", "message": "The schema changed."}},

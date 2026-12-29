@@ -391,7 +391,7 @@ pub(crate) fn dispatch(
                     .ok_or(DENIED)?
                     .retain(|t| t["id"] == id);
             }
-            Ok(Ok::<_, String>(value))
+            Ok(worker_host::page(value, &args))
         })?;
     }
     let workspace = authorized(app, identity, Some(tool), |session, _| {

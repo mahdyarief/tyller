@@ -5,8 +5,17 @@ use super::*;
 
 const MAX_REPORT: usize = 240;
 /// The private socket takes 64 KiB a message. The newest tasks keep their text.
-const MAX_ROWS_BYTES: usize = 48 * 1024;
+const MAX_ROWS_BYTES: usize = 52 * 1024;
 const UNKNOWN: &str = "unknown";
+/// Automatic turns need both revisions of every task.
+const SHORT: [&str; 6] = [
+    "id",
+    "title",
+    "status",
+    "revision",
+    "personRevision",
+    "next",
+];
 
 /// The runs of one Space. A live run the Coordinator may not see stays hidden,
 /// also when an older record of it exists.
@@ -124,34 +133,13 @@ pub(in super::super) fn saved(path: &Path) -> Vec<Task> {
     entries
 }
 
-pub(in super::super) fn read(path: &Path) -> Vec<Task> {
-    use std::io::Read;
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let mut bytes = Vec::new();
-    if file
-        .take((MAX_BYTES + 1) as u64)
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
-        return Vec::new();
-    }
-    if bytes.len() > MAX_BYTES {
-        return Vec::new();
-    }
-    serde_json::from_slice::<File>(&bytes)
-        .map(|file| file.tasks)
-        .unwrap_or_default()
-}
-
 /// Leaves out the text of the longest unchanged tasks when the list gets too long.
 fn fit(rows: &mut [Value], max: usize) {
     let size = |v: &Value| v.to_string().len() + 1;
     let mut total: usize = rows.iter().map(size).sum();
     let mut order: Vec<_> = (0..rows.len()).collect();
     order.sort_by_key(|&i| rows[i]["updatedAt"].as_u64());
-    for i in order {
+    for &i in &order {
         if total <= max {
             break;
         }
@@ -166,6 +154,18 @@ fn fit(rows: &mut [Value], max: usize) {
         }
         total -= before.saturating_sub(size(row));
     }
+    // A full list has no room for more than what names a task and its state.
+    for i in order {
+        if total <= max {
+            break;
+        }
+        let before = size(&rows[i]);
+        if let Some(row) = rows[i].as_object_mut() {
+            row.retain(|key, _| SHORT.contains(&key.as_str()));
+            row.insert("cut".into(), json!(true));
+        }
+        total -= before.saturating_sub(size(&rows[i]));
+    }
 }
 
 impl TaskLists {
@@ -179,22 +179,8 @@ impl TaskLists {
         let tasks = match self.spaces.get(space).filter(|s| s.path == path) {
             Some(s) => &s.list.tasks,
             None => {
-                // The standard loader quarantines corrupt files. A bot read must never write.
-                use std::io::Read;
-                loaded = match std::fs::File::open(path) {
-                    Ok(file) => {
-                        let mut bytes = Vec::new();
-                        file.take(MAX_BYTES as u64 + 1)
-                            .read_to_end(&mut bytes)
-                            .map_err(|_| "unavailable")?;
-                        if bytes.len() > MAX_BYTES {
-                            return Err("unavailable".into());
-                        }
-                        serde_json::from_slice::<TaskList>(&bytes).map_err(|_| "unavailable")?
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => TaskList::new(),
-                    Err(_) => return Err("unavailable".into()),
-                };
+                // The loader sets a corrupt file aside. A bot read must never write.
+                loaded = task_list::peek(path).map_err(|_| "unavailable")?;
                 &loaded.tasks
             }
         };
@@ -300,6 +286,32 @@ mod tests {
         fit(&mut rows, max);
         assert!(rows[1]["note"].is_null() && rows[1]["attempt"]["reportCut"] == true);
         assert!(rows[0]["note"].is_string() && rows[2]["note"].is_string());
+    }
+
+    #[test]
+    fn a_full_list_still_fits_a_private_message() {
+        let text = "x".repeat(240);
+        let mut list = list(&["new"]);
+        let mut task = list.tasks.remove(0);
+        (task.title, task.note, task.done_means) = (text[..80].into(), text.clone(), Some(text));
+        let count = (task_list::MAX_OPEN + task_list::MAX_CLOSED) as u32;
+        list.tasks.extend((1..=count).map(|n| {
+            let mut next = task.clone();
+            (next.id, next.updated_at) = (n, u64::from(n));
+            next
+        }));
+        let empty = HashMap::new();
+        let attempts = Attempts {
+            seen: HashMap::new(),
+            live: &empty,
+            finished: &[],
+        };
+        let mut rows: Vec<_> = list.tasks.iter().map(|t| attempts.describe(t)).collect();
+        fit(&mut rows, MAX_ROWS_BYTES);
+        assert!(json!({"tasks":rows}).to_string().len() < 56 * 1024);
+        assert_eq!(rows.len() as u32, count);
+        assert!(rows[0]["cut"] == true && SHORT.iter().all(|key| !rows[0][key].is_null()));
+        assert!(rows[count as usize - 1]["doneMeans"].is_string());
     }
 
     #[test]

@@ -22,6 +22,7 @@ const FLAGS: &[(&str, &str)] = &[
     ("--task", "task"),
     ("--note", "note"),
     ("--done-means", "doneMeans"),
+    ("--links", "links"),
     ("--status", "status"),
     (NEW_WORKER, "newWorker"),
 ];
@@ -107,7 +108,7 @@ fn call_args(op: &str, rest: &[String]) -> Result<Option<Value>, Vec<String>> {
                 wrong.push(key);
                 continue;
             };
-            if key == "choices" {
+            if matches!(key, "choices" | "links") {
                 serde_json::from_str(value).unwrap_or(Value::Null)
             } else if matches!(
                 key,

@@ -394,6 +394,7 @@ fn publish(app: &AppHandle, opened: Option<&str>, watcher: bool) -> bool {
         // The value below was made before this write.
         expire_at(app.clone(), clock());
     }
+    links::look(app);
     let Ok((updates, active, start, wake, events)) = synced else {
         return false;
     };

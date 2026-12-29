@@ -40,18 +40,41 @@ pub(crate) fn task_items(response: &Value) -> Value {
     }
 }
 
+pub(crate) const TOO_LARGE: &str = "list_too_large";
+
+/// The whole task list. A host refuses one that does not fit a single answer,
+/// and then gives it in pages by task number.
+pub(crate) fn all_tasks(
+    mut call: impl FnMut(Value) -> Result<Value, tyller_sdk::Error>,
+) -> Result<Value, tyller_sdk::Error> {
+    match call(json!({})) {
+        Err(error) if error.code == TOO_LARGE => {}
+        whole => return whole,
+    }
+    let mut tasks = Vec::new();
+    let mut after = 0;
+    loop {
+        let page = call(json!({ "after": after }))?;
+        tasks.extend(page["tasks"].as_array().into_iter().flatten().cloned());
+        match page["nextAfter"].as_u64().filter(|next| *next > after) {
+            Some(next) => after = next,
+            None => return Ok(json!({ "tasks": tasks })),
+        }
+    }
+}
+
 /// One look at the runs and, when offered, the tasks.
 pub(crate) fn wait_state(
     tasks_offered: &mut bool,
-    mut call: impl FnMut(&str) -> Result<Value, tyller_sdk::Error>,
+    mut call: impl FnMut(&str, Value) -> Result<Value, tyller_sdk::Error>,
 ) -> Result<WaitState, CliError> {
-    let mut agents = call("agent_list").map_err(wait_error)?;
+    let mut agents = call("agent_list", json!({})).map_err(wait_error)?;
     // Without workers the list is an answer with a hint.
     if let Some(workers) = agents.get_mut("workers") {
         agents = workers.take();
     }
     let tasks = if *tasks_offered {
-        match call("task_list") {
+        match all_tasks(|args| call("task_list", args)) {
             Ok(response) => task_items(&response),
             Err(error) if error.code == "unsupported" => {
                 *tasks_offered = false;
@@ -70,7 +93,7 @@ pub(super) fn wait_command(params: Value) -> Result<(), CliError> {
     let mut tasks_offered = client.operations().iter().any(|op| op == "task_list");
     let outcome = wait_loop(
         &params,
-        || wait_state(&mut tasks_offered, |op| client.call(op, json!({}))),
+        || wait_state(&mut tasks_offered, |op, args| client.call(op, args)),
         |millis| {
             std::thread::sleep(Duration::from_millis(millis));
             None

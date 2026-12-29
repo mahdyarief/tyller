@@ -347,12 +347,16 @@ fn tools_call<B: Backend>(
             args["path"] = json!(text);
         }
     }
-    Ok(Some(match server.backend.call(name, args) {
+    let mut answer = server.backend.call(name, args);
+    if name == "task_list" && matches!(&answer, Err(e) if e.code == crate::wait::TOO_LARGE) {
+        answer = server.backend.call(name, json!({ "after": 0 })); // nextAfter leads on
+    }
+    Ok(Some(match answer {
         Ok(mut result) => {
             if !B::BOT {
                 let next = next::after_call(name, &result, || {
                     let mut tasks = offered(&ops, "task_list");
-                    crate::wait_state(&mut tasks, |op| server.backend.call(op, json!({}))).ok()
+                    crate::wait_state(&mut tasks, |op, args| server.backend.call(op, args)).ok()
                 });
                 next::add(next::Way::Tools, &mut result, next);
             }
@@ -391,7 +395,7 @@ fn agent_wait_call<B: Backend>(
     } = server;
     let outcome = crate::wait_loop(
         &params,
-        || crate::wait_state(&mut tasks_offered, |op| backend.call(op, json!({}))),
+        || crate::wait_state(&mut tasks_offered, |op, args| backend.call(op, args)),
         |millis| {
             let stop = wait_for(incoming, deferred, millis, id);
             if stop == Some(crate::WaitStop::Closed) {

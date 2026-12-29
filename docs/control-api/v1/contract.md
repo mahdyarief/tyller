@@ -72,8 +72,8 @@ title?}` with at least one of `status`, `note` or `title`, and refuses an update
 that changes nothing. The reply of both is `{task, revision, status}`, and the
 same `requestId` returns the same task for `task_create`. A stale revision
 answers `stale_context` with the current task as `{task, revision, status}` in
-the error text, so the agent needs no extra list call. `task_list` takes no
-fields and answers `{tasks: [{id, title, status, stored, note, setBy,
+the error text, so the agent needs no extra list call. `task_list` takes an
+optional `after` and answers `{tasks: [{id, title, status, stored, note, setBy,
 revision, personRevision, runs, reason, createdAt, updatedAt}]}`: open tasks and
 the 10 newest closed ones, with `reason` (`approval`, `question`, `stop` or
 `brief`) only while a shown `needs_you` is derived, and `proposed: true` while a
@@ -96,6 +96,13 @@ a person's change wakes it and the coordinator's own does not; a cursor from
 before tasks is still accepted. A host without `task_list` answers
 `unsupported`, which counts as no tasks.
 
+A `task_list` answer that does not fit one message is refused with
+`list_too_large`, so a client never takes a part for the whole. Ask again with
+`after: 0`: that gives the same tasks in the order of their number, as many as
+fit, and `nextAfter` while there are more. Pass it as the next `after`. The CLI
+and `agent_wait` do this and see the whole list; the MCP tool answers with the
+first page.
+
 ## Limits
 
 | What | Limit |
@@ -113,7 +120,7 @@ before tasks is still accepted. A host without `task_list` answers
 | `task_inbox` | the newest 32 messages, at most about 24000 bytes per answer |
 | `title`, `note` | 80 and 240 characters, one line, no control or direction characters |
 | `task` | unsigned 32-bit task number, at least 1 |
-| Tasks | 60 open and 50 closed per Space; 30 creates and updates a minute per pane |
+| Tasks | 200 open per Space; closed tasks stay until a person clears them; 30 creates and updates a minute per pane |
 | Proposals and stop requests | 16 of each waiting; 24 hours (an opened review 10 minutes) and 60 seconds |
 | Workers per Space | 4 |
 | Connections and waiting interface requests | 32 of each |
@@ -139,10 +146,11 @@ An error has a `code` for programs and a `message` for people. Match on `code`.
 | `not_a_repository`, `repo_unavailable`, `status_unavailable`, `no_changes` | `show_diff` has no repository, cannot read it, or the file has no such change. |
 | `open_failed` | The tab could not be opened. |
 | `not_found`, `ambiguous_name` | No such worker or file; for an attached file the message says that it must be in the workspace folder, the same for a missing file and one outside; two workers share the name. A worker that has exited is found only by `agent_assign` and `task_create`; without one of that name their message holds the `agent spawn` command that starts it. |
+| `list_too_large` | The task list does not fit one message; read it with `after`. |
 | `too_large` | The result file of a `task_report` is over 10 MiB. |
 | `unknown_role`, `unknown_agent`, `provider_mismatch` | The agent is missing from the call, not configured or turned off; the message of `unknown_agent` lists the agents that are turned on. The other two come only from a follow-up of a worker that an older version started with a role, when that role is gone or names another agent. |
 | `model_not_allowed`, `model_unsupported`, `unsupported_command` | The Space's model list, the agent or its command does not allow this launch. |
-| `queue_full`, `rate_limited`, `request_conflict` | 16 requests or 60 open tasks are waiting (close tasks first); 30 task creates or updates in a minute; the `requestId` was used for other content. |
+| `queue_full`, `rate_limited`, `request_conflict` | 16 requests or 200 open tasks are waiting (close tasks first); 30 task creates or updates in a minute; the `requestId` was used for other content. |
 | `task_closed`, `worker_running` | The task was closed by a person and agents may not reopen it; or a worker is running on it. |
 | `frontend_not_ready`, `frontend_unavailable`, `frontend_error` | The interface is still loading, gone (also a closed `/app` page), or failed. |
 | `frontend_timeout`, `timeout`, `unknown` | No answer in time. The action may have happened. |

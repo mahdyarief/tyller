@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  waitFor,
-  within,
-} from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, flush, onCleanup } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MISSING_NOTICE } from "../TaskRow";
@@ -240,8 +234,6 @@ it("groups each state, hides empty groups, and shows the coordinator line", asyn
   fireEvent.click(view.getByRole("button", { name: "End" }));
   await waitFor(() => expect(kinds(send)).toContain("endAllow"));
   await settle();
-  fireEvent.click(within(done).getByRole("button", { name: "Clear" }));
-  await waitFor(() => expect(kinds(send)).toContain("clearTasks"));
   cleanup();
   const onlyRunning = await mount({
     initial: {
@@ -849,4 +841,117 @@ it("groups waiting tasks without a live run under Needs you", async () => {
   expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
   expect(view.getByText("Needs check")).toBeTruthy();
   expect(view.getByText("Waiting")).toBeTruthy();
+});
+
+it("reads older closed tasks page by page and keeps them while the list changes", async () => {
+  const done = (id: number, title: string) => ({
+    id, title, status: "done" as const, note: "", setBy: "person" as const,
+    revision: 2, runs: [], createdAt: id, updatedAt: id,
+  });
+  let tasks = [done(9, "Newest"), done(8, "Leaves the list")];
+  let refuse = true;
+  const { view, send } = await mount({
+    initial: { ...base },
+    handle: (request) => {
+      if (request.kind === "list") return { ...base, tasks, closedMore: true };
+      if (request.kind !== "closedTasks") return undefined;
+      if (refuse) throw { code: "forbidden", message: "unavailable" };
+      return request.before === undefined
+        ? { closed: [done(7, "Older")], closedNext: 5 }
+        : { closed: [done(2, "Oldest")] };
+    },
+  });
+  expect(view.getByText("2+")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Show" }));
+  await settle();
+
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
+  refuse = false;
+  fireEvent.click(view.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(view.getByText("Older")).toBeTruthy());
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.getByText("3+")).toBeTruthy();
+
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByText("Oldest")).toBeTruthy());
+  expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+  const asked = send.mock.calls.map(([r]) => r).filter((r) => r.kind === "closedTasks");
+  expect(asked.map((r) => r.before)).toEqual([undefined, undefined, 5]);
+
+  // The host moved one to the archive after it was read here.
+  tasks = [done(10, "Just closed"), done(9, "Newest")];
+  topics.publish({ activationEpoch: 1, revision: 2 });
+  await waitFor(() => expect(view.getByText("Just closed")).toBeTruthy());
+  expect(view.getByText("Leaves the list")).toBeTruthy();
+  expect(view.getByText("5")).toBeTruthy();
+});
+
+it("reads older pages until the task that was opened elsewhere is there", async () => {
+  const done = (id: number, title: string) => ({
+    id, title, status: "done" as const, note: "", setBy: "person" as const,
+    revision: 2, runs: [], createdAt: id, updatedAt: id,
+  });
+  const { view, send } = await mount({
+    initial: { ...base },
+    props: { key: "here", openRun: { taskId: 2, key: "here" } },
+    handle: (request) => {
+      if (request.kind === "list") return { ...base, tasks: [done(9, "Newest")], closedMore: true };
+      if (request.kind !== "closedTasks") return undefined;
+      return request.before === undefined
+        ? { closed: [done(7, "Older")], closedNext: 5 }
+        : { closed: [done(2, "Wanted")], closedNext: 1 };
+    },
+  });
+  await waitFor(() => expect(view.getByText("Wanted")).toBeTruthy());
+  await settle();
+  expect(kinds(send).filter((kind) => kind === "closedTasks")).toHaveLength(2);
+});
+
+it("cleans up only after a preview, exports exactly that first and drops older pages", async () => {
+  const done = (id: number, title: string) => ({
+    id, title, status: "done" as const, note: "", setBy: "person" as const,
+    revision: 2, runs: [], createdAt: id, updatedAt: id,
+  });
+  const at = new Date(2027, 0, 5, 12).getTime();
+  let left: Partial<WorkerResult> = {
+    canClear: true, tasks: [done(9, "Newest")], closedMore: true, cleanupAt: at, cleaned: 0,
+  };
+  const preview = { until: 77, digest: "d", auto: true, autoFrom: at };
+  const { view, send } = await mount({
+    initial: { ...base },
+    handle: (request) => {
+      const { kind } = request as { kind: string };
+      if (kind === "list") return { ...base, ...left };
+      if (kind === "closedTasks") return { closed: [done(2, "Old one")] };
+      if (kind === "previewCleanup") return { ...preview, count: left.cleaned ? 0 : 1 } as never;
+      if (kind === "setCleanup") return { auto: false } as never;
+      if (kind === "applyCleanup") {
+        left = { ...left, cleanupAt: null, cleaned: 1 };
+        return { removed: 1 } as never;
+      }
+      return undefined;
+    },
+  });
+  await waitFor(() => expect(view.getByText(/will be\s+removed from/)).toBeTruthy());
+  fireEvent.click(view.getByRole("button", { name: "Show" }));
+  await settle();
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByText("Old one")).toBeTruthy());
+
+  fireEvent.click(view.getByRole("button", { name: "Clean up" }));
+  const remove = await screen.findByRole("button", { name: "Remove 1 task" });
+  expect(kinds(send)).not.toContain("applyCleanup");
+  fireEvent.click(screen.getByRole("switch"));
+  await waitFor(() => expect(kinds(send)).toContain("setCleanup"));
+  await waitFor(() => expect((remove as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(remove);
+  await waitFor(() => expect(screen.getByText("Removed 1 task")).toBeTruthy());
+  const applied = send.mock.calls.map(([r]) => r as object).find((r) => "digest" in r);
+  expect(applied).toMatchObject({ kind: "applyCleanup", until: 77, digest: "d" });
+
+  topics.publish({ activationEpoch: 1, revision: 3 });
+  await waitFor(() => expect(view.queryByText("Old one")).toBeNull());
+  expect(view.queryByText(/will be\s+removed from/)).toBeNull();
 });

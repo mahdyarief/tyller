@@ -502,7 +502,7 @@ fn slow_answers_count_as_waiting_time() {
 #[test]
 fn a_wait_reads_a_list_without_workers_as_empty() {
     let hint = json!({"workers":[],"next":"You have no worker."});
-    let state = wait_state(&mut false, |_| Ok(hint.clone())).unwrap();
+    let state = wait_state(&mut false, |_, _| Ok(hint.clone())).unwrap();
     assert_eq!(state.agents, json!([]));
 }
 
@@ -542,4 +542,43 @@ fn wait_stops_at_once_when_the_caller_cancels_or_closes() {
         assert!(matches!(outcome, WaitOutcome::Stopped(value) if value == stop));
     }
     assert_eq!(calls.get(), 2);
+}
+
+#[test]
+fn a_long_task_list_is_put_together_from_its_pages() {
+    let large = || tyller_sdk::Error {
+        code: "list_too_large".into(),
+        message: "Pass after".into(),
+    };
+    let mut asked = Vec::new();
+    let all = all_tasks(|args| {
+        asked.push(args.clone());
+        match args["after"].as_u64() {
+            None => Err(large()),
+            Some(0) => Ok(json!({"tasks": [{"id": 1}, {"id": 4}], "nextAfter": 4})),
+            Some(_) => Ok(json!({"tasks": [{"id": 9}]})),
+        }
+    })
+    .unwrap();
+    assert_eq!(all, json!({"tasks": [{"id": 1}, {"id": 4}, {"id": 9}]}));
+    assert_eq!(asked, [json!({}), json!({"after": 0}), json!({"after": 4})]);
+
+    // A host from before the pages gets the call it knows, once.
+    let mut calls = 0;
+    let old = all_tasks(|args| {
+        calls += 1;
+        assert_eq!(args, json!({}));
+        Ok(json!({"tasks": []}))
+    });
+    assert_eq!((old.unwrap(), calls), (json!({"tasks": []}), 1));
+    // A page that fails is an error, never a shorter list.
+    let failed = all_tasks(|args| match args["after"].as_u64() {
+        Some(0) => Ok(json!({"tasks": [{"id": 1}], "nextAfter": 1})),
+        _ if args["after"].is_null() => Err(large()),
+        _ => Err(tyller_sdk::Error {
+            code: "busy".into(),
+            message: String::new(),
+        }),
+    });
+    assert_eq!(failed.unwrap_err().code, "busy");
 }

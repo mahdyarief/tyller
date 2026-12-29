@@ -1,11 +1,13 @@
 use super::*;
 
+mod archive;
+
 fn with_task(list: &mut TaskList, title: &str, at: u64) -> Task {
     create(list, title, "", at).unwrap()
 }
 
 #[test]
-fn create_starts_planned_and_the_61st_open_is_refused() {
+fn create_starts_planned_and_the_201st_open_is_refused() {
     let mut list = TaskList::new();
     for i in 1..=MAX_OPEN {
         let task = create(&mut list, &format!("Task {i}"), "", 100 + i as u64).unwrap();
@@ -13,38 +15,11 @@ fn create_starts_planned_and_the_61st_open_is_refused() {
         assert_eq!(task.status, Status::Planned);
         assert_eq!(task.set_by, SetBy::Agent);
     }
-    assert_eq!(list.open_count(), 60);
-    let err = create(&mut list, "Task 61", "", 200).unwrap_err();
+    assert_eq!(list.open_count(), 200);
+    let err = create(&mut list, "Task 201", "", 200).unwrap_err();
     assert_eq!(err.code, "queue_full");
     assert_eq!(err.message, "close tasks first");
-    assert_eq!(list.tasks.len(), 60);
-}
-
-#[test]
-fn closed_tasks_are_capped_and_ids_are_never_reused() {
-    let mut list = TaskList::new();
-    for i in 0..55u64 {
-        let task = with_task(&mut list, &format!("T{i}"), 1000 + i);
-        person_update(
-            &mut list,
-            task.id,
-            task.revision,
-            Change {
-                status: Some(Status::Done),
-                ..Change::default()
-            },
-            2000 + i,
-        )
-        .unwrap();
-    }
-    assert_eq!(list.closed_count(), MAX_CLOSED);
-    assert_eq!(list.open_count(), 0);
-    assert!(list.task(1).is_none());
-    assert!(list.task(5).is_none());
-    assert!(list.task(6).is_some());
-    assert!(list.task(55).is_some());
-    let next = create(&mut list, "Next", "", 3000).unwrap();
-    assert_eq!(next.id, 56);
+    assert_eq!(list.tasks.len(), 200);
 }
 
 #[test]
@@ -1249,70 +1224,6 @@ fn forgotten_run_ids_are_kept_and_skipped_on_import() {
 }
 
 #[test]
-fn trimmed_and_cleared_closed_tasks_forget_their_runs() {
-    let mut list = TaskList::new();
-    for i in 0..55u64 {
-        let task = create(&mut list, &format!("T{i}"), "", 100 + i).unwrap();
-        worker_event(
-            &mut list,
-            task.id,
-            WorkerEvent::Started {
-                run: format!("run-{i}"),
-            },
-            true,
-            200 + i,
-        )
-        .unwrap();
-        let revision = list.task(task.id).unwrap().revision;
-        person_update(
-            &mut list,
-            task.id,
-            revision,
-            Change {
-                status: Some(Status::Done),
-                ..Change::default()
-            },
-            300 + i,
-        )
-        .unwrap();
-    }
-    assert_eq!(list.closed_count(), MAX_CLOSED);
-    assert!(list.task(1).is_none());
-    for i in 0..5 {
-        assert!(list.forgotten.contains(&format!("run-{i}")), "run-{i}");
-    }
-    let trimmed: Vec<RunRecord> = (0..5)
-        .map(|i| RunRecord {
-            run_id: format!("run-{i}"),
-            title: "Old".into(),
-            state: "done".into(),
-            at: 1,
-        })
-        .collect();
-    assert_eq!(import_runs(&mut list, &trimmed, 400), 0);
-
-    let open = create(&mut list, "Open", "", 401).unwrap();
-    let next_before = list.next_id;
-    let cleared = clear_closed(&mut list);
-    assert_eq!(cleared, MAX_CLOSED);
-    assert_eq!(list.tasks.len(), 1);
-    assert_eq!(list.tasks[0].id, open.id);
-    assert_eq!(list.next_id, next_before, "ids are not reused");
-    assert_eq!(list.closed_count(), 0);
-    assert!(list.forgotten.contains(&"run-54".to_string()));
-    let all: Vec<RunRecord> = (0..55)
-        .map(|i| RunRecord {
-            run_id: format!("run-{i}"),
-            title: "Old".into(),
-            state: "done".into(),
-            at: 1,
-        })
-        .collect();
-    assert_eq!(import_runs(&mut list, &all, 500), 0);
-    assert_eq!(clear_closed(&mut list), 0);
-}
-
-#[test]
 fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
@@ -1658,8 +1569,6 @@ fn a_coordinators_needs_you_waits_after_a_restart_and_can_still_be_moved() {
     }
     let closed = person_update(&mut list, agent, task.revision, to(Status::Canceled), 30).unwrap();
     assert_eq!(closed.task.status, Status::Canceled);
-    assert_eq!(clear_closed(&mut list), 1);
-    assert!(list.task(agent).is_none());
 }
 
 #[test]
@@ -1725,9 +1634,9 @@ fn old_file_at_byte_limit_loads_and_oversize_changes_are_atomic() {
     assert!(!String::from_utf8(bytes.clone())
         .unwrap()
         .contains("doneMeans"));
-    list.forgotten[0] = "x".repeat(256 * 1024 - bytes.len());
+    list.forgotten[0] = "x".repeat(MAX_BYTES - bytes.len());
     let bytes = serde_json::to_vec(&list).unwrap();
-    assert_eq!(bytes.len(), 256 * 1024);
+    assert_eq!(bytes.len(), MAX_BYTES);
     std::fs::write(&path, bytes).unwrap();
     let mut loaded = load(&path).unwrap();
     assert_eq!(loaded, list);
@@ -1738,4 +1647,50 @@ fn old_file_at_byte_limit_loads_and_oversize_changes_are_atomic() {
     assert!(person_update(&mut loaded, 1, 1, edit, 2).is_err());
     assert!(create_with_criteria(&mut loaded, "B", "", "x", 3).is_err());
     assert_eq!(loaded, list);
+}
+
+#[test]
+fn an_agent_adds_links_that_stay_bounded_and_move_no_retention() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "Task", "", 1).unwrap().id;
+    let mut add = |links: &[&str]| {
+        let revision = list.task(id).unwrap().revision;
+        let change = Change {
+            links: links.iter().map(|link| (*link).to_owned()).collect(),
+            ..Change::default()
+        };
+        agent_update(&mut list, id, revision, change, WorkerView::default(), 2)
+            .map(|update| (update.changed, update.task.links))
+    };
+    assert_eq!(
+        add(&["983618b", "#12"]).unwrap(),
+        (true, vec!["983618b".into(), "#12".into()])
+    );
+    // The same commit with its whole address takes the place of the short hash.
+    let whole = "https://github.com/o/r/commit/983618b0c1";
+    assert_eq!(add(&[whole]).unwrap().1, [whole, "#12"]);
+    assert!(!add(&["983618b", "#12"]).unwrap().0);
+    for bad in [
+        "https://example.com",
+        "983618b on main",
+        "javascript:alert(1)",
+    ] {
+        assert_eq!(add(&["#13", bad]).unwrap_err().code, "invalid_input");
+    }
+    let many: Vec<String> = (100..109).map(|n| format!("#{n}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let links = add(&many).unwrap().1;
+    assert_eq!(
+        (links.len(), links[0].as_str(), links[9].as_str()),
+        (10, "#12", "#108")
+    );
+
+    let before = list.task(id).unwrap().clone();
+    assert!(found_commits(&mut list, id, "work", &["1234567".into()]));
+    let after = list.task(id).unwrap();
+    assert_eq!(after.branch.as_deref(), Some("work"));
+    assert_eq!(
+        (after.revision, after.updated_at),
+        (before.revision, before.updated_at)
+    );
 }

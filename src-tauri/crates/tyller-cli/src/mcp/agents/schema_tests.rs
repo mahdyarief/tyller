@@ -24,8 +24,10 @@ pub(super) fn optional(op: &str) -> Value {
             "name": text(64), "title": title(), "brief": text(8192), "doneMeans": note(), "note": note()
         }),
         "task_update" => json!({
-            "status": task_status(), "doneMeans": note(), "note": note(), "title": title()
+            "status": task_status(), "doneMeans": note(), "note": note(), "title": title(),
+            "links": links()
         }),
+        "task_list" => json!({ "after": after() }),
         "task_send" => json!({"questionRevision":revision()}),
         "task_report" => {
             json!({ "artifact": text(1024), "state": report_state(), "recipient":{"type":"string","enum":["coordinator","person"]},"choices":{"type":"array","minItems":1,"maxItems":4,"items":text(80)},"suggestedIndex":{"type":"integer","minimum":0,"maximum":3} })
