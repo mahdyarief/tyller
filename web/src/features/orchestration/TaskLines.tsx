@@ -17,6 +17,8 @@ export const TONES = {
 export function TaskLines(props: {
   meta: Element;
   reason?: string;
+  /** What else is to say, under it. */
+  more?: string;
   tone?: keyof typeof TONES;
   /** Shows all of the reason instead of its first line. */
   full?: boolean;
@@ -31,7 +33,8 @@ export function TaskLines(props: {
         {(reason) => (
           <div data-task-note role={props.live ? "status" : undefined} class={`min-w-0 ${TONES[props.tone ?? "plain"]}`}>
             <Show when={props.full} fallback={<p class="truncate" title={reason()}>{reason()}</p>}>
-              <ClampedText text={reason()} />
+              <ClampedText class={`text-[13px] leading-5 font-medium ${props.tone === "failed" ? "" : "text-koma-fg"}`} text={reason()} />
+              <Show when={props.more}>{(more) => <p class="whitespace-pre-line text-koma-dim [overflow-wrap:anywhere]">{more()}</p>}</Show>
             </Show>
           </div>
         )}

@@ -809,10 +809,11 @@ it("shows wrapping acceptance criteria under the reason only when expanded", asy
   expect(view.queryByText("Done means")).toBeNull();
   view.getByText("Export").click();
   await settle();
-  const criteria = view.getByText("Done means").parentElement;
-  expect(criteria?.textContent).toContain(doneMeans);
-  expect(criteria?.className).toContain("overflow-wrap:anywhere");
-  expect(criteria?.previousElementSibling?.querySelector("[data-task-note]")?.textContent).toBe("Review\nWith a new worker · no idle worker");
+  const fold = view.getByText("Done means").closest("details");
+  // Nothing was made yet, so what it takes is the most useful part.
+  expect(fold?.open).toBe(true);
+  expect(view.getByText(doneMeans).className).toContain("overflow-wrap:anywhere");
+  expect(view.container.querySelector("[data-task-note]")?.textContent).toBe("ReviewWith a new worker · no idle worker");
 });
 
 it("groups a worker report awaiting review under Needs you", async () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskItemRow } from "../TaskItemRow";
@@ -82,11 +82,13 @@ it("shows the latest update on the panel clock and wraps long reports on expansi
   expect(view.queryByText("First result")).toBeNull();
   fireEvent.click(view.getByText("Export"));
   flush();
-  expect(view.getByText(/Continued/).textContent).toContain("1 min ago");
+  expect(view.getByText(/Continued/)).toBeTruthy();
+  const latest = within(view.getByRole("region", { name: "Latest report" }));
+  expect(latest.getByText("1 min ago")).toBeTruthy();
   tick(240_000);
   flush();
-  expect(view.getByText(/Continued/).textContent).toContain("2 min ago");
-  expect(view.getByText(/Long/).classList.contains("break-words")).toBe(true);
+  expect(latest.getByText("2 min ago")).toBeTruthy();
+  expect(latest.getByText(/Long/).classList.contains("truncate")).toBe(false);
   expect(view.getByText("First result")).toBeTruthy();
   expect(view.queryByText("Private")).toBeNull();
   expect(view.queryByRole("button", { name: /Open file/ })).toBeNull();
@@ -131,7 +133,7 @@ it("leaves absent history empty", () => {
   fireEvent.click(view.getByText("Export"));
   flush();
   expect(
-    view.queryByText(/Previous attempts|First result|Long|Continued/),
+    view.queryByText(/earlier attempt|First result|Long|Continued/),
   ).toBeNull();
 });
 
@@ -148,6 +150,6 @@ it("keeps fallback reports in history and out of the current result", () => {
   expect(view.queryByText(/Long/)).toBeNull();
   fireEvent.click(view.getByText("Export"));
   flush();
-  expect(view.getByText("First result").closest("section")?.getAttribute("aria-label")).toBe("Previous attempts");
+  expect(view.getByText("First result").closest("details")?.textContent).toContain("1 earlier attempt");
   expect(view.queryByText(/Long/)).toBeNull();
 });

@@ -124,7 +124,7 @@ function Answer(props: {
                 >
                   {choice}
                   <Show when={choice === best()}>
-                    <span class="ml-auto pl-3 text-[11px] text-koma-dim">Recommended</span>
+                    <span class="ml-auto shrink-0 pl-3 text-[11px] text-koma-dim">Recommended</span>
                   </Show>
                 </Button>
               )}

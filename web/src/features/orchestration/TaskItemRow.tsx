@@ -4,17 +4,16 @@ import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
 import { MenuItem } from "@/ui/menu-items";
-import { Loading, lazy, Show } from "solid-js";
+import { Show } from "solid-js";
 import { AttemptContext } from "./AttemptContext";
 import Checkout from "./Checkout";
-import { ClampedText } from "./ClampedText";
 import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
 import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
 import { MoreMenu } from "./MoreMenu";
 import { PasteText } from "./PasteText";
 import { startReason } from "./StartWait";
-import { TaskDoneMeans } from "./TaskDoneMeans";
+import { TaskFolds, TaskResult } from "./TaskDetail";
 import { TaskLines } from "./TaskLines";
 import { TaskLinks } from "./TaskLinks";
 import type { TaskRowData } from "./TaskRowModel";
@@ -22,10 +21,8 @@ import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { StatusText } from "./TaskStatus";
 import { createTaskItemRow } from "./taskItemRowState";
 import type { TaskReview } from "./taskReviews";
-import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
+import { MessageForm } from "./WorkerHandoff";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-
-const TaskActivity = lazy(() => import("./TaskActivity"));
 
 export type TaskItemRowProps = {
   task: TaskItem;
@@ -102,7 +99,7 @@ const TONES = { needs_you: "plain", failed: "failed", none: "dim" } as const;
 
 export function TaskItemRow(props: TaskItemRowProps) {
   const rowState: ReturnType<typeof createTaskItemRow> = createTaskItemRow(props);
-  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, reportText, artifactPath, lastFinished, waitingBrief, reach } = rowState;
+  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, waitingBrief, reach } = rowState;
   const heading = () => (
     <strong
       data-task-title
@@ -121,7 +118,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       data-task-id={task().id}
       data-accent={rowState.accent()}
       class={`agents-task-card min-w-0 scroll-mt-10 rounded-md border px-2.5 py-2 ${
-        rowState.closed() ? "text-koma-dim" : "bg-koma-bg"
+        rowState.closed() && !props.opened ? "text-koma-dim" : "bg-koma-bg"
       } ${EDGES[rowState.accent() ?? "none"]}`}
     >
       <div class="agents-task-head min-w-0">
@@ -191,33 +188,29 @@ export function TaskItemRow(props: TaskItemRowProps) {
             <Show when={rowState.provider()}>
               {(provider) => <AgentGlyph agent={provider()} size={12} class="shrink-0" />}
             </Show>
-            <span class="truncate" title={meta()}>{meta()}</span>
+            <span class={props.opened ? "[overflow-wrap:anywhere]" : "truncate"} title={meta()}>{meta()}</span>
           </>
         }
-        reason={props.opened || asking() ? rowState.reasons().join("\n") : rowState.reasons()[0]}
-        tone={TONES[rowState.accent() ?? "none"]}
+        reason={rowState.reasons()[0]}
+        more={rowState.reasons().slice(1).join("\n")}
+        tone={props.opened && !rowState.accent() ? "plain" : TONES[rowState.accent() ?? "none"]}
         full={props.opened || !!asking()}
         live={!!props.review?.note || !!startReason(newest(), task())}
         step={rowState.step()}
       />
-      <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
-      <TaskLinks short={!props.opened} task={task()} folder={session.worktreeRoot()} />
-      <Show when={task().status === "done" && (task().checked || task().decision?.closed)}>
-        <p class="text-[11px]">{task().checked ? "Checked by Coordinator" : "Confirmed by you"}</p>
+      <Show when={!rowState.closed() && reach()}>
+        {(line) => (
+          <p
+            role="status"
+            aria-live="polite"
+            class="min-w-0 break-words text-koma-dim"
+          >
+            {line()}
+          </p>
+        )}
       </Show>
       <Show when={waiting(task())}>
         <OwnerQuestion inline place={session.props.rules} scope={session.scope} task={task()} disabled={!session.catalog()?.canSetStatus} />
-      </Show>
-      <Show when={(props.opened || rowState.checkoutWarning()) && rowState.checkoutLine()}>
-        {(line) => (
-          <Disclosure
-            open={rowState.checkoutWarning()}
-            class="min-w-0 text-koma-dim"
-            summary={<span class="block truncate text-[11px]" title={line()}>{line()}</span>}
-          >
-            <Checkout session={session} value={rowState.checkout()} />
-          </Disclosure>
-        )}
       </Show>
       <Show when={writesNow()}>
         {(run) => (
@@ -281,85 +274,32 @@ export function TaskItemRow(props: TaskItemRowProps) {
         )}
       </Show>
       <ConfirmStop small session={session} target={stopTarget()} />
-      <Show when={props.opened}>
-        <div class="flex min-w-0 flex-col gap-2 empty:hidden">
-          <Show when={!asking() && reportText()}>
-            {(report) => (
-              <div class="flex min-w-0 flex-col border-l-2 border-koma-border pl-2">
-                <ClampedText text={report()} />
-              </div>
-            )}
-          </Show>
-          <Show when={newest()}>
-            {(run) => (
-              <Show when={run().status === "waiting_paste" && run().brief}>
-                <div class="flex min-w-0 flex-col items-start gap-1">
-                  <Show when={!startReason(run(), task()) && pasteStateLine(run().pasteState)}>
-                    {(line) => (
-                      <p
-                        role="status"
-                        aria-live="polite"
-                        class="break-words text-koma-dim"
-                      >
-                        {line()}
-                      </p>
-                    )}
-                  </Show>
-                  <PasteText
-                    text={run().brief!}
-                    tabId={run().tabId}
-                    focus={session.focus}
-                    typing={isTypingPaste(run())}
-                  />
-                </div>
-              </Show>
-            )}
-          </Show>
-          <Show when={artifactPath()}>
-            {(path) => (
-              <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <code class="min-w-0 break-all text-koma-dim">{path()}</code>
-                <Show when={session.onOpenFile}>
-                  <OpenFileButton
-                    scope={session.scope}
-                    runId={newest()?.runId ?? lastFinished()?.id ?? ""}
-                    revision={newest()?.revision ?? 0}
-                    path={path()}
-                    disabled={session.busy()}
-                    send={session.send}
-                    onOpen={session.onOpenFile}
-                  />
-                </Show>
-              </div>
-            )}
-          </Show>
-          <Show when={newest()}>
-            {(run) => (
-              <WorkerHandoff
-                scope={session.scope}
-                run={{ ...run(), artifact: undefined }}
-                disabled={session.busy()}
-                send={session.send}
-                onOpen={session.onOpenFile}
-              />
-            )}
-          </Show>
-        </div>
-      </Show>
-      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} reason={rowState.reasons().length > 0} decision={task().activity ? undefined : task().decision} />
-      <Show when={props.opened && task().activity !== undefined}>
-        <Loading><TaskActivity task={task()} session={session} now={props.now} comment={rowState.canComment() ? rowState.comment : undefined} focus={rowState.commenting()} /></Loading>
-      </Show>
-      <Show when={reach()}>
-        {(line) => (
-          <p
-            role="status"
-            aria-live="polite"
-            class="min-w-0 break-words text-koma-dim"
-          >
-            {line()}
-          </p>
+      <Show when={props.opened && newest()?.status === "waiting_paste" && newest()?.brief ? newest() : undefined}>
+        {(run) => (
+          <div class="flex min-w-0 flex-col items-start gap-1">
+            <Show when={!startReason(run(), task()) && pasteStateLine(run().pasteState)}>
+              {(line) => <p role="status" aria-live="polite" class="break-words text-koma-dim">{line()}</p>}
+            </Show>
+            <PasteText text={run().brief!} tabId={run().tabId} focus={session.focus} typing={isTypingPaste(run())} />
+          </div>
         )}
+      </Show>
+      <TaskResult row={rowState} />
+      <TaskLinks short={!props.opened} task={task()} folder={session.worktreeRoot()} />
+      <Show when={props.opened} fallback={
+        <>
+          <Show when={rowState.checkoutWarning()}>
+            <Disclosure open class="min-w-0 text-koma-dim" summary={<span class="block truncate text-[11px]">{rowState.checkoutLine()}</span>}>
+              <Checkout session={session} value={rowState.checkout()} />
+            </Disclosure>
+          </Show>
+          <Show when={!rowState.reasons().length}><AttemptContext attempts={rowState.attempts()} /></Show>
+        </>
+      }>
+        <Show when={!task().activity && task().decision?.answer ? task().decision : undefined}>
+          {(asked) => <p class="min-w-0 break-words text-koma-dim">{asked().question} Your answer: {asked().answer}</p>}
+        </Show>
+        <TaskFolds row={rowState} />
       </Show>
     </article>
   );

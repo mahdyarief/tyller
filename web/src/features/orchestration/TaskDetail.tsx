@@ -1,0 +1,90 @@
+import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
+import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
+import { AttemptOutput, EarlierAttempts } from "./AttemptContext";
+import Checkout from "./Checkout";
+import { formatTaskTime } from "./TaskRowModel";
+import type { createTaskItemRow } from "./taskItemRowState";
+import WorkerHandoff from "./WorkerHandoff";
+
+const TaskActivity = lazy(() => import("./TaskActivity"));
+
+type Row = { row: ReturnType<typeof createTaskItemRow> };
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** What came out of the task: the newest report and its file. */
+export function TaskResult(props: Row) {
+  const { result, session, now } = props.row;
+  return (
+    <Show when={result()}>
+      {(shown) => (
+        <section aria-label={shown().label} class="flex min-w-0 flex-col gap-1 pt-1">
+          <h4 class="flex items-baseline gap-2 text-[11px] text-koma-dim">
+            <span class="flex-1 font-semibold">{shown().label}</span>
+            <Show when={shown().at}>{(at) => <time>{formatTaskTime(at(), now(), false)}</time>}</Show>
+          </h4>
+          <div class="flex min-w-0 flex-col gap-1 text-koma-fg">
+            <AttemptOutput session={session} item={shown().item} report={shown().report} />
+          </div>
+        </section>
+      )}
+    </Show>
+  );
+}
+
+/** Everything else of an open task. Each part opens in its place. */
+export function TaskFolds(props: Row) {
+  const { task, session, now, newest, result, earlier, checkout, checkoutLine, checkoutWarning, commenting, canComment, comment } = props.row;
+  const [activity, setActivity] = createSignal(false);
+  createEffect(commenting, (asked) => { if (asked) setActivity(true); });
+  const messages = () => newest()?.messages?.length ?? 0;
+  const events = () => task().activity ?? 0;
+  return (
+    <div class="mt-1 flex min-w-0 flex-col gap-0! border-t border-koma-border pt-1 text-koma-dim empty:hidden">
+      <Show when={task().doneMeans}>
+        {(text) => (
+          <Disclosure open={!newest() && !result()} summary="Done means">
+            <p class="min-w-0 pl-5 text-koma-fg/80 [overflow-wrap:anywhere]">{text()}</p>
+          </Disclosure>
+        )}
+      </Show>
+      <EarlierAttempts session={session} items={earlier()} now={now()} />
+      <Show when={checkout()}>
+        {(value) => (
+          <Disclosure open={checkoutWarning()} summary={checkoutLine()}>
+            <div class="pl-5"><Checkout session={session} value={value()} /></div>
+          </Disclosure>
+        )}
+      </Show>
+      <Show when={messages() ? newest() : undefined}>
+        {(run) => (
+          <Disclosure summary={plural(messages(), "message")}>
+            <div class="pl-5">
+              <WorkerHandoff
+                scope={session.scope}
+                run={{ ...run(), artifact: undefined }}
+                disabled={session.busy()}
+                send={session.send}
+                onOpen={session.onOpenFile}
+              />
+            </div>
+          </Disclosure>
+        )}
+      </Show>
+      <Show when={events() > 1 || commenting()}>
+        <div class="relative">
+          <Disclosure open={activity()} onToggle={(event) => setActivity(event.currentTarget.open)} summary={plural(events(), "event")}>
+            <Show when={activity()}>
+              <div class="pl-5">
+                <Loading><TaskActivity task={task()} session={session} now={now()} comment={canComment()} focus={commenting()} /></Loading>
+              </div>
+            </Show>
+          </Disclosure>
+          <Show when={canComment() && !commenting()}>
+            <Button size="xs" variant="ghost" class="absolute top-0 right-0" onClick={comment}>Comment</Button>
+          </Show>
+        </div>
+      </Show>
+    </div>
+  );
+}

@@ -20,7 +20,7 @@ const OPEN: Record<string, string> = {
 };
 
 /** How many entries an open task shows at first. */
-const NEWEST = 3;
+const NEWEST = 10;
 const WHO = { agent: "Coordinator", person: "You", tyller: "Tyller" };
 const REPORTS: Record<string, string> = {
   done: "reported done", failed: "reported a failure", question: "asked a question",
@@ -49,7 +49,7 @@ export function entryLine(entry: Entry): [who: string, what: string] {
   }
 }
 
-function Row(props: { entry: Entry; now: number }) {
+function Row(props: { entry: Entry; now: number; /** The entry before says the same. */ repeats: boolean }) {
   const line = () => entryLine(props.entry);
   return (
     <li data-entry={props.entry.kind} class="task-entry min-w-0">
@@ -61,7 +61,7 @@ function Row(props: { entry: Entry; now: number }) {
           {formatTaskTime(props.entry.at, props.now, false)}
         </time>
       </p>
-      <Show when={props.entry.text}>
+      <Show when={!props.repeats && props.entry.text}>
         {(text) => (
           <Show when={props.entry.kind === "links"} fallback={
             <Show when={props.entry.kind === "reply"} fallback={<ClampedText class="text-koma-fg/80" text={text()} />}>
@@ -88,8 +88,8 @@ function Row(props: { entry: Entry; now: number }) {
 export default function TaskActivity(props: {
   task: TaskItem;
   session: WorkerSession;
-  /** Asks for the field to comment in. */
-  comment?: () => void;
+  /** Whether this person may comment. */
+  comment?: boolean;
   /** Shows that field, and moves the focus there each time it changes. */
   focus?: number;
   now?: number | (() => number);
@@ -115,26 +115,23 @@ export default function TaskActivity(props: {
   onCleanup(() => { serial++; });
   const now = () => (typeof props.now === "function" ? props.now() : props.now) ?? Date.now();
   const entries = () => activity()?.entries ?? [];
+  // A change of the state carries the note along.
+  const repeats = (entry: Entry) => entry.kind === "status" && !!entry.text &&
+    entries().filter((other) => other.id < entry.id && other.text).at(-1)?.text === entry.text;
   const hidden = () => (all() ? 0 : Math.max(0, entries().length - NEWEST));
   return (
     <section aria-label="Activity" class="min-w-0 text-xs text-koma-dim">
-      <h4 class="flex min-h-7 items-center gap-2 text-[11px] font-semibold">
-        <span class="flex-1">Activity</span>
-        <Show when={entries().length > NEWEST}>
-          <Button size="xs" variant="ghost" aria-expanded={all() ? "true" : "false"} onClick={() => setAll(!all())}>
-            {all() ? "Show less" : `Show ${hidden()} earlier`}
-          </Button>
-        </Show>
-        <Show when={props.comment && !props.focus}>
-          <Button size="xs" variant="ghost" onClick={() => props.comment?.()}>Comment</Button>
-        </Show>
-      </h4>
+      <Show when={entries().length > NEWEST}>
+        <Button size="xs" variant="ghost" class="-ml-2" aria-expanded={all() ? "true" : "false"} onClick={() => setAll(!all())}>
+          {all() ? "Show less" : `Show ${hidden()} earlier`}
+        </Button>
+      </Show>
       <Show when={activity()?.earlier && !hidden()}>
         <p>{entries().length ? "Earlier activity was not kept." : "No activity was recorded yet."}</p>
       </Show>
       <ol class="task-activity">
         <For each={entries().slice(hidden())} keyed={(entry) => entry.id}>
-          {(entry) => <Row entry={entry()} now={now()} />}
+          {(entry) => <Row entry={entry()} now={now()} repeats={repeats(entry())} />}
         </For>
       </ol>
       <Show when={failed()}>

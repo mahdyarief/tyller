@@ -11,6 +11,8 @@ export function CopyButton(props: {
   label?: string;
   /** Completes the name of the icon where several stand together. */
   of?: string;
+  /** Stands in a sentence for a text that is too long to read. */
+  short?: string;
   size?: "sm" | "default";
 }) {
   const [copied, setCopied] = createSignal(false);
@@ -29,11 +31,27 @@ export function CopyButton(props: {
     <Show
       when={props.label}
       fallback={
+        <Show
+          when={props.short}
+          fallback={
         <IconButton
           label={[copied() ? "Copied" : "Copy", props.of].filter(Boolean).join(" ")}
           icon={copied() ? Tick02Icon : Copy01Icon}
           onClick={copy}
         />
+          }
+        >
+          <Button
+            variant="ghost"
+            size="xs"
+            class="inline h-auto min-h-0! rounded-sm px-0 align-baseline font-mono text-[0.95em] font-normal underline decoration-dotted underline-offset-2"
+            aria-label={`${copied() ? "Copied" : "Copy"} ${props.text}`}
+            title={props.text}
+            onClick={copy}
+          >
+            {copied() ? "Copied" : props.short}
+          </Button>
+        </Show>
       }
     >
       <Button type="button" variant="outline" size={props.size ?? "sm"} onClick={copy}>

@@ -10,9 +10,10 @@ import type { TaskItemRowProps } from "./TaskItemRow";
 import { copyBrief, taskLiveRun } from "./TaskItemRow";
 import type { Step } from "./TaskLines";
 import type { TaskRowData } from "./TaskRowModel";
-import { createMinuteClock, formatTaskTime, isTypingPaste, pasteStateLine, reachNotice, taskAttempts } from "./TaskRowModel";
+import { conversationLabel, createMinuteClock, formatTaskTime, isTypingPaste, pasteStateLine, reachNotice, taskAttempts } from "./TaskRowModel";
 import { mainLinks } from "./taskLinks";
 import { taskNextAction } from "./taskListState";
+import { taskEnded, taskResult } from "./taskOutcome";
 import { askNote } from "./taskReviews";
 import { canFollowUp } from "./WorkerHandoff";
 import type { Run, TaskStatus } from "./WorkerPanel";
@@ -80,12 +81,15 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const item = run ?? lastFinished();
     const number = `Task #${task().id}`;
     if (item) {
+      const shown = attempts().current;
       return [
         item.tabName || item.role || "worker",
         item.provider && agentName(item.provider),
         (!closed() && workerOutcome(run, lastFinished()?.state)) || (run?.free && "Free"),
         time(),
         number,
+        props.opened && shown?.retryOf && "Retry",
+        props.opened && conversationLabel(shown?.conversation),
       ].filter(Boolean).join(" · ");
     }
     if (task().status === "in_progress")
@@ -105,16 +109,12 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const checkout = () => task().checkout ?? newest()?.checkout;
   const checkoutLine = () => {
     const value = checkout();
-    return value && [
-      value.branch ? `Worktree ${value.branch}` : "Shared folder",
-      value.approvedAutomatically && "approved automatically",
-      value.state === "bound" && "bound",
-      value.path,
-    ].filter(Boolean).join(" · ");
+    return value && (value.branch ? `Worktree ${value.branch}` : "Shared folder");
   };
   const proposalForTask = () =>
     (props.proposals ?? []).find((item) => item.member?.task === task().id);
   const noteText = () => {
+    if (closed() && task().setBy === "person") return "";
     if (task().status === "needs_you") {
       const reason = task().reason;
       if (reason === "question") {
@@ -158,11 +158,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   };
   const reach = () => {
     const source = newest() ?? lastFinished();
-    if (!source) return undefined;
-    return reachNotice(
-      source.reach,
-      source.provider ? agentName(source.provider) : source.tabName,
-    );
+    return source && reachNotice(source.reach, source.provider ? agentName(source.provider) : source.tabName);
   };
   const cancelBlocked = () => {
     const run = liveRun();
@@ -318,7 +314,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (quiet()) return openTab(run?.tabId, "No recent terminal output");
     const next = (review ? undefined : nextStep()) ?? openTab(nextAction()?.tab);
     if (next) return next;
-    if (run && (props.opened || byHand())) return openTab(run.tabId);
+    if (run && ((props.opened && !closed()) || byHand())) return openTab(run.tabId);
     return nextAction()?.review && !review && !props.opened ? { label: "View result", run: reviewResult } : undefined;
   });
   /** Why the card is here, the most telling reason first. Only an open card shows them all. */
@@ -332,14 +328,16 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const hand = byHand()?.canReport && !props.review &&
       `${run?.provider ? agentName(run.provider) : "This agent"} may not report by itself. When it is finished, choose Mark as reported in More.`;
     const next = nextAction()?.text;
-    const rest = held || step()?.why || (!props.review && nextStep()) || (next === "Waiting for worker" && !props.opened) ? "" : next;
+    const update = props.opened && next === "Waiting for worker" && !run?.report && run?.updatedAt;
+    if (update) return [`Last update ${formatTaskTime(update, now(), false)}`];
+    const rest = held || step()?.why || (!props.review && nextStep()) || next === "Waiting for worker" ? "" : next;
     const until = task().snoozedUntil;
     const all = [
       until && `Snoozed until ${new Date(until).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
       startReason(run, task()),
       failed && note,
       ask && askNote(ask, session.runs().find((item) => item.runId === ask.run), now()),
-      held, hand, note, step()?.why, rest,
+      held, hand, note, taskEnded(task(), now()), step()?.why, rest,
     ];
     return [...new Set(all.filter((text): text is string => !!text))];
   });
@@ -371,6 +369,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     !!newest()?.canReport ||
     canContinue();
   const reportText = () => newest()?.report ?? lastFinished()?.report;
+  const result = createMemo(() => props.opened &&
+    taskResult(attempts(), !!liveRun(), [asking()?.report, waiting(task()) ? task().note : "", ...reasons()]) || undefined);
+  const earlier = () => attempts().history.filter((item) => item.id !== result()?.item.id);
   const artifactPath = () => newest()?.artifact ?? lastFinished()?.artifact;
   const showViewResult = () => {
     const run = newest();
@@ -475,7 +476,6 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     closed,
     provider: () => (newest() ?? lastFinished())?.provider,
     pill,
-    quiet,
     continueLabel,
     reviewResult,
     showsResult,
@@ -489,9 +489,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     confirmCancel,
     setAsk,
     stopTarget,
-    reportText,
-    artifactPath,
-    lastFinished,
+    result,
+    earlier,
+    now,
     waitingBrief,
     reach,
   };

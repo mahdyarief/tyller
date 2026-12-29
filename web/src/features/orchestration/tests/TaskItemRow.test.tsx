@@ -371,7 +371,7 @@ it.each<[string, Partial<TaskItem>, WorkerResult, RegExp]>([
   ["done means", { runs: [], doneMeans: "All rows" }, {}, /All rows/],
   ["a report", { note: "Follow up" }, { finished: [{ taskId: "r", state: "stopped", report: "Half done" }] }, /Half done/],
   ["a file", {}, { finished: [{ taskId: "r", state: "done", artifact: "out.csv" }] }, /out\.csv/],
-  ["an earlier attempt", { runs: ["old", "r"] }, { finished: [{ taskId: "old", state: "failed", tabName: "first" }] }, /Previous attempts/],
+  ["an earlier attempt", { runs: ["old", "r"] }, { finished: [{ taskId: "old", state: "failed", tabName: "first" }] }, /1 failed attempt/],
   ["an answered question", { runs: [], decision: { revision: 1, question: "Which format?", choices: [], recommended: null, confirm: false, answer: "CSV" } }, {}, /Your answer: CSV/],
   ["messages", {}, { runs: [{ ...run, report: undefined, messages: [{ sender: "coordinator", text: "Look here" }] }] }, /Look here/],
   ["a prompt", { status: "needs_you", reason: "brief" }, { runs: [{ ...run, report: undefined, status: "waiting_paste", brief: "Do it", tabId: 7 }] }, /Do it/],
@@ -400,6 +400,8 @@ it("opens a card that has only a history, and closes one that was opened to comm
   fireEvent.click(title(past));
   flush();
   expect(title(past).getAttribute("aria-expanded")).toBe("true");
+  expect(past.queryByRole("region", { name: "Activity" })).toBeNull();
+  fireEvent.click(past.getByText("2 events"));
   expect(await past.findByRole("region", { name: "Activity" })).toBeTruthy();
   expect(past.queryByRole("textbox")).toBeNull();
   cleanup();
@@ -410,6 +412,44 @@ it("opens a card that has only a history, and closes one that was opened to comm
   fireEvent.click(title(bare));
   flush();
   expect(title(bare).tagName).toBe("DIV");
+});
+
+it("says who canceled a task instead of an old warning, and shows the result of an earlier attempt once", async () => {
+  const hash = "2ed720bb4e774e03026141a33b4eae1445f410b6";
+  const view = row(
+    { status: "canceled", setBy: "person", updatedAt: 50, note: "Worker disconnected. Check the terminal.", runs: ["a", "b", "c", "r"] },
+    { finished: [
+      { taskId: "a", state: "failed", tabName: "one" },
+      { taskId: "b", state: "failed", tabName: "two" },
+      { taskId: "c", state: "done", tabName: "three", report: `### Ready\n\nPushed ${hash}.` },
+      { taskId: "r", state: "ended", tabName: "four", tabId: 7 },
+    ] },
+  );
+  expect(view.queryByText(/disconnected/)).toBeNull();
+  expect(view.getByText("Canceled by you · just now")).toBeTruthy();
+  fireEvent.click(title(view));
+  flush();
+  expect(view.queryByText(/disconnected/)).toBeNull();
+  expect(view.queryByRole("button", { name: "Open tab" })).toBeNull();
+  const result = within(view.getByRole("region", { name: "From an earlier attempt · three" }));
+  expect((await result.findByRole("heading", { name: "Ready" })).textContent).toBe("Ready");
+  expect(result.getByRole("button", { name: `Copy ${hash}` }).textContent).toBe("2ed720b");
+  expect(view.getAllByText("Ready")).toHaveLength(1);
+  expect(view.getByText("2 failed attempts").closest("details")?.open).toBe(false);
+});
+
+it("keeps the result when only a note that is no longer shown says the same", () => {
+  const view = row({ status: "canceled", setBy: "person", note: "Half done" }, { finished: [{ taskId: "r", state: "stopped", report: "Half done" }] });
+  fireEvent.click(title(view));
+  flush();
+  expect(view.getByText("Half done").closest("section")?.getAttribute("aria-label")).toBe("Last report");
+});
+
+it("says why the worker failed once, before its report", () => {
+  const view = row({ note: "Limit reached" }, { finished: [{ taskId: "r", state: "failed", report: "Limit reached" }] });
+  if (title(view).tagName === "BUTTON") fireEvent.click(title(view));
+  flush();
+  expect(view.getAllByText(/Limit reached/)).toHaveLength(1);
 });
 
 it("leaves work that a restart stopped with the Coordinator and out of Needs you", () => {

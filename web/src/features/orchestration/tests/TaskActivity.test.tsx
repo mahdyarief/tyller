@@ -28,6 +28,7 @@ function show(first = task(1)) {
 
 it("shows the newest entries with who did what, and the rest on demand", async () => {
   request.mockResolvedValue(reply([
+    ...[-6, -5, -4, -3, -2, -1, 0].map((id) => entry(id, { text: `Step ${id}` })),
     entry(1, { kind: "created" }),
     entry(2, { kind: "worker", by: "tyller", worker: "oak" }),
     entry(3, { kind: "report", by: "tyller", worker: "oak", outcome: "done", text: "CSV works" }),
@@ -36,16 +37,27 @@ it("shows the newest entries with who did what, and the rest on demand", async (
     entry(6, { kind: "status", status: "done", outcome: "checked", text: "Ships" }),
   ]));
   show();
-  await waitFor(() => expect(rows()).toHaveLength(3));
-  expect(rows()[0]).toContain("Coordinator asked you");
-  expect(rows()[1]).toContain("You answered");
-  expect(rows()[2]).toContain("Coordinator checked the result and closed it");
+  await waitFor(() => expect(rows()).toHaveLength(10));
+  expect(rows().at(-3)).toContain("Coordinator asked you");
+  expect(rows().at(-2)).toContain("You answered");
+  expect(rows().at(-1)).toContain("Coordinator checked the result and closed it");
   fireEvent.click(screen.getByRole("button", { name: "Show 3 earlier" }));
   flush();
-  expect(rows()).toHaveLength(6);
-  expect(rows()[1]).toContain("oak started");
-  expect(rows()[2]).toContain("oak reported done");
+  expect(rows()).toHaveLength(13);
+  expect(rows()[8]).toContain("oak started");
+  expect(rows()[9]).toContain("oak reported done");
   expect(screen.queryByText(/not kept/)).toBeNull();
+});
+
+it("says a note once when a change of the state only carries it along", async () => {
+  request.mockResolvedValue(reply([
+    entry(1, { kind: "status", by: "tyller", status: "needs_you", text: "The work stopped." }),
+    entry(2, { kind: "status", by: "person", status: "canceled", text: "The work stopped." }),
+  ]));
+  show();
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  expect(screen.getAllByText("The work stopped.")).toHaveLength(1);
+  expect(rows()[1]).toContain("You moved it to Canceled");
 });
 
 it("does not say started for a start that failed, and says why", async () => {

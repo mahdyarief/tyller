@@ -9,7 +9,8 @@ import {
   Copy01Icon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, getOwner, Show } from "solid-js";
+import { shortenRefs } from "../PathText";
 
 const allowed = new Set(
   "p h1 h2 h3 h4 h5 h6 strong em del ul ol li pre code br hr blockquote table thead tbody tr th td".split(
@@ -67,6 +68,7 @@ export function ChatProse(props: { text: string }) {
 }
 
 export function ChatMarkdown(props: { text: string; report?: boolean }) {
+  const owner = getOwner();
   let box!: HTMLDivElement;
   const [expanded, setExpanded] = createSignal(false);
   const [copied, setCopied] = createSignal("");
@@ -95,6 +97,7 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
       setCopied("");
       renderChatText(box, text, controller.signal, true);
       if (props.report) {
+        controller.signal.addEventListener("abort", shortenRefs(box, owner));
         const measure = () =>
           setLong(
             box.scrollHeight > 96 ||

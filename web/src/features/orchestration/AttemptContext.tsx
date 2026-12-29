@@ -1,55 +1,77 @@
-import { For, Show } from "solid-js";
+import { Disclosure } from "@/ui/disclosure";
+import { For, Loading, lazy, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
-import { ClampedText } from "./ClampedText";
-import type { TaskItemRowProps } from "./TaskItemRow";
-import {
-  conversationLabel,
-  formatTaskTime,
-  type taskAttempts,
-} from "./TaskRowModel";
+import { PathText } from "./PathText";
+import { conversationLabel, formatTaskTime, type TaskRowData, type taskAttempts } from "./TaskRowModel";
 import { OpenFileButton } from "./WorkerHandoff";
+import type { WorkerSession } from "./WorkerPanel";
 
-type Props = Pick<TaskItemRowProps, "session" | "opened" | "now"> & {
-  attempts: ReturnType<typeof taskAttempts>;
-  /** The card already says why it is here, in its one line. */
-  reason?: boolean;
-  decision?: TaskItemRowProps["task"]["decision"];
-};
+const ChatMarkdown = lazy(async () => ({ default: (await import("./coordinator-chat/ChatMarkdown")).ChatMarkdown }));
 
-export function AttemptContext(props: Props) {
-  const session = props.session;
-  const now = () =>
-    typeof props.now === "function" ? props.now() : (props.now ?? Date.now());
-  // The row already names the provider and shows elapsed or finished time.
+/** What a closed card says of its attempts when it has no reason to show. */
+export function AttemptContext(props: { attempts: ReturnType<typeof taskAttempts> }) {
   const summary = () => {
-    if (props.reason && !props.opened) return "";
     const { current, history } = props.attempts;
-    const item = current ?? (!props.opened && history[0]);
+    const item = current ?? history[0];
     if (!item) return "";
-    const parts = props.opened ? [conversationLabel(item.conversation)] : [];
-    if (item.retryOf) parts.unshift("Retry");
-    if (!current) parts.unshift("Last available");
-    if (props.opened && item.run && item.updatedAt !== undefined)
-      parts.push(`Updated ${formatTaskTime(item.updatedAt, now(), false)}`);
-    if (!props.opened && item.report)
-      parts.push(`Report: ${item.report}`);
-    return parts.filter(Boolean).join(" · ");
+    return [!current && "Last available", item.retryOf && "Retry", item.report && `Report: ${item.report}`]
+      .filter(Boolean).join(" · ");
   };
-  const history = () => props.opened ? props.attempts.history : [];
+  return (
+    <Show when={summary()}>
+      {(line) => <p class="min-w-0 truncate text-koma-dim">{line()}</p>}
+    </Show>
+  );
+}
+
+/** The report of one attempt as formatted text, and its file. */
+export function AttemptOutput(props: { session: WorkerSession; item: TaskRowData; report?: string }) {
+  const session = props.session;
   return (
     <>
-      <Show when={summary()}>
-        {(line) => <p class={props.opened ? "min-w-0 break-words text-koma-dim" : "min-w-0 truncate text-koma-dim"}>{line()}</p>}
+      <Show when={props.report}>
+        {(text) => (
+          <Loading fallback={<p class="whitespace-pre-wrap break-words">{text()}</p>}>
+            <ChatMarkdown report text={text()} />
+          </Loading>
+        )}
       </Show>
-      <Show when={props.opened && props.decision?.answer ? props.decision : undefined}>
-        {(asked) => <p class="min-w-0 break-words text-koma-dim">{asked().question} Your answer: {asked().answer}</p>}
+      <Show when={props.item.artifact}>
+        {(path) => (
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <PathText path={path()} />
+            <Show when={session.onOpenFile}>
+              <OpenFileButton
+                scope={session.scope}
+                runId={props.item.id}
+                revision={props.item.revision ?? 0}
+                path={path()}
+                disabled={session.busy()}
+                send={session.send}
+                onOpen={session.onOpenFile}
+              />
+            </Show>
+          </div>
+        )}
       </Show>
-      <Show when={history().length}>
-        <section class="min-w-0" aria-label="Previous attempts">
-          <strong>Previous attempts</strong>
-          <For each={history()} keyed={(item) => item.id}>
+    </>
+  );
+}
+
+/** The attempts before the one that the card shows. */
+export function EarlierAttempts(props: { session: WorkerSession; items: TaskRowData[]; now: number }) {
+  const summary = () => {
+    const count = props.items.length;
+    const kind = props.items.every((item) => item.state === "failed") ? "failed" : "earlier";
+    return `${count} ${kind} ${count === 1 ? "attempt" : "attempts"}`;
+  };
+  return (
+    <Show when={props.items.length}>
+      <Disclosure summary={summary()}>
+        <ul class="pl-5">
+          <For each={props.items} keyed={(item) => item.id}>
             {(item) => (
-              <div class="min-w-0 break-words py-1">
+              <li class="min-w-0 break-words py-1">
                 <p class="text-koma-dim">
                   {[
                     item().retryOf && "Retry",
@@ -57,41 +79,15 @@ export function AttemptContext(props: Props) {
                     item().provider && agentName(item().provider ?? ""),
                     conversationLabel(item().conversation),
                     item().state,
-                    formatTaskTime(
-                      item().endedAt ?? item().updatedAt,
-                      now(),
-                      false,
-                    ),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                    formatTaskTime(item().endedAt ?? item().updatedAt, props.now, false),
+                  ].filter(Boolean).join(" · ")}
                 </p>
-                <Show when={item().report}>
-                  {(report) => <ClampedText text={report()} />}
-                </Show>
-                <Show when={item().artifact}>
-                  {(path) => (
-                    <div class="flex min-w-0 flex-wrap items-center gap-2">
-                      <code class="min-w-0 break-all">{path()}</code>
-                      <Show when={session.onOpenFile}>
-                        <OpenFileButton
-                          scope={session.scope}
-                          runId={item().id}
-                          revision={item().revision ?? 0}
-                          path={path()}
-                          disabled={session.busy()}
-                          send={session.send}
-                          onOpen={session.onOpenFile}
-                        />
-                      </Show>
-                    </div>
-                  )}
-                </Show>
-              </div>
+                <AttemptOutput session={props.session} item={item()} report={item().report} />
+              </li>
             )}
           </For>
-        </section>
-      </Show>
-    </>
+        </ul>
+      </Disclosure>
+    </Show>
   );
 }
