@@ -1361,8 +1361,8 @@ export type CloseTarget = { kind: "tab"; tabId: number } | { kind: "leaf"; leafI
 { kind: "group"; tabId: number } | { kind: "space"; spaceId: string } | { kind: "window" } | { kind: "deletedPaths"; env: WorkspaceEnv; paths: string[]; dirty: boolean };
 
 /**
- *  What a task was closed with. The verdict and the decision that follows are
- *  empty until the closing step tells them.
+ *  What a task was closed with, and the decision it opened. The verdict is empty
+ *  until the closing step tells one.
  */
 export type Closure = Closure_Serialize | Closure_Deserialize;
 
@@ -1372,8 +1372,8 @@ export type ClosureLink = {
 };
 
 /**
- *  What a task was closed with. The verdict and the decision that follows are
- *  empty until the closing step tells them.
+ *  What a task was closed with, and the decision it opened. The verdict is empty
+ *  until the closing step tells one.
  */
 export type Closure_Deserialize = {
 	task: number,
@@ -1388,8 +1388,8 @@ export type Closure_Deserialize = {
 };
 
 /**
- *  What a task was closed with. The verdict and the decision that follows are
- *  empty until the closing step tells them.
+ *  What a task was closed with, and the decision it opened. The verdict is empty
+ *  until the closing step tells one.
  */
 export type Closure_Serialize = {
 	task: number,

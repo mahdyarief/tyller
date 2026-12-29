@@ -54,8 +54,8 @@ pub struct PullAsk {
     pub link: String,
 }
 
-/// What a task was closed with. The verdict and the decision that follows are
-/// empty until the closing step tells them.
+/// What a task was closed with, and the decision it opened. The verdict is empty
+/// until the closing step tells one.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Closure {

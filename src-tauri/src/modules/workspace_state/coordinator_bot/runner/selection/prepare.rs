@@ -55,7 +55,8 @@ impl Writer {
                     || !matches!(r.item, ChatItem::User { .. })
                     || (job.continuing && r.turn.as_ref() == Some(&job.key.turn))
             });
-            let work = host.work(&job.context)?;
+            let mut work = host.work(&job.context)?;
+            work.follow = self.wake.open_ends();
             let goal = if job.continuing {
                 if job.seq <= floor {
                     return Err(STALE.into());

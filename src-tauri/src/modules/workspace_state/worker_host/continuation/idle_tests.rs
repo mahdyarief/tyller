@@ -40,6 +40,33 @@ fn a_closed_task_leaves_its_idle_worker_for_the_next_assignment() {
     let task = lists
         .start_run(&space, None, &a, "Export", true, 1)
         .unwrap();
+    // The Coordinator closes the verified task itself and offers a next step.
+    let old = lists.task(&space, task).unwrap().clone();
+    let mut change = task_list::Change {
+        status: Some(task_list::Status::Done),
+        note: Some("4 files".into()),
+        ..Default::default()
+    };
+    let steps = serde_json::json!({"nextSteps":["Export CSV"],"why":"Asked before"});
+    change.coordinator(&old, &steps).unwrap();
+    let worker = lists.worker(&space, task, &workers.live);
+    lists
+        .agent_update_detail(&space, None, task, old.revision, change, worker, 2)
+        .unwrap();
+    let asked = lists.tasks(&space).iter().find(|t| t.pending()).unwrap();
+    let asked = (asked.id, asked.revision);
+    assert_eq!(workers.clean_up(&space, clock()), Ok(0));
+    assert!(workers.live[&a].is_free(), "it waits for the picked step");
+    // The person reopens it and closes it by hand.
+    let lists = &mut workers.tasklists;
+    let revision = lists.task(&space, task).unwrap().revision;
+    let reopen = task_list::Change {
+        status: Some(task_list::Status::Waiting),
+        ..Default::default()
+    };
+    lists
+        .update_person(&space, task, revision, reopen, 2)
+        .unwrap();
     let revision = lists.task(&space, task).unwrap().revision;
     let done = task_list::Change {
         status: Some(task_list::Status::Done),
@@ -77,6 +104,13 @@ fn a_closed_task_leaves_its_idle_worker_for_the_next_assignment() {
         "no tab closes"
     );
 
+    // The owner picks that step, which the closed task does not hold back.
+    let lists = &mut workers.tasklists;
+    let (mut list, dirty) = lists.list_and_dirty(&space).unwrap();
+    let picked = task_list::answer(&mut list, asked.0, asked.1, "Export CSV", false, 4).unwrap();
+    lists.restore(&space, list, dirty);
+    assert_eq!(picked.status, task_list::Status::InProgress);
+
     // The next assignment finds it, with its tab and its conversation.
     let board = Board::new(owner.clone(), 5);
     let free = |workers: &Workers| {
@@ -89,7 +123,7 @@ fn a_closed_task_leaves_its_idle_worker_for_the_next_assignment() {
         tab_name: name,
         brief: "Next".into(),
         origin: Some(a.clone()),
-        task: Some(task + 1),
+        task: Some(asked.0),
         ..Default::default()
     }];
     let at = Place {

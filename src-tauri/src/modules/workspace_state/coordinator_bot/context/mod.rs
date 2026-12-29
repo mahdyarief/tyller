@@ -1,11 +1,13 @@
+mod guides;
 mod history;
 mod script;
 use super::super::{team_store, worker_host, worker_request::fingerprint};
 use super::*;
+pub(super) use guides::guide;
 pub(super) use history::history_hint;
 #[cfg(test)]
 pub(super) use history::HINT;
-pub(super) use script::{guide, REPORT_REVIEW};
+pub(super) use script::REPORT_REVIEW;
 use serde_json::Value;
 
 #[derive(Default, Clone, PartialEq)]
@@ -88,6 +90,8 @@ pub(super) fn principal(c: &Context) -> Result<String, String> {
 pub(super) struct Work {
     pub tasks: Vec<Value>,
     pub workers: Value,
+    /// Held reviews, open requests, reminders and pull request readings.
+    pub follow: Vec<Value>,
 }
 
 pub(super) fn work(app: &AppHandle, c: &Context) -> Result<Work, String> {
@@ -126,6 +130,7 @@ pub(super) fn work(app: &AppHandle, c: &Context) -> Result<Work, String> {
         Ok(Work {
             tasks,
             workers: read(grant::ReadTool::AgentList)?,
+            follow: vec![],
         })
     })
 }
@@ -238,6 +243,14 @@ pub(super) fn build(
         &work.workers.to_string(),
         2200,
     );
+    if !work.follow.is_empty() {
+        section(
+            &mut out,
+            "Open follow-ups",
+            &serde_json::json!(work.follow).to_string(),
+            1400,
+        );
+    }
     let reports: Vec<_> = page
         .records
         .iter()
@@ -333,6 +346,10 @@ mod tests {
                 "ask_owner",
                 "task_create",
                 "coordinator_guide",
+                "remindIn",
+                "task_held",
+                "Open follow-ups",
+                "does not watch pull requests",
             ] {
                 assert_eq!(text.contains(tool), tools, "{full} {tool}");
             }
@@ -424,7 +441,7 @@ mod tests {
         };
         let work = Work {
             tasks: vec![task(1, 5), task(2, 9)],
-            workers: serde_json::json!([]),
+            ..Default::default()
         };
         let page = ChatPage {
             records: vec![],
@@ -449,6 +466,7 @@ mod tests {
         let work = Work {
             tasks,
             workers: serde_json::json!([large]),
+            follow: vec![serde_json::json!(large)],
         };
         let page = ChatPage {
             records: vec![],
@@ -465,6 +483,7 @@ mod tests {
             "Recent turns",
             "Open tasks",
             "Live workers",
+            "Open follow-ups",
         ] {
             assert!(text.contains(label));
         }

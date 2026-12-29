@@ -1,4 +1,5 @@
 //! Capture events under the worker lock and persist them after releasing it.
+use super::super::task_list::Task;
 use super::*;
 use journal::{Durability, Journal};
 use std::{
@@ -28,10 +29,22 @@ impl Inbox {
         self.push("", Some(id), format!("{title} · {status}"));
     }
     /// One entry when an open task is done. A second confirmation finds it closed.
-    pub(crate) fn closed(&mut self, task: &super::super::task_list::Task) {
-        if !task.status.is_closed() {
-            self.open.insert(task.id);
-        } else if self.open.remove(&task.id) && task.status.as_str() == "done" {
+    /// A declined next step had no result, so it leaves none.
+    pub(crate) fn closed(&mut self, space: &str, tasks: &[Task]) {
+        for task in tasks {
+            if !task.status.is_closed() {
+                self.open.insert(task.id);
+                continue;
+            }
+            let asked = task.decision.as_ref();
+            let declined = asked.is_some_and(|d| d.next.is_some() && d.closed);
+            if !self.open.remove(&task.id) || task.status.as_str() != "done" || declined {
+                continue;
+            }
+            let follows = |t: &&Task| {
+                let from = t.decision.as_ref().and_then(|d| d.next);
+                t.pending() && from == Some(task.id)
+            };
             self.pending.push(ChatItem::Closed(Closure {
                 task: task.id,
                 revision: task.revision,
@@ -39,7 +52,10 @@ impl Inbox {
                 result: task.note.clone(),
                 links: task.links.clone(),
                 verdict: None,
-                follow_up: None,
+                follow_up: tasks.iter().find(follows).map(|t| ClosureLink {
+                    space: space.into(),
+                    task: t.id,
+                }),
             }));
         }
     }
@@ -118,19 +134,19 @@ impl Batch {
 
 #[test]
 fn a_task_leaves_one_entry_when_it_is_done() {
-    use super::super::task_list::{Status, Task};
+    use super::super::task_list::Status;
     let mut task: Task = serde_json::from_value(serde_json::json!({
         "id": 5, "title": "Export", "status": "done", "note": "4 files", "revision": 3,
         "setBy": "agent", "personRevision": 0, "createdAt": 1, "updatedAt": 1, "links": ["1234567"],
     }))
     .unwrap();
     let mut inbox = Inbox::default();
-    inbox.closed(&task);
+    inbox.closed("s", std::slice::from_ref(&task));
     assert!(inbox.pending.is_empty(), "closed before this start");
     let mut step = |task: &mut Task, status, revision| {
         (task.status, task.revision) = (status, revision);
-        inbox.closed(task);
-        inbox.closed(task);
+        inbox.closed("s", std::slice::from_ref(task));
+        inbox.closed("s", std::slice::from_ref(task));
         inbox.pending.len()
     };
     assert_eq!(step(&mut task, Status::NeedsYou, 4), 0);
@@ -148,6 +164,58 @@ fn a_task_leaves_one_entry_when_it_is_done() {
     };
     assert_eq!((entry.revision, &entry.result[..]), (5, "4 files"));
     assert_eq!(entry.links, ["1234567"]);
+}
+
+/// A verified task closes itself and offers the next step in one write.
+#[test]
+fn a_self_closed_task_links_its_open_decision_and_a_declined_one_adds_nothing() {
+    use super::super::task_list::{self, Change, Status, TaskList};
+    let mut list = TaskList::new();
+    let mut inbox = Inbox::default();
+    let first = task_list::create(&mut list, "Audit", "", 1).unwrap();
+    inbox.closed("s", &list.tasks);
+    let mut change = Change {
+        status: Some(Status::Done),
+        note: Some("3 findings".into()),
+        ..Default::default()
+    };
+    let args = serde_json::json!({"nextSteps":["Fix totals"],"why":"They differ"});
+    change.coordinator(&first, &args).unwrap();
+    let worker = Default::default();
+    task_list::agent_update(&mut list, first.id, first.revision, change, worker, 2).unwrap();
+    inbox.closed("s", &list.tasks);
+    inbox.closed("s", &list.tasks);
+    let asked = list.tasks.iter().find(|t| t.pending()).unwrap().clone();
+    let [ChatItem::Closed(entry)] = &inbox.pending[..] else {
+        panic!("one entry")
+    };
+    assert_eq!((entry.task, &entry.result[..]), (first.id, "3 findings"));
+    assert_eq!(entry.follow_up.as_ref().unwrap().task, asked.id);
+
+    // Stopping there is a decision, not a result.
+    let mut stopped = list.clone();
+    task_list::answer(&mut stopped, asked.id, asked.revision, "", true, 3).unwrap();
+    inbox.closed("s", &stopped.tasks);
+    assert_eq!(inbox.pending.len(), 1);
+
+    // A picked step is work with its own result, and its own entry.
+    task_list::answer(&mut list, asked.id, asked.revision, "Fix totals", false, 3).unwrap();
+    inbox.closed("s", &list.tasks);
+    let work = list.task(asked.id).unwrap().clone();
+    let mut change = Change {
+        status: Some(Status::Done),
+        note: Some("Totals match".into()),
+        ..Default::default()
+    };
+    change.coordinator(&work, &serde_json::json!({})).unwrap();
+    let worker = Default::default();
+    task_list::agent_update(&mut list, work.id, work.revision, change, worker, 4).unwrap();
+    inbox.closed("s", &list.tasks);
+    let Some(ChatItem::Closed(entry)) = inbox.pending.last() else {
+        panic!()
+    };
+    assert_eq!((inbox.pending.len(), entry.task), (2, work.id));
+    assert!(entry.follow_up.is_none());
 }
 
 #[test]

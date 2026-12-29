@@ -66,6 +66,15 @@ fn a_reminder_and_an_open_pull_request_hold_until_they_end() {
     assert!(HoldKind::Pull(12)
         .reason()
         .starts_with("task_held: pull request #12"));
+    let told = serde_json::json!(w.wake.open_ends()).to_string();
+    for part in [
+        "Check CI",
+        "\"dueInMinutes\":1",
+        "\"pullRequest\":12",
+        "\"state\":\"open\"",
+    ] {
+        assert!(told.contains(part), "{part} in {told}");
+    }
     // The task list asks through a copy that the turn cannot hold back.
     let slot = Arc::new(Mutex::new(Some(w)));
     chat_state::note(&slot, 1);

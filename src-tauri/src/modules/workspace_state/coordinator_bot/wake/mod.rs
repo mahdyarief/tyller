@@ -182,8 +182,8 @@ impl State {
         used.get(used.len().checked_sub(max.max(1) as usize)?)
             .copied()
     }
-    pub(super) fn status(&self, host: &dyn Host, c: &Context, engine: ChatEngine) -> WakeStatus {
-        let time = now();
+    /// The open reviews, each with why no automatic one follows.
+    fn reviews(&self) -> FollowStatus {
         let mut follow = self.follow.status();
         let held = if self.owner.is_some() {
             self.paused.clone()
@@ -196,8 +196,12 @@ impl State {
                 r.reason.clone_from(&held);
             }
         }
+        follow
+    }
+    pub(super) fn status(&self, host: &dyn Host, c: &Context, engine: ChatEngine) -> WakeStatus {
+        let time = now();
         WakeStatus {
-            follow: Some(follow),
+            follow: Some(self.reviews()),
             look: Some(self.look.status(host, engine)),
             reminders: Some(self.reminders.status()),
             pulls: Some(self.pulls.status()),

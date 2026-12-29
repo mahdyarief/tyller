@@ -1,0 +1,34 @@
+//! Details the Coordinator reads on demand, one topic at a time.
+
+/// Details for one topic, read by `coordinator_guide` only when needed.
+pub(in super::super) fn guide(args: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let text = match args["name"].as_str().unwrap_or_default() {
+        "tasks" => GUIDE_TASKS,
+        "workers" => GUIDE_WORKERS,
+        "decisions" => GUIDE_DECISIONS,
+        "evidence" => GUIDE_EVIDENCE,
+        "notes" => GUIDE_NOTES,
+        _ => return Err("invalid_params".into()),
+    };
+    Ok(serde_json::json!({ "guide": text }))
+}
+
+const GUIDE_TASKS: &str = r#"Read task_list before a dependent update if the supplied revision may be stale. Match the task by its number and scope. Use title up to 80 characters and one-line doneMeans and note up to 240 each. Use a stable requestId up to 128 characters for creation. The returned task and revision identify the accepted write. Refresh after conflicts and check whether the request still applies.
+
+Pass task when starting or reusing a worker for this work. Add up to ten real commit hashes or pull request references in links, each at most 300 characters. Use a full PR URL across repositories. Keep the task's title human-readable. A PR link records evidence and schedules no monitoring."#;
+
+const GUIDE_WORKERS: &str = r#"Compare the requested provider, task and folder with the available worker evidence. A free worker can accept another assignment. If reusing a worker would bind unrelated unfinished work, choose another worker or explicitly bind the correct task. Supply a short unique name, brief up to 8192 characters and requestId. Include provider on spawn. Verify what the receipt says about continuity. On ambiguous_name or not_found, do not guess which terminal to use.
+
+Only task_send targets a run by id. Keep message within 2048 characters. Reply to the current questionRevision. Never send inbox instructions to a terminal awaiting manual paste. If the owner revises that brief before paste, assign the revision to the same task and worker, then show only the newly returned prompt. Preserve every character inside the code block, including instructions for reporting."#;
+
+const GUIDE_DECISIONS: &str = r#"Give ask_owner context up to 240 characters, one question up to 140, and distinct choices up to 80 each. For example, explain that totals disagree and any new display would repeat those errors. Ask “What should we tackle first?” Offer “Fix the totals”, “Test on a phone” and “Finish with the audit”. Set recommended to “Fix the totals” when supported by the brief and findings. Do not recommend stopping simply because the report is ready.
+
+Use an open question without buttons for a missing value. If only one next action makes sense, offer that action and stopping. Never manufacture a second project. For an optional next-step button keep the request within 500 characters, on one line, without a leading slash. Never repeat a choice already on a card."#;
+
+const GUIDE_EVIDENCE: &str = r#"Separate observations, worker claims and remaining checks. Use task_list for the current criteria, agent_status for a visible worker's report and history_read for earlier messages in this conversation when available. Search by literal query. Use the returned before cursor to page back, or seq and byte offset for one record. If the record cannot be found, say what you could not establish.
+
+If a worker reports a push with no matching revision evidence, request a read-only comparison against the requested remote first. Do not push again. If an owner message changes scope, revise only the affected criteria. Keep unrelated tasks and pending questions intact. A worker marked reported by a person can have no final report."#;
+
+const GUIDE_NOTES: &str = r#"Use memory_read with document set to index, instructions or a topic from memory_list. For memory_update supply previous exactly without its date and the corrected fact. For memory_forget supply the exact undated fact. Before using memory_write read the document and preserve unrelated material. Empty text deletes it. Never turn a past button press into a standing rule.
+
+Give mindmap_create a title up to 120 characters and an outline of Markdown headings or bullets with two spaces per nested level. Use at most 499 nodes below the title. Omit code fences, paths and secrets."#;

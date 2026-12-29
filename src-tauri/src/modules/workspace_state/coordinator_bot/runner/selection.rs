@@ -191,7 +191,8 @@ impl Writer {
     ) -> Result<ChatReply, String> {
         let mut snapshot = self.idle_snapshot(c)?;
         let policy = policy(host, c, engine, model)?;
-        let work = host.work(c)?;
+        let mut work = host.work(c)?;
+        work.follow = self.wake.open_ends();
         let (digest, notes) = self.memory.snapshot(c, host)?;
         let floor = if self.memory.external(&digest) {
             snapshot.change.revision
