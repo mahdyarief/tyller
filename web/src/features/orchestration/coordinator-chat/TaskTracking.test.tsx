@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { coordinatorReply } from "../tests/fixtures/coordinator";
 import type { WorkerSession } from "../WorkerPanel";
 import { record } from "./fixtures";
-import type { HistoryEntry } from "./history";
+import { type HistoryEntry, rows, untracked } from "./history";
 import { trackedTask } from "./TaskTracking";
 import { WorkerPermission } from "./WorkerPermission";
 
@@ -82,4 +82,31 @@ it("fits any request into the limits of a task", () => {
   const { title, note } = trackedTask(`\u202e${"😀".repeat(300)}`);
   expect([[...title].length, [...note].length]).toEqual([80, 240]);
   expect(trackedTask("Fix it")).toEqual({ title: "Fix it", note: "" });
+});
+
+it("offers to track an interrupted request until it has a task", async () => {
+  const message = (text: string, source = "desktop", request = "one") => ({
+    ...record(1, ""), source, request, item: { kind: "user" as const, text, fingerprint: "" },
+  });
+  const stop = { ...record(9, ""), item: { kind: "turn" as const, state: "uncertain" as const, reason: "restart" } };
+  const receipt = (operation: string, text: string, success = true) => ({
+    ...record(2, ""), source: "tool", item: { kind: "effectEnded" as const, operation, receipt: text, success },
+  });
+  const offered = (...records: Parameters<typeof rows>[0]) =>
+    untracked(rows(records).find((row) => row.user !== undefined)!);
+  const fix = message("Fix the parser");
+  expect(offered(fix, stop)).toBe(true);
+  expect(offered(fix, receipt("task_create", '{"task":7}', false), stop)).toBe(true);
+  expect(offered(fix, receipt("agent_list", "{}"), receipt("shell", "text"), stop)).toBe(true);
+  expect(offered(fix, receipt("task_create", '{"task":7}'), stop)).toBe(false);
+  // An owner question is shown as its own row, but still names the task.
+  expect(offered(fix, receipt("ask_owner", '{"task":7,"revision":2,"question":"Which?"}'), stop)).toBe(false);
+  expect(offered(message("Is it green?"), stop)).toBe(false);
+  expect(offered(message("Fix it", "automatic"), stop)).toBe(false);
+  expect(offered(message("Fix it", "desktop", "answer/7/2"), stop)).toBe(false);
+
+  const send = vi.fn(async () => ({ added: 12 }));
+  mount(enabled, { ...entry("restart"), state: "uncertain" }, 1, send);
+  fireEvent.click(screen.getByText("Track as task"));
+  await screen.findByText(/Tracked as task #\s*12/);
 });

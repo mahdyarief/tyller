@@ -3,7 +3,7 @@ import { Button } from "@/ui/button";
 import { createSignal, Show } from "solid-js";
 import { errorText } from "../approveGroup";
 import type { WorkerSession } from "../WorkerPanel";
-import type { HistoryEntry } from "./history";
+import { type HistoryEntry, untracked } from "./history";
 
 // The host refuses control and direction characters in a title or note.
 function clip(text: string, max: number) {
@@ -18,7 +18,7 @@ export function trackedTask(request: string) {
   return { title, note: note === title ? "" : note };
 }
 
-/** Says when the Coordinator cannot record tasks, and offers to track a reply the host marked. */
+/** Says when the Coordinator cannot record tasks, and offers to track a request that has none. */
 export function TaskTracking(props: {
   access: ChatAccess_Serialize;
   session?: WorkerSession;
@@ -32,9 +32,8 @@ export function TaskTracking(props: {
   let pending = false;
   const [saved, setSaved] = createSignal<{ turn: string; task: number }>();
   const [error, setError] = createSignal<{ turn: string; text: string }>();
-  // The host marks only a completed turn, so its reason is enough.
   const turn = () =>
-    (props.latest?.reason === "untracked" && props.latest.user?.trim() && props.latest.record.turn) || undefined;
+    (props.latest?.user?.trim() && untracked(props.latest) && props.latest.record.turn) || undefined;
   // The host forgets request ids when it restarts, the task list does not.
   const known = () => {
     const row = props.latest;

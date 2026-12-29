@@ -77,6 +77,20 @@ function recovery(reason: string | null | undefined, agent: string) {
   }
 }
 
+// The last stop decides the wording: as the current state, then as the cause
+// once the reply ran again. An old host stored no reason for its time limit.
+function stopped(row: HistoryEntry, agent: string) {
+  const stop = row.events.filter(({ item }) =>
+    item.kind === "turn" && item.state === "uncertain" && item.reason !== "image_unavailable").at(-1);
+  const reason = stop?.item.kind === "turn" ? stop.item.reason : null;
+  if (reason === "engine_silent")
+    return [`${agent} was silent for 30 minutes, so Tyller stopped this reply.`, `${agent} was silent for 30 minutes`];
+  if (reason === "engine_exit") return [`${agent} closed during this reply.`, `${agent} closed`];
+  if (reason === "restart" || stop?.source === "restart")
+    return ["Tyller restarted during this reply.", "Tyller restarted"];
+  return ["This reply stopped before it finished.", "an interruption"];
+}
+
 function Progress(props: {
   agent: string;
   row: HistoryEntry;
@@ -245,17 +259,12 @@ export function HistoryRow(
     if (!worker || (row().report && row().status !== "question")) return false;
     return reviewing(props.session?.key, worker.task, worker.run);
   };
-  // The last stop decides the wording, also after the reply continued.
   const stopNotice = () => {
-    const reasons = row().events.flatMap(({ item }) => item.kind === "turn" && item.state === "uncertain" ? [item.reason] : []);
-    if (reasons.at(-1) === "engine_silent")
-      return `${agent()} was silent for 30 minutes, so Tyller stopped this reply${continued() ? " and continued it" : ""}.`;
-    return continued()
-      ? "Tyller stopped during this reply and continued it."
-      : "Tyller stopped while this reply was in progress.";
+    const [now, cause] = stopped(row(), agent());
+    if (row().state === "uncertain") return now;
+    return `${row().state === "running" ? "Continuing" : "Continued"} after ${cause}.`;
   };
   const queued = () => row().state === "queued" && row().user !== undefined && !row().answer;
-  const continued = () => row().continued && row().state !== "running" && row().state !== "uncertain";
   const waiting = () => !queued() &&
     (!row().answer || !!props.activity || !!row().partial) &&
     (row().state === "queued" ||
@@ -350,7 +359,7 @@ export function HistoryRow(
       <Show when={row().state === "uncertain" || row().continued}>
         <div class="flex flex-wrap items-center gap-2 text-xs text-koma-dim">
           <span>{stopNotice()}</span>
-          {row().state === "running" ? "Continuing. Your message was not sent again."
+          {row().state === "running" ? "Your message was not sent again."
             : row().state === "uncertain" && !row().previousFailure && <>
               {/^(image_unavailable|effect_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(row().reason ?? "") && explanation()}
               {props.resume && row().record.turn &&

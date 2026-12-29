@@ -126,6 +126,13 @@ impl Writer {
                 input.push_str("\nCheck unfinished operation: ");
                 input.push_str(&format!("{effect:?}"));
             }
+            let answer = r
+                .request
+                .as_deref()
+                .is_some_and(|id| id.starts_with("answer/"));
+            if policy.mcp && review.is_none() && r.source != "automatic" && !answer {
+                input.push_str(&self.continued_task(turn, r.seq));
+            }
             if input.len() > INPUT_BYTES {
                 return Err(BLOCKED.into());
             }

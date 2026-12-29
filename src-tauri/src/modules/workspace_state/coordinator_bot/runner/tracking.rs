@@ -127,27 +127,44 @@ impl Writer {
         // An answer belongs to the task that asked.
         if request.starts_with("answer/")
             || !accepted(&text, reply, edited)
-            || self.has_task(&job.key.turn, job.seq)?
+            || self.task_of(&job.key.turn, job.seq)?.is_some()
         {
             return Ok(None);
         }
         Ok(Some(UNTRACKED.into()))
     }
 
-    fn has_task(&self, turn: &str, first: u64) -> Result<bool, String> {
+    /// What a continued turn is told about its task. The turn may have begun
+    /// before the task rules existed, and its input no longer holds the request.
+    pub(super) fn continued_task(&self, turn: &str, first: u64) -> String {
+        match self.task_of(turn, first) {
+            Ok(Some(task)) => format!("\nThis request belongs to task #{task}. Reuse it."),
+            Ok(None) => {
+                "\nNo task is recorded for this request (Goal). Unless it is a plain question, \
+                first reuse its open task or create one with doneMeans, then continue."
+                    .into()
+            }
+            // The task rules still apply without this hint.
+            Err(_) => String::new(),
+        }
+    }
+
+    fn task_of(&self, turn: &str, first: u64) -> Result<Option<u64>, String> {
         let mut before = None;
         loop {
             let page = self.journal.page(before)?;
-            if page
+            let task = page
                 .records
                 .iter()
-                .any(|r| r.turn.as_deref() == Some(turn) && bound_task(r).is_some())
-            {
-                return Ok(true);
+                .rev()
+                .filter(|r| r.turn.as_deref() == Some(turn))
+                .find_map(bound_task);
+            if task.is_some() {
+                return Ok(task);
             }
             before = page.next_before.filter(|seq| *seq > first);
             if before.is_none() {
-                return Ok(false);
+                return Ok(None);
             }
         }
     }

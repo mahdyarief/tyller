@@ -175,7 +175,8 @@ fn restart_probe_runner_boundaries() {
     }
 }
 
-fn interrupted(f: &Fixture, request: &str, stop: bool) {
+/// The turn is interrupted once the returned writer is dropped.
+fn interrupted(f: &Fixture, request: &str, stop: bool) -> (Writer, String) {
     let c = f.context(false);
     let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
     let (ChatReply::Accepted { turn, .. }, _) = w
@@ -208,6 +209,7 @@ fn interrupted(f: &Fixture, request: &str, stop: bool) {
         )
         .unwrap();
     }
+    (w, turn)
 }
 
 #[test]
@@ -230,6 +232,70 @@ fn restart_claim_is_scoped_and_includes_open_effects() {
     let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
     w.restore_jobs(&*f).unwrap();
     assert!(w.queue.is_empty());
+}
+
+#[test]
+fn a_continued_turn_is_told_its_task() {
+    // (task tools on, a task receipt exists, expected hint)
+    for (mcp, bound, hint) in [
+        (true, false, Some("No task is recorded for this request")),
+        (true, true, Some("belongs to task #7. Reuse it")),
+        (false, false, None),
+    ] {
+        for restart in [true, false] {
+            let f = Fixture::new();
+            if mcp {
+                fs::write(f.dir.path().join("mcp"), "").unwrap();
+            }
+            let c = f.context(false);
+            let open = || Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+            let (mut w, turn) = interrupted(&f, "first", false);
+            if bound {
+                let operation = String::from("task_create");
+                for item in [
+                    ChatItem::EffectStarted {
+                        operation: operation.clone(),
+                    },
+                    ChatItem::EffectEnded {
+                        operation,
+                        receipt: Some(r#"{"task":7}"#.into()),
+                        success: true,
+                    },
+                ] {
+                    w.append(Some(&turn), item, Durability::Sync).unwrap();
+                }
+            }
+            drop(w);
+            let mut w = open();
+            if restart {
+                w.restore_jobs(&*f).unwrap();
+            } else {
+                w.continue_reply(&*f, Some((f.context(false), &turn)))
+                    .unwrap();
+            }
+            let mut job = w.queue.pop_front().unwrap();
+            w.prepare(&*f, &mut job).unwrap();
+            assert_eq!(job.input.contains(" task is recorded"), mcp && !bound);
+            assert_eq!(job.input.contains("belongs to task"), bound);
+            assert!(hint.is_none_or(|text| job.input.contains(text)));
+            // The rules and the original request come along with the hint.
+            let rules = crate::modules::agent_adapters::reach::TASK_RULES;
+            assert_eq!(job.extra.contains(rules), mcp);
+            assert!(job.extra.contains("Goal: ") && job.extra.contains("Review task 7"));
+        }
+    }
+}
+
+#[test]
+fn a_turn_continued_after_silence_is_marked_when_it_ends_without_a_task() {
+    let f = Fixture::new();
+    fs::write(f.dir.path().join("mcp"), "").unwrap();
+    f.send(false, "one", "fix the silent login");
+    f.idle();
+    let page = f.snapshot(false).page;
+    assert_eq!(f.starts.load(SeqCst), 2);
+    assert!(page.records.iter().any(|r| matches!(&r.item,
+        ChatItem::Turn { state: TurnState::Completed, reason: Some(reason), .. } if reason == "untracked")));
 }
 
 #[test]
@@ -422,11 +488,18 @@ fn manual_continue_after_clear_keeps_its_own_goal_and_cannot_seed_the_new_chat()
     assert!(!job.extra.contains("Review task 7") && !job.extra.contains("old followup"));
 }
 
+pub(super) fn policy(dir: &std::path::Path) -> context::Policy {
+    context::Policy {
+        mcp: dir.join("mcp").exists(),
+        ..Default::default()
+    }
+}
+
 pub(super) fn intercept(job: &Job, dir: &std::path::Path) -> Option<Box<dyn Stream>> {
     if kill_at_launch(job) {
         kill_self();
     }
-    let silent = job.input == "silent" || (job.continuing && dir.join("mute").exists());
+    let silent = job.input.contains("silent") || (job.continuing && dir.join("mute").exists());
     silent.then(|| Box::new(Silent(false)) as Box<dyn Stream>)
 }
 

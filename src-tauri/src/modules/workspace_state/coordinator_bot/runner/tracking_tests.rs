@@ -86,7 +86,7 @@ fn a_receipt_binds_the_turn_to_its_task_across_pages() {
     };
     for item in [receipt(false, r#"{"task":7}"#), receipt(true, "{}")] {
         w.append(Some(&turn), item, Durability::Sync).unwrap();
-        assert!(!w.has_task(&turn, 1).unwrap());
+        assert_eq!(w.task_of(&turn, 1).unwrap(), None);
     }
     w.append(
         Some("other"),
@@ -94,12 +94,12 @@ fn a_receipt_binds_the_turn_to_its_task_across_pages() {
         Durability::Sync,
     )
     .unwrap();
-    assert!(!w.has_task(&turn, 1).unwrap());
+    assert_eq!(w.task_of(&turn, 1).unwrap(), None);
     w.append(
         Some(&turn),
         receipt(true, r#"{"task":7}"#),
         Durability::Sync,
     )
     .unwrap();
-    assert!(w.has_task(&turn, 1).unwrap());
+    assert_eq!(w.task_of(&turn, 1).unwrap(), Some(7));
 }

@@ -85,7 +85,7 @@ impl Host for Fixture {
         vec![ChatEngine::Claude, ChatEngine::Codex]
     }
     fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
-        Ok(Default::default())
+        Ok(restart_tests::policy(self.dir.path()))
     }
     fn work(&self, c: &Context) -> Result<context::Work, String> {
         let workers = self

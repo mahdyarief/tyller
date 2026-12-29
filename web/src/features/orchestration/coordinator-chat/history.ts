@@ -136,6 +136,28 @@ export function visible(records: ChatRecord_Serialize[]) {
   );
 }
 
+// Any tool receipt with a task number binds the turn to that task.
+function bound(item: ChatItem_Serialize) {
+  if (item.kind !== "effectEnded" || !item.success || !item.receipt) return false;
+  try {
+    return Number.isInteger(JSON.parse(item.receipt)?.task);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A request that ended without a task. The host marks a completed turn. An
+ * interrupted one keeps the reason it stopped, so its receipts decide.
+ */
+// shortcut: only a final "?" tells a question here, the host reads the words
+// too. Let the host mark interrupted turns if the offer shows on questions.
+export function untracked({ state, reason, record, user, tracked }: HistoryEntry) {
+  if (state !== "uncertain") return reason === "untracked";
+  return !tracked && record.source !== "automatic" &&
+    !record.request?.startsWith("answer/") && !user?.trim().endsWith("?");
+}
+
 type RecordItem = ChatRecord_Serialize;
 type Worker = Extract<ChatItem_Serialize, { kind: "worker" }>;
 type Turn = Extract<ChatItem_Serialize, { kind: "turn" }>;
@@ -160,6 +182,7 @@ export type HistoryEntry = {
   answeredAt?: number;
   previousFailure?: boolean;
   continued?: boolean;
+  tracked?: boolean;
   worker?: Worker;
   title?: string;
   status?: string;
@@ -210,10 +233,12 @@ export function rows(records: RecordItem[]) {
       taskByRun.set(item.run, item.task);
   }
   const asks = new Map<string, NonNullable<HistoryEntry["ask"]>>();
+  const tracked = new Set<string>();
   let lastTurn: HistoryEntry | undefined;
   let interrupted: HistoryEntry | undefined;
   for (const record of visible(records)) {
     const { seq, item, turn } = record;
+    if (turn && bound(item)) tracked.add(turn);
     if (record.source === "tool" && item.kind === "effectEnded" && ["task_update", "ask_owner"].includes(item.operation) && item.success && item.receipt) {
       try {
         const ask = JSON.parse(item.receipt);
@@ -278,6 +303,7 @@ export function rows(records: RecordItem[]) {
       row.events.push(record);
   }
   for (const row of result) {
+    if (tracked.has(row.record.turn ?? "")) row.tracked = true;
     if (row.state === "failed" || row.state === "uncertain" || row.state === "cancelled")
       row.previousFailure = row !== (row.state === "uncertain" ? interrupted : lastTurn);
     if (row.answer) {
