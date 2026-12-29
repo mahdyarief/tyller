@@ -7,7 +7,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     if op == "ask_owner" {
         return Some(json!({
             "name": op,
-            "description": "Ask the owner for a decision and stop. Send choices as buttons and recommended as an exact label. Supply task for existing work. Otherwise this creates a task, optionally with title and doneMeans.",
+            "description": "Ask the owner one decision only they can make. Start independent authorized work first, then pause only what depends on the answer. Send 2-4 real choices as buttons, best first, recommended as its exact label and why in context. Omit choices for a missing fact. Supply task for existing work: a new question replaces its open one. Otherwise this creates a task, optionally with title and doneMeans.",
             "inputSchema": {
                 "type":"object", "additionalProperties":false,
                 "required":["context","question"],
@@ -52,6 +52,9 @@ fn only_the_private_catalog_offers_owner_decisions() {
         json!(["context", "question"])
     );
     assert_eq!(ask["inputSchema"]["properties"]["choices"]["maxItems"], 4);
+    let description = ask["description"].as_str().unwrap();
+    assert!(description.contains("independent authorized work first"));
+    assert!(description.contains("exact label") && !description.contains("and stop"));
     for field in ["name", "brief", "question", "choices", "recommended"] {
         for op in ["task_create", "task_update"] {
             let schema = catalog_tool(op, true).unwrap();

@@ -9,7 +9,9 @@ pub(super) fn rules(policy: &context::Policy) -> String {
         text.push_str(TASK_RULES);
         text.push(' ');
         text.push_str(NEXT_STEP_RULE);
-        text.push_str(" Tools: task_create, agent_assign, agent_spawn, task_update (done needs result, checks and gaps), ask_owner for decisions. Never poll.");
+        text.push(' ');
+        text.push_str(context::DECISION_RULE);
+        text.push_str(" Tools: task_create, agent_assign, agent_spawn, task_update (done needs result, checks and gaps), ask_owner. Never poll.");
     } else {
         text.push_str(" Tasks and workers are off: do the work yourself and never say it is tracked. To request workers, end with [[worker-permission]] on its own line.");
     }
