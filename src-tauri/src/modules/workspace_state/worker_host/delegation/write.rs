@@ -241,6 +241,17 @@ pub(super) fn apply(
                 };
                 if pane.is_none() {
                     let old = tasklists.task(&meta.id, task_id).ok_or("not_found")?;
+                    if old.status.is_closed() && !args["nextSteps"].is_null() {
+                        // A repeat after a lost receipt must not ask a second time.
+                        if let Some(next) = super::super::super::task_list::next_after(
+                            tasklists.tasks(&meta.id),
+                            task_id,
+                        ) {
+                            return Err(format!(
+                                "task_closed: its next step is already task #{next}, ask nothing new"
+                            ));
+                        }
+                    }
                     if change.status == Some(super::super::super::task_list::Status::Done) {
                         let dropped = args["remindIn"] == 0;
                         let epoch = pref.activation_epoch.into();
@@ -282,6 +293,12 @@ pub(super) fn apply(
                 "revision":task.revision,
                 "status":task.status.as_str(),
             });
+            if !args["nextSteps"].is_null() {
+                reply["nextTask"] = json!(super::super::super::task_list::next_after(
+                    tasklists.tasks(&meta.id),
+                    task_id
+                ));
+            }
             // The model has no clock, so it gives minutes. The receipt sets the time.
             if let Some(minutes) = args["remindIn"].as_u64() {
                 let due = clock() / 1000 + minutes * 60;

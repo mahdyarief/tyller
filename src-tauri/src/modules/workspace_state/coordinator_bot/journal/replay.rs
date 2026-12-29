@@ -1,3 +1,4 @@
+use super::super::events::MISSED;
 use super::*;
 use split::split;
 use std::{
@@ -37,7 +38,10 @@ impl Index {
             return self.valid_change(r);
         }
         if let ChatItem::Closed(closure) = &r.item {
-            return r.turn.is_none() && r.request.is_none() && closure.valid();
+            return r.turn.is_none()
+                && r.request.is_none()
+                && closure.valid()
+                && (r.seq != 0 || r.source != MISSED || self.missed(closure.task, r.timestamp_ms));
         }
         let Some(t) = r.turn.as_ref() else {
             return matches!(&r.item, ChatItem::Worker {run,task,summary}
@@ -139,6 +143,9 @@ impl Index {
                 self.choices.remembered.insert(r.engine, r.model.clone());
             }
             _ => (),
+        }
+        if let ChatItem::Closed(closure) = &r.item {
+            self.closed.insert(closure.task, r.timestamp_ms);
         }
         self.positions.insert(r.seq, pos);
         let Some(turn) = &r.turn else {

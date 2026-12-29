@@ -32,6 +32,19 @@ impl Task {
         self.status == Status::NeedsYou
             && self.decision.as_ref().is_some_and(|d| d.answer.is_none())
     }
+
+    /// The last judgment of the result, never the worker's own claim.
+    pub fn verdict(&self) -> Option<&'static str> {
+        if self.checked {
+            return Some("checked");
+        }
+        let asked = self.decision.as_ref().filter(|d| d.confirm)?;
+        Some(match asked {
+            d if d.closed => "accepted",
+            d if d.answer.is_some() => "changes_requested",
+            _ => "met_not_confirmed",
+        })
+    }
 }
 
 impl Change {
@@ -77,6 +90,12 @@ impl Change {
         }
         Ok(())
     }
+}
+
+/// The task that holds the next-step decision of a finished one.
+pub fn next_after(tasks: &[Task], id: u32) -> Option<u32> {
+    let from = |t: &&Task| t.decision.as_ref().and_then(|d| d.next) == Some(id);
+    tasks.iter().find(from).map(|t| t.id)
 }
 
 /// One linked decision for the new work that a finished task offers.

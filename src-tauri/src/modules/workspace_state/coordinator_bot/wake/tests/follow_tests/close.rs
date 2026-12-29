@@ -14,6 +14,7 @@ fn closed(task: u32) -> ChatItem {
         result: "4 files, checksums match. Not checked: Windows".into(),
         links: vec!["https://github.com/o/r/pull/12".into()],
         verdict: None,
+        report: None,
         follow_up: None,
     })
 }

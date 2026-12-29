@@ -216,6 +216,8 @@ struct Index {
     #[serde(skip)]
     engine: Option<ChatEngine>,
     #[serde(skip)]
+    closed: HashMap<u32, u64>,
+    #[serde(skip)]
     mapped_turn: Option<String>,
     active: Option<String>,
     latest: Option<TurnState>,
