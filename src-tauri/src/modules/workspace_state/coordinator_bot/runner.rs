@@ -273,7 +273,7 @@ impl Writer {
                     false,
                 ));
             }
-            ChatAction::AnswerTask { .. } => self.change.generation,
+            ChatAction::Look(_) | ChatAction::AnswerTask { .. } => self.change.generation,
             ChatAction::AddImage { generation, .. }
             | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }

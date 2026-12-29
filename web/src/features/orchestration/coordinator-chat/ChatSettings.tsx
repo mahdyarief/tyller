@@ -17,11 +17,10 @@ export type LookEdit =
 
 export type LookControls = {
   wake?: WakeStatus_Serialize;
-  tasks?: readonly { id: number; revision: number }[];
+  tasks?: () => readonly { id: number; revision: number }[] | undefined;
   request: (action: { kind: "look"; edit: LookEdit }) => Promise<unknown>;
   refresh: () => void;
-  draft: () => string;
-  setDraft: (text: string) => void;
+  edit: (text: string) => void;
   openTasks?: () => void;
 };
 
@@ -30,7 +29,7 @@ const when = (seconds: number) =>
 
 // A task that changed or closed since the look makes its suggestion stale.
 function currentOffers(look?: LookControls) {
-  const tasks = look?.tasks;
+  const tasks = look?.tasks?.();
   return look?.wake?.look?.offers.filter(
     (offer) => !tasks || tasks.some((t) => t.id === offer.task && t.revision === offer.revision),
   ) ?? [];
@@ -64,9 +63,10 @@ export function LookSettings(props: LookControls & { close: () => void }) {
     }
   }
   function draft(offer: LookOffer) {
-    const old = props.draft();
-    props.setDraft(old.trim() ? `${old}\n\n${offer.request}` : offer.request);
+    const { edit } = props;
     props.close();
+    // The dialog gives up focus as it closes. Move to the message box after that.
+    setTimeout(() => edit(offer.request));
   }
   onSettled(() => props.refresh());
   // A look adds nothing to the chat, so no change event announces its end.

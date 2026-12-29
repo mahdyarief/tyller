@@ -472,3 +472,28 @@ fn agents_that_pick_their_own_tools_are_refused() {
     assert!(edit(&mut w, &h, &c, LookEdit::Now {}).unwrap().is_none());
     assert!(w.wake.spent.is_empty());
 }
+
+#[test]
+fn the_chat_action_needs_an_enabled_space_and_a_manager() {
+    let action = |edit: Value| -> ChatAction {
+        serde_json::from_value(json!({"kind":"look","edit":edit})).unwrap()
+    };
+    let edits = [
+        json!({"kind":"now"}),
+        json!({"kind":"set","enabled":true,"focus":""}),
+        json!({"kind":"dismiss","task":1,"revision":1}),
+    ];
+    for action in edits.map(action) {
+        assert!(!space_allows(None, &action));
+        let mut grant = OrchestrationGrant {
+            view: true,
+            assign: true,
+            ..Default::default()
+        };
+        assert!(!permitted(&grant, &action));
+        grant.manage = true;
+        assert!(permitted(&grant, &action));
+    }
+    let extra = json!({"kind":"look","edit":{"kind":"now","command":"ls"}});
+    assert!(serde_json::from_value::<ChatAction>(extra).is_err());
+}

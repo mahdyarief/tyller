@@ -68,6 +68,7 @@ fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
         | ChatAction::ContinueWorker { .. }
         | ChatAction::ConfigureWake { .. }
         | ChatAction::AssignWake { .. }
+        | ChatAction::Look(_)
         | ChatAction::Policy { .. } => pref.is_some_and(|p| p.enabled),
         _ => pref.is_none_or(|p| p.enabled),
     }
@@ -78,6 +79,8 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
         && match action {
             ChatAction::Archive {} => false,
             ChatAction::Policy { .. } => grant.manage && grant.approve && grant.assign,
+            // The look itself also asks for assign before it starts or turns on.
+            ChatAction::Look(_) => grant.manage,
             ChatAction::ReadImage { .. }
             | ChatAction::Snapshot {}
             | ChatAction::Updates { .. }
@@ -212,7 +215,10 @@ pub(crate) async fn dispatch(
                 ))
             })?;
         access::check(&app, &context, &request.action)?;
-        let mut reply = runner::execute(&app, context, request.action)?;
+        let mut reply = match request.action {
+            ChatAction::Look(edit) => runner::wake::look(&app, context, edit)?,
+            action => runner::execute(&app, context, action)?,
+        };
         if let ChatReply::Snapshot {
             access: Some(access),
             ..

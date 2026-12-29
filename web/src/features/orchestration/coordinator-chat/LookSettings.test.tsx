@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 import type { LookStatus_Serialize as LookStatus } from "@/core/bindings";
-import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
+import { CoordinatorChat } from "../CoordinatorChat";
 import { ChatSettings, type LookControls, LookSettings } from "./ChatSettings";
+import { reply } from "./fixtures";
+
+const chat = vi.hoisted(() => vi.fn());
+vi.mock("@/core/bindings", () => ({ commands: { coordinatorChat: chat } }));
+vi.mock("@/core/state", () => ({ useTopic: () => ({}), useStateStreamToken: () => () => "open" }));
 
 afterEach(cleanup);
 const offer = { task: 4, revision: 2, title: "<b>Review</b> the fix", why: "Quiet for 9 days", request: "Please review task 4" };
@@ -13,8 +19,7 @@ function controls(look: Partial<LookStatus> = {}, canManage = true): LookControl
     wake: { enabled: false, paused: null, hourly: 12, daily: 48, hourUsed: 3, dayUsed: 50, canManage, look: { ...base, ...look } },
     request: vi.fn().mockResolvedValue({ kind: "changed" }),
     refresh: vi.fn(),
-    draft: () => "",
-    setDraft: vi.fn(),
+    edit: vi.fn(),
     openTasks: vi.fn(),
   };
 }
@@ -50,21 +55,15 @@ it("looks once by hand and reports a refusal", async () => {
   expect(request).toHaveBeenCalledExactlyOnceWith({ kind: "look", edit: { kind: "now" } });
 });
 
-it("opens a draft, never sends, and keeps hostile text as text", () => {
-  const { setDraft, request, close, openTasks } = panel({ offers: [offer] });
+it("opens a draft, never sends, and keeps hostile text as text", async () => {
+  const { edit, request, close, openTasks } = panel({ offers: [offer] });
   expect(screen.getByText("<b>Review</b> the fix")).toBeTruthy();
   fireEvent.click(screen.getByText("Edit as draft"));
-  expect(setDraft).toHaveBeenCalledExactlyOnceWith("Please review task 4");
+  await waitFor(() => expect(edit).toHaveBeenCalledExactlyOnceWith("Please review task 4"));
   expect(close).toHaveBeenCalledOnce();
   expect(request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText(/Task #/));
   expect(openTasks).toHaveBeenCalledOnce();
-});
-
-it("keeps what the person already typed", () => {
-  const { setDraft } = panel({ offers: [offer] }, { draft: () => "My own words" });
-  fireEvent.click(screen.getByText("Edit as draft"));
-  expect(setDraft).toHaveBeenCalledExactlyOnceWith("My own words\n\nPlease review task 4");
 });
 
 it("dismisses a suggestion at its revision", async () => {
@@ -74,7 +73,7 @@ it("dismisses a suggestion at its revision", async () => {
 });
 
 it("hides a suggestion whose task changed or closed", () => {
-  panel({ offers: [offer, { ...offer, task: 5, title: "Closed" }] }, { tasks: [{ id: 4, revision: 3 }] });
+  panel({ offers: [offer, { ...offer, task: 5, title: "Closed" }] }, { tasks: () => [{ id: 4, revision: 3 }] });
   expect(screen.queryByText("Edit as draft")).toBeNull();
 });
 
@@ -121,4 +120,23 @@ it("offers the panel from the chat settings only when the host supports it", asy
   fireEvent.click(screen.getByLabelText("Chat settings"));
   fireEvent.click(await screen.findByText("1 waiting"));
   expect(await screen.findByText("Edit as draft")).toBeTruthy();
+});
+
+it("runs from the chat and adds the suggestion to the message being typed", async () => {
+  const status = { ...controls({ offers: [offer] }).wake, look: { ...base, offers: [offer] } };
+  chat.mockImplementation(async ({ action }) => action.kind === "look" ? { kind: "changed" } : { ...reply(), wake: status });
+  render(() => <CoordinatorChat spaceId="look" activationEpoch={4} />);
+  const input = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+  fireEvent.input(input, { target: { value: "My own words" } });
+  fireEvent.click(screen.getByLabelText("Chat settings"));
+  fireEvent.click(await screen.findByText("Look around…"));
+  const dialog = within(await screen.findByRole("dialog", { name: "Look around" }));
+  fireEvent.click(dialog.getByText("Look now"));
+  await waitFor(() => expect(chat).toHaveBeenCalledWith(expect.objectContaining({ action: { kind: "look", edit: { kind: "now" } } })));
+  fireEvent.click(dialog.getByText("Edit as draft"));
+  await waitFor(() => expect(input.value).toBe("My own words\n\nPlease review task 4"));
+  await waitFor(() => expect(document.activeElement).toBe(input));
+  // A copy without a role stays for the exit animation.
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(chat.mock.calls.some(([{ action }]) => action.kind === "sendMessage")).toBe(false);
 });

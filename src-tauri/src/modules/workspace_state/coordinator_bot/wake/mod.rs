@@ -2,10 +2,6 @@ use super::*;
 use serde::{Deserialize, Serialize};
 mod answers;
 mod look;
-#[allow(
-    unused_imports,
-    reason = "Hooked up by the chat action named in the report"
-)]
 pub(in super::super) use look::look;
 mod scheduler;
 pub(crate) use scheduler::recheck;

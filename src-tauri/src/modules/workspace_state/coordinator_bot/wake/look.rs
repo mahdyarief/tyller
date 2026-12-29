@@ -8,10 +8,6 @@ mod turn;
 use clock::{next_slot, offset, DAY};
 pub(super) use clock::{phase, Phase};
 pub(super) use turn::launch;
-#[allow(
-    unused_imports,
-    reason = "Hooked up by the chat action named in the report"
-)]
 pub(in super::super::super) use turn::look;
 
 const NEGLECTED_DAYS: u64 = 7;
@@ -388,7 +384,7 @@ impl Writer {
             && host.current(&t.context, &manage(true))
     }
 
-    fn settle(
+    fn look_settle(
         &mut self,
         host: &dyn Host,
         t: &Ticket,

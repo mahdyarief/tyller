@@ -79,7 +79,7 @@ pub(super) fn run(
     };
     let Ok(mut guard) = slot.lock() else { return };
     let Some(w) = guard.as_mut() else { return };
-    if w.settle(host, t, reply).is_err() {
+    if w.look_settle(host, t, reply).is_err() {
         log::warn!("Could not save the result of a look");
     }
     let (space, change) = (w.space.clone(), w.change.clone());
@@ -101,10 +101,6 @@ pub(in super::super) fn launch(app: AppHandle, slot: Slot, host: Arc<dyn Host>, 
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "Called by the chat action that the report lists as a hookup"
-)]
 pub(in super::super::super::super) fn look(
     app: &AppHandle,
     c: Context,

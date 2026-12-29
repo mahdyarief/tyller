@@ -306,14 +306,13 @@ function Conversation(props: CoordinatorChatProps) {
           <ChatSettings
             active={active()}
             controls={props.controls}
+            look={{ ...next, wake: wake(), openTasks: props.toggleTasks }}
             memory={() => memory.open("index")}
             setup={active() && canSend() && needsSetup(access()) ? () => setSetup(true) : undefined}
             advanced={() => (
               <>
-                <Show when={!active() || !(snapshot()?.available || wake()?.enabled)}>
-                  <p>Connect an available agent to manage advanced settings.</p>
-                </Show>
-                <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
+                <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}
+                  fallback={<p>Connect an available agent to manage advanced settings.</p>}>
                   {(status) => (
                     <WakeSettings
                       status={status()}
