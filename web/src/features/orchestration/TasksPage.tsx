@@ -3,11 +3,12 @@ import { Disclosure } from "@/ui/disclosure";
 import { For, Match, Show, Switch } from "solid-js";
 import TaskRow, { TaskItemRow } from "./TaskRow";
 import { statusLabel } from "./TaskStatus";
+import { TaskSuggestions } from "./TaskSuggestions";
 import { createTaskEntries } from "./taskEntries";
 import type { TasksPageProps } from "./taskListState";
 import { createTaskListState, rowKey } from "./taskListState";
 import { maintainTaskOrder } from "./taskOrder";
-import type { TaskStatus } from "./WorkerPanel";
+import type { TaskItem, TaskStatus } from "./WorkerPanel";
 import WorkerWorktrees from "./WorkerWorktrees";
 
 export default function TasksPage(props: TasksPageProps) {
@@ -20,6 +21,15 @@ export default function TasksPage(props: TasksPageProps) {
   const hasWork = () => hasTaskList()
     ? liveTasks().length > 0
     : !!(session.runs().length || session.catalog()?.finished?.length);
+  const showTask = ({ id, status }: TaskItem) => {
+    if (status === "planned") setPlannedLimit((limit) => Math.max(limit, liveTasks().length));
+    openRow(id);
+    setTimeout(() => {
+      const row = taskState.listRef?.querySelector(`[data-task-id="${id}"]`);
+      row?.scrollIntoView?.({ block: "nearest" });
+      row?.querySelector<HTMLElement>("button[aria-expanded]")?.focus({ preventScroll: true });
+    });
+  };
   return (
     <section aria-label="Tasks" class="flex min-w-0 flex-col gap-3">
       <Show when={session.catalog() && !hasWork()}>
@@ -63,6 +73,7 @@ export default function TasksPage(props: TasksPageProps) {
           </For>
         }
       >
+        <TaskSuggestions session={session} onOpen={showTask} />
         <Show when={liveTasks().length > 0}>
           <div role="status" aria-live="polite" class="sr-only">
             {needsSpoken()}
