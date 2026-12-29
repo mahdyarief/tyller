@@ -233,6 +233,11 @@ impl Workers {
         let live = newer.filter(|id| self.live.get(*id).is_some_and(|r| !r.has_reported()));
         let next = live.last().or(claim.and_then(|c| c.successor.as_ref()));
         if let Some(next) = next.filter(|id| *id != run) {
+            // Only the owner can give this one its prompt.
+            if let Some(mut waits) = self.waits_for_paste(space, task) {
+                waits["runId"] = json!(next);
+                return Ok(Some(waits));
+            }
             let name = self.live.get(next).map(|r| r.name.as_str());
             return Ok(Some(
                 json!({"status":"already_continued","runId":next,"name":name,"task":task}),

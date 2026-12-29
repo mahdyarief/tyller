@@ -53,6 +53,11 @@ pub(crate) enum Action {
         revision: u64,
     },
     /// The person has pasted the brief, or does not want to.
+    /// The person says that a worker they gave its prompt is finished.
+    MarkReported {
+        run_id: String,
+        revision: u64,
+    },
     DismissBrief {
         run_id: String,
         revision: u64,

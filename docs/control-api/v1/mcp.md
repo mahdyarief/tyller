@@ -333,6 +333,12 @@ shown to a caller.
 Freebuff is never ended or typed into. The next task of a free Freebuff worker
 is offered for pasting, like the first one, and its terminal goes on.
 
+A worker whose prompt the person pastes answers `agent_spawn` and `agent_assign`
+with `status: "waiting_paste"`, the whole `prompt` and `advice`. Assigning the same
+task again before the paste replaces that prompt and starts nothing. The task card
+has the prompt with a copy button, and `Mark as reported` for a worker that never
+reports by itself. A start that failed says why in `advice`.
+
 After a worker's process has exited, its coordinator can still name it in
 `agent_assign` and `task_create`, but in no other operation. The host keeps the
 last 8 such workers until orchestration is turned off, the coordinator changes,

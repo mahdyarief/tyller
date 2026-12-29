@@ -155,6 +155,20 @@ pub(super) fn apply(
     if let Some(id) = args["task"].as_u64() {
         tasklists.recall(&meta.id, id as u32)?;
     }
+    if matches!(op, "agent_spawn" | "agent_assign") {
+        let at = by_hand::Again {
+            space: &meta.id,
+            root,
+            epoch: u64::from(pref.activation_epoch),
+            owner: &owner,
+            team,
+            settings: &settings,
+            cli,
+        };
+        if let Some(reply) = by_hand::again(&at, op, args, live, tasklists, current)? {
+            return Ok(reply);
+        }
+    }
     match op {
         "task_create" if args.get("name").is_none() => {
             let title = args["title"].as_str().ok_or("invalid_params")?;
@@ -339,6 +353,10 @@ pub(super) fn apply(
                     clock(),
                 )? {
                     request["task"] = json!(id);
+                    let stored = tasklists.task(&meta.id, id).filter(|_| !new_task);
+                    let stored = stored.and_then(|t| t.done_means.as_deref());
+                    let provider = args["provider"].as_str().unwrap_or_default();
+                    by_hand::add_done_means(&mut request, provider, &settings, stored);
                     if new_task {
                         created = Some(id);
                     }

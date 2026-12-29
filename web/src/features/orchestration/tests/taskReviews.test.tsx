@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ChatAction } from "@/core/bindings";
-import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OpenCoordinator } from "../coordinatorTab";
@@ -193,4 +193,32 @@ it("calls out ten minutes without activity and nothing sooner", () => {
   expect(askNote(ask, worker({ quietSince: 600_000 })[0], 900_000)).toBe(read);
   expect(askNote(ask, worker({ quietSince: 200_000 })[0], 900_000)).toBe(`${read} No activity for 11 min.`);
   expect(askNote({ ...ask, state: "exited" }, undefined, 900_000)).toBe("The worker ended before it answered the follow-up.");
+});
+
+const byHand: Run = { runId: "r", tabId: 7, tabName: "page", provider: "freebuff", byHand: true, canReport: true,
+  canTakeover: false, status: "running", revision: 1 };
+const main = () => within(screen.getByRole("article")).getAllByRole("button")
+  .filter((button) => button.dataset.variant === "default").map((button) => button.textContent);
+
+it("keeps the paste as the one main action next to an older review and the links", async () => {
+  const setTask = mount({}, {}, [{ ...byHand, status: "waiting_paste", brief: "Check the page" }]);
+  await waitFor(() => expect(api.request).toHaveBeenCalled());
+  setTask((task) => ({ ...task, status: "needs_you", reason: "brief", links: ["https://github.com/o/r/pull/5"] }));
+  flush();
+  expect(await screen.findByRole("button", { name: /^Pull request/ })).toBeTruthy();
+  expect(screen.getByText("Waiting for paste")).toBeTruthy();
+  expect(main()).toEqual(["Copy & open tab"]);
+  expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Message Coordinator" })).toBeNull();
+});
+
+it("offers one main action for a manual worker: the open review first, else the report", async () => {
+  mount({}, {}, [byHand]);
+  expect(await screen.findByRole("button", { name: NAME })).toBeTruthy();
+  expect(main()).toEqual([NAME]);
+  cleanup();
+  pending = [];
+  mount({}, {}, [byHand]);
+  expect(await screen.findByRole("button", { name: "Mark as reported" })).toBeTruthy();
+  expect(main()).toEqual(["Mark as reported"]);
 });

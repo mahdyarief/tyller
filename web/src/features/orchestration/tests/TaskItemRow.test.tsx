@@ -9,6 +9,11 @@ import type {
   WorkerSession,
 } from "../WorkerPanel";
 
+vi.mock("@/features/agents", async (original) => ({
+  ...(await original<object>()),
+  enabledAgentProfiles: () => [{ id: "freebuff", label: "Freebuff" }],
+}));
+
 afterEach(cleanup);
 
 const run: Run = {
@@ -20,7 +25,7 @@ const run: Run = {
   report: "Output",
 };
 
-function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
+function row(change: Partial<TaskItem>, catalog: WorkerResult = {}, act = vi.fn()) {
   const focus = vi.fn();
   const [opened, setOpened] = createSignal(false);
   const onOpen = vi.fn(() => {
@@ -29,6 +34,7 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
   const session = {
     worktreeRoot: () => undefined,
     props: { focus },
+    act,
     catalog: () => catalog,
     runs: () => catalog.runs ?? [],
     focus,
@@ -257,4 +263,43 @@ it("offers no Show more for a note that fits", () => {
   const view = row({ note: "Short" });
   expect(view.getByText("Short")).toBeTruthy();
   expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+});
+
+it("asks to paste a manual agent's prompt with one main action, never as failed", () => {
+  const manual: Run = {
+    ...run, report: undefined, status: "waiting_paste", provider: "freebuff",
+    byHand: true, canReport: true, tabId: 7, brief: "Check the page",
+  };
+  const view = row({ status: "needs_you", reason: "brief" }, { runs: [manual] });
+  expect(view.getByText("Waiting for paste")).toBeTruthy();
+  expect(view.getByText(/^Paste the prompt in the Freebuff tab\. Copy the prompt, then /)).toBeTruthy();
+  expect(view.getByText("Check the page")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Copy & open tab" })).toBeTruthy();
+  expect(view.queryByText("Failed")).toBeNull();
+  expect(view.queryByRole("button", { name: "Mark as reported" })).toBeNull();
+});
+
+it("lets the owner report for a manual agent that runs", () => {
+  const manual: Run = {
+    ...run, report: undefined, status: "running", provider: "freebuff",
+    byHand: true, canReport: true, tabId: 7, revision: 3,
+  };
+  const act = vi.fn();
+  const view = row({ status: "in_progress" }, { runs: [manual] }, act);
+  expect(view.getByText(/^Freebuff may not report by itself\./)).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Mark as reported" }));
+  expect(act).toHaveBeenCalledWith({ kind: "markReported", runId: "r", revision: 3 });
+  cleanup();
+  const automatic = row({ status: "in_progress" }, { runs: [{ ...manual, canReport: undefined }] });
+  expect(automatic.queryByRole("button", { name: "Mark as reported" })).toBeNull();
+});
+
+it("shows why a manual agent could not start", () => {
+  const note = "This agent is not installed, or its program is not on PATH.";
+  const view = row(
+    { setBy: "tyller", note },
+    { finished: [{ taskId: "r", state: "failed", provider: "freebuff" }] },
+  );
+  expect(view.getByText("Failed")).toBeTruthy();
+  expect(view.getByText(note)).toBeTruthy();
 });

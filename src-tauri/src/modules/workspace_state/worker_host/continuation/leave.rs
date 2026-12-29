@@ -46,6 +46,10 @@ pub(in super::super) fn leave_run_bare(
         run.report.is_none() && now.saturating_sub(run.started_at) <= super::super::REACH_EARLY_MS;
     let notes = [
         needs_person.then(|| {
+            if run.to_paste().is_some() {
+                return "Its terminal closed before the prompt was pasted. Start it again."
+                    .to_owned();
+            }
             "Freebuff ended without a report. Check what it changed, or start it again.".to_owned()
         }),
         early.then(|| format!("Ended right after its start. It ran: {}", run.ran)),
