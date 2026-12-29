@@ -23,10 +23,13 @@ function reset(at: number | null, now: number) {
   return { text: `resets in ${duration(at - now) || "<1m"}`, exact };
 }
 
-/** The rows of one card. They share their columns, so the bars line up. */
+/** The columns of the panel. Every card and list takes them over, so all bars line up. */
+export const QUOTA_COLUMNS = "grid grid-cols-[fit-content(40%)_minmax(2rem,1fr)_auto_auto] gap-x-2";
+
+/** The rows of one card. */
 export function QuotaList(props: ParentProps) {
   return (
-    <ul class="grid grid-cols-[fit-content(40%)_minmax(2rem,1fr)_auto_auto] items-center gap-x-2 gap-y-1!">
+    <ul class="col-span-4 grid grid-cols-subgrid items-center gap-y-1!">
       {props.children}
     </ul>
   );

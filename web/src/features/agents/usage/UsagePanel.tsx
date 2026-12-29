@@ -3,7 +3,7 @@ import { IconButton } from "@/ui/icon-button";
 import { Select } from "@/ui/select";
 import { Cancel01Icon, Delete02Icon, RecordIcon, Refresh01Icon, StopCircleIcon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
-import { QuotaList, QuotaRow, since } from "./QuotaRow";
+import { QUOTA_COLUMNS, QuotaList, QuotaRow, since } from "./QuotaRow";
 import { costLabel, costNote, SessionRow, Split } from "./UsageSessions";
 import { authLabel, button, chosenButton, formatDateTime, partialLabel, plural, providerName, quotaAsOf, quotaLabel, quotaSentence } from "./usageDisplay";
 import { createUsagePanel } from "./usagePanelState";
@@ -108,7 +108,7 @@ export default function UsagePanel(props: UsagePanelProps) {
 
             <section
               aria-label="CLI clients"
-              class="flex flex-col gap-2 border-t border-koma-border pt-2"
+              class={`${QUOTA_COLUMNS} gap-y-2 border-t border-koma-border pt-2 *:col-span-4`}
             >
               <Show
                 when={snap().clients.length > 0}
@@ -116,7 +116,7 @@ export default function UsagePanel(props: UsagePanelProps) {
               >
                 <For each={snap().clients}>
                   {(client) => (
-                    <div class="min-w-0 space-y-1 border border-koma-border px-2 py-1.5">
+                    <div class="grid min-w-0 grid-cols-subgrid gap-y-1! border border-koma-border px-2 py-1.5 *:col-span-4">
                       <div class="flex min-w-0 items-center gap-x-2 whitespace-nowrap">
                         <strong class="truncate">{providerName(client.provider)}</strong>
                         <span class="min-w-0 flex-1 truncate text-koma-dim">
