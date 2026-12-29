@@ -17,6 +17,7 @@ mod context_events;
 pub use context_events::*;
 mod contract;
 mod delivery_policy;
+mod destinations;
 mod effort;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod full;
@@ -25,6 +26,7 @@ pub(crate) mod image_ipc;
 mod launch;
 mod memory;
 mod reply_stats;
+mod triggers;
 pub use contract::*;
 pub use reply_stats::ReplyStats;
 

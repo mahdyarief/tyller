@@ -1,5 +1,6 @@
 use super::*;
 use crate::modules::workspace_state::task_list::Ended;
+use destinations::Destination;
 
 /// Only the model reads this. The chat keeps the owner's own words.
 const RESUME: &str = "\n\nFollow this answer as written, even if it was not one of the choices. It settles only this question. Check the current state of the task and its workers before resuming: do not repeat finished or running work, and leave a newer question open. If it asks for changes, give them to the worker of this task, a finished one through agent_assign. If it picks a next step, that is the owner's go for exactly that work: start it now as for a new request, a free worker first, without asking again, on the open task it names, else on this one after completing its title and doneMeans. Keep a \"Follow-up to\" link there, leave the finished task closed and start nothing else. Cancel a task that only held this question if it is left unused, never one with a result.";
@@ -31,6 +32,13 @@ impl Pending {
         match &self.comment {
             Some(key) => format!("{}{}/{key}", comments::PREFIX, self.task),
             None => format!("answer/{}/{}", self.task, self.question),
+        }
+    }
+    /// Where the reply goes besides the chat.
+    pub(super) fn destination(&self) -> Destination {
+        match self.comment {
+            Some(_) => Destination::Task { task: self.task },
+            None => Destination::Chat,
         }
     }
     fn guide(&self) -> &'static str {

@@ -68,13 +68,17 @@ impl Writer {
                     TurnState::Uncertain => "interrupted",
                     _ => "failed",
                 };
-                let end = Ended {
-                    task: p.task,
-                    key,
-                    state: word,
-                    reply: &reply,
+                let write = |task| {
+                    let end = Ended {
+                        task,
+                        key,
+                        state: word,
+                        reply: &reply,
+                    };
+                    host.comment_ended(&p.by.context(self), &end)
                 };
-                host.comment_ended(&p.by.context(self), &end)?;
+                let services = destinations::configured();
+                destinations::send(&p.destination(), &services, key, &reply, &write)?;
                 Ok(state)
             });
             match ended {

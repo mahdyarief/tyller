@@ -170,6 +170,7 @@ pub(super) fn section(out: &mut String, label: &str, data: &str, budget: usize) 
 // Never derive its location from a provider process or a browser-supplied path.
 fn prefix(policy: &Policy) -> String {
     let mut out = script::rules(policy.full, policy.mcp);
+    out.push_str(&destinations::rule(&destinations::configured()));
     section(&mut out, "Space name", &policy.space_name, 768);
     section(&mut out, "Space root", &policy.space_root, 8400);
     out
