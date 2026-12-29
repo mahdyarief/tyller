@@ -146,6 +146,35 @@ fn a_worker_names_its_terminal_and_a_second_failure_is_a_new_state() {
     );
 }
 
+#[test]
+fn a_due_reminder_interrupts_once_and_leaves_a_question_its_own_words() {
+    let (mut host, _dir) = host(&["Deploy"]);
+    set(&mut host, 1, Status::Waiting);
+    let task = &host.tasklists.tasks("a")[0];
+    let told = |at| coordinator_bot::Told {
+        task: 1,
+        revision: task.revision,
+        reason: "Check CI".into(),
+        at,
+    };
+    let item = |attention, at| {
+        let notice = row(&place(), Some(1), String::new(), 1);
+        reminded(task, attention, notice, &told(at))
+    };
+    let first = item(None, 7);
+    assert_eq!(
+        (first.notice.kind, first.notice.group, first.weak),
+        (Kind::Attention, NotificationGroup::Needs, false)
+    );
+    assert_eq!(first.notice.label, "Reminder");
+    assert_eq!(first.notice.note, "Check CI");
+    assert_eq!(first.sign, item(None, 7).sign, "a replay is no news");
+    assert_ne!(first.sign, item(None, 8).sign, "a new reminder is");
+    let asks = item(Some("question"), 7);
+    assert_ne!(asks.notice.label, "Reminder");
+    assert_ne!(asks.sign, first.sign);
+}
+
 fn snapshot(state: TurnState, request: &str, text: &str) -> ChatSnapshot {
     use super::super::super::coordinator_bot::{ChatChanged, ChatEngine, ChatPage, ChatRecord};
     let record = |seq, item| ChatRecord {
