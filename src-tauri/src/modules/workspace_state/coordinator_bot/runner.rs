@@ -13,6 +13,8 @@ mod app_host;
 pub(super) mod chat_state;
 mod delta;
 mod drive;
+#[cfg(all(test, unix))]
+pub(super) use drive::settle;
 #[cfg(unix)]
 pub(super) mod history;
 #[cfg(all(test, target_os = "linux"))]

@@ -66,3 +66,37 @@ fn old_records_and_old_readers_agree() {
     assert!(matches!(item, ChatItem::Assistant { shape: None, .. }));
     assert_eq!(serde_json::to_string(&item).unwrap(), old);
 }
+
+#[test]
+fn a_continued_turn_shows_only_the_shape_of_its_last_batch() {
+    let f = Fixture::new();
+    let mut j = f.running();
+    let bot = |j: &mut dyn Journal, item| {
+        let mut r = record(item);
+        r.source = "bot".into();
+        j.append(r, Durability::Sync).unwrap();
+    };
+    let turn = |state, reason: &str| ChatItem::Turn {
+        context: None,
+        stats: None,
+        state,
+        reason: Some(reason.into()),
+    };
+    let cut = ChatItem::Assistant {
+        batch: Some(3),
+        text: "half".into(),
+        partial: true,
+        truncated: false,
+        shape: None,
+    };
+    bot(&mut *j, cut);
+    bot(&mut *j, turn(Uncertain, "engine_exit"));
+    drop(j);
+    let mut j = f.open();
+    bot(&mut *j, turn(Running, "continuing"));
+    bot(&mut *j, shaped(6, "note\n\ndone".into()));
+    let rows = answers(&*j);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "note\n\ndone");
+    assert!(rows[0].1.is_some());
+}

@@ -50,6 +50,14 @@ fn bundled_skills(row: &Value) -> bool {
     })
 }
 
+// A streamed call comes again in the finished message with the same ID.
+fn call(block: &Value) -> [Event; 2] {
+    [
+        Event::tool(&block["name"]),
+        Event::step(&block["id"], &block["name"]),
+    ]
+}
+
 fn failure(value: &Value) -> String {
     (super::super::ChatEngine::Claude
         .entry()
@@ -176,9 +184,7 @@ impl Protocol {
                 if e["type"] == "content_block_start" {
                     match e["content_block"]["type"].as_str() {
                         Some("thinking") => self.events.push_back(Event::Activity("thinking")),
-                        Some("tool_use") => self
-                            .events
-                            .push_back(Event::tool(&e["content_block"]["name"])),
+                        Some("tool_use") => self.events.extend(call(&e["content_block"])),
                         _ => (),
                     }
                 }
@@ -227,7 +233,7 @@ impl Protocol {
                         Some("tool_use")
                             if self.full || !self.chat_only && tool(&block["name"]) =>
                         {
-                            self.events.push_back(Event::tool(&block["name"]));
+                            self.events.extend(call(block));
                         }
                         _ if self.full => (),
                         _ => return Err(DENIED.into()),

@@ -86,6 +86,20 @@ impl Stream for Session {
     }
 }
 
+pub(super) fn step(item: &Value) -> Option<Event> {
+    let name = match item["type"].as_str()? {
+        "mcpToolCall" | "dynamicToolCall" => item["tool"].clone(),
+        "commandExecution" => json!("Command"),
+        "fileChange" => json!("Edit"),
+        "webSearch" => json!("web_search"),
+        "imageView" => json!("Vision"),
+        "collabAgentToolCall" | "collabToolCall" => json!("Agent"),
+        "imageGeneration" => Value::Null,
+        _ => return None,
+    };
+    Some(Event::step(&item["id"], &name))
+}
+
 impl Session {
     pub(super) fn observe_context(&mut self, v: Value) {
         if self.phase == Phase::Turn && self.early.len() < 32 {
@@ -125,6 +139,12 @@ impl Session {
                         item: key.into(),
                         text: item["text"].as_str().ok_or(INVALID)?.into(),
                     });
+                    if let Some(phase @ ("commentary" | "final_answer")) = item["phase"].as_str() {
+                        self.pending.push_back(Event::Phase {
+                            item: key.into(),
+                            answer: phase == "final_answer",
+                        });
+                    }
                 }
             }
             Some("reasoning") if !done => self.pending.push_back(Event::Activity("thinking")),

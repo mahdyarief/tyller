@@ -338,6 +338,7 @@ fn openclaude_proposal_does_not_wait_for_approval_or_replace_result() {
             stream.next(timeout),
             Ok(Some(Event::Tool("agent_spawn")))
         ));
+        assert!(matches!(stream.next(timeout), Ok(Some(Event::Step { .. }))));
         assert!(matches!(
             stream.next(timeout),
             Ok(Some(Event::Tool("agent_spawn")))

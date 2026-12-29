@@ -1,12 +1,42 @@
 use super::*;
 
+#[cfg(test)]
+mod steps_tests;
+
 // Tool titles are optional on progress frames. Keep only bounded, transient
 // correlation keys and known names. Never publish raw input, output or titles.
 #[derive(Default)]
-pub(super) struct Tools(std::collections::HashMap<String, &'static str>);
+pub(super) struct Tools(
+    std::collections::HashMap<String, &'static str>,
+    pub(super) Option<Event>,
+);
+
+// Titles are often the whole command. The kind is a closed list.
+fn step(frame: &Value) -> Event {
+    let mut step = Event::step(&frame["toolCallId"], &frame["title"]);
+    if let Event::Step { label, .. } = &mut step {
+        if *label == "tool" {
+            *label = match frame["kind"].as_str() {
+                Some("read") => "Read",
+                Some("edit") => "Edit",
+                Some("execute") => "Shell",
+                Some("search") => "Search",
+                Some("fetch") => "Fetch",
+                _ => "tool",
+            };
+        }
+    }
+    step
+}
 
 impl Tools {
     pub(super) fn progress(&mut self, frame: &Value, event: Event) -> Event {
+        if matches!(
+            frame["sessionUpdate"].as_str(),
+            Some("tool_call" | "tool_call_update")
+        ) {
+            self.1 = Some(step(frame));
+        }
         let Some(id) = frame["toolCallId"].as_str().filter(|s| s.len() <= 256) else {
             return event;
         };
