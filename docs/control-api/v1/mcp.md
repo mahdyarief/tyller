@@ -343,7 +343,11 @@ A start that failed answers `status: "failed"` with its `task` and says why in
 `advice`. The task stays open: `agent_spawn` with the same `task`, also with the same
 `requestId` and a corrected body, or `agent_assign` with the name of that worker
 starts it again. A Space that is a folder inside a Git repository needs
-`placement: "shared"`.
+`placement: "shared"`. Outside Git an automatic start uses the Space folder by itself.
+
+`agent_spawn` with the name of an open worker starts no second one. A free worker of
+the same agent takes the work in its own tab, also with `newWorker`. Any other answers
+`name_in_use` with the reason, and no task fails.
 
 After a worker's process has exited, its coordinator can still name it in
 `agent_assign` and `task_create`, but in no other operation. The host keeps the

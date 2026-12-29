@@ -83,7 +83,7 @@ fn failed_reason(code: &str) -> &'static str {
     match code {
         "cli_unavailable" | "spawn_failed" => "This agent is not installed, or its program is not on PATH.",
         "shared_required" => {
-            "Another worker is open and this Space is not a Git repository. Start it again with placement shared."
+            "This Space is not a Git repository, so a worker cannot get a worktree or a target branch here. Start it again with placement shared."
         }
         "worker_still_running" => {
             "Another worker of this task is still open. Go on with that one, or stop it first."
@@ -99,7 +99,7 @@ fn failed_reason(code: &str) -> &'static str {
             "The repository has no branch checked out. Start it again with a target branch."
         }
         "conflict" => {
-            "This name is already in use, or another start is not finished. Start it again with another name."
+            "Another open worker already has this name. Give it the task once it is free, or start one with another name."
         }
         "stale_context" => "Something changed while the worker was starting. Start it again.",
         "not_granted" => {
@@ -226,7 +226,7 @@ pub(super) fn auto_start_with(
                         &start.space_id,
                         task_id,
                         &run_id,
-                        Some(reason),
+                        (reason, code == "conflict"),
                         coordinator_live,
                         now,
                     );

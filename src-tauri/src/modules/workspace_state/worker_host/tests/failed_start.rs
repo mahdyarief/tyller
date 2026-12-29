@@ -163,3 +163,168 @@ fn the_log_gets_a_code_and_never_a_path_or_a_command() {
         assert_eq!(failed_code(error), code, "{error}");
     }
 }
+
+/// The part of Approve between the click and the terminal: the name is claimed,
+/// then the folder may still refuse the worker.
+fn approve_placement(
+    rig: &AutoRig,
+    start: &delegation::PendingStart,
+    approval_id: &str,
+) -> Result<Value, String> {
+    let session = desktop_session(&start.caller);
+    let scope = SpaceScope::new(&start.boot_id, &start.space_id, &session).map_err(failure)?;
+    let view = HostView {
+        scope: &scope,
+        enabled: true,
+        activation_epoch: start.activation_epoch,
+        permissions: auto_perms(),
+        now_ms: clock(),
+    };
+    let registry = workspace::WorkspaceRegistry::default();
+    let root = rig.meta.root.as_deref().unwrap();
+    registry.authorize(Path::new(root)).unwrap();
+    let mut host = rig.workers.lock().unwrap();
+    let ticket = host.tickets.get_mut(approval_id).unwrap();
+    ticket.begin_approval()?;
+    let (batch, placement) = (ticket.batch.clone(), ticket.placements[0].clone());
+    host.registry
+        .decide_approval(&view, approval_id, ApprovalDecision::Allow)
+        .map_err(failure)?;
+    let member = &batch.members[0];
+    let begun = host
+        .registry
+        .begin_member(&view, &batch.batch_id, &member.member_id, |_| true)
+        .map_err(failure)?;
+    placement.reserve(&host, &registry, &begun.run_id, None)?;
+    Ok(json!({}))
+}
+
+fn run_start(rig: &AutoRig, start: &delegation::PendingStart) -> AutoResult {
+    auto_start_with(
+        &rig.workers,
+        start,
+        None,
+        |start| rig.reserve_real(start),
+        |start, approval| approve_placement(rig, start, approval),
+    )
+}
+
+fn open_worker(rig: &AutoRig) {
+    let mut other = live(&rig.space);
+    other.name = "other".into();
+    let mut host = rig.workers.lock().unwrap();
+    host.live.insert("other".into(), other);
+}
+
+#[test]
+fn a_start_refused_after_its_name_was_claimed_gives_the_name_back() {
+    let rig = rig();
+    open_worker(&rig);
+    let task = create(&rig);
+    let args = json!({"name":"esthink-inspect","provider":"codex","brief":"Check","requestId":"a","task":task});
+    let mut start = admit(&rig, &args);
+    // The owner's first start: no placement, next to another open worker.
+    start.member.placement = None;
+    let AutoResult::Failed(first) = run_start(&rig, &start) else {
+        panic!("expected failed");
+    };
+    assert!(first.contains("placement shared"), "{first}");
+    let mut again = args.clone();
+    again["requestId"] = json!("b");
+    again["placement"] = json!("shared");
+    let result = run_start(&rig, &admit(&rig, &again));
+    if let AutoResult::Failed(second) = &result {
+        panic!("the retry failed: {second}");
+    }
+    assert!(matches!(result, AutoResult::Started));
+}
+
+#[test]
+fn an_automatic_start_outside_git_shares_the_folder_with_an_open_worker() {
+    let rig = rig();
+    open_worker(&rig);
+    let task = create(&rig);
+    let args = json!({"name":"esthink-inspect","provider":"codex","brief":"Check","requestId":"a","task":task});
+    let start = admit(&rig, &args);
+    if let AutoResult::Failed(reason) = run_start(&rig, &start) {
+        panic!("{reason}");
+    }
+}
+
+#[test]
+fn a_used_name_never_hides_why_the_first_start_failed() {
+    let rig = rig();
+    let task = create(&rig);
+    for (id, error) in [("a", "CLI unavailable"), ("b", "conflict")] {
+        let args =
+            json!({"name":"oak","provider":"codex","brief":"Check","requestId":id,"task":task});
+        let start = admit(&rig, &args);
+        auto_start_with(
+            &rig.workers,
+            &start,
+            None,
+            |_| Err(error.into()),
+            |_, _| panic!("nothing was reserved"),
+        );
+    }
+    let host = rig.workers.lock().unwrap();
+    let task = host.tasklists.task(&rig.space, task).unwrap();
+    assert!(task.note.contains("not installed"), "{}", task.note);
+    let tries: Vec<_> = task.history.iter().filter(|e| e.run.is_some()).collect();
+    assert_eq!(tries.len(), 2);
+    assert!(tries.iter().all(|e| e.outcome.as_deref() == Some("failed")));
+    assert!(tries[0].text.contains("not installed"));
+    assert!(tries[1].text.contains("already has this name"));
+}
+
+#[test]
+fn a_spawn_with_the_name_of_an_open_worker_reuses_it_or_says_why_not() {
+    let rig = rig();
+    let task = create(&rig);
+    let mut host = rig.workers.lock().unwrap();
+    let owner = host.bots[&rig.space].owner.clone();
+    let mut run = live(&rig.space);
+    run.name = "oak".into();
+    run.model = Some("gpt".into());
+    run.coordinator = Some(owner.clone());
+    run.report_state = Some("done".into());
+    host.live.insert("r".into(), run);
+    host.tasklists
+        .start_run(&rig.space, Some(task), "r", "Fix P2", false, 2)
+        .unwrap();
+    let ask = |host: &Workers, args: Value, open: bool| {
+        let at = (rig.space.as_str(), &owner);
+        let lists = &host.tasklists;
+        delegation::named_worker(
+            &args,
+            at,
+            &rig.settings,
+            &host.live,
+            lists,
+            |_| true,
+            |_| open,
+        )
+    };
+    let same = json!({"name":"oak","provider":"codex","newWorker":true});
+    assert_eq!(ask(&host, same.clone(), true), Ok(true));
+    assert_eq!(
+        ask(&host, same.clone(), false),
+        Ok(false),
+        "its tab is gone"
+    );
+    let new = json!({"name":"elm","provider":"codex"});
+    assert_eq!(ask(&host, new, true), Ok(false));
+    for other in [
+        json!({"name":"oak","provider":"claude"}),
+        json!({"name":"oak","provider":"codex","model":"mini"}),
+    ] {
+        let refused = ask(&host, other, true).unwrap_err();
+        assert!(refused.starts_with("name_in_use:"), "{refused}");
+    }
+    host.live.get_mut("r").unwrap().report_state = None;
+    let busy = ask(&host, same, true).unwrap_err();
+    assert!(
+        busy.contains(&format!("oak is still open on task #{task}")),
+        "{busy}"
+    );
+}

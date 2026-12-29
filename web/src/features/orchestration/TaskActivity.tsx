@@ -34,7 +34,7 @@ export function entryLine(entry: Entry): [who: string, what: string] {
     case "created": return [who, "added this task"];
     case "note": return [who, "updated the note"];
     case "criteria": return [who, entry.text ? "set what done means" : "removed what done means"];
-    case "worker": return [worker, "started"];
+    case "worker": return [worker, entry.outcome === "failed" ? "could not start" : "started"];
     case "report": return [worker, REPORTS[entry.outcome ?? ""] ?? "reported"];
     case "question": return [who, "asked you"];
     case "answer": return [who, entry.outcome ? "asked for changes" : "answered"];

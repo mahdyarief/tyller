@@ -176,6 +176,12 @@ pub(super) fn apply(
             return Ok(reply);
         }
     }
+    // A repeated request meets the worker it started itself.
+    let reuse = op == "agent_spawn" && !c.known(args)? && {
+        let open = |r: &Live| state.pane_target(r.pane, Some(r.pty)).is_some();
+        let at = (meta.id.as_str(), &owner);
+        named_worker(args, at, &settings, live, tasklists, current, open)?
+    };
     match op {
         "task_create" if args.get("name").is_none() => {
             let title = args["title"].as_str().ok_or("invalid_params")?;
@@ -358,18 +364,14 @@ pub(super) fn apply(
             }
             Ok(reply)
         }
-        "agent_spawn" => {
+        "agent_spawn" if !reuse => {
             let epoch = u64::from(pref.activation_epoch);
             let mut request = args.clone();
             let wants_new = request
                 .as_object_mut()
                 .and_then(|r| r.remove("newWorker"))
                 .is_some_and(|v| v == true);
-            let proposal_id = c.proposal_id(args)?;
-            let known = c.declined.contains_key(&proposal_id)
-                || c.proposals
-                    .get(&proposal_id)
-                    .is_some_and(|proposal| proposal.until > clock());
+            let known = c.known(args)?;
             if let Some(name) = args["provider"].as_str().filter(|_| !wants_new && !known) {
                 let id = settings.agent_id(name).unwrap_or_else(|| name.to_owned());
                 let host = match team.approval_mode() {
@@ -449,7 +451,7 @@ pub(super) fn apply(
             }
             Ok(result)
         }
-        "task_create" | "agent_assign" => next_task(
+        "task_create" | "agent_assign" | "agent_spawn" => next_task(
             NextTask {
                 s,
                 app,

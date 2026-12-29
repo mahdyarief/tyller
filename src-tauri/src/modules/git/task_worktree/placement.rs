@@ -22,6 +22,12 @@ pub(crate) fn has_repository(dir: &Path) -> std::io::Result<bool> {
     Ok(false)
 }
 
+/// Whether no repository holds this folder, so all work there is shared.
+pub(crate) fn outside_git(root: &Path) -> bool {
+    root.ancestors()
+        .all(|dir| !has_repository(dir).unwrap_or(true))
+}
+
 fn stale() -> GitError {
     GitError::command("placement", "stale_context")
 }

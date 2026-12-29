@@ -30,8 +30,9 @@ pub enum EntryKind {
     Links,
 }
 
-/// `outcome` is the verdict of a closing or an answer, the state of a report, or
-/// how the turn of a comment ended. `key` binds a reply to its comment.
+/// `outcome` is the verdict of a closing or an answer, the state of a report,
+/// how the turn of a comment ended, or `failed` for a worker that never started.
+/// `key` binds a reply to its comment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 #[serde(rename = "TaskEntry")]
@@ -79,6 +80,12 @@ impl Task {
     /// The number of the newest entry. It moves with every change of the history.
     pub fn activity(&self) -> u32 {
         self.history.last().map_or(0, |entry| entry.id)
+    }
+
+    /// The last thing that happened is a worker that never started.
+    pub(super) fn start_failed(&self) -> bool {
+        let last = self.history.last();
+        last.is_some_and(|e| e.kind == EntryKind::Worker && e.outcome.is_some())
     }
 
     fn push(&mut self, mut entry: Entry) {
@@ -154,6 +161,17 @@ pub(super) fn record(old: &Task, new: &mut Task) {
     }
     for entry in added {
         new.push(entry);
+    }
+}
+
+/// The entry of this run says that it never started, and why.
+pub(super) fn not_started(task: &mut Task, run: &str, reason: &str) {
+    let last = task.history.last_mut();
+    if let Some(entry) =
+        last.filter(|e| e.kind == EntryKind::Worker && e.run.as_deref() == Some(run))
+    {
+        entry.outcome = Some("failed".to_owned());
+        entry.text = reason.to_owned();
     }
 }
 

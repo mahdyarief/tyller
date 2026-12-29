@@ -48,6 +48,16 @@ it("shows the newest entries with who did what, and the rest on demand", async (
   expect(screen.queryByText(/not kept/)).toBeNull();
 });
 
+it("does not say started for a start that failed, and says why", async () => {
+  request.mockResolvedValue(reply([
+    entry(1, { kind: "worker", by: "tyller", worker: "oak", outcome: "failed", text: "This agent is not installed." }),
+  ]));
+  show();
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(rows()[0]).toContain("oak could not start");
+  expect(rows()[0]).toContain("This agent is not installed.");
+});
+
 it("reads again only when the task has a newer entry, and drops a late answer", async () => {
   let late!: (value: ChatReply_Serialize) => void;
   request.mockReturnValueOnce(new Promise((resolve) => { late = resolve; }));

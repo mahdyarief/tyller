@@ -4629,16 +4629,18 @@ export type TaskCreated_Serialize = {
 };
 
 /**
- *  `outcome` is the verdict of a closing or an answer, the state of a report, or
- *  how the turn of a comment ended. `key` binds a reply to its comment.
+ *  `outcome` is the verdict of a closing or an answer, the state of a report,
+ *  how the turn of a comment ended, or `failed` for a worker that never started.
+ *  `key` binds a reply to its comment.
  */
 export type TaskEntry = TaskEntry_Serialize | TaskEntry_Deserialize;
 
 export type TaskEntryKind = "created" | "status" | "note" | "criteria" | "worker" | "report" | "question" | "answer" | "comment" | "reply" | "links";
 
 /**
- *  `outcome` is the verdict of a closing or an answer, the state of a report, or
- *  how the turn of a comment ended. `key` binds a reply to its comment.
+ *  `outcome` is the verdict of a closing or an answer, the state of a report,
+ *  how the turn of a comment ended, or `failed` for a worker that never started.
+ *  `key` binds a reply to its comment.
  */
 export type TaskEntry_Deserialize = {
 	id: number,
@@ -4655,8 +4657,9 @@ export type TaskEntry_Deserialize = {
 };
 
 /**
- *  `outcome` is the verdict of a closing or an answer, the state of a report, or
- *  how the turn of a comment ended. `key` binds a reply to its comment.
+ *  `outcome` is the verdict of a closing or an answer, the state of a report,
+ *  how the turn of a comment ended, or `failed` for a worker that never started.
+ *  `key` binds a reply to its comment.
  */
 export type TaskEntry_Serialize = {
 	id: number,

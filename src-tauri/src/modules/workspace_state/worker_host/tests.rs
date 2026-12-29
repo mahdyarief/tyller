@@ -2586,7 +2586,7 @@ fn a_used_tab_name_gives_failed_one_failed_task_and_no_proposal() {
     );
     match result {
         AutoResult::Failed(reason) => {
-            assert!(reason.contains("already in use"), "{reason}");
+            assert!(reason.contains("already has this name"), "{reason}");
             let reply = AutoResult::failed_reply(&reason, start.member.task);
             assert_eq!(reply["status"], "failed");
             assert_eq!(reply["reason"], START_FAILED, "never the raw error");
@@ -5134,7 +5134,7 @@ fn a_failed_automatic_start_marks_the_proposed_task_failed() {
     let host = rig.workers.lock().unwrap();
     let task = host.tasklists.task(&rig.space, task.id).unwrap();
     assert_eq!(task.status, Status::Waiting);
-    assert!(task.note.contains("already in use"), "{}", task.note);
+    assert!(task.note.contains("already has this name"), "{}", task.note);
     assert_eq!(task.runs, vec![start.proposal_id.clone()]);
 }
 

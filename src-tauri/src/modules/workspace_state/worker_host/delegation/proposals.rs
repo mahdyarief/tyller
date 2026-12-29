@@ -126,6 +126,13 @@ impl Board {
         fingerprint((&request["requestId"], &self.owner, self.epoch))
     }
 
+    /// This request was already proposed, declined or started.
+    pub(super) fn known(&self, request: &Value) -> Result<bool, String> {
+        let id = self.proposal_id(request)?;
+        let open = |p: &Proposal| p.until > clock();
+        Ok(self.declined.contains_key(&id) || self.proposals.get(&id).is_some_and(open))
+    }
+
     /// Starts entries in `declined` are marked with a sequence so the oldest
     /// can be dropped while older code keeps the same map shape.
     fn started_marker(value: &str) -> Option<(u64, &str)> {

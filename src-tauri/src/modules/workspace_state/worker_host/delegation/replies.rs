@@ -72,6 +72,46 @@ pub(in super::super) fn start_again(
     Some(request)
 }
 
+/// A spawn that names an open worker: a free one of the same agent gets the work
+/// in its own tab, and any other keeps its name.
+pub(in super::super) fn named_worker(
+    args: &Value,
+    (space, owner): (&str, &Owner),
+    settings: &Settings,
+    live: &HashMap<String, Live>,
+    lists: &tasks::TaskLists,
+    current: impl Fn(&Live) -> bool,
+    open: impl Fn(&Live) -> bool,
+) -> Result<bool, String> {
+    let (Some(name), Some(agent)) = (args["name"].as_str(), args["provider"].as_str()) else {
+        return Ok(false);
+    };
+    let Some((id, run)) = live
+        .iter()
+        .find(|(_, r)| r.space == space && r.name == name && !r.hidden && open(r))
+    else {
+        return Ok(false);
+    };
+    let agent = settings.agent_id(agent).unwrap_or_else(|| agent.to_owned());
+    let model = args["model"].as_str();
+    let same = run.provider == agent && (model.is_none() || run.model.as_deref() == model);
+    if same && run.is_free() && run.coordinator.as_ref() == Some(owner) && current(run) {
+        return Ok(true);
+    }
+    let on = lists
+        .run_task(space, id)
+        .map_or(String::new(), |task| format!(" on task #{task}"));
+    let why = if run.is_free() {
+        "is an open worker with another agent or model, or not yours".to_owned()
+    } else {
+        format!("is still open{on} with status {}", run_status(run))
+    };
+    Err(format!(
+        "name_in_use:Nothing was started and no task failed: {name} {why}. Wait for it, or call \
+         agent_spawn with another name and a new requestId."
+    ))
+}
+
 /// The next task reuses what the owner approved for this run, role or not.
 pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: &str) -> Value {
     let mut request = args.clone();

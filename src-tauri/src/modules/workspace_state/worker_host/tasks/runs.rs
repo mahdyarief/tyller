@@ -291,12 +291,14 @@ impl TaskLists {
         space: &str,
         id: u32,
         run: &str,
-        reason: Option<&str>,
+        (reason, name_taken): (&str, bool),
         coordinator_live: bool,
         now: u64,
     ) -> Result<Update, TaskError> {
         let s = self.space_mut(space);
-        let update = task_list::link_failed(&mut s.list, id, run, reason, coordinator_live, now)?;
+        let list = &mut s.list;
+        let update =
+            task_list::link_failed(list, id, run, reason, name_taken, coordinator_live, now)?;
         if update.changed {
             s.dirty = true;
         }

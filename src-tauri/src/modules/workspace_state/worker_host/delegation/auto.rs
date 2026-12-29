@@ -80,7 +80,7 @@ pub(in super::super) fn admit_auto(
     if !proposal.current(ctx.team, now) {
         return None;
     }
-    let member = proposal.member.clone()?;
+    let mut member = proposal.member.clone()?;
     let digest = proposal.digest.clone();
     let clean_only = ctx.settings.auto_approve_worker_requests
         && !(matches!(owner, Owner::Bot(..)) && ctx.team.full_access());
@@ -140,7 +140,16 @@ pub(in super::super) fn admit_auto(
         }
     };
     let proposal = c.proposals.get_mut(proposal_id)?;
-    let member = proposal.member.take()?;
+    proposal.member.take()?;
+    // Nobody is asked here, and outside Git there is only one folder to work in.
+    if allow_id.is_none()
+        && !clean_only
+        && member.placement.is_none()
+        && member.target.is_none()
+        && crate::modules::git::task_worktree::placement::outside_git(Path::new(ctx.root))
+    {
+        member.placement = Some("shared".into());
+    }
     *ctx.seq = ctx.seq.saturating_add(1);
     let n = *ctx.seq;
     Some(PendingStart {
@@ -151,7 +160,7 @@ pub(in super::super) fn admit_auto(
         request_id: format!("auto-{n}"),
         proposal_id: proposal_id.to_owned(),
         digest,
-        member: member.clone(),
+        member,
         owner_key: format!("auto-session-{n}"),
         caller,
         clean_only,

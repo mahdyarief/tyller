@@ -171,12 +171,14 @@ pub fn worker_event(
     })
 }
 
-/// A run that failed before it started is linked to its task and fails it.
+/// A run that failed before it started is linked to its task and fails it. A
+/// second try that only met a used name leaves the reason of the first one.
 pub fn link_failed(
     list: &mut TaskList,
     id: u32,
     run: &str,
-    reason: Option<&str>,
+    reason: &str,
+    name_taken: bool,
     coordinator_live: bool,
     now: u64,
 ) -> Result<Update, TaskError> {
@@ -196,7 +198,9 @@ pub fn link_failed(
             changed: false,
         });
     }
-    task.note = clean_note_or(reason, "The worker could not start.");
+    if !(name_taken && old.start_failed()) {
+        task.note = clean_note_or(Some(reason), "The worker could not start.");
+    }
     task.status = if coordinator_live {
         Status::Waiting
     } else {
@@ -215,6 +219,7 @@ pub fn link_failed(
         remember_forgotten(list, &dropped);
     }
     history::record(&old, &mut task);
+    history::not_started(&mut task, run, reason);
     list.tasks[index] = task.clone();
     Ok(Update {
         task,
