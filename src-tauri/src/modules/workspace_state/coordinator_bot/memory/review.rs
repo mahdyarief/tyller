@@ -1,0 +1,136 @@
+//! Which old notes may go because a newer one says it, and a record of every
+//! time some did. No note is ever written or reworded here, only taken away or
+//! put back.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+const FILE: &str = "memory-tidy.json";
+const RUNS: usize = 30;
+const RECORD_BYTES: usize = 1024 * 1024;
+const PAIRS: usize = 20;
+
+/// Two saved lines. The newer one stays.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(in super::super) struct Pair {
+    pub older: String,
+    pub newer: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(in super::super) enum Why {
+    Same,
+    Replaced,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(in super::super) struct Run {
+    pub id: String,
+    pub at: u64,
+    pub engine: ChatEngine,
+    pub model: Option<String>,
+    pub result: String,
+    pub gone: Vec<(Pair, Why)>,
+    pub undone: bool,
+}
+
+fn date(line: &str) -> Option<&str> {
+    let text = line.trim().strip_prefix("- ").unwrap_or(line.trim());
+    (fact(line).len() < text.len()).then(|| &text[..10])
+}
+
+/// A standing rule only goes when the owner says so.
+fn rule(text: &str) -> bool {
+    static RULE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)\b(?:never|always|must|only|don['’]?t|do not|cannot|can['’]?t|may not|no longer|without|jangan|selalu|harus|wajib|hanya|dilarang|tidak boleh|tanpa)\b").unwrap()
+    });
+    RULE.is_match(text)
+}
+
+fn words(text: &str) -> HashSet<String> {
+    let words = text.split(|c: char| !c.is_alphanumeric());
+    words
+        .filter(|w| w.chars().count() > 3)
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Pairs that share at least half of their words, newest first. Everything else
+/// costs no model turn. Only dated notes from before `today` can be the older one.
+pub(in super::super) fn pairs(text: &str, today: &str) -> Vec<Pair> {
+    let notes: Vec<_> = text
+        .lines()
+        .filter_map(|line| Some((line, date(line)?, words(fact(line)))))
+        .collect();
+    let mut found = vec![];
+    for (i, (older, day, own)) in notes.iter().enumerate() {
+        if *day >= today || rule(fact(older)) {
+            continue;
+        }
+        let close = notes[..i].iter().find(|(_, later, other)| {
+            let both = own.intersection(other).count();
+            later >= day && both > 1 && both * 2 >= own.len().min(other.len())
+        });
+        if let Some((newer, ..)) = close {
+            found.push(Pair {
+                older: (*older).into(),
+                newer: (*newer).into(),
+            });
+        }
+    }
+    found.truncate(PAIRS);
+    found
+}
+
+/// Takes away at most a quarter of the notes, and never one that another relied on.
+pub(in super::super) fn retire(text: &str, picks: Vec<(Pair, Why)>) -> (String, Vec<(Pair, Why)>) {
+    let mut lines: Vec<_> = text.lines().collect();
+    let most = (lines.len() / 4).max(1);
+    let mut gone: Vec<(Pair, Why)> = vec![];
+    for (pair, why) in picks {
+        let kept = gone.iter().any(|(g, _)| g.newer == pair.older);
+        if gone.len() == most || kept || !lines.contains(&&*pair.newer) {
+            continue;
+        }
+        if let Some(at) = lines.iter().position(|l| *l == pair.older) {
+            lines.remove(at);
+            gone.push((pair, why));
+        }
+    }
+    (lines.join("\n"), gone)
+}
+
+/// The notes with everything back that a run took away.
+pub(in super::super) fn restore(text: &str, run: &Run) -> String {
+    let mut lines: Vec<_> = text.lines().collect();
+    for (pair, _) in &run.gone {
+        if !lines.iter().any(|l| fact(l) == fact(&pair.older)) {
+            lines.push(&pair.older);
+        }
+    }
+    lines.join("\n")
+}
+
+pub(in super::super) fn runs(dir: &Path) -> Result<Vec<Run>, String> {
+    match read(&dir.join(FILE), RECORD_BYTES)? {
+        Some(text) => serde_json::from_str(&text).map_err(|_| IO.into()),
+        None => Ok(vec![]),
+    }
+}
+
+/// Adds the run, or replaces it when it is known.
+pub(in super::super) fn record(dir: &Path, run: Run) -> Result<(), String> {
+    let mut all = runs(dir)?;
+    match all.iter_mut().find(|r| r.id == run.id) {
+        Some(known) => *known = run,
+        None => all.push(run),
+    }
+    let from = all.len().saturating_sub(RUNS);
+    let text = serde_json::to_string(&all[from..]).map_err(|_| IO)?;
+    replace(&dir.join(FILE), &text)
+}
+
+#[cfg(test)]
+#[path = "review_tests.rs"]
+mod tests;

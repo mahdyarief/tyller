@@ -171,3 +171,60 @@ fn queued_input_can_read_the_previous_reply_but_not_the_live_or_next_turn() {
     assert_eq!(results["messages"][0]["text"], "previous reply");
     assert_eq!(results["messages"][1]["text"], "first question");
 }
+
+#[test]
+fn an_audit_from_an_earlier_conversation_is_found_as_work_and_never_as_a_preference() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let mut w = reopen(p);
+    let h = Fake::default();
+    let j = start(&mut w, &h, p, "a", "Audit the invoices, CSV this time");
+    finish(&mut w, j);
+    let audit = Closure {
+        task: 3,
+        revision: 5,
+        title: "Invoice audit".into(),
+        result: "Tax was added twice on 12 invoices. Not checked: 2024".into(),
+        links: vec!["1a2b3c4".into()],
+        verdict: None,
+        report: None,
+        decision: Some("Which year first? 2025".into()),
+        follow_up: None,
+    };
+    w.append(None, ChatItem::Closed(audit), Durability::Sync)
+        .unwrap();
+    w.new_conversation(&fresh(p)).unwrap();
+    drop(w);
+    let mut w = reopen(p);
+    let j = start(&mut w, &h, p, "b", "What did the audit find?");
+    assert!(!j.extra.contains("CSV this time") && !j.extra.contains("Invoice audit"));
+    let closed = |w: &Writer, query: &str| {
+        w.history(json!({"query":query,"closed":true})).unwrap()["messages"].clone()
+    };
+    // The words may stand in any order.
+    let hit = closed(&w, "tax INVOICE");
+    assert_eq!(hit[0]["role"], "closed task");
+    let text = hit[0]["text"].as_str().unwrap();
+    assert!(text.contains("12 invoices") && text.contains("Decision: Which year first? 2025"));
+    assert!(text.contains("1a2b3c4"));
+    let one = w.history(json!({"seq":hit[0]["seq"],"closed":true}));
+    assert_eq!(one.unwrap()["messages"][0]["seq"], hit[0]["seq"]);
+    assert_eq!(closed(&w, "warehouse"), json!([]));
+    // What the owner said stays in its own conversation, and nothing was saved.
+    assert_eq!(closed(&w, "CSV"), json!([]));
+    assert_eq!(
+        w.history(json!({"query":"tax"})).unwrap()["messages"],
+        json!([])
+    );
+    assert_eq!(
+        call(&mut w, "read", json!({"document":"index"})).unwrap()["notes"],
+        ""
+    );
+    // After a forget the result stays, without the words of the owner.
+    call(&mut w, "remember", json!({"fact":"Start with 2025"})).unwrap();
+    call(&mut w, "forget", json!({"fact":"Start with 2025"})).unwrap();
+    finish(&mut w, j);
+    let _j = start(&mut w, &h, p, "c", "And now?");
+    let text = closed(&w, "audit")[0]["text"].to_string();
+    assert!(text.contains("Tax was added") && !text.contains("Which year"));
+}

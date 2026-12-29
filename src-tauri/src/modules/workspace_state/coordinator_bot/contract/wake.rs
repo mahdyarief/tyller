@@ -81,6 +81,9 @@ pub struct Closure {
     /// The worker run whose report this result comes from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
+    /// What the owner was asked on this task, and what they answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<String>,
     #[serde(default)]
     pub follow_up: Option<ClosureLink>,
 }

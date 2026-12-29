@@ -10,6 +10,7 @@ impl Closure {
             && self.title.len() + self.result.len() <= TOOL_BYTES
             && self.links.len() <= MAX_LINKS
             && self.report.as_ref().is_none_or(|r| r.len() <= 256)
+            && self.decision.as_ref().is_none_or(|d| d.len() <= 2048)
             && self.verdict.as_ref().is_none_or(|v| v.len() <= 256)
             && self.follow_up.as_ref().is_none_or(|f| f.space.len() <= 128)
     }
@@ -22,6 +23,9 @@ impl Closure {
                 text.push('\n');
                 text.push_str(part);
             }
+        }
+        if let Some(decision) = &self.decision {
+            text.push_str(&format!("\nDecision: {decision}"));
         }
         if let Some(verdict) = &self.verdict {
             text.push_str(&format!("\nVerdict: {verdict}"));
@@ -41,7 +45,7 @@ impl Index {
     /// shortcut: a task that was reopened and closed again keeps only its first entry
     /// after such a crash, compare revisions if that is ever missed.
     pub(super) fn missed(&self, task: u32, at: u64) -> bool {
-        let first = self.closed.values().min();
+        let first = self.closed.values().map(|(at, _)| at).min();
         !self.closed.contains_key(&task) && first.is_some_and(|first| at > *first)
     }
 }

@@ -5,6 +5,7 @@ mod comments;
 pub(in super::super) use comments::bound;
 mod check_back;
 mod look;
+mod tidy;
 pub(in super::super) use look::look;
 mod scheduler;
 use principal::Principal;
@@ -83,6 +84,8 @@ pub(super) struct State {
     #[serde(default)]
     look: look::Look,
     #[serde(default)]
+    tidy: tidy::Tidy,
+    #[serde(default)]
     pub(super) reminders: reminder::Reminders,
     /// Waits that only a note explains, with the revision that began them.
     #[serde(default)]
@@ -132,6 +135,7 @@ impl State {
             answers: vec![],
             follow: Default::default(),
             look: Default::default(),
+            tidy: Default::default(),
             reminders: Default::default(),
             waits: Default::default(),
             pulls: Default::default(),
@@ -157,6 +161,7 @@ impl State {
                 state.follow.off = saved.follow.off;
                 state.spent = saved.spent;
                 // The tasks stay too, so what was promised on them still holds.
+                state.tidy = saved.tidy;
                 state.reminders = saved.reminders;
                 state.pulls = saved.pulls;
             }

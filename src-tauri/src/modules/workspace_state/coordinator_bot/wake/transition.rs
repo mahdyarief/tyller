@@ -42,8 +42,7 @@ impl Writer {
         match state {
             TurnState::Running if automatic => {
                 let time = now();
-                self.wake.spent.retain(|t| time.saturating_sub(*t) < 86400);
-                self.wake.spent.push(time);
+                self.wake.spend(time);
                 self.wake.save(self)?;
             }
             TurnState::Failed

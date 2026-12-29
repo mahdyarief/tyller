@@ -86,7 +86,10 @@ impl Writer {
         journal::history::read(
             &self.workspace,
             &self.space,
-            self.selection.floor.max(self.memory.floor()),
+            (
+                self.selection.floor.max(self.memory.floor()),
+                self.memory.floor(),
+            ),
             window.before,
             |turn, record| {
                 !self.selection.before_clear(turn)

@@ -1394,6 +1394,8 @@ export type Closure_Deserialize = {
 	verdict?: string | null,
 	/**  The worker run whose report this result comes from. */
 	report?: string | null,
+	/**  What the owner was asked on this task, and what they answered. */
+	decision?: string | null,
 	followUp?: ClosureLink | null,
 };
 
@@ -1412,6 +1414,8 @@ export type Closure_Serialize = {
 	verdict: string | null,
 	/**  The worker run whose report this result comes from. */
 	report?: string,
+	/**  What the owner was asked on this task, and what they answered. */
+	decision?: string,
 	followUp: ClosureLink | null,
 };
 
@@ -2910,7 +2914,9 @@ export type ManualUpdateInfo_Serialize = {
 
 export type MemoryAuthor = "you" | "bot" | "outside";
 
-export type MemoryChange = "added" | "corrected" | "forgotten" | "undone";
+export type MemoryChange = "added" | "corrected" | "forgotten" | "undone" |
+/**  Older notes that newer ones cover, taken away by Tyller. */
+"tidied";
 
 export type MergeMethod = "squash" | "merge" | "rebase";
 

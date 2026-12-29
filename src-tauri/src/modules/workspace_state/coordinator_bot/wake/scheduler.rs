@@ -323,7 +323,14 @@ fn process(id: &str) -> Result<(), String> {
     let (change, changed) = w.look_again(&*host, restart)?;
     let changed = changed || promised;
     let space = w.space.clone();
-    finish(slot.clone(), guard, host, space, change, changed);
+    let tidy = w.tidy_due(&*host, now()).unwrap_or_else(|_| {
+        log::warn!("Old notes could not be checked");
+        None
+    });
+    finish(slot.clone(), guard, host.clone(), space, change, changed);
+    if let (Some(ticket), Some(app)) = (tidy, APP.get()) {
+        look::launch(app.clone(), slot, host, ticket);
+    }
     Ok(())
 }
 

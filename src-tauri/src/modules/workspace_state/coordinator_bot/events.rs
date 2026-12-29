@@ -61,6 +61,11 @@ impl Inbox {
                 links: task.links.clone(),
                 verdict: task.verdict().map(Into::into),
                 report: task.reported_run.clone(),
+                decision: asked.and_then(|d| {
+                    let text = format!("{} {}", d.question, d.answer.as_ref()?);
+                    let text = ChatItem::redact_answer(&text);
+                    Some(text[..text.floor_char_boundary(2048)].to_owned())
+                }),
                 follow_up: tasks.iter().find(follows).map(|t| ClosureLink {
                     space: space.into(),
                     task: t.id,

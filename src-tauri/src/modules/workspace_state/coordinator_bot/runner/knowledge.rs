@@ -6,6 +6,12 @@ use memory::{Document, CONFLICT, INVALID, IO};
 use serde_json::{json, Value};
 use std::path::Path;
 
+#[cfg(unix)]
+mod call;
+mod tidy;
+#[cfg(unix)]
+pub(in super::super) use call::dispatch;
+
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Seen {
     digest: String,
@@ -19,6 +25,15 @@ struct Seen {
     editor_digest: Option<String>,
     #[serde(default)]
     authors: HashMap<String, (String, MemoryAuthor)>,
+}
+/// Who changes a document, and why.
+#[derive(Clone, Copy)]
+enum By<'a> {
+    You,
+    Undo,
+    #[cfg(any(unix, test))]
+    Bot,
+    Tidy(&'a memory::review::Run),
 }
 struct Undo {
     token: String,
@@ -182,7 +197,7 @@ impl Writer {
         action: ChatAction,
     ) -> Result<ChatReply, String> {
         let dir = memory::dir(c)?;
-        let (doc, text, undo) = match action {
+        let (doc, text, by) = match action {
             ChatAction::MemoryRead { document, .. } => {
                 return self.memory.reply(&dir, Document::load(&dir, &document)?)
             }
@@ -196,7 +211,11 @@ impl Writer {
                 if doc.revision != revision {
                     return Err(CONFLICT.into());
                 }
-                (doc, text, false)
+                (doc, text, By::You)
+            }
+            ChatAction::MemoryUndo { undo, .. } if undo.starts_with(tidy::TOKEN) => {
+                let saved = self.undo_tidy(&dir, &undo)?;
+                return self.memory.reply(&dir, saved);
             }
             ChatAction::MemoryUndo { undo, .. } => {
                 let u = self
@@ -209,11 +228,11 @@ impl Writer {
                 if doc.revision != u.revision {
                     return Err(CONFLICT.into());
                 }
-                (doc, u.previous.text.clone(), true)
+                (doc, u.previous.text.clone(), By::Undo)
             }
             _ => return Err(INVALID.into()),
         };
-        let saved = self.save_document(&dir, doc, &text, false, undo)?;
+        let saved = self.save_document(&dir, doc, &text, by)?;
         self.memory.reply(&dir, saved)
     }
 
@@ -222,9 +241,13 @@ impl Writer {
         dir: &Path,
         old: Document,
         text: &str,
-        bot: bool,
-        undo: bool,
+        by: By,
     ) -> Result<Document, String> {
+        let (undo, tidied) = (matches!(by, By::Undo), matches!(by, By::Tidy(_)));
+        #[cfg(any(unix, test))]
+        let bot = matches!(by, By::Bot);
+        #[cfg(not(any(unix, test)))]
+        let bot = false;
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| IO)?;
         let new = old.save(dir, text)?;
@@ -237,13 +260,15 @@ impl Writer {
         let after = new.text.lines().collect::<std::collections::HashSet<_>>();
         let added = new.text.lines().find(|line| !before.contains(line));
         let removed = !before.is_subset(&after);
-        let author = if bot {
+        let author = if bot || tidied {
             MemoryAuthor::Bot
         } else {
             MemoryAuthor::You
         };
         let change = if undo {
             MemoryChange::Undone
+        } else if tidied {
+            MemoryChange::Tidied
         } else if removed && added.is_none() {
             MemoryChange::Forgotten
         } else if removed || (!index && !old.text.is_empty()) {
@@ -262,7 +287,8 @@ impl Writer {
         let turn = self.active.as_ref().map(|a| a.key.turn.clone());
         let first = index && !new.text.is_empty() && !self.memory.seen.first_saved;
         self.memory.seen.first_saved |= first;
-        if removed {
+        // A newer note still says what a tidied one said, so the chat keeps its past.
+        if removed && !tidied {
             if bot && index {
                 self.memory.removed.extend(
                     before
@@ -284,12 +310,14 @@ impl Writer {
         }
         self.memory.persist(dir)?;
 
-        let token = if undo || old.legacy {
-            String::new()
-        } else {
-            format!("{:032x}", u128::from_be_bytes(bytes))
+        let token = match by {
+            _ if undo || old.legacy => String::new(),
+            By::Tidy(run) => run.id.clone(),
+            _ => format!("{:032x}", u128::from_be_bytes(bytes)),
         };
-        let fact = if undo {
+        let fact = if let By::Tidy(run) = by {
+            tidy::told(run)
+        } else if undo {
             "Change undone".into()
         } else if index {
             added
@@ -298,7 +326,7 @@ impl Writer {
         } else {
             new.name.clone()
         };
-        self.memory.undo = (!token.is_empty()).then(|| Undo {
+        self.memory.undo = (!token.is_empty() && !tidied).then(|| Undo {
             previous: old,
             token: token.clone(),
             revision: new.revision.clone(),
@@ -446,47 +474,7 @@ impl Writer {
             }
             lines.join("\n")
         };
-        self.save_document(&dir, doc, &text, true, false)?;
+        self.save_document(&dir, doc, &text, By::Bot)?;
         Ok(json!({"saved":true}))
     }
-}
-
-#[cfg(unix)]
-pub(in super::super) fn dispatch(
-    app: &AppHandle,
-    identity: &grant::VerifiedConnection,
-    key: &TurnKey,
-    call: tyller_control_protocol::bot::Call,
-) -> Result<Value, String> {
-    // Match the runner's writer -> session -> grant order. Validation errors
-    // inside an authorized call must not revoke the entire connection.
-    let slot = SPACES
-        .lock()
-        .map_err(|_| BLOCKED)?
-        .get(&key.space.id)
-        .cloned()
-        .ok_or(STALE)?;
-    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
-    let writer = guard.as_mut().ok_or(STALE)?;
-    if writer.blocked
-        || !writer
-            .active
-            .as_ref()
-            .is_some_and(|a| !a.stopped && a.key == *key)
-    {
-        return Err(STALE.into());
-    }
-    let mutated = !matches!(call.name.as_str(), "memory_read" | "memory_list");
-    let result = grant::authorized(app, identity, Some(grant::ReadTool::Memory), |s, _| {
-        if s.path != writer.workspace {
-            return Err(STALE.into());
-        }
-        Ok(writer.tool(call))
-    })?;
-    let change = writer.change.clone();
-    drop(guard);
-    if result.is_ok() && mutated {
-        app.notify(&key.space, &change);
-    }
-    result
 }

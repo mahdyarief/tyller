@@ -15,6 +15,7 @@ fn closed(task: u32) -> ChatItem {
         links: vec!["https://github.com/o/r/pull/12".into()],
         verdict: None,
         report: None,
+        decision: None,
         follow_up: None,
     })
 }

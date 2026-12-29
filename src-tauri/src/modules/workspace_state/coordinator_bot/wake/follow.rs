@@ -191,8 +191,7 @@ impl Writer {
                 self.explain(&active.tasks, "The last review was interrupted");
                 if active.charge {
                     let at = now();
-                    self.wake.spent.retain(|t| at.saturating_sub(*t) < 86400);
-                    self.wake.spent.push(at);
+                    self.wake.spend(at);
                 }
                 return self.wake.save(self);
             }

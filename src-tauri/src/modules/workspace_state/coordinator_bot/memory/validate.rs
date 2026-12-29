@@ -29,13 +29,19 @@ pub(in super::super) fn fact(line: &str) -> &str {
     DATE.find(text).map_or(text, |m| &text[m.end()..]).trim()
 }
 
-pub(in super::super) fn normalize(input: &str) -> Result<String, String> {
+/// The date a note saved now gets.
+pub(in super::super) fn today() -> Result<String, String> {
     let days = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| IO)?
         .as_secs()
         / 86400;
     let (y, m, d) = civil_from_days(days as i64);
+    Ok(format!("{y:04}-{m:02}-{d:02}"))
+}
+
+pub(in super::super) fn normalize(input: &str) -> Result<String, String> {
+    let today = today()?;
     let mut seen = std::collections::HashSet::new();
     let mut lines = vec![];
     for line in input.lines().filter(|s| !s.trim().is_empty()) {
@@ -51,7 +57,7 @@ pub(in super::super) fn normalize(input: &str) -> Result<String, String> {
         let date = if raw.len() > value.len() && raw.get(10..11) == Some(" ") {
             raw[..10].to_owned()
         } else {
-            format!("{y:04}-{m:02}-{d:02}")
+            today.clone()
         };
         lines.push(format!("- {date} {value}\n"));
     }

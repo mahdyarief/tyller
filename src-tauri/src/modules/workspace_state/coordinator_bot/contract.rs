@@ -205,6 +205,8 @@ pub enum MemoryChange {
     Corrected,
     Forgotten,
     Undone,
+    /// Older notes that newer ones cover, taken away by Tyller.
+    Tidied,
 }
 
 /// What was selected for the next message. Never copy the preview or memory into the journal.

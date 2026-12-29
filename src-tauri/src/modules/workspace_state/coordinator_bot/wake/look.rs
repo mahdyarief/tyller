@@ -63,12 +63,15 @@ struct Draft {
 }
 
 pub(super) struct Ticket {
-    id: String,
+    pub(super) id: String,
     context: Context,
     key: TurnKey,
-    engine: ChatEngine,
-    model: Option<String>,
+    pub(super) engine: ChatEngine,
+    pub(super) model: Option<String>,
+    rules: &'static str,
     data: String,
+    /// Set when the turn tidies notes instead.
+    pub(super) tidy: Option<tidy::Plan>,
 }
 
 /// Only these adapters start with an empty tool list and end the turn on any
@@ -234,9 +237,10 @@ impl Look {
 
 impl Writer {
     /// Why no look can start now. The person's own work always goes first.
-    fn hold(&self, host: &dyn Host, c: &Context) -> Option<&str> {
+    pub(super) fn hold(&self, host: &dyn Host, c: &Context) -> Option<&str> {
         let engine = self.selection.engine;
         if self.wake.look.running.is_some()
+            || self.wake.tidy.busy()
             || self.scheduled
             || self.active.is_some()
             || !self.queue.is_empty()
@@ -252,6 +256,34 @@ impl Writer {
         } else {
             self.wake.paused.as_deref().or(self.wake.limit(now()))
         }
+    }
+
+    pub(super) fn ticket(
+        &self,
+        name: &str,
+        context: Context,
+        rules: &'static str,
+        data: String,
+    ) -> Result<Ticket, String> {
+        let mut bytes = [0; 12];
+        getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
+        let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let id = format!("{name}-{id}");
+        Ok(Ticket {
+            key: TurnKey {
+                space: self.space.clone(),
+                activation: self.change.activation_epoch,
+                generation: self.change.generation,
+                turn: id.clone(),
+            },
+            id,
+            context,
+            engine: self.selection.engine,
+            model: self.selection.model.clone(),
+            rules,
+            data,
+            tidy: None,
+        })
     }
 
     /// Reserves one model turn on disk before anything starts. `slot` is None by hand.
@@ -289,25 +321,10 @@ impl Writer {
                 None
             }
             Some(data) => {
-                let mut bytes = [0; 16];
-                getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
-                let id = format!("look-{:032x}", u128::from_be_bytes(bytes));
-                next.look.running = Some(id.clone());
-                next.spent.retain(|t| at.saturating_sub(*t) < 86400);
-                next.spent.push(at);
-                Some(Ticket {
-                    key: TurnKey {
-                        space: self.space.clone(),
-                        activation: self.change.activation_epoch,
-                        generation: self.change.generation,
-                        turn: id.clone(),
-                    },
-                    id,
-                    context: c,
-                    engine: self.selection.engine,
-                    model: self.selection.model.clone(),
-                    data,
-                })
+                let ticket = self.ticket("look", c, RULES, data)?;
+                next.look.running = Some(ticket.id.clone());
+                next.spend(at);
+                Some(ticket)
             }
         };
         next.save(self)?;
@@ -398,8 +415,13 @@ impl Writer {
         Ok(None)
     }
 
-    fn look_live(&self, host: &dyn Host, t: &Ticket) -> bool {
-        self.wake.look.running.as_ref() == Some(&t.id)
+    pub(super) fn look_live(&self, host: &dyn Host, t: &Ticket) -> bool {
+        let running = match t.tidy {
+            // A message of a person needs the notes and does not wait.
+            Some(_) => self.wake.tidy.is(&t.id) && self.active.is_none() && self.queue.is_empty(),
+            None => self.wake.look.running.as_ref() == Some(&t.id),
+        };
+        running
             && !self.draining
             && self.change.activation_epoch == t.key.activation
             && host.current(&t.context, &manage(true))

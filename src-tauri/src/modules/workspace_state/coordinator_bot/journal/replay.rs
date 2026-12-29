@@ -145,7 +145,7 @@ impl Index {
             _ => (),
         }
         if let ChatItem::Closed(closure) = &r.item {
-            self.closed.insert(closure.task, r.timestamp_ms);
+            self.closed.insert(closure.task, (r.timestamp_ms, r.seq));
         }
         self.positions.insert(r.seq, pos);
         let Some(turn) = &r.turn else {

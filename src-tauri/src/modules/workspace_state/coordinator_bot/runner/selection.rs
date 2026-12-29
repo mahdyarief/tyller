@@ -345,6 +345,10 @@ impl Selection {
         self.remembered.insert(engine, model);
         self.pending = None;
     }
+    /// The owner is looking at, or approved, what the next agent gets.
+    pub(super) fn handing_over(&self) -> bool {
+        self.review.is_some() || self.frozen.is_some()
+    }
 }
 
 impl Writer {

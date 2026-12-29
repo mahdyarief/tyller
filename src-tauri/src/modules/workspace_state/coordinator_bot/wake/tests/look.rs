@@ -521,3 +521,6 @@ fn the_chat_action_needs_an_enabled_space_and_a_manager() {
     let extra = json!({"kind":"look","edit":{"kind":"now","command":"ls"}});
     assert!(serde_json::from_value::<ChatAction>(extra).is_err());
 }
+
+#[path = "tidy.rs"]
+mod tidy;
