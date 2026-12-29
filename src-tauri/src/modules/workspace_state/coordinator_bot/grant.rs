@@ -23,7 +23,7 @@ impl ReadTool {
     }
     pub fn parse(name: &str) -> Result<Self, String> {
         match name {
-            bot::HISTORY => Ok(Self::History),
+            bot::HISTORY | bot::GUIDE => Ok(Self::History),
             bot::MINDMAP => Ok(Self::MindMap),
             "task_list" => Ok(Self::TaskList),
             "agent_list" => Ok(Self::AgentList),
@@ -372,7 +372,7 @@ pub(crate) fn dispatch(
     let key = &identity.key;
     check(app, identity, key, tool)?;
     match tool {
-        ReadTool::History => return runner::history::dispatch(app, identity, key, call.arguments),
+        ReadTool::History => return runner::history::dispatch(app, identity, key, call),
         ReadTool::MindMap => {
             return journal::mindmap::dispatch(app, identity, key, call.arguments, connected)
         }

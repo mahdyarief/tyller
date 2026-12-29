@@ -518,22 +518,8 @@ fn a_task_closed_by_the_person_needs_no_review() {
     assert_eq!(pending(&w), 0);
 }
 
-const RULE: [&str; 11] = [
-    "agent_assign with its name and the same task",
-    "Never leave it at failed",
-    "Never ask for acceptance",
-    "add nextSteps, best next action first",
-    "task_update with status needs_you",
-    "doneMeans with the evidence",
-    "what stays unchecked",
-    "send it back to the worker",
-    "original request",
-    "closest feasible alternative",
-    "has not answered still stands",
-];
-
 #[test]
-fn both_review_modes_apply_the_decision_rule_within_their_tasks() {
+fn both_review_modes_name_only_their_tasks_and_say_the_review_rule_once() {
     for grouped in [false, true] {
         let (_dir, c, mut w, h) = setup(grouped);
         task(&h, 1, 0);
@@ -544,10 +530,12 @@ fn both_review_modes_apply_the_decision_rule_within_their_tasks() {
         event(&mut w, &c, "done", true);
         pass(&mut w, &h);
         let job = &w.queue[0];
-        for part in RULE {
-            assert_eq!(job.input.matches(part).count(), 1, "{grouped} {part}");
-        }
-        let scope = if grouped { "tasks [5]" } else { "Review ONLY" };
+        assert_eq!(job.input.matches(context::REPORT_REVIEW).count(), 1);
+        let scope = if grouped {
+            "tasks [5]"
+        } else {
+            "Task to review: {"
+        };
         assert!(job.input.contains(scope));
         assert!(!job.input.contains("Unrelated"));
         // The chat shows the short line, not the instructions.
@@ -625,7 +613,11 @@ fn a_queued_review_keeps_its_instructions_once_after_a_restart() {
         pass(&mut w, &h);
         assert_eq!(w.queue.len(), 1, "{mode}");
         let input = &w.queue[0].input;
-        assert_eq!(input.matches(follow::HANDOFF).count(), 1, "{mode}: {input}");
+        assert_eq!(
+            input.matches(context::REPORT_REVIEW).count(),
+            1,
+            "{mode}: {input}"
+        );
         if mode != "grouped" {
             assert_eq!(*input, before);
         }

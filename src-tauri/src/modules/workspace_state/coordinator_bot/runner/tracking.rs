@@ -26,6 +26,7 @@ fn aside(tool: &str) -> bool {
         || matches!(
             tool,
             "history_read"
+                | "coordinator_guide"
                 | "mindmap_create"
                 | "task_list"
                 | "agent_list"

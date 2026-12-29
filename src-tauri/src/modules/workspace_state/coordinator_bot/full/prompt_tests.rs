@@ -1,8 +1,5 @@
-use super::super::{
-    access::DELEGATE_RULE, context, engine::EngineEvent, CONTEXT_BYTES, INPUT_BYTES,
-};
+use super::super::{engine::EngineEvent, CONTEXT_BYTES, INPUT_BYTES};
 use super::*;
-use crate::modules::agent_adapters::reach::TASK_RULES;
 use std::{fs, time::Duration};
 
 // A fake process acknowledges the prompt only after decoding both strings.
@@ -128,37 +125,4 @@ fn full_and_limited_deliver_maximum_context_intact() {
             }
         }
     }
-}
-
-#[test]
-fn only_full_access_with_workers_sends_small_repo_work_to_a_worker() {
-    let prompt = |full, mcp| {
-        let policy = context::Policy {
-            full,
-            mcp,
-            ..Default::default()
-        };
-        context::empty(&policy, "")
-    };
-    let text = prompt(true, true);
-    // It overrules the shared small-work exception, so it must come later.
-    let shared = text.find("directly only if it is small").unwrap();
-    assert!(shared < text.find(DELEGATE_RULE).unwrap());
-    for part in [
-        "small work is no exception",
-        "repo read",
-        "git",
-        "script",
-        "test",
-        "edit",
-        "idle one",
-        "explicitly asks",
-    ] {
-        assert!(DELEGATE_RULE.contains(part), "{part}");
-    }
-    for (full, mcp) in [(true, false), (false, true), (false, false)] {
-        assert!(!prompt(full, mcp).contains(DELEGATE_RULE));
-    }
-    assert!(prompt(true, false).contains("do the work yourself"));
-    assert!(!TASK_RULES.contains("In this chat"));
 }

@@ -280,8 +280,8 @@ fn a_continued_turn_is_told_its_task() {
             assert_eq!(job.input.contains("belongs to task"), bound);
             assert!(hint.is_none_or(|text| job.input.contains(text)));
             // The rules and the original request come along with the hint.
-            let rules = crate::modules::agent_adapters::reach::TASK_RULES;
-            assert_eq!(job.extra.contains(rules), mcp);
+            assert_eq!(job.extra.matches("## Rules").count(), 1);
+            assert_eq!(job.extra.matches("## Tasks").count(), usize::from(mcp));
             assert!(job.extra.contains("Goal: ") && job.extra.contains("Review task 7"));
         }
     }

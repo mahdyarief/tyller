@@ -7,13 +7,13 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     if op == "ask_owner" {
         return Some(json!({
             "name": op,
-            "description": "Ask the owner one decision only they can make. Start independent authorized work first, then pause only what depends on the answer. Send 2-4 real choices as buttons, best first, recommended as its exact label and why in context. Omit choices for a missing fact and never add Other: the owner always gets it last. Never ask to accept checked work: task_update done closes it, with nextSteps for new work. Supply task for existing work: a new question replaces its open one. Otherwise this creates a task, optionally with title and doneMeans.",
+            "description": "Ask one decision only the owner can make. Start independent authorized work first. Supply task for existing work. A new ask replaces its open question. For an independent decision omit task and supply title and doneMeans. Explain why in context. Give two to four real choices, best first, with its exact label in recommended. Omit choices for a missing fact and never add Other. For a new choice arising from verified completion use task_update instead.",
             "inputSchema": {
                 "type":"object", "additionalProperties":false,
                 "required":["context","question"],
                 "properties":{
                     "context":text(240), "question":text(140),
-                    "choices":choices(),
+                    "choices":{"type":"array","maxItems":4,"uniqueItems":true,"items":text(80)},
                     "recommended":text(80), "task":task_number(), "title":text(80), "doneMeans":text(240)
                 }
             },
@@ -44,21 +44,12 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
             });
             fields["why"] = text(240);
             fields["why"]["description"] = json!("With nextSteps: a short reason for the first one.");
-            // A report review has no ask_owner, so it asks here.
-            fields["question"] = text(140);
-            fields["question"]["description"] = json!("With needs_you: one decision only the owner can make, the reason in note.");
-            fields["choices"] = choices();
-            fields["recommended"] = text(80);
-            entry["description"] = json!("Update at the current revision. Send done yourself once the evidence meets doneMeans, with result, checks and gaps in note, and its commits and pull request in links. Never send it while a check is missing, and never ask the owner to accept. nextSteps asks one linked question about new work; a pick there is the go for it.");
+            entry["description"] = json!("Update one task at its current revision. For verified done include result, checks and gaps in note, and actual commit or PR links. Close it yourself. Include a linked follow-up decision in the same update, with nextSteps and why, only when further work needs a choice. Never request generic acceptance.");
         }
         "task_send" => entry["description"] = json!("Send inbox text to a worker that still works. One that has reported needs agent_assign. Include questionRevision for directed replies."),
         _ => {}
     }
     Some(entry)
-}
-
-fn choices() -> Value {
-    json!({"type":"array","maxItems":4,"uniqueItems":true,"items":text(80)})
 }
 
 #[test]
@@ -71,11 +62,19 @@ fn only_the_private_catalog_offers_owner_decisions() {
     );
     assert_eq!(ask["inputSchema"]["properties"]["choices"]["maxItems"], 4);
     let description = ask["description"].as_str().unwrap();
-    assert!(description.contains("independent authorized work first"));
-    assert!(description.contains("exact label") && !description.contains("and stop"));
-    assert!(description.contains("never add Other") && description.contains("nextSteps"));
+    for part in [
+        "independent authorized work first",
+        "exact label",
+        "never add Other",
+        "use task_update instead",
+    ] {
+        assert!(description.contains(part), "{part}");
+    }
     let fields = |op, bot| catalog_tool(op, bot).unwrap()["inputSchema"]["properties"].clone();
-    for field in ["nextSteps", "why", "question", "choices", "recommended"] {
+    for field in ["question", "choices", "recommended"] {
+        assert!(fields("task_update", true)[field].is_null(), "{field}");
+    }
+    for field in ["nextSteps", "why"] {
         assert!(fields("task_update", true)[field].is_object(), "{field}");
         assert!(fields("task_update", false)[field].is_null(), "{field}");
         assert!(fields("task_create", true)[field].is_null(), "{field}");

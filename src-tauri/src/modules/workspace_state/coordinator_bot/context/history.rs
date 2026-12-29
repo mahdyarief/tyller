@@ -61,9 +61,11 @@ pub(super) fn recent(out: &mut String, page: &ChatPage, floor: u64) {
     }
 }
 
+pub(in super::super) const HINT: &str = "\nUse history_read to find earlier messages omitted here.";
+
 pub(in super::super) fn history_hint(text: &mut String) {
     if text.contains(&format!("\nRecent turns{CUT}")) {
-        text.push_str("\nUse history_read to find earlier messages omitted here.");
+        text.push_str(HINT);
     }
 }
 
@@ -123,7 +125,7 @@ mod tests {
         assert!(text.len() > 80_000 && text.len() <= CONTEXT_BYTES);
         assert!(text.contains("end 1\"") && text.contains("end 20\""));
         assert_eq!(text.matches("\nUser:").count(), 20);
-        assert!(!text.contains("history_read"));
+        assert!(!text.contains(HINT));
     }
 
     #[test]
@@ -150,7 +152,7 @@ mod tests {
         recent(&mut text, &page, 0);
         history_hint(&mut text);
         assert!(text.len() > 95 * 1024 && text.len() <= CONTEXT_BYTES);
-        assert_eq!(text.matches("history_read").count(), 1);
+        assert_eq!(text.matches(HINT).count(), 1);
         assert!(text.find("item 29:").unwrap() < text.find("item 30:").unwrap());
         assert!(!text.contains("item 1:"));
         assert!(text
