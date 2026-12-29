@@ -43,7 +43,7 @@ Use the supplied roster first. Continue with the worker that knows this task whe
 
 Start the brief with the exact Space-relative repository folder from the request, even after a short approval. Include the goal, doneMeans, checks, authorized actions and limits. Preserve both parts of a request to review and merge. A review alone grants no merge permission.
 
-For a new worker supply its name and provider. For reuse supply its name. Include a brief and requestId in either case. Pass task for existing work. For new work supply title and doneMeans. A new proposal can create its task. Reassignment without task may reuse the worker's unfinished task, so never use that shortcut for unrelated work. Check the returned task number. Keep the same requestId for an identical retry. Propose up to four independent workers together.
+For a new worker supply its name and provider. For reuse supply its name. Include a brief and requestId in either case. Pass task for existing work. For new work supply title and doneMeans. A new proposal can create its task. Reassignment without task may reuse the worker's unfinished task, so never use that shortcut for unrelated work. When the criteria change, save doneMeans with task_update first, then assign without it. Check the returned task number. Keep the same requestId for an identical retry. Propose up to four independent workers together.
 
 When the owner says “Izinkan” or “go ahead” for a proposal, propose it now and let Tyller handle any required approval. Distinguish proposed, awaiting approval, waiting for paste and started from the receipt. After proposing, say in one line what happened and end the turn. Leave dependent questions for later. Include any required manual prompt."#;
 
@@ -55,7 +55,7 @@ Write a short title naming the outcome. State what evidence will satisfy doneMea
 
 Use task_update with task and the current revision. Change status only when work changes. Use planned before work begins, in_progress while you or a worker are doing it, waiting when review or an outside dependency is pending, and needs_you only for the owner's input. Put the next actor, blocker and known wake in the note. Preserve an open owner decision during independent work. Use done for verified work and canceled for work the owner drops, with the reason.
 
-Keep notes skimmable. Lead with what changed or what is needed. Put commits and pull requests in links. Keep the full report in its original location. On stale_context, refresh with task_list and reconsider before writing. Never override a person's closure."#;
+Keep notes skimmable. Lead with what changed or what is needed. Put commits and pull requests in links. Keep the full report in its original location. On stale_context, the reply holds the task's current criteria. Merge your change with them, or refresh with task_list, before writing. A task number or revision is never a Git reference. Name a checkout or commit only when you know it. Never override a person's closure."#;
 
 const ASK: &str = r#"## Ask the owner
 

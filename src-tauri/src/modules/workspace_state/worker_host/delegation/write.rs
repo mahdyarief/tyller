@@ -370,6 +370,7 @@ pub(super) fn apply(
                 )? {
                     request["task"] = json!(id);
                     let stored = tasklists.task(&meta.id, id).filter(|_| !new_task);
+                    by_hand::criteria_saved(c, args, stored)?;
                     let stored = stored.and_then(|t| t.done_means.as_deref());
                     let provider = args["provider"].as_str().unwrap_or_default();
                     by_hand::add_done_means(&mut request, provider, &settings, stored);
