@@ -190,10 +190,10 @@ export function TaskCard(
               <>
                 <p>
                   {r().paused
-                    ? "Automatic reviews paused. Continue?"
-                    : "Report received. Not reviewed yet."}
+                    ? "Automatic reviews paused after three tries. Continue?"
+                    : `Report received. ${r().waiting ? "The Coordinator reviews it next" : (r().reason ?? "Not reviewed yet")}.`}
                 </p>
-                <Show when={props.resume}>
+                <Show when={!r().waiting && props.resume}>
                   <Button
                     class="self-start"
                     size="sm"

@@ -29,6 +29,10 @@ pub struct FollowReview {
     pub seq: u64,
     pub reviewing: bool,
     pub paused: bool,
+    /// An automatic review follows without a click.
+    pub waiting: bool,
+    /// Why no automatic review follows, when known.
+    pub reason: Option<String>,
 }
 
 /// The optional look at the open tasks of one Space. Times are Unix seconds.

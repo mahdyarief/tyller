@@ -38,6 +38,11 @@ export function WakeSettings(props: {
     if (!left()) return "No turns left. Reports wait for you.";
     return status().enabled ? "Reports are reviewed together in one turn." : "Each report gets its own review.";
   };
+  const turns = () => {
+    if (status().paused) return `paused · ${status().paused}`;
+    if (status().enabled) return "on";
+    return status().follow?.enabled ? "for worker reports" : "off";
+  };
   const left = () => Math.max(0, Math.min(status().hourly - status().hourUsed, status().daily - status().dayUsed));
   function stop() {
     const { hourly, daily, enabled, follow } = status();
@@ -75,7 +80,7 @@ export function WakeSettings(props: {
     <Show when={status().canManage && (status().enabled || status().follow?.enabled)}>
       <Button class="self-start" size="sm" variant="outline" disabled={disabled()} onClick={stop}>Stop automatic reviews</Button>
     </Show>
-    <Disclosure class="text-xs" summary={<>Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
+    <Disclosure class="text-xs" summary={<>Automatic turns {turns()}
         {" · "}{status().hourUsed} of {status().hourly} this hour
         {" · "}{status().dayUsed} of {status().daily} in 24 hours</>}>
       <Show when={status().canManage && (props.canAssign || status().enabled)}>

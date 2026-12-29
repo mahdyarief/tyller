@@ -192,7 +192,7 @@ it("shows a manual continuation only when a report is pending without a review",
   render(() => (
     <TaskCard
       resume={resume}
-      review={{ seq: 8, task: 1, paused: true, reviewing: reviewing() }}
+      review={{ seq: 8, task: 1, paused: true, waiting: false, reason: null, reviewing: reviewing() }}
       row={{
         worker,
         seq: 1,
@@ -212,8 +212,24 @@ it("shows a manual continuation only when a report is pending without a review",
     seq: 8,
     task: 1,
     paused: true,
+    waiting: false,
+    reason: null,
     reviewing: false,
   });
+});
+
+it.each([
+  [{ waiting: true, reason: null }, "The Coordinator reviews it next", false],
+  [{ waiting: false, reason: "Hourly limit reached" }, "Hourly limit reached", true],
+  [{ waiting: false, reason: null }, "Not reviewed yet", true],
+])("offers the button only when no automatic review follows and says why", (state, text, button) => {
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  render(() => (
+    <TaskCard resume={vi.fn()} review={{ seq: 8, task: 1, paused: false, reviewing: false, ...state }}
+      row={{ worker, seq: 1, record: record(1, ""), events: [] }} />
+  ));
+  expect(screen.getByText(`Report received. ${text}.`)).toBeTruthy();
+  expect(!!screen.queryByText("Continue with Coordinator")).toBe(button);
 });
 
 it("uses only host-confirmed silence and clears the banner on resumed output", () => {

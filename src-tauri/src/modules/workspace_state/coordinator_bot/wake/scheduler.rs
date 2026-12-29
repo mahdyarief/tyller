@@ -29,6 +29,19 @@ pub(super) fn remember(app: &AppHandle) {
     let _ = APP.set(app.clone());
 }
 
+/// The desktop window that shows the Space now. `Host::current` still checks it.
+/// shortcut: the main window until recovery or a look hands over the app, pass it
+/// at boot when a first run can start a Coordinator in a second window.
+pub(super) fn window(space: &SpaceKey) -> String {
+    APP.get()
+        .and_then(|app| {
+            app.state::<WorkspaceService>()
+                .with_session(|s| Ok(local_root(&s.model, &space.id)?.0.window().to_owned()))
+                .ok()
+        })
+        .unwrap_or_else(|| "main".into())
+}
+
 fn timer(id: String, key: (u64, u64)) -> Timer {
     let (due, slot) = key;
     let task = tauri::async_runtime::spawn(async move {
