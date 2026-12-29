@@ -15,6 +15,7 @@ type Props = Pick<TaskItemRowProps, "session" | "opened" | "now"> & {
   attempts: ReturnType<typeof taskAttempts>;
   note?: string;
   asked?: WorkerAsk;
+  decision?: TaskItemRowProps["task"]["decision"];
 };
 
 export function AttemptContext(props: Props) {
@@ -47,6 +48,9 @@ export function AttemptContext(props: Props) {
       </Show>
       <Show when={summary()}>
         {(line) => <p class={props.opened ? "min-w-0 break-words text-koma-dim" : "min-w-0 truncate text-koma-dim"}>{line()}</p>}
+      </Show>
+      <Show when={props.opened && props.decision?.answer ? props.decision : undefined}>
+        {(asked) => <p class="min-w-0 break-words text-koma-dim">{asked().question} Your answer: {asked().answer}</p>}
       </Show>
       <Show when={history().length}>
         <section class="min-w-0" aria-label="Previous attempts">

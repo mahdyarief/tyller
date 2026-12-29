@@ -188,6 +188,8 @@ export function TaskItemRow(props: TaskItemRowProps) {
             >
               {() => (
                 <>
+                  {action("View result", () => !props.opened && rowState.primary() && showViewResult() ? true : undefined, rowState.reviewResult)}
+                  {action("Message Coordinator", () => rowState.canTell() ? true : undefined, () => rowState.setTelling(true))}
                   {action("Open tab", openTabId, session.focus)}
                   {action("Copy & open tab", () => handedBrief(newest()), run => copyBrief(run, session.focus, setNotCopied))}
                   {action("Message", () => writesNow() ? undefined : writes(), run => setWriting(run.runId))}
@@ -367,7 +369,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </Show>
         </div>
       </Show>
-      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} note={noteText()} asked={props.asked} />
+      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} note={noteText()} asked={props.asked} decision={task().decision} />
       <Show when={reach()}>
         {(line) => (
           <p
@@ -385,7 +387,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           <ReviewAction review={props.review} />
           <TaskNextAction row={rowState} review={props.review} opened={props.opened} />
           <Show when={!writes() && !asking()}>
-            <TellCoordinator title={title()} tell={props.tell} />
+            <TellCoordinator title={title()} tell={props.tell} open={rowState.telling()} onClose={rowState.endTelling} />
           </Show>
         </Show>
         <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
@@ -399,6 +401,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
         <Show
           when={
             props.opened &&
+            !rowState.primary() &&
             newest()?.tabId !== undefined &&
             !(waitingBrief() && newest()?.brief)
           }
@@ -414,7 +417,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
             Open tab
           </Button>
         </Show>
-        <Show when={props.opened && showViewResult()}>
+        <Show when={props.opened && !rowState.primary() && showViewResult()}>
           <Button
             size="sm"
             variant="outline"
