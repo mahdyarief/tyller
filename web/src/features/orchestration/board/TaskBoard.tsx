@@ -12,10 +12,12 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { SuggestionList } from "../SuggestionList";
+import type { Suggestion } from "../taskSuggestions";
 import AddTask from "./AddTask";
 import BoardColumn from "./BoardColumn";
 import { followSpace } from "./boardFeed";
-import { type BoardSend, type BoardSpace, createBoardRequests } from "./boardRequests";
+import { type BoardReply, type BoardSend, type BoardSpace, createBoardRequests } from "./boardRequests";
 import {
   type BoardCard,
   type BoardView,
@@ -24,6 +26,7 @@ import {
   projectBoard,
   type SpaceBoard,
   scopeText,
+  suggestTasks,
 } from "./boardState";
 import SpaceTiles from "./SpaceTiles";
 
@@ -127,11 +130,27 @@ export default function TaskBoard(props: {
   // A new connection may have missed a change that left no higher revision.
   const token = useStateStreamToken();
   let connection = untrack(token);
+  // Replies from before the connection was lost: Tyller may have restarted since.
+  const [stale, setStale] = createSignal<ReadonlySet<BoardReply | undefined>>(new Set());
   createEffect(token, (next) => {
-    if (!next || next === connection) return;
+    if (next === connection) return;
+    if (connection) setStale(new Set(Object.values(untrack(boards)).map((board) => board?.reply)));
+    if (!next) return;
     if (connection) refreshAll();
     connection = next;
   });
+
+  const suggested = createMemo(() =>
+    suggestTasks(
+      shown().filter((board) => !board.problem && !stale().has(board.reply)),
+      minute(),
+    ),
+  );
+  function openSuggestion({ space: spaceId, task: { id } }: Suggestion) {
+    const board = shown().find(({ space }) => space.spaceId === spaceId);
+    const task = board?.reply?.tasks.find((item) => item.id === id);
+    if (board && task) open({ key: `${board.space.key}:${id}`, space: board.space, task });
+  }
 
   const [opening, setOpening] = createSignal<BoardCard>();
   const [notice, setNotice] = createSignal("");
@@ -284,6 +303,16 @@ export default function TaskBoard(props: {
             No tasks yet.
           </p>
         </Show>
+        <SuggestionList
+          inline
+          ranked={suggested()}
+          spaceName={(id) =>
+            shown().length > 1
+              ? shown().find(({ space }) => space.spaceId === id)?.space.name
+              : undefined
+          }
+          onOpen={openSuggestion}
+        />
         <Show when={total()}>
           <ToggleGroup
             type="single"

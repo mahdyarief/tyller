@@ -1,4 +1,5 @@
 import { statusLabel } from "../TaskStatus";
+import { attentionOf, rankSuggestions } from "../taskSuggestions";
 import type {
   Attention,
   BoardCoordinator,
@@ -225,3 +226,21 @@ export function projectBoard(boards: readonly Shown[]) {
   for (const { id } of COLUMNS) columns[id] = nest(columns[id]);
   return columns;
 }
+
+/** What to look at next in these Spaces, by the rules of the Tasks page. */
+export const suggestTasks = (boards: readonly Shown[], now: number) =>
+  rankSuggestions(
+    boards.flatMap(({ space, reply }) =>
+      (reply?.tasks ?? []).map((task) => {
+        const attention = attentionOf(task, task.attention === "review");
+        return {
+          space: space.spaceId,
+          task,
+          attention,
+          active: !!task.run?.active,
+          evidence: attention === "review" ? task.runs?.at(-1) : task.evidence,
+        };
+      }),
+    ),
+    now,
+  );
