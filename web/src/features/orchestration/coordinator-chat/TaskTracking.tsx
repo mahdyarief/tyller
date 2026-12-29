@@ -39,7 +39,7 @@ export function TrackedRequest(props: { row: HistoryEntry; session?: WorkerSessi
         <div aria-label="Tracked task" role="group" class="flex min-w-0 items-center gap-1 text-koma-dim">
           <span class="shrink-0">Tracked as</span>
           <Show when={open()} fallback={<span class="truncate">{label()}</span>}>
-            <Button size="sm" variant="ghost" class="min-w-0 max-sm:min-h-11" title={label()}
+            <Button size="sm" variant="ghost" class="min-w-0 shrink max-sm:min-h-11" title={label()}
               onClick={() => props.session?.props.openChatTask?.(task())}>
               <span class="truncate">{label()}</span>
             </Button>
