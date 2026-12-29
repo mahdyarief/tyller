@@ -8,6 +8,8 @@ export type BoardSpace = {
   spaceId: string;
   bootId: string;
   activationEpoch: number;
+  /** The label of the other desktop window that shows it: read-only here. */
+  window?: string;
 };
 
 /** Why a task needs the person; the host decides it. */
@@ -20,6 +22,7 @@ export type Attention =
   | "review"
   | "failed"
   | "stopped"
+  | "exited"
   | "waiting"
   | "quiet";
 
@@ -34,7 +37,34 @@ export type BoardAgent = {
   coordinator?: true;
 };
 
-export type BoardTask = TaskItem & { attention?: Attention; agent?: BoardAgent };
+/** The task's latest run. Times are in milliseconds. */
+export type BoardRun = {
+  active: boolean;
+  startedAt: number;
+  endedAt?: number;
+  reportedAt?: number;
+  /** One line of the last report. */
+  progress?: string;
+  quietSince?: number;
+};
+
+export type BoardTask = TaskItem & {
+  attention?: Attention;
+  agent?: BoardAgent;
+  run?: BoardRun;
+  /** A task of the same Space, which may be gone. */
+  parentTask?: number;
+  branch?: string;
+};
+
+export type BoardCoordinator = {
+  /** Only about the chat. */
+  state: "idle" | "queued" | "working" | "waiting" | "failed";
+  since?: number;
+  queued?: number;
+  /** A Coordinator also runs in this terminal tab. */
+  terminal?: { name: string; provider?: string };
+};
 
 export type BoardReply = {
   enabled: boolean;
@@ -42,6 +72,12 @@ export type BoardReply = {
   canAdd: boolean;
   canSetStatus: boolean;
   tasks: BoardTask[];
+  /** Grows with every reply of one Tyller run. */
+  generation: number;
+  window?: string;
+  /** The last change is not on disk yet. */
+  unsaved?: true;
+  coordinator?: BoardCoordinator;
 };
 
 export type NewTask = { requestId: string; title: string; note?: string };

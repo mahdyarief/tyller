@@ -1045,7 +1045,7 @@ it("opens the board while any Space is on and a card in the Tasks of its Space",
   helpers.worker = (request) => {
     asked.push(`${request.action.kind}:${request.spaceId}`);
     return request.action.kind === "board"
-      ? { enabled: true, activationEpoch: 1, canAdd: true, canSetStatus: true, tasks }
+      ? { enabled: true, activationEpoch: 1, canAdd: true, canSetStatus: true, generation: asked.length, tasks }
       : { runs: [], tasks };
   };
   update("a", false);
@@ -1061,7 +1061,7 @@ it("opens the board while any Space is on and a card in the Tasks of its Space",
   update("b", true);
   await vi.waitFor(() => expect(document.querySelector('[data-panel-frame] [data-task-id="7"]')).toBeTruthy());
   expect(screen.queryByRole("dialog", { name: "Board" })).toBeNull();
-  // From the Tasks of a Space it starts with that Space.
+  // Back from a card, the board shows what it showed before.
   fireEvent.click(within(document.querySelector("[data-panel-frame]") as HTMLElement).getByRole("button", { name: "Board" }));
-  await screen.findByRole("button", { name: "Show Other" });
+  expect((await screen.findByRole("button", { name: /^Other.*need/ })).getAttribute("aria-pressed")).toBe("false");
 });

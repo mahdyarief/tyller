@@ -3,7 +3,7 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { Select } from "@/ui/select";
 import { Textarea } from "@/ui/textarea";
-import { createSignal, createUniqueId, onSettled, Show } from "solid-js";
+import { createSignal, createUniqueId, onSettled, Show, untrack } from "solid-js";
 import { addErrorText, checkDraft, createRequestIds, type DraftProblem } from "./addTaskState";
 import type { BoardReply, BoardSpace, NewTask } from "./boardRequests";
 
@@ -11,8 +11,8 @@ import type { BoardReply, BoardSpace, NewTask } from "./boardRequests";
 export default function AddTask(props: {
   /** Where this person may add. */
   spaces: readonly BoardSpace[];
-  /** The board shows several Spaces, so the person says which one. */
-  choose: boolean;
+  /** The Space to start with. Later only the person changes it. */
+  spaceId: string;
   add: (space: BoardSpace, task: NewTask) => Promise<BoardReply>;
   onAdded: (space: BoardSpace, reply: BoardReply) => void;
   close: () => void;
@@ -22,14 +22,11 @@ export default function AddTask(props: {
   let titleField!: HTMLInputElement;
   const [title, setTitle] = createSignal("");
   const [note, setNote] = createSignal("");
-  const [chosen, setChosen] = createSignal("");
+  const [chosen, setChosen] = createSignal(untrack(() => props.spaceId));
   const [sending, setSending] = createSignal(false);
   const [problem, setProblem] = createSignal<DraftProblem>();
   const [added, setAdded] = createSignal("");
-  const target = () =>
-    props.choose
-      ? props.spaces.find((space) => space.spaceId === chosen())
-      : props.spaces[0];
+  const target = () => props.spaces.find((space) => space.spaceId === chosen());
   onSettled(() => titleField.focus());
 
   // Two presses can arrive before the disabled state is drawn.
@@ -96,11 +93,11 @@ export default function AddTask(props: {
           aria-describedby={problem() ? `${id}-problem` : undefined}
           onInput={(event) => setTitle(event.currentTarget.value)}
         />
-        <Show when={props.choose}>
+        <Show when={props.spaces.length !== 1 || !target()}>
           <Select
             label="Space"
             class="min-w-0 max-w-full"
-            value={chosen()}
+            value={target()?.spaceId ?? ""}
             options={[
               { value: "", label: "Choose a Space", disabled: true },
               ...props.spaces.map((space) => ({
