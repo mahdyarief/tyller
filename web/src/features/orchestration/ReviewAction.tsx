@@ -2,7 +2,7 @@ import { Button } from "@/ui/button";
 import { Show } from "solid-js";
 import type { TaskReview } from "./taskReviews";
 
-/** The main action of a task whose report the Coordinator has not reviewed. */
+/** Why a task is held, with the one action that ends it. */
 export function ReviewAction(props: { review?: TaskReview }) {
   return (
     <Show when={props.review}>
@@ -13,7 +13,7 @@ export function ReviewAction(props: { review?: TaskReview }) {
           </Show>
           <Show when={review().ask}>
             <Button size="sm" disabled={review().busy} onClick={() => review().ask?.()}>
-              Continue with Coordinator
+              {review().label ?? "Continue with Coordinator"}
             </Button>
           </Show>
         </>

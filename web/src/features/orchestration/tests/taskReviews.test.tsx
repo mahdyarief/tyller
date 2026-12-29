@@ -17,11 +17,12 @@ vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: (
 const review = { task: 2, seq: 8, reviewing: false, paused: false, waiting: false, reason: null };
 const NAME = "Continue with Coordinator";
 const calls = { focus: vi.fn(), openContinue: vi.fn(), openChat: vi.fn() };
-let pending: object[], asked: object[], chat: object, rights: object;
+let pending: object[], asked: object[], pulls: object[], chat: object, rights: object;
 beforeEach(() => {
   vi.clearAllMocks();
   pending = [review];
   asked = [];
+  pulls = [];
   chat = {};
   rights = {};
   api.request.mockReset().mockImplementation(async (_scope: unknown, action: ChatAction) => {
@@ -30,7 +31,7 @@ beforeEach(() => {
     return {
       ...reply, access: { ...reply.access, rights: { ...reply.access.rights, ...rights } },
       snapshot: { ...reply.snapshot, available: true, canAssign: true, readOnly: false, activeTurn: null, ...chat },
-      wake: { follow: { enabled: true, pending, asked } },
+      wake: { follow: { enabled: true, pending, asked }, pulls },
     };
   });
 });
@@ -276,4 +277,24 @@ it("offers one main action for a manual worker: the open review first, else the 
   mount({}, {}, [byHand]);
   expect(await screen.findByRole("button", { name: "Mark as reported" })).toBeTruthy();
   expect(main()).toEqual(["Mark as reported"]);
+});
+
+it("says that an open pull request holds a task, and one refresh ends it", async () => {
+  pending = [];
+  const link = "https://github.com/o/r/pull/12";
+  pulls = [{ task: 2, link, number: 12, state: "open", checks: null, head: "a", at: 1 }];
+  mount({}, { canStart: true }, worker({ status: "complete", complete: true }));
+  const refresh = await screen.findByRole("button", { name: "Refresh pull request #12" });
+  expect(screen.getByText("Pull request #12 was open when last read.")).toBeTruthy();
+  expect(main()).toEqual(["Refresh pull request #12"]);
+  api.request.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(refresh);
+  expect(await screen.findByText("GitHub could not be read. Try again.")).toBeTruthy();
+  pulls = [{ ...pulls[0], state: "merged" }];
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh pull request #12" }));
+  await screen.findByRole("button", { name: NEW });
+  expect(screen.queryByText(/was open when last read/)).toBeNull();
+  const reads = api.request.mock.calls.map(([, action]) => action).filter((action) => action.kind !== "snapshot");
+  // Nothing closes the task for the person.
+  expect(reads).toEqual([1, 2].map(() => ({ kind: "readPull", task: 2, link })));
 });

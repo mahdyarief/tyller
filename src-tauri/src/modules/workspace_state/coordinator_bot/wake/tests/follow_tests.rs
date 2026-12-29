@@ -124,7 +124,16 @@ fn user_turn_first_then_three_questions_before_pause() {
     event(&mut w, &c, "question", false);
     w.delegated(&*h).unwrap();
     assert!(w.queue.is_empty());
-    assert!(w.wake.follow.status().pending[0].paused);
+    // The fourth report says why it waits and has one manual review.
+    let held = w.wake.follow.status().pending.remove(0);
+    let why = Some("Three automatic reviews left it open");
+    assert!(held.paused && held.reason.as_deref() == why);
+    let again = |w: &mut Writer| {
+        let person = Principal::from(&c).context(w);
+        w.continue_worker(&*h, person, 5, held.seq)
+    };
+    again(&mut w).unwrap();
+    assert!(!w.queue[0].automatic && again(&mut w).is_err());
 }
 
 #[test]

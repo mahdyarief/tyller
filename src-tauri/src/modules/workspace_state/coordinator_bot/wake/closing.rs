@@ -27,7 +27,7 @@ impl HoldKind {
                     .to_owned()
             }
             Self::Pull(number) => format!(
-                "pull request #{number} was open when the owner last read it, so set waiting or let the owner close the task"
+                "pull request #{number} was open when the owner last read it, so set waiting. The owner can refresh it on the task card or close the task"
             ),
         };
         format!("task_held: {text}")
