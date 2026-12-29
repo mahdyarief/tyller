@@ -77,6 +77,32 @@ fn tasks_tell_what_needs_the_person_and_what_finished_with_their_space() {
 }
 
 #[test]
+fn a_pending_chat_proposal_asks_for_approval_in_the_bell() {
+    use super::super::super::{coordinator_bot::SpaceKey, worker_roles::Team};
+    let (mut host, _dir) = host(&["Task"]);
+    assert!(notices(&host).0.is_empty());
+    let key = SpaceKey {
+        id: "a".into(),
+        root: "/root".into(),
+    };
+    let mut chat = delegation::Board::new(Owner::Bot(key, 5), 5);
+    let request = serde_json::json!({"requestId":"r","provider":"claude","name":"oak","brief":"Do it","task":1});
+    let team = Team {
+        mcp: true,
+        ..Default::default()
+    };
+    chat.propose(&request, &team, &Default::default()).unwrap();
+    host.bots.insert("a".into(), chat);
+    assert_eq!(notices(&host).0, [(1, "Needs your approval".into())]);
+    // An earlier activation asks for nothing.
+    let old = Place {
+        epoch: 6,
+        ..place()
+    };
+    assert!(host.chat_board("a", old.epoch).is_none());
+}
+
+#[test]
 fn what_the_person_closed_and_steps_of_a_task_are_no_news() {
     let (host, _dir) = host(&["End"]);
     let mut task = host.tasklists.tasks("a")[0].clone();

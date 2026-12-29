@@ -179,6 +179,7 @@ impl Workers {
                 &self.live,
                 None,
                 self.coordinators.get(space),
+                self.chat_board(space, place.epoch),
                 clock(),
             );
             let attention = reason
