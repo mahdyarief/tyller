@@ -1,5 +1,8 @@
 use super::*;
 
+/// Only the model reads this. The chat keeps the owner's own words.
+const RESUME: &str = "\n\nFollow this answer as written, even if it was not one of the choices. It settles only this question. Check the current state of the task and its workers before resuming: do not repeat finished or running work, and leave a newer question open.";
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Pending {
     by: Principal,
@@ -90,8 +93,16 @@ impl Writer {
         let result = self.submit(host, c, action)?;
         if let ChatReply::Accepted { turn, .. } = &result.0 {
             self.wake.answers.last_mut().unwrap().turn = Some(turn.clone());
+            self.guide_answer(turn);
         }
         Ok(result)
+    }
+    /// A restored job starts from the saved text, so this may run twice.
+    fn guide_answer(&mut self, turn: &str) {
+        let job = self.queue.iter_mut().find(|j| j.key.turn == turn);
+        if let Some(job) = job.filter(|j| !j.input.ends_with(RESUME)) {
+            job.input.push_str(RESUME);
+        }
     }
     pub(in super::super) fn restoring_answer(&self, turn: &str) -> bool {
         self.wake.is_answer(turn) && !self.queue.iter().any(|j| j.key.turn == turn)
@@ -140,11 +151,11 @@ impl Writer {
             return Ok(());
         }
         for p in self.wake.answers.clone() {
-            if p.turn
-                .as_ref()
-                .is_some_and(|t| self.queue.iter().any(|j| j.key.turn == *t))
-            {
-                continue;
+            if let Some(turn) = &p.turn {
+                if self.queue.iter().any(|j| j.key.turn == *turn) {
+                    self.guide_answer(turn);
+                    continue;
+                }
             }
             let c = p.by.context(self);
             if !host.current(&c, &p.action()) {
@@ -158,6 +169,7 @@ impl Writer {
             let (ChatReply::Accepted { turn, .. }, _) = self.submit(host, c, p.action())? else {
                 return Err(BLOCKED.into());
             };
+            self.guide_answer(&turn);
             if let Some(a) = self
                 .wake
                 .answers
