@@ -3,7 +3,7 @@ import { App } from "@/app/App";
 import { setRemoteContext } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", async (original) => ({
   ...(await original<typeof import("@tauri-apps/api/core")>()),
@@ -263,3 +263,36 @@ function flushSidebar(view: ReturnType<typeof render>) {
   const panel = view.container.querySelector(".tyller-panel-in");
   expect(panel).toBeTruthy();
 }
+
+it.each([
+  ["phone", true],
+  ["desktop", false],
+])("toggles the sidebar with the same header button on a %s", async (_, phone) => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: phone && query.includes("max-width"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  // The desktop sidebar collapses by its measured size.
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+  width.mockReturnValue(1000);
+  onTestFinished(() => width.mockRestore());
+  localStorage.clear();
+  const view = render(() => <App />);
+  const button = await view.findByRole("button", { name: "Toggle sidebar" });
+  const shown = () =>
+    phone
+      ? view.queryByRole("dialog", { name: "Sidebar" }) !== null
+      : view.container.querySelector("[inert]") === null;
+  await Promise.resolve();
+  const first = shown();
+  expect(first).toBe(!phone);
+  for (const open of [!first, first, !first]) {
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(shown()).toBe(open));
+    await vi.waitFor(() =>
+      expect(button.getAttribute("aria-expanded")).toBe(String(open)),
+    );
+  }
+});

@@ -19,6 +19,7 @@ export type WebDecision = { tabId: number; leafId: number; agent?: string; permi
 
 type Props = {
   webDecisions?: readonly WebDecision[];
+  sidebarOpen?: boolean;
   onToggleSidebar: () => void;
   onOpenCommandPalette?: () => void;
   onOpenSettings?: () => void;
@@ -69,9 +70,10 @@ export function Header(props: Props) {
           onClick={() => props.onToggleSidebar()}
           title="Toggle sidebar"
           aria-label="Toggle sidebar"
+          aria-expanded={props.sidebarOpen ? "true" : "false"}
           variant="ghost"
           size="icon-sm"
-          class="text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
+          class="text-koma-dim hover:bg-koma-hover hover:text-koma-fg aria-expanded:bg-transparent aria-expanded:text-koma-dim aria-expanded:hover:bg-koma-hover aria-expanded:hover:text-koma-fg"
         >
           <Icon icon={SidebarLeftIcon} size={18} strokeWidth={1.75} />
         </Button>

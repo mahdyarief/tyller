@@ -320,7 +320,7 @@ export default function RemoteApp(props: {
           "padding-right": "max(0.75rem, env(safe-area-inset-right))",
         }}
       >
-        <button type="button" class="rounded-md px-2 py-1 text-xs hover:bg-accent md:hidden" aria-label="Show tabs" onClick={() => setDrawer(true)}>☰</button>
+        <button type="button" class="rounded-md px-2 py-1 text-xs hover:bg-accent md:hidden" aria-label="Show tabs" aria-expanded={drawer() ? "true" : "false"} onClick={() => setDrawer((open) => !open)}>☰</button>
         <span
           role="status"
           aria-label={`Connection: ${tabs.status()}`}
