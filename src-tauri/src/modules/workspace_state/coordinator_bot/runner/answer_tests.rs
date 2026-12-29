@@ -270,3 +270,87 @@ fn clear_survives_restart_and_preserves_search_and_pending_question() {
     assert!(!job.extra.contains("private old goal"));
     assert!(job.resume.is_none());
 }
+
+/// Saves one waiting question per entry and returns the tasks.
+fn questions(
+    c: &Context,
+    list: &mut task_list::TaskList,
+    asks: &[serde_json::Value],
+) -> Vec<ListTask> {
+    let tasks = asks
+        .iter()
+        .map(|args| task_list::ask_owner(list, args, Default::default(), 1).unwrap())
+        .collect();
+    fs::write(path(c), task_list::encode_list(list).unwrap()).unwrap();
+    tasks
+}
+fn reply(task: &ListTask, text: &str) -> ChatAction {
+    ChatAction::AnswerTask {
+        task: task.id,
+        revision: task.revision,
+        text: text.into(),
+        close: false,
+    }
+}
+fn guides(job: &Job) -> usize {
+    job.input
+        .matches("Check the current state of the task")
+        .count()
+}
+
+#[test]
+fn a_custom_answer_reaches_the_turn_as_written_with_one_state_check() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut list = task_list::TaskList::new();
+    let args = serde_json::json!({"context":"Export","question":"Format?","choices":["PDF","CSV"],"recommended":"CSV"});
+    let task = questions(&c, &mut list, &[args]).remove(0);
+    let mut w = open(&c);
+    w.apply(&*f, f.context(false), reply(&task, "Both, PDF first"))
+        .unwrap();
+    let check = |w: &Writer| {
+        assert_eq!(w.queue.len(), 1);
+        let job = &w.queue[0];
+        assert!(job.input.contains("My answer: Both, PDF first\n"));
+        assert!(!job.input.contains("CSV"));
+        assert_eq!(guides(job), 1);
+        let ChatItem::User { text, .. } = w.journal.read(job.seq).unwrap().unwrap().item else {
+            panic!("no message");
+        };
+        assert!(text.ends_with("My answer: Both, PDF first"));
+    };
+    check(&w);
+    drop(w);
+    let mut w = open(&c);
+    for _ in 0..2 {
+        w.restore_jobs(&*f).unwrap();
+        check(&w);
+    }
+}
+
+#[test]
+fn a_replaced_question_refuses_the_old_answer_and_other_tasks_stay_open() {
+    let f = Fixture::new();
+    let c = f.context(false);
+    let mut list = task_list::TaskList::new();
+    let ask = |question: &str| serde_json::json!({"context":question,"question":question,"choices":["A","B"]});
+    let first = questions(&c, &mut list, &[ask("First?"), ask("Second?")]);
+    let mut again = ask("First, narrowed?");
+    again["task"] = first[0].id.into();
+    let newer = questions(&c, &mut list, &[again]).remove(0);
+    let mut w = open(&c);
+    assert!(w
+        .apply(&*f, f.context(false), reply(&first[0], "A"))
+        .is_err());
+    assert!(w.queue.is_empty());
+    w.apply(&*f, f.context(false), reply(&newer, "B")).unwrap();
+    assert_eq!(w.queue.len(), 1);
+    assert!(w.queue[0].input.contains("First, narrowed?"));
+    let saved = task_list::load(&path(&c)).unwrap();
+    assert!(saved.task(first[1].id).unwrap().pending());
+    w.apply(&*f, f.context(false), reply(&first[1], "A"))
+        .unwrap();
+    assert_eq!(w.queue.len(), 2);
+    assert!(w.queue[1].input.contains("Second?") && !w.queue[1].input.contains("First"));
+    assert!(w.queue.iter().all(|job| guides(job) == 1));
+}

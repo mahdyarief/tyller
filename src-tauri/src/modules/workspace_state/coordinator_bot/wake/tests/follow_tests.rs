@@ -512,3 +512,83 @@ fn a_task_closed_by_the_person_needs_no_review() {
     pass(&mut w, &h);
     assert_eq!(pending(&w), 0);
 }
+
+const RULE: [&str; 6] = [
+    "doneMeans with the evidence",
+    "what stays unchecked",
+    "send it back to the worker",
+    "original request",
+    "closest feasible alternative",
+    "has not answered still stands",
+];
+
+#[test]
+fn both_review_modes_apply_the_decision_rule_within_their_tasks() {
+    for grouped in [false, true] {
+        let (_dir, c, mut w, h) = setup(grouped);
+        task(&h, 1, 0);
+        h.tasks
+            .lock()
+            .unwrap()
+            .push(json!({"id":6,"revision":1,"personRevision":0,"title":"Unrelated"}));
+        event(&mut w, &c, "done", true);
+        pass(&mut w, &h);
+        let job = &w.queue[0];
+        for part in RULE {
+            assert_eq!(job.input.matches(part).count(), 1, "{grouped} {part}");
+        }
+        let scope = if grouped { "tasks [5]" } else { "Review ONLY" };
+        assert!(job.input.contains(scope));
+        assert!(!job.input.contains("Unrelated"));
+        // The chat shows the short line, not the instructions.
+        let ChatItem::User { text, .. } = w.journal.read(job.seq).unwrap().unwrap().item else {
+            panic!("no message");
+        };
+        assert!(!text.contains("doneMeans"));
+    }
+}
+
+#[test]
+fn a_waiting_question_survives_unrelated_work_and_repeated_reports() {
+    for grouped in [false, true] {
+        let (_dir, c, mut w, h) = setup(grouped);
+        *h.tasks.lock().unwrap() = [5, 6]
+            .map(|id| json!({"id":id,"revision":1,"personRevision":0,"title":"Test"}))
+            .into();
+        let owner = Owner::Bot(c.space.clone(), c.activation);
+        for (id, name) in [(5, "oak"), (6, "elm")] {
+            delegation::approved(&c.workspace, Some(&owner), id, name, Some(&c.caller), false);
+        }
+        let say = |w: &mut Writer, run: &str, id: u32| {
+            let mut inbox = events::Inbox::default();
+            inbox.push(run, Some(id), format!("{run} · done · result"));
+            let batch = inbox.take(&c.workspace, &owner).unwrap();
+            batch.append(&mut *w.journal).unwrap();
+        };
+        say(&mut w, "oak", 5);
+        pass(&mut w, &h);
+        let asked = json!({"task":5,"status":"needs_you","question":"Which one?"});
+        turn(&mut w, &c, Some(("ask_owner", asked)), TurnState::Completed);
+        assert_eq!(pending(&w), 0);
+        // The same report again is no new evidence and silence is no answer.
+        say(&mut w, "oak", 5);
+        pass(&mut w, &h);
+        assert!(w.queue.is_empty(), "{grouped}");
+        // Another task finishes meanwhile and is reviewed alone.
+        say(&mut w, "elm", 6);
+        pass(&mut w, &h);
+        assert_eq!(w.queue.len(), 1);
+        let open = w.wake.follow.status().pending;
+        assert_eq!(open.len(), 1);
+        assert!(open[0].task == 6 && open[0].reviewing);
+        let done = json!({"task":6,"status":"done"});
+        turn(
+            &mut w,
+            &c,
+            Some(("task_update", done)),
+            TurnState::Completed,
+        );
+        assert_eq!(pending(&open_after(&c, &h)), 0);
+        assert_eq!(w.wake.spent.len(), 2);
+    }
+}
