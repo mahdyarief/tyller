@@ -207,7 +207,7 @@ it("retains offline report text across exit and task updates without inventing l
   expect(card.textContent).toContain("Exported · 4 files\nAll checked");
   expect(card.textContent).not.toContain("private-run");
   expect(screen.getByText("Terminal closed")).toBeTruthy();
-  expect(screen.getByText("Done")).toBeTruthy();
+  expect(screen.getByText("Finished")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Open terminal|Open task/ })).toBeNull();
 });
 

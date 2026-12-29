@@ -1,4 +1,5 @@
 import { statusLabel } from "../TaskStatus";
+import { REVIEW } from "../waitingLabel";
 import type {
   Attention,
   BoardCoordinator,
@@ -68,8 +69,8 @@ const ATTENTION: Record<Attention, readonly [label: string, tone: string]> = {
   brief: ["Waiting for input", AMBER],
   asked: ["Needs you", AMBER],
   review: [
-    "Ready for review",
-    "bg-emerald-500/20 text-emerald-900 dark:text-emerald-200",
+    REVIEW,
+    "bg-violet-500/20 text-violet-900 dark:text-violet-200",
   ],
   failed: ["Failed", "bg-red-700 font-semibold text-white"],
   exited: ["Exited", "bg-orange-500/20 text-orange-900 dark:text-orange-200"],

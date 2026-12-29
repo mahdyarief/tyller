@@ -600,8 +600,8 @@ describe("changing a status", () => {
         runs: [run],
       },
     });
-    expect(view.getAllByText(/ · Free/)).toHaveLength(1);
-    expect(view.getByText(/ · Free/).closest("article")?.textContent).toContain(
+    expect(view.getAllByText(/ · finished/)).toHaveLength(1);
+    expect(view.getByText(/ · finished/).closest("article")?.textContent).toContain(
       "Present",
     );
   });

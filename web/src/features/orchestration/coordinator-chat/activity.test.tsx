@@ -137,7 +137,7 @@ it.each([
   ["manual", "Needs attention"],
   ["question", "Question"],
   ["failed", "Failed"],
-  ["complete", "Done"],
+  ["complete", "Finished"],
   ["exit", "Worker exited without a report"],
   ["person", "Stopped"],
 ])("shows worker state %s without re-sending", (status, label) => {

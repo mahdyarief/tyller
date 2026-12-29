@@ -7,7 +7,7 @@ import type { Attention } from "./board/boardRequests";
 import { taskLiveRun, taskNewestRun } from "./TaskItemRow";
 import { pickSuggestions, rankSuggestions, type SuggestionSource } from "./taskSuggestions";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-import { waitingLabel } from "./waitingLabel";
+import { REVIEW, waitingLabel } from "./waitingLabel";
 
 const STORE = "tyller.tasks.dismissed";
 
@@ -24,7 +24,7 @@ function readDismissed(): Record<string, string[]> {
 function attentionOf(task: TaskItem, run?: Run, ended?: string): Attention | undefined {
   if (task.reason) return task.reason;
   if (task.status === "needs_you") return "asked";
-  return waitingLabel(task, run, ended) === "Done" ? "review" : undefined;
+  return waitingLabel(task, run, ended) === REVIEW ? "review" : undefined;
 }
 
 /** What a dismissal of this reason is about. */

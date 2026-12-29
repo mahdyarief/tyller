@@ -11,7 +11,7 @@ import { createMinuteClock, formatTaskTime, isTypingPaste, pasteStateLine, reach
 import { taskNextAction } from "./taskListState";
 import { canFollowUp } from "./WorkerHandoff";
 import type { Run, TaskStatus } from "./WorkerPanel";
-import { waitingLabel } from "./waitingLabel";
+import { waitingLabel, workerOutcome } from "./waitingLabel";
 import { quietWorker } from "./workerStatus";
 
 export function createTaskItemRow(props: TaskItemRowProps) {
@@ -76,7 +76,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       return [
         item.tabName || item.role || "worker",
         item.provider && agentName(item.provider),
-        run?.free && "Free",
+        (!closed() && workerOutcome(run, lastFinished()?.state)) || (run?.free && "Free"),
         time(),
         number,
       ].filter(Boolean).join(" · ");

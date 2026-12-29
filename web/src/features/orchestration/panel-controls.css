@@ -201,6 +201,15 @@
   color: var(--color-amber-200);
 }
 
+.task-pill[data-label="Ready for review"] {
+  background: color-mix(in srgb, var(--color-violet-500) 15%, transparent);
+  color: var(--color-violet-900);
+}
+
+.dark .task-pill[data-label="Ready for review"] {
+  color: var(--color-violet-200);
+}
+
 .task-pill[data-label="Done"] {
   background: color-mix(in srgb, var(--color-emerald-500) 15%, transparent);
   color: color-mix(in srgb, var(--color-emerald-500) 45%, var(--foreground));

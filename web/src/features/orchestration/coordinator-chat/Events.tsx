@@ -9,7 +9,7 @@ import type {
   TaskItem,
   WorkerSession,
 } from "../WorkerPanel";
-import { waitingLabel } from "../waitingLabel";
+import { finishedLabel, waitingLabel } from "../waitingLabel";
 import { quietWorker, workerStatus } from "../workerStatus";
 import { ChatMarkdown } from "./ChatMarkdown";
 import type { HistoryEntry } from "./history";
@@ -113,7 +113,7 @@ export function TaskCard(
         row.title ||
         "Worker task",
       provider: props.agents?.find((a) => a.id === provider)?.label ?? provider,
-      status: waiting ?? workerLabel(status),
+      status: waiting ?? (status === "done" ? finishedLabel(task) : workerLabel(status)),
       closed: !!end || !!finished || (same && row.exited),
     };
   });
@@ -166,14 +166,6 @@ export function TaskCard(
       </div>
       <p class="text-koma-dim empty:hidden">
         {compact() ? "" : meta()}
-        <Show
-          when={
-            current().task?.status === "waiting" && current().status === "Done"
-          }
-        >
-          {" "}
-          · Task awaiting review
-        </Show>
       </p>
       <Show
         when={

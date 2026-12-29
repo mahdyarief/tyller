@@ -1,5 +1,9 @@
 import { DONE_STATES } from "./TaskRowModel";
+import { statusLabel } from "./TaskStatus";
 import type { Run, TaskItem } from "./WorkerPanel";
+
+/** The badge of a result that nobody has checked yet. */
+export const REVIEW = "Ready for review";
 
 export function awaitingReview(task: TaskItem) {
   return (task.setBy === "tyller" || task.setBy === "terax") &&
@@ -8,14 +12,26 @@ export function awaitingReview(task: TaskItem) {
 
 export function waitingLabel(task?: TaskItem, run?: Run, result?: string) {
   if (task?.status !== "waiting" || task.reason) return;
-  if (awaitingReview(task)) return "Done";
+  if (awaitingReview(task)) return REVIEW;
   if (run && !run.complete && !DONE_STATES.has(run.status)) return;
   const state = run?.status ?? result;
   if (state === "failed") return "Failed";
   if (state === "stopped") return "Stopped";
-  if (state === "done" || state === "complete" || run?.complete) return "Done";
+  if (state === "done" || state === "complete" || run?.complete) return REVIEW;
   if (task.setBy === "tyller" || task.setBy === "terax") {
     return "Needs check";
   }
   return "Waiting";
+}
+
+/** The badge of a task whose worker is done. Only its own status makes it Done. */
+export function finishedLabel(task?: TaskItem) {
+  return task ? statusLabel(task.status) : "Finished";
+}
+
+/** What became of the worker, for its own line. */
+export function workerOutcome(run?: Run, result?: string) {
+  const state = run?.status ?? result;
+  if (state === "failed" || state === "stopped" || state === "ended") return state;
+  return state === "done" || state === "complete" || run?.complete ? "finished" : undefined;
 }
