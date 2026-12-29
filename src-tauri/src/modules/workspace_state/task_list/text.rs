@@ -42,6 +42,21 @@ fn clean_text(text: &str, max: usize) -> String {
     line.trim().chars().take(max).collect()
 }
 
+/// Any text as one short line; `…` says that it was cut.
+pub fn one_line(text: &str, max: usize) -> String {
+    let plain: String = text
+        .chars()
+        .map(|c| if forbidden(c) { ' ' } else { c })
+        .collect();
+    let line = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= max {
+        return line;
+    }
+    let mut cut: String = line.chars().take(max - 1).collect();
+    cut.push('…');
+    cut
+}
+
 pub(super) fn clean_title(title: &str) -> Option<String> {
     let cleaned = clean_text(title, MAX_TITLE);
     if cleaned.is_empty() {

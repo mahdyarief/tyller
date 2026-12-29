@@ -26,9 +26,10 @@ impl Live {
             return false;
         }
         // A reused terminal can still carry the previous assignment's timestamp.
-        let Some(since) = last.filter(|at| *at >= self.started_at) else {
-            return true;
-        };
+        // Without output of its own, the time counts from when it got its task.
+        let since = last
+            .filter(|at| *at >= self.started_at)
+            .unwrap_or(self.started_at.max(self.updated_at));
         let check = since.saturating_add(QUIET_MS);
         if now < check {
             self.output = OutputActivity::CheckAt(check);

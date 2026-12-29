@@ -30,14 +30,17 @@ pub(super) fn finish(
         host.notify(&space, &change)
     }
     if schedule {
-        let worker = slot.clone();
-        let service = host.clone();
+        let run = move |slot: Slot, host: Arc<dyn Host>| {
+            drive::run(slot, host.clone());
+            host.settled(&space);
+        };
+        let (worker, service, turns) = (slot.clone(), host.clone(), run.clone());
         if std::thread::Builder::new()
             .name("coordinator-turn".into())
-            .spawn(move || drive::run(worker, service))
+            .spawn(move || turns(worker, service))
             .is_err()
         {
-            drive::run(slot, host);
+            run(slot, host);
         }
     }
 }

@@ -387,27 +387,40 @@ pub(super) fn lock_flush() -> std::sync::MutexGuard<'static, ()> {
 }
 
 /// Writes and marks a failed Space dirty again for the next change or wake.
+/// Returns whether a task list became unsaved or saved again.
 pub(super) fn flush_after_lock(
     workers: &std::sync::Mutex<Workers>,
     writes: Vec<(PathBuf, Vec<u8>)>,
-) {
-    let failed = flush(writes);
-    if failed.is_empty() {
-        return;
+) -> bool {
+    let written: Vec<PathBuf> = writes.iter().map(|(path, _)| path.clone()).collect();
+    if written.is_empty() {
+        return false;
     }
-    if let Ok(mut host) = workers.lock() {
+    let failed = flush(writes);
+    workers.lock().is_ok_and(|mut host| {
         host.retry_failed_writes(&failed);
+        host.tasklists.note_written(&written, &failed)
+    })
+}
+
+/// Tells the caller when what it was shown is not in the file yet.
+pub(super) fn tell_unsaved(workers: &std::sync::Mutex<Workers>, space: &str, reply: &mut Value) {
+    let unsaved = workers
+        .lock()
+        .is_ok_and(|host| host.tasklists.is_unsaved(space));
+    if let Some(reply) = reply.as_object_mut().filter(|_| unsaved) {
+        reply.insert("unsaved".into(), json!(true));
     }
 }
 
 /// Takes and writes under the one flush mutex.
-pub(super) fn flush_tasks(workers: &std::sync::Mutex<Workers>) {
+pub(super) fn flush_tasks(workers: &std::sync::Mutex<Workers>) -> bool {
     let _order = lock_flush();
     let writes = workers
         .lock()
         .map(|mut host| host.take_task_writes())
         .unwrap_or_default();
-    flush_after_lock(workers, writes);
+    flush_after_lock(workers, writes)
 }
 
 const MAX_REMEMBERED: usize = 128;
@@ -417,6 +430,8 @@ struct SpaceTasks {
     path: PathBuf,
     list: TaskList,
     dirty: bool,
+    /// The last write failed: the file is older than what everyone sees.
+    unsaved: bool,
     creates: HashMap<String, (String, u32)>,
     create_order: VecDeque<String>,
     spawn_tasks: HashMap<String, u32>,

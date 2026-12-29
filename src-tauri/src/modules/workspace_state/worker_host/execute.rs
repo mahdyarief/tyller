@@ -48,7 +48,7 @@ pub(super) fn execute_inner(
                 .meta
                 .clone();
             let meta = &meta;
-            let (session, permissions) = caller.context(app, meta)?;
+            let (session, permissions) = caller.context_for(app, meta, &req.action)?;
             let on = check_enabled(meta, req.activation_epoch);
             if on == Err("orchestration_disabled".into()) {
                 return access::before_setup(app, caller, req, s, meta, permissions);
@@ -91,7 +91,7 @@ pub(super) fn execute_inner(
                 );
                 host.registry.observe_control(&view).map_err(failure)?;
                 host.refresh(app, &view, &s.model);
-                let mut response = host.snapshot(&view);
+                let mut response = host.first_reply(&view, &req.action);
                 let manage = match caller {
                     Caller::Desktop(_) => true,
                     Caller::Browser(scope) => browser_manage(
@@ -214,15 +214,8 @@ pub(super) fn execute_inner(
                         let change = (*task, *revision, status.as_str(), *stop_worker);
                         response = review::set_task_status(admission, &mut host, change)?;
                     }
-                    Action::Board => {
-                        response = host.board(&view, local_root)?;
-                    }
-                    Action::AddTask {
-                        request_id,
-                        title,
-                        note,
-                    } => {
-                        response = host.add_task(&view, request_id, title, note)?;
+                    Action::Board | Action::AddTask { .. } => {
+                        response = board::respond(&admission, &mut host, local_root)?;
                     }
                     Action::AllowSession {
                         ids,

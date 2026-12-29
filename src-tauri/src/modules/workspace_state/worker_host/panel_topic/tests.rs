@@ -889,7 +889,7 @@ fn worker_output_changes_panel_only_on_silence_and_resumption() {
     let mut observe = |last, now, quiet: Option<u64>, revision: u64| {
         let run = host.live.get_mut("run").unwrap();
         let watch = run.observe_output(last, now);
-        assert_eq!(watch, last.is_none() || quiet.is_some());
+        assert_eq!(watch, quiet.is_some());
         assert_eq!(run.quiet_since(), quiet);
         assert_eq!(
             host.snapshot(&view)["runs"][0]["quietSince"].as_u64(),
@@ -899,7 +899,7 @@ fn worker_output_changes_panel_only_on_silence_and_resumption() {
         host.wake = None;
         host.plan_wake()
     };
-    assert_eq!(observe(None, 600_000, None, 1), None);
+    assert_eq!(observe(None, 119_999, None, 1), Some(120_000));
     assert_eq!(observe(Some(600_000), 600_001, None, 1), Some(720_000));
     assert_eq!(observe(Some(610_000), 720_000, None, 1), Some(730_000));
     assert_eq!(observe(Some(610_000), 729_999, None, 1), Some(730_000));
