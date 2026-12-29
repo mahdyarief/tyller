@@ -135,8 +135,7 @@ impl Host for AppHandle {
             entry,
             job.policy.mcp,
             job.automatic,
-            job.review.clone(),
-            job.about,
+            (job.review.clone(), job.about),
             job.include_memory
                 && self.bridge_available()
                 && self.current(&job.context, &job.memory_permission()),

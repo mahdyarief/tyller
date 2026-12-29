@@ -25,7 +25,7 @@ pub(super) fn restrict(
     identity: &VerifiedConnection,
     tool: ReadTool,
     args: &mut Value,
-) -> Result<(Option<(u32, String)>, Option<u32>), String> {
+) -> Result<Bound, String> {
     let entries = identity.entries.lock().map_err(|_| DENIED)?;
     let grant = &entries
         .0

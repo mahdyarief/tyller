@@ -40,6 +40,9 @@ impl ReadTool {
     }
 }
 
+/// The task that a review may touch, and the one the owner's message names.
+pub(super) type Bound = (Option<(u32, String)>, Option<u32>);
+
 pub struct Grant {
     #[cfg(unix)]
     pub review: Option<(u32, String)>,

@@ -303,8 +303,7 @@ pub(super) fn bridge(
     entry: &Entry,
     enabled: bool,
     automatic: bool,
-    review: Option<(u32, String)>,
-    about: Option<u32>,
+    (review, about): grant::Bound,
     memory: bool,
 ) -> Result<Option<grant::LaunchProof>, String> {
     if review.is_some() && !enabled {
