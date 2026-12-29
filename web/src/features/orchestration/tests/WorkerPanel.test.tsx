@@ -565,7 +565,7 @@ it.each([true, false])("shows the live host rule for Ask first (compact %s)", (c
   topics.publish({ autoApproveWorkerRequests: true });
   flush();
   expect(view.getByText(/clean local worktrees start without asking/).textContent)
-    .toContain("turn off Auto-approve worker requests in Settings");
+    .toContain(compact ? "Auto-approve is on in Settings" : "turn off Auto-approve worker requests in Settings");
   topics.publish({ autoApproveWorkerRequests: false });
   flush();
   expect(view.getByText("You approve each worker before it starts.")).toBeTruthy();

@@ -80,24 +80,24 @@ export function WakeSettings(props: {
   return (
     <>
     <Show when={status().canManage && status().follow}>
-      {(follow)=><label class="flex items-center gap-2 text-xs">
+      {(follow)=><label class="flex min-h-7 items-center gap-2 text-xs pointer-coarse:min-h-11">
         <Switch size="sm" role="checkbox" checked={follow().enabled} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureFollow", enabled, generation:props.generation})} />
         Automatically review delegated worker reports
       </label>}
     </Show>
-    <Show when={status().canManage && status().tidy != null}>
-      <label class="flex items-center gap-2 text-xs">
-        <Switch size="sm" role="checkbox" checked={!!status().tidy} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureTidy", enabled, generation:props.generation})} />
-        Automatically tidy old memory notes
-      </label>
-    </Show>
-    <p class="text-xs text-koma-dim">
+    <p class="text-[11px]/4 text-koma-dim">
       {mode()} {left()} automatic {left() === 1 ? "turn" : "turns"} left now. Each review uses one model turn. Workers have their own usage.
     </p>
     <Show when={status().canManage && (status().enabled || status().follow?.enabled)}>
       <Button class="self-start" size="sm" variant="outline" disabled={disabled()} onClick={stop}>Stop automatic reviews</Button>
     </Show>
-    <Disclosure class="text-xs" summary={<>Automatic turns {turns()}
+    <Show when={status().canManage && status().tidy != null}>
+      <label class="flex min-h-7 items-center gap-2 text-xs pointer-coarse:min-h-11">
+        <Switch size="sm" role="checkbox" checked={!!status().tidy} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureTidy", enabled, generation:props.generation})} />
+        Automatically tidy old memory notes
+      </label>
+    </Show>
+    <Disclosure class="text-xs" summaryClass="min-h-7 pointer-coarse:min-h-11" summary={<>Automatic turns {turns()}
         {" · "}{status().hourUsed} of {status().hourly} this hour
         {" · "}{status().dayUsed} of {status().daily} in 24 hours</>}>
       <Show when={status().canManage && (props.canAssign || status().enabled)}>

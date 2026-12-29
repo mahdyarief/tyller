@@ -8,6 +8,7 @@ import type {
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
 import { Disclosure } from "@/ui/disclosure";
+import { Input } from "@/ui/input";
 import { NumberInput } from "@/ui/number-input";
 import { Radio } from "@/ui/radio";
 import { Select } from "@/ui/select";
@@ -16,8 +17,6 @@ import { installRecovery } from "./installRecovery";
 
 type Edit = Extract<ChatAction, { kind: "policy" }>["edit"];
 type Row = Extract<ChatReply_Serialize, { kind: "policy" }>["rows"][number];
-const field =
-  "min-w-0 rounded border border-koma-border bg-transparent px-2 py-1";
 const programs = [
   "make",
   "cmake",
@@ -196,13 +195,15 @@ export function PolicyPanel(props: {
       </For>
       <Show when={props.mode !== "decisions"}>
       <Disclosure
+        class="open:pb-2"
         onToggle={(event) => {
           setOpen(event.currentTarget.open);
           if (event.currentTarget.open) list();
         }}
+        summaryClass="min-h-7 pointer-coarse:min-h-11"
         summary="Direct action permissions">
         <Show when={available()}>
-          <p>
+          <p class="text-[11px]/4 text-koma-dim">
             Coordination only by default. Permissions expire on engine switch,
             deactivation or restart. Project scripts can read and print copied
             files. The engine can quote results in shared chat. File edits may
@@ -244,8 +245,7 @@ export function PolicyPanel(props: {
                 Named recipe
               </label>
             </fieldset>
-            <input
-              class={field}
+            <Input
               required
               name="path"
               aria-label="Space-relative path"
@@ -256,8 +256,7 @@ export function PolicyPanel(props: {
               }
             />
             <Show when={recipe()}>
-              <input
-                class={field}
+              <Input
                 required
                 name="name"
                 aria-label="Recipe name"
@@ -272,8 +271,7 @@ export function PolicyPanel(props: {
                 }))}
                 onChange={(value) => setProgram(value)}
               />
-              <input
-                class={field}
+              <Input
                 name="args"
                 aria-label="Fixed arguments"
                 placeholder="Space-separated arguments, no quotes"
@@ -288,7 +286,7 @@ export function PolicyPanel(props: {
                   value="30"
                 />
               </label>
-              <p>
+              <p class="text-[11px]/4 text-koma-dim">
                 Runs offline in a read-only copy of this directory. Hidden
                 files, dependencies in node_modules and target are excluded.
               </p>
@@ -307,7 +305,7 @@ export function PolicyPanel(props: {
                 value="10"
               />
             </label>
-            <Button type="submit" disabled={busy() || props.snapshot.readOnly}>
+            <Button type="submit" class="justify-self-start" disabled={busy() || props.snapshot.readOnly}>
               {recipe() ? "Add recipe" : "Grant file access"}
             </Button>
           </form>

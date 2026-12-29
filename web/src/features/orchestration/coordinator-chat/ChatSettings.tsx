@@ -7,8 +7,9 @@ import { Switch } from "@/ui/switch";
 import { Textarea } from "@/ui/textarea";
 import { Settings01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, type Element, For, onSettled, Show } from "solid-js";
+import { QUIET_ROW } from "../RulesRow";
 
-export type Controls = (part: "menu" | "advanced" | "rules") => Element;
+export type Controls = (part: "access" | "menu" | "rules" | "advanced") => Element;
 
 export type LookEdit =
   | { kind: "set"; enabled: boolean; focus: string }
@@ -79,7 +80,43 @@ export function LookSettings(props: LookControls & { close: () => void }) {
     },
   );
   return (
-    <div class="grid min-w-0 gap-3 text-xs max-sm:[&_button]:min-h-11">
+    <div class="grid min-w-0 gap-3 text-xs">
+      <For each={currentOffers(props)} keyed={(offer) => offer.task}>
+        {(offer) => (
+          <section
+            aria-label={offer().title}
+            class="grid min-w-0 gap-1 rounded border border-koma-border p-2.5 [overflow-wrap:anywhere]"
+          >
+            <strong class="font-medium">{offer().title}</strong>
+            <p class="text-koma-dim">{offer().why}</p>
+            <p class="whitespace-pre-wrap">{offer().request}</p>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <Button size="sm" onClick={() => draft(offer())}>
+                Edit as draft
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!props.openTasks}
+                onClick={() => {
+                  props.close();
+                  props.openTasks?.();
+                }}
+              >
+                Task #{offer().task}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={locked()}
+                onClick={() => void submit({ kind: "dismiss", task: offer().task, revision: offer().revision })}
+              >
+                Dismiss
+              </Button>
+            </div>
+          </section>
+        )}
+      </For>
       <label class="flex items-center gap-2">
         <Switch
           size="sm"
@@ -139,42 +176,6 @@ export function LookSettings(props: LookControls & { close: () => void }) {
       <Show when={failed()}>
         <p role="alert">Could not apply this. Check permissions and the current agent.</p>
       </Show>
-      <For each={currentOffers(props)} keyed={(offer) => offer.task}>
-        {(offer) => (
-          <section
-            aria-label={offer().title}
-            class="grid min-w-0 gap-1 rounded border border-koma-border p-3 [overflow-wrap:anywhere]"
-          >
-            <strong>{offer().title}</strong>
-            <p class="text-koma-dim">{offer().why}</p>
-            <p class="whitespace-pre-wrap">{offer().request}</p>
-            <div class="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => draft(offer())}>
-                Edit as draft
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!props.openTasks}
-                onClick={() => {
-                  props.close();
-                  props.openTasks?.();
-                }}
-              >
-                Task #{offer().task}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={locked()}
-                onClick={() => void submit({ kind: "dismiss", task: offer().task, revision: offer().revision })}
-              >
-                Dismiss
-              </Button>
-            </div>
-          </section>
-        )}
-      </For>
     </div>
   );
 }
@@ -190,13 +191,12 @@ export function ChatSettings(props: {
   const [dialog, setDialog] = createSignal(false);
   const [looking, setLooking] = createSignal(false);
   const waiting = () => currentOffers(props.look).length;
-  const item = "w-full justify-start max-sm:min-h-11";
   return (
     <>
       <Popover
         label="Conversation settings"
         align="end"
-        class="w-88 max-w-[calc(100vw-1rem)] gap-1 p-3 text-xs"
+        class="w-88 max-w-[calc(100vw-1rem)] gap-0 p-1.5 text-xs"
         initialFocus="button:not(:disabled)"
         trigger={(trigger) => (
           <Button
@@ -219,61 +219,69 @@ export function ChatSettings(props: {
       >
         {(close) => (
           <>
-            <Button
-              variant="ghost"
-              class={item}
-              disabled={!props.active}
-              onClick={() => {
-                close();
-                props.memory();
-              }}
-            >
-              Memory
-            </Button>
-            <Show when={props.setup} fallback={props.controls?.("menu")}>
+            <div class="grid min-w-0 gap-3 px-2.5 pt-1.5 pb-2.5 empty:hidden">
+              <Show when={props.setup} fallback={props.controls?.("menu")}>
+                {props.controls?.("access")}
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="min-w-0 flex-1 font-medium">Worker approval</span>
+                  <Button
+                    variant="outline"
+                    aria-label="Set up worker approval"
+                    onClick={() => {
+                      close();
+                      props.setup?.();
+                    }}
+                  >
+                    Set up…
+                  </Button>
+                </div>
+              </Show>
+            </div>
+            <div class="grid min-w-0 border-koma-border not-first:border-t not-first:pt-1.5">
               <Button
                 variant="ghost"
-                class={item}
+                class={QUIET_ROW}
+                disabled={!props.active}
                 onClick={() => {
                   close();
-                  props.setup?.();
+                  props.memory();
                 }}
               >
-                Worker approval
+                Memory
               </Button>
               {props.controls?.("rules")}
-            </Show>
-            <Show when={props.active && props.look?.wake?.look}>
+              <Show when={props.active && props.look?.wake?.look}>
+                <Button
+                  variant="ghost"
+                  class={QUIET_ROW}
+                  onClick={() => {
+                    close();
+                    setLooking(true);
+                  }}
+                >
+                  Look around…
+                  <Show when={waiting()}>
+                    <span class="ml-auto text-[11px]/4 text-koma-dim">{waiting()} waiting</span>
+                  </Show>
+                </Button>
+              </Show>
               <Button
                 variant="ghost"
-                class={item}
+                class={QUIET_ROW}
                 onClick={() => {
                   close();
-                  setLooking(true);
+                  setDialog(true);
                 }}
               >
-                Look around…
-                <Show when={waiting()}>
-                  <span class="ml-auto text-koma-dim">{waiting()} waiting</span>
-                </Show>
+                Advanced…
               </Button>
-            </Show>
-            <Button
-              variant="ghost"
-              class={item}
-              onClick={() => {
-                close();
-                setDialog(true);
-              }}
-            >
-              Advanced…
-            </Button>
+            </div>
           </>
         )}
       </Popover>
       <Show when={looking() && props.active && props.look}>
         {(look) => (
-          <Dialog title="Look around" onDismiss={() => setLooking(false)} showCloseButton>
+          <Dialog title="Look around" class="gap-2 p-4" titleClass="leading-7" onDismiss={() => setLooking(false)} showCloseButton>
             <LookSettings {...look()} close={() => setLooking(false)} />
           </Dialog>
         )}
@@ -281,10 +289,12 @@ export function ChatSettings(props: {
       <Show when={dialog()}>
         <Dialog
           title="Advanced"
+          class="gap-2 p-4"
+          titleClass="leading-7"
           onDismiss={() => setDialog(false)}
           showCloseButton
         >
-          <div class="flex min-w-0 flex-col gap-4 text-xs">
+          <div class="flex min-w-0 flex-col gap-1.5 text-xs">
             {props.advanced()}
             {props.controls?.("advanced")}
           </div>

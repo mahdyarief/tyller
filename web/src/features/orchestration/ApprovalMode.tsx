@@ -1,18 +1,20 @@
 import type { Settings_Serialize } from "@/core/commands";
 import { useTopic } from "@/core/state";
-import { Button } from "@/ui/button";
-import { Select } from "@/ui/select";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { errorText } from "./approveGroup";
+import { SettingSelect } from "./SettingSelect";
 
-export function AskFirstRule() {
+export function AskFirstRule(props: { short?: boolean }) {
   const settings = useTopic("settings") as { value?: Settings_Serialize };
   const auto = () => settings.value?.autoApproveWorkerRequests;
+  const on = () => props.short
+    ? "Auto-approve is on in Settings: eligible workers in clean local worktrees start without asking."
+    : "Eligible workers in clean local worktrees start without asking. To approve each worker, turn off Auto-approve worker requests in Settings.";
   return (
     <span class="break-words">
       {auto() === true
-        ? "Eligible workers in clean local worktrees start without asking. To approve each worker, turn off Auto-approve worker requests in Settings."
+        ? on()
         : auto() === false
           ? "You approve each worker before it starts."
           : "Check Auto-approve worker requests in Settings. When enabled, eligible workers in clean local worktrees start without asking."}
@@ -24,6 +26,7 @@ const APPROVALS = [
   { value: "ask", label: "Ask permission" },
   { value: "always", label: "Always allow" },
 ] as const;
+const CHAT_APPROVALS = [{ value: "ask", label: "Ask first" }, APPROVALS[1]] as const;
 
 export function ApprovalMode(props: {
   compact?: boolean;
@@ -62,56 +65,19 @@ export function ApprovalMode(props: {
   }
   return (
     <Show when={props.approval !== undefined}>
-      <div class={props.compact ? "flex min-w-0 flex-col gap-1 border-y border-koma-border py-2" : "flex min-w-0 flex-col gap-1"}>
-        <div class="flex min-w-0 items-center gap-2">
-          <span class="min-w-0 flex-1">Worker approval</span>
-          <Show
-            when={props.compact}
-            fallback={
-              <Select
-                label="Worker approval"
-                class="min-w-0 max-w-full"
-                value={value()}
-                options={APPROVALS}
-                disabled={readOnly() || pending()}
-                onChange={change}
-              />
-            }
-          >
-            <div role="group" aria-label="Worker approval" class="flex gap-1">
-              <For each={APPROVALS}>
-                {(option) => (
-                  <Button
-                    size="sm"
-                    variant={value() === option.value ? "secondary" : "ghost"}
-                    class="px-1.5 max-sm:min-h-11"
-                    aria-pressed={value() === option.value ? "true" : "false"}
-                    disabled={readOnly() || pending()}
-                    onClick={() => change(option.value)}
-                  >
-                    {option.value === "ask" ? "Ask first" : option.label}
-                  </Button>
-                )}
-              </For>
-            </div>
-          </Show>
-        </div>
-        <Show when={value() === "ask"}>
-          <p class="text-koma-dim"><AskFirstRule /></p>
-        </Show>
-        <Show when={value() === "always"}>
-          <p class="break-words text-koma-dim">
-            {props.compact
-              ? "No prompt. Up to 4 workers at your cost."
-              : "Workers start without asking, at most 4 at once, at your cost."}
-          </p>
-        </Show>
-        <Show when={error()}>
-          <p role="alert" class="select-text break-words text-destructive">
-            {error()}
-          </p>
-        </Show>
-      </div>
+      <SettingSelect
+        label="Worker approval"
+        value={value()}
+        options={props.compact ? CHAT_APPROVALS : APPROVALS}
+        disabled={readOnly() || pending()}
+        onChange={change}
+        note={<Show when={value() === "always"} fallback={<AskFirstRule short={props.compact} />}>
+          {props.compact
+            ? "No prompt. Up to 4 workers at your cost."
+            : "Workers start without asking, at most 4 at once, at your cost."}
+        </Show>}
+        error={error()}
+      />
     </Show>
   );
 }

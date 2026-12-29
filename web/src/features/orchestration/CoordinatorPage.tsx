@@ -19,14 +19,19 @@ export default function CoordinatorPage(props: {
     if (off && !props.chat) void session.loadConfig();
   });
   const showOff = () => mcpOff() && (session.config()?.revision ?? 0) > 0;
-  const controls = (part: "menu" | "advanced" | "rules" | "all" = "all") => (
+  const rules = () => (
+    <Show when={session.props.rules}>
+      {(place) => <RulesRow session={session} place={place()} />}
+    </Show>
+  );
+  const controls = (part: "access" | "menu" | "rules" | "advanced" | "all" = "all") => part === "rules" ? rules() : (
     <section
       aria-label="Coordinator"
       class="flex min-w-0 flex-col gap-2 empty:hidden"
     >
       <Show when={part !== "advanced"}>
         <CoordinatorAccess session={session} />
-        <Show when={part !== "rules"}>
+        <Show when={part !== "access"}>
           <ApprovalMode
             compact={props.chat}
             approval={session.catalog()?.approval}
@@ -40,9 +45,7 @@ export default function CoordinatorPage(props: {
             onEnd={() => void session.endAllow()}
           />
         </Show>
-        <Show when={session.props.rules}>
-          {(place) => <RulesRow session={session} place={place()} />}
-        </Show>
+        <Show when={part === "all"}>{rules()}</Show>
       </Show>
       <Show
         when={

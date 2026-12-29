@@ -3,6 +3,7 @@ import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Disclosure } from "@/ui/disclosure";
 import { IconButton } from "@/ui/icon-button";
+import { Input } from "@/ui/input";
 import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
 import { Select } from "@/ui/select";
 import { EditorView } from "@codemirror/view";
@@ -135,6 +136,8 @@ export default function MemoryEditor(props: {
   return (
     <Dialog
       wide
+      class="gap-3 p-4"
+      titleClass="leading-7"
       title={title(id())}
       description={m.space()}
       showCloseButton
@@ -169,8 +172,8 @@ export default function MemoryEditor(props: {
                     m.writable() && !editing() && current().topics.length < 16
                   }
                 >
-                  <input
-                    class="min-w-0 flex-1 rounded border border-koma-border p-2"
+                  <Input
+                    class="flex-1 basis-32"
                     placeholder="Topic name"
                     aria-label="Topic name"
                     value={topic()}
@@ -215,7 +218,7 @@ export default function MemoryEditor(props: {
               <Show
                 when={editing()}
                 fallback={
-                  <div class="max-h-[45dvh] min-h-28 overflow-auto">
+                  <div class="max-h-[45dvh] overflow-auto">
                     <Show
                       when={current().text}
                       fallback={

@@ -333,6 +333,28 @@ it("shows the Codex fallback and the available Claude switch", async () => {
   expect(screen.getByRole("textbox")).toBeTruthy();
 });
 
+it("changes worker approval from a dropdown like Access, by keyboard and with its note read out", async () => {
+  api.request.mockResolvedValue(coordinatorReply({ delegation: "available" }));
+  const changeApproval = vi.fn(async () => {});
+  const session = {
+    props: { spaceId: "a", activationEpoch: 0 }, changeApproval,
+    catalog: () => ({ approval: "always", canSetApproval: true, canManage: true }), busy: () => false,
+    config: () => undefined, runs: () => [],
+  } as unknown as WorkerSession;
+  render(() => <CoordinatorPage chat session={session} />);
+  fireEvent.click(await screen.findByLabelText("Chat settings"));
+  const approval = await screen.findByRole("button", { name: "Worker approval Always allow" });
+  const access = screen.getByRole("button", { name: "Access Full access" });
+  expect(approval.className).toBe(access.className);
+  expect(approval.getAttribute("aria-haspopup")).toBe("listbox");
+  const note = document.getElementById(approval.getAttribute("aria-describedby")!);
+  expect(note?.textContent).toBe("No prompt. Up to 4 workers at your cost.");
+  fireEvent.keyDown(approval, { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Ask first" }), { key: "Enter" });
+  await waitFor(() => expect(changeApproval).toHaveBeenCalledExactlyOnceWith("ask"));
+  expect(screen.getByRole("dialog", { name: "Conversation settings" })).toBeTruthy();
+});
+
 it("opens a floating menu and isolates advanced counters in a dialog", async () => {
   api.request.mockResolvedValue({
     ...reply(), policy_access: true,
@@ -407,7 +429,7 @@ it("requires explicit Manage consent on an unconfigured Space", async () => {
   api.request.mockResolvedValue(coordinatorReply());
   render(() => <CoordinatorChat spaceId="a" activationEpoch={0} />);
   fireEvent.click(await screen.findByLabelText("Chat settings"));
-  fireEvent.click(await screen.findByText("Worker approval"));
+  fireEvent.click(await screen.findByRole("button", { name: "Set up worker approval" }));
   const allow = await screen.findByText("Allow workers");
   expect(api.workspace).not.toHaveBeenCalled();
   fireEvent.click(allow);
