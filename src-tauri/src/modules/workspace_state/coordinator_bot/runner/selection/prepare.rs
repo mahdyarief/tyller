@@ -91,6 +91,9 @@ impl Writer {
             }
             self.selection.delivered = self.selection.delivered.max(cursor);
         }
+        if let Some(text) = self.first_run(job, host, &notes)? {
+            job.extra.push_str(text);
+        }
         #[cfg(unix)]
         {
             self.selection.history = history::Window::at(job, self.change.revision);

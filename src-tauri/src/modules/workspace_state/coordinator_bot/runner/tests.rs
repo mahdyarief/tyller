@@ -148,6 +148,7 @@ struct Fake {
     unavailable: AtomicBool,
     missing_bridge: AtomicBool,
     mcp: AtomicBool,
+    no_work: AtomicBool,
     /// Replaces the reply that the input selects.
     script: Mutex<Option<(VecDeque<Event>, Outcome)>>,
 }
@@ -201,6 +202,9 @@ impl Host for Fake {
         })
     }
     fn work(&self, c: &Context) -> Result<context::Work, String> {
+        if self.no_work.load(SeqCst) {
+            return Ok(Default::default());
+        }
         let owner = Owner::Bot(c.space.clone(), c.activation);
         let live = self.data.lock().unwrap().workers.contains(&owner);
         Ok(context::Work {

@@ -14,6 +14,7 @@ mod app_host;
 pub(super) mod chat_state;
 mod delta;
 pub(super) mod drive;
+mod first_run;
 #[cfg(unix)]
 pub(super) mod history;
 #[cfg(all(test, target_os = "linux"))]
