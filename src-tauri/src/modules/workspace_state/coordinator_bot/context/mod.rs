@@ -137,14 +137,15 @@ fn limited_rules(workers: bool) -> &'static str {
             "For repo, code, command, git, PR or web work your FIRST call is agent_spawn (free worker: agent_assign) with doneMeans: it creates the task. ",
             "No investigation, file_read or questions first. Never try or request Read/Shell. ",
             "Brief: exact Space-relative path, goal, checks, authorized actions. Review and merge means both. ",
-            "Izinkan/go ahead: propose now (card confirms). End after proposing, ask later. Never poll. ",
-            "file_read: small direct looks only. ",
-            "Track via task_update. "
+            "Izinkan/go ahead: propose now (card confirms). End after proposing, ask later. "
         )
     } else {
         "Workers are not allowed. Never try or request Read/Shell. For repo, code, commands, git, PRs or web work, explain briefly and end with a standalone [[worker-permission]] line. "
     }
 }
+// Both access modes: the owner pastes for these agents, Tyller never types there.
+pub(super) const MANUAL_RULE: &str =
+    "Asked for a worker or Freebuff prompt: assign, then show the returned one. ";
 // Chat only: a terminal coordinator has neither ask_owner nor this memory.
 pub(super) const DECISION_RULE: &str = concat!(
     "Decisions: evidence first. Between safe, reversible in-scope paths, choose and state the assumption. ",
@@ -213,6 +214,7 @@ fn prefix(policy: &Policy) -> String {
         out.push(' ');
         out.push_str(DECISION_RULE);
         out.push(' ');
+        out.push_str(MANUAL_RULE);
     }
     out.push_str(LIMITED);
     out.push_str(REPLY_RULE);
@@ -350,6 +352,7 @@ mod tests {
             assert!(text.len() <= limit, "{mcp}: {} > {limit}", text.len());
             assert_eq!(text.contains("ask_owner"), mcp);
             assert_eq!(text.contains(TASK_RULES), mcp);
+            assert_eq!(text.contains(MANUAL_RULE), mcp);
             assert!(text.contains("open/create") && text.contains("Markdown"));
         }
     }

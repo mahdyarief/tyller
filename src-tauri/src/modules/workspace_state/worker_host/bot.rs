@@ -16,7 +16,7 @@ fn agents<'a>(
 ) -> Result<Value, String> {
     let mut rows=runs.filter(|(_,r)|visible(r,owner) && name.is_none_or(|n|n==r.name))
         .map(|(id,r)|{let mut row=json!({"runId":id,"name":r.name,"title":r.title,"status":run_status(r),
-            "revision":r.task_revision,"report":r.report,"complete":r.complete,"reportState":r.report_state,"provider":r.provider,"model":r.model,"free":r.is_free()}); r.show_question(&mut row,true); r.add_wait(&mut row); row});
+            "revision":r.task_revision,"report":r.report,"complete":r.complete,"reportState":r.report_state,"provider":r.provider,"model":r.model,"free":r.is_free()}); r.show_question(&mut row,true); r.add_wait(&mut row); r.add_by_hand(&mut row,name.is_some()); row});
     if name.is_some() {
         let row = rows.next().ok_or("not_found")?;
         if rows.next().is_some() {

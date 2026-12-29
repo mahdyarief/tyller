@@ -12,6 +12,7 @@ use tyller_state::settings::Settings;
 
 mod auto;
 mod board;
+mod by_hand;
 pub(super) use board::*;
 mod write;
 #[cfg(unix)]

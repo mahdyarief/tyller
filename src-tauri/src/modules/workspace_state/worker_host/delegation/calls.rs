@@ -27,11 +27,22 @@ pub(in super::super::super) fn finish_call(
     pending: Option<PendingStart>,
 ) -> Result<Value, String> {
     if let Some(start) = pending {
+        let (space, task) = (start.space_id.clone(), start.member.task);
         match super::super::auto_start(app, start) {
             super::super::AutoResult::Started => {
                 result["status"] = json!("starting");
                 if result.get("delivery").is_some() {
                     result["delivery"] = json!("starting");
+                }
+                // Nothing reaches this worker before the owner pastes it.
+                let workers = app.state::<Mutex<Workers>>();
+                let waits = workers
+                    .lock()
+                    .ok()
+                    .and_then(|host| host.waits_for_paste(&space, task?));
+                if let (Some(result), Some(Value::Object(waits))) = (result.as_object_mut(), waits)
+                {
+                    result.extend(waits);
                 }
             }
             super::super::AutoResult::LimitReached(value) => return Ok(value),
@@ -232,6 +243,9 @@ pub(super) fn next_task(
         resolve_proposal_task(tasklists, &*c, &meta.id, op, args, Some(&past.run), clock())?
     {
         args_with_task["task"] = json!(id);
+        let stored = tasklists.task(&meta.id, id).filter(|_| !new_task);
+        let stored = stored.and_then(|t| t.done_means.as_deref());
+        by_hand::add_done_means(&mut args_with_task, &past.provider, settings, stored);
         if new_task {
             created = Some(id);
         }

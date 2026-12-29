@@ -2206,8 +2206,9 @@ fn desktop_session(caller: &Caller) -> String {
     }
 }
 
-#[cfg(unix)]
 mod bot_workers;
+#[cfg(unix)]
+mod by_hand;
 mod clean_requests;
 
 struct AutoRig {
@@ -2600,7 +2601,7 @@ fn a_used_tab_name_gives_failed_one_failed_task_and_no_proposal() {
     );
     match result {
         AutoResult::Failed(reason) => {
-            assert_eq!(reason, START_FAILED);
+            assert_eq!(reason, "The worker could not start.");
             let reply = AutoResult::failed_reply(&reason);
             assert_eq!(reply["status"], "failed");
             assert_eq!(reply["reason"], START_FAILED, "never the raw error");

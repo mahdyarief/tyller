@@ -52,6 +52,7 @@ pub(crate) fn after_call(
             "pending_review" => APPROVE,
             "claimed" => "The person has this proposal or already approved it.",
             "starting" => "The worker is starting.",
+            "waiting_paste" => PASTE,
             _ => return None,
         };
         let fresh = match answer["conversationReason"].as_str() {

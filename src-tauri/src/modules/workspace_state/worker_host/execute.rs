@@ -306,11 +306,8 @@ pub(super) fn execute_inner(
                             run_id,
                         )?;
                     }
-                    Action::DismissBrief { run_id, revision } => {
-                        if !permissions.allows(Permission::Assign) {
-                            return Err("permission denied".into());
-                        }
-                        host.dismiss_brief(&view, run_id, *revision)?;
+                    Action::DismissBrief { .. } | Action::MarkReported { .. } => {
+                        host.settle_by_hand(&view, meta, &req.action)?;
                         response = host.snapshot(&view);
                     }
                     Action::SendMessage {

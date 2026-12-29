@@ -235,6 +235,9 @@ impl Workers {
             if run.is_freebuff() {
                 row["byHand"] = json!(true);
             }
+            if run.can_mark_reported() && view.permissions.allows(Permission::Assign) {
+                row["canReport"] = json!(true);
+            }
             if let Some(reach) = run.reach(&self.contacts, now) {
                 row["reach"] = json!(reach);
             }

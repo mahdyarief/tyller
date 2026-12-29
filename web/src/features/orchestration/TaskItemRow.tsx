@@ -13,6 +13,7 @@ import { ClampedText } from "./ClampedText";
 import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
 import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
+import { MarkReported } from "./MarkReported";
 import { PasteText } from "./PasteText";
 import { ReviewAction } from "./ReviewAction";
 import StartWait, { startReason } from "./StartWait";
@@ -186,6 +187,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
                   {action("Copy & open tab", () => handedBrief(newest()), run => copyBrief(run, session.focus, setNotCopied))}
                   {action("Message", () => writesNow() ? undefined : writes(), run => setWriting(run.runId))}
                   {action("Stop worker", stopRun, stopWorker)}
+                  {action("Mark as reported", () => newest()?.canReport ? newest() : undefined, run => move("markReported", run))}
                   {action("Take over", () => newest()?.canTakeover ? newest() : undefined, run => move("takeover", run))}
                   {action("Return to coordinator", () => newest()?.canReturn ? newest() : undefined, run => move("returnRun", run))}
                   {action(rowState.continueLabel,
@@ -373,6 +375,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       </Show>
       <div class="flex min-w-0 flex-wrap items-center gap-2 [&:not(:has(span,button))]:hidden">
         <Show when={!waiting(task())}>
+          <MarkReported run={newest()} disabled={session.busy()} mark={run => move("markReported", run)} />
           <ReviewAction review={props.review} />
           <TaskNextAction row={rowState} review={props.review} opened={props.opened} />
         </Show>

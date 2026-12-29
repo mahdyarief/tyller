@@ -31,7 +31,26 @@ pub(super) const START_FAILED: &str = "start_failed";
 
 impl AutoResult {
     pub(super) fn failed_reply(reason: &str) -> Value {
-        json!({"status":"failed","reason":reason})
+        json!({"status":"failed","reason":START_FAILED,"advice":reason})
+    }
+}
+
+/// Why a start failed, in plain words. The raw error can hold a path or a
+/// command, so only known codes are explained.
+fn failed_reason(error: &str) -> &'static str {
+    match error {
+        "CLI unavailable" => "This agent is not installed, or its program is not on PATH.",
+        "shared_required" => {
+            "Another worker is open and this Space is not a Git repository. Start it again with placement shared."
+        }
+        "worker_still_running" => {
+            "Another worker of this task is still open. Go on with that one, or stop it first."
+        }
+        e if e.ends_with("unknown_agent") => "This agent is turned off in Settings.",
+        e if e.contains("unsupported_command") => {
+            "The start command of this agent needs a shell. Change it in Settings."
+        }
+        _ => "The worker could not start.",
     }
 }
 
@@ -80,7 +99,12 @@ pub(super) fn auto_start_with(
         };
         AutoResult::LimitReached(allow::worker_limit(&start.owner, advice, cli))
     } else if always {
-        AutoResult::Failed(START_FAILED.to_owned())
+        let reason = failed_reason(&error);
+        log::warn!(
+            "workers: automatic start failed provider={} reason={reason}",
+            start.member.provider
+        );
+        AutoResult::Failed(reason.to_owned())
     } else {
         AutoResult::Asked
     };
@@ -104,7 +128,12 @@ pub(super) fn auto_start_with(
             host.tickets.remove(approval_id);
         }
         if always {
-            if matches!(result, AutoResult::Failed(_)) {
+            // A tab of this task that still waits for its prompt did not fail.
+            let waits = start
+                .member
+                .task
+                .is_some_and(|task| host.waits_for_paste(&start.space_id, task).is_some());
+            if let (AutoResult::Failed(reason), false) = (&result, waits) {
                 let now = clock();
                 let run_id = run_id.unwrap_or_else(|| start.proposal_id.clone());
                 let task = tasks::Task {
@@ -135,7 +164,7 @@ pub(super) fn auto_start_with(
                         &start.space_id,
                         task_id,
                         &run_id,
-                        None,
+                        Some(reason),
                         coordinator_live,
                         now,
                     );

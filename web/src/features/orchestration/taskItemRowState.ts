@@ -34,6 +34,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const { status, reason } = task();
     if (status === "done" || status === "canceled") return;
     if (reason === "approval") return "Waiting for approval";
+    if (reason === "brief" && waitingBrief()) return "Waiting for paste";
     if (reason === "question" || newest()?.status === "question") return "Question";
     if (newest()?.status === "failed" || lastFinished()?.state === "failed") return "Failed";
     if (quiet()) return "Needs check";
@@ -135,7 +136,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
         if (startReason(run, task())) return "";
         return (
           (run ? pasteStateLine(run.pasteState) : undefined) ??
-          pasteHint(run?.tabName)
+          (run?.canReport && run.provider
+            ? `Paste the prompt in the ${agentName(run.provider)} tab. ${pasteHint(run.tabName, "prompt")}`
+            : pasteHint(run?.tabName))
         );
       }
       return task().note || (quiet() ? "" : "Needs you");
@@ -242,7 +245,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       revision: run.revision,
     });
   }
-  function move(kind: "takeover" | "returnRun", run: Run) {
+  function move(kind: "takeover" | "returnRun" | "markReported", run: Run) {
     void session.act({ kind, runId: run.runId, revision: run.revision });
   }
   function rowData(): TaskRowData {
@@ -287,6 +290,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     !!stopRun() ||
     !!newest()?.canTakeover ||
     !!newest()?.canReturn ||
+    !!newest()?.canReport ||
     canContinue();
   const reportText = () => newest()?.report ?? lastFinished()?.report;
   const artifactPath = () => newest()?.artifact ?? lastFinished()?.artifact;

@@ -80,6 +80,7 @@ export type Request =
   | { kind: "takeover"; runId: string; revision: number }
   | { kind: "returnRun"; runId: string; revision: number }
   | { kind: "stopRun"; runId: string; revision: number }
+  | { kind: "markReported"; runId: string; revision: number }
   | {
       kind: "sendMessage";
       questionRevision?: number;
@@ -171,6 +172,8 @@ export type Run = {
   canSend?: boolean;
   /** Freebuff: only a person writes to it, in its own tab. */
   byHand?: boolean;
+  /** The person gave it its prompt and may say that it is finished. */
+  canReport?: boolean;
   startedAt?: number;
   updatedAt?: number;
   /** Last PTY output in Unix ms, only while the host confirms silence. */
