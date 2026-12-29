@@ -170,7 +170,13 @@ export function createAppAgents(app: AppViews) {
       const context = spaceContext(space);
       const view = space.view ?? "main";
       return context?.enabled
-        ? [{ ...context, window: native && view !== windowLabel ? view : undefined }]
+        ? [
+            {
+              ...context,
+              window: native && view !== windowLabel ? view : undefined,
+              folder: (space.env?.kind ?? "local") === "local" ? (space.root ?? undefined) : undefined,
+            },
+          ]
         : [];
     }),
   );

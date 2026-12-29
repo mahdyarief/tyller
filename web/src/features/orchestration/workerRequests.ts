@@ -74,7 +74,6 @@ export function createWorkerRequests(state: ReturnType<typeof createWorkerSessio
         request.kind === "setTaskStatus" ||
         request.kind === "decideStop" ||
         request.kind === "declineProposals" ||
-        request.kind === "clearTasks" ||
         request.kind === "endAllow"
       )
         state.listNeeded = true;
@@ -91,9 +90,6 @@ export function createWorkerRequests(state: ReturnType<typeof createWorkerSessio
         setGroup((g) =>
           g && g.ids.every((id) => ids.includes(id)) ? undefined : g,
         );
-      }
-      if (request.kind === "clearTasks") {
-        setCatalog((c) => c && { ...c, finished: result.finished ?? [] });
       }
       if (request.kind === "endAllow") {
         setCatalog((c) => c && { ...c, allowed: result.allowed });

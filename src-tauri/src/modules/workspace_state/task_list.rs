@@ -2,19 +2,26 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod archive;
 mod create;
 mod decisions;
+pub use archive::*;
 pub use create::*;
 pub use decisions::*;
 mod events;
+mod links;
+mod retention;
 mod store;
 mod text;
 
 pub use events::*;
+pub use links::*;
+pub use retention::*;
 pub use store::*;
 pub use text::*;
 
-pub const MAX_OPEN: usize = 60;
+pub const MAX_OPEN: usize = 200;
+/// The newest closed tasks that stay in the list. Older ones go to the archive.
 pub const MAX_CLOSED: usize = 50;
 pub const MAX_TITLE: usize = 80;
 pub const MAX_NOTE: usize = 240;
@@ -121,6 +128,12 @@ pub struct Task {
     pub decision: Option<Decision>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub checked: bool,
+    /// Commits and pull requests, the newest last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
+    /// Where its newest worker committed, for finding the pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -130,6 +143,8 @@ pub struct TaskList {
     pub tasks: Vec<Task>,
     #[serde(default)]
     pub forgotten: Vec<String>,
+    #[serde(default, skip_serializing_if = "Cleanup::is_default")]
+    pub cleanup: Cleanup,
 }
 
 impl Default for TaskList {
@@ -144,6 +159,7 @@ impl TaskList {
             next_id: 1,
             tasks: Vec::new(),
             forgotten: Vec::new(),
+            cleanup: Cleanup::default(),
         }
     }
 
@@ -215,6 +231,8 @@ pub struct Change {
     pub status: Option<Status>,
     pub ask: Option<Decision>,
     pub checked: bool,
+    /// Added to those that the task has.
+    pub links: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -312,32 +330,6 @@ fn is_newest_run(task: &Task, run: &str) -> bool {
     task.runs.last().is_some_and(|newest| newest == run)
 }
 
-fn trim_closed(list: &mut TaskList) {
-    let mut closed: Vec<(u64, u32)> = list
-        .tasks
-        .iter()
-        .filter(|task| task.status.is_closed())
-        .map(|task| (task.updated_at, task.id))
-        .collect();
-    if closed.len() <= MAX_CLOSED {
-        return;
-    }
-    closed.sort_unstable();
-    let drop_ids: Vec<u32> = closed[..closed.len() - MAX_CLOSED]
-        .iter()
-        .map(|(_, id)| *id)
-        .collect();
-    let mut forgotten = Vec::new();
-    for task in &list.tasks {
-        if task.status.is_closed() && drop_ids.contains(&task.id) {
-            forgotten.extend(task.runs.iter().cloned());
-        }
-    }
-    list.tasks
-        .retain(|task| !task.status.is_closed() || !drop_ids.contains(&task.id));
-    remember_forgotten(list, &forgotten);
-}
-
 fn lookup(list: &TaskList, id: u32) -> Result<usize, TaskError> {
     list.tasks
         .iter()
@@ -364,7 +356,10 @@ fn apply_change(
     if status == Status::NeedsYou && note.trim().is_empty() && !person {
         return Err(TaskError::new("note_required", "needs you requires a note"));
     }
-    let same_text = title == old.title && note == old.note && done_means == old.done_means;
+    let mut links = old.links.clone();
+    let linked = add_links(&mut links, &change.links)?;
+    let same_text =
+        !linked && title == old.title && note == old.note && done_means == old.done_means;
     if same_text && status == old.status && change.ask.is_none() && !change.checked {
         return Ok(None);
     }
@@ -378,6 +373,7 @@ fn apply_change(
         title,
         note,
         done_means,
+        links,
         status,
         set_by,
         revision: old.revision.saturating_add(1),

@@ -103,17 +103,18 @@ pub(super) fn execute_inner(
                 let local_root = meta.env.is_local()
                     && !s.model.is_remote_preserved(&meta.id)
                     && Path::new(root).is_absolute();
-                // Repeat under the workspace lock for every admission. A space
-                // may change location while a human reviews the assignment.
-                if !matches!(
-                    &req.action,
-                    Action::List
-                        | Action::Board
-                        | Action::Waiting
-                        | Action::Takeover { .. }
-                        | Action::StopRun { .. }
-                        | Action::Cancel { .. }
-                ) && !local_root
+                // Repeat under the workspace lock for every admission: a Space
+                // may move during a review.
+                if !req.action.only_reads()
+                    && !matches!(
+                        &req.action,
+                        Action::List
+                            | Action::Waiting
+                            | Action::Takeover { .. }
+                            | Action::StopRun { .. }
+                            | Action::Cancel { .. }
+                    )
+                    && !local_root
                 {
                     return Err("local workspace root required".into());
                 }
@@ -201,10 +202,6 @@ pub(super) fn execute_inner(
                         .map_err(String::from)?;
                         cleanup::schedule(app);
                     }
-                    Action::ClearTasks => {
-                        host.clear_tasks(&req.space_id, permissions)?;
-                        response = host.snapshot(&view);
-                    }
                     Action::SetTaskStatus {
                         task,
                         revision,
@@ -213,9 +210,6 @@ pub(super) fn execute_inner(
                     } => {
                         let change = (*task, *revision, status.as_str(), *stop_worker);
                         response = review::set_task_status(admission, &mut host, change)?;
-                    }
-                    Action::Board | Action::AddTask { .. } => {
-                        response = board::respond(&admission, &mut host, local_root)?;
                     }
                     Action::AllowSession {
                         ids,
@@ -435,6 +429,7 @@ pub(super) fn execute_inner(
                         };
                         response = approve_member(admission, s, &mut host, response, step)?;
                     }
+                    _ => response = board::respond(&admission, &mut host, local_root)?,
                 }
                 Ok(response)
             })();

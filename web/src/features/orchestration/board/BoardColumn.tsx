@@ -4,7 +4,9 @@ import { Button } from "@/ui/button";
 import { ScrollArea } from "@/ui/scroll-area";
 import { createEffect, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { agentName } from "../AgentSelect";
+import { TaskLinks } from "../TaskLinks";
 import { formatTaskTime } from "../TaskRowModel";
+import type { OlderCards } from "./boardOlder";
 import {
   type BoardCard,
   type COLUMNS,
@@ -105,6 +107,7 @@ function Card(props: {
             </Show>
           </p>
         </Show>
+        <TaskLinks short task={task()} folder={props.card.space.folder} />
         <div class="flex min-w-0 items-center gap-1.5">
           <span
             data-tone={task().attention}
@@ -135,6 +138,8 @@ function Card(props: {
 export default function BoardColumn(props: {
   column: (typeof COLUMNS)[number];
   cards: readonly BoardCard[];
+  /** There are more that were not read yet. */
+  older?: OlderCards;
   /** The one a phone shows. */
   current: boolean;
   showSpace: boolean;
@@ -160,6 +165,10 @@ export default function BoardColumn(props: {
     },
   );
   const attention = () => props.column.id === "needs_you";
+  const showMore = () => {
+    view.limit = limit() + PAGE;
+    setLimit(view.limit);
+  };
   return (
     <section
       aria-label={props.column.label}
@@ -178,7 +187,10 @@ export default function BoardColumn(props: {
         )}
       >
         <span>{props.column.label}</span>
-        <span class="font-normal tabular-nums">{props.cards.length}</span>
+        <span class="font-normal tabular-nums">
+          {props.cards.length}
+          {props.older ? "+" : ""}
+        </span>
       </h3>
       <ScrollArea
         class="min-h-0 flex-1"
@@ -211,17 +223,32 @@ export default function BoardColumn(props: {
             </For>
           </ul>
           <Show when={props.cards.length > limit()}>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                view.limit = limit() + PAGE;
-                setLimit(view.limit);
-              }}
-            >
+            <Button size="sm" variant="ghost" onClick={showMore}>
               Show {Math.min(PAGE, props.cards.length - limit())} more
             </Button>
           </Show>
+        </Show>
+        <Show when={props.cards.length <= limit() && props.older}>
+          {(older) => (
+            <>
+              <Show when={older().error}>
+                <p role="alert" class="px-0.5 py-1 text-[11px] break-words text-destructive">
+                  {older().error}
+                </p>
+              </Show>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={older().loading}
+                onClick={() => {
+                  showMore();
+                  older().load();
+                }}
+              >
+                {older().error ? "Try again" : "Show more"}
+              </Button>
+            </>
+          )}
         </Show>
       </ScrollArea>
     </section>

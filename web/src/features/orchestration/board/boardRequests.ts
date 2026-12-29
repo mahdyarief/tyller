@@ -10,6 +10,8 @@ export type BoardSpace = {
   activationEpoch: number;
   /** The label of the other desktop window that shows it: read-only here. */
   window?: string;
+  /** Its folder on this host, for what GitHub knows about it. */
+  folder?: string;
 };
 
 /** Why a task needs the person; the host decides it. */
@@ -50,11 +52,12 @@ export type BoardRun = {
 
 export type BoardTask = TaskItem & {
   attention?: Attention;
+  /** The open question, proposals or stop requests; an older host sends none. */
+  evidence?: string;
   agent?: BoardAgent;
   run?: BoardRun;
   /** A task of the same Space, which may be gone. */
   parentTask?: number;
-  branch?: string;
 };
 
 export type BoardCoordinator = {
@@ -75,21 +78,62 @@ export type BoardReply = {
   /** Grows with every reply of one Tyller run. */
   generation: number;
   window?: string;
+  /** Older closed tasks are not in `tasks`. */
+  closedMore?: boolean;
+  /** When the first automatic cleanup removes old finished tasks. */
+  cleanupAt?: number | null;
+  /** Grows when finished tasks were removed. */
+  cleaned?: number;
   /** The last change is not on disk yet. */
   unsaved?: true;
   coordinator?: BoardCoordinator;
 };
 
+/** A task as an export has it. Times are in milliseconds. */
+export type TransferTask = {
+  id: number;
+  title: string;
+  note: string;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+  /** An older host sends none. */
+  links?: string[];
+};
+export type ImportRow = { title: string; note: string };
+/** What an import adds, or would add. `invalid` counts the rows from 0. */
+export type ImportReply = {
+  count: number;
+  duplicates: number;
+  invalid: { index: number; field: "title" | "note" }[];
+  /** How many open tasks still fit. */
+  room: number;
+};
+
+/** Whether old finished tasks go automatically, and from when if not yet. */
+export type AutoCleanup = { auto: boolean; autoFrom?: number };
+/** What a cleanup would remove; `until` and `digest` name exactly that. */
+export type CleanupPreview = AutoCleanup & { count: number; until: number; digest: string };
+
 export type NewTask = { requestId: string; title: string; note?: string };
 
 export type BoardSend = <T>(
   request: Pick<BoardSpace, "spaceId" | "bootId" | "activationEpoch"> &
-    ({ kind: "board" } | ({ kind: "addTask" } & NewTask)),
+    (
+      | { kind: "board" }
+      | { kind: "closedTasks"; before?: number }
+      | { kind: "exportTasks"; before?: number; closedUntil?: number }
+      | { kind: "previewCleanup"; age: number }
+      | { kind: "applyCleanup"; until: number; digest: string }
+      | { kind: "setCleanup"; on: boolean }
+      | { kind: "importTasks"; rows: ImportRow[]; apply: boolean }
+      | ({ kind: "addTask" } & NewTask)
+    ),
 ) => Promise<T>;
 
 const MAX_READS = 4;
 
-/** The two board actions. At most four Spaces are read at once. */
+/** The board actions. At most four Spaces are read at once. */
 export function createBoardRequests(send: BoardSend) {
   let reads = 0;
   const waiting: (() => void)[] = [];
@@ -112,6 +156,38 @@ export function createBoardRequests(send: BoardSend) {
         else reads--;
       }
     },
+    older: (space: BoardSpace, before?: number) =>
+      send<{ closed?: BoardTask[]; closedNext?: number }>({
+        ...scope(space),
+        kind: "closedTasks",
+        before,
+      }),
+    /** Every task of a Space, or of one cleanup, lowest number first. */
+    async everyTask(space: BoardSpace, closedUntil?: number) {
+      const tasks: TransferTask[] = [];
+      let before: number | undefined;
+      do {
+        const page = await send<{ tasks: TransferTask[]; next?: number }>({
+          ...scope(space),
+          kind: "exportTasks",
+          before,
+          closedUntil,
+        });
+        tasks.push(...page.tasks);
+        before = page.next;
+      } while (before !== undefined);
+      return tasks.reverse();
+    },
+    /** Tasks finished at least `age` days ago. */
+    previewCleanup: (space: BoardSpace, age: number) =>
+      send<CleanupPreview>({ ...scope(space), kind: "previewCleanup", age }),
+    applyCleanup: (space: BoardSpace, { until, digest }: CleanupPreview) =>
+      send<{ removed: number }>({ ...scope(space), kind: "applyCleanup", until, digest }),
+    setCleanup: (space: BoardSpace, on: boolean) =>
+      send<AutoCleanup>({ ...scope(space), kind: "setCleanup", on }),
+    /** Without `apply` it only says what would happen. */
+    importTasks: (space: BoardSpace, rows: ImportRow[], apply: boolean) =>
+      send<ImportReply>({ ...scope(space), kind: "importTasks", rows, apply }),
     add: (space: BoardSpace, task: NewTask) =>
       send<BoardReply & { added: number }>({
         ...scope(space),
@@ -120,6 +196,8 @@ export function createBoardRequests(send: BoardSend) {
       }),
   };
 }
+
+export type BoardRequests = ReturnType<typeof createBoardRequests>;
 
 /** This device or window may not see the Space: no retry would help. */
 export const isDenied = (error: unknown) =>

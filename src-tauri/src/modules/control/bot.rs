@@ -140,6 +140,7 @@ fn public_error(reason: String) -> String {
         | "invalid_params"
         | "direct actions are not available on this machine" => reason,
         _ if reason.starts_with("stale_context:{") && reason.len() < 256 => reason,
+        _ if reason.starts_with("list_too_large:") => reason,
         _ => "permission_denied".into(),
     }
 }

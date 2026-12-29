@@ -169,6 +169,17 @@ fn task_links_are_optional_and_positive() {
 }
 
 #[test]
+fn a_task_list_page_starts_after_a_number() {
+    for after in [0, 40, u64::from(u32::MAX)] {
+        let args = json!({ "after": after });
+        assert_eq!(validate("task_list", args.clone()).unwrap(), args);
+    }
+    for after in [json!(-1), json!("4"), json!(u64::from(u32::MAX) + 1)] {
+        assert!(validate("task_list", json!({ "after": after })).is_err());
+    }
+}
+
+#[test]
 fn empty_ops_accept_only_an_empty_object() {
     for op in ["agent_list", "task_list"] {
         assert_eq!(validate(op, json!({})).unwrap(), json!({}));
@@ -383,4 +394,27 @@ fn done_means_is_optional_single_line_and_editable_alone() {
         json!({"task":1,"revision":2,"status":"waiting"})
     )
     .is_ok());
+}
+
+#[test]
+fn task_update_takes_links_alone_and_refuses_anything_else_in_them() {
+    let with = |links: Value| json!({"task": 1, "revision": 2, "links": links});
+    let good = with(json!(["983618b", "#12", "https://github.com/o/r/pull/12"]));
+    assert_eq!(validate("task_update", good.clone()).unwrap(), good);
+    for bad in [
+        json!([]),
+        json!("983618b"),
+        json!([1]),
+        json!(["see 983618b"]),
+        json!(["https://example.com/"]),
+        json!(vec!["#1"; 11]),
+    ] {
+        let error = validate("task_update", with(bad)).unwrap_err();
+        assert!(
+            error.contains("links must be 1 to 10 commit hashes"),
+            "{error}"
+        );
+    }
+    let create = json!({"title": "T", "requestId": "r", "links": ["#1"]});
+    assert!(validate("task_create", create).is_err());
 }

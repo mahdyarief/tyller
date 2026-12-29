@@ -51,6 +51,7 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
     for member in call.members {
         match member.task {
             Some(id) => {
+                call.host.tasklists.recall(call.space_id, id)?;
                 let task = call
                     .host
                     .tasklists

@@ -103,7 +103,7 @@ on every call.
 | `agent_assign` | Coordinator | `name`, `brief`, `requestId`, optional `title`, `task` | Proposes a follow-up run for a worker owned by this coordinator, reusing its provider and model; requires human review. The worker goes on in the same tab under the same name. Without `task` it belongs to the worker's last task until that is done, then to a new one. Also works after its process has exited. See [Continuing a conversation](#continuing-a-conversation). |
 | `task_create` | Coordinator | `title`, `requestId`, optional `note`, or the old form `name`, `brief`, `requestId`, optional `title` | The new form creates one task and returns `{task, revision, status}`. With `name` and `brief` it is the same as `agent_assign`; a mix sending `name` or `brief` with `note` is refused. |
 | `task_update` | Coordinator | `task`, `revision`, and at least one of `status`, `note`, `title` | Updates one task at its current revision and returns `{task, revision, status}`. A stale revision answers `stale_context` with the current task as `{task, revision, status}`. `status` is `planned` (not started), `in_progress` (the coordinator is doing it), `waiting` (the coordinator must act), `needs_you` (the person must answer; a `note` is required), `done` (the coordinator checked the result) or `canceled`. |
-| `task_list` | Coordinator | none | Lists the open tasks and the 10 newest closed tasks of this Space, with `id`, `title`, `status`, `stored`, `note`, `setBy`, `revision`, `personRevision`, `runs`, `reason`, `createdAt` and `updatedAt`. |
+| `task_list` | Coordinator | optional `after` | Lists the open tasks and the 10 newest closed tasks of this Space, with `id`, `title`, `status`, `stored`, `note`, `setBy`, `revision`, `personRevision`, `runs`, `reason`, `createdAt` and `updatedAt`. |
 | `agent_stop` | Coordinator | `name`, `requestId` | Requests confirmation to stop a worker. |
 | `task_send` | Coordinator | `id`, `requestId`, `message` | Leaves a message for one worker; `id` is its `runId` from `agent_list`. Nothing is typed into its terminal. |
 | `task_artifact` | Coordinator | `id`, `requestId`, `message`, `artifact` | Same, with an existing file in the Space root, by its relative or absolute path. The file is not copied. |
@@ -221,10 +221,12 @@ The new `task_create` form (`title`, optional `note`, `requestId`, without
 `task_update` returns the same shape with the new revision and status, so the
 next update needs no list. The same `requestId` returns the same task for
 `task_create`; an update that changes nothing writes nothing. The task list
-holds at most 60 open tasks (`queue_full`: close tasks first) and 50 closed
-ones, and a pane may make 30 creates and updates a minute (`rate_limited`).
+holds at most 200 open tasks (`queue_full`: close tasks first) and keeps closed
+ones until a person clears them. A pane may make 30 creates and updates a minute
+(`rate_limited`).
 `task_list` returns `{ "tasks": [ ... ] }` with the open tasks and the 10 newest
-closed tasks.
+closed tasks. A list that does not fit one answer comes in pages in the order of
+the task numbers: while an answer has `nextAfter`, call again with it as `after`.
 
 - Proposals live for 24 hours, or 10 minutes once a person has opened the review,
   and end with their coordinator. The queue holds at most 16 entries; a

@@ -164,7 +164,6 @@ pub fn worker_event(
         remember_forgotten(list, &dropped);
     }
     list.tasks[index] = task.clone();
-    trim_closed(list);
     Ok(Update {
         task,
         changed: true,
@@ -215,30 +214,10 @@ pub fn link_failed(
         remember_forgotten(list, &dropped);
     }
     list.tasks[index] = task.clone();
-    trim_closed(list);
     Ok(Update {
         task,
         changed: true,
     })
-}
-
-/// Clears the closed tasks, keeping their run ids so import cannot bring
-/// them back. Returns the closed tasks removed.
-pub fn clear_closed(list: &mut TaskList) -> usize {
-    let mut forgotten = Vec::new();
-    let mut cleared = 0;
-    for task in &list.tasks {
-        if task.status.is_closed() {
-            cleared += 1;
-            forgotten.extend(task.runs.iter().cloned());
-        }
-    }
-    if cleared == 0 {
-        return 0;
-    }
-    list.tasks.retain(|task| !task.status.is_closed());
-    remember_forgotten(list, &forgotten);
-    cleared
 }
 
 /// The coordinator ended: its own tasks without a worker, and every
@@ -374,11 +353,10 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             parent_task: None,
             decision: None,
             checked: false,
+            links: Vec::new(),
+            branch: None,
         });
         added += 1;
-    }
-    if added > 0 {
-        trim_closed(list);
     }
     added
 }

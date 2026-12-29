@@ -197,7 +197,7 @@ pub(super) fn dispatch_scoped(
                     placement::task(row, &t.runs, live, tasks.finished(&meta.id));
                 }
             }
-            Ok(list)
+            tasks::page(list, args)
         }
         "agent_list" if runs.is_empty() => Ok(json!({
             "workers": [],

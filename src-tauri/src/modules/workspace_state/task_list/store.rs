@@ -2,7 +2,8 @@
 
 use super::*;
 
-const MAX_BYTES: usize = 256 * 1024;
+/// Above the longest list the rules allow; a test measures that.
+pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 pub fn tasklist_path(workspace: &Path, space: &str, root: &str) -> Result<PathBuf, String> {
     let key = super::super::worker_request::fingerprint((space, root))?;
@@ -12,36 +13,57 @@ pub fn tasklist_path(workspace: &Path, space: &str, root: &str) -> Result<PathBu
 #[derive(Debug, PartialEq, Eq)]
 pub struct Unreadable;
 
-/// Unknown fields are accepted. A damaged file is kept as `.bad` before a
-/// new one is written. An open or read error other than a missing file
-/// renames nothing and answers `Err`.
-pub fn load(path: &Path) -> Result<TaskList, Unreadable> {
+/// `None` is a missing file. A file above the limit is an error.
+pub(super) fn read_bounded(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     use std::io::Read;
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(TaskList::new()),
-        Err(_) => return Err(Unreadable),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
     };
     let mut bytes = Vec::new();
-    if file
-        .take((MAX_BYTES + 1) as u64)
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
-        return Err(Unreadable);
+    file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_BYTES {
+        return Err(std::io::ErrorKind::FileTooLarge.into());
     }
-    let parsed = if bytes.len() <= MAX_BYTES {
-        serde_json::from_slice::<TaskList>(&bytes).ok()
-    } else {
-        None
-    };
-    let Some(mut list) = parsed else {
-        quarantine(path);
-        return Ok(TaskList::new());
-    };
+    Ok(Some(bytes))
+}
+
+/// Reads without changing anything: a damaged file is an error too.
+pub fn peek(path: &Path) -> Result<TaskList, Unreadable> {
+    match read_bounded(path).map_err(|_| Unreadable)? {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| Unreadable),
+        None => Ok(TaskList::new()),
+    }
+}
+
+/// Unknown fields are accepted. A damaged file is kept as `.bad` before a
+/// new one is written. Any other error than a missing file, also a file above
+/// the limit, renames nothing and answers `Err`. Ids are never used again.
+pub fn load(path: &Path) -> Result<TaskList, Unreadable> {
+    let mut list = TaskList::new();
+    if let Some(bytes) = read_bounded(path).map_err(|_| Unreadable)? {
+        match serde_json::from_slice(&bytes) {
+            Ok(read) => list = read,
+            Err(_) => {
+                quarantine(path).map_err(|_| Unreadable)?;
+                list.next_id = damaged_next_id(&bytes).unwrap_or(1);
+            }
+        }
+    }
     let highest = list.tasks.iter().map(|task| task.id).max().unwrap_or(0);
-    list.next_id = list.next_id.max(highest.saturating_add(1)).max(1);
+    list.next_id = list
+        .next_id
+        .max(highest.saturating_add(1))
+        .max(archive::next_free(path));
     Ok(list)
+}
+
+/// `nextId` is the first field, so a cut file still has it.
+fn damaged_next_id(bytes: &[u8]) -> Option<u32> {
+    let text = String::from_utf8_lossy(bytes);
+    let rest = text.strip_prefix("{\"nextId\":")?;
+    rest.split_once(',')?.0.parse().ok()
 }
 
 fn bad_path(path: &Path, number: usize) -> PathBuf {
@@ -54,7 +76,7 @@ fn bad_path(path: &Path, number: usize) -> PathBuf {
 }
 
 /// Keeps at most three damaged files: `.bad`, `.bad.1`, `.bad.2`.
-fn quarantine(path: &Path) {
+fn quarantine(path: &Path) -> std::io::Result<()> {
     let mut chosen = bad_path(path, 0);
     for number in 0..=2 {
         let candidate = bad_path(path, number);
@@ -66,14 +88,14 @@ fn quarantine(path: &Path) {
     if chosen.exists() {
         let _ = std::fs::remove_file(&chosen);
     }
-    let _ = std::fs::rename(path, chosen);
+    std::fs::rename(path, chosen)
 }
 
 pub fn encode_list(list: &TaskList) -> Result<Vec<u8>, TaskError> {
     serde_json::to_vec(list)
         .ok()
         .filter(|bytes| bytes.len() <= MAX_BYTES)
-        .ok_or_else(|| TaskError::new("queue_full", "task file exceeds 256 KiB"))
+        .ok_or_else(|| TaskError::new("queue_full", "task file exceeds 8 MiB"))
 }
 
 pub(super) fn insert(list: &mut TaskList, task: Task, previous: u32) -> Result<(), TaskError> {
@@ -87,9 +109,12 @@ pub(super) fn insert(list: &mut TaskList, task: Task, previous: u32) -> Result<(
 }
 
 pub(super) fn replace(list: &mut TaskList, index: usize, task: Task) -> Result<Update, TaskError> {
+    let reopens = list.tasks[index].status.is_closed() && !task.status.is_closed();
+    if reopens && list.open_count() >= MAX_OPEN {
+        return Err(TaskError::new("queue_full", "close tasks first"));
+    }
     let mut candidate = list.clone();
     candidate.tasks[index] = task.clone();
-    trim_closed(&mut candidate);
     encode_list(&candidate)?;
     *list = candidate;
     Ok(Update {

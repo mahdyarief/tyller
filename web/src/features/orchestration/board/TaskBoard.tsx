@@ -8,14 +8,19 @@ import {
   createMemo,
   createSignal,
   For,
+  Loading,
+  lazy,
   onCleanup,
   Show,
   untrack,
 } from "solid-js";
+import { SuggestionList } from "../SuggestionList";
+import type { Suggestion } from "../taskSuggestions";
 import AddTask from "./AddTask";
 import BoardColumn from "./BoardColumn";
 import { followSpace } from "./boardFeed";
-import { type BoardSend, type BoardSpace, createBoardRequests } from "./boardRequests";
+import { createBoardOlder } from "./boardOlder";
+import { type BoardReply, type BoardSend, type BoardSpace, createBoardRequests } from "./boardRequests";
 import {
   type BoardCard,
   type BoardView,
@@ -24,8 +29,13 @@ import {
   projectBoard,
   type SpaceBoard,
   scopeText,
+  suggestTasks,
 } from "./boardState";
+import { CleanupNotice } from "./CleanupNotice";
 import SpaceTiles from "./SpaceTiles";
+
+const CleanupDialog = lazy(() => import("./CleanupDialog"));
+const TransferDialog = lazy(() => import("./TransferDialog"));
 
 /** How long a card waits for its Space before it says that it did not open. */
 const OPEN_MS = 8000;
@@ -73,6 +83,7 @@ export default function TaskBoard(props: {
   const [filter, setFilter] = createSignal(view.filter ?? "");
   const [picked, setPicked] = createSignal(view.column);
   const [adding, setAdding] = createSignal(false);
+  const [dialog, setDialog] = createSignal<"transfer" | "cleanup">();
   const [boards, setBoards] = createSignal<Record<string, SpaceBoard | undefined>>({});
   const report = (key: string, board: SpaceBoard | undefined) =>
     setBoards((previous) => {
@@ -80,12 +91,13 @@ export default function TaskBoard(props: {
       return board ? { ...others, [key]: board } : others;
     });
 
+  const older = createBoardOlder(boards, requests.older);
   const keys = createMemo(() => props.spaces.map((space) => space.key), {
     equals: (a, b) => a.join() === b.join(),
   });
   // Only Spaces that may still be shown, under the name they have now.
   const all = createMemo(() =>
-    props.spaces.map((space) => ({ ...boards()[space.key], space })),
+    props.spaces.map((space) => older.withOlder({ ...boards()[space.key], space })),
   );
   const readable = createMemo(() => all().filter((board) => board.reply?.enabled));
   /** Empty when the chosen Space is gone, which shows all. */
@@ -95,6 +107,7 @@ export default function TaskBoard(props: {
     chosen() ? all().filter((board) => board.space.spaceId === chosen()) : all(),
   );
   const columns = createMemo(() => projectBoard(shown()));
+  const olderDone = createMemo(() => older.more(shown()));
   const column = () =>
     picked() ?? (columns().needs_you.length ? "needs_you" : "working");
   const total = () => COLUMNS.reduce((sum, { id }) => sum + columns()[id].length, 0);
@@ -106,6 +119,8 @@ export default function TaskBoard(props: {
   const addable = createMemo(() =>
     readable().flatMap((board) => (board.reply?.canAdd ? [board.space] : [])),
   );
+  const announced = () =>
+    shown().filter(({ reply }) => reply?.canAdd && reply.cleanupAt);
   const names = (of: readonly { space: BoardSpace }[]) =>
     of.map((board) => board.space.name).join(", ");
   const failedText = () => {
@@ -127,11 +142,27 @@ export default function TaskBoard(props: {
   // A new connection may have missed a change that left no higher revision.
   const token = useStateStreamToken();
   let connection = untrack(token);
+  // Replies from before the connection was lost: Tyller may have restarted since.
+  const [stale, setStale] = createSignal<ReadonlySet<BoardReply | undefined>>(new Set());
   createEffect(token, (next) => {
-    if (!next || next === connection) return;
+    if (next === connection) return;
+    if (connection) setStale(new Set(Object.values(untrack(boards)).map((board) => board?.reply)));
+    if (!next) return;
     if (connection) refreshAll();
     connection = next;
   });
+
+  const suggested = createMemo(() =>
+    suggestTasks(
+      shown().filter((board) => !board.problem && !stale().has(board.reply)),
+      minute(),
+    ),
+  );
+  function openSuggestion({ space: spaceId, task: { id } }: Suggestion) {
+    const board = shown().find(({ space }) => space.spaceId === spaceId);
+    const task = board?.reply?.tasks.find((item) => item.id === id);
+    if (board && task) open({ key: `${board.space.key}:${id}`, space: board.space, task });
+  }
 
   const [opening, setOpening] = createSignal<BoardCard>();
   const [notice, setNotice] = createSignal("");
@@ -188,7 +219,8 @@ export default function TaskBoard(props: {
         // By now another Space can be on screen, with its own task of this number.
         if (opening() !== card || !arrived(card)) return;
         const { id, revision } = card.task;
-        const task = boards()[card.space.key]?.reply?.tasks.find((item) => item.id === id);
+        const board = all().find(({ space }) => space.key === card.space.key);
+        const task = board?.reply?.tasks.find((item) => item.id === id);
         // A lower revision is another task: the list was started again.
         if (!task || task.revision < revision) return stopOpening(NOT_OPENED);
         view.returning = true;
@@ -213,7 +245,10 @@ export default function TaskBoard(props: {
       <For each={keys()}>
         {(key) => {
           const space = untrack(() => props.spaces.find((item) => item.key === key));
-          if (space) followSpace(space, requests.read, report);
+          if (space) {
+            followSpace(space, requests.read, report);
+            older.follow(space);
+          }
           return null;
         }}
       </For>
@@ -229,16 +264,56 @@ export default function TaskBoard(props: {
             choose={choose}
           />
         </Show>
-        <div class="flex min-w-0 items-center gap-2">
-          <p class="min-w-0 flex-1 text-[11px] break-words text-koma-dim tabular-nums">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <p class="min-w-0 flex-1 basis-60 text-[11px] break-words text-koma-dim tabular-nums">
             {scopeText(all(), props.off, props.paired)}
           </p>
+          <Show when={shown().some((board) => board.reply?.enabled)}>
+            <Button size="sm" variant="ghost" onClick={() => setDialog("transfer")}>
+              Export or import
+            </Button>
+          </Show>
+          <Show when={shown().some((board) => board.reply?.canAdd)}>
+            <Button size="sm" variant="ghost" onClick={() => setDialog("cleanup")}>
+              Clean up
+            </Button>
+          </Show>
           <Show when={shown().some((board) => board.reply?.canAdd) && !adding()}>
             <Button size="sm" onClick={() => setAdding(true)}>
               Add task
             </Button>
           </Show>
         </div>
+        <Show when={dialog() === "transfer"}>
+          <Loading>
+            <TransferDialog
+              spaces={shown().flatMap((board) => (board.reply?.enabled ? [board.space] : []))}
+              unread={shown().filter((board) => !board.reply).length}
+              addable={addable()}
+              requests={requests}
+              close={() => setDialog(undefined)}
+            />
+          </Loading>
+        </Show>
+        <Show when={dialog() === "cleanup"}>
+          <Loading>
+            <CleanupDialog
+              spaces={shown().flatMap((board) => (board.reply?.canAdd ? [board.space] : []))}
+              leftOut={shown().flatMap(({ reply, space }) =>
+                reply?.enabled && !reply.canAdd ? [space.name] : [],
+              )}
+              requests={requests}
+              close={() => setDialog(undefined)}
+            />
+          </Loading>
+        </Show>
+        <Show when={announced().length}>
+          <CleanupNotice
+            at={Math.min(...announced().map((board) => board.reply?.cleanupAt ?? Infinity))}
+            names={names(announced())}
+            review={() => setDialog("cleanup")}
+          />
+        </Show>
         <Show when={adding()}>
           <AddTask
             spaceId={chosen() || (props.spaces.length === 1 ? props.spaces[0].spaceId : "")}
@@ -284,6 +359,16 @@ export default function TaskBoard(props: {
             No tasks yet.
           </p>
         </Show>
+        <SuggestionList
+          inline
+          ranked={suggested()}
+          spaceName={(id) =>
+            shown().length > 1
+              ? shown().find(({ space }) => space.spaceId === id)?.space.name
+              : undefined
+          }
+          onOpen={openSuggestion}
+        />
         <Show when={total()}>
           <ToggleGroup
             type="single"
@@ -300,7 +385,10 @@ export default function TaskBoard(props: {
               {(item) => (
                 <ToggleGroupItem value={item.id} class="min-w-0 flex-1 px-1">
                   {item.label}{" "}
-                  <span class="tabular-nums">{columns()[item.id].length}</span>
+                  <span class="tabular-nums">
+                    {columns()[item.id].length}
+                    {item.id === "done" && olderDone() ? "+" : ""}
+                  </span>
                 </ToggleGroupItem>
               )}
             </For>
@@ -311,6 +399,7 @@ export default function TaskBoard(props: {
                 <BoardColumn
                   column={item}
                   cards={columns()[item.id]}
+                  older={item.id === "done" ? olderDone() : undefined}
                   current={column() === item.id}
                   showSpace={shown().length > 1}
                   opening={opening()?.key}

@@ -69,20 +69,6 @@ impl Workers {
         }
     }
 
-    pub(in super::super) fn clear_tasks(
-        &mut self,
-        space: &str,
-        permissions: Permissions,
-    ) -> Result<(), String> {
-        if !permissions.allows(Permission::Assign) {
-            return Err("permission denied".into());
-        }
-        self.tasks.clear(space);
-        self.tasklists.clear_closed(space);
-        self.prune_finished_reach();
-        Ok(())
-    }
-
     pub(super) fn prune_finished_reach(&mut self) {
         let Workers {
             tasks,
@@ -177,6 +163,7 @@ impl Workers {
             return Err("permission denied".into());
         }
         let space = view.scope.space_id.as_str();
+        self.tasklists.recall(space, task)?;
         let current = self
             .tasklists
             .task(space, task)

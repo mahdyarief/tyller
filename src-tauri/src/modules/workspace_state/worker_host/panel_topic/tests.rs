@@ -669,13 +669,9 @@ fn finished_task_changes_move_the_revision_and_nothing_else_does() {
         "the oldest task was dropped"
     );
 
-    assert!(host.tasks.clear(&a));
-    let cleared = sync(&mut host, &model, &a).unwrap();
-    assert_eq!(cleared["revision"], 7, "a cleared list is listed");
-    assert!(host.tasks.finished(&a).is_empty());
     assert_eq!(
         sync(&mut host, &model, &a),
-        Some(cleared),
+        Some(dropped),
         "nothing changed"
     );
 }
