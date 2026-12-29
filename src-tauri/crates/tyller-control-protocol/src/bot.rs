@@ -67,6 +67,14 @@ pub fn receive<T: serde::de::DeserializeOwned>(reader: &mut impl BufRead) -> io:
     serde_json::from_slice(&frame).map_err(|_| io::ErrorKind::InvalidData.into())
 }
 
+fn reason(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| {
+        !s.trim().is_empty()
+            && s.chars().count() <= 140
+            && !s.chars().any(crate::public::agents::forbidden)
+    })
+}
+
 /// Extensions belong to the private Coordinator bridge only.
 pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
     use crate::public::agents::{forbidden, validate};
@@ -101,6 +109,28 @@ pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
     let Some(map) = args.as_object_mut() else {
         return Err(bad.into());
     };
+    if let Some(minutes) = (op == "task_update")
+        .then(|| map.remove("remindIn"))
+        .flatten()
+    {
+        let why = map.remove("remindWhy");
+        let status = map.get("status").and_then(Value::as_str);
+        let valid = match (minutes.as_u64(), &why) {
+            (Some(0), None) => true,
+            (Some(5..=129_600), Some(why)) => {
+                !matches!(status, Some("done" | "canceled")) && reason(why)
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err("invalid_params: remindIn is 5 to 129600 minutes with remindWhy of at most 140 characters on an open task, or 0 alone to cancel".into());
+        }
+        let mut result = validate_task(op, args)?;
+        let map = result.as_object_mut().ok_or(bad)?;
+        map.insert("remindIn".into(), minutes);
+        map.extend(why.map(|why| ("remindWhy".into(), why)));
+        return Ok(result);
+    }
     let mut extra = serde_json::Map::new();
     if op == "task_create" {
         if let Some(parent) = map.remove("parentTask") {
@@ -175,6 +205,38 @@ mod tests {
         assert!(validate_task("ask_owner", existing.clone()).is_ok());
         existing["title"] = json!("Replace");
         assert!(validate_task("ask_owner", existing).is_err());
+    }
+
+    #[test]
+    fn a_reminder_needs_a_time_a_reason_and_an_open_task() {
+        use serde_json::json;
+        let ask = |extra: Value| {
+            let mut args = json!({"task":1,"revision":1,"status":"waiting"});
+            args.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            args
+        };
+        for good in [
+            json!({"remindIn":60,"remindWhy":"Check CI"}),
+            json!({"remindIn":0}),
+        ] {
+            let args = ask(good);
+            assert_eq!(validate_task("task_update", args.clone()).unwrap(), args);
+            assert!(crate::public::agents::validate("task_update", args).is_err());
+        }
+        for bad in [
+            json!({"remindIn":60}),
+            json!({"remindWhy":"Check CI"}),
+            json!({"remindIn":0,"remindWhy":"Check CI"}),
+            json!({"remindIn":4,"remindWhy":"Check CI"}),
+            json!({"remindIn":129_601,"remindWhy":"Check CI"}),
+            json!({"remindIn":60,"remindWhy":"x".repeat(141)}),
+            json!({"remindIn":60,"remindWhy":"a\nb"}),
+            json!({"remindIn":60,"remindWhy":"Check CI","status":"done"}),
+        ] {
+            assert!(validate_task("task_update", ask(bad)).is_err());
+        }
     }
 
     #[test]

@@ -36,7 +36,9 @@ impl Review {
         match operation.split(' ').next() {
             Some("task_update" | "ask_owner") if receipt["task"] == id => {
                 let closed = matches!(receipt["status"].as_str(), Some("done" | "canceled"));
-                self.pending = !closed && !receipt["question"].is_string();
+                // It waits for something outside, and the owner is reminded of it.
+                let waits = receipt["remindAt"].as_u64().is_some_and(|at| at > 0);
+                self.pending = !closed && !waits && !receipt["question"].is_string();
             }
             Some("task_send")
                 if receipt["status"] == "delivered" && receipt["runId"] == *self.run =>
@@ -82,7 +84,7 @@ impl Writer {
         Ok(())
     }
 
-    pub(super) fn since(&self, cursor: u64) -> Result<Vec<ChatRecord>, String> {
+    pub(in super::super) fn since(&self, cursor: u64) -> Result<Vec<ChatRecord>, String> {
         let mut before = None;
         let mut records = vec![];
         loop {

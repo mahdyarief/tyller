@@ -152,6 +152,7 @@ impl Workers {
         let rows = board["tasks"].as_array().map_or(&[][..], Vec::as_slice);
         let mut read = empty(place, WorkPart::Tasks);
         let mut bot = Vec::new();
+        let told = coordinator_bot::told(space, place.epoch);
         for (shown, task) in rows.iter().zip(self.tasklists.tasks(space)) {
             let mut notice = row(place, Some(task.id), task.title.clone(), task.updated_at);
             notice.revision = task.revision;
@@ -186,6 +187,13 @@ impl Workers {
                 .first()
                 .map(|reason| reason.as_str())
                 .or(shown["attention"].as_str());
+            let told = told
+                .iter()
+                .find(|t| (t.task, t.revision) == (task.id, task.revision));
+            if let Some(told) = told.filter(|_| !task.status.is_closed()) {
+                read.items.push(reminded(task, attention, notice, told));
+                continue;
+            }
             if attention == Some("review") && shown["agent"]["coordinator"] == true {
                 let Some(run) = run else { continue };
                 if !matches!(run.coordinator, Some(Owner::Bot(..))) {
@@ -199,6 +207,27 @@ impl Workers {
         }
         Ok((read, bot))
     }
+}
+
+/// The time a promise was made for has come. An open question keeps its own words.
+fn reminded(
+    task: &ListTask,
+    attention: Option<&str>,
+    notice: WorkNotice,
+    told: &coordinator_bot::Told,
+) -> WorkItem {
+    let mut item = task_item(task, attention, notice.clone()).unwrap_or(WorkItem {
+        sign: String::new(),
+        weak: false,
+        notice,
+    });
+    if !matches!(attention, Some("approval" | "question" | "stop")) {
+        item.notice.set(Kind::Attention, "Reminder");
+        item.notice.note = told.reason.clone();
+    }
+    item.sign = format!("{}:reminder:{}", item.sign, told.at);
+    item.weak = false;
+    item
 }
 
 fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -> Option<WorkItem> {

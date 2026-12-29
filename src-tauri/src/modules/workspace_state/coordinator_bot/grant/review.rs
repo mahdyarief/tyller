@@ -43,6 +43,7 @@ pub(super) fn restrict(
                 args["task"] == *task
                     && args.get("title").is_none()
                     && match args.get("status").and_then(Value::as_str) {
+                        Some("waiting") => args["remindIn"].as_u64().is_some_and(|n| n > 0),
                         Some(status) => matches!(status, "done" | "needs_you"),
                         None => args.get("doneMeans").is_some(),
                     }

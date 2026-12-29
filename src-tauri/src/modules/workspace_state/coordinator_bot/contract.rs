@@ -60,6 +60,7 @@ pub enum ChatAction {
         edit: PolicyEdit,
     },
     Look(LookRequest),
+    Remind(Reminding),
     InstructTask(Instruction),
     Snapshot {},
     Updates {

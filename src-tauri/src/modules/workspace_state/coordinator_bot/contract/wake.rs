@@ -6,6 +6,8 @@ pub struct WakeStatus {
     pub follow: Option<FollowStatus>,
     #[specta(optional)]
     pub look: Option<LookStatus>,
+    #[specta(optional)]
+    pub reminders: Option<Vec<ReminderStatus>>,
     pub enabled: bool,
     pub hourly: u32,
     pub daily: u32,
@@ -13,6 +15,30 @@ pub struct WakeStatus {
     pub day_used: u32,
     pub paused: Option<String>,
     pub can_manage: bool,
+}
+
+/// One notice about a task at a set time. Times are Unix seconds.
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderStatus {
+    pub task: u32,
+    pub revision: u64,
+    pub reason: String,
+    pub due: u64,
+    /// When the owner was told.
+    pub told: Option<u64>,
+    /// The owner set it. Otherwise the Coordinator promised it.
+    pub by_owner: bool,
+}
+
+/// `due` 0 ends the reminder of the task.
+#[derive(Clone, Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Reminding {
+    pub task: u32,
+    pub revision: u64,
+    pub due: u64,
+    pub reason: String,
 }
 
 #[derive(Debug, Serialize, Type)]

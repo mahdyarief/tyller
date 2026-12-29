@@ -23,7 +23,17 @@ pub struct ChatState {
     pub queued: usize,
 }
 
+/// A reminder the owner was told about, for the bell. In Unix seconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Told {
+    pub task: u32,
+    pub revision: u64,
+    pub reason: String,
+    pub at: u64,
+}
+
 struct Seen {
+    told: Vec<Told>,
     space: SpaceKey,
     activation: u64,
     turn: Option<String>,
@@ -39,10 +49,19 @@ pub fn chat_state(space: &str, activation: u64) -> Option<ChatState> {
         .map(|seen| seen.state)
 }
 
+pub fn told(space: &str, activation: u64) -> Vec<Told> {
+    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    seen.get(space)
+        .filter(|seen| seen.activation == activation)
+        .map(|seen| seen.told.clone())
+        .unwrap_or_default()
+}
+
 /// The state as a turn would leave it, for tests of the board.
 #[cfg(test)]
 pub fn show_chat_state(space: &str, activation: u64, state: ChatState) {
     let seen = Seen {
+        told: vec![],
         space: SpaceKey {
             id: space.into(),
             root: String::new(),
@@ -112,10 +131,13 @@ pub(super) fn note(slot: &Slot, now: u64) -> bool {
         since,
         queued: w.queue.len(),
     };
-    let changed = old.map(|s| s.state) != Some(state);
+    let told = w.wake.reminders.told();
+    let before = old.map(|s| (s.state, s.told.as_slice()));
+    let changed = before != Some((state, told.as_slice()));
     seen.insert(
         w.space.id.clone(),
         Seen {
+            told,
             space: w.space.clone(),
             activation,
             turn,

@@ -37,7 +37,12 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
             entry["inputSchema"]["required"] = json!(["title","doneMeans","requestId"]);
             entry["description"] = json!("Create one task per accepted piece of work before it starts, with title, doneMeans and requestId. Follow-ups reuse their task. No task for plain questions. Only split steps use parentTask.");
         }
-        "task_update" => entry["description"] = json!("Update at the current revision. Before delivering work send done with result, checks and gaps in note, and its commits and pull request in links. Owners confirm root results."),
+        "task_update" => {
+            entry["inputSchema"]["properties"]["remindIn"] =
+                json!({"type":"integer","minimum":0,"maximum":129600});
+            entry["inputSchema"]["properties"]["remindWhy"] = text(140);
+            entry["description"] = json!("Update at the current revision. Before delivering work send done with result, checks and gaps in note, and its commits and pull request in links. Owners confirm root results. Waiting for something outside: status waiting with remindIn (minutes) and remindWhy. Tyller then reminds the owner once, and nobody watches in between, so never promise more. remindIn 0 cancels.");
+        }
         "task_send" => entry["description"] = json!("Send inbox text to a worker that still works. One that has reported needs agent_assign. Include questionRevision for directed replies."),
         _ => {}
     }

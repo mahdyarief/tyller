@@ -267,12 +267,19 @@ pub(super) fn apply(
                     proposal.member.as_ref().and_then(|member| member.task) != Some(task_id)
                 });
             }
-            Ok(json!({
+            let mut reply = json!({
                 "task":task.id,
                 "question":task.decision.as_ref().filter(|d|d.revision==task.revision).map(|d|&d.question),
                 "revision":task.revision,
                 "status":task.status.as_str(),
-            }))
+            });
+            // The model has no clock, so it gives minutes. The receipt sets the time.
+            if let Some(minutes) = args["remindIn"].as_u64() {
+                let due = clock() / 1000 + minutes * 60;
+                reply["remindAt"] = json!(if minutes == 0 { 0 } else { due });
+                reply["remindWhy"] = args["remindWhy"].clone();
+            }
+            Ok(reply)
         }
         "task_send" | "task_artifact" => {
             let key = args["id"].as_str().ok_or("invalid_params")?;

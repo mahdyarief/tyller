@@ -4,8 +4,10 @@ mod answers;
 mod look;
 pub(in super::super) use look::look;
 mod scheduler;
+use principal::Principal;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
+pub(in super::super) use scheduler::remind;
 pub(crate) use scheduler::{permissions_changed, remember, shutdown};
 pub(in super::super::super) use scheduler::{report, signal};
 
@@ -49,7 +51,9 @@ pub(super) fn finish(
 pub(in super::super::super) mod delegation;
 mod follow;
 pub(crate) use follow::OWNER;
+mod principal;
 mod reconcile;
+mod reminder;
 mod review;
 #[cfg(target_os = "linux")]
 pub(in super::super) use review::{finish_review, request_review};
@@ -57,44 +61,6 @@ pub(in super::super) use review::{finish_review, request_review};
 mod access_tests;
 #[cfg(test)]
 mod tests;
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-enum Principal {
-    Desktop(String),
-    Device(String, u64),
-}
-impl Principal {
-    fn from(c: &Context) -> Self {
-        Self::caller(&c.caller)
-    }
-    fn caller(caller: &Caller) -> Self {
-        match caller {
-            Caller::Desktop(label) => Self::Desktop(label.clone()),
-            Caller::Browser(scope) => Self::Device(scope.device_id.clone(), scope.grant_epoch),
-        }
-    }
-    fn context(&self, w: &Writer) -> Context {
-        let caller = match self {
-            Self::Desktop(label) => Caller::Desktop(label.clone()),
-            Self::Device(id, epoch) => {
-                Caller::Browser(crate::modules::web_remote::access::AccessScope {
-                    device_id: id.clone(),
-                    grant_epoch: *epoch,
-                    space_ids: [w.space.id.clone()].into(),
-                    tab: String::new(),
-                    session_id: String::new(),
-                    document_id: String::new(),
-                })
-            }
-        };
-        Context {
-            workspace: w.workspace.clone(),
-            space: w.space.clone(),
-            activation: w.change.activation_epoch,
-            caller,
-        }
-    }
-}
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 struct Task {
@@ -111,6 +77,8 @@ pub(super) struct State {
     follow: follow::Follow,
     #[serde(default)]
     look: look::Look,
+    #[serde(default)]
+    pub(super) reminders: reminder::Reminders,
     activation: u64,
     owner: Option<Principal>,
     hourly: u32,
@@ -147,6 +115,7 @@ impl State {
             answers: vec![],
             follow: Default::default(),
             look: Default::default(),
+            reminders: Default::default(),
             activation: c.activation,
             owner: None,
             hourly: 12,
@@ -167,6 +136,8 @@ impl State {
                 }
                 state.follow.off = saved.follow.off;
                 state.spent = saved.spent;
+                // The tasks stay too, so what was promised on them still holds.
+                state.reminders = saved.reminders;
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err(BLOCKED.into()),
@@ -222,6 +193,7 @@ impl State {
         WakeStatus {
             follow: Some(follow),
             look: Some(self.look.status(host, engine)),
+            reminders: Some(self.reminders.status()),
             enabled: self.owner.is_some(),
             hourly: self.hourly,
             daily: self.daily,

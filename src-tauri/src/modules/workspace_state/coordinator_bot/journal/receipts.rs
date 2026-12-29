@@ -44,12 +44,15 @@ fn summary(value: &Value) -> String {
         "delivery",
         "sameTab",
         "conversation",
+        "remindAt",
+        "remindWhy",
     ] {
         if let Some(v) = value.get(field).filter(|v| {
             v.is_u64()
                 || v.is_boolean()
                 || v.as_str().is_some_and(|s| {
-                    s.len() <= 256 || (field == "question" && s.chars().count() <= 140)
+                    s.len() <= 256
+                        || (matches!(field, "question" | "remindWhy") && s.chars().count() <= 140)
                 })
         }) {
             result.insert(field.into(), v.clone());

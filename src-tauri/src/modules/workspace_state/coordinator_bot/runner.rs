@@ -235,19 +235,7 @@ impl Writer {
                 return Ok((reply, changed));
             }
             ChatAction::Policy { .. } => return Err(STALE.into()),
-            ChatAction::Archive {} => {
-                if !matches!(c.caller, Caller::Desktop(_)) {
-                    return Err(STALE.into());
-                }
-                let parent = self.workspace.parent().ok_or(BLOCKED)?;
-                let path = journal::archive(&self.workspace, &self.space, parent)?;
-                return Ok((
-                    ChatReply::Archived {
-                        path: path.to_string_lossy().into_owned(),
-                    },
-                    false,
-                ));
-            }
+            ChatAction::Archive {} => return self.archive(&c),
             ChatAction::Search { query, before } => {
                 return Ok((self.journal.search(&query, before)?, false))
             }
@@ -276,7 +264,9 @@ impl Writer {
                     false,
                 ));
             }
-            ChatAction::Look(_) | ChatAction::AnswerTask { .. } => self.change.generation,
+            ChatAction::Look(_) | ChatAction::Remind(_) | ChatAction::AnswerTask { .. } => {
+                self.change.generation
+            }
             ChatAction::AddImage { generation, .. }
             | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }

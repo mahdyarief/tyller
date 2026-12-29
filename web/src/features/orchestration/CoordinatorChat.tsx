@@ -19,6 +19,7 @@ import { isClear, localCommand, openChatSearch, openChatSettings } from "./coord
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { rejectionReason } from "./coordinator-chat/draft";
 import { EngineSelector } from "./coordinator-chat/Engine";
+import { FollowUps } from "./coordinator-chat/FollowUps";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
 import { fallbackStatus, prepend, rows } from "./coordinator-chat/history";
 import { latestMessages } from "./coordinator-chat/JumpToLatest";
@@ -28,7 +29,6 @@ import { ownerQuestions } from "./coordinator-chat/OwnerQuestion";
 import { PasteWarning, pasteWarning } from "./coordinator-chat/PasteWarning";
 import { PolicyPanel } from "./coordinator-chat/Policy";
 import { blockFileNavigation } from "./coordinator-chat/pathDrop";
-import { RunningWorkers } from "./coordinator-chat/RunningWorkers";
 import { recalledDraft } from "./coordinator-chat/recall";
 import { historySearch } from "./coordinator-chat/Search";
 import { StorageWarning } from "./coordinator-chat/StorageWarning";
@@ -212,15 +212,16 @@ function Conversation(props: CoordinatorChatProps) {
       setPaging(false);
     }
   }
+  const generation = () => snapshot()?.change.generation;
   const writable = () => snapshot() && !snapshot()?.readOnly;
   const space = () => props.session?.props.name || "this Space";
   const canApprove = () => !!(manager() && writable() && snapshot()?.canAssign && access()?.rights.approve !== false);
   const canSend = () => maySend(snapshot(), access());
   const canStop = () => writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
   const warning = createMemo(() => pasteWarning(draft()));
-  const stale = () => retry() && retry()?.generation !== snapshot()?.change.generation;
+  const stale = () => retry() && retry()?.generation !== generation();
   const attached = () => media.items().length > 0;
-  const intakeFiles = intake(media, remote, () => snapshot()?.change.generation ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
+  const intakeFiles = intake(media, remote, () => generation() ?? 0, () => !!(active() && canSend() && !busy() && !retry() && !disposed));
   const enabled = (text = draft()) =>
     active() && !busy() && canSend() &&
     (isClear(text)
@@ -233,7 +234,7 @@ function Conversation(props: CoordinatorChatProps) {
     !localCommand(text) && !(text === draft() ? warning() : pasteWarning(text));
   const newest = createMemo(() => newestReply(entries()));
   const next: NextStepActions = {
-    request, refresh, generation: () => snapshot()?.change.generation, choice: () => access()?.choiceRevision ?? undefined,
+    request, refresh, generation, choice: () => access()?.choiceRevision ?? undefined,
     tasks: () => props.session?.catalog?.()?.tasks, focus: () => composer?.focus(),
     edit: (text) => { setDraft(draft().trim() ? `${draft()}\n\n${text}` : text); composer?.focus(); },
   };
@@ -285,7 +286,7 @@ function Conversation(props: CoordinatorChatProps) {
     }
   }
   const memory = createMemory({request, refresh, active, space, records: () => history().records,
-    generation: () => snapshot()?.change.generation ?? 0,
+    generation: () => generation() ?? 0,
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   const questions = ownerQuestions(scope, () => props.session?.catalog?.()?.tasks ?? [], displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
@@ -316,7 +317,7 @@ function Conversation(props: CoordinatorChatProps) {
                   {(status) => (
                     <WakeSettings
                       status={status()}
-                      generation={snapshot()?.change.generation ?? 0}
+                      generation={generation() ?? 0}
                       disabled={!writable() || busy()}
                       canAssign={!!canSend() && !!snapshot()?.available}
                       tasks={props.session?.catalog()?.tasks}
@@ -423,10 +424,10 @@ function Conversation(props: CoordinatorChatProps) {
                 <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { media.clear(); setDraft(""); }} />
               </Show>
             </Show>
-            <RunningWorkers session={props.session} />
+            <FollowUps session={props.session} wake={wake()} canAct={canSend()} request={request} refresh={refresh} />
             <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(36%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
-                <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={current().change.generation} />
+                <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={generation() ?? 0} />
                 <MessageInput intake={intakeFiles} inputRef={el => { composer = el; }}
                   connected={active()} draft={draft()} edit={setDraft} phone={phone}
                   context={{ recall, clear: attached() ? undefined : () => void mutate(false, "/clear"),

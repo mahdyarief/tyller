@@ -11,6 +11,7 @@ struct Watch {
     posted: bool,
     restart: bool,
     timer: Option<Timer>,
+    reminder: Option<Timer>,
 }
 static WATCH: LazyLock<Mutex<HashMap<String, Watch>>> = LazyLock::new(Default::default);
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
@@ -64,13 +65,65 @@ pub(super) fn armed(id: &str) -> bool {
         .is_ok_and(|all| all.get(id).is_some_and(|w| w.timer.is_some()))
 }
 
+type Watched = (Slot, Arc<dyn Host>);
+
+fn watched(id: &str) -> Result<Option<Watched>, String> {
+    let all = WATCH.lock().map_err(|_| BLOCKED)?;
+    let Some(watch) = all.get(id) else {
+        return Ok(None);
+    };
+    Ok(Some((
+        watch.slot.upgrade().ok_or(STALE)?,
+        watch.host.clone(),
+    )))
+}
+
+/// Tells the owner the reminders that are due now.
+pub(super) fn tell(id: &str) -> Result<(), String> {
+    let Some((slot, host)) = watched(id)? else {
+        return Ok(());
+    };
+    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+    let Some(w) = guard.as_mut().filter(|w| !w.blocked) else {
+        return Ok(());
+    };
+    if crate::modules::workspace_state::session_ending() || !w.remind(&*host, now())? {
+        return Ok(());
+    }
+    register(&slot, w, &host, false);
+    let (space, change) = (w.space.clone(), w.refresh()?);
+    drop(guard);
+    host.notify(&space, &change);
+    Ok(())
+}
+
+/// Sets or ends the reminder of one task for a person.
+pub(in super::super::super) fn remind(
+    app: &AppHandle,
+    c: Context,
+    ask: Reminding,
+) -> Result<ChatReply, String> {
+    let (id, by) = (c.space.id.clone(), Principal::from(&c));
+    // The usual entry opens the journal and replaces a writer of an older Space.
+    super::super::execute(app, c, ChatAction::Snapshot {})?;
+    remember(app);
+    let slot = SPACES.lock().map_err(|_| BLOCKED)?.get(&id).cloned();
+    let slot = slot.ok_or(STALE)?;
+    let host: Arc<dyn Host> = Arc::new(app.clone());
+    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+    let w = guard.as_mut().ok_or(STALE)?;
+    let c = by.context(w);
+    w.set_reminder(&*host, &c, ask, now())?;
+    register(&slot, w, &host, false);
+    let (space, change) = (w.space.clone(), w.refresh()?);
+    drop(guard);
+    host.notify(&space, &change);
+    Ok(ChatReply::Changed { change })
+}
+
 fn look_due(id: &str, due: u64) -> Result<(), String> {
-    let (slot, host) = {
-        let all = WATCH.lock().map_err(|_| BLOCKED)?;
-        let Some(watch) = all.get(id) else {
-            return Ok(());
-        };
-        (watch.slot.upgrade().ok_or(STALE)?, watch.host.clone())
+    let Some((slot, host)) = watched(id)? else {
+        return Ok(());
     };
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     let Some(w) = guard.as_mut().filter(|w| !w.blocked) else {
@@ -113,10 +166,18 @@ pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: b
                 posted: false,
                 restart,
                 timer: None,
+                reminder: None,
             });
         let key = w.wake.look.timer();
         if watch.timer.as_ref().map(|t| t.key) != key {
             watch.timer = key.map(|key| timer(w.space.id.clone(), key));
+        }
+        let key = w.wake.reminders.due().map(|due| (due, 0));
+        if watch.reminder.as_ref().map(|t| t.key) != key {
+            watch.reminder = key.map(|key| Timer {
+                key,
+                task: reminder::timer(w.space.id.clone(), key.0),
+            });
         }
     }
 }
@@ -212,6 +273,11 @@ fn process(id: &str) -> Result<(), String> {
     if w.blocked || crate::modules::workspace_state::session_ending() {
         return Ok(());
     }
+    // An unfinished reply holds back turns, never a promise.
+    let promised = w.hear_promises()?;
+    if promised {
+        register(&slot, w, &host, false);
+    }
     if w.draining || w.journal.interruption()?.is_some() {
         return Ok(());
     }
@@ -223,6 +289,7 @@ fn process(id: &str) -> Result<(), String> {
         return Ok(());
     }
     let (change, changed) = w.look_again(&*host, restart)?;
+    let changed = changed || promised;
     let space = w.space.clone();
     finish(slot.clone(), guard, host, space, change, changed);
     Ok(())
