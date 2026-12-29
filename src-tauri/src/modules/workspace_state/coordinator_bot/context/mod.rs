@@ -235,6 +235,19 @@ pub(super) fn empty(policy: &Policy, notes: &str) -> String {
     out
 }
 
+/// A turn starts with who acts next. The evidence stays in task_list.
+fn brief(task: &Value) -> Value {
+    let mut task = task.clone();
+    let state = task["attempt"]["state"].take();
+    if let Some(row) = task.as_object_mut() {
+        row.retain(|key, _| !matches!(key.as_str(), "attempt" | "note" | "personRevision"));
+        if !state.is_null() {
+            row.insert("lastWorker".into(), state);
+        }
+    }
+    task
+}
+
 pub(super) fn build(
     policy: &Policy,
     notes: &str,
@@ -254,8 +267,9 @@ pub(super) fn build(
     out.push_str("\nQuoted data");
     section(&mut out, "Memory", notes, 3000);
     section(&mut out, "Goal", goal, 1700);
-    let decisions: Vec<_> = work
-        .tasks
+    let mut tasks: Vec<_> = work.tasks.iter().map(brief).collect();
+    tasks.sort_by_key(|t| std::cmp::Reverse(t["updatedAt"].as_u64()));
+    let decisions: Vec<_> = tasks
         .iter()
         .filter(|t| matches!(t["status"].as_str(), Some("needs_you" | "waiting")))
         .collect();
@@ -267,8 +281,8 @@ pub(super) fn build(
     );
     section(
         &mut out,
-        "Open tasks",
-        &serde_json::json!(work.tasks).to_string(),
+        "Open tasks (last changed first; status: what changed, then one next action; evidence in task_list)",
+        &serde_json::json!(tasks).to_string(),
         1800,
     );
     section(
@@ -501,6 +515,27 @@ mod tests {
             assert!(text.contains("[[worker-permission]]"));
             assert!(text.contains("Ignore private cwd"));
         }
+    }
+
+    #[test]
+    fn a_turn_leads_with_the_last_change_and_leaves_evidence_to_the_tool() {
+        let task = |id: u32, at: u64| {
+            serde_json::json!({"id":id,"status":"waiting","updatedAt":at,"next":"coordinator",
+                "note":"private text","attempt":{"state":"unknown","report":"secret evidence"}})
+        };
+        let work = Work {
+            tasks: vec![task(1, 5), task(2, 9)],
+            workers: serde_json::json!([]),
+        };
+        let page = ChatPage {
+            records: vec![],
+            next_before: None,
+        };
+        let text = build(&Policy::default(), "", "", &page, &work, 0, 0);
+        assert!(!text.contains("secret evidence") && !text.contains("private text"));
+        let open = &text[text.find("Open tasks").unwrap()..];
+        assert!(open.find(r#"\"id\":2"#).unwrap() < open.find(r#"\"id\":1"#).unwrap());
+        assert!(open.contains("lastWorker") && open.contains("coordinator"));
     }
 
     #[test]

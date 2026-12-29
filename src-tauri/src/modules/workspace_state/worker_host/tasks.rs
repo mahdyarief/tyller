@@ -9,10 +9,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
+mod attempts;
 mod lists;
 mod runs;
 mod views;
 
+pub(super) use attempts::*;
 pub(super) use lists::*;
 pub(super) use views::*;
 
@@ -152,15 +154,7 @@ impl Tasks {
         if !self.loaded.insert(space.to_owned()) {
             return;
         }
-        let mut entries = read(&path);
-        for task in &mut entries {
-            if task.state == "running" {
-                task.state = "unknown".into();
-                task.report.get_or_insert_with(|| {
-                    "Check the worker terminal before restarting this task.".into()
-                });
-            }
-        }
+        let mut entries = saved(&path);
         entries.retain(|task| {
             matches!(
                 task.state.as_str(),
@@ -170,6 +164,10 @@ impl Tasks {
         entries.sort_by_key(|entry| std::cmp::Reverse((entry.ended_at, entry.started_at)));
         entries.truncate(MAX_FINISHED);
         self.finished.insert(space.to_owned(), entries);
+    }
+
+    pub(super) fn is_loaded(&self, space: &str) -> bool {
+        self.loaded.contains(space)
     }
 
     pub(super) fn forget(&mut self, space: &str) {
@@ -442,27 +440,6 @@ struct SpaceTasks {
 pub(super) struct TaskLists {
     spaces: HashMap<String, SpaceTasks>,
     blocked: HashSet<String>,
-}
-
-pub(super) fn read(path: &Path) -> Vec<Task> {
-    use std::io::Read;
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let mut bytes = Vec::new();
-    if file
-        .take((MAX_BYTES + 1) as u64)
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
-        return Vec::new();
-    }
-    if bytes.len() > MAX_BYTES {
-        return Vec::new();
-    }
-    serde_json::from_slice::<File>(&bytes)
-        .map(|file| file.tasks)
-        .unwrap_or_default()
 }
 
 pub(super) fn flush(writes: Vec<(PathBuf, Vec<u8>)>) -> Vec<PathBuf> {

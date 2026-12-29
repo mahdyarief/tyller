@@ -57,10 +57,6 @@ pub(in super::super) fn bot_read(
     };
     let registry = app.state::<Mutex<Workers>>();
     let host = registry.lock().map_err(|_| "unavailable")?;
-    if tool == ReadTool::TaskList {
-        let path = super::super::task_list::tasklist_path(&session.path, &key.id, &key.root)?;
-        return host.tasklists.bot_tasks(&key.id, &path);
-    }
     let state = app.state::<PtyState>();
     let runs = host.live.iter().filter(|(_, r)| {
         visible(r, &owner)
@@ -73,6 +69,27 @@ pub(in super::super) fn bot_read(
                         .is_some_and(|p| p.owner.as_ref() == m.terminal_window())
             })
     });
+    if tool == ReadTool::TaskList {
+        let path = super::super::task_list::tasklist_path(&session.path, &key.id, &key.root)?;
+        let saved;
+        let finished = if host.tasks.is_loaded(&key.id) {
+            host.tasks.finished(&key.id)
+        } else {
+            // After a restart nothing may have opened this Space yet.
+            saved = tasks::saved(&super::super::team_store::tasks_path(
+                &session.path,
+                &key.id,
+                &key.root,
+            )?);
+            &saved
+        };
+        let attempts = tasks::Attempts {
+            seen: runs.map(|(id, run)| (id.as_str(), run)).collect(),
+            live: &host.live,
+            finished,
+        };
+        return host.tasklists.bot_tasks(&key.id, &path, &attempts);
+    }
     let name = match tool {
         ReadTool::AgentStatus => Some(args["name"].as_str().ok_or("invalid_params")?),
         _ => None,
@@ -331,9 +348,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("synthetic.json");
         let lists = tasks::TaskLists::default();
-        assert_eq!(lists.bot_tasks("s", &path).unwrap(), json!({"tasks":[]}));
+        let live = HashMap::new();
+        let attempts = tasks::Attempts {
+            seen: HashMap::new(),
+            live: &live,
+            finished: &[],
+        };
+        let read = || lists.bot_tasks("s", &path, &attempts);
+        assert_eq!(read().unwrap(), json!({"tasks":[]}));
         std::fs::write(&path, b"bad").unwrap();
-        assert!(lists.bot_tasks("s", &path).is_err());
-        assert_eq!(std::fs::read(path).unwrap(), b"bad");
+        assert!(read().is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"bad");
     }
 }
