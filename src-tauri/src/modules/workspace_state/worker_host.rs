@@ -9,7 +9,9 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Component;
 
+mod activity;
 mod bot;
+pub(super) use activity::task_activity;
 #[cfg(test)]
 pub(super) use bot::record_request;
 #[cfg(unix)]

@@ -1,0 +1,119 @@
+import type { TaskActivity_Serialize as Activity, TaskEntry_Serialize as Entry } from "@/core/bindings";
+import { Button } from "@/ui/button";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { ClampedText } from "./ClampedText";
+import { chatRequest } from "./coordinator-chat/chatRequest";
+import { LinkChip } from "./LinkChip";
+import { formatTaskTime } from "./TaskRowModel";
+import { statusLabel } from "./TaskStatus";
+import { readLink } from "./taskLinks";
+import type { TaskItem } from "./workerSessionModel";
+
+/** How many entries an open task shows at first. */
+const NEWEST = 3;
+const WHO = { agent: "Coordinator", person: "You", tyller: "Tyller" };
+const REPORTS: Record<string, string> = {
+  done: "reported done", failed: "reported a failure", question: "asked a question",
+};
+
+/** Who did what, in one line. */
+export function entryLine(entry: Entry): [who: string, what: string] {
+  const who = WHO[entry.by];
+  const worker = entry.worker ?? "A worker";
+  switch (entry.kind) {
+    case "created": return [who, "added this task"];
+    case "note": return [who, "updated the note"];
+    case "criteria": return [who, entry.text ? "set what done means" : "removed what done means"];
+    case "worker": return [worker, "started"];
+    case "report": return [worker, REPORTS[entry.outcome ?? ""] ?? "reported"];
+    case "question": return [who, "asked you"];
+    case "answer": return [who, entry.outcome ? "asked for changes" : "answered"];
+    case "links": return [who, "added links"];
+    case "status": {
+      if (entry.outcome === "checked") return [who, "checked the result and closed it"];
+      if (entry.outcome === "accepted") return [who, "accepted the result and closed it"];
+      return [who, `moved it to ${statusLabel(entry.status ?? "planned")}`];
+    }
+  }
+}
+
+function Row(props: { entry: Entry; now: number }) {
+  const line = () => entryLine(props.entry);
+  return (
+    <li data-entry={props.entry.kind} class="task-entry min-w-0">
+      <p class="flex min-w-0 items-baseline gap-1.5">
+        <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <strong class="font-medium text-koma-fg">{line()[0]}</strong> {line()[1]}
+        </span>
+        <time class="shrink-0 text-[11px] tabular-nums" title={new Date(props.entry.at).toLocaleString()}>
+          {formatTaskTime(props.entry.at, props.now, false)}
+        </time>
+      </p>
+      <Show when={props.entry.text}>
+        {(text) => (
+          <Show when={props.entry.kind === "links"} fallback={<ClampedText class="text-koma-fg/80" text={text()} />}>
+            <p class="flex flex-wrap gap-1 pt-0.5">
+              <For each={text().split("\n")}>{(link) => <LinkChip link={readLink(link)} />}</For>
+            </p>
+          </Show>
+        )}
+      </Show>
+    </li>
+  );
+}
+
+/** What happened to a task. Read when the task is opened, the newest at the end. */
+export default function TaskActivity(props: {
+  task: TaskItem;
+  scope: Parameters<typeof chatRequest>[0];
+  now?: number | (() => number);
+}) {
+  const [activity, setActivity] = createSignal<Activity>();
+  const [failed, setFailed] = createSignal(false);
+  const [all, setAll] = createSignal(false);
+  let serial = 0;
+  async function load(task = props.task.id) {
+    const id = ++serial;
+    try {
+      const reply = await chatRequest(props.scope, { kind: "taskActivity", task });
+      if (id !== serial) return;
+      if (reply.kind !== "activity") throw Error();
+      setActivity(reply.activity);
+      setFailed(false);
+    } catch {
+      if (id === serial) setFailed(true);
+    }
+  }
+  // One value, so that other changes of the task read nothing.
+  createEffect(createMemo(() => `${props.task.id}/${props.task.activity}`), (key) => { void load(Number(key.split("/")[0])); });
+  onCleanup(() => { serial++; });
+  const now = () => (typeof props.now === "function" ? props.now() : props.now) ?? Date.now();
+  const entries = () => activity()?.entries ?? [];
+  const hidden = () => (all() ? 0 : Math.max(0, entries().length - NEWEST));
+  return (
+    <section aria-label="Activity" class="min-w-0 text-xs text-koma-dim">
+      <h4 class="flex min-h-7 items-center gap-2 text-[11px] font-semibold">
+        <span class="flex-1">Activity</span>
+        <Show when={entries().length > NEWEST}>
+          <Button size="xs" variant="ghost" aria-expanded={all() ? "true" : "false"} onClick={() => setAll(!all())}>
+            {all() ? "Show less" : `Show ${hidden()} earlier`}
+          </Button>
+        </Show>
+      </h4>
+      <Show when={activity()?.earlier && !hidden()}>
+        <p>{entries().length ? "Earlier activity was not kept." : "No activity was recorded yet."}</p>
+      </Show>
+      <ol class="task-activity">
+        <For each={entries().slice(hidden())} keyed={(entry) => entry.id}>
+          {(entry) => <Row entry={entry()} now={now()} />}
+        </For>
+      </ol>
+      <Show when={failed()}>
+        <p role="alert">
+          Could not load the activity.{" "}
+          <Button size="xs" variant="link" class="px-0" onClick={() => void load()}>Try again</Button>
+        </p>
+      </Show>
+    </section>
+  );
+}

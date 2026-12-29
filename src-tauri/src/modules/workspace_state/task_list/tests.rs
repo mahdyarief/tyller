@@ -1686,7 +1686,7 @@ fn an_agent_adds_links_that_stay_bounded_and_move_no_retention() {
     );
 
     let before = list.task(id).unwrap().clone();
-    assert!(found_commits(&mut list, id, "work", &["1234567".into()]));
+    assert!(found_commits(&mut list, id, "work", &["1234567".into()], 9));
     let after = list.task(id).unwrap();
     assert_eq!(after.branch.as_deref(), Some("work"));
     assert_eq!(

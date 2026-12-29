@@ -226,6 +226,8 @@ export type TaskItem = {
   reason?: TaskReason;
   createdAt?: number;
   updatedAt?: number;
+  /** The number of the newest entry of its history. */
+  activity?: number;
 };
 
 export type WorkerMessage = {

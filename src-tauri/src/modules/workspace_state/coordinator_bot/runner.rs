@@ -265,6 +265,7 @@ impl Writer {
                 ));
             }
             ChatAction::Look(_)
+            | ChatAction::TaskActivity { .. }
             | ChatAction::Remind(_)
             | ChatAction::ReadPull(_)
             | ChatAction::AnswerTask { .. } => self.change.generation,

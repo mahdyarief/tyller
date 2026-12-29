@@ -34,11 +34,22 @@ fn same(a: &str, b: &str) -> bool {
 
 /// What the host found in the worktree of a worker. It is no change of the
 /// task by anybody, so its revision and time stay.
-pub fn found_commits(list: &mut TaskList, id: u32, branch: &str, commits: &[String]) -> bool {
+pub fn found_commits(
+    list: &mut TaskList,
+    id: u32,
+    branch: &str,
+    commits: &[String],
+    now: u64,
+) -> bool {
     let Some(task) = list.tasks.iter_mut().find(|task| task.id == id) else {
         return false;
     };
     let moved = task.branch.as_deref() != Some(branch);
     task.branch = Some(branch.to_owned());
-    add_links(&mut task.links, commits).unwrap_or(false) || moved
+    let before = task.links.clone();
+    let added = add_links(&mut task.links, commits).unwrap_or(false);
+    if added {
+        history::linked(task, &before, now);
+    }
+    added || moved
 }

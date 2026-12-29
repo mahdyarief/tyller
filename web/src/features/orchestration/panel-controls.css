@@ -242,3 +242,39 @@
 section:has(> div > [data-running-workers][aria-expanded="true"]) [aria-label="Jump to latest"] {
   display: none;
 }
+
+/* One thin line joins the entries. */
+.task-activity {
+  display: grid;
+  gap: 8px;
+}
+
+.task-entry {
+  position: relative;
+  padding-left: 14px;
+}
+
+.task-entry::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) 35%, transparent);
+}
+
+.task-entry:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: -10px;
+  left: 2.5px;
+  width: 1px;
+  background: var(--sidebar-border);
+}
+
+.task-entry[data-entry="question"]::before {
+  background: var(--color-amber-500);
+}

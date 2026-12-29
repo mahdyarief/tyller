@@ -163,6 +163,7 @@ pub fn worker_event(
     if !dropped.is_empty() {
         remember_forgotten(list, &dropped);
     }
+    history::record(&old, &mut task);
     list.tasks[index] = task.clone();
     Ok(Update {
         task,
@@ -213,6 +214,7 @@ pub fn link_failed(
     if !dropped.is_empty() {
         remember_forgotten(list, &dropped);
     }
+    history::record(&old, &mut task);
     list.tasks[index] = task.clone();
     Ok(Update {
         task,
@@ -235,11 +237,13 @@ pub fn coordinator_ended(list: &mut TaskList, live_runs: &[String], now: u64) ->
         let inactive = task.status == Status::InProgress
             && !task.runs.iter().any(|run| live_runs.contains(run));
         if own || inactive {
+            let old = task.clone();
             task.status = Status::Waiting;
             task.note = "Coordinator ended".to_owned();
             task.set_by = SetBy::Tyller;
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
+            history::record(&old, task);
             changed += 1;
         }
     }
@@ -264,22 +268,26 @@ pub fn after_restart(
             && !task.proposed
             && !coordinator_live
         {
+            let old = task.clone();
             task.status = Status::Waiting;
             task.set_by = SetBy::Tyller;
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
+            history::record(&old, task);
             changed += 1;
         } else if task.status == Status::InProgress
             && !(task.set_by == SetBy::Person
                 && task.decision.as_ref().is_some_and(|d| d.answer.is_some()))
             && !task.runs.iter().any(|run| live_runs.contains(run))
         {
+            let old = task.clone();
             task.status = Status::NeedsYou;
             task.note =
                 "Worker disconnected. Check the terminal before restarting the task.".to_owned();
             task.set_by = SetBy::Tyller;
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
+            history::record(&old, task);
             changed += 1;
         }
     }
@@ -303,11 +311,13 @@ pub fn follow_proposals(list: &mut TaskList, open: &[u32], now: u64) -> bool {
             && task.status == Status::NeedsYou
             && task.set_by == SetBy::Agent
         {
+            let old = task.clone();
             task.status = Status::Waiting;
             task.note = "Approval request expired".to_owned();
             task.set_by = SetBy::Tyller;
             task.revision = task.revision.saturating_add(1);
             task.updated_at = now;
+            history::record(&old, task);
         }
     }
     changed
@@ -336,7 +346,7 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             _ => (Status::Canceled, "The worker ended without a result."),
         };
         let at = if record.at == 0 { now } else { record.at };
-        list.tasks.push(Task {
+        list.tasks.push(history::born(Task {
             id,
             title,
             status,
@@ -355,7 +365,8 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             checked: false,
             links: Vec::new(),
             branch: None,
-        });
+            history: Vec::new(),
+        }));
         added += 1;
     }
     added

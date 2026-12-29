@@ -60,6 +60,7 @@ pub struct Context {
 fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
     match action {
         ChatAction::ReadImage { .. }
+        | ChatAction::TaskActivity { .. }
         | ChatAction::Snapshot {}
         | ChatAction::Updates { .. }
         | ChatAction::Page { .. }
@@ -86,6 +87,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             // The look itself also asks for assign before it starts or turns on.
             ChatAction::Look(_) => grant.manage,
             ChatAction::ReadImage { .. }
+            | ChatAction::TaskActivity { .. }
             | ChatAction::Snapshot {}
             | ChatAction::Updates { .. }
             | ChatAction::Page { .. }
@@ -127,6 +129,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
                 && !ask.text.trim().is_empty()
                 && ask.text.len() <= 6000
         }
+        ChatAction::TaskActivity { task } => *task > 0,
         ChatAction::ReadPull(ask) => ask.task > 0 && ask.link.len() <= 512,
         ChatAction::Remind(ask) => ask.task > 0 && ask.reason.len() <= 1024,
         ChatAction::MemoryRead { document, .. } => valid_id(document),
@@ -232,6 +235,9 @@ pub(crate) async fn dispatch(
             })?;
         access::check(&app, &context, &request.action)?;
         let mut reply = match request.action {
+            ChatAction::TaskActivity { task } => ChatReply::Activity {
+                activity: super::worker_host::task_activity(&app, &context, task)?,
+            },
             ChatAction::Look(edit) => runner::wake::look(&app, context, edit)?,
             ChatAction::ReadPull(ask) => runner::wake::read_pull(&app, context, ask)?,
             ChatAction::Remind(ask) => runner::wake::remind(&app, context, ask)?,

@@ -184,7 +184,7 @@ fn links_and_the_branch_survive_the_archive_and_the_links_the_export() {
     let (mut host, dir) = two_spaces();
     host.tasklists.create("a", "T1", "", 1).unwrap();
     let found = ["https://github.com/o/r/commit/983618b".to_owned()];
-    assert!(host.tasklists.found_commits("a", 1, "work", &found));
+    assert!(host.tasklists.found_commits("a", 1, "work", &found, 9));
     finish(&mut host, 1);
     for id in 2..=60 {
         host.tasklists.create("a", "Task", "", 1).unwrap();

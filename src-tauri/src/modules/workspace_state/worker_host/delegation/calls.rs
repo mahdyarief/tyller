@@ -136,6 +136,9 @@ pub(super) fn worker_call(
             tasks.touch(&meta.id);
             let now = clock();
             let title = run.title.clone();
+            tasklists.link_run(&meta.id, &run_id, &title, now);
+            let told = (state != "progress").then_some((state, message));
+            tasklists.reported(&meta.id, &run_id, &run.name, told, now);
             let event = match state {
                 "done" => Some(super::super::super::task_list::WorkerEvent::ReportedDone {
                     run: run_id.clone(),
@@ -149,13 +152,8 @@ pub(super) fn worker_call(
                 }),
                 _ => None,
             };
-            match event {
-                Some(event) => {
-                    tasklists.run_event(&meta.id, &run_id, &title, event, coordinator_live, now);
-                }
-                None => {
-                    tasklists.link_run(&meta.id, &run_id, &title, now);
-                }
+            if let Some(event) = event {
+                tasklists.run_event(&meta.id, &run_id, &title, event, coordinator_live, now);
             }
             // Only the owning bot gets a journal event. Terminal coordinators
             // read their own runs directly and are never sent terminal input.

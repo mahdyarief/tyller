@@ -9,12 +9,14 @@ pub use archive::*;
 pub use create::*;
 pub use decisions::*;
 mod events;
+mod history;
 mod links;
 mod retention;
 mod store;
 mod text;
 
 pub use events::*;
+pub use history::{report, Entry, EntryKind};
 pub use links::*;
 pub use retention::*;
 pub use store::*;
@@ -30,8 +32,9 @@ pub const MAX_PER_MINUTE: usize = 30;
 pub const RATE_WINDOW_MS: u64 = 60_000;
 const MAX_FORGOTTEN: usize = 100;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
+#[serde(rename = "ListTaskStatus")]
 pub enum Status {
     Planned,
     InProgress,
@@ -70,8 +73,9 @@ impl Status {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
+#[serde(rename = "TaskActor")]
 pub enum SetBy {
     Agent,
     // Task lists saved before the rename.
@@ -134,6 +138,9 @@ pub struct Task {
     /// Where its newest worker committed, for finding the pull request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
+    /// The oldest first. A task from before it was kept has only what came since.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<Entry>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

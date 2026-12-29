@@ -45,6 +45,7 @@ pub(super) fn check(app: &AppHandle, c: &Context, action: &ChatAction) -> Result
     if matches!(
         action,
         ChatAction::Snapshot {}
+            | ChatAction::TaskActivity { .. }
             | ChatAction::Updates { .. }
             | ChatAction::ReadImage { .. }
             | ChatAction::Page { .. }

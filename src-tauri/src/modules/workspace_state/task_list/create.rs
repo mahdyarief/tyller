@@ -72,7 +72,7 @@ fn build(
         return Err(TaskError::new("queue_full", "close tasks first"));
     }
     let id = next_id(list);
-    Ok(Task {
+    Ok(history::born(Task {
         id,
         title: title.to_owned(),
         status: Status::Planned,
@@ -91,5 +91,6 @@ fn build(
         checked: false,
         links: Vec::new(),
         branch: None,
-    })
+        history: Vec::new(),
+    }))
 }

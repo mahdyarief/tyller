@@ -113,6 +113,9 @@ pub(in super::super) fn task_json(
         "createdAt": task.created_at,
         "updatedAt": task.updated_at,
     });
+    if !person_revision {
+        value["activity"] = json!(task.activity());
+    }
     if let Some(d) = task.decision.as_ref().filter(|_| !person_revision) {
         value["decision"] = json!(d);
     }

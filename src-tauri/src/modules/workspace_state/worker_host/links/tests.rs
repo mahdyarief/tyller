@@ -121,8 +121,8 @@ fn a_report_and_an_end_name_the_place_once_and_a_shared_folder_none() {
         (task.id, task.revision)
     };
     let found = ["983618b".to_owned()];
-    assert!(host.tasklists.found_commits("s", task, "work", &found));
-    assert!(!host.tasklists.found_commits("s", task, "work", &found));
+    assert!(host.tasklists.found_commits("s", task, "work", &found, 9));
+    assert!(!host.tasklists.found_commits("s", task, "work", &found, 9));
     let linked = host.tasklists.task("s", task).unwrap();
     assert_eq!((linked.revision, &linked.links[..]), (revision, &found[..]));
 }

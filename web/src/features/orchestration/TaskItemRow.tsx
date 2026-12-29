@@ -4,7 +4,7 @@ import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
 import { MenuItem } from "@/ui/menu-items";
-import { Show } from "solid-js";
+import { Loading, lazy, Show } from "solid-js";
 import { AttemptContext } from "./AttemptContext";
 import Checkout from "./Checkout";
 import { ClampedText } from "./ClampedText";
@@ -25,6 +25,8 @@ import { createTaskItemRow } from "./taskItemRowState";
 import type { TaskReview } from "./taskReviews";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
+
+const TaskActivity = lazy(() => import("./TaskActivity"));
 
 export type TaskItemRowProps = {
   task: TaskItem;
@@ -331,7 +333,10 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </Show>
         </div>
       </Show>
-      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} reason={rowState.reasons().length > 0} decision={task().decision} />
+      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} reason={rowState.reasons().length > 0} decision={task().activity ? undefined : task().decision} />
+      <Show when={props.opened && task().activity}>
+        <Loading><TaskActivity task={task()} scope={session.scope} now={props.now} /></Loading>
+      </Show>
       <Show when={reach()}>
         {(line) => (
           <p

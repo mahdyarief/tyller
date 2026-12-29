@@ -61,9 +61,13 @@ pub(super) fn look(app: &AppHandle) {
                 continue;
             };
             if let Ok(mut host) = app.state::<Mutex<Workers>>().lock() {
-                changed |=
-                    host.tasklists
-                        .found_commits(&place.space, place.task, &place.branch, &commits);
+                changed |= host.tasklists.found_commits(
+                    &place.space,
+                    place.task,
+                    &place.branch,
+                    &commits,
+                    clock(),
+                );
             }
         }
         if changed {

@@ -63,6 +63,9 @@ pub enum ChatAction {
     Remind(Reminding),
     ReadPull(PullAsk),
     InstructTask(Instruction),
+    TaskActivity {
+        task: u32,
+    },
     Snapshot {},
     Updates {
         cursor: String,
@@ -401,6 +404,9 @@ pub struct ChatAccess {
 #[derive(Debug, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatReply {
+    Activity {
+        activity: TaskActivity,
+    },
     ImageAdded {
         id: String,
     },
@@ -475,14 +481,8 @@ pub enum ChatReply {
     },
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Sharing {
-    Full,
-    WithoutNotes,
-    Empty,
-    EmptyWithoutMemory,
-}
+mod activity;
+pub use activity::*;
 
 mod wake;
 pub use wake::*;

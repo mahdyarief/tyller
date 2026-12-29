@@ -108,11 +108,16 @@ pub(super) fn insert(list: &mut TaskList, task: Task, previous: u32) -> Result<(
     Ok(())
 }
 
-pub(super) fn replace(list: &mut TaskList, index: usize, task: Task) -> Result<Update, TaskError> {
+pub(super) fn replace(
+    list: &mut TaskList,
+    index: usize,
+    mut task: Task,
+) -> Result<Update, TaskError> {
     let reopens = list.tasks[index].status.is_closed() && !task.status.is_closed();
     if reopens && list.open_count() >= MAX_OPEN {
         return Err(TaskError::new("queue_full", "close tasks first"));
     }
+    history::record(&list.tasks[index], &mut task);
     let mut candidate = list.clone();
     candidate.tasks[index] = task.clone();
     encode_list(&candidate)?;

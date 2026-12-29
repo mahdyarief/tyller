@@ -19,6 +19,20 @@ impl TaskLists {
         }
     }
 
+    pub(in super::super) fn reported(
+        &mut self,
+        space: &str,
+        run: &str,
+        worker: &str,
+        message: Option<(&str, &str)>,
+        now: u64,
+    ) {
+        if let Some(s) = self.spaces.get_mut(space) {
+            task_list::report(&mut s.list, run, worker, message, now);
+            s.dirty = true;
+        }
+    }
+
     pub(in super::super) fn emit(
         &mut self,
         space: &str,

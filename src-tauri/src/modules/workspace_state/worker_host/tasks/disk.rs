@@ -109,11 +109,12 @@ impl TaskLists {
         id: u32,
         branch: &str,
         commits: &[String],
+        now: u64,
     ) -> bool {
         let Some(s) = self.spaces.get_mut(space) else {
             return false;
         };
-        let changed = task_list::found_commits(&mut s.list, id, branch, commits);
+        let changed = task_list::found_commits(&mut s.list, id, branch, commits, now);
         s.dirty |= changed;
         changed
     }
