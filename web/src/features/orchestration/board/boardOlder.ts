@@ -1,6 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 import { createOlderTasks } from "../olderTasks";
-import type { BoardSpace, createBoardRequests } from "./boardRequests";
+import type { BoardRequests, BoardSpace } from "./boardRequests";
 import type { SpaceBoard } from "./boardState";
 
 type Older = ReturnType<typeof createOlderTasks>;
@@ -8,7 +8,7 @@ type Older = ReturnType<typeof createOlderTasks>;
 /** The older closed tasks of every Space on the board, read when asked. */
 export function createBoardOlder(
   boards: () => Record<string, SpaceBoard | undefined>,
-  read: ReturnType<typeof createBoardRequests>["older"],
+  read: BoardRequests["older"],
 ) {
   const [held, setHeld] = createSignal<Record<string, Older>>({}, { ownedWrite: true });
   return {

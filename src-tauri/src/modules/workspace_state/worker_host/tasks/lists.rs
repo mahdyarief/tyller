@@ -27,7 +27,7 @@ pub(in super::super) fn error_code(error: TaskError) -> String {
 
 impl SpaceTasks {
     /// Writes the list now. The caller holds the flush order.
-    fn save(&mut self) -> bool {
+    pub(super) fn save(&mut self) -> bool {
         if self.path.as_os_str().is_empty() {
             self.dirty = true;
             return true;

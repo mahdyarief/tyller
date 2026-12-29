@@ -105,16 +105,16 @@ pub(super) fn execute_inner(
                     && Path::new(root).is_absolute();
                 // Repeat under the workspace lock for every admission: a Space
                 // may move during a review.
-                if !matches!(
-                    &req.action,
-                    Action::List
-                        | Action::Board
-                        | Action::ClosedTasks { .. }
-                        | Action::Waiting
-                        | Action::Takeover { .. }
-                        | Action::StopRun { .. }
-                        | Action::Cancel { .. }
-                ) && !local_root
+                if !req.action.only_reads()
+                    && !matches!(
+                        &req.action,
+                        Action::List
+                            | Action::Waiting
+                            | Action::Takeover { .. }
+                            | Action::StopRun { .. }
+                            | Action::Cancel { .. }
+                    )
+                    && !local_root
                 {
                     return Err("local workspace root required".into());
                 }
@@ -214,9 +214,6 @@ pub(super) fn execute_inner(
                     } => {
                         let change = (*task, *revision, status.as_str(), *stop_worker);
                         response = review::set_task_status(admission, &mut host, change)?;
-                    }
-                    Action::Board | Action::ClosedTasks { .. } | Action::AddTask { .. } => {
-                        response = board::respond(&admission, &mut host, local_root)?;
                     }
                     Action::AllowSession {
                         ids,
@@ -436,6 +433,7 @@ pub(super) fn execute_inner(
                         };
                         response = approve_member(admission, s, &mut host, response, step)?;
                     }
+                    _ => response = board::respond(&admission, &mut host, local_root)?,
                 }
                 Ok(response)
             })();

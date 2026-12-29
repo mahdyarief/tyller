@@ -137,30 +137,53 @@ pub fn archived(path: &Path, id: u32) -> Result<Option<Task>, Unreadable> {
     Ok(tasks.into_iter().find(|task| task.id == id))
 }
 
-/// Archived tasks below `before`, newest number first, and where to go on.
-pub fn older(
+/// Tasks below the number `before`, highest first, and where to go on. The list
+/// counts for a task that is in both places. `keep` also gets whether the task
+/// is in the list. One read ends after the page with which it has `enough`.
+pub fn walk(
     path: &Path,
     list: &TaskList,
     before: Option<u32>,
+    enough: usize,
+    keep: impl Fn(&Task, bool) -> bool,
 ) -> Result<(Vec<Task>, Option<u32>), Unreadable> {
     let before = before.unwrap_or(u32::MAX);
+    let mut listed: BTreeMap<u32, Vec<&Task>> = BTreeMap::new();
+    for task in list.tasks.iter().filter(|task| keep(task, true)) {
+        listed.entry(task.id / PER_PAGE).or_default().push(task);
+    }
+    let mut numbers = pages(path).map_err(|_| Unreadable)?;
+    numbers.extend(listed.keys());
+    numbers.sort_unstable_by(|a, b| b.cmp(a));
+    numbers.dedup();
     let mut found = Vec::new();
     let mut from = None;
-    for page in pages(path).map_err(|_| Unreadable)? {
+    for page in numbers {
         let start = page.saturating_mul(PER_PAGE);
         if start >= before {
             continue;
         }
-        if found.len() >= READ {
+        if found.len() >= enough {
             return Ok((found, from));
         }
         let mut tasks = read_page(path, page).map_err(|_| Unreadable)?;
-        tasks.retain(|task| task.id < before && list.task(task.id).is_none());
+        tasks.retain(|task| list.task(task.id).is_none() && keep(task, false));
+        tasks.extend(listed.remove(&page).into_iter().flatten().cloned());
+        tasks.retain(|task| task.id < before);
         tasks.sort_unstable_by_key(|task| std::cmp::Reverse(task.id));
         found.extend(tasks);
         from = Some(start);
     }
     Ok((found, None))
+}
+
+/// The archived tasks alone.
+pub fn older(
+    path: &Path,
+    list: &TaskList,
+    before: Option<u32>,
+) -> Result<(Vec<Task>, Option<u32>), Unreadable> {
+    walk(path, list, before, READ, |_, listed| !listed)
 }
 
 pub fn remove_archive(list: &Path) -> io::Result<()> {

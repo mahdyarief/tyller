@@ -106,6 +106,37 @@ impl TaskLists {
         task_list::older(&s.path, &s.list, before).map_err(|_| "unavailable".into())
     }
 
+    /// Tasks of the list and the archive below `before`, and where to go on.
+    pub(in super::super) fn walk(
+        &self,
+        space: &str,
+        before: Option<u32>,
+        enough: usize,
+        keep: impl Fn(&ListTask, bool) -> bool,
+    ) -> Result<(Vec<ListTask>, Option<u32>), String> {
+        let Some(s) = self.spaces.get(space).filter(|_| !self.is_blocked(space)) else {
+            return Err("unavailable".into());
+        };
+        task_list::walk(&s.path, &s.list, before, enough, keep).map_err(|_| "unavailable".into())
+    }
+
+    /// Adds planned tasks of the person: all of them, on disk, or none.
+    pub(in super::super) fn import(
+        &mut self,
+        space: &str,
+        rows: &[(String, String)],
+        now: u64,
+    ) -> Result<(), String> {
+        let s = self.space_mut(space);
+        let before = s.list.clone();
+        task_list::person_import(&mut s.list, rows, now).map_err(error_code)?;
+        if !s.save() {
+            s.list = before;
+            return Err("Could not save the tasks. Check the disk and try again.".into());
+        }
+        Ok(())
+    }
+
     /// The pages of the archive come before the list that still has their tasks.
     pub(in super::super) fn take_writes(
         &mut self,

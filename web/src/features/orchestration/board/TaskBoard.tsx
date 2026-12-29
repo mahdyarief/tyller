@@ -8,6 +8,8 @@ import {
   createMemo,
   createSignal,
   For,
+  Loading,
+  lazy,
   onCleanup,
   Show,
   untrack,
@@ -30,6 +32,8 @@ import {
   suggestTasks,
 } from "./boardState";
 import SpaceTiles from "./SpaceTiles";
+
+const TransferDialog = lazy(() => import("./TransferDialog"));
 
 /** How long a card waits for its Space before it says that it did not open. */
 const OPEN_MS = 8000;
@@ -77,6 +81,7 @@ export default function TaskBoard(props: {
   const [filter, setFilter] = createSignal(view.filter ?? "");
   const [picked, setPicked] = createSignal(view.column);
   const [adding, setAdding] = createSignal(false);
+  const [dialog, setDialog] = createSignal<"transfer">();
   const [boards, setBoards] = createSignal<Record<string, SpaceBoard | undefined>>({});
   const report = (key: string, board: SpaceBoard | undefined) =>
     setBoards((previous) => {
@@ -255,16 +260,32 @@ export default function TaskBoard(props: {
             choose={choose}
           />
         </Show>
-        <div class="flex min-w-0 items-center gap-2">
-          <p class="min-w-0 flex-1 text-[11px] break-words text-koma-dim tabular-nums">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <p class="min-w-0 flex-1 basis-60 text-[11px] break-words text-koma-dim tabular-nums">
             {scopeText(all(), props.off, props.paired)}
           </p>
+          <Show when={shown().some((board) => board.reply?.enabled)}>
+            <Button size="sm" variant="ghost" onClick={() => setDialog("transfer")}>
+              Export or import
+            </Button>
+          </Show>
           <Show when={shown().some((board) => board.reply?.canAdd) && !adding()}>
             <Button size="sm" onClick={() => setAdding(true)}>
               Add task
             </Button>
           </Show>
         </div>
+        <Show when={dialog() === "transfer"}>
+          <Loading>
+            <TransferDialog
+              spaces={shown().flatMap((board) => (board.reply?.enabled ? [board.space] : []))}
+              unread={shown().filter((board) => !board.reply).length}
+              addable={addable()}
+              requests={requests}
+              close={() => setDialog(undefined)}
+            />
+          </Loading>
+        </Show>
         <Show when={adding()}>
           <AddTask
             spaceId={chosen() || (props.spaces.length === 1 ? props.spaces[0].spaceId : "")}

@@ -79,6 +79,16 @@ pub(crate) enum Action {
         #[serde(default)]
         before: Option<u32>,
     },
+    /// Every task for a file, below the number `before`.
+    ExportTasks {
+        #[serde(default)]
+        before: Option<u32>,
+    },
+    /// New planned tasks from a file. Without `apply` it only says what would happen.
+    ImportTasks {
+        rows: Vec<ImportRow>,
+        apply: bool,
+    },
     /// The person adds a planned task.
     AddTask {
         request_id: String,
@@ -143,10 +153,25 @@ pub(crate) enum Action {
     },
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ImportRow {
+    pub title: String,
+    pub note: String,
+}
+
 impl Action {
     /// What the board reads of a Space, also from another window.
     pub(super) fn only_reads(&self) -> bool {
-        matches!(self, Self::Board | Self::ClosedTasks { .. })
+        matches!(
+            self,
+            Self::Board | Self::ClosedTasks { .. } | Self::ExportTasks { .. }
+        )
+    }
+
+    /// The board answers these, without the rows of the panel.
+    pub(super) fn of_board(&self) -> bool {
+        self.only_reads() || matches!(self, Self::AddTask { .. } | Self::ImportTasks { .. })
     }
 }
 

@@ -4,6 +4,7 @@ use super::*;
 use crate::modules::web_remote::devices::{Grant, OrchestrationGrant};
 
 mod live_view;
+mod transfer;
 
 fn bot(space: &str, activation: u64) -> Owner {
     let key = coordinator_bot::SpaceKey {

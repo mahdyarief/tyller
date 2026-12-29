@@ -1038,8 +1038,20 @@ fn board_actions_take_no_path_or_status() {
         let action = parse(serde_json::json!({"kind":"closedTasks","before":before})).unwrap();
         assert!(matches!(action.action, Action::ClosedTasks { before } if before == read));
     }
+    let import = |row: serde_json::Value| {
+        parse(serde_json::json!({"kind":"importTasks","rows":[row],"apply":false}))
+    };
+    assert!(import(serde_json::json!({"title":"A","note":""})).is_ok());
+    // A file cannot set anything else, also not by a wrong type.
+    for row in [
+        serde_json::json!({"title":"A","note":"","status":"done"}),
+        serde_json::json!({"title":["A"],"note":""}),
+        serde_json::json!("A"),
+    ] {
+        assert!(import(row).is_err());
+    }
     // Agents have no way to them.
-    for op in ["board", "closedTasks", "addTask"] {
+    for op in ["board", "closedTasks", "exportTasks", "importTasks", "addTask"] {
         assert!(tyller_control_protocol::public::validate(op, serde_json::json!({})).is_err());
     }
 }

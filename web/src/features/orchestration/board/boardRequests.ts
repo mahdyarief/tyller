@@ -84,6 +84,25 @@ export type BoardReply = {
   coordinator?: BoardCoordinator;
 };
 
+/** A task as an export has it. Times are in milliseconds. */
+export type TransferTask = {
+  id: number;
+  title: string;
+  note: string;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+};
+export type ImportRow = { title: string; note: string };
+/** What an import adds, or would add. `invalid` counts the rows from 0. */
+export type ImportReply = {
+  count: number;
+  duplicates: number;
+  invalid: { index: number; field: "title" | "note" }[];
+  /** How many open tasks still fit. */
+  room: number;
+};
+
 export type NewTask = { requestId: string; title: string; note?: string };
 
 export type BoardSend = <T>(
@@ -91,6 +110,8 @@ export type BoardSend = <T>(
     (
       | { kind: "board" }
       | { kind: "closedTasks"; before?: number }
+      | { kind: "exportTasks"; before?: number }
+      | { kind: "importTasks"; rows: ImportRow[]; apply: boolean }
       | ({ kind: "addTask" } & NewTask)
     ),
 ) => Promise<T>;
@@ -126,6 +147,24 @@ export function createBoardRequests(send: BoardSend) {
         kind: "closedTasks",
         before,
       }),
+    /** Every task of a Space, lowest number first. */
+    async everyTask(space: BoardSpace) {
+      const tasks: TransferTask[] = [];
+      let before: number | undefined;
+      do {
+        const page = await send<{ tasks: TransferTask[]; next?: number }>({
+          ...scope(space),
+          kind: "exportTasks",
+          before,
+        });
+        tasks.push(...page.tasks);
+        before = page.next;
+      } while (before !== undefined);
+      return tasks.reverse();
+    },
+    /** Without `apply` it only says what would happen. */
+    importTasks: (space: BoardSpace, rows: ImportRow[], apply: boolean) =>
+      send<ImportReply>({ ...scope(space), kind: "importTasks", rows, apply }),
     add: (space: BoardSpace, task: NewTask) =>
       send<BoardReply & { added: number }>({
         ...scope(space),
@@ -134,6 +173,8 @@ export function createBoardRequests(send: BoardSend) {
       }),
   };
 }
+
+export type BoardRequests = ReturnType<typeof createBoardRequests>;
 
 /** This device or window may not see the Space: no retry would help. */
 export const isDenied = (error: unknown) =>

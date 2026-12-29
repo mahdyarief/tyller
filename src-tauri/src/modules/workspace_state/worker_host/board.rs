@@ -8,6 +8,8 @@ use super::super::coordinator_bot::{
 use super::super::task_list::{one_line, SetBy, Status, Task as ListTask, REVIEW_NOTE};
 use super::*;
 
+mod transfer;
+
 const MAX_PROGRESS: usize = 160;
 
 /// Orders the replies of one Tyller run. Each is made under the workspace lock,
@@ -44,20 +46,22 @@ pub(super) fn respond(
     local_root: bool,
 ) -> Result<Value, String> {
     let view = &admission.view;
-    if let Action::AddTask {
-        request_id,
-        title,
-        note,
-    } = &admission.req.action
-    {
-        return host.add_task(view, request_id, title, note);
+    match &admission.req.action {
+        Action::Board => {
+            let mut reply = host.board(view, local_root)?;
+            add_window(&mut reply, admission.caller, admission.meta);
+            Ok(reply)
+        }
+        Action::ClosedTasks { before } => host.closed_tasks(view, *before),
+        Action::ExportTasks { before } => host.export_tasks(view, *before),
+        Action::ImportTasks { rows, apply } => host.import_tasks(view, rows, *apply),
+        Action::AddTask {
+            request_id,
+            title,
+            note,
+        } => host.add_task(view, request_id, title, note),
+        _ => Err("invalid_request".into()),
     }
-    if let Action::ClosedTasks { before } = admission.req.action {
-        return host.closed_tasks(view, before);
-    }
-    let mut reply = host.board(view, local_root)?;
-    add_window(&mut reply, admission.caller, admission.meta);
-    Ok(reply)
 }
 
 fn put(row: &mut Value, key: &str, value: Option<impl serde::Serialize>) {
@@ -74,9 +78,10 @@ fn progress(report: Option<&String>) -> Option<String> {
 impl Workers {
     /// The board makes its own rows, so the panel's are not built for it.
     pub(super) fn first_reply(&self, view: &HostView, action: &Action) -> Value {
-        match action {
-            Action::Board | Action::ClosedTasks { .. } | Action::AddTask { .. } => Value::Null,
-            _ => self.snapshot(view),
+        if action.of_board() {
+            Value::Null
+        } else {
+            self.snapshot(view)
         }
     }
 

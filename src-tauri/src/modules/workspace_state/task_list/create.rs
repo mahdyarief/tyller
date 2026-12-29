@@ -26,7 +26,38 @@ pub fn create_with_criteria(
     add(list, title, note, criteria, SetBy::Agent, now)
 }
 
+/// Adds all of them or none.
+pub fn person_import(
+    list: &mut TaskList,
+    rows: &[(String, String)],
+    now: u64,
+) -> Result<(), TaskError> {
+    let mut candidate = list.clone();
+    for (title, note) in rows {
+        let task = build(&mut candidate, title, note, "", SetBy::Person, now)?;
+        candidate.tasks.push(task);
+    }
+    encode_list(&candidate)?;
+    *list = candidate;
+    Ok(())
+}
+
 fn add(
+    list: &mut TaskList,
+    title: &str,
+    note: &str,
+    criteria: &str,
+    set_by: SetBy,
+    now: u64,
+) -> Result<Task, TaskError> {
+    let previous = list.next_id;
+    let task = build(list, title, note, criteria, set_by, now)?;
+    store::insert(list, task.clone(), previous)?;
+    Ok(task)
+}
+
+/// A new task with the next number, not in the list yet.
+fn build(
     list: &mut TaskList,
     title: &str,
     note: &str,
@@ -40,9 +71,8 @@ fn add(
     if list.open_count() >= MAX_OPEN {
         return Err(TaskError::new("queue_full", "close tasks first"));
     }
-    let previous = list.next_id;
     let id = next_id(list);
-    let task = Task {
+    Ok(Task {
         id,
         title: title.to_owned(),
         status: Status::Planned,
@@ -59,7 +89,5 @@ fn add(
         parent_task: None,
         decision: None,
         checked: false,
-    };
-    store::insert(list, task.clone(), previous)?;
-    Ok(task)
+    })
 }
