@@ -89,6 +89,7 @@ impl Attempts<'_> {
             row["next"] = json!(next);
             row["missing"] = json!(missing(task));
             row["note"] = json!(task.note);
+            row["setBy"] = json!(task.set_by);
         }
         row
     }

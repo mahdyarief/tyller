@@ -192,7 +192,12 @@ fn brief(task: &Value) -> Value {
     let mut task = task.clone();
     let state = task["attempt"]["state"].take();
     if let Some(row) = task.as_object_mut() {
-        row.retain(|key, _| !matches!(key.as_str(), "attempt" | "note" | "personRevision"));
+        row.retain(|key, _| {
+            !matches!(
+                key.as_str(),
+                "attempt" | "note" | "personRevision" | "setBy"
+            )
+        });
         if !state.is_null() {
             row.insert("lastWorker".into(), state);
         }

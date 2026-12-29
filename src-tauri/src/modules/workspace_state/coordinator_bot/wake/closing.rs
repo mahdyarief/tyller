@@ -2,6 +2,8 @@
 //! The owner may always close it.
 use super::*;
 use crate::modules::github::GithubState;
+use serde_json::{json, Value};
+use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(in super::super) struct Hold {
@@ -50,9 +52,43 @@ impl State {
         asks.chain(set).chain(pulls).collect()
     }
 
+    /// Open work that nobody does and nothing will wake, told once for each change.
+    /// No timer looks for it. The next ordinary turn does.
+    pub(in super::super) fn stalled(&mut self, tasks: &[Value]) -> Vec<Value> {
+        let mut waits: HashSet<u64> = self.holds().iter().map(|h| h.task.into()).collect();
+        waits.extend(
+            self.follow
+                .status()
+                .pending
+                .iter()
+                .map(|r| u64::from(r.task)),
+        );
+        waits.extend(self.answers.iter().map(|a| u64::from(a.task())));
+        let mut told = HashMap::new();
+        let mut new = vec![];
+        for task in tasks {
+            // Whoever set another status to waiting had a reason and wrote it down.
+            let active = task["status"] == "in_progress"
+                || (task["status"] == "waiting" && task["setBy"] == "tyller");
+            let (Some(id), Some(revision)) = (task["id"].as_u64(), task["revision"].as_u64())
+            else {
+                continue;
+            };
+            if !active || task["next"] != "coordinator" || waits.contains(&id) {
+                continue;
+            }
+            if self.stalled.get(&id) != Some(&revision) {
+                let last = task["attempt"]["state"].as_str().unwrap_or("none");
+                new.push(json!({"task":id,"stalled":true,"lastWorker":last}));
+            }
+            told.insert(id, revision);
+        }
+        self.stalled = told;
+        new
+    }
+
     /// What the owner sees around the tasks, for the Coordinator to answer from.
-    pub(in super::super) fn open_ends(&self) -> Vec<serde_json::Value> {
-        use serde_json::json;
+    pub(in super::super) fn open_ends(&self) -> Vec<Value> {
         let time = now();
         let ago = |at: u64| time.saturating_sub(at) / 60;
         let reviews = self.reviews();

@@ -15,6 +15,9 @@ pub(super) struct Pending {
     turn: Option<String>,
 }
 impl Pending {
+    pub(super) fn task(&self) -> u32 {
+        self.task
+    }
     fn request(&self) -> String {
         format!("answer/{}/{}", self.task, self.question)
     }
