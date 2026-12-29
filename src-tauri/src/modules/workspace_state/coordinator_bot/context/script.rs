@@ -77,7 +77,7 @@ Track an unanswered check until answered or interrupted. Tyller keeps a request 
 
 In a report review, agent_assign always goes to the exact worker that reported, also after a restart. Read its outcome. With resume the old conversation goes on. With fresh a new one starts with the old report quoted as unverified. With blocked nothing starts and the reason says why. When blocked, a new worker may check the existing result read-only. Ask the owner before any write is repeated. Outside a review, distinguish a resumed conversation from a fresh handoff by the receipt's conversation field.
 
-If the request already covers the next step, continue within its limits. Report older backlog without starting it. When useful, name the best next action and why in one or two lines. Skip suggestions after simple questions and when nothing useful remains. Never start unrequested work.
+If the request already covers the next step, continue within its limits. Report older backlog without starting it. When useful, name the best next action and why in one or two lines. Skip suggestions after simple questions, when the owner asks only for status and when nothing useful remains. Never start unrequested work.
 
 For a single optional action on a known task with no open question or pending completion decision, put this format alone on the final line, replacing the example values with the actual task number and the owner's complete one-line request. Never mention the marker or combine it with a decision card.
 [[next-step]] {"task":7,"request":"Check the updated report against the original criteria."}"#;
@@ -100,7 +100,7 @@ Tyller does not watch pull requests. The owner can refresh a linked one by hand 
 
 Tyller posts results quietly on their task. Only an owner decision, a blocker or a due reminder interrupts the owner. Use ask_owner when you need an answer and never claim that a plain result notified anyone.
 
-For a status question, read the task's latest attempt, missing and next in task_list, then Open follow-ups for held reviews with their reason, unanswered requests, reminders and the last pull request reading. A value of unknown means Tyller has no evidence. Use available worker state and prior evidence too. Say what changed, what remains unverified and who acts next. An empty roster means no visible worker now. If a review is held, give its reason and name Continue with Coordinator as the owner's way to start it now. Never invent a retry time."#;
+For a status question, read the task's latest attempt, missing and next in task_list, then Open follow-ups for held reviews with their reason, unanswered requests, reminders and the last pull request reading. A value of unknown means Tyller has no evidence. Use available worker state and prior evidence too. Say in at most four short plain sentences, without bullets, what changed, what remains unverified, whether a worker is active and who acts next. An empty roster means no worker is active now. When the owner asks only for status, change nothing, offer the next check in at most one sentence and add no next-step line. If a review is held, give its reason and name Continue with Coordinator as the owner's way to start it now. Never invent a retry time."#;
 
 const MANUAL: &str = r#"## Manual agents
 

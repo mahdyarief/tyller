@@ -223,7 +223,7 @@ pub(super) fn build(
     tasks.sort_by_key(|t| std::cmp::Reverse(t["updatedAt"].as_u64()));
     let decisions: Vec<_> = tasks
         .iter()
-        .filter(|t| matches!(t["status"].as_str(), Some("needs_you" | "waiting")))
+        .filter(|t| t["status"] == "needs_you")
         .collect();
     section(
         &mut out,
@@ -454,6 +454,26 @@ mod tests {
         let open = &text[text.find("Open tasks").unwrap()..];
         assert!(open.find(r#"\"id\":2"#).unwrap() < open.find(r#"\"id\":1"#).unwrap());
         assert!(open.contains("lastWorker") && open.contains("coordinator"));
+    }
+
+    #[test]
+    fn a_waiting_task_is_no_decision_of_the_owner() {
+        let work = Work {
+            tasks: vec![
+                serde_json::json!({"id":1,"title":"Filter fix","status":"waiting"}),
+                serde_json::json!({"id":2,"title":"Release day","status":"needs_you"}),
+            ],
+            ..Default::default()
+        };
+        let page = ChatPage {
+            records: vec![],
+            next_before: None,
+        };
+        let text = build(&Policy::default(), "", "", &page, &work, 0, 0);
+        let from = text.find("Open decisions").unwrap();
+        let (decisions, tasks) = text[from..].split_once("Open tasks").unwrap();
+        assert!(decisions.contains("Release day") && !decisions.contains("Filter fix"));
+        assert!(tasks.contains("Release day") && tasks.contains("Filter fix"));
     }
 
     #[test]
