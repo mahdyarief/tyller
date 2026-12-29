@@ -850,3 +850,48 @@ it("groups waiting tasks without a live run under Needs you", async () => {
   expect(view.getByText("Needs check")).toBeTruthy();
   expect(view.getByText("Waiting")).toBeTruthy();
 });
+
+it("reads older closed tasks page by page and keeps them while the list changes", async () => {
+  const done = (id: number, title: string) => ({
+    id, title, status: "done" as const, note: "", setBy: "person" as const,
+    revision: 2, runs: [], createdAt: id, updatedAt: id,
+  });
+  let tasks = [done(9, "Newest"), done(8, "Leaves the list")];
+  let refuse = true;
+  const { view, send } = await mount({
+    initial: { ...base },
+    handle: (request) => {
+      if (request.kind === "list") return { ...base, tasks, closedMore: true };
+      if (request.kind !== "closedTasks") return undefined;
+      if (refuse) throw { code: "forbidden", message: "unavailable" };
+      return request.before === undefined
+        ? { closed: [done(7, "Older")], closedNext: 5 }
+        : { closed: [done(2, "Oldest")] };
+    },
+  });
+  expect(view.getByText("2+")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Show" }));
+  await settle();
+
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
+  refuse = false;
+  fireEvent.click(view.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(view.getByText("Older")).toBeTruthy());
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.getByText("3+")).toBeTruthy();
+
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByText("Oldest")).toBeTruthy());
+  expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+  const asked = send.mock.calls.map(([r]) => r).filter((r) => r.kind === "closedTasks");
+  expect(asked.map((r) => r.before)).toEqual([undefined, undefined, 5]);
+
+  // The host moved one to the archive after it was read here.
+  tasks = [done(10, "Just closed"), done(9, "Newest")];
+  topics.publish({ activationEpoch: 1, revision: 2 });
+  await waitFor(() => expect(view.getByText("Just closed")).toBeTruthy());
+  expect(view.getByText("Leaves the list")).toBeTruthy();
+  expect(view.getByText("5")).toBeTruthy();
+});

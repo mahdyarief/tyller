@@ -2,7 +2,7 @@ import { createEffect, createSignal } from "solid-js";
 import type { createTaskListState, Entry } from "./taskListState";
 
 export function createTaskEntries(taskState: ReturnType<typeof createTaskListState>) {
-  const { liveTasks, order, closedOpen, holdsBox, closedTasks, openGroup, plannedLimit, setMenuIds, setOpened, session } = taskState;
+  const { liveTasks, order, closedOpen, holdsBox, closedTasks, hasOlder, openGroup, plannedLimit, setMenuIds, setOpened, session } = taskState;
 
   const entries = (): Entry[] => {
     const byId = new Map(liveTasks().map((task) => [task.id, task]));
@@ -29,7 +29,12 @@ export function createTaskEntries(taskState: ReturnType<typeof createTaskListSta
           kind: "header",
           group: "closed",
           count: closedTasks().length,
+          more: hasOlder(),
         });
+        continue;
+      }
+      if (key === "m:closed") {
+        if (hasOlder()) result.push({ key, kind: "more", group: "closed" });
         continue;
       }
       if (key === "m:planned") {

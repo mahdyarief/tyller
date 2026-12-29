@@ -13,7 +13,7 @@ import WorkerWorktrees from "./WorkerWorktrees";
 
 export default function TasksPage(props: TasksPageProps) {
   const taskState: ReturnType<typeof createTaskListState> = createTaskListState(props);
-  const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
+  const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, loadOlder, loadingOlder, olderError, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
   maintainTaskOrder(taskState);
   const taskEntries: ReturnType<typeof createTaskEntries> = createTaskEntries(taskState);
   const { needsSpoken, entries, toggleOpened, openRow, setMenuOpen } = taskEntries;
@@ -102,7 +102,7 @@ export default function TasksPage(props: TasksPageProps) {
                       <span class={entry().group === "needs_you" ? "text-koma-fg" : ""}>
                         {entry().group === "closed" ? "Finished" : statusLabel(entry().group as TaskStatus)}
                       </span>
-                      <span class="font-normal tabular-nums">{entry().count}</span>
+                      <span class="font-normal tabular-nums">{entry().count}{entry().more ? "+" : ""}</span>
                       <span class="min-w-0 flex-1" />
                       <Show when={entry().group === "closed"}>
                         <Button
@@ -124,6 +124,21 @@ export default function TasksPage(props: TasksPageProps) {
                         </Show>
                       </Show>
                     </h3>
+                  </Match>
+                  <Match when={entry().key === "m:closed"}>
+                    <div class="flex min-w-0 flex-col gap-1 py-1">
+                      <Show when={olderError()}>
+                        <p role="alert" class="break-words text-koma-dim">{olderError()}</p>
+                      </Show>
+                      <Button
+                        variant="ghost"
+                        class="self-start"
+                        disabled={loadingOlder()}
+                        onClick={() => void loadOlder()}
+                      >
+                        {olderError() ? "Try again" : "Show more"}
+                      </Button>
+                    </div>
                   </Match>
                   <Match when={entry().kind === "more"}>
                     <div class="py-1">

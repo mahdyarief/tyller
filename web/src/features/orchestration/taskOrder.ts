@@ -53,7 +53,7 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
   function mergeOrder(fresh: string[], ids: Set<number>) {
     const current = untrack(order).filter(key =>
       key.startsWith("t:") ? ids.has(Number(key.slice(2))) :
-      key !== "m:planned" || fresh.includes(key),
+      !key.startsWith("m:") || fresh.includes(key),
     );
     const headers = [...GROUPS, "closed"].map(group => `h:${group}`);
     let start = 0;

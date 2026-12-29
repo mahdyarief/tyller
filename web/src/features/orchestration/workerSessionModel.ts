@@ -101,6 +101,7 @@ export type Request =
   | { kind: "list" }
   | { kind: "declineProposals"; ids: string[] }
   | { kind: "clearTasks" }
+  | { kind: "closedTasks"; before?: number }
   | { kind: "addTask"; requestId: string; title: string; note?: string }
   | { kind: "pinWorktree"; id: string; runId: string; pinned: boolean }
   | {
@@ -290,6 +291,11 @@ export type WorkerResult = {
   finished?: FinishedTask[];
   ended?: WorkerEnd[];
   tasks?: TaskItem[];
+  /** There are closed tasks older than those in `tasks`. */
+  closedMore?: boolean;
+  /** Answer to `closedTasks`: older closed tasks, and the number to go on before. */
+  closed?: TaskItem[];
+  closedNext?: number;
   canSetStatus?: boolean;
   canClear?: boolean;
   canStart?: boolean;
