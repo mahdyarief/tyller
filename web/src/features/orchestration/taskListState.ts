@@ -119,15 +119,18 @@ export function createTaskListState(props: TasksPageProps) {
   function continueTask(item: TaskRowData) {
     const provider =
       item.provider ?? enabledAgentProfiles(agentSettings())[0]?.id ?? "claude";
+    const retry = !!item.run?.canRetry && item.task != null;
+    const reuse = retry ? undefined : liveTasks().find((task) => task.id === item.task)?.reuse;
     session.openContinue(continueRow(item), {
-      provider,
-      model: item.model,
-      role: item.role ?? undefined,
+      provider: reuse?.provider ?? provider,
+      model: reuse ? reuse.model ?? undefined : item.model,
+      role: (reuse ?? item).role ?? undefined,
       title: item.title,
-      origin: item.id,
-      ...(item.run?.canRetry && item.task != null ? { retryOf: item.id } : {}),
+      origin: reuse?.runId ?? item.id,
+      ...(retry ? { retryOf: item.id } : {}),
+      ...(reuse?.placement ? { placement: reuse.placement } : {}),
       task: item.task,
-      tabName: item.tabName || "worker-1",
+      tabName: reuse?.name ?? (item.tabName || "worker-1"),
       brief: "",
     });
   }

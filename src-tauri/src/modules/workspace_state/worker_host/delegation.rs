@@ -23,6 +23,7 @@ mod proposals;
 #[cfg(test)]
 mod question_tests;
 mod replies;
+mod reuse;
 
 pub(super) use auto::*;
 pub(crate) use calls::*;

@@ -21,8 +21,8 @@ export function TaskNextAction(props: {
             <div class="contents">
               <Show when={step()}>
                 {(next) => (
-                  <Button size="sm" class="max-sm:min-h-11 pointer-coarse:min-h-11" disabled={props.row.session.busy()} onClick={() => next().run()}>
-                    {next().label}
+                  <Button size="sm" class="max-w-full" disabled={props.row.session.busy()} onClick={() => next().run()}>
+                    <span class="truncate">{next().label}</span>
                   </Button>
                 )}
               </Show>
@@ -39,7 +39,6 @@ export function TaskNextAction(props: {
                 <Button
                   size="sm"
                   variant="outline"
-                  class="max-sm:min-h-11 pointer-coarse:min-h-11"
                   onClick={props.row.reviewResult}
                 >
                   View result

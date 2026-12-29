@@ -272,14 +272,22 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     if (retry && (!newest()?.canRetry || newest()?.runId !== retry)) return false;
     return canFollowUp(newest(), lastFinished()?.state);
   }
-  const continueLabel = () => newest()?.canRetry ? "Retry in existing tab" : "Continue with a new worker";
+  const continueLabel = () => {
+    if (newest()?.canRetry) return "Retry in existing tab";
+    const name = task().reuse?.name;
+    return name ? `Continue with ${name}` : "Continue with a new worker";
+  };
   /** The one thing to do for a task that waits for the person and asks nothing. */
   const openChat = useContext(OpenCoordinator);
-  const nextStep = (): { label: string; run: () => void } | undefined => {
+  const nextStep = (): { label: string; why?: string; run: () => void } | undefined => {
     const { status, reason } = task();
     if ((status !== "waiting" && status !== "needs_you") || reason || asking() || waitingBrief() || newest()?.canReport) return;
     if (newest()?.recipient === "coordinator" || session.continuing()?.row === `task:${task().id}`) return;
-    if (canContinue()) return { label: continueLabel(), run: () => props.onContinue?.(rowData()) };
+    if (canContinue()) return {
+      label: continueLabel(),
+      why: newest()?.canRetry || task().reuse ? undefined : "No idle worker",
+      run: () => props.onContinue?.(rowData()),
+    };
     const tab = openTabId();
     if (tab !== undefined) return { label: "Open tab", run: () => session.focus(tab) };
     const chat = openChat();
@@ -360,7 +368,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       setResultOpen(true);
       props.onOpen?.();
     },
-    noteText,
+    /** In the note's own line, so the reason adds no height next to the button. */
+    noteText: () => [props.review ? undefined : nextStep()?.why, noteText()].filter(Boolean).join(" · "),
     writing,
     asking,
     notCopied,

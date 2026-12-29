@@ -209,7 +209,8 @@ impl Workers {
                 return Ok(Some(owner));
             }
         }
-        Ok(terminal)
+        let chat = self.chat_owner((space, root, epoch), team.mcp, members);
+        Ok(chat.or(terminal))
     }
 }
 
