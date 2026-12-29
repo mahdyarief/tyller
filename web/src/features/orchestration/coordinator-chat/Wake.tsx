@@ -32,12 +32,28 @@ export function WakeSettings(props: {
   const [failed, setFailed] = createSignal(false);
   const status = () => props.status;
   const disabled = () => busy() || props.disabled;
-  async function submit(action: ChatAction) {
+  const mode = () => {
+    if (status().paused) return "Paused. Reports wait for you.";
+    if (!status().enabled && !status().follow?.enabled) return "Off. Reports wait for you.";
+    if (!left()) return "No turns left. Reports wait for you.";
+    return status().enabled ? "Reports are reviewed together in one turn." : "Each report gets its own review.";
+  };
+  const left = () => Math.max(0, Math.min(status().hourly - status().hourUsed, status().daily - status().dayUsed));
+  function stop() {
+    const { hourly, daily, enabled, follow } = status();
+    const { generation } = props;
+    const actions: ChatAction[] = [];
+    if (follow?.enabled) actions.push({ kind: "configureFollow", enabled: false, generation });
+    if (enabled) actions.push({ kind: "configureWake", enabled: false, hourly, daily, generation });
+    void submit(...actions);
+  }
+  async function submit(...actions: ChatAction[]) {
     if (disabled()) return;
     setFailed(false);
     setBusy(true);
     try {
-      if ((await props.request(action)).kind !== "changed") throw Error();
+      for (const action of actions)
+        if ((await props.request(action)).kind !== "changed") throw Error();
     } catch {
       setFailed(true);
     } finally {
@@ -52,6 +68,12 @@ export function WakeSettings(props: {
         <Switch size="sm" role="checkbox" checked={follow().enabled} disabled={disabled()} onCheckedChange={enabled => void submit({kind:"configureFollow", enabled, generation:props.generation})} />
         Automatically review delegated worker reports
       </label>}
+    </Show>
+    <p class="text-xs text-koma-dim">
+      {mode()} {left()} automatic {left() === 1 ? "turn" : "turns"} left now. Each review uses one model turn. Workers have their own usage.
+    </p>
+    <Show when={status().canManage && (status().enabled || status().follow?.enabled)}>
+      <Button class="self-start" size="sm" variant="outline" disabled={disabled()} onClick={stop}>Stop automatic reviews</Button>
     </Show>
     <Disclosure class="text-xs" summary={<>Automatic turns {status().paused ? `paused · ${status().paused}` : status().enabled ? "on" : "off"}
         {" · "}{status().hourUsed} of {status().hourly} this hour
@@ -103,9 +125,9 @@ export function WakeSettings(props: {
           </For>
         </div>
       </Show>
-      <Show when={failed()}>
-        <p role="alert">Could not apply changes. Check permissions and the latest task state.</p>
-      </Show>
-    </Disclosure></>
+    </Disclosure>
+    <Show when={failed()}>
+      <p role="alert" class="text-xs">Could not apply changes. Check permissions and the latest task state.</p>
+    </Show></>
   );
 }

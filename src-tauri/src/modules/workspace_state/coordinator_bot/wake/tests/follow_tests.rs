@@ -213,6 +213,302 @@ fn two_workers_report_during_owner_turn_and_each_get_one_review() {
     assert_eq!(reviewed, [5, 6]);
     w.delegated(&*h).unwrap();
     assert!(w.queue.is_empty());
-    assert!(w.wake.follow.status().pending.is_empty());
+    // Both replies were prose only, so both reports stay with the person.
+    assert_eq!(w.wake.follow.status().pending.len(), 2);
     assert_eq!(h.starts.load(SeqCst), 3);
+}
+
+/// Runs the queued turn as the driver does, with at most one tool receipt.
+fn turn(w: &mut Writer, c: &Context, tool: Option<(&str, serde_json::Value)>, end: TurnState) {
+    let key = w.queue.pop_front().unwrap().key;
+    w.state(&key.turn, TurnState::Running, None).unwrap();
+    w.active = Some(Active {
+        key: key.clone(),
+        stopped: false,
+    });
+    if let Some((op, result)) = tool {
+        receipt(w, c, &key.turn, op, result);
+    }
+    w.state(&key.turn, end, None).unwrap();
+    w.active = None;
+}
+fn receipt(w: &mut Writer, c: &Context, turn: &str, op: &str, result: serde_json::Value) {
+    let key = TurnKey {
+        space: c.space.clone(),
+        activation: c.activation,
+        generation: w.change.generation,
+        turn: turn.into(),
+    };
+    let request = w.journal.page(None).unwrap().records.len();
+    let args = json!({"requestId":request.to_string(),"revision":request});
+    journal::receipts::once(&c.workspace, &key, op, &args, || Ok(result)).unwrap();
+}
+fn pending(w: &Writer) -> usize {
+    w.wake.follow.status().pending.len()
+}
+fn hire(c: &Context, run: &str) {
+    let owner = Owner::Bot(c.space.clone(), c.activation);
+    delegation::approved(&c.workspace, Some(&owner), 5, run, Some(&c.caller), false);
+}
+/// One pass of the scheduler.
+fn pass(w: &mut Writer, h: &Arc<Fake>) {
+    if w.wake.watching() {
+        w.reconcile(&**h, false).unwrap();
+    } else {
+        w.delegated(&**h).unwrap();
+    }
+}
+
+#[test]
+fn only_a_matching_receipt_closes_a_report_in_both_modes() {
+    let done = json!({"task":5,"revision":2,"status":"done"});
+    let asked = json!({"task":5,"revision":2,"status":"needs_you","question":"Which one?"});
+    let sent = json!({"status":"delivered","runId":"run"});
+    for grouped in [false, true] {
+        for (tool, open) in [
+            (None, 1),
+            (Some(("task_update", done.clone())), 0),
+            (Some(("ask_owner", asked.clone())), 0),
+            (Some(("task_update", asked.clone())), 0),
+            (Some(("task_send", sent.clone())), 0),
+            (Some(("task_update", json!({"task":6,"status":"done"}))), 1),
+            (
+                Some(("task_update", json!({"task":5,"status":"in_progress"}))),
+                1,
+            ),
+            (
+                Some(("task_send", json!({"status":"delivered","runId":"other"}))),
+                1,
+            ),
+            (
+                Some((
+                    "agent_spawn",
+                    json!({"task":5,"proposalId":"p","status":"pending_review"}),
+                )),
+                1,
+            ),
+        ] {
+            let (_dir, c, mut w, h) = setup(grouped);
+            task(&h, 1, 0);
+            event(&mut w, &c, "done", true);
+            pass(&mut w, &h);
+            assert_eq!(w.queue.len(), 1);
+            assert!(w.wake.follow.status().pending[0].reviewing);
+            let label = format!("{grouped} {tool:?}");
+            turn(&mut w, &c, tool, TurnState::Completed);
+            assert_eq!(pending(&w), open, "{label}");
+            // An unresolved report never starts another turn by itself.
+            for _ in 0..3 {
+                pass(&mut w, &h);
+                assert!(w.queue.is_empty(), "{label}");
+            }
+            assert_eq!(w.wake.spent.len(), 1);
+            drop(w);
+            assert_eq!(pending(&open_after(&c, &h)), open, "{label}");
+        }
+    }
+}
+fn open_after(c: &Context, h: &Arc<Fake>) -> Writer {
+    let mut w = open(c);
+    pass(&mut w, h);
+    assert!(w.queue.is_empty());
+    w
+}
+
+#[test]
+fn a_started_worker_is_the_follow_up_but_a_waiting_proposal_is_not() {
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    event(&mut w, &c, "failed", true);
+    pass(&mut w, &h);
+    let proposal = json!({"task":5,"proposalId":"p","status":"pending_review"});
+    turn(
+        &mut w,
+        &c,
+        Some(("agent_spawn", proposal)),
+        TurnState::Completed,
+    );
+    pass(&mut w, &h);
+    assert_eq!(pending(&w), 1);
+    hire(&c, "second");
+    pass(&mut w, &h);
+    assert_eq!(pending(&w), 0);
+    assert!(w.queue.is_empty());
+}
+
+#[test]
+fn a_corrected_report_after_a_follow_up_is_new_evidence() {
+    for grouped in [false, true] {
+        let (_dir, c, mut w, h) = setup(grouped);
+        task(&h, 1, 0);
+        event(&mut w, &c, "done", true);
+        pass(&mut w, &h);
+        let sent = json!({"status":"delivered","runId":"run"});
+        turn(&mut w, &c, Some(("task_send", sent)), TurnState::Completed);
+        // The follow-up waits for the worker.
+        pass(&mut w, &h);
+        assert!(w.queue.is_empty());
+        event(&mut w, &c, "done", false);
+        pass(&mut w, &h);
+        assert_eq!(w.queue.len(), 1);
+        let done = json!({"task":5,"revision":2,"status":"done"});
+        turn(
+            &mut w,
+            &c,
+            Some(("task_update", done)),
+            TurnState::Completed,
+        );
+        assert_eq!(pending(&w), 0);
+        // The worker leaves after its finished report.
+        event(&mut w, &c, "exited", false);
+        pass(&mut w, &h);
+        assert!(w.queue.is_empty());
+        assert_eq!(w.wake.spent.len(), 2);
+    }
+}
+
+#[test]
+fn grouped_reviews_stop_after_three_and_leave_a_manual_review() {
+    let (_dir, c, mut w, h) = setup(true);
+    task(&h, 1, 0);
+    for n in 0..5 {
+        event(&mut w, &c, "question", n == 0);
+        pass(&mut w, &h);
+        assert_eq!(w.queue.len(), usize::from(n < 3), "{n}");
+        if n < 3 {
+            turn(&mut w, &c, None, TurnState::Completed);
+        }
+    }
+    let review = &w.wake.follow.status().pending[0];
+    assert!(review.paused && !review.reviewing);
+    let seq = review.seq;
+    let person = Principal::from(&c).context(&w);
+    w.continue_worker(&*h, person, 5, seq).unwrap();
+    assert!(!w.queue[0].automatic);
+    turn(&mut w, &c, None, TurnState::Completed);
+    assert_eq!(w.wake.spent.len(), 3);
+}
+
+#[test]
+fn a_mode_change_never_reviews_one_report_twice_or_drops_it() {
+    // Received while automatic turns are paused, then turned off.
+    let (_dir, c, mut w, h) = setup(true);
+    task(&h, 1, 0);
+    w.wake.paused = Some("Login required".into());
+    event(&mut w, &c, "done", true);
+    pass(&mut w, &h);
+    assert_eq!(pending(&w), 1);
+    w.configure(&*h, &c, manage(false)).unwrap();
+    pass(&mut w, &h);
+    assert!(w.queue.is_empty());
+    assert_eq!(pending(&w), 1);
+    // Resumed instead, it gets its one turn.
+    let (_dir, c, mut w, h) = setup(true);
+    task(&h, 1, 0);
+    w.wake.paused = Some("Login required".into());
+    event(&mut w, &c, "done", true);
+    pass(&mut w, &h);
+    w.configure(&*h, &c, manage(true)).unwrap();
+    pass(&mut w, &h);
+    assert_eq!(w.queue.len(), 1);
+    turn(&mut w, &c, None, TurnState::Completed);
+    // Already offered in one mode, it stays manual in the other.
+    w.configure(&*h, &c, manage(false)).unwrap();
+    pass(&mut w, &h);
+    w.configure(&*h, &c, manage(true)).unwrap();
+    pass(&mut w, &h);
+    assert!(w.queue.is_empty());
+    assert_eq!(pending(&w), 1);
+}
+
+#[test]
+fn missing_tools_or_budget_keep_a_grouped_report_visible() {
+    for reason in ["tools", "budget"] {
+        let (_dir, c, mut w, h) = setup(true);
+        task(&h, 1, 0);
+        event(&mut w, &c, "done", true);
+        if reason == "tools" {
+            h.unavailable.store(true, SeqCst);
+        } else {
+            w.wake.spent = vec![now(); 12];
+        }
+        pass(&mut w, &h);
+        assert!(w.queue.is_empty() && w.wake.paused.is_some());
+        let spent = w.wake.spent.len();
+        let w = open_after(&c, &h);
+        assert_eq!(pending(&w), 1, "{reason}");
+        assert_eq!(w.wake.spent.len(), spent);
+    }
+}
+
+#[test]
+fn a_restart_before_launch_repeats_a_grouped_review_once() {
+    let (_dir, c, mut w, h) = setup(true);
+    task(&h, 1, 0);
+    event(&mut w, &c, "done", true);
+    pass(&mut w, &h);
+    assert_eq!(w.queue.len(), 1);
+    drop(w);
+    let mut w = open(&c);
+    assert_eq!(pending(&w), 1);
+    pass(&mut w, &h);
+    assert_eq!(w.queue.len(), 1);
+    turn(&mut w, &c, None, TurnState::Completed);
+    pass(&mut w, &h);
+    assert!(w.queue.is_empty());
+    assert_eq!(w.wake.spent.len(), 1);
+}
+
+#[test]
+fn stop_closes_a_report_but_a_failure_or_lost_right_does_not() {
+    for (end, person, open) in [
+        (TurnState::Cancelled, true, 0),
+        (TurnState::Cancelled, false, 1),
+        (TurnState::Failed, false, 1),
+        (TurnState::Uncertain, false, 1),
+    ] {
+        let (_dir, c, mut w, h) = setup(false);
+        task(&h, 1, 0);
+        event(&mut w, &c, "question", true);
+        pass(&mut w, &h);
+        let key = w.queue.pop_front().unwrap().key;
+        w.state(&key.turn, TurnState::Running, None).unwrap();
+        if person {
+            w.mark_stopping(&key.turn).unwrap();
+        }
+        w.state(&key.turn, end, None).unwrap();
+        assert_eq!(pending(&w), open, "{end:?} {person}");
+        // A stopped task stays quiet. Any other gets a review for new evidence.
+        if end != TurnState::Uncertain {
+            event(&mut w, &c, "question", false);
+            pass(&mut w, &h);
+            assert_eq!(w.queue.len(), open);
+        }
+    }
+    // Stop also works before the review starts.
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    event(&mut w, &c, "done", true);
+    pass(&mut w, &h);
+    let stop = ChatAction::Stop {
+        turn: w.queue[0].key.turn.clone(),
+        generation: w.change.generation,
+    };
+    let person = Principal::from(&c).context(&w);
+    w.apply(&*h, person, stop).unwrap();
+    assert!(w.queue.is_empty());
+    assert_eq!(pending(&w), 0);
+}
+
+#[test]
+fn a_task_closed_by_the_person_needs_no_review() {
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    event(&mut w, &c, "done", true);
+    pass(&mut w, &h);
+    turn(&mut w, &c, None, TurnState::Completed);
+    assert_eq!(pending(&w), 1);
+    h.tasks.lock().unwrap().clear();
+    pass(&mut w, &h);
+    assert_eq!(pending(&w), 0);
 }
