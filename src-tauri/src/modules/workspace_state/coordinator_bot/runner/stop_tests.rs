@@ -47,3 +47,6 @@ fn stale_root_and_activation_are_denied_before_acceptance() {
     }
     assert!(h.data.lock().unwrap().accepted.is_empty());
 }
+
+#[path = "chat_state_tests.rs"]
+mod chat_state_tests;

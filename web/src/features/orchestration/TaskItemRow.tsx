@@ -1,5 +1,7 @@
 import { writeClipboardText } from "@/core/textClipboard";
+import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
 import { Icon } from "@/ui/icon";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
@@ -7,6 +9,7 @@ import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 import { AttemptContext } from "./AttemptContext";
 import Checkout from "./Checkout";
+import { ClampedText } from "./ClampedText";
 import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
 import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
@@ -85,6 +88,17 @@ function action<T>(label: string | (() => string), target: () => T | undefined, 
   );
 }
 
+const EDGES = {
+  needs_you: "border-amber-500/50 border-l-2 border-l-amber-500",
+  failed: "border-destructive/40 border-l-2 border-l-destructive",
+  none: "border-koma-border",
+};
+const NOTES = {
+  needs_you: "text-amber-900 dark:text-amber-200",
+  failed: "text-destructive",
+  none: "text-koma-dim",
+};
+
 export function TaskItemRow(props: TaskItemRowProps) {
   const rowState: ReturnType<typeof createTaskItemRow> = createTaskItemRow(props);
   const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, noteText, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, resultOpen, reportText, artifactPath, lastFinished, waitingBrief, showViewResult, setResultOpen, reach } = rowState;
@@ -95,7 +109,10 @@ export function TaskItemRow(props: TaskItemRowProps) {
         rowState.rowRef = el;
       }}
       data-task-id={task().id}
-      class={`flex min-w-0 flex-col gap-1 rounded-lg px-3 py-2 ${task().status === "done" || task().status === "canceled" ? "text-koma-dim" : "bg-koma-hover"}`}
+      data-accent={rowState.accent()}
+      class={`agents-task-card min-w-0 scroll-mt-10 rounded-md border px-2.5 py-2 ${
+        rowState.closed() ? "text-koma-dim" : "bg-koma-bg"
+      } ${EDGES[rowState.accent() ?? "none"]}`}
     >
       <div class="agents-task-head min-w-0">
         <button
@@ -104,16 +121,15 @@ export function TaskItemRow(props: TaskItemRowProps) {
           aria-expanded={props.opened ? "true" : "false"}
           onClick={() => props.onToggleOpened?.()}
         >
-          <strong data-task-title class="w-full text-[13px] font-bold [overflow-wrap:anywhere]" title={title()}>
+          <strong
+            data-task-title
+            class={`w-full text-[13px] [overflow-wrap:anywhere] ${rowState.closed() ? "font-medium" : "font-semibold"} ${props.opened ? "" : "line-clamp-2"}`}
+            title={title()}
+          >
             {title()}
           </strong>
-          <Show when={props.opened || newest()?.free}>
-            <span data-task-meta class="w-full break-words text-koma-dim">
-              {meta()}
-            </span>
-          </Show>
         </button>
-        <div class="col-start-1 row-start-2 justify-self-start">
+        <div class="flex items-start gap-1">
           <Show
             when={session.catalog()?.canSetStatus === true}
             fallback={
@@ -131,8 +147,6 @@ export function TaskItemRow(props: TaskItemRowProps) {
               onOpenChange={setStatusMenuOpen}
             />
           </Show>
-        </div>
-        <div class="col-start-2 row-start-1 row-span-2 self-start">
           <Show when={hasActions()}>
             <DropdownMenu
               label={`More: ${title()}`}
@@ -177,44 +191,44 @@ export function TaskItemRow(props: TaskItemRowProps) {
             </DropdownMenu>
           </Show>
         </div>
-        <Show when={!waiting(task())}><TaskNextAction row={rowState} opened={props.opened} /></Show>
-        <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
-        <Show when={task().status === "done" && (task().checked || task().decision?.closed)}>
-          <span class="col-span-full [font-family:system-ui,sans-serif] text-xs text-koma-dim">{task().checked ? "Checked by Coordinator" : "Confirmed by you"}</span>
-        </Show>
-        <Show when={!waiting(task()) && noteText()}>
-          {(text) => (
-            <p
-              data-task-note
-              class={`col-span-full min-w-0 whitespace-pre-wrap break-words ${
-                task().status === "needs_you"
-                  ? "text-amber-900 dark:text-amber-200"
-                  : "text-koma-dim"
-              }`}
-            >
-              {text()}
-            </p>
-          )}
-        </Show>
       </div>
+      <p data-task-meta class="flex min-w-0 items-center gap-1.5 text-[11px] text-koma-dim" title={meta()}>
+        <Show when={rowState.provider()}>
+          {(provider) => <AgentGlyph agent={provider()} size={12} class="shrink-0" />}
+        </Show>
+        <span class="truncate">{meta()}</span>
+      </p>
+      <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
+      <Show when={!waiting(task()) && noteText()}>
+        {(text) => (
+          <ClampedText
+            data-task-note=""
+            text={text()}
+            class={NOTES[rowState.accent() ?? "none"]}
+          />
+        )}
+      </Show>
+      <Show when={task().status === "done" && (task().checked || task().decision?.closed)}>
+        <p class="text-[11px]">{task().checked ? "Checked by Coordinator" : "Confirmed by you"}</p>
+      </Show>
       <Show when={waiting(task())}>
         <OwnerQuestion inline scope={session.scope} task={task()} disabled={!session.catalog()?.canSetStatus} />
       </Show>
-      <Show when={props.opened || rowState.checkoutWarning()}>
-        <Checkout session={session} value={task().checkout ?? newest()?.checkout} />
-      </Show>
-      <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
-        <Button size="sm" variant="outline" onClick={() => {
-          const tab = newest()?.tabId;
-          if (tab !== undefined) session.focus(tab);
-        }}>
-          Open in worktree
-        </Button>
+      <Show when={(props.opened || rowState.checkoutWarning()) && rowState.checkoutLine()}>
+        {(line) => (
+          <Disclosure
+            open={rowState.checkoutWarning()}
+            class="min-w-0 text-koma-dim"
+            summary={<span class="block truncate text-[11px]" title={line()}>{line()}</span>}
+          >
+            <Checkout session={session} value={rowState.checkout()} />
+          </Disclosure>
+        )}
       </Show>
       <StartWait run={newest()} task={task()} focus={session.focus} showButton={!props.opened || !!newest()?.brief} />
       <Show when={writesNow()}>
         {(run) => (
-          <div class="ml-9 min-w-0">
+          <div class="min-w-0">
             <MessageForm
               scope={session.scope}
               run={run()}
@@ -228,7 +242,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       </Show>
       <Show when={notCopied() && handedBrief(newest())}>
         {(run) => (
-          <div class="ml-9 flex min-w-0 flex-col items-start gap-1">
+          <div class="flex min-w-0 flex-col items-start gap-1">
             <PasteText
               text={run().brief!}
               tabId={run().tabId}
@@ -239,7 +253,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
         )}
       </Show>
       <Show when={session.continuing()?.row === `task:${task().id}`}>
-        <div class="ml-9 min-w-0">
+        <div class="min-w-0">
           <Show when={session.continuing()?.member.retryOf}>
             <p class="break-words">Retry in existing tab. Start ends the previous process and keeps its failed result in Previous attempts.</p>
           </Show>
@@ -251,7 +265,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           <div
             role="group"
             aria-label="Confirm cancel task"
-            class="ml-9 flex flex-col gap-2 border-l-2 border-destructive pl-2 text-xs"
+            class="flex flex-col gap-2 border-l-2 border-destructive pl-2 text-xs"
           >
             <p class="break-words">
               {pending().kind === "stop"
@@ -273,13 +287,15 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </div>
         )}
       </Show>
-      <ConfirmStop session={session} target={stopTarget()} />
+      <ConfirmStop small session={session} target={stopTarget()} />
       <Show when={props.opened}>
-        <div class="ml-9 flex min-w-0 flex-col gap-2 border-l-2 border-koma-border pl-2">
+        <div class="flex min-w-0 flex-col gap-2">
           <Show when={resultOpen()}>
             <Show when={!asking() && reportText()}>
               {(report) => (
-                <p class="whitespace-pre-wrap break-words">{report()}</p>
+                <div class="flex min-w-0 flex-col border-l-2 border-koma-border pl-2">
+                  <ClampedText text={report()} />
+                </div>
               )}
             </Show>
           </Show>
@@ -326,32 +342,6 @@ export function TaskItemRow(props: TaskItemRowProps) {
               </div>
             )}
           </Show>
-          <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <Show
-              when={
-                newest()?.tabId !== undefined &&
-                !(waitingBrief() && newest()?.brief)
-              }
-            >
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const tabId = newest()?.tabId;
-                  if (tabId !== undefined) session.focus(tabId);
-                }}
-              >
-                Open tab
-              </Button>
-            </Show>
-            <Show when={showViewResult()}>
-              <Button
-                variant="outline"
-                onClick={() => setResultOpen((value) => !value)}
-              >
-                View result
-              </Button>
-            </Show>
-          </div>
           <Show when={newest()}>
             {(run) => (
               <WorkerHandoff
@@ -371,12 +361,52 @@ export function TaskItemRow(props: TaskItemRowProps) {
           <p
             role="status"
             aria-live="polite"
-            class="min-w-0 break-words pl-9 text-koma-dim"
+            class="min-w-0 break-words text-koma-dim"
           >
             {line()}
           </p>
         )}
       </Show>
+      <div class="flex min-w-0 flex-wrap items-center gap-2 [&:not(:has(span,button))]:hidden">
+        <Show when={!waiting(task())}>
+          <TaskNextAction row={rowState} opened={props.opened} />
+        </Show>
+        <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
+          <Button size="sm" variant="outline" onClick={() => {
+            const tab = newest()?.tabId;
+            if (tab !== undefined) session.focus(tab);
+          }}>
+            Open in worktree
+          </Button>
+        </Show>
+        <Show
+          when={
+            props.opened &&
+            newest()?.tabId !== undefined &&
+            !(waitingBrief() && newest()?.brief)
+          }
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const tabId = newest()?.tabId;
+              if (tabId !== undefined) session.focus(tabId);
+            }}
+          >
+            Open tab
+          </Button>
+        </Show>
+        <Show when={props.opened && showViewResult()}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setResultOpen((value) => !value)}
+          >
+            View result
+          </Button>
+        </Show>
+      </div>
     </article>
   );
 }

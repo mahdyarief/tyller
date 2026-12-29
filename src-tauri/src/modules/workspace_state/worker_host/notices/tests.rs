@@ -1,0 +1,230 @@
+use super::super::super::task_list::{Change, WorkerView};
+use super::super::tests::{host_view, live};
+use super::*;
+
+fn place() -> Place {
+    Place {
+        id: "a".into(),
+        name: "Alpha".into(),
+        window: "main".into(),
+        epoch: 5,
+    }
+}
+
+fn host(titles: &[&str]) -> (Workers, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = dir.path().join("workspace.json");
+    let mut host = Workers::default();
+    let runs = super::super::super::team_store::tasks_path(&workspace, "a", "/root").unwrap();
+    host.tasks.ensure("a", runs);
+    let list = super::super::super::task_list::tasklist_path(&workspace, "a", "/root").unwrap();
+    host.ensure_tasklist("a", list);
+    let scope = SpaceScope::new("boot", "a", "sess").unwrap();
+    for title in titles {
+        host.add_task(&host_view(&scope), title, title, "").unwrap();
+    }
+    (host, dir)
+}
+
+fn set(host: &mut Workers, id: u32, status: Status) {
+    let task = host.tasklists.task("a", id).unwrap();
+    let (revision, change) = (
+        task.revision,
+        Change {
+            status: Some(status),
+            note: Some("note".into()),
+            ..Default::default()
+        },
+    );
+    host.tasklists
+        .agent_update("a", 7, id, revision, change, WorkerView::default(), 9)
+        .unwrap();
+}
+
+fn notices(host: &Workers) -> (Vec<(u32, String)>, WorkRead, Vec<u32>) {
+    let scope = SpaceScope::new("boot", "a", "host").unwrap();
+    let (read, bot) = host.notices(&host_view(&scope), &place()).unwrap();
+    let rows = read
+        .items
+        .iter()
+        .map(|item| (item.notice.task.unwrap(), item.notice.label.clone()))
+        .collect();
+    (rows, read, bot)
+}
+
+#[test]
+fn tasks_tell_what_needs_the_person_and_what_finished_with_their_space() {
+    let (mut host, _dir) = host(&["Ask", "End", "Drop", "Plan"]);
+    set(&mut host, 1, Status::NeedsYou);
+    set(&mut host, 2, Status::Done);
+    set(&mut host, 3, Status::Canceled);
+    let (rows, read, _) = notices(&host);
+    let mut rows = rows;
+    rows.sort();
+    assert_eq!(
+        rows,
+        [
+            (1, "Needs you".into()),
+            (2, "Done".into()),
+            (3, "Canceled".into())
+        ]
+    );
+    let first = &read.items[0].notice;
+    assert_eq!(
+        (first.space_name.as_str(), first.activation_epoch),
+        ("Alpha", 5)
+    );
+}
+
+#[test]
+fn a_pending_chat_proposal_asks_for_approval_in_the_bell() {
+    use super::super::super::{coordinator_bot::SpaceKey, worker_roles::Team};
+    let (mut host, _dir) = host(&["Task"]);
+    assert!(notices(&host).0.is_empty());
+    let key = SpaceKey {
+        id: "a".into(),
+        root: "/root".into(),
+    };
+    let mut chat = delegation::Board::new(Owner::Bot(key, 5), 5);
+    let request = serde_json::json!({"requestId":"r","provider":"claude","name":"oak","brief":"Do it","task":1});
+    let team = Team {
+        mcp: true,
+        ..Default::default()
+    };
+    chat.propose(&request, &team, &Default::default()).unwrap();
+    host.bots.insert("a".into(), chat);
+    assert_eq!(notices(&host).0, [(1, "Needs your approval".into())]);
+    // An earlier activation asks for nothing.
+    let old = Place {
+        epoch: 6,
+        ..place()
+    };
+    assert!(host.chat_board("a", old.epoch).is_none());
+}
+
+#[test]
+fn what_the_person_closed_and_steps_of_a_task_are_no_news() {
+    let (host, _dir) = host(&["End"]);
+    let mut task = host.tasklists.tasks("a")[0].clone();
+    let item = |task: &ListTask| {
+        task_item(
+            task,
+            None,
+            row(&place(), Some(task.id), task.title.clone(), 1),
+        )
+    };
+    task.status = Status::Done;
+    task.set_by = SetBy::Person;
+    assert!(item(&task).is_none());
+    task.set_by = SetBy::Agent;
+    assert_eq!(item(&task).unwrap().notice.label, "Done");
+    task.parent_task = Some(9);
+    assert!(item(&task).is_none());
+}
+
+#[test]
+fn a_worker_names_its_terminal_and_a_second_failure_is_a_new_state() {
+    let (mut host, _dir) = host(&["Work"]);
+    let mut run = live("a");
+    run.pane = 44;
+    run.provider = "codex".into();
+    host.live.insert("run".into(), run);
+    let mut task = host.tasklists.tasks("a")[0].clone();
+    task.runs = vec!["run".into()];
+    let sign = |task: &ListTask| {
+        let notice = row(&place(), Some(1), String::new(), 1);
+        task_item(task, Some("failed"), notice).unwrap().sign
+    };
+    let first = sign(&task);
+    task.runs.push("again".into());
+    assert_ne!(first, sign(&task));
+    let notice = row(&place(), Some(1), String::new(), 1);
+    let failed = task_item(&task, Some("failed"), notice).unwrap().notice;
+    assert_eq!(
+        (failed.kind, failed.group),
+        (Kind::Error, NotificationGroup::Needs)
+    );
+}
+
+fn snapshot(state: TurnState, request: &str, text: &str) -> ChatSnapshot {
+    use super::super::super::coordinator_bot::{ChatChanged, ChatEngine, ChatPage, ChatRecord};
+    let record = |seq, item| ChatRecord {
+        version: 1,
+        seq,
+        timestamp_ms: 70 + seq,
+        revision: seq,
+        turn: Some("turn".into()),
+        request: Some(request.into()),
+        source: "you".into(),
+        engine: ChatEngine::Codex,
+        model: None,
+        item,
+    };
+    ChatSnapshot {
+        image_support: None,
+        change: ChatChanged {
+            context: None,
+            activity: None,
+            activity_at: None,
+            activation_epoch: 5,
+            generation: 1,
+            revision: 2,
+        },
+        engine: ChatEngine::Codex,
+        available: true,
+        cli_only: None,
+        can_assign: true,
+        can_stop: true,
+        active_turn: None,
+        state: Some(state),
+        read_only: false,
+        storage_warning: false,
+        page: ChatPage {
+            records: vec![
+                record(
+                    1,
+                    ChatItem::User {
+                        images: Vec::new(),
+                        text: text.into(),
+                        fingerprint: String::new(),
+                    },
+                ),
+                record(
+                    2,
+                    ChatItem::Turn {
+                        context: None,
+                        stats: None,
+                        state,
+                        reason: None,
+                    },
+                ),
+            ],
+            next_before: None,
+        },
+    }
+}
+
+#[test]
+fn a_finished_turn_shows_the_first_words_of_the_request() {
+    let long = format!("\n  {}\nmore", "é".repeat(100));
+    let item = turn_item(&place(), &snapshot(TurnState::Completed, "r", &long)).unwrap();
+    assert_eq!(item.notice.title, format!("{}…", "é".repeat(80)));
+    assert_eq!(
+        (item.notice.label.as_str(), item.notice.task),
+        ("Replied", None)
+    );
+    assert_eq!(item.notice.provider.as_deref(), Some("codex"));
+    assert_eq!(item.notice.at, 72);
+    let own = turn_item(
+        &place(),
+        &snapshot(TurnState::Failed, "wake/1", "Internal text"),
+    )
+    .unwrap();
+    assert_eq!(
+        (own.notice.title.as_str(), own.notice.kind),
+        ("Coordinator update", Kind::Error)
+    );
+    for state in [TurnState::Queued, TurnState::Running, TurnState::Cancelled] {
+        assert!(turn_item(&place(), &snapshot(state, "r", "x")).is_none());
+    }
+}

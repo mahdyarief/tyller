@@ -110,8 +110,8 @@ impl Host for Fixture {
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
         self.starts.fetch_add(1, SeqCst);
-        if restart_tests::kill_at_launch(job) {
-            restart_tests::kill_self();
+        if let Some(stream) = restart_tests::intercept(job, self.dir.path()) {
+            return Ok(stream);
         }
         let mut bridge = Bridge(
             Command::new("/usr/bin/python3")

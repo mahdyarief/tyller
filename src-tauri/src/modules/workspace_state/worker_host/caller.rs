@@ -20,9 +20,40 @@ impl Caller {
         app: &AppHandle,
         meta: &SpaceMeta,
     ) -> Result<(String, Permissions), String> {
+        self.rights(&|| app.state::<WebRemoteState>().devices(), meta, false)
+    }
+    pub(super) fn context_for(
+        &self,
+        app: &AppHandle,
+        meta: &SpaceMeta,
+        action: &Action,
+    ) -> Result<(String, Permissions), String> {
+        let devices = || app.state::<WebRemoteState>().devices();
+        self.rights(&devices, meta, matches!(action, Action::Board))
+    }
+    /// The window that owns the Space, when a window asks about one of another.
+    pub(super) fn elsewhere<'a>(&self, meta: &'a SpaceMeta) -> Option<&'a str> {
+        match self {
+            Caller::Desktop(label) if !label.starts_with("host:") && meta.window() != label => {
+                Some(meta.window())
+            }
+            _ => None,
+        }
+    }
+    /// `board` only reads: every window of the app may do that for every Space,
+    /// without a right to change anything there.
+    pub(super) fn rights(
+        &self,
+        devices: &dyn Fn() -> std::sync::Arc<crate::modules::web_remote::devices::DeviceStore>,
+        meta: &SpaceMeta,
+        board: bool,
+    ) -> Result<(String, Permissions), String> {
         let mut permissions = Permissions::none();
         let session = match self {
             Caller::Desktop(label) => {
+                if let Some(owner) = self.elsewhere(meta).filter(|_| board) {
+                    return Ok((fingerprint(("desktop", owner))?, permissions));
+                }
                 let host = label.strip_prefix("host:");
                 let window = host.unwrap_or(label);
                 if meta.window() != window {
@@ -40,8 +71,7 @@ impl Caller {
                 }
             }
             Caller::Browser(scope) => {
-                permissions =
-                    browser_rights(&app.state::<WebRemoteState>().devices(), scope, meta)?;
+                permissions = browser_rights(&devices(), scope, meta)?;
                 fingerprint((
                     "browser",
                     &scope.device_id,

@@ -99,16 +99,18 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
         }
         let mut output = Output::default();
         let mut attempt = 0;
-        let (stream, mut outcome, exited) = loop {
+        let (stream, mut outcome, cause) = loop {
             let mut stream = restart::launch(&slot, &job, &*host);
             let mut before = true;
-            let mut exited = false;
+            let mut cause = None;
             let outcome = match &mut stream {
                 Ok(Some(s)) => {
                     let result = pump(&slot, &job, &*host, &mut **s, &mut output)
                         .unwrap_or(Outcome::Uncertain);
                     before = s.before_prompt();
-                    exited = matches!(result, Outcome::Uncertain) && s.exited();
+                    if matches!(result, Outcome::Uncertain) {
+                        cause = s.cause();
+                    }
                     result
                 }
                 Ok(None) => Outcome::Interrupted,
@@ -123,12 +125,12 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             if let Some(delay) = delay {
                 drop(stream);
                 if !restart::wait(&slot, &job, &*host, delay) {
-                    break (Ok(None), Outcome::Interrupted, false);
+                    break (Ok(None), Outcome::Interrupted, None);
                 }
                 attempt += 1;
                 continue;
             }
-            break (stream, outcome, exited);
+            break (stream, outcome, cause);
         };
         let stopped = with_writer(&slot, |w| {
             let was_live = live(w, &job, &*host)?;
@@ -210,22 +212,32 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 }
                 Outcome::Uncertain => (
                     TurnState::Uncertain,
-                    (exited && stopped == Ok(false)).then(|| "engine_exit".into()),
+                    cause.filter(|_| stopped == Ok(false)).map(Into::into),
                 ),
             };
+            let reason = match state {
+                // A mark is optional: failing to work it out must not lose the reply.
+                TurnState::Completed if !job.automatic && job.review.is_none() => w
+                    .untracked(&job, &output.visible_text(false), output.edited)
+                    .unwrap_or_default(),
+                _ => reason,
+            };
+            let next = (state == TurnState::Completed)
+                .then(|| w.next_step(&job.key, output.offer()))
+                .flatten();
             output.write(w, turn, state != TurnState::Completed)?;
             if state != TurnState::Uncertain {
                 w.append(
                     Some(turn),
                     ChatItem::EffectEnded {
-                        receipt: None,
+                        receipt: next,
                         operation: format!("{}_turn", job.engine.id()),
                         success: state == TurnState::Completed,
                     },
                     Durability::Sync,
                 )?;
             }
-            let resume = reason.as_deref() == Some("engine_exit");
+            let resume = matches!(reason.as_deref(), Some("engine_exit" | "engine_silent"));
             let reset = reason.as_deref() == Some(super::super::effort::RESET);
             w.finish_state(turn, state, reason, stats, context)?;
             if reset {
@@ -324,6 +336,7 @@ fn pump(
             }
             Ok(Some(Event::Activity(name))) if started => phase = Some(name),
             Ok(Some(Event::Tool(name))) if started => {
+                output.edited |= tracking::edits(name);
                 tool = format!("tool:{name}");
                 phase = Some(&tool);
             }
@@ -372,6 +385,7 @@ struct Output {
     thread: Option<String>,
     items: Vec<(String, String, bool)>,
     dirty: bool,
+    edited: bool,
     bytes: usize,
 }
 
@@ -402,6 +416,10 @@ impl Output {
         Ok(())
     }
 
+    fn offer(&self) -> Option<&str> {
+        next_step::split(&self.items.last()?.1, false).1
+    }
+
     fn visible_text(&self, partial: bool) -> String {
         let text = self
             .items
@@ -416,10 +434,11 @@ impl Output {
             })
             .collect::<Vec<_>>()
             .join("\n\n");
+        let (text, _) = next_step::split(&text, partial);
         if text.trim().is_empty() && partial {
             "…".to_owned()
         } else {
-            ChatItem::redact_answer(&text)
+            ChatItem::redact_answer(text)
         }
     }
 

@@ -1,0 +1,136 @@
+//! What the task board shows of a Space's Coordinator chat. The board reads it
+//! under the workspace lock, where no writer lock may be taken, so every change
+//! is copied here first.
+use super::*;
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Activity {
+    Idle,
+    Queued,
+    Working,
+    /// An interrupted reply waits for Continue.
+    Waiting,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChatState {
+    pub activity: Activity,
+    /// Absent when it began before Tyller could see it.
+    pub since: Option<u64>,
+    pub queued: usize,
+}
+
+struct Seen {
+    space: SpaceKey,
+    activation: u64,
+    turn: Option<String>,
+    state: ChatState,
+}
+
+static SEEN: LazyLock<Mutex<HashMap<String, Seen>>> = LazyLock::new(Default::default);
+
+pub fn chat_state(space: &str, activation: u64) -> Option<ChatState> {
+    let seen = SEEN.lock().ok()?;
+    seen.get(space)
+        .filter(|seen| seen.activation == activation)
+        .map(|seen| seen.state)
+}
+
+/// The state as a turn would leave it, for tests of the board.
+#[cfg(test)]
+pub fn show_chat_state(space: &str, activation: u64, state: ChatState) {
+    let seen = Seen {
+        space: SpaceKey {
+            id: space.into(),
+            root: String::new(),
+        },
+        activation,
+        turn: None,
+        state,
+    };
+    SEEN.lock().unwrap().insert(space.into(), seen);
+}
+
+pub(super) fn forget(space: &SpaceKey) {
+    if let Ok(mut seen) = SEEN.lock() {
+        if seen.get(&space.id).is_some_and(|s| s.space == *space) {
+            seen.remove(&space.id);
+        }
+    }
+}
+
+impl Writer {
+    fn activity(&self) -> Activity {
+        if self.active.is_some() {
+            return Activity::Working;
+        }
+        if self.blocked {
+            return Activity::Failed;
+        }
+        if self.awaiting_continue() {
+            return Activity::Waiting;
+        }
+        if !self.queue.is_empty() {
+            return Activity::Queued;
+        }
+        let last = self.journal.snapshot(self.change.activation_epoch);
+        match last.map(|snapshot| snapshot.state) {
+            Ok(Some(TurnState::Failed | TurnState::Uncertain)) | Err(_) => Activity::Failed,
+            Ok(Some(TurnState::AwaitingApproval)) => Activity::Waiting,
+            Ok(_) => Activity::Idle,
+        }
+    }
+}
+
+/// Copies the state of one writer. Returns whether the board shows another one.
+/// The caller holds no lock.
+pub(super) fn note(slot: &Slot, now: u64) -> bool {
+    let Ok(guard) = slot.lock() else { return false };
+    let Some(w) = guard.as_ref() else {
+        return false;
+    };
+    let activity = w.activity();
+    let turn = w.active.as_ref().map(|active| active.key.turn.clone());
+    let activation = w.change.activation_epoch;
+    // Taken while the writer is held, so an older state never lands last.
+    let Ok(mut seen) = SEEN.lock() else {
+        return false;
+    };
+    let old = seen
+        .get(&w.space.id)
+        .filter(|s| s.space == w.space && s.activation == activation);
+    let since = match old {
+        Some(old) if old.state.activity == activity && old.turn == turn => old.state.since,
+        None if !matches!(activity, Activity::Working | Activity::Queued) => None,
+        _ => Some(now),
+    };
+    let state = ChatState {
+        activity,
+        since,
+        queued: w.queue.len(),
+    };
+    let changed = old.map(|s| s.state) != Some(state);
+    seen.insert(
+        w.space.id.clone(),
+        Seen {
+            space: w.space.clone(),
+            activation,
+            turn,
+            state,
+        },
+    );
+    changed
+}
+
+pub(super) fn follow(app: &AppHandle, space: &SpaceKey) {
+    let slot = SPACES
+        .lock()
+        .ok()
+        .and_then(|all| all.get(&space.id).cloned());
+    if slot.is_some_and(|slot| note(&slot, drive::activity_time())) {
+        super::super::super::worker_host::coordinator_changed(app);
+    }
+}

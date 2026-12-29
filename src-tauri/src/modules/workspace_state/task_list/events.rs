@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// The note Tyller writes on a reported result that still has to be checked.
+pub const REVIEW_NOTE: &str = "Reported, coordinator checks it";
+
 /// What a person sees for a task: an open approval, question, stop request
 /// or brief shows Needs you while the stored status stays as it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,7 +79,7 @@ pub fn worker_event(
             task.reported_run = Some(run);
             if coordinator_live {
                 task.status = Status::Waiting;
-                explicit_note = Some("Reported, coordinator checks it".to_owned());
+                explicit_note = Some(REVIEW_NOTE.to_owned());
             } else {
                 task.status = Status::Done;
             }

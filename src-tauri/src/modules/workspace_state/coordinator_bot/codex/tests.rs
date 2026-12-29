@@ -496,3 +496,28 @@ event('turn/completed',turn=dict(id='turn',status='completed',items=[dict(type='
         "engine_operation_denied"
     );
 }
+
+#[test]
+fn a_working_turn_outlives_the_limit_and_a_silent_one_ends() {
+    let work = "for _ in range(12):\n    time.sleep(.1)\n    event('item/reasoning/textDelta',turnId='turn')\n";
+    let mut s = fake(&[THREAD, TURN, work, DONE]);
+    assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
+    let start = Instant::now();
+    loop {
+        // Shorten the limit to less than the whole turn.
+        s.deadline = s.deadline.min(Instant::now() + Duration::from_millis(900));
+        if let Some(Event::Ended(outcome)) = s.next(Duration::from_millis(40)).unwrap() {
+            assert!(matches!(outcome, Outcome::Completed));
+            break;
+        }
+    }
+    assert!(start.elapsed() > Duration::from_millis(900));
+    assert!(!s.silent());
+
+    let mut s = fake(&[THREAD, TURN, "time.sleep(30)"]);
+    assert!(matches!(s.next(WAIT).unwrap(), Some(Event::Started { .. })));
+    assert!(!s.silent());
+    s.deadline = Instant::now();
+    assert!(s.next(Duration::from_millis(40)).is_err());
+    assert_eq!(s.cause(), Some("engine_silent"));
+}

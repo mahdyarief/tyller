@@ -10,6 +10,7 @@ use std::{
 };
 
 mod app_host;
+pub(super) mod chat_state;
 mod delta;
 mod drive;
 #[cfg(unix)]
@@ -17,10 +18,12 @@ pub(super) mod history;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
 pub(super) mod knowledge;
+mod next_step;
 mod restart;
 mod selection;
 mod submit;
 mod teardown;
+mod tracking;
 #[cfg(target_os = "linux")]
 pub(crate) use teardown::on_terminate;
 #[cfg(test)]
@@ -75,6 +78,8 @@ trait Host: Send + Sync {
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String>;
     fn revoke(&self, key: &TurnKey) -> Result<(), String>;
     fn notify(&self, space: &SpaceKey, change: &ChatChanged);
+    /// The turn thread of this Space has ended, also after an error.
+    fn settled(&self, _: &SpaceKey) {}
 }
 
 struct Active {
@@ -268,7 +273,7 @@ impl Writer {
                     false,
                 ));
             }
-            ChatAction::AnswerTask { .. } => self.change.generation,
+            ChatAction::Look(_) | ChatAction::AnswerTask { .. } => self.change.generation,
             ChatAction::AddImage { generation, .. }
             | ChatAction::MemoryRead { generation, .. }
             | ChatAction::MemorySave { generation, .. }

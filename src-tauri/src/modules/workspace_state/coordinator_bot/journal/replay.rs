@@ -385,7 +385,7 @@ impl Writer {
                         .is_some_and(|ops| ops.iter().any(|op| op != &envelope))
                     && !matches!(
                         reason.as_deref(),
-                        Some("engine_exit" | "restart" | "image_unavailable")
+                        Some("engine_exit" | "engine_silent" | "restart" | "image_unavailable")
                     )
                 {
                     *reason = Some("effect_uncertain".into());

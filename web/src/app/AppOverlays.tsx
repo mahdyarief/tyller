@@ -56,6 +56,8 @@ const ImportGraphPanel = lazy(()=>import("@/features/import-graph/ImportGraphPan
 
 const WorkspacePalette = lazy(loadWorkspacePalette);
 
+const TaskBoard = lazy(() => import("@/features/orchestration/board/TaskBoard"));
+
 const BenchBridge = __TYLLER_BENCH__ ? lazy(loadBenchBridge) : null;
 
 /** The notices, dialogs and palettes over the page. */
@@ -109,7 +111,22 @@ export function createAppOverlays(app: AppPanes) {
     welcome,
     welcomeHost,
     refs,
+    board,
+    setBoard,
+    boardView,
+    boardSpaces,
+    showSpaceWindow,
+    agentsContext,
+    workersRequest,
+    openChatTask,
   } = app;
+  const switchSpace = (spaceId: string) => {
+    const target = workspace()?.spaces.find((s) => s.id === spaceId);
+    if (!remote && target?.view?.startsWith("space-"))
+      void commands.openSpaceWindow(spaceId).catch(reportError);
+    else if (remote && remoteTabs) switchRemoteSpace(spaceId);
+    else act({ kind: "switchSpace", spaceId });
+  };
   const AppOverlays = () => (
     <>
       {native && (
@@ -213,13 +230,7 @@ export function createAppOverlays(app: AppPanes) {
                   env,
                 });
               }}
-              switchSpace={(spaceId) => {
-                const target = workspace()?.spaces.find((s) => s.id === spaceId);
-                if (!remote && target?.view?.startsWith("space-"))
-                  void commands.openSpaceWindow(spaceId).catch(reportError);
-                else if (remote && remoteTabs) switchRemoteSpace(spaceId);
-                else act({ kind: "switchSpace", spaceId });
-              }}
+              switchSpace={switchSpace}
               switchTab={(tabId) =>
                 remote && remoteTabs
                   ? remoteTabs.focusTab(tabId)
@@ -349,6 +360,27 @@ export function createAppOverlays(app: AppPanes) {
           />
         </Loading>
       )}
+      <Show when={board()}>
+        {(from) => (
+          <Loading>
+            <TaskBoard
+              spaces={boardSpaces()}
+              off={(workspace()?.spaces ?? [])
+                .filter((s) => !s.orchestration?.enabled)
+                .map((s) => s.name)}
+              paired={!native}
+              view={boardView}
+              showWindow={showSpaceWindow}
+              spaceId={from().spaceId}
+              currentKey={agentsContext()?.key}
+              send={workersRequest}
+              switchSpace={switchSpace}
+              openTask={openChatTask}
+              close={() => setBoard(undefined)}
+            />
+          </Loading>
+        )}
+      </Show>
       <Show when={welcome()}>
         <Loading>
           <Welcome

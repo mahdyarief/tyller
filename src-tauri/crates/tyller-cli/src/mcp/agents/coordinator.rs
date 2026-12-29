@@ -27,14 +27,14 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
         );
     }
     match op {
-        "agent_spawn" => entry["description"] = json!("Propose a worker immediately for repository, command, git, PR or web work. Include provider, goal, relative folder, checks and authorized actions. Reuse free workers via agent_assign. Up to four independent proposals. Report status and stop. Never poll."),
+        "agent_spawn" => entry["description"] = json!("Propose a worker for repository, command, git, PR, web or long work. Include provider, goal, relative folder, checks and authorized actions. Without task it creates one from title and doneMeans. Reuse free workers via agent_assign. Up to four independent proposals. Report status and stop. Never poll."),
         "task_create" => {
             entry["inputSchema"]["properties"] = json!({
                 "title":text(80), "note":note(), "doneMeans":note(),
                 "requestId":text(128), "parentTask":task_number()
             });
-            entry["inputSchema"]["required"] = json!(["title","requestId"]);
-            entry["description"] = json!("Create work with title, doneMeans and requestId. Only split steps use parentTask.");
+            entry["inputSchema"]["required"] = json!(["title","doneMeans","requestId"]);
+            entry["description"] = json!("Create one task per accepted piece of work before it starts, with title, doneMeans and requestId. Follow-ups reuse their task. No task for plain questions. Only split steps use parentTask.");
         }
         "task_update" => entry["description"] = json!("Update at the current revision. Before delivering work send done with result, checks and gaps in note. Owners confirm root results."),
         "task_send" => entry["description"] = json!("Send inbox text to a run. Include questionRevision for directed replies."),

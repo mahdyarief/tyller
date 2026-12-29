@@ -59,6 +59,7 @@ pub enum ChatAction {
         generation: u64,
         edit: PolicyEdit,
     },
+    Look(LookRequest),
     Snapshot {},
     Updates {
         cursor: String,

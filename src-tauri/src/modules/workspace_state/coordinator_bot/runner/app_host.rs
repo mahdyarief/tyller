@@ -140,6 +140,10 @@ impl Host for AppHandle {
         lifecycle::end(self, key)
     }
     fn notify(&self, space: &SpaceKey, change: &ChatChanged) {
-        publish(self, space, change)
+        publish(self, space, change);
+        chat_state::follow(self, space);
+    }
+    fn settled(&self, space: &SpaceKey) {
+        chat_state::follow(self, space);
     }
 }

@@ -41,6 +41,7 @@ pub(in super::super::super) fn remove(workspace: &Path, space: SpaceKey) -> Resu
     if let Some(slot) = slot {
         quiesce(&slot, Some((workspace, &space)))?;
     }
+    chat_state::forget(&space);
     journal::remove(workspace, &space)
 }
 

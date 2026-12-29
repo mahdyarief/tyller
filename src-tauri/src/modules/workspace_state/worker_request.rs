@@ -72,6 +72,15 @@ pub(crate) enum Action {
         artifact: String,
     },
     List,
+    /// The tasks of one Space for the board across Spaces.
+    Board,
+    /// The person adds a planned task.
+    AddTask {
+        request_id: String,
+        title: String,
+        #[serde(default)]
+        note: String,
+    },
     /// How many decisions wait for this caller, for a closed panel.
     Waiting,
     DecideStop {

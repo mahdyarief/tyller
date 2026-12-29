@@ -10,6 +10,9 @@ impl Stream for Session {
     fn before_prompt(&self) -> bool {
         !matches!(self.phase, Phase::Turn | Phase::Running)
     }
+    fn silent(&self) -> bool {
+        self.phase == Phase::Running && !self.ended && Instant::now() >= self.deadline
+    }
     #[cfg(target_os = "linux")]
     fn exited(&self) -> bool {
         super::super::super::engine::exited(&self.io.child)
@@ -34,7 +37,10 @@ impl Stream for Session {
             if let Some(v) = early {
                 self.handle(v)?
             } else if let Some(v) = self.io.frame()? {
-                self.handle(v)?
+                self.handle(v)?;
+                if self.phase == Phase::Running {
+                    self.deadline = Instant::now() + super::super::super::engine::SILENCE;
+                }
             } else {
                 std::thread::sleep(
                     Duration::from_millis(3).min(timeout.saturating_sub(begin.elapsed())),

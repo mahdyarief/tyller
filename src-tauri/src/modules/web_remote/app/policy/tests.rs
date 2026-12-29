@@ -403,3 +403,19 @@ fn mcp_requires_app_grant_on_each_transport() {
     assert!(logged.contains("mcp_config_save"));
     assert!(!logged.contains("FAKE"));
 }
+
+/// The board and its new tasks are actions of this one command. A command of
+/// their own would not be known.
+#[test]
+fn board_actions_go_only_through_the_scoped_worker_command() {
+    let name = "orchestration_workers";
+    assert_eq!(class(name), Some(CommandClass::Control));
+    assert!(!allowed(name, false, Transport::Https));
+    assert!(super::super::scoped::SCOPED_COMMANDS.contains(&name));
+    assert!(!super::super::invoke::RELAY_ALLOWLIST.contains(&name));
+    for action in ["board", "addTask", "add_task"] {
+        assert_eq!(class(action), None);
+        assert!(!super::super::scoped::SCOPED_COMMANDS.contains(&action));
+        assert!(!super::super::invoke::RELAY_ALLOWLIST.contains(&action));
+    }
+}

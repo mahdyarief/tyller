@@ -47,7 +47,15 @@ if mode in ('effort','refuse'):
 blocks=[dict(type='text',text='hello')]
 if mode=='image': blocks.append(dict(type='image',mimeType='image/png',data='YWJj'))
 assert read('session/prompt')==dict(sessionId='fixture',prompt=blocks)
-if mode=='cancel':
+if mode=='slow':
+    import time
+    for _ in range(12):
+        time.sleep(.1)
+        update('agent_thought_chunk')
+    reply(4,stopReason='end_turn')
+elif mode=='mute':
+    input()
+elif mode=='cancel':
     assert read('session/cancel')==dict(sessionId='fixture')
     reply(4,stopReason='cancelled')
 elif mode in ('missing','overload','limited'):
@@ -497,4 +505,32 @@ fn selected_model_probe_and_refusal_do_not_send_prompt() {
     )
     .unwrap();
     assert!(matches!(s.next(WAIT),Err(e) if e=="effort_refused"));
+}
+
+#[test]
+fn a_working_turn_outlives_the_limit_and_a_silent_one_ends() {
+    for (engine, model) in [
+        (ChatEngine::Kilo, "kilo/kilo-auto/free"),
+        (ChatEngine::Antigravity, "gemini-model"),
+        (ChatEngine::CommandCode, "deepseek/deepseek-v4.1-flash"),
+    ] {
+        let mut s = for_engine(engine, "slow", model);
+        let start = Instant::now();
+        loop {
+            // Shorten the limit to less than the whole turn.
+            s.deadline = s.deadline.min(Instant::now() + Duration::from_millis(900));
+            if let Some(Event::Ended(outcome)) = s.next(Duration::from_millis(40)).unwrap() {
+                assert!(matches!(outcome, Outcome::Completed));
+                break;
+            }
+        }
+        assert!(start.elapsed() > Duration::from_millis(900));
+        assert!(!s.silent());
+
+        let mut s = for_engine(engine, "mute", model);
+        assert!(!s.silent());
+        s.deadline = Instant::now();
+        assert!(s.next(Duration::from_millis(40)).is_err());
+        assert_eq!(s.cause(), Some("engine_silent"));
+    }
 }

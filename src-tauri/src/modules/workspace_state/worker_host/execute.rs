@@ -48,7 +48,7 @@ pub(super) fn execute_inner(
                 .meta
                 .clone();
             let meta = &meta;
-            let (session, permissions) = caller.context(app, meta)?;
+            let (session, permissions) = caller.context_for(app, meta, &req.action)?;
             let on = check_enabled(meta, req.activation_epoch);
             if on == Err("orchestration_disabled".into()) {
                 return access::before_setup(app, caller, req, s, meta, permissions);
@@ -91,7 +91,7 @@ pub(super) fn execute_inner(
                 );
                 host.registry.observe_control(&view).map_err(failure)?;
                 host.refresh(app, &view, &s.model);
-                let mut response = host.snapshot(&view);
+                let mut response = host.first_reply(&view, &req.action);
                 let manage = match caller {
                     Caller::Desktop(_) => true,
                     Caller::Browser(scope) => browser_manage(
@@ -100,18 +100,20 @@ pub(super) fn execute_inner(
                         &req.space_id,
                     ),
                 };
+                let local_root = meta.env.is_local()
+                    && !s.model.is_remote_preserved(&meta.id)
+                    && Path::new(root).is_absolute();
                 // Repeat under the workspace lock for every admission. A space
                 // may change location while a human reviews the assignment.
                 if !matches!(
                     &req.action,
                     Action::List
+                        | Action::Board
                         | Action::Waiting
                         | Action::Takeover { .. }
                         | Action::StopRun { .. }
                         | Action::Cancel { .. }
-                ) && (!meta.env.is_local()
-                    || s.model.is_remote_preserved(&meta.id)
-                    || !Path::new(root).is_absolute())
+                ) && !local_root
                 {
                     return Err("local workspace root required".into());
                 }
@@ -209,25 +211,11 @@ pub(super) fn execute_inner(
                         status,
                         stop_worker,
                     } => {
-                        let parsed = super::super::task_list::Status::parse(status)
-                            .ok_or("invalid_params")?;
-                        let stop = |run: &Live| -> Result<(), String> {
-                            let target = app.state::<PtyState>();
-                            if target.pane_target(run.pane, Some(run.pty)).is_none() {
-                                return Err("stale_context".into());
-                            }
-                            crate::modules::pty::worker::stop(app, &target, run.pty)
-                        };
-                        host.set_task_status(
-                            &view,
-                            *task,
-                            *revision,
-                            parsed,
-                            *stop_worker,
-                            clock(),
-                            stop,
-                        )?;
-                        response = host.snapshot(&view);
+                        let change = (*task, *revision, status.as_str(), *stop_worker);
+                        response = review::set_task_status(admission, &mut host, change)?;
+                    }
+                    Action::Board | Action::AddTask { .. } => {
+                        response = board::respond(&admission, &mut host, local_root)?;
                     }
                     Action::AllowSession {
                         ids,

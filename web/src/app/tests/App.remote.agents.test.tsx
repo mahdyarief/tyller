@@ -7,7 +7,7 @@ import { DEFAULT_AGENT_SETTINGS, saveAgentSettings } from "@/features/agents";
 import { hostBuiltins, hostDefaults } from "@/features/agents/tests/hostAgents";
 import { reply } from "@/features/orchestration/coordinator-chat/fixtures";
 import { coordinatorReply } from "@/features/orchestration/tests/fixtures/coordinator";
-import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -1029,4 +1029,39 @@ it("keeps a restored Coordinator without requesting workers or enabling permissi
   expect(view.queryByText("Tasks")).toBeNull();
   expect(workers).not.toHaveBeenCalled();
   expect(commands.workspaceCommand).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "setOrchestration" }));
+});
+
+it("opens the board while any Space is on and a card in the Tasks of its Space", async () => {
+  const update = (activeId: string, on: boolean) => publish({
+    workspace: { activeId, stamp, spaces: [
+      space("a", "Project", { enabled: false, revision: 1, activationEpoch: 1 }),
+      space("b", "Other", { enabled: on, revision: 1, activationEpoch: 1 }),
+    ] },
+    "space:a": { activeTabId: null, tabs: [], tabMru: [] },
+    "space:b": { activeTabId: null, tabs: [], tabMru: [] },
+  });
+  const tasks = [{ id: 7, title: "Ship it", status: "planned", revision: 1 }];
+  const asked: string[] = [];
+  helpers.worker = (request) => {
+    asked.push(`${request.action.kind}:${request.spaceId}`);
+    return request.action.kind === "board"
+      ? { enabled: true, activationEpoch: 1, canAdd: true, canSetStatus: true, generation: asked.length, tasks }
+      : { runs: [], tasks };
+  };
+  update("a", false);
+  const view = await mount();
+  expect(view.queryByRole("button", { name: "Board" })).toBeNull();
+  update("a", true);
+  fireEvent.click(view.getByRole("button", { name: "Board" }));
+  const card = await screen.findByRole("button", { name: "Ship it" });
+  // The Space that is off is never asked.
+  expect(asked).toEqual(["board:b"]);
+  fireEvent.click(card);
+  flush();
+  update("b", true);
+  await vi.waitFor(() => expect(document.querySelector('[data-panel-frame] [data-task-id="7"]')).toBeTruthy());
+  expect(screen.queryByRole("dialog", { name: "Board" })).toBeNull();
+  // Back from a card, the board shows what it showed before.
+  fireEvent.click(within(document.querySelector("[data-panel-frame]") as HTMLElement).getByRole("button", { name: "Board" }));
+  expect((await screen.findByRole("button", { name: /^Other.*need/ })).getAttribute("aria-pressed")).toBe("false");
 });

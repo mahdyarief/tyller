@@ -25,6 +25,23 @@ pub(in super::super) fn error_code(error: TaskError) -> String {
     }
 }
 
+impl SpaceTasks {
+    /// Writes the list now. The caller holds the flush order.
+    fn save(&mut self) -> bool {
+        if self.path.as_os_str().is_empty() {
+            self.dirty = true;
+            return true;
+        }
+        let saved = task_list::encode_list(&self.list)
+            .is_ok_and(|bytes| flush(vec![(self.path.clone(), bytes)]).is_empty());
+        if saved {
+            self.dirty = false;
+            self.unsaved = false;
+        }
+        saved
+    }
+}
+
 impl TaskLists {
     pub(super) fn ensure(
         &mut self,
@@ -153,6 +170,23 @@ impl TaskLists {
         }
     }
 
+    /// Returns whether a list became unsaved or saved again.
+    pub(super) fn note_written(&mut self, written: &[PathBuf], failed: &[PathBuf]) -> bool {
+        let mut turned = false;
+        for space in self.spaces.values_mut() {
+            if written.contains(&space.path) {
+                let unsaved = failed.contains(&space.path);
+                turned |= space.unsaved != unsaved;
+                space.unsaved = unsaved;
+            }
+        }
+        turned
+    }
+
+    pub(in super::super) fn is_unsaved(&self, space: &str) -> bool {
+        self.spaces.get(space).is_some_and(|s| s.unsaved)
+    }
+
     pub(in super::super) fn restore(&mut self, space: &str, list: TaskList, dirty: bool) {
         if let Some(s) = self.spaces.get_mut(space) {
             s.list = list;
@@ -181,10 +215,56 @@ impl TaskLists {
         note: &str,
         now: u64,
     ) -> Result<ListTask, String> {
+        self.create_with_criteria(space, title, note, "", now)
+    }
+
+    pub(in super::super) fn create_with_criteria(
+        &mut self,
+        space: &str,
+        title: &str,
+        note: &str,
+        criteria: &str,
+        now: u64,
+    ) -> Result<ListTask, String> {
         let s = self.space_mut(space);
-        let task = task_list::create(&mut s.list, title, note, now).map_err(error_code)?;
+        let task = task_list::create_with_criteria(&mut s.list, title, note, criteria, now)
+            .map_err(error_code)?;
         s.dirty = true;
         Ok(task)
+    }
+
+    /// The same request id answers with the task it made. The memory of it ends
+    /// with the process, but so does the boot id every request must name.
+    pub(in super::super) fn person_create(
+        &mut self,
+        space: &str,
+        epoch: u64,
+        request_id: &str,
+        title: &str,
+        note: &str,
+        now: u64,
+    ) -> Result<u32, String> {
+        if self.is_blocked(space) {
+            return Err("unavailable".into());
+        }
+        let content = super::super::super::worker_request::fingerprint((title, note))?;
+        let key = format!("person:{epoch}:{request_id}");
+        let s = self.space_mut(space);
+        if let Some((known, id)) = s.creates.get(&key) {
+            if *known != content {
+                return Err("request_conflict".into());
+            }
+            return Ok(*id);
+        }
+        let before = s.list.clone();
+        let task = task_list::person_create(&mut s.list, title, note, now).map_err(error_code)?;
+        // The person must not see a task that a crash would lose.
+        if !s.save() {
+            s.list = before;
+            return Err("Could not save the task. Check the disk and try again.".into());
+        }
+        remember(&mut s.creates, &mut s.create_order, key, (content, task.id));
+        Ok(task.id)
     }
 
     #[allow(clippy::too_many_arguments)]

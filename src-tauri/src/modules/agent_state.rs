@@ -7,8 +7,8 @@ use specta::Type;
 use tauri::{AppHandle, Manager, Webview};
 use tyller_control_protocol::hook::{AgentEvent, AgentName};
 use tyller_state::agents::policy::{
-    display_agent, AgentNotification, AgentSource, NotificationEffect, NotificationFocus,
-    NotificationSettings, NotificationState,
+    display_agent, work::WorkNotice, AgentNotification, AgentSource, NotificationEffect,
+    NotificationFocus, NotificationSettings, NotificationState,
 };
 use tyller_state::agents::reducer::{AgentState, ModelEvent, SignalKind};
 use tyller_state::agents::{Update, WindowAgents};
@@ -31,6 +31,18 @@ pub struct AgentFocus {
     window_focused: bool,
     visible_leaves: BTreeSet<u32>,
     focused_leaf: Option<u32>,
+    #[serde(default)]
+    #[specta(optional)]
+    work: Option<WorkFocus>,
+}
+
+/// The tasks or Coordinator chat on screen in a desktop window.
+#[derive(Deserialize, PartialEq, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkFocus {
+    space_id: String,
+    chat: bool,
+    tasks: bool,
 }
 
 impl AgentFocus {
@@ -39,6 +51,7 @@ impl AgentFocus {
             focused: self.window_focused,
             visible: match source {
                 AgentSource::Terminal => self.visible_leaves.contains(&leaf),
+                AgentSource::Work => false,
             },
         }
     }
@@ -208,20 +221,22 @@ impl AgentService {
     }
 }
 
-pub fn initialize(stream: &StateStream) {
-    stream.publish_batch([
+pub fn initialize(app: &AppHandle) {
+    app.state::<StateStream>().publish_batch([
         (ENTITIES, Change::Entities(Default::default())),
         (
             SUMMARY,
             summary_change(&Owner::default(), &NotificationState::default()),
         ),
     ]);
+    work::start(app);
 }
 
 fn summary_change(owner: &Owner, notifications: &NotificationState) -> Change {
     Change::Replace(serde_json::json!(owner.agents.summary(
         notifications,
         owner.away.returned_from,
+        |_| true,
         |_| true,
     )))
 }
@@ -260,6 +275,7 @@ impl Registry {
         self.notifications = Some(saved);
         self.bell_loaded = true;
         self.bell_changed(app, None);
+        work::read_spaces(app, self.notifications.as_ref().unwrap().work_spaces());
     }
 
     fn bell_changed(&self, app: &AppHandle, except: Option<&str>) {
@@ -396,18 +412,20 @@ pub async fn agent_acknowledge(
         webview.label(),
         acknowledgement,
         |_| true,
+        |_| true,
     )
 }
 
 mod bell;
 mod leaf;
 mod updates;
+pub(crate) mod work;
 
 use bell::acknowledge_bell;
 pub use bell::AgentAcknowledgement;
 #[cfg(test)]
 use bell::{allows_pane, apply_bell_action};
-pub(super) use bell::{browser_acknowledge, browser_summary};
+pub(super) use bell::{browser_acknowledge, browser_summary, BellScope};
 pub(crate) use leaf::{close_window, move_terminal, reset_focus};
 #[cfg(test)]
 pub(crate) use leaf::{leaf_session_action, LeafSessionAction};
@@ -447,6 +465,11 @@ pub async fn agent_focus(webview: Webview, focus: AgentFocus) -> Result<(), Stri
     let owner = windows.entry(webview.label().into()).or_default();
     let away_changed = owner.away.focus(focus.window_focused, now);
     let needs_summary = initial || owner.focus.is_none() || away_changed;
+    let saw = focus
+        .work
+        .as_ref()
+        .filter(|_| focus.window_focused && !webview.label().starts_with("remote-"))
+        .is_some_and(|view| work::saw(notifications.as_mut().unwrap(), view));
     owner.focus = Some(focus);
     if needs_summary {
         let stream = webview.state::<StateStream>();
@@ -457,8 +480,11 @@ pub async fn agent_focus(webview: Webview, focus: AgentFocus) -> Result<(), Stri
             stream.publish_for(webview.label(), [(SUMMARY, change)]);
         }
     }
+    if saw {
+        registry.bell_changed(webview.app_handle(), None);
+    }
     drop(registry);
-    if expired {
+    if expired || saw {
         save_bell(webview.app_handle());
     }
     Ok(())

@@ -241,9 +241,12 @@ fn scoped_bell_projects_and_changes_only_the_allowed_panes() {
     };
     let visible = add(10, 1);
     let hidden = add(20, 2);
-    let allowed = [(10, 1)].into_iter().collect();
+    let allowed = BellScope {
+        panes: [(10, 1)].into_iter().collect(),
+        spaces: Default::default(),
+    };
     let allows = |line: &AgentNotification| allows_pane(&allowed, line);
-    let summary = WindowAgents::default().summary(&bell, None, allows);
+    let summary = WindowAgents::default().summary(&bell, None, allows, |_| true);
     assert_eq!(
         summary
             .history
@@ -402,4 +405,114 @@ fn confirmed_end_clears_only_a_match_and_quit_keeps_identity() {
         leaf_session_action(&end, Some("other"), false),
         LeafSessionAction::Noop
     );
+}
+
+fn work_read(space: &str, label: &str) -> tyller_state::agents::policy::work::WorkRead {
+    use tyller_state::agents::policy::{work::*, NotificationGroup, NotificationKind};
+    let row = WorkNotice {
+        id: WorkNotice::key(space, Some(1)),
+        space_id: space.into(),
+        space_name: space.into(),
+        activation_epoch: 1,
+        task: Some(1),
+        revision: 1,
+        title: "Task".into(),
+        note: String::new(),
+        label: label.into(),
+        kind: NotificationKind::Finished,
+        group: NotificationGroup::New,
+        agent: None,
+        provider: None,
+        question: None,
+        leaf_id: None,
+        at: 10,
+        read: false,
+    };
+    WorkRead {
+        space: space.into(),
+        part: WorkPart::Tasks,
+        items: vec![WorkItem {
+            sign: label.into(),
+            weak: false,
+            notice: row,
+        }],
+        panes: Default::default(),
+    }
+}
+
+const WORK_CLOCK: tyller_state::agents::policy::work::WorkClock =
+    tyller_state::agents::policy::work::WorkClock { now: 20, since: 1 };
+
+#[test]
+fn work_is_told_in_the_window_in_use_unless_it_shows_it_already() {
+    use tyller_state::agents::policy::NotificationDelivery;
+    let focus = |space: &str, focused| Owner {
+        focus: Some(AgentFocus {
+            window_focused: focused,
+            visible_leaves: BTreeSet::new(),
+            focused_leaf: None,
+            work: Some(WorkFocus {
+                space_id: space.into(),
+                chat: false,
+                tasks: true,
+            }),
+        }),
+        ..Default::default()
+    };
+    let mut registry = Registry::default();
+    let settings = NotificationSettings::default();
+    // A device cannot hold back what the others hear about.
+    registry.windows.insert("remote-1".into(), focus("a", true));
+    let (_, news) = work::take(&mut registry, vec![work_read("a", "1")], true, &WORK_CLOCK);
+    assert_eq!(news.len(), 1);
+    assert!(registry.announce(&news, settings).is_none(), "no window");
+
+    registry.windows.insert("main".into(), focus("a", true));
+    let (_, seen) = work::take(&mut registry, vec![work_read("a", "2")], true, &WORK_CLOCK);
+    assert!(seen.is_empty());
+    let (_, other) = work::take(&mut registry, vec![work_read("b", "1")], true, &WORK_CLOCK);
+    let (label, effect) = registry.announce(&other, settings).unwrap();
+    assert_eq!(
+        (label.as_str(), effect.delivery),
+        ("main", NotificationDelivery::Toast)
+    );
+    registry.windows.insert("main".into(), focus("b", false));
+    let (_, away) = work::take(&mut registry, vec![work_read("b", "2")], true, &WORK_CLOCK);
+    let (_, effect) = registry.announce(&away, settings).unwrap();
+    assert_eq!(effect.delivery, NotificationDelivery::Native);
+}
+
+#[test]
+fn a_device_sees_and_dismisses_only_the_work_of_its_spaces() {
+    let mut registry = Registry::default();
+    for space in ["a", "b"] {
+        work::take(
+            &mut registry,
+            vec![work_read(space, "1")],
+            true,
+            &WORK_CLOCK,
+        );
+    }
+    let mut bell = registry.notifications.take().unwrap();
+    let sees = |row: &WorkNotice| row.space_id == "a";
+    let shown = |bell: &NotificationState| {
+        WindowAgents::default()
+            .summary(bell, None, |_| false, sees)
+            .work
+            .len()
+    };
+    assert_eq!((shown(&bell), bell.work().len()), (1, 2));
+    let act = |bell: &mut NotificationState, action| {
+        bell::apply_action(bell, "phone", action, 30, |_| false, sees).unwrap()
+    };
+    let dismiss = |space: &str| AgentAcknowledgement::Dismiss {
+        id: WorkNotice::key(space, Some(1)),
+    };
+    assert!(!act(&mut bell, dismiss("b")).0);
+    let (_, token) = act(&mut bell, AgentAcknowledgement::Skip);
+    assert_eq!(bell.work().len(), 1);
+    let token = token.unwrap();
+    assert!(act(&mut bell, AgentAcknowledgement::Undo { token }).0);
+    assert!(act(&mut bell, dismiss("a")).0);
+    assert_eq!(bell.work()[0].space_id, "b");
 }

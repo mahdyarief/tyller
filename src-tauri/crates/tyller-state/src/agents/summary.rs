@@ -1,6 +1,7 @@
 //! What a window shows about its agents.
 
-use super::policy::{AgentNotification, NotificationKind, NotificationState};
+use super::policy::work::WorkNotice;
+use super::policy::{AgentNotification, NotificationGroup, NotificationKind, NotificationState};
 use super::reducer::{attention_order, AgentState};
 use super::{Activity, AgentEntity, AgentsSummary, Terminal, Update, WindowAgents};
 
@@ -74,6 +75,7 @@ impl WindowAgents {
         notifications: &'a NotificationState,
         away_since: Option<u64>,
         allows: impl Fn(&AgentNotification) -> bool,
+        sees: impl Fn(&WorkNotice) -> bool,
     ) -> AgentsSummary<'a> {
         let live = || self.terminals.values().filter_map(Terminal::live);
         let ranked = attention_order(live(), true);
@@ -87,13 +89,28 @@ impl WindowAgents {
             .iter()
             .filter(|line| allows(line))
             .collect();
-        AgentsSummary {
-            active_count: live().count(),
-            waiting_count,
-            unread_count: history.iter().filter(|n| !n.read).count(),
-            badge: ranked
+        let work: Vec<_> = notifications
+            .work()
+            .iter()
+            .filter(|row| sees(row))
+            .collect();
+        // A terminal of this window that waits is counted as such already.
+        let waits = |leaf| ranked.iter().any(|agent| agent.pane_id == Some(leaf));
+        let counted = |done: bool| {
+            ranked
                 .iter()
                 .filter(|agent| {
+                    if (agent.state == AgentState::Done) != done {
+                        return false;
+                    }
+                    // The row of its task says that a worker finished.
+                    if done
+                        && agent
+                            .pane_id
+                            .is_some_and(|leaf| notifications.is_worker(leaf))
+                    {
+                        return false;
+                    }
                     let Some(terminal) = self.terminals.get(&agent.pty_id) else {
                         return false;
                     };
@@ -104,15 +121,42 @@ impl WindowAgents {
                             .is_some_and(|leaf| notifications.is_muted(terminal.tab_id, leaf))
                 })
                 .count()
-                + history
-                    .iter()
-                    .filter(|n| !n.read && n.target.kind != NotificationKind::Attention)
-                    .count(),
-            attention_queue: ranked.into_iter().map(|a| a.pty_id).collect(),
+        };
+        let unread = |group| {
+            history
+                .iter()
+                .filter(|n| {
+                    !n.read && n.target.kind != NotificationKind::Attention && n.group == group
+                })
+                .count()
+        };
+        let needs = counted(false)
+            + unread(NotificationGroup::Needs)
+            + work
+                .iter()
+                .filter(|row| {
+                    row.group == NotificationGroup::Needs && !row.leaf_id.is_some_and(waits)
+                })
+                .count();
+        let finished = counted(true)
+            + unread(NotificationGroup::New)
+            + work
+                .iter()
+                .filter(|row| row.group == NotificationGroup::New && !row.read)
+                .count();
+        AgentsSummary {
+            active_count: live().count(),
+            waiting_count,
+            unread_count: history.iter().filter(|n| !n.read).count(),
+            badge: needs + finished,
+            needs,
+            attention_queue: ranked.iter().map(|a| a.pty_id).collect(),
             next_waiting,
             away_since,
             muted_agents: notifications.muted_agents(),
             history,
+            work,
+            work_off: notifications.work_off(),
         }
     }
 

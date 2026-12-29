@@ -2,7 +2,9 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod create;
 mod decisions;
+pub use create::*;
 pub use decisions::*;
 mod events;
 mod store;
@@ -341,47 +343,6 @@ fn lookup(list: &TaskList, id: u32) -> Result<usize, TaskError> {
         .iter()
         .position(|task| task.id == id)
         .ok_or_else(|| TaskError::new("not_found", "task not found"))
-}
-
-pub fn create(list: &mut TaskList, title: &str, note: &str, now: u64) -> Result<Task, TaskError> {
-    create_with_criteria(list, title, note, "", now)
-}
-
-pub fn create_with_criteria(
-    list: &mut TaskList,
-    title: &str,
-    note: &str,
-    criteria: &str,
-    now: u64,
-) -> Result<Task, TaskError> {
-    validate_title(title)?;
-    validate_note(note)?;
-    let done_means = text::criteria_value(criteria)?;
-    if list.open_count() >= MAX_OPEN {
-        return Err(TaskError::new("queue_full", "close tasks first"));
-    }
-    let previous = list.next_id;
-    let id = next_id(list);
-    let task = Task {
-        id,
-        title: title.to_owned(),
-        status: Status::Planned,
-        note: note.to_owned(),
-        done_means,
-        runs: Vec::new(),
-        set_by: SetBy::Agent,
-        revision: 1,
-        person_revision: 0,
-        created_at: now,
-        updated_at: now,
-        reported_run: None,
-        proposed: false,
-        parent_task: None,
-        decision: None,
-        checked: false,
-    };
-    store::insert(list, task.clone(), previous)?;
-    Ok(task)
 }
 
 fn apply_change(

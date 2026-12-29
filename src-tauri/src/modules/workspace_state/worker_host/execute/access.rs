@@ -34,6 +34,11 @@ pub(super) fn before_setup(
         }
         return Ok(list);
     }
+    if matches!(req.action, Action::Board) {
+        let mut reply = board::off(meta);
+        board::add_window(&mut reply, caller, meta);
+        return Ok(reply);
+    }
     if !manage
         || meta.orchestration.is_some()
         || req.activation_epoch != 0

@@ -18,12 +18,14 @@ pub(super) use delegation::{bot_write, finish_call};
 mod actions;
 mod approve;
 mod auto_start;
+mod board;
 mod caller;
 mod changes;
 pub(crate) mod cleanup;
 mod execute;
 mod files;
 mod live;
+pub(crate) mod notices;
 mod questions;
 mod reach;
 mod reserve;
@@ -130,6 +132,10 @@ mod panel_topic;
 #[cfg(target_os = "linux")]
 pub(super) fn direct_decision_changed(app: &AppHandle, space: &str) {
     panel_topic::sync(app, Some(space));
+}
+/// The board shows what the Coordinator chat of a Space does.
+pub(super) fn coordinator_changed(app: &AppHandle) {
+    panel_topic::sync(app, None);
 }
 mod placement;
 mod restart;
@@ -345,7 +351,13 @@ fn captures_login_path(action: &Action) -> bool {
 }
 
 fn execute(app: &AppHandle, caller: &Caller, req: &Request) -> Result<Value, String> {
-    execute_inner(app, caller, req, None)
+    let mut reply = execute_inner(app, caller, req, None)?;
+    tasks::tell_unsaved(
+        app.state::<Mutex<Workers>>().inner(),
+        &req.space_id,
+        &mut reply,
+    );
+    Ok(reply)
 }
 
 /// What one admission has checked under the workspace lock, for the actions that

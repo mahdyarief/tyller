@@ -1,5 +1,5 @@
-use super::super::engine::Prompt;
-use super::super::{codex::launcher::Bridge, engine::EngineEvent};
+use super::super::codex::launcher::Bridge;
+use super::super::engine::{EngineEvent, Prompt, SILENCE};
 use super::{protocol::Protocol, Stream, UNAVAILABLE};
 use std::{
     io::{ErrorKind, Read, Write},
@@ -177,6 +177,7 @@ fn spawn(
         input,
         Protocol::new(resume, chat_only).openclaude(open),
     )
+    .map(|s| s as Box<dyn Stream>)
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -207,7 +208,7 @@ pub(in super::super) fn full(
     }
     let mut protocol = Protocol::new(None, bridge.is_none()).openclaude(open);
     protocol.full = true;
-    run(cmd, dir, bridge, model, context, input, protocol)
+    run(cmd, dir, bridge, model, context, input, protocol).map(|s| s as Box<dyn Stream>)
 }
 
 fn run(
@@ -218,7 +219,7 @@ fn run(
     context: String,
     input: Prompt,
     protocol: Protocol,
-) -> Result<Box<dyn Stream>, String> {
+) -> Result<Box<Session>, String> {
     if let Some(model) = model {
         if model.starts_with('-') || !crate::modules::agent_adapters::valid_model(&model) {
             return Err(UNAVAILABLE.into());
@@ -258,7 +259,7 @@ fn run(
         offset: 0,
         output: Vec::new(),
         protocol,
-        started: Instant::now(),
+        deadline: Instant::now() + SILENCE,
         early: false,
         pending: None,
     };
@@ -278,7 +279,7 @@ struct Session {
     offset: usize,
     output: Vec<u8>,
     protocol: Protocol,
-    started: Instant,
+    deadline: Instant,
     early: bool,
     pending: Option<(&'static str, Instant)>,
 }
@@ -417,6 +418,9 @@ impl Stream for Session {
     fn before_prompt(&self) -> bool {
         self.offset == 0 && !self.input.is_empty()
     }
+    fn silent(&self) -> bool {
+        Instant::now() >= self.deadline
+    }
     #[cfg(target_os = "linux")]
     fn exited(&self) -> bool {
         super::super::engine::exited(&self.child)
@@ -431,17 +435,17 @@ impl Stream for Session {
             if !waiting && !self.protocol.events.is_empty() {
                 return Ok(self.protocol.events.pop_front());
             }
-            if self.started.elapsed() > Duration::from_secs(600) {
+            if self.silent() {
                 if waiting {
                     return Ok(self.protocol.events.pop_front());
                 }
-                return Err(BROKEN.into());
+                return Err("engine_timeout".into());
             }
             if Instant::now() >= until {
                 return Ok(None);
             }
             match self.step() {
-                Ok(true) => (),
+                Ok(true) => self.deadline = Instant::now() + SILENCE,
                 Ok(false) => std::thread::sleep(Duration::from_millis(2)),
                 Err(_) if waiting => self.pending = None,
                 Err(e) => return Err(e),
@@ -461,5 +465,69 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.kill();
         let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::engine::Outcome;
+    use super::*;
+
+    fn session(open: bool, script: &str) -> Box<Session> {
+        let mut cmd = Command::new("/usr/bin/python3");
+        cmd.process_group(0)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .args(["-I", "-c", &format!("{PRELUDE}{script}")]);
+        let mut protocol = Protocol::new(None, true).openclaude(open);
+        protocol.full = true;
+        let dir = tempfile::tempdir().unwrap();
+        run(cmd, dir, None, None, String::new(), "go".into(), protocol).unwrap()
+    }
+    const PRELUDE: &str = r#"
+import json,time
+input()
+def send(kind,**v): print(json.dumps(dict(type=kind,session_id='s',**v)),flush=True)
+send('system',subtype='init',claude_code_version='99.0.0',permissionMode='bypassPermissions',mcp_servers=[],plugins=[],tools=[])
+"#;
+
+    #[test]
+    fn a_working_turn_outlives_the_limit_and_a_silent_one_ends() {
+        for open in [false, true] {
+            let mut s = session(
+                open,
+                r#"
+for _ in range(12):
+ time.sleep(.1)
+ send('tool_progress',tool_name='Bash')
+send('result',subtype='success',is_error=False,result='done')
+time.sleep(30)
+"#,
+            );
+            let start = Instant::now();
+            loop {
+                // Shorten the limit to less than the whole turn.
+                s.deadline = s.deadline.min(Instant::now() + Duration::from_millis(900));
+                if let Some(EngineEvent::Ended(outcome)) =
+                    s.next(Duration::from_millis(40)).unwrap()
+                {
+                    assert!(matches!(outcome, Outcome::Completed));
+                    break;
+                }
+            }
+            assert!(start.elapsed() > Duration::from_millis(900));
+            assert_eq!(s.cause(), None);
+
+            let mut s = session(open, "time.sleep(30)\n");
+            assert!(matches!(
+                s.next(Duration::from_secs(3)),
+                Ok(Some(EngineEvent::Started { .. }))
+            ));
+            assert_eq!(s.cause(), None);
+            s.deadline = Instant::now();
+            assert!(s.next(Duration::from_millis(40)).is_err());
+            assert_eq!(s.cause(), Some("engine_silent"));
+        }
     }
 }

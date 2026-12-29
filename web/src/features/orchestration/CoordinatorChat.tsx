@@ -13,6 +13,7 @@ import { intake } from "./coordinator-chat/attachments/intake";
 import { ImageStrip } from "./coordinator-chat/attachments/Photo";
 import { ChatSettings, type Controls } from "./coordinator-chat/ChatSettings";
 import { DeliveryNotice, MessageButton, MessageInput } from "./coordinator-chat/Composer";
+import { ConnectionStatus } from "./coordinator-chat/ConnectionStatus";
 import { acceptedTurn, chatRequest } from "./coordinator-chat/chatRequest";
 import { isClear, localCommand, openChatSearch, openChatSettings } from "./coordinator-chat/commands";
 import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
@@ -22,6 +23,7 @@ import { HistoryRow } from "./coordinator-chat/HistoryRow";
 import { fallbackStatus, prepend, resumeAction, rows } from "./coordinator-chat/history";
 import { latestMessages } from "./coordinator-chat/JumpToLatest";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
+import { type NextStepActions, newestReply } from "./coordinator-chat/NextStep";
 import { ownerQuestions } from "./coordinator-chat/OwnerQuestion";
 import { PasteWarning, pasteWarning } from "./coordinator-chat/PasteWarning";
 import { PolicyPanel } from "./coordinator-chat/Policy";
@@ -29,6 +31,7 @@ import { blockFileNavigation } from "./coordinator-chat/pathDrop";
 import { RunningWorkers } from "./coordinator-chat/RunningWorkers";
 import { recalledDraft } from "./coordinator-chat/recall";
 import { historySearch } from "./coordinator-chat/Search";
+import { StorageWarning } from "./coordinator-chat/StorageWarning";
 import { WakeSettings } from "./coordinator-chat/Wake";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { needsSetup, WorkerPermission } from "./coordinator-chat/WorkerPermission";
@@ -208,21 +211,6 @@ function Conversation(props: CoordinatorChatProps) {
       setPaging(false);
     }
   }
-  async function archive() {
-    if (remote || pending || !active()) return;
-    pending = true;
-    setBusy(true);
-    try {
-      const result = await chatRequest(scope, { kind: "archive" });
-      if (result.kind !== "archived") throw Error();
-      setNotice(`Saved a private copy in ${result.path}`);
-    } catch {
-      setNotice("Could not archive this chat.");
-    } finally {
-      pending = false;
-      setBusy(false);
-    }
-  }
   const writable = () => snapshot() && !snapshot()?.readOnly;
   const space = () => props.session?.props.name || "this Space";
   const canApprove = () => !!(manager() && writable() && snapshot()?.canAssign && access()?.rights.approve !== false);
@@ -243,6 +231,12 @@ function Conversation(props: CoordinatorChatProps) {
     (!attached() || (access()?.choiceRevision != null) &&
       (snapshot()?.imageSupport === "supported" || snapshot()?.imageSupport === "unknown") && media.items().every(i => i.id)) &&
     !localCommand(text) && !(text === draft() ? warning() : pasteWarning(text));
+  const newest = createMemo(() => newestReply(entries()));
+  const next: NextStepActions = {
+    request, refresh, generation: () => snapshot()?.change.generation, choice: () => access()?.choiceRevision ?? undefined,
+    tasks: () => props.session?.catalog?.()?.tasks, focus: () => composer?.focus(),
+    edit: (text) => { setDraft(draft().trim() ? `${draft()}\n\n${text}` : text); composer?.focus(); },
+  };
   async function mutate(stop: boolean, text = draft()) {
     const current = snapshot();
     if (pending || !current || !active()) return;
@@ -312,14 +306,13 @@ function Conversation(props: CoordinatorChatProps) {
           <ChatSettings
             active={active()}
             controls={props.controls}
+            look={{ ...next, wake: wake(), openTasks: props.toggleTasks }}
             memory={() => memory.open("index")}
             setup={active() && canSend() && needsSetup(access()) ? () => setSetup(true) : undefined}
             advanced={() => (
               <>
-                <Show when={!active() || !(snapshot()?.available || wake()?.enabled)}>
-                  <p>Connect an available agent to manage advanced settings.</p>
-                </Show>
-                <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}>
+                <Show when={active() && (snapshot()?.available || wake()?.enabled) && wake()}
+                  fallback={<p>Connect an available agent to manage advanced settings.</p>}>
                   {(status) => (
                     <WakeSettings
                       status={status()}
@@ -350,16 +343,7 @@ function Conversation(props: CoordinatorChatProps) {
       <MemoryDialog memory={memory} />
       <Show when={props.session?.error?.()}>{(error) => <p role="alert">{errorText(error())}</p>}</Show>
       <Show when={!active()}>
-        <div aria-live="polite">
-          {!connection()
-            ? "Disconnected. Waiting to reconnect…"
-            : failed()
-              ? "Chat unavailable."
-              : "Loading chat…"}
-        </div>
-        <Show when={failed() && connection()}>
-          <Button variant="outline" onClick={refresh}>Retry</Button>
-        </Show>
+        <ConnectionStatus connected={!!connection()} failed={failed()} retry={refresh} />
       </Show>
       <Show when={snapshot()}>
         {(current) => (
@@ -371,16 +355,7 @@ function Conversation(props: CoordinatorChatProps) {
               </p>
             </Show>
             <Show when={current().storageWarning}>
-              <p role="alert">Chat storage is nearly full.</p>
-              <Show when={!remote}>
-                <Button
-                  variant="outline"
-                  disabled={busy() || !active()}
-                  onClick={() => void archive()}
-                >
-                  Archive a local copy
-                </Button>
-              </Show>
+              <StorageWarning local={!remote} disabled={busy() || !active()} request={request} notify={setNotice} />
             </Show>
             <div class="relative mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1">
               <div ref={log} role="log" aria-label="Chat history" aria-live="off"
@@ -410,6 +385,7 @@ function Conversation(props: CoordinatorChatProps) {
                       review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
                       resume={canSend() && !current().activeTurn ? (r) => void request(resumeAction(r, current().change.generation))
                         .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
+                      next={row() === newest() && !current().activeTurn && !retry() && enabled("next") ? next : undefined}
                       compose={canSend() ? () => composer?.focus() : undefined}
                       switchAgent={access()?.rights.manage && access()?.rights.send && writable() ? () => picker?.click() : undefined} /></Show>}
                   </For>

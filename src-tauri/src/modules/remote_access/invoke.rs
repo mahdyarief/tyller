@@ -56,11 +56,11 @@ impl SolidAccess {
                 self.scoped_doc_tokens(scope)?;
                 let acknowledgement = serde_json::from_value(args["acknowledgement"].clone())
                     .map_err(|_| AccessError::invalid_request("invalid bell acknowledgement"))?;
-                let panes = self.bell_panes(scope)?;
+                let bell = self.bell_scope(scope)?;
                 super::super::agent_state::browser_acknowledge(
                     &self.app,
                     &scope.document_id,
-                    &panes,
+                    &bell,
                     acknowledgement,
                 )
                 .map(|token| serde_json::json!(token))

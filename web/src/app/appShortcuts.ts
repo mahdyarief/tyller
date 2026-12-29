@@ -1,5 +1,6 @@
 import { runPaneAction } from "@/app/appParts";
 import type { AppTabs } from "@/app/appTabs";
+import { createAppWorkNotices } from "@/app/appWorkNotices";
 import { reportError } from "@/app/close";
 import { commands } from "@/core/commands";
 import {
@@ -49,6 +50,7 @@ export function createAppShortcuts(app: AppTabs, openChat: () => void) {
     refs,
     later,
   } = app;
+  createAppWorkNotices(app, openChat);
   function zoom(delta: number) {
     const current = prefs?.value?.zoomLevel ?? 1;
     const next =

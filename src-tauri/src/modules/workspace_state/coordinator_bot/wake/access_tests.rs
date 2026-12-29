@@ -51,7 +51,7 @@ impl Host for Profile {
         engine != registry::DEFAULT || !self.missing_default
     }
     fn bridge_available(&self) -> bool {
-        false
+        self.pref.is_some_and(|p| p.enabled)
     }
     fn catalog(&self) -> Vec<ChatEngine> {
         if self.alternate {
@@ -63,7 +63,8 @@ impl Host for Profile {
     fn policy(&self, c: &Context, _: ChatEngine) -> Result<context::Policy, String> {
         let team = team_store::load(&team_path(c))?;
         Ok(context::Policy {
-            mcp: team.mcp,
+            // As in context::policy: orchestration is the first gate.
+            mcp: self.pref.is_some_and(|p| p.enabled) && team.mcp,
             ..Default::default()
         })
     }
@@ -218,9 +219,9 @@ fn assign_without_manage_can_chat_but_must_ask_owner_for_workers() {
 }
 
 #[test]
-fn enabling_workers_does_not_silently_enable_commands() {
+fn orchestration_brings_the_tools_unless_a_saved_off_or_missing_rights_forbid_it() {
     let (_dir, c, w) = setup();
-    let h = Profile {
+    let mut h = Profile {
         pref: Some(Orchestration {
             enabled: true,
             ..Default::default()
@@ -228,9 +229,35 @@ fn enabling_workers_does_not_silently_enable_commands() {
         ..Default::default()
     };
     let a = access(&w, &h, &c);
+    assert!(a.ready && a.rights.delegate && a.rights.terminal_mcp);
+    assert!(matches!(a.delegation, ChatDelegation::Available));
+    assert!(!team_path(&c).exists(), "reading saves nothing");
+
+    // A paired device keeps exactly its own grants.
+    let owner = h.grant;
+    h.grant.approve = false;
+    h.grant.manage = false;
+    let a = access(&w, &h, &c);
+    assert!(!a.rights.delegate && !a.rights.approve && !a.rights.manage);
+    assert!(matches!(a.delegation, ChatDelegation::NotPermitted));
+    assert!(!h.current(&c, &manage(true)));
+    h.grant.assign = false;
+    let a = access(&w, &h, &c);
+    assert!(!a.rights.send && !a.rights.delegate);
+
+    // Somebody saved it off: it stays off, and only a manager may change that.
+    let off = crate::modules::workspace_state::worker_roles::Team {
+        mcp: false,
+        ..team_store::load(&team_path(&c)).unwrap()
+    };
+    team_store::save(&team_path(&c), off).unwrap();
+    h.grant = owner;
+    let a = access(&w, &h, &c);
     assert!(a.ready && !a.rights.delegate && !a.rights.terminal_mcp);
     assert!(matches!(a.delegation, ChatDelegation::AllowCommands));
-    assert!(!team_path(&c).exists());
+    h.grant.manage = false;
+    let a = access(&w, &h, &c);
+    assert!(matches!(a.delegation, ChatDelegation::AskOwner));
 }
 
 #[test]

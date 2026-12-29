@@ -236,7 +236,7 @@ async function openMore(view: Mounted["view"], name: string) {
 }
 
 describe("the task list", () => {
-  it("groups active statuses under Running and folds Finished", async () => {
+  it("groups tasks by status and folds Finished", async () => {
     const { view } = await mount({
       initial: { ...base, tasks: sixTasks, runs: liveRuns },
     });
@@ -245,7 +245,8 @@ describe("the task list", () => {
       .map((el) => el.querySelector("span")?.textContent?.trim() ?? "");
     expect(headings).toEqual([
       "Needs you",
-      "Running",
+      "In progress",
+      "Planned",
       "Finished",
     ]);
     expect(view.getByText("Question: keep the old format?")).toBeTruthy();
@@ -300,7 +301,7 @@ describe("the task list", () => {
     const oneHeadings = one.view
       .getAllByRole("heading", { level: 3 })
       .map((el) => el.querySelector("span")?.textContent?.trim() ?? "");
-    expect(oneHeadings).toEqual(["Running"]);
+    expect(oneHeadings).toEqual(["Planned"]);
     expect(one.view.getByText("Only one")).toBeTruthy();
     cleanup();
 
@@ -319,14 +320,15 @@ describe("the task list", () => {
       .map((el) => el.querySelector("span")?.textContent?.trim() ?? "");
     expect(headings).toEqual([
       "Needs you",
-      "Running",
+      "In progress",
+      "Planned",
       "Finished",
     ]);
     expect(many.view.getByText("Plan 10")).toBeTruthy();
     expect(many.view.getByText("Plan 19")).toBeTruthy();
     expect(many.view.queryByText("Plan 20")).toBeNull();
-    expect(many.view.getByRole("heading", { name: /Running/ })?.textContent).toContain(
-      "31",
+    expect(many.view.getByRole("heading", { name: /Planned/ })?.textContent).toContain(
+      "30",
     );
     expect(many.view.queryByText("Old 50")).toBeNull();
     fireEvent.click(many.view.getByRole("button", { name: "Show 20 more" }));
@@ -1614,7 +1616,7 @@ describe("rows, menus and text", () => {
       props: { onOpenFile },
     });
     const row = view.getByText("Fix CSV").closest("article")!;
-    expect(row.textContent).not.toContain("backend");
+    expect(view.queryByText("src/report.md")).toBeNull();
     fireEvent.click(view.getByText("Fix CSV").closest("button")!);
     flush();
     expect(row.textContent).toContain("backend");
@@ -1948,7 +1950,7 @@ it("places a quiet worker before running and finished tasks without changing its
     ] },
   });
   const list = view.getByRole("list", { name: "Task list" });
-  expect(list.textContent).toMatch(/Needs you.*Quiet.*Needs check.*Running.*Active.*Finished/);
+  expect(list.textContent).toMatch(/Needs you.*Quiet.*Needs check.*In progress.*Active.*Finished/);
   expect(view.getByRole("button", {name: "Status: In progress. Change status of Quiet"})).toBeTruthy();
   expect(view.getByRole("button", {name: "Open terminal"})).toBeTruthy();
 });

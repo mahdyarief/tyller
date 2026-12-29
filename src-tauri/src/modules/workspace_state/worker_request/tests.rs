@@ -1006,3 +1006,33 @@ fn a_follow_up_brief_with_an_old_report_line_is_replaced_once() {
         &made.members[0].brief
     );
 }
+
+#[test]
+fn board_actions_take_no_path_or_status() {
+    let parse = |action: serde_json::Value| {
+        serde_json::from_value::<Request>(serde_json::json!({
+            "spaceId":"s","activationEpoch":1,"bootId":"b","action":action
+        }))
+    };
+    assert!(matches!(
+        parse(serde_json::json!({"kind":"board"})).unwrap().action,
+        Action::Board
+    ));
+    assert!(matches!(
+        parse(serde_json::json!({"kind":"addTask","requestId":"r","title":"t"})).unwrap().action,
+        Action::AddTask { ref note, .. } if note.is_empty()
+    ));
+    for bad in [
+        serde_json::json!({"kind":"addTask","title":"t"}),
+        serde_json::json!({"kind":"addTask","requestId":"r"}),
+        serde_json::json!({"kind":"addTask","requestId":"r","title":"t","status":"done"}),
+        serde_json::json!({"kind":"addTask","requestId":"r","title":"t","path":"/x"}),
+        serde_json::json!({"kind":"addTask","requestId":"r","title":"t","setBy":"agent"}),
+    ] {
+        assert!(parse(bad.clone()).is_err(), "{bad}");
+    }
+    // Agents have no way to them.
+    for op in ["board", "addTask"] {
+        assert!(tyller_control_protocol::public::validate(op, serde_json::json!({})).is_err());
+    }
+}

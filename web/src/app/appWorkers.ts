@@ -1,6 +1,7 @@
 import type { AppBase } from "@/app/appBase";
 import { keyedTopic } from "@/core/keyedTopic";
 import { useTopic } from "@/core/state";
+import type { BoardView } from "@/features/orchestration/board/boardState";
 import type { WorkerResult } from "@/features/orchestration/WorkerPanel";
 import { createWorkerSnapshot } from "@/features/orchestration/workerSessionModel";
 import { workerBoard } from "@/features/orchestration/workerStatus";
@@ -42,6 +43,9 @@ export function createAppWorkers(app: AppBase) {
     if (panelKind() === "usage") closePanel();
     else openPanel("usage");
   }
+  /** The open task board, and the Space it starts with. */
+  const [board, setBoard] = createSignal<{ spaceId?: string }>();
+  const boardView: BoardView = {};
   const spacePanelKey = createMemo(
     () => `${remoteContext?.session.label ?? "local"}:${meta()?.id ?? ""}`,
   );
@@ -108,9 +112,10 @@ export function createAppWorkers(app: AppBase) {
   const workerEnd = (leafId: number) =>
     workerSnapshot()?.catalog[0]()?.ended?.find(end => end.pane === leafId);
   const [openRun, setOpenRun] = createSignal<{ runId: string } | { taskId: number; key: string }>();
-  const openChatTask = (taskId: number) => {
+  /** `key`: only while that activation of a Space is on screen. */
+  const openChatTask = (taskId: number, key?: string) => {
     const context = agentsContext();
-    if (!context) return;
+    if (!context || (key && key !== context.key)) return;
     setOpenRun({ taskId, key: context.key });
     openPanel("agents");
   };
@@ -183,6 +188,9 @@ export function createAppWorkers(app: AppBase) {
     closePanel,
     openRun,
     openChatTask,
+    board,
+    boardView,
+    setBoard,
   };
 }
 

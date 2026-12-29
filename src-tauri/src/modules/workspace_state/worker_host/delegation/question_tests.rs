@@ -204,3 +204,39 @@ fn terminal_and_bot_worker_reports_stay_with_their_owner_once() {
     assert_eq!(owned.len(), 1);
     assert_eq!(owned[0].report.as_deref(), Some("terminal"));
 }
+
+#[test]
+fn new_work_always_gets_something_to_check() {
+    let mut lists = tasks::TaskLists::default();
+    let board = Board::terminal(1, 1);
+    let brief = "Fix the parser\nand run\u{202e} its tests";
+    let mut create = |id: &str, extra: Value| {
+        let mut args = json!({"requestId":id,"provider":"claude","name":id,"brief":brief});
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let (task, new) =
+            resolve_proposal_task(&mut lists, &board, "s", "agent_spawn", &args, None, 1)
+                .unwrap()
+                .unwrap();
+        (
+            new,
+            lists.task("s", task).unwrap().done_means.clone().unwrap(),
+        )
+    };
+    let derived = "Delivered and checked: Fix the parser and run its tests";
+    assert_eq!(create("a", json!({})), (true, derived.into()));
+    assert_eq!(create("a", json!({})), (false, derived.into()));
+    assert_eq!(
+        create("b", json!({"doneMeans":" "})),
+        (true, derived.into())
+    );
+    assert_eq!(
+        create("c", json!({"doneMeans":"cargo test passes"})),
+        (true, "cargo test passes".into())
+    );
+    assert_eq!(
+        done_means(&json!({}), &"界".repeat(900)).chars().count(),
+        240
+    );
+}

@@ -274,3 +274,31 @@ it("explains the missing attachment before manual continuation", async () => {
   await screen.findByText(/Continue without images/);
   expect(screen.getByText("Continue")).toBeTruthy();
 });
+
+it("says the agent was silent and still offers Continue", async () => {
+  request.mockResolvedValue(failure("engine_silent", true));
+  mount();
+  await screen.findByText("Codex was silent for 30 minutes, so Tyller stopped this reply.");
+  expect(screen.queryByText(/Tyller stopped while/)).toBeNull();
+  expect(screen.getByText("Continue")).toBeTruthy();
+});
+
+it("keeps the silence wording after the reply continued", async () => {
+  const data = failure("engine_silent", true);
+  data.snapshot.page.records.push(
+    { ...record(4, ""), item: { kind: "turn", state: "running", reason: "continuing" } },
+    { ...record(5, ""), item: { kind: "turn", state: "completed", reason: null } },
+  );
+  data.snapshot.state = "completed";
+  request.mockResolvedValue(data);
+  mount();
+  await screen.findByText("Codex was silent for 30 minutes, so Tyller stopped this reply and continued it.");
+  expect(screen.queryByText("Continue")).toBeNull();
+});
+
+it.each([null, "restart", "engine_exit"])("keeps the restart wording for a stored stop with reason %s", async (reason) => {
+  request.mockResolvedValue(failure(reason as string, true));
+  mount();
+  await screen.findByText("Tyller stopped while this reply was in progress.");
+  expect(screen.getByText("Continue")).toBeTruthy();
+});

@@ -9,10 +9,15 @@ use super::*;
 /// Orders publications; the workers lock is never held while publishing.
 static PUBLISH: Mutex<()> = Mutex::new(());
 
+/// How soon a failed write of a task list is tried again.
+const SAVE_RETRY_MS: u64 = 30_000;
+
 pub(super) struct Panel {
     epoch: u64,
     revision: u64,
     listed: String,
+    /// What only the board shows: the Coordinator and an unsaved list.
+    around: Value,
     waiting: usize,
 }
 
@@ -116,6 +121,8 @@ impl Workers {
         can_set_approval: bool,
     ) -> Result<(), String> {
         let listed = self.listed(space, last_provider, approval, can_start, can_set_approval)?;
+        // Not something to list, so it starts no topic by itself.
+        let around = self.board_state(space, epoch);
         let empty = Workers::default().listed(
             space,
             last_provider,
@@ -128,10 +135,12 @@ impl Workers {
             epoch,
             revision: 0,
             listed: empty,
+            around: around.clone(),
             waiting: 0,
         });
-        if panel.listed != listed || panel.waiting != waiting {
+        if panel.listed != listed || panel.waiting != waiting || panel.around != around {
             panel.listed = listed;
+            panel.around = around;
             panel.revision += 1;
         }
         panel.epoch = epoch;
@@ -169,7 +178,11 @@ impl Workers {
                         .map(|p| p.until)
                         .min()
                 });
-                earliest(bot, earliest(coord, runs))
+                let retry = self
+                    .tasklists
+                    .is_unsaved(space)
+                    .then_some(now + SAVE_RETRY_MS);
+                earliest(retry, earliest(bot, earliest(coord, runs)))
             })
             .min()?;
         if self.wake.is_some_and(|planned| planned <= next) {
@@ -377,7 +390,10 @@ fn publish(app: &AppHandle, opened: Option<&str>, watcher: bool) -> bool {
         close_ended(app, s, closing)?;
         Ok((synced.updates, active, start, synced.wake, events))
     });
-    tasks::flush_tasks(state.inner());
+    if tasks::flush_tasks(state.inner()) {
+        // The value below was made before this write.
+        expire_at(app.clone(), clock());
+    }
     let Ok((updates, active, start, wake, events)) = synced else {
         return false;
     };

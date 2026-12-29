@@ -40,7 +40,7 @@ pub(in super::super) struct Session {
     tracker: super::super::context_events::Tracker,
     meter: super::super::reply_stats::Meter,
     pending: VecDeque<Event>,
-    deadline: Instant,
+    pub(super) deadline: Instant,
     ended: bool,
     cancelled: bool,
 }
@@ -264,7 +264,6 @@ impl Session {
                     thread: self.thread.clone(),
                     turn: self.turn.clone(),
                 });
-                self.deadline = Instant::now() + Duration::from_secs(600);
             }
             _ => return Err(INVALID.into()),
         }

@@ -23,6 +23,15 @@ impl Writer {
             images: &images,
             caller: Some(&c),
         };
+        if request.starts_with(next_step::PREFIX) {
+            if let Some(turn) = self
+                .journal
+                .accepted_turn(&request, generation, message())?
+            {
+                return Ok((ChatReply::Accepted { request, turn }, false));
+            }
+            self.check_next(&c, &request, &text)?;
+        }
         if !images.is_empty() && choice_revision != Some(self.selection.revision) {
             return Err(STALE.into());
         }

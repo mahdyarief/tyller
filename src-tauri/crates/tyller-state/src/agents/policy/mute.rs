@@ -73,12 +73,14 @@ impl NotificationState {
             batch.actor == actor
                 && batch.token == token
                 && now.saturating_sub(batch.at) < UNDO_AGE_MS
-                && !batch.lines.is_empty()
+                && !(batch.lines.is_empty() && batch.work.is_empty())
                 && batch.lines.iter().all(&allows)
         }) else {
             return false;
         };
-        self.history.extend(self.undo.remove(index).unwrap().lines);
+        let batch = self.undo.remove(index).unwrap();
+        self.undo_work(batch.work);
+        self.history.extend(batch.lines);
         self.history.make_contiguous().sort_by_key(|line| {
             std::cmp::Reverse(
                 line.id

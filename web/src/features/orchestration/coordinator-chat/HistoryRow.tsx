@@ -13,6 +13,7 @@ import { kiloUnavailable, name, rateLimitMessage } from "./Engine";
 import { TaskCard } from "./Events";
 import type { HistoryEntry } from "./history";
 import { type Memory, MemoryRow } from "./Memory";
+import { NextStep, type NextStepActions } from "./NextStep";
 import { directTitle } from "./Policy";
 import { ReplyStats, replyStats } from "./ReplyStats";
 import { action, failureLabel, groupedFailures, turnSteps } from "./steps";
@@ -187,6 +188,8 @@ export function HistoryRow(
     compose?: () => void;
     switchAgent?: () => void;
     memory?: Memory;
+    /** Given only to the newest reply, while a message can be sent. */
+    next?: NextStepActions;
     row: HistoryEntry;
     session?: WorkerSession;
     agents?: Agent[];
@@ -242,7 +245,17 @@ export function HistoryRow(
     if (!worker || (row().report && row().status !== "question")) return false;
     return reviewing(props.session?.key, worker.task, worker.run);
   };
+  // The last stop decides the wording, also after the reply continued.
+  const stopNotice = () => {
+    const reasons = row().events.flatMap(({ item }) => item.kind === "turn" && item.state === "uncertain" ? [item.reason] : []);
+    if (reasons.at(-1) === "engine_silent")
+      return `${agent()} was silent for 30 minutes, so Tyller stopped this reply${continued() ? " and continued it" : ""}.`;
+    return continued()
+      ? "Tyller stopped during this reply and continued it."
+      : "Tyller stopped while this reply was in progress.";
+  };
   const queued = () => row().state === "queued" && row().user !== undefined && !row().answer;
+  const continued = () => row().continued && row().state !== "running" && row().state !== "uncertain";
   const waiting = () => !queued() &&
     (!row().answer || !!props.activity || !!row().partial) &&
     (row().state === "queued" ||
@@ -324,6 +337,7 @@ export function HistoryRow(
           </>
         )}
       </Show>
+      <Show when={props.next}>{(actions) => <NextStep row={row()} actions={actions()} />}</Show>
       <Show when={waiting()}>
         <Progress
           agent={agent()}
@@ -335,9 +349,7 @@ export function HistoryRow(
       </Show>
       <Show when={row().state === "uncertain" || row().continued}>
         <div class="flex flex-wrap items-center gap-2 text-xs text-koma-dim">
-          <span>{row().continued && row().state !== "running" && row().state !== "uncertain"
-            ? "Tyller stopped during this reply and continued it."
-            : "Tyller stopped while this reply was in progress."}</span>
+          <span>{stopNotice()}</span>
           {row().state === "running" ? "Continuing. Your message was not sent again."
             : row().state === "uncertain" && !row().previousFailure && <>
               {/^(image_unavailable|effect_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(row().reason ?? "") && explanation()}

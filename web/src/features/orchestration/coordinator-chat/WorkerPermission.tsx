@@ -4,6 +4,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { AskFirstRule } from "../ApprovalMode";
 import type { WorkerSession } from "../WorkerPanel";
 import type { HistoryEntry } from "./history";
+import { TaskTracking } from "./TaskTracking";
 
 // Enabling a fresh Space remounts chat at epoch 1. Keep only the outcome of
 // the explicit click across that boundary. Never continue from a render.
@@ -45,6 +46,7 @@ export function WorkerPermission(props: {
 }) {
   const [error, setError] = createSignal("");
   const [dismissed, dismiss] = createSignal<number>();
+  const [asking, ask] = createSignal(false);
   const key = () =>
     JSON.stringify([
       props.session?.props.bootId,
@@ -67,6 +69,7 @@ export function WorkerPermission(props: {
     (value) => {
       if (value === "available") {
         update(key());
+        ask(false);
         props.close();
       }
     },
@@ -118,6 +121,7 @@ export function WorkerPermission(props: {
     }
   }
   function close() {
+    ask(false);
     props.close();
     dismiss(props.latest?.seq);
     if (step() !== "saving") update(key());
@@ -125,8 +129,12 @@ export function WorkerPermission(props: {
   return (
     <Show
       when={
-        (needsSetup(props.access) && (asked() || props.opened || step())) ||
+        (needsSetup(props.access) && (asked() || asking() || props.opened || step())) ||
         (asked() && props.latest?.user && !props.latest.images?.length && props.access.rights.delegate)
+      }
+      fallback={
+        <TaskTracking access={props.access} session={props.session} spaceId={props.spaceId} epoch={props.epoch}
+          latest={props.latest} setup={permitted() ? () => ask(true) : undefined} />
       }
     >
       <section

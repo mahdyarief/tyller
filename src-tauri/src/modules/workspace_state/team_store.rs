@@ -12,10 +12,20 @@ pub(super) fn tasks_path(workspace: &Path, space: &str, root: &str) -> Result<Pa
     Ok(workspace.with_file_name(format!("tasks-{key}.json")))
 }
 
+/// A Space whose settings were never saved: everything is allowed, so the
+/// coordinator has its task and worker tools as soon as a person turns agent
+/// orchestration on. A saved "off" always wins.
+fn unsaved() -> Team {
+    Team {
+        mcp: true,
+        ..Team::default()
+    }
+}
+
 pub(super) fn load(path: &Path) -> Result<Team, String> {
     use std::io::Read;
     let file = match std::fs::File::open(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Team::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(unsaved()),
         Err(_) => return Err("Cannot open team settings".into()),
         Ok(file) => file,
     };
@@ -236,10 +246,18 @@ mod tests {
         let a = path(&workspace, "a", "/same").unwrap();
         let b = path(&workspace, "b", "/same").unwrap();
         let team = load(&a).unwrap();
-        assert!(!team.mcp);
+        assert!(team.mcp, "on until somebody saves otherwise");
         assert_eq!(save(&a, team.clone()).unwrap().revision, 1);
         assert!(save(&a, team).is_err());
         assert_eq!(load(&b).unwrap().revision, 0);
+        let off = Team {
+            mcp: false,
+            ..load(&b).unwrap()
+        };
+        save(&b, off).unwrap();
+        assert!(!load(&b).unwrap().mcp, "a saved off stays off");
+        set_approval(&b, super::super::worker_roles::Approval::Always).unwrap();
+        assert!(!load(&b).unwrap().mcp);
         assert_ne!(a, path(&workspace, "a", "/other").unwrap());
     }
 }

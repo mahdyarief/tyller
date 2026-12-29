@@ -101,6 +101,7 @@ export type Request =
   | { kind: "list" }
   | { kind: "declineProposals"; ids: string[] }
   | { kind: "clearTasks" }
+  | { kind: "addTask"; requestId: string; title: string; note?: string }
   | { kind: "pinWorktree"; id: string; runId: string; pinned: boolean }
   | {
       kind: "setTaskStatus";
@@ -342,6 +343,8 @@ export type WorkerPanelProps = WorkerSessionProps & {
   chat?: boolean;
   focused?: number;
   openChat?: () => void;
+  /** The board of all Spaces, starting with this one. */
+  openBoard?: () => void;
   toggleTasks?: () => void;
   name: string;
   focus: (tabId: number) => void;

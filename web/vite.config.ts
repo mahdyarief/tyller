@@ -6,6 +6,8 @@ import { defineConfig } from "vitest/config";
 import { editorLanguageCatalogPlugin } from "./editorLanguageCatalogPlugin.ts";
 import { fileIconAssetsPlugin } from "./fileIconAssetsPlugin.ts";
 import { htmlEntitiesPlugin } from "./htmlEntitiesPlugin.ts";
+import { iconPathsPlugin } from "./iconPathsPlugin.ts";
+import { sharedChevrotainPlugin } from "./sharedChevrotainPlugin.ts";
 
 const root = import.meta.dirname;
 const bench = process.env.TYLLER_BENCH === "1";
@@ -25,20 +27,25 @@ export default defineConfig(async () => ({
   root,
   plugins: [
     {
-      name: "markmap-frontmatter-only",
+      name: "unused-dependencies",
       enforce: "pre",
       resolveId(id: string, importer?: string) {
         // The frontmatter export shares a barrel with two eager, unused renderers.
         if (importer?.endsWith("/markmap-lib/dist/plugins.mjs") &&
           (id === "highlight.js" || id === "@vscode/markdown-it-katex")) {
-          return "\0markmap-unused-renderer";
+          return "\0unused-dependency";
         }
+        // Mammoth needs it only to write .docx files, which the app never does.
+        if (id === "xmlbuilder" && importer?.endsWith("/mammoth/lib/xml/writer.js"))
+          return "\0unused-dependency";
       },
       load(id: string) {
-        if (id === "\0markmap-unused-renderer") return "export default {};";
+        if (id === "\0unused-dependency") return "export default {};";
       },
     },
     htmlEntitiesPlugin(),
+    iconPathsPlugin(),
+    sharedChevrotainPlugin(),
     editorLanguageCatalogPlugin(),
     fileIconAssetsPlugin(),
     solid(),

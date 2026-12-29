@@ -137,18 +137,37 @@ const START_RULES: &str =
     "If the person names the agent, do not look around first. If they give no \
     task for the worker, ask one question; never invent one.";
 
+/// When work becomes a task and who does it. The chat and the terminal
+/// coordinator both read exactly this.
+pub const TASK_RULES: &str =
+    "Give each accepted piece of work one task with doneMeans before work \
+    starts; follow-ups reuse it. Answer plain questions and lookups directly, without a task. \
+    Repo, code and long work goes to a terminal worker by default, an idle one first. Work \
+    directly only if it is small or the person says so; still record that task and close it. \
+    Assign parts of this request at once. Only report older backlog until the person chooses. \
+    When work ends or a worker reports, continue the request or name the best next step and \
+    why, or the decision you need, in one or two lines from open tasks, results and doneMeans. \
+    Recommend only; never start unrequested work. Skip this after a plain question or when \
+    nothing useful is left.";
+
+/// Only the chat has the button, so a terminal never gets this rule.
+pub const NEXT_STEP_RULE: &str =
+    "If that next step is clear work on a known task, also end the reply with this last line: \
+    [[next-step]] {\"task\":<number>,\"request\":\"<the whole request in one line, as the \
+    person would send it>\"}. It becomes a button for the person; never mention it.";
+
 pub fn fixed_start(reach: Reach<'_>) -> String {
     let program = reach.program();
     match reach {
         Reach::Tools(_) => format!(
-            "You coordinate CLI workers in this Tyller Space. {START_RULES} Use the MCP server {SERVER}: \
+            "You coordinate CLI workers in this Tyller Space. {TASK_RULES} {START_RULES} Use the MCP server {SERVER}: \
              agent_assign, agent_spawn, agent_wait, agent_list, task_list, task_create, \
              task_update, task_complete, and list_terminals (other open tabs). Give new work \
              first to a free worker of the wanted agent with agent_assign; agent_spawn only if none is \
              free, parts must run at the same time, it needs a clean start, or the person asks for a \
              new worker. Keep calling \
              agent_wait with its last cursor; do not end your turn before every worker has reported. \
-             First plan with task_create (one per part, small jobs one); pass its number as task to \
+             Pass the task_create number as task to \
              agent_assign or agent_spawn; update status with task_update; use needs_you and a note if the person must \
              answer. Without them, run the program {program} with agent spawn --tab <name> \
              --title \"<title>\" --provider <agent> --brief \"<text>\" --request-id <id> --task <n>, \
@@ -158,9 +177,9 @@ pub fn fixed_start(reach: Reach<'_>) -> String {
         Reach::Cli(_) => format!(
             "You coordinate CLI workers in this Tyller Space. Step 1 shows a whole command; the \
              other commands are for the same program. Options in [ ] are \
-             optional; <id> is a new id you choose.\n{START_RULES}\n\
-             1. Plan first: `{program} task create --title \"<title>\" --request-id <id>`, one per \
-             part; a small job is one task. Its number is <n> below.\n\
+             optional; <id> is a new id you choose.\n{TASK_RULES}\n{START_RULES}\n\
+             1. Record the work: `{program} task create --title \"<title>\" --request-id <id> \
+             --done-means \"<checks>\"`. Its number is <n> below.\n\
              2. No worker yet: propose one: `agent spawn --tab <name> \
              --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] \
              [--task <n>]`, one call each; a person approves.\n\

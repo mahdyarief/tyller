@@ -183,7 +183,10 @@ impl History {
                             .values()
                             .any(|(t, _, review)| t == turn && *review)
                         && (r.source == "restart"
-                            || matches!(reason.as_deref(), Some("engine_exit" | "restart"))),
+                            || matches!(
+                                reason.as_deref(),
+                                Some("engine_exit" | "engine_silent" | "restart")
+                            )),
                 });
             }
             AwaitingApproval => self.stopping = true,

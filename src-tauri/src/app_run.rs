@@ -217,7 +217,7 @@ pub fn run() {
                 modules::web_remote::serve_at_launch(_app.handle(), options);
             }
             modules::updater::initialize(_app.handle());
-            modules::agent_state::initialize(&_app.state::<modules::state_stream::StateStream>());
+            modules::agent_state::initialize(_app.handle());
             if let Err(error) = control::start(_app.handle().clone(), control_for_setup.clone()) {
                 log::warn!("could not start Tyller control server: {error}");
             }

@@ -276,3 +276,17 @@ fn mindmap_is_not_a_memory_only_tool() {
         .validate(&id, &id.key, &revision(), Some(tool))
         .is_err());
 }
+
+#[test]
+fn a_long_turn_keeps_its_tools_until_it_ends() {
+    let mut g = grant();
+    // As issued just over the former 620 s limit ago.
+    g.expires = Instant::now() + super::super::registry::GRANT_LIFE - Duration::from_secs(621);
+    let id = connect(Default::default(), g, 1);
+    assert!(owner(&id).is_ok());
+    assert_eq!(operations(&id), ["agent_status"]);
+    let key = id.key.clone();
+    id.entries.lock().unwrap().revoke(&key);
+    assert!(owner(&id).is_err());
+    assert!(operations(&id).is_empty());
+}

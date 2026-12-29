@@ -187,3 +187,37 @@ fn context_survives_reopen_without_spend_and_rejects_invalid_windows() {
         }
     }
 }
+
+#[test]
+fn a_silence_stop_continues_itself_and_an_older_stop_still_loads() {
+    for (stored, automatic) in [(None, false), (Some("engine_silent"), true)] {
+        let f = Fixture::new();
+        let mut j = f.running();
+        // An unfinished action must not replace the reason of a silence stop.
+        if stored.is_some() {
+            append(
+                &mut *j,
+                ChatItem::EffectStarted {
+                    operation: "task_update task #7".into(),
+                },
+            );
+        }
+        append(
+            &mut *j,
+            ChatItem::Turn {
+                state: Uncertain,
+                reason: stored.map(Into::into),
+                stats: None,
+                context: None,
+            },
+        );
+        drop(j);
+        let mut j = f.open();
+        assert!(!j.recover().unwrap().read_only);
+        assert_eq!(j.interruption().unwrap().unwrap().automatic, automatic);
+        let snap = j.snapshot(1).unwrap();
+        assert_eq!(snap.state, Some(Uncertain));
+        assert!(matches!(&snap.page.records.last().unwrap().item,
+            ChatItem::Turn { reason, .. } if reason.as_deref() == stored));
+    }
+}

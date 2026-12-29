@@ -1,0 +1,252 @@
+//! The board across Spaces: the tasks of one Space with why they need the
+//! person, and the tasks the person adds. Reading it never opens the Space.
+
+use super::super::coordinator_bot::{
+    self,
+    delegation::{chat_state, Activity},
+};
+use super::super::task_list::{one_line, SetBy, Status, Task as ListTask, REVIEW_NOTE};
+use super::*;
+
+const MAX_PROGRESS: usize = 160;
+
+/// Orders the replies of one Tyller run. Each is made under the workspace lock,
+/// so a higher number never shows an older state.
+fn next_generation() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static GENERATION: AtomicU64 = AtomicU64::new(0);
+    GENERATION.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// What the board gets for a Space with orchestration off.
+pub(super) fn off(meta: &SpaceMeta) -> Value {
+    json!({
+        "enabled": false,
+        "generation": next_generation(),
+        "activationEpoch": meta.orchestration.unwrap_or_default().activation_epoch,
+        "canAdd": false,
+        "canSetStatus": false,
+        "tasks": [],
+    })
+}
+
+/// Detail and actions of a Space of another window are only there.
+pub(super) fn add_window(reply: &mut Value, caller: &Caller, meta: &SpaceMeta) {
+    if let Some(window) = caller.elsewhere(meta) {
+        reply["window"] = json!(window);
+    }
+}
+
+/// The two actions of the board, already admitted for this Space.
+pub(super) fn respond(
+    admission: &Admission<'_>,
+    host: &mut Workers,
+    local_root: bool,
+) -> Result<Value, String> {
+    let view = &admission.view;
+    if let Action::AddTask {
+        request_id,
+        title,
+        note,
+    } = &admission.req.action
+    {
+        return host.add_task(view, request_id, title, note);
+    }
+    let mut reply = host.board(view, local_root)?;
+    add_window(&mut reply, admission.caller, admission.meta);
+    Ok(reply)
+}
+
+fn put(row: &mut Value, key: &str, value: Option<impl serde::Serialize>) {
+    if let Some(value) = value {
+        row[key] = json!(value);
+    }
+}
+
+fn progress(report: Option<&String>) -> Option<String> {
+    let line = one_line(report?, MAX_PROGRESS);
+    (!line.is_empty()).then_some(line)
+}
+
+impl Workers {
+    /// The board makes its own rows, so the panel's are not built for it.
+    pub(super) fn first_reply(&self, view: &HostView, action: &Action) -> Value {
+        match action {
+            Action::Board | Action::AddTask { .. } => Value::Null,
+            _ => self.snapshot(view),
+        }
+    }
+
+    pub(super) fn board(&self, view: &HostView, local_root: bool) -> Result<Value, String> {
+        let space = view.scope.space_id.as_str();
+        if self.tasklists.is_blocked(space) {
+            return Err("unavailable".into());
+        }
+        let mut rows = self.task_rows(view, clock());
+        for (row, task) in rows.iter_mut().zip(self.tasklists.tasks(space)) {
+            let attention = match row["reason"].as_str() {
+                Some(reason) => Some(reason.to_owned()),
+                None => self.attention(task, space).map(str::to_owned),
+            };
+            put(row, "attention", attention);
+            put(row, "parentTask", task.parent_task);
+            let branch = row["checkout"]["branch"].as_str().map(str::to_owned);
+            put(row, "branch", branch);
+            if let Some((agent, run)) = task.runs.last().and_then(|id| self.worker_of(id, space)) {
+                row["agent"] = agent;
+                row["run"] = run;
+            }
+        }
+        let assign = view.permissions.allows(Permission::Assign);
+        Ok(json!({
+            "enabled": true,
+            "generation": next_generation(),
+            "activationEpoch": view.activation_epoch,
+            "canAdd": local_root && assign,
+            "canSetStatus": assign,
+            "coordinator": self.coordinator_state(space, view.activation_epoch),
+            "tasks": rows,
+        }))
+    }
+
+    /// Who works, or last worked, on a run of this Space, and how far it is.
+    fn worker_of(&self, id: &str, space: &str) -> Option<(Value, Value)> {
+        if let Some(run) = self.live.get(id) {
+            if run.hidden || run.space != space {
+                return None;
+            }
+            let mut agent = json!({"name": run.name, "provider": run.provider});
+            put(&mut agent, "model", run.model.as_ref());
+            put(&mut agent, "role", run.role.as_ref());
+            put(
+                &mut agent,
+                "coordinator",
+                self.directed(run).then_some(true),
+            );
+            let mut row = json!({"active": true, "startedAt": run.started_at});
+            let reported = Some(run.hands.reported_at).filter(|at| *at > 0);
+            put(&mut row, "reportedAt", reported);
+            put(&mut row, "progress", progress(run.report.as_ref()));
+            put(&mut row, "quietSince", run.quiet_since());
+            return Some((agent, row));
+        }
+        let ended = self.ended_run(id, space)?;
+        let mut agent = json!({"name": ended.tab_name, "provider": ended.provider});
+        put(&mut agent, "model", ended.model.as_ref());
+        put(&mut agent, "role", ended.role.as_ref());
+        let mut row =
+            json!({"active": false, "startedAt": ended.started_at, "endedAt": ended.ended_at});
+        put(&mut row, "progress", progress(ended.report.as_ref()));
+        Some((agent, row))
+    }
+
+    fn ended_run(&self, id: &str, space: &str) -> Option<&tasks::Task> {
+        self.tasks.finished(space).iter().find(|t| t.task_id == id)
+    }
+
+    /// What only the board shows of a Space besides its tasks.
+    pub(super) fn board_state(&self, space: &str, epoch: u64) -> Value {
+        json!([
+            self.coordinator_state(space, epoch),
+            self.tasklists.is_unsaved(space)
+        ])
+    }
+
+    /// What the Coordinator of a Space does, also when it has no task.
+    fn coordinator_state(&self, space: &str, epoch: u64) -> Value {
+        let chat = chat_state(space, epoch);
+        let activity = chat.map_or(Activity::Idle, |chat| chat.activity);
+        let now = clock();
+        let asks = || {
+            self.chat_board(space, epoch).is_some_and(|b| {
+                let mut open = b.proposals.values();
+                open.any(|p| p.until > now && p.member.is_some())
+            }) || self.tasklists.tasks(space).iter().any(ListTask::pending)
+        };
+        let waits = coordinator_bot::pending_actions(space, epoch) > 0
+            || !matches!(activity, Activity::Working | Activity::Queued) && asks();
+        let shown = if waits { Activity::Waiting } else { activity };
+        let mut state = json!({ "state": shown });
+        if let Some(chat) = chat {
+            put(
+                &mut state,
+                "since",
+                chat.since.filter(|_| shown == activity),
+            );
+            put(&mut state, "queued", Some(chat.queued).filter(|n| *n > 0));
+        }
+        if let Some(c) = self.coordinators.get(space).filter(|c| c.live) {
+            state["terminal"] = json!({"name": c.name});
+            put(&mut state["terminal"], "provider", c.provider.as_ref());
+        }
+        state
+    }
+
+    /// Why a task without an open request still needs the person.
+    fn attention(&self, task: &ListTask, space: &str) -> Option<&'static str> {
+        let newest = task.runs.last();
+        let run = newest
+            .and_then(|id| self.live.get(id))
+            .filter(|run| run.space == space && !run.hidden);
+        let by_host = task.set_by == SetBy::Tyller;
+        match task.status {
+            Status::Done | Status::Canceled => return None,
+            // Someone asks the person on purpose; the host only says that a
+            // worker needs a look, so what became of the worker says more.
+            Status::NeedsYou if !by_host => return Some("asked"),
+            Status::Waiting if by_host && task.note == REVIEW_NOTE => return Some("review"),
+            Status::NeedsYou | Status::Waiting => {
+                let state = match run {
+                    Some(run) => Some(run_status(run)),
+                    None => newest
+                        .and_then(|id| self.ended_run(id, space))
+                        .map(|ended| ended.state.as_str()),
+                };
+                let reported = newest.is_some() && task.reported_run.as_ref() == newest;
+                return match state {
+                    Some("failed") => Some("failed"),
+                    Some("stopped") => Some("stopped"),
+                    Some("complete") => Some("review"),
+                    Some("done") if reported => Some("review"),
+                    // A progress report alone is no result.
+                    Some("done" | "ended" | "unknown") => Some("exited"),
+                    _ if task.status == Status::NeedsYou => Some("asked"),
+                    _ if run.is_some() => run?.quiet_since().map(|_| "quiet"),
+                    _ => Some("waiting"),
+                };
+            }
+            Status::Planned | Status::InProgress => {}
+        }
+        run?.quiet_since().map(|_| "quiet")
+    }
+
+    pub(super) fn add_task(
+        &mut self,
+        view: &HostView,
+        request_id: &str,
+        title: &str,
+        note: &str,
+    ) -> Result<Value, String> {
+        if !view.permissions.allows(Permission::Assign) {
+            return Err("permission denied".into());
+        }
+        if !crate::modules::control::valid_request_id(request_id) {
+            return Err("invalid_params".into());
+        }
+        let added = self.tasklists.person_create(
+            &view.scope.space_id,
+            view.activation_epoch,
+            request_id,
+            title.trim(),
+            note.trim(),
+            clock(),
+        )?;
+        // Only a Space with a local folder gets here.
+        let mut reply = self.board(view, true)?;
+        reply["added"] = json!(added);
+        Ok(reply)
+    }
+}
+
+#[cfg(test)]
+mod tests;

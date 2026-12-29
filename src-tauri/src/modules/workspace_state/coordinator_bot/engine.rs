@@ -6,6 +6,12 @@ use std::time::Duration;
 #[cfg(unix)]
 pub(super) const PROMPT_BYTES: usize = 4 * (super::CONTEXT_BYTES + super::INPUT_BYTES) + 16 * 1024;
 
+/// How long an engine may say nothing during a turn. A tool call can be silent
+/// for its whole run: Claude's shell allows 10 minutes, as does a pending
+/// approval, and ACP engines set no limit. The chat text repeats this number.
+#[cfg(unix)]
+pub(super) const SILENCE: Duration = Duration::from_secs(30 * 60);
+
 #[cfg_attr(
     not(unix),
     allow(
@@ -126,6 +132,17 @@ pub trait Stream: Send {
     }
     fn exited(&self) -> bool {
         false
+    }
+    /// The turn passed `SILENCE` without any output.
+    fn silent(&self) -> bool {
+        false
+    }
+    /// Why an unfinished turn ended, when the host knows.
+    fn cause(&self) -> Option<&'static str> {
+        if self.silent() {
+            return Some("engine_silent");
+        }
+        self.exited().then_some("engine_exit")
     }
     fn next(&mut self, timeout: Duration) -> Result<Option<EngineEvent>, String>;
     fn cancel(&mut self) -> Result<(), String>;

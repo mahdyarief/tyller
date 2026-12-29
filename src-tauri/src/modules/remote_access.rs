@@ -26,6 +26,7 @@ use super::workspace::WorkspaceEnv;
 use super::workspace_state::remote_spaces::{PageLooks, PageSpaces};
 use super::workspace_state::WorkspaceService;
 
+mod bell;
 mod documents;
 mod files;
 mod folders;

@@ -33,6 +33,9 @@ import { createCoordinatorTab } from "./coordinatorTab";
 import "@/features/orchestration/panel-controls.css";
 import AgentsButton from "@/features/orchestration/AgentsButton";
 import WaitingSpaces from "@/features/orchestration/WaitingSpaces";
+import { Button } from "@/ui/button";
+import { Icon } from "@/ui/icon";
+import { KanbanIcon } from "@hugeicons/core-free-icons";
 import { Portal } from "@solidjs/web";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -248,6 +251,7 @@ export function App(props: AppProps) {
           chat={chat}
           focused={focused()}
           openChat={openChat}
+          openBoard={current.enabled ? () => app.setBoard({ spaceId: current.spaceId }) : undefined}
           enabled={current.enabled}
           toggleTasks={current.enabled ? toggleAgentsPanel : undefined}
         />
@@ -314,6 +318,16 @@ export function App(props: AppProps) {
             refs.focusSearch = fn;
           }}
           agentsButton={(compact) => (
+            <>
+            <Show when={app.boardSpaces().length}>
+              <Button variant="ghost" size="icon" title="Board" aria-label="Board"
+                class="text-koma-dim hover:bg-koma-hover hover:text-koma-fg"
+                onClick={() => app.setBoard({})}>
+                <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />
+              </Button>
+            </Show>
+            {/* A phone has room for both only without the visible label. */}
+            <span class="contents max-sm:[&_button>span:nth-of-type(2)]:hidden">
             <Show when={agentsContext()}>
               {(context) => (
                 <AgentsButton
@@ -331,6 +345,8 @@ export function App(props: AppProps) {
                 />
               )}
             </Show>
+            </span>
+            </>
           )}
           spaceSwitcher={
             <SpaceSwitcher
