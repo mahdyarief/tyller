@@ -5,9 +5,29 @@ use std::{
 };
 use tyller_control_protocol::bot;
 
+/// Starting a worker may first make its worktree. A slow start is no refusal.
+const WAIT: u64 = 45;
+
+fn no_answer(error: &io::Error) -> Error {
+    let late = matches!(
+        error.kind(),
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+    );
+    let (code, message) = if late {
+        ("no_answer", "Tyller did not answer in time. This is no refusal and the call may still work, so do not repeat it. The tools of this turn stop here. Tell the owner that this step needs a check in the next message.")
+    } else {
+        ("turn_ended", "The connection of this turn to Tyller ended, for example because its Space or rights changed. Tell the owner which step is left. Their next message starts a new turn.")
+    };
+    Error {
+        code: code.into(),
+        message: message.into(),
+    }
+}
+
 pub(super) struct Bridge {
     socket: BufReader<UnixStream>,
     tools: Vec<String>,
+    lost: Option<Error>,
 }
 
 impl Bridge {
@@ -25,7 +45,11 @@ impl Bridge {
         if tools.is_empty() || tools.iter().any(|t| !bot::TOOLS.contains(&t.as_str())) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        Ok(Self { socket, tools })
+        Ok(Self {
+            socket,
+            tools,
+            lost: None,
+        })
     }
 }
 
@@ -36,31 +60,28 @@ impl Backend for Bridge {
     }
 
     fn call(&mut self, op: &str, args: Value) -> Result<Value, Error> {
-        let denied = || Error {
-            code: "permission_denied".into(),
-            message: "not granted".into(),
-        };
         if !self.tools.iter().any(|t| t == op) {
-            return Err(denied());
+            return Err(Error {
+                code: "not_offered".into(),
+                message: "This turn does not have this tool. Use one of the tools it lists.".into(),
+            });
         }
-        self.socket
-            .get_mut()
-            .set_read_timeout(Some(Duration::from_secs(if bot::DIRECT.contains(&op) {
-                160
-            } else {
-                7
-            })))
-            .map_err(|_| denied())?;
-        bot::send(
-            self.socket.get_mut(),
-            &bot::Call {
-                name: op.into(),
-                arguments: args,
-            },
-        )
-        .map_err(|_| denied())?;
-        bot::receive::<Result<Value, String>>(&mut self.socket)
-            .map_err(|_| denied())?
+        // A late answer would be read as the answer to the next call.
+        if let Some(lost) = &self.lost {
+            return Err(lost.clone());
+        }
+        let call = bot::Call {
+            name: op.into(),
+            arguments: args,
+        };
+        let wait = if bot::DIRECT.contains(&op) { 160 } else { WAIT };
+        let socket = self.socket.get_mut();
+        let sent = socket
+            .set_read_timeout(Some(Duration::from_secs(wait)))
+            .and_then(|()| bot::send(socket, &call));
+        let answer = sent.and_then(|()| bot::receive::<Result<Value, String>>(&mut self.socket));
+        answer
+            .map_err(|error| self.lost.insert(no_answer(&error)).clone())?
             .map_err(|reason| {
                 let (code, message) = reason
                     .split_once(':')
@@ -77,6 +98,34 @@ impl Backend for Bridge {
 mod tests {
     use super::*;
     #[test]
+    fn a_missing_answer_is_no_refusal_and_never_answers_the_next_call() {
+        let (socket, mut host) = UnixStream::pair().unwrap();
+        let mut bridge = Bridge {
+            socket: BufReader::new(socket),
+            tools: vec!["task_list".into()],
+            lost: None,
+        };
+        let code = |r: Result<Value, Error>| r.unwrap_err().code;
+        assert_eq!(code(bridge.call("agent_stop", json!({}))), "not_offered");
+        host.write_all(b"{\"Err\":\"task_held: a reminder is set\"}\n")
+            .unwrap();
+        let held = bridge.call("task_list", json!({})).unwrap_err();
+        assert_eq!(
+            (held.code.as_str(), held.message.trim()),
+            ("task_held", "a reminder is set")
+        );
+        let late = no_answer(&io::ErrorKind::WouldBlock.into());
+        assert_eq!(late.code, "no_answer");
+        bridge.lost = Some(late);
+        host.write_all(b"{\"Ok\":{}}\n").unwrap();
+        assert_eq!(code(bridge.call("task_list", json!({}))), "no_answer");
+        bridge.lost = None;
+        bridge.call("task_list", json!({})).unwrap();
+        drop(host);
+        assert_eq!(code(bridge.call("task_list", json!({}))), "turn_ended");
+    }
+
+    #[test]
     fn a_report_review_sees_the_question_and_completion_fields() {
         // What the host offers a review: ask_owner shares the grant of task_update.
         let review = [
@@ -90,6 +139,7 @@ mod tests {
         let mut bridge = Bridge {
             socket: BufReader::new(UnixStream::pair().unwrap().0),
             tools: review.map(String::from).to_vec(),
+            lost: None,
         };
         let mut server = Server {
             backend: &mut bridge,
@@ -120,6 +170,7 @@ mod tests {
         let mut bridge = Bridge {
             socket: BufReader::new(socket),
             tools: bot::TOOLS.iter().map(|s| s.to_string()).collect(),
+            lost: None,
         };
         let mut server = Server {
             backend: &mut bridge,
@@ -215,6 +266,7 @@ mod tests {
         let mut bridge = Bridge {
             socket: BufReader::new(socket),
             tools: bot::READS.iter().map(|s| s.to_string()).collect(),
+            lost: None,
         };
         assert!(!coordinates(&bridge.operations().unwrap()));
         assert!(bridge.call("agent_spawn", json!({})).is_err());

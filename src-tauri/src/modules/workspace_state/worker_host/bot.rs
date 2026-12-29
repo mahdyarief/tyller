@@ -69,32 +69,55 @@ pub(in super::super) fn bot_read(
                         .is_some_and(|p| p.owner.as_ref() == m.terminal_window())
             })
     });
+    if tool == ReadTool::AgentList {
+        return agents(runs, &owner, None);
+    }
+    let path = super::super::task_list::tasklist_path(&session.path, &key.id, &key.root)?;
+    let saved;
+    let finished = if host.tasks.is_loaded(&key.id) {
+        host.tasks.finished(&key.id)
+    } else {
+        // After a restart nothing may have opened this Space yet.
+        saved = tasks::saved(&super::super::team_store::tasks_path(
+            &session.path,
+            &key.id,
+            &key.root,
+        )?);
+        &saved
+    };
+    let attempts = tasks::Attempts {
+        seen: runs.map(|(id, run)| (id.as_str(), run)).collect(),
+        live: &host.live,
+        finished,
+    };
     if tool == ReadTool::TaskList {
-        let path = super::super::task_list::tasklist_path(&session.path, &key.id, &key.root)?;
-        let saved;
-        let finished = if host.tasks.is_loaded(&key.id) {
-            host.tasks.finished(&key.id)
-        } else {
-            // After a restart nothing may have opened this Space yet.
-            saved = tasks::saved(&super::super::team_store::tasks_path(
-                &session.path,
-                &key.id,
-                &key.root,
-            )?);
-            &saved
-        };
-        let attempts = tasks::Attempts {
-            seen: runs.map(|(id, run)| (id.as_str(), run)).collect(),
-            live: &host.live,
-            finished,
-        };
         return host.tasklists.bot_tasks(&key.id, &path, &attempts);
     }
-    let name = match tool {
-        ReadTool::AgentStatus => Some(args["name"].as_str().ok_or("invalid_params")?),
-        _ => None,
-    };
-    agents(runs, &owner, name)
+    let name = args["name"].as_str().ok_or("invalid_params")?;
+    let tasks = host.tasklists.peek(&key.id, &path)?;
+    worker(&attempts, &tasks, &owner, name)
+}
+
+/// One worker by name with its whole report, also after it ended.
+fn worker(
+    attempts: &tasks::Attempts,
+    tasks: &[super::super::task_list::Task],
+    owner: &Owner,
+    name: &str,
+) -> Result<Value, String> {
+    let ids: Vec<_> = attempts.seen.keys().map(|id| (*id).to_owned()).collect();
+    let runs = ids.iter().map(|id| (id, attempts.seen[id.as_str()]));
+    match agents(runs, owner, Some(name)) {
+        Ok(mut row) => {
+            let of =
+                |t: &&super::super::task_list::Task| t.runs.iter().any(|r| row["runId"] == **r);
+            let task = tasks.iter().find(of).map(|t| t.id);
+            row["task"] = json!(task);
+            Ok(row)
+        }
+        Err(error) if error == "not_found" => attempts.ended(tasks, name).ok_or(error),
+        Err(error) => Err(error),
+    }
 }
 
 impl Workers {

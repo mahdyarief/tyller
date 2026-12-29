@@ -184,7 +184,9 @@ impl Writer {
         if !accepted(&text, reply, work, interrupted) {
             return Ok(());
         }
-        let named = self.find_task(turn, record.seq, named_task)?;
+        let named = self
+            .find_task(turn, record.seq, named_task)?
+            .or(mentioned(&text));
         let result = host.track(&job.context, &text, record.timestamp_ms, named);
         let receipt = match &result {
             Ok(task) => serde_json::json!({"task": task, "auto": true}),
@@ -246,7 +248,9 @@ impl Writer {
         {
             return Ok(());
         }
-        let named = self.find_task(turn, record.seq, named_task)?;
+        let named = self
+            .find_task(turn, record.seq, named_task)?
+            .or(mentioned(&text));
         let Err(error) = host.track(&c, &text, record.timestamp_ms, named) else {
             return Ok(());
         };
@@ -349,6 +353,27 @@ fn named_task(record: &ChatRecord) -> Option<u64> {
     };
     let (_, target) = operation.split_once(' ')?;
     target.strip_prefix("task #")?.parse().ok()
+}
+
+/// The one task that the person's words are about. With two numbers nobody knows.
+fn mentioned(request: &str) -> Option<u64> {
+    let request = request.to_lowercase();
+    let (mut before, mut found) = ("", None);
+    for word in request.split_whitespace() {
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '#');
+        let number = match word.strip_prefix('#') {
+            Some(_) if matches!(before, "pr" | "mr" | "request" | "issue") => None,
+            Some(number) => number.parse().ok(),
+            None if matches!(before, "task" | "tugas") => word.parse().ok(),
+            None => None,
+        };
+        if number.is_some() && found.is_some() && number != found {
+            return None;
+        }
+        found = number.or(found);
+        before = word;
+    }
+    found
 }
 
 #[cfg(test)]

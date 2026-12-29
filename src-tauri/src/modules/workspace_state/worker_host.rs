@@ -24,6 +24,7 @@ pub(super) use tasks::page;
 mod actions;
 mod approve;
 mod auto_start;
+pub(crate) use auto_start::failed_code;
 mod board;
 mod caller;
 mod changes;

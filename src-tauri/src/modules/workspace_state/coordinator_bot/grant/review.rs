@@ -39,7 +39,7 @@ pub(super) fn restrict(
         .clone();
     if let Some((task, run)) = &review {
         let valid = match tool {
-            ReadTool::TaskList => true,
+            ReadTool::TaskList | ReadTool::AgentStatus => true,
             ReadTool::TaskSend => args["id"] == *run,
             ReadTool::TaskUpdate => {
                 args["task"] == *task
@@ -55,7 +55,7 @@ pub(super) fn restrict(
             _ => false,
         };
         if !valid {
-            return Err(DENIED.into());
+            return Err(scope(*task));
         }
         // The host names the worker. Its name can belong to another one by now.
         if matches!(tool, ReadTool::AgentAssign) {
@@ -63,4 +63,26 @@ pub(super) fn restrict(
         }
     }
     Ok(review)
+}
+
+fn scope(task: u32) -> String {
+    format!(
+        "review_scope:This turn reviews only task #{task}. Nothing was done. Use that number and \
+         its own worker, and only the fields a review may change. Other work needs a message of \
+         the owner."
+    )
+}
+
+/// A review reads its own task and the workers of that task.
+pub(super) fn keep(review: Option<&(u32, String)>, value: &mut Value) -> Result<(), String> {
+    let Some((task, _)) = review else {
+        return Ok(());
+    };
+    if let Some(tasks) = value["tasks"].as_array_mut() {
+        tasks.retain(|t| t["id"] == *task);
+        return Ok(());
+    }
+    (value["task"] == *task)
+        .then_some(())
+        .ok_or_else(|| scope(*task))
 }

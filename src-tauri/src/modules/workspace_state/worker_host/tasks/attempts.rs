@@ -46,12 +46,47 @@ impl Attempts<'_> {
         row["name"] = json!(name);
         row["state"] = json!(state);
         row["at"] = json!(at);
-        if let Some(report) = report.as_deref().filter(|_| !task.status.is_closed()) {
-            let short = task_list::one_line(report, MAX_REPORT);
-            if short.ends_with('…') && !report.trim_end().ends_with('…') {
-                row["reportCut"] = json!(true);
+        if !task.status.is_closed() {
+            match report.as_deref() {
+                Some(report) => shorten(&mut row, report),
+                None => row["lastReport"] = json!(self.told(task)),
             }
-            row["report"] = json!(short);
+        }
+        Some(row)
+    }
+
+    /// What an earlier worker reported, when the last one left without a report.
+    fn told(&self, task: &ListTask) -> Option<Value> {
+        let told = |run: &String| {
+            let past = self.finished.iter().find(|t| t.task_id == *run)?;
+            Some((past, past.report.as_deref()?))
+        };
+        let mut runs = task.runs.iter().rev();
+        let (past, report) = runs
+            .by_ref()
+            .filter(|run| !self.live.contains_key(*run))
+            .find_map(told)?;
+        let mut row = json!({"runId":past.task_id,"name":past.tab_name,"at":past.ended_at});
+        shorten(&mut row, report);
+        Some(row)
+    }
+
+    /// The whole report of a worker that is gone. A later run of the same name
+    /// that left without one does not hide it.
+    pub(in super::super) fn ended(&self, tasks: &[ListTask], name: &str) -> Option<Value> {
+        let gone = |t: &&Task| t.tab_name == name && !self.live.contains_key(&t.task_id);
+        let mut past: Vec<_> = self.finished.iter().filter(gone).collect();
+        past.sort_by_key(|t| t.ended_at);
+        let last = *past.last()?;
+        let told = past.iter().rev().find(|t| t.report.is_some());
+        let told = told.copied().unwrap_or(last);
+        let of = |run: &String| tasks.iter().find(|t| t.runs.contains(run)).map(|t| t.id);
+        let mut row = json!({"runId":told.task_id,"name":name,"title":told.title,"ended":true,
+            "status":told.state,"at":told.ended_at,"report":told.report,"artifact":told.artifact,
+            "provider":told.provider,"model":told.model,"task":of(&told.task_id)});
+        if told.task_id != last.task_id {
+            row["later"] = json!({"runId":last.task_id,"status":last.state,"at":last.ended_at,
+                "task":of(&last.task_id)});
         }
         Some(row)
     }
@@ -98,6 +133,14 @@ impl Attempts<'_> {
         }
         row
     }
+}
+
+fn shorten(row: &mut Value, report: &str) {
+    let short = task_list::one_line(report, MAX_REPORT);
+    if short.ends_with('…') && !report.trim_end().ends_with('…') {
+        row["reportCut"] = json!(true);
+    }
+    row["report"] = json!(short);
 }
 
 fn missing(task: &ListTask) -> &'static str {
@@ -147,6 +190,10 @@ fn fit(rows: &mut [Value], max: usize) {
             row["attempt"]["report"] = Value::Null;
             row["attempt"]["reportCut"] = json!(true);
         }
+        if row["attempt"]["lastReport"].is_object() {
+            row["attempt"]["lastReport"] = Value::Null;
+            row["attempt"]["reportCut"] = json!(true);
+        }
         total -= before.saturating_sub(size(row));
     }
     // A full list has no room for more than what names a task and its state.
@@ -164,21 +211,28 @@ fn fit(rows: &mut [Value], max: usize) {
 }
 
 impl TaskLists {
+    pub(in super::super) fn peek(
+        &self,
+        space: &str,
+        path: &Path,
+    ) -> Result<std::borrow::Cow<'_, [ListTask]>, String> {
+        Ok(match self.spaces.get(space).filter(|s| s.path == path) {
+            Some(s) => s.list.tasks.as_slice().into(),
+            // The loader sets a corrupt file aside. A bot read must never write.
+            None => task_list::peek(path)
+                .map_err(|_| "unavailable")?
+                .tasks
+                .into(),
+        })
+    }
+
     pub(in super::super) fn bot_tasks(
         &self,
         space: &str,
         path: &Path,
         attempts: &Attempts,
     ) -> Result<Value, String> {
-        let loaded;
-        let tasks = match self.spaces.get(space).filter(|s| s.path == path) {
-            Some(s) => &s.list.tasks,
-            None => {
-                // The loader sets a corrupt file aside. A bot read must never write.
-                loaded = task_list::peek(path).map_err(|_| "unavailable")?;
-                &loaded.tasks
-            }
-        };
+        let tasks = self.peek(space, path)?;
         let mut rows: Vec<_> = tasks.iter().map(|t| attempts.describe(t)).collect();
         fit(&mut rows, MAX_ROWS_BYTES);
         Ok(json!({"tasks":rows}))
@@ -254,6 +308,45 @@ mod tests {
         assert_eq!(cut["attempt"]["reportCut"], true);
         let shown = cut["attempt"]["report"].as_str().unwrap();
         assert_eq!(shown.chars().count(), MAX_REPORT);
+    }
+
+    #[test]
+    fn the_report_of_a_worker_that_is_gone_stays_readable_in_full() {
+        // The worker reported, a follow-up of the same name was lost in a restart.
+        let list = list(&["told", "lost"]);
+        let long = "x".repeat(900);
+        let mut finished = [
+            past("told", "done", Some(&long)),
+            past("lost", "unknown", None),
+        ];
+        finished[1].ended_at += 1;
+        let live = HashMap::new();
+        let attempts = Attempts {
+            seen: HashMap::new(),
+            live: &live,
+            finished: &finished,
+        };
+        let row = attempts.describe(&list.tasks[0]);
+        assert_eq!(row["attempt"]["runId"], "lost");
+        assert_eq!(row["attempt"]["lastReport"]["runId"], "told");
+        assert_eq!(row["attempt"]["lastReport"]["reportCut"], true);
+        let status = attempts.ended(&list.tasks, "tab").unwrap();
+        assert_eq!(status["report"], long.as_str());
+        assert_eq!(
+            (&status["task"], &status["ended"]),
+            (&json!(1), &json!(true))
+        );
+        assert_eq!(status["later"]["status"], "unknown");
+        assert!(attempts.ended(&list.tasks, "nobody").is_none());
+        // A worker taken over by a person is live but hidden, and stays so.
+        let run = crate::modules::workspace_state::worker_host::tests::live("s");
+        let live = HashMap::from([("told".to_owned(), run)]);
+        let attempts = Attempts {
+            live: &live,
+            ..attempts
+        };
+        assert!(attempts.ended(&list.tasks, "tab").unwrap()["report"].is_null());
+        assert!(attempts.describe(&list.tasks[0])["attempt"]["lastReport"].is_null());
     }
 
     #[test]

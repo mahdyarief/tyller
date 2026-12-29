@@ -291,7 +291,10 @@ pub(super) fn authorized<T>(
             // leave this section before Reserve takes the session lock again.
             let entries = registry.entries.lock().map_err(|_| DENIED)?;
             let owner = entries.validate(identity, &identity.key, &revision, tool)?;
-            let value = f(session, owner)?;
+            let value = match f(session, owner) {
+                Ok(value) => value,
+                Err(error) => return Ok(Err(error)),
+            };
             drop(entries);
             let (current, authorization) =
                 (registry.current)(app, session, &identity.key.space).ok_or(DENIED)?;
@@ -303,20 +306,10 @@ pub(super) fn authorized<T>(
                 .lock()
                 .map_err(|_| DENIED)?
                 .validate(identity, &current, &revision, tool)?;
-            Ok(value)
+            Ok(Ok(value))
         },
     );
-    if result.is_err() {
-        drop_binding(identity);
-    }
-    result
-}
-
-#[cfg(any(unix, test))]
-fn drop_binding(identity: &VerifiedConnection) {
-    if let Ok(mut entries) = identity.entries.lock() {
-        entries.0.retain(|_, e| !identity.matches(e));
-    }
+    settle(identity, result)
 }
 
 #[cfg(unix)]
@@ -385,12 +378,7 @@ pub(crate) fn dispatch(
     if bot::READS.contains(&call.name.as_str()) {
         return authorized(app, identity, Some(tool), |session, owner| {
             let mut value = worker_host::bot_read(app, session, owner, tool, &args)?;
-            if let Some((id, _)) = review {
-                value["tasks"]
-                    .as_array_mut()
-                    .ok_or(DENIED)?
-                    .retain(|t| t["id"] == id);
-            }
+            review::keep(review.as_ref(), &mut value)?;
             Ok(worker_host::page(value, &args))
         })?;
     }
@@ -498,3 +486,7 @@ mod tests;
 
 #[cfg(unix)]
 mod review;
+#[cfg(any(unix, test))]
+mod settle;
+#[cfg(any(unix, test))]
+use settle::{drop_binding, settle};
