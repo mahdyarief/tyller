@@ -13,7 +13,7 @@
     "src-tauri/src/app_run.rs": 5106,
     "src-tauri/src/modules/remote_access/workspace_command.rs": 5562,
     "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5248,
-    "web/src/features/orchestration/CoordinatorChat.tsx": 6237
+    "web/src/features/orchestration/CoordinatorChat.tsx": 6236
   },
   "commands": {
     "web/src/app/App.tsx": 1,

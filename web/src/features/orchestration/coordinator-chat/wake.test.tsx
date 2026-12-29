@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { record } from "./fixtures";
-import { WakeSettings, wakeLabel } from "./Wake";
+import { WakeSettings, wakeLabel, wakeText } from "./Wake";
 
 afterEach(cleanup);
 function panel(canManage: boolean, enabled = false, paused: string | null = null) {
@@ -51,6 +51,15 @@ it("uses host provenance to mark automatic turns", () => {
   const item = { kind: "user" as const, text: "Automatic turn", fingerprint: "fixture" };
   expect(wakeLabel({ ...record(1, ""), item })).toBeUndefined();
   expect(wakeLabel({ ...record(1, ""), item, source: "automatic" })).toBe("Automatic turn");
+});
+
+it.each([
+  ["Automatic turn · 1 worker updates · 0 task updates . Review current work and follow up where needed.", "1 worker update"],
+  ["Automatic turn · 0 worker updates · 2 task updates #3, #5. Review current work and follow up where needed.", "2 task updates #3, #5"],
+  ["Missed work after restart · 10 worker updates · 1 task updates #3. Review current work and follow up where needed.", "Missed work after restart · 10 worker updates · 1 task update #3"],
+  ["Worker update · Review task #7", "Review task #7"],
+])("says what an automatic turn is about without its instruction", (text, shown) => {
+  expect(wakeText(text)).toBe(shown);
 });
 
 it("allows the manager to opt out of delegated reviews separately",async()=>{

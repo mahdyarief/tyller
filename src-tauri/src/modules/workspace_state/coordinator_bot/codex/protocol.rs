@@ -453,7 +453,7 @@ impl Session {
                 }
                 let outcome = match t["status"].as_str() {
                     Some("completed") if self.commentary_only => {
-                        Outcome::Failed("incomplete_reply".into())
+                        Outcome::Failed(super::super::delivery_policy::NO_ANSWER.into())
                     }
                     Some("completed") => Outcome::Completed,
                     Some("interrupted") => Outcome::Interrupted,

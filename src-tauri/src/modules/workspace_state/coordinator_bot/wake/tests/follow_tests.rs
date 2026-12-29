@@ -3,6 +3,7 @@ mod close;
 mod outstanding;
 mod owner;
 mod pull;
+mod quiet;
 mod reminder;
 mod scenario;
 mod stalled;

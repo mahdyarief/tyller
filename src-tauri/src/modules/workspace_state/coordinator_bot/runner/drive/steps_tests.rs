@@ -219,3 +219,52 @@ fn tools_without_a_word_save_an_empty_reply_without_an_answer() {
     let shape = shape.unwrap();
     assert_eq!((shape.total, shape.answer), (1, None));
 }
+
+#[test]
+fn a_note_saved_after_the_answer_does_not_fold_it_away() {
+    let note = || Event::Step {
+        id: Some("n".into()),
+        label: "memory_remember",
+    };
+    let events = |last: Vec<Event>| {
+        let mut events = vec![say("a", "Checking"), tool("1"), say("b", "Fixed"), note()];
+        events.extend(last);
+        events
+    };
+    assert_eq!(answer(events(vec![])).unwrap(), "Fixed");
+    let both = answer(events(vec![say("c", "Noted")])).unwrap();
+    assert_eq!(both, "Fixed\n\nNoted");
+    // Any other step after the words means they can still be progress.
+    assert_eq!(answer(events(vec![tool("2")])), None);
+}
+
+#[test]
+fn a_silence_marker_never_reaches_the_chat() {
+    let events = vec![say("a", "Checking"), tool("1"), say("b", "NO_REPLY")];
+    let (text, shape) = settle(events);
+    assert_eq!(text.trim(), "Checking");
+    assert_eq!(shape.unwrap().answer, None);
+    let events = vec![say("a", "NO_REPLY"), tool("1"), say("b", "Done")];
+    assert_eq!(answer(events).unwrap(), "Done");
+    let mut output = Output::default();
+    for (chunk, seen) in [
+        ("Closed.\n", "Closed.\n"),
+        ("NO_R", "Closed."),
+        ("EPLY", "Closed."),
+    ] {
+        output.update("a".into(), chunk.into(), false).unwrap();
+        assert_eq!(output.visible_text(true), seen);
+    }
+}
+
+#[test]
+fn a_message_of_the_owner_without_an_answer_still_fails() {
+    let end = Outcome::Failed(delivery_policy::NO_ANSWER.into());
+    let (slot, send) = setup_with(vec![say("a", "Looking"), phase("a", false)], end);
+    send("what is this?");
+    idle(&slot);
+    let guard = slot.lock().unwrap();
+    let page = guard.as_ref().unwrap().journal.page(None).unwrap();
+    assert!(page.records.iter().any(|r| matches!(&r.item,
+        ChatItem::Turn { state: TurnState::Failed, reason: Some(reason), .. } if reason == "incomplete_reply")));
+}

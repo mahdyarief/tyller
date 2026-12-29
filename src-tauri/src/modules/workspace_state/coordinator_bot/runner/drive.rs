@@ -132,6 +132,10 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
             }
             break (stream, outcome, cause);
         };
+        if matches!(&outcome, Outcome::Failed(reason) if reason == delivery_policy::NO_ANSWER) {
+            outcome = delivery_policy::missing(job.automatic)
+                .map_or(Outcome::Completed, |reason| Outcome::Failed(reason.into()));
+        }
         let stopped = with_writer(&slot, |w| {
             let was_live = live(w, &job, &*host)?;
             w.stop(&*host)?;
