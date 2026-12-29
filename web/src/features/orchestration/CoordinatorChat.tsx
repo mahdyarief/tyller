@@ -290,7 +290,7 @@ function Conversation(props: CoordinatorChatProps) {
   const questions = ownerQuestions(scope, () => props.session?.catalog?.()?.tasks ?? [], displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
-  createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
+  createEffect(createMemo(() => canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
     if (focus) queueMicrotask(() => composer?.focus({ preventScroll: true }));
   });
   return (

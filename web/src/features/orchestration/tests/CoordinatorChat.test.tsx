@@ -495,3 +495,22 @@ it("holds Enter and Send until a new recipient is reviewed", async () => {
   expect(api.request.mock.calls.every(([r]) => r.action.kind === "snapshot")).toBe(true);
   expect(box.value).toBe("Keep this draft");
 });
+
+it("leaves the focus on an opened reply while updates arrive", async () => {
+  const text = "Checking\n\nDone";
+  const shape = { version: 1, total: 1, steps: [{ label: "Read", at: 10 }], answer: { start: 10, end: 14 } };
+  const item = { kind: "assistant" as const, batch: 1, text, partial: false, truncated: false, shape };
+  api.request.mockImplementation(async () => reply({
+    change: { activationEpoch: 4, generation: 2, revision: revision() },
+    page: { records: [{ ...record(1, ""), item }], nextBefore: null },
+  }));
+  mount();
+  const summary = (await screen.findByText("1 step")).closest("summary");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox")));
+  summary?.focus();
+  const calls = api.request.mock.calls.length;
+  publish(2);
+  await waitFor(() => expect(api.request.mock.calls.length).toBeGreaterThan(calls));
+  await new Promise((done) => setTimeout(done, 20));
+  expect(document.activeElement).toBe(summary);
+});
