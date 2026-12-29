@@ -85,3 +85,10 @@ pub struct ChatAgent {
     pub reason: Option<ChatReason>,
     pub models: Vec<ChatModel>,
 }
+
+#[derive(Debug, Serialize, Type)]
+pub struct ChatDelta {
+    pub base: String,
+    pub keep: Vec<u64>,
+    pub prefix: Option<(u64, u64)>,
+}

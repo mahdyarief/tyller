@@ -5,11 +5,13 @@ mod reports;
 pub(super) use reports::reviewable;
 
 const CAP: u32 = 3;
+pub(super) const OFF: &str = "Automatic reviews were off";
 /// What a report review must decide, alone or in a grouped turn.
 pub(super) const HANDOFF: &str = concat!(
     "Compare doneMeans with the evidence, not with the claim. ",
-    "If met, call task_update with the task number, its current revision, status done and a note with the small verified result, the checks and what stays unchecked, then summarize it for the owner. If stale, get task_list and use the latest revision. ",
-    "If a check is missing, send it back to the worker via task_send or propose a new worker for the same task. ",
+    "If met, call task_update with the task number, its current revision, status done and a note with the small verified result, the checks and what stays unchecked. That asks the owner to confirm, so summarize it, ask nothing else on it now and do not call it closed. If stale, get task_list and use the latest revision. ",
+    "If a check is missing, send it back to the worker: agent_assign with its name and the same task. task_send only reaches a worker that still works. ",
+    "If the worker failed or exited, read its last report and choose: retry with the same worker, a new worker for the same task, or ask the owner. Never leave it at failed. ",
     "If a choice is open, apply the decision rule: settle it from the original request when possible and state the assumption. ",
     "Otherwise call ask_owner with the same task number: context names the blocker, the closest feasible alternative and the trade-off, then one question with choices and one recommended. ",
     "A question the owner has not answered still stands: do not act on it, close its task or replace it unless the report changes the choice. ",
@@ -55,6 +57,9 @@ struct Review {
     /// The follow-up sent to this worker. A later report is new evidence.
     #[serde(default)]
     since: u64,
+    /// Why this report got no automatic review.
+    #[serde(default)]
+    why: Option<String>,
 }
 
 impl Follow {
@@ -73,6 +78,10 @@ impl Follow {
                         .as_ref()
                         .is_some_and(|a| a.tasks.contains(&task)),
                     paused: r.count >= CAP,
+                    waiting: r.fresh && r.count < CAP,
+                    reason: r.why.clone().or_else(|| {
+                        (!r.fresh && r.count > 0).then(|| "The last review left it open".into())
+                    }),
                 })
                 .collect(),
         }
@@ -339,6 +348,7 @@ impl Writer {
             .ok_or(STALE)?;
         r.count = 0;
         r.fresh = false;
+        r.why = None;
         self.launch_review(host, c, task, false)?;
         Ok((
             ChatReply::Changed {
@@ -346,6 +356,50 @@ impl Writer {
             },
             true,
         ))
+    }
+
+    /// Who an automatic review of this report runs as, or why it needs a person.
+    /// A device that started the worker reviews with its own rights only. Any other
+    /// worker was started on the desktop or by its default, so the desktop reviews.
+    fn ready_review(
+        &self,
+        host: &dyn Host,
+        book: &delegation::Book,
+        r: &Review,
+    ) -> Result<Context, &'static str> {
+        // Turning automatic turns off must not start one for an older report.
+        if self.wake.follow.off || r.grouped {
+            return Err(OFF);
+        }
+        if r.count >= CAP {
+            return Err("Three automatic reviews left it open");
+        }
+        if let Some(limit) = self.wake.limit(now()) {
+            return Err(limit);
+        }
+        let denied = "No permission for an automatic review";
+        let (_, by) = book.runs.get(&r.run).ok_or(denied)?;
+        let c = match by {
+            Some(device @ Principal::Device(..)) => {
+                let c = device.context(self);
+                if !host.terminal(&c) {
+                    return Err("The device that started this worker may not type in terminals");
+                }
+                c
+            }
+            _ => Principal::Desktop(scheduler::window(&self.space)).context(self),
+        };
+        if !host.current(&c, &manage(true)) {
+            return Err(denied);
+        }
+        let engine = self.selection.engine;
+        if !host.installed(&c, engine)
+            || !host.bridge_available()
+            || !host.policy(&c, engine).is_ok_and(|p| p.mcp)
+        {
+            return Err("The Coordinator agent or its task tools are unavailable");
+        }
+        Ok(c)
     }
 
     pub(super) fn delegated(&mut self, host: &dyn Host) -> Result<(), String> {
@@ -364,26 +418,21 @@ impl Writer {
             else {
                 return Ok(());
             };
-            // Turning automatic turns off must not start one for an older report.
-            let eligible = r.count < CAP && !r.grouped;
-            let by = book.runs.get(&r.run).and_then(|(_, by)| by.as_ref());
-            let c = by.map(|p| p.context(self));
-            let launch = c.filter(|c| {
-                eligible
-                    && !self.wake.follow.off
-                    && self.wake.limit(now()).is_none()
-                    && host.current(c, &manage(true))
-                    && host.installed(c, self.selection.engine)
-                    && host.bridge_available()
-                    && host.policy(c, self.selection.engine).is_ok_and(|p| p.mcp)
-            });
+            let ready = self.ready_review(host, &book, r);
+            let why = ready.as_ref().err().map(|why| String::from(*why));
             let r = self.wake.follow.tasks.get_mut(&id).ok_or(STALE)?;
             r.fresh = false;
-            r.count += u32::from(launch.is_some());
+            r.count += u32::from(ready.is_ok());
+            r.why = why;
             // Persist before accepting. A crash in the gap only leaves a manual action.
             self.wake.save(self)?;
-            if launch.is_some_and(|c| self.launch_review(host, c, id, true).is_ok()) {
-                return Ok(());
+            if let Ok(c) = ready {
+                if self.launch_review(host, c, id, true).is_ok() {
+                    return Ok(());
+                }
+                let r = self.wake.follow.tasks.get_mut(&id).ok_or(STALE)?;
+                r.why = Some("The review could not start".into());
+                self.wake.save(self)?;
             }
             self.notice(format!("Worker report for task #{id} not reviewed yet"))?;
         }

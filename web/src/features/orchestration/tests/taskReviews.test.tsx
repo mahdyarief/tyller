@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import type { ChatAction } from "@/core/bindings";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { OpenCoordinator } from "../coordinatorTab";
+import TasksPage from "../TasksPage";
+import type { Run, TaskItem, WorkerResult, WorkerSession } from "../WorkerPanel";
+import { coordinatorReply } from "./fixtures/coordinator";
+
+const api = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock("../coordinator-chat/chatRequest", () => ({ chatRequest: api.request }));
+vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: () => ({ value: undefined }) }));
+
+const review = { task: 2, seq: 8, reviewing: false, paused: false, waiting: false, reason: null };
+const NAME = "Continue with Coordinator";
+const calls = { focus: vi.fn(), openContinue: vi.fn(), openChat: vi.fn() };
+let pending: object[], chat: object, rights: object;
+beforeEach(() => {
+  vi.clearAllMocks();
+  pending = [review];
+  chat = {};
+  rights = {};
+  api.request.mockReset().mockImplementation(async (_scope: unknown, action: ChatAction) => {
+    if (action.kind !== "snapshot") return { kind: "changed" };
+    const reply = coordinatorReply();
+    return {
+      ...reply, access: { ...reply.access, rights: { ...reply.access.rights, ...rights } },
+      snapshot: { ...reply.snapshot, available: true, canAssign: true, readOnly: false, activeTurn: null, ...chat },
+      wake: { follow: { enabled: true, pending } },
+    };
+  });
+});
+afterEach(cleanup);
+
+function mount(change: Partial<TaskItem> = {}, catalog: WorkerResult = {}, live?: Run[]) {
+  const [task, setTask] = createSignal<TaskItem>({ id: 2, title: "Fix the page", status: "waiting", revision: 1,
+    runs: ["r"], setBy: "tyller", note: "Reported, coordinator checks it", ...change });
+  const session = {
+    key: "k", props: {}, scope: { spaceId: "a", activationEpoch: 1 }, busy: () => false, error: () => undefined,
+    runs: () => live ?? [{ runId: "r", tabId: 7, tabName: "page", provider: "codex", status: "complete", complete: true, revision: 1, report: "Two files changed" }],
+    catalog: () => ({ tasks: [task()], ...catalog }), confirmStop: () => undefined, continuing: () => undefined,
+    worktreeRoot: () => undefined, focus: calls.focus, openContinue: calls.openContinue,
+  } as unknown as WorkerSession;
+  render(() => <OpenCoordinator value={() => calls.openChat}><TasksPage session={session} /></OpenCoordinator>);
+  flush();
+  return setTask;
+}
+
+it("asks the Coordinator from the task card and then shows the running review", async () => {
+  mount();
+  const button = await screen.findByRole("button", { name: NAME });
+  expect(screen.getByText("Not reviewed yet.")).toBeTruthy();
+  expect(screen.queryByText("Reported, coordinator checks it")).toBeNull();
+  expect(screen.getByRole("button", { name: "View result" })).toBeTruthy();
+  pending = [{ ...review, reviewing: true }];
+  fireEvent.click(button);
+  expect(await screen.findByText("Coordinator reviewing…")).toBeTruthy();
+  expect(api.request).toHaveBeenCalledWith(expect.anything(), { kind: "continueWorker", task: 2, seq: 8, generation: 1 });
+  expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+});
+
+it.each<[string, object, object, string, "ready" | "disabled" | "none"]>([
+  ["the host names a reason", { reason: "Hourly limit reached" }, {}, "Not reviewed yet. Hourly limit reached.", "ready"],
+  ["three tries were made", { paused: true }, {}, "Not reviewed yet. Automatic reviews paused after three tries.", "ready"],
+  ["an automatic review follows", { waiting: true }, {}, "Coordinator reviews it next.", "none"],
+  ["another reply runs", {}, { activeTurn: "t" }, "Not reviewed yet. The Coordinator is busy with another reply.", "disabled"],
+  ["this person may not assign", {}, { canAssign: false }, "Not reviewed yet.", "none"],
+])("explains the card when %s", async (_, change, snapshot, note, action) => {
+  pending = [{ ...review, ...change }];
+  chat = snapshot;
+  mount();
+  expect(await screen.findByText(note)).toBeTruthy();
+  const button = screen.queryByRole<HTMLButtonElement>("button", { name: NAME });
+  expect(!!button).toBe(action !== "none");
+  if (button) expect(button.disabled).toBe(action === "disabled");
+});
+
+it("says when the review could not start, and lets the person try again", async () => {
+  mount();
+  const button = await screen.findByRole("button", { name: NAME });
+  api.request.mockRejectedValueOnce(new Error("turn_busy"));
+  fireEvent.click(button);
+  expect(await screen.findByText("Could not start the review. Try again.")).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: NAME }).disabled).toBe(false));
+});
+
+it("reads nothing while no task waits, and hides the action once the task is done", async () => {
+  const setTask = mount({ status: "in_progress" });
+  await new Promise((done) => setTimeout(done, 20));
+  expect(api.request).not.toHaveBeenCalled();
+  setTask((task) => ({ ...task, status: "waiting", revision: 2 }));
+  flush();
+  await screen.findByRole("button", { name: NAME });
+  setTask((task) => ({ ...task, status: "done", revision: 3 }));
+  flush();
+  expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+});
+
+const gone = (state: string, more: object = {}): WorkerResult => ({ finished: [{ taskId: "r", state, ...more }] });
+const worker = (change: Partial<Run>): Run[] => [{ runId: "r", tabName: "page", provider: "codex", status: "running", revision: 1, canTakeover: false, ...change }];
+it.each<[string, Partial<TaskItem>, WorkerResult, Run[], string, keyof typeof calls]>([
+  ["reported, with no review open", {}, {}, worker({ status: "complete", complete: true }), "Continue with a new worker", "openContinue"],
+  ["needs you without a question", { status: "needs_you", note: "Check it" }, gone("done"), [], "Continue with a new worker", "openContinue"],
+  ["stopped", { note: "Stopped" }, gone("stopped"), [], "Continue with a new worker", "openContinue"],
+  ["ended", { note: "Ended" }, gone("ended"), [], "Continue with a new worker", "openContinue"],
+  ["failed, with its tab open", { note: "Failed" }, {}, worker({ status: "failed", tabId: 7 }), "Open tab", "focus"],
+  ["failed and gone", { note: "Failed" }, gone("failed"), [], "Open Coordinator", "openChat"],
+  ["resumable after a restart", { note: "Open the worker tab" }, gone("unknown", { tabId: 9 }), [], "Open tab", "focus"],
+  ["still connected", { note: "Reconnected" }, {}, worker({ tabId: 7 }), "Open tab", "focus"],
+])("gives a task that is %s one clear action", async (_, task, catalog, live, name, call) => {
+  pending = [];
+  mount(task, { canStart: true, ...catalog }, live);
+  const button = await screen.findByRole("button", { name });
+  expect(screen.queryByText(/^Review (task|result)$/)).toBeNull();
+  expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+  fireEvent.click(button);
+  expect(calls[call]).toHaveBeenCalledOnce();
+});
+
+it("offers a new worker only after it knows that no review is open", async () => {
+  mount({}, { canStart: true });
+  expect(screen.queryByRole("button", { name: "Continue with a new worker" })).toBeNull();
+  await screen.findByRole("button", { name: NAME });
+  expect(screen.queryByRole("button", { name: "Continue with a new worker" })).toBeNull();
+});

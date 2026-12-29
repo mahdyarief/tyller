@@ -26,3 +26,13 @@ export function readLink(text: string, here?: GithubRepo): TaskLink {
   if (id) return link(kind as TaskLink["kind"], id, { host, owner, name });
   return text.startsWith("#") ? link("pull", text.slice(1), here) : link("commit", text, here);
 }
+
+/** The few links a closed row has room for: pull requests first, then the newest commits. */
+export function mainLinks(links: readonly string[], room = 3) {
+  const isPull = (text: string) => readLink(text).kind === "pull";
+  const newest = [...links].reverse();
+  const kept = new Set(
+    [...newest.filter(isPull), ...newest.filter((text) => !isPull(text))].slice(0, room),
+  );
+  return links.filter((text) => kept.has(text));
+}

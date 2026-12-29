@@ -25,8 +25,20 @@ impl Drop for Timer {
     }
 }
 
-pub(super) fn remember(app: &AppHandle) {
+pub(crate) fn remember(app: &AppHandle) {
     let _ = APP.set(app.clone());
+}
+
+/// The desktop window that shows the Space now. `Host::current` still checks it.
+/// The app is handed over at boot, so this is the main window only in tests.
+pub(super) fn window(space: &SpaceKey) -> String {
+    APP.get()
+        .and_then(|app| {
+            app.state::<WorkspaceService>()
+                .with_session(|s| Ok(local_root(&s.model, &space.id)?.0.window().to_owned()))
+                .ok()
+        })
+        .unwrap_or_else(|| "main".into())
 }
 
 fn timer(id: String, key: (u64, u64)) -> Timer {

@@ -165,7 +165,6 @@ impl Tasks {
                 task.report.get_or_insert_with(|| {
                     "Check the worker terminal before restarting this task.".into()
                 });
-                task.pane = None;
             }
         }
         entries.retain(|task| {

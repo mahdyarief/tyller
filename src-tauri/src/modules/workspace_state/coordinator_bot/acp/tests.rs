@@ -160,6 +160,7 @@ fn private_bridge_and_chat_only_stream_the_same_text() {
         let mut s = session(mode);
         if mode == "bridge" {
             assert!(matches!(s.next(WAIT), Ok(Some(Event::Activity("tool")))));
+            assert!(matches!(s.next(WAIT), Ok(Some(Event::Step { .. }))));
         }
         assert!(matches!(
             s.next(WAIT),
@@ -204,6 +205,7 @@ fn additional_engines_require_model_confirmation_and_refuse_client_tools() {
     ] {
         let mut s = for_engine(engine, "bridge", model);
         assert!(matches!(s.next(WAIT), Ok(Some(Event::Activity("tool")))));
+        assert!(matches!(s.next(WAIT), Ok(Some(Event::Step { .. }))));
         assert!(matches!(
             s.next(WAIT),
             Ok(Some(Event::Activity("thinking")))

@@ -107,7 +107,7 @@ function Card(props: {
             </Show>
           </p>
         </Show>
-        <TaskLinks task={task()} folder={props.card.space.folder} />
+        <TaskLinks short task={task()} folder={props.card.space.folder} />
         <div class="flex min-w-0 items-center gap-1.5">
           <span
             data-tone={task().attention}

@@ -129,6 +129,7 @@ mod tests {
                 text,
                 partial: true,
                 truncated: false,
+                shape: None,
             },
         }
     }
@@ -213,6 +214,48 @@ mod tests {
         }
         println!("15360 answer bytes, 120 replies: {before} -> {after}");
         assert!(after < before / 10);
+    }
+
+    #[test]
+    fn a_shape_describes_the_rebuilt_text_not_the_suffix() {
+        let mut windows = Windows::default();
+        let mut first = reply(1, 1);
+        windows.encode(&mut first, None);
+        let ChatReply::Snapshot { cursor, .. } = first else {
+            panic!()
+        };
+        let mut settled = reply(2, 1);
+        let ChatReply::Snapshot { snapshot, .. } = &mut settled else {
+            panic!()
+        };
+        let saved = ReplyShape {
+            version: ReplyShape::VERSION,
+            total: 1,
+            steps: vec![],
+            answer: Some(ReplyRange {
+                start: 200,
+                end: 256,
+            }),
+        };
+        let last = &mut snapshot.page.records.last_mut().unwrap().item;
+        if let ChatItem::Assistant { partial, shape, .. } = last {
+            *partial = false;
+            *shape = Some(saved.clone());
+        }
+        windows.encode(&mut settled, cursor.as_deref());
+        let ChatReply::Snapshot {
+            snapshot,
+            delta: Some(delta),
+            ..
+        } = settled
+        else {
+            panic!()
+        };
+        assert_eq!(delta.prefix, Some((50, 51)));
+        assert!(
+            matches!(&snapshot.page.records[0].item, ChatItem::Assistant { text, shape, .. }
+                if text.len() == 128 && shape.as_ref() == Some(&saved))
+        );
     }
 
     #[test]

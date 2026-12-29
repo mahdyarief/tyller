@@ -8,6 +8,7 @@ struct Fake {
     unavailable: AtomicBool,
     revoked: AtomicBool,
     manage_revoked: AtomicBool,
+    typing: Mutex<Vec<String>>,
     starts: AtomicUsize,
     started: Option<std::sync::mpsc::Sender<()>>,
     tasks: Mutex<Vec<serde_json::Value>>,
@@ -30,6 +31,12 @@ impl Stream for StreamEnd {
     }
 }
 impl Host for Fake {
+    fn terminal(&self, c: &Context) -> bool {
+        match &c.caller {
+            Caller::Desktop(_) => true,
+            Caller::Browser(s) => self.typing.lock().unwrap().contains(&s.device_id),
+        }
+    }
     fn available(&self, _: ChatEngine) -> bool {
         !self.unavailable.load(SeqCst)
     }

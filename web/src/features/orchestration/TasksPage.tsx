@@ -10,6 +10,7 @@ import { createTaskEntries } from "./taskEntries";
 import type { TasksPageProps } from "./taskListState";
 import { createTaskListState, rowKey } from "./taskListState";
 import { maintainTaskOrder } from "./taskOrder";
+import { createTaskReviews } from "./taskReviews";
 import type { TaskItem, TaskStatus } from "./WorkerPanel";
 import WorkerWorktrees from "./WorkerWorktrees";
 
@@ -20,6 +21,7 @@ export default function TasksPage(props: TasksPageProps) {
   const taskState: ReturnType<typeof createTaskListState> = createTaskListState(props);
   const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, loadOlder, loadingOlder, olderError, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
   maintainTaskOrder(taskState);
+  const review = createTaskReviews(session);
   const taskEntries: ReturnType<typeof createTaskEntries> = createTaskEntries(taskState);
   const { needsSpoken, entries, toggleOpened, openRow, setMenuOpen } = taskEntries;
 
@@ -166,6 +168,7 @@ export default function TasksPage(props: TasksPageProps) {
                     <TaskItemRow
                       task={entry().task!}
                       session={session}
+                      review={review(entry().task!)}
                       now={now}
                       opened={opened().has(entry().task!.id)}
                       onToggleOpened={() => toggleOpened(entry().task!.id)}

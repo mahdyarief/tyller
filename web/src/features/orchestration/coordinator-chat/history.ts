@@ -3,14 +3,8 @@ import type {
   ChatPage_Serialize,
   ChatRecord_Serialize,
   ChatSnapshot_Serialize,
-  FollowReview,
+  ReplyShape_Serialize,
 } from "@/core/bindings";
-
-export function resumeAction(target: string | FollowReview, generation: number) {
-  return typeof target === "string"
-    ? { kind: "continueReply" as const, turn: target, generation }
-    : { kind: "continueWorker" as const, task: target.task, seq: target.seq, generation };
-}
 
 export const turnStatus = {
   accepted: "Waiting",
@@ -136,6 +130,17 @@ export function visible(records: ChatRecord_Serialize[]) {
   );
 }
 
+/** The task of a turn. The host writes `auto` for one it made, or why it could not. */
+type Tracked = { task?: number; auto?: boolean; untracked?: string };
+
+function receipt(item: ChatItem_Serialize): Tracked | undefined {
+  if (item.kind !== "effectEnded" || !item.receipt) return;
+  try {
+    const value = JSON.parse(item.receipt);
+    if (item.success ? Number.isInteger(value?.task) : typeof value?.untracked === "string") return value;
+  } catch { /* Older tools may have plain text receipts. */ }
+}
+
 type RecordItem = ChatRecord_Serialize;
 type Worker = Extract<ChatItem_Serialize, { kind: "worker" }>;
 type Turn = Extract<ChatItem_Serialize, { kind: "turn" }>;
@@ -150,6 +155,9 @@ export type HistoryEntry = {
   images?: string[];
   mindMap?: Extract<ChatItem_Serialize, { kind: "mindMap" }>;
   answer?: string[];
+  /** Everything the agent wrote. Set only with a valid `shape`. */
+  written?: string;
+  shape?: ReplyShape_Serialize;
   needsWorkers?: boolean;
   partial?: boolean;
   truncated?: boolean;
@@ -160,6 +168,7 @@ export type HistoryEntry = {
   answeredAt?: number;
   previousFailure?: boolean;
   continued?: boolean;
+  tracked?: Tracked;
   worker?: Worker;
   title?: string;
   status?: string;
@@ -200,6 +209,15 @@ function updateTask(row: HistoryEntry, item: Worker) {
   }
 }
 
+/** Offsets must fit the text they came with. Otherwise the whole text is shown. */
+function fits({ version, total, steps, answer }: ReplyShape_Serialize, text: string) {
+  if (version !== 1 || !Array.isArray(steps) || !(total >= steps.length)) return false;
+  const marks = steps.map(({ at }) => at);
+  const ordered = (list: number[]) =>
+    list.every((at, i) => Number.isInteger(at) && at >= (list[i - 1] ?? 0) && at <= text.length);
+  return ordered(marks) && (!answer || ordered([answer.start, answer.end]));
+}
+
 // Keep the same DOM key across cumulative text batches and worker retries.
 export function rows(records: RecordItem[]) {
   const groups = new Map<string, HistoryEntry>();
@@ -210,10 +228,13 @@ export function rows(records: RecordItem[]) {
       taskByRun.set(item.run, item.task);
   }
   const asks = new Map<string, NonNullable<HistoryEntry["ask"]>>();
+  const tracked = new Map<string, Tracked>();
   let lastTurn: HistoryEntry | undefined;
   let interrupted: HistoryEntry | undefined;
   for (const record of visible(records)) {
     const { seq, item, turn } = record;
+    const bound = receipt(item);
+    if (turn && bound) tracked.set(turn, bound);
     if (record.source === "tool" && item.kind === "effectEnded" && ["task_update", "ask_owner"].includes(item.operation) && item.success && item.receipt) {
       try {
         const ask = JSON.parse(item.receipt);
@@ -259,6 +280,8 @@ export function rows(records: RecordItem[]) {
         row.answer ??= [];
         row.answer.push(item.text);
       }
+      const whole = (row.answer?.length ?? 0) < 2;
+      row.shape = item.shape && whole && fits(item.shape, item.text) ? item.shape : undefined;
       row.partial = item.partial;
       row.truncated ||= item.truncated;
       if (item.partial && !row.state) row.state = "running";
@@ -278,6 +301,7 @@ export function rows(records: RecordItem[]) {
       row.events.push(record);
   }
   for (const row of result) {
+    row.tracked = tracked.get(row.record.turn ?? "");
     if (row.state === "failed" || row.state === "uncertain" || row.state === "cancelled")
       row.previousFailure = row !== (row.state === "uncertain" ? interrupted : lastTurn);
     if (row.answer) {
@@ -288,6 +312,12 @@ export function rows(records: RecordItem[]) {
           (row.state === "completed" || !row.state);
         row.answer = [text.replace(marker, "")];
       }
+    }
+    if (row.shape) {
+      const { answer } = row.shape;
+      row.written = row.answer?.join("") ?? "";
+      const final = answer ? row.written.slice(answer.start, answer.end) : "";
+      row.answer = final ? [final] : undefined;
     }
   }
   return result;

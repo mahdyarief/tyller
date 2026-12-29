@@ -6,7 +6,7 @@ pub(in super::super) use look::look;
 mod scheduler;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
-pub(crate) use scheduler::{permissions_changed, shutdown};
+pub(crate) use scheduler::{permissions_changed, remember, shutdown};
 pub(in super::super::super) use scheduler::{report, signal};
 
 pub(super) fn finish(
@@ -193,8 +193,20 @@ impl State {
     }
     pub(super) fn status(&self, host: &dyn Host, c: &Context, engine: ChatEngine) -> WakeStatus {
         let time = now();
+        let mut follow = self.follow.status();
+        let held = if self.owner.is_some() {
+            self.paused.clone()
+        } else {
+            self.follow.off.then(|| follow::OFF.into())
+        };
+        if held.is_some() {
+            for r in follow.pending.iter_mut().filter(|r| r.waiting) {
+                r.waiting = false;
+                r.reason.clone_from(&held);
+            }
+        }
         WakeStatus {
-            follow: Some(self.follow.status()),
+            follow: Some(follow),
             look: Some(self.look.status(host, engine)),
             enabled: self.owner.is_some(),
             hourly: self.hourly,

@@ -4,7 +4,7 @@ import { SuggestionList } from "./SuggestionList";
 import { taskLiveRun, taskNewestRun } from "./TaskItemRow";
 import { attentionOf, rankSuggestions, type SuggestionSource } from "./taskSuggestions";
 import type { TaskItem, WorkerSession } from "./WorkerPanel";
-import { waitingLabel } from "./waitingLabel";
+import { REVIEW, waitingLabel } from "./waitingLabel";
 
 /** What a dismissal of this reason is about; the board gets the same text from the host. */
 function evidenceOf(session: WorkerSession, task: TaskItem, attention?: Attention) {
@@ -29,7 +29,7 @@ function sourceOf(session: WorkerSession, task: TaskItem): SuggestionSource {
   const run = taskNewestRun(task, session.runs());
   const live = taskLiveRun(task, session.runs());
   const ended = session.catalog()?.finished?.find((item) => item.taskId === task.runs?.at(-1));
-  const attention = attentionOf(task, waitingLabel(task, run, ended?.state) === "Done");
+  const attention = attentionOf(task, waitingLabel(task, run, ended?.state) === REVIEW);
   return {
     space: session.scope.spaceId,
     task,

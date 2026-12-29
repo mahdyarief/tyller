@@ -119,6 +119,7 @@ pub(super) mod receipts;
 mod replay;
 pub(super) mod restart;
 mod search;
+mod split;
 #[cfg(test)]
 mod tests;
 

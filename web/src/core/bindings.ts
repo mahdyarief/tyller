@@ -277,7 +277,8 @@ export const commands = {
 	taskProjectConfig: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectConfig_Serialize>("task_project_config", { repoRoot, workspace }, options),
 	taskWorktreeList: (repoRoot: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskRecord_Serialize[]>("task_worktree_list", { repoRoot, workspace }, options),
 	taskWorktreeInventory: (repoRoot: string, options?: InvokeOptions) => __TAURI_INVOKE<AssignmentRow_Serialize[]>("task_worktree_inventory", { repoRoot }, options),
-	taskWorktreeView: (repoRoot: string, spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeCard_Serialize[]>("task_worktree_view", { repoRoot, spaceId }, options),
+	/**  `None` when the folder is not a Git repository, so nothing can be isolated. */
+	taskWorktreeView: (repoRoot: string, spaceId: string, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeCard_Serialize[] | null>("task_worktree_view", { repoRoot, spaceId }, options),
 	taskWorktreeAction: (repoRoot: string, spaceId: string, request: TreeRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<WorktreeRemoveReport_Serialize | null>("task_worktree_action", { repoRoot, spaceId, request }, options),
 	taskWorktreeCreate: (repoRoot: string, request: TaskCreateRequest_Deserialize, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskCreated_Serialize>("task_worktree_create", { repoRoot, request, workspace }, options),
 	taskWorktreePrepareArchive: (repoRoot: string, taskId: string, workspace: WorkspaceEnv | null, options?: InvokeOptions) => __TAURI_INVOKE<TaskArchive_Serialize>("task_worktree_prepare_archive", { repoRoot, taskId, workspace }, options),
@@ -1010,9 +1011,9 @@ export type ChatHit = {
 
 export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 
-export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; context?: TurnContext_Deserialize | null; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
+export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean; shape?: ReplyShape_Deserialize | null } | { kind: "turn"; context?: TurnContext_Deserialize | null; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
 
-export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; context?: TurnContext_Serialize; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
+export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean; shape?: ReplyShape_Serialize } | { kind: "turn"; context?: TurnContext_Serialize; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
 
 export type ChatModel = ChatModel_Serialize | ChatModel_Deserialize;
 
@@ -1835,16 +1836,40 @@ export type FolderTurns_Serialize = {
 	lastUndo: LastUndo | null,
 };
 
-export type FollowReview = {
+export type FollowReview = FollowReview_Serialize | FollowReview_Deserialize;
+
+export type FollowReview_Deserialize = {
 	task: number,
 	seq: number,
 	reviewing: boolean,
 	paused: boolean,
+	/**  An automatic review follows without a click. */
+	waiting: boolean,
+	/**  Why no automatic review follows, when known. */
+	reason?: string | null,
 };
 
-export type FollowStatus = {
+export type FollowReview_Serialize = {
+	task: number,
+	seq: number,
+	reviewing: boolean,
+	paused: boolean,
+	/**  An automatic review follows without a click. */
+	waiting: boolean,
+	/**  Why no automatic review follows, when known. */
+	reason: string | null,
+};
+
+export type FollowStatus = FollowStatus_Serialize | FollowStatus_Deserialize;
+
+export type FollowStatus_Deserialize = {
 	enabled: boolean,
-	pending: FollowReview[],
+	pending: FollowReview_Deserialize[],
+};
+
+export type FollowStatus_Serialize = {
+	enabled: boolean,
+	pending: FollowReview_Serialize[],
 };
 
 export type FrontendResponse = FrontendResponse_Serialize | FrontendResponse_Deserialize;
@@ -3440,6 +3465,46 @@ export type RemoveBlocker = "locked" | "dirty" | "unmerged" | "dirtyIndex" | "ed
  */
 "inconclusive";
 
+export type ReplyRange = {
+	start: number,
+	end: number,
+};
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape = ReplyShape_Serialize | ReplyShape_Deserialize;
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape_Deserialize = {
+	version: number,
+	/**  All tool starts, including those past the listed ones. */
+	total: number,
+	steps: ReplyStep[],
+	/**  Null when nothing was written after the last tool. */
+	answer?: ReplyRange | null,
+};
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape_Serialize = {
+	version: number,
+	/**  All tool starts, including those past the listed ones. */
+	total: number,
+	steps: ReplyStep[],
+	/**  Null when nothing was written after the last tool. */
+	answer: ReplyRange | null,
+};
+
 export type ReplyStats = ReplyStats_Serialize | ReplyStats_Deserialize;
 
 export type ReplyStats_Deserialize = {
@@ -3458,6 +3523,13 @@ export type ReplyStats_Serialize = {
 	/**  Everything the provider counted: input, cache reads and writes, output. */
 	total?: number,
 	modelMs?: number,
+};
+
+/**  `label` is a name the host knows, never an argument or a title. */
+export type ReplyStep = {
+	label: string,
+	/**  The step started after the text before this offset. */
+	at: number,
 };
 
 export type ResourceUsage = ResourceUsage_Serialize | ResourceUsage_Deserialize;
@@ -4717,7 +4789,7 @@ export type WaitingReason = "permission" | "input" | "idle" | "elicitation" | "a
 export type WakeStatus = WakeStatus_Serialize | WakeStatus_Deserialize;
 
 export type WakeStatus_Deserialize = {
-	follow?: FollowStatus | null,
+	follow?: FollowStatus_Deserialize | null,
 	look?: LookStatus_Deserialize | null,
 	enabled: boolean,
 	hourly: number,
@@ -4729,7 +4801,7 @@ export type WakeStatus_Deserialize = {
 };
 
 export type WakeStatus_Serialize = {
-	follow?: FollowStatus | null,
+	follow?: FollowStatus_Serialize | null,
 	look?: LookStatus_Serialize | null,
 	enabled: boolean,
 	hourly: number,

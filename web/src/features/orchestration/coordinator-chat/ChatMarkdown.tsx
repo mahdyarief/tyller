@@ -53,6 +53,19 @@ export function renderChatText(box: HTMLElement, text: string, signal: AbortSign
   }
 }
 
+const prose = "min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_ol]:list-decimal [&_ol]:pl-8 [&_ul]:list-disc [&_ul]:pl-6 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_th]:border [&_td]:px-2 [&_th]:px-2 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[1.05em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold";
+
+/** The same Markdown without its own copy button. */
+export function ChatProse(props: { text: string }) {
+  let box!: HTMLDivElement;
+  createEffect(() => props.text, (text) => {
+    const controller = new AbortController();
+    renderChatText(box, text, controller.signal, true);
+    return () => controller.abort();
+  });
+  return <div ref={box} class={prose} />;
+}
+
 export function ChatMarkdown(props: { text: string; report?: boolean }) {
   let box!: HTMLDivElement;
   const [expanded, setExpanded] = createSignal(false);
@@ -110,7 +123,7 @@ export function ChatMarkdown(props: { text: string; report?: boolean }) {
       <div
         ref={box}
         class={
-          "min-w-0 max-w-full space-y-1.5 [overflow-wrap:anywhere] [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-2 [&_ol]:list-decimal [&_ol]:pl-8 [&_ul]:list-disc [&_ul]:pl-6 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:whitespace-pre [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_th]:border [&_td]:px-2 [&_th]:px-2 [&_:is(h1,h2,h3,h4,h5,h6)]:text-[1.05em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold" +
+          prose +
           (long() && !expanded() ? " max-h-24 overflow-hidden" : "")
         }
       />

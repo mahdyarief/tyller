@@ -215,13 +215,14 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     cause.filter(|_| stopped == Ok(false)).map(Into::into),
                 ),
             };
-            let reason = match state {
-                // A mark is optional: failing to work it out must not lose the reply.
-                TurnState::Completed if !job.automatic && job.review.is_none() => w
-                    .untracked(&job, &output.visible_text(false), output.edited)
-                    .unwrap_or_default(),
-                _ => reason,
-            };
+            if matches!(state, TurnState::Completed | TurnState::Uncertain) {
+                let interrupted = state == TurnState::Uncertain;
+                let text = output.visible_text(false);
+                // Tracking must not lose the reply.
+                if let Err(error) = w.track(&*host, &job, &text, &output.work, interrupted) {
+                    log::warn!("Could not track a Coordinator request: {error}");
+                }
+            }
             let next = (state == TurnState::Completed)
                 .then(|| w.next_step(&job.key, output.offer()))
                 .flatten();
@@ -334,9 +335,15 @@ fn pump(
                 phase = Some("working");
                 started = true
             }
-            Ok(Some(Event::Activity(name))) if started => phase = Some(name),
+            Ok(Some(Event::Activity(name))) if started => {
+                // A tool the host has no name for.
+                if name == "tool" {
+                    output.work.tool(name);
+                }
+                phase = Some(name)
+            }
             Ok(Some(Event::Tool(name))) if started => {
-                output.edited |= tracking::edits(name);
+                output.work.tool(name);
                 tool = format!("tool:{name}");
                 phase = Some(&tool);
             }
@@ -346,6 +353,8 @@ fn pump(
             Ok(Some(Event::FinalText { item, text })) if started => {
                 output.update(item, text, true)?
             }
+            Ok(Some(Event::Step { id, label })) if started => output.step(id, label),
+            Ok(Some(Event::Phase { item, answer })) if started => output.phase(&item, answer),
             Ok(Some(Event::Ended(outcome))) => return Ok(outcome),
             Ok(None) => (),
             Err(e)
@@ -380,108 +389,11 @@ fn pump(
     }
 }
 
-#[derive(Default)]
-struct Output {
-    thread: Option<String>,
-    items: Vec<(String, String, bool)>,
-    dirty: bool,
-    edited: bool,
-    bytes: usize,
-}
-
-impl Output {
-    fn update(&mut self, id: String, text: String, done: bool) -> Result<(), String> {
-        let index = match self.items.iter().position(|entry| entry.0 == id) {
-            Some(i) => i,
-            None if self.items.len() < 1024 => {
-                self.items.push((id, String::new(), false));
-                self.items.len() - 1
-            }
-            None => return Err(BLOCKED.into()),
-        };
-        let (_, body, finalized) = &mut self.items[index];
-        if !*finalized {
-            if done {
-                self.bytes -= body.len();
-                body.clear();
-            }
-            self.bytes += text.len();
-            if self.bytes > SEGMENT_BYTES {
-                return Err(BLOCKED.into());
-            }
-            body.push_str(&text);
-            *finalized = done;
-            self.dirty = true;
-        }
-        Ok(())
-    }
-
-    fn offer(&self) -> Option<&str> {
-        next_step::split(&self.items.last()?.1, false).1
-    }
-
-    fn visible_text(&self, partial: bool) -> String {
-        let text = self
-            .items
-            .iter()
-            .map(|(_, body, done)| {
-                // A following delta can turn the last word into a credential.
-                if partial && !done {
-                    ChatItem::streaming_text(body)
-                } else {
-                    body.as_str()
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        let (text, _) = next_step::split(&text, partial);
-        if text.trim().is_empty() && partial {
-            "…".to_owned()
-        } else {
-            ChatItem::redact_answer(text)
-        }
-    }
-
-    fn write(&mut self, w: &mut Writer, turn: &str, partial: bool) -> Result<(), String> {
-        if self.items.is_empty() || partial && !self.dirty {
-            return Ok(());
-        }
-        w.append(
-            Some(turn),
-            ChatItem::Assistant {
-                batch: Some(w.change.revision + 1),
-                text: self.visible_text(partial),
-                partial,
-                truncated: false,
-            },
-            if partial {
-                Durability::Checkpoint
-            } else {
-                Durability::Sync
-            },
-        )?;
-        self.dirty = false;
-        Ok(())
-    }
-}
-
-#[test]
-fn checkpoints_never_publish_unfinished_credentials() {
-    assert_eq!(ChatItem::streaming_text("visible"), "visible");
-    assert_eq!(ChatItem::streaming_text("Bearer xyz"), "Bearer ");
-    let mut output = Output::default();
-    for chunk in ["before sk-", "abc", "defghij", " after "] {
-        output.update("a".into(), chunk.into(), false).unwrap();
-        let checkpoint = output.visible_text(true);
-        assert!(checkpoint.starts_with("before "));
-        assert!(!checkpoint.contains("sk-"));
-    }
-    output.update("b".into(), "second".into(), false).unwrap();
-    assert_eq!(
-        output.visible_text(false),
-        "before [Sensitive output withheld] after \n\nsecond"
-    );
-}
-
 mod activity;
 use activity::activity;
+mod output;
+#[cfg(all(test, unix))]
+pub(in super::super) use output::settle;
+#[cfg(test)]
+mod steps_tests;
+use output::Output;

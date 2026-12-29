@@ -137,7 +137,7 @@ it.each([
   ["manual", "Needs attention"],
   ["question", "Question"],
   ["failed", "Failed"],
-  ["complete", "Done"],
+  ["complete", "Finished"],
   ["exit", "Worker exited without a report"],
   ["person", "Stopped"],
 ])("shows worker state %s without re-sending", (status, label) => {
@@ -185,35 +185,38 @@ it.each([
   }
 });
 
-it("shows a manual continuation only when a report is pending without a review", () => {
-  const resume = vi.fn();
+it("tells in chat that a report is unreviewed and leaves the action to the task card", () => {
   const [reviewing, set] = createSignal(true);
+  const openChatTask = vi.fn();
+  const session = {
+    props: { openChatTask }, runs: () => [],
+    catalog: () => ({ tasks: [{ id: 1, title: "Oak", status: "waiting", revision: 1, runs: ["a"] }] }),
+  } as unknown as WorkerSession;
   const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
   render(() => (
-    <TaskCard
-      resume={resume}
-      review={{ seq: 8, task: 1, paused: true, reviewing: reviewing() }}
-      row={{
-        worker,
-        seq: 1,
-        record: record(1, ""),
-        events: [],
-        report: "**Oak**",
-      }}
-    />
+    <TaskCard session={session} review={{ seq: 8, task: 1, paused: true, waiting: false, reason: null, reviewing: reviewing() }}
+      row={{ worker, seq: 1, record: record(1, ""), events: [], report: "**Oak**" }} />
   ));
   expect(screen.getByText("Coordinator reviewing…")).toBeTruthy();
-  expect(screen.queryByText("Continue with Coordinator")).toBeNull();
   set(false);
   flush();
   expect(screen.getByText(/reviews paused/)).toBeTruthy();
-  fireEvent.click(screen.getByText("Continue with Coordinator"));
-  expect(resume).toHaveBeenCalledWith({
-    seq: 8,
-    task: 1,
-    paused: true,
-    reviewing: false,
-  });
+  expect(screen.queryByRole("button", { name: /Coordinator/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open task" }));
+  expect(openChatTask).toHaveBeenCalledWith(1);
+});
+
+it.each([
+  [{ waiting: true, reason: null }, "Coordinator reviews it next."],
+  [{ waiting: false, reason: "Hourly limit reached" }, "Not reviewed yet. Hourly limit reached."],
+  [{ waiting: false, reason: null }, "Not reviewed yet."],
+])("says in chat what happens to a report", (state, text) => {
+  const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
+  render(() => (
+    <TaskCard review={{ seq: 8, task: 1, paused: false, reviewing: false, ...state }}
+      row={{ worker, seq: 1, record: record(1, ""), events: [] }} />
+  ));
+  expect(screen.getByText(text)).toBeTruthy();
 });
 
 it("uses only host-confirmed silence and clears the banner on resumed output", () => {

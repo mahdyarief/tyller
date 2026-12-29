@@ -3,13 +3,14 @@ import { Button } from "@/ui/button";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { startReason } from "../StartWait";
 import { TaskPill, workerLabel } from "../TaskPill";
+import { reviewNote } from "../taskReviews";
 import type {
   FinishedTask,
   Run,
   TaskItem,
   WorkerSession,
 } from "../WorkerPanel";
-import { waitingLabel } from "../waitingLabel";
+import { finishedLabel, waitingLabel } from "../waitingLabel";
 import { quietWorker, workerStatus } from "../workerStatus";
 import { ChatMarkdown } from "./ChatMarkdown";
 import type { HistoryEntry } from "./history";
@@ -47,7 +48,6 @@ function taskStatus(
 
 export type ReviewProps = {
   review?: import("@/core/bindings").FollowReview;
-  resume?: (review: import("@/core/bindings").FollowReview) => void;
 };
 const [tick, setTick] = createSignal(Date.now());
 let subscribers = 0;
@@ -113,7 +113,7 @@ export function TaskCard(
         row.title ||
         "Worker task",
       provider: props.agents?.find((a) => a.id === provider)?.label ?? provider,
-      status: waiting ?? workerLabel(status),
+      status: waiting ?? (status === "done" ? finishedLabel(task) : workerLabel(status)),
       closed: !!end || !!finished || (same && row.exited),
     };
   });
@@ -166,14 +166,6 @@ export function TaskCard(
       </div>
       <p class="text-koma-dim empty:hidden">
         {compact() ? "" : meta()}
-        <Show
-          when={
-            current().task?.status === "waiting" && current().status === "Done"
-          }
-        >
-          {" "}
-          · Task awaiting review
-        </Show>
       </p>
       <Show
         when={
@@ -184,29 +176,7 @@ export function TaskCard(
         }
       >
         {(r) => (
-          <Show
-            when={r().reviewing}
-            fallback={
-              <>
-                <p>
-                  {r().paused
-                    ? "Automatic reviews paused. Continue?"
-                    : "Report received. Not reviewed yet."}
-                </p>
-                <Show when={props.resume}>
-                  <Button
-                    class="self-start"
-                    size="sm"
-                    onClick={() => props.resume?.(r())}
-                  >
-                    Continue with Coordinator
-                  </Button>
-                </Show>
-              </>
-            }
-          >
-            <p role="status">Coordinator reviewing…</p>
-          </Show>
+          <p role="status" class="text-koma-dim">{reviewNote(r())}</p>
         )}
       </Show>
       <Show when={current().attention}>

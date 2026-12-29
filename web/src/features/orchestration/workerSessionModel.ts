@@ -239,6 +239,8 @@ export type FinishedTask = {
   artifact?: string;
   startedAt?: number;
   endedAt?: number;
+  /** Only for a worker lost in a restart whose tab is still open. */
+  tabId?: number;
   reach?: Reach;
   /** Only told for a stop by the coordinator. */
   stoppedBy?: "coordinator";

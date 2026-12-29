@@ -62,3 +62,11 @@ it("hides everything when access is lost or the list is gone", () => {
   flush();
   expect(strip()).toBeNull();
 });
+
+it("suggests a reported result that nobody has reviewed", () => {
+  mount([{
+    id: 2, title: "Report", status: "waiting", revision: 1, runs: ["done"],
+    setBy: "tyller", note: "Reported, coordinator checks it",
+  }]);
+  expect(screen.getByText("Its result is not reviewed yet")).toBeTruthy();
+});

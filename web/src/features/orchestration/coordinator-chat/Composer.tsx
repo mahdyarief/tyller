@@ -198,7 +198,7 @@ export function DeliveryNotice(props: {
   discard: () => void;
 }) {
   return (
-    <>
+    <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2">
       <p role="alert">
         Delivery uncertain. Check history before retrying.
         {props.stale
@@ -212,6 +212,6 @@ export function DeliveryNotice(props: {
       >
         Discard draft
       </Button>
-    </>
+    </div>
   );
 }

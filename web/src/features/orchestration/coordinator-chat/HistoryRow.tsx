@@ -16,7 +16,9 @@ import { type Memory, MemoryRow } from "./Memory";
 import { NextStep, type NextStepActions } from "./NextStep";
 import { directTitle } from "./Policy";
 import { ReplyStats, replyStats } from "./ReplyStats";
-import { action, failureLabel, groupedFailures, turnSteps } from "./steps";
+import { StepsRow } from "./StepsRow";
+import { action, failureLabel, groupedFailures, replySteps } from "./steps";
+import { TrackedRequest } from "./TaskTracking";
 import { wakeLabel } from "./Wake";
 
 const MindMapCard = lazy(() => import("./MindMapCard"));
@@ -75,6 +77,20 @@ function recovery(reason: string | null | undefined, agent: string) {
     default:
       return `${agent} couldn’t finish. Check the details before sending another message.`;
   }
+}
+
+// The last stop decides the wording: as the current state, then as the cause
+// once the reply ran again. An old host stored no reason for its time limit.
+function stopped(row: HistoryEntry, agent: string) {
+  const stop = row.events.filter(({ item }) =>
+    item.kind === "turn" && item.state === "uncertain" && item.reason !== "image_unavailable").at(-1);
+  const reason = stop?.item.kind === "turn" ? stop.item.reason : null;
+  if (reason === "engine_silent")
+    return [`${agent} was silent for 30 minutes, so Tyller stopped this reply.`, `${agent} was silent for 30 minutes`];
+  if (reason === "engine_exit") return [`${agent} closed during this reply.`, `${agent} closed`];
+  if (reason === "restart" || stop?.source === "restart")
+    return ["Tyller restarted during this reply.", "Tyller restarted"];
+  return ["This reply stopped before it finished.", "an interruption"];
 }
 
 function Progress(props: {
@@ -140,50 +156,36 @@ const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-d
 function Details(props: { row: HistoryEntry; memory?: Memory }) {
   const [open, setOpen] = createSignal(false);
   const notes = () => props.row.events.filter(e => e.item.kind === "memoryUpdated");
-  const activity = createMemo(() => turnSteps(props.row));
   const diagnostic = () => ["failed", "uncertain"].includes(props.row.state ?? "")
     ? [props.row.state, props.row.reason].filter(Boolean).join(" · ")
     : "";
   const summary = () => {
-    const { count } = activity();
     const n = notes().length;
-    return [
-      count && (count === 1 ? "1 step" : count + " steps"),
-      n && (n === 1 ? "1 memory note" : n + " memory notes"),
-    ].filter(Boolean).join(" · ") || "Technical details";
+    if (!n) return "Technical details";
+    return n === 1 ? "1 memory note" : n + " memory notes";
   };
   return (
-    <Show when={notes().length || activity().count || diagnostic()}>
+    <Show when={notes().length || diagnostic()}>
       <Disclosure class="text-xs text-koma-dim" onToggle={(e) => setOpen(e.currentTarget.open)} summaryClass="rounded-md py-1 focus-visible:outline-2 focus-visible:outline-koma-accent max-sm:min-h-11 max-sm:py-3" summary={summary()}>
         <Show when={props.memory}>
           {(memory) => <For each={notes()} keyed={e => e.seq}>
             {(event) => <MemoryRow memory={memory()} record={event()} />}
           </For>}
         </Show>
-        <Show when={open()}>
-          <span class="flex flex-wrap gap-x-1.5">
-            <For each={activity().steps}>
-              {(step, index) => <span>
-                <Show when={index() > 0}><span aria-hidden="true">› </span></Show>
-                {step.label}{step.count > 1 ? ` ×${step.count}` : ""}
-              </span>}
-            </For>
-            <Show when={diagnostic()}><span>{diagnostic()}</span></Show>
-          </span>
-        </Show>
+        <Show when={open() && diagnostic()}>{(text) => <span>{text()}</span>}</Show>
       </Disclosure>
     </Show>
   );
 }
 
 export function HistoryRow(
-  props: Omit<import("./Events").ReviewProps, "resume"> & {
+  props: import("./Events").ReviewProps & {
     scope?: Scope;
     canApprove?: boolean;
     visible?: boolean;
     liveContext?: import("@/core/bindings").TurnContext | null;
     activity?: string | null;
-    resume?: (target: string | import("@/core/bindings").FollowReview) => void;
+    resume?: (turn: string) => void;
     activityAt?: number | null;
     compose?: () => void;
     switchAgent?: () => void;
@@ -197,6 +199,9 @@ export function HistoryRow(
 ) {
   const row = () => props.row;
   const stats = createMemo(() => replyStats(row()));
+  const work = createMemo(() => replySteps(row()));
+  const stepped = () => work().parts.length > 0;
+  const unanswered = () => !!row().shape && !row().shape?.answer && row().record.source !== "automatic";
   const agent = () => name(row().record.engine, props.agents);
   const marker = () => {
     const { item, engine, model } = row().record;
@@ -245,17 +250,12 @@ export function HistoryRow(
     if (!worker || (row().report && row().status !== "question")) return false;
     return reviewing(props.session?.key, worker.task, worker.run);
   };
-  // The last stop decides the wording, also after the reply continued.
   const stopNotice = () => {
-    const reasons = row().events.flatMap(({ item }) => item.kind === "turn" && item.state === "uncertain" ? [item.reason] : []);
-    if (reasons.at(-1) === "engine_silent")
-      return `${agent()} was silent for 30 minutes, so Tyller stopped this reply${continued() ? " and continued it" : ""}.`;
-    return continued()
-      ? "Tyller stopped during this reply and continued it."
-      : "Tyller stopped while this reply was in progress.";
+    const [now, cause] = stopped(row(), agent());
+    if (row().state === "uncertain") return now;
+    return `${row().state === "running" ? "Continuing" : "Continued"} after ${cause}.`;
   };
   const queued = () => row().state === "queued" && row().user !== undefined && !row().answer;
-  const continued = () => row().continued && row().state !== "running" && row().state !== "uncertain";
   const waiting = () => !queued() &&
     (!row().answer || !!props.activity || !!row().partial) &&
     (row().state === "queued" ||
@@ -307,7 +307,6 @@ export function HistoryRow(
         <TaskCard
           visible={props.visible}
           review={props.review}
-          resume={props.resume}
           compose={props.compose}
           agents={props.agents}
           row={row()}
@@ -318,14 +317,20 @@ export function HistoryRow(
         {(text) => <p class="text-koma-dim">{text()}</p>}
       </Show>
       <Compactions context={props.liveContext ?? row().context} />
-      <Show when={row().answer || stats()}>
+      <Show when={row().answer || stats() || row().shape}>
         <div class="@container flex items-center gap-1.5 whitespace-nowrap text-koma-dim">
           <span aria-hidden="true" class="grid size-5 place-items-center rounded-md bg-koma-accent text-koma-bg font-bold">C</span>
           <strong class="hidden text-koma-fg @min-[380px]:inline">Coordinator</strong>
           <span class="truncate">{agent()}</span>
           <time>· {clock.format(row().answeredAt ?? row().record.timestampMs)}</time>
-          <Show when={stats()}>{(value) => <ReplyStats value={value()} />}</Show>
+          <Show when={stepped() && !stats()?.tokens ? undefined : stats()}>{(value) => <ReplyStats value={value()} timed={stepped()} />}</Show>
         </div>
+      </Show>
+      <Show when={stepped()}>
+        <StepsRow count={work().count} parts={work().parts} duration={stats()?.duration} />
+      </Show>
+      <Show when={unanswered()}>
+        <p class="text-koma-dim">No final answer was returned.</p>
       </Show>
       <Show when={row().answer}>
         {(answer) => (
@@ -350,7 +355,7 @@ export function HistoryRow(
       <Show when={row().state === "uncertain" || row().continued}>
         <div class="flex flex-wrap items-center gap-2 text-xs text-koma-dim">
           <span>{stopNotice()}</span>
-          {row().state === "running" ? "Continuing. Your message was not sent again."
+          {row().state === "running" ? "Your message was not sent again."
             : row().state === "uncertain" && !row().previousFailure && <>
               {/^(image_unavailable|effect_uncertain|login_required|quota_exhausted|engine_unavailable|network_unavailable)$/.test(row().reason ?? "") && explanation()}
               {props.resume && row().record.turn &&
@@ -398,6 +403,7 @@ export function HistoryRow(
             : props.canApprove ? "Waiting for your approval" : "Waiting for approval from the Space owner"}
         </p>
       </Show>
+      <TrackedRequest row={row()} session={props.session} />
       <Show when={row().mindMap}>
         {(item) => <Loading><MindMapCard item={item()} session={props.session} /></Loading>}
       </Show>

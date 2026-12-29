@@ -5,7 +5,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Run, TaskItem, WorkerSession } from "../WorkerPanel";
 import { RunningWorkers } from "./RunningWorkers";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function worker(runId: string, patch: Partial<Run> = {}): Run {
   return { runId, child: true, status: "running", tabName: runId, provider: "codex",
@@ -94,4 +97,30 @@ it("requires confirmation for the selected worker and hides stop on permission l
   update([worker("a", { canStop: false })]);
   flush();
   expect(screen.queryByRole("button", { name: /stop/i })).toBeNull();
+});
+
+it("keeps the control in the chat column and makes room for the open list", async () => {
+  let resized = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(changed: () => void) { resized = changed; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  mount([worker("a")]);
+  const row = button("1 worker").parentElement;
+  expect(row?.className).toContain("max-w-3xl");
+  expect(row?.style.paddingTop).toBe("");
+  const pill = await open("1 worker");
+  const list = screen.getByRole("dialog", { name: "Active workers" });
+  expect(list.dataset.placement).toBe("top-start");
+  Object.defineProperty(list, "offsetHeight", { value: 44 });
+  Object.defineProperty(row, "clientWidth", { value: 336 });
+  resized();
+  flush();
+  expect(row?.style.paddingTop).toContain("44px");
+  expect(screen.getByRole("group", { name: "Workers" }).style.width).toContain("336px");
+  fireEvent.click(pill);
+  flush();
+  expect(row?.style.paddingTop).toBe("");
 });

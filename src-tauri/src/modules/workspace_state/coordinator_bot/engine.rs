@@ -52,11 +52,31 @@ pub enum Outcome {
     )
 )]
 pub enum EngineEvent {
-    Started { thread: String, turn: String },
+    Started {
+        thread: String,
+        turn: String,
+    },
     Activity(&'static str),
     Tool(&'static str),
-    Delta { item: String, text: String },
-    FinalText { item: String, text: String },
+    Delta {
+        item: String,
+        text: String,
+    },
+    FinalText {
+        item: String,
+        text: String,
+    },
+    /// A tool start, beside the live `Tool` or `Activity`. Every report of one
+    /// call repeats its ID. Without an ID calls cannot be told apart.
+    Step {
+        id: Option<String>,
+        label: &'static str,
+    },
+    /// The engine said whether a message is the answer or commentary.
+    Phase {
+        item: String,
+        answer: bool,
+    },
     Ended(Outcome),
 }
 
@@ -112,6 +132,19 @@ impl EngineEvent {
             ])
             .find(|known| raw.eq_ignore_ascii_case(known));
         name.map_or(Self::Activity("tool"), Self::Tool)
+    }
+
+    pub(super) fn step(id: &serde_json::Value, name: &serde_json::Value) -> Self {
+        Self::Step {
+            id: id
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 256)
+                .map(Into::into),
+            label: match Self::tool(name) {
+                Self::Tool(name) => name,
+                _ => "tool",
+            },
+        }
     }
 }
 

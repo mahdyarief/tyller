@@ -448,6 +448,9 @@ impl Stream for Session {
             if Instant::now() >= self.deadline {
                 return Err("engine_timeout".into());
             }
+            if let Some(step) = self.tools.1.take() {
+                return Ok(Some(step));
+            }
             if let Some(v) = self.io.frame()? {
                 let event = self.handle(v)?;
                 if self.phase == Phase::Prompt {

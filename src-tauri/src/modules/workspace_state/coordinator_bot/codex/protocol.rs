@@ -430,7 +430,9 @@ impl Session {
             "item/started" | "item/completed" => {
                 self.meter
                     .codex_item(&p["item"], method == "item/completed");
-                self.item(&p["item"], method == "item/completed")?
+                self.item(&p["item"], method == "item/completed")?;
+                // Not from the closing list of a turn, which has lost the order.
+                self.pending.extend(stream::step(&p["item"]));
             }
             "item/agentMessage/delta" => {
                 let key = id(&p["itemId"])?;
@@ -468,4 +470,6 @@ impl Session {
     }
 }
 
+#[cfg(test)]
+mod steps_tests;
 mod stream;

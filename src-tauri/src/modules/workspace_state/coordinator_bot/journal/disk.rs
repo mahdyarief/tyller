@@ -327,12 +327,14 @@ fn merge_delta(prev: &mut ChatRecord, next: &ChatRecord) -> bool {
             text: a,
             partial: true,
             truncated: false,
+            shape: None,
         },
         ChatItem::Assistant {
             batch: right,
             text: b,
             partial: true,
             truncated: false,
+            shape: None,
         },
     ) = (&mut prev.item, &next.item)
     else {

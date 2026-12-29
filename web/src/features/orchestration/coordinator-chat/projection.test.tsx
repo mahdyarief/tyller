@@ -137,7 +137,7 @@ it("keeps recovery next to the failed reply and retains it on a later turn", () 
   update([...failure, { ...turn(2, "uncertain"), turn: "next" }]);
   expect(screen.getByText(/Sign in/).closest("details")).toBeNull();
   expect(screen.getByText("Earlier reply failed")).toBeTruthy();
-  expect(screen.getByText("Tyller stopped while this reply was in progress.")).toBeTruthy();
+  expect(screen.getByText("This reply stopped before it finished.")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });
@@ -207,7 +207,7 @@ it("retains offline report text across exit and task updates without inventing l
   expect(card.textContent).toContain("Exported · 4 files\nAll checked");
   expect(card.textContent).not.toContain("private-run");
   expect(screen.getByText("Terminal closed")).toBeTruthy();
-  expect(screen.getByText("Done")).toBeTruthy();
+  expect(screen.getByText("Finished")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Open terminal|Open task/ })).toBeNull();
 });
 

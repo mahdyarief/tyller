@@ -108,3 +108,12 @@ it("asks nothing more once it is closed", async () => {
   await Promise.resolve();
   expect(commands.githubMine).toHaveBeenCalledTimes(1);
 });
+
+it("keeps a closed row to three links, pull requests first", () => {
+  const links = ["#4", "1111111", "2222222", "3333333", "4444444"];
+  const view = render(() => <TaskLinks short task={{ links }} />);
+  expect(view.container.textContent).toBe("#433333334444444+2");
+  view.unmount();
+  const open = render(() => <TaskLinks task={{ links }} />);
+  expect(open.container.textContent).toBe(`#4${links.slice(1).join("")}`);
+});

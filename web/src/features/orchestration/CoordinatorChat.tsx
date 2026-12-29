@@ -20,7 +20,7 @@ import { fetchWindow, mergeWindow } from "./coordinator-chat/delta";
 import { rejectionReason } from "./coordinator-chat/draft";
 import { EngineSelector } from "./coordinator-chat/Engine";
 import { HistoryRow } from "./coordinator-chat/HistoryRow";
-import { fallbackStatus, prepend, resumeAction, rows } from "./coordinator-chat/history";
+import { fallbackStatus, prepend, rows } from "./coordinator-chat/history";
 import { latestMessages } from "./coordinator-chat/JumpToLatest";
 import { createMemory, MemoryDialog } from "./coordinator-chat/Memory";
 import { type NextStepActions, newestReply } from "./coordinator-chat/NextStep";
@@ -35,6 +35,7 @@ import { StorageWarning } from "./coordinator-chat/StorageWarning";
 import { WakeSettings } from "./coordinator-chat/Wake";
 import { Welcome } from "./coordinator-chat/Welcome";
 import { needsSetup, WorkerPermission } from "./coordinator-chat/WorkerPermission";
+import { maySend } from "./taskReviews";
 import type { WorkerSession } from "./WorkerPanel";
 
 export { chatRequest };
@@ -214,8 +215,7 @@ function Conversation(props: CoordinatorChatProps) {
   const writable = () => snapshot() && !snapshot()?.readOnly;
   const space = () => props.session?.props.name || "this Space";
   const canApprove = () => !!(manager() && writable() && snapshot()?.canAssign && access()?.rights.approve !== false);
-  const canSend = () => writable() && snapshot()?.canAssign === true && snapshot()?.available &&
-    (access()?.ready ?? true) && (access()?.rights.send ?? true);
+  const canSend = () => maySend(snapshot(), access());
   const canStop = () => writable() && (access()?.rights.stop ?? true) && snapshot()?.canStop === true && snapshot()?.activeTurn;
   const warning = createMemo(() => pasteWarning(draft()));
   const stale = () => retry() && retry()?.generation !== snapshot()?.change.generation;
@@ -290,7 +290,7 @@ function Conversation(props: CoordinatorChatProps) {
   const questions = ownerQuestions(scope, () => props.session?.catalog?.()?.tasks ?? [], displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
-  createEffect(() => (canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
+  createEffect(createMemo(() => canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
     if (focus) queueMicrotask(() => composer?.focus({ preventScroll: true }));
   });
   return (
@@ -383,7 +383,7 @@ function Conversation(props: CoordinatorChatProps) {
                       activity={current().activeTurn === row().record.turn ? progress()?.activity : undefined}
                       activityAt={current().activeTurn === row().record.turn ? progress()?.activityAt : undefined}
                       review={wake()?.follow?.pending.find(r=>String(r.task)===row().worker?.task)}
-                      resume={canSend() && !current().activeTurn ? (r) => void request(resumeAction(r, current().change.generation))
+                      resume={canSend() && !current().activeTurn ? (turn) => void request({ kind: "continueReply", turn, generation: current().change.generation })
                         .catch(() => setNotice("Could not continue. Check the task and try again.")).finally(refresh) : undefined}
                       next={row() === newest() && !current().activeTurn && !retry() && enabled("next") ? next : undefined}
                       compose={canSend() ? () => composer?.focus() : undefined}

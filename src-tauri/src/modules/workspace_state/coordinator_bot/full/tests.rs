@@ -46,7 +46,8 @@ assert p['sandbox']=='danger-full-access' and p['approvalPolicy']=='never' and n
 send(id=2,result=dict(thread=dict(id='t'),model='fixture',sandbox=dict(type='dangerFullAccess'),approvalPolicy='never'))
 assert read()['params']['sandboxPolicy']['type']=='dangerFullAccess'
 send(id=3,result=dict(turn=dict(id='u')))
-send(method='item/started',params=dict(threadId='t',turnId='u',item=dict(type='commandExecution')))
+for kind in ('commandExecution','fileChange'):
+    send(method='item/started',params=dict(threadId='t',turnId='u',item=dict(type=kind)))
 "#]);
     let io = codex::process::Transport::owned(cmd).unwrap();
     let mut s =
@@ -55,10 +56,17 @@ send(method='item/started',params=dict(threadId='t',turnId='u',item=dict(type='c
         s.next(Duration::from_secs(5)),
         Ok(Some(EngineEvent::Started { .. }))
     ));
-    assert!(matches!(
-        s.next(Duration::from_secs(5)),
-        Ok(Some(EngineEvent::Activity(_)))
-    ));
+    // Tracking needs to know that Codex worked.
+    for tool in ["Shell", "Edit"] {
+        assert!(matches!(
+            s.next(Duration::from_secs(5)),
+            Ok(Some(EngineEvent::Tool(name))) if name == tool
+        ));
+        assert!(matches!(
+            s.next(Duration::from_secs(5)),
+            Ok(Some(EngineEvent::Step { .. }))
+        ));
+    }
 }
 
 #[test]
