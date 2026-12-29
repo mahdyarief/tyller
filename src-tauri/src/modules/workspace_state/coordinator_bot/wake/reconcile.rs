@@ -126,7 +126,7 @@ impl Writer {
                 next.save(self)?;
                 self.wake = next;
             }
-            return self.report_held(&held);
+            return Ok(());
         }
         if !host.installed(&c, self.selection.engine)
             || !host.bridge_available()
@@ -183,15 +183,6 @@ impl Writer {
         next.follow.admit(&turn, reviews);
         next.pending = Some(turn);
         self.wake = next;
-        self.report_held(&held)
-    }
-
-    fn report_held(&mut self, held: &[u32]) -> Result<(), String> {
-        for id in held {
-            self.notice(format!(
-                "Automatic reviews paused for task #{id}. Use Continue with Coordinator"
-            ))?;
-        }
         Ok(())
     }
 }

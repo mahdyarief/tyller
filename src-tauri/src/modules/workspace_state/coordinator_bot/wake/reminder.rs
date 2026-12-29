@@ -1,6 +1,7 @@
 //! One promise per task to look at it again. It starts no turn and costs
 //! nothing: the owner gets one notice at the due time, also when that passed
 //! while Tyller was closed.
+use super::check_back::{Check, Checks};
 use super::*;
 use serde_json::Value;
 
@@ -22,8 +23,8 @@ struct Reminder {
     by: Option<Principal>,
     /// When the owner was told.
     told: Option<u64>,
-    /// Set by `check_back`.
-    #[serde(default)]
+    /// An older version kept the checks of waits here too.
+    #[serde(default, skip_serializing)]
     check: bool,
 }
 
@@ -31,36 +32,76 @@ struct Reminder {
 pub(in super::super) struct Reminders {
     #[serde(default)]
     tasks: std::collections::BTreeMap<u32, Reminder>,
+    /// When a wait is looked at again. No reminder moves or ends one.
+    #[serde(default)]
+    pub(super) checks: Checks,
     /// Tool receipts up to here have been read.
     #[serde(default)]
     checked: u64,
 }
 
 impl Reminders {
+    /// Takes over the checks of an older version with their times.
+    pub(super) fn split(&mut self) {
+        let old = self.tasks.iter().filter(|(_, r)| r.check);
+        let old = old.map(|(&id, r)| {
+            let check = Check {
+                revision: r.revision,
+                due: r.due,
+                reason: String::new(),
+                named: false,
+                quiet: r.told.is_some() && r.reason.is_empty(),
+                told: r.told,
+                seen: false,
+            };
+            (id, check)
+        });
+        self.checks.extend(old.collect::<Vec<_>>());
+        self.tasks.retain(|_, r| !r.check);
+    }
+
     pub(super) fn due(&self) -> Option<u64> {
         let open = self.tasks.values().filter(|r| r.told.is_none());
-        open.map(|r| r.due).min()
+        let checks = self.checks.values().filter(|c| c.told.is_none());
+        open.map(|r| r.due).chain(checks.map(|c| c.due)).min()
     }
 
     pub(super) fn status(&self) -> Vec<ReminderStatus> {
-        self.tasks
-            .iter()
-            .map(|(&task, r)| ReminderStatus {
-                task,
-                revision: r.revision,
-                reason: r.reason.clone(),
-                due: r.due,
-                told: r.told,
-                by_owner: r.by.is_some(),
-                check_back: r.check,
-            })
-            .collect()
+        let reminders = self.tasks.iter().map(|(&task, r)| ReminderStatus {
+            task,
+            revision: r.revision,
+            reason: r.reason.clone(),
+            due: r.due,
+            told: r.told,
+            by_owner: r.by.is_some(),
+            check_back: false,
+            by_coordinator: false,
+        });
+        let checks = self.checks.iter().filter(|(_, c)| !c.seen);
+        let checks = checks.map(|(&task, c)| ReminderStatus {
+            task,
+            revision: c.revision,
+            reason: c.reason.clone(),
+            due: c.due,
+            told: c.told,
+            by_owner: false,
+            check_back: true,
+            by_coordinator: c.quiet,
+        });
+        reminders.chain(checks).collect()
+    }
+
+    /// When the Coordinator said it looks at the task again. A reminder of the
+    /// owner is no such promise.
+    pub(super) fn promised(&self, task: u32) -> Option<u64> {
+        let own = self.tasks.get(&task);
+        let own = own.filter(|r| r.by.is_none() && r.told.is_none());
+        own.map(|r| r.due)
     }
 
     /// One reminder per task: a new one takes the place of the old one.
     fn set(&mut self, task: u32, reminder: Reminder) -> Result<String, String> {
-        let asked = self.tasks.values().filter(|r| !r.check).count();
-        if !self.asked(task) && asked >= MAX {
+        if !self.tasks.contains_key(&task) && self.tasks.len() >= MAX {
             return Err("too_many_reminders".into());
         }
         let line = format!("Reminder set · Task #{task} · {}", reminder.reason);
@@ -70,46 +111,18 @@ impl Reminders {
 
     fn end(&mut self, task: u32) -> Option<String> {
         let old = self.tasks.remove(&task)?;
-        // Nobody asked for a hint, so nobody misses it.
-        let open = old.told.is_none() && !old.check;
+        let open = old.told.is_none();
         open.then(|| format!("Reminder cancelled · Task #{task}"))
     }
 
-    /// Whether somebody asked for a reminder of this task.
-    pub(super) fn asked(&self, task: u32) -> bool {
-        self.tasks.get(&task).is_some_and(|r| !r.check)
-    }
-
-    pub(super) fn check_back(&mut self, task: u32, revision: u64, due: u64) {
-        let reminder = Reminder {
-            revision,
-            reason: String::new(),
-            due,
-            // However long Tyller was closed, the task still waits.
-            expires: u64::MAX,
-            by: None,
-            told: None,
-            check: true,
+    /// The owner did what a told hint asked for, or put it away.
+    pub(super) fn looked(&mut self, task: u32) -> bool {
+        let hint = self.checks.get_mut(&task);
+        let Some(hint) = hint.filter(|c| c.told.is_some() && !c.quiet && !c.seen) else {
+            return false;
         };
-        self.tasks.insert(task, reminder);
-    }
-
-    /// What a hint will say, from what is known by then.
-    pub(super) fn explain(&mut self, task: u32, reason: String) {
-        let hint = self.tasks.get_mut(&task);
-        if let Some(hint) = hint.filter(|r| r.check && r.told.is_none()) {
-            hint.reason = reason;
-        }
-    }
-
-    /// The owner did what a told hint asked for.
-    pub(super) fn looked(&mut self, task: u32) {
-        self.tasks
-            .retain(|&id, r| id != task || !r.check || r.told.is_none());
-    }
-
-    pub(super) fn drop_check(&mut self, task: u32) {
-        self.tasks.retain(|&id, r| id != task || !r.check);
+        hint.seen = true;
+        true
     }
 
     /// Ends a reminder that was only about this.
@@ -124,10 +137,19 @@ impl Reminders {
                 task,
                 revision: r.revision,
                 reason: r.reason.clone(),
-                at: r.told.filter(|_| !r.reason.is_empty())?,
+                at: r.told?,
             })
         };
-        self.tasks.iter().filter_map(told).collect()
+        let hint = |(&task, c): (&u32, &Check)| {
+            Some(Told {
+                task,
+                revision: c.revision,
+                reason: c.reason.clone(),
+                at: c.told.filter(|_| !c.quiet && !c.seen)?,
+            })
+        };
+        let hints = self.checks.iter().filter_map(hint);
+        self.tasks.iter().filter_map(told).chain(hints).collect()
     }
 
     /// Arms or ends what the Coordinator said in a successful `task_update`.
@@ -152,9 +174,29 @@ impl Reminders {
         let task = u32::try_from(receipt["task"].as_u64()?).ok()?;
         let closed = matches!(receipt["status"].as_str(), Some("done" | "canceled"));
         match receipt["remindAt"].as_u64() {
-            Some(0) => self.end(task),
+            Some(0) => {
+                self.checks.remove(&task);
+                self.end(task)
+            }
             None if closed => self.end(task),
             None => None,
+            Some(due) if receipt["status"] == "waiting" => {
+                // The due check of a wait. The owner's own reminder stays.
+                self.tasks.retain(|id, r| *id != task || r.by.is_some());
+                let reason: String = receipt["remindWhy"].as_str().unwrap_or_default().into();
+                let line = format!("Next check set · Task #{task} · {reason}");
+                let check = Check {
+                    revision: receipt["revision"].as_u64().unwrap_or_default(),
+                    due,
+                    reason,
+                    named: true,
+                    quiet: true,
+                    told: None,
+                    seen: false,
+                };
+                self.checks.insert(task, check);
+                Some(line)
+            }
             Some(due) => {
                 let reminder = Reminder {
                     revision: receipt["revision"].as_u64().unwrap_or_default(),
@@ -224,9 +266,10 @@ impl Writer {
         }
         let desktop = Principal::Desktop(scheduler::window(&self.space)).context(self);
         let work = host.work(&desktop)?;
+        let open = host.open_work(&desktop).unwrap_or_default();
         let mut next = self.wake.clone();
-        next.check_back(&work.tasks, at);
-        let mut lines = vec![];
+        next.check_back(&work.tasks, &open, at);
+        let mut lines = next.tell_checks(&work.tasks, &open, at);
         next.reminders.tasks.retain(|&id, r| {
             if r.told.is_some() || r.due > at {
                 return true;
@@ -241,11 +284,6 @@ impl Writer {
             }
             r.told = Some(at);
             r.revision = row["revision"].as_u64().unwrap_or(r.revision);
-            if r.check && row["setBy"] == "agent" {
-                // The Coordinator set this wait, so it looks again. See `next_move`.
-                r.reason.clear();
-                return true;
-            }
             lines.push(format!("Reminder · Task #{id} · {}", r.reason));
             true
         });
@@ -274,7 +312,10 @@ impl Writer {
         let mut next = self.wake.clone();
         let line = if ask.due == 0 {
             // One that was told already ends without a line.
-            next.reminders.tasks.get(&ask.task).ok_or(STALE)?;
+            let own = next.reminders.tasks.contains_key(&ask.task);
+            if !own && !next.reminders.looked(ask.task) {
+                return Err(STALE.into());
+            }
             next.reminders.end(ask.task)
         } else {
             let reason = ask.reason.trim();

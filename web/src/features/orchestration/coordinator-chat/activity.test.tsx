@@ -201,7 +201,7 @@ it("tells in chat that a report is unreviewed and leaves the action to the task 
   expect(screen.getByText("Coordinator reviewing…")).toBeTruthy();
   set(false);
   flush();
-  expect(screen.getByText(/reviews paused/)).toBeTruthy();
+  expect(screen.getByText(/Three automatic reviews left it open/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Coordinator/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Open task" }));
   expect(openChatTask).toHaveBeenCalledWith(1);

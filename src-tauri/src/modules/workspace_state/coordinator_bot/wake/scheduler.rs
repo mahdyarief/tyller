@@ -66,6 +66,14 @@ pub(super) fn armed(id: &str) -> bool {
         .is_ok_and(|all| all.get(id).is_some_and(|w| w.timer.is_some()))
 }
 
+/// The activation a Space is watched for and when it looks again by itself.
+#[cfg(test)]
+pub(super) fn waits(id: &str) -> Option<(u64, Option<u64>)> {
+    let all = WATCH.lock().unwrap();
+    let watch = all.get(id)?;
+    Some((watch.activation, watch.reminder.as_ref().map(|t| t.key.0)))
+}
+
 type Watched = (Slot, Arc<dyn Host>);
 
 fn watched(id: &str) -> Result<Option<Watched>, String> {
@@ -278,6 +286,9 @@ impl Writer {
     ) -> Result<(ChatChanged, bool), String> {
         let before = self.change.revision;
         let asked = self.wake.follow.status().asked;
+        if self.wake.reopen(now()) {
+            self.wake.save(self)?;
+        }
         if self.wake.watching() {
             self.reconcile(host, restart)?;
         } else {
@@ -360,7 +371,12 @@ fn process(id: &str) -> Result<(), String> {
 
 pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<(), String> {
     remember(app);
-    if !app.current(&c, &ChatAction::Snapshot {}) {
+    enter(Arc::new(app.clone()), c)
+}
+
+/// Opens the chat of a Space that was started or switched on, without a page.
+pub(super) fn enter(host: Arc<dyn Host>, c: Context) -> Result<(), String> {
+    if !host.current(&c, &ChatAction::Snapshot {}) {
         return Ok(());
     }
     let slot = SPACES
@@ -372,7 +388,7 @@ pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<()
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     if guard.is_none() {
         let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space)?)?;
-        w.restore_jobs(app)?;
+        w.restore_jobs(&*host)?;
         *guard = Some(w);
     }
     let w = guard.as_mut().unwrap();
@@ -380,8 +396,7 @@ pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<()
     // shortcut: refused while the old turn is still being stopped, then the next
     // opening of the chat does it. Retry here when that is seen.
     let space = c.space.clone();
-    w.apply(app, c, ChatAction::Snapshot {})?;
-    let host: Arc<dyn Host> = Arc::new(app.clone());
+    w.apply(&*host, c, ChatAction::Snapshot {})?;
     register(&slot, w, &host, true);
     let change = w.change.clone();
     finish(slot.clone(), guard, host, space, change, true);

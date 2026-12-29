@@ -68,14 +68,6 @@ fn save_notes() -> ChatAction {
     }
 }
 
-impl State {
-    /// One background turn counts toward the limits.
-    pub(super) fn spend(&mut self, at: u64) {
-        self.spent.retain(|t| at.saturating_sub(*t) < 86400);
-        self.spent.push(at);
-    }
-}
-
 impl Writer {
     fn tidy_index(&self) -> Result<memory::Document, String> {
         memory::Document::load(&journal::directory(&self.workspace, &self.space)?, "index")

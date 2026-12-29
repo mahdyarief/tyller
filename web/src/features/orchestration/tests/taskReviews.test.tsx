@@ -72,8 +72,9 @@ it("asks the Coordinator from the task card and then shows the running review", 
 
 it.each<[string, object, object, string, "ready" | "disabled" | "none"]>([
   ["the host names a reason", { reason: "Hourly limit reached" }, {}, "Not reviewed yet. Hourly limit reached.", "ready"],
-  ["three tries were made", { paused: true }, {}, "Not reviewed yet. Automatic reviews paused after three tries.", "ready"],
+  ["three tries were made", { paused: true }, {}, "Three automatic reviews left it open. Tyller asks you how to go on.", "ready"],
   ["an automatic review follows", { waiting: true }, {}, "Coordinator reviews it next.", "none"],
+  ["a limit has room later", { waiting: true, reason: "Hourly limit reached, it goes on in about 5 min" }, {}, "Coordinator reviews it by itself. Hourly limit reached, it goes on in about 5 min.", "none"],
   ["another reply runs", {}, { activeTurn: "t" }, "Not reviewed yet. The Coordinator is busy with another reply.", "disabled"],
   ["this person may not assign", {}, { canAssign: false }, "Not reviewed yet.", "none"],
 ])("explains the card when %s", async (_, change, snapshot, note, action) => {
@@ -212,7 +213,7 @@ it("shows a request that a worker has not answered, also while its task runs", a
 });
 
 it("calls out ten minutes without activity and nothing sooner", () => {
-  const ask = { task: 2, run: "r", state: "read" as const, sentAt: 0, activeAt: 60_000 };
+  const ask = { task: 2, run: "r", state: "read" as const, sentAt: 0, activeAt: 60_000, late: false };
   const read = "The worker read the follow-up. No answer yet.";
   expect(askNote(ask, undefined, 659_999)).toBe(read);
   expect(askNote(ask, undefined, 660_000)).toBe(`${read} No activity for 10 min.`);

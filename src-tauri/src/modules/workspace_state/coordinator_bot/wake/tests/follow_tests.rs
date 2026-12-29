@@ -116,19 +116,16 @@ fn no_spend_for_unattached_stopped_disabled_revoked_or_capped() {
     }
 }
 #[test]
-fn restart_after_mark_requires_explicit_continuation() {
+fn restart_after_admission_offers_the_report_again() {
     let (_dir, c, mut w, h) = setup(false);
     task(&h, 1, 0);
     event(&mut w, &c, "done", true);
     w.delegated(&*h).unwrap();
     drop(w);
     let mut w = open(&c);
+    assert!(!w.wake.follow.status().pending[0].reviewing);
     w.delegated(&*h).unwrap();
-    assert!(w.queue.is_empty());
-    let review = &w.wake.follow.status().pending[0];
-    assert!(!review.reviewing);
-    w.continue_worker(&*h, c, 5, review.seq).unwrap();
-    assert!(!w.queue[0].automatic);
+    assert!(w.queue.len() == 1 && w.queue[0].automatic);
 }
 #[test]
 fn user_turn_first_then_three_questions_before_pause() {
@@ -756,17 +753,12 @@ fn nothing_saved_reviews_by_default_and_says_what_stops_it() {
         assert!(w.queue.is_empty(), "{stop}");
         w = open_after(&c, &h);
         let review = card(&w, &h, &c);
-        assert!(!review.waiting);
+        let passes = matches!(stop, "limit" | "tools");
+        assert_eq!(review.waiting, passes, "{stop}");
         let shown = review.reason.unwrap();
         assert!(shown.starts_with(reason), "{shown}");
-        // Only a limit has a known end.
-        assert_eq!(shown.contains("room again in about"), stop == "limit");
-        let told = notices(&w);
-        assert_eq!(
-            told.len(),
-            usize::from(stop != "off") + usize::from(stop == "off") * 2
-        );
-        assert!(told[0].contains(reason) && told[0].ends_with("to review it now"));
+        assert_eq!(shown.contains("it goes on in about"), passes);
+        assert_eq!(notices(&w).len(), usize::from(stop == "off"));
         assert_eq!(w.wake.spent.len(), if stop == "limit" { 12 } else { 0 });
     }
 }
@@ -779,8 +771,9 @@ fn a_saved_automatic_mode_shows_its_pause_on_the_report() {
     default_report(&mut w, &c, "done");
     pass(&mut w, &h);
     let review = card(&w, &h, &c);
-    assert!(!review.waiting && w.queue.is_empty());
-    assert_eq!(review.reason.as_deref(), Some("Hourly limit reached"));
+    assert!(review.waiting && w.queue.is_empty());
+    let shown = review.reason.unwrap();
+    assert!(shown.starts_with("Hourly limit reached, it goes on in about"));
 }
 
 #[test]
@@ -855,7 +848,7 @@ fn notices(w: &Writer) -> Vec<String> {
 }
 
 #[test]
-fn a_limit_tells_when_it_has_room_and_never_promises_a_retry() {
+fn a_limit_tells_when_it_has_room_and_goes_on_then() {
     let (_dir, c, mut w, h) = setup(false);
     task(&h, 1, 0);
     let start = now() - 3000;
@@ -865,12 +858,8 @@ fn a_limit_tells_when_it_has_room_and_never_promises_a_retry() {
     let shown = card(&w, &h, &c).reason.unwrap();
     assert!(shown.contains("about 10 min"), "{shown}");
     w.wake.spent = vec![start - 3600; 12];
-    let mut saved = serde_json::to_value(&w.wake).unwrap();
-    saved["follow"]["tasks"]["5"]["until"] = json!(start);
-    w.wake = serde_json::from_value(saved).unwrap();
-    assert!(card(&w, &h, &c).reason.unwrap().contains("room again"));
     pass(&mut w, &h);
-    assert!(w.queue.is_empty(), "room alone starts no review");
+    assert_eq!(w.queue.len(), 1);
 }
 
 #[test]
@@ -882,8 +871,8 @@ fn a_review_that_never_started_differs_from_one_without_a_decision() {
     pass(&mut w, &h);
     drop(w);
     let w = open(&c);
-    let shown = card(&w, &h, &c).reason.unwrap();
-    assert_eq!(shown, "The review could not start");
+    let left = card(&w, &h, &c);
+    assert!(left.waiting && left.reason.is_none());
 
     for (end, person, reason, expected) in [
         (
@@ -913,9 +902,7 @@ fn a_review_that_never_started_differs_from_one_without_a_decision() {
             w.mark_stopping(&key.turn).unwrap();
         }
         w.state(&key.turn, end, reason.map(str::to_owned)).unwrap();
-        if end != TurnState::Uncertain {
-            assert!(notices(&w)[0].contains(expected), "{:?}", notices(&w));
-        }
+        assert_eq!(notices(&w).len(), usize::from(person));
         if !person {
             let shown = card(&w, &h, &c).reason.unwrap();
             assert!(shown.contains(expected), "{shown}");

@@ -3,12 +3,13 @@
 use crate::modules::workspace_state::worker_host::failed_code;
 
 /// Tyller writes the text after these codes for an agent.
-const WRITTEN: [&str; 9] = [
+const WRITTEN: [&str; 10] = [
     "list_too_large",
     "not_found",
     "name_in_use",
     "worker_idle",
     "task_held",
+    "wait_unnamed",
     "criteria_not_saved",
     "invalid_params",
     "model_not_allowed",

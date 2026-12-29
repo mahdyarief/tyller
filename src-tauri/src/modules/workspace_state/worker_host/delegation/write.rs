@@ -276,6 +276,7 @@ pub(super) fn apply(
                             return Err(held);
                         }
                     }
+                    change.names_wait(old)?;
                     change.coordinator(old, args)?;
                 }
                 if change == Default::default() {

@@ -81,12 +81,13 @@ it("turns automatic tidying off for the Space, and only for a manager", async ()
 });
 
 it.each([
-  [{ enabled: false, follow: false }, "Off. Reports wait for you."],
+  [{ enabled: false, follow: false }, "Off. Tyller asks you about open work."],
   [{ enabled: false, follow: true }, "Each report gets its own review. 9 automatic turns left now."],
   [{ enabled: true, follow: true }, "Reports are reviewed together in one turn. 9 automatic turns left now."],
-  [{ enabled: true, follow: true, paused: "Login required" }, "Paused. Reports wait for you."],
+  [{ enabled: true, follow: true, paused: "Login required" }, "Paused. Tyller asks you about open work."],
+  [{ enabled: true, follow: true, paused: "Hourly limit reached" }, "Paused until the limit has room, then it goes on by itself."],
   [{ enabled: false, follow: true, dayUsed: 47 }, "Each report gets its own review. 1 automatic turn left now."],
-  [{ enabled: false, follow: true, hourUsed: 12 }, "No turns left. Reports wait for you. 0 automatic turns left now."],
+  [{ enabled: false, follow: true, hourUsed: 12 }, "No turns left. Reports wait until there is room. 0 automatic turns left now."],
 ])("shows the mode that can run and the shared allowance", ({ follow, ...state }, text) => {
   render(() => <WakeSettings status={{ paused: null, hourly: 12, daily: 48, hourUsed: 3, dayUsed: 5, canManage: false, ...state, follow: { enabled: follow, pending: [], asked: [] } }} canAssign={false} generation={2} disabled={false} request={vi.fn()} refresh={vi.fn()} />);
   const line = screen.getByText(/Each review uses one model turn/);

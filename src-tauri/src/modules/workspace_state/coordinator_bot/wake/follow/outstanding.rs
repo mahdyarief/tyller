@@ -15,6 +15,9 @@ pub(super) struct Ask {
     /// Milliseconds, as the journal counts them.
     sent: u64,
     active: u64,
+    /// The time for an answer passed and nobody works on the task.
+    #[serde(default)]
+    late: bool,
 }
 
 impl Ask {
@@ -34,6 +37,7 @@ impl Ask {
             return false;
         }
         self.active = self.active.max(at);
+        self.late = false;
         match summary.split(" · ").nth(1) {
             Some("exited") if self.open() => self.state = AskState::Exited,
             Some("done" | "failed" | "question") => self.state = AskState::Answered,
@@ -61,8 +65,16 @@ impl Follow {
                 state: AskState::Sent,
                 sent: record.timestamp_ms,
                 active: record.timestamp_ms,
+                late: false,
             },
         );
+    }
+
+    /// A delivered message is no answer, so its silence ends the wait. The check
+    /// of the task goes on from there. True when that is new.
+    pub(in super::super) fn silence(&mut self, id: u32) -> bool {
+        let ask = self.asks.get_mut(&id).filter(|a| a.open() && !a.late);
+        ask.map(|a| a.late = true).is_some()
     }
 
     pub(super) fn hear(&mut self, id: u32, run: &str, summary: &str, seq: u64, at: u64) -> bool {
@@ -103,6 +115,7 @@ impl Follow {
                 state: a.state,
                 sent_at: a.sent,
                 active_at: a.active,
+                late: a.late && a.open(),
             })
             .collect()
     }

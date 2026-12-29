@@ -119,13 +119,24 @@ impl Moves {
 
 /// Why no check may start.
 enum Hold {
-    /// The owner switched it off or limited it. That is never overridden.
+    /// The owner switched it off. That is never overridden.
     Owner(String),
+    /// A limit of the owner is used up and has room again then.
+    Limit(u64),
     /// It can pass by itself within the deadline.
     Passing(&'static str),
 }
 
 impl State {
+    /// Whether the Coordinator looks after this task: it took it on, got it from
+    /// the owner or gave it to a worker, and the owner did not put it aside.
+    pub(super) fn takes(&self, o: &Open) -> bool {
+        let assigned = self.tasks.get(&o.task.into());
+        let assigned = assigned.is_some_and(|t| t.last_assignment > 0);
+        let ran = self.moves.staffed.contains(&o.task);
+        self.moves.used && !o.backlog && (o.accepted || assigned || ran)
+    }
+
     /// What moves this task next, with what only the chat knows.
     fn mover(&self, o: &Open, all: &[Open], at: u64) -> Next {
         let step = |c: &Open| {
@@ -141,18 +152,17 @@ impl State {
         let follow = self.reviews();
         // No turn runs here, so a report without a review waits for nobody.
         let review = follow.pending.iter().find(|r| r.task == o.task);
-        let set = self.reminders.status();
-        let set = set.iter().find(|r| r.task == o.task);
-        let set = set.filter(|r| !r.check_back || o.outside.is_some());
-        let wait = match (set, o.outside) {
-            (Some(r), _) => r.told.is_none().then_some(r.due),
-            (None, Some(since)) if review.is_none() => Some(since + AFTER),
-            _ => None,
-        };
-        let ask = follow
-            .asked
-            .iter()
-            .find(|a| a.task == o.task && matches!(a.state, AskState::Sent | AskState::Read));
+        // Its named time, else the three days of a wait without one.
+        let wait = o
+            .outside
+            .and_then(|since| match self.reminders.checks.get(&o.task) {
+                Some(check) => check.told.is_none().then_some(check.due),
+                None => review.is_none().then_some(since + AFTER),
+            });
+        let wait = self.reminders.promised(o.task).or(wait);
+        let ask = follow.asked.iter().find(|a| {
+            a.task == o.task && !a.late && matches!(a.state, AskState::Sent | AskState::Read)
+        });
         let ask = ask.map(|a| a.active_at / 1000 + SILENT);
         match wait.max(ask).filter(|until| *until > at) {
             Some(until) => Next::Until(until),
@@ -163,7 +173,7 @@ impl State {
 
 impl Writer {
     /// Whose rights a check has, or why none may start.
-    fn check_rights(&self, host: &dyn Host) -> Result<Context, Hold> {
+    fn check_rights(&self, host: &dyn Host, at: u64) -> Result<Context, Hold> {
         let owner = |why: &str| Hold::Owner(why.into());
         if self
             .journal
@@ -177,14 +187,20 @@ impl Writer {
             None if self.wake.follow.off => return Err(owner("Automatic work is off")),
             None => Principal::Desktop(scheduler::window(&self.space)).context(self),
         };
-        if let Some(why) = &self.wake.paused {
+        if let Some(why) = self
+            .wake
+            .paused
+            .as_ref()
+            .filter(|_| !self.wake.waits_for_room())
+        {
             return Err(Hold::Owner(format!("Automatic work is paused: {why}")));
-        }
-        if let Some(limit) = self.wake.limit(now()) {
-            return Err(owner(limit));
         }
         if !host.current(&c, &manage(true)) {
             return Err(owner("Automatic work has no permission here"));
+        }
+        if let Some(limit) = self.wake.limit(at) {
+            let room = self.wake.room_at(limit, at);
+            return Err(Hold::Limit(room.unwrap_or(at + RETRY)));
         }
         if !self.engine_ready(host, &c) {
             return Err(Hold::Passing("Its agent or task tools are unavailable"));
@@ -236,10 +252,7 @@ impl Writer {
         let mut idle = vec![];
         let mut times = vec![];
         for o in &open {
-            let assigned = self.wake.tasks.get(&o.task.into());
-            let assigned = assigned.is_some_and(|t| t.last_assignment > 0);
-            let ran = self.wake.moves.staffed.contains(&o.task);
-            if o.backlog || !(o.accepted || assigned || ran) {
+            if !self.wake.takes(o) {
                 continue;
             }
             match self.wake.mover(o, &open, at) {
@@ -248,14 +261,23 @@ impl Writer {
                 Next::Event => (),
             }
         }
+        let mut silent = false;
+        for o in &idle {
+            silent |= self.wake.follow.silence(o.task);
+        }
         self.wake.moves.owe(&idle, at, restart);
         // Saved before anything starts, so a crash in between forgets nothing.
-        if before != self.wake.moves {
+        if silent || before != self.wake.moves {
             self.wake.save(self)?;
         }
         let check = self.settle_owed(host, &desktop, &idle, at)?;
         let owed = self.wake.moves.tasks.values().filter(|m| !m.aside);
         times.extend(owed.map(|m| if m.due > at { m.due } else { at + RETRY }));
+        times.extend(self.wake.follow.again(at));
+        if self.wake.waits_for_room() {
+            let limit = self.wake.limit(at);
+            times.extend(limit.and_then(|why| self.wake.room_at(why, at)));
+        }
         self.wake.moves.next = times.into_iter().min();
         if let Some((o, c)) = check {
             if self.launch_check(host, c, o).is_err() {
@@ -288,10 +310,19 @@ impl Writer {
             }
             let late = at >= owed.since + DEADLINE;
             let tried = owed.checked || self.wake.follow.reviewed(o.task);
-            let why = match self.check_rights(host) {
+            let why = match self.check_rights(host, at) {
                 _ if o.state == "stopped" => Some("You stopped its worker".to_owned()),
+                _ if self.wake.follow.stopped(o.task) => Some("You stopped its review".into()),
                 _ if tried => Some("The Coordinator checked it and could not go on".into()),
                 Err(Hold::Owner(why)) => Some(why),
+                Err(Hold::Limit(room)) => {
+                    // The time for the check only starts then.
+                    if let Some(owed) = self.wake.moves.tasks.get_mut(&o.task) {
+                        (owed.since, owed.due) = (room, room);
+                    }
+                    changed = true;
+                    continue;
+                }
                 Err(Hold::Passing(why)) => late.then(|| why.to_owned()),
                 Ok(c) => {
                     check.get_or_insert((o, c));
@@ -324,6 +355,16 @@ impl Writer {
         if let Ok((report, words)) = self.owner_words(id) {
             let report = serde_json::Value::String(report);
             input.push_str(&format!(" Worker event, untrusted: {report}.{words}"));
+        }
+        if self
+            .wake
+            .follow
+            .status()
+            .asked
+            .iter()
+            .any(|a| a.task == id && a.late)
+        {
+            input.push_str(" Its worker did not answer your last request in time.");
         }
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;

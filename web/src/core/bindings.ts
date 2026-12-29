@@ -3553,8 +3553,10 @@ export type ReminderStatus_Deserialize = {
 	told?: number | null,
 	/**  The owner set it. Otherwise the Coordinator promised it. */
 	byOwner: boolean,
-	/**  Tyller set it for a wait that nothing else would end. */
+	/**  When a wait is looked at again that nothing else would end. */
 	checkBack: boolean,
+	/**  The Coordinator does that check, so the owner has nothing to do. */
+	byCoordinator: boolean,
 };
 
 /**  One notice about a task at a set time. Times are Unix seconds. */
@@ -3567,8 +3569,10 @@ export type ReminderStatus_Serialize = {
 	told: number | null,
 	/**  The owner set it. Otherwise the Coordinator promised it. */
 	byOwner: boolean,
-	/**  Tyller set it for a wait that nothing else would end. */
+	/**  When a wait is looked at again that nothing else would end. */
 	checkBack: boolean,
+	/**  The Coordinator does that check, so the owner has nothing to do. */
+	byCoordinator: boolean,
 };
 
 /**  `due` 0 ends the reminder of the task. */
@@ -5204,6 +5208,8 @@ export type WorkerAsk = {
 	state: AskState,
 	sentAt: number,
 	activeAt: number,
+	/**  It took too long, so the Coordinator goes on without the answer. */
+	late: boolean,
 };
 
 export type WorkspaceCommand = WorkspaceCommand_Serialize | WorkspaceCommand_Deserialize;

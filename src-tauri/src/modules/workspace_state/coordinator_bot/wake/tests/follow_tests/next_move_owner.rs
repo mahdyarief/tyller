@@ -5,10 +5,9 @@ use crate::modules::workspace_state::task_list::{self, Status, WorkerEvent};
 use crate::modules::workspace_state::worker_host::record_request;
 
 #[test]
-fn automatic_work_that_is_off_limited_or_paused_ends_in_one_question() {
+fn automatic_work_that_is_off_or_paused_ends_in_one_question() {
     for (why, words) in [
         ("off", "Automatic work is off"),
-        ("limit", "Hourly limit reached"),
         ("revoked", "no permission"),
         ("paused", "Engine failed"),
     ] {
@@ -16,7 +15,6 @@ fn automatic_work_that_is_off_limited_or_paused_ends_in_one_question() {
         let id = k.task(Status::InProgress, "");
         match why {
             "off" => drop(k.w.configure_follow(false).unwrap()),
-            "limit" => k.w.wake.spent = vec![now(); 12],
             "revoked" => k.h.manage_revoked.store(true, SeqCst),
             _ => k.w.pause("Engine failed").unwrap(),
         }

@@ -19,8 +19,8 @@ type Around = {
 const tasks = (props: Around) => props.session?.catalog?.()?.tasks ?? [];
 // A canceled task drops its reminder only at the due time.
 const reminders = (props: Around) => (props.wake?.reminders ?? []).filter((item) =>
-  // A hint for later stays in the list of waiting tasks until it is told.
-  (!item.checkBack || (item.told && item.reason)) && !tasks(props).some((task) => task.id === item.task && (task.status === "done" || task.status === "canceled")));
+  // A check for later stays in the list of waiting tasks, and one of the Coordinator asks nothing of the owner.
+  (!item.checkBack || (item.told && !item.byCoordinator)) && !tasks(props).some((task) => task.id === item.task && (task.status === "done" || task.status === "canceled")));
 
 /** What Tyller promised to remind the owner of. */
 export function FollowUps(props: Around) {

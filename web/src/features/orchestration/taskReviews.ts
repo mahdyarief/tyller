@@ -26,8 +26,8 @@ export function maySend(snapshot?: ChatSnapshot_Serialize, access?: ChatAccess_S
 /** Why a report still waits. The host tells the reason when it knows one. */
 export function reviewNote(review: FollowReview) {
   if (review.reviewing) return "Coordinator reviewing…";
-  if (review.waiting) return "Coordinator reviews it next.";
-  if (review.paused) return "Not reviewed yet. Automatic reviews paused after three tries.";
+  if (review.waiting) return review.reason ? `Coordinator reviews it by itself. ${review.reason}.` : "Coordinator reviews it next.";
+  if (review.paused) return "Three automatic reviews left it open. Tyller asks you how to go on.";
   return review.reason ? `Not reviewed yet. ${review.reason}.` : "Not reviewed yet.";
 }
 

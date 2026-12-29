@@ -54,6 +54,17 @@ impl Task {
     }
 }
 
+impl Change {
+    /// A wait of the Coordinator says for what, or its check has nothing to look for.
+    pub fn names_wait(&self, old: &Task) -> Result<(), String> {
+        let note = self.note.as_deref().unwrap_or(&old.note);
+        if self.status == Some(Status::Waiting) && note.trim().is_empty() {
+            return Err("wait_unnamed: Nothing was saved. Say in note what outside Tyller this task waits for, and send remindIn with remindWhy for the next check. If nothing outside is needed, go on with the work instead".into());
+        }
+        Ok(())
+    }
+}
+
 fn question(revision: u64, text: &str) -> Decision {
     Decision {
         revision,
@@ -120,6 +131,26 @@ mod tests {
         let revision = list.tasks[0].decision.as_ref().unwrap().revision;
         assert!(list.tasks[0].pending() && revision == list.tasks[0].revision);
         (list, revision)
+    }
+
+    #[test]
+    fn a_wait_of_the_coordinator_names_what_it_waits_for() {
+        let mut list = TaskList::new();
+        create(&mut list, "Export", "", 1).unwrap();
+        let wait = |note: Option<&str>| Change {
+            status: Some(Status::Waiting),
+            note: note.map(String::from),
+            ..Default::default()
+        };
+        let old = &mut list.tasks[0];
+        for note in [None, Some(" ")] {
+            let refused = wait(note).names_wait(old).unwrap_err();
+            assert!(refused.starts_with("wait_unnamed:"));
+        }
+        assert!(wait(Some("The shop confirms")).names_wait(old).is_ok());
+        old.note = "The shop confirms".into();
+        assert!(wait(None).names_wait(old).is_ok());
+        assert!(Change::default().names_wait(old).is_ok());
     }
 
     #[test]

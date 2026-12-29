@@ -10,6 +10,8 @@ pub(super) struct Board {
     /// The time of the test, in seconds.
     pub at: u64,
     pub closed: bool,
+    /// The list is long, so its rows lost what does not fit.
+    pub cut: bool,
 }
 
 impl Board {
@@ -36,6 +38,10 @@ impl Board {
     fn rows(&self) -> Vec<serde_json::Value> {
         let open = self.list.tasks.iter().filter(|t| !t.status.is_closed());
         let row = |t: &task_list::Task| {
+            if self.cut {
+                return json!({"id":t.id,"revision":t.revision,"title":t.title,"cut":true,
+                    "status":t.status.as_str(),"next":"coordinator"});
+            }
             json!({"id":t.id,"revision":t.revision,"personRevision":t.person_revision,"title":t.title,
                 "status":t.status.as_str(),"note":t.note,"setBy":t.set_by,"next":"coordinator",
                 "updatedAt":t.updated_at})

@@ -1,5 +1,6 @@
 //! Every open task has something that moves it, also when nobody writes again.
 use super::super::super::board::Board;
+use super::super::super::budget::AHEAD;
 use super::*;
 use crate::modules::workspace_state::task_list::{
     self, person_create, Change, SetBy, Status, TaskList, WorkerEvent, WorkerView,
@@ -20,6 +21,7 @@ pub(super) struct Kit {
 
 impl Kit {
     pub fn new(on: bool) -> Self {
+        AHEAD.set(0);
         let (dir, c, mut w, h) = setup(on);
         let at = now();
         let board = Board {
@@ -27,6 +29,7 @@ impl Kit {
             workers: HashMap::new(),
             at,
             closed: false,
+            cut: false,
         };
         *h.board.lock().unwrap() = Some(board);
         // The owner has written in this chat once.
@@ -89,12 +92,12 @@ impl Kit {
     pub fn look(&mut self, after: u64) {
         self.at += after;
         let at = self.at;
+        AHEAD.set(AHEAD.get() + at.saturating_sub(now()));
         self.h.on_board(|b| b.at = at);
         self.w.hear_promises().unwrap();
         self.w.watch_waits(&*self.h, at).unwrap();
         self.w.remind(&*self.h, at).unwrap();
-        pass(&mut self.w, &self.h);
-        self.w.next_move(&*self.h, at, false).unwrap();
+        self.w.look_again(&*self.h, false).unwrap();
     }
     /// A signal and the due time that follows it.
     pub fn settle(&mut self) {
@@ -187,14 +190,11 @@ fn what_moves_a_task_leaves_it_alone_until_its_own_time() {
     let shop = k.task(Status::Waiting, "The shop confirms the order");
     let later = k.task(Status::InProgress, "Look again");
     let at = k.at;
-    let remind = Reminding {
-        task: later,
-        revision: 2,
-        due: at + 2 * HOUR,
-        reason: "The build is done".into(),
-    };
-    let desktop = Principal::from(&k.c).context(&k.w);
-    k.w.set_reminder(&*k.h, &desktop, remind, at).unwrap();
+    // The Coordinator said when it looks again.
+    let mut saved = serde_json::to_value(&k.w.wake).unwrap();
+    saved["reminders"]["tasks"][later.to_string()] = json!({"revision":2,"reason":"The build is done",
+        "due":at + 2 * HOUR,"expires":at + 9 * DAY,"by":null,"told":null});
+    k.w.wake = serde_json::from_value(saved).unwrap();
     let own = k.h.on_board(|b| {
         person_create(&mut b.list, "Someday", "", at * 1000)
             .unwrap()
