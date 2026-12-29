@@ -8,6 +8,7 @@ import { fileIconAssetsPlugin } from "./fileIconAssetsPlugin.ts";
 import { htmlEntitiesPlugin } from "./htmlEntitiesPlugin.ts";
 import { iconPathsPlugin } from "./iconPathsPlugin.ts";
 import { sharedChevrotainPlugin } from "./sharedChevrotainPlugin.ts";
+import { sharedJisonPlugin } from "./sharedJisonPlugin.ts";
 
 const root = import.meta.dirname;
 const bench = process.env.TYLLER_BENCH === "1";
@@ -31,12 +32,17 @@ export default defineConfig(async () => ({
       enforce: "pre",
       resolveId(id: string, importer?: string) {
         // The frontmatter export shares a barrel with two eager, unused renderers.
-        if (importer?.endsWith("/markmap-lib/dist/plugins.mjs") &&
-          (id === "highlight.js" || id === "@vscode/markdown-it-katex")) {
+        if (
+          importer?.endsWith("/markmap-lib/dist/plugins.mjs") &&
+          (id === "highlight.js" || id === "@vscode/markdown-it-katex")
+        ) {
           return "\0unused-dependency";
         }
         // Mammoth needs it only to write .docx files, which the app never does.
-        if (id === "xmlbuilder" && importer?.endsWith("/mammoth/lib/xml/writer.js"))
+        if (
+          id === "xmlbuilder" &&
+          importer?.endsWith("/mammoth/lib/xml/writer.js")
+        )
           return "\0unused-dependency";
       },
       load(id: string) {
@@ -46,6 +52,7 @@ export default defineConfig(async () => ({
     htmlEntitiesPlugin(),
     iconPathsPlugin(),
     sharedChevrotainPlugin(),
+    sharedJisonPlugin(),
     editorLanguageCatalogPlugin(),
     fileIconAssetsPlugin(),
     solid(),
