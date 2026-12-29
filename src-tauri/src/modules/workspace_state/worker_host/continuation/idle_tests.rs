@@ -49,6 +49,23 @@ fn a_closed_task_leaves_its_idle_worker_for_the_next_assignment() {
         .update_person(&space, task, revision, done, 2)
         .unwrap();
     workers.close_task_side_effects(&space, task, 3);
+    // Nor does canceling it end the worker, even when asked to stop it.
+    let view = HostView {
+        scope: &scope,
+        enabled: true,
+        activation_epoch: 5,
+        permissions: Permissions::none().allow(Permission::Assign),
+        now_ms: 0,
+    };
+    for (status, stop) in [("planned", false), ("canceled", true)] {
+        let revision = workers.tasklists.task(&space, task).unwrap().revision;
+        let status = task_list::Status::parse(status).unwrap();
+        workers
+            .set_task_status(&view, task, revision, status, stop, 3, |_| {
+                panic!("a free worker is not stopped")
+            })
+            .unwrap();
+    }
     assert_eq!(workers.clean_up(&space, clock()), Ok(0));
     assert_eq!(
         workers.clean_up(&space, later),

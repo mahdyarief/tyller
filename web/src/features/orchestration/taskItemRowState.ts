@@ -161,7 +161,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   };
   const cancelBlocked = () => {
     const run = liveRun();
-    if (!run || canStopRun(run) || takenOver()) return undefined;
+    if (!run || run.free || canStopRun(run) || takenOver()) return undefined;
     return "Stop permission needed";
   };
   const [ask, setAsk] = createSignal<{ kind: "stop" | "keep"; run: Run }>();
@@ -213,7 +213,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const current = task();
     if (status === current.status) return;
     const run = liveRun();
-    if (status === "canceled" && run) {
+    if (status === "canceled" && run && !run.free) {
       if (run.canStop !== false) {
         setAsk({ kind: "stop", run });
         return;

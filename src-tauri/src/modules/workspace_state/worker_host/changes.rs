@@ -180,9 +180,10 @@ impl Workers {
         let to_stop: Vec<String> = live_runs
             .into_iter()
             .filter(|id| {
+                // A free worker stays for the next task.
                 self.live
                     .get(id)
-                    .is_some_and(|run| !(run.taken_over || run.manual))
+                    .is_some_and(|run| !(run.taken_over || run.manual || run.is_free()))
             })
             .collect();
         if !to_stop.is_empty() {

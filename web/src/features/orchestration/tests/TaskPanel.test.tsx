@@ -558,6 +558,21 @@ describe("changing a status", () => {
     });
   });
 
+  it("cancels without stopping a worker that is free for the next task", async () => {
+    const { view, send } = await mount({
+      initial: {
+        ...base,
+        tasks: [task(1, "waiting", { title: "Reported", runs: ["r1"] })],
+        runs: [{ runId: "r1", tabName: "backend", status: "complete", complete: true, free: true, revision: 1,
+          canTakeover: true, canStop: true, provider: "claude" }],
+      },
+    });
+    await openStatus(view, "Reported");
+    await pickStatus("Canceled");
+    await waitFor(() => expect(kinds(send)).toContain("setTaskStatus"));
+    expect(send.mock.calls.find(([r]) => r.kind === "setTaskStatus")![0]).not.toHaveProperty("stopWorker");
+  });
+
   it("cancels without asking when no worker runs", async () => {
     const { view, send } = await mount({
       initial: {
