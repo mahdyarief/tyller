@@ -90,7 +90,8 @@ impl Workers {
             .iter()
             .filter(|task| !task.status.is_closed())
         {
-            let needs = task.status == task_list::Status::NeedsYou && may_assign
+            let asks = task.status == task_list::Status::NeedsYou && task.snoozed(now).is_none();
+            let needs = asks && may_assign
                 || tasks::reasons(task, space, &self.live, session, c, None, now)
                     .iter()
                     .any(|reason| match reason {

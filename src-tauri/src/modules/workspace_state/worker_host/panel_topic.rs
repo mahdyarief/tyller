@@ -95,7 +95,7 @@ impl Workers {
             .map(|(id, _)| id)
             .collect();
         bot.sort();
-        let tasks = (self.tasklists.listed(space), bot);
+        let tasks = (self.tasklists.listed(space, now), bot);
         fingerprint((
             runs,
             finished,
@@ -182,7 +182,11 @@ impl Workers {
                     .tasklists
                     .is_unsaved(space)
                     .then_some(now + SAVE_RETRY_MS);
-                earliest(retry, earliest(bot, earliest(coord, runs)))
+                let snooze = self.tasklists.snooze_end(space, now);
+                earliest(
+                    snooze,
+                    earliest(retry, earliest(bot, earliest(coord, runs))),
+                )
             })
             .min()?;
         if self.wake.is_some_and(|planned| planned <= next) {

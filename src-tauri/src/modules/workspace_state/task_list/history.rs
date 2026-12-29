@@ -84,6 +84,7 @@ impl Task {
     fn push(&mut self, mut entry: Entry) {
         entry.id = self.activity().saturating_add(1);
         self.history.push(entry);
+        self.snoozed = None;
         fit(&mut self.history);
     }
 }

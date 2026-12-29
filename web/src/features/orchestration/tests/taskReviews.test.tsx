@@ -16,7 +16,7 @@ vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: (
 
 const review = { task: 2, seq: 8, reviewing: false, paused: false, waiting: false, reason: null };
 const NAME = "Review with Coordinator";
-const calls = { focus: vi.fn(), openContinue: vi.fn(), openChat: vi.fn() };
+const calls = { focus: vi.fn(), openContinue: vi.fn(), openChat: vi.fn(), act: vi.fn() };
 let pending: object[], asked: object[], pulls: object[], chat: object, rights: object;
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,7 +44,7 @@ function mount(change: Partial<TaskItem> = {}, catalog: WorkerResult = {}, live?
     key: "k", props: {}, scope: { spaceId: "a", activationEpoch: 1 }, busy: () => false, error: () => undefined,
     runs: () => live ?? [{ runId: "r", tabId: 7, tabName: "page", provider: "codex", status: "complete", complete: true, revision: 1, report: "Two files changed" }],
     catalog: () => ({ tasks: [task()], ...catalog }), confirmStop: () => undefined, continuing: () => undefined,
-    worktreeRoot: () => undefined, focus: calls.focus, openContinue: calls.openContinue,
+    worktreeRoot: () => undefined, focus: calls.focus, act: calls.act, openContinue: calls.openContinue,
   } as unknown as WorkerSession;
   render(() => <OpenCoordinator value={() => calls.openChat}><TasksPage session={session} /></OpenCoordinator>);
   flush();
@@ -280,4 +280,28 @@ it("keeps the answered question with the report, only when the card is open", as
   expect(await screen.findByText("Which format? Your answer: CSV")).toBeTruthy();
   expect(screen.getByText("Two files changed")).toBeTruthy();
   expect(main()).toEqual(["Review"]);
+});
+
+it("shows a snoozed task quietly and ends the snooze from More", async () => {
+  vi.setSystemTime(new Date(2026, 5, 10, 22, 30));
+  try {
+    const setTask = mount({}, { canSetStatus: true });
+    const more = async (name: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: /^More:/ }));
+      fireEvent.click(await screen.findByRole("menuitem", { name }));
+    };
+    await more("Snooze until tomorrow");
+    const until = new Date(2026, 5, 11, 9).getTime();
+    expect(calls.act).toHaveBeenCalledWith({ kind: "snoozeTask", task: 2, revision: 1, until });
+    setTask((task) => ({ ...task, snoozedUntil: until }));
+    flush();
+    expect(screen.getByText("Snoozed")).toBeTruthy();
+    expect(screen.getByText(/^Snoozed until .*11/)).toBeTruthy();
+    expect(main()).toEqual([]);
+    expect(screen.getByRole("article").dataset.accent).toBeUndefined();
+    await more("End snooze");
+    expect(calls.act).toHaveBeenLastCalledWith({ kind: "snoozeTask", task: 2, revision: 1, until: null });
+  } finally {
+    vi.useRealTimers();
+  }
 });

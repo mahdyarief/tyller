@@ -44,6 +44,7 @@ impl State {
             if !alone
                 || task["status"] != "waiting"
                 || task["next"] != "coordinator"
+                || !task["snoozedHours"].is_null()
                 || wakes.contains(&id.into())
                 || self.reminders.asked(id)
             {

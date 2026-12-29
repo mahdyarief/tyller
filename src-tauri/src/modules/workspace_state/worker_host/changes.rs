@@ -148,6 +148,21 @@ impl Workers {
         }
     }
 
+    /// Quiets a task for its owner. Nothing about its worker changes.
+    pub(super) fn snooze_task(
+        &mut self,
+        view: &HostView,
+        task: (u32, u64),
+        until: Option<u64>,
+        now: u64,
+    ) -> Result<(), String> {
+        if !view.permissions.allows(Permission::Assign) {
+            return Err("permission denied".into());
+        }
+        let space = view.scope.space_id.as_str();
+        self.tasklists.snooze(space, task, until, now)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn set_task_status(
         &mut self,

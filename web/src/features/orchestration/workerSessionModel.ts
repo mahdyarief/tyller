@@ -111,6 +111,7 @@ export type Request =
       status: TaskStatus;
       stopWorker?: boolean;
     }
+  | { kind: "snoozeTask"; task: number; revision: number; until: number | null }
   | {
       kind: "allowSession";
       ids: string[];
@@ -226,6 +227,8 @@ export type TaskItem = {
   reason?: TaskReason;
   createdAt?: number;
   updatedAt?: number;
+  /** Only while it is snoozed and nothing open asks. */
+  snoozedUntil?: number;
   /** The number of the newest entry of its history. */
   activity?: number;
 };

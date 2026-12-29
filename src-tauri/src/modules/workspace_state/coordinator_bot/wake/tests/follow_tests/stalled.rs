@@ -48,6 +48,7 @@ fn a_task_with_someone_or_something_to_wait_for_is_not_stalled() {
         json!({"status":"planned"}),
         json!({"setBy":"agent"}),
         json!({"setBy":"person"}),
+        json!({"status":"in_progress","snoozedHours":3}),
     ] {
         assert!(w.wake.stalled(&[row(fine.clone())]).is_empty(), "{fine}");
     }

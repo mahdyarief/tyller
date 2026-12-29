@@ -12,6 +12,8 @@ mod events;
 mod history;
 mod links;
 mod retention;
+mod snooze;
+pub use snooze::snooze;
 mod store;
 mod text;
 
@@ -141,6 +143,9 @@ pub struct Task {
     /// The oldest first. A task from before it was kept has only what came since.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<Entry>,
+    /// The owner is not asked about it before this time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

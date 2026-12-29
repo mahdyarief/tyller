@@ -48,7 +48,7 @@ export function workerBoard(result: import("./WorkerPanel").WorkerResult) {
 }
 
 export function quietWorker(run?: Run, task?: TaskItem) {
-  if (task && (task.reason || task.status === "done" || task.status === "canceled"))
+  if (task && (task.reason || task.snoozedUntil || task.status === "done" || task.status === "canceled"))
     return false;
   return run?.status === "running" && !run.complete && (!run.wait || run.wait.reason === "clear") && run.quietSince != null;
 }

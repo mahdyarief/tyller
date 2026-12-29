@@ -185,8 +185,32 @@ pub(super) fn stop_run(
     Ok(host.snapshot(&view))
 }
 
+pub(super) fn change_task(
+    admission: Admission<'_>,
+    host: &mut Workers,
+    change: &Action,
+) -> Result<Value, String> {
+    match change {
+        Action::SetTaskStatus {
+            task,
+            revision,
+            status,
+            stop_worker,
+        } => set_task_status(admission, host, (*task, *revision, status, *stop_worker)),
+        Action::SnoozeTask {
+            task,
+            revision,
+            until,
+        } => {
+            host.snooze_task(&admission.view, (*task, *revision), *until, clock())?;
+            Ok(host.snapshot(&admission.view))
+        }
+        _ => Err("invalid_params".into()),
+    }
+}
+
 /// `change`: the task, its revision, the new status, and whether to stop its worker.
-pub(super) fn set_task_status(
+fn set_task_status(
     admission: Admission<'_>,
     host: &mut Workers,
     (task, revision, status, stop_worker): (u32, u64, &str, bool),

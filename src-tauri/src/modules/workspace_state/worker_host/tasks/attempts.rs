@@ -91,6 +91,11 @@ impl Attempts<'_> {
             row["note"] = json!(task.note);
             row["setBy"] = json!(task.set_by);
         }
+        // The model has no clock.
+        let now = clock();
+        if let Some(until) = task.snoozed(now) {
+            row["snoozedHours"] = json!((until - now).div_ceil(3_600_000));
+        }
         row
     }
 }
@@ -149,7 +154,7 @@ fn fit(rows: &mut [Value], max: usize) {
         }
         let before = size(&rows[i]);
         if let Some(row) = rows[i].as_object_mut() {
-            row.retain(|key, _| SHORT.contains(&key.as_str()));
+            row.retain(|key, _| SHORT.contains(&key.as_str()) || key == "snoozedHours");
             row.insert("cut".into(), json!(true));
         }
         total -= before.saturating_sub(size(&rows[i]));

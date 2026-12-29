@@ -36,6 +36,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const pill = () => {
     const { status, reason } = task();
     if (status === "done" || status === "canceled") return;
+    if (task().snoozedUntil) return "Snoozed";
     if (reason === "approval") return "Waiting for approval";
     if (reason === "brief" && waitingBrief()) return "Waiting for paste";
     if (reason === "question" || newest()?.status === "question") return "Question";
@@ -301,7 +302,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const step = createMemo((): Step | undefined => {
     const { review } = props;
     const run = newest();
-    if (waiting(task()) || session.continuing()?.row === `task:${task().id}`) return;
+    if (waiting(task()) || task().snoozedUntil || session.continuing()?.row === `task:${task().id}`) return;
     if (review?.ask) return {
       label: review.label ?? "Review", name: review.name ?? "Review with Coordinator", busy: review.busy, run: review.ask,
     };
@@ -331,7 +332,9 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       `${run?.provider ? agentName(run.provider) : "This agent"} may not report by itself. When it is finished, choose Mark as reported in More.`;
     const next = nextAction()?.text;
     const rest = held || step()?.why || (!props.review && nextStep()) || (next === "Waiting for worker" && !props.opened) ? "" : next;
+    const until = task().snoozedUntil;
     const all = [
+      until && `Snoozed until ${new Date(until).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
       startReason(run, task()),
       failed && note,
       ask && askNote(ask, session.runs().find((item) => item.runId === ask.run), now()),
@@ -343,6 +346,14 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   /** Counts the asks, so that each one moves the focus again. */
   const [commenting, setCommenting] = createSignal(0);
   const canComment = () => session.catalog()?.canSetStatus === true && !closed();
+  /** `days` from now at nine, or nothing to end it. */
+  function snooze(days?: number) {
+    const until = days ? new Date() : undefined;
+    until?.setDate(until.getDate() + days!);
+    void session.act({
+      kind: "snoozeTask", task: task().id, revision: task().revision, until: until?.setHours(9, 0, 0, 0) ?? null,
+    });
+  }
   function comment() {
     props.onOpen?.();
     setCommenting((count) => count + 1);
@@ -398,6 +409,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     commenting,
     canComment,
     comment,
+    snooze,
     setMoreMenuOpen,
     openTabId,
     newest,

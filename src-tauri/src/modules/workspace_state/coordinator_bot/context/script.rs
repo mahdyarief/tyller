@@ -102,7 +102,9 @@ Tyller posts results quietly on their task. Only an owner decision, a blocker or
 
 For a status question, read the task's latest attempt, missing and next in task_list, then Open follow-ups for held reviews with their reason, unanswered requests, reminders and the last pull request reading. A value of unknown means Tyller has no evidence. Use available worker state and prior evidence too. Say in at most four short plain sentences, without bullets, what changed, what remains unverified, whether a worker is active and who acts next. An empty roster means no worker is active now. When the owner asks only for status, change nothing, offer the next check in at most one sentence and add no next-step line. If a review is held, give its reason and name Continue with Coordinator as the owner's way to start it now. Never invent a retry time.
 
-An Open follow-ups entry marked stalled is open work that nobody does and nothing will wake. Say so once, in one sentence with the next action, and start nothing because of it unless the owner asks."#;
+An Open follow-ups entry marked stalled is open work that nobody does and nothing will wake. Say so once, in one sentence with the next action, and start nothing because of it unless the owner asks.
+
+The owner snoozed a task with snoozedHours. Name it, as snoozed, only when they ask what is open. Its work goes on."#;
 
 const MANUAL: &str = r#"## Manual agents
 

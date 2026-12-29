@@ -163,6 +163,16 @@ export function TaskItemRow(props: TaskItemRowProps) {
                   {action("Return to coordinator", () => newest()?.canReturn ? newest() : undefined, run => move("returnRun", run))}
                   {action(rowState.continueLabel,
                     () => canContinue() ? true : undefined, () => props.onContinue?.(rowData()))}
+                  <Show when={rowState.canComment()}>
+                    <Show when={task().snoozedUntil} fallback={
+                      <>
+                        {action("Snooze until tomorrow", () => 1, rowState.snooze)}
+                        {action("Snooze for a week", () => 7, rowState.snooze)}
+                      </>
+                    }>
+                      {action("End snooze", () => 0, rowState.snooze)}
+                    </Show>
+                  </Show>
                   {action("Cancel task", () => rowState.canCancel() ? true : undefined, () => pickStatus("canceled"))}
                 </>
               )}

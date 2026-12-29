@@ -156,6 +156,12 @@ pub(crate) enum Action {
         #[serde(default)]
         stop_worker: bool,
     },
+    SnoozeTask {
+        task: u32,
+        revision: u64,
+        /// Nothing ends it.
+        until: Option<u64>,
+    },
     AllowSession {
         ids: Vec<String>,
         commands: Vec<String>,

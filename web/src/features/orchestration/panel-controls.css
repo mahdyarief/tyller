@@ -159,6 +159,22 @@
   overflow-wrap: anywhere;
 }
 
+/* Numbered rows, so that a choice does not look like a button to press first. */
+.owner-choices {
+  counter-reset: choice;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.owner-choices > button::before {
+  counter-increment: choice;
+  content: counter(choice) / "";
+  min-width: 1rem;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
 .agents-task-title {
   grid-area: 1 / 1;
   min-width: 0;

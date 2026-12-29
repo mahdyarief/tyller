@@ -136,6 +136,12 @@ pub(in super::super) fn task_json(
     }
     if let Some(reason) = shown.reason {
         value["reason"] = json!(reason.as_str());
+    } else if let Some(until) = task.snoozed(clock()).filter(|_| !person_revision) {
+        // Only an open request still asks; `stored` keeps the real status.
+        value["snoozedUntil"] = json!(until);
+        if task.status == Status::NeedsYou {
+            value["status"] = json!(Status::Waiting.as_str());
+        }
     }
     value
 }

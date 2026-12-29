@@ -6,7 +6,7 @@ import type { TaskItem } from "./workerSessionModel";
 /** A task the viewer may already see, with what its host knows about it. */
 export type SuggestionSource = {
   space: string;
-  task: Pick<TaskItem, "id" | "title" | "status" | "revision" | "decision" | "createdAt" | "updatedAt">;
+  task: Pick<TaskItem, "id" | "title" | "status" | "revision" | "decision" | "snoozedUntil" | "createdAt" | "updatedAt">;
   attention?: Attention;
   /** A worker is on it now, or may be. */
   active: boolean;
@@ -47,7 +47,7 @@ const OPEN = ["in_progress", "waiting", "needs_you"];
 
 function reasonOf({ task, attention, active }: SuggestionSource, now: number) {
   const { status } = task;
-  if (status !== "planned" && !OPEN.includes(status)) return;
+  if (task.snoozedUntil || (status !== "planned" && !OPEN.includes(status))) return;
   const decision = attention && DECISIONS[attention];
   if (attention && !decision && !OTHERS.includes(attention)) return;
   if (decision && !task.decision?.answer) return { rank: 0, reason: attention, why: decision };

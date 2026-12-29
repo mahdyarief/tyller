@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import type { WorkerSession } from "../WorkerPanel";
 import type { TaskItem } from "../workerSessionModel";
 import { chatRequest } from "./chatRequest";
 import { record } from "./fixtures";
@@ -19,6 +20,8 @@ const answers = (reply: () => Promise<unknown>) =>
   send.mockImplementation((_scope, action) => (action.kind === "snapshot" ? Promise.resolve(snapshot) : reply()) as never);
 const accept = () => answers(() => Promise.resolve({ kind: "accepted", request: "a", turn: "b" }));
 const sent = () => send.mock.calls.filter(([, action]) => action.kind !== "snapshot");
+const session = (tasks: TaskItem[], openChatTask?: (task: number) => void) =>
+  ({ props: { openChatTask }, catalog: () => ({ tasks }) }) as unknown as WorkerSession;
 type View = ReturnType<typeof render>;
 async function write(view: View, text: string) {
   fireEvent.input(await view.findByRole("textbox"), { target: { value: text } });
@@ -174,7 +177,7 @@ it("projects answered and replaced asks and keeps off-page open questions reacha
   const view = render(() => {
     const q = ownerQuestions(
       scope,
-      () => [task, { ...task, id: 3 }],
+      () => session([task, { ...task, id: 3 }]),
       () => history,
       () => undefined,
       () => false,
@@ -190,4 +193,15 @@ it("projects answered and replaced asks and keeps off-page open questions reacha
   expect(view.getByText("Needs you · 2")).toBeTruthy();
   expect(view.getAllByText("When?")).toHaveLength(2);
   expect(view.getByText("First? · Tomorrow")).toBeTruthy();
+});
+it("names an open question in one line that opens its task", () => {
+  const open = vi.fn();
+  const view = render(() => {
+    const q = ownerQuestions(scope, () => session([task], open), () => [], () => undefined, () => false);
+    return <q.Earlier />;
+  });
+  expect(view.getByRole("group", { name: "Needs you" }).textContent).toBe("Needs youWhen?Open");
+  fireEvent.click(view.getByRole("button", { name: /^Open / }));
+  expect(open).toHaveBeenCalledWith(2);
+  expect(send).not.toHaveBeenCalled();
 });

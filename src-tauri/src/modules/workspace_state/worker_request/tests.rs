@@ -490,6 +490,16 @@ fn set_task_status_requires_task_revision_and_status_and_allows_stop_worker() {
             ..
         }
     ));
+    let request =
+        parse(serde_json::json!({"kind":"snoozeTask","task":3,"revision":5,"until":null})).unwrap();
+    assert!(matches!(
+        request.action,
+        Action::SnoozeTask {
+            task: 3,
+            revision: 5,
+            until: None
+        }
+    ));
     for bad in [
         serde_json::json!({"kind":"setTaskStatus","task":3,"revision":5,"status":"waiting","stopWorker":true,"extra":1}),
         serde_json::json!({"kind":"setTaskStatus","task":3,"revision":5}),

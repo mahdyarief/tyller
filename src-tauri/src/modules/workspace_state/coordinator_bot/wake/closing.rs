@@ -78,7 +78,8 @@ impl State {
             else {
                 continue;
             };
-            if !active || task["next"] != "coordinator" || waits.contains(&id) {
+            let snoozed = !task["snoozedHours"].is_null();
+            if !active || snoozed || task["next"] != "coordinator" || waits.contains(&id) {
                 continue;
             }
             if self.stalled.get(&id) != Some(&revision) {

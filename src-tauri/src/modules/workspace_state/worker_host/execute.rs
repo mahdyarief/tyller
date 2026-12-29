@@ -202,14 +202,8 @@ pub(super) fn execute_inner(
                         .map_err(String::from)?;
                         cleanup::schedule(app);
                     }
-                    Action::SetTaskStatus {
-                        task,
-                        revision,
-                        status,
-                        stop_worker,
-                    } => {
-                        let change = (*task, *revision, status.as_str(), *stop_worker);
-                        response = review::set_task_status(admission, &mut host, change)?;
+                    change @ (Action::SetTaskStatus { .. } | Action::SnoozeTask { .. }) => {
+                        response = review::change_task(admission, &mut host, change)?;
                     }
                     Action::AllowSession {
                         ids,

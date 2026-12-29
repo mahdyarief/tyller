@@ -160,3 +160,14 @@ fn a_stalled_check_gives_one_hint_and_one_close_without_a_repair() {
     assert!(!w.remind(&*h, AT + 9 * DAY).unwrap());
     assert_eq!(hints(&w), 1);
 }
+
+#[test]
+fn a_snoozed_wait_gives_no_hint_before_it_ends() {
+    let (_dir, _c, mut w, h) = waiting();
+    set(&h, row(3, json!({"snoozedHours":100})));
+    assert!(w.watch_waits(&*h, AT + DAY).unwrap());
+    assert_eq!(w.wake.reminders.due(), None);
+    set(&h, row(3, json!({})));
+    assert!(w.watch_waits(&*h, AT + 5 * DAY).unwrap());
+    assert_eq!(w.wake.reminders.due(), Some(AT + 8 * DAY));
+}

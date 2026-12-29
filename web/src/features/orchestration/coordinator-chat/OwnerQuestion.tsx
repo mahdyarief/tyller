@@ -1,6 +1,7 @@
 import { Button } from "@/ui/button";
 import { createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
 import type { RulesPlace } from "../rules";
+import type { WorkerSession } from "../WorkerPanel";
 import type { TaskItem } from "../workerSessionModel";
 import { chatRequest } from "./chatRequest";
 import type { HistoryEntry } from "./history";
@@ -9,6 +10,8 @@ import type { TaskMessage } from "./TaskComposer";
 const TaskComposer = lazy(() => import("./TaskComposer"));
 const GONE = "Question changed or already answered. Check Tasks.";
 const gone = (e: unknown) => /changed|already answered|stale_context/.test(String(e)) ? GONE : undefined;
+
+const ROW = "h-auto min-h-7 w-full justify-start whitespace-normal rounded-none py-1 text-left max-sm:min-h-11";
 
 type Scope = Parameters<typeof chatRequest>[0];
 export const waiting = (t: TaskItem) =>
@@ -105,15 +108,13 @@ function Answer(props: {
         <p class="text-koma-dim">{props.task.note}</p>
         <strong class="text-sm">{decision()?.question}</strong>
         <Show when={!typing()}>
-          <div ref={choices} class="flex flex-wrap gap-2 empty:hidden">
+          <div ref={choices} class="owner-choices">
             <For each={ordered()}>
               {(choice) => (
                 <Button
-                  class="h-auto min-h-7 max-w-full flex-wrap whitespace-normal py-1 max-sm:min-h-11"
+                  class={ROW}
                   disabled={disabled()}
-                  variant={
-                    choice === best() ? "default" : "outline"
-                  }
+                  variant="ghost"
                   onClick={() =>
                     decision()?.confirm && !closes(choice)
                       ? open("changes")
@@ -122,15 +123,15 @@ function Answer(props: {
                 >
                   {choice}
                   <Show when={choice === best()}>
-                    <span class="text-[11px] opacity-80">Recommended</span>
+                    <span class="ml-auto text-[11px] text-koma-dim">Recommended</span>
                   </Show>
                 </Button>
               )}
             </For>
             <Button
-              class="h-auto min-h-7 max-sm:min-h-11"
+              class={ROW}
               disabled={disabled()}
-              variant="outline"
+              variant="ghost"
               onClick={() => open("other")}
             >
               Other
@@ -175,11 +176,12 @@ function Answer(props: {
 
 export function ownerQuestions(
   scope: Scope,
-  tasks: () => TaskItem[],
+  session: () => WorkerSession | undefined,
   rows: () => HistoryEntry[],
   log: () => HTMLElement | undefined,
   disabled: () => boolean,
 ) {
+  const tasks = (): TaskItem[] => session()?.catalog?.()?.tasks ?? [];
   const open = createMemo(() => tasks().filter(waiting));
   const missing = createMemo(() => {
     const seen = new Set(
@@ -213,7 +215,15 @@ export function ownerQuestions(
     );
   }
   const card = (task: () => TaskItem) => (
-    <OwnerQuestion scope={scope} task={task()} disabled={disabled()} />
+    <Show when={session()?.props?.openChatTask} fallback={<OwnerQuestion scope={scope} task={task()} disabled={disabled()} />}>
+        <div data-owner-question={task().id} role="group" aria-label="Needs you" class="owner-question flex items-center">
+          <strong class="shrink-0 text-xs text-amber-800 dark:text-amber-300">Needs you</strong>
+          <span class="min-w-0 flex-1">{task().decision?.question}</span>
+          <Button size="xs" variant="outline" class="max-sm:min-h-11" aria-label={`Open ${task().title}`} onClick={() => session()?.props.openChatTask?.(task().id)}>
+            Open
+          </Button>
+        </div>
+    </Show>
   );
   function At(props: { row: HistoryEntry }) {
     const ask = () => props.row.ask;

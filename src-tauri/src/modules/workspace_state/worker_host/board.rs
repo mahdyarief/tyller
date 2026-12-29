@@ -260,7 +260,10 @@ impl Workers {
             self.chat_board(space, epoch).is_some_and(|b| {
                 let mut open = b.proposals.values();
                 open.any(|p| p.until > now && p.member.is_some())
-            }) || self.tasklists.tasks(space).iter().any(ListTask::pending)
+            }) || {
+                let mut tasks = self.tasklists.tasks(space).iter();
+                tasks.any(|t| t.pending() && t.snoozed(now).is_none())
+            }
         };
         let waits = coordinator_bot::pending_actions(space, epoch) > 0
             || !matches!(activity, Activity::Working | Activity::Queued) && asks();
@@ -290,6 +293,7 @@ impl Workers {
         let by_host = task.set_by == SetBy::Tyller;
         match task.status {
             Status::Done | Status::Canceled => return None,
+            _ if task.snoozed(clock()).is_some() => return None,
             // Someone asks the person on purpose; the host only says that a
             // worker needs a look, so what became of the worker says more.
             Status::NeedsYou if !by_host => return Some("asked"),

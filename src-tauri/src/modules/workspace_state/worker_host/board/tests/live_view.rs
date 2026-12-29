@@ -470,3 +470,58 @@ fn an_open_request_names_what_it_is_about() {
     assert_eq!(evidence(&host, decides()), id);
     assert_eq!(evidence(&host, none()), Value::Null);
 }
+
+#[test]
+fn a_snoozed_task_is_quiet_until_something_asks_again() {
+    let (mut host, _dir) = two_spaces();
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    let ask = task_list::Change {
+        status: Some(task_list::Status::NeedsYou),
+        note: Some("Which?".into()),
+        ..Default::default()
+    };
+    host.tasklists.update_person("a", 1, 1, ask, 2).unwrap();
+    assert_eq!(attention(&host).as_deref(), Some("asked"));
+    assert_eq!(host.waiting("a", None), 1);
+    let before = host.tasklists.listed("a", clock());
+
+    let until = clock() + 60_000;
+    let own = scope("a");
+    let none = HostView {
+        permissions: Permissions::none(),
+        ..host_view(&own)
+    };
+    let refused = host.snooze_task(&none, (1, 2), Some(until), clock());
+    assert_eq!(refused.unwrap_err(), "permission denied");
+    host.snooze_task(&host_view(&own), (1, 2), Some(until), clock())
+        .unwrap();
+    assert_eq!(attention(&host), None);
+    assert_eq!(host.waiting("a", None), 0);
+    let shown = row(&board(&host), 1).clone();
+    assert_eq!(shown["snoozedUntil"], until);
+    assert_eq!(
+        (&shown["status"], &shown["stored"]),
+        (&json!("waiting"), &json!("needs_you"))
+    );
+    assert_ne!(host.tasklists.listed("a", clock()), before);
+    assert_eq!(host.tasklists.snooze_end("a", clock()), Some(until));
+    // It ends by itself, and the panel hears of it.
+    assert_eq!(host.tasklists.listed("a", until), before);
+
+    let mut chat = delegation::Board::new(bot("a", 5), 5);
+    propose(&mut chat);
+    host.bots.insert("a".into(), chat);
+    assert_eq!(attention(&host).as_deref(), Some("approval"));
+    assert!(row(&board(&host), 1)["snoozedUntil"].is_null());
+}
+
+#[test]
+fn an_open_panel_hears_of_a_comment() {
+    let (mut host, _dir) = two_spaces();
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    let before = host.tasklists.listed("a", 2);
+    let (mut list, _) = host.tasklists.list_and_dirty("a").unwrap();
+    task_list::comment(&mut list, 1, "k", "Use CSV", 0, 2).unwrap();
+    host.tasklists.restore("a", list, false);
+    assert_ne!(host.tasklists.listed("a", 2), before);
+}

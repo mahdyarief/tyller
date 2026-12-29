@@ -288,7 +288,7 @@ function Conversation(props: CoordinatorChatProps) {
   const memory = createMemory({request, refresh, active, space, records: () => history().records,
     generation: () => generation() ?? 0,
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
-  const questions = ownerQuestions(scope, () => props.session?.catalog?.()?.tasks ?? [], displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
+  const questions = ownerQuestions(scope, () => props.session, displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(createMemo(() => canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {

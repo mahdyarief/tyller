@@ -187,11 +187,20 @@ impl TaskLists {
         Some((s.list.clone(), s.dirty))
     }
 
-    pub(in super::super) fn listed(&self, space: &str) -> Vec<(u32, u64)> {
+    pub(in super::super) fn listed(
+        &self,
+        space: &str,
+        now: u64,
+    ) -> Vec<(u32, u64, u32, Option<u64>)> {
         let Some(s) = self.spaces.get(space) else {
             return Vec::new();
         };
-        let mut items: Vec<_> = s.list.tasks.iter().map(|t| (t.id, t.revision)).collect();
+        let mut items: Vec<_> = s
+            .list
+            .tasks
+            .iter()
+            .map(|t| (t.id, t.revision, t.activity(), t.snoozed(now)))
+            .collect();
         items.sort_unstable();
         items
     }
@@ -376,6 +385,26 @@ impl TaskLists {
         s.dirty = true;
         Ok(())
     }
+    /// When the next snooze of a Space ends.
+    pub(in super::super) fn snooze_end(&self, space: &str, now: u64) -> Option<u64> {
+        let tasks = self.tasks(space).iter();
+        tasks.filter_map(|task| task.snoozed(now)).min()
+    }
+
+    pub(in super::super) fn snooze(
+        &mut self,
+        space: &str,
+        (id, revision): (u32, u64),
+        until: Option<u64>,
+        now: u64,
+    ) -> Result<(), String> {
+        let s = self.space_mut(space);
+        task_list::snooze(&mut s.list, id, revision, until, now)?;
+        s.dirty = true;
+        crate::modules::workspace_state::coordinator_bot::wake_signal(space);
+        Ok(())
+    }
+
     pub(in super::super) fn update_person(
         &mut self,
         space: &str,

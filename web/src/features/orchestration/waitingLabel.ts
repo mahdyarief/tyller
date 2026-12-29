@@ -11,7 +11,7 @@ export function awaitingReview(task: TaskItem) {
 }
 
 export function waitingLabel(task?: TaskItem, run?: Run, result?: string) {
-  if (task?.status !== "waiting" || task.reason) return;
+  if (task?.status !== "waiting" || task.reason || task.snoozedUntil) return;
   if (awaitingReview(task)) return REVIEW;
   if (run && !run.complete && !DONE_STATES.has(run.status)) return;
   const state = run?.status ?? result;

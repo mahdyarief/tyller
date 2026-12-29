@@ -19,7 +19,7 @@ export function taskNextAction(
       ? { text: "Worker reported done" }
       : undefined;
 
-  if (task.reason === "approval" || task.reason === "stop") return;
+  if (task.snoozedUntil || task.reason === "approval" || task.reason === "stop") return;
   if (run?.recipient === "coordinator") return { text: "Waiting for coordinator’s answer" };
   if (task.reason === "brief" || task.reason === "question" || run?.status === "question")
     return run?.tabId != null ? { tab: run.tabId } : undefined;
