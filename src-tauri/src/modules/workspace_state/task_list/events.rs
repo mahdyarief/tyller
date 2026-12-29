@@ -212,25 +212,6 @@ pub fn link_failed(
     })
 }
 
-/// Clears the closed tasks, keeping their run ids so import cannot bring
-/// them back. Returns the closed tasks removed.
-pub fn clear_closed(list: &mut TaskList) -> usize {
-    let mut forgotten = Vec::new();
-    let mut cleared = 0;
-    for task in &list.tasks {
-        if task.status.is_closed() {
-            cleared += 1;
-            forgotten.extend(task.runs.iter().cloned());
-        }
-    }
-    if cleared == 0 {
-        return 0;
-    }
-    list.tasks.retain(|task| !task.status.is_closed());
-    remember_forgotten(list, &forgotten);
-    cleared
-}
-
 /// The coordinator ended: its own tasks without a worker, and every
 /// In progress task without a live run, wait for the person.
 pub fn coordinator_ended(list: &mut TaskList, live_runs: &[String], now: u64) -> usize {

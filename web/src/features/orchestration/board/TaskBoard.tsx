@@ -31,8 +31,10 @@ import {
   scopeText,
   suggestTasks,
 } from "./boardState";
+import { CleanupNotice } from "./CleanupNotice";
 import SpaceTiles from "./SpaceTiles";
 
+const CleanupDialog = lazy(() => import("./CleanupDialog"));
 const TransferDialog = lazy(() => import("./TransferDialog"));
 
 /** How long a card waits for its Space before it says that it did not open. */
@@ -81,7 +83,7 @@ export default function TaskBoard(props: {
   const [filter, setFilter] = createSignal(view.filter ?? "");
   const [picked, setPicked] = createSignal(view.column);
   const [adding, setAdding] = createSignal(false);
-  const [dialog, setDialog] = createSignal<"transfer">();
+  const [dialog, setDialog] = createSignal<"transfer" | "cleanup">();
   const [boards, setBoards] = createSignal<Record<string, SpaceBoard | undefined>>({});
   const report = (key: string, board: SpaceBoard | undefined) =>
     setBoards((previous) => {
@@ -117,6 +119,8 @@ export default function TaskBoard(props: {
   const addable = createMemo(() =>
     readable().flatMap((board) => (board.reply?.canAdd ? [board.space] : [])),
   );
+  const announced = () =>
+    shown().filter(({ reply }) => reply?.canAdd && reply.cleanupAt);
   const names = (of: readonly { space: BoardSpace }[]) =>
     of.map((board) => board.space.name).join(", ");
   const failedText = () => {
@@ -269,6 +273,11 @@ export default function TaskBoard(props: {
               Export or import
             </Button>
           </Show>
+          <Show when={shown().some((board) => board.reply?.canAdd)}>
+            <Button size="sm" variant="ghost" onClick={() => setDialog("cleanup")}>
+              Clean up
+            </Button>
+          </Show>
           <Show when={shown().some((board) => board.reply?.canAdd) && !adding()}>
             <Button size="sm" onClick={() => setAdding(true)}>
               Add task
@@ -285,6 +294,25 @@ export default function TaskBoard(props: {
               close={() => setDialog(undefined)}
             />
           </Loading>
+        </Show>
+        <Show when={dialog() === "cleanup"}>
+          <Loading>
+            <CleanupDialog
+              spaces={shown().flatMap((board) => (board.reply?.canAdd ? [board.space] : []))}
+              leftOut={shown().flatMap(({ reply, space }) =>
+                reply?.enabled && !reply.canAdd ? [space.name] : [],
+              )}
+              requests={requests}
+              close={() => setDialog(undefined)}
+            />
+          </Loading>
+        </Show>
+        <Show when={announced().length}>
+          <CleanupNotice
+            at={Math.min(...announced().map((board) => board.reply?.cleanupAt ?? Infinity))}
+            names={names(announced())}
+            review={() => setDialog("cleanup")}
+          />
         </Show>
         <Show when={adding()}>
           <AddTask

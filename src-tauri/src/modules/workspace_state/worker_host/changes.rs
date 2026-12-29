@@ -69,20 +69,6 @@ impl Workers {
         }
     }
 
-    pub(in super::super) fn clear_tasks(
-        &mut self,
-        space: &str,
-        permissions: Permissions,
-    ) -> Result<(), String> {
-        if !permissions.allows(Permission::Assign) {
-            return Err("permission denied".into());
-        }
-        self.tasklists.clear_closed(space)?;
-        self.tasks.clear(space);
-        self.prune_finished_reach();
-        Ok(())
-    }
-
     pub(super) fn prune_finished_reach(&mut self) {
         let Workers {
             tasks,

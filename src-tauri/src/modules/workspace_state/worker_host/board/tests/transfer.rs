@@ -15,7 +15,7 @@ fn rows(rows: &[(&str, &str)]) -> Vec<ImportRow> {
 fn exported(host: &Workers, view: &HostView) -> Vec<Value> {
     let (mut all, mut before) = (Vec::new(), None);
     loop {
-        let page = host.export_tasks(view, before).unwrap();
+        let page = host.export_tasks(view, before, None).unwrap();
         all.extend(page["tasks"].as_array().unwrap().clone());
         let Some(next) = page["next"].as_u64() else {
             return all;
@@ -55,7 +55,7 @@ fn an_export_has_every_task_once_from_the_list_and_the_archive() {
         .flatten()
         .find(|entry| entry.path().extension().is_some_and(|e| e == "closed"));
     std::fs::write(page.unwrap().path().join("0.json"), b"{").unwrap();
-    let last = host.export_tasks(&view, Some(200));
+    let last = host.export_tasks(&view, Some(200), None);
     assert_eq!(last.unwrap_err(), "unavailable");
 }
 
@@ -155,7 +155,7 @@ fn an_import_needs_assign_and_an_export_only_reads() {
         ..host_view(&scope)
     };
     assert_eq!(
-        host.export_tasks(&view, None).unwrap()["tasks"],
+        host.export_tasks(&view, None, None).unwrap()["tasks"],
         json!([])
     );
     for apply in [false, true] {

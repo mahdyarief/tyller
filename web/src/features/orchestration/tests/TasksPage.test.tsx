@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  waitFor,
-  within,
-} from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, flush, onCleanup } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MISSING_NOTICE } from "../TaskRow";
@@ -240,8 +234,6 @@ it("groups each state, hides empty groups, and shows the coordinator line", asyn
   fireEvent.click(view.getByRole("button", { name: "End" }));
   await waitFor(() => expect(kinds(send)).toContain("endAllow"));
   await settle();
-  fireEvent.click(within(done).getByRole("button", { name: "Clear" }));
-  await waitFor(() => expect(kinds(send)).toContain("clearTasks"));
   cleanup();
   const onlyRunning = await mount({
     initial: {
@@ -915,4 +907,51 @@ it("reads older pages until the task that was opened elsewhere is there", async 
   await waitFor(() => expect(view.getByText("Wanted")).toBeTruthy());
   await settle();
   expect(kinds(send).filter((kind) => kind === "closedTasks")).toHaveLength(2);
+});
+
+it("cleans up only after a preview, exports exactly that first and drops older pages", async () => {
+  const done = (id: number, title: string) => ({
+    id, title, status: "done" as const, note: "", setBy: "person" as const,
+    revision: 2, runs: [], createdAt: id, updatedAt: id,
+  });
+  const at = new Date(2027, 0, 5, 12).getTime();
+  let left: Partial<WorkerResult> = {
+    canClear: true, tasks: [done(9, "Newest")], closedMore: true, cleanupAt: at, cleaned: 0,
+  };
+  const preview = { until: 77, digest: "d", auto: true, autoFrom: at };
+  const { view, send } = await mount({
+    initial: { ...base },
+    handle: (request) => {
+      const { kind } = request as { kind: string };
+      if (kind === "list") return { ...base, ...left };
+      if (kind === "closedTasks") return { closed: [done(2, "Old one")] };
+      if (kind === "previewCleanup") return { ...preview, count: left.cleaned ? 0 : 1 } as never;
+      if (kind === "setCleanup") return { auto: false } as never;
+      if (kind === "applyCleanup") {
+        left = { ...left, cleanupAt: null, cleaned: 1 };
+        return { removed: 1 } as never;
+      }
+      return undefined;
+    },
+  });
+  await waitFor(() => expect(view.getByText(/will be\s+removed from/)).toBeTruthy());
+  fireEvent.click(view.getByRole("button", { name: "Show" }));
+  await settle();
+  fireEvent.click(view.getByRole("button", { name: "Show more" }));
+  await waitFor(() => expect(view.getByText("Old one")).toBeTruthy());
+
+  fireEvent.click(view.getByRole("button", { name: "Clean up" }));
+  const remove = await screen.findByRole("button", { name: "Remove 1 task" });
+  expect(kinds(send)).not.toContain("applyCleanup");
+  fireEvent.click(screen.getByRole("switch"));
+  await waitFor(() => expect(kinds(send)).toContain("setCleanup"));
+  await waitFor(() => expect((remove as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(remove);
+  await waitFor(() => expect(screen.getByText("Removed 1 task")).toBeTruthy());
+  const applied = send.mock.calls.map(([r]) => r as object).find((r) => "digest" in r);
+  expect(applied).toMatchObject({ kind: "applyCleanup", until: 77, digest: "d" });
+
+  topics.publish({ activationEpoch: 1, revision: 3 });
+  await waitFor(() => expect(view.queryByText("Old one")).toBeNull());
+  expect(view.queryByText(/will be\s+removed from/)).toBeNull();
 });

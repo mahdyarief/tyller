@@ -4,7 +4,7 @@ import type { TaskItem } from "./WorkerPanel";
 
 /** A list that says whether it has older closed tasks, and how to read those. */
 type TaskSource = {
-  list: () => { tasks?: TaskItem[]; closedMore?: boolean } | undefined;
+  list: () => { tasks?: TaskItem[]; closedMore?: boolean; cleaned?: number } | undefined;
   read: (before?: number) => Promise<{ closed?: TaskItem[]; closedNext?: number }>;
 };
 
@@ -35,8 +35,18 @@ export function createOlderTasks({ list, read: readPage }: TaskSource) {
   // A closed task that leaves the list stays in view while older ones are shown.
   let listed: TaskItem[] = [];
   createEffect(
-    () => ({ tasks: list()?.tasks ?? [], more: list()?.closedMore }),
-    ({ tasks, more }) => {
+    () => ({
+      tasks: list()?.tasks ?? [],
+      more: list()?.closedMore,
+      cleaned: list()?.cleaned,
+    }),
+    ({ tasks, more, cleaned }, previous) => {
+      // Some of what was read may be removed now.
+      if (previous && cleaned !== previous.cleaned) {
+        listed = tasks;
+        reset();
+        return;
+      }
       const ids = new Set(tasks.map((task) => task.id));
       const left = listed.filter(
         (task) => !ids.has(task.id) && (task.status === "done" || task.status === "canceled"),

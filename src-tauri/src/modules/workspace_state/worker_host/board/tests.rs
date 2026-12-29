@@ -3,6 +3,7 @@ use super::super::tests::{host_view, live};
 use super::*;
 use crate::modules::web_remote::devices::{Grant, OrchestrationGrant};
 
+mod cleanup;
 mod live_view;
 mod transfer;
 
@@ -188,7 +189,7 @@ fn a_row_names_the_agent_of_its_latest_run() {
     host.tasks
         .finish("a", tasks::Task::finished("new", &run, "done", 5));
     assert_eq!(agent(&host), known);
-    host.tasks.clear("a");
+    host.tasks.forget("a");
     assert_eq!(agent(&host), None);
 }
 
@@ -516,7 +517,7 @@ fn closed(host: Workers, count: u32) -> Mutex<Workers> {
 }
 
 #[test]
-fn older_closed_tasks_are_read_reopened_and_cleared() {
+fn older_closed_tasks_are_read_reopened_and_removed() {
     let (host, dir) = two_spaces();
     let host = closed(host, 55);
     let scope = scope("a");
@@ -552,7 +553,11 @@ fn older_closed_tasks_are_read_reopened_and_cleared() {
     let left = held.closed_tasks(&view, None).unwrap();
     assert_eq!(left["closed"].as_array().unwrap().len(), 4);
 
-    held.clear_tasks("a", view.permissions).unwrap();
+    let preview = held.preview_cleanup(&view, 0).unwrap();
+    assert_eq!(preview["count"], 54);
+    let (until, digest) = (preview["until"].as_u64().unwrap(), &preview["digest"]);
+    held.apply_cleanup(&view, until, digest.as_str().unwrap())
+        .unwrap();
     assert_eq!(held.closed_tasks(&view, None).unwrap()["closed"], json!([]));
     let board = held.board(&view, true).unwrap();
     assert_eq!(board["closedMore"], false);

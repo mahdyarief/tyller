@@ -186,6 +186,32 @@ pub fn older(
     walk(path, list, before, READ, |_, listed| !listed)
 }
 
+/// Removes these tasks from their pages. Another task that has the same number,
+/// from a list that an older version started anew, stays.
+pub(super) fn remove_archived(path: &Path, tasks: &[Task]) -> io::Result<()> {
+    let mut by_page: BTreeMap<u32, Vec<&Task>> = BTreeMap::new();
+    for task in tasks {
+        by_page.entry(task.id / PER_PAGE).or_default().push(task);
+    }
+    for (page, gone) in by_page {
+        let mut kept = read_page(path, page)?;
+        let before = kept.len();
+        kept.retain(|task| {
+            !gone
+                .iter()
+                .any(|gone| gone.id == task.id && gone.created_at == task.created_at)
+        });
+        let file = page_path(path, page);
+        if kept.is_empty() && before > 0 {
+            std::fs::remove_file(file)?;
+        } else if kept.len() < before {
+            let bytes = serde_json::to_vec(&Page { tasks: kept })?;
+            crate::modules::fs::file::write_atomic(&file, &bytes)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn remove_archive(list: &Path) -> io::Result<()> {
     match std::fs::remove_dir_all(dir(list)) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),

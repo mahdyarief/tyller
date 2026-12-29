@@ -8,6 +8,7 @@ use super::super::coordinator_bot::{
 use super::super::task_list::{one_line, SetBy, Status, Task as ListTask, REVIEW_NOTE};
 use super::*;
 
+mod cleanup;
 mod transfer;
 
 const MAX_PROGRESS: usize = 160;
@@ -53,8 +54,14 @@ pub(super) fn respond(
             Ok(reply)
         }
         Action::ClosedTasks { before } => host.closed_tasks(view, *before),
-        Action::ExportTasks { before } => host.export_tasks(view, *before),
+        Action::ExportTasks {
+            before,
+            closed_until,
+        } => host.export_tasks(view, *before, *closed_until),
         Action::ImportTasks { rows, apply } => host.import_tasks(view, rows, *apply),
+        Action::PreviewCleanup { age } => host.preview_cleanup(view, *age),
+        Action::ApplyCleanup { until, digest } => host.apply_cleanup(view, *until, digest),
+        Action::SetCleanup { on } => host.set_cleanup(view, *on),
         Action::AddTask {
             request_id,
             title,
@@ -110,7 +117,7 @@ impl Workers {
             }
         }
         let assign = view.permissions.allows(Permission::Assign);
-        Ok(json!({
+        let mut reply = json!({
             "enabled": true,
             "generation": next_generation(),
             "activationEpoch": view.activation_epoch,
@@ -119,7 +126,9 @@ impl Workers {
             "canSetStatus": assign,
             "coordinator": self.coordinator_state(space, view.activation_epoch),
             "tasks": rows,
-        }))
+        });
+        self.put_cleanup(&mut reply, space);
+        Ok(reply)
     }
 
     /// Closed tasks that are no longer in the list, with the fields of a list row.
@@ -236,7 +245,9 @@ impl Workers {
     pub(super) fn board_state(&self, space: &str, epoch: u64) -> Value {
         json!([
             self.coordinator_state(space, epoch),
-            self.tasklists.is_unsaved(space)
+            self.tasklists.is_unsaved(space),
+            self.tasklists.has_older(space),
+            self.tasklists.cleanup_state(space),
         ])
     }
 

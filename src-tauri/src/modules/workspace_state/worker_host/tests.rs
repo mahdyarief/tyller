@@ -224,26 +224,6 @@ fn another_space_sees_no_finished_tasks() {
 }
 
 #[test]
-fn clear_tasks_refuses_without_assign_and_empties_finished() {
-    let run = live("space");
-    let mut workers = Workers::default();
-    workers
-        .tasks
-        .finish("space", tasks::Task::finished("r", &run, "done", 1));
-    assert_eq!(
-        workers
-            .clear_tasks("space", Permissions::none())
-            .unwrap_err(),
-        "permission denied"
-    );
-    assert_eq!(workers.tasks.finished("space").len(), 1);
-    workers
-        .clear_tasks("space", Permissions::none().allow(Permission::Assign))
-        .unwrap();
-    assert!(workers.tasks.finished("space").is_empty());
-}
-
-#[test]
 fn a_question_report_raises_waiting_and_a_progress_report_clears_it() {
     let mut workers = Workers::default();
     let mut run = live("space");
@@ -3882,9 +3862,6 @@ fn finished_reach_keeps_only_runs_still_in_the_finished_list() {
         "a dropped run is removed"
     );
     assert!(host.finished_reach.contains_key("r50"));
-    host.clear_tasks("space", Permissions::none().allow(Permission::Assign))
-        .unwrap();
-    assert!(host.finished_reach.is_empty());
 }
 
 #[test]
@@ -4454,8 +4431,8 @@ fn agent_task_create_and_update_follow_rate_and_revision_rules() {
 }
 
 #[test]
-fn unbind_wakes_agent_tasks_and_clear_tasks_removes_closed_ones() {
-    use super::super::task_list::{Change, Status};
+fn unbind_wakes_agent_tasks() {
+    use super::super::task_list::Status;
     let (mut host, _scope, space, _path, _dir) = task_host();
     host.coordinators
         .insert(space.clone(), delegation::tests::coordinator(1, true, 2));
@@ -4470,25 +4447,6 @@ fn unbind_wakes_agent_tasks_and_clear_tasks_removes_closed_ones() {
         (ended.status, ended.note.as_str()),
         (Status::Waiting, "Coordinator ended")
     );
-
-    let open = host.tasklists.create(&space, "Open", "", now).unwrap();
-    let closed = host.tasklists.create(&space, "Closed", "", now).unwrap();
-    host.tasklists
-        .update_person(
-            &space,
-            closed.id,
-            1,
-            Change {
-                status: Some(Status::Canceled),
-                ..Default::default()
-            },
-            now,
-        )
-        .unwrap();
-    host.clear_tasks(&space, Permissions::none().allow(Permission::Assign))
-        .unwrap();
-    assert!(host.tasklists.task(&space, closed.id).is_none());
-    assert!(host.tasklists.task(&space, open.id).is_some());
 }
 
 #[test]

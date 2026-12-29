@@ -254,6 +254,7 @@ pub(super) fn boot(app: &AppHandle) -> Result<(), String> {
     worker_host::recover_terminals(app, &attached);
     coordinator_bot::lifecycle::recover(app);
     worker_host::cleanup::start(app);
+    worker_host::retention::start(app);
     Ok(())
 }
 

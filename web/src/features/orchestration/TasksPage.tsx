@@ -1,6 +1,8 @@
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
-import { For, Match, Show, Switch } from "solid-js";
+import { createSignal, For, Loading, lazy, Match, Show, Switch } from "solid-js";
+import { type BoardSend, createBoardRequests } from "./board/boardRequests";
+import { CleanupNotice } from "./board/CleanupNotice";
 import TaskRow, { TaskItemRow } from "./TaskRow";
 import { statusLabel } from "./TaskStatus";
 import { TaskSuggestions } from "./TaskSuggestions";
@@ -11,7 +13,10 @@ import { maintainTaskOrder } from "./taskOrder";
 import type { TaskItem, TaskStatus } from "./WorkerPanel";
 import WorkerWorktrees from "./WorkerWorktrees";
 
+const CleanupDialog = lazy(() => import("./board/CleanupDialog"));
+
 export default function TasksPage(props: TasksPageProps) {
+  const [cleaning, setCleaning] = createSignal(false);
   const taskState: ReturnType<typeof createTaskListState> = createTaskListState(props);
   const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, loadOlder, loadingOlder, olderError, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
   maintainTaskOrder(taskState);
@@ -50,11 +55,6 @@ export default function TasksPage(props: TasksPageProps) {
                     <h3 class="flex items-center gap-2 border-b border-koma-border pb-1 text-[11px] font-semibold text-koma-dim">
                       <span class={rows === done ? "min-w-0 flex-1 truncate" : ""}>{label}</span>
                       <span>{rows().length}</span>
-                      <Show when={rows === done && session.catalog()?.canClear}>
-                        <Button size="sm" variant="ghost" disabled={session.busy()} onClick={() => void session.clearTasks()}>
-                          Clear
-                        </Button>
-                      </Show>
                     </h3>
                     <For each={rows()} keyed={rowKey}>
                       {(item) => (
@@ -74,6 +74,19 @@ export default function TasksPage(props: TasksPageProps) {
         }
       >
         <TaskSuggestions session={session} onOpen={showTask} />
+        <Show when={session.catalog()?.canClear && session.catalog()?.cleanupAt}>
+          {(at) => <CleanupNotice at={at()} review={() => setCleaning(true)} />}
+        </Show>
+        <Show when={cleaning()}>
+          <Loading>
+            <CleanupDialog
+              spaces={[{ ...session.scope, key: session.key, name: session.props.name ?? "This Space" }]}
+              leftOut={[]}
+              requests={createBoardRequests(session.send as BoardSend)}
+              close={() => setCleaning(false)}
+            />
+          </Loading>
+        </Show>
         <Show when={liveTasks().length > 0}>
           <div role="status" aria-live="polite" class="sr-only">
             {needsSpoken()}
@@ -116,10 +129,9 @@ export default function TasksPage(props: TasksPageProps) {
                           <Button
                             size="sm"
                             variant="ghost"
-                            disabled={session.busy()}
-                            onClick={() => void session.clearTasks()}
+                            onClick={() => setCleaning(true)}
                           >
-                            Clear
+                            Clean up
                           </Button>
                         </Show>
                       </Show>

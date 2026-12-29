@@ -9,10 +9,12 @@ pub use archive::*;
 pub use create::*;
 pub use decisions::*;
 mod events;
+mod retention;
 mod store;
 mod text;
 
 pub use events::*;
+pub use retention::*;
 pub use store::*;
 pub use text::*;
 
@@ -133,6 +135,8 @@ pub struct TaskList {
     pub tasks: Vec<Task>,
     #[serde(default)]
     pub forgotten: Vec<String>,
+    #[serde(default, skip_serializing_if = "Cleanup::is_default")]
+    pub cleanup: Cleanup,
 }
 
 impl Default for TaskList {
@@ -147,6 +151,7 @@ impl TaskList {
             next_id: 1,
             tasks: Vec::new(),
             forgotten: Vec::new(),
+            cleanup: Cleanup::default(),
         }
     }
 

@@ -2,7 +2,7 @@
 //! writes and reads the file; what a row may hold is decided here.
 
 use super::*;
-use crate::modules::workspace_state::task_list::{validate_note, validate_title, MAX_OPEN};
+use crate::modules::workspace_state::task_list::{is_old, validate_note, validate_title, MAX_OPEN};
 use crate::modules::workspace_state::worker_request::ImportRow;
 use std::collections::HashSet;
 
@@ -18,9 +18,15 @@ impl Workers {
         &self,
         view: &HostView,
         before: Option<u32>,
+        closed_until: Option<u64>,
     ) -> Result<Value, String> {
         let space = view.scope.space_id.as_str();
-        let (tasks, next) = self.tasklists.walk(space, before, EXPORT, |_, _| true)?;
+        let wanted = |task: &ListTask, _| {
+            closed_until.is_none_or(|until| {
+                is_old(task, until) && !task.runs.iter().any(|run| self.live.contains_key(run))
+            })
+        };
+        let (tasks, next) = self.tasklists.walk(space, before, EXPORT, wanted)?;
         let rows: Vec<Value> = tasks
             .iter()
             .map(|t| {

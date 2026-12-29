@@ -12,8 +12,10 @@ use std::path::{Path, PathBuf};
 mod disk;
 mod lists;
 mod pages;
+mod retention;
 mod runs;
 mod views;
+pub(super) use retention::Around;
 
 pub(super) use disk::*;
 pub(super) use lists::*;
@@ -289,18 +291,6 @@ impl Tasks {
         self.dirty.insert(space.to_owned());
     }
 
-    pub(super) fn clear(&mut self, space: &str) -> bool {
-        let Some(list) = self.finished.get_mut(space) else {
-            return false;
-        };
-        if list.is_empty() {
-            return false;
-        }
-        list.clear();
-        self.dirty.insert(space.to_owned());
-        true
-    }
-
     fn take_dirty(&mut self) -> Vec<(String, PathBuf)> {
         let spaces: Vec<String> = self.dirty.drain().collect();
         spaces
@@ -440,6 +430,10 @@ struct SpaceTasks {
     moves: Vec<task_list::Move>,
     /// There are closed tasks outside the list.
     archived: bool,
+    /// When the first automatic cleanup will remove something.
+    announced: Option<u64>,
+    /// How often tasks were removed, so that a page drops what it read before.
+    cleaned: u32,
     /// The last write failed: the file is older than what everyone sees.
     unsaved: bool,
     creates: HashMap<String, (String, u32)>,

@@ -83,6 +83,9 @@ pub(crate) enum Action {
     ExportTasks {
         #[serde(default)]
         before: Option<u32>,
+        /// Only what a cleanup with this `until` would remove.
+        #[serde(default)]
+        closed_until: Option<u64>,
     },
     /// New planned tasks from a file. Without `apply` it only says what would happen.
     ImportTasks {
@@ -123,7 +126,19 @@ pub(crate) enum Action {
     DeclineProposals {
         ids: Vec<String>,
     },
-    ClearTasks,
+    /// What a cleanup of tasks finished at least `age` days ago would remove.
+    PreviewCleanup {
+        age: u32,
+    },
+    /// Removes exactly what the preview with this `digest` counted.
+    ApplyCleanup {
+        until: u64,
+        digest: String,
+    },
+    /// The automatic cleanup of this Space.
+    SetCleanup {
+        on: bool,
+    },
     PinWorktree {
         id: String,
         run_id: String,
@@ -171,7 +186,15 @@ impl Action {
 
     /// The board answers these, without the rows of the panel.
     pub(super) fn of_board(&self) -> bool {
-        self.only_reads() || matches!(self, Self::AddTask { .. } | Self::ImportTasks { .. })
+        self.only_reads()
+            || matches!(
+                self,
+                Self::AddTask { .. }
+                    | Self::ImportTasks { .. }
+                    | Self::PreviewCleanup { .. }
+                    | Self::ApplyCleanup { .. }
+                    | Self::SetCleanup { .. }
+            )
     }
 }
 

@@ -1230,56 +1230,6 @@ fn forgotten_run_ids_are_kept_and_skipped_on_import() {
 }
 
 #[test]
-fn cleared_closed_tasks_forget_their_runs() {
-    let mut list = TaskList::new();
-    for i in 0..55u64 {
-        let task = create(&mut list, &format!("T{i}"), "", 100 + i).unwrap();
-        worker_event(
-            &mut list,
-            task.id,
-            WorkerEvent::Started {
-                run: format!("run-{i}"),
-            },
-            true,
-            200 + i,
-        )
-        .unwrap();
-        let revision = list.task(task.id).unwrap().revision;
-        person_update(
-            &mut list,
-            task.id,
-            revision,
-            Change {
-                status: Some(Status::Done),
-                ..Change::default()
-            },
-            300 + i,
-        )
-        .unwrap();
-    }
-    assert_eq!(list.closed_count(), 55);
-    let open = create(&mut list, "Open", "", 401).unwrap();
-    let next_before = list.next_id;
-    let cleared = clear_closed(&mut list);
-    assert_eq!(cleared, 55);
-    assert_eq!(list.tasks.len(), 1);
-    assert_eq!(list.tasks[0].id, open.id);
-    assert_eq!(list.next_id, next_before, "ids are not reused");
-    assert_eq!(list.closed_count(), 0);
-    assert!(list.forgotten.contains(&"run-54".to_string()));
-    let all: Vec<RunRecord> = (0..55)
-        .map(|i| RunRecord {
-            run_id: format!("run-{i}"),
-            title: "Old".into(),
-            state: "done".into(),
-            at: 1,
-        })
-        .collect();
-    assert_eq!(import_runs(&mut list, &all, 500), 0);
-    assert_eq!(clear_closed(&mut list), 0);
-}
-
-#[test]
 fn progress_after_reported_done_lets_a_later_exit_wait_again() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Build backend", "", 10).unwrap();
@@ -1628,8 +1578,6 @@ fn a_coordinators_needs_you_waits_after_a_restart_and_can_still_be_moved() {
     }
     let closed = person_update(&mut list, agent, task.revision, to(Status::Canceled), 30).unwrap();
     assert_eq!(closed.task.status, Status::Canceled);
-    assert_eq!(clear_closed(&mut list), 1);
-    assert!(list.task(agent).is_none());
 }
 
 #[test]

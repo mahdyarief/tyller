@@ -79,6 +79,10 @@ export type BoardReply = {
   window?: string;
   /** Older closed tasks are not in `tasks`. */
   closedMore?: boolean;
+  /** When the first automatic cleanup removes old finished tasks. */
+  cleanupAt?: number | null;
+  /** Grows when finished tasks were removed. */
+  cleaned?: number;
   /** The last change is not on disk yet. */
   unsaved?: true;
   coordinator?: BoardCoordinator;
@@ -103,6 +107,11 @@ export type ImportReply = {
   room: number;
 };
 
+/** Whether old finished tasks go automatically, and from when if not yet. */
+export type AutoCleanup = { auto: boolean; autoFrom?: number };
+/** What a cleanup would remove; `until` and `digest` name exactly that. */
+export type CleanupPreview = AutoCleanup & { count: number; until: number; digest: string };
+
 export type NewTask = { requestId: string; title: string; note?: string };
 
 export type BoardSend = <T>(
@@ -110,7 +119,10 @@ export type BoardSend = <T>(
     (
       | { kind: "board" }
       | { kind: "closedTasks"; before?: number }
-      | { kind: "exportTasks"; before?: number }
+      | { kind: "exportTasks"; before?: number; closedUntil?: number }
+      | { kind: "previewCleanup"; age: number }
+      | { kind: "applyCleanup"; until: number; digest: string }
+      | { kind: "setCleanup"; on: boolean }
       | { kind: "importTasks"; rows: ImportRow[]; apply: boolean }
       | ({ kind: "addTask" } & NewTask)
     ),
@@ -147,8 +159,8 @@ export function createBoardRequests(send: BoardSend) {
         kind: "closedTasks",
         before,
       }),
-    /** Every task of a Space, lowest number first. */
-    async everyTask(space: BoardSpace) {
+    /** Every task of a Space, or of one cleanup, lowest number first. */
+    async everyTask(space: BoardSpace, closedUntil?: number) {
       const tasks: TransferTask[] = [];
       let before: number | undefined;
       do {
@@ -156,12 +168,20 @@ export function createBoardRequests(send: BoardSend) {
           ...scope(space),
           kind: "exportTasks",
           before,
+          closedUntil,
         });
         tasks.push(...page.tasks);
         before = page.next;
       } while (before !== undefined);
       return tasks.reverse();
     },
+    /** Tasks finished at least `age` days ago. */
+    previewCleanup: (space: BoardSpace, age: number) =>
+      send<CleanupPreview>({ ...scope(space), kind: "previewCleanup", age }),
+    applyCleanup: (space: BoardSpace, { until, digest }: CleanupPreview) =>
+      send<{ removed: number }>({ ...scope(space), kind: "applyCleanup", until, digest }),
+    setCleanup: (space: BoardSpace, on: boolean) =>
+      send<AutoCleanup>({ ...scope(space), kind: "setCleanup", on }),
     /** Without `apply` it only says what would happen. */
     importTasks: (space: BoardSpace, rows: ImportRow[], apply: boolean) =>
       send<ImportReply>({ ...scope(space), kind: "importTasks", rows, apply }),

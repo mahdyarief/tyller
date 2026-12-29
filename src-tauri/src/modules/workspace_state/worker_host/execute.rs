@@ -202,10 +202,6 @@ pub(super) fn execute_inner(
                         .map_err(String::from)?;
                         cleanup::schedule(app);
                     }
-                    Action::ClearTasks => {
-                        host.clear_tasks(&req.space_id, permissions)?;
-                        response = host.snapshot(&view);
-                    }
                     Action::SetTaskStatus {
                         task,
                         revision,

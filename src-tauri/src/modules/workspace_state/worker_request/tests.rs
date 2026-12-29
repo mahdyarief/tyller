@@ -1050,8 +1050,19 @@ fn board_actions_take_no_path_or_status() {
     ] {
         assert!(import(row).is_err());
     }
+    // It removed everything without a preview.
+    assert!(parse(serde_json::json!({"kind":"clearTasks"})).is_err());
     // Agents have no way to them.
-    for op in ["board", "closedTasks", "exportTasks", "importTasks", "addTask"] {
+    for op in [
+        "board",
+        "closedTasks",
+        "exportTasks",
+        "importTasks",
+        "addTask",
+        "previewCleanup",
+        "applyCleanup",
+        "setCleanup",
+    ] {
         assert!(tyller_control_protocol::public::validate(op, serde_json::json!({})).is_err());
     }
 }

@@ -60,23 +60,6 @@ impl TaskLists {
         turned
     }
 
-    /// The person clears the finished tasks, the archived ones included.
-    pub(in super::super) fn clear_closed(&mut self, space: &str) -> Result<usize, String> {
-        let Some(s) = self.spaces.get_mut(space) else {
-            return Ok(0);
-        };
-        if s.archived {
-            task_list::remove_archive(&s.path)
-                .map_err(|_| "Could not clear the finished tasks. Check the disk and try again.")?;
-            s.archived = false;
-        }
-        let cleared = task_list::clear_closed(&mut s.list);
-        if cleared > 0 {
-            s.dirty = true;
-        }
-        Ok(cleared)
-    }
-
     /// Brings an archived task back into the list, so that it can change.
     pub(in super::super) fn recall(&mut self, space: &str, id: u32) -> Result<(), String> {
         let Some(s) = self.spaces.get_mut(space) else {
