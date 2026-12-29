@@ -95,10 +95,16 @@ export function formatDateTime(ms: number) {
   return dateTimeFormat.format(ms);
 }
 
-function formatWindow(minutes: number) {
-  if (minutes > 0 && minutes % 1440 === 0) return `${minutes / 1440}d`;
-  if (minutes > 0 && minutes % 60 === 0) return `${minutes / 60}h`;
-  return `${minutes}m`;
+export function formatWindow(minutes: number) {
+  if (minutes > 0 && minutes % 1440 === 0) return `${minutes / 1440}-day`;
+  if (minutes > 0 && minutes % 60 === 0) return `${minutes / 60}-hour`;
+  return `${minutes}-minute`;
+}
+
+/** Marks a quota that is nearly used up. */
+export function usedTone(used: number) {
+  if (used >= 90) return "font-semibold text-destructive";
+  return used >= 80 ? "font-medium text-amber-600 dark:text-amber-400" : "";
 }
 
 export function authLabel(auth: string, hasQuota: boolean) {
@@ -117,10 +123,12 @@ export function providerName(provider: string) {
   return provider;
 }
 
-export function windowLabel(quota: { windowMinutes: number; label?: string | null }) {
-  const base = `${formatWindow(quota.windowMinutes)} window`;
-  const label = quota.label?.trim();
-  return label ? `${base} · ${label}` : base;
+/** "7-day · Gemini" for "Gemini weekly": the period is said once. */
+export function quotaLabel(quota: { windowMinutes: number; label?: string | null }) {
+  const span = formatWindow(quota.windowMinutes);
+  const label = quota.label?.trim().split(/\s+/)
+    .filter((word) => word !== span && !(span === "7-day" && word === "weekly")).join(" ");
+  return label ? `${span} · ${label}` : span;
 }
 
 export function quotaSentence(client: {

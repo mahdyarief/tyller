@@ -3,8 +3,9 @@ import { IconButton } from "@/ui/icon-button";
 import { Select } from "@/ui/select";
 import { Cancel01Icon, Delete02Icon, RecordIcon, Refresh01Icon, StopCircleIcon } from "@hugeicons/core-free-icons";
 import { For, Show } from "solid-js";
+import { QuotaList, QuotaRow, since } from "./QuotaRow";
 import { costLabel, costNote, SessionRow, Split } from "./UsageSessions";
-import { authLabel, button, chosenButton, formatDateTime, formatPercent, partialLabel, plural, providerName, quotaAsOf, quotaSentence, windowLabel } from "./usageDisplay";
+import { authLabel, button, chosenButton, formatDateTime, partialLabel, plural, providerName, quotaAsOf, quotaLabel, quotaSentence } from "./usageDisplay";
 import { createUsagePanel } from "./usagePanelState";
 import type { UsageRequest, UsageSource } from "./usageSource";
 
@@ -43,13 +44,13 @@ export type UsagePanelProps = {
 
 export default function UsagePanel(props: UsagePanelProps) {
   const usageState: ReturnType<typeof createUsagePanel> = createUsagePanel(props);
-  const { busy, denied, act, error, snapshot, quotaReset, range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, chosen, provider, choices, setProvider, model, setModel, session, setSession, worker, setWorker, filtered, sessions, totals, canCollect, confirmClear, setConfirmClear } = usageState;
+  const { busy, denied, act, error, snapshot, now, range, setRange, customFrom, setCustomFrom, customTo, setCustomTo, chosen, provider, choices, setProvider, model, setModel, session, setSession, worker, setWorker, filtered, sessions, totals, canCollect, confirmClear, setConfirmClear } = usageState;
 
   return (
     <aside
       aria-label="Usage"
       aria-busy={busy() ? "true" : "false"}
-      class="flex h-full w-full min-w-0 flex-col gap-3 overflow-auto bg-koma-panel p-3 text-xs text-koma-fg"
+      class="flex h-full w-full min-w-0 flex-col gap-3 overflow-auto bg-koma-panel p-3 font-[family-name:'Inter_Variable',sans-serif] text-xs text-koma-fg"
     >
       <header class="flex items-center gap-2">
         <h2 class="min-w-fit flex-1 text-sm font-semibold">Usage</h2>
@@ -99,14 +100,11 @@ export default function UsagePanel(props: UsagePanelProps) {
       >
         {(snap) => (
           <>
-            <div class="space-y-1 text-koma-dim">
-              <p>Updated {formatDateTime(snap().updatedAt)}</p>
-              <Show when={snap().partial}>
-                <p class="border border-koma-border px-1.5 py-0.5">
-                  {partialLabel(snap().missing)}
-                </p>
-              </Show>
-            </div>
+            <Show when={snap().partial}>
+              <p class="border border-koma-border px-1.5 py-0.5 text-koma-dim">
+                {partialLabel(snap().missing)}
+              </p>
+            </Show>
 
             <section
               aria-label="CLI clients"
@@ -118,11 +116,17 @@ export default function UsagePanel(props: UsagePanelProps) {
               >
                 <For each={snap().clients}>
                   {(client) => (
-                    <div class="min-w-0 space-y-1 border border-koma-border p-2">
+                    <div class="min-w-0 space-y-1 border border-koma-border px-2 py-1.5">
                       <div class="flex min-w-0 items-center gap-x-2 whitespace-nowrap">
-                        <strong class="min-w-0 flex-1 truncate">
-                          {providerName(client.provider)}
-                        </strong>
+                        <strong class="truncate">{providerName(client.provider)}</strong>
+                        <span class="min-w-0 flex-1 truncate text-koma-dim">
+                          <Show when={client.installed && client.quotas.length > 0}>
+                            <span title={formatDateTime(quotaAsOf(client.quotas))}>
+                              {usageState.stale() || client.quotaNote ? "old reading, " : "updated "}
+                              {since(quotaAsOf(client.quotas), now())}
+                            </span>
+                          </Show>
+                        </span>
                         <Show
                           when={client.installed}
                           fallback={<span class="shrink-0">Not installed</span>}
@@ -146,45 +150,19 @@ export default function UsagePanel(props: UsagePanelProps) {
                         </Show>
                       </div>
                       <Show when={client.installed}>
-                        <For each={client.quotas}>
-                          {(quota) => {
-                            const used = Math.min(
-                              100,
-                              Math.max(
-                                0,
-                                Number.isFinite(quota.usedPercent)
-                                  ? quota.usedPercent
-                                  : 0,
-                              ),
-                            );
-                            return (
-                              <div>
-                                <div class="flex items-center gap-2">
-                                  <span class="min-w-0 truncate">
-                                    {windowLabel(quota)}
-                                  </span>
-                                  <div
-                                    class="h-1.5 min-w-16 flex-1 basis-16 bg-koma-border"
-                                    role="presentation"
-                                  >
-                                    <div
-                                      class="h-full bg-koma-accent"
-                                      style={{ width: `${used}%` }}
-                                    />
-                                  </div>
-                                  <span class="shrink-0 tabular-nums">
-                                    {formatPercent(used)}% used
-                                  </span>
-                                </div>
-                                <p class="text-koma-dim">{quotaReset(quota)}</p>
-                              </div>
-                            );
-                          }}
-                        </For>
                         <Show when={client.quotas.length > 0}>
-                          <p class="text-koma-dim">
-                            {usageState.stale() || client.quotaNote ? "Old reading, " : ""}as of {formatDateTime(quotaAsOf(client.quotas))}
-                          </p>
+                          <QuotaList>
+                            <For each={client.quotas}>
+                              {(quota) => (
+                                <QuotaRow
+                                  label={quotaLabel(quota)}
+                                  usedPercent={quota.usedPercent}
+                                  resetsAt={quota.resetsAt}
+                                  now={now()}
+                                />
+                              )}
+                            </For>
+                          </QuotaList>
                         </Show>
                         <Show when={client.quotaNote?.trim()}>
                           <p class="text-koma-dim">{client.quotaNote}</p>
