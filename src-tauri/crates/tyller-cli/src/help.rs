@@ -10,7 +10,7 @@ const FORMS: &[&str] = &[
     "task list",
     "task create --title \"<title>\" --request-id <id> [--note \"<note>\"] [--done-means \"<criteria>\"]",
     "task create --tab <name> --brief \"<text>\" --request-id <id> [--title \"<title>\"]",
-    "task update --task <n> --revision <n> [--status planned|in_progress|waiting|needs_you|done|canceled] [--note \"<note>\"] [--title \"<title>\"] [--done-means \"<criteria>\"]",
+    "task update --task <n> --revision <n> [--status planned|in_progress|waiting|needs_you|done|canceled] [--note \"<note>\"] [--title \"<title>\"] [--done-means \"<criteria>\"] [--links <JSON-array>]",
     "task complete --tab <name> --revision <n>",
     "task report --message \"<text>\" [--artifact <file>] [--state progress|question|done|failed]",
     "task inbox",
@@ -38,7 +38,7 @@ const FORMS: &[&str] = &[
 /// More to know about a command than its form.
 const NOTES: &[(&str, &str)] = &[
     ("agent spawn", "Answers worker_free while a worker of that agent is free; --new-worker starts another one."),
-    ("task update", "For waiting, add a short note about what the coordinator should do. Empty --done-means clears the criteria."),
+    ("task update", "For waiting, add a short note about what the coordinator should do. Empty --done-means clears the criteria. --links adds commits (hash) and pull requests (#12), or their addresses."),
     ("task report", "The file must be in the workspace folder. Questions take --recipient coordinator|person, --choices <JSON-array> and --suggested-index <zero-based>."),
     ("mcp", "An MCP server on standard input and output."),
     ("hook", "For agent hooks; reads JSON on standard input."),

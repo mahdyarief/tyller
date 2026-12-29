@@ -32,6 +32,7 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}, act = vi.fn(
     setOpened(true);
   });
   const session = {
+    worktreeRoot: () => undefined,
     props: { focus },
     act,
     catalog: () => catalog,

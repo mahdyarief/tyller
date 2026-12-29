@@ -18,10 +18,12 @@ import { PasteText } from "./PasteText";
 import { ReviewAction } from "./ReviewAction";
 import StartWait, { startReason } from "./StartWait";
 import { TaskDoneMeans } from "./TaskDoneMeans";
+import { TaskLinks } from "./TaskLinks";
 import { TaskNextAction } from "./TaskNextAction";
 import type { TaskRowData } from "./TaskRowModel";
 import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
+import { type Tell, TellCoordinator } from "./TellCoordinator";
 import { createTaskItemRow } from "./taskItemRowState";
 import type { TaskReview } from "./taskReviews";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
@@ -32,6 +34,7 @@ export type TaskItemRowProps = {
   task: TaskItem;
   session: WorkerSession;
   review?: TaskReview;
+  tell?: Tell;
   now?: number | (() => number);
   opened?: boolean;
   onToggleOpened?: () => void;
@@ -214,6 +217,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           />
         )}
       </Show>
+      <TaskLinks short={!props.opened} task={task()} folder={session.worktreeRoot()} />
       <Show when={task().status === "done" && (task().checked || task().decision?.closed)}>
         <p class="text-[11px]">{task().checked ? "Checked by Coordinator" : "Confirmed by you"}</p>
       </Show>
@@ -375,9 +379,12 @@ export function TaskItemRow(props: TaskItemRowProps) {
       </Show>
       <div class="flex min-w-0 flex-wrap items-center gap-2 [&:not(:has(span,button))]:hidden">
         <Show when={!waiting(task())}>
-          <MarkReported run={newest()} disabled={session.busy()} mark={run => move("markReported", run)} />
+          <MarkReported run={props.review ? undefined : newest()} disabled={session.busy()} mark={run => move("markReported", run)} />
           <ReviewAction review={props.review} />
           <TaskNextAction row={rowState} review={props.review} opened={props.opened} />
+          <Show when={!writes() && !asking()}>
+            <TellCoordinator title={title()} tell={props.tell} />
+          </Show>
         </Show>
         <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>
           <Button size="sm" variant="outline" onClick={() => {

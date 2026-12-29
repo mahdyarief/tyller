@@ -101,7 +101,7 @@ export type Request =
   | { kind: "decideStop"; id: string; allow: boolean }
   | { kind: "list" }
   | { kind: "declineProposals"; ids: string[] }
-  | { kind: "clearTasks" }
+  | { kind: "closedTasks"; before?: number }
   | { kind: "addTask"; requestId: string; title: string; note?: string }
   | { kind: "pinWorktree"; id: string; runId: string; pinned: boolean }
   | {
@@ -170,6 +170,8 @@ export type Run = {
   canStop?: boolean;
   role?: string | null;
   canSend?: boolean;
+  /** It has reported, so it reads no messages until its next task. */
+  settled?: boolean;
   /** Freebuff: only a person writes to it, in its own tab. */
   byHand?: boolean;
   /** The person gave it its prompt and may say that it is finished. */
@@ -214,6 +216,9 @@ export type TaskItem = {
   setBy?: string;
   revision: number;
   runs?: string[];
+  /** Commits and pull requests, the newest last. */
+  links?: string[];
+  branch?: string;
   reason?: TaskReason;
   createdAt?: number;
   updatedAt?: number;
@@ -295,8 +300,17 @@ export type WorkerResult = {
   finished?: FinishedTask[];
   ended?: WorkerEnd[];
   tasks?: TaskItem[];
+  /** There are closed tasks older than those in `tasks`. */
+  closedMore?: boolean;
+  /** Answer to `closedTasks`: older closed tasks, and the number to go on before. */
+  closed?: TaskItem[];
+  closedNext?: number;
   canSetStatus?: boolean;
   canClear?: boolean;
+  /** When the first automatic cleanup removes old finished tasks. */
+  cleanupAt?: number | null;
+  /** Grows when finished tasks were removed. */
+  cleaned?: number;
   canStart?: boolean;
   lastProvider?: string;
   /** Per agent id, the options Tyller adds to its command. */

@@ -287,6 +287,15 @@ fn claude_failure(v: &serde_json::Value) -> String {
 pub(super) const GRANT_LIFE: std::time::Duration = std::time::Duration::from_secs(7 * 86400);
 
 #[allow(clippy::too_many_arguments)]
+/// What a review of one task may call. The grant also checks the arguments.
+const REVIEW: [&str; 5] = [
+    "task_list",
+    "task_update",
+    "task_send",
+    "agent_spawn",
+    "agent_assign",
+];
+
 pub(super) fn bridge(
     app: &AppHandle,
     key: &TurnKey,
@@ -316,10 +325,7 @@ pub(super) fn bridge(
             tools: policy::tools()
                 .filter(|n| {
                     if review.is_some() {
-                        return matches!(
-                            *n,
-                            "task_list" | "task_update" | "task_send" | "agent_spawn"
-                        );
+                        return REVIEW.contains(n);
                     }
                     if tyller_control_protocol::bot::MEMORY.contains(n) {
                         memory
@@ -361,6 +367,9 @@ mod tests {
         for tool in tyller_control_protocol::bot::TOOLS {
             assert!(grant::ReadTool::parse(tool).is_ok(), "unknown tool {tool}");
         }
+        assert!(REVIEW
+            .iter()
+            .all(|tool| policy::tools().any(|n| n == *tool)));
         assert!(grant::ReadTool::parse("unknown").is_err());
     }
 

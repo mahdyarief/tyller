@@ -1031,8 +1031,38 @@ fn board_actions_take_no_path_or_status() {
     ] {
         assert!(parse(bad.clone()).is_err(), "{bad}");
     }
+    for (before, read) in [
+        (serde_json::Value::Null, None),
+        (serde_json::json!(5), Some(5)),
+    ] {
+        let action = parse(serde_json::json!({"kind":"closedTasks","before":before})).unwrap();
+        assert!(matches!(action.action, Action::ClosedTasks { before } if before == read));
+    }
+    let import = |row: serde_json::Value| {
+        parse(serde_json::json!({"kind":"importTasks","rows":[row],"apply":false}))
+    };
+    assert!(import(serde_json::json!({"title":"A","note":""})).is_ok());
+    // A file cannot set anything else, also not by a wrong type.
+    for row in [
+        serde_json::json!({"title":"A","note":"","status":"done"}),
+        serde_json::json!({"title":["A"],"note":""}),
+        serde_json::json!("A"),
+    ] {
+        assert!(import(row).is_err());
+    }
+    // It removed everything without a preview.
+    assert!(parse(serde_json::json!({"kind":"clearTasks"})).is_err());
     // Agents have no way to them.
-    for op in ["board", "addTask"] {
+    for op in [
+        "board",
+        "closedTasks",
+        "exportTasks",
+        "importTasks",
+        "addTask",
+        "previewCleanup",
+        "applyCleanup",
+        "setCleanup",
+    ] {
         assert!(tyller_control_protocol::public::validate(op, serde_json::json!({})).is_err());
     }
 }

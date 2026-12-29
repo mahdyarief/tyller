@@ -60,14 +60,14 @@ pub(super) fn send_message(
     ) {
         return Err("stale_context".into());
     }
-    if run.deliver_message(
-        "user",
+    if host.tell(
         run_id,
         request_id,
         message,
         (root, relative),
         question_revision,
     )? {
+        let run = host.live.get(run_id).ok_or("stale_context")?;
         if question_revision.is_some() {
             host.tasklists.run_event(
                 &req.space_id,
@@ -125,6 +125,8 @@ pub(super) fn list_response(
         }
     }
     response["canManage"] = json!(manage);
+    response["closedMore"] = json!(host.tasklists.has_older(&req.space_id));
+    host.put_cleanup(&mut response, &req.space_id);
     host.show_lost_tabs(&s.model, &req.space_id, &mut response);
     if let Some(c) = host.coordinators.get(&req.space_id).filter(|c| c.live) {
         response["coordinatorName"] = json!(c.name);

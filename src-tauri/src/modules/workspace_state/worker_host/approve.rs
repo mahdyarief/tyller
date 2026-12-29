@@ -136,6 +136,9 @@ pub(super) fn approve_member(
         .unwrap_or_default();
     let task_check = (|| -> Result<(), String> {
         for member in members.iter().skip(i) {
+            if let Some(id) = member.task {
+                host.tasklists.recall(&req.space_id, id)?;
+            }
             host.tasklists.check_start_task(
                 &req.space_id,
                 member.task,

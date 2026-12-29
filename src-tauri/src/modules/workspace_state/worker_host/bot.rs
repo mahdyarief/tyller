@@ -248,7 +248,7 @@ mod tests {
     use super::*;
     #[test]
     fn one_request_is_one_waiting_task_until_the_list_is_full() {
-        use super::super::super::task_list::{SetBy, Status, TaskList};
+        use super::super::super::task_list::{SetBy, Status, TaskList, MAX_OPEN};
         let mut list = TaskList::new();
         let text = format!("  Fix\u{202e} it\n{}", "x".repeat(300));
         let id = record_request(&mut list, &text, 100, 110).unwrap();
@@ -265,10 +265,10 @@ mod tests {
         list.tasks[0].status = Status::Done;
         assert_eq!(record_request(&mut list, &text, 100, 120), Ok(id));
         assert_ne!(record_request(&mut list, &text, 115, 120), Ok(id));
-        for i in 0..59 {
+        for i in 1..MAX_OPEN {
             record_request(&mut list, &format!("Task {i}"), 0, 1).unwrap();
         }
-        assert_eq!(list.open_count(), 60);
+        assert_eq!(list.open_count(), MAX_OPEN);
         let error = record_request(&mut list, "More", 0, 1).unwrap_err();
         assert_eq!(error, "queue_full");
     }

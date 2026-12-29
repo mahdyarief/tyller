@@ -184,7 +184,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   };
   const writes = () => {
     const run = liveRun();
-    return run?.canSend && !run.byHand ? run : undefined;
+    return run?.canSend && !run.settled && !run.byHand ? run : undefined;
   };
   const writesNow = () => {
     const run = writes();
@@ -277,7 +277,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const openChat = useContext(OpenCoordinator);
   const nextStep = (): { label: string; run: () => void } | undefined => {
     const { status, reason } = task();
-    if ((status !== "waiting" && status !== "needs_you") || reason || asking() || waitingBrief()) return;
+    if ((status !== "waiting" && status !== "needs_you") || reason || asking() || waitingBrief() || newest()?.canReport) return;
     if (newest()?.recipient === "coordinator" || session.continuing()?.row === `task:${task().id}`) return;
     if (canContinue()) return { label: continueLabel(), run: () => props.onContinue?.(rowData()) };
     const tab = openTabId();

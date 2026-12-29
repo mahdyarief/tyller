@@ -923,3 +923,33 @@ fn memory_only_bridge_exposes_no_agent_or_file_capabilities() {
     assert!(worker.handle(State::Ready, &save).unwrap()["error"].is_object());
     assert!(worker.calls.is_empty());
 }
+
+#[test]
+fn a_long_task_list_starts_with_its_first_page() {
+    struct Long;
+    impl Backend for Long {
+        fn operations(&mut self) -> Result<Vec<String>, Error> {
+            Ok(vec!["task_list".into()])
+        }
+        fn call(&mut self, _op: &str, args: Value) -> Result<Value, Error> {
+            if args["after"].is_null() {
+                return Err(Error {
+                    code: "list_too_large".into(),
+                    message: String::new(),
+                });
+            }
+            Ok(json!({"tasks": [{"id": 1}], "nextAfter": 1}))
+        }
+    }
+    let (input, output, handle) = live(Long);
+    send(&input, &init());
+    response(&output, Duration::from_secs(5));
+    let call = json!({"name": "task_list", "arguments": {}});
+    send(&input, &request(2, "tools/call", call));
+    let reply = response(&output, Duration::from_secs(5));
+    drop(input);
+    handle.join().unwrap().expect("serve exits cleanly");
+    assert_eq!(reply["result"]["isError"], false);
+    let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap()["nextAfter"], 1);
+}

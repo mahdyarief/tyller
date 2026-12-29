@@ -65,6 +65,16 @@ pub struct LookOffer {
     pub request: String,
 }
 
+/// What the owner wants for a task whose worker no longer listens.
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Instruction {
+    pub task: u32,
+    pub request: String,
+    pub text: String,
+    pub generation: u64,
+}
+
 #[derive(Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LookRequest {

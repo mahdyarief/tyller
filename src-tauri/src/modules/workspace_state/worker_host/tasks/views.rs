@@ -122,6 +122,12 @@ pub(in super::super) fn task_json(
     if let Some(criteria) = &task.done_means {
         value["doneMeans"] = json!(criteria);
     }
+    if !task.links.is_empty() && !person_revision {
+        value["links"] = json!(task.links);
+    }
+    if let Some(branch) = task.branch.as_ref().filter(|_| !person_revision) {
+        value["branch"] = json!(branch);
+    }
     if person_revision {
         value["personRevision"] = json!(task.person_revision);
     }

@@ -79,6 +79,24 @@ pub(crate) enum Action {
     List,
     /// The tasks of one Space for the board across Spaces.
     Board,
+    /// Closed tasks older than those of the list, below the number `before`.
+    ClosedTasks {
+        #[serde(default)]
+        before: Option<u32>,
+    },
+    /// Every task for a file, below the number `before`.
+    ExportTasks {
+        #[serde(default)]
+        before: Option<u32>,
+        /// Only what a cleanup with this `until` would remove.
+        #[serde(default)]
+        closed_until: Option<u64>,
+    },
+    /// New planned tasks from a file. Without `apply` it only says what would happen.
+    ImportTasks {
+        rows: Vec<ImportRow>,
+        apply: bool,
+    },
     /// The person adds a planned task.
     AddTask {
         request_id: String,
@@ -113,7 +131,19 @@ pub(crate) enum Action {
     DeclineProposals {
         ids: Vec<String>,
     },
-    ClearTasks,
+    /// What a cleanup of tasks finished at least `age` days ago would remove.
+    PreviewCleanup {
+        age: u32,
+    },
+    /// Removes exactly what the preview with this `digest` counted.
+    ApplyCleanup {
+        until: u64,
+        digest: String,
+    },
+    /// The automatic cleanup of this Space.
+    SetCleanup {
+        on: bool,
+    },
     PinWorktree {
         id: String,
         run_id: String,
@@ -141,6 +171,36 @@ pub(crate) enum Action {
     SaveSettings {
         team: super::worker_roles::Team,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ImportRow {
+    pub title: String,
+    pub note: String,
+}
+
+impl Action {
+    /// What the board reads of a Space, also from another window.
+    pub(super) fn only_reads(&self) -> bool {
+        matches!(
+            self,
+            Self::Board | Self::ClosedTasks { .. } | Self::ExportTasks { .. }
+        )
+    }
+
+    /// The board answers these, without the rows of the panel.
+    pub(super) fn of_board(&self) -> bool {
+        self.only_reads()
+            || matches!(
+                self,
+                Self::AddTask { .. }
+                    | Self::ImportTasks { .. }
+                    | Self::PreviewCleanup { .. }
+                    | Self::ApplyCleanup { .. }
+                    | Self::SetCleanup { .. }
+            )
+    }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]

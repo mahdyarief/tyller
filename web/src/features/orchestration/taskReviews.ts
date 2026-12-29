@@ -94,15 +94,25 @@ export function createTaskReviews(session: WorkerSession) {
       refresh(0);
     }
   }
-  return (task: TaskItem): TaskReview | undefined => {
+  /** Sends the person's words about a task to the Coordinator, when this person may. */
+  function tell(task: TaskItem) {
+    const current = reply();
+    if (!listed(task) || !current || !maySend(current.snapshot, current.access ?? undefined)) return;
+    const { generation } = current.snapshot.change;
+    return async (text: string, request: string) => {
+      await chatRequest(scope, { kind: "instructTask", task: task.id, text, request, generation });
+      refresh(0);
+    };
+  }
+  function review(task: TaskItem): TaskReview | undefined {
     if (!listed(task)) return;
     if (!read()) return { note: "" };
     const current = reply();
-    const review = current?.wake?.follow?.pending.find((item) => item.task === task.id);
-    if (!current || !review) return;
+    const open = current?.wake?.follow?.pending.find((item) => item.task === task.id);
+    if (!current || !open) return;
     const { snapshot, access } = current;
-    const note = reviewNote(review);
-    if (review.reviewing || review.waiting || !maySend(snapshot, access ?? undefined))
+    const note = reviewNote(open);
+    if (open.reviewing || open.waiting || !maySend(snapshot, access ?? undefined))
       return { note };
     const busy = !!snapshot.activeTurn;
     let line = busy ? "Not reviewed yet. The Coordinator is busy with another reply." : note;
@@ -110,7 +120,8 @@ export function createTaskReviews(session: WorkerSession) {
     return {
       note: line,
       busy: busy || asking() !== undefined,
-      ask: () => void ask(review, snapshot.change.generation),
+      ask: () => void ask(open, snapshot.change.generation),
     };
-  };
+  }
+  return { review, tell };
 }

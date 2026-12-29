@@ -30,6 +30,15 @@ impl TaskLists {
         if !self.spaces.contains_key(space) {
             let _ = self.space_mut(space);
         }
+        let ended = match &event {
+            WorkerEvent::ReportedDone { run }
+            | WorkerEvent::Failed { run, .. }
+            | WorkerEvent::Stopped { run, .. }
+            | WorkerEvent::Ended { run, .. } => Some(run.clone()),
+            _ => None,
+        };
+        self.reported
+            .extend(ended.map(|run| (space.to_owned(), id, run)));
         let s = self.space_mut(space);
         let update = task_list::worker_event(&mut s.list, id, event, coordinator_live, now)?;
         if update.changed {
@@ -147,6 +156,9 @@ impl TaskLists {
             return Ok(());
         };
         let task = self.task(space, id).ok_or("not_found")?;
+        if task.status.is_closed() {
+            self.check_queue_room(space, 1)?;
+        }
         if task.status.is_closed() && task.set_by == SetBy::Person {
             if let Some(reviewed) = reviewed_closed {
                 if !reviewed.contains(&id) {

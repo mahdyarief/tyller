@@ -1,6 +1,8 @@
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
-import { For, Match, Show, Switch } from "solid-js";
+import { createSignal, For, Loading, lazy, Match, Show, Switch } from "solid-js";
+import { type BoardSend, createBoardRequests } from "./board/boardRequests";
+import { CleanupNotice } from "./board/CleanupNotice";
 import TaskRow, { TaskItemRow } from "./TaskRow";
 import { statusLabel } from "./TaskStatus";
 import { TaskSuggestions } from "./TaskSuggestions";
@@ -12,11 +14,14 @@ import { createTaskReviews } from "./taskReviews";
 import type { TaskItem, TaskStatus } from "./WorkerPanel";
 import WorkerWorktrees from "./WorkerWorktrees";
 
+const CleanupDialog = lazy(() => import("./board/CleanupDialog"));
+
 export default function TasksPage(props: TasksPageProps) {
+  const [cleaning, setCleaning] = createSignal(false);
   const taskState: ReturnType<typeof createTaskListState> = createTaskListState(props);
-  const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
+  const { closedOpen, liveTasks, session, setClosedOpen, hasTaskList, needs, now, canStart, continueTask, running, done, holdFocus, releaseFocus, setPlannedLimit, loadOlder, loadingOlder, olderError, opened, setConfirmOpen, setShowTrees, showTrees } = taskState;
   maintainTaskOrder(taskState);
-  const review = createTaskReviews(session);
+  const reviews = createTaskReviews(session);
   const taskEntries: ReturnType<typeof createTaskEntries> = createTaskEntries(taskState);
   const { needsSpoken, entries, toggleOpened, openRow, setMenuOpen } = taskEntries;
 
@@ -52,11 +57,6 @@ export default function TasksPage(props: TasksPageProps) {
                     <h3 class="flex items-center gap-2 border-b border-koma-border pb-1 text-[11px] font-semibold text-koma-dim">
                       <span class={rows === done ? "min-w-0 flex-1 truncate" : ""}>{label}</span>
                       <span>{rows().length}</span>
-                      <Show when={rows === done && session.catalog()?.canClear}>
-                        <Button size="sm" variant="ghost" disabled={session.busy()} onClick={() => void session.clearTasks()}>
-                          Clear
-                        </Button>
-                      </Show>
                     </h3>
                     <For each={rows()} keyed={rowKey}>
                       {(item) => (
@@ -76,6 +76,19 @@ export default function TasksPage(props: TasksPageProps) {
         }
       >
         <TaskSuggestions session={session} onOpen={showTask} />
+        <Show when={session.catalog()?.canClear && session.catalog()?.cleanupAt}>
+          {(at) => <CleanupNotice at={at()} review={() => setCleaning(true)} />}
+        </Show>
+        <Show when={cleaning()}>
+          <Loading>
+            <CleanupDialog
+              spaces={[{ ...session.scope, key: session.key, name: session.props.name ?? "This Space" }]}
+              leftOut={[]}
+              requests={createBoardRequests(session.send as BoardSend)}
+              close={() => setCleaning(false)}
+            />
+          </Loading>
+        </Show>
         <Show when={liveTasks().length > 0}>
           <div role="status" aria-live="polite" class="sr-only">
             {needsSpoken()}
@@ -104,7 +117,7 @@ export default function TasksPage(props: TasksPageProps) {
                       <span class={entry().group === "needs_you" ? "text-koma-fg" : ""}>
                         {entry().group === "closed" ? "Finished" : statusLabel(entry().group as TaskStatus)}
                       </span>
-                      <span class="font-normal tabular-nums">{entry().count}</span>
+                      <span class="font-normal tabular-nums">{entry().count}{entry().more ? "+" : ""}</span>
                       <span class="min-w-0 flex-1" />
                       <Show when={entry().group === "closed"}>
                         <Button
@@ -118,14 +131,28 @@ export default function TasksPage(props: TasksPageProps) {
                           <Button
                             size="sm"
                             variant="ghost"
-                            disabled={session.busy()}
-                            onClick={() => void session.clearTasks()}
+                            onClick={() => setCleaning(true)}
                           >
-                            Clear
+                            Clean up
                           </Button>
                         </Show>
                       </Show>
                     </h3>
+                  </Match>
+                  <Match when={entry().key === "m:closed"}>
+                    <div class="flex min-w-0 flex-col gap-1 py-1">
+                      <Show when={olderError()}>
+                        <p role="alert" class="break-words text-koma-dim">{olderError()}</p>
+                      </Show>
+                      <Button
+                        variant="ghost"
+                        class="self-start"
+                        disabled={loadingOlder()}
+                        onClick={() => void loadOlder()}
+                      >
+                        {olderError() ? "Try again" : "Show more"}
+                      </Button>
+                    </div>
                   </Match>
                   <Match when={entry().kind === "more"}>
                     <div class="py-1">
@@ -141,7 +168,8 @@ export default function TasksPage(props: TasksPageProps) {
                     <TaskItemRow
                       task={entry().task!}
                       session={session}
-                      review={review(entry().task!)}
+                      review={reviews.review(entry().task!)}
+                      tell={reviews.tell(entry().task!)}
                       now={now}
                       opened={opened().has(entry().task!.id)}
                       onToggleOpened={() => toggleOpened(entry().task!.id)}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ChatAction } from "@/core/bindings";
-import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OpenCoordinator } from "../coordinatorTab";
@@ -123,4 +123,77 @@ it("offers a new worker only after it knows that no review is open", async () =>
   expect(screen.queryByRole("button", { name: "Continue with a new worker" })).toBeNull();
   await screen.findByRole("button", { name: NAME });
   expect(screen.queryByRole("button", { name: "Continue with a new worker" })).toBeNull();
+});
+
+const TELL = "Message Coordinator";
+const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to Coordinator" });
+const sends = () => api.request.mock.calls.map(([, action]) => action).filter((action) => action.kind === "instructTask");
+it("sends the person's words about a reported task to the Coordinator", async () => {
+  mount({}, {}, worker({ status: "reported", report: "Two files changed", canSend: true, settled: true, tabId: 7 }));
+  fireEvent.click(await screen.findByRole("button", { name: TELL }));
+  flush();
+  fireEvent.input(box(), { target: { value: " commit and push " } });
+  flush();
+  api.request.mockRejectedValueOnce(new Error("turn_busy"));
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByRole("alert");
+  expect(box().value).toBe(" commit and push ");
+  pending = [{ ...review, seq: 9, waiting: true }];
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("Sent to Coordinator.")).toBeTruthy();
+  expect(await screen.findByText("Coordinator reviews it next.")).toBeTruthy();
+  const [first, second] = sends();
+  expect(second).toEqual({ kind: "instructTask", task: 2, text: "commit and push", generation: 1, request: expect.stringMatching(/^[\w-]+$/) });
+  expect(second.request).toBe(first.request);
+});
+
+it.each<[string, Partial<TaskItem>, object, Run[], boolean]>([
+  ["reported", {}, {}, worker({ status: "reported", canSend: true, settled: true, tabId: 7 }), true],
+  ["failed", {}, {}, worker({ status: "failed", canSend: true, settled: true, tabId: 7 }), true],
+  ["gone", {}, {}, [], true],
+  ["still working", {}, {}, worker({ canSend: true, tabId: 7 }), false],
+  ["reported, for a person who may not send", {}, { canAssign: false }, worker({ status: "reported", settled: true, tabId: 7 }), false],
+  ["asking the person", { status: "needs_you", reason: "question" }, {}, worker({ status: "question", canSend: true, tabId: 7 }), false],
+])("offers one place to write when the worker is %s", async (_, task, snapshot, live, coordinator) => {
+  chat = snapshot;
+  mount(task, {}, live);
+  if (!task.reason) await waitFor(() => expect(api.request).toHaveBeenCalled());
+  await new Promise((done) => setTimeout(done, 20));
+  flush();
+  expect(!!screen.queryByRole("button", { name: TELL })).toBe(coordinator);
+  // A question has its answer field open at once.
+  expect(!!screen.queryByRole("textbox", { name: "Message to page" })).toBe(!!task.reason);
+  const more = screen.queryByRole("button", { name: /^More:/ });
+  if (!more || task.reason) return;
+  fireEvent.click(more);
+  flush();
+  expect(!!screen.queryByRole("menuitem", { name: "Message" })).toBe(!!live[0]?.canSend && !live[0].settled);
+});
+
+const byHand: Run = { runId: "r", tabId: 7, tabName: "page", provider: "freebuff", byHand: true, canReport: true,
+  canTakeover: false, status: "running", revision: 1 };
+const main = () => within(screen.getByRole("article")).getAllByRole("button")
+  .filter((button) => button.dataset.variant === "default").map((button) => button.textContent);
+
+it("keeps the paste as the one main action next to an older review and the links", async () => {
+  const setTask = mount({}, {}, [{ ...byHand, status: "waiting_paste", brief: "Check the page" }]);
+  await waitFor(() => expect(api.request).toHaveBeenCalled());
+  setTask((task) => ({ ...task, status: "needs_you", reason: "brief", links: ["https://github.com/o/r/pull/5"] }));
+  flush();
+  expect(await screen.findByRole("button", { name: /^Pull request/ })).toBeTruthy();
+  expect(screen.getByText("Waiting for paste")).toBeTruthy();
+  expect(main()).toEqual(["Copy & open tab"]);
+  expect(screen.queryByRole("button", { name: NAME })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Message Coordinator" })).toBeNull();
+});
+
+it("offers one main action for a manual worker: the open review first, else the report", async () => {
+  mount({}, {}, [byHand]);
+  expect(await screen.findByRole("button", { name: NAME })).toBeTruthy();
+  expect(main()).toEqual([NAME]);
+  cleanup();
+  pending = [];
+  mount({}, {}, [byHand]);
+  expect(await screen.findByRole("button", { name: "Mark as reported" })).toBeTruthy();
+  expect(main()).toEqual(["Mark as reported"]);
 });

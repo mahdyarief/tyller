@@ -223,7 +223,7 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
     use ReadTool::*;
     let mut g = grant();
     g.review = Some((7, "r".into()));
-    g.tools = vec![TaskList, TaskUpdate, TaskSend, AgentSpawn];
+    g.tools = vec![TaskList, TaskUpdate, TaskSend, AgentSpawn, AgentAssign];
     let id = connect(Arc::new(Mutex::new(Entries::default())), g, 7);
     assert!(operations(&id).contains(&"ask_owner"));
     let ask = ReadTool::parse("ask_owner").unwrap();
@@ -246,6 +246,45 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
         (TaskUpdate, json!({"task":7,"status":"done"}), true),
         (TaskUpdate, json!({"task":8,"status":"done"}), false),
         (TaskUpdate, json!({"task":7,"status":"canceled"}), false),
+        (TaskUpdate, json!({"task":7,"doneMeans":"Pushed"}), true),
+        (
+            TaskUpdate,
+            json!({"task":7,"doneMeans":"Pushed","status":"done"}),
+            true,
+        ),
+        (TaskUpdate, json!({"task":8,"doneMeans":"Pushed"}), false),
+        (
+            TaskUpdate,
+            json!({"task":7,"doneMeans":"Pushed","status":"canceled"}),
+            false,
+        ),
+        (
+            TaskUpdate,
+            json!({"task":7,"doneMeans":"Pushed","title":"New"}),
+            false,
+        ),
+        (TaskUpdate, json!({"task":7,"note":"Only a note"}), false),
+        (
+            AgentAssign,
+            json!({"task":7,"name":"Oak","brief":"Push"}),
+            true,
+        ),
+        (
+            AgentAssign,
+            json!({"task":7,"name":"Elm","brief":"Push","doneMeans":"Pushed"}),
+            true,
+        ),
+        (
+            AgentAssign,
+            json!({"task":8,"name":"Oak","brief":"Push"}),
+            false,
+        ),
+        (AgentAssign, json!({"name":"Oak","brief":"Push"}), false),
+        (
+            AgentAssign,
+            json!({"task":7,"name":"Oak","brief":"Push","title":"New"}),
+            false,
+        ),
         (AgentSpawn, json!({"task":7,"newWorker":true}), true),
         (AgentSpawn, json!({"task":8,"newWorker":true}), false),
         (TaskSend, json!({"id":"r"}), true),

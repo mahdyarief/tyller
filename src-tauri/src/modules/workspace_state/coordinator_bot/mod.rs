@@ -66,6 +66,7 @@ fn space_allows(pref: Option<Orchestration>, action: &ChatAction) -> bool {
         | ChatAction::MemoryRead { .. } => true,
         ChatAction::ConfigureFollow { .. }
         | ChatAction::ContinueWorker { .. }
+        | ChatAction::InstructTask(_)
         | ChatAction::ConfigureWake { .. }
         | ChatAction::AssignWake { .. }
         | ChatAction::Look(_)
@@ -92,6 +93,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
                 grant.manage && (!enabled || grant.assign)
             }
             ChatAction::ContinueWorker { .. }
+            | ChatAction::InstructTask(_)
             | ChatAction::AssignWake { .. }
             | ChatAction::AddImage { .. }
             | ChatAction::ContinueReply { .. }
@@ -113,6 +115,13 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
         ChatAction::AnswerTask {
             task, text, close, ..
         } => *task > 0 && text.len() <= 2048 && (*close || !text.trim().is_empty()),
+        ChatAction::InstructTask(ask) => {
+            ask.task > 0
+                && valid_id(&ask.request)
+                && !ask.request.contains('/')
+                && !ask.text.trim().is_empty()
+                && ask.text.len() <= 6000
+        }
         ChatAction::MemoryRead { document, .. } => valid_id(document),
         ChatAction::MemorySave {
             document,
@@ -245,7 +254,7 @@ mod runner;
 pub(crate) use runner::on_terminate;
 pub(super) use runner::remove;
 pub(super) use runner::wake::delegation;
-pub(crate) use runner::wake::{permissions_changed, recheck, remember, shutdown};
+pub(crate) use runner::wake::{permissions_changed, recheck, remember, shutdown, OWNER};
 pub(super) use runner::wake::{report as wake_report, signal as wake_signal};
 
 pub fn publish(app: &AppHandle, space: &SpaceKey, change: &ChatChanged) {
