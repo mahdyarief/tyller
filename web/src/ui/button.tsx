@@ -42,6 +42,8 @@ function Button(
   props: JSX.IntrinsicElements["button"] &
     VariantProps<typeof buttonVariants> & {
       href?: string;
+      target?: string;
+      rel?: string;
       as?: "button" | "a";
     },
 ) {
