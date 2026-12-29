@@ -25,7 +25,7 @@ fn model() -> Value {
         "minLength": 1,
         "maxLength": 64,
         "pattern": r"^[A-Za-z0-9._:/\[\]][A-Za-z0-9._:/\[\]-]*$",
-        "description": "Model for the worker CLI. Omit for the CLI default.",
+        "description": "Omit it unless the person asked for a model: the agent then uses its own default. Else an exact name from the supplied list or from a refusal, never one from memory.",
     })
 }
 

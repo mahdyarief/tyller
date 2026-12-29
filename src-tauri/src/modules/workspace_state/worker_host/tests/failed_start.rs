@@ -328,3 +328,30 @@ fn a_spawn_with_the_name_of_an_open_worker_reuses_it_or_says_why_not() {
         "{busy}"
     );
 }
+
+#[test]
+fn the_model_of_a_request_is_known_before_it_can_reach_a_command() {
+    let rig = rig();
+    let mut host = rig.workers.lock().unwrap();
+    let mut run = live(&rig.space);
+    run.name = "oak".into();
+    run.model = Some("old-name".into());
+    host.live.insert("r".into(), run);
+    let asked = |op: &str, args: Value| host.asked_model(&rig.settings, &rig.space, op, &args);
+    let row = |model: &str, old| Some(("codex".to_owned(), model.to_owned(), old));
+    let mut args = json!({"name":"elm","provider":"codex","model":"gpt-astra-6.3"});
+    assert_eq!(
+        asked("agent_spawn", args.clone()),
+        row("gpt-astra-6.3", false)
+    );
+    args.as_object_mut().unwrap().remove("model");
+    assert_eq!(
+        asked("agent_spawn", args.clone()),
+        None,
+        "the agent's own default"
+    );
+    args["name"] = json!("oak");
+    assert_eq!(asked("agent_spawn", args.clone()), row("old-name", true));
+    assert_eq!(asked("agent_assign", args.clone()), row("old-name", true));
+    assert_eq!(asked("task_update", args), None);
+}

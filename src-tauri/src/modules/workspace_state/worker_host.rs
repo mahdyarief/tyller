@@ -18,7 +18,7 @@ pub(super) use bot::record_request;
 pub(super) use bot::refresh_proposal;
 pub(super) use bot::{answer_task, bot_read, has_link, track_request, Prepare};
 #[cfg(unix)]
-pub(super) use delegation::{bot_write, finish_call};
+pub(super) use delegation::{bot_write, check_asked_model, finish_call};
 #[cfg(unix)]
 pub(super) use tasks::page;
 mod actions;

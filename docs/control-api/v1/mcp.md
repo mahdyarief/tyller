@@ -178,8 +178,10 @@ For `agent_spawn`:
 - `model` is 1 to 64 bytes of `A-Z a-z 0-9 . _ : / [ ] -` and must not start
   with `-`. Without it the worker uses the CLI default.
 - When the stored settings of the Space list allowed models, a model outside the list returns
-  `model_not_allowed`. An empty list allows any valid model, and leaving
-  `model` out is always allowed.
+  `model_not_allowed`. Without such a list, a model that the agent does not report
+  itself returns `model_not_allowed` too. The message names the valid models. An
+  agent whose models Tyller cannot read takes any valid model, and leaving `model`
+  out is always allowed.
 - Naming a model for an agent that has no model flag in Settings returns
   `model_unsupported`.
 - Callers name only an agent and a model, never a command, flag or

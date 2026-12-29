@@ -210,7 +210,7 @@ impl Host for Fake {
         Ok(context::Work {
             workers: serde_json::json!(if live { "live tester" } else { "none" }),
             tasks: vec![serde_json::json!({"title":"open ticket"})],
-            follow: vec![],
+            ..Default::default()
         })
     }
     fn notes(&self, c: &Context) -> Result<String, String> {

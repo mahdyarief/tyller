@@ -193,6 +193,7 @@ impl Writer {
         let policy = policy(host, c, engine, model)?;
         let mut work = host.work(c)?;
         work.follow = self.wake.open_ends();
+        work.models = host.worker_models(c);
         let (digest, notes) = self.memory.snapshot(c, host)?;
         let floor = if self.memory.external(&digest) {
             snapshot.change.revision

@@ -73,6 +73,10 @@ trait Host: Send + Sync {
     }
     fn policy(&self, c: &Context, engine: ChatEngine) -> Result<context::Policy, String>;
     fn work(&self, c: &Context) -> Result<context::Work, String>;
+    fn worker_models(&self, _: &Context) -> serde_json::Value {
+        serde_json::Value::Null
+    }
+    fn warm_models(&self, _: &Context) {}
     fn notes(&self, c: &Context) -> Result<String, String>;
     fn current(&self, c: &Context, action: &ChatAction) -> bool;
     fn begin(&self, _job: &Job) -> Result<(), String> {
@@ -430,6 +434,9 @@ fn dispatch_slot(
     c: Context,
     action: ChatAction,
 ) -> Result<ChatReply, String> {
+    if matches!(action, ChatAction::SendMessage { .. }) && host.current(&c, &action) {
+        host.warm_models(&c);
+    }
     let mut guard = slot.lock().map_err(|_| BLOCKED)?;
     if !host.current(&c, &action) {
         return Err(STALE.into());

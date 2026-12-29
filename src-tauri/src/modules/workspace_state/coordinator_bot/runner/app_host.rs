@@ -36,6 +36,17 @@ impl Host for AppHandle {
     fn work(&self, c: &Context) -> Result<context::Work, String> {
         context::work(self, c)
     }
+    fn worker_models(&self, c: &Context) -> serde_json::Value {
+        let names = |engine: ChatEngine| {
+            let names = registry::models::worker_names(c, engine.id(), false)?;
+            Some((engine.id().to_owned(), serde_json::json!(names)))
+        };
+        let rows: serde_json::Map<_, _> = self.catalog().into_iter().filter_map(names).collect();
+        rows.into()
+    }
+    fn warm_models(&self, c: &Context) {
+        registry::models::warm(c, &self.catalog());
+    }
     fn notes(&self, c: &Context) -> Result<String, String> {
         context::notes(c)
     }

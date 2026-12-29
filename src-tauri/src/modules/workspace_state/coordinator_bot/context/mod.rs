@@ -92,6 +92,8 @@ pub(super) struct Work {
     pub workers: Value,
     /// Held reviews, open requests, reminders and pull request readings.
     pub follow: Vec<Value>,
+    /// The exact model names per agent.
+    pub models: Value,
 }
 
 pub(super) fn work(app: &AppHandle, c: &Context) -> Result<Work, String> {
@@ -130,7 +132,7 @@ pub(super) fn work(app: &AppHandle, c: &Context) -> Result<Work, String> {
         Ok(Work {
             tasks,
             workers: read(grant::ReadTool::AgentList)?,
-            follow: vec![],
+            ..Default::default()
         })
     })
 }
@@ -249,6 +251,14 @@ pub(super) fn build(
         &work.workers.to_string(),
         2200,
     );
+    if policy.mcp && work.models.as_object().is_some_and(|m| !m.is_empty()) {
+        section(
+            &mut out,
+            "Worker models by agent (omit model unless the owner asks for one, then use an exact name)",
+            &work.models.to_string(),
+            4000,
+        );
+    }
     if !work.follow.is_empty() {
         section(
             &mut out,
@@ -488,6 +498,7 @@ mod tests {
         let policy = Policy {
             space_root: "/long".repeat(800),
             instructions: large.clone(),
+            mcp: true,
             ..Default::default()
         };
         let tasks = vec![serde_json::json!({"title":large,"status":"needs_you"})];
@@ -495,6 +506,7 @@ mod tests {
             tasks,
             workers: serde_json::json!([large]),
             follow: vec![serde_json::json!(large)],
+            models: serde_json::json!({"codex":["gpt-6.3-astra"]}),
         };
         let page = ChatPage {
             records: vec![],
@@ -511,6 +523,7 @@ mod tests {
             "Recent turns",
             "Open tasks",
             "Live workers",
+            r#"{\"codex\":[\"gpt-6.3-astra\"]}"#,
             "Open follow-ups",
         ] {
             assert!(text.contains(label));

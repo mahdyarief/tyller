@@ -63,6 +63,7 @@ impl Writer {
                 }
             }
             work.follow.extend(self.wake.open_ends());
+            work.models = host.worker_models(&job.context);
             let goal = if job.continuing {
                 if job.seq <= floor {
                     return Err(STALE.into());

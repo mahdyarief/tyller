@@ -7,6 +7,8 @@ pub(super) fn prepare(
     input: Value,
 ) -> Result<Value, String> {
     let mut args = bot::validate_task(op, input)?;
+    // Before the receipt, so the corrected request may keep its id.
+    worker_host::check_asked_model(app, &identity.key.space.id, op, &args)?;
     if op == "ask_owner" {
         if args.get("task").is_none() {
             check(app, identity, &identity.key, ReadTool::TaskCreate)?;

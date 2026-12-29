@@ -28,7 +28,7 @@ impl Host for Fake {
         Ok(context::Work {
             tasks: self.tasks.lock().unwrap().clone(),
             workers: json!([]),
-            follow: vec![],
+            ..Default::default()
         })
     }
     fn notes(&self, _: &Context) -> Result<String, String> {

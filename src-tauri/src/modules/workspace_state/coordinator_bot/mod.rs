@@ -283,6 +283,7 @@ pub(crate) mod lifecycle;
 mod policy;
 pub(super) use policy::pending_actions;
 mod registry;
+pub(super) use registry::models::check_worker;
 mod runner;
 pub(super) use runner::chat_state::{held, pull_open, told, Told};
 #[cfg(target_os = "linux")]

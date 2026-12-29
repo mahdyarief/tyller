@@ -13,11 +13,95 @@ pub(crate) fn public_agent(
     if matches!(op, "agent_spawn" | "agent_assign" | "task_create") {
         crate::modules::agent_command::find_freebuff_auth(app);
     }
+    let service = app.state::<WorkspaceService>();
+    let space = service
+        .with_session(|s| Ok(resolve_control_context(&s.model, Some(pane)).map(|c| c.space_id)))?;
+    if let Some(space) = space {
+        check_asked_model(app, &space, op, args)?;
+    }
     let mut pending: Option<PendingStart> = None;
     let result = app
         .state::<WorkspaceService>()
         .with_session(|s| dispatch_scoped(s, app, pane, pty, op, args, &mut pending));
     finish_call(app, op, result?, pending)
+}
+
+/// Refuses a model the agent does not have, before anything is recorded or
+/// started. It may ask the agent for its list, so it holds no lock.
+pub(in super::super::super) fn check_asked_model(
+    app: &AppHandle,
+    space: &str,
+    op: &str,
+    args: &Value,
+) -> Result<(), String> {
+    use super::super::super::coordinator_bot::{check_worker, Context, SpaceKey};
+    let settings = agent_settings(app);
+    let state = app.state::<Mutex<Workers>>();
+    let asked = state
+        .lock()
+        .map_err(|_| "unavailable")?
+        .asked_model(&settings, space, op, args);
+    let Some((provider, model, inherited)) = asked else {
+        return Ok(());
+    };
+    let context = app.state::<WorkspaceService>().with_session(|s| {
+        let (meta, root) = super::super::super::usage::local_root(&s.model, space)?;
+        Ok(Context {
+            workspace: s.path.clone(),
+            space: SpaceKey {
+                id: space.to_owned(),
+                root,
+            },
+            activation: meta
+                .orchestration
+                .unwrap_or_default()
+                .activation_epoch
+                .into(),
+            caller: Caller::host(meta),
+        })
+    })?;
+    check_worker(&context, &provider, &model, inherited)
+}
+
+impl Workers {
+    /// The agent and model this request would start, and whether the model comes
+    /// from an earlier run of the worker it names.
+    pub(in super::super) fn asked_model(
+        &self,
+        settings: &Settings,
+        space: &str,
+        op: &str,
+        args: &Value,
+    ) -> Option<(String, String, bool)> {
+        let spawn = op == "agent_spawn";
+        if let (true, Some(model)) = (spawn, args["model"].as_str()) {
+            let name = args["provider"].as_str()?;
+            let id = settings.agent_id(name).unwrap_or_else(|| name.to_owned());
+            return Some((id, model.to_owned(), false));
+        }
+        if !spawn && !matches!(op, "agent_assign" | "task_create") {
+            return None;
+        }
+        let name = args["name"].as_str()?;
+        let mut live = self.live.values();
+        let (provider, model) = if let Some(run) = live.find(|r| r.space == space && r.name == name)
+        {
+            (&run.provider, &run.model)
+        } else if spawn {
+            return None;
+        } else if let Some(past) = self
+            .exited
+            .iter()
+            .find(|p| p.space == space && p.name == name)
+        {
+            (&past.provider, &past.model)
+        } else {
+            let mut ended = self.tasks.finished(space).iter();
+            let last = ended.find(|t| t.tab_name == name)?;
+            (&last.provider, &last.model)
+        };
+        Some((provider.clone(), model.clone()?, true))
+    }
 }
 
 pub(in super::super::super) fn finish_call(
