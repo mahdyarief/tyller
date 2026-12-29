@@ -16,7 +16,8 @@ import { type Memory, MemoryRow } from "./Memory";
 import { NextStep, type NextStepActions } from "./NextStep";
 import { directTitle } from "./Policy";
 import { ReplyStats, replyStats } from "./ReplyStats";
-import { action, failureLabel, groupedFailures, turnSteps } from "./steps";
+import { StepsRow } from "./StepsRow";
+import { action, failureLabel, groupedFailures, replySteps } from "./steps";
 import { TrackedRequest } from "./TaskTracking";
 import { wakeLabel } from "./Wake";
 
@@ -155,37 +156,23 @@ const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-d
 function Details(props: { row: HistoryEntry; memory?: Memory }) {
   const [open, setOpen] = createSignal(false);
   const notes = () => props.row.events.filter(e => e.item.kind === "memoryUpdated");
-  const activity = createMemo(() => turnSteps(props.row));
   const diagnostic = () => ["failed", "uncertain"].includes(props.row.state ?? "")
     ? [props.row.state, props.row.reason].filter(Boolean).join(" · ")
     : "";
   const summary = () => {
-    const { count } = activity();
     const n = notes().length;
-    return [
-      count && (count === 1 ? "1 step" : count + " steps"),
-      n && (n === 1 ? "1 memory note" : n + " memory notes"),
-    ].filter(Boolean).join(" · ") || "Technical details";
+    if (!n) return "Technical details";
+    return n === 1 ? "1 memory note" : n + " memory notes";
   };
   return (
-    <Show when={notes().length || activity().count || diagnostic()}>
+    <Show when={notes().length || diagnostic()}>
       <Disclosure class="text-xs text-koma-dim" onToggle={(e) => setOpen(e.currentTarget.open)} summaryClass="rounded-md py-1 focus-visible:outline-2 focus-visible:outline-koma-accent max-sm:min-h-11 max-sm:py-3" summary={summary()}>
         <Show when={props.memory}>
           {(memory) => <For each={notes()} keyed={e => e.seq}>
             {(event) => <MemoryRow memory={memory()} record={event()} />}
           </For>}
         </Show>
-        <Show when={open()}>
-          <span class="flex flex-wrap gap-x-1.5">
-            <For each={activity().steps}>
-              {(step, index) => <span>
-                <Show when={index() > 0}><span aria-hidden="true">› </span></Show>
-                {step.label}{step.count > 1 ? ` ×${step.count}` : ""}
-              </span>}
-            </For>
-            <Show when={diagnostic()}><span>{diagnostic()}</span></Show>
-          </span>
-        </Show>
+        <Show when={open() && diagnostic()}>{(text) => <span>{text()}</span>}</Show>
       </Disclosure>
     </Show>
   );
@@ -212,6 +199,9 @@ export function HistoryRow(
 ) {
   const row = () => props.row;
   const stats = createMemo(() => replyStats(row()));
+  const work = createMemo(() => replySteps(row()));
+  const stepped = () => work().parts.length > 0;
+  const unanswered = () => !!row().shape && !row().shape?.answer && row().record.source !== "automatic";
   const agent = () => name(row().record.engine, props.agents);
   const marker = () => {
     const { item, engine, model } = row().record;
@@ -328,14 +318,20 @@ export function HistoryRow(
         {(text) => <p class="text-koma-dim">{text()}</p>}
       </Show>
       <Compactions context={props.liveContext ?? row().context} />
-      <Show when={row().answer || stats()}>
+      <Show when={row().answer || stats() || row().shape}>
         <div class="@container flex items-center gap-1.5 whitespace-nowrap text-koma-dim">
           <span aria-hidden="true" class="grid size-5 place-items-center rounded-md bg-koma-accent text-koma-bg font-bold">C</span>
           <strong class="hidden text-koma-fg @min-[380px]:inline">Coordinator</strong>
           <span class="truncate">{agent()}</span>
           <time>· {clock.format(row().answeredAt ?? row().record.timestampMs)}</time>
-          <Show when={stats()}>{(value) => <ReplyStats value={value()} />}</Show>
+          <Show when={stepped() && !stats()?.tokens ? undefined : stats()}>{(value) => <ReplyStats value={value()} timed={stepped()} />}</Show>
         </div>
+      </Show>
+      <Show when={stepped()}>
+        <StepsRow count={work().count} parts={work().parts} duration={stats()?.duration} />
+      </Show>
+      <Show when={unanswered()}>
+        <p class="text-koma-dim">No final answer was returned.</p>
       </Show>
       <Show when={row().answer}>
         {(answer) => (

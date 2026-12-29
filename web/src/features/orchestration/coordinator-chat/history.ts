@@ -4,6 +4,7 @@ import type {
   ChatRecord_Serialize,
   ChatSnapshot_Serialize,
   FollowReview,
+  ReplyShape_Serialize,
 } from "@/core/bindings";
 
 export function resumeAction(target: string | FollowReview, generation: number) {
@@ -161,6 +162,9 @@ export type HistoryEntry = {
   images?: string[];
   mindMap?: Extract<ChatItem_Serialize, { kind: "mindMap" }>;
   answer?: string[];
+  /** Everything the agent wrote. Set only with a valid `shape`. */
+  written?: string;
+  shape?: ReplyShape_Serialize;
   needsWorkers?: boolean;
   partial?: boolean;
   truncated?: boolean;
@@ -210,6 +214,15 @@ function updateTask(row: HistoryEntry, item: Worker) {
   } else {
     row.report = item.summary;
   }
+}
+
+/** Offsets must fit the text they came with. Otherwise the whole text is shown. */
+function fits({ version, total, steps, answer }: ReplyShape_Serialize, text: string) {
+  if (version !== 1 || !Array.isArray(steps) || !(total >= steps.length)) return false;
+  const marks = steps.map(({ at }) => at);
+  const ordered = (list: number[]) =>
+    list.every((at, i) => Number.isInteger(at) && at >= (list[i - 1] ?? 0) && at <= text.length);
+  return ordered(marks) && (!answer || ordered([answer.start, answer.end]));
 }
 
 // Keep the same DOM key across cumulative text batches and worker retries.
@@ -274,6 +287,8 @@ export function rows(records: RecordItem[]) {
         row.answer ??= [];
         row.answer.push(item.text);
       }
+      const whole = (row.answer?.length ?? 0) < 2;
+      row.shape = item.shape && whole && fits(item.shape, item.text) ? item.shape : undefined;
       row.partial = item.partial;
       row.truncated ||= item.truncated;
       if (item.partial && !row.state) row.state = "running";
@@ -304,6 +319,12 @@ export function rows(records: RecordItem[]) {
           (row.state === "completed" || !row.state);
         row.answer = [text.replace(marker, "")];
       }
+    }
+    if (row.shape) {
+      const { answer } = row.shape;
+      row.written = row.answer?.join("") ?? "";
+      const final = answer ? row.written.slice(answer.start, answer.end) : "";
+      row.answer = final ? [final] : undefined;
     }
   }
   return result;

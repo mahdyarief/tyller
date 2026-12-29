@@ -81,11 +81,13 @@ function DetailTooltip(props: { label: string; children: Element }) {
   );
 }
 
-export function ReplyStats(props: { value: NonNullable<ReturnType<typeof replyStats>> }) {
+/** `timed` when the steps row already shows the total time. */
+export function ReplyStats(props: { value: NonNullable<ReturnType<typeof replyStats>>; timed?: boolean }) {
+  const duration = () => !props.timed && props.value.duration;
   return (
     <DetailTooltip label={props.value.label}>
-      {props.value.duration && "· " + props.value.duration}
-      {props.value.tokens && <span class={props.value.duration ? "hidden @min-[440px]:inline" : ""}> · {props.value.tokens}</span>}
+      {duration() && "· " + duration()}
+      {props.value.tokens && <span class={duration() ? "hidden @min-[440px]:inline" : ""}> · {props.value.tokens}</span>}
       {props.value.speed && <span class="hidden @min-[540px]:inline"> · {props.value.speed}</span>}
     </DetailTooltip>
   );
