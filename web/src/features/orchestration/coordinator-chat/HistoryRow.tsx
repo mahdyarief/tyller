@@ -11,7 +11,7 @@ import { ChatMarkdown } from "./ChatMarkdown";
 import { Compactions } from "./ContextUsage";
 import { kiloUnavailable, name, rateLimitMessage } from "./Engine";
 import { TaskCard } from "./Events";
-import type { HistoryEntry } from "./history";
+import { describe, type HistoryEntry } from "./history";
 import { type Memory, MemoryRow } from "./Memory";
 import { NextStep, type NextStepActions } from "./NextStep";
 import { directTitle } from "./Policy";
@@ -263,6 +263,7 @@ export function HistoryRow(
       row().state === "running");
   const notice = () => {
     const { record } = row();
+    if (record.item.kind === "closed") return describe(record.item, "").join(" · ");
     if (record.item.kind === "worker" && !row().worker)
       return record.item.summary;
     if (record.item.kind === "tool" && directTitle(record.item) && !failureLabel(record.item))

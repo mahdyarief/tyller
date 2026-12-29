@@ -15,6 +15,8 @@ use tyller_control_protocol::hook::{AgentEvent, HookKind};
 use tyller_state::settings::Settings;
 use tyller_state::workspace::PaneNode;
 
+#[cfg(test)]
+mod idle_tests;
 mod retry;
 mod reviewed;
 mod talk;

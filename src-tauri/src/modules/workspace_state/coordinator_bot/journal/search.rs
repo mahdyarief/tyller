@@ -24,6 +24,10 @@ impl Writer {
             let record = self.disk.read(*pos).map_err(|_| ERROR)?;
             let marked;
             let (who, text) = match &record.item {
+                ChatItem::Closed(closure) => {
+                    marked = closure.text();
+                    ("Closed task", &marked)
+                }
                 ChatItem::User { text, images, .. } if !images.is_empty() => {
                     marked = format!(
                         "[{} images attached previously, reattach to inspect] {}",

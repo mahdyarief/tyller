@@ -36,6 +36,9 @@ impl Index {
         ) {
             return self.valid_change(r);
         }
+        if let ChatItem::Closed(closure) = &r.item {
+            return r.turn.is_none() && r.request.is_none() && closure.valid();
+        }
         let Some(t) = r.turn.as_ref() else {
             return matches!(&r.item, ChatItem::Worker {run,task,summary}
                 if r.request.is_none() && run.len() <= 256 && task.as_ref().is_none_or(|t|t.len()<=32)

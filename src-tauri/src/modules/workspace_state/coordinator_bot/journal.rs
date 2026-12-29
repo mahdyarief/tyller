@@ -109,6 +109,7 @@ pub trait Journal: Send {
     fn snapshot(&self, activation: u64) -> Result<ChatSnapshot, String>;
 }
 
+mod closures;
 mod disk;
 #[cfg(unix)]
 pub(super) mod history;

@@ -3,6 +3,7 @@
 //! is copied here first.
 use super::*;
 use serde::Serialize;
+use wake::closing::{Hold, HoldKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +35,7 @@ pub struct Told {
 
 struct Seen {
     told: Vec<Told>,
+    holds: Vec<Hold>,
     space: SpaceKey,
     activation: u64,
     turn: Option<String>,
@@ -57,11 +59,29 @@ pub fn told(space: &str, activation: u64) -> Vec<Told> {
         .unwrap_or_default()
 }
 
+/// Why the Coordinator may not close this task yet. `dropped`: it ends the reminder with it.
+pub fn held(space: &str, activation: u64, task: u32, dropped: bool) -> Option<String> {
+    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let seen = seen
+        .get(space)
+        .filter(|seen| seen.activation == activation)?;
+    let counts = |h: &&Hold| h.task == task && !(dropped && h.kind == HoldKind::Reminder);
+    Some(seen.holds.iter().find(counts)?.kind.reason())
+}
+
+/// Whether the pull request of a task was open when a person last read it.
+pub fn pull_open(space: &str, task: u32) -> bool {
+    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let open = |h: &Hold| h.task == task && matches!(h.kind, HoldKind::Pull(_));
+    seen.get(space).is_some_and(|s| s.holds.iter().any(open))
+}
+
 /// The state as a turn would leave it, for tests of the board.
 #[cfg(test)]
 pub fn show_chat_state(space: &str, activation: u64, state: ChatState) {
     let seen = Seen {
         told: vec![],
+        holds: vec![],
         space: SpaceKey {
             id: space.into(),
             root: String::new(),
@@ -138,6 +158,7 @@ pub(super) fn note(slot: &Slot, now: u64) -> bool {
         w.space.id.clone(),
         Seen {
             told,
+            holds: w.wake.holds(),
             space: w.space.clone(),
             activation,
             turn,

@@ -115,6 +115,7 @@ impl Workers {
             for t in self.tasklists.tasks(id) {
                 b.events
                     .changed(t.id, t.revision, t.status.as_str(), &t.title);
+                b.events.closed(t);
             }
             if let Some(batch) = b.events.take(&s.path, &b.owner) {
                 batches.push(batch)

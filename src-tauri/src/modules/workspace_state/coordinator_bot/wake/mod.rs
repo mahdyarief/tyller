@@ -51,6 +51,7 @@ pub(super) fn finish(
 pub(in super::super::super) mod delegation;
 mod follow;
 pub(crate) use follow::OWNER;
+pub(super) mod closing;
 pub(super) mod pr;
 mod principal;
 mod reconcile;

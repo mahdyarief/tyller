@@ -2,6 +2,8 @@
 import type { ReminderStatus } from "@/core/bindings";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
+import type { WorkerSession } from "../WorkerPanel";
+import { FollowUps } from "./FollowUps";
 import { Reminders } from "./Reminders";
 
 afterEach(cleanup);
@@ -27,4 +29,13 @@ it("keeps a reminder that could not be cancelled, and a viewer cannot try", asyn
   view.unmount();
   render(() => <Reminders items={[item()]} canCancel={false} request={vi.fn()} refresh={vi.fn()} />);
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("leaves out the reminder of a canceled task", () => {
+  const tasks = [{ id: 5, revision: 3, status: "canceled" }, { id: 6, revision: 1, status: "waiting" }];
+  const session = { catalog: () => ({ tasks }), runs: () => [] } as unknown as WorkerSession;
+  const wake = { reminders: [item(), item({ task: 6 })] } as unknown as Parameters<typeof FollowUps>[0]["wake"];
+  render(() => <FollowUps session={session} wake={wake} canAct request={vi.fn()} refresh={vi.fn()} />);
+  expect(screen.queryByText(/Task #5/)).toBeNull();
+  expect(screen.getByText(/Task #6/)).toBeTruthy();
 });

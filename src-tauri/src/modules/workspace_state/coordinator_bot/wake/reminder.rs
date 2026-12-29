@@ -89,6 +89,10 @@ impl Reminders {
     /// Arms or ends what the Coordinator said in a successful `task_update`.
     /// Returns the line for the chat.
     fn hear(&mut self, record: &ChatRecord) -> Option<String> {
+        // However it was closed, also by the owner.
+        if let ChatItem::Closed(closure) = &record.item {
+            return self.end(closure.task);
+        }
         let ChatItem::EffectEnded {
             operation,
             receipt: Some(receipt),

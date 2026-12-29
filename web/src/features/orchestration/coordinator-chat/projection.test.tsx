@@ -223,6 +223,13 @@ it("puts the checked result on the task card, apart from what the worker claimed
   expect(card.textContent).toContain("Exported");
 });
 
+it("shows a closed task as one line with its result and links", () => {
+  mount([event(1, { kind: "closed", task: 9, revision: 4, title: "Export", result: "4 files. Not checked: Windows",
+    links: ["https://github.com/o/r/pull/12"], verdict: null, followUp: null }, null)]);
+  expect(screen.getByRole("article").textContent)
+    .toBe("Closed · Task #9 Export · 4 files. Not checked: Windows · https://github.com/o/r/pull/12");
+});
+
 it("folds routine steps but keeps approvals and failed operations visible", () => {
   mount([
     event(1, { kind: "effectStarted", operation: "assign" }),

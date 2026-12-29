@@ -258,7 +258,7 @@ mod policy;
 pub(super) use policy::pending_actions;
 mod registry;
 mod runner;
-pub(super) use runner::chat_state::{told, Told};
+pub(super) use runner::chat_state::{held, pull_open, told, Told};
 #[cfg(target_os = "linux")]
 pub(crate) use runner::on_terminate;
 pub(super) use runner::remove;

@@ -59,7 +59,7 @@ pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: 
 /// The worker of this coordinator that can take a task for this agent: the one
 /// used last. In "always" mode only a worker Tyller started itself, because the
 /// next task of any other one waits for a person.
-pub(super) fn free_worker<'a>(
+pub(in super::super) fn free_worker<'a>(
     live: &'a HashMap<String, Live>,
     c: &Board,
     space: &str,

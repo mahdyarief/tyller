@@ -1,11 +1,16 @@
 //! Capture events under the worker lock and persist them after releasing it.
 use super::*;
 use journal::{Durability, Journal};
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 #[derive(Default)]
 pub(crate) struct Inbox {
     tasks: HashMap<u32, u64>,
+    /// Seen open in this process, so an old closed task writes nothing.
+    open: HashSet<u32>,
     pending: Vec<ChatItem>,
 }
 impl Inbox {
@@ -21,6 +26,22 @@ impl Inbox {
         }
         *previous = revision;
         self.push("", Some(id), format!("{title} · {status}"));
+    }
+    /// One entry when an open task is done. A second confirmation finds it closed.
+    pub(crate) fn closed(&mut self, task: &super::super::task_list::Task) {
+        if !task.status.is_closed() {
+            self.open.insert(task.id);
+        } else if self.open.remove(&task.id) && task.status.as_str() == "done" {
+            self.pending.push(ChatItem::Closed(Closure {
+                task: task.id,
+                revision: task.revision,
+                title: task.title.clone(),
+                result: task.note.clone(),
+                links: task.links.clone(),
+                verdict: None,
+                follow_up: None,
+            }));
+        }
     }
     pub(crate) fn push(&mut self, run: &str, task: Option<u32>, mut summary: String) {
         if let Some(id) = task {
@@ -93,6 +114,40 @@ impl Batch {
             Err(_) => eprintln!("Could not persist coordinator worker events"),
         }
     }
+}
+
+#[test]
+fn a_task_leaves_one_entry_when_it_is_done() {
+    use super::super::task_list::{Status, Task};
+    let mut task: Task = serde_json::from_value(serde_json::json!({
+        "id": 5, "title": "Export", "status": "done", "note": "4 files", "revision": 3,
+        "setBy": "agent", "personRevision": 0, "createdAt": 1, "updatedAt": 1, "links": ["1234567"],
+    }))
+    .unwrap();
+    let mut inbox = Inbox::default();
+    inbox.closed(&task);
+    assert!(inbox.pending.is_empty(), "closed before this start");
+    let mut step = |task: &mut Task, status, revision| {
+        (task.status, task.revision) = (status, revision);
+        inbox.closed(task);
+        inbox.closed(task);
+        inbox.pending.len()
+    };
+    assert_eq!(step(&mut task, Status::NeedsYou, 4), 0);
+    assert_eq!(step(&mut task, Status::Done, 5), 1);
+    assert_eq!(step(&mut task, Status::InProgress, 6), 1);
+    assert_eq!(
+        step(&mut task, Status::Canceled, 7),
+        1,
+        "nothing was accepted"
+    );
+    assert_eq!(step(&mut task, Status::Waiting, 8), 1);
+    assert_eq!(step(&mut task, Status::Done, 9), 2);
+    let ChatItem::Closed(entry) = &inbox.pending[0] else {
+        panic!()
+    };
+    assert_eq!((entry.revision, &entry.result[..]), (5, "4 files"));
+    assert_eq!(entry.links, ["1234567"]);
 }
 
 #[test]

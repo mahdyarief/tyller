@@ -67,6 +67,8 @@ export function describe(item: ChatItem_Serialize, label: string) {
         item.run ? `Worker · ${item.run}` : `Task #${item.task}`,
         item.summary,
       ];
+    case "closed":
+      return [`Closed · Task #${item.task} ${item.title}`, [item.result, ...item.links].filter(Boolean).join(" · ")];
     case "memoryUpdated":
       return memoryLabel(item);
     case "newConversation":

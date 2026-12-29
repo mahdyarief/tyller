@@ -14,10 +14,14 @@ export function FollowUps(props: {
   request: (action: ChatAction) => Promise<ChatReply_Serialize>;
   refresh: () => void;
 }) {
+  const tasks = () => props.session?.catalog?.()?.tasks ?? [];
+  // A canceled task drops its reminder only at the due time.
+  const reminders = () => (props.wake?.reminders ?? []).filter((item) =>
+    !tasks().some((task) => task.id === item.task && (task.status === "done" || task.status === "canceled")));
   return (
     <>
-      <Reminders items={props.wake?.reminders ?? []} canCancel={props.canAct} request={props.request} refresh={props.refresh} />
-      <TaskPullRequest tasks={props.session?.catalog?.()?.tasks ?? []} seen={props.wake?.pulls ?? []} reminders={props.wake?.reminders ?? []}
+      <Reminders items={reminders()} canCancel={props.canAct} request={props.request} refresh={props.refresh} />
+      <TaskPullRequest tasks={tasks()} seen={props.wake?.pulls ?? []} reminders={reminders()}
         canAct={props.canAct} request={props.request} refresh={props.refresh} />
       <RunningWorkers session={props.session} />
     </>

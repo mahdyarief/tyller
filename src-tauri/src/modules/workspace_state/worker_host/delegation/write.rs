@@ -241,6 +241,15 @@ pub(super) fn apply(
                 };
                 if pane.is_none() {
                     let old = tasklists.task(&meta.id, task_id).ok_or("not_found")?;
+                    if change.status == Some(super::super::super::task_list::Status::Done) {
+                        let dropped = args["remindIn"] == 0;
+                        let epoch = pref.activation_epoch.into();
+                        if let Some(held) = super::super::super::coordinator_bot::held(
+                            &meta.id, epoch, task_id, dropped,
+                        ) {
+                            return Err(held);
+                        }
+                    }
                     change.coordinator(old, args)?;
                 }
                 if change == Default::default() {

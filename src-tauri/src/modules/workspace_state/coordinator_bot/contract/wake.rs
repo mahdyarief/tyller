@@ -54,6 +54,30 @@ pub struct PullAsk {
     pub link: String,
 }
 
+/// What a task was closed with. The verdict and the decision that follows are
+/// empty until the closing step tells them.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Closure {
+    pub task: u32,
+    /// The accepted one.
+    pub revision: u64,
+    pub title: String,
+    /// The result, its checks and its gaps.
+    pub result: String,
+    pub links: Vec<String>,
+    #[serde(default)]
+    pub verdict: Option<String>,
+    #[serde(default)]
+    pub follow_up: Option<ClosureLink>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, Type)]
+pub struct ClosureLink {
+    pub space: String,
+    pub task: u32,
+}
+
 /// `due` 0 ends the reminder of the task.
 #[derive(Clone, Debug, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
