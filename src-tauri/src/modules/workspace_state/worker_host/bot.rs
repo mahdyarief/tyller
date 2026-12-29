@@ -168,6 +168,21 @@ pub(in super::super) fn answer_task(
     })
 }
 
+/// Asks the owner about lost work that no review will go on with.
+pub(in super::super) fn ask_lost(
+    app: &AppHandle,
+    c: &super::super::coordinator_bot::Context,
+    id: u32,
+) -> Result<(), String> {
+    use super::super::task_list::LOST_NOTE;
+    change_list(app, c, false, "unavailable", |list, now| {
+        let mut tasks = list.tasks.iter_mut();
+        let waits = tasks.find(|t| t.id == id && t.note == LOST_NOTE && !t.proposed);
+        waits.ok_or("stale_context")?.ask_lost(now);
+        Ok((None, ()))
+    })
+}
+
 /// Whether the task of this Space names this commit or pull request.
 pub(in super::super) fn has_link(app: &AppHandle, space: &str, task: u32, link: &str) -> bool {
     app.state::<Mutex<Workers>>().lock().is_ok_and(|host| {
@@ -261,6 +276,7 @@ pub(super) fn change_list<T>(
         let registry = app.state::<Mutex<Workers>>();
         let mut host = registry.lock().map_err(|_| "unavailable")?;
         host.ensure_tasklist(&meta.id, path.clone());
+        host.follow_proposals(&meta.id, clock());
         let (mut list, _) = host
             .tasklists
             .list_and_dirty(&meta.id)

@@ -296,7 +296,9 @@ impl Workers {
             _ if task.snoozed(clock()).is_some() => return None,
             // Someone asks the person on purpose; the host only says that a
             // worker needs a look, so what became of the worker says more.
-            Status::NeedsYou if !by_host => return Some("asked"),
+            Status::NeedsYou if !by_host || task.pending() => return Some("asked"),
+            // The Coordinator goes on by itself, or the owner is asked.
+            Status::Waiting if by_host && task.note == task_list::LOST_NOTE => return None,
             Status::Waiting if by_host && task.note == REVIEW_NOTE => return Some("review"),
             Status::NeedsYou | Status::Waiting => {
                 let state = match run {

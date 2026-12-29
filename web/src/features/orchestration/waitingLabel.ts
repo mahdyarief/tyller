@@ -10,9 +10,16 @@ export function awaitingReview(task: TaskItem) {
     task.note === "Reported, coordinator checks it";
 }
 
+/** Work that a restart stopped. The Coordinator goes on with it, or its host asks the owner. */
+function goesOn(task: TaskItem) {
+  return task.setBy === "tyller" &&
+    task.note === "Tyller restarted and this work stopped. The Coordinator checks what is done and goes on.";
+}
+
 export function waitingLabel(task?: TaskItem, run?: Run, result?: string) {
   if (task?.status !== "waiting" || task.reason || task.snoozedUntil) return;
   if (awaitingReview(task)) return REVIEW;
+  if (goesOn(task)) return;
   if (run && !run.complete && !DONE_STATES.has(run.status)) return;
   const state = run?.status ?? result;
   if (state === "failed") return "Failed";

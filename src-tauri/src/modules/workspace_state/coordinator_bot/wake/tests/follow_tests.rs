@@ -51,6 +51,43 @@ fn delegated_events_scope_and_charge_once_even_on_replay() {
         }
     }
 }
+/// The owner is asked only when no review will go on with lost work.
+#[test]
+fn work_lost_in_a_restart_is_reviewed_again_and_never_left_alone() {
+    use crate::modules::workspace_state::task_list::{LOST_EVENT, LOST_NOTE};
+    let lose = |w: &mut Writer, c: &Context, h: &Fake| {
+        *h.tasks.lock().unwrap() = vec![json!({"id":5,"revision":2,"personRevision":0,
+            "title":"Test","status":"waiting","note":LOST_NOTE,"next":"coordinator"})];
+        let owner = Owner::Bot(c.space.clone(), c.activation);
+        let mut events = events::Inbox::default();
+        events.push("run", Some(5), format!("Oak · exited · {LOST_EVENT}"));
+        let batch = events.take(&c.workspace, &owner).unwrap();
+        batch.append(&mut *w.journal).unwrap();
+    };
+    for grouped in [false, true] {
+        let (_dir, c, mut w, h) = setup(grouped);
+        task(&h, 1, 0);
+        event(&mut w, &c, "done", true);
+        w.look_again(&*h, false).unwrap();
+        w = run(w, &h);
+        lose(&mut w, &c, &h);
+        w.look_again(&*h, true).unwrap();
+        assert_eq!(w.queue.len(), 1, "the same worker is reviewed again");
+        assert!(w.unattended(&*h).is_empty());
+        w = run(w, &h);
+        // This engine decided nothing.
+        w.look_again(&*h, false).unwrap();
+        assert!(w.queue.is_empty());
+        assert_eq!(w.unattended(&*h), [5]);
+    }
+    let (_dir, c, mut w, h) = setup(false);
+    event(&mut w, &c, "progress", true);
+    w.configure_follow(false).unwrap();
+    lose(&mut w, &c, &h);
+    w.look_again(&*h, false).unwrap();
+    assert!(w.queue.is_empty());
+    assert_eq!(w.unattended(&*h), [5], "reviews are off");
+}
 #[test]
 fn no_spend_for_unattached_stopped_disabled_revoked_or_capped() {
     for reason in ["manual", "off", "stopped", "revoked", "budget"] {

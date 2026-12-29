@@ -95,17 +95,18 @@ fn a_repeated_event_and_a_refused_change_add_nothing() {
 fn a_failure_without_a_report_and_a_lost_worker_are_told() {
     let mut list = TaskList::new();
     create(&mut list, "Export", "", 1).unwrap();
-    let started = WorkerEvent::Started { run: "r1".into() };
-    worker_event(&mut list, 1, started, true, 2).unwrap();
+    let start = |run: &str| WorkerEvent::Started { run: run.into() };
+    worker_event(&mut list, 1, start("r1"), true, 2).unwrap();
     after_restart(&mut list, &[], false, 3);
+    worker_event(&mut list, 1, start("r2"), true, 4).unwrap();
     let failed = WorkerEvent::Failed {
-        run: "r1".into(),
+        run: "r2".into(),
         reason: Some("No disk".into()),
     };
-    worker_event(&mut list, 1, failed, true, 4).unwrap();
+    worker_event(&mut list, 1, failed, true, 5).unwrap();
     let told = lines(&list.tasks[0]);
-    assert!(told[2].starts_with("tyller status needs_you Worker disconnected"));
-    assert_eq!(told[3], "tyller status waiting No disk");
+    assert!(told[2].starts_with("tyller question"), "{told:?}");
+    assert_eq!(told[4], "tyller status waiting No disk");
 }
 
 #[test]

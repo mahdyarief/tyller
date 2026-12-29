@@ -118,9 +118,11 @@ pub(in super::super) fn saved(path: &Path) -> Vec<Task> {
     for task in &mut entries {
         if task.state == "running" {
             task.state = "unknown".into();
-            task.report.get_or_insert_with(|| {
-                "Check the worker terminal before restarting this task.".into()
-            });
+        }
+        // Earlier versions saved this in place of a report.
+        if task.report.as_deref() == Some("Check the worker terminal before restarting this task.")
+        {
+            task.report = None;
         }
     }
     entries
