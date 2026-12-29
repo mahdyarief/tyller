@@ -1,7 +1,9 @@
 import type { ChatAction, ChatReply_Serialize, PullStatus, ReminderStatus } from "@/core/bindings";
 import { checksName, stateName } from "@/features/github/lib/words";
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
 import { Popover } from "@/ui/popover";
+import { Refresh01Icon } from "@hugeicons/core-free-icons";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { reminderTime } from "./coordinator-chat/Reminders";
 import { StatusCount } from "./coordinator-chat/StatusCount";
@@ -71,11 +73,9 @@ export function TaskPullRequest(props: {
                   </p>
                   <Show when={props.canAct}>
                     <div class="flex flex-wrap gap-1">
-                      <Button size="sm" variant="outline" disabled={busy()} aria-label={`Refresh pull request #${row().number}`}
+                      <IconButton label={`Refresh pull request #${row().number}`} icon={Refresh01Icon} disabled={busy()}
                         onClick={() => void act({ kind: "readPull", task: row().task.id, link: row().link },
-                          "GitHub could not be read. Try again.")}>
-                        Refresh
-                      </Button>
+                          "GitHub could not be read. Try again.")} />
                       <Button size="sm" variant="ghost" disabled={busy() || reminded(row())}
                         aria-label={`Remind me of pull request #${row().number} in 1 hour`}
                         onClick={() => void act({

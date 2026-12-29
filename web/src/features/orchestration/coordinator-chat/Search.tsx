@@ -1,6 +1,8 @@
 import type { ChatAction, ChatPage_Serialize, ChatReply_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
 import { SearchInput } from "@/ui/search-input";
+import { Search01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 type Results = Extract<ChatReply_Serialize, { kind: "search" }>;
@@ -101,8 +103,10 @@ export function historySearch(
       </div>
     </Show>
   );
-  const Toggle = () => <Button variant="ghost" size="sm" onClick={toggle}>
-    {page() ? "Latest" : open() ? "Close" : "Search"}
-  </Button>;
+  const Toggle = () => (
+    <Show when={page()} fallback={<IconButton label="Search" icon={Search01Icon} aria-expanded={open() ? "true" : "false"} onClick={toggle} />}>
+      <Button variant="ghost" size="sm" onClick={toggle}>Latest</Button>
+    </Show>
+  );
   return { page, select, close, Panel, Toggle };
 }

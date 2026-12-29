@@ -1,4 +1,6 @@
+import { IconButton } from "@/ui/icon-button";
 import { toast } from "@/ui/toast";
+import { Copy01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, Show } from "solid-js";
 import { encodePaste } from "./input";
 import { NO_MODS } from "./namedKey";
@@ -227,14 +229,7 @@ export function RemoteTerminal(props: RemoteTerminalProps) {
         </div>
         {/* Phone touch copy: kept outside the scaled grid, at normal CSS size. */}
         <Show when={hasSelection()}>
-          <button
-            type="button"
-            aria-label="Copy selection"
-            class="hit-area absolute right-2 top-2 z-10 inline-flex h-7 min-w-11 items-center justify-center rounded-md bg-card px-2.5 text-xs text-foreground shadow"
-            onClick={() => void copyWithFeedback()}
-          >
-            Copy
-          </button>
+          <IconButton label="Copy selection" icon={Copy01Icon} class="absolute right-2 top-2 z-10 bg-card text-foreground shadow" onClick={() => void copyWithFeedback()} />
         </Show>
         <Show when={awayFromBottom() || scrolledBack()}>
           <button

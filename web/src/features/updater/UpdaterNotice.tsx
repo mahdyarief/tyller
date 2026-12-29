@@ -9,8 +9,10 @@ import { useTopic } from "@/core/state";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
+import { IconButton } from "@/ui/icon-button";
 import { Progress } from "@/ui/progress";
 import { toast } from "@/ui/toast";
+import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   createMemo,
@@ -203,14 +205,7 @@ function ManualUpdate(props: {
       <Show when={command()}>
         <div class="mt-2 flex items-center gap-2 rounded-md border border-border/60 bg-muted/40 px-3 py-2 font-mono text-[12px]">
           <span class="flex-1 select-all">$ {command()}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void copy()}
-          >
-            {copied() ? "Copied" : "Copy"}
-          </Button>
+          <IconButton label={copied() ? "Copied" : "Copy"} icon={copied() ? Tick02Icon : Copy01Icon} onClick={() => void copy()} />
         </div>
       </Show>
       <div class="flex justify-end gap-2">

@@ -1,6 +1,8 @@
 import type { SpaceView_Serialize } from "@/core/commands";
 import { useTopic } from "@/core/state";
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, Show } from "solid-js";
 import ApprovalBar from "./ApprovalBar";
 import { errorText } from "./approveGroup";
@@ -59,9 +61,7 @@ function Panel(props: WorkerPanelProps) {
         >
           Tasks · {props.name}
         </strong>
-        <Button size="sm" variant="ghost" onClick={props.close}>
-          Close
-        </Button>
+        <IconButton label="Close" icon={Cancel01Icon} onClick={props.close} />
       </header>
       <nav aria-label="Tasks and sessions" class="flex gap-1">
         <Button

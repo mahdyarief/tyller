@@ -16,9 +16,11 @@ import { workNotices } from "@/features/agents/workNotices";
 import { AgentMark } from "@/features/header/AgentMark";
 import { WorkRow } from "@/features/header/WorkRow";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import {
   Cancel01Icon,
   CheckmarkCircle02Icon,
+  Delete02Icon,
   Notification01Icon,
   NotificationOff01Icon,
 } from "@hugeicons/core-free-icons";
@@ -244,15 +246,8 @@ export function BellCard(props: {
         </Show>
         <div class="ml-auto flex items-center gap-1">
           <Show when={props.history.length || work("new").length}>
-            <button
-              type="button"
-              class={textActionClass}
-              title="Clear history"
-              disabled={props.pending}
-              onClick={() => props.onAcknowledge({ kind: "clear-history" })}
-            >
-              Clear
-            </button>
+            <IconButton label="Clear history" icon={Delete02Icon} disabled={props.pending}
+              onClick={() => props.onAcknowledge({ kind: "clear-history" })} />
           </Show>
           <Show
             when={props.undoToken}

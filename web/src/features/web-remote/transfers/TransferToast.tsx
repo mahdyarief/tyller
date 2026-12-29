@@ -1,4 +1,6 @@
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { Show } from "solid-js";
 import { formatTransfer } from "./format";
 
@@ -74,9 +76,7 @@ export function TransferToast(props: {
         <Show
           when={running()}
           fallback={
-            <Button variant="ghost" size="xs" onClick={() => props.onDismiss()}>
-              Close
-            </Button>
+            <IconButton label="Close" icon={Cancel01Icon} size="icon-xs" onClick={() => props.onDismiss()} />
           }
         >
           <Button variant="ghost" size="xs" onClick={() => props.onCancel()}>

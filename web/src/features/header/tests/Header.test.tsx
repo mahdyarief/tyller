@@ -220,7 +220,7 @@ it("uses the Rust badge, acknowledges history and activates a notification", asy
   expect(screen.getByRole("button", { name: /Claude Code finished/ })).toBe(
     row,
   );
-  screen.getByRole("button", { name: "Clear" }).click();
+  screen.getByRole("button", { name: "Clear history" }).click();
   expect(native.agentAcknowledge).toHaveBeenCalledWith({
     kind: "clear-history",
   });

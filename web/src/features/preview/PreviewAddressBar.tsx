@@ -1,10 +1,12 @@
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import { Input } from "@/ui/input";
 import { MenuItem } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import {
   ArrowReloadHorizontalIcon,
+  Cancel01Icon,
   Globe02Icon,
   LinkSquare02Icon,
 } from "@hugeicons/core-free-icons";
@@ -154,13 +156,7 @@ export function PreviewAddressBar(props: {
       <Show when={notice()}>
         <div class="flex items-center gap-1.5 bg-amber-500/8 px-3 py-1 text-[11px] text-amber-600 dark:text-amber-400">
           <span class="truncate">{notice()}</span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            class="ml-auto rounded-md px-1 text-[10px] opacity-80 hover:bg-accent hover:opacity-100"
-          >
-            Dismiss
-          </button>
+          <IconButton label="Dismiss" icon={Cancel01Icon} size="icon-xs" class="ml-auto" onClick={() => setNotice(null)} />
         </div>
       </Show>
     </div>

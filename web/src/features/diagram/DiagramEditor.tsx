@@ -1,3 +1,5 @@
+import { IconButton } from "@/ui/icon-button";
+import { ArrowTurnBackwardIcon, ArrowTurnForwardIcon } from "@hugeicons/core-free-icons";
 import { createMemo, Show } from "solid-js";
 import DiagramCanvas from "./DiagramCanvas";
 import { parseDiagram } from "./model";
@@ -27,12 +29,8 @@ export default function DiagramEditor(props: {
         <button type="button" class={action} onClick={props.toggle}>
           {props.raw ? "Canvas" : "Source"}
         </button>
-        <button type="button" class={action} onClick={props.undo}>
-          Undo
-        </button>
-        <button type="button" class={action} onClick={props.redo}>
-          Redo
-        </button>
+        <IconButton label="Undo" icon={ArrowTurnBackwardIcon} onClick={() => props.undo()} />
+        <IconButton label="Redo" icon={ArrowTurnForwardIcon} onClick={() => props.redo()} />
         <button
           type="button"
           class={`${action} ml-auto text-koma-accent`}

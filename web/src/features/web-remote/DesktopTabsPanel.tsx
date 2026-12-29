@@ -1,7 +1,9 @@
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
 import type { TabsSnapshotController } from "@/web/tabs";
 import { activePane } from "@/web/tabs";
 import { RemoteTerminal } from "@/web/terminal/RemoteTerminal";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { emitTo } from "@tauri-apps/api/event";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
@@ -159,13 +161,7 @@ export function DesktopTabsPanel(props: {
               >
                 Take over
               </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setSelected(null)}
-              >
-                Close
-              </Button>
+              <IconButton label="Close" icon={Cancel01Icon} size="icon-xs" onClick={() => setSelected(null)} />
             </div>
           </div>
           <div class="min-h-0 flex-1 overflow-hidden rounded border border-border/40">

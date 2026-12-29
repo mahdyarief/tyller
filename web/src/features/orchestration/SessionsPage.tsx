@@ -8,7 +8,9 @@ import { errorMessage } from "@/core/errorMessage";
 import { useTopic } from "@/core/state";
 import { stateText } from "@/features/agents/monitor/activity";
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
 import { SearchInput } from "@/ui/search-input";
+import { Refresh01Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
   createSignal,
@@ -191,9 +193,7 @@ export default function SessionsPage(props: {
           value={words()}
           onValue={setWords}
         />
-        <Button size="sm" variant="ghost" onClick={() => void load()}>
-          Refresh
-        </Button>
+        <IconButton label="Refresh" icon={Refresh01Icon} onClick={() => void load()} />
       </div>
       <Show when={listError() || openError()}>
         <p role="alert" class="break-words text-destructive">

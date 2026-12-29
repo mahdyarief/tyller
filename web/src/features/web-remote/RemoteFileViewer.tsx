@@ -2,8 +2,10 @@ import type { HighlightedNode } from "@/core/codeHighlight";
 import type { GitDiffContentResult } from "@/core/commands";
 import { errorMessage } from "@/core/errorMessage";
 import { pathBasename } from "@/core/pathParent";
+import { IconButton } from "@/ui/icon-button";
 import { LoadingStatus } from "@/ui/loading-status";
 import { fsReadFileScoped, gitDiffScoped, type ScopedFile } from "@/web/remoteApi";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 function formatSize(bytes: number): string {
@@ -165,14 +167,7 @@ export function RemoteFileViewer(props: {
           <span class="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
             Read-only
           </span>
-          <button
-            type="button"
-            aria-label="Close file viewer"
-            onClick={() => props.onClose()}
-            class="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            Close
-          </button>
+          <IconButton label="Close file viewer" icon={Cancel01Icon} onClick={() => props.onClose()} />
         </header>
         <div class="min-h-0 flex-1 overflow-auto">
           <Show when={error()}>
