@@ -115,3 +115,61 @@ fn managed_review_rechecks_usage_work_and_destination_before_removal() {
     assert!(attempt(&tip, Usage::Released).removed);
     assert_eq!(repo.git(&["rev-parse", &task.branch]).trim(), tip);
 }
+
+#[test]
+fn a_folder_without_a_repository_is_not_a_failure() {
+    let (_tmp, home) = scratch();
+    let space = home.join("projects");
+    let nested = space.join("app");
+    std::fs::create_dir_all(&nested).unwrap();
+    git_in(&nested, &["init", "-q"]);
+    let registry = WorkspaceRegistry::default();
+    registry.authorize(&space).unwrap();
+    let root = to_canon(&space);
+    // A project below the Space does not turn the Space into a repository.
+    assert!(repository(&registry, &root).unwrap().is_none());
+    // Workers are placed by the same rule.
+    assert!(placement::Batch::review(&registry, &root, &home)
+        .unwrap()
+        .is_none());
+    assert!(repository(&registry, &to_canon(&nested)).unwrap().is_some());
+
+    // A damaged repository gets the same words from Git, but is a failure.
+    std::fs::remove_file(nested.join(".git/HEAD")).unwrap();
+    let error = repository(&registry, &to_canon(&nested)).unwrap_err();
+    assert!(error.to_string().contains("not a git repository"));
+    assert_eq!(
+        plain(error),
+        "The worktrees could not be read. The log has the details."
+    );
+}
+
+#[test]
+fn a_repository_lists_none_then_its_worktrees() {
+    let repo = TestRepo::new();
+    let (_tmp, home) = scratch();
+    assert!(repository(&repo.registry, &repo.path()).unwrap().is_some());
+    let rows = || joined(&repo.registry, &repo.path(), &home, |_, _| None).unwrap();
+    assert!(rows().is_empty());
+    let tree = home.join("checkout");
+    repo.git(&["worktree", "add", "-b", "review", tree.to_str().unwrap()]);
+    assert_eq!(rows().len(), 1);
+}
+
+#[test]
+fn failures_are_told_in_plain_words() {
+    let git = |detail: &str| plain(GitError::command("not a git repository", detail));
+    let denied = "Tyller has no permission to read this Git repository.";
+    assert_eq!(
+        git("fatal: cannot open '.git/HEAD': Permission denied"),
+        denied
+    );
+    assert_eq!(
+        plain(GitError::Io(std::io::ErrorKind::PermissionDenied.into())),
+        denied
+    );
+    let owner = git("fatal: detected dubious ownership in repository at '/x'");
+    assert!(owner.contains("another user") && !owner.contains("fatal"));
+    assert!(plain(GitError::NotInstalled).contains("Install Git"));
+    assert!(plain(stale()).contains("Reload"));
+}
