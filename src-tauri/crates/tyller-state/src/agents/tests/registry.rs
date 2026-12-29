@@ -31,7 +31,7 @@ fn start(model: &mut WindowAgents, id: u32) {
 fn summary(model: &WindowAgents) -> AgentsSummary<'static> {
     static EMPTY: std::sync::LazyLock<NotificationState> =
         std::sync::LazyLock::new(NotificationState::default);
-    model.summary(&EMPTY, None, |_| true)
+    model.summary(&EMPTY, None, |_| true, |_| true)
 }
 
 #[test]
@@ -429,9 +429,9 @@ fn a_muted_agent_keeps_its_state_and_leaves_the_badge() {
     start(&mut model, 1);
     signal(&mut model, 1, Attention, 100);
     let mut bell = NotificationState::default();
-    assert_eq!(model.summary(&bell, None, |_| true).badge, 1);
+    assert_eq!(model.summary(&bell, None, |_| true, |_| true).badge, 1);
     bell.mute_agent("codex", true);
-    let muted = model.summary(&bell, None, |_| true);
+    let muted = model.summary(&bell, None, |_| true, |_| true);
     assert_eq!(muted.badge, 0);
     assert_eq!((muted.waiting_count, muted.active_count), (1, 1));
     assert_eq!(muted.next_waiting, Some(1));
@@ -457,7 +457,7 @@ fn a_permission_request_of_a_muted_agent_counts_and_sounds_and_the_rest_does_not
             .notification
             .unwrap();
         let effect = bell.route(intent, Default::default(), Default::default(), at);
-        let badge = model.summary(&bell, None, |_| true).badge;
+        let badge = model.summary(&bell, None, |_| true, |_| true).badge;
         (
             effect.is_some_and(|effect| effect.sound),
             badge,

@@ -31,6 +31,10 @@ impl Session {
             )
         }));
 
+        // A deleted Space has no panel left to tell the bell that it is gone.
+        for id in ids.iter().filter(|id| self.model.space_view(id).is_none()) {
+            stream.work_feed().touched(&format!("workers:{id}"));
+        }
         stream.replace_topics(updates)
     }
 }

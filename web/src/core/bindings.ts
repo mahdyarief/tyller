@@ -393,7 +393,9 @@ export type Activity = "idle" | "finished" | "working" | "attention";
 
 export type Agent = Agent_Serialize | Agent_Deserialize;
 
-export type AgentAcknowledgement = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } | { kind: "skip" } | { kind: "undo"; token: string };
+export type AgentAcknowledgement = { kind: "activity"; ptyIds: number[] } | { kind: "read-history" } | { kind: "clear-history" } | { kind: "dismiss"; id: string } | { kind: "mute"; tabId: number; leafId: number; muted: boolean } | { kind: "mute-agent"; agent: string; muted: boolean } |
+/**  The updates about tasks and the Coordinator, for every Space. */
+{ kind: "mute-work"; muted: boolean } | { kind: "skip" } | { kind: "undo"; token: string };
 
 /**  How an agent is given its first task. */
 export type AgentBrief = AgentBrief_Serialize | AgentBrief_Deserialize;
@@ -442,12 +444,14 @@ export type AgentFocus_Deserialize = {
 	windowFocused: boolean,
 	visibleLeaves: number[],
 	focusedLeaf?: number | null,
+	work?: WorkFocus | null,
 };
 
 export type AgentFocus_Serialize = {
 	windowFocused: boolean,
 	visibleLeaves: number[],
 	focusedLeaf: number | null,
+	work?: WorkFocus | null,
 };
 
 export type AgentLaunchCommands = {
@@ -555,7 +559,9 @@ export type AgentSessionsPage_Serialize = {
 	more: boolean,
 };
 
-export type AgentSource = "terminal";
+export type AgentSource = "terminal" |
+/**  A task or a Coordinator chat; the id names its row. */
+"work";
 
 export type AgentState = "starting" | "working" | "needs-input" | "needs-approval" | "done" | "error" | "idle" | "exited";
 
@@ -636,11 +642,16 @@ export type AgentsSummary_Deserialize = {
 	waitingCount: number,
 	unreadCount: number,
 	badge: number,
+	/**  How many of `badge` need the person. */
+	needs?: number,
 	attentionQueue: number[],
 	nextWaiting?: number | null,
 	awaySince?: number | null,
 	mutedAgents: string[],
 	history: AgentNotification_Deserialize[],
+	/**  The tasks and Coordinator chats of every Space. */
+	work?: WorkNotice_Deserialize[],
+	workOff?: boolean,
 };
 
 export type AgentsSummary_Serialize = {
@@ -648,11 +659,16 @@ export type AgentsSummary_Serialize = {
 	waitingCount: number,
 	unreadCount: number,
 	badge: number,
+	/**  How many of `badge` need the person. */
+	needs?: number,
 	attentionQueue: number[],
 	nextWaiting: number | null,
 	awaySince: number | null,
 	mutedAgents: string[],
 	history: AgentNotification_Serialize[],
+	/**  The tasks and Coordinator chats of every Space. */
+	work?: WorkNotice_Serialize[],
+	workOff?: boolean,
 };
 
 export type ApplyHunksRequest = ApplyHunksRequest_Serialize | ApplyHunksRequest_Deserialize;
@@ -4672,6 +4688,82 @@ export type WakeStatus_Serialize = {
 	dayUsed: number,
 	paused: string | null,
 	canManage: boolean,
+};
+
+/**  The tasks or Coordinator chat on screen in a desktop window. */
+export type WorkFocus = {
+	spaceId: string,
+	chat: boolean,
+	tasks: boolean,
+};
+
+export type WorkNotice = WorkNotice_Serialize | WorkNotice_Deserialize;
+
+export type WorkNotice_Deserialize = {
+	id: string,
+	spaceId: string,
+	spaceName: string,
+	activationEpoch: number,
+	/**  `None` is the Coordinator chat of the Space. */
+	task?: number | null,
+	revision: number,
+	title: string,
+	note: string,
+	/**  The state in plain words. */
+	label: string,
+	kind: NotificationKind,
+	group: NotificationGroup,
+	agent?: string | null,
+	provider?: string | null,
+	question?: WorkQuestion_Deserialize | null,
+	/**  The terminal that asks, when the task itself does not. */
+	leafId?: number | null,
+	at: number,
+	read: boolean,
+};
+
+export type WorkNotice_Serialize = {
+	id: string,
+	spaceId: string,
+	spaceName: string,
+	activationEpoch: number,
+	/**  `None` is the Coordinator chat of the Space. */
+	task: number | null,
+	revision: number,
+	title: string,
+	note: string,
+	/**  The state in plain words. */
+	label: string,
+	kind: NotificationKind,
+	group: NotificationGroup,
+	agent: string | null,
+	provider: string | null,
+	question: WorkQuestion_Serialize | null,
+	/**  The terminal that asks, when the task itself does not. */
+	leafId: number | null,
+	at: number,
+	read: boolean,
+};
+
+/**  The open question of a task, so the person can answer it from the row. */
+export type WorkQuestion = WorkQuestion_Serialize | WorkQuestion_Deserialize;
+
+/**  The open question of a task, so the person can answer it from the row. */
+export type WorkQuestion_Deserialize = {
+	revision: number,
+	question: string,
+	choices: string[],
+	recommended?: string | null,
+	confirm: boolean,
+};
+
+/**  The open question of a task, so the person can answer it from the row. */
+export type WorkQuestion_Serialize = {
+	revision: number,
+	question: string,
+	choices: string[],
+	recommended: string | null,
+	confirm: boolean,
 };
 
 export type WorkspaceCommand = WorkspaceCommand_Serialize | WorkspaceCommand_Deserialize;
