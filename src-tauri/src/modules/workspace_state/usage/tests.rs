@@ -86,6 +86,7 @@ fn test_binding(provider: &str, session: &str, worker: Option<&str>) -> Binding 
         folder: None,
         host: None,
         pane: None,
+        account: None,
         shared: false,
     }
 }

@@ -24,6 +24,7 @@ mod claude;
 mod codex;
 mod commandcode;
 mod notes;
+mod slots;
 mod status;
 
 use agy::*;
@@ -31,6 +32,8 @@ use claude::*;
 use codex::*;
 use commandcode::fetch_commandcode;
 use notes::*;
+pub(super) use slots::forget_account;
+use slots::*;
 pub(super) use status::AccountState;
 use status::{plan_name, state_of};
 
@@ -71,6 +74,10 @@ pub(super) struct Deps {
     pub home: Option<PathBuf>,
     pub path_env: Option<OsString>,
     pub config_dir: Option<PathBuf>,
+    /// The reference of an added account; none reads the CLI's own login.
+    pub account: Option<String>,
+    /// Where that account's Codex keeps its login.
+    pub codex_home: Option<PathBuf>,
     pub claude_endpoint: String,
     pub commandcode_endpoint: String,
     pub commandcode_key: Option<String>,
@@ -102,6 +109,8 @@ impl Deps {
             home: home.map(Path::to_path_buf),
             path_env: std::env::var_os("PATH"),
             config_dir,
+            account: None,
+            codex_home: None,
             claude_endpoint: CLAUDE_ENDPOINT.to_string(),
             commandcode_endpoint: COMMANDCODE_ENDPOINT.to_string(),
             commandcode_key: std::env::var("COMMAND_CODE_API_KEY").ok(),
@@ -170,36 +179,6 @@ impl Reading {
     }
 }
 
-#[derive(Clone)]
-struct Stored {
-    quotas: Vec<Value>,
-    note: Option<String>,
-    plan: Option<String>,
-    /// Counts for reuse. A refused reading is dated back, so it is not reused.
-    at: u64,
-    observed_at: u64,
-}
-
-#[derive(Clone)]
-enum Hold {
-    Until(u64),
-    Cred(String),
-}
-
-#[derive(Default)]
-struct Slot {
-    reading: Option<Stored>,
-    last_attempt: Option<u64>,
-    hold: Option<Hold>,
-    in_flight: bool,
-}
-
-static STATE: OnceLock<Mutex<HashMap<String, Slot>>> = OnceLock::new();
-
-fn state() -> &'static Mutex<HashMap<String, Slot>> {
-    STATE.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
 #[cfg(test)]
 static TEST_DEPS: Mutex<Option<Deps>> = Mutex::new(None);
 
@@ -243,53 +222,6 @@ fn age_ms(now: u64, at: u64) -> Option<u64> {
     }
 }
 
-struct Flight {
-    key: String,
-    previous: Option<Stored>,
-    done: bool,
-}
-
-impl Flight {
-    fn new(key: String, previous: Option<Stored>) -> Self {
-        Self {
-            key,
-            previous,
-            done: false,
-        }
-    }
-
-    fn finish(mut self, mut reading: Stored, hold: Option<Hold>) {
-        // The last good reading stays, except after a sign-out: the next login
-        // can be another person's.
-        let signed_out = state_of("", reading.note.as_deref(), &[], 0) == AccountState::SignedOut;
-        if let Some(previous) = self.previous.as_ref().filter(|_| !signed_out) {
-            if reading.note.is_some() && reading.quotas.is_empty() {
-                reading.quotas = previous.quotas.clone();
-            }
-            reading.plan = reading.plan.or_else(|| previous.plan.clone());
-        }
-        let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.get_mut(&self.key) {
-            slot.reading = Some(reading);
-            slot.hold = hold;
-            slot.in_flight = false;
-        }
-        self.done = true;
-    }
-}
-
-impl Drop for Flight {
-    fn drop(&mut self) {
-        if self.done {
-            return;
-        }
-        let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.get_mut(&self.key) {
-            slot.in_flight = false;
-        }
-    }
-}
-
 /// Production entry point called from the usage snapshot path.
 pub(super) fn reading(provider: &str, force: bool, home: Option<&Path>, now: u64) -> Reading {
     #[cfg(test)]
@@ -302,16 +234,16 @@ pub(super) fn reading(provider: &str, force: bool, home: Option<&Path>, now: u64
 
 pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -> Reading {
     let provider = provider.trim().to_ascii_lowercase();
-    let key = deps.key(&provider);
-    let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = slots();
+    let mut key = guard.key(deps, &provider);
 
     // A credential-scoped hold lifts only once the credentials change.
     let credential_hold = matches!(
-        guard.get(&key).and_then(|s| s.hold.as_ref()),
+        guard.by_key.get(&key).and_then(|s| s.hold.as_ref()),
         Some(Hold::Cred(_))
     );
     if credential_hold {
-        let denied = match guard.get(&key).and_then(|s| s.hold.as_ref()) {
+        let denied = match guard.by_key.get(&key).and_then(|s| s.hold.as_ref()) {
             Some(Hold::Cred(stamp)) => stamp.clone(),
             _ => String::new(),
         };
@@ -320,15 +252,17 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             "commandcode" => commandcode::cred_stamp(deps),
             _ => claude_cred_stamp(deps),
         };
-        guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.get_mut(&key) {
+        guard = slots();
+        key = guard.key(deps, &provider);
+        if let Some(slot) = guard.by_key.get_mut(&key) {
             if current.as_deref() != Some(denied.as_str()) {
                 slot.hold = None;
             }
         }
     }
 
-    let slot = guard.entry(key.clone()).or_default();
+    let slot = guard.by_key.entry(key.clone()).or_default();
+    slot.account.clone_from(&deps.account);
     if slot.in_flight {
         return Reading::of(&provider, slot.reading.as_ref(), true, now);
     }
@@ -382,8 +316,7 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         })
     };
     if spawned.is_err() {
-        let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.get_mut(&key) {
+        if let Some(slot) = slots().by_key.get_mut(&key) {
             slot.in_flight = false;
             slot.last_attempt = previous_attempt;
         }

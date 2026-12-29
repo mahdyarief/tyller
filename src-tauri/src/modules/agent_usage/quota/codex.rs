@@ -41,6 +41,9 @@ fn codex_command(path: &Path, dirs: &[PathBuf], deps: &Deps) -> Option<Command> 
     if let Some(home) = &deps.home {
         command.env("HOME", home);
     }
+    if let Some(home) = &deps.codex_home {
+        command.env("CODEX_HOME", home);
+    }
     for (key, value) in &deps.proxy_env {
         command.env(key, value);
     }

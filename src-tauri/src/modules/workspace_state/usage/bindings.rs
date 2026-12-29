@@ -27,6 +27,7 @@ fn leaf_binding(node: &PaneNode) -> Option<(Option<u32>, Binding)> {
                 folder: None,
                 host: host_id.as_ref().map(|h| h.as_str().to_string()),
                 pane: pane_id.as_ref().map(|p| p.as_str().to_string()),
+                account: None,
                 shared: false,
             },
         )

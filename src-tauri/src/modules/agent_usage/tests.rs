@@ -115,6 +115,7 @@ fn binding(provider: &str, session: &str, worker: Option<&str>) -> Binding {
         folder: None,
         host: None,
         pane: None,
+        account: None,
         shared: false,
     }
 }
@@ -679,6 +680,7 @@ fn evidence_binding(
         folder: None,
         host: host.map(str::to_string),
         pane: pane.map(str::to_string),
+        account: None,
         shared: false,
     }
 }
@@ -2516,4 +2518,41 @@ fn an_old_partial_mark_stays_with_its_reason_when_something_is_missing() {
     old["owned"][key] = json!({ close: false, open: true });
     past.save(&old);
     assert_eq!(past.run(false, "read", 60_000)["missing"], json!(["past"]));
+}
+
+#[test]
+fn a_log_quota_belongs_to_the_account_its_worker_ran_with() {
+    let dir = temp_dir("account-quota");
+    let (home, root) = (dir.join("home"), dir.join("repo"));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        codex_path(&home, SESSION),
+        format!("{}\n{}\n", codex_meta(&root), codex_quota_line()),
+    )
+    .unwrap();
+    let path = dir.join("ledger.json");
+    let worker = Binding {
+        account: Some("acct-a".into()),
+        ..binding("codex", SESSION, Some("run-1"))
+    };
+    for (action, at) in [("enable", 0), ("refresh", 1)] {
+        call(
+            &path,
+            &root,
+            &home,
+            vec![worker.clone()],
+            action,
+            false,
+            ACTIVATION + at,
+        );
+    }
+    // Neither the CLI's own login nor another account shows it.
+    assert!(cached_quotas(&path, "codex").is_empty());
+    assert!(cached_quotas(&path, &quota_key("codex", Some("acct-b"))).is_empty());
+    let own = quota_key("codex", Some("acct-a"));
+    assert!(!cached_quotas(&path, &own).is_empty());
+    quota_cache::forget_quotas("acct-b");
+    assert!(!cached_quotas(&path, &own).is_empty());
+    quota_cache::forget_quotas("acct-a");
+    assert!(cached_quotas(&path, &own).is_empty());
 }

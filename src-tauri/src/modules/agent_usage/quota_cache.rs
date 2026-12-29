@@ -1,7 +1,7 @@
 use super::*;
 use quota::AccountState;
 
-/// Last quotas per provider, keyed by ledger path.
+/// Last quotas per provider and account, keyed by ledger path.
 type QuotaCache = BTreeMap<PathBuf, BTreeMap<String, Vec<Quota>>>;
 static QUOTA_CACHE: OnceLock<Mutex<QuotaCache>> = OnceLock::new();
 
@@ -81,7 +81,28 @@ pub(super) fn clear_quotas(ledger_path: &Path) {
     }
 }
 
-pub(super) fn cache_quotas(ledger_path: &Path, provider: &str, quotas: Vec<Quota>) {
+/// Whose quota a log tells: the CLI's own login, or an added account.
+pub(super) fn quota_key(provider: &str, account: Option<&str>) -> String {
+    match account {
+        Some(account) => format!("{provider}\0{account}"),
+        None => provider.to_owned(),
+    }
+}
+
+/// Drops what is known of an added account, in every workspace.
+#[cfg_attr(not(test), expect(dead_code))]
+pub(super) fn forget_quotas(account: &str) {
+    quota::forget_account(account);
+    if let Ok(mut cache) = quota_cache().lock() {
+        let end = quota_key("", Some(account));
+        for providers in cache.values_mut() {
+            providers.retain(|key, _| !key.ends_with(&end));
+        }
+    }
+}
+
+/// `key` is a `quota_key`.
+pub(super) fn cache_quotas(ledger_path: &Path, key: &str, quotas: Vec<Quota>) {
     let Ok(mut cache) = quota_cache().lock() else {
         return;
     };
@@ -94,7 +115,7 @@ pub(super) fn cache_quotas(ledger_path: &Path, provider: &str, quotas: Vec<Quota
         }
     }
     let providers = cache.entry(ledger_path.to_path_buf()).or_default();
-    if !providers.contains_key(provider) {
+    if !providers.contains_key(key) {
         while providers.len() >= MAX_QUOTA_PROVIDERS {
             let Some(first) = providers.keys().next().cloned() else {
                 break;
@@ -102,7 +123,7 @@ pub(super) fn cache_quotas(ledger_path: &Path, provider: &str, quotas: Vec<Quota
             providers.remove(&first);
         }
     }
-    let entry = providers.entry(provider.to_string()).or_default();
+    let entry = providers.entry(key.to_string()).or_default();
     for quota in quotas {
         entry.retain(|existing| existing.window_minutes != quota.window_minutes);
         entry.push(quota);
@@ -114,14 +135,14 @@ pub(super) fn cache_quotas(ledger_path: &Path, provider: &str, quotas: Vec<Quota
     }
 }
 
-pub(super) fn cached_quotas(ledger_path: &Path, provider: &str) -> Vec<Quota> {
+pub(super) fn cached_quotas(ledger_path: &Path, key: &str) -> Vec<Quota> {
     quota_cache()
         .lock()
         .ok()
         .and_then(|cache| {
             cache
                 .get(ledger_path)
-                .and_then(|providers| providers.get(provider).cloned())
+                .and_then(|providers| providers.get(key).cloned())
         })
         .unwrap_or_default()
 }
