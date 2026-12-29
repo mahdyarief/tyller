@@ -43,14 +43,13 @@ export function TellCoordinator(props: { title: string; tell?: Tell }) {
       if (alive) setBusy(false);
     }
   }
-  const touch = "max-sm:min-h-11 pointer-coarse:min-h-11";
   return (
     <Show when={props.tell || open()}>
       <Show
         when={open()}
         fallback={
           <>
-            <Button ref={(el) => { trigger = el; }} size="sm" variant="outline" class={touch}
+            <Button ref={(el) => { trigger = el; }} size="sm" variant="outline"
               onClick={() => { setSent(false); show(true); }}>
               Message Coordinator
             </Button>
@@ -66,8 +65,8 @@ export function TellCoordinator(props: { title: string; tell?: Tell }) {
             placeholder="What should happen next?" maxlength={2000} value={text()} disabled={busy()}
             onInput={(e) => { request = ""; setText(e.currentTarget.value); }} />
           <div class="flex flex-wrap gap-2">
-            <Button size="sm" type="submit" class={touch} disabled={busy() || !props.tell || !text().trim()}>Send</Button>
-            <Button size="sm" variant="outline" class={touch} disabled={busy()} onClick={() => show(false)}>Cancel</Button>
+            <Button size="sm" type="submit" disabled={busy() || !props.tell || !text().trim()}>Send</Button>
+            <Button size="sm" variant="outline" disabled={busy()} onClick={() => show(false)}>Cancel</Button>
           </div>
           <Show when={error()}>
             <p role="alert" class="select-text break-words text-destructive">{error()}</p>

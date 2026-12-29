@@ -5,6 +5,8 @@ use super::*;
 use std::time::Duration;
 use tyller_state::workspace::AgentSessionRef;
 
+mod reuse;
+
 const ROOT: &str = "/root";
 
 fn talk(id: &str, ended: bool) -> Talk {
