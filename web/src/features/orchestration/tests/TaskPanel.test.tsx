@@ -1314,7 +1314,7 @@ describe("rows, menus and text", () => {
 
   it("asks for a message only after a question or from the menu", async () => {
     const quiet = await talk({});
-    fireEvent.click(quiet.view.getByRole("button", { name: /^Talk/ }));
+    fireEvent.click(quiet.view.getByText("Talk"));
     flush();
     expect(quiet.view.queryByRole("form")).toBeNull();
     await more();
