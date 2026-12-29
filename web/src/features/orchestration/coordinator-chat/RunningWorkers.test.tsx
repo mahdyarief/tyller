@@ -99,28 +99,14 @@ it("requires confirmation for the selected worker and hides stop on permission l
   expect(screen.queryByRole("button", { name: /stop/i })).toBeNull();
 });
 
-it("keeps the control in the chat column and makes room for the open list", async () => {
-  let resized = () => {};
-  vi.stubGlobal("ResizeObserver", class {
-    constructor(changed: () => void) { resized = changed; }
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
+it("opens the list below the header and never wider than the chat", async () => {
   mount([worker("a")]);
-  const row = button("1 worker").parentElement;
-  expect(row?.className).toContain("max-w-3xl");
-  expect(row?.style.paddingTop).toBe("");
-  const pill = await open("1 worker");
-  const list = screen.getByRole("dialog", { name: "Active workers" });
-  expect(list.dataset.placement).toBe("top-start");
-  Object.defineProperty(list, "offsetHeight", { value: 44 });
-  Object.defineProperty(row, "clientWidth", { value: 336 });
-  resized();
-  flush();
-  expect(row?.style.paddingTop).toContain("44px");
+  const count = button("1 worker");
+  const header = document.createElement("header");
+  Object.defineProperty(header, "clientWidth", { value: 336 });
+  count.replaceWith(header);
+  header.append(count);
+  await open("1 worker");
+  expect(screen.getByRole("dialog", { name: "Active workers" }).dataset.placement).toBe("bottom-start");
   expect(screen.getByRole("group", { name: "Workers" }).style.width).toContain("336px");
-  fireEvent.click(pill);
-  flush();
-  expect(row?.style.paddingTop).toBe("");
 });

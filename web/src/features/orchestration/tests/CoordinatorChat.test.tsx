@@ -484,12 +484,15 @@ it("answers the current worker question with both revisions, then removes the ca
   }));
 });
 
-it("counts the waiting tasks in the header, not in a row above the message box", async () => {
-  const session = { props: { name: "Atlas" }, catalog: () => ({ tasks: [{ id: 5, title: "Order", status: "waiting" }] }), runs: () => [] } as unknown as WorkerSession;
+it("counts what is open in the header in a fixed order, not in rows above the message box", async () => {
+  const session = { props: { name: "Atlas" }, focus: vi.fn(), setConfirmStop: vi.fn(),
+    catalog: () => ({ tasks: [{ id: 5, title: "Order", status: "waiting", revision: 1, links: ["https://github.com/o/r/pull/5"] }] }),
+    runs: () => [{ runId: "a", child: true, status: "running", tabName: "a", revision: 1 }] } as unknown as WorkerSession;
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} session={session} />);
-  const count = await screen.findByRole("button", { name: "1 waiting task" });
-  expect(count.closest("header")?.textContent).toContain("Atlas");
-  expect(count.textContent).toBe("1 waiting");
+  const header = (await screen.findByRole("button", { name: "1 waiting task" })).closest("header")!;
+  expect(header.textContent).toContain("Atlas");
+  expect([...header.querySelectorAll("[aria-haspopup=dialog]")].map((e) => e.textContent).slice(0, 3))
+    .toEqual(["1 waiting", "1 pull request", "1 worker"]);
 });
 
 it("holds Enter and Send until a new recipient is reviewed", async () => {

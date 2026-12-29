@@ -290,14 +290,15 @@ function Conversation(props: CoordinatorChatProps) {
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   const questions = ownerQuestions(scope, () => props.session, displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
+  const around = () => ({ session: props.session, wake: wake(), canAct: canSend(), request, refresh, ready: snapshot() });
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(createMemo(() => canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
     if (focus) queueMicrotask(() => composer?.focus({ preventScroll: true }));
   });
   return (
     <section onDragOver={blockFileNavigation} onDrop={blockFileNavigation} aria-label="Space chat" class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg">
-      <header class="flex shrink-0 items-center gap-2 border-b border-koma-border pb-2">
-        <ChatTitle session={props.session} wake={wake()} ready={!!snapshot()} />
+      <header class="flex flex-wrap shrink-0 items-center gap-x-2 gap-y-0! border-b border-koma-border pb-2">
+        <ChatTitle {...around()} />
         <questions.Jump />
         <Show when={active()}><span class="contents" ref={searchTrigger}><search.Toggle /></span></Show>
         <Show when={props.toggleTasks}>
@@ -424,7 +425,7 @@ function Conversation(props: CoordinatorChatProps) {
                 <DeliveryNotice stale={stale()} disabled={busy()} discard={() => { media.clear(); setDraft(""); }} />
               </Show>
             </Show>
-            <FollowUps session={props.session} wake={wake()} canAct={canSend()} request={request} refresh={refresh} />
+            <FollowUps {...around()} />
             <section aria-label="Message composer" onDrop={intakeFiles.drop} class="mx-auto grid w-full max-w-3xl shrink-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)_auto] max-sm:grid-cols-[fit-content(36%)_minmax(0,1fr)_auto] coordinator-composer relative items-center gap-1 rounded-xl border border-koma-border bg-koma-active p-1 shadow-md focus-within:border-koma-accent focus-within:ring-2 focus-within:ring-koma-accent/25">
               <Show when={canSend()}>
                 <ImageStrip draft={media} support={current().imageSupport} disabled={busy() || !!retry()} generation={generation() ?? 0} />

@@ -1,10 +1,10 @@
 import type { ReminderStatus } from "@/core/bindings";
 import { stateName } from "@/features/github/lib/words";
-import { Button } from "@/ui/button";
 import { Popover } from "@/ui/popover";
 import { For, Show } from "solid-js";
 import type { FollowUps } from "./coordinator-chat/FollowUps";
 import { reminderTime } from "./coordinator-chat/Reminders";
+import { StatusCount } from "./coordinator-chat/StatusCount";
 import { runTask, taskAttempts } from "./TaskRowModel";
 import { readLink } from "./taskLinks";
 import type { TaskItem, WorkerSession } from "./WorkerPanel";
@@ -52,10 +52,9 @@ export function TaskWait(props: { session?: WorkerSession; wake?: Wake }) {
     <Show when={rows().length}>
       <Popover label="Waiting tasks" class="w-80 max-w-[calc(100vw-2rem)] p-2 text-xs"
         trigger={({ id, open, toggle }) => (
-          <Button size="sm" variant="ghost" aria-label={`${rows().length} waiting ${rows().length === 1 ? "task" : "tasks"}`} aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"}
-            aria-controls={open() ? id : undefined} class="flex h-3.5 max-w-full border-0 min-w-0 px-0 text-[11px] font-normal text-koma-dim" onClick={toggle}>
-            <span class="truncate">{rows().length} waiting</span>
-          </Button>
+          <StatusCount name={`${rows().length} waiting ${rows().length === 1 ? "task" : "tasks"}`} id={id} open={open()} toggle={toggle}>
+            {rows().length} waiting
+          </StatusCount>
         )}>
         {() => (
           <ul class="flex flex-col gap-2">

@@ -258,11 +258,6 @@
   color: var(--muted-foreground);
 }
 
-/* The workers popover opens over the transcript on short screens. */
-section:has(> div > [data-running-workers][aria-expanded="true"]) [aria-label="Jump to latest"] {
-  display: none;
-}
-
 /* One thin line joins the entries. */
 .task-activity {
   display: grid;
