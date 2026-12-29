@@ -94,7 +94,8 @@ export function latestMessages(
     return (
       <Show when={away() || search.page()}>
         <Button variant="outline" size="icon" aria-label="Jump to latest"
-          class="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-card dark:bg-card dark:hover:bg-secondary shadow-md pointer-coarse:size-11"
+          // Half of it lies in the gap below the chat, so that it hides little text.
+          class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-card dark:bg-card dark:hover:bg-secondary shadow-md pointer-coarse:-bottom-3.5"
           onMouseDown={event => event.preventDefault()} onClick={jump}>
           <Icon icon={ArrowDown02Icon} size={16} aria-hidden="true" />
         </Button>

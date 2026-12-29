@@ -484,6 +484,14 @@ it("answers the current worker question with both revisions, then removes the ca
   }));
 });
 
+it("counts the waiting tasks in the header, not in a row above the message box", async () => {
+  const session = { props: { name: "Atlas" }, catalog: () => ({ tasks: [{ id: 5, title: "Order", status: "waiting" }] }), runs: () => [] } as unknown as WorkerSession;
+  render(() => <CoordinatorChat spaceId="a" activationEpoch={4} session={session} />);
+  const count = await screen.findByRole("button", { name: "1 waiting task" });
+  expect(count.closest("header")?.textContent).toContain("Atlas");
+  expect(count.textContent).toBe("1 waiting");
+});
+
 it("holds Enter and Send until a new recipient is reviewed", async () => {
   api.request.mockResolvedValue(pendingReply);
   render(() => <CoordinatorChat spaceId="a" activationEpoch={0} />);

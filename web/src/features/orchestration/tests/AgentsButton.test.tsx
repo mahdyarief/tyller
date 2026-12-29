@@ -77,6 +77,8 @@ it("asks for its own count only while on and something waits, and names it", asy
   expect(send.mock.calls).toEqual([
     [{ spaceId: "A", activationEpoch: 1, bootId: "boot", kind: "waiting" }],
   ]);
+  // The badge is for the eye only. The name has the count in words.
+  expect(view.getByText("2").getAttribute("aria-hidden")).toBe("true");
   fireEvent.click(name("Open Coordinator, 2 decisions waiting"));
   expect(toggle).toHaveBeenCalledOnce();
 

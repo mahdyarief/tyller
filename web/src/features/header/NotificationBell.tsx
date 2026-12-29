@@ -6,6 +6,7 @@ import {
 } from "@/core/commands";
 import type { BellDecision } from "@/features/header/BellCard";
 import { Button } from "@/ui/button";
+import { CountBadge } from "@/ui/count-badge";
 import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
 import { Notification01Icon } from "@hugeicons/core-free-icons";
@@ -119,13 +120,13 @@ export function NotificationBell(props: {
         >
           <Icon icon={Notification01Icon} size={16} strokeWidth={1.75} />
           <Show when={needs() > 0}>
-            <Count
+            <CountBadge
               of={needs()}
               class="-top-0.5 bg-primary text-primary-foreground"
             />
           </Show>
           <Show when={finished() > 0}>
-            <Count
+            <CountBadge
               of={finished()}
               class={`bg-accent text-foreground ring-1 ring-border ${needs() > 0 ? "-bottom-0.5" : "-top-0.5"}`}
             />
@@ -167,15 +168,5 @@ export function NotificationBell(props: {
         </>
       )}
     </Popover>
-  );
-}
-
-function Count(props: { of: number; class: string }) {
-  return (
-    <span
-      class={`absolute -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[9px] font-semibold leading-none ${props.class}`}
-    >
-      {props.of > 9 ? "9+" : props.of}
-    </span>
   );
 }

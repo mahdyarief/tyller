@@ -1,4 +1,6 @@
 import { useTopic } from "@/core/state";
+import { Button } from "@/ui/button";
+import { CountBadge } from "@/ui/count-badge";
 import { Icon } from "@/ui/icon";
 import { BotIcon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
@@ -31,9 +33,9 @@ export default function AgentsButton(props: AgentsButtonProps) {
     props.bootId !== undefined &&
     props.send !== undefined;
   return (
-    <button
-      type="button"
-      class="inline-flex h-7 max-sm:h-11 max-sm:min-w-11 justify-center aria-current:bg-koma-hover shrink-0 items-center gap-1 rounded-md border border-koma-border px-1.5 text-xs text-koma-fg hover:bg-koma-hover"
+    <Button
+      variant="ghost"
+      class="gap-1 px-1.5 font-normal text-koma-dim hover:bg-koma-hover hover:text-koma-fg aria-[current=page]:bg-koma-active aria-[current=page]:text-koma-fg max-sm:w-7 max-sm:min-w-0"
       aria-current={props.open ? "page" : undefined}
       title="Open Coordinator"
       onClick={() => props.toggle()}
@@ -46,7 +48,7 @@ export default function AgentsButton(props: AgentsButtonProps) {
           {(_key: string) => <Waiting {...props} />}
         </Show>
       </Show>
-    </button>
+    </Button>
   );
 }
 
@@ -93,12 +95,7 @@ function Waiting(props: AgentsButtonProps) {
   });
   return (
     <Show when={count()}>
-      <span
-        aria-hidden="true"
-        class="ml-0.5 bg-koma-fg px-1 text-koma-bg tabular-nums"
-      >
-        {count()}
-      </span>
+      <CountBadge of={count()} class="-top-0.5 bg-primary text-primary-foreground sm:static" />
       <span class="sr-only">
         , {count()} {count() === 1 ? "decision" : "decisions"} waiting
       </span>

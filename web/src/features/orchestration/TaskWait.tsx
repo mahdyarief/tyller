@@ -50,32 +50,30 @@ export function TaskWait(props: { session?: WorkerSession; wake?: Wake }) {
   const reminder = (id: number) => props.wake?.reminders?.find((item) => item.task === id);
   return (
     <Show when={rows().length}>
-      <div class="mx-auto w-full max-w-3xl shrink-0">
-        <Popover side="top" label="Waiting tasks" class="w-80 max-w-[calc(100vw-2rem)] p-2 text-xs"
-          trigger={({ id, open, toggle }) => (
-            <Button variant="outline" aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"}
-              aria-controls={open() ? id : undefined} class="bg-card px-3 shadow-sm pointer-coarse:h-11" onClick={toggle}>
-              {rows().length === 1 ? "1 waiting task" : `${rows().length} waiting tasks`}
-            </Button>
-          )}>
-          {() => (
-            <ul class="flex flex-col gap-2">
-              <For each={rows()} keyed={(task) => task.id}>
-                {(task) => (
-                  <li class="min-w-0 [overflow-wrap:anywhere]">
-                    <strong>#{task().id} {task().title}</strong>
-                    <Show when={task().note}>{(note) => <p>{note()}</p>}</Show>
-                    <p class="text-koma-dim">
-                      {[end(task(), props.wake, reminder(task().id)), holder(task(), props.session), pull(task(), props.wake)]
-                        .filter(Boolean).join(" ")}
-                    </p>
-                  </li>
-                )}
-              </For>
-            </ul>
-          )}
-        </Popover>
-      </div>
+      <Popover label="Waiting tasks" class="w-80 max-w-[calc(100vw-2rem)] p-2 text-xs"
+        trigger={({ id, open, toggle }) => (
+          <Button size="sm" variant="ghost" aria-label={`${rows().length} waiting ${rows().length === 1 ? "task" : "tasks"}`} aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"}
+            aria-controls={open() ? id : undefined} class="flex h-3.5 max-w-full border-0 min-w-0 px-0 text-[11px] font-normal text-koma-dim" onClick={toggle}>
+            <span class="truncate">{rows().length} waiting</span>
+          </Button>
+        )}>
+        {() => (
+          <ul class="flex flex-col gap-2">
+            <For each={rows()} keyed={(task) => task.id}>
+              {(task) => (
+                <li class="min-w-0 [overflow-wrap:anywhere]">
+                  <strong>#{task().id} {task().title}</strong>
+                  <Show when={task().note}>{(note) => <p>{note()}</p>}</Show>
+                  <p class="text-koma-dim">
+                    {[end(task(), props.wake, reminder(task().id)), holder(task(), props.session), pull(task(), props.wake)]
+                      .filter(Boolean).join(" ")}
+                  </p>
+                </li>
+              )}
+            </For>
+          </ul>
+        )}
+      </Popover>
     </Show>
   );
 }
