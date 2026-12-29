@@ -18,6 +18,7 @@ pub(super) mod history;
 #[cfg(all(test, target_os = "linux"))]
 mod integration;
 pub(super) mod knowledge;
+mod next_step;
 mod restart;
 mod selection;
 mod submit;

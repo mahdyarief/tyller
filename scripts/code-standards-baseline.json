@@ -12,8 +12,8 @@
     "scripts/app-lab/tasks-flow.mjs": 5082,
     "src-tauri/src/app_run.rs": 5116,
     "src-tauri/src/modules/remote_access/workspace_command.rs": 5562,
-    "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5348,
-    "web/src/features/orchestration/CoordinatorChat.tsx": 6302
+    "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5395,
+    "web/src/features/orchestration/CoordinatorChat.tsx": 6253
   },
   "commands": {
     "web/src/app/App.tsx": 1,
@@ -118,9 +118,9 @@
     "web/src/features/markdown/renderMarkdown.ts": 4,
     "web/src/features/orchestration/ApprovalBar.tsx": 1,
     "web/src/features/orchestration/ApprovalMode.tsx": 1,
-    "web/src/features/orchestration/CoordinatorChat.tsx": 2,
+    "web/src/features/orchestration/CoordinatorChat.tsx": 1,
     "web/src/features/orchestration/SessionsPage.tsx": 1,
-    "web/src/features/orchestration/TasksPage.tsx": 1,
+    "web/src/features/orchestration/TasksPage.tsx": 2,
     "web/src/features/orchestration/coordinator-chat/AgentPicker.tsx": 6,
     "web/src/features/orchestration/coordinator-chat/ChatMarkdown.tsx": 1,
     "web/src/features/orchestration/coordinator-chat/Composer.tsx": 1,

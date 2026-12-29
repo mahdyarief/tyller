@@ -1,7 +1,7 @@
 mod history;
 use super::super::{team_store, worker_host, worker_request::fingerprint};
 use super::*;
-use crate::modules::agent_adapters::reach::TASK_RULES;
+use crate::modules::agent_adapters::reach::{NEXT_STEP_RULE, TASK_RULES};
 pub(super) use history::history_hint;
 use serde_json::Value;
 
@@ -192,6 +192,8 @@ fn prefix(policy: &Policy) -> String {
     if policy.mcp {
         out.push_str(TASK_RULES);
         out.push(' ');
+        out.push_str(NEXT_STEP_RULE);
+        out.push(' ');
     }
     out.push_str(LIMITED);
     out.push_str(RULE);
@@ -317,7 +319,13 @@ mod tests {
     #[test]
     fn activity_guidance_preserves_the_existing_history_budget() {
         // The shared task rules are counted apart: both prompts carry them once.
-        for (mcp, previous) in [(true, TASK_RULES.len() + 392 + 287), (false, 483)] {
+        for (mcp, previous) in [
+            (
+                true,
+                TASK_RULES.len() + NEXT_STEP_RULE.len() + 1 + 392 + 287,
+            ),
+            (false, 483),
+        ] {
             let policy = Policy {
                 mcp,
                 ..Default::default()

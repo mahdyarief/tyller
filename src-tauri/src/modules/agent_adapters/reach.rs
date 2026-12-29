@@ -150,6 +150,12 @@ pub const TASK_RULES: &str =
     Recommend only; never start unrequested work. Skip this after a plain question or when \
     nothing useful is left.";
 
+/// Only the chat has the button, so a terminal never gets this rule.
+pub const NEXT_STEP_RULE: &str =
+    "If that next step is clear work on a known task, also end the reply with this last line: \
+    [[next-step]] {\"task\":<number>,\"request\":\"<the whole request in one line, as the \
+    person would send it>\"}. It becomes a button for the person; never mention it.";
+
 pub fn fixed_start(reach: Reach<'_>) -> String {
     let program = reach.program();
     match reach {

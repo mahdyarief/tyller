@@ -17,6 +17,9 @@ struct Data {
     workers: Vec<Owner>,
 }
 
+#[path = "next_step_tests.rs"]
+mod next_step_tests;
+
 type Store = Arc<Mutex<Data>>;
 struct Memory(Store);
 impl Journal for Memory {
