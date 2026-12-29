@@ -77,6 +77,8 @@ export type BoardReply = {
   /** Grows with every reply of one Tyller run. */
   generation: number;
   window?: string;
+  /** Older closed tasks are not in `tasks`. */
+  closedMore?: boolean;
   /** The last change is not on disk yet. */
   unsaved?: true;
   coordinator?: BoardCoordinator;
@@ -86,12 +88,16 @@ export type NewTask = { requestId: string; title: string; note?: string };
 
 export type BoardSend = <T>(
   request: Pick<BoardSpace, "spaceId" | "bootId" | "activationEpoch"> &
-    ({ kind: "board" } | ({ kind: "addTask" } & NewTask)),
+    (
+      | { kind: "board" }
+      | { kind: "closedTasks"; before?: number }
+      | ({ kind: "addTask" } & NewTask)
+    ),
 ) => Promise<T>;
 
 const MAX_READS = 4;
 
-/** The two board actions. At most four Spaces are read at once. */
+/** The board actions. At most four Spaces are read at once. */
 export function createBoardRequests(send: BoardSend) {
   let reads = 0;
   const waiting: (() => void)[] = [];
@@ -114,6 +120,12 @@ export function createBoardRequests(send: BoardSend) {
         else reads--;
       }
     },
+    older: (space: BoardSpace, before?: number) =>
+      send<{ closed?: BoardTask[]; closedNext?: number }>({
+        ...scope(space),
+        kind: "closedTasks",
+        before,
+      }),
     add: (space: BoardSpace, task: NewTask) =>
       send<BoardReply & { added: number }>({
         ...scope(space),

@@ -143,6 +143,13 @@ pub(crate) enum Action {
     },
 }
 
+impl Action {
+    /// What the board reads of a Space, also from another window.
+    pub(super) fn only_reads(&self) -> bool {
+        matches!(self, Self::Board | Self::ClosedTasks { .. })
+    }
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Member {

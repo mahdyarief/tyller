@@ -29,7 +29,7 @@ impl Caller {
         action: &Action,
     ) -> Result<(String, Permissions), String> {
         let devices = || app.state::<WebRemoteState>().devices();
-        self.rights(&devices, meta, matches!(action, Action::Board))
+        self.rights(&devices, meta, action.only_reads())
     }
     /// The window that owns the Space, when a window asks about one of another.
     pub(super) fn elsewhere<'a>(&self, meta: &'a SpaceMeta) -> Option<&'a str> {
@@ -40,18 +40,18 @@ impl Caller {
             _ => None,
         }
     }
-    /// `board` only reads: every window of the app may do that for every Space,
-    /// without a right to change anything there.
+    /// Every window of the app may do what only `reads` for every Space, without
+    /// a right to change anything there.
     pub(super) fn rights(
         &self,
         devices: &dyn Fn() -> std::sync::Arc<crate::modules::web_remote::devices::DeviceStore>,
         meta: &SpaceMeta,
-        board: bool,
+        reads: bool,
     ) -> Result<(String, Permissions), String> {
         let mut permissions = Permissions::none();
         let session = match self {
             Caller::Desktop(label) => {
-                if let Some(owner) = self.elsewhere(meta).filter(|_| board) {
+                if let Some(owner) = self.elsewhere(meta).filter(|_| reads) {
                     return Ok((fingerprint(("desktop", owner))?, permissions));
                 }
                 let host = label.strip_prefix("host:");

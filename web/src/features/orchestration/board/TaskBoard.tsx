@@ -17,6 +17,7 @@ import type { Suggestion } from "../taskSuggestions";
 import AddTask from "./AddTask";
 import BoardColumn from "./BoardColumn";
 import { followSpace } from "./boardFeed";
+import { createBoardOlder } from "./boardOlder";
 import { type BoardReply, type BoardSend, type BoardSpace, createBoardRequests } from "./boardRequests";
 import {
   type BoardCard,
@@ -83,12 +84,13 @@ export default function TaskBoard(props: {
       return board ? { ...others, [key]: board } : others;
     });
 
+  const older = createBoardOlder(boards, requests.older);
   const keys = createMemo(() => props.spaces.map((space) => space.key), {
     equals: (a, b) => a.join() === b.join(),
   });
   // Only Spaces that may still be shown, under the name they have now.
   const all = createMemo(() =>
-    props.spaces.map((space) => ({ ...boards()[space.key], space })),
+    props.spaces.map((space) => older.withOlder({ ...boards()[space.key], space })),
   );
   const readable = createMemo(() => all().filter((board) => board.reply?.enabled));
   /** Empty when the chosen Space is gone, which shows all. */
@@ -98,6 +100,7 @@ export default function TaskBoard(props: {
     chosen() ? all().filter((board) => board.space.spaceId === chosen()) : all(),
   );
   const columns = createMemo(() => projectBoard(shown()));
+  const olderDone = createMemo(() => older.more(shown()));
   const column = () =>
     picked() ?? (columns().needs_you.length ? "needs_you" : "working");
   const total = () => COLUMNS.reduce((sum, { id }) => sum + columns()[id].length, 0);
@@ -207,7 +210,8 @@ export default function TaskBoard(props: {
         // By now another Space can be on screen, with its own task of this number.
         if (opening() !== card || !arrived(card)) return;
         const { id, revision } = card.task;
-        const task = boards()[card.space.key]?.reply?.tasks.find((item) => item.id === id);
+        const board = all().find(({ space }) => space.key === card.space.key);
+        const task = board?.reply?.tasks.find((item) => item.id === id);
         // A lower revision is another task: the list was started again.
         if (!task || task.revision < revision) return stopOpening(NOT_OPENED);
         view.returning = true;
@@ -232,7 +236,10 @@ export default function TaskBoard(props: {
       <For each={keys()}>
         {(key) => {
           const space = untrack(() => props.spaces.find((item) => item.key === key));
-          if (space) followSpace(space, requests.read, report);
+          if (space) {
+            followSpace(space, requests.read, report);
+            older.follow(space);
+          }
           return null;
         }}
       </For>
@@ -329,7 +336,10 @@ export default function TaskBoard(props: {
               {(item) => (
                 <ToggleGroupItem value={item.id} class="min-w-0 flex-1 px-1">
                   {item.label}{" "}
-                  <span class="tabular-nums">{columns()[item.id].length}</span>
+                  <span class="tabular-nums">
+                    {columns()[item.id].length}
+                    {item.id === "done" && olderDone() ? "+" : ""}
+                  </span>
                 </ToggleGroupItem>
               )}
             </For>
@@ -340,6 +350,7 @@ export default function TaskBoard(props: {
                 <BoardColumn
                   column={item}
                   cards={columns()[item.id]}
+                  older={item.id === "done" ? olderDone() : undefined}
                   current={column() === item.id}
                   showSpace={shown().length > 1}
                   opening={opening()?.key}

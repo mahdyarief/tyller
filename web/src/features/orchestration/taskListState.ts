@@ -132,7 +132,10 @@ export function createTaskListState(props: TasksPageProps) {
     });
   }
 
-  const olderTasks = createOlderTasks(session);
+  const olderTasks = createOlderTasks({
+    list: () => session.catalog(),
+    read: (before) => session.send({ ...session.scope, kind: "closedTasks", before }),
+  });
   /** The list and the older closed tasks read so far; the list counts. */
   const liveTasks = createMemo(() => {
     const listed = tasks() ?? [];

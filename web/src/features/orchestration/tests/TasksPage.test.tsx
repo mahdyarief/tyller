@@ -895,3 +895,24 @@ it("reads older closed tasks page by page and keeps them while the list changes"
   expect(view.getByText("Leaves the list")).toBeTruthy();
   expect(view.getByText("5")).toBeTruthy();
 });
+
+it("reads older pages until the task that was opened elsewhere is there", async () => {
+  const done = (id: number, title: string) => ({
+    id, title, status: "done" as const, note: "", setBy: "person" as const,
+    revision: 2, runs: [], createdAt: id, updatedAt: id,
+  });
+  const { view, send } = await mount({
+    initial: { ...base },
+    props: { key: "here", openRun: { taskId: 2, key: "here" } },
+    handle: (request) => {
+      if (request.kind === "list") return { ...base, tasks: [done(9, "Newest")], closedMore: true };
+      if (request.kind !== "closedTasks") return undefined;
+      return request.before === undefined
+        ? { closed: [done(7, "Older")], closedNext: 5 }
+        : { closed: [done(2, "Wanted")], closedNext: 1 };
+    },
+  });
+  await waitFor(() => expect(view.getByText("Wanted")).toBeTruthy());
+  await settle();
+  expect(kinds(send).filter((kind) => kind === "closedTasks")).toHaveLength(2);
+});

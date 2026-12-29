@@ -109,6 +109,7 @@ pub(super) fn execute_inner(
                     &req.action,
                     Action::List
                         | Action::Board
+                        | Action::ClosedTasks { .. }
                         | Action::Waiting
                         | Action::Takeover { .. }
                         | Action::StopRun { .. }

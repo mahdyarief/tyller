@@ -1,9 +1,15 @@
 import { createEffect, createSignal, untrack } from "solid-js";
 import { errorText } from "./approveGroup";
-import type { TaskItem, WorkerSession } from "./WorkerPanel";
+import type { TaskItem } from "./WorkerPanel";
+
+/** A list that says whether it has older closed tasks, and how to read those. */
+type TaskSource = {
+  list: () => { tasks?: TaskItem[]; closedMore?: boolean } | undefined;
+  read: (before?: number) => Promise<{ closed?: TaskItem[]; closedNext?: number }>;
+};
 
 /** Closed tasks that the list no longer holds, read when the person asks. */
-export function createOlderTasks(session: WorkerSession) {
+export function createOlderTasks({ list, read: readPage }: TaskSource) {
   const [older, setOlder] = createSignal<TaskItem[]>([]);
   const [next, setNext] = createSignal<number>();
   const [loaded, setLoaded] = createSignal(false);
@@ -20,16 +26,16 @@ export function createOlderTasks(session: WorkerSession) {
     setError("");
   };
   createEffect(
-    () => session.catalog()?.closedMore,
+    () => list()?.closedMore,
     (more) => {
-      if (more === false) reset();
+      if (!more) reset();
     },
   );
 
   // A closed task that leaves the list stays in view while older ones are shown.
   let listed: TaskItem[] = [];
   createEffect(
-    () => ({ tasks: session.catalog()?.tasks ?? [], more: session.catalog()?.closedMore }),
+    () => ({ tasks: list()?.tasks ?? [], more: list()?.closedMore }),
     ({ tasks, more }) => {
       const ids = new Set(tasks.map((task) => task.id));
       const left = listed.filter(
@@ -49,7 +55,7 @@ export function createOlderTasks(session: WorkerSession) {
     setLoading(true);
     setError("");
     try {
-      const page = await session.send({ ...session.scope, kind: "closedTasks", before });
+      const page = await readPage(before);
       if (current !== read) return;
       const rows = page.closed ?? [];
       const ids = new Set(rows.map((task) => task.id));
@@ -64,6 +70,6 @@ export function createOlderTasks(session: WorkerSession) {
   }
 
   const hasOlder = () =>
-    session.catalog()?.closedMore === true && (!loaded() || next() !== undefined);
+    list()?.closedMore === true && (!loaded() || next() !== undefined);
   return { older, hasOlder, loadOlder, loadingOlder: loading, olderError: error };
 }

@@ -3,7 +3,7 @@ import type { createTaskListState } from "./taskListState";
 import { GROUPS } from "./taskListState";
 
 export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListState>) {
-  const { setOrder, buildOrder, plannedLimit, closedOpen, locked, liveTasks, order, session, setClosedOpen, setOpened } = taskState;
+  const { setOrder, buildOrder, plannedLimit, closedOpen, locked, liveTasks, order, session, setClosedOpen, setOpened, hasOlder, loadOlder, loadingOlder, olderError } = taskState;
 
   function setOrderKeepingPlace(next: string[]) {
     const active = document.activeElement;
@@ -92,6 +92,21 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
       lastClosed = closed;
       const next = hold ? mergeOrder(fresh, ids) : fresh;
       if (untrack(order).join() !== next.join()) setOrderKeepingPlace(next);
+    },
+  );
+
+  // The wanted task can be an old one that the list no longer holds.
+  createEffect(
+    () => {
+      const wanted = session.props.openRun;
+      return (
+        !!wanted && "taskId" in wanted && wanted.key === session.props.key &&
+        hasOlder() && !loadingOlder() && !olderError() &&
+        !liveTasks().some((item) => item.id === wanted.taskId)
+      );
+    },
+    (missing) => {
+      if (missing) void loadOlder();
     },
   );
 
