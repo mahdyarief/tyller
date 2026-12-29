@@ -1,7 +1,7 @@
 //! Follows the tasks and the Coordinator chat of every Space for the bell. It
 //! reads a Space only when the topic of its panel or chat changed.
 
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tyller_state::agents::policy::work::{WorkClock, WorkPart, WorkRead};
 use tyller_state::agents::policy::NotificationKind;
 
@@ -12,12 +12,18 @@ use super::*;
 const BURST: Duration = Duration::from_millis(300);
 
 /// A Space to read again, and which part of it.
-type Ask = (String, bool);
+pub(crate) type Ask = (String, bool);
 
 #[derive(Default)]
 pub(crate) struct WorkFeed(OnceLock<UnboundedSender<Ask>>);
 
 impl WorkFeed {
+    /// `None` when something listens already.
+    pub(crate) fn listen(&self) -> Option<UnboundedReceiver<Ask>> {
+        let (asks, asked) = unbounded_channel();
+        self.0.set(asks).ok().map(|()| asked)
+    }
+
     /// A topic got a new value. Every topic comes by here.
     pub(crate) fn touched(&self, topic: &str) {
         let Some(asks) = self.0.get() else { return };
@@ -30,10 +36,9 @@ impl WorkFeed {
 }
 
 pub(crate) fn start(app: &AppHandle) {
-    let (asks, mut asked) = unbounded_channel::<Ask>();
-    if app.state::<StateStream>().work_feed().0.set(asks).is_err() {
+    let Some(mut asked) = app.state::<StateStream>().work_feed().listen() else {
         return;
-    }
+    };
     let app = app.clone();
     let since = now_ms();
     tauri::async_runtime::spawn(async move {
