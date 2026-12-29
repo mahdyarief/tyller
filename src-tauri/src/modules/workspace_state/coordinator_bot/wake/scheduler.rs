@@ -1,4 +1,4 @@
-//! No timers while idle. The worker lock can post a hint, never acquire a writer.
+//! No timers while idle, except one per Space with scheduled looks on. The worker lock can post a hint, never acquire a writer.
 use super::*;
 
 struct Watch {
@@ -10,8 +10,73 @@ struct Watch {
     quiet_until: Option<Instant>,
     posted: bool,
     restart: bool,
+    timer: Option<Timer>,
 }
 static WATCH: LazyLock<Mutex<HashMap<String, Watch>>> = LazyLock::new(Default::default);
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+struct Timer {
+    key: (u64, u64),
+    task: tauri::async_runtime::JoinHandle<()>,
+}
+impl Drop for Timer {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+pub(super) fn remember(app: &AppHandle) {
+    let _ = APP.set(app.clone());
+}
+
+fn timer(id: String, key: (u64, u64)) -> Timer {
+    let (due, slot) = key;
+    let task = tauri::async_runtime::spawn(async move {
+        while let look::Phase::Wait(time) = look::phase(now(), due, slot) {
+            tokio::time::sleep(time).await;
+        }
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            if look_due(&id, due).is_err() {
+                log::warn!("Scheduled look deferred")
+            }
+        })
+        .await;
+    });
+    Timer { key, task }
+}
+
+#[cfg(test)]
+pub(super) fn armed(id: &str) -> bool {
+    WATCH
+        .lock()
+        .is_ok_and(|all| all.get(id).is_some_and(|w| w.timer.is_some()))
+}
+
+fn look_due(id: &str, due: u64) -> Result<(), String> {
+    let (slot, host) = {
+        let all = WATCH.lock().map_err(|_| BLOCKED)?;
+        let Some(watch) = all.get(id) else {
+            return Ok(());
+        };
+        (watch.slot.upgrade().ok_or(STALE)?, watch.host.clone())
+    };
+    let mut guard = slot.lock().map_err(|_| BLOCKED)?;
+    let Some(w) = guard.as_mut().filter(|w| !w.blocked) else {
+        return Ok(());
+    };
+    if crate::modules::workspace_state::session_ending() {
+        return Ok(());
+    }
+    let ticket = w.look_due(&*host, due, now())?;
+    register(&slot, w, &host, false);
+    let (space, change) = (w.space.clone(), w.change.clone());
+    drop(guard);
+    host.notify(&space, &change);
+    if let (Some(ticket), Some(app)) = (ticket, APP.get()) {
+        look::launch(app.clone(), slot, host, ticket);
+    }
+    Ok(())
+}
 
 pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: bool) {
     let Ok(mut all) = WATCH.lock() else { return };
@@ -23,7 +88,8 @@ pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: b
         }) {
             all.remove(&w.space.id);
         }
-        all.entry(w.space.id.clone())
+        let watch = all
+            .entry(w.space.id.clone())
             .and_modify(|entry| entry.restart |= restart)
             .or_insert_with(|| Watch {
                 space: w.space.clone(),
@@ -34,7 +100,12 @@ pub(super) fn register(slot: &Slot, w: &Writer, host: &Arc<dyn Host>, restart: b
                 host: host.clone(),
                 posted: false,
                 restart,
+                timer: None,
             });
+        let key = w.wake.look.timer();
+        if watch.timer.as_ref().map(|t| t.key) != key {
+            watch.timer = key.map(|key| timer(w.space.id.clone(), key));
+        }
     }
 }
 
@@ -130,6 +201,7 @@ fn process(id: &str) -> Result<(), String> {
 }
 
 pub(in super::super::super) fn recover(app: &AppHandle, c: Context) -> Result<(), String> {
+    remember(app);
     if !app.current(&c, &ChatAction::Snapshot {}) {
         return Ok(());
     }

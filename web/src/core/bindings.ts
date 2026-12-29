@@ -2667,6 +2667,44 @@ export type LoadedContext_Serialize = {
 	lastRemoteError: string | null,
 };
 
+export type LookOffer = {
+	task: number,
+	revision: number,
+	title: string,
+	why: string,
+	request: string,
+};
+
+export type LookResult = {
+	at: number,
+	text: string,
+};
+
+/**  The optional look at the open tasks of one Space. Times are Unix seconds. */
+export type LookStatus = LookStatus_Serialize | LookStatus_Deserialize;
+
+/**  The optional look at the open tasks of one Space. Times are Unix seconds. */
+export type LookStatus_Deserialize = {
+	available: boolean,
+	enabled: boolean,
+	running: boolean,
+	focus: string,
+	next?: number | null,
+	last?: LookResult | null,
+	offers: LookOffer[],
+};
+
+/**  The optional look at the open tasks of one Space. Times are Unix seconds. */
+export type LookStatus_Serialize = {
+	available: boolean,
+	enabled: boolean,
+	running: boolean,
+	focus: string,
+	next: number | null,
+	last: LookResult | null,
+	offers: LookOffer[],
+};
+
 export type LspActivation = "enabled" | "dismissed";
 
 export type LspCustomServer = {
@@ -4670,6 +4708,7 @@ export type WakeStatus = WakeStatus_Serialize | WakeStatus_Deserialize;
 
 export type WakeStatus_Deserialize = {
 	follow?: FollowStatus | null,
+	look?: LookStatus_Deserialize | null,
 	enabled: boolean,
 	hourly: number,
 	daily: number,
@@ -4681,6 +4720,7 @@ export type WakeStatus_Deserialize = {
 
 export type WakeStatus_Serialize = {
 	follow?: FollowStatus | null,
+	look?: LookStatus_Serialize | null,
 	enabled: boolean,
 	hourly: number,
 	daily: number,
