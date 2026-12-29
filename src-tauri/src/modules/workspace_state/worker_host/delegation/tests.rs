@@ -1447,6 +1447,7 @@ fn agents_see_the_report_state_and_a_proposal_until_it_starts() {
         .get("reportState")
         .is_none());
     run.set_report_state("half way", None, None);
+    assert!(!run.has_reported());
     assert!(
         public_run("r", &run, &Settings::default())
             .get("reportState")
@@ -1454,6 +1455,8 @@ fn agents_see_the_report_state_and_a_proposal_until_it_starts() {
         "progress is not done"
     );
     run.set_report_state("finished", None, Some("done"));
+    // From here task_send refuses, because nobody reads the inbox.
+    assert!(run.has_reported());
     assert_eq!(
         public_run("r", &run, &Settings::default())["reportState"],
         "done"

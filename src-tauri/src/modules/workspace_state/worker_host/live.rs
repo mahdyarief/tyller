@@ -80,6 +80,10 @@ impl Live {
         self.updated_at = clock();
         self.hands.reported_at = self.updated_at;
     }
+    /// Its process waits at the prompt for a new brief.
+    pub(super) fn has_reported(&self) -> bool {
+        matches!(self.report_state.as_deref(), Some("failed" | "done"))
+    }
     /// It has done its task, still runs and waits for the next one. A worker
     /// that failed, asks something or has a person in its terminal is not free.
     pub(in super::super) fn is_free(&self) -> bool {

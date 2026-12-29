@@ -517,7 +517,9 @@ fn a_task_closed_by_the_person_needs_no_review() {
     assert_eq!(pending(&w), 0);
 }
 
-const RULE: [&str; 7] = [
+const RULE: [&str; 9] = [
+    "agent_assign with its name and the same task",
+    "Never leave it at failed",
     "asks the owner to confirm",
     "doneMeans with the evidence",
     "what stays unchecked",
@@ -746,4 +748,38 @@ fn a_device_reviews_only_its_own_workers_and_only_with_the_typing_grant() {
     let status = w.wake.follow.status().pending;
     let plain = status.iter().find(|r| r.task == 5).unwrap();
     assert!(!plain.waiting && plain.reason.as_ref().unwrap().contains("may not type"));
+}
+
+#[test]
+fn a_follow_up_answer_and_a_failure_wake_by_default_until_the_cap() {
+    // The reassigned worker is a new run of the same task, started by the default.
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    default_report(&mut w, &c, "done");
+    pass(&mut w, &h);
+    turn(&mut w, &c, None, TurnState::Completed);
+    assert_eq!(pending(&w), 1);
+    let owner = Owner::Bot(c.space.clone(), c.activation);
+    for (n, kind) in ["done", "failed", "exited"].into_iter().enumerate() {
+        let name = format!("again-{n}");
+        delegation::approved(&c.workspace, Some(&owner), 5, &name, None, true);
+        pass(&mut w, &h);
+        // The new worker is the answer to the open report.
+        assert_eq!(pending(&w), 0, "{kind}");
+        let mut inbox = events::Inbox::default();
+        inbox.push(&name, Some(5), format!("Oak · {kind} · evidence"));
+        let batch = inbox.take(&c.workspace, &owner).unwrap();
+        batch.append(&mut *w.journal).unwrap();
+        // The answer also wakes when Tyller restarted in between.
+        drop(w);
+        w = open(&c);
+        pass(&mut w, &h);
+        assert_eq!(w.queue.len(), usize::from(n < 2), "{kind}");
+        if n < 2 {
+            turn(&mut w, &c, None, TurnState::Completed);
+        }
+    }
+    let left = card(&w, &h, &c);
+    assert!(left.paused && !left.waiting && left.reason.is_some());
+    assert_eq!(w.wake.spent.len(), 3);
 }

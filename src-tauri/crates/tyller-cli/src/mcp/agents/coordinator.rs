@@ -37,7 +37,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
             entry["description"] = json!("Create one task per accepted piece of work before it starts, with title, doneMeans and requestId. Follow-ups reuse their task. No task for plain questions. Only split steps use parentTask.");
         }
         "task_update" => entry["description"] = json!("Update at the current revision. Before delivering work send done with result, checks and gaps in note. Owners confirm root results."),
-        "task_send" => entry["description"] = json!("Send inbox text to a run. Include questionRevision for directed replies."),
+        "task_send" => entry["description"] = json!("Send inbox text to a worker that still works. One that has reported needs agent_assign. Include questionRevision for directed replies."),
         _ => {}
     }
     Some(entry)

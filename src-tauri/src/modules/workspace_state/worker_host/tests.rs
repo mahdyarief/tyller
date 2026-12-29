@@ -497,7 +497,7 @@ fn a_worker_that_ends_right_after_its_start_leaves_the_command_that_ran() {
     );
     assert_eq!(
         note("/bin/mine -x", REACH_EARLY_MS + 5_000, None),
-        "Check the worker terminal and task history before trying again."
+        crate::modules::workspace_state::task_list::ENDED
     );
     assert_eq!(
         note("/bin/mine -x", 0, Some(tasks::STOPPED_BY_PERSON)),
@@ -4005,13 +4005,10 @@ fn old_task_files_keep_their_format_and_import_runs_into_the_task_list() {
     assert_eq!(find("Old stopped").note, "");
     assert_eq!(find("Old failed").status, Status::Canceled);
     assert_eq!(find("Old failed").note, "Failed");
-    assert_eq!(
-        find("Old ended").note,
-        "Check the worker terminal and task history before trying again."
-    );
+    assert_eq!(find("Old ended").note, "The worker ended without a result.");
     assert_eq!(
         find("Old unknown").note,
-        "Check the worker terminal and task history before trying again."
+        "The worker ended without a result."
     );
     let writes = host.take_task_writes();
     assert!(writes.iter().any(|(path, _)| path == &list_path));
@@ -4858,7 +4855,7 @@ fn a_freebuff_that_ends_with_an_open_task_needs_the_person() {
         end("c", "codex", false, None, None),
         (
             Status::Waiting,
-            "Check the worker terminal and task history before trying again.".into()
+            crate::modules::workspace_state::task_list::ENDED_REVIEW.into()
         )
     );
     assert_eq!(
@@ -5173,7 +5170,7 @@ fn a_failed_automatic_start_marks_the_proposed_task_failed() {
     let host = rig.workers.lock().unwrap();
     let task = host.tasklists.task(&rig.space, task.id).unwrap();
     assert_eq!(task.status, Status::Waiting);
-    assert_eq!(task.note, "Failed");
+    assert_eq!(task.note, "The worker could not start.");
     assert_eq!(task.runs, vec![start.proposal_id.clone()]);
 }
 
