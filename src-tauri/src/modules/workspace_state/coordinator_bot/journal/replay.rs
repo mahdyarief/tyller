@@ -93,6 +93,7 @@ impl Index {
     fn apply(&mut self, r: &ChatRecord, pos: Position) {
         self.revision = r.revision;
         self.index_tool(r);
+        self.index_spent(r);
         self.restart.track(r, &self.choices);
         if matches!(r.item, ChatItem::NewConversation) {
             self.choices.conversation.start_at(

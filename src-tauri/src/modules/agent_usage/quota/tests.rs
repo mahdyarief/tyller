@@ -8,6 +8,8 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
 
+mod commandcode;
+
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn temp_home(tag: &str) -> PathBuf {
@@ -46,6 +48,8 @@ fn config(home: &Path, endpoint: &str) -> Deps {
         path_env: None,
         config_dir: None,
         claude_endpoint: endpoint.to_string(),
+        commandcode_endpoint: endpoint.trim_end_matches("/api/oauth/usage").to_string(),
+        commandcode_key: None,
         claude_timeout: Duration::from_millis(400),
         codex_timeout: Duration::from_millis(500),
         agy_version_timeout: Duration::from_millis(400),

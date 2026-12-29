@@ -7,7 +7,7 @@ use super::*;
 // ---------------------------------------------------------------------------
 // Claude
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(super) fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(bytes);
@@ -134,7 +134,7 @@ fn parse_claude_credentials(raw: &str) -> Option<(String, Option<u64>)> {
     Some((token.to_string(), expires_at))
 }
 
-enum Http {
+pub(super) enum Http {
     Body(Vec<u8>),
     Status(u16, Option<String>),
     Garbage,
@@ -155,10 +155,10 @@ pub(super) fn claude_request(
         .build()
 }
 
-fn http_get_claude(deps: &Deps, token: &str) -> Http {
-    let endpoint = deps.claude_endpoint.clone();
-    let timeout = deps.claude_timeout;
-    let token = token.to_string();
+pub(super) fn http_get(
+    timeout: Duration,
+    request: impl FnOnce(&reqwest::Client) -> Result<reqwest::Request, reqwest::Error>,
+) -> Http {
     let future = async move {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = match reqwest::Client::builder()
@@ -169,7 +169,7 @@ fn http_get_claude(deps: &Deps, token: &str) -> Http {
             Ok(client) => client,
             Err(_) => return Http::Network,
         };
-        let request = match claude_request(&client, &endpoint, &token) {
+        let request = match request(&client) {
             Ok(request) => request,
             Err(_) => return Http::Network,
         };
@@ -223,7 +223,10 @@ pub(super) fn fetch_claude(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
     if creds.expires_at.is_some_and(|expires| expires <= now) {
         return (failure(CLAUDE_EXPIRED, now), Some(Hold::Cred(creds.stamp)));
     }
-    match http_get_claude(deps, &creds.token) {
+    let reply = http_get(deps.claude_timeout, |client| {
+        claude_request(client, &deps.claude_endpoint, &creds.token)
+    });
+    match reply {
         Http::Timeout => (failure(CLAUDE_TIMEOUT_NOTE, now), None),
         Http::Network => (failure(CLAUDE_NETWORK, now), None),
         Http::Status(401, _) => (failure(CLAUDE_EXPIRED, now), Some(Hold::Cred(creds.stamp))),
@@ -253,7 +256,7 @@ pub(super) fn fetch_claude(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
     }
 }
 
-fn retry_hold_ms(retry_after: Option<&str>) -> u64 {
+pub(super) fn retry_hold_ms(retry_after: Option<&str>) -> u64 {
     retry_after
         .and_then(parse_retry_after_ms)
         .unwrap_or(RATE_HOLD_MS)

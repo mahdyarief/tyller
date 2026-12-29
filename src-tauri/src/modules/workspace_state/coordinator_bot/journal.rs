@@ -111,6 +111,8 @@ pub trait Journal: Send {
 
 mod closures;
 mod disk;
+mod host;
+pub use host::{archive, spent};
 #[cfg(unix)]
 pub(super) mod history;
 pub(super) mod media;
@@ -144,16 +146,6 @@ pub(in super::super) fn directory(workspace: &Path, space: &SpaceKey) -> Result<
 
 pub fn open(workspace: &Path, space: &SpaceKey) -> Result<Box<dyn Journal>, String> {
     Ok(Box::new(connect(workspace, space)?))
-}
-
-/// Host-only export to a user-selected parent. Never expires live history.
-pub fn archive(workspace: &Path, space: &SpaceKey, parent: &Path) -> Result<PathBuf, String> {
-    let handle = connect(workspace, space)?;
-    let writer = handle.lock()?;
-    writer
-        .disk
-        .archive(parent, &writer.index)
-        .map_err(|_| ERROR.into())
 }
 
 fn connect(workspace: &Path, space: &SpaceKey) -> Result<Handle, String> {
@@ -203,6 +195,8 @@ struct Index {
     restart: restart::History,
     #[serde(skip)]
     choices: Choices,
+    #[serde(skip)]
+    spent: Vec<crate::modules::agent_usage::Reply>,
     revision: u64,
     generation: u64,
     #[serde(skip)]

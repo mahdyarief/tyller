@@ -120,6 +120,7 @@ export function providerName(provider: string) {
   if (id === "claude") return "Claude";
   if (id === "codex") return "Codex";
   if (id === "agy") return "agy";
+  if (id === "commandcode") return "CommandCode";
   return provider;
 }
 

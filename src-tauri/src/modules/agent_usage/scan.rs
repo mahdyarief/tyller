@@ -49,6 +49,8 @@ pub(super) struct Target {
     session: String,
     hashed: String,
     owner: ledger::Owner,
+    /// The worker's own folder, or the workspace root.
+    root: PathBuf,
     /// Cursor key and path of each log still to read, the session's own last.
     files: Vec<(String, PathBuf)>,
     /// The session's own log exists.
@@ -76,10 +78,14 @@ pub(super) fn scan_targets(
             continue;
         };
         let key = ledger::owner_key(&provider, &hashed);
-        let owner = match unread.get(&key) {
+        let mut owner = match unread.get(&key) {
             Some(known) if binding.pane.is_none() && binding.worker.is_none() => (*known).clone(),
             _ => owner_of(binding),
         };
+        if owner.folder.is_none() {
+            // After a restart the pane no longer tells its worker.
+            owner.folder = unread.get(&key).and_then(|known| known.folder.clone());
+        }
         if !held.insert(key) || binding.shared {
             continue;
         }
@@ -96,7 +102,15 @@ pub(super) fn scan_targets(
         }
     }
     for (provider, wanted) in lost {
-        let mut found = adapters::find_sessions(provider, home, root, &wanted);
+        let folder = |hashed: &&str| {
+            let owner = unread.get(&ledger::owner_key(provider, hashed))?;
+            owner.folder.as_deref().map(Path::new)
+        };
+        let roots: BTreeSet<&Path> = wanted.iter().filter_map(folder).chain([root]).collect();
+        let mut found = BTreeMap::new();
+        for root in roots {
+            found.extend(adapters::find_sessions(provider, home, root, &wanted));
+        }
         for hashed in wanted {
             let session = found.remove(hashed).unwrap_or_default();
             let owner = unread
@@ -128,7 +142,8 @@ fn target(
 ) -> Target {
     let mut files = Vec::new();
     let mut more = false;
-    let own = adapters::discover(&provider, home, root, &session);
+    let root = owner.folder.as_ref().map_or(root.into(), PathBuf::from);
+    let own = adapters::discover(&provider, home, &root, &session);
     let found = own.is_some();
     if let Some(own) = own {
         let cursor = ledger::cursor_key(&provider, &session);
@@ -145,6 +160,7 @@ fn target(
         session,
         hashed,
         owner,
+        root,
         files,
         found,
         more,
@@ -161,7 +177,6 @@ pub(super) struct Piece {
 pub(super) fn scan_piece(
     ledger: &mut ledger::Ledger,
     ledger_path: &Path,
-    root: &Path,
     targets: &mut Vec<Target>,
     limit: u64,
     now: u64,
@@ -177,7 +192,6 @@ pub(super) fn scan_piece(
             let (read, done) = scan_file(
                 ledger,
                 ledger_path,
-                root,
                 target,
                 file,
                 &key,
@@ -219,7 +233,6 @@ pub(super) fn scan_piece(
 fn scan_file(
     ledger: &mut ledger::Ledger,
     ledger_path: &Path,
-    root: &Path,
     target: &Target,
     path: &Path,
     key: &str,
@@ -231,6 +244,7 @@ fn scan_file(
         session,
         hashed,
         owner,
+        root,
         ..
     } = target;
     let Ok(meta) = fs::symlink_metadata(path) else {

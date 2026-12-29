@@ -486,5 +486,5 @@ fn client_shape_auth_unknown_by_default() {
     let missing = client("codex", None, Some(false), None);
     assert_eq!(missing["installed"], json!(false));
     assert_eq!(missing["version"], Value::Null);
-    assert_eq!(fallback().len(), 3);
+    assert_eq!(fallback().len(), PROVIDERS.len());
 }

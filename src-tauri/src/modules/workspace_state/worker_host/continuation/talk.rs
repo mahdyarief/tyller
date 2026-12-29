@@ -58,6 +58,9 @@ pub(in super::super) struct Talk {
 }
 
 impl Talk {
+    pub(in super::super) fn folder(&self) -> &str {
+        &self.root
+    }
     pub(in super::super) fn new(root: &str, ended: Ended) -> Self {
         Self {
             root: root.into(),

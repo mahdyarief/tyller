@@ -206,6 +206,13 @@ pub(super) fn estimate(
     u64::try_from(total / 1_000_000).ok()
 }
 
+/// Whether the price of `prompt` tokens depends on how many requests they were.
+fn depends_on_requests(model: &str, prompt: u64) -> bool {
+    let rate = RATES.iter().find(|r| r.model == base_name(model));
+    rate.and_then(|r| r.above.as_ref())
+        .is_some_and(|(limit, _)| prompt > *limit)
+}
+
 /// Adds `estimatedCostMicros` and `rateVersion` to a serialized ledger row.
 pub(super) fn annotate(row: &mut Value) {
     let Some(obj) = row.as_object_mut() else {
@@ -213,11 +220,14 @@ pub(super) fn annotate(row: &mut Value) {
     };
     let field = |key: &str| obj.get(key).and_then(Value::as_u64);
     let count = |key: &str| field(key).unwrap_or(0);
-    let estimate = if field("costMicros").is_some() {
+    let model = obj.get("model").and_then(Value::as_str).unwrap_or("");
+    let prompt = count("input") + count("cacheRead") + count("cacheWrite");
+    let unclear = obj.contains_key("wholeReply") && depends_on_requests(model, prompt);
+    let estimate = if field("costMicros").is_some() || unclear {
         None
     } else {
         estimate(
-            obj.get("model").and_then(Value::as_str).unwrap_or(""),
+            model,
             count("input"),
             count("output"),
             count("cacheRead"),
@@ -287,6 +297,21 @@ mod tests {
     fn cache_write_of_unknown_duration_yields_none() {
         assert_eq!(estimate("claude-sonnet-4-5", 0, 0, 0, 100, None), None);
         assert_eq!(estimate("gpt-5-codex", 0, 0, 0, 100, None), None);
+    }
+
+    #[test]
+    fn a_reply_of_several_requests_gets_no_guess_above_the_long_prompt_limit() {
+        let cost = |input: u64, whole: bool| {
+            let mut row = json!({"model": "gpt-6.3-astra", "input": input, "output": 0});
+            if whole {
+                row["wholeReply"] = json!(true);
+            }
+            annotate(&mut row);
+            row["estimatedCostMicros"].clone()
+        };
+        assert_eq!(cost(100_000, true), json!(800_000));
+        assert_eq!(cost(300_000, true), Value::Null);
+        assert_eq!(cost(300_000, false), json!(4_800_000));
     }
 
     #[test]

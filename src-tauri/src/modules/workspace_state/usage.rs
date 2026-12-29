@@ -1,5 +1,6 @@
 //! Local-only usage dashboard host: private per-workspace ledger next to the
 //! team store, bound to live terminal session refs and worker runs.
+use super::coordinator_bot::SpaceKey;
 use super::worker_host::{Caller, Workers};
 use super::{workspace_app, WorkspaceService};
 use crate::modules::agent_usage::{execute_at as run_ledger, Binding};
@@ -55,6 +56,7 @@ struct Auth {
 
 struct Plan {
     path: PathBuf,
+    workspace: PathBuf,
     root: PathBuf,
     bindings: Vec<Binding>,
     show_quota: bool,
@@ -173,9 +175,11 @@ fn leaf_changes(
         };
         let worker = workers.run_for_pty(space_id, pty_id);
         let worker_name = worker.as_deref().and_then(|run| workers.run_name(run));
+        let folder = worker.as_deref().and_then(|run| workers.run_folder(run));
         let binding = Binding {
             worker,
             worker_name,
+            folder,
             ..leaf
         };
         let action = if ambiguous(&all, space_id, &binding) {
@@ -253,6 +257,7 @@ pub(super) fn replace_leaf_session(
                     binding: Binding {
                         worker: None,
                         worker_name: None,
+                        folder: None,
                         host: None,
                         pane: None,
                         ..change.binding.clone()
@@ -291,6 +296,33 @@ pub(super) fn record_changes(mut changes: Vec<LeafChange>) {
     });
 }
 
+fn record_replies(workspace: &Path, space: &SpaceKey) -> Result<(), String> {
+    let path = ledger_path(workspace, &space.id, &space.root)?;
+    if !should_finish(&path) {
+        return Ok(());
+    }
+    let replies = super::coordinator_bot::spent(workspace, space)?;
+    crate::modules::agent_usage::record_replies(&path, &replies, change_time())
+}
+
+/// Record what the chat Coordinator spent, in the background.
+pub(super) fn record_chat(app: &AppHandle, space: &SpaceKey) {
+    let (app, space) = (app.clone(), space.clone());
+    tauri::async_runtime::spawn(async move {
+        let _ = fs::blocking(move || {
+            let service = app.state::<WorkspaceService>();
+            let recorded = service
+                .with_session(|session| Ok(session.path.clone()))
+                .and_then(|workspace| record_replies(&workspace, &space));
+            if let Err(e) = recorded {
+                log::warn!("usage of the Coordinator not recorded: {e}");
+            }
+            Ok(())
+        })
+        .await;
+    });
+}
+
 /// Time of a leaf change in the ledger's clock. Never repeats, so two changes
 /// in one millisecond keep their order. Call it under the session lock.
 pub(super) fn change_time() -> u64 {
@@ -319,6 +351,7 @@ fn execute_request<R: tauri::Runtime>(
         let bindings = collect_bindings(&session.model, &request.space_id, &host);
         Ok(Plan {
             path,
+            workspace: session.path.clone(),
             root: PathBuf::from(root),
             bindings,
             show_quota: auth.show_quota,
@@ -326,6 +359,16 @@ fn execute_request<R: tauri::Runtime>(
         })
     })?;
     // The session lock is released for disk IO.
+    if matches!(request.action, Action::Read | Action::Refresh) {
+        // Also what was spent before this was recorded at the end of a reply.
+        let space = SpaceKey {
+            id: request.space_id.clone(),
+            root: plan.root.to_string_lossy().into_owned(),
+        };
+        if let Err(e) = record_replies(&plan.workspace, &space) {
+            log::warn!("usage of the Coordinator not recorded: {e}");
+        }
+    }
     let result = run_ledger(
         &plan.path,
         &plan.root,

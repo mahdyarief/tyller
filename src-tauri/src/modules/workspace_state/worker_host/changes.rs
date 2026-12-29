@@ -307,6 +307,14 @@ impl Workers {
             .cloned()
     }
 
+    /// The folder the run works in, which can be its own worktree.
+    pub(in super::super) fn run_folder(&self, run: &str) -> Option<String> {
+        let past = || self.exited.iter().find(|p| p.run == run).map(|p| &p.talk);
+        let talk = self.live.get(run).map(|r| &r.talk).or_else(past)?;
+        let folder = talk.folder();
+        (!folder.is_empty()).then(|| folder.to_owned())
+    }
+
     pub(super) fn take_over(
         &mut self,
         view: &HostView,

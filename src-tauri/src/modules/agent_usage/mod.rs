@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 mod adapters;
+mod chat;
 mod inventory;
 mod ledger;
 mod quota;
@@ -15,6 +16,7 @@ mod rate;
 mod scan;
 mod time;
 
+pub(crate) use chat::{record_replies, Reply};
 use scan::{scan_piece, scan_targets, Target};
 pub(crate) use time::opaque;
 pub(crate) use time::timestamp_ms;
@@ -60,6 +62,8 @@ pub(crate) struct Binding {
     pub session: String,
     pub worker: Option<String>,
     pub worker_name: Option<String>,
+    /// Where the worker runs. Its own worktree is outside the workspace root.
+    pub folder: Option<String>,
     pub host: Option<String>,
     pub pane: Option<String>,
     /// Also live in another space or under another worker: held, but its
@@ -149,6 +153,7 @@ fn owner_of(binding: &Binding) -> ledger::Owner {
     ledger::Owner {
         worker: binding.worker.clone(),
         worker_name: binding.worker_name.clone(),
+        folder: binding.folder.clone(),
         host: binding.host.clone(),
         pane: binding.pane.clone(),
     }
@@ -221,14 +226,7 @@ fn execute_inner(
         }
         let mut unfinished = false;
         if let (Some(targets), Some(_)) = (&mut targets, ledger.enabled_since) {
-            let piece = scan_piece(
-                &mut ledger,
-                path,
-                root,
-                targets,
-                left.min(SCAN_PIECE_BYTES),
-                now,
-            );
+            let piece = scan_piece(&mut ledger, path, targets, left.min(SCAN_PIECE_BYTES), now);
             left = left.saturating_sub(piece.read);
             save |= piece.changed;
             unfinished = !targets.is_empty();
