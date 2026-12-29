@@ -12,8 +12,14 @@ impl Host for AppHandle {
     ) -> Result<(), String> {
         super::super::super::worker_host::answer_task(self, c, id, revision, text, close, prepare)
     }
-    fn track(&self, c: &Context, request: &str, since: u64) -> Result<u32, String> {
-        super::super::super::worker_host::track_request(self, c, request, since)
+    fn track(
+        &self,
+        c: &Context,
+        request: &str,
+        since: u64,
+        named: Option<u64>,
+    ) -> Result<u32, String> {
+        super::super::super::worker_host::track_request(self, c, request, since, named)
     }
     #[cfg(unix)]
     fn bridge_available(&self) -> bool {

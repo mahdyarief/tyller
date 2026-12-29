@@ -337,7 +337,13 @@ A worker whose prompt the person pastes answers `agent_spawn` and `agent_assign`
 with `status: "waiting_paste"`, the whole `prompt` and `advice`. Assigning the same
 task again before the paste replaces that prompt and starts nothing. The task card
 has the prompt with a copy button, and `Mark as reported` for a worker that never
-reports by itself. A start that failed says why in `advice`.
+reports by itself.
+
+A start that failed answers `status: "failed"` with its `task` and says why in
+`advice`. The task stays open: `agent_spawn` with the same `task`, also with the same
+`requestId` and a corrected body, or `agent_assign` with the name of that worker
+starts it again. A Space that is a folder inside a Git repository needs
+`placement: "shared"`.
 
 After a worker's process has exited, its coordinator can still name it in
 `agent_assign` and `task_create`, but in no other operation. The host keeps the

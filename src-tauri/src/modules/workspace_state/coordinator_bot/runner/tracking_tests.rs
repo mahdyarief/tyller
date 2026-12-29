@@ -50,7 +50,10 @@ fn work_is_told_from_questions() {
 }
 
 /// The answer of the fake host. The words of the request choose it.
-pub(in super::super) fn track(request: &str) -> Result<u32, String> {
+pub(in super::super) fn track(request: &str, named: Option<u64>) -> Result<u32, String> {
+    if let Some(task) = named {
+        return Ok(task as u32);
+    }
     match request {
         "fix when full" => Err("queue_full".into()),
         "fix without rights" => Err("not granted".into()),
@@ -163,4 +166,29 @@ fn a_receipt_binds_the_turn_to_its_task_across_pages() {
     )
     .unwrap();
     assert_eq!(w.task_of(&turn, 1).unwrap(), Some(7));
+}
+
+#[test]
+fn a_refused_call_still_names_the_task_the_turn_was_about() {
+    let (slot, send) = setup_with(vec![], Outcome::Interrupted);
+    let turn = send("lanjut P2");
+    wait_for("turn to end", || {
+        !slot.lock().unwrap().as_ref().unwrap().scheduled
+    });
+    let mut guard = slot.lock().unwrap();
+    let w = guard.as_mut().unwrap();
+    for (operation, expected) in [
+        ("agent_spawn worker p2", None),
+        ("task_create child of task #3", None),
+        ("agent_assign task #8", Some(8)),
+    ] {
+        let item = ChatItem::EffectEnded {
+            operation: operation.into(),
+            success: false,
+            receipt: None,
+        };
+        w.append(Some(&turn), item, Durability::Sync).unwrap();
+        assert_eq!(w.find_task(&turn, 1, named_task).unwrap(), expected);
+        assert_eq!(w.task_of(&turn, 1).unwrap(), None);
+    }
 }

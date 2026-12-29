@@ -35,6 +35,43 @@ pub(in super::super) fn coordinator_for_caller<'a>(
     Ok(c)
 }
 
+/// A worker that never started has no tab or conversation to go on with, so its
+/// next task is a new start of the same agent.
+pub(in super::super) fn start_again(
+    args: &Value,
+    space: &str,
+    live: &HashMap<String, Live>,
+    exited: &[continuation::Past],
+    tasks: &tasks::Tasks,
+    lists: &tasks::TaskLists,
+) -> Option<Value> {
+    let name = args["name"].as_str()?;
+    if live.values().any(|r| r.space == space && r.name == name)
+        || exited.iter().any(|p| p.space == space && p.name == name)
+    {
+        return None;
+    }
+    let last = tasks.finished(space).iter().find(|t| t.tab_name == name)?;
+    // Only a failed start ends in the moment it began.
+    if last.state != "failed" || last.checkout.is_some() || last.started_at != last.ended_at {
+        return None;
+    }
+    let mut request = args.clone();
+    request["provider"] = json!(last.provider);
+    request["newWorker"] = json!(true);
+    for (key, value) in [("model", &last.model), ("role", &last.role)] {
+        if let Some(value) = value {
+            request[key] = json!(value);
+        }
+    }
+    if args.get("task").is_none() {
+        if let Some(task) = lists.run_task(space, &last.task_id) {
+            request["task"] = json!(task);
+        }
+    }
+    Some(request)
+}
+
 /// The next task reuses what the owner approved for this run, role or not.
 pub(super) fn follow_up(run: &continuation::Past, op: &str, args: &Value, name: &str) -> Value {
     let mut request = args.clone();

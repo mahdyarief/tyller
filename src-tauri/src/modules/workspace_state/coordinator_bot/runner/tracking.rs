@@ -184,7 +184,8 @@ impl Writer {
         if !accepted(&text, reply, work, interrupted) {
             return Ok(());
         }
-        let result = host.track(&job.context, &text, record.timestamp_ms);
+        let named = self.find_task(turn, record.seq, named_task)?;
+        let result = host.track(&job.context, &text, record.timestamp_ms, named);
         let receipt = match &result {
             Ok(task) => serde_json::json!({"task": task, "auto": true}),
             Err(error) => serde_json::json!({"untracked": refusal(error)}),
@@ -245,7 +246,8 @@ impl Writer {
         {
             return Ok(());
         }
-        let Err(error) = host.track(&c, &text, record.timestamp_ms) else {
+        let named = self.find_task(turn, record.seq, named_task)?;
+        let Err(error) = host.track(&c, &text, record.timestamp_ms, named) else {
             return Ok(());
         };
         let summary = match refusal(&error) {
@@ -298,6 +300,16 @@ impl Writer {
     }
 
     fn task_of(&self, turn: &str, first: u64) -> Result<Option<u64>, String> {
+        self.find_task(turn, first, bound_task)
+    }
+
+    /// The last task that a record of this turn tells.
+    fn find_task(
+        &self,
+        turn: &str,
+        first: u64,
+        read: fn(&ChatRecord) -> Option<u64>,
+    ) -> Result<Option<u64>, String> {
         let mut before = None;
         loop {
             let page = self.journal.page(before)?;
@@ -306,7 +318,7 @@ impl Writer {
                 .iter()
                 .rev()
                 .filter(|r| r.turn.as_deref() == Some(turn))
-                .find_map(bound_task);
+                .find_map(read);
             if task.is_some() {
                 return Ok(task);
             }
@@ -328,6 +340,15 @@ fn bound_task(record: &ChatRecord) -> Option<u64> {
         return None;
     };
     serde_json::from_str::<serde_json::Value>(receipt).ok()?["task"].as_u64()
+}
+
+/// The task a tool call was for, also when it was refused.
+fn named_task(record: &ChatRecord) -> Option<u64> {
+    let ChatItem::EffectEnded { operation, .. } = &record.item else {
+        return None;
+    };
+    let (_, target) = operation.split_once(' ')?;
+    target.strip_prefix("task #")?.parse().ok()
 }
 
 #[cfg(test)]
