@@ -103,6 +103,15 @@ const TONES = { needs_you: "plain", failed: "failed", none: "dim" } as const;
 export function TaskItemRow(props: TaskItemRowProps) {
   const rowState: ReturnType<typeof createTaskItemRow> = createTaskItemRow(props);
   const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, reportText, artifactPath, lastFinished, waitingBrief, reach } = rowState;
+  const heading = () => (
+    <strong
+      data-task-title
+      class={`w-full text-[13px] [overflow-wrap:anywhere] ${rowState.closed() ? "font-medium" : "font-semibold"} ${props.opened ? "" : "line-clamp-2"}`}
+      title={title()}
+    >
+      {title()}
+    </strong>
+  );
 
   return (
     <article
@@ -116,20 +125,16 @@ export function TaskItemRow(props: TaskItemRowProps) {
       } ${EDGES[rowState.accent() ?? "none"]}`}
     >
       <div class="agents-task-head min-w-0">
-        <button
-          type="button"
-          class="agents-task-title flex flex-col"
-          aria-expanded={props.opened ? "true" : "false"}
-          onClick={() => props.onToggleOpened?.()}
-        >
-          <strong
-            data-task-title
-            class={`w-full text-[13px] [overflow-wrap:anywhere] ${rowState.closed() ? "font-medium" : "font-semibold"} ${props.opened ? "" : "line-clamp-2"}`}
-            title={title()}
+        <Show when={rowState.hasDetail()} fallback={<div class="agents-task-title flex flex-col">{heading()}</div>}>
+          <button
+            type="button"
+            class="agents-task-title flex flex-col"
+            aria-expanded={props.opened ? "true" : "false"}
+            onClick={() => props.onToggleOpened?.()}
           >
-            {title()}
-          </strong>
-        </button>
+            {heading()}
+          </button>
+        </Show>
         <div class="flex items-start gap-1">
           <Show
             when={session.catalog()?.canSetStatus === true}
@@ -277,7 +282,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       </Show>
       <ConfirmStop small session={session} target={stopTarget()} />
       <Show when={props.opened}>
-        <div class="flex min-w-0 flex-col gap-2">
+        <div class="flex min-w-0 flex-col gap-2 empty:hidden">
           <Show when={!asking() && reportText()}>
             {(report) => (
               <div class="flex min-w-0 flex-col border-l-2 border-koma-border pl-2">

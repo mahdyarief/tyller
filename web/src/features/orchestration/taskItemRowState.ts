@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, useContext } from "solid-js";
 import { agentName } from "./AgentSelect";
 import { reviewing } from "./ApprovalBar";
 import { approvalLabel, MAX_WORKERS } from "./approveGroup";
@@ -11,6 +11,7 @@ import { copyBrief, taskLiveRun } from "./TaskItemRow";
 import type { Step } from "./TaskLines";
 import type { TaskRowData } from "./TaskRowModel";
 import { createMinuteClock, formatTaskTime, isTypingPaste, pasteStateLine, reachNotice, taskAttempts } from "./TaskRowModel";
+import { mainLinks } from "./taskLinks";
 import { taskNextAction } from "./taskListState";
 import { askNote } from "./taskReviews";
 import { canFollowUp } from "./WorkerHandoff";
@@ -383,6 +384,46 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     props.onOpen?.();
   }
 
+  const checkoutWarning = () => {
+    const value = checkout();
+    return !!(value?.dirty || value?.lowDisk || value?.history?.length);
+  };
+  // A title or reason that does not fit is only whole in the open card.
+  const [cut, setCut] = createSignal(false);
+  const measure = () => {
+    if (props.opened || !rowRef) return;
+    setCut([...rowRef.querySelectorAll("[data-task-title], [data-task-note] > .truncate")]
+      .some((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1));
+  };
+  createEffect(() => [title(), reasons()[0], step()?.label, pill(), props.opened], measure);
+  onSettled(() => {
+    if (!rowRef || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(rowRef);
+    return () => observer.disconnect();
+  });
+  /** Whether the open card shows more than the closed one. Each part that only an open card has is listed here. */
+  const hasDetail = createMemo(() => {
+    const { doneMeans, links = [], decision, runs = [] } = task();
+    const run = newest();
+    const { current, history } = taskAttempts(runs, session.runs(), session.catalog()?.finished ?? [], true);
+    return [
+      cut(),
+      // What the action is for is also in its tooltip and in More.
+      reasons().filter((text) => text !== step()?.why && text !== nextAction()?.text).length > 1,
+      doneMeans,
+      links.length > mainLinks(links).length,
+      checkoutLine() && !checkoutWarning(),
+      !asking() && reportText(),
+      run?.status === "waiting_paste" && run.brief,
+      artifactPath(),
+      run?.messages?.length,
+      current && (current.conversation || current.retryOf || (current.run && current.updatedAt !== undefined)),
+      decision?.answer,
+      history.length,
+    ].some(Boolean);
+  });
+
   const [statusMenuOpen, setStatusMenuOpen] = createSignal(false);
   const [moreMenuOpen, setMoreMenuOpen] = createSignal(false);
   createEffect(
@@ -423,10 +464,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     canContinue,
     rowData,
     attempts,
-    checkoutWarning: () => {
-      const value = checkout();
-      return !!(value?.dirty || value?.lowDisk || value?.history?.length);
-    },
+    checkoutWarning,
+    hasDetail,
     checkout,
     checkoutLine,
     accent,
