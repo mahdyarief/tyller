@@ -1657,3 +1657,49 @@ fn old_file_at_byte_limit_loads_and_oversize_changes_are_atomic() {
     assert!(create_with_criteria(&mut loaded, "B", "", "x", 3).is_err());
     assert_eq!(loaded, list);
 }
+
+#[test]
+fn an_agent_adds_links_that_stay_bounded_and_move_no_retention() {
+    let mut list = TaskList::new();
+    let id = create(&mut list, "Task", "", 1).unwrap().id;
+    let mut add = |links: &[&str]| {
+        let revision = list.task(id).unwrap().revision;
+        let change = Change {
+            links: links.iter().map(|link| (*link).to_owned()).collect(),
+            ..Change::default()
+        };
+        agent_update(&mut list, id, revision, change, WorkerView::default(), 2)
+            .map(|update| (update.changed, update.task.links))
+    };
+    assert_eq!(
+        add(&["983618b", "#12"]).unwrap(),
+        (true, vec!["983618b".into(), "#12".into()])
+    );
+    // The same commit with its whole address takes the place of the short hash.
+    let whole = "https://github.com/o/r/commit/983618b0c1";
+    assert_eq!(add(&[whole]).unwrap().1, [whole, "#12"]);
+    assert!(!add(&["983618b", "#12"]).unwrap().0);
+    for bad in [
+        "https://example.com",
+        "983618b on main",
+        "javascript:alert(1)",
+    ] {
+        assert_eq!(add(&["#13", bad]).unwrap_err().code, "invalid_input");
+    }
+    let many: Vec<String> = (100..109).map(|n| format!("#{n}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let links = add(&many).unwrap().1;
+    assert_eq!(
+        (links.len(), links[0].as_str(), links[9].as_str()),
+        (10, "#12", "#108")
+    );
+
+    let before = list.task(id).unwrap().clone();
+    assert!(found_commits(&mut list, id, "work", &["1234567".into()]));
+    let after = list.task(id).unwrap();
+    assert_eq!(after.branch.as_deref(), Some("work"));
+    assert_eq!(
+        (after.revision, after.updated_at),
+        (before.revision, before.updated_at)
+    );
+}

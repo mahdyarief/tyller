@@ -24,7 +24,8 @@ pub(super) fn optional(op: &str) -> Value {
             "name": text(64), "title": title(), "brief": text(8192), "doneMeans": note(), "note": note()
         }),
         "task_update" => json!({
-            "status": task_status(), "doneMeans": note(), "note": note(), "title": title()
+            "status": task_status(), "doneMeans": note(), "note": note(), "title": title(),
+            "links": links()
         }),
         "task_list" => json!({ "after": after() }),
         "task_send" => json!({"questionRevision":revision()}),

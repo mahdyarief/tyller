@@ -103,6 +103,21 @@ impl TaskLists {
         task_list::walk(&s.path, &s.list, before, enough, keep).map_err(|_| "unavailable".into())
     }
 
+    pub(in super::super) fn found_commits(
+        &mut self,
+        space: &str,
+        id: u32,
+        branch: &str,
+        commits: &[String],
+    ) -> bool {
+        let Some(s) = self.spaces.get_mut(space) else {
+            return false;
+        };
+        let changed = task_list::found_commits(&mut s.list, id, branch, commits);
+        s.dirty |= changed;
+        changed
+    }
+
     /// Adds planned tasks of the person: all of them, on disk, or none.
     pub(in super::super) fn import(
         &mut self,

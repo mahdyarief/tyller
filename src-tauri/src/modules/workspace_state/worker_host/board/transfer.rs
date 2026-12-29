@@ -37,6 +37,7 @@ impl Workers {
                     "status": t.status.as_str(),
                     "createdAt": t.created_at,
                     "updatedAt": t.updated_at,
+                    "links": t.links,
                 })
             })
             .collect();

@@ -447,6 +447,8 @@ struct SpaceTasks {
 pub(super) struct TaskLists {
     spaces: HashMap<String, SpaceTasks>,
     blocked: HashSet<String>,
+    /// Runs that reported or ended, whose commits were not looked for yet.
+    pub(super) reported: Vec<(String, u32, String)>,
 }
 
 #[cfg(test)]

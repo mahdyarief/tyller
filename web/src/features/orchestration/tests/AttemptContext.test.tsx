@@ -17,6 +17,7 @@ function mount(ids: string[], canOpen = false, conversation = "continues") {
   const [space, changeSpace] = createSignal("A");
   const send = vi.fn(async () => ({}));
   const session = {
+    worktreeRoot: () => undefined,
     runs: () => [
       {
         runId: "second",

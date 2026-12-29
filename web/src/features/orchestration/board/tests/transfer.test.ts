@@ -27,6 +27,7 @@ const tasks: TransferTask[] = texts.map((title, at) => ({
   status: "done",
   createdAt: 0,
   updatedAt: 1_700_000_000_000,
+  links: ["#1", "983618b"],
 }));
 const pairs = tasks.map(({ title, note }) => [title, note]);
 
@@ -44,9 +45,9 @@ it("leaves no cell that a spreadsheet would run", () => {
     expect(unescapeCell(escapeCell(text))).toBe(text);
   }
   const [head, ...lines] = writeTasks("csv", [{ space, tasks }]).split("\r\n");
-  expect(head).toBe("\uFEFFversion,space_id,space_name,task_id,title,note,status,created_at,updated_at");
+  expect(head).toBe("\uFEFFversion,space_id,space_name,task_id,title,note,status,created_at,updated_at,links");
   expect(lines[0]).toBe(
-    `1,a,"'=Alpha, ""one""",1,Plain, padded ,done,1970-01-01T00:00:00.000Z,2023-11-14T22:13:20.000Z`,
+    `1,a,"'=Alpha, ""one""",1,Plain, padded ,done,1970-01-01T00:00:00.000Z,2023-11-14T22:13:20.000Z,#1 983618b`,
   );
 });
 

@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 import { ScrollArea } from "@/ui/scroll-area";
 import { createEffect, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { agentName } from "../AgentSelect";
+import { TaskLinks } from "../TaskLinks";
 import { formatTaskTime } from "../TaskRowModel";
 import type { OlderCards } from "./boardOlder";
 import {
@@ -106,6 +107,7 @@ function Card(props: {
             </Show>
           </p>
         </Show>
+        <TaskLinks task={task()} folder={props.card.space.folder} />
         <div class="flex min-w-0 items-center gap-1.5">
           <span
             data-tone={task().attention}

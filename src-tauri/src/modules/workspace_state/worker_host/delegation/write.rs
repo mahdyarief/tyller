@@ -190,6 +190,12 @@ pub(super) fn apply(
                     note: args["note"].as_str().map(str::to_owned),
                     done_means: args["doneMeans"].as_str().map(str::to_owned),
                     status,
+                    links: args
+                        .get("links")
+                        .map(|links| serde_json::from_value(links.clone()))
+                        .transpose()
+                        .map_err(|_| "invalid_params")?
+                        .unwrap_or_default(),
                     ..Default::default()
                 };
                 if pane.is_none() {

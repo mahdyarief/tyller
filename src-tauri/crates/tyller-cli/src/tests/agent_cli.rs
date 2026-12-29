@@ -478,6 +478,7 @@ fn every_form_in_the_help_is_accepted() {
             .split_whitespace()
             .map(|word| match word {
                 "<n>" | "<1-600>" => "3".to_owned(),
+                "<JSON-array>" => "[\"983618b\"]".to_owned(),
                 word => word
                     .split('|')
                     .next()

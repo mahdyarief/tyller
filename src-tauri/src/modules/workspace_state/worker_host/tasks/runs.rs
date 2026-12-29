@@ -30,6 +30,15 @@ impl TaskLists {
         if !self.spaces.contains_key(space) {
             let _ = self.space_mut(space);
         }
+        let ended = match &event {
+            WorkerEvent::ReportedDone { run }
+            | WorkerEvent::Failed { run, .. }
+            | WorkerEvent::Stopped { run, .. }
+            | WorkerEvent::Ended { run, .. } => Some(run.clone()),
+            _ => None,
+        };
+        self.reported
+            .extend(ended.map(|run| (space.to_owned(), id, run)));
         let s = self.space_mut(space);
         let update = task_list::worker_event(&mut s.list, id, event, coordinator_live, now)?;
         if update.changed {

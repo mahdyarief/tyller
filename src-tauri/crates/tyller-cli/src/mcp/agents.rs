@@ -82,6 +82,16 @@ fn note() -> Value {
     })
 }
 
+fn links() -> Value {
+    json!({
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "items": text(300),
+        "description": "Commits and pull requests of this task, added to those it has: a commit hash, #12, or the https address when it is in another repository.",
+    })
+}
+
 fn done_means() -> Value {
     json!({
         "type": "string",
@@ -195,13 +205,14 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["requestId"]),
         ),
         "task_update" => (
-            "Update one task by number at its current revision with at least one of status, note, doneMeans or title. Use empty doneMeans to clear the criteria. Use status to say where the work is and when it needs the person. A stale revision answers stale_context with the current task as {task, revision, status}.",
+            "Update one task by number at its current revision with at least one of status, note, doneMeans, title or links. Use empty doneMeans to clear the criteria. Use status to say where the work is and when it needs the person. A stale revision answers stale_context with the current task as {task, revision, status}.",
             json!({
                 "task": task_number(),
                 "revision": revision(),
                 "status": task_status(),
                 "doneMeans": note(), "note": note(),
                 "title": title(),
+                "links": links(),
             }),
             json!(["task", "revision"]),
         ),

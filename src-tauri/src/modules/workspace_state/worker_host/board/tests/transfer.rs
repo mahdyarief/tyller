@@ -39,7 +39,15 @@ fn an_export_has_every_task_once_from_the_list_and_the_archive() {
     let fields: Vec<_> = all[0].as_object().unwrap().keys().cloned().collect();
     assert_eq!(
         fields,
-        ["createdAt", "id", "note", "status", "title", "updatedAt"],
+        [
+            "createdAt",
+            "id",
+            "links",
+            "note",
+            "status",
+            "title",
+            "updatedAt"
+        ],
         "no runs, reports or chat leave"
     );
     assert_eq!(
@@ -169,4 +177,44 @@ fn an_import_needs_assign_and_an_export_only_reads() {
         })
         .collect();
     assert!(host.import_tasks(&host_view(&scope), &many, false).is_err());
+}
+
+#[test]
+fn links_and_the_branch_survive_the_archive_and_the_links_the_export() {
+    let (mut host, dir) = two_spaces();
+    host.tasklists.create("a", "T1", "", 1).unwrap();
+    let found = ["https://github.com/o/r/commit/983618b".to_owned()];
+    assert!(host.tasklists.found_commits("a", 1, "work", &found));
+    finish(&mut host, 1);
+    for id in 2..=60 {
+        host.tasklists.create("a", "Task", "", 1).unwrap();
+        finish(&mut host, id);
+    }
+    let host = Mutex::new(host);
+    tasks::flush_tasks(&host);
+    // The list leaves out what is in a page from its next change on.
+    host.lock()
+        .unwrap()
+        .tasklists
+        .create("a", "More", "", 1)
+        .unwrap();
+    tasks::flush_tasks(&host);
+    let mut host = Workers::default();
+    load(&mut host, dir.path(), "a");
+    let scope = scope("a");
+    let view = host_view(&scope);
+    assert!(
+        host.tasklists.task("a", 1).is_none(),
+        "it is in the archive"
+    );
+    let older = host.closed_tasks(&view, None).unwrap();
+    let last = older["closed"].as_array().unwrap().last().unwrap();
+    assert_eq!(
+        (&last["links"], &last["branch"]),
+        (&json!(found), &json!("work"))
+    );
+    assert_eq!(
+        exported(&host, &view).last().unwrap()["links"],
+        json!(found)
+    );
 }

@@ -348,6 +348,8 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             parent_task: None,
             decision: None,
             checked: false,
+            links: Vec::new(),
+            branch: None,
         });
         added += 1;
     }

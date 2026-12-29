@@ -27,6 +27,7 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}) {
     setOpened(true);
   });
   const session = {
+    worktreeRoot: () => undefined,
     props: { focus },
     catalog: () => catalog,
     runs: () => catalog.runs ?? [],

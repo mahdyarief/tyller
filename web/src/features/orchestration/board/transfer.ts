@@ -14,6 +14,7 @@ const COLUMNS = [
   "status",
   "created_at",
   "updated_at",
+  "links",
 ] as const;
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -52,6 +53,7 @@ export function writeTasks(format: TransferFormat, spaces: readonly ExportedSpac
           status: task.status,
           createdAt: iso(task.createdAt),
           updatedAt: iso(task.updatedAt),
+          links: task.links ?? [],
         })),
       },
       null,
@@ -68,6 +70,7 @@ export function writeTasks(format: TransferFormat, spaces: readonly ExportedSpac
       task.status,
       iso(task.createdAt),
       iso(task.updatedAt),
+      (task.links ?? []).join(" "),
     ]
       .map((cell) => quote(escapeCell(cell)))
       .join(","),

@@ -211,6 +211,9 @@ export type TaskItem = {
   setBy?: string;
   revision: number;
   runs?: string[];
+  /** Commits and pull requests, the newest last. */
+  links?: string[];
+  branch?: string;
   reason?: TaskReason;
   createdAt?: number;
   updatedAt?: number;

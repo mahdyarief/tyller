@@ -9,11 +9,13 @@ pub use archive::*;
 pub use create::*;
 pub use decisions::*;
 mod events;
+mod links;
 mod retention;
 mod store;
 mod text;
 
 pub use events::*;
+pub use links::*;
 pub use retention::*;
 pub use store::*;
 pub use text::*;
@@ -126,6 +128,12 @@ pub struct Task {
     pub decision: Option<Decision>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub checked: bool,
+    /// Commits and pull requests, the newest last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
+    /// Where its newest worker committed, for finding the pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -223,6 +231,8 @@ pub struct Change {
     pub status: Option<Status>,
     pub ask: Option<Decision>,
     pub checked: bool,
+    /// Added to those that the task has.
+    pub links: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -346,7 +356,10 @@ fn apply_change(
     if status == Status::NeedsYou && note.trim().is_empty() && !person {
         return Err(TaskError::new("note_required", "needs you requires a note"));
     }
-    let same_text = title == old.title && note == old.note && done_means == old.done_means;
+    let mut links = old.links.clone();
+    let linked = add_links(&mut links, &change.links)?;
+    let same_text =
+        !linked && title == old.title && note == old.note && done_means == old.done_means;
     if same_text && status == old.status && change.ask.is_none() && !change.checked {
         return Ok(None);
     }
@@ -360,6 +373,7 @@ fn apply_change(
         title,
         note,
         done_means,
+        links,
         status,
         set_by,
         revision: old.revision.saturating_add(1),

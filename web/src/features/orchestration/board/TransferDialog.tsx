@@ -153,7 +153,7 @@ export default function TransferDialog(props: {
                     {(group, at) => (
                       <li class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <span class="min-w-0 flex-1 basis-40 break-words">
-                          {group.name || "No Space named"}{" "}
+                          {group.name || "Without a Space:"}{" "}
                           <span class="text-koma-dim">{countTasks(group.rows.length)}</span>
                         </span>
                         <Select

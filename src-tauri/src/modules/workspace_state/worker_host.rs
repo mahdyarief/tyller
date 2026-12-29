@@ -26,6 +26,7 @@ mod changes;
 pub(crate) mod cleanup;
 mod execute;
 mod files;
+mod links;
 mod live;
 pub(crate) mod notices;
 mod questions;

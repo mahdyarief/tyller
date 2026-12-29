@@ -10,6 +10,8 @@ export type BoardSpace = {
   activationEpoch: number;
   /** The label of the other desktop window that shows it: read-only here. */
   window?: string;
+  /** Its folder on this host, for what GitHub knows about it. */
+  folder?: string;
 };
 
 /** Why a task needs the person; the host decides it. */
@@ -56,7 +58,6 @@ export type BoardTask = TaskItem & {
   run?: BoardRun;
   /** A task of the same Space, which may be gone. */
   parentTask?: number;
-  branch?: string;
 };
 
 export type BoardCoordinator = {
@@ -96,6 +97,8 @@ export type TransferTask = {
   status: string;
   createdAt: number;
   updatedAt: number;
+  /** An older host sends none. */
+  links?: string[];
 };
 export type ImportRow = { title: string; note: string };
 /** What an import adds, or would add. `invalid` counts the rows from 0. */

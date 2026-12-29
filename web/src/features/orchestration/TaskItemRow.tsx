@@ -16,6 +16,7 @@ import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
 import { PasteText } from "./PasteText";
 import StartWait, { startReason } from "./StartWait";
 import { TaskDoneMeans } from "./TaskDoneMeans";
+import { TaskLinks } from "./TaskLinks";
 import { TaskNextAction } from "./TaskNextAction";
 import type { TaskRowData } from "./TaskRowModel";
 import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
@@ -208,6 +209,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           />
         )}
       </Show>
+      <TaskLinks task={task()} folder={session.worktreeRoot()} />
       <Show when={task().status === "done" && (task().checked || task().decision?.closed)}>
         <p class="text-[11px]">{task().checked ? "Checked by Coordinator" : "Confirmed by you"}</p>
       </Show>

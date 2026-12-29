@@ -89,5 +89,7 @@ fn build(
         parent_task: None,
         decision: None,
         checked: false,
+        links: Vec::new(),
+        branch: None,
     })
 }
