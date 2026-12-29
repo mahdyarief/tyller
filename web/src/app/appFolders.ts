@@ -1,9 +1,11 @@
 import type { AppPlaces } from "@/app/appPlaces";
+import { workView } from "@/app/appWorkNotices";
 import { reportError } from "@/app/close";
 import { createWindowLifecycle } from "@/app/windowLifecycle";
 import { type CloseTarget, commands } from "@/core/commands";
 import { pathBasename } from "@/core/pathParent";
 import { IS_WINDOWS } from "@/core/platform";
+import { workNotices } from "@/features/agents/workNotices";
 import { activeTerminalCwd } from "@/features/input-bar";
 import { folderSpaceName } from "@/features/spaces/lib/folderSpaceName";
 
@@ -27,6 +29,7 @@ export function createAppFolders(app: AppPlaces) {
     setPendingTabClose,
     space,
     later,
+    summary,
   } = app;
   function openFolder() {
     if (remote) {
@@ -138,7 +141,10 @@ export function createAppFolders(app: AppPlaces) {
     activateAgent: (notification) => {
       if (notification.tabId != null)
         activateAgent(notification.tabId, notification.leafId);
+      const row = summary?.value?.work?.find(({ id }) => id === notification.id);
+      if (row) workNotices.open?.(row);
     },
+    work: () => workView(app),
   });
   async function removeSpace(spaceId: string, confirmed: boolean) {
     try {

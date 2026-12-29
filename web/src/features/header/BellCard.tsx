@@ -4,6 +4,7 @@ import type {
   AgentNotification,
   AgentState,
   PendingPermission,
+  WorkNotice,
 } from "@/core/commands";
 import { AgentPermission, displayAgent } from "@/features/agents";
 import {
@@ -11,7 +12,9 @@ import {
   relativeNotificationTime,
 } from "@/features/agents/lib/notify";
 import { sessionStatus } from "@/features/agents/monitor/activity";
+import { workNotices } from "@/features/agents/workNotices";
 import { AgentMark } from "@/features/header/AgentMark";
+import { WorkRow } from "@/features/header/WorkRow";
 import { Icon } from "@/ui/icon";
 import {
   Cancel01Icon,
@@ -41,6 +44,9 @@ const statusLabels: Record<AgentState, string> = {
   exited: "exited",
 };
 
+// Shown with the card, so it loads in the same chunk.
+export { AgentAlerts } from "@/features/header/AgentAlerts";
+
 export type BellDecision = {
   tabId: number;
   leafId: number;
@@ -59,6 +65,8 @@ function wantsAttention({ session }: AgentEntity) {
 
 export function BellCard(props: {
   history: readonly AgentNotification[];
+  work?: readonly WorkNotice[];
+  onOpen?: () => void;
   entities: readonly AgentEntity[];
   decisions: readonly BellDecision[];
   activeCount: number;
@@ -76,7 +84,16 @@ export function BellCard(props: {
   const news = createMemo(() =>
     props.history.filter((line) => line.group === "new"),
   );
-  const waiting = createMemo(() => props.entities.filter(wantsAttention));
+  const work = (group: WorkNotice["group"]) =>
+    props.work?.filter((row) => row.group === group) ?? [];
+  // The row of its task says it for a worker; a permission needs its buttons.
+  const folded = ({ leafId, session }: AgentEntity) =>
+    !session?.pendingPermissions.length &&
+    leafId != null &&
+    work("needs").some((row) => row.leafId === leafId);
+  const waiting = createMemo(() =>
+    props.entities.filter((entity) => wantsAttention(entity) && !folded(entity)),
+  );
   const other = createMemo(() =>
     props.entities.filter((entity) => !wantsAttention(entity)),
   );
@@ -90,6 +107,18 @@ export function BellCard(props: {
     )
       return;
     return awayDuration(props.returnedAt - since);
+  };
+  const renderWork = (row: () => WorkNotice) => (
+    <WorkRow
+      row={row()}
+      pending={props.pending}
+      onAcknowledge={props.onAcknowledge}
+      onOpen={() => props.onOpen?.()}
+    />
+  );
+  const spaceOf = ({ tabId }: AgentNotification) => {
+    const name = tabId == null ? undefined : workNotices.spaceOf?.(tabId);
+    return name ? `${name} · ` : "";
   };
   const mute = (line: AgentNotification) => {
     if (line.tabId == null) return;
@@ -135,7 +164,8 @@ export function BellCard(props: {
               {notificationLabels[item().kind]}
             </span>
           </span>
-          <span class="block text-[10px] tabular-nums text-muted-foreground">
+          <span class="block truncate text-[10px] tabular-nums text-muted-foreground">
+            {spaceOf(item())}
             {relativeNotificationTime(item().at)}
             {item().muted ? " · Muted" : ""}
           </span>
@@ -213,7 +243,7 @@ export function BellCard(props: {
           </span>
         </Show>
         <div class="ml-auto flex items-center gap-1">
-          <Show when={props.history.length}>
+          <Show when={props.history.length || work("new").length}>
             <button
               type="button"
               class={textActionClass}
@@ -227,7 +257,7 @@ export function BellCard(props: {
           <Show
             when={props.undoToken}
             fallback={
-              <Show when={news().some((line) => !line.muted)}>
+              <Show when={news().some((line) => !line.muted) || work("new").length}>
                 <button
                   type="button"
                   class={textActionClass}
@@ -274,7 +304,12 @@ export function BellCard(props: {
       </Show>
       <div class="max-h-[min(24rem,65dvh)] overflow-y-auto overscroll-contain border-t border-border/60 p-1">
         <Show
-          when={waiting().length || needs().length || props.decisions.length}
+          when={
+            waiting().length ||
+            needs().length ||
+            props.decisions.length ||
+            work("needs").length
+          }
         >
           <section aria-label="Needs you" class="pb-1">
             <h2 class={sectionTitle}>Needs you</h2>
@@ -308,6 +343,9 @@ export function BellCard(props: {
                 </div>
               )}
             </For>
+            <For each={work("needs")} keyed={(row) => row.id}>
+              {renderWork}
+            </For>
             <For each={waiting()} keyed={(entity) => entity.session?.ptyId}>
               {renderEntity}
             </For>
@@ -316,9 +354,12 @@ export function BellCard(props: {
             </For>
           </section>
         </Show>
-        <Show when={news().length}>
+        <Show when={news().length || work("new").length}>
           <section aria-label="New" class="pb-1">
             <h2 class={sectionTitle}>New</h2>
+            <For each={work("new")} keyed={(row) => row.id}>
+              {renderWork}
+            </For>
             <For each={news()} keyed={(line) => line.id}>
               {renderLine}
             </For>
@@ -336,7 +377,8 @@ export function BellCard(props: {
           when={
             !props.entities.length &&
             !props.history.length &&
-            !props.decisions.length
+            !props.decisions.length &&
+            !props.work?.length
           }
         >
           <p class="px-3 py-5 text-center text-xs text-muted-foreground">
