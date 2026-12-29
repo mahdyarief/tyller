@@ -211,6 +211,18 @@ it("retains offline report text across exit and task updates without inventing l
   expect(screen.queryByRole("button", { name: /Open terminal|Open task/ })).toBeNull();
 });
 
+it("puts the checked result on the task card, apart from what the worker claimed", () => {
+  const [task, setTask] = createSignal({ id: 9, title: "Export", status: "waiting", note: "Reported", runs: ["one"] });
+  const session = { props: {}, catalog: () => ({ tasks: [task()] }), runs: () => [] } as unknown as WorkerSession;
+  mount([report(1, "helper · done · Exported", "one")], session);
+  const card = screen.getByRole("article");
+  expect(card.querySelector("[data-task-result]")).toBeNull();
+  setTask({ ...task(), status: "done", note: "4 files written, checksums match. Not checked: Windows" });
+  flush();
+  expect(card.querySelector("[data-task-result]")?.textContent).toContain("Not checked: Windows");
+  expect(card.textContent).toContain("Exported");
+});
+
 it("folds routine steps but keeps approvals and failed operations visible", () => {
   mount([
     event(1, { kind: "effectStarted", operation: "assign" }),

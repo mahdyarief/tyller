@@ -3,7 +3,7 @@
 
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tyller_state::agents::policy::work::{WorkClock, WorkPart, WorkRead};
-use tyller_state::agents::policy::NotificationKind;
+use tyller_state::agents::policy::{NotificationGroup, NotificationKind};
 
 use super::super::workspace_state::worker_host::notices;
 use super::*;
@@ -166,16 +166,20 @@ impl Registry {
     }
 
     /// One alert for one read, in the window the person uses. Without a window
-    /// only the bell of the devices has it.
+    /// only the bell of the devices has it. A result never interrupts: it waits
+    /// in the bell and on its task.
     pub(super) fn announce(
         &self,
         news: &[WorkNotice],
         settings: NotificationSettings,
     ) -> Option<(String, NotificationEffect)> {
-        let first = news
-            .iter()
+        let needs = || {
+            news.iter()
+                .filter(|row| row.group == NotificationGroup::Needs)
+        };
+        let first = needs()
             .find(|row| row.kind == NotificationKind::Attention)
-            .or(news.first())?;
+            .or(needs().next())?;
         let focused = self.desktop().find(|(_, focus)| focus.window_focused);
         let (label, _) = focused.or_else(|| self.desktop().next())?;
         let focus = NotificationFocus {
@@ -183,9 +187,10 @@ impl Registry {
             visible: false,
         };
         let mut effect = first.effect(focus, settings);
-        if news.len() > 1 {
+        let more = needs().count() - 1;
+        if more > 0 {
             let body = effect.notification.body.get_or_insert_default();
-            body.push_str(&format!(" · and {} more", news.len() - 1));
+            body.push_str(&format!(" · and {more} more"));
         }
         Some((label.clone(), effect))
     }

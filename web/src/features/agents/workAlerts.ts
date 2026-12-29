@@ -5,6 +5,7 @@ import { toast } from "@/ui/toast";
 /**
  * A paired page gets no alert from the host, so it tells what is new in the
  * bell itself: never what it shows already, and nothing of before it opened.
+ * Only a decision or a blocker interrupts. A result waits in the bell and on its task.
  */
 export function createWorkAlerts(
   open: (row: WorkNotice) => void,
@@ -26,9 +27,10 @@ export function createWorkAlerts(
           .catch(console.error);
     if (!before) return;
     const news = rows.filter(
-      (row) => !row.read && before.get(row.id) !== row.at && !onScreen(row),
+      (row) =>
+        row.group === "needs" && !row.read && before.get(row.id) !== row.at && !onScreen(row),
     );
-    const row = news.find(({ group }) => group === "needs") ?? news[0];
+    const row = news[0];
     if (!row) return;
     const title = `${row.label} · ${row.spaceName}`;
     const more = news.length > 1 ? ` · and ${news.length - 1} more` : "";

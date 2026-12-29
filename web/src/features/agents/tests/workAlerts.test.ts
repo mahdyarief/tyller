@@ -47,11 +47,23 @@ it("tells only what is new since the page opened, once", async () => {
   const tell = createWorkAlerts(vi.fn(), () => true);
   tell([row("old", 1)], undefined);
   expect(mocks.toast).not.toHaveBeenCalled();
-  tell([row("old", 1), row("new", 2)], undefined);
-  tell([row("old", 1), row("new", 2)], undefined);
+  const asks = row("new", 2, { kind: "attention", group: "needs", label: "Needs your answer" });
+  tell([row("old", 1), asks], undefined);
+  tell([row("old", 1), asks], undefined);
   expect(mocks.toast).toHaveBeenCalledTimes(1);
-  expect(mocks.toast.mock.calls[0][0]).toBe("Done · Alpha");
+  expect(mocks.toast.mock.calls[0][0]).toBe("Needs your answer · Alpha");
   await vi.waitFor(() => expect(mocks.sound).toHaveBeenCalledTimes(1));
+});
+
+it("never interrupts for a result, on screen or away", () => {
+  const tell = createWorkAlerts(vi.fn(), () => true);
+  tell([], undefined);
+  tell([row("a", 2)], undefined);
+  focused = false;
+  tell([row("a", 2), row("b", 3)], undefined);
+  expect(mocks.toast).not.toHaveBeenCalled();
+  expect(mocks.notify).not.toHaveBeenCalled();
+  expect(mocks.sound).not.toHaveBeenCalled();
 });
 
 it("leaves out the view on screen and settles what finished there", () => {
@@ -70,10 +82,10 @@ it("notifies through the browser when the page is hidden and may do so", () => {
   tell([row("a", 2), row("b", 2, { group: "needs", label: "Failed" })], undefined);
   expect(mocks.notify).toHaveBeenCalledWith(
     "Failed · Alpha",
-    "Fix it · and 1 more",
+    "Fix it",
   );
   vi.stubGlobal("Notification", { permission: "default" });
-  tell([row("c", 3)], undefined);
+  tell([row("c", 3, { group: "needs" })], undefined);
   expect(mocks.notify).toHaveBeenCalledTimes(1);
   expect(mocks.toast).not.toHaveBeenCalled();
 });

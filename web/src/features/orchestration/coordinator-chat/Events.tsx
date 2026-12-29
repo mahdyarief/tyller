@@ -101,6 +101,7 @@ export function TaskCard(
       run,
       finished,
       report,
+      result: task?.status === "done" ? task.note?.trim() : undefined,
       live: !waiting && ["running", "starting", "progress"].includes(status ?? ""),
       attention: status === "manual" || status === "waiting_paste",
       retry: status === "failed" || status === "ended",
@@ -131,6 +132,7 @@ export function TaskCard(
   const compact = () =>
     !quiet() &&
     !current().report &&
+    !current().result &&
     !props.review &&
     !current().attention &&
     !current().retry;
@@ -190,6 +192,14 @@ export function TaskCard(
       </Show>
       <Show when={current().status === "Ended" && !current().report}>
         <p>Worker exited without a report.</p>
+      </Show>
+      <Show when={current().result}>
+        {(result) => (
+          <div data-task-result="">
+            <strong>Result</strong>
+            <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{result()}</p>
+          </div>
+        )}
       </Show>
       <Show when={current().report}>
         {(report) => (
