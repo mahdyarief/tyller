@@ -369,7 +369,7 @@ event('item/completed',turnId='turn',item=dict(id='a',type='agentMessage',phase=
             ));
         } else {
             assert!(
-                matches!(s.next(WAIT).unwrap(), Some(Event::Ended(Outcome::Failed(reason))) if reason=="incomplete_reply")
+                matches!(s.next(WAIT).unwrap(), Some(Event::Ended(Outcome::Failed(reason))) if reason=="no_answer")
             );
         }
     }

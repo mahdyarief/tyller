@@ -19,6 +19,16 @@ export function wakeLabel(record: ChatRecord_Serialize) {
     return "Automatic turns";
 }
 
+/** What a turn of the host was about, without its standing instruction to the agent. */
+export function wakeText(text: string) {
+  return text
+    .replace(/^(?:Automatic turn|Worker update) · /, "")
+    .replace(/ ?\. Review current work and follow up where needed\.$/, "")
+    .replace(/(^| · )0 (?:worker|task) updates(?= · |$)/g, "")
+    .replace(/^ · /, "")
+    .replace(/\b1 (worker|task) updates/g, "1 $1 update");
+}
+
 export function WakeSettings(props: {
   status: WakeStatus_Serialize;
   generation: number;

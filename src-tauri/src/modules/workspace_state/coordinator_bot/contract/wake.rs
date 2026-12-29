@@ -31,6 +31,8 @@ pub struct ReminderStatus {
     pub told: Option<u64>,
     /// The owner set it. Otherwise the Coordinator promised it.
     pub by_owner: bool,
+    /// Tyller set it for a wait that nothing else would end.
+    pub check_back: bool,
 }
 
 /// A pull request as GitHub showed it at `at`, in Unix seconds.
@@ -44,6 +46,14 @@ pub struct PullStatus {
     pub head: String,
     pub checks: Option<crate::modules::github::GithubCheckState>,
     pub at: u64,
+}
+
+impl PullStatus {
+    /// As it was last read.
+    pub fn open(&self) -> bool {
+        use crate::modules::github::GithubState::{Draft, Open};
+        matches!(self.state, Open | Draft)
+    }
 }
 
 /// A person asks GitHub about a pull request that the task links to.

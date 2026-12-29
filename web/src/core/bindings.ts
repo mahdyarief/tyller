@@ -3533,6 +3533,8 @@ export type ReminderStatus_Deserialize = {
 	told?: number | null,
 	/**  The owner set it. Otherwise the Coordinator promised it. */
 	byOwner: boolean,
+	/**  Tyller set it for a wait that nothing else would end. */
+	checkBack: boolean,
 };
 
 /**  One notice about a task at a set time. Times are Unix seconds. */
@@ -3545,6 +3547,8 @@ export type ReminderStatus_Serialize = {
 	told: number | null,
 	/**  The owner set it. Otherwise the Coordinator promised it. */
 	byOwner: boolean,
+	/**  Tyller set it for a wait that nothing else would end. */
+	checkBack: boolean,
 };
 
 /**  `due` 0 ends the reminder of the task. */

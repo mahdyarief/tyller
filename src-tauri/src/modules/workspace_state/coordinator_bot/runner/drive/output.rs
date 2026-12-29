@@ -24,6 +24,19 @@ struct Item {
     answer: Option<bool>,
 }
 
+impl Item {
+    fn said(&self, partial: bool) -> &str {
+        let partial = partial && !self.done;
+        // A following delta can turn the last word into a credential.
+        let text = if partial {
+            ChatItem::streaming_text(&self.body)
+        } else {
+            &self.body
+        };
+        delivery_policy::shown(text, partial)
+    }
+}
+
 struct Step {
     id: String,
     label: &'static str,
@@ -98,14 +111,7 @@ impl Output {
     fn joined(&self, partial: bool) -> String {
         self.items
             .iter()
-            .map(|item| {
-                // A following delta can turn the last word into a credential.
-                if partial && !item.done {
-                    ChatItem::streaming_text(&item.body)
-                } else {
-                    item.body.as_str()
-                }
-            })
+            .map(|item| item.said(partial))
             .collect::<Vec<_>>()
             .join("\n\n")
     }
@@ -135,8 +141,9 @@ impl Output {
             .iter()
             .map(|item| {
                 let start = next;
-                next += item.body.len() + 2;
-                start.min(shown.len())..(start + item.body.len()).min(shown.len())
+                let end = start + item.said(false).len();
+                next = end + 2;
+                start.min(shown.len())..end.min(shown.len())
             })
             .collect();
         let answer = self.answer(shown, &spans);
@@ -178,7 +185,10 @@ impl Output {
                 .last()?;
             Some(spans[first].start..spans[last].end)
         };
-        let from = self.steps.last().map_or(0, |step| step.after);
+        let mut steps = self.steps.iter().rev();
+        let from = steps
+            .find(|step| !delivery_policy::aside(step.label))
+            .map_or(0, |step| step.after);
         let range = find(0, |answer| answer == Some(true))
             .or_else(|| find(from, |answer| answer != Some(false)))?;
         let text = &shown[range.clone()];

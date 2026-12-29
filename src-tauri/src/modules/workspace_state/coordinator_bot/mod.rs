@@ -16,6 +16,7 @@ mod context;
 mod context_events;
 pub use context_events::*;
 mod contract;
+mod delivery_policy;
 mod effort;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod full;

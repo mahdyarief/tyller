@@ -1,7 +1,6 @@
 //! What still has to happen on a task before the Coordinator may close it.
 //! The owner may always close it.
 use super::*;
-use crate::modules::github::GithubState;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
@@ -43,27 +42,32 @@ impl State {
             .map(|ask| hold(ask.task, HoldKind::Ask));
         let set = self.reminders.status().into_iter();
         let set = set
-            .filter(|r| r.told.is_none())
+            .filter(|r| r.told.is_none() && !r.check_back)
             .map(|r| hold(r.task, HoldKind::Reminder));
         let pulls = self.pulls.status().into_iter();
         let pulls = pulls
-            .filter(|p| matches!(p.state, GithubState::Open | GithubState::Draft))
+            .filter(PullStatus::open)
             .map(|p| hold(p.task, HoldKind::Pull(p.number)));
         asks.chain(set).chain(pulls).collect()
+    }
+
+    /// Tasks that something in Tyller comes back to. A pull request does not:
+    /// Tyller gets no events for it.
+    pub(super) fn wakes(&self) -> HashSet<u64> {
+        let holds = self.holds().into_iter();
+        let holds = holds.filter(|h| !matches!(h.kind, HoldKind::Pull(_)));
+        let mut wakes: HashSet<u64> = holds.map(|h| h.task.into()).collect();
+        let reviews = self.follow.status().pending.into_iter();
+        wakes.extend(reviews.map(|r| u64::from(r.task)));
+        wakes.extend(self.answers.iter().map(|a| u64::from(a.task())));
+        wakes
     }
 
     /// Open work that nobody does and nothing will wake, told once for each change.
     /// No timer looks for it. The next ordinary turn does.
     pub(in super::super) fn stalled(&mut self, tasks: &[Value]) -> Vec<Value> {
-        let mut waits: HashSet<u64> = self.holds().iter().map(|h| h.task.into()).collect();
-        waits.extend(
-            self.follow
-                .status()
-                .pending
-                .iter()
-                .map(|r| u64::from(r.task)),
-        );
-        waits.extend(self.answers.iter().map(|a| u64::from(a.task())));
+        let mut waits = self.wakes();
+        waits.extend(self.holds().iter().map(|h| u64::from(h.task)));
         let mut told = HashMap::new();
         let mut new = vec![];
         for task in tasks {
@@ -100,7 +104,10 @@ impl State {
             json!({"task":a.task,"request":a.state,"sentMinutesAgo":ago(a.sent_at / 1000),
                 "quietMinutes":ago(a.active_at / 1000)})
         });
-        let reminders = self.reminders.status().into_iter().map(|r| {
+        // A hint for later is no promise that the Coordinator could name.
+        let reminders = self.reminders.status().into_iter();
+        let reminders = reminders.filter(|r| !r.check_back || r.told.is_some());
+        let reminders = reminders.map(|r| {
             json!({"task":r.task,"reminder":r.reason,"told":r.told.is_some(),
                 "dueInMinutes":r.due.saturating_sub(time).div_ceil(60)})
         });

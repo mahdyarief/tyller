@@ -143,6 +143,24 @@ function receipt(item: ChatItem_Serialize): Tracked | undefined {
   } catch { /* Older tools may have plain text receipts. */ }
 }
 
+const PERMISSION = "[[worker-permission]]";
+
+/** Splits off a last line that is the permission marker, or the start of one while it is written. */
+function permission(text: string, unfinished: boolean) {
+  const start = text.trimEnd().lastIndexOf("\n") + 1;
+  const line = text.slice(start).trim();
+  const asked = line === PERMISSION;
+  const cut = asked || (unfinished && line.startsWith("[[") && PERMISSION.startsWith(line));
+  return { asked, text: cut ? text.slice(0, start).trimEnd() : text };
+}
+
+/** Whether the engine finished a message of the person and wrote nothing for it. */
+function empty(row: HistoryEntry) {
+  if (row.answer || row.asks || row.record.source === "automatic") return false;
+  return !!row.shape || (row.state === "completed" && row.user !== undefined && row.events.some(({ item }) =>
+    item.kind === "effectEnded" && item.success && item.operation === `${row.record.engine}_turn`));
+}
+
 type RecordItem = ChatRecord_Serialize;
 type Worker = Extract<ChatItem_Serialize, { kind: "worker" }>;
 type Turn = Extract<ChatItem_Serialize, { kind: "turn" }>;
@@ -160,6 +178,10 @@ export type HistoryEntry = {
   /** Everything the agent wrote. Set only with a valid `shape`. */
   written?: string;
   shape?: ReplyShape_Serialize;
+  /** A question card of this turn carries its answer. */
+  asks?: boolean;
+  /** The person still waits for an answer that this turn did not give. */
+  unanswered?: boolean;
   needsWorkers?: boolean;
   partial?: boolean;
   truncated?: boolean;
@@ -240,6 +262,7 @@ export function rows(records: RecordItem[]) {
       taskByRun.set(item.run, item.task);
   }
   const asks = new Map<string, NonNullable<HistoryEntry["ask"]>>();
+  const asking = new Set<string>();
   const tracked = new Map<string, Tracked>();
   let lastTurn: HistoryEntry | undefined;
   let interrupted: HistoryEntry | undefined;
@@ -253,6 +276,7 @@ export function rows(records: RecordItem[]) {
         if (typeof ask?.question === "string" && Number.isInteger(ask.task) && Number.isInteger(ask.revision)) {
           asks.set(`answer/${ask.task}/${ask.revision}`, ask);
           result.push({ seq, record, events: [], ask });
+          if (turn) asking.add(turn);
           continue;
         }
       } catch { /* Older tools may have plain text receipts. */ }
@@ -317,20 +341,20 @@ export function rows(records: RecordItem[]) {
     if (row.state === "failed" || row.state === "uncertain" || row.state === "cancelled")
       row.previousFailure = row !== (row.state === "uncertain" ? interrupted : lastTurn);
     if (row.answer) {
-      const text = row.answer.join("");
-      const marker = /(?:^|\n)\s*\[\[worker-permission\]\]\s*$/;
-      if (marker.test(text)) {
-        row.needsWorkers = row.record.source !== "automatic" &&
-          (row.state === "completed" || !row.state);
-        row.answer = [text.replace(marker, "")];
-      }
+      const written = row.answer.join("");
+      const { asked, text } = permission(written, !!row.partial);
+      if (asked) row.needsWorkers = row.record.source !== "automatic" &&
+        (row.state === "completed" || !row.state);
+      if (text !== written) row.answer = [text];
     }
     if (row.shape) {
       const { answer } = row.shape;
       row.written = row.answer?.join("") ?? "";
       const final = answer ? row.written.slice(answer.start, answer.end) : "";
       row.answer = final ? [final] : undefined;
-    }
+    } else if (!row.answer?.join("").trim()) row.answer = undefined;
+    row.asks = asking.has(row.record.turn ?? "");
+    row.unanswered = empty(row);
   }
   return result;
 }

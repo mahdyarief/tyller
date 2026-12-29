@@ -156,6 +156,48 @@ it("shows an empty reply of tools alone, but no missing answer for an automatic 
   expect(disclosure("1 step")).toBeTruthy();
 });
 
+it("keeps an automatic turn without a word to one line and its steps", () => {
+  const user = event(1, { kind: "user", text: "Worker update · Review task #7", fingerprint: "" });
+  const quiet = [
+    user,
+    turn(2, "running"),
+    answer(5, "", false, { version: 1, total: 1, steps: [{ label: "task_update", at: 0 }], answer: null }),
+    turn(6, "completed"),
+  ].map((r) => ({ ...r, source: "automatic" }));
+  const { container } = mount(quiet);
+  expect(screen.getByText("Automatic turn · Review task #7")).toBeTruthy();
+  expect(container.textContent).not.toMatch(/Coordinator|No final answer/);
+  expect(disclosure("1 step")).toBeTruthy();
+  cleanup();
+  // A blocker it did write is a normal answer.
+  mount([...quiet.slice(0, 2), { ...answer(5, "Sign in first.", false), source: "automatic" }, quiet[3]]);
+  expect(screen.getByText("Coordinator")).toBeTruthy();
+  expect(screen.getByText("Sign in first.")).toBeTruthy();
+});
+
+it("names a message of the owner that got no word, unless a question card answers it", () => {
+  const user = event(1, { kind: "user", text: "Is it done?", fingerprint: "" });
+  const end = event(4, { kind: "effectEnded", operation: "codex_turn", success: true });
+  const silent = [user, turn(2, "running"), end, turn(5, "completed")];
+  mount(silent);
+  expect(screen.getByText("No final answer was returned.")).toBeTruthy();
+  cleanup();
+  const receipt = JSON.stringify({ task: 7, revision: 2, status: "needs_you", question: "Which one?" });
+  const asked = { ...event(3, { kind: "effectEnded", operation: "ask_owner", success: true, receipt }), source: "tool" };
+  const [row] = rows([user, turn(2, "running"), asked, end, turn(5, "completed")]);
+  expect(row.unanswered).toBe(false);
+});
+
+it("never shows the permission marker, not even half written or cut off", () => {
+  for (const written of ["May I?\n[[worker-per", "May I?\n[[worker-permission]]"]) {
+    const { container } = mount([turn(1, "running"), answer(3, written, true)]);
+    expect(container.textContent).not.toContain("[[");
+    cleanup();
+  }
+  mount([turn(1, "running"), answer(3, "See [[notes", true)]);
+  expect(screen.getByText(/See \[\[notes/)).toBeTruthy();
+});
+
 it("separates commentary from the answer without any tool", () => {
   mount([answer(5, "Thinking aloud\n\nYes", false, { version: 1, total: 0, steps: [], answer: { start: 16, end: 19 } }), turn(6, "completed")]);
   toggle(disclosure("Earlier updates"));

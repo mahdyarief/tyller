@@ -19,7 +19,7 @@ import { ReplyStats, replyStats } from "./ReplyStats";
 import { StepsRow } from "./StepsRow";
 import { action, failureLabel, groupedFailures, replySteps } from "./steps";
 import { TrackedRequest } from "./TaskTracking";
-import { wakeLabel } from "./Wake";
+import { wakeLabel, wakeText } from "./Wake";
 
 const MindMapCard = lazy(() => import("./MindMapCard"));
 
@@ -201,7 +201,9 @@ export function HistoryRow(
   const stats = createMemo(() => replyStats(row()));
   const work = createMemo(() => replySteps(row()));
   const stepped = () => work().parts.length > 0;
-  const unanswered = () => !!row().shape && !row().shape?.answer && row().record.source !== "automatic";
+  // An automatic turn may end without a word. It then stays one line and its steps.
+  const woken = () => row().user !== undefined && wakeLabel(row().record);
+  const quiet = () => row().record.source === "automatic" && row().state === "completed" && !row().answer;
   const agent = () => name(row().record.engine, props.agents);
   const marker = () => {
     const { item, engine, model } = row().record;
@@ -293,11 +295,15 @@ export function HistoryRow(
           </div>
         )}
       </Show>
-      <Show when={row().user !== undefined}>
+      <Show when={woken()}>
+        {(label) => <p class="@container flex flex-wrap items-center gap-x-1.5 text-koma-dim">
+          <span>{label()} · {wakeText(row().user ?? "")}</span>
+          <Show when={queued()}><span role="status" aria-live="off">Queued</span></Show>
+          <Show when={quiet() && stats()}>{(value) => <ReplyStats value={value()} timed={stepped()} />}</Show>
+        </p>}
+      </Show>
+      <Show when={row().user !== undefined && !woken()}>
           <div class="mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap">
-            <Show when={wakeLabel(row().record)}>
-              {(label) => <strong>{label()} · </strong>}
-            </Show>
             <Show when={row().images && !!row().record.turn && props.scope} fallback={row().user}>
               {(scope) => <SentImages text={row().user} scope={scope()} turn={row().record.turn ?? ""} ids={row().images ?? []} />}
             </Show>
@@ -318,7 +324,7 @@ export function HistoryRow(
         {(text) => <p class="text-koma-dim">{text()}</p>}
       </Show>
       <Compactions context={props.liveContext ?? row().context} />
-      <Show when={row().answer || stats() || row().shape}>
+      <Show when={!quiet() && (row().answer || stats() || row().shape)}>
         <div class="@container flex items-center gap-1.5 whitespace-nowrap text-koma-dim">
           <span aria-hidden="true" class="grid size-5 place-items-center rounded-md bg-koma-accent text-koma-bg font-bold">C</span>
           <strong class="hidden text-koma-fg @min-[380px]:inline">Coordinator</strong>
@@ -330,7 +336,7 @@ export function HistoryRow(
       <Show when={stepped()}>
         <StepsRow count={work().count} parts={work().parts} duration={stats()?.duration} />
       </Show>
-      <Show when={unanswered()}>
+      <Show when={row().unanswered}>
         <p class="text-koma-dim">No final answer was returned.</p>
       </Show>
       <Show when={row().answer}>

@@ -43,7 +43,8 @@ impl Writer {
                             continue;
                         }
                     }
-                    ("Coordinator", text)
+                    marked = delivery_policy::plain(text).to_owned();
+                    ("Coordinator", &marked)
                 }
                 ChatItem::Worker { summary, .. } => ("Worker", summary),
                 _ => continue,

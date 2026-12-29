@@ -139,7 +139,15 @@ impl Writer {
         } else {
             "Automatic turn"
         };
-        let text=format!("{prefix} · {} worker updates · {} task updates {}. Review current work and follow up where needed.",reports.len(),changed.len(),changed.join(", "));
+        let count = |n: usize, what: &str| {
+            let end = if n == 1 { "" } else { "s" };
+            (n > 0).then(|| format!(" · {n} {what} update{end}"))
+        };
+        let mut text = prefix.to_owned();
+        text.extend(count(reports.len(), "worker"));
+        if let Some(tasks) = count(changed.len(), "task") {
+            text.push_str(&format!("{tasks} {}", changed.join(", ")));
+        }
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;
         let action = ChatAction::SendMessage {
@@ -152,6 +160,8 @@ impl Writer {
         let (ChatReply::Accepted { turn, .. }, true) = self.apply(host, c, action)? else {
             return Err(STALE.into());
         };
+        let input = &mut self.queue.back_mut().ok_or(STALE)?.input;
+        input.push_str(delivery_policy::WOKEN);
         // Leave the durable cursors untouched until Running. A restart cancels
         // an unstarted receipt and reconstructs one batch from those cursors.
         let mut reviews: Vec<u32> = reports

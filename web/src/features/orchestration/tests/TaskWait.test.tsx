@@ -1,0 +1,54 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { afterEach, expect, it } from "vitest";
+import { TaskWait } from "../TaskWait";
+import type { WorkerSession } from "../WorkerPanel";
+
+afterEach(cleanup);
+type Wake = Parameters<typeof TaskWait>[0]["wake"];
+const task = { id: 5, title: "Order", status: "waiting", revision: 3, note: "The shop confirms the order" };
+const due = Date.now() / 1000 + 86400;
+const hint = { task: 5, revision: 3, reason: "", due, told: null, byOwner: false, checkBack: true };
+
+async function shown(change: object, wake: object = {}, session: object = {}) {
+  const source = {
+    catalog: () => ({ tasks: [{ ...task, ...change }, { ...task, id: 6, status: "in_progress" }], finished: [] }),
+    runs: () => [],
+    ...session,
+  } as unknown as WorkerSession;
+  render(() => <TaskWait session={source} wake={wake as Wake} />);
+  fireEvent.click(screen.getByRole("button", { name: "1 waiting task" }));
+  return (await screen.findByRole("listitem")).textContent;
+}
+
+it("says what the task waits for and that the owner checks it when nothing else does", async () => {
+  const text = await shown({});
+  expect(text).toContain("#5 Order");
+  expect(text).toContain("The shop confirms the order");
+  expect(text).toContain("Nothing reports this to Tyller. Check it by hand.");
+  expect(text).toContain("No worker.");
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+});
+
+it.each([
+  ["a hint", { reminders: [hint] }, /It asks you to check .*\d:\d\d/],
+  ["a told hint", { reminders: [{ ...hint, told: 9 }] }, /Check it by hand now/],
+  ["a reminder", { reminders: [{ ...hint, checkBack: false }] }, /Tyller reminds you .*\d:\d\d/],
+  ["an open request", { follow: { asked: [{ task: 5, state: "read" }], pending: [] } }, /answer from its worker/],
+  ["a review", { follow: { asked: [], pending: [{ task: 5, waiting: true }] } }, /checks the report next/],
+  ["a held review", { follow: { asked: [], pending: [{ task: 5, reason: "Hourly limit reached" }] } }, /waits for you\. Hourly limit reached/],
+])("names what ends the wait: %s", async (_, wake, line) => {
+  expect(await shown({}, wake)).toMatch(line);
+});
+
+it("keeps an unknown worker unknown and names the newest of several pull requests", async () => {
+  const links = ["https://github.com/o/r/pull/9", "https://github.com/o/r/pull/12"];
+  const pulls = [{ task: 5, link: links[1], number: 12, state: "draft", head: "a", checks: null, at: 1 }];
+  const text = await shown({ runs: ["gone"], links }, { pulls });
+  expect(text).toContain("Last worker unknown.");
+  expect(text).toMatch(/Pull request #12: draft when last read\. The newest of 2\./);
+  cleanup();
+  // A reading of an older link says nothing about the newest one.
+  const old = await shown({ links }, { pulls: [{ ...pulls[0], link: links[0], number: 9 }] });
+  expect(old).toContain("Pull request #12: not read yet.");
+});

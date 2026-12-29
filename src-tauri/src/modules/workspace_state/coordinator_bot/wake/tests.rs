@@ -176,7 +176,7 @@ fn flood_coalesces_and_later_reports_wait() {
         report(&mut w, "same", None)
     }
     w.reconcile(&*h, false).unwrap();
-    assert!(w.queue[0].input.contains("1 worker updates"));
+    assert!(w.queue[0].input.contains("1 worker update\n"));
     report(&mut w, "later", None);
     w.reconcile(&*h, false).unwrap();
     assert_eq!(w.queue.len(), 1);
