@@ -216,7 +216,41 @@ pub(super) fn http_get(
     tauri::async_runtime::block_on(future)
 }
 
+/// What `claude auth status --json` says: whether it is signed in, and the
+/// plan. Its email and organisation are never taken.
+fn claude_status(deps: &Deps) -> Option<(bool, Option<String>)> {
+    let dirs = deps.dirs();
+    let program = inventory::find_tool("claude", &dirs, deps.home.as_deref())?;
+    let text = |path: &Path| path.to_str().map(str::to_owned);
+    let home = deps.home.as_deref().and_then(text)?;
+    let config = deps.config_dir.as_deref().and_then(text);
+    let user = std::env::var("USER").unwrap_or_default();
+    let mut env = vec![("HOME", home.as_str()), ("USER", user.as_str())];
+    env.extend(config.as_deref().map(|dir| ("CLAUDE_CONFIG_DIR", dir)));
+    let (_, stdout, _) = inventory::run_command(
+        &program,
+        &dirs,
+        &["auth", "status", "--json"],
+        CLAUDE_STATUS_TIMEOUT,
+        64 * 1024,
+        &env,
+    )
+    .ok()?;
+    let status: Value = serde_json::from_str(stdout.get(stdout.find('{')?..)?.trim()).ok()?;
+    let plan = status.get("subscriptionType").and_then(Value::as_str);
+    Some((status.get("loggedIn")?.as_bool()?, plan.and_then(plan_name)))
+}
+
 pub(super) fn fetch_claude(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
+    let (signed_in, plan) = claude_status(deps).unwrap_or((true, None));
+    if !signed_in {
+        return (failure(CLAUDE_SIGNED_OUT, now), None);
+    }
+    let (stored, hold) = fetch_claude_windows(deps, now);
+    (Stored { plan, ..stored }, hold)
+}
+
+fn fetch_claude_windows(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
     let Some(creds) = claude_credential(deps) else {
         return (failure(CLAUDE_SIGNED_OUT, now), None);
     };

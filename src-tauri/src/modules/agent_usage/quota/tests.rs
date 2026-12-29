@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Instant;
 
 mod commandcode;
+mod status;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 

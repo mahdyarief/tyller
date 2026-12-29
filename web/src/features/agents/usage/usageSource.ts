@@ -97,7 +97,8 @@ export function createUsageSource(
         next.clients = response.clients.map((client) => {
           if (
             /notauthenticated/i.test(client.auth) ||
-            /not signed in|login has expired/i.test(client.quotaNote ?? "")
+            client.accountState === "signedOut" ||
+            /not signed in/i.test(client.quotaNote ?? "")
           ) {
             return { ...client, quotas: [] };
           } else if (

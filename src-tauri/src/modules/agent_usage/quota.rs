@@ -23,15 +23,21 @@ mod agy;
 mod claude;
 mod codex;
 mod commandcode;
+mod notes;
+mod status;
 
 use agy::*;
 use claude::*;
 use codex::*;
 use commandcode::fetch_commandcode;
+use notes::*;
+pub(super) use status::AccountState;
+use status::{plan_name, state_of};
 
 const CLAUDE_ENDPOINT: &str = "https://api.anthropic.com/api/oauth/usage";
 const COMMANDCODE_ENDPOINT: &str = "https://api.commandcode.ai";
 const CLAUDE_TIMEOUT: Duration = Duration::from_secs(10);
+const CLAUDE_STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 const CODEX_TIMEOUT: Duration = Duration::from_secs(10);
 const AGY_VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 const AGY_USAGE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -46,32 +52,6 @@ const MIN_RETRY_HOLD_MS: u64 = 5 * 60 * 1000;
 const MAX_RETRY_HOLD_MS: u64 = 24 * 60 * 60 * 1000;
 const MAX_RESET_MS: f64 = 8_640_000_000_000_000.0;
 const MAX_LABEL_CHARS: usize = 40;
-
-pub(super) const CLAUDE_EXPIRED: &str = "Claude's login has expired. Open Claude once to renew it.";
-pub(super) const CLAUDE_FORBIDDEN: &str = "Claude's login is not allowed to read its quota.";
-pub(super) const CLAUDE_SIGNED_OUT: &str =
-    "Claude is not signed in with a Claude account, so there is no quota to show.";
-pub(super) const CLAUDE_RATE_LIMITED: &str =
-    "Claude's quota is rate limited right now. Try again later.";
-pub(super) const CLAUDE_TIMEOUT_NOTE: &str = "Claude did not answer in time.";
-pub(super) const CLAUDE_GARBAGE: &str = "Claude's quota reply could not be read.";
-pub(super) const CLAUDE_NETWORK: &str = "Claude's quota could not be reached.";
-pub(super) const CODEX_SIGNED_OUT: &str = "Codex is not signed in. Run codex login once.";
-pub(super) const CODEX_TIMEOUT_NOTE: &str = "Codex did not answer in time.";
-pub(super) const CODEX_FAILED: &str = "Codex did not report its quota.";
-pub(super) const AGY_UPDATE: &str = "Update agy to see its quota.";
-pub(super) const AGY_CANNOT_START: &str = "agy could not start.";
-pub(super) const AGY_TIMEOUT_NOTE: &str = "agy did not answer in time.";
-pub(super) const AGY_FAILED: &str = "agy did not report its quota.";
-pub(super) const COMMANDCODE_SIGNED_OUT: &str =
-    "CommandCode is not signed in. Run commandcode login once.";
-pub(super) const COMMANDCODE_REFUSED: &str =
-    "CommandCode's login was refused. Run commandcode login once.";
-pub(super) const COMMANDCODE_RATE_LIMITED: &str =
-    "CommandCode's usage is rate limited right now. Try again later.";
-pub(super) const COMMANDCODE_TIMEOUT_NOTE: &str = "CommandCode did not answer in time.";
-pub(super) const COMMANDCODE_NETWORK: &str = "CommandCode's usage could not be reached.";
-pub(super) const COMMANDCODE_UNAVAILABLE: &str = "CommandCode's usage is unavailable.";
 
 const AGY_MIN_SUBCOMMAND_VERSION: &str = "1.5.22";
 const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -159,18 +139,45 @@ impl Deps {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Reading {
     pub quotas: Vec<Value>,
     pub note: Option<String>,
     pub pending: bool,
+    pub state: AccountState,
+    /// The plan as the provider names it.
+    pub plan: Option<String>,
+    /// When the provider was last asked, whether or not it answered.
+    pub observed_at: Option<u64>,
+}
+
+impl Reading {
+    fn of(provider: &str, stored: Option<&Stored>, pending: bool, now: u64) -> Self {
+        let Some(stored) = stored else {
+            return Self {
+                pending,
+                ..Self::default()
+            };
+        };
+        Self {
+            state: state_of(provider, stored.note.as_deref(), &stored.quotas, now),
+            quotas: stored.quotas.clone(),
+            note: stored.note.clone(),
+            plan: stored.plan.clone(),
+            observed_at: Some(stored.observed_at),
+            pending,
+        }
+    }
 }
 
 #[derive(Clone)]
 struct Stored {
     quotas: Vec<Value>,
     note: Option<String>,
+    plan: Option<String>,
+    /// Counts for reuse. A refused reading is dated back, so it is not reused.
     at: u64,
+    observed_at: u64,
 }
 
 #[derive(Clone)]
@@ -252,10 +259,14 @@ impl Flight {
     }
 
     fn finish(mut self, mut reading: Stored, hold: Option<Hold>) {
-        if reading.note.is_some() && reading.quotas.is_empty() {
-            if let Some(previous) = self.previous.as_ref().filter(|p| !p.quotas.is_empty()) {
+        // The last good reading stays, except after a sign-out: the next login
+        // can be another person's.
+        let signed_out = state_of("", reading.note.as_deref(), &[], 0) == AccountState::SignedOut;
+        if let Some(previous) = self.previous.as_ref().filter(|_| !signed_out) {
+            if reading.note.is_some() && reading.quotas.is_empty() {
                 reading.quotas = previous.quotas.clone();
             }
+            reading.plan = reading.plan.or_else(|| previous.plan.clone());
         }
         let mut guard = state().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(slot) = guard.get_mut(&self.key) {
@@ -319,7 +330,7 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
 
     let slot = guard.entry(key.clone()).or_default();
     if slot.in_flight {
-        return view(slot, true);
+        return Reading::of(&provider, slot.reading.as_ref(), true, now);
     }
     let held = match &slot.hold {
         Some(Hold::Until(until)) if now < *until => true,
@@ -327,12 +338,12 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         _ => false,
     };
     if held {
-        return view(slot, false);
+        return Reading::of(&provider, slot.reading.as_ref(), false, now);
     }
     if let Some(reading) = &slot.reading {
         let fresh = age_ms(now, reading.at).is_some_and(|age| age < REUSE_MS);
         if !force && fresh {
-            return view(slot, false);
+            return Reading::of(&provider, slot.reading.as_ref(), false, now);
         }
     }
     if force
@@ -340,7 +351,7 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             .last_attempt
             .is_some_and(|attempted| age_ms(now, attempted).is_some_and(|age| age < REFRESH_GAP_MS))
     {
-        return view(slot, false);
+        return Reading::of(&provider, slot.reading.as_ref(), false, now);
     }
 
     slot.in_flight = true;
@@ -352,7 +363,7 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
     drop(guard);
 
     let deps_cloned = deps.clone();
-    let provider_cloned = provider;
+    let provider_cloned = provider.clone();
     #[cfg(test)]
     let fail_spawn = FAIL_SPAWN.swap(false, Ordering::SeqCst);
     #[cfg(not(test))]
@@ -376,36 +387,10 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             slot.in_flight = false;
             slot.last_attempt = previous_attempt;
         }
-        return Reading {
-            quotas: previous
-                .as_ref()
-                .map(|r| r.quotas.clone())
-                .unwrap_or_default(),
-            note: previous.and_then(|r| r.note),
-            pending: false,
-        };
+        return Reading::of(&provider, previous.as_ref(), false, now);
     }
 
-    Reading {
-        quotas: previous
-            .as_ref()
-            .map(|r| r.quotas.clone())
-            .unwrap_or_default(),
-        note: previous.and_then(|r| r.note),
-        pending: true,
-    }
-}
-
-fn view(slot: &Slot, pending: bool) -> Reading {
-    Reading {
-        quotas: slot
-            .reading
-            .as_ref()
-            .map(|r| r.quotas.clone())
-            .unwrap_or_default(),
-        note: slot.reading.as_ref().and_then(|r| r.note.clone()),
-        pending,
-    }
+    Reading::of(&provider, previous.as_ref(), true, now)
 }
 
 #[derive(Clone, Serialize)]
@@ -432,7 +417,9 @@ fn stored_windows(windows: Vec<Window>, at: u64) -> Stored {
             None
         },
         quotas,
+        plan: None,
         at,
+        observed_at: at,
     }
 }
 
@@ -440,7 +427,9 @@ fn failure(note: &str, at: u64) -> Stored {
     Stored {
         quotas: Vec::new(),
         note: Some(note.to_string()),
+        plan: None,
         at,
+        observed_at: at,
     }
 }
 

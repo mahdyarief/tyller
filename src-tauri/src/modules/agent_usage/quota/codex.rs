@@ -26,7 +26,6 @@ fn codex_command(path: &Path, dirs: &[PathBuf], deps: &Deps) -> Option<Command> 
         .arg("-c")
         .arg("sandbox_mode=\"read-only\"");
     for key in [
-        "HOME",
         "USERPROFILE",
         "APPDATA",
         "LOCALAPPDATA",
@@ -38,6 +37,9 @@ fn codex_command(path: &Path, dirs: &[PathBuf], deps: &Deps) -> Option<Command> 
                 command.env(key, value);
             }
         }
+    }
+    if let Some(home) = &deps.home {
+        command.env("HOME", home);
     }
     for (key, value) in &deps.proxy_env {
         command.env(key, value);
@@ -84,9 +86,15 @@ fn codex_send(stdin: &mut impl Write, message: &Value) {
     let _ = stdin.flush();
 }
 
-fn codex_error_is_auth(text: &str) -> bool {
+/// The sentence for an error, which itself is never shown: it can name the
+/// account or a folder. `signed_in` is what `account/read` said before.
+fn codex_failure(text: &str, signed_in: bool) -> &'static str {
     let lower = text.to_ascii_lowercase();
-    [
+    let has = |needles: &[&str]| needles.iter().any(|needle| lower.contains(needle));
+    if has(&["429", "too many requests"]) {
+        return CODEX_RATE_LIMITED;
+    }
+    let refused = has(&[
         "not logged in",
         "login",
         "sign in",
@@ -97,9 +105,37 @@ fn codex_error_is_auth(text: &str) -> bool {
         "401",
         "chatgpt session",
         "could not be refreshed",
-    ]
-    .iter()
-    .any(|needle| lower.contains(needle))
+    ]);
+    match (refused, signed_in) {
+        (true, true) => CODEX_EXPIRED,
+        (true, false) => CODEX_SIGNED_OUT,
+        _ => CODEX_FAILED,
+    }
+}
+
+/// What `account/read` says. Its email is never taken.
+#[derive(Default)]
+struct CodexAccount {
+    signed_in: bool,
+    signed_out: bool,
+    plan: Option<String>,
+}
+
+fn codex_account(result: Option<&Value>) -> CodexAccount {
+    let Some(result) = result else {
+        return CodexAccount::default();
+    };
+    let account = result.get("account").filter(|account| account.is_object());
+    let needs_login = result.get("requiresOpenaiAuth") == Some(&Value::Bool(true));
+    CodexAccount {
+        signed_in: account.is_some(),
+        signed_out: account.is_none() && needs_login,
+        plan: account.and_then(codex_plan),
+    }
+}
+
+fn codex_plan(value: &Value) -> Option<String> {
+    plan_name(value.get("planType")?.as_str()?)
 }
 
 pub(super) fn fetch_codex(deps: &Deps, now: u64) -> Stored {
@@ -168,6 +204,7 @@ pub(super) fn fetch_codex(deps: &Deps, now: u64) -> Stored {
     let mut result: Option<Value> = None;
     let mut error_message: Option<String> = None;
     let mut timed_out = false;
+    let mut account = CodexAccount::default();
     loop {
         let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
             timed_out = true;
@@ -181,6 +218,13 @@ pub(super) fn fetch_codex(deps: &Deps, now: u64) -> Stored {
                 let Some(id) = message.get("id").and_then(Value::as_u64) else {
                     continue;
                 };
+                if id == 3 {
+                    account = codex_account(message.get("result"));
+                    if account.signed_out {
+                        break;
+                    }
+                    continue;
+                }
                 if message.get("error").is_some() {
                     error_message = message
                         .pointer("/error/message")
@@ -193,6 +237,16 @@ pub(super) fn fetch_codex(deps: &Deps, now: u64) -> Stored {
                     codex_send(
                         &mut stdin,
                         &json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }),
+                    );
+                    // An older Codex refuses this one; the quota is read anyway.
+                    codex_send(
+                        &mut stdin,
+                        &json!({
+                            "jsonrpc": "2.0",
+                            "id": 3,
+                            "method": "account/read",
+                            "params": { "refreshToken": false }
+                        }),
                     );
                     codex_send(
                         &mut stdin,
@@ -224,21 +278,28 @@ pub(super) fn fetch_codex(deps: &Deps, now: u64) -> Stored {
         .recv_timeout(Duration::from_millis(200))
         .unwrap_or_default();
     drop(stderr_reader);
-    if timed_out {
-        return failure(CODEX_TIMEOUT_NOTE, now);
-    }
-    let Some(result) = result else {
+    // The usage reply asks the provider; the account reply is what the login says.
+    let plan = result
+        .as_ref()
+        .and_then(|result| codex_plan(result.get("rateLimits")?))
+        .or(account.plan);
+    let windows = result
+        .as_ref()
+        .map(|result| map_codex_usage(result, now))
+        .unwrap_or_default();
+    let stored = if account.signed_out {
+        failure(CODEX_SIGNED_OUT, now)
+    } else if timed_out {
+        failure(CODEX_TIMEOUT_NOTE, now)
+    } else if result.is_none() {
         let combined = format!("{} {}", error_message.as_deref().unwrap_or(""), stderr_text);
-        if codex_error_is_auth(&combined) {
-            return failure(CODEX_SIGNED_OUT, now);
-        }
-        return failure(CODEX_FAILED, now);
+        failure(codex_failure(&combined, account.signed_in), now)
+    } else if windows.is_empty() {
+        failure(CODEX_FAILED, now)
+    } else {
+        stored_windows(windows, now)
     };
-    let windows = map_codex_usage(&result, now);
-    if windows.is_empty() {
-        return failure(CODEX_FAILED, now);
-    }
-    stored_windows(windows, now)
+    Stored { plan, ..stored }
 }
 
 fn codex_duration_kind(raw: &Value) -> Option<u8> {

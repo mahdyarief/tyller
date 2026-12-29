@@ -956,6 +956,34 @@ it("shows Signed in, Not signed in or no login words at all", async () => {
   expect(second.view.queryByText(/Auth:/)).toBeNull();
 });
 
+it("says what state the account is in, with its plan, and drops only a signed-out login's windows", async () => {
+  const words = {
+    signedOut: "Not signed in",
+    stale: "Login expired",
+    throttled: "Status limited",
+    exhausted: "Limit reached",
+    ok: "Signed in",
+  } as const;
+  for (const [accountState, label] of Object.entries(words)) {
+    const { view } = setup(
+      snapshot({
+        clients: [
+          {
+            ...readyClient(),
+            plan: "Pro",
+            accountState: accountState as keyof typeof words,
+            quotaNote: accountState === "stale" ? "Claude's login has expired." : null,
+          },
+        ],
+      }),
+    );
+    expect(await view.findByText(label)).toBeTruthy();
+    expect(view.getByText("Pro")).toBeTruthy();
+    expect(view.queryAllByText(/% used/).length > 0).toBe(accountState !== "signedOut");
+    cleanup();
+  }
+});
+
 it("shows the reason beside old windows, drops absurd reset times and marks buttons", async () => {
   const { view } = setup(
     snapshot({

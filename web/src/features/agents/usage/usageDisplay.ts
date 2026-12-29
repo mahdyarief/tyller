@@ -1,6 +1,8 @@
 import { errorMessage } from "@/core/errorMessage";
 import { cn } from "@/core/utils";
 
+export type AccountState = "unknown" | "signedOut" | "stale" | "throttled" | "exhausted" | "ok";
+
 export type UsageSnapshot = {
   enabled: boolean;
   partial: boolean;
@@ -20,6 +22,11 @@ export type UsageSnapshot = {
     }[];
     quotaNote?: string | null;
     quotaPending?: boolean;
+    accountState?: AccountState;
+    /** The plan as the provider names it. */
+    plan?: string | null;
+    /** When the provider was last asked. */
+    observedAt?: number | null;
     inventoryPending?: boolean;
   }[];
   rows: {
@@ -107,7 +114,29 @@ export function usedTone(used: number) {
   return used >= 80 ? "font-medium text-amber-600 dark:text-amber-400" : "";
 }
 
-export function authLabel(auth: string, hasQuota: boolean) {
+const STATES: Partial<Record<AccountState, string>> = {
+  signedOut: "Not signed in",
+  stale: "Login expired",
+  throttled: "Status limited",
+  exhausted: "Limit reached",
+  ok: "Signed in",
+};
+
+/** Stands out when the account needs the person before it works again. */
+export function stateTone(state?: AccountState) {
+  if (state === "exhausted") return "font-medium text-destructive";
+  return state === "stale" || state === "signedOut"
+    ? "text-amber-600 dark:text-amber-400"
+    : "text-koma-dim";
+}
+
+export function authLabel(
+  auth: string,
+  hasQuota: boolean,
+  state: AccountState = "unknown",
+) {
+  const known = STATES[state];
+  if (known) return known;
   if (hasQuota) return "Signed in";
   const value = auth.trim().toLowerCase();
   if (value === "authenticated") return "Signed in";

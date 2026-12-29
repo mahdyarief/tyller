@@ -1,4 +1,5 @@
 use super::*;
+use quota::AccountState;
 
 /// Last quotas per provider, keyed by ledger path.
 type QuotaCache = BTreeMap<PathBuf, BTreeMap<String, Vec<Quota>>>;
@@ -25,6 +26,7 @@ pub(super) fn attach_quotas(
             object.insert("auth".to_string(), json!("Unknown"));
             object.insert("quotaNote".to_string(), Value::Null);
             object.insert("quotaPending".to_string(), json!(false));
+            object.insert("accountState".to_string(), json!(AccountState::Unknown));
             continue;
         }
         let provider = object
@@ -44,11 +46,7 @@ pub(super) fn attach_quotas(
         let reading = if installed && read {
             quota::reading(&provider, force, home, now)
         } else {
-            quota::Reading {
-                quotas: Vec::new(),
-                note: None,
-                pending: false,
-            }
+            quota::Reading::default()
         };
         let live = !reading.quotas.is_empty();
         let quotas = if live {
@@ -62,6 +60,9 @@ pub(super) fn attach_quotas(
             }
         };
         object.insert("quotas".to_string(), quotas);
+        object.insert("accountState".to_string(), json!(reading.state));
+        object.insert("plan".to_string(), json!(reading.plan));
+        object.insert("observedAt".to_string(), json!(reading.observed_at));
         object.insert(
             "quotaNote".to_string(),
             reading.note.map(Value::String).unwrap_or(Value::Null),

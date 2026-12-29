@@ -5,7 +5,7 @@ import { Cancel01Icon, Delete02Icon, RecordIcon, Refresh01Icon, StopCircleIcon }
 import { For, Show } from "solid-js";
 import { QUOTA_COLUMNS, QuotaList, QuotaRow, since } from "./QuotaRow";
 import { costLabel, costNote, SessionRow, Split } from "./UsageSessions";
-import { authLabel, button, chosenButton, formatDateTime, partialLabel, plural, providerName, quotaAsOf, quotaLabel, quotaSentence } from "./usageDisplay";
+import { authLabel, button, chosenButton, formatDateTime, partialLabel, plural, providerName, quotaAsOf, quotaLabel, quotaSentence, stateTone } from "./usageDisplay";
 import { createUsagePanel } from "./usagePanelState";
 import type { UsageRequest, UsageSource } from "./usageSource";
 
@@ -119,6 +119,9 @@ export default function UsagePanel(props: UsagePanelProps) {
                     <div class="grid min-w-0 grid-cols-subgrid gap-y-1! border border-koma-border px-2 py-1.5 *:col-span-4">
                       <div class="flex min-w-0 items-center gap-x-2 whitespace-nowrap">
                         <strong class="truncate">{providerName(client.provider)}</strong>
+                        <Show when={client.plan}>
+                          <span class="shrink-0">{client.plan}</span>
+                        </Show>
                         <span class="min-w-0 flex-1 truncate text-koma-dim">
                           <Show when={client.installed && client.quotas.length > 0}>
                             <span title={formatDateTime(quotaAsOf(client.quotas))}>
@@ -137,15 +140,10 @@ export default function UsagePanel(props: UsagePanelProps) {
                                 ? "Reading version…"
                                 : "Version unavailable")}
                           </span>
-                          <Show
-                            when={authLabel(
-                              client.auth,
-                              client.quotas.length > 0,
+                          <Show when={authLabel(client.auth, client.quotas.length > 0, client.accountState)}>
+                            {(label) => (
+                              <span class={`shrink-0 ${stateTone(client.accountState)}`}>{label()}</span>
                             )}
-                          >
-                            <span class="min-w-0 truncate">
-                              {authLabel(client.auth, client.quotas.length > 0)}
-                            </span>
                           </Show>
                         </Show>
                       </div>
