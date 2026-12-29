@@ -609,7 +609,7 @@ it.each([
   ["390 px", (query: string) => query.includes("max-width")],
   ["1440 px", (query: string) => query.includes("1100")],
 ] as const)(
-  "Copy & open tab gives the keyboard to a terminal already on screen at %s",
+  "Copy prompt gives the keyboard to a terminal already on screen at %s",
   async (_name, matches) => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: matches(query),
@@ -642,7 +642,7 @@ it.each([
     for (const id of [1, 10, 11]) setRemotePtyFocus(id, () => leaf.focus());
     if (!view.container.querySelector("[data-panel-frame]"))
       togglePanel();
-    fireEvent.click(await view.findByRole("button", { name: "Copy & open tab" }));
+    fireEvent.click(await view.findByRole("button", { name: "Copy prompt and open tab" }));
     await vi.waitFor(() => expect(document.activeElement).toBe(leaf));
     expect(helpers.sendInput).not.toHaveBeenCalled();
     leaf.remove();

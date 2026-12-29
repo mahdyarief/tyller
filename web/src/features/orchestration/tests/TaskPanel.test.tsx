@@ -250,7 +250,7 @@ describe("the task list", () => {
       "Finished",
     ]);
     expect(view.getByText("Question: keep the old format?")).toBeTruthy();
-    expect(view.getByText("No idle worker · Reported, coordinator checks it")).toBeTruthy();
+    expect(view.getByText("Reported, coordinator checks it")).toBeTruthy();
     expect(view.queryByText("Finished work")).toBeNull();
     expect(view.queryByText("Dropped work")).toBeNull();
     for (const label of [
@@ -1207,7 +1207,7 @@ describe("rows, menus and text", () => {
     expect(onOpenFile).not.toHaveBeenCalled();
   });
 
-  it("opens a waiting brief by itself and keeps messages and copy brief in the opened row", async () => {
+  it("keeps a waiting brief to one Copy prompt until the row is opened", async () => {
     const current = task(1, "needs_you", {
       title: "Paste task",
       runs: ["rp"],
@@ -1235,6 +1235,10 @@ describe("rows, menus and text", () => {
       },
     });
     await settle();
+    expect(view.queryByText("Do the thing")).toBeNull();
+    expect(view.getByRole("button", { name: "Copy prompt and open tab" })).toBeTruthy();
+    fireEvent.click(view.getByText("Paste task").closest("button")!);
+    flush();
     expect(view.getByText("Do the thing")).toBeTruthy();
     expect(
       view.getAllByRole("button", { name: "Copy & open tab" }),
@@ -1623,7 +1627,7 @@ describe("rows, menus and text", () => {
     expect(row.textContent).not.toContain("nobody yet");
     expect(view.getByText("Checked the rows.")).toBeTruthy();
     expect(view.getByText("src/report.md")).toBeTruthy();
-    expect(view.getByRole("button", { name: "View result" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "View result" })).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Open file" }));
     await waitFor(() =>
       expect(onOpenFile).toHaveBeenCalledWith("/space/src/report.md"),
@@ -1950,5 +1954,5 @@ it("places a quiet worker before running and finished tasks without changing its
   const list = view.getByRole("list", { name: "Task list" });
   expect(list.textContent).toMatch(/Needs you.*Quiet.*Needs check.*In progress.*Active.*Finished/);
   expect(view.getByRole("button", {name: "Status: In progress. Change status of Quiet"})).toBeTruthy();
-  expect(view.getByRole("button", {name: "Open terminal"})).toBeTruthy();
+  expect(view.getByRole("button", {name: "Open tab"})).toBeTruthy();
 });

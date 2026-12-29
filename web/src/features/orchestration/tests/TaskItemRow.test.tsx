@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { TaskItemRow } from "../TaskItemRow";
@@ -27,6 +27,7 @@ const run: Run = {
 
 function row(change: Partial<TaskItem>, catalog: WorkerResult = {}, act = vi.fn()) {
   const focus = vi.fn();
+  const setTaskStatus = vi.fn();
   const [opened, setOpened] = createSignal(false);
   const onOpen = vi.fn(() => {
     setOpened(true);
@@ -35,6 +36,7 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}, act = vi.fn(
     worktreeRoot: () => undefined,
     props: { focus },
     act,
+    setTaskStatus,
     catalog: () => catalog,
     runs: () => catalog.runs ?? [],
     focus,
@@ -57,11 +59,12 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}, act = vi.fn(
       now={100}
       opened={opened()}
       onOpen={onOpen}
+      onToggleOpened={() => setOpened((value) => !value)}
       proposals={catalog.proposals}
     />
   ));
   flush();
-  return { ...within(view.getByRole("article")), focus, onOpen };
+  return { ...within(view.getByRole("article")), focus, onOpen, setTaskStatus };
 }
 
 it("offers the reported result with details folded and ignores an ended legacy terminal", () => {
@@ -203,8 +206,10 @@ it("does not send a reviewer to a previous result after history expires", () => 
     },
     { finished: [{ taskId: "old", state: "done", report: "Old result" }] },
   );
-  expect(view.getByText("Review result")).toBeTruthy();
   expect(view.queryByRole("button", { name: "View result" })).toBeNull();
+  fireEvent.click(view.getByText("Export"));
+  flush();
+  expect(view.getByText(/Review result$/)).toBeTruthy();
 });
 
 it("shows running without a review prompt while the Coordinator works alone", () => {
@@ -237,12 +242,16 @@ it("names the review state, provider and task number without opening the task", 
   expect(view.getByText(/worker · claude · .*Task #1/i)).toBeTruthy();
 });
 
-it("clamps a long note and opens it in place", () => {
+it("keeps a long note to one line and shows all of it in the open card", () => {
   const height = vi
     .spyOn(Element.prototype, "scrollHeight", "get")
     .mockReturnValue(200);
   try {
     const view = row({ note: "First line\n\nLast line" });
+    expect(view.getByText(/First line/).className).toBe("truncate");
+    expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+    fireEvent.click(view.getByText("Export"));
+    flush();
     const note = view.getByText(/First line/);
     expect(note.classList.contains("line-clamp-3")).toBe(true);
     const more = view.getByRole("button", { name: "Show more" });
@@ -250,7 +259,7 @@ it("clamps a long note and opens it in place", () => {
     fireEvent.click(more);
     flush();
     expect(note.classList.contains("line-clamp-3")).toBe(false);
-    expect(note.textContent).toBe("First line\n\nLast line");
+    expect(note.textContent).toContain("First line\n\nLast line");
     fireEvent.click(view.getByRole("button", { name: "Show less" }));
     flush();
     expect(note.classList.contains("line-clamp-3")).toBe(true);
@@ -273,13 +282,18 @@ it("asks to paste a manual agent's prompt with one main action, never as failed"
   const view = row({ status: "needs_you", reason: "brief" }, { runs: [manual] });
   expect(view.getByText("Waiting for paste")).toBeTruthy();
   expect(view.getByText(/^Paste the prompt in the Freebuff tab\. Copy the prompt, then /)).toBeTruthy();
+  expect(view.queryByText("Check the page")).toBeNull();
+  expect(view.getByRole("button", { name: "Copy prompt and open tab" }).textContent).toBe("Copy prompt");
+  fireEvent.click(view.getByText("Export"));
+  flush();
   expect(view.getByText("Check the page")).toBeTruthy();
   expect(view.getByRole("button", { name: "Copy & open tab" })).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Copy prompt and open tab" })).toBeNull();
   expect(view.queryByText("Failed")).toBeNull();
   expect(view.queryByRole("button", { name: "Mark as reported" })).toBeNull();
 });
 
-it("lets the owner report for a manual agent that runs", () => {
+it("lets the owner report for a manual agent that runs", async () => {
   const manual: Run = {
     ...run, report: undefined, status: "running", provider: "freebuff",
     byHand: true, canReport: true, tabId: 7, revision: 3,
@@ -287,11 +301,16 @@ it("lets the owner report for a manual agent that runs", () => {
   const act = vi.fn();
   const view = row({ status: "in_progress" }, { runs: [manual] }, act);
   expect(view.getByText(/^Freebuff may not report by itself\./)).toBeTruthy();
-  fireEvent.click(view.getByRole("button", { name: "Mark as reported" }));
+  expect(view.getByRole("button", { name: "Open tab" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Mark as reported" }));
   expect(act).toHaveBeenCalledWith({ kind: "markReported", runId: "r", revision: 3 });
   cleanup();
   const automatic = row({ status: "in_progress" }, { runs: [{ ...manual, canReport: undefined }] });
-  expect(automatic.queryByRole("button", { name: "Mark as reported" })).toBeNull();
+  expect(automatic.queryByText(/may not report by itself/)).toBeNull();
+  fireEvent.click(automatic.getByRole("button", { name: /^More:/ }));
+  await screen.findByRole("menuitem", { name: "Open tab" });
+  expect(screen.queryByRole("menuitem", { name: "Mark as reported" })).toBeNull();
 });
 
 it("shows why a manual agent could not start", () => {
@@ -302,4 +321,31 @@ it("shows why a manual agent could not start", () => {
   );
   expect(view.getByText("Failed")).toBeTruthy();
   expect(view.getByText(note)).toBeTruthy();
+});
+
+it("shows the prompt to copy by hand when the browser refuses the copy", async () => {
+  vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) }, userAgent: "" });
+  try {
+    const view = row({ status: "needs_you", reason: "brief" }, { runs: [{
+      ...run, report: undefined, status: "waiting_paste", provider: "freebuff", byHand: true, tabId: 7, brief: "Check the page",
+    }] });
+    fireEvent.click(view.getByRole("button", { name: "Copy prompt and open tab" }));
+    expect(await view.findByText(/^Couldn't copy/)).toBeTruthy();
+    expect(view.getByText("Check the page")).toBeTruthy();
+    expect(view.focus).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("cancels a task from More only for a person who may set its status", async () => {
+  const view = row({ note: "Stopped" }, { canSetStatus: true, runs: [{ ...run, status: "stopped", tabId: 7 }] });
+  fireEvent.click(view.getByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel task" }));
+  expect(view.setTaskStatus).toHaveBeenCalledExactlyOnceWith(1, 1, "canceled");
+  cleanup();
+  const reader = row({ note: "Stopped" }, { runs: [{ ...run, status: "stopped", tabId: 7 }] });
+  fireEvent.click(reader.getByRole("button", { name: /^More:/ }));
+  await screen.findByRole("menuitem", { name: "Open tab" });
+  expect(screen.queryByRole("menuitem", { name: "Cancel task" })).toBeNull();
 });
