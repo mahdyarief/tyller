@@ -326,6 +326,8 @@ export function App(props: AppProps) {
                 <Icon icon={KanbanIcon} size={15} strokeWidth={1.75} />
               </Button>
             </Show>
+            {/* A phone has room for both only without the visible label. */}
+            <span class="contents max-sm:[&_button>span:nth-of-type(2)]:hidden">
             <Show when={agentsContext()}>
               {(context) => (
                 <AgentsButton
@@ -343,6 +345,7 @@ export function App(props: AppProps) {
                 />
               )}
             </Show>
+            </span>
             </>
           )}
           spaceSwitcher={

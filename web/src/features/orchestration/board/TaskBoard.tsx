@@ -270,8 +270,9 @@ export default function TaskBoard(props: {
             </Button>
           </div>
         </Show>
-        <Show when={loading()}>
-          <LoadingStatus label="Loading tasks" shape={total() ? undefined : "list"} />
+        {/* With cards on screen, the line above counts what still loads. */}
+        <Show when={loading() && !total()}>
+          <LoadingStatus label="Loading tasks" shape="list" />
         </Show>
         <Show when={denied()}>
           <p role="status" class="text-koma-dim">

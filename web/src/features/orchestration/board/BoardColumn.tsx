@@ -60,7 +60,7 @@ function Card(props: {
         {task().title}
       </button>
       <div id={about} class="grid min-w-0 gap-1 text-[11px] text-koma-dim">
-        <Show when={props.card.parent}>
+        <Show when={!props.card.nested && props.card.parent}>
           <p class="truncate">Part of {props.card.parent}</p>
         </Show>
         <Show when={task().note && task().note !== run()?.progress}>
@@ -93,7 +93,19 @@ function Card(props: {
             </p>
           )}
         </Show>
-        <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+        <Show when={task().branch || props.card.space.window}>
+          <p class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <Show when={task().branch}>
+              <span class="max-w-full truncate rounded border border-koma-border px-1 font-mono">
+                {task().branch}
+              </span>
+            </Show>
+            <Show when={props.card.space.window}>
+              <span class="rounded border border-koma-border px-1">other window</span>
+            </Show>
+          </p>
+        </Show>
+        <div class="flex min-w-0 items-center gap-1.5">
           <span
             data-tone={task().attention}
             class={cn(
@@ -105,21 +117,13 @@ function Card(props: {
           </span>
           <Show when={props.card.parts}>
             {(parts) => (
-              <span class="tabular-nums">
+              <span class="shrink-0 tabular-nums">
                 {parts().done}/{parts().total} done
               </span>
             )}
           </Show>
-          <Show when={task().branch}>
-            <span class="max-w-full truncate rounded border border-koma-border px-1 font-mono">
-              {task().branch}
-            </span>
-          </Show>
           <Show when={props.showSpace}>
             <span class="min-w-0 truncate">{props.card.space.name}</span>
-          </Show>
-          <Show when={props.card.space.window}>
-            <span class="rounded border border-koma-border px-1">other window</span>
           </Show>
           <span class="ml-auto shrink-0 tabular-nums">{time()}</span>
         </div>
