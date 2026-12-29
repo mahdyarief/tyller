@@ -3,8 +3,8 @@ import type { ChatAction } from "@/core/bindings";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import TasksPage from "../TasksPage";
 import { OpenCoordinator } from "../coordinatorTab";
+import TasksPage from "../TasksPage";
 import type { Run, TaskItem, WorkerResult, WorkerSession } from "../WorkerPanel";
 import { coordinatorReply } from "./fixtures/coordinator";
 
