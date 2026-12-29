@@ -15,9 +15,27 @@ pub(super) fn offset(at: u64) -> Option<i64> {
         (!libc::localtime_r(&at, &mut local).is_null()).then_some(local.tm_gmtoff)
     }
 }
-#[cfg(not(unix))]
-pub(super) fn offset(_: u64) -> Option<i64> {
-    None
+#[cfg(windows)]
+pub(super) fn offset(at: u64) -> Option<i64> {
+    use windows_sys::Win32::{Foundation::FILETIME, System::Time};
+    // FILETIME counts 100 ns steps from 1601.
+    const SECOND: u64 = 10_000_000;
+    const UNIX_EPOCH: u64 = 11_644_473_600;
+    let utc = at.checked_add(UNIX_EPOCH)?.checked_mul(SECOND)?;
+    let file = FILETIME {
+        dwLowDateTime: utc as u32,
+        dwHighDateTime: (utc >> 32) as u32,
+    };
+    // Every pointer is valid for its call. A null zone means the current one.
+    let local = unsafe {
+        let (mut day, mut wall, mut local) = std::mem::zeroed();
+        (Time::FileTimeToSystemTime(&file, &mut day) != 0
+            && Time::SystemTimeToTzSpecificLocalTime(std::ptr::null(), &day, &mut wall) != 0
+            && Time::SystemTimeToFileTime(&wall, &mut local) != 0)
+            .then_some::<FILETIME>(local)?
+    };
+    let local = u64::from(local.dwHighDateTime) << 32 | u64::from(local.dwLowDateTime);
+    Some((local as i64 - utc as i64) / SECOND as i64)
 }
 
 /// The first weekday 09:00 local time strictly after `after`.

@@ -148,6 +148,14 @@ fn slots_are_weekday_mornings_across_clock_changes() {
 }
 
 #[test]
+fn this_computer_knows_its_local_time() {
+    for at in [MONDAY, MONDAY + 182 * 24 * HOUR] {
+        let here = clock::offset(at).unwrap();
+        assert!(here % 900 == 0 && here.abs() <= 14 * 3600, "{here}");
+    }
+}
+
+#[test]
 fn a_slot_runs_once_and_late_or_moved_clocks_skip_it() {
     use clock::phase_at;
     let utc = |_| Some(0);
