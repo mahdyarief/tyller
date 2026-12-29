@@ -42,6 +42,19 @@ fn a_delivered_request_stays_open_without_proof_that_it_was_read() {
 }
 
 #[test]
+fn a_read_alone_tells_an_open_page_to_read_again_once() {
+    let (_dir, c, mut w, h) = asked();
+    w.look_again(&*h, false).unwrap();
+    let at = open_ask(&w).unwrap().sent_at + 1;
+    delegation::read(&c.workspace, &c.space, c.activation, "run", at);
+    let before = w.change.revision;
+    let (change, changed) = w.look_again(&*h, false).unwrap();
+    assert!(changed && change.asks.is_some());
+    assert_eq!(change.revision, before, "a read writes no record");
+    assert!(!w.look_again(&*h, false).unwrap().1);
+}
+
+#[test]
 fn a_repeated_receipt_is_the_same_request() {
     let (_dir, _c, mut w, _h) = asked();
     let first = open_ask(&w).unwrap().sent_at;

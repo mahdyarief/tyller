@@ -167,6 +167,29 @@ pub(in super::super::super::super) fn signal(id: &str) {
     });
 }
 
+impl Writer {
+    /// One pass over the worker events. Tells whether an open page has something new to read.
+    pub(super) fn look_again(
+        &mut self,
+        host: &dyn Host,
+        restart: bool,
+    ) -> Result<(ChatChanged, bool), String> {
+        let before = self.change.revision;
+        let asked = self.wake.follow.status().asked;
+        if self.wake.watching() {
+            self.reconcile(host, restart)?;
+        } else {
+            self.delegated(host)?;
+        }
+        let mut change = self.refresh()?;
+        if self.wake.follow.status().asked != asked {
+            change.asks = Some(drive::activity_time());
+        }
+        let changed = change.revision > before || change.asks.is_some();
+        Ok((change, changed))
+    }
+}
+
 fn process(id: &str) -> Result<(), String> {
     let (slot, host, restart) = {
         let mut all = WATCH.lock().map_err(|_| BLOCKED)?;
@@ -199,14 +222,7 @@ fn process(id: &str) -> Result<(), String> {
         }
         return Ok(());
     }
-    let before = w.change.revision;
-    if w.wake.watching() {
-        w.reconcile(&*host, restart)?;
-    } else {
-        w.delegated(&*host)?;
-    }
-    let change = w.refresh()?;
-    let changed = change.revision > before;
+    let (change, changed) = w.look_again(&*host, restart)?;
     let space = w.space.clone();
     finish(slot.clone(), guard, host, space, change, changed);
     Ok(())

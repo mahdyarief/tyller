@@ -11,7 +11,8 @@ import { coordinatorReply } from "./fixtures/coordinator";
 
 const api = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("../coordinator-chat/chatRequest", () => ({ chatRequest: api.request }));
-vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: () => ({ value: undefined }) }));
+const [chatTopic, setChatTopic] = createSignal<{ revision: number; generation: number; asks?: number }>();
+vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: () => ({ get value() { return chatTopic(); } }) }));
 
 const review = { task: 2, seq: 8, reviewing: false, paused: false, waiting: false, reason: null };
 const NAME = "Continue with Coordinator";
@@ -170,6 +171,19 @@ it.each<[string, Partial<TaskItem>, object, Run[], boolean]>([
   fireEvent.click(more);
   flush();
   expect(!!screen.queryByRole("menuitem", { name: "Message" })).toBe(!!live[0]?.canSend && !live[0].settled);
+});
+
+it("drops \"not read\" once the worker has read the request, without another change", async () => {
+  pending = [];
+  asked = [{ task: 2, run: "r", state: "sent", sentAt: Date.now(), activeAt: Date.now() }];
+  setChatTopic({ revision: 4, generation: 1 });
+  mount({}, {}, worker({ tabId: 7 }));
+  await screen.findByText("Follow-up sent, not read by the worker yet.");
+  asked = [{ ...asked[0]!, state: "read" }];
+  setChatTopic({ revision: 4, generation: 1, asks: 1 });
+  flush();
+  await screen.findByText("The worker read the follow-up. No answer yet.", {}, { timeout: 3000 });
+  setChatTopic(undefined);
 });
 
 it("shows a request that a worker has not answered, also while its task runs", async () => {

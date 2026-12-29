@@ -159,12 +159,10 @@ mod tests {
             snapshot: Box::new(ChatSnapshot {
                 image_support: Some(ImageSupport::Unsupported),
                 change: ChatChanged {
-                    context: None,
-                    activity: None,
-                    activity_at: None,
                     activation_epoch: 1,
                     generation,
                     revision: 49 + step,
+                    ..Default::default()
                 },
                 engine: ChatEngine::Codex,
                 available: true,

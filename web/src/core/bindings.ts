@@ -945,6 +945,8 @@ export type ChatChanged_Deserialize = {
 	context?: TurnContext_Deserialize | null,
 	activity?: string | null,
 	activityAt?: number | null,
+	/**  When a request to a worker changed, for a change that writes no record. */
+	asks?: number | null,
 	activationEpoch: number,
 	generation: number,
 	revision: number,
@@ -954,6 +956,8 @@ export type ChatChanged_Serialize = {
 	context?: TurnContext_Serialize,
 	activity?: string,
 	activityAt?: number,
+	/**  When a request to a worker changed, for a change that writes no record. */
+	asks?: number,
 	activationEpoch: number,
 	generation: number,
 	revision: number,

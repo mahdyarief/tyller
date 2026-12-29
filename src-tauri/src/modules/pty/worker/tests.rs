@@ -370,6 +370,32 @@ fn a_worker_without_children_still_counts_as_running_until_it_ends() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn a_plain_shell_in_a_tab_is_no_agent_but_a_program_with_its_name_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let agent = dir.path().join("codex");
+    std::os::unix::fs::symlink("/bin/sh", &agent).unwrap();
+    let state = PtyState::default();
+    assert!(!state.pane_has_agent(8), "nothing runs there");
+    for (id, program, found) in [(31, "/bin/sh".as_ref(), false), (32, agent.as_path(), true)] {
+        let mut command = CommandBuilder::new(program);
+        command.args(["-c", "sleep 5; :"]);
+        spawn_probe(&state, id, 8, command);
+        let mut seen = state.pane_has_agent(8);
+        // The program replaces the forked host a moment after the spawn.
+        for _ in 0..50 {
+            if seen == found {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            seen = state.pane_has_agent(8);
+        }
+        assert_eq!(seen, found, "{}", program.display());
+        state.stop_leaf("main", 8);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn a_running_worker_makes_no_wake_and_no_thread() {
     let state = PtyState::default();
     let invalidation = state.subscribe_invalidation();

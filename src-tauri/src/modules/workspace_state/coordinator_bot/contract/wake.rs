@@ -38,7 +38,7 @@ pub enum AskState {
 }
 
 /// Times are Unix milliseconds.
-#[derive(Debug, Serialize, Type)]
+#[derive(Debug, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerAsk {
     pub task: u32,

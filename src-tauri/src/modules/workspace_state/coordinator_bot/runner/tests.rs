@@ -125,12 +125,10 @@ impl Journal for Memory {
             can_assign: false,
             can_stop: false,
             change: ChatChanged {
-                context: None,
-                activity: None,
-                activity_at: None,
                 activation_epoch: activation,
                 generation: d.generation,
                 revision: d.records.len() as u64,
+                ..Default::default()
             },
             engine: ChatEngine::Codex,
             available: true,

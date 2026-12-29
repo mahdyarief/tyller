@@ -57,12 +57,12 @@ fn due(change: &ChatChanged, phase: Option<&str>, context: Option<&TurnContext>,
 #[test]
 fn only_new_context_or_normal_activity_is_published() {
     let mut change = ChatChanged {
-        context: None,
         activity: Some("working".into()),
         activity_at: Some(100),
         activation_epoch: 1,
         generation: 1,
         revision: 1,
+        ..Default::default()
     };
     let facts = TurnContext {
         window: Some(ContextWindow {

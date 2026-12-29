@@ -426,12 +426,10 @@ impl Writer {
         (
             self.index.engine.unwrap_or(registry::DEFAULT),
             ChatChanged {
-                context: None,
-                activity: None,
-                activity_at: None,
                 activation_epoch: activation,
                 generation: self.index.generation,
                 revision: self.index.revision,
+                ..Default::default()
             },
         )
     }

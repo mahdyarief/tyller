@@ -19,6 +19,7 @@ mod app_host;
 mod input;
 mod lifecycle;
 mod pipeline;
+mod running;
 mod spawn;
 
 pub use app_host::spawn;
@@ -252,36 +253,6 @@ impl Session {
     pub(crate) fn unused(&self) -> bool {
         let held = self.output.attached() && !crate::modules::web_remote::is_headless();
         !held && self.output.unwatched() && !self.has_foreground_job()
-    }
-    /// Freebuff runs in this terminal, so Tyller writes nothing into it.
-    pub(super) fn runs_freebuff(&self) -> bool {
-        self.link.is_freebuff()
-            || self.shell_pid != 0 && super::foreground::runs_freebuff(self.shell_pid)
-    }
-    /// Something runs that a close would end: a child of the shell, or the agent itself.
-    pub(super) fn has_process(&self) -> bool {
-        self.is_agent.load(Ordering::Acquire) && !self.exited.load(Ordering::Acquire)
-            || self.shell_pid != 0 && super::foreground::shell_has_children(self.shell_pid)
-    }
-    /// A job owns the terminal (its foreground group is not the shell's).
-    pub(crate) fn has_foreground_job(&self) -> bool {
-        if self.shell_pid == 0 {
-            return false;
-        }
-        #[cfg(unix)]
-        {
-            let leader = self
-                .master
-                .lock()
-                .unwrap()
-                .as_ref()
-                .and_then(|master| master.process_group_leader());
-            matches!(leader, Some(pid) if pid > 0 && pid as u32 != self.shell_pid)
-        }
-        #[cfg(windows)]
-        {
-            super::foreground::shell_has_children(self.shell_pid)
-        }
     }
     pub(crate) fn replay_subscribe(&self) -> watch::Receiver<u64> {
         self.output.replay_subscribe()

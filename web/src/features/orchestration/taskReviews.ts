@@ -64,7 +64,7 @@ export function createTaskReviews(session: WorkerSession) {
     .map((task) => `${task.id}:${task.revision}`).join());
   const topic = keyedTopic(
     () => waits() ? scope.spaceId : undefined,
-    (id) => state.useTopic(`chat:${id}`) as { value?: { revision?: number; generation?: number } },
+    (id) => state.useTopic(`chat:${id}`) as { value?: { revision?: number; generation?: number; asks?: number } },
   );
   let timer: ReturnType<typeof setTimeout> | undefined;
   let loading = false, again = false, disposed = false;
@@ -96,7 +96,7 @@ export function createTaskReviews(session: WorkerSession) {
     }
   }
   createEffect(
-    () => [waits(), connection(), topic()?.value?.revision, topic()?.value?.generation] as const,
+    () => [waits(), connection(), topic()?.value?.revision, topic()?.value?.generation, topic()?.value?.asks] as const,
     ([waiting]) => {
       if (waiting) refresh(reply() ? 1000 : 0);
     },

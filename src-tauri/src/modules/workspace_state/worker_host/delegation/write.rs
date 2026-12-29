@@ -48,7 +48,7 @@ pub(in super::super::super) fn bot_write(
     let prior = match args["reviewedRun"].as_str() {
         Some(run) if op == "agent_assign" => {
             let ptys = app.state::<PtyState>();
-            let open = |pane| ptys.pane_target(pane, None).is_some();
+            let open = |pane| ptys.pane_has_agent(pane);
             match host.reviewed(&s.path, &owner, (run, args), open)? {
                 continuation::Reviewed::Go(prior) => Some(prior),
                 continuation::Reviewed::Answer(answer) => return Ok(answer),

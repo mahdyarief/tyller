@@ -163,12 +163,10 @@ fn snapshot(state: TurnState, request: &str, text: &str) -> ChatSnapshot {
     ChatSnapshot {
         image_support: None,
         change: ChatChanged {
-            context: None,
-            activity: None,
-            activity_at: None,
             activation_epoch: 5,
             generation: 1,
             revision: 2,
+            ..Default::default()
         },
         engine: ChatEngine::Codex,
         available: true,

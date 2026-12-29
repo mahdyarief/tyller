@@ -5,7 +5,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 
 const TAKEN: &str = "a person took this worker over";
-const OPEN_AGAIN: &str = "its terminal runs again, so check it in its tab first";
+const OPEN_AGAIN: &str = "an agent runs in its tab again, so check it in its tab first";
 const NO_RECORD: &str = "nothing proves which conversation this worker had";
 const NO_FOLDER: &str = "the old worker's folder is gone";
 const INTERRUPTED: &str = "an earlier follow-up was interrupted and may have started";
@@ -149,7 +149,7 @@ impl Workers {
     }
 
     /// Finds the exact worker under review, whatever its name is now.
-    /// `open` tells whether a terminal runs in a pane.
+    /// `open` tells whether an agent runs in a pane, a plain shell is none.
     pub(in super::super) fn reviewed(
         &mut self,
         path: &Path,
