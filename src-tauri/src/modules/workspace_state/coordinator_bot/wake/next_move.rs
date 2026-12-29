@@ -119,8 +119,10 @@ impl Moves {
 
 /// Why no check may start.
 enum Hold {
-    /// The owner switched it off or limited it. That is never overridden.
+    /// The owner switched it off. That is never overridden.
     Owner(String),
+    /// A limit of the owner is used up and has room again then.
+    Limit(u64),
     /// It can pass by itself within the deadline.
     Passing(&'static str),
 }
@@ -163,7 +165,7 @@ impl State {
 
 impl Writer {
     /// Whose rights a check has, or why none may start.
-    fn check_rights(&self, host: &dyn Host) -> Result<Context, Hold> {
+    fn check_rights(&self, host: &dyn Host, at: u64) -> Result<Context, Hold> {
         let owner = |why: &str| Hold::Owner(why.into());
         if self
             .journal
@@ -177,14 +179,20 @@ impl Writer {
             None if self.wake.follow.off => return Err(owner("Automatic work is off")),
             None => Principal::Desktop(scheduler::window(&self.space)).context(self),
         };
-        if let Some(why) = &self.wake.paused {
+        if let Some(why) = self
+            .wake
+            .paused
+            .as_ref()
+            .filter(|_| !self.wake.waits_for_room())
+        {
             return Err(Hold::Owner(format!("Automatic work is paused: {why}")));
-        }
-        if let Some(limit) = self.wake.limit(now()) {
-            return Err(owner(limit));
         }
         if !host.current(&c, &manage(true)) {
             return Err(owner("Automatic work has no permission here"));
+        }
+        if let Some(limit) = self.wake.limit(at) {
+            let room = self.wake.room_at(limit, at);
+            return Err(Hold::Limit(room.unwrap_or(at + RETRY)));
         }
         if !self.engine_ready(host, &c) {
             return Err(Hold::Passing("Its agent or task tools are unavailable"));
@@ -256,6 +264,10 @@ impl Writer {
         let check = self.settle_owed(host, &desktop, &idle, at)?;
         let owed = self.wake.moves.tasks.values().filter(|m| !m.aside);
         times.extend(owed.map(|m| if m.due > at { m.due } else { at + RETRY }));
+        if self.wake.waits_for_room() {
+            let limit = self.wake.limit(at);
+            times.extend(limit.and_then(|why| self.wake.room_at(why, at)));
+        }
         self.wake.moves.next = times.into_iter().min();
         if let Some((o, c)) = check {
             if self.launch_check(host, c, o).is_err() {
@@ -288,10 +300,18 @@ impl Writer {
             }
             let late = at >= owed.since + DEADLINE;
             let tried = owed.checked || self.wake.follow.reviewed(o.task);
-            let why = match self.check_rights(host) {
+            let why = match self.check_rights(host, at) {
                 _ if o.state == "stopped" => Some("You stopped its worker".to_owned()),
                 _ if tried => Some("The Coordinator checked it and could not go on".into()),
                 Err(Hold::Owner(why)) => Some(why),
+                Err(Hold::Limit(room)) => {
+                    // The time for the check only starts then.
+                    if let Some(owed) = self.wake.moves.tasks.get_mut(&o.task) {
+                        (owed.since, owed.due) = (room, room);
+                    }
+                    changed = true;
+                    continue;
+                }
                 Err(Hold::Passing(why)) => late.then(|| why.to_owned()),
                 Ok(c) => {
                     check.get_or_insert((o, c));

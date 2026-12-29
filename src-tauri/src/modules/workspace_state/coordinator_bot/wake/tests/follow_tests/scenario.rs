@@ -3,6 +3,8 @@
 use super::*;
 #[path = "next_move.rs"]
 mod next_move;
+#[path = "next_move_limit.rs"]
+mod next_move_limit;
 #[path = "next_move_owner.rs"]
 mod next_move_owner;
 

@@ -1,6 +1,8 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 mod answers;
+mod budget;
+use budget::now;
 mod comments;
 pub(in super::super) use comments::bound;
 mod check_back;
@@ -111,12 +113,6 @@ pub(super) struct State {
     #[serde(skip)]
     review: Option<String>,
 }
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
 #[cfg(test)]
 pub(super) fn saved_path(c: &Context) -> PathBuf {
     path(&c.workspace, &c.space).unwrap()
@@ -163,34 +159,6 @@ impl State {
     pub(super) fn save(&self, w: &Writer) -> Result<(), String> {
         let bytes = serde_json::to_vec(self).map_err(|_| BLOCKED)?;
         fs::file::write_atomic(&path(&w.workspace, &w.space)?, &bytes).map_err(|_| BLOCKED.into())
-    }
-    fn used(&self, time: u64, window: u64) -> u32 {
-        self.spent
-            .iter()
-            .filter(|t| time.saturating_sub(**t) < window)
-            .count() as u32
-    }
-    fn limit(&self, time: u64) -> Option<&'static str> {
-        if self.used(time, 86400) >= self.daily {
-            Some("Daily limit reached")
-        } else if self.used(time, 3600) >= self.hourly {
-            Some("Hourly limit reached")
-        } else {
-            None
-        }
-    }
-    /// When a used up limit has room again. Any other hold has no known end.
-    fn room_at(&self, why: &str, time: u64) -> Option<u64> {
-        let (window, max) = match why {
-            "Daily limit reached" => (86400, self.daily),
-            "Hourly limit reached" => (3600, self.hourly),
-            _ => return None,
-        };
-        let mut used: Vec<_> = self.spent.iter().map(|at| at + window).collect();
-        used.retain(|end| *end > time);
-        used.sort_unstable();
-        used.get(used.len().checked_sub(max.max(1) as usize)?)
-            .copied()
     }
     /// The open reviews, each with why no automatic one follows.
     fn reviews(&self) -> FollowStatus {

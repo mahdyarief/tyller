@@ -1,5 +1,6 @@
 //! Every open task has something that moves it, also when nobody writes again.
 use super::super::super::board::Board;
+use super::super::super::budget::AHEAD;
 use super::*;
 use crate::modules::workspace_state::task_list::{
     self, person_create, Change, SetBy, Status, TaskList, WorkerEvent, WorkerView,
@@ -20,6 +21,7 @@ pub(super) struct Kit {
 
 impl Kit {
     pub fn new(on: bool) -> Self {
+        AHEAD.set(0);
         let (dir, c, mut w, h) = setup(on);
         let at = now();
         let board = Board {
@@ -89,12 +91,12 @@ impl Kit {
     pub fn look(&mut self, after: u64) {
         self.at += after;
         let at = self.at;
+        AHEAD.set(AHEAD.get() + at.saturating_sub(now()));
         self.h.on_board(|b| b.at = at);
         self.w.hear_promises().unwrap();
         self.w.watch_waits(&*self.h, at).unwrap();
         self.w.remind(&*self.h, at).unwrap();
-        pass(&mut self.w, &self.h);
-        self.w.next_move(&*self.h, at, false).unwrap();
+        self.w.look_again(&*self.h, false).unwrap();
     }
     /// A signal and the due time that follows it.
     pub fn settle(&mut self) {

@@ -1,0 +1,75 @@
+//! How many turns may start by themselves. A used up limit is no decision for the
+//! owner: it has room again at a known time, and the work goes on then.
+use super::*;
+
+const DAILY: &str = "Daily limit reached";
+const HOURLY: &str = "Hourly limit reached";
+
+#[cfg(test)]
+thread_local! {
+    /// How far the clock of this test runs ahead.
+    pub(super) static AHEAD: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+pub(super) fn now() -> u64 {
+    let time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    #[cfg(test)]
+    let time = time + AHEAD.get();
+    time
+}
+
+impl State {
+    pub(super) fn used(&self, time: u64, window: u64) -> u32 {
+        self.spent
+            .iter()
+            .filter(|t| time.saturating_sub(**t) < window)
+            .count() as u32
+    }
+
+    /// One background turn counts toward the limits.
+    pub(super) fn spend(&mut self, at: u64) {
+        self.spent.retain(|t| at.saturating_sub(*t) < 86400);
+        self.spent.push(at);
+    }
+
+    pub(super) fn limit(&self, time: u64) -> Option<&'static str> {
+        if self.used(time, 86400) >= self.daily {
+            Some(DAILY)
+        } else if self.used(time, 3600) >= self.hourly {
+            Some(HOURLY)
+        } else {
+            None
+        }
+    }
+
+    /// When a used up limit has room again. Any other hold has no known end.
+    pub(super) fn room_at(&self, why: &str, time: u64) -> Option<u64> {
+        let (window, max) = match why {
+            DAILY => (86400, self.daily),
+            HOURLY => (3600, self.hourly),
+            _ => return None,
+        };
+        let mut used: Vec<_> = self.spent.iter().map(|at| at + window).collect();
+        used.retain(|end| *end > time);
+        used.sort_unstable();
+        used.get(used.len().checked_sub(max.max(1) as usize)?)
+            .copied()
+    }
+
+    /// Automatic turns wait for a limit, not for a person.
+    pub(super) fn waits_for_room(&self) -> bool {
+        matches!(self.paused.as_deref(), Some(DAILY | HOURLY))
+    }
+
+    /// Goes on by itself once the limit has room. Tells whether it did.
+    pub(super) fn reopen(&mut self, time: u64) -> bool {
+        let over = self.waits_for_room() && self.limit(time).is_none();
+        if over {
+            self.paused = None;
+        }
+        over
+    }
+}
