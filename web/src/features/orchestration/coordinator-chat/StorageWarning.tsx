@@ -23,13 +23,13 @@ export function StorageWarning(props: {
     }
   }
   return (
-    <>
+    <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2">
       <p role="alert">Chat storage is nearly full.</p>
       <Show when={props.local}>
         <Button variant="outline" disabled={props.disabled || saving()} onClick={() => void archive()}>
           Archive a local copy
         </Button>
       </Show>
-    </>
+    </div>
   );
 }

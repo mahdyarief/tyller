@@ -3,7 +3,7 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Popover } from "@/ui/popover";
 import { ArrowUp01Icon } from "@hugeicons/core-free-icons";
-import { createMemo, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { agentName } from "../AgentSelect";
 import { ConfirmStop } from "../ConfirmStop";
 import { createMinuteClock, isTypingPaste } from "../TaskRowModel";
@@ -45,12 +45,37 @@ function elapsed(start: number | undefined, now: number) {
   return ` · ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-function WorkerList(props: { session: WorkerSession; rows: ReturnType<typeof workers>; close(): void }) {
+function WorkerList(props: {
+  session: WorkerSession;
+  rows: ReturnType<typeof workers>;
+  /** The chat column. The list is never wider. */
+  column: HTMLElement;
+  /** Told the height of the open list, and 0 when it closes. */
+  reserve(height: number): void;
+  close(): void;
+}) {
   const session = props.session;
+  let list!: HTMLFieldSetElement;
+  const [width, setWidth] = createSignal(props.column.clientWidth);
+  onSettled(() => {
+    const { column, reserve } = props;
+    const panel = list.closest<HTMLElement>("[role=dialog]");
+    if (!panel || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      setWidth(column.clientWidth);
+      reserve(panel.offsetHeight);
+    });
+    observer.observe(panel);
+    observer.observe(column);
+    return () => {
+      observer.disconnect();
+      reserve(0);
+    };
+  });
   const now = createMinuteClock();
   onCleanup(() => session.setConfirmStop(undefined));
   return (
-    <fieldset aria-label="Workers" class="min-w-0 pointer-coarse:[&_button]:min-h-11" onKeyDown={event => {
+    <fieldset ref={list} aria-label="Workers" style={{ width: `min(27.5rem, ${width()}px - 0.5rem)` }} class="min-w-0 pointer-coarse:[&_button]:min-h-11" onKeyDown={event => {
       if (event.key === "Escape") {
         event.preventDefault();
         props.close();
@@ -113,12 +138,16 @@ export function RunningWorkers(props: { session?: WorkerSession }) {
   const needs = createMemo(() => rows().filter(row => row.needs).length);
   const label = () => rows().length + (rows().length === 1 ? " worker" : " workers") +
     (needs() ? ` · ${needs()} ${needs() === 1 ? "needs" : "need"} you` : "");
+  let column!: HTMLDivElement;
+  const [height, reserve] = createSignal(0);
   return (
     <Show keyed when={rows().length > 0 && props.session}>
       {session => (
-        <div class="flex shrink-0 justify-center">
+        // The chat above gives way to the open list instead of lying under it.
+        <div ref={column} class="mx-auto w-full max-w-3xl shrink-0"
+          style={{ "padding-top": height() ? `min(${height()}px + 0.5rem, 40dvh)` : undefined }}>
           <Popover side="top" label="Active workers" initialFocus="[data-worker]"
-            class="w-[min(28rem,100vw-1rem)] p-1 text-xs"
+            class="w-auto p-1 text-xs"
             trigger={({ id, open, toggle }) => (
               <Button data-running-workers="" variant="outline" aria-haspopup="dialog" aria-expanded={open() ? "true" : "false"} aria-controls={open() ? id : undefined}
                 class={`bg-card px-3 shadow-sm pointer-coarse:h-11 ${needs() ? "text-amber-600 dark:text-amber-400" : ""}`}
@@ -126,7 +155,7 @@ export function RunningWorkers(props: { session?: WorkerSession }) {
                 {label()}<Icon aria-hidden="true" icon={ArrowUp01Icon} class={open() ? "rotate-180" : ""} />
               </Button>
             )}>
-            {close => <WorkerList session={session} rows={rows()} close={close} />}
+            {close => <WorkerList session={session} rows={rows()} column={column} reserve={reserve} close={close} />}
           </Popover>
         </div>
       )}
