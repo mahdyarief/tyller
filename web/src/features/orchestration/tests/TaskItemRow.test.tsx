@@ -35,6 +35,7 @@ function row(change: Partial<TaskItem>, catalog: WorkerResult = {}, act = vi.fn(
   const session = {
     worktreeRoot: () => undefined,
     props: { focus },
+    scope: { spaceId: "s", activationEpoch: 1 },
     act,
     setTaskStatus,
     catalog: () => catalog,
@@ -356,6 +357,7 @@ it.each<[string, Partial<TaskItem>, WorkerResult]>([
   ["nobody has it yet", { runs: [] }, {}],
   ["its one reason fits", { runs: [], note: "Stopped" }, {}],
   ["its worker left nothing", { note: "The worker could not start." }, { finished: [{ taskId: "r", state: "failed" }] }],
+  ["its history only says that it was added", { runs: [], activity: 1 }, {}],
   ["all its links are on the closed card", { runs: [], links: ["https://github.com/o/r/pull/5"] }, {}],
 ])("is no control when %s", (_, change, catalog) => {
   const view = row(change, catalog);
@@ -390,4 +392,21 @@ it("opens a card whose reason does not fit on its line", () => {
   } finally {
     wide.mockRestore();
   }
+});
+
+it("opens a card that has only a history, and closes one that was opened to comment", async () => {
+  const past = row({ runs: [], activity: 2 });
+  fireEvent.click(title(past));
+  flush();
+  expect(title(past).getAttribute("aria-expanded")).toBe("true");
+  expect(await past.findByRole("region", { name: "Activity" })).toBeTruthy();
+  expect(past.queryByRole("textbox")).toBeNull();
+  cleanup();
+  const bare = row({ runs: [], activity: 1 }, { canSetStatus: true });
+  fireEvent.click(bare.getByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Comment" }));
+  expect(await bare.findByRole("textbox", { name: "Comment on Export" })).toBeTruthy();
+  fireEvent.click(title(bare));
+  flush();
+  expect(title(bare).tagName).toBe("DIV");
 });

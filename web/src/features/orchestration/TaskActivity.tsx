@@ -88,8 +88,9 @@ function Row(props: { entry: Entry; now: number }) {
 export default function TaskActivity(props: {
   task: TaskItem;
   session: WorkerSession;
-  comment?: boolean;
-  /** Moves the focus to the comment each time it changes. */
+  /** Asks for the field to comment in. */
+  comment?: () => void;
+  /** Shows that field, and moves the focus there each time it changes. */
   focus?: number;
   now?: number | (() => number);
 }) {
@@ -124,6 +125,9 @@ export default function TaskActivity(props: {
             {all() ? "Show less" : `Show ${hidden()} earlier`}
           </Button>
         </Show>
+        <Show when={props.comment && !props.focus}>
+          <Button size="xs" variant="ghost" onClick={() => props.comment?.()}>Comment</Button>
+        </Show>
       </h4>
       <Show when={activity()?.earlier && !hidden()}>
         <p>{entries().length ? "Earlier activity was not kept." : "No activity was recorded yet."}</p>
@@ -139,8 +143,8 @@ export default function TaskActivity(props: {
           <Button size="xs" variant="link" class="px-0" onClick={() => void load()}>Try again</Button>
         </p>
       </Show>
-      <Show when={props.comment}>
-        <div class="pt-2">
+      <Show when={props.comment && props.focus}>
+        <div class="max-w-md pt-2">
           <TaskComposer scope={props.session.scope} about={`comment/${props.task.id}`} label={`Comment on ${props.task.title}`}
             placeholder="Comment…" place={props.session.props.rules} limit={6144} focus={props.focus}
             refused={(e) => String(e).includes("task_closed") ? "This task is closed. Reopen it to comment." : undefined}

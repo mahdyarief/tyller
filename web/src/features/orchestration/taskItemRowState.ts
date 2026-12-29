@@ -346,6 +346,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const canCancel = () => session.catalog()?.canSetStatus === true && !closed() && !cancelBlocked();
   /** Counts the asks, so that each one moves the focus again. */
   const [commenting, setCommenting] = createSignal(0);
+  createEffect(() => props.opened, (opened) => { if (!opened) setCommenting(0); });
   const canComment = () => session.catalog()?.canSetStatus === true && !closed();
   /** `days` from now at nine, or nothing to end it. */
   function snooze(days?: number) {
@@ -404,7 +405,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   });
   /** Whether the open card shows more than the closed one. Each part that only an open card has is listed here. */
   const hasDetail = createMemo(() => {
-    const { doneMeans, links = [], decision, runs = [] } = task();
+    const { doneMeans, links = [], decision, runs = [], activity = 0 } = task();
     const run = newest();
     const { current, history } = taskAttempts(runs, session.runs(), session.catalog()?.finished ?? [], true);
     return [
@@ -421,6 +422,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       current && (current.conversation || current.retryOf || (current.run && current.updatedAt !== undefined)),
       decision?.answer,
       history.length,
+      // Its first entry only says that it was added. Comments are entries too.
+      activity > 1,
     ].some(Boolean);
   });
 

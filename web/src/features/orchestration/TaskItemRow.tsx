@@ -125,7 +125,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       } ${EDGES[rowState.accent() ?? "none"]}`}
     >
       <div class="agents-task-head min-w-0">
-        <Show when={rowState.hasDetail()} fallback={<div class="agents-task-title flex flex-col">{heading()}</div>}>
+        <Show when={rowState.hasDetail() || props.opened} fallback={<div class="agents-task-title flex flex-col">{heading()}</div>}>
           <button
             type="button"
             class="agents-task-title flex flex-col"
@@ -348,7 +348,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       </Show>
       <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} reason={rowState.reasons().length > 0} decision={task().activity ? undefined : task().decision} />
       <Show when={props.opened && task().activity !== undefined}>
-        <Loading><TaskActivity task={task()} session={session} now={props.now} comment={rowState.canComment()} focus={rowState.commenting()} /></Loading>
+        <Loading><TaskActivity task={task()} session={session} now={props.now} comment={rowState.canComment() ? rowState.comment : undefined} focus={rowState.commenting()} /></Loading>
       </Show>
       <Show when={reach()}>
         {(line) => (
