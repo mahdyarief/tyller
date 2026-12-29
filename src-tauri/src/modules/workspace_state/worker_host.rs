@@ -10,9 +10,11 @@ use std::collections::HashMap;
 use std::path::Component;
 
 mod bot;
+#[cfg(test)]
+pub(super) use bot::record_request;
 #[cfg(unix)]
 pub(super) use bot::refresh_proposal;
-pub(super) use bot::{answer_task, bot_read};
+pub(super) use bot::{answer_task, bot_read, track_request};
 #[cfg(unix)]
 pub(super) use delegation::{bot_write, finish_call};
 mod actions;

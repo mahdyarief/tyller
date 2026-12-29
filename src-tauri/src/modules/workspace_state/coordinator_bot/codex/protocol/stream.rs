@@ -136,7 +136,11 @@ impl Session {
                     Event::tool(&item["tool"])
                 });
             }
-            _ if self.io.full => self.pending.push_back(Event::Activity("working")),
+            _ if self.io.full => self.pending.push_back(match item["type"].as_str() {
+                Some("fileChange") if !done => Event::Tool("Edit"),
+                Some("commandExecution") if !done => Event::Tool("Shell"),
+                _ => Event::Activity("working"),
+            }),
             _ => return Err(DENIED.into()),
         }
         Ok(())

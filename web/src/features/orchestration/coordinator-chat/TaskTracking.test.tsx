@@ -1,37 +1,51 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { coordinatorReply } from "../tests/fixtures/coordinator";
 import type { WorkerSession } from "../WorkerPanel";
 import { record } from "./fixtures";
-import { type HistoryEntry, rows, untracked } from "./history";
-import { trackedTask } from "./TaskTracking";
+import { rows } from "./history";
+import { TrackedRequest, trackedTitle } from "./TaskTracking";
 import { WorkerPermission } from "./WorkerPermission";
 
 afterEach(cleanup);
 
 const rights = coordinatorReply().access.rights;
 const enabled = coordinatorReply({ delegation: "available", rights: { ...rights, terminalMcp: true, delegate: true } }).access;
-const entry = (reason: string | null, user = "Fix the parser\nand its tests"): HistoryEntry => ({
-  seq: 1, record: { ...record(1, ""), timestampMs: 100 }, events: [], user, state: "completed", reason,
-});
 
-function mount(access = enabled, latest = entry(null), epoch = 1, send = vi.fn()) {
-  const [tasks, setTasks] = createSignal<{ id: number; title: string; createdAt: number }[]>([]);
+function mount(access = enabled, epoch = 1, send = vi.fn()) {
   const session = {
-    send, catalog: () => ({ tasks: tasks() }), props: { name: "Atlas", bootId: "boot" },
+    send, catalog: () => ({ tasks: [] }), props: { name: "Atlas", bootId: "boot" },
   } as unknown as WorkerSession;
-  render(() => <WorkerPermission access={access} session={session} spaceId="s" epoch={epoch} latest={latest}
+  render(() => <WorkerPermission access={access} session={session} spaceId="s" epoch={epoch}
     opened={false} close={() => {}} refresh={() => {}} canRetry retry={() => {}} />);
-  return { send, setTasks };
+  return { send };
+}
+
+const user = (text = "Fix the parser\nand its tests") => ({
+  ...record(1, ""), timestampMs: 100, source: "desktop", request: "one",
+  item: { kind: "user" as const, text, fingerprint: "" },
+});
+const ended = (seq: number, operation: string, receipt: string, success = true) => ({
+  ...record(seq, ""), item: { kind: "effectEnded" as const, operation, receipt, success },
+});
+const turn = (state: "completed" | "uncertain") => ({
+  ...record(9, ""), item: { kind: "turn" as const, state, reason: null },
+});
+type Task = { id: number; title: string; createdAt: number };
+
+function show(records: Parameters<typeof rows>[0], initial: Task[] = [], openChatTask?: (id: number) => void) {
+  const [tasks, setTasks] = createSignal(initial);
+  const session = { catalog: () => ({ tasks: tasks() }), props: { openChatTask } } as unknown as WorkerSession;
+  render(() => <For each={rows(records)}>{(row) => <TrackedRequest row={row} session={session} />}</For>);
+  return setTasks;
 }
 
 it("says that tasks are off in a fresh Space and opens the existing consent", async () => {
-  const { send } = mount(coordinatorReply().access, entry("untracked"), 0);
+  const { send } = mount(coordinatorReply().access, 0);
   expect(screen.getByLabelText("Task tracking").textContent).toContain("Tasks are off for the Coordinator.");
-  expect(screen.queryByText("Track as task")).toBeNull();
   fireEvent.click(screen.getByText("Turn on"));
   await screen.findByText("Allow workers");
   expect(send).not.toHaveBeenCalled();
@@ -48,65 +62,51 @@ it("stays silent with tools on and after a plain question", () => {
   expect(screen.queryByRole("status")).toBeNull();
 });
 
-it("tracks the request once under its turn", async () => {
-  const send = vi.fn(async () => ({ added: 12 }));
-  mount(enabled, entry("untracked"), 1, send);
-  const button = screen.getByText("Track as task");
-  fireEvent.click(button);
-  fireEvent.click(button);
-  await screen.findByText(/Tracked as task #\s*12/);
-  expect(send).toHaveBeenCalledOnce();
-  expect(send).toHaveBeenCalledWith({
-    kind: "addTask", spaceId: "s", activationEpoch: 1, bootId: "boot", requestId: "chat-t",
-    title: "Fix the parser", note: "Fix the parser and its tests",
-  });
+it("names the task the host made and opens it, with nothing to press first", () => {
+  const open = vi.fn();
+  show([user(), ended(2, "track_turn", '{"auto":true,"task":12}'), turn("completed")],
+    [{ id: 12, title: "Fix the parser", createdAt: 200 }], open);
+  expect(screen.getByLabelText("Tracked task").textContent).toBe("Tracked as#12 Fix the parser");
+  fireEvent.click(screen.getByRole("button"));
+  expect(open).toHaveBeenCalledExactlyOnceWith(12);
 });
 
-it("finds the task again after a restart, but not an older one", async () => {
-  const { setTasks } = mount(enabled, entry("untracked"));
-  setTasks([{ id: 3, title: "Fix the parser", createdAt: 99 }]);
-  await waitFor(() => expect(screen.getByText("Track as task")).toBeTruthy());
+it("keeps the receipt without a link when the task is gone or cannot be opened", () => {
+  show([user(), ended(2, "track_turn", '{"auto":true,"task":12}'), turn("completed")], [], vi.fn());
+  expect(screen.getByLabelText("Tracked task").textContent).toBe("Tracked as#12 Fix the parser");
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("stays silent for a question and for a task the Coordinator made itself", () => {
+  show([user("What is this?"), turn("completed")]);
+  show([user(), ended(2, "task_create", '{"task":7}'), turn("completed")], [{ id: 7, title: "Parser", createdAt: 200 }]);
+  expect(screen.queryByLabelText("Tracked task")).toBeNull();
+});
+
+it("finds the task of a turn that a restart closed, but not an older one", async () => {
+  const setTasks = show([user(), turn("uncertain")], [{ id: 3, title: "Fix the parser", createdAt: 99 }]);
+  expect(screen.queryByLabelText("Tracked task")).toBeNull();
   setTasks([{ id: 4, title: "Fix the parser", createdAt: 100 }]);
-  await screen.findByText(/Tracked as task #\s*4/);
-  expect(screen.queryByText("Track as task")).toBeNull();
+  await waitFor(() => expect(screen.getByLabelText("Tracked task").textContent).toContain("#4"));
 });
 
-it("keeps the offer after a failure", async () => {
-  mount(enabled, entry("untracked"), 1, vi.fn(async () => { throw Error("queue_full"); }));
-  fireEvent.click(screen.getByText("Track as task"));
-  await screen.findByRole("alert");
-  expect(screen.getByText("Track as task")).toBeTruthy();
+it.each([
+  ["queue_full", /task list is full/],
+  ["not_granted", /device may not add tasks/],
+  ["unavailable", /could not be saved/],
+])("says why a request is not tracked: %s", (code, text) => {
+  show([user(), ended(2, "track_turn", JSON.stringify({ untracked: code }), false), turn("completed")]);
+  expect(screen.getByText(text)).toBeTruthy();
 });
 
-it("fits any request into the limits of a task", () => {
-  const { title, note } = trackedTask(`\u202e${"😀".repeat(300)}`);
-  expect([[...title].length, [...note].length]).toEqual([80, 240]);
-  expect(trackedTask("Fix it")).toEqual({ title: "Fix it", note: "" });
+it("shows the task once a later try made it", () => {
+  show([user(), ended(2, "track_turn", '{"untracked":"queue_full"}', false),
+    ended(3, "track_turn", '{"auto":true,"task":12}'), turn("completed")]);
+  expect(screen.queryByText(/Not tracked/)).toBeNull();
+  expect(screen.getByLabelText("Tracked task")).toBeTruthy();
 });
 
-it("offers to track an interrupted request until it has a task", async () => {
-  const message = (text: string, source = "desktop", request = "one") => ({
-    ...record(1, ""), source, request, item: { kind: "user" as const, text, fingerprint: "" },
-  });
-  const stop = { ...record(9, ""), item: { kind: "turn" as const, state: "uncertain" as const, reason: "restart" } };
-  const receipt = (operation: string, text: string, success = true) => ({
-    ...record(2, ""), source: "tool", item: { kind: "effectEnded" as const, operation, receipt: text, success },
-  });
-  const offered = (...records: Parameters<typeof rows>[0]) =>
-    untracked(rows(records).find((row) => row.user !== undefined)!);
-  const fix = message("Fix the parser");
-  expect(offered(fix, stop)).toBe(true);
-  expect(offered(fix, receipt("task_create", '{"task":7}', false), stop)).toBe(true);
-  expect(offered(fix, receipt("agent_list", "{}"), receipt("shell", "text"), stop)).toBe(true);
-  expect(offered(fix, receipt("task_create", '{"task":7}'), stop)).toBe(false);
-  // An owner question is shown as its own row, but still names the task.
-  expect(offered(fix, receipt("ask_owner", '{"task":7,"revision":2,"question":"Which?"}'), stop)).toBe(false);
-  expect(offered(message("Is it green?"), stop)).toBe(false);
-  expect(offered(message("Fix it", "automatic"), stop)).toBe(false);
-  expect(offered(message("Fix it", "desktop", "answer/7/2"), stop)).toBe(false);
-
-  const send = vi.fn(async () => ({ added: 12 }));
-  mount(enabled, { ...entry("restart"), state: "uncertain" }, 1, send);
-  fireEvent.click(screen.getByText("Track as task"));
-  await screen.findByText(/Tracked as task #\s*12/);
+it("cuts a title like the host does", () => {
+  expect(trackedTitle(`\u202e${"😀".repeat(300)}`)).toBe(`${"😀".repeat(79)}…`);
+  expect(trackedTitle("  Fix\u202e it\nmore")).toBe("Fix it");
 });

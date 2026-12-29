@@ -17,6 +17,7 @@ import { NextStep, type NextStepActions } from "./NextStep";
 import { directTitle } from "./Policy";
 import { ReplyStats, replyStats } from "./ReplyStats";
 import { action, failureLabel, groupedFailures, turnSteps } from "./steps";
+import { TrackedRequest } from "./TaskTracking";
 import { wakeLabel } from "./Wake";
 
 const MindMapCard = lazy(() => import("./MindMapCard"));
@@ -407,6 +408,7 @@ export function HistoryRow(
             : props.canApprove ? "Waiting for your approval" : "Waiting for approval from the Space owner"}
         </p>
       </Show>
+      <TrackedRequest row={row()} session={props.session} />
       <Show when={row().mindMap}>
         {(item) => <Loading><MindMapCard item={item()} session={props.session} /></Loading>}
       </Show>

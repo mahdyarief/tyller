@@ -224,8 +224,10 @@ impl Writer {
         }
         self.resume_answers(host)?;
         self.queue.make_contiguous().sort_by_key(|job| job.seq);
-        if self.journal.interruption()?.is_some() {
-            let _ = self.continue_reply(host, None);
+        if let Some(cut) = self.journal.interruption()? {
+            if self.continue_reply(host, None).is_err() {
+                let _ = self.track_waiting(host, &cut.turn);
+            }
         }
         self.refresh()?;
         Ok(())

@@ -1,4 +1,5 @@
 use super::*;
+use crate::modules::workspace_state::{task_list, worker_host};
 
 #[test]
 fn restart_probe_engine_killed_mid_turn() {
@@ -286,16 +287,118 @@ fn a_continued_turn_is_told_its_task() {
     }
 }
 
+fn tasks(c: &Context) -> Vec<ListTask> {
+    let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root).unwrap();
+    task_list::load(&path).unwrap().tasks
+}
+
+/// The list on disk, as the app does it. A `denied` file takes the right away.
+pub(super) fn track(
+    dir: &std::path::Path,
+    c: &Context,
+    request: &str,
+    since: u64,
+) -> Result<u32, String> {
+    if dir.join("denied").exists() {
+        return Err("not granted".into());
+    }
+    let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root)?;
+    let mut list = task_list::load(&path).unwrap();
+    let now = drive::activity_time();
+    let id = worker_host::record_request(&mut list, request, since, now)?;
+    fs::write(path, task_list::encode_list(&list).unwrap()).unwrap();
+    Ok(id)
+}
+
+fn receipts(page: &ChatPage) -> Vec<String> {
+    let rows = page.records.iter();
+    rows.filter_map(|r| match &r.item {
+        ChatItem::EffectEnded {
+            operation,
+            receipt: Some(receipt),
+            ..
+        } if operation == "track_turn" => Some(receipt.clone()),
+        _ => None,
+    })
+    .collect()
+}
+
 #[test]
-fn a_turn_continued_after_silence_is_marked_when_it_ends_without_a_task() {
+fn a_silent_then_continued_turn_gets_one_task_on_every_device() {
     let f = Fixture::new();
     fs::write(f.dir.path().join("mcp"), "").unwrap();
-    f.send(false, "one", "fix the silent login");
+    f.send(true, "one", "fix the silent login\nand its tests");
     f.idle();
-    let page = f.snapshot(false).page;
+    // It stopped, was tracked, and the continuation was told that task.
     assert_eq!(f.starts.load(SeqCst), 2);
-    assert!(page.records.iter().any(|r| matches!(&r.item,
-        ChatItem::Turn { state: TurnState::Completed, reason: Some(reason), .. } if reason == "untracked")));
+    let expected = [r#"{"auto":true,"task":1}"#];
+    assert_eq!(receipts(&f.snapshot(false).page), expected);
+    *f.slot.lock().unwrap() = None;
+    for browser in [true, false] {
+        assert_eq!(receipts(&f.snapshot(browser).page), expected);
+        f.send(browser, "one", "fix the silent login\nand its tests");
+        f.idle();
+    }
+    let all = tasks(&f.context(false));
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].title, "fix the silent login");
+    assert_eq!(all[0].note, "fix the silent login and its tests");
+    assert_eq!(all[0].status, task_list::Status::Waiting);
+}
+
+#[test]
+fn a_restarted_turn_that_waits_for_the_person_is_tracked_once() {
+    // (what stands in the way, tasks, notice)
+    for (case, count, notice) in [
+        ("", 1, None),
+        ("off", 0, None),
+        ("denied", 0, Some("Its device may not add tasks.")),
+        ("full", 60, Some("The task list is full.")),
+    ] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        if case != "off" {
+            fs::write(f.dir.path().join("mcp"), "").unwrap();
+        }
+        if case == "denied" {
+            fs::write(f.dir.path().join("denied"), "").unwrap();
+        }
+        if case == "full" {
+            for i in 0..60 {
+                track(f.dir.path(), &c, &format!("Task {i}"), 0).unwrap();
+            }
+        }
+        // The second interruption within ten minutes waits for the person.
+        interrupted(&f, "first", false);
+        interrupted(&f, "second", false);
+        for _ in 0..3 {
+            let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+            w.restore_jobs(&*f).unwrap();
+            assert!(w.queue.is_empty());
+        }
+        assert_eq!(tasks(&c).len(), count, "{case}");
+        let page = f.snapshot(false).page;
+        let notices: Vec<_> = page
+            .records
+            .iter()
+            .filter_map(|r| match &r.item {
+                ChatItem::Worker { summary, .. } => Some(summary),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(notices.len(), usize::from(notice.is_some()), "{case}");
+        assert!(notice.is_none_or(|text| notices[0].ends_with(text)));
+    }
+}
+
+#[test]
+fn a_turn_the_person_stopped_is_not_tracked_after_a_restart() {
+    let f = Fixture::new();
+    fs::write(f.dir.path().join("mcp"), "").unwrap();
+    interrupted(&f, "stop", true);
+    f.snapshot(false);
+    f.idle();
+    assert!(tasks(&f.context(false)).is_empty());
 }
 
 #[test]
@@ -555,4 +658,61 @@ fn a_silent_turn_names_its_reason_and_continues_once() {
         };
         assert_eq!(snapshot.state, Some(end));
     }
+}
+
+#[test]
+fn image_only_retry_is_scoped_and_never_enqueued_twice() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let f = Fixture::new();
+    let c = f.context(true);
+    let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
+    let mut png = vec![];
+    png::Encoder::new(&mut png, 1, 1)
+        .write_header()
+        .unwrap()
+        .write_image_data(&[0])
+        .unwrap();
+    let data = STANDARD.encode(&png);
+    let (ChatReply::ImageAdded { id }, _) = w
+        .apply(
+            &*f,
+            c,
+            ChatAction::AddImage {
+                generation: 1,
+                data: data.clone(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    let request = |revision| ChatAction::SendMessage {
+        generation: 1,
+        request: "media".into(),
+        text: String::new(),
+        images: vec![id.clone()],
+        choice_revision: revision,
+    };
+    assert!(w.apply(&*f, f.context(true), request(None)).is_err());
+    assert!(w.apply(&*f, f.context(false), request(Some(0))).is_err());
+    let (ChatReply::Accepted { turn, .. }, true) =
+        w.apply(&*f, f.context(true), request(Some(0))).unwrap()
+    else {
+        panic!()
+    };
+    w.selection.revision += 1;
+    assert!(
+        matches!(w.apply(&*f,f.context(true),request(Some(0))),Ok((ChatReply::Accepted{turn:t,..},false)) if t==turn)
+    );
+    assert_eq!(w.queue.len(), 1);
+    let read = || ChatAction::ReadImage {
+        id: id.clone(),
+        turn: turn.clone(),
+    };
+    assert!(
+        matches!(w.apply(&*f,f.context(false),read()),Ok((ChatReply::Image{data:d,..},false)) if d==data)
+    );
+    f.revoked.store(true, SeqCst);
+    assert!(w.apply(&*f, f.context(true), read()).is_err());
+    assert!(!w.queue[0].authorized(&*f));
 }

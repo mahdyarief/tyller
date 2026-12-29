@@ -1,13 +1,43 @@
-//! Whether a finished reply left accepted work without a task. The tool
-//! receipts of a turn bind the person's request to the task it created or
-//! reused; a turn without one is marked, and the chat offers to track it.
+//! Every accepted piece of work has a task. The tool receipts of a turn bind
+//! the person's request to the task it created or reused. The host makes the
+//! task of a turn that worked without one, and writes the same kind of receipt.
 use super::*;
 
-/// The reason on a completed turn. The chat reads it, never the engine.
-const UNTRACKED: &str = "untracked";
+/// UI and journal ignore operations that end with `_turn` as steps.
+const OPERATION: &str = "track_turn";
+
+/// What a turn did, from the tool events of its engine.
+#[derive(Default)]
+pub(super) struct Work {
+    edited: bool,
+    used: bool,
+}
+
+impl Work {
+    pub(super) fn tool(&mut self, tool: &str) {
+        self.edited |= edits(tool);
+        self.used |= !aside(tool);
+    }
+}
+
+/// Tools that never are work on a request.
+fn aside(tool: &str) -> bool {
+    tool.starts_with("memory_")
+        || matches!(
+            tool,
+            "history_read"
+                | "mindmap_create"
+                | "task_list"
+                | "agent_list"
+                | "agent_status"
+                | "search_tools"
+                | "tool_search"
+                | "Tool search"
+        )
+}
 
 /// Native and bridge tools that always change files. A shell may only look.
-pub(super) fn edits(tool: &str) -> bool {
+fn edits(tool: &str) -> bool {
     matches!(
         tool,
         "Write" | "Edit" | "write_file" | "edit_file" | "file_write"
@@ -38,6 +68,15 @@ const QUESTION: &[&str] = &[
     "siapa",
     "berapa",
     "mana",
+    "show",
+    "list",
+    "tell",
+    "explain",
+    "describe",
+    "tampilkan",
+    "lihat",
+    "jelaskan",
+    "sebutkan",
 ];
 const WORK: &[&str] = &[
     "fix",
@@ -100,38 +139,146 @@ fn asks_for_work(request: &str) -> Option<bool> {
     text.trim_end().ends_with('?').then_some(false)
 }
 
-fn accepted(request: &str, reply: &str, edited: bool) -> bool {
-    edited
-        || asks_for_work(request).unwrap_or_else(|| {
-            let reply = reply.to_lowercase();
-            PROMISE.iter().any(|words| reply.contains(words))
-        })
+/// Words alone are only a guess, so an unnamed change needs both a request for
+/// work and a tool that ran. An interrupted turn could not finish either.
+fn accepted(request: &str, reply: &str, work: &Work, interrupted: bool) -> bool {
+    work.edited
+        || ((work.used || interrupted)
+            && asks_for_work(request).unwrap_or_else(|| {
+                let reply = reply.to_lowercase();
+                PROMISE.iter().any(|words| reply.contains(words))
+            }))
+}
+
+/// The code the chat explains. Other errors carry no detail to the page.
+fn refusal(error: &str) -> &'static str {
+    match error {
+        "queue_full" => "queue_full",
+        "not granted" => "not_granted",
+        _ => "unavailable",
+    }
 }
 
 impl Writer {
-    pub(super) fn untracked(
-        &self,
+    /// Makes the task of a turn that ends now, unless it has one.
+    pub(super) fn track(
+        &mut self,
+        host: &dyn Host,
         job: &Job,
         reply: &str,
-        edited: bool,
-    ) -> Result<Option<String>, String> {
+        work: &Work,
+        interrupted: bool,
+    ) -> Result<(), String> {
+        if !job.policy.mcp || job.automatic || job.review.is_some() {
+            return Ok(());
+        }
         // The journal has the person's words also when a restart replaced the input.
-        let Some(ChatRecord {
-            request: Some(request),
-            item: ChatItem::User { text, .. },
-            ..
-        }) = self.journal.read(job.seq)?
+        let Some(record) = self.journal.read(job.seq)? else {
+            return Ok(());
+        };
+        let turn = &job.key.turn;
+        let Some(text) = self.request_text(&record, turn)? else {
+            return Ok(());
+        };
+        if !accepted(&text, reply, work, interrupted) {
+            return Ok(());
+        }
+        let result = host.track(&job.context, &text, record.timestamp_ms);
+        let receipt = match &result {
+            Ok(task) => serde_json::json!({"task": task, "auto": true}),
+            Err(error) => serde_json::json!({"untracked": refusal(error)}),
+        };
+        for item in [
+            ChatItem::EffectStarted {
+                operation: OPERATION.into(),
+            },
+            ChatItem::EffectEnded {
+                operation: OPERATION.into(),
+                success: result.is_ok(),
+                receipt: Some(receipt.to_string()),
+            },
+        ] {
+            self.append(Some(turn), item, Durability::Sync)?;
+        }
+        Ok(())
+    }
+
+    /// The same for a turn that a restart cut off and nothing continues. Its
+    /// journal entry is closed, so the task list alone remembers the task.
+    pub(super) fn track_waiting(&mut self, host: &dyn Host, turn: &str) -> Result<(), String> {
+        if self.selection.before_clear(turn)
+            || self.active.is_some()
+            || self.queue.iter().any(|job| job.continuing)
+        {
+            return Ok(());
+        }
+        let Some(saved) = self.journal.saved(turn)? else {
+            return Ok(());
+        };
+        let record = saved.record;
+        let Some(caller) = saved
+            .origin
+            .and_then(|o| o.caller(&self.change, &self.space, false))
         else {
+            return Ok(());
+        };
+        let c = Context {
+            workspace: self.workspace.clone(),
+            space: self.space.clone(),
+            activation: self.change.activation_epoch,
+            caller,
+        };
+        let page = self.journal.page(None)?;
+        // The person had already stopped it.
+        let stopped = page.records.iter().any(|r| {
+            r.turn.as_deref() == Some(turn)
+                && matches!(&r.item, ChatItem::Turn { reason: Some(reason), .. } if reason == "manual")
+        });
+        let Some(text) = self.request_text(&record, turn)? else {
+            return Ok(());
+        };
+        if stopped
+            || record.source == "automatic"
+            || !accepted(&text, "", &Work::default(), true)
+            || !host.policy(&c, record.engine)?.mcp
+        {
+            return Ok(());
+        }
+        let Err(error) = host.track(&c, &text, record.timestamp_ms) else {
+            return Ok(());
+        };
+        let summary = match refusal(&error) {
+            "queue_full" => "Interrupted request not tracked. The task list is full.",
+            "not_granted" => "Interrupted request not tracked. Its device may not add tasks.",
+            _ => return Ok(()),
+        };
+        let told = page.records.iter().any(
+            |r| matches!(&r.item, ChatItem::Worker { summary: known, .. } if known == summary),
+        );
+        if !told {
+            let item = ChatItem::Worker {
+                run: String::new(),
+                task: None,
+                summary: summary.into(),
+            };
+            self.append(None, item, Durability::Sync)?;
+        }
+        Ok(())
+    }
+
+    /// The words of a request without a task. An answer belongs to the task
+    /// that asked.
+    fn request_text(&self, record: &ChatRecord, turn: &str) -> Result<Option<String>, String> {
+        let (Some(request), ChatItem::User { text, .. }) = (&record.request, &record.item) else {
             return Ok(None);
         };
-        // An answer belongs to the task that asked.
         if request.starts_with("answer/")
-            || !accepted(&text, reply, edited)
-            || self.task_of(&job.key.turn, job.seq)?.is_some()
+            || text.trim().is_empty()
+            || self.task_of(turn, record.seq)?.is_some()
         {
             return Ok(None);
         }
-        Ok(Some(UNTRACKED.into()))
+        Ok(Some(text.clone()))
     }
 
     /// What a continued turn is told about its task. The turn may have begun
@@ -184,4 +331,4 @@ fn bound_task(record: &ChatRecord) -> Option<u64> {
 
 #[cfg(test)]
 #[path = "tracking_tests.rs"]
-mod tests;
+pub(super) mod tests;
