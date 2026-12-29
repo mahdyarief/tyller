@@ -280,7 +280,8 @@ it("links offline reports to the current task and worker without starting a turn
   render(() => <CoordinatorChat spaceId="a" activationEpoch={4} session={session} />);
   await screen.findByText("Report ours");
   fireEvent.click(screen.getByText("Open task"));
-  fireEvent.click(screen.getByText("Open terminal"));
+  fireEvent.click(screen.getByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Open tab" }));
   expect(open).toHaveBeenCalledWith(3);
   expect(focus).toHaveBeenCalledWith(81);
   expect(screen.getAllByText("Open task")).toHaveLength(1);

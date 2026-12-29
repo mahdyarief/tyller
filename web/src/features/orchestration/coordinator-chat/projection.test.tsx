@@ -142,7 +142,7 @@ it("keeps recovery next to the failed reply and retains it on a later turn", () 
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-it("updates one task through approval, running, question and a retry without stale links", () => {
+it("updates one task through approval, running, question and a retry without stale links", async () => {
   const focus = vi.fn();
   const openChatTask = vi.fn();
   const [reason, change] = createSignal("approval");
@@ -163,15 +163,15 @@ it("updates one task through approval, running, question and a retry without sta
   expect(screen.getByText(/Waiting for approval/)).toBeTruthy();
   change("");
   flush();
-  expect(screen.getByText("Claude Code")).toBeTruthy();
+  expect(screen.getByText("Claude Code · Task #9")).toBeTruthy();
   expect(screen.getByText("Running")).toBeTruthy();
   change("question");
   update([...initial, report(2, "helper · question · Which file?", "one")]);
   expect(screen.getByText("Question")).toBeTruthy();
   expect(screen.getByText("Which file?")).toBeTruthy();
   fireEvent.click(screen.getByText("Open task"));
-  const terminal = screen.getByText("Open terminal");
-  fireEvent.click(terminal);
+  fireEvent.click(screen.getByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Open tab" }));
   expect(focus).toHaveBeenCalledWith(81);
   expect(openChatTask).toHaveBeenCalledWith(9);
   change("");
@@ -182,8 +182,7 @@ it("updates one task through approval, running, question and a retry without sta
     report(3, "helper · failed · Disk full", "two"),
   ]);
   expect(screen.getByRole("article")).toBe(first);
-  expect(screen.queryByText("Open terminal")).toBeNull();
-  fireEvent.click(terminal);
+  expect(screen.queryByRole("button", { name: /^More:/ })).toBeNull();
   expect(focus).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Failed")).toBeTruthy();
   expect(screen.getByText("Disk full")).toBeTruthy();
@@ -208,7 +207,7 @@ it("retains offline report text across exit and task updates without inventing l
   expect(card.textContent).not.toContain("private-run");
   expect(screen.getByText("Terminal closed")).toBeTruthy();
   expect(screen.getByText("Finished")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /Open terminal|Open task/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Open tab|Open task|More:/ })).toBeNull();
 });
 
 it("puts the checked result on the task card, apart from what the worker claimed", () => {

@@ -15,7 +15,7 @@ const [chatTopic, setChatTopic] = createSignal<{ revision: number; generation: n
 vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: () => ({ get value() { return chatTopic(); } }) }));
 
 const review = { task: 2, seq: 8, reviewing: false, paused: false, waiting: false, reason: null };
-const NAME = "Continue with Coordinator";
+const NAME = "Review with Coordinator";
 const calls = { focus: vi.fn(), openContinue: vi.fn(), openChat: vi.fn() };
 let pending: object[], asked: object[], pulls: object[], chat: object, rights: object;
 beforeEach(() => {
@@ -57,7 +57,7 @@ it("asks the Coordinator from the task card and then shows the running review", 
   expect(screen.getByText("Not reviewed yet.")).toBeTruthy();
   expect(screen.queryByText("Reported, coordinator checks it")).toBeNull();
   // One main action. The report and the rest are in More.
-  expect(main()).toEqual([NAME]);
+  expect(main()).toEqual(["Review"]);
   expect(screen.queryByRole("button", { name: "View result" })).toBeNull();
   expect(screen.queryByText(/^(Done|Worker reported done)$/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /^More:/ }));
@@ -138,7 +138,7 @@ it("continues in the idle worker the host names, not in a new one", async () => 
     provider: "claude", model: undefined, role: undefined, title: "Fix the page", origin: "q", placement: "shared",
     task: 2, tabName: "question-ux", brief: "",
   });
-  expect(screen.queryByText(/No idle worker/)).toBeNull();
+  expect(screen.queryByText(/no idle worker/)).toBeNull();
   expect(screen.queryByRole("button", { name: NEW })).toBeNull();
 });
 
@@ -146,7 +146,8 @@ it("says why it offers a new worker", async () => {
   pending = [];
   mount({}, { canStart: true }, worker({ status: "complete", complete: true }));
   fireEvent.click(await screen.findByRole("button", { name: NEW }));
-  expect(screen.getByText("No idle worker · Reported, coordinator checks it")).toBeTruthy();
+  expect(screen.getByText("Reported, coordinator checks it")).toBeTruthy();
+  expect(screen.getByRole("button", { name: NEW }).title).toBe(`${NEW}. With a new worker · no idle worker`);
   expect(calls.openContinue.mock.calls[0][1]).toMatchObject({ origin: "r", tabName: "page", provider: "codex" });
 });
 
@@ -158,13 +159,13 @@ it("keeps a failed worker and a verified retry as they were", async () => {
   mount({ reuse }, { canStart: true }, worker({ status: "failed", tabId: 7, canRetry: true, canStop: true }));
   fireEvent.click(await screen.findByRole("button", { name: "Retry in existing tab" }));
   expect(calls.openContinue.mock.calls[0][1]).toMatchObject({ origin: "r", retryOf: "r", tabName: "page", provider: "codex" });
-  expect(screen.queryByText(/No idle worker/)).toBeNull();
+  expect(screen.queryByText(/no idle worker/)).toBeNull();
 });
 
 it("keeps the card's buttons at the compact size of the app", async () => {
   mount({}, { canStart: true });
   await screen.findByRole("button", { name: NAME });
-  expect(screen.getByRole("button", { name: NAME }).className).toMatch(/(^| )h-7( |$)/);
+  expect(screen.getByRole("button", { name: NAME }).className).toMatch(/(^| )h-6( |$)/);
   expect(document.querySelector("[data-task-id] button[class*='min-h-11']")).toBeNull();
 });
 
@@ -261,7 +262,7 @@ it("calls out ten minutes without activity and nothing sooner", () => {
 const byHand: Run = { runId: "r", tabId: 7, tabName: "page", provider: "freebuff", byHand: true, canReport: true,
   canTakeover: false, status: "running", revision: 1 };
 const main = () => within(screen.getByRole("article")).getAllByRole("button")
-  .filter((button) => button.dataset.variant === "default").map((button) => button.textContent);
+  .filter((button) => "step" in button.dataset).map((button) => button.textContent);
 
 it("keeps the paste as the one main action next to an older review and the links", async () => {
   const setTask = mount({}, {}, [{ ...byHand, status: "waiting_paste", brief: "Check the page" }]);
@@ -270,20 +271,22 @@ it("keeps the paste as the one main action next to an older review and the links
   flush();
   expect(await screen.findByRole("button", { name: /^Pull request/ })).toBeTruthy();
   expect(screen.getByText("Waiting for paste")).toBeTruthy();
-  expect(main()).toEqual(["Copy & open tab"]);
+  expect(main()).toEqual(["Copy prompt"]);
   expect(screen.queryByRole("button", { name: NAME })).toBeNull();
   expect(screen.queryByRole("button", { name: "Message Coordinator" })).toBeNull();
 });
 
-it("offers one main action for a manual worker: the open review first, else the report", async () => {
+it("offers one main action for a manual worker: the open review first, else its tab", async () => {
   mount({}, {}, [byHand]);
   expect(await screen.findByRole("button", { name: NAME })).toBeTruthy();
-  expect(main()).toEqual([NAME]);
+  expect(main()).toEqual(["Review"]);
   cleanup();
   pending = [];
   mount({}, {}, [byHand]);
-  expect(await screen.findByRole("button", { name: "Mark as reported" })).toBeTruthy();
-  expect(main()).toEqual(["Mark as reported"]);
+  expect(await screen.findByText(/may not report by itself/)).toBeTruthy();
+  expect(main()).toEqual(["Open tab"]);
+  fireEvent.click(screen.getByRole("button", { name: /^More:/ }));
+  expect(await screen.findByRole("menuitem", { name: "Mark as reported" })).toBeTruthy();
 });
 
 it("says that an open pull request holds a task, and one refresh ends it", async () => {
@@ -293,7 +296,7 @@ it("says that an open pull request holds a task, and one refresh ends it", async
   mount({}, { canStart: true }, worker({ status: "complete", complete: true }));
   const refresh = await screen.findByRole("button", { name: "Refresh pull request #12" });
   expect(screen.getByText("Pull request #12 was open when last read.")).toBeTruthy();
-  expect(main()).toEqual(["Refresh pull request #12"]);
+  expect(main()).toEqual(["Refresh"]);
   api.request.mockRejectedValueOnce(new Error("offline"));
   fireEvent.click(refresh);
   expect(await screen.findByText("GitHub could not be read. Try again.")).toBeTruthy();
@@ -313,5 +316,5 @@ it("keeps the answered question with the report, only when the card is open", as
   fireEvent.click(screen.getByText("Fix the page"));
   expect(await screen.findByText("Which format? Your answer: CSV")).toBeTruthy();
   expect(screen.getByText("Two files changed")).toBeTruthy();
-  expect(main()).toEqual([NAME]);
+  expect(main()).toEqual(["Review"]);
 });

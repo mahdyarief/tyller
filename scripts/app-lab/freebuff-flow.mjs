@@ -52,12 +52,14 @@ export async function freebuffFlow(run) {
     const row = run.panel(page).locator(`article[data-task-id="${id}"]`);
     const note = await run.noteText(page, id);
     check(`${label}: says where to paste`, note === `Copy the task, then ${page === narrow ? "paste it and press Enter" : "press Ctrl+V and Enter"} in "${tab}".`, note);
-    const copy = row.getByRole("button", { name: "Copy & open tab", exact: true });
+    const copy = row.getByRole("button", { name: "Copy prompt and open tab", exact: true });
     check(`${label}: one main button`, (await copy.count()) === 1);
     for (const other of ["Copy", "Open tab", "I pasted it", "Stop worker", "Take over"]) {
       check(`${label}: no ${other} beside it`, (await row.getByRole("button", { name: other, exact: true }).count()) === 0);
     }
+    await row.locator(".agents-task-title").click();
     const shown = await row.locator("pre").textContent();
+    await row.locator(".agents-task-title").click();
     const told = await run.waitEvent(`${label}: the coordinator hears that a person pastes`, (e) =>
       e.event === "wait-return" && e.label === label && e.status === "waiting_paste", 20_000);
     check(`${label}: next says so once and to keep waiting`, (told.next ?? "").split("pastes it").length === 2 && /do not end your turn/.test(told.next), told.next);

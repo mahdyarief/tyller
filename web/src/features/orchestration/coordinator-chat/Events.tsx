@@ -1,7 +1,9 @@
 import type { ChatAgent_Serialize as Agent } from "@/core/bindings";
-import { Button } from "@/ui/button";
+import { MenuActions } from "@/ui/menu-items";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { MoreMenu } from "../MoreMenu";
 import { startReason } from "../StartWait";
+import { type Step, TaskLines } from "../TaskLines";
 import { TaskPill, workerLabel } from "../TaskPill";
 import { reviewNote } from "../taskReviews";
 import type {
@@ -129,69 +131,52 @@ export function TaskCard(
     const end = live ? now() : (finished?.endedAt ?? run?.updatedAt);
     return start != null && end != null ? duration(start, end) : "";
   };
-  const compact = () =>
-    !quiet() &&
-    !current().report &&
-    !current().result &&
-    !props.review &&
-    !current().attention &&
-    !current().retry;
-  const meta = () =>
-    [current().provider, elapsed()].filter(Boolean).join(" · ");
-  const inlineTask = () => compact() && current().status === "Done";
-  const OpenTask = () => (
-    <Show when={props.session?.props.openChatTask && current().task?.id} keyed>
-      {(id) => (
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            if (current().task?.id === id)
-              props.session?.props.openChatTask?.(id);
-          }}
-        >
-          Open task
-        </Button>
-      )}
-    </Show>
-  );
+  const meta = () => {
+    const { provider, closed, tab, task } = current();
+    return [provider, elapsed(), closed && tab == null && "Terminal closed", task && `Task #${task.id}`]
+      .filter(Boolean).join(" · ");
+  };
+  const reason = () => {
+    const { task, run, attention, status, report } = current();
+    if (quiet())
+      return `No terminal output for ${duration(run?.quietSince ?? now(), now())}. Check the terminal for a prompt.`;
+    if (attention)
+      return ["Needs attention in the terminal.", startReason(run, task)].filter(Boolean).join(" ");
+    if (props.review && task?.status !== "done" && task?.status !== "canceled") return reviewNote(props.review);
+    return status === "Ended" && !report ? "Worker exited without a report." : undefined;
+  };
+  /** The first is the card's one action, the rest are in More. */
+  const steps = createMemo((): Step[] => {
+    const { task, tab, retry } = current();
+    const open = props.session?.props.openChatTask;
+    const openTab = tab != null && { label: "Open tab", run: () => props.session?.focus(tab) };
+    const first = quiet() || current().attention;
+    return [
+      first && openTab,
+      open && task && { label: "Open task", run: () => open(task.id) },
+      retry && props.compose && { label: "Ask Coordinator again", run: props.compose },
+      !first && openTab,
+    ].filter((step) => !!step);
+  });
   return (
-    <section class="flex min-w-0 flex-col gap-1 rounded-xl border border-koma-border bg-koma-panel px-3.5 py-3 shadow-md">
-      <div class="flex flex-wrap items-center gap-2">
+    <section class="agents-task-card min-w-0 rounded-xl border border-koma-border bg-koma-panel px-3.5 py-3 shadow-md">
+      <div class="flex min-w-0 items-start gap-2">
         <strong class="min-w-0 flex-1 text-[13.5px]">{current().title}</strong>
         <span role="status" data-task-status={current().task?.status}>
           <TaskPill label={quiet() ? "Needs check" : current().status} />
         </span>
-        <Show when={inlineTask()}>
-          <OpenTask />
+        <Show when={steps().length > 1}>
+          <MoreMenu title={current().title}>
+            {() => <MenuActions actions={() => steps().slice(1).map(({ label, run }) => ({ label, select: run }))} />}
+          </MoreMenu>
         </Show>
       </div>
-      <p class="text-koma-dim empty:hidden">
-        {compact() ? "" : meta()}
-      </p>
-      <Show
-        when={
-          props.review &&
-          current().task?.status !== "done" &&
-          current().task?.status !== "canceled" &&
-          props.review
-        }
-      >
-        {(r) => (
-          <p role="status" class="text-koma-dim">{reviewNote(r())}</p>
-        )}
+      <Show when={meta() || reason() || steps().length}>
+        <TaskLines meta={<span class="truncate" title={meta()}>{meta()}</span>} reason={reason()} full
+          tone={quiet() || current().attention ? "attention" : "plain"} live step={steps()[0]} />
       </Show>
       <Show when={props.row.asked}>
         {(text) => <p class="whitespace-pre-wrap [overflow-wrap:anywhere]"><span class="text-koma-dim">You: </span>{text()}</p>}
-      </Show>
-      <Show when={current().attention}>
-        <p>
-          Needs attention in the terminal.{" "}
-          {startReason(current().run, current().task)}
-        </p>
-      </Show>
-      <Show when={current().status === "Ended" && !current().report}>
-        <p>Worker exited without a report.</p>
       </Show>
       <Show when={current().result}>
         {(result) => (
@@ -209,53 +194,6 @@ export function TaskCard(
           </>
         )}
       </Show>
-      <div
-        class={`flex flex-wrap items-center gap-1 empty:hidden ${quiet() ? "mt-1 rounded-lg bg-amber-500/10 p-2" : "justify-end"}`}
-      >
-        <Show when={compact() && meta()}>
-          <span class="mr-auto text-koma-dim">{meta()}</span>
-        </Show>
-        <Show when={quiet()}>
-          <span class="min-w-0 flex-[1_1_200px] max-sm:basis-full text-amber-900 dark:text-amber-200">
-            No terminal output for{" "}
-            {duration(current().run?.quietSince ?? now(), now())}. Check the
-            terminal for a prompt.
-          </span>
-        </Show>
-        <div class="flex flex-wrap items-center gap-1 empty:hidden">
-          <Show when={current().retry && props.compose}>
-            <Button size="sm" variant="ghost" onClick={() => props.compose?.()}>
-              Ask Coordinator again
-            </Button>
-          </Show>
-          <Show when={!inlineTask()}>
-            <OpenTask />
-          </Show>
-          <Show
-            when={current().tab != null && current().id}
-            keyed
-            fallback={
-              <Show when={current().closed}>
-                <span class="text-koma-dim">Terminal closed</span>
-              </Show>
-            }
-          >
-            {(id) => (
-              <Button
-                size="sm"
-                variant={quiet() ? "default" : "ghost"}
-                onClick={() => {
-                  const live = current();
-                  if (live.id === id && live.tab != null)
-                    props.session?.focus(live.tab);
-                }}
-              >
-                Open terminal
-              </Button>
-            )}
-          </Show>
-        </div>
-      </div>
     </section>
   );
 }

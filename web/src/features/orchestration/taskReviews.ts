@@ -13,8 +13,9 @@ export type TaskReview = {
   /** Asks the Coordinator to review it. Missing when this person may not. */
   ask?: () => void;
   busy?: boolean;
-  /** What the button says when it is no review. */
+  /** What the button says when it is no review, and its full wording. */
   label?: string;
+  name?: string;
 };
 
 export function maySend(snapshot?: ChatSnapshot_Serialize, access?: ChatAccess_Serialize) {
@@ -136,7 +137,8 @@ export function createTaskReviews(session: WorkerSession) {
     if (!maySend(snapshot, access ?? undefined)) return { note };
     return {
       note,
-      label: `Refresh pull request #${seen.number}`,
+      label: "Refresh",
+      name: `Refresh pull request #${seen.number}`,
       busy: asking() !== undefined,
       ask: () => void act(task.id, { kind: "readPull", task: task.id, link: seen.link }),
     };
