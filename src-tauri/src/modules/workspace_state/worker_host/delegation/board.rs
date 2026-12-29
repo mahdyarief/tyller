@@ -99,6 +99,13 @@ impl Board {
         }
         Ok(result)
     }
+    /// A start that did not happen answers no later request.
+    pub(in super::super) fn forget_start(&mut self, proposal: &str) {
+        self.proposals.remove(proposal);
+        #[cfg(any(unix, test))]
+        self.receipts
+            .retain(|_, (_, result)| result["proposalId"] != proposal);
+    }
     // Only a pending human review can opt into a shared folder. Automatic
     // admission has already run. Bind the exact placement shown to the user.
     pub(in super::super) fn prepare_shared_review(
@@ -106,7 +113,7 @@ impl Board {
         registry: &workspace::WorkspaceRegistry,
         root: &str,
     ) {
-        use crate::modules::git::task_worktree::placement::Batch;
+        use crate::modules::git::task_worktree::placement::{has_repository, Batch};
         let mut pending = self
             .proposals
             .values_mut()
@@ -114,7 +121,7 @@ impl Board {
             .filter_map(|p| p.member.as_mut())
             .filter(|m| m.placement.is_none() && m.target.is_none())
             .peekable();
-        if pending.peek().is_none() || Path::new(root).join(".git").try_exists().unwrap_or(true) {
+        if pending.peek().is_none() || has_repository(Path::new(root)).unwrap_or(true) {
             return;
         }
         let Some(home) = dirs::home_dir() else { return };

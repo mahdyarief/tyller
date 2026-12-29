@@ -81,8 +81,14 @@ impl Host for Fixture {
     ) -> Result<(), String> {
         answer_tests::apply(c, id, revision, text, close, prepare)
     }
-    fn track(&self, c: &Context, request: &str, since: u64) -> Result<u32, String> {
-        restart_tests::track(self.dir.path(), c, request, since)
+    fn track(
+        &self,
+        c: &Context,
+        request: &str,
+        since: u64,
+        named: Option<u64>,
+    ) -> Result<u32, String> {
+        restart_tests::track(self.dir.path(), c, request, since, named)
     }
     fn catalog(&self) -> Vec<ChatEngine> {
         vec![ChatEngine::Claude, ChatEngine::Codex]

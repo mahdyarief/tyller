@@ -13,7 +13,7 @@ pub(super) fn repository(
     match open(registry, root, &WorkspaceEnv::Local) {
         Err(GitError::CommandFailed { detail, .. })
             if detail.contains("not a git repository")
-                && !Path::new(root).join(".git").try_exists()? =>
+                && !placement::has_repository(Path::new(root))? =>
         {
             Ok(None)
         }

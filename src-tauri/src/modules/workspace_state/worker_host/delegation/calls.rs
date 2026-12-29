@@ -45,12 +45,18 @@ pub(in super::super::super) fn finish_call(
                     result.extend(waits);
                 }
             }
-            super::super::AutoResult::LimitReached(value) => return Ok(value),
+            super::super::AutoResult::LimitReached(mut value) => {
+                // The turn stays bound to the task it made for this worker.
+                if let Some(task) = task {
+                    value["task"] = json!(task);
+                }
+                return Ok(value);
+            }
             super::super::AutoResult::Failed(reason) => {
                 let workers = app.state::<Mutex<Workers>>();
                 tasks::flush_tasks(workers.inner());
                 panel_topic::sync(app, None);
-                return Ok(super::super::AutoResult::failed_reply(&reason));
+                return Ok(super::super::AutoResult::failed_reply(&reason, task));
             }
             super::super::AutoResult::Asked => {}
         }

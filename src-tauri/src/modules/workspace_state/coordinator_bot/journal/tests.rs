@@ -369,6 +369,26 @@ fn durable_tool_claim_prevents_duplicate_after_restart() {
 }
 
 #[test]
+fn a_failed_start_may_be_asked_for_again_with_the_same_request() {
+    use serde_json::json;
+    let f = Fixture::new();
+    let _j = f.running();
+    let call = |args: &serde_json::Value, reply: serde_json::Value| {
+        receipts::once(&f.workspace, &f.key, "agent_spawn", args, || Ok(reply))
+    };
+    let mut args = json!({"requestId":"p2","task":8});
+    let failed = json!({"status":"failed","task":8});
+    let started = json!({"status":"starting","task":8});
+    assert_eq!(call(&args, failed.clone()).unwrap(), failed);
+    args["placement"] = json!("shared");
+    assert_eq!(call(&args, started.clone()).unwrap(), started);
+    // A start that worked is never repeated.
+    assert_eq!(call(&args, failed).unwrap(), started);
+    args["placement"] = json!("worktree");
+    assert_eq!(call(&args, started).unwrap_err(), "request_conflict");
+}
+
+#[test]
 fn metadata_does_not_read_history() {
     let f = Fixture::new();
     let j = f.running();

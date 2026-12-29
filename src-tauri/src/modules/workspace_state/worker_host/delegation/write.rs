@@ -130,6 +130,13 @@ pub(super) fn apply(
     if let Some(id) = args["task"].as_u64() {
         tasklists.recall(&meta.id, id as u32)?;
     }
+    let again = (op == "agent_assign")
+        .then(|| start_again(args, &meta.id, live, exited, tasks, tasklists))
+        .flatten();
+    let (op, args) = match &again {
+        Some(args) => ("agent_spawn", args),
+        None => (op, args),
+    };
     if matches!(op, "agent_spawn" | "agent_assign") {
         let at = by_hand::Again {
             space: &meta.id,
@@ -286,7 +293,12 @@ pub(super) fn apply(
             )? {
                 tasks.touch(&meta.id);
             }
-            Ok(json!({"status":"delivered","runId":key}))
+            let mut reply = json!({"status":"delivered","runId":key});
+            // The chat receipt keeps this, so a turn stays bound to its task.
+            if let Some(task) = tasklists.run_task(&meta.id, key) {
+                reply["task"] = json!(task);
+            }
+            Ok(reply)
         }
         "agent_spawn" => {
             let epoch = u64::from(pref.activation_epoch);

@@ -105,7 +105,7 @@ it.each<[string, Partial<TaskItem>, WorkerResult, Run[], string, keyof typeof ca
   ["stopped", { note: "Stopped" }, gone("stopped"), [], "Continue with a new worker", "openContinue"],
   ["ended", { note: "Ended" }, gone("ended"), [], "Continue with a new worker", "openContinue"],
   ["failed, with its tab open", { note: "Failed" }, {}, worker({ status: "failed", tabId: 7 }), "Open tab", "focus"],
-  ["failed and gone", { note: "Failed" }, gone("failed"), [], "Open Coordinator", "openChat"],
+  ["failed and gone", { note: "Failed" }, gone("failed"), [], "Continue with a new worker", "openContinue"],
   ["resumable after a restart", { note: "Open the worker tab" }, gone("unknown", { tabId: 9 }), [], "Open tab", "focus"],
   ["still connected", { note: "Reconnected" }, {}, worker({ tabId: 7 }), "Open tab", "focus"],
 ])("gives a task that is %s one clear action", async (_, task, catalog, live, name, call) => {

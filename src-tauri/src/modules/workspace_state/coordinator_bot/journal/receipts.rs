@@ -58,6 +58,13 @@ fn summary(value: &Value) -> String {
     Value::Object(result).to_string()
 }
 
+/// A start that failed had no effect, so the same request may try again, also
+/// with a corrected body.
+#[cfg(any(unix, test))]
+fn failed_start(op: &str, receipt: &Value) -> bool {
+    matches!(op, "agent_spawn" | "agent_assign" | "task_create") && receipt["status"] == "failed"
+}
+
 #[cfg(any(unix, test))]
 pub(in super::super) fn once(
     workspace: &Path,
@@ -109,23 +116,36 @@ pub(in super::super) fn once(
         {
             return Err("stale_context".into());
         }
-        if let Some((known, seq)) = writer.index.tool_calls.get(&id) {
-            if known != &digest {
-                return Err("request_conflict".into());
-            }
-            let seq = seq.ok_or(UNKNOWN)?;
+        if let Some((known, seq)) = writer.index.tool_calls.get(&id).cloned() {
+            let same = known == digest;
+            let Some(seq) = seq else {
+                return Err(if same { UNKNOWN } else { "request_conflict" }.into());
+            };
             drop(writer);
-            let record = handle.read(seq)?.ok_or(UNKNOWN)?;
-            return match record.item {
-                ChatItem::EffectEnded {
+            let saved = match handle.read(seq)?.map(|record| record.item) {
+                Some(ChatItem::EffectEnded {
                     operation,
                     receipt: Some(data),
                     success: true,
-                } if operation.split_whitespace().next() == Some(op) => {
-                    serde_json::from_str(&data).map_err(|_| UNKNOWN.into())
+                }) if operation.split_whitespace().next() == Some(op) => {
+                    serde_json::from_str::<Value>(&data).ok()
                 }
-                _ => Err(UNKNOWN.into()),
+                _ => None,
             };
+            if !saved.as_ref().is_some_and(|saved| failed_start(op, saved)) {
+                if !same {
+                    return Err("request_conflict".into());
+                }
+                return saved.ok_or_else(|| UNKNOWN.into());
+            }
+            writer = handle.lock()?;
+            // The turn ended, or another call took this second try first.
+            if writer.index.active.as_ref() != Some(&key.turn)
+                || writer.index.generation != key.generation
+                || writer.index.tool_calls.get(&id) != Some(&(known, Some(seq)))
+            {
+                return Err("stale_context".into());
+            }
         }
         let start = ChatRecord {
             version: 1,

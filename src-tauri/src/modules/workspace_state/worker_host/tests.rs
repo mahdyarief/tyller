@@ -2190,6 +2190,7 @@ fn desktop_session(caller: &Caller) -> String {
 mod bot_workers;
 mod by_hand;
 mod clean_requests;
+mod failed_start;
 
 struct AutoRig {
     _dir: tempfile::TempDir,
@@ -2200,6 +2201,8 @@ struct AutoRig {
     settings: tyller_state::settings::Settings,
     workers: Mutex<Workers>,
     model: Workspace,
+    /// Reserve looks at the real folder, as in the app.
+    placed: bool,
 }
 
 impl AutoRig {
@@ -2276,6 +2279,7 @@ impl AutoRig {
             settings,
             workers: Mutex::new(host),
             model,
+            placed: false,
         }
     }
 
@@ -2386,11 +2390,12 @@ impl AutoRig {
         let members = vec![start.member.clone()];
         let mut host = self.workers.lock().unwrap();
         let registry = workspace::WorkspaceRegistry::default();
-        if start.clean_only {
+        let placed = self.placed || start.clean_only;
+        if placed {
             registry.authorize(Path::new(root)).unwrap();
         }
         let reply = reserve_action(ReserveCall {
-            registry: start.clean_only.then_some(&registry),
+            registry: placed.then_some(&registry),
             host: &mut host,
             view: &view,
             space_id: &meta.id,
@@ -2581,8 +2586,8 @@ fn a_used_tab_name_gives_failed_one_failed_task_and_no_proposal() {
     );
     match result {
         AutoResult::Failed(reason) => {
-            assert_eq!(reason, "The worker could not start.");
-            let reply = AutoResult::failed_reply(&reason);
+            assert!(reason.contains("already in use"), "{reason}");
+            let reply = AutoResult::failed_reply(&reason, start.member.task);
             assert_eq!(reply["status"], "failed");
             assert_eq!(reply["reason"], START_FAILED, "never the raw error");
         }
@@ -5129,7 +5134,7 @@ fn a_failed_automatic_start_marks_the_proposed_task_failed() {
     let host = rig.workers.lock().unwrap();
     let task = host.tasklists.task(&rig.space, task.id).unwrap();
     assert_eq!(task.status, Status::Waiting);
-    assert_eq!(task.note, "The worker could not start.");
+    assert!(task.note.contains("already in use"), "{}", task.note);
     assert_eq!(task.runs, vec![start.proposal_id.clone()]);
 }
 

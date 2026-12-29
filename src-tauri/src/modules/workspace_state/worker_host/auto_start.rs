@@ -30,26 +30,86 @@ pub(super) enum AutoResult {
 pub(super) const START_FAILED: &str = "start_failed";
 
 impl AutoResult {
-    pub(super) fn failed_reply(reason: &str) -> Value {
-        json!({"status":"failed","reason":START_FAILED,"advice":reason})
+    pub(super) fn failed_reply(reason: &str, task: Option<u32>) -> Value {
+        let mut reply = json!({"status":"failed","reason":START_FAILED,"advice":reason});
+        if let Some(task) = task {
+            reply["task"] = json!(task);
+            reply["advice"] = json!(format!(
+                "{reason} Task #{task} is still open: assign it again once this is solved, and create no other task for it."
+            ));
+        }
+        reply
     }
 }
 
-/// Why a start failed, in plain words. The raw error can hold a path or a
-/// command, so only known codes are explained.
-fn failed_reason(error: &str) -> &'static str {
+/// The code of a failed start for the log. A raw error can hold a path or a
+/// command, so one that is no code is only told by its kind.
+pub(super) fn failed_code(error: &str) -> String {
+    use crate::modules::git::task_worktree::placement::INSIDE;
+    let word = |text: &str| {
+        text.len() <= 40
+            && text.starts_with(|c: char| c.is_ascii_lowercase())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    };
+    if word(error) {
+        return error.to_owned();
+    }
+    // "code: detail" of the host. A program name has no underscore here.
+    let head = error.split(':').next().unwrap_or_default();
+    if word(head) && head.contains('_') {
+        return head.to_owned();
+    }
+    if let Some((_, rest)) = error.split_once("os error ") {
+        let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        return format!("os_error_{number}");
+    }
     match error {
-        "CLI unavailable" => "This agent is not installed, or its program is not on PATH.",
+        "CLI unavailable" => "cli_unavailable",
+        INSIDE => "inside_git_repository",
+        "not granted" => "not_granted",
+        "permission denied" => "permission_denied",
+        "workspace root is no longer authorized" => "root_not_authorized",
+        e if e.starts_with("path is outside the authorized workspace") => "root_not_authorized",
+        e if e.starts_with("Unable to spawn") => "spawn_failed",
+        _ => "other",
+    }
+    .to_owned()
+}
+
+/// Why a start failed, in plain words.
+fn failed_reason(code: &str) -> &'static str {
+    match code {
+        "cli_unavailable" | "spawn_failed" => "This agent is not installed, or its program is not on PATH.",
         "shared_required" => {
             "Another worker is open and this Space is not a Git repository. Start it again with placement shared."
         }
         "worker_still_running" => {
             "Another worker of this task is still open. Go on with that one, or stop it first."
         }
-        e if e.ends_with("unknown_agent") => "This agent is turned off in Settings.",
-        e if e.contains("unsupported_command") => {
+        "unknown_agent" => "This agent is turned off in Settings.",
+        "unsupported_command" => {
             "The start command of this agent needs a shell. Change it in Settings."
         }
+        "inside_git_repository" => {
+            "This Space is a folder inside a Git repository. Start it again with placement shared, or open the main folder of the repository as the Space."
+        }
+        "detached_head" => {
+            "The repository has no branch checked out. Start it again with a target branch."
+        }
+        "conflict" => {
+            "This name is already in use, or another start is not finished. Start it again with another name."
+        }
+        "stale_context" => "Something changed while the worker was starting. Start it again.",
+        "not_granted" => {
+            "The turn of the Coordinator ended or lost its permission before the worker started. Start it again."
+        }
+        "permission_denied" | "root_not_authorized" => {
+            "Tyller may not start a worker in the folder of this Space. Open the folder again."
+        }
+        "prompt_too_large" => "The prompt is too long. Start it again with a shorter one.",
+        "task_closed" => "A person closed this task. Reopen it first.",
         _ => "The worker could not start.",
     }
 }
@@ -86,6 +146,13 @@ pub(super) fn auto_start_with(
     }
     let error = outcome.err().unwrap_or_default();
     let always = start.allow_id.is_none() && !start.clean_only;
+    let code = failed_code(&error);
+    if code != "limit_reached" {
+        log::warn!(
+            "workers: automatic start failed provider={} code={code}",
+            start.member.provider
+        );
+    }
     let result = if always && error == "limit_reached" {
         let advice = match workers.lock() {
             Ok(host) => allow::finished_own(
@@ -99,12 +166,7 @@ pub(super) fn auto_start_with(
         };
         AutoResult::LimitReached(allow::worker_limit(&start.owner, advice, cli))
     } else if always {
-        let reason = failed_reason(&error);
-        log::warn!(
-            "workers: automatic start failed provider={} reason={reason}",
-            start.member.provider
-        );
-        AutoResult::Failed(reason.to_owned())
+        AutoResult::Failed(failed_reason(&code).to_owned())
     } else {
         AutoResult::Asked
     };
@@ -171,7 +233,7 @@ pub(super) fn auto_start_with(
                 }
             }
             if let Some(c) = host.start_board(start) {
-                c.proposals.remove(&start.proposal_id);
+                c.forget_start(&start.proposal_id);
             }
         } else {
             let same = host.start_board(start).is_some();
