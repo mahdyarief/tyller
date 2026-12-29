@@ -129,6 +129,11 @@ impl Writer {
             if input.len() > INPUT_BYTES {
                 return Err(BLOCKED.into());
             }
+        } else if let Some((id, _)) = &review {
+            input = self.review_input(host, &c, *id)?;
+        } else if r.source == "automatic" {
+            // Its cursors were not saved, so the next pass builds the whole turn again.
+            return Err(STALE.into());
         }
         let job = Job {
             effort: saved.effort,

@@ -592,3 +592,53 @@ fn a_waiting_question_survives_unrelated_work_and_repeated_reports() {
         assert_eq!(w.wake.spent.len(), 2);
     }
 }
+
+#[test]
+fn a_queued_review_keeps_its_instructions_once_after_a_restart() {
+    for mode in ["single", "manual", "grouped"] {
+        let (_dir, c, mut w, h) = setup(mode == "grouped");
+        task(&h, 1, 0);
+        event(&mut w, &c, "done", true);
+        pass(&mut w, &h);
+        if mode == "manual" {
+            turn(&mut w, &c, None, TurnState::Completed);
+            let seq = w.wake.follow.status().pending[0].seq;
+            let person = Principal::from(&c).context(&w);
+            w.continue_worker(&*h, person, 5, seq).unwrap();
+        }
+        let before = w.queue[0].input.clone();
+        drop(w);
+        let mut w = open(&c);
+        for _ in 0..2 {
+            w.restore_jobs(&*h).unwrap();
+        }
+        pass(&mut w, &h);
+        assert_eq!(w.queue.len(), 1, "{mode}");
+        let input = &w.queue[0].input;
+        assert_eq!(input.matches(follow::HANDOFF).count(), 1, "{mode}: {input}");
+        if mode != "grouped" {
+            assert_eq!(*input, before);
+        }
+        // One launch, one charge, and no second turn for the same report.
+        let mut w = run(w, &h);
+        pass(&mut w, &h);
+        assert!(w.queue.is_empty(), "{mode}");
+        assert_eq!(h.starts.load(SeqCst), 1);
+        assert_eq!(w.wake.spent.len(), 1);
+    }
+}
+
+#[test]
+fn a_restart_drops_a_queued_review_of_a_closed_task() {
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    event(&mut w, &c, "done", true);
+    pass(&mut w, &h);
+    drop(w);
+    h.tasks.lock().unwrap().clear();
+    let mut w = open(&c);
+    w.restore_jobs(&*h).unwrap();
+    assert!(w.queue.is_empty());
+    pass(&mut w, &h);
+    assert_eq!(pending(&w), 0);
+}
