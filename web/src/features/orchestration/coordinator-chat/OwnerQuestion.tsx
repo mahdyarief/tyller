@@ -69,7 +69,8 @@ function Answer(props: {
       close,
       ...(message?.images ? { images: message.images, choiceRevision: message.choiceRevision } : {}),
     });
-    if (result.kind !== (close ? "changed" : "accepted")) throw Error();
+    // The host also settles some choices alone, without a turn.
+    if (result.kind !== "changed" && (close || result.kind !== "accepted")) throw Error();
     accepted(text);
   }
   async function send(value: string, close = false) {

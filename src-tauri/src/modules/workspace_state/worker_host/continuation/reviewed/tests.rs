@@ -265,3 +265,19 @@ fn without_its_folder_a_new_conversation_gets_the_old_result_as_a_quote() {
         );
     }
 }
+
+#[test]
+fn an_ordinary_assignment_finds_the_worker_that_a_restart_ended() {
+    let mut rig = rig();
+    let args = rig.args("owner");
+    assert_eq!(rig.workers.lost_run("space", &args), None, "it is open");
+    rig.restart();
+    assert_eq!(rig.workers.lost_run("space", &args).as_deref(), Some("run"));
+    assert_eq!(rig.prior().why, None);
+    assert_eq!(rig.resume().as_deref(), Some("s-1"));
+    // The first try remembered it. The next one finds it again.
+    assert_eq!(rig.workers.lost_run("space", &args).as_deref(), Some("run"));
+    let other = json!({"name":"Elm","task":rig.task});
+    assert_eq!(rig.workers.lost_run("space", &other), None);
+    assert_eq!(rig.workers.lost_run("space", &json!({"name":"Oak"})), None);
+}

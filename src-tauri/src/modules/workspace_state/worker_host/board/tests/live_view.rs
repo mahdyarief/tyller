@@ -107,9 +107,9 @@ fn failed_stopped_exited_and_review_are_told_apart() {
     let reported = || WorkerEvent::ReportedDone { run: "run".into() };
     // (coordinator live, report state, asked to leave with, what it says)
     for (live_coordinator, report, leave, says) in [
-        (false, Some("failed"), None, "failed"),
+        (false, Some("failed"), None, "asked"),
         (true, Some("failed"), None, "failed"),
-        (false, None, None, "exited"),
+        (false, None, None, "asked"),
         (true, None, None, "exited"),
         (true, None, Some("stopped"), "stopped"),
         (false, None, Some(tasks::STOPPED_BY_PERSON), "stopped"),

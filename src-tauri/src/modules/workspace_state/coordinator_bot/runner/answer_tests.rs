@@ -466,3 +466,29 @@ fn a_replaced_question_refuses_the_old_answer_and_other_tasks_stay_open() {
     assert!(w.queue[1].input.contains("Second?") && !w.queue[1].input.contains("First"));
     assert!(w.queue.iter().all(|job| guides(job) == 1));
 }
+#[test]
+fn leaving_an_idle_task_starts_no_turn() {
+    for (text, status, turns) in [
+        ("Keep it for later", Status::Planned, 0),
+        ("Cancel it", Status::Canceled, 0),
+        ("Continue it now", Status::InProgress, 1),
+    ] {
+        let f = Fixture::new();
+        let c = f.context(false);
+        let mut list = task_list::TaskList::new();
+        task_list::create(&mut list, "Export", "", 1).unwrap();
+        task_list::ask_idle(&mut list, 1, 1, "How should it go on?", 2).unwrap();
+        fs::write(path(&c), task_list::encode_list(&list).unwrap()).unwrap();
+        let mut w = open(&c);
+        let answer = TaskAnswer {
+            task: 1,
+            revision: 2,
+            text: text.into(),
+            ..Default::default()
+        };
+        w.apply(&*f, f.context(false), ChatAction::AnswerTask(answer))
+            .unwrap();
+        assert_eq!(w.queue.len(), turns, "{text}");
+        assert_eq!(task_list::load(&path(&c)).unwrap().tasks[0].status, status);
+    }
+}

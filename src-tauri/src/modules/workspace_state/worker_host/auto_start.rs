@@ -44,7 +44,7 @@ impl AutoResult {
 
 /// The code of a failed start for the log. A raw error can hold a path or a
 /// command, so one that is no code is only told by its kind.
-pub(super) fn failed_code(error: &str) -> String {
+pub(crate) fn failed_code(error: &str) -> String {
     use crate::modules::git::task_worktree::placement::INSIDE;
     let word = |text: &str| {
         text.len() <= 40

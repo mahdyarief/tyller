@@ -148,6 +148,29 @@ impl Workers {
         }
     }
 
+    /// The worker lost in a restart that an ordinary assignment on its task names.
+    /// It goes on under the same checks as in a review.
+    pub(in super::super) fn lost_run(&self, space: &str, args: &Value) -> Option<String> {
+        let name = args["name"].as_str()?;
+        let task = u32::try_from(args["task"].as_u64()?).ok()?;
+        let known = self
+            .live
+            .values()
+            .any(|r| r.space == space && r.name == name)
+            || self
+                .exited
+                .iter()
+                .any(|p| p.space == space && p.name == name && !p.recalled);
+        let finished = self.tasks.finished(space);
+        let lost = |run: &&String| {
+            finished.iter().any(|t| {
+                t.task_id == **run && t.tab_name == name && t.state == "unknown" && t.pane.is_some()
+            })
+        };
+        let task = self.tasklists.task(space, task).filter(|_| !known)?;
+        task.runs.iter().rev().find(lost).cloned()
+    }
+
     /// Finds the exact worker under review, whatever its name is now.
     /// `open` tells whether an agent runs in a pane, a plain shell is none.
     pub(in super::super) fn reviewed(

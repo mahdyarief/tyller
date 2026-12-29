@@ -186,7 +186,7 @@ fn interrupted(f: &Fixture, request: &str, stop: bool) -> (Writer, String) {
             f.context(false),
             ChatAction::SendMessage {
                 request: request.into(),
-                text: "Review task 7".into(),
+                text: "Review the export".into(),
                 generation: 1,
                 choice_revision: None,
                 images: vec![],
@@ -225,8 +225,8 @@ fn restart_claim_is_scoped_and_includes_open_effects() {
     w.prepare(&*f, &mut job).unwrap();
     assert!(job.input.contains("task_update task #7"));
     assert!(job.input.contains("read tools"));
-    assert!(!job.input.contains("Review task 7"));
-    assert!(job.extra.contains("Review task 7"));
+    assert!(!job.input.contains("Review the export"));
+    assert!(job.extra.contains("Review the export"));
     assert!(job.resume.is_none());
     drop(w);
     interrupted(&f, "second", false);
@@ -282,7 +282,7 @@ fn a_continued_turn_is_told_its_task() {
             // The rules and the original request come along with the hint.
             assert_eq!(job.extra.matches("## Rules").count(), 1);
             assert_eq!(job.extra.matches("## Tasks").count(), usize::from(mcp));
-            assert!(job.extra.contains("Goal: ") && job.extra.contains("Review task 7"));
+            assert!(job.extra.contains("Goal: ") && job.extra.contains("Review the export"));
         }
     }
 }
@@ -557,7 +557,7 @@ fn manual_continue_after_clear_keeps_its_own_goal_and_cannot_seed_the_new_chat()
         .unwrap();
     let mut job = w.queue.pop_front().unwrap();
     w.prepare(&*f, &mut job).unwrap();
-    assert!(job.extra.contains("Review task 7"));
+    assert!(job.extra.contains("Review the export"));
     w.state(&turn, TurnState::Running, Some("continuing".into()))
         .unwrap();
     w.append(
@@ -590,7 +590,7 @@ fn manual_continue_after_clear_keeps_its_own_goal_and_cannot_seed_the_new_chat()
     assert!(!w.awaiting_continue());
     let mut job = w.queue.pop_front().unwrap();
     w.prepare(&*f, &mut job).unwrap();
-    assert!(!job.extra.contains("Review task 7") && !job.extra.contains("old followup"));
+    assert!(!job.extra.contains("Review the export") && !job.extra.contains("old followup"));
 }
 
 pub(super) fn policy(dir: &std::path::Path) -> context::Policy {

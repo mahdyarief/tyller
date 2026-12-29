@@ -19,6 +19,7 @@
     "test": "vitest run --root web",
     "test:watch": "vitest --root web",
     "test:terminal-scaling": "node scripts/terminal-visual/scaling.mjs",
+    "test:chat-width": "node scripts/chat-width.mjs",
     "bench:ghostty": "vitest bench --root web src/features/terminal/tests/ghostty/AdaptedGhostty.bench.ts --run",
     "profile:ghostty": "node scripts/ghostty-profile.mjs",
     "soak:ghostty": "vitest run --config scripts/ghostty-soak.config.ts",

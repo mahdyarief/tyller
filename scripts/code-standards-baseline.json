@@ -9,7 +9,7 @@
     "packages/ghostty-core/lib/adapted/TyllerGhostty.ts": 10916,
     "packages/ghostty-core/lib/ghostty.ts": 7759,
     "scripts/app-lab/app_report_metrics.py": 5036,
-    "scripts/app-lab/tasks-flow.mjs": 5082,
+    "scripts/app-lab/tasks-flow.mjs": 5063,
     "src-tauri/src/app_run.rs": 5106,
     "src-tauri/src/modules/remote_access/workspace_command.rs": 5536,
     "src-tauri/src/modules/workspace_state/worker_host/execute.rs": 5197,

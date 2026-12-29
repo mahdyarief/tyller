@@ -47,8 +47,15 @@ pub fn worker_event(
             changed: false,
         });
     }
-    // A new worker answers what the host asked about an idle task.
-    let moves = old.asks_idle() && matches!(event, WorkerEvent::Started { .. });
+    // A worker that starts or speaks up answers what the host asked about its task.
+    let speaks = matches!(
+        event,
+        WorkerEvent::Started { .. }
+            | WorkerEvent::Progress { .. }
+            | WorkerEvent::ReportedDone { .. }
+    );
+    let settled = old.asks_host() && speaks;
+    let asked = old.pending() && !settled;
     let mut task = old.clone();
     let mut explicit_note: Option<String> = None;
     let dropped: Vec<String>;
@@ -113,7 +120,9 @@ pub fn worker_event(
             dropped = record_run(&mut task, &run);
             let note = clean_note_or(
                 reason.as_deref(),
-                if coordinator_live {
+                if coordinator_live && old.reported() {
+                    REVIEW_NOTE
+                } else if coordinator_live {
                     ENDED_REVIEW
                 } else {
                     ENDED
@@ -146,9 +155,10 @@ pub fn worker_event(
             explicit_note = Some(note.to_owned());
         }
     }
-    if moves {
+    if settled {
         task.decision = None;
-    } else if old.pending() {
+    }
+    if asked {
         task.status = old.status;
         explicit_note = None;
     }
@@ -164,6 +174,7 @@ pub fn worker_event(
     task.set_by = SetBy::Tyller;
     task.revision = old.revision.saturating_add(1);
     task.updated_at = now;
+    task.offer_choices();
     if !dropped.is_empty() {
         remember_forgotten(list, &dropped);
     }
@@ -219,6 +230,7 @@ pub fn link_failed(
     task.set_by = SetBy::Tyller;
     task.revision = old.revision.saturating_add(1);
     task.updated_at = now;
+    task.offer_choices();
     if !dropped.is_empty() {
         remember_forgotten(list, &dropped);
     }
@@ -259,8 +271,8 @@ pub fn coordinator_ended(list: &mut TaskList, live_runs: &[String], now: u64) ->
     changed
 }
 
-/// After a restart no worker without a live run is attached, so
-/// In progress needs a person to check the terminal. Without a bound coordinator nobody waits for
+/// After a restart no worker without a live run is attached. What the chat's
+/// Coordinator did not take over by then is one question. Without a bound coordinator nobody waits for
 /// the answer to its Needs you either: that waits too, with its note, so the
 /// question stays readable. A lost proposal is left to `follow_proposals`.
 pub fn after_restart(
@@ -284,19 +296,11 @@ pub fn after_restart(
             task.updated_at = now;
             history::record(&old, task);
             changed += 1;
-        } else if task.status == Status::InProgress
-            && !(task.set_by == SetBy::Person
-                && task.decision.as_ref().is_some_and(|d| d.answer.is_some()))
-            && !task.runs.iter().any(|run| live_runs.contains(run))
-        {
-            let old = task.clone();
-            task.status = Status::NeedsYou;
-            task.note =
-                "Worker disconnected. Check the terminal before restarting the task.".to_owned();
-            task.set_by = SetBy::Tyller;
-            task.revision = task.revision.saturating_add(1);
-            task.updated_at = now;
-            history::record(&old, task);
+        } else if task.lost(live_runs) {
+            lost::clear_old_words(task);
+            task.ask_lost(now);
+            changed += 1;
+        } else if lost::clear_old_words(task) {
             changed += 1;
         }
     }

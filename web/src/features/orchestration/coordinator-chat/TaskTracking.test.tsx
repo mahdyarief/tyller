@@ -67,6 +67,8 @@ it("names the task the host made and opens it, with nothing to press first", () 
   show([user(), ended(2, "track_turn", '{"auto":true,"task":12}'), turn("completed")],
     [{ id: 12, title: "Fix the parser", createdAt: 200 }], open);
   expect(screen.getByLabelText("Tracked task").textContent).toBe("Tracked as#12 Fix the parser");
+  // A button keeps its full width by default, and a long title then widens the whole chat.
+  expect(screen.getByRole("button").classList).not.toContain("shrink-0");
   fireEvent.click(screen.getByRole("button"));
   expect(open).toHaveBeenCalledExactlyOnceWith(12);
 });

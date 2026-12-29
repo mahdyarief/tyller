@@ -68,6 +68,13 @@ it("sends one answer across rapid clicks and shows stale replies", async () => {
     expect(view.getByRole("alert").textContent).toContain("already answered"),
   );
 });
+it("takes a choice that the host settles without a turn", async () => {
+  answers(() => Promise.resolve({ kind: "changed", change: {} }));
+  const view = render(() => <OwnerQuestion scope={scope} task={task} />);
+  fireEvent.click(view.getByRole("button", { name: "Today" }));
+  expect(await view.findByText("You · Today")).toBeTruthy();
+  expect(view.queryByRole("alert")).toBeNull();
+});
 it("keeps revision feedback distinct from closing", async () => {
   accept();
   const result = {

@@ -16,7 +16,7 @@ const DEADLINE: u64 = 3600;
 /// The chat shows this line. It also binds the turn to its task after a restart.
 pub(super) const CHECK: &str = "Automatic turn · Check task #";
 /// Only the model reads this.
-const GUIDE: &str = "Nobody works on this task and nothing in Tyller will wake it. Take the smallest safe step now, on this task only, with a tool. First check what is already done and never repeat a write whose outcome is unknown. Then either submit done when the evidence meets its criteria, give the step to its worker or a new one, set waiting with remindIn when only something outside can finish it, or use ask_owner for one decision the owner can really make, with choices, such as read access for a reviewer. Never ask the owner to look at a terminal. If no worker ever had it and the owner only wanted it noted for later, send status planned. Prose settles nothing: the owner is asked next.";
+const GUIDE: &str = "Nobody works on this task and nothing in Tyller will wake it. Take the smallest safe step now, on this task only, with a tool. First check what is already done and never repeat a write whose outcome is unknown. Then either submit done when the evidence meets its criteria, give the step to its worker or a new one, set waiting with remindIn when only something outside can finish it, or set needs_you with a question and choices for one decision the owner can really make, such as read access for a reviewer. Never ask the owner to look at a terminal. If no worker ever had it and the owner only wanted it noted for later, send status planned. Prose settles nothing: the owner is asked next.";
 
 /// What a new fact changes. A write of the Coordinator alone is none.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]

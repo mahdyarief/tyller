@@ -138,6 +138,19 @@ pub(in super::super::super::super) fn recall(
     (book.kept.remove(run), book.claims.remove(run))
 }
 
+/// Whether a report of this worker can start a review of its task.
+pub(in super::super::super::super) fn reviews(
+    root: &Path,
+    space: &SpaceKey,
+    epoch: u64,
+    run: &str,
+    task: u32,
+) -> bool {
+    load(root, space, epoch).is_ok_and(|book| {
+        !book.stopped.contains(&task) && book.runs.get(run).is_some_and(|(id, _)| *id == task)
+    })
+}
+
 /// The worker itself opened its inbox. Only the host calls this.
 pub(in super::super::super::super) fn read(
     root: &Path,

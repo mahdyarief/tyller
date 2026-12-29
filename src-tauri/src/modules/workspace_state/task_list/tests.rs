@@ -557,7 +557,7 @@ fn table_c_coordinator_ended_and_agent_done() {
 }
 
 #[test]
-fn restart_requests_a_terminal_check_and_shown_status_follows_open_needs() {
+fn a_restart_asks_one_question_and_shown_status_follows_open_needs() {
     let mut list = TaskList::new();
     let task = create(&mut list, "Fix CSV import", "", 10).unwrap();
     worker_event(
@@ -573,10 +573,9 @@ fn restart_requests_a_terminal_check_and_shown_status_follows_open_needs() {
     assert_eq!(after_restart(&mut list, &[], false, 30), 1);
     let task = list.task(task.id).cloned().unwrap();
     assert_eq!(task.status, Status::NeedsYou);
-    assert_eq!(
-        task.note,
-        "Worker disconnected. Check the terminal before restarting the task."
-    );
+    let asked = task.decision.as_ref().unwrap();
+    assert!(task.pending() && asked.choices.len() == 3);
+    assert_eq!(asked.recommended.as_ref(), asked.choices.first());
     assert_eq!(after_restart(&mut list, &[], false, 31), 0);
     for (reason, expected) in [
         (Reason::Approval, "approval"),
@@ -1502,10 +1501,7 @@ fn after_restart_keeps_only_tasks_with_a_live_run_in_progress() {
     assert_eq!(list.task(live.id).unwrap().status, Status::InProgress);
     let old = list.task(old.id).unwrap();
     assert_eq!(old.status, Status::NeedsYou);
-    assert_eq!(
-        old.note,
-        "Worker disconnected. Check the terminal before restarting the task."
-    );
+    assert!(old.pending());
 }
 
 /// A file from before `proposed`, or a spawn that did not name its task.

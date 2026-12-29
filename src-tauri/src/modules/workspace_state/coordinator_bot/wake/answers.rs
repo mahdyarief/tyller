@@ -1,5 +1,5 @@
 use super::*;
-use crate::modules::workspace_state::task_list::Ended;
+use crate::modules::workspace_state::task_list::{Ended, Status};
 use destinations::Destination;
 
 /// Only the model reads this. The chat keeps the owner's own words.
@@ -81,14 +81,15 @@ impl Writer {
         c: Context,
         ask: TaskAnswer,
     ) -> Result<(ChatReply, bool), String> {
-        let (task, close) = (ask.task, ask.close);
-        // Closing works without a chat agent and starts nothing.
-        if !close {
-            self.can_deliver(host, &c, &ask.images, ask.choice_revision)?;
-        }
+        let (task, mut close) = (ask.task, ask.close);
+        let ready = self.can_deliver(host, &c, &ask.images, ask.choice_revision);
         let mut next = self.wake.clone();
         host.answer(&c, &ask, &mut |row| {
+            // To keep it for later or cancel it needs no agent and starts nothing.
+            let left = row.status.is_closed() || row.status == Status::Planned;
+            close |= left && ask.images.is_empty();
             if !close {
+                ready.clone()?;
                 let d = row.decision.as_ref().ok_or(STALE)?;
                 let label = if d.confirm {
                     "Needs changes"

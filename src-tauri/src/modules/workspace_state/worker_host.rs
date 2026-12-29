@@ -16,7 +16,7 @@ pub(super) use activity::{comment_ended, comment_task, task_activity};
 pub(super) use bot::record_request;
 #[cfg(unix)]
 pub(super) use bot::refresh_proposal;
-pub(super) use bot::{answer_task, bot_read, has_link, track_request, Prepare};
+pub(super) use bot::{answer_task, ask_lost, bot_read, has_link, track_request, Prepare};
 pub(super) mod next_move;
 #[cfg(unix)]
 pub(super) use delegation::{bot_write, check_asked_model, finish_call};
@@ -25,6 +25,7 @@ pub(super) use tasks::page;
 mod actions;
 mod approve;
 mod auto_start;
+pub(crate) use auto_start::failed_code;
 mod board;
 mod caller;
 mod changes;

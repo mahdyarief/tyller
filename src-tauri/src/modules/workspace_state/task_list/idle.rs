@@ -10,17 +10,26 @@ const CANCEL: &str = "Cancel it";
 impl Task {
     /// Only the host asks this, so a new worker or the Coordinator may answer it.
     pub(super) fn asks_idle(&self) -> bool {
-        self.pending()
-            && self
-                .decision
-                .as_ref()
-                .is_some_and(|d| d.choices == [GO_ON, KEEP, CANCEL])
+        self.pending() && self.decision.as_ref().is_some_and(ours)
+    }
+
+    /// Any question of the host, about idle work or work lost in a restart.
+    pub(super) fn asks_host(&self) -> bool {
+        self.asks_idle() || self.asks_lost()
+    }
+
+    /// A worker failed or ended and no Coordinator runs: the reason in the note
+    /// alone would leave the owner with nothing to decide.
+    pub(super) fn offer_choices(&mut self) {
+        if self.status == Status::NeedsYou && !self.pending() {
+            self.decision = Some(question(self.revision, "How should this task go on?"));
+        }
     }
 
     /// Put aside on purpose: by the owner's own hand or answer. A task that an
     /// agent planned was accepted, so somebody has to start it.
     pub fn backlog(&self) -> bool {
-        let kept = self.decision.as_ref().and_then(|d| d.answer.as_deref()) == Some(KEEP);
+        let kept = answered(self.decision.as_ref()) == Status::Planned;
         self.status == Status::Planned && (kept || self.set_by == SetBy::Person)
     }
 
@@ -45,31 +54,39 @@ impl Task {
     }
 }
 
+fn question(revision: u64, text: &str) -> Decision {
+    Decision {
+        revision,
+        question: text.into(),
+        choices: [GO_ON, KEEP, CANCEL].map(String::from).into(),
+        recommended: Some(GO_ON.into()),
+        confirm: false,
+        answer: None,
+        closed: false,
+        next: None,
+    }
+}
+
 pub fn ask_idle(
     list: &mut TaskList,
     id: u32,
     revision: u64,
-    question: &str,
+    text: &str,
     now: u64,
 ) -> Result<(), String> {
     let old = list.task(id).ok_or("not_found")?;
     if old.status.is_closed() || old.pending() {
         return Err("stale_context".into());
     }
-    let note = old.note.trim().is_empty().then(|| question.to_owned());
+    let note = old
+        .note
+        .trim()
+        .is_empty()
+        .then(|| "Nobody works on it.".to_owned());
     let change = Change {
         status: Some(Status::NeedsYou),
         note,
-        ask: Some(Decision {
-            revision: revision.saturating_add(1),
-            question: question.into(),
-            choices: [GO_ON, KEEP, CANCEL].map(String::from).into(),
-            recommended: Some(GO_ON.into()),
-            confirm: false,
-            answer: None,
-            closed: false,
-            next: None,
-        }),
+        ask: Some(question(revision.saturating_add(1), text)),
         ..Default::default()
     };
     agent_update(list, id, revision, change, WorkerView::default(), now)
@@ -77,9 +94,15 @@ pub fn ask_idle(
         .map_err(|e| e.code.to_owned())
 }
 
+/// An agent may offer a choice with the same words and mean its own question.
+fn ours(d: &Decision) -> bool {
+    d.choices == [GO_ON, KEEP, CANCEL]
+}
+
 /// Where an answer puts the task. The host does it, whatever the turn says.
-pub(super) fn answered(answer: Option<&str>) -> Status {
-    match answer {
+pub(super) fn answered(decision: Option<&Decision>) -> Status {
+    let ours = decision.filter(|d| ours(d));
+    match ours.and_then(|d| d.answer.as_deref()) {
         Some(KEEP) => Status::Planned,
         Some(CANCEL) => Status::Canceled,
         _ => Status::InProgress,
@@ -118,6 +141,15 @@ mod tests {
     }
 
     #[test]
+    fn the_same_words_in_a_question_of_an_agent_cancel_nothing() {
+        let (mut list, revision) = asked();
+        let choices = &mut list.tasks[0].decision.as_mut().unwrap().choices;
+        *choices = [CANCEL, "Ship it"].map(String::from).into();
+        let task = answer(&mut list, 1, revision, CANCEL, false, 3).unwrap();
+        assert_eq!(task.status, Status::InProgress);
+    }
+
+    #[test]
     fn a_new_worker_or_the_coordinator_ends_the_question() {
         let (mut list, revision) = asked();
         let mut started = list.clone();
@@ -136,6 +168,56 @@ mod tests {
             .unwrap();
         agent_update(&mut list, 1, revision, change, WorkerView::default(), 3).unwrap();
         assert_eq!(list.tasks[0].verdict(), Some("checked"));
+    }
+
+    #[test]
+    fn a_late_report_of_a_quiet_worker_ends_the_question() {
+        let (mut list, _) = asked();
+        let run = || "r".to_owned();
+        list.tasks[0].runs.push(run());
+        let mut going = list.clone();
+        worker_event(&mut going, 1, WorkerEvent::Progress { run: run() }, true, 3).unwrap();
+        assert_eq!(going.tasks[0].status, Status::InProgress);
+        worker_event(
+            &mut list,
+            1,
+            WorkerEvent::ReportedDone { run: run() },
+            true,
+            3,
+        )
+        .unwrap();
+        assert_eq!(list.tasks[0].note, REVIEW_NOTE);
+        assert!(going.tasks[0].decision.is_none() && list.tasks[0].decision.is_none());
+    }
+
+    #[test]
+    fn a_worker_that_failed_ended_or_never_started_leaves_choices() {
+        let event = |kind: usize, list: &mut TaskList, live| {
+            let run = "r".to_owned();
+            let reason = Some("Freebuff closed".to_owned());
+            match kind {
+                0 => worker_event(list, 1, WorkerEvent::Failed { run, reason }, live, 3),
+                1 => worker_event(list, 1, WorkerEvent::Ended { run, reason }, live, 3),
+                _ => link_failed(list, 1, &run, "Freebuff closed", false, live, 3),
+            }
+            .unwrap()
+        };
+        for kind in 0..3 {
+            for live in [false, true] {
+                let mut list = TaskList::new();
+                create(&mut list, "Export", "", 1).unwrap();
+                let run = "r".to_owned();
+                if kind < 2 {
+                    worker_event(&mut list, 1, WorkerEvent::Started { run }, live, 2).unwrap();
+                }
+                event(kind, &mut list, live);
+                let task = list.tasks[0].clone();
+                assert_eq!((task.pending(), task.asks_idle()), (!live, !live));
+                assert_eq!(task.note, "Freebuff closed");
+                event(kind, &mut list, live);
+                assert_eq!(list.tasks[0], task, "asked once");
+            }
+        }
     }
 
     #[test]

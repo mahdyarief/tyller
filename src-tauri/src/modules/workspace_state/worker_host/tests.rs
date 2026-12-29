@@ -4054,10 +4054,7 @@ fn an_in_progress_task_waits_after_a_restart() {
     let loaded = reloaded.tasklists.tasks("space");
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].status, Status::NeedsYou);
-    assert_eq!(
-        loaded[0].note,
-        "Worker disconnected. Check the terminal before restarting the task."
-    );
+    assert!(loaded[0].pending());
 }
 
 #[test]
@@ -5300,10 +5297,7 @@ fn after_restart_a_live_root_worker_does_not_keep_an_old_in_progress_task() {
     let tasks = host.tasklists.tasks("space");
     let old = tasks.iter().find(|task| task.title == "Old work").unwrap();
     assert_eq!(old.status, Status::NeedsYou);
-    assert_eq!(
-        old.note,
-        "Worker disconnected. Check the terminal before restarting the task."
-    );
+    assert!(old.pending());
     let fresh = tasks.iter().find(|task| task.title == "New work").unwrap();
     assert_eq!(fresh.status, Status::InProgress);
 }
