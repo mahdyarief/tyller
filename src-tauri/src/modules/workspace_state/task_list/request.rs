@@ -126,6 +126,13 @@ impl Task {
         self.status.is_closed() && self.set_by == SetBy::Person
     }
 
+    /// What its newest worker last reported.
+    pub fn last_report(&self) -> Option<&str> {
+        let own = |e: &&Entry| e.kind == EntryKind::Report && e.run.as_ref() == self.runs.last();
+        let newest = self.history.iter().rev().find(own);
+        newest.map(|e| e.text.as_str())
+    }
+
     /// What the owner last said on it, while the Coordinator has written nothing since.
     pub fn owner_said(&self) -> Option<&str> {
         let newest = self.history.iter().rev();

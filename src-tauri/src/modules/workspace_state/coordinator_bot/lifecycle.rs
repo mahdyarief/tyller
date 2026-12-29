@@ -113,9 +113,12 @@ pub(in super::super) fn recover(app: &AppHandle, only: Option<&str>) {
         return;
     };
     for context in spaces {
-        if journal::directory(&context.workspace, &context.space).is_ok_and(|d| d.is_dir())
-            && runner::recover(app, context).is_err()
-        {
+        let kept = journal::directory(&context.workspace, &context.space).is_ok_and(|d| d.is_dir());
+        if !kept {
+            if super::super::worker_host::next_move::ask_orphans(app, &context).is_err() {
+                log::debug!("No open tasks to account for");
+            }
+        } else if runner::recover(app, context).is_err() {
             log::warn!("Coordinator recovery deferred");
         }
     }

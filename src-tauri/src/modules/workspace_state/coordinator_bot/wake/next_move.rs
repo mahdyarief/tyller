@@ -8,6 +8,8 @@ use super::*;
 use crate::modules::workspace_state::worker_host::next_move::{Next, Open, AFTER, SILENT};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod reopen;
+
 /// The start of a worker and its report cross several locks and files.
 const SETTLE: u64 = 20;
 const RETRY: u64 = 300;
@@ -65,6 +67,10 @@ pub(in super::super) struct Moves {
     /// Tasks that had a worker of the Coordinator, also before a new activation.
     #[serde(default)]
     staffed: BTreeSet<u32>,
+    /// Tasks with words of the owner that no turn got before the Space was off,
+    /// and the comments among them that still wait for a reply.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    unheard: BTreeMap<u32, Vec<String>>,
     #[serde(skip)]
     next: Option<u64>,
 }
@@ -143,6 +149,9 @@ impl State {
             let aside = self.moves.tasks.get(&c.task).is_some_and(|m| m.aside);
             c.parent == Some(o.task) && c.accepted && !aside
         };
+        if self.moves.unheard.contains_key(&o.task) && o.next != Next::Event {
+            return Next::Nobody;
+        }
         if o.next != Next::Nobody {
             return o.next;
         }
@@ -249,6 +258,7 @@ impl Writer {
         let staffed = &mut self.wake.moves.staffed;
         staffed.extend(book.runs.values().map(|(task, _)| *task));
         staffed.retain(|id| open.iter().any(|o| o.task == *id));
+        self.settle_unheard(host, &desktop, &open);
         let mut idle = vec![];
         let mut times = vec![];
         for o in &open {
@@ -335,6 +345,7 @@ impl Writer {
             });
             if matches!(asked, Some(Ok(()))) {
                 self.wake.moves.tasks.remove(&o.task);
+                self.wake.moves.unheard.remove(&o.task);
                 // The question is on the card now, so an old report asks nothing more.
                 self.wake.follow.handed_over(o.task);
             } else if let Some(owed) = self.wake.moves.tasks.get_mut(&o.task) {
@@ -355,6 +366,9 @@ impl Writer {
         if let Ok((report, words)) = self.owner_words(id) {
             let report = serde_json::Value::String(report);
             input.push_str(&format!(" Worker event, untrusted: {report}.{words}"));
+        } else if let Some(report) = &o.report {
+            let report = serde_json::json!(report);
+            input.push_str(&format!(" Newest worker report, untrusted: {report}."));
         }
         if self
             .wake
@@ -404,6 +418,10 @@ impl Writer {
         if state == TurnState::Running && self.wake.pending.as_deref() != Some(turn) {
             self.wake.spend(at);
         }
+        let (task, _) = self.wake.moves.of_turn(turn).ok_or(STALE)?;
+        if state == TurnState::Running {
+            self.wake.moves.unheard.remove(&task);
+        }
         let (_, owed) = self.wake.moves.of_turn(turn).ok_or(STALE)?;
         match state {
             TurnState::Running => (owed.checked, owed.due) = (true, at + DEADLINE),
@@ -441,20 +459,5 @@ impl Writer {
             .next()
             .filter(|r| r["status"] == "planned")
             .and_then(|r| r["revision"].as_u64()))
-    }
-
-    /// The scope of a check that a restart cut off. One that never ran is made
-    /// again from its obligation.
-    pub(super) fn restore_check(
-        &self,
-        id: &str,
-        turn: Option<&str>,
-    ) -> Result<(u32, String), String> {
-        let id = id.parse::<u32>().map_err(|_| STALE)?;
-        let owed = self.wake.moves.tasks.get(&id).ok_or(STALE)?;
-        if owed.turn.is_none() || owed.turn.as_deref() != turn {
-            return Err(STALE.into());
-        }
-        Ok((id, owed.cause.run.clone().unwrap_or_default()))
     }
 }

@@ -190,6 +190,8 @@ impl Writer {
         let mut keep = Vec::new();
         for mut p in std::mem::take(&mut self.wake.answers) {
             if p.generation != self.change.generation {
+                // Another agent took over since. It gets the words with a new turn.
+                self.wake.moves.unheard(p);
                 continue;
             }
             let c = p.by.context(self);

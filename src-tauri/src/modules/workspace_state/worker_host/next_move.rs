@@ -13,6 +13,9 @@ pub(crate) const SILENT: u64 = 1800;
 /// somebody looks at it again after this long.
 pub(crate) const AFTER: u64 = 3 * 86400;
 
+const ORPHAN: &str =
+    "The chat history of this Space is gone, so nobody works on this task. How should it go on?";
+
 /// What moves a task next. Times are Unix seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Next {
@@ -42,8 +45,16 @@ pub(crate) struct Open {
     /// What became of the newest worker.
     pub state: String,
     pub next: Next,
+    /// What the newest worker last reported.
+    pub report: Option<String>,
     /// The task as the Coordinator reads it.
     pub text: Value,
+}
+
+impl Open {
+    fn orphan(&self) -> bool {
+        self.accepted && !self.planned && self.outside.is_none() && self.next == Next::Nobody
+    }
 }
 
 /// The newest worker of a task.
@@ -105,6 +116,7 @@ pub(crate) fn describe(
         snoozed,
         run: task.runs.last().cloned(),
         next,
+        report: task.last_report().map(str::to_owned),
         text: json!({"id":task.id,"revision":task.revision,"title":task.title,"status":task.status.as_str(),
             "note":task.note,"doneMeans":task.done_means,"ownerSaid":task.owner_said(),"lastWorker":state}),
         state,
@@ -229,6 +241,15 @@ pub(in super::super) fn ask_next(
     })
 }
 
+/// Without its history the chat cannot go on with what its Coordinator took on.
+/// The owner gets one question for each such task that nothing else moves.
+pub(in super::super) fn ask_orphans(app: &AppHandle, c: &Context) -> Result<(), String> {
+    for o in open_work(app, c)?.iter().filter(|o| o.orphan()) {
+        ask_next(app, c, (o.task, o.revision), ORPHAN)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,9 +299,18 @@ mod tests {
         let idle = open(&list, None);
         assert_eq!((idle.next, idle.state.as_str()), (Next::Nobody, "none"));
         assert!(idle.accepted && idle.planned && idle.outside.is_none());
+        // Without a journal only started work is asked about.
+        assert!(!idle.orphan());
+        let mut started = list.clone();
+        started.tasks[0].status = task_list::Status::Waiting;
+        assert!(open(&started, None).orphan());
+        started.tasks[0].note = "The shop confirms".into();
+        started.tasks[0].updated_at = 9;
+        assert!(!open(&started, None).orphan());
         let proposal = Some(Next::Until(NOW + 5));
         assert_eq!(open(&list, proposal).next, Next::Until(NOW + 5));
         task_list::ask_idle(&mut list, 1, 1, "How should it go on?", 2).unwrap();
         assert_eq!(open(&list, proposal).next, Next::Event);
+        assert!(!open(&list, None).orphan(), "asked once");
     }
 }

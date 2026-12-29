@@ -148,6 +148,7 @@ impl State {
                 state.reminders = saved.reminders;
                 state.pulls = saved.pulls;
                 state.moves = saved.moves;
+                state.moves.reopen(saved.answers);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err(BLOCKED.into()),
