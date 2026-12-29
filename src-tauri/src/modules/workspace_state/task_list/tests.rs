@@ -1,11 +1,13 @@
 use super::*;
 
+mod archive;
+
 fn with_task(list: &mut TaskList, title: &str, at: u64) -> Task {
     create(list, title, "", at).unwrap()
 }
 
 #[test]
-fn create_starts_planned_and_the_61st_open_is_refused() {
+fn create_starts_planned_and_the_201st_open_is_refused() {
     let mut list = TaskList::new();
     for i in 1..=MAX_OPEN {
         let task = create(&mut list, &format!("Task {i}"), "", 100 + i as u64).unwrap();
@@ -13,38 +15,11 @@ fn create_starts_planned_and_the_61st_open_is_refused() {
         assert_eq!(task.status, Status::Planned);
         assert_eq!(task.set_by, SetBy::Agent);
     }
-    assert_eq!(list.open_count(), 60);
-    let err = create(&mut list, "Task 61", "", 200).unwrap_err();
+    assert_eq!(list.open_count(), 200);
+    let err = create(&mut list, "Task 201", "", 200).unwrap_err();
     assert_eq!(err.code, "queue_full");
     assert_eq!(err.message, "close tasks first");
-    assert_eq!(list.tasks.len(), 60);
-}
-
-#[test]
-fn closed_tasks_are_capped_and_ids_are_never_reused() {
-    let mut list = TaskList::new();
-    for i in 0..55u64 {
-        let task = with_task(&mut list, &format!("T{i}"), 1000 + i);
-        person_update(
-            &mut list,
-            task.id,
-            task.revision,
-            Change {
-                status: Some(Status::Done),
-                ..Change::default()
-            },
-            2000 + i,
-        )
-        .unwrap();
-    }
-    assert_eq!(list.closed_count(), MAX_CLOSED);
-    assert_eq!(list.open_count(), 0);
-    assert!(list.task(1).is_none());
-    assert!(list.task(5).is_none());
-    assert!(list.task(6).is_some());
-    assert!(list.task(55).is_some());
-    let next = create(&mut list, "Next", "", 3000).unwrap();
-    assert_eq!(next.id, 56);
+    assert_eq!(list.tasks.len(), 200);
 }
 
 #[test]
@@ -1255,7 +1230,7 @@ fn forgotten_run_ids_are_kept_and_skipped_on_import() {
 }
 
 #[test]
-fn trimmed_and_cleared_closed_tasks_forget_their_runs() {
+fn cleared_closed_tasks_forget_their_runs() {
     let mut list = TaskList::new();
     for i in 0..55u64 {
         let task = create(&mut list, &format!("T{i}"), "", 100 + i).unwrap();
@@ -1282,25 +1257,11 @@ fn trimmed_and_cleared_closed_tasks_forget_their_runs() {
         )
         .unwrap();
     }
-    assert_eq!(list.closed_count(), MAX_CLOSED);
-    assert!(list.task(1).is_none());
-    for i in 0..5 {
-        assert!(list.forgotten.contains(&format!("run-{i}")), "run-{i}");
-    }
-    let trimmed: Vec<RunRecord> = (0..5)
-        .map(|i| RunRecord {
-            run_id: format!("run-{i}"),
-            title: "Old".into(),
-            state: "done".into(),
-            at: 1,
-        })
-        .collect();
-    assert_eq!(import_runs(&mut list, &trimmed, 400), 0);
-
+    assert_eq!(list.closed_count(), 55);
     let open = create(&mut list, "Open", "", 401).unwrap();
     let next_before = list.next_id;
     let cleared = clear_closed(&mut list);
-    assert_eq!(cleared, MAX_CLOSED);
+    assert_eq!(cleared, 55);
     assert_eq!(list.tasks.len(), 1);
     assert_eq!(list.tasks[0].id, open.id);
     assert_eq!(list.next_id, next_before, "ids are not reused");
@@ -1734,9 +1695,9 @@ fn old_file_at_byte_limit_loads_and_oversize_changes_are_atomic() {
     assert!(!String::from_utf8(bytes.clone())
         .unwrap()
         .contains("doneMeans"));
-    list.forgotten[0] = "x".repeat(256 * 1024 - bytes.len());
+    list.forgotten[0] = "x".repeat(MAX_BYTES - bytes.len());
     let bytes = serde_json::to_vec(&list).unwrap();
-    assert_eq!(bytes.len(), 256 * 1024);
+    assert_eq!(bytes.len(), MAX_BYTES);
     std::fs::write(&path, bytes).unwrap();
     let mut loaded = load(&path).unwrap();
     assert_eq!(loaded, list);

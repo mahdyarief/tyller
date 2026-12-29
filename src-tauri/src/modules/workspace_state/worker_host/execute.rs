@@ -103,8 +103,8 @@ pub(super) fn execute_inner(
                 let local_root = meta.env.is_local()
                     && !s.model.is_remote_preserved(&meta.id)
                     && Path::new(root).is_absolute();
-                // Repeat under the workspace lock for every admission. A space
-                // may change location while a human reviews the assignment.
+                // Repeat under the workspace lock for every admission: a Space
+                // may move during a review.
                 if !matches!(
                     &req.action,
                     Action::List
@@ -214,7 +214,7 @@ pub(super) fn execute_inner(
                         let change = (*task, *revision, status.as_str(), *stop_worker);
                         response = review::set_task_status(admission, &mut host, change)?;
                     }
-                    Action::Board | Action::AddTask { .. } => {
+                    Action::Board | Action::ClosedTasks { .. } | Action::AddTask { .. } => {
                         response = board::respond(&admission, &mut host, local_root)?;
                     }
                     Action::AllowSession {

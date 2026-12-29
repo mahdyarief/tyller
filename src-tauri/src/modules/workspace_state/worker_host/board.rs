@@ -37,7 +37,7 @@ pub(super) fn add_window(reply: &mut Value, caller: &Caller, meta: &SpaceMeta) {
     }
 }
 
-/// The two actions of the board, already admitted for this Space.
+/// The actions of the board and of older closed tasks, already admitted for this Space.
 pub(super) fn respond(
     admission: &Admission<'_>,
     host: &mut Workers,
@@ -51,6 +51,9 @@ pub(super) fn respond(
     } = &admission.req.action
     {
         return host.add_task(view, request_id, title, note);
+    }
+    if let Action::ClosedTasks { before } = admission.req.action {
+        return host.closed_tasks(view, before);
     }
     let mut reply = host.board(view, local_root)?;
     add_window(&mut reply, admission.caller, admission.meta);
@@ -72,7 +75,7 @@ impl Workers {
     /// The board makes its own rows, so the panel's are not built for it.
     pub(super) fn first_reply(&self, view: &HostView, action: &Action) -> Value {
         match action {
-            Action::Board | Action::AddTask { .. } => Value::Null,
+            Action::Board | Action::ClosedTasks { .. } | Action::AddTask { .. } => Value::Null,
             _ => self.snapshot(view),
         }
     }
@@ -102,11 +105,30 @@ impl Workers {
             "enabled": true,
             "generation": next_generation(),
             "activationEpoch": view.activation_epoch,
+            "closedMore": self.tasklists.has_older(space),
             "canAdd": local_root && assign,
             "canSetStatus": assign,
             "coordinator": self.coordinator_state(space, view.activation_epoch),
             "tasks": rows,
         }))
+    }
+
+    /// Closed tasks that are no longer in the list, with the fields of a list row.
+    pub(super) fn closed_tasks(
+        &self,
+        view: &HostView,
+        before: Option<u32>,
+    ) -> Result<Value, String> {
+        let space = view.scope.space_id.as_str();
+        if self.tasklists.is_blocked(space) {
+            return Err("unavailable".into());
+        }
+        let (tasks, next) = self.tasklists.older(space, before)?;
+        let now = clock();
+        let rows: Vec<Value> = tasks.iter().map(|t| self.task_row(view, t, now)).collect();
+        let mut reply = json!({ "closed": rows });
+        put(&mut reply, "closedNext", next);
+        Ok(reply)
     }
 
     /// Who works, or last worked, on a run of this Space, and how far it is.

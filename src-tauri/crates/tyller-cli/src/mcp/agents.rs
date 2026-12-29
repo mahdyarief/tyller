@@ -57,6 +57,15 @@ fn task_number() -> Value {
     })
 }
 
+fn after() -> Value {
+    json!({
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4294967295u32,
+        "description": "nextAfter of the answer before. Omit for the first one.",
+    })
+}
+
 fn task_status() -> Value {
     json!({
         "type": "string",
@@ -197,8 +206,8 @@ pub(super) fn tool(op: &str) -> Option<Value> {
             json!(["task", "revision"]),
         ),
         "task_list" => (
-            "List the open tasks and the 10 newest closed tasks in this Space with their status and revision.",
-            json!({}),
+            "List the open tasks and the 10 newest closed tasks in this Space with their status and revision. A long list comes in pages: while an answer has nextAfter, call again with it as after.",
+            json!({ "after": after() }),
             json!([]),
         ),
         "task_inbox" => (

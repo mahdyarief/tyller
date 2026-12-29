@@ -74,6 +74,11 @@ pub(crate) enum Action {
     List,
     /// The tasks of one Space for the board across Spaces.
     Board,
+    /// Closed tasks older than those of the list, below the number `before`.
+    ClosedTasks {
+        #[serde(default)]
+        before: Option<u32>,
+    },
     /// The person adds a planned task.
     AddTask {
         request_id: String,

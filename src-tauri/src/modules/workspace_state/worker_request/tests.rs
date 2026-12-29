@@ -1031,8 +1031,15 @@ fn board_actions_take_no_path_or_status() {
     ] {
         assert!(parse(bad.clone()).is_err(), "{bad}");
     }
+    for (before, read) in [
+        (serde_json::Value::Null, None),
+        (serde_json::json!(5), Some(5)),
+    ] {
+        let action = parse(serde_json::json!({"kind":"closedTasks","before":before})).unwrap();
+        assert!(matches!(action.action, Action::ClosedTasks { before } if before == read));
+    }
     // Agents have no way to them.
-    for op in ["board", "addTask"] {
+    for op in ["board", "closedTasks", "addTask"] {
         assert!(tyller_control_protocol::public::validate(op, serde_json::json!({})).is_err());
     }
 }

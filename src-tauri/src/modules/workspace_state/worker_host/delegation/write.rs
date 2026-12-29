@@ -125,6 +125,9 @@ pub(super) fn apply(
             && terminal_leaf(model, r.tab, r.pane)
                 .is_some_and(|(t, m)| !t.private && m.id == meta.id)
     };
+    if let Some(id) = args["task"].as_u64() {
+        tasklists.recall(&meta.id, id as u32)?;
+    }
     match op {
         "task_create" if args.get("name").is_none() => {
             let title = args["title"].as_str().ok_or("invalid_params")?;

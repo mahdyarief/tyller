@@ -35,7 +35,8 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
         .as_object()
         .ok_or_else(|| vec!["args must be an object".to_owned()])?;
     let fields: &[(&str, usize, bool)] = match op {
-        "agent_list" | "task_list" => &[],
+        "agent_list" => &[],
+        "task_list" => &[("after", 0, false)],
         "agent_status" => &[("name", 64, false)],
         "agent_spawn" => &[
             ("name", 64, false),
@@ -122,7 +123,8 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
     for &(key, max, multiline) in fields {
         let optional = match (op, key) {
             // The host answers a missing provider with the names it can use.
-            ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker")
+            ("task_list", "after")
+            | ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker")
             | ("agent_assign", "title" | "task")
             | ("agent_spawn" | "agent_assign", "placement" | "target" | "doneMeans")
             | ("task_create", "note" | "doneMeans")
@@ -245,7 +247,7 @@ fn clean(
             }
             value.clone()
         }
-        "revision" | "questionRevision" | "suggestedIndex" => positive(0)
+        "after" | "revision" | "questionRevision" | "suggestedIndex" => positive(0)
             .ok_or_else(|| format!("{called} must be a u32"))?
             .into(),
         "task" => positive(1)

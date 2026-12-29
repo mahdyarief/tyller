@@ -2,8 +2,10 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod archive;
 mod create;
 mod decisions;
+pub use archive::*;
 pub use create::*;
 pub use decisions::*;
 mod events;
@@ -14,7 +16,8 @@ pub use events::*;
 pub use store::*;
 pub use text::*;
 
-pub const MAX_OPEN: usize = 60;
+pub const MAX_OPEN: usize = 200;
+/// The newest closed tasks that stay in the list. Older ones go to the archive.
 pub const MAX_CLOSED: usize = 50;
 pub const MAX_TITLE: usize = 80;
 pub const MAX_NOTE: usize = 240;
@@ -310,32 +313,6 @@ fn start_run(task: &mut Task, run: &str) -> Vec<String> {
 
 fn is_newest_run(task: &Task, run: &str) -> bool {
     task.runs.last().is_some_and(|newest| newest == run)
-}
-
-fn trim_closed(list: &mut TaskList) {
-    let mut closed: Vec<(u64, u32)> = list
-        .tasks
-        .iter()
-        .filter(|task| task.status.is_closed())
-        .map(|task| (task.updated_at, task.id))
-        .collect();
-    if closed.len() <= MAX_CLOSED {
-        return;
-    }
-    closed.sort_unstable();
-    let drop_ids: Vec<u32> = closed[..closed.len() - MAX_CLOSED]
-        .iter()
-        .map(|(_, id)| *id)
-        .collect();
-    let mut forgotten = Vec::new();
-    for task in &list.tasks {
-        if task.status.is_closed() && drop_ids.contains(&task.id) {
-            forgotten.extend(task.runs.iter().cloned());
-        }
-    }
-    list.tasks
-        .retain(|task| !task.status.is_closed() || !drop_ids.contains(&task.id));
-    remember_forgotten(list, &forgotten);
 }
 
 fn lookup(list: &TaskList, id: u32) -> Result<usize, TaskError> {

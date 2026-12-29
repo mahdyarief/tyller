@@ -156,7 +156,6 @@ pub fn worker_event(
         remember_forgotten(list, &dropped);
     }
     list.tasks[index] = task.clone();
-    trim_closed(list);
     Ok(Update {
         task,
         changed: true,
@@ -207,7 +206,6 @@ pub fn link_failed(
         remember_forgotten(list, &dropped);
     }
     list.tasks[index] = task.clone();
-    trim_closed(list);
     Ok(Update {
         task,
         changed: true,
@@ -371,9 +369,6 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             checked: false,
         });
         added += 1;
-    }
-    if added > 0 {
-        trim_closed(list);
     }
     added
 }

@@ -169,6 +169,17 @@ fn task_links_are_optional_and_positive() {
 }
 
 #[test]
+fn a_task_list_page_starts_after_a_number() {
+    for after in [0, 40, u64::from(u32::MAX)] {
+        let args = json!({ "after": after });
+        assert_eq!(validate("task_list", args.clone()).unwrap(), args);
+    }
+    for after in [json!(-1), json!("4"), json!(u64::from(u32::MAX) + 1)] {
+        assert!(validate("task_list", json!({ "after": after })).is_err());
+    }
+}
+
+#[test]
 fn empty_ops_accept_only_an_empty_object() {
     for op in ["agent_list", "task_list"] {
         assert_eq!(validate(op, json!({})).unwrap(), json!({}));

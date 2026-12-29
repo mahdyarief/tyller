@@ -147,6 +147,9 @@ impl TaskLists {
             return Ok(());
         };
         let task = self.task(space, id).ok_or("not_found")?;
+        if task.status.is_closed() {
+            self.check_queue_room(space, 1)?;
+        }
         if task.status.is_closed() && task.set_by == SetBy::Person {
             if let Some(reviewed) = reviewed_closed {
                 if !reviewed.contains(&id) {

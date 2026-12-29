@@ -5258,12 +5258,12 @@ fn two_flushes_never_let_an_older_state_land_last() {
 }
 
 #[test]
-fn a_batch_accepts_the_sixtieth_open_task_and_refuses_beyond() {
+fn a_batch_accepts_the_last_open_task_and_refuses_beyond() {
     let mut lists = tasks::TaskLists::default();
-    for i in 0..58 {
+    for i in 0..198 {
         lists.create("space", &format!("T{i}"), "", 10 + i).unwrap();
     }
-    assert!(lists.check_queue_room("space", 2).is_ok(), "58 + 2 = 60");
+    assert!(lists.check_queue_room("space", 2).is_ok(), "198 + 2 = 200");
     assert_eq!(
         lists.check_queue_room("space", 3).unwrap_err(),
         "queue_full"

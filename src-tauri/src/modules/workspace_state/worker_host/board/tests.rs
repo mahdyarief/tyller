@@ -462,3 +462,169 @@ fn a_device_sees_only_granted_spaces_and_none_after_a_revocation() {
         assert!(browser_rights(&devices, scope, &meta(&granted)).is_err());
     }
 }
+
+#[test]
+fn concurrent_adds_fill_the_last_place_once() {
+    let (mut host, _dir) = two_spaces();
+    let (ours, other) = (scope("a"), scope("b"));
+    for i in 1..MAX_OPEN {
+        host.add_task(&host_view(&ours), &format!("r{i}"), "Task", "")
+            .unwrap();
+    }
+    let host = Mutex::new(host);
+    let add = |scope: &SpaceScope, i: usize| {
+        let mut host = host.lock().unwrap();
+        host.add_task(&host_view(scope), &format!("x{i}"), "Task", "")
+    };
+    let results: Vec<_> = std::thread::scope(|threads| {
+        let (add, ours) = (&add, &ours);
+        let all: Vec<_> = (0..8)
+            .map(|i| threads.spawn(move || add(ours, i)))
+            .collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+    let refused: Vec<_> = results.into_iter().filter_map(Result::err).collect();
+    assert_eq!(refused, vec!["queue_full"; 7]);
+    assert_eq!(host.lock().unwrap().tasklists.open_count("a"), MAX_OPEN);
+    assert!(add(&other, 0).is_ok(), "another Space has its own places");
+}
+
+/// The person closes it, as an agent may not change this many in a minute.
+fn finish(host: &mut Workers, id: u32) {
+    let revision = host.tasklists.task("a", id).unwrap().revision;
+    let change = Change {
+        status: Some(Status::Done),
+        ..Default::default()
+    };
+    host.tasklists
+        .update_person("a", id, revision, change, 9)
+        .unwrap();
+}
+
+/// `count` closed tasks in Space `a`, written like the app does it.
+fn closed(host: Workers, count: u32) -> Mutex<Workers> {
+    let host = Mutex::new(host);
+    for i in 1..=count {
+        let mut held = host.lock().unwrap();
+        held.tasklists.create("a", &format!("T{i}"), "", 1).unwrap();
+        finish(&mut held, i);
+    }
+    tasks::flush_tasks(&host);
+    host
+}
+
+#[test]
+fn older_closed_tasks_are_read_reopened_and_cleared() {
+    let (host, dir) = two_spaces();
+    let host = closed(host, 55);
+    let scope = scope("a");
+    let view = host_view(&scope);
+    let mut held = host.lock().unwrap();
+    let board = held.board(&view, true).unwrap();
+    assert_eq!(board["tasks"].as_array().unwrap().len(), 50);
+    assert_eq!(board["closedMore"], true);
+    let older = held.closed_tasks(&view, None).unwrap();
+    let rows = older["closed"].as_array().unwrap();
+    let ids: Vec<_> = rows.iter().map(|row| row["id"].as_u64().unwrap()).collect();
+    assert_eq!(ids, [5, 4, 3, 2, 1]);
+    assert!(older.get("closedNext").is_none());
+
+    // The file and the archive answer the same after a restart.
+    let mut fresh = Workers::default();
+    load(&mut fresh, dir.path(), "a");
+    let fresh = Mutex::new(fresh);
+    fresh
+        .lock()
+        .unwrap()
+        .tasklists
+        .create("a", "More", "", 2)
+        .unwrap();
+    tasks::flush_tasks(&fresh);
+    let fresh = fresh.into_inner().unwrap();
+    assert_eq!(fresh.closed_tasks(&view, None).unwrap(), older);
+
+    let (id, revision) = (2, rows[3]["revision"].as_u64().unwrap());
+    held.set_task_status(&view, id, revision, Status::Planned, false, 9, |_| Ok(()))
+        .unwrap();
+    assert_eq!(held.tasklists.task("a", id).unwrap().title, "T2");
+    let left = held.closed_tasks(&view, None).unwrap();
+    assert_eq!(left["closed"].as_array().unwrap().len(), 4);
+
+    held.clear_tasks("a", view.permissions).unwrap();
+    assert_eq!(held.closed_tasks(&view, None).unwrap()["closed"], json!([]));
+    let board = held.board(&view, true).unwrap();
+    assert_eq!(board["closedMore"], false);
+    assert_eq!(board["tasks"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_failed_page_keeps_its_tasks_in_the_list() {
+    let (host, dir) = two_spaces();
+    let path = super::super::super::task_list::tasklist_path(
+        &dir.path().join("workspace.json"),
+        "a",
+        "/root",
+    )
+    .unwrap();
+    // A file where the folder of the archive belongs.
+    let blocked = path.with_extension("closed");
+    std::fs::write(&blocked, b"").unwrap();
+    let host = closed(host, 55);
+    assert_eq!(host.lock().unwrap().tasklists.tasks("a").len(), 55);
+    let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["tasks"].as_array().unwrap().len(), 55);
+    std::fs::remove_file(&blocked).unwrap();
+    host.lock()
+        .unwrap()
+        .tasklists
+        .create("a", "More", "", 2)
+        .unwrap();
+    tasks::flush_tasks(&host);
+    assert_eq!(host.lock().unwrap().tasklists.tasks("a").len(), 51);
+}
+
+#[test]
+fn a_live_run_keeps_its_closed_task_in_the_list() {
+    let (mut host, _dir) = two_spaces();
+    host.tasklists.create("a", "Task", "", 1).unwrap();
+    host.tasklists
+        .start_run("a", Some(1), "run", "Task", false, 1)
+        .unwrap();
+    set(&mut host, 1, Status::Done, "");
+    host.live.insert("run".into(), live("a"));
+    let host = Mutex::new(host);
+    for i in 2..=60 {
+        let mut held = host.lock().unwrap();
+        held.tasklists.create("a", "Task", "", 1).unwrap();
+        finish(&mut held, i);
+    }
+    tasks::flush_tasks(&host);
+    let host = host.into_inner().unwrap();
+    assert_eq!(host.tasklists.run_task("a", "run"), Some(1));
+    assert_eq!(host.tasklists.tasks("a").len(), 50);
+}
+
+#[test]
+fn a_long_list_is_refused_whole_and_read_in_pages() {
+    use tasks::page;
+    let note = "\"".repeat(240);
+    let rows: Vec<Value> = (1..=210)
+        .rev()
+        .map(|id| json!({"id": id, "note": note}))
+        .collect();
+    let list = json!({ "tasks": rows });
+    let refused = page(list.clone(), &json!({})).unwrap_err();
+    assert!(refused.starts_with("list_too_large:"), "{refused}");
+    let (mut seen, mut after) = (Vec::new(), json!(0));
+    while !after.is_null() {
+        let mut answer = page(list.clone(), &json!({ "after": after })).unwrap();
+        assert!(answer.to_string().len() < tyller_control_protocol::MAX_MESSAGE_BYTES - 4096);
+        let rows = answer["tasks"].as_array().unwrap();
+        seen.extend(rows.iter().map(|row| row["id"].as_u64().unwrap()));
+        after = answer["nextAfter"].take();
+    }
+    assert_eq!(seen, (1..=210).collect::<Vec<_>>());
+    let short = json!({ "tasks": [{"id": 1}] });
+    assert_eq!(page(short.clone(), &Value::Null).unwrap(), short);
+}

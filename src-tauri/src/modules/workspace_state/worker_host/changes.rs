@@ -77,8 +77,8 @@ impl Workers {
         if !permissions.allows(Permission::Assign) {
             return Err("permission denied".into());
         }
+        self.tasklists.clear_closed(space)?;
         self.tasks.clear(space);
-        self.tasklists.clear_closed(space);
         self.prune_finished_reach();
         Ok(())
     }
@@ -177,6 +177,7 @@ impl Workers {
             return Err("permission denied".into());
         }
         let space = view.scope.space_id.as_str();
+        self.tasklists.recall(space, task)?;
         let current = self
             .tasklists
             .task(space, task)
