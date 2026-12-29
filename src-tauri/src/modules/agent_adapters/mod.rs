@@ -192,9 +192,6 @@ pub(crate) fn permission_args(
     if mode == AgentPermission::Ask {
         return Vec::new();
     }
-    if tyller_state::settings::starts_freebuff("", &args.join(" ")) {
-        return Vec::new();
-    }
     let program = file_stem(program);
     let given = |option: &str| {
         args.iter().any(|arg| {
@@ -241,8 +238,7 @@ pub(crate) fn permission_args(
     }
 }
 
-/// Freebuff blocks input from other programs, and a shell would run the task
-/// as commands, so neither is ever typed into by Tyller.
+/// A shell would run the task as commands, so Tyller never types into one.
 const SHELLS: [&str; 12] = [
     "sh",
     "bash",
@@ -280,10 +276,7 @@ fn words(value: &str) -> impl Iterator<Item = &str> {
 }
 
 fn never_auto(program: &str, args: &[String]) -> bool {
-    if is_shell(program) || (is_env(program) && args.iter().any(|arg| words(arg).any(is_shell))) {
-        return true;
-    }
-    names_freebuff(program) || args.iter().any(|arg| names_freebuff(arg))
+    is_shell(program) || (is_env(program) && args.iter().any(|arg| words(arg).any(is_shell)))
 }
 
 pub fn check_model(agent: &ResolvedAgent, model: Option<&str>) -> Result<(), AdapterError> {

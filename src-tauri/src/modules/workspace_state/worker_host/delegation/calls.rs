@@ -340,7 +340,13 @@ pub(super) fn next_task(
         let stored = tasklists.task(&meta.id, id).filter(|_| !new_task);
         by_hand::criteria_saved(c, args, stored)?;
         let stored = stored.and_then(|t| t.done_means.as_deref());
-        by_hand::add_done_means(&mut args_with_task, &past.provider, settings, stored);
+        by_hand::add_done_means(&mut args_with_task, stored);
+        if let Err(error) = by_hand::check_brief(args, stored) {
+            if new_task {
+                tasklists.discard(&meta.id, id);
+            }
+            return Err(error);
+        }
         if new_task {
             created = Some(id);
         }
@@ -351,8 +357,7 @@ pub(super) fn next_task(
     let same_tab = past.gives_tab(model)
         && !c
             .waiting(now, &own_id)
-            .any(|m| m.origin.as_deref() == Some(&past.run))
-        && (!past.freebuff || live.contains_key(&past.run));
+            .any(|m| m.origin.as_deref() == Some(&past.run));
     let open = live.contains_key(&past.run);
     let name = continuation::free_name(&past.name, |name| {
         !same_tab && live.values().any(|r| r.space == meta.id && r.name == name)
@@ -427,7 +432,7 @@ pub(super) fn next_task(
                     space_id: &meta.id,
                     boot_id: s.stamp.boot_id.as_str(),
                     epoch,
-                    followup_ends_live: live_process && (continues || same_tab && !past.freebuff),
+                    followup_ends_live: live_process && (continues || same_tab),
                     followup_own,
                     verify: &verify,
                     seq: auto_seq,

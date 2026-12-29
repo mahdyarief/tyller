@@ -127,7 +127,7 @@ pub fn builtin_agents() -> Vec<BuiltinAgent> {
         builtin("pi", "pi", Argument, Some("--model")),
         builtin("opencode", "opencode", flag("--prompt"), None),
         builtin("grok", "grok", Argument, Some("--model")),
-        builtin(FREEBUFF, FREEBUFF, manual(), None),
+        builtin(FREEBUFF, FREEBUFF, AgentBrief::Manual { auto: true }, None),
         builtin("openclaude", "openclaude", Argument, Some("--model")),
         builtin("commandcode", "commandcode", Argument, Some("--model")),
         builtin("kilo", "kilo", flag("--prompt"), Some("--model")),
@@ -398,11 +398,6 @@ impl StoredAgents {
                 .ok_or("Use quoted, single-line arguments")?;
         }
         agent.workspace_commands = valid_workspaces(agent.workspace_commands)?;
-        if id == FREEBUFF {
-            if let Some(AgentBrief::Manual { auto }) = agent.brief.as_mut() {
-                *auto = false;
-            }
-        }
         self.overrides.insert(id, agent);
         Ok(())
     }
@@ -450,8 +445,7 @@ impl StoredAgents {
 
 /// Freebuff, or a program that starts it (freebuff-auth, freebuff-switch),
 /// named anywhere in `text`: behind another command, in a path or package
-/// name, or with a version. A longer name that only starts the same is
-/// refused too: then the person pastes, which is always safe.
+/// name, or with a version.
 pub fn names_freebuff(text: &str) -> bool {
     text.split(|c: char| c.is_whitespace() || "/\\='\",;:".contains(c))
         .any(|part| {
@@ -461,7 +455,7 @@ pub fn names_freebuff(text: &str) -> bool {
         })
 }
 
-/// The person pastes the task of such an agent, whatever is stored.
+/// Whether this agent is Freebuff, also behind another name.
 pub fn starts_freebuff(id: &str, command: &str) -> bool {
     id == FREEBUFF || names_freebuff(command)
 }

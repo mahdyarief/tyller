@@ -133,6 +133,7 @@ fn launch_workers(with_terminal: bool) {
                     )?;
                     assert_eq!(bound.as_ref(), Some(&owner));
                     let scope = ReviewScope {
+                        space: &rig.meta.name,
                         root,
                         session: &session,
                         epoch: rig.epoch,

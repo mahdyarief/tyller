@@ -1,7 +1,7 @@
 //! Private 0P messages. Identity, permissions, executable and root are host-owned.
 use super::coordinator_bot::Owner;
 use super::worker_roles::Team;
-use crate::modules::agent_adapters::reach::{self, Reach};
+use crate::modules::agent_adapters::reach::{self, Reach, WorkerBrief};
 use crate::modules::agent_adapters::{executable, launch, permission_args, Launch};
 use crate::modules::agent_command;
 use crate::modules::agent_resume::continue_args;
@@ -301,6 +301,27 @@ pub(super) struct Review {
     /// Whether each launch really gets the MCP server arguments.
     pub tools: Vec<bool>,
     pub digest: String,
+    /// The parts of each brief; none for a worker without a Coordinator.
+    briefs: Vec<Option<WorkerBrief>>,
+}
+
+impl Review {
+    /// Puts what is known only at the start into one brief: its task number
+    /// and who works beside it. Not in the digest, as others come and go
+    /// between the review and the approval.
+    pub fn complete(&mut self, i: usize, task: u32, beside: Vec<String>) {
+        let Some(Some(brief)) = self.briefs.get_mut(i) else {
+            return;
+        };
+        brief.task = Some(task);
+        brief.beside = beside;
+        let old = std::mem::replace(&mut self.members[i].brief, brief.render());
+        for word in &mut self.launches[i].argv {
+            if *word == old {
+                word.clone_from(&self.members[i].brief);
+            }
+        }
+    }
 }
 
 /// A shell looks the program up on the PATH set in front of it; the last one
@@ -363,6 +384,8 @@ pub(super) fn launch_tools(
 }
 
 pub(super) struct ReviewScope<'a> {
+    /// The name of the Space, as the person reads it.
+    pub space: &'a str,
     pub root: &'a str,
     pub session: &'a str,
     pub epoch: u64,
@@ -382,6 +405,7 @@ pub(super) fn review(
     let mut continues = Vec::new();
     let mut tools = Vec::with_capacity(members.len());
     let mut launches = Vec::with_capacity(members.len());
+    let mut briefs = Vec::with_capacity(members.len());
     for (i, member) in members.iter_mut().enumerate() {
         let mut agent = agent_command::resolve(settings, &member.provider, WORKER_SCOPE)
             .map_err(|e| format!("{}: {e}", e.code()))?;
@@ -395,17 +419,24 @@ pub(super) fn review(
         let member_tools = if team.mcp && scope.coordinator.is_some() {
             let found = reach::tools(&member.provider, &agent, scope.cli);
             let way = Reach::for_launch(found.is_some(), scope.cli);
-            let line = if matches!(agent.brief, AgentBrief::Manual { .. }) {
-                reach::pasted_report_line(way)
-            } else {
-                reach::report_line(way)
+            let pasted = matches!(agent.brief, AgentBrief::Manual { auto: false });
+            let brief = WorkerBrief {
+                space: scope.space.to_owned(),
+                name: member.tab_name.clone(),
+                title: member.title.clone().unwrap_or_default(),
+                task: member.task,
+                beside: Vec::new(),
+                reports: reach::reports(way, pasted),
+                text: std::mem::take(&mut member.brief),
             };
-            reach::set_report_line(&mut member.brief, &line);
+            member.brief = brief.render();
+            briefs.push(Some(brief));
             if member.brief.len() > super::worker_roles::MAX_PROMPT_BYTES {
                 return Err("prompt_too_large".into());
             }
             found
         } else {
+            briefs.push(None);
             None
         };
         tools.push(member_tools.is_some());
@@ -434,6 +465,7 @@ pub(super) fn review(
         continues,
         tools,
         digest,
+        briefs,
     })
 }
 

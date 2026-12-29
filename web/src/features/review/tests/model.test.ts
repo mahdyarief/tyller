@@ -54,14 +54,6 @@ it("sends a comment only to the agent of that turn, and never while it asks", ()
   expect(commentTarget(undefined, [claude])).toHaveProperty("reason");
 });
 
-it("never types into Freebuff", () => {
-  expect(
-    commentTarget({ ...turn, agent: "freebuff" }, [
-      { ...claude, provider: "freebuff" },
-    ]),
-  ).toEqual({ reason: "Tyller never types into Freebuff." });
-});
-
 it("names the place and the line in a comment", () => {
   const draft = { path: "src/a.ts", key: "" };
   expect(

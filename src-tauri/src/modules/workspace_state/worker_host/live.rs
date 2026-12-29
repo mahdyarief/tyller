@@ -53,9 +53,6 @@ impl Live {
         }
     }
 
-    pub(super) fn is_freebuff(&self) -> bool {
-        self.seen_freebuff || tyller_state::settings::starts_freebuff(&self.provider, &self.ran)
-    }
     /// A report proves the worker has its task, so the paste is over.
     #[cfg(test)]
     pub(super) fn set_report(&mut self, message: &str, artifact: Option<mailbox::ResultRef>) {
@@ -110,7 +107,7 @@ impl Live {
         self.updated_at = clock();
     }
     /// The person pressed Enter after the brief was offered, with enough text
-    /// before it to be the brief: Freebuff's start screen takes an Enter too.
+    /// before it to be the brief: a start screen can take an Enter too.
     /// Text that Tyller pasted itself needs only the Enter.
     pub(super) fn submitted(&mut self, (at, text): (u64, usize)) {
         if self.wait.as_ref().is_some_and(|wait| at > wait.observed_at) {

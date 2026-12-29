@@ -82,8 +82,6 @@ pub(super) struct Past {
     /// It said that its task is over; a progress report alone does not.
     settled: bool,
     pub(super) in_use: bool,
-    /// Only the person starts, types in or ends Freebuff.
-    pub(super) freebuff: bool,
     /// Found again for one review. Its name can belong to another worker now.
     pub(super) recalled: bool,
     pub(super) talk: Talk,
@@ -119,7 +117,6 @@ impl Past {
             busy: run.report.is_none() && !run.complete,
             settled: run.complete || run.report_state.is_some(),
             in_use: run.hands.in_use(),
-            freebuff: run.is_freebuff(),
             recalled: false,
             talk: run.talk.clone(),
         }
@@ -322,9 +319,6 @@ impl Workers {
 
     fn resume(&self, at: &Place, member: &Member) -> Option<String> {
         let past = self.follows(at, member)?;
-        if past.freebuff {
-            return None;
-        }
         let root = match &past.talk.checkout {
             Some(previous) if previous.task != member.task || previous.root != at.root => {
                 return None
@@ -343,11 +337,7 @@ impl Workers {
     /// first of two follow-ups to one worker gets it.
     pub(super) fn seats(&self, at: &Place, members: &[Member]) -> Vec<Option<Past>> {
         let mut taken = std::collections::HashSet::new();
-        let seat = |m: &Member| {
-            let past = self.follows(at, m).filter(|p| p.gives_tab(at.model))?;
-            // What an ended Freebuff left stays for the person.
-            (!past.freebuff || self.live.contains_key(&past.run)).then_some(past)
-        };
+        let seat = |m: &Member| self.follows(at, m).filter(|p| p.gives_tab(at.model));
         members
             .iter()
             .map(|m| {
@@ -361,7 +351,7 @@ impl Workers {
 
     /// Starting this member ends a live process first.
     pub(super) fn ends_live(&self, member: &Member, continues: bool, seat: Option<&Past>) -> bool {
-        (continues || seat.is_some_and(|p| !p.freebuff))
+        (continues || seat.is_some())
             && member
                 .origin
                 .as_ref()

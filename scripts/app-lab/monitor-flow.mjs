@@ -106,11 +106,9 @@ export async function monitorFlow(run) {
   for (const [, page] of pages) await closeList(page);
   mode("end");
   await run.openPanel(wide);
-  await run.wait("the task needs the person", 15_000, async () => (await run.status(wide, 1)) === "Needs you");
-  const why = await run.noteText(wide, 1);
-  check("the reason is plain", /^Freebuff ended without a report\./.test(why), why);
+  await run.wait("the task goes to the coordinator", 15_000, async () => (await run.noteText(wide, 1)).startsWith("The worker ended without a result."));
   const gone = await run.waitEvent("agent_wait returned", (e) => e.event === "wait-return" && e.agents?.some((a) => a.status === "gone"), 20_000);
-  check("agent_wait woke for the end and carries the task", gone.tasks.some((t) => t.id === 1 && t.status === "needs_you"), JSON.stringify(gone.tasks));
+  check("agent_wait woke for the end and carries the task", gone.tasks.some((t) => t.id === 1 && t.status === "waiting"), JSON.stringify(gone.tasks));
   const wakes = run.events().filter((e) => e.event === "wait-return" && e.changed === true);
   check("nothing else woke it", wakes.length === 1, String(wakes.length));
   const ended = await run.waitEvent("the coordinator looked: ended", (e) => e.event === "look" && e.label === "ended", 10_000);

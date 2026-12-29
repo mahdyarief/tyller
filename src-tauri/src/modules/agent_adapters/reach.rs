@@ -7,6 +7,9 @@ use tyller_state::settings::AgentBrief;
 
 use crate::modules::agent_command::ResolvedAgent;
 
+mod brief;
+pub use brief::{reports, WorkerBrief};
+
 /// The MCP server every started Codex, Claude and OpenClaude points at Tyller.
 pub const SERVER: &str = "tyller_pane";
 
@@ -127,10 +130,6 @@ fn has_flag(args: &[String], flag: &str) -> bool {
         .any(|arg| arg == flag || arg.starts_with(&format!("{flag}=")))
 }
 
-/// The fixed beginning of the report line, also the key a follow-up brief is
-/// rewritten by.
-pub const REPORT_START: &str = "When you finish, or need an answer,";
-
 /// What a slow model did instead: it looked at every tab first, and never asked
 /// for the task.
 const START_RULES: &str =
@@ -162,7 +161,7 @@ pub fn fixed_start(reach: Reach<'_>) -> String {
              new worker. Keep calling \
              agent_wait with its last cursor; do not end your turn before every worker has reported. \
              Pass the task_create number as task to \
-             agent_assign or agent_spawn; update status with task_update; use needs_you and a note if the person must \
+             agent_assign or agent_spawn, or give doneMeans; the brief is all a worker sees; update status with task_update; use needs_you and a note if the person must \
              answer. Without them, run the program {program} with agent spawn --tab <name> \
              --title \"<title>\" --provider <agent> --brief \"<text>\" --request-id <id> --task <n>, \
              agent assign --tab <name> --brief \"<text>\" --request-id <id>, agent wait, agent list, task create --title \"<title>\" --request-id <id>, task update \
@@ -176,7 +175,8 @@ pub fn fixed_start(reach: Reach<'_>) -> String {
              --done-means \"<checks>\"`. Its number is <n> below.\n\
              2. No worker yet: propose one: `agent spawn --tab <name> \
              --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] \
-             [--task <n>]`, one call each; a person approves.\n\
+             --task <n>`, one call each; a person approves. \
+             It sees only <text>.\n\
              3. Later work goes first to a free worker of the wanted agent: `agent \
              assign --tab <name> --brief \"<text>\" --request-id <id> [--task <n>]`. Propose \
              another only if none is free, parts must run at the same time, it needs a clean \
@@ -189,108 +189,6 @@ pub fn fixed_start(reach: Reach<'_>) -> String {
              complete`."
         ),
     }
-}
-
-pub fn report_line(reach: Reach<'_>) -> String {
-    let program = reach.program();
-    match reach {
-        Reach::Tools(_) => format!(
-            "{REPORT_START} use the tool task_report with message \"<short result>\" (optional \
-             artifact, a file in the workspace folder, and state done|question|failed; only done \
-             moves the task on), and task_inbox. For questions use recipient coordinator, or person for human decisions. \
-             Without them, run the program {program} with task report --message \
-             \"<short result>\" [--artifact <file>] [--state <state>], and task inbox. Chat renders Markdown. Keep reports short with headings and lists."
-        ),
-        // The whole command: a model that read a stand-in word ran that word.
-        Reach::Cli(_) => format!(
-            "{REPORT_START} run: `{program} task report --message \"<short result>\" [--artifact \
-             <file>] [--state done|question|failed]`; <file> must be in the workspace folder; only \
-             done moves the task on. For questions add --recipient coordinator, or --recipient person for human decisions. Chat renders Markdown. Keep reports short with headings and lists. Read messages: the same program with `task inbox`."
-        ),
-    }
-}
-
-/// For a task a person pastes: the first call shows Tyller that it arrived.
-pub fn pasted_report_line(reach: Reach<'_>) -> String {
-    format!(
-        "{} Read them once before you start, so Tyller sees that you have the task.",
-        report_line(reach)
-    )
-}
-
-/// Whether a whole line is the report line this module appends, or one an
-/// earlier version did: with the path in each command, with a stand-in word
-/// for it, or a bare `tyller`.
-fn own_report_line(line: &str) -> bool {
-    let Some(rest) = line.strip_prefix(REPORT_START) else {
-        return false;
-    };
-    if rest.starts_with(" use the tool task_report with message ") {
-        return true;
-    }
-    let named = ["tyller", "terax"].iter().find_map(|word| {
-        rest.strip_prefix(&format!(" run (`{word}` means "))
-            .map(|after| after.split_once(&format!("): `{word} task report --message ")))
-    });
-    let parts = match named {
-        Some(parts) => parts,
-        None => rest
-            .strip_prefix(" run: ")
-            .and_then(|after| after.split_once(" task report --message ")),
-    };
-    let Some((program, tail)) = parts else {
-        return false;
-    };
-    let program = program.strip_prefix('`').unwrap_or(program);
-    let known_program = program == "tyller"
-        || program == "terax"
-        || (program.starts_with('"')
-            && program.ends_with('"')
-            && serde_json::from_str::<String>(program).is_ok());
-    known_program
-        && tail.contains("[--artifact <file>]")
-        && (tail.contains("task inbox.") || tail.contains("task inbox`."))
-}
-
-/// Appends the report line, or replaces lines that really are ours from an
-/// earlier launch (which may name an old CLI path). A person's own words that
-/// happen to contain the fixed beginning are left alone.
-pub fn set_report_line(brief: &mut String, line: &str) {
-    let bytes = brief.as_bytes();
-    let mut own: Vec<(usize, usize)> = Vec::new();
-    let mut at = 0;
-    loop {
-        let end = brief[at..].find('\n').map_or(brief.len(), |n| at + n);
-        let content_end = if end > at && bytes[end - 1] == b'\r' {
-            end - 1
-        } else {
-            end
-        };
-        if own_report_line(&brief[at..content_end]) {
-            own.push((at, content_end));
-        }
-        if end == brief.len() {
-            break;
-        }
-        at = end + 1;
-    }
-    if own.is_empty() {
-        brief.push_str("\n\n");
-        brief.push_str(line);
-        return;
-    }
-    for &(start, end) in own[1..].iter().rev() {
-        let mut del_end = end;
-        if del_end < brief.len() && brief.as_bytes()[del_end] == b'\r' {
-            del_end += 1;
-        }
-        if del_end < brief.len() && brief.as_bytes()[del_end] == b'\n' {
-            del_end += 1;
-        }
-        brief.replace_range(start..del_end, "");
-    }
-    let (start, end) = own[0];
-    brief.replace_range(start..end, line);
 }
 
 #[cfg(test)]

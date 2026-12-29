@@ -195,7 +195,7 @@ fn approve_placement(
         .registry
         .begin_member(&view, &batch.batch_id, &member.member_id, |_| true)
         .map_err(failure)?;
-    placement.reserve(&host, &registry, &begun.run_id, None)?;
+    placement.reserve(&host, &registry, &begun.run_id)?;
     Ok(json!({}))
 }
 

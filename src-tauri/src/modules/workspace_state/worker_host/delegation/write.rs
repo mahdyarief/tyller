@@ -166,6 +166,7 @@ pub(super) fn apply(
     if matches!(op, "agent_spawn" | "agent_assign") {
         let at = by_hand::Again {
             space: &meta.id,
+            space_name: &meta.name,
             root,
             epoch: u64::from(pref.activation_epoch),
             owner: &owner,
@@ -404,8 +405,13 @@ pub(super) fn apply(
                     let stored = tasklists.task(&meta.id, id).filter(|_| !new_task);
                     by_hand::criteria_saved(c, args, stored)?;
                     let stored = stored.and_then(|t| t.done_means.as_deref());
-                    let provider = args["provider"].as_str().unwrap_or_default();
-                    by_hand::add_done_means(&mut request, provider, &settings, stored);
+                    by_hand::add_done_means(&mut request, stored);
+                    if let Err(error) = by_hand::check_brief(args, stored) {
+                        if new_task {
+                            tasklists.discard(&meta.id, id);
+                        }
+                        return Err(error);
+                    }
                     if new_task {
                         created = Some(id);
                     }

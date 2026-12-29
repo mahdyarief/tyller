@@ -295,6 +295,7 @@ fn committed_replay_only_after_last_member_publishes() {
 fn a_command_changed_after_the_review_refuses_the_approval() {
     use super::super::worker_request::{tests::settings, Member};
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -483,14 +484,6 @@ fn a_worker_that_ends_right_after_its_start_leaves_the_command_that_ran() {
         note("/bin/mine -x", 0, Some(tasks::STOPPED_BY_PERSON)),
         "Stopped"
     );
-    let person = "Freebuff ended without a report. Check what it changed, or start it again.";
-    let ran = "/bin/freebuff-auth run auto";
-    assert_eq!(
-        note(ran, 0, None),
-        format!("{person} Ended right after its start. It ran: {ran}"),
-    );
-    assert_eq!(note(ran, REACH_EARLY_MS + 5_000, None), person);
-    assert_eq!(note(ran, 0, Some("stopped")), "Stopped by the coordinator");
 }
 
 #[test]
@@ -593,7 +586,6 @@ pub(super) fn live(space: &str) -> Live {
         allow_id: None,
         reach_tools: false,
         reach_since: 0,
-        seen_freebuff: false,
     }
 }
 
@@ -608,7 +600,7 @@ fn enter_after_the_paste_hands_a_task_over_and_other_enters_do_not() {
     for (enter, text, why) in [
         (0, 0, "nobody typed"),
         (99, brief.len(), "before the task was offered"),
-        (150, 1, "Freebuff's own start screen"),
+        (150, 1, "an Enter on a start screen"),
         (150, brief.len() / 3, "a short text of the person"),
     ] {
         let mut run = offered();
@@ -641,7 +633,7 @@ fn enter_after_the_paste_hands_a_task_over_and_other_enters_do_not() {
     let assign = Permissions::none().allow(Permission::Assign);
     let shown = row(&workers, assign);
     assert_eq!(
-        (&shown["brief"], &shown["byHand"]),
+        (&shown["brief"], &shown["canReport"]),
         (&json!(brief), &json!(true))
     );
     assert!(row(&workers, Permissions::none()).get("brief").is_none());
@@ -4238,6 +4230,7 @@ fn spawning_with_a_task_keeps_its_number_in_the_review_digest() {
     let (settings, _program, _command) =
         super::super::worker_request::tests::named_settings(dir.path(), "claude", "--safe");
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -4495,6 +4488,7 @@ fn the_token_address_and_pane_never_enter_argv_the_digest_the_preview_or_a_log()
         ..Default::default()
     };
     let scope = ReviewScope {
+        space: "Shop",
         root: "/root",
         session: "s",
         epoch: 1,
@@ -4759,15 +4753,15 @@ fn an_exit_does_not_write_a_reported_failure_twice() {
 }
 
 #[test]
-fn a_freebuff_that_ends_with_an_open_task_needs_the_person() {
+fn an_ended_worker_goes_to_its_coordinator_and_an_unpasted_one_to_the_person() {
     use super::super::task_list::{Status, WorkerEvent};
     let (mut host, _scope, space, _path, _dir) = task_host();
     let now = clock();
-    let mut end = |run_id: &str, provider: &str, seen: bool, report: Option<&str>, state| {
+    let mut end = |run_id: &str, provider: &str, pasted: bool, report: Option<&str>, state| {
         let task = host.tasklists.create(&space, run_id, "", now).unwrap();
         let mut run = live(&space);
         run.provider = provider.into();
-        run.seen_freebuff = seen;
+        run.paste = (!pasted).then(|| "do it".to_owned());
         host.tasklists
             .emit(
                 &space,
@@ -4790,7 +4784,7 @@ fn a_freebuff_that_ends_with_an_open_task_needs_the_person() {
                 .unwrap();
         }
         host.live.insert(run_id.into(), run);
-        // The coordinator is live: only a Freebuff's end goes past it.
+        // The coordinator is live: only an unpasted prompt goes past it.
         continuation::leave_run_bare(
             &mut host.live,
             &mut host.tasks,
@@ -4803,28 +4797,22 @@ fn a_freebuff_that_ends_with_an_open_task_needs_the_person() {
         let task = host.tasklists.task(&space, task.id).unwrap();
         (task.status, task.note.clone())
     };
-    let told = "Freebuff ended without a report. Check what it changed, or start it again.";
+    let review = || crate::modules::workspace_state::task_list::ENDED_REVIEW.to_owned();
+    for (id, agent) in [("a", "freebuff"), ("b", "codex")] {
+        let ended = end(id, agent, true, None, None);
+        assert_eq!(ended, (Status::Waiting, review()), "{agent}");
+    }
+    let told = "Its terminal closed before the prompt was pasted. Start it again.";
     assert_eq!(
-        end("a", "freebuff", false, None, None),
+        end("c", "pi", false, None, None),
         (Status::NeedsYou, told.into())
     );
     assert_eq!(
-        end("b", "wrapper", true, None, None),
-        (Status::NeedsYou, told.into())
-    );
-    assert_eq!(
-        end("c", "codex", false, None, None),
-        (
-            Status::Waiting,
-            crate::modules::workspace_state::task_list::ENDED_REVIEW.into()
-        )
-    );
-    assert_eq!(
-        end("d", "freebuff", false, None, Some("stopped")).0,
+        end("d", "freebuff", true, None, Some("stopped")).0,
         Status::Waiting
     );
     assert_eq!(
-        end("e", "freebuff", false, Some("ok"), None),
+        end("e", "freebuff", true, Some("ok"), None),
         (Status::Waiting, "Reported, coordinator checks it".into()),
     );
 }

@@ -220,18 +220,12 @@ impl Tasks {
             close: !matches!(by, "itself" | "followup")
                 && reported
                 && !run.manual
-                && !run.taken_over
-                && !run.is_freebuff(),
+                && !run.taken_over,
         });
     }
 
     pub(super) fn stopped_by_coordinator(&self, id: &str) -> bool {
         self.by_coordinator.contains(id)
-    }
-
-    /// The terminal goes on with another run.
-    pub(super) fn keep_open(&mut self, pane: u32) {
-        self.ended.retain(|e| e.pane != pane);
     }
 
     pub(super) fn ended_tabs(&self) -> &[EndedTab] {

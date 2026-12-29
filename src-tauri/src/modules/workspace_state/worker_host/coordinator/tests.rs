@@ -97,7 +97,7 @@ fn rig() -> Rig {
         "claude": {"command": command},
         "pi": {"command": command},
         "codex": {"command": command},
-        "freebuff": {"command": command}
+        "freebuff": {"command": command, "brief": {"kind": "manual"}}
     }}}});
     settings
         .apply_patch(patch.as_object().unwrap().clone())
@@ -353,7 +353,7 @@ fn start_text_has_fixed_and_editable_parts_and_names_enabled_agents() {
     let text = start_text(&team, &settings, Reach::Cli(None)).unwrap();
     assert!(text.contains("You coordinate CLI workers in this Tyller Space"));
     assert!(text.contains(
-        "`agent spawn --tab <name> --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] [--task <n>]"
+        "`agent spawn --tab <name> --provider <agent> --brief \"<text>\" --request-id <id> [--title \"<title>\"] --task <n>`"
     ));
     assert!(
         text.contains("`tyller task create"),
@@ -373,9 +373,9 @@ fn start_text_has_fixed_and_editable_parts_and_names_enabled_agents() {
         .apply_patch(patch.as_object().unwrap().clone())
         .unwrap();
     let text = start_text(&team, &named, Reach::Cli(None)).unwrap();
-    let pastes = "(the person pastes its task, no setting changes that)";
+    let pastes = "(the person pastes its task)";
     let line = format!(
-        "freebuff {pastes}, openclaude, commandcode, kilo, command-code, night-shift {pastes}."
+        "freebuff, openclaude, commandcode, kilo, command-code {pastes}, night-shift {pastes}."
     );
     assert!(text.contains(&line) && !text.contains("custom-"), "{text}");
     let custom = Team {

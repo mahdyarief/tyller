@@ -71,7 +71,10 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         .tasklists
         .check_queue_room(call.space_id, new_tasks)?;
 
+    let spaces = call.model.spaces();
+    let space = spaces.iter().find(|s| s.meta.id == call.space_id);
     let scope = ReviewScope {
+        space: space.map_or("", |s| s.meta.name.as_str()),
         root: call.root,
         session: call.session,
         epoch: call.activation_epoch,
@@ -91,7 +94,7 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         continues,
         tools,
         digest,
-        launches,
+        ..
     } = review(&scope, &team, call.settings, call.members, &resumes)?;
     let seats = call.host.seats(&place, call.members);
     call.host.check_retry(
@@ -134,10 +137,7 @@ pub(super) fn reserve_action(call: ReserveCall<'_>) -> Result<ReservedReply, Str
         let [placement] = placements.as_slice() else {
             return Err("stale_context".into());
         };
-        if !placement.clean_worktree()
-            || seats.iter().flatten().any(|seat| seat.freebuff)
-            || tyller_state::settings::starts_freebuff(&effective[0].provider, &launches[0].command)
-        {
+        if !placement.clean_worktree() {
             return Err("stale_context".into());
         }
     }

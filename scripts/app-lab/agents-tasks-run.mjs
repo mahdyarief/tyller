@@ -100,6 +100,14 @@ exec "$(dirname "$0")/claude" "$@"
         ] } } }));
       }
     }
+    if (["freebuff", "monitor"].includes(this.options.case)) {
+      // These cases show the paste by hand, so their agent is set to it.
+      for (const id of ["io.github.mahdyarief.tyller", BASE_ID]) {
+        const data = path.join(this.root, "xdg/data", id);
+        fs.mkdirSync(data, { recursive: true });
+        fs.writeFileSync(path.join(data, "tyller-settings.json"), JSON.stringify({ cliAgents: { stored: { overrides: { freebuff: { brief: { kind: "manual" } } } } } }));
+      }
+    }
     const switches = path.join(this.home, "reach-fake");
     fs.mkdirSync(switches, { recursive: true });
     fs.writeFileSync(path.join(switches, "scenario"), `${this.options.case}\n`);

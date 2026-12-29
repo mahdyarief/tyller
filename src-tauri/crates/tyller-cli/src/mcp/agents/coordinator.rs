@@ -26,11 +26,11 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     let mut entry = tool(op)?;
     if matches!(op, "agent_spawn" | "agent_assign") {
         entry["inputSchema"]["properties"]["brief"]["description"] = json!(
-            "Start with the exact Space-relative repository folder from the original request, even after a short approval. Include the goal, checks and authorized actions."
+            "The whole task for a worker that knows nothing else. Start with the exact Space-relative repository folder from the original request, even after a short approval. Then give the goal, the scope and files, the facts it needs, the checks to run, the authorized actions and what it must not do. Tyller adds who it is, its task number, the other workers, doneMeans and how to report."
         );
     }
     match op {
-        "agent_spawn" => entry["description"] = json!("Propose a worker for repository, command, git, PR, web or long work. Include provider, goal, relative folder, checks and authorized actions. Without task it creates one from title and doneMeans. Reuse free workers via agent_assign. Up to four independent proposals. Report status and stop. Never poll. An agent whose prompt the owner pastes (Freebuff) is assigned the same way: Tyller opens its tab and types nothing. Give the owner the returned prompt unchanged. After an approval it is on the task card and in agent_status."),
+        "agent_spawn" => entry["description"] = json!("Propose a worker for repository, command, git, PR, web or long work. Include provider, goal, relative folder, checks and authorized actions. Without task it creates one from title and doneMeans. Reuse free workers via agent_assign. Up to four independent proposals. A request without brief or doneMeans is refused with what is missing. Report status and stop. Never poll. If the answer is waiting_paste, give the owner the returned prompt unchanged."),
         "agent_assign" => entry["description"] = json!("Give a worker of yours its next task, by name. In a review of one task it always goes to the worker that reported. outcome is resume (same conversation), fresh (new one with the last report quoted) or blocked with a reason. When the criteria change, save them with task_update first."),
         "task_create" => {
             entry["inputSchema"]["properties"] = json!({

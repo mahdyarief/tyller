@@ -104,7 +104,8 @@
         "id": "freebuff",
         "command": "freebuff",
         "brief": {
-          "kind": "manual"
+          "kind": "manual",
+          "auto": true
         },
         "modelFlag": null,
         "install": "npm install -g freebuff"

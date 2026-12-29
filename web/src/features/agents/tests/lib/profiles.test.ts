@@ -51,15 +51,12 @@ describe("agent profiles", () => {
   });
 
   it("tells Automatic from By hand when comparing a brief", () => {
-    const automatic = updateAgent(DEFAULT_AGENT_SETTINGS, "freebuff", {
-      brief: AUTO_BRIEF,
+    const byHand = updateAgent(DEFAULT_AGENT_SETTINGS, "freebuff", {
+      brief: MANUAL_BRIEF,
     });
-    expect(automatic.overrides.freebuff?.brief).toEqual({
-      kind: "manual",
-      auto: true,
-    });
-    const byHand = updateAgent(automatic, "freebuff", { brief: MANUAL_BRIEF });
-    expect(byHand.overrides.freebuff).toBeUndefined();
+    expect(byHand.overrides.freebuff?.brief).toEqual({ kind: "manual" });
+    const automatic = updateAgent(byHand, "freebuff", { brief: AUTO_BRIEF });
+    expect(automatic.overrides.freebuff).toBeUndefined();
   });
 
   it("saves By hand for pi and drops the override at its default", () => {

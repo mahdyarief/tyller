@@ -61,6 +61,7 @@ pub(super) fn approve_member(
     )?;
 
     let scope = ReviewScope {
+        space: &meta.name,
         root,
         session: &session,
         epoch: req.activation_epoch,
@@ -75,13 +76,11 @@ pub(super) fn approve_member(
         coordinator: coordinator.clone(),
     };
     let resumes = host.approval_resumes(approval_id, &place, members);
-    let Review {
-        members: effective,
-        launches,
-        continues,
-        tools: reach_tools,
-        digest,
-    } = review(&scope, &team, &agent_settings(app), members, &resumes)?;
+    let settings = agent_settings(app);
+    let mut reviewed_now = review(&scope, &team, &settings, members, &resumes)?;
+    let effective = reviewed_now.members.clone();
+    let continues = reviewed_now.continues.clone();
+    let digest = reviewed_now.digest.clone();
     let seats = host.seats(&place, members);
     // A tab that a person began to use since the review stays theirs.
     let reviewed = |i: usize| {
@@ -262,12 +261,10 @@ pub(super) fn approve_member(
         *claimed = Some(Claimed { pty, ended, seat });
         return Ok(response);
     }
-    // A live Freebuff keeps its terminal; the person pastes there.
-    let kept = seat.as_ref().filter(|p| p.freebuff);
     let old = claimed
         .as_ref()
         .map(|c| c.pty)
-        .or(seat.as_ref().filter(|p| !p.freebuff).map(|p| p.pty));
+        .or(seat.as_ref().map(|p| p.pty));
     let mut closed = Vec::new();
     if let Some(old) = old {
         if continues[i] && resume.is_none_or(|id| continuation::open_elsewhere(&s.model, id, old)) {
@@ -298,30 +295,35 @@ pub(super) fn approve_member(
             })
             .map_err(failure)?;
         let task = placement.ensure_task(&mut host.tasklists, &members[i])?;
-        let assignment = placement.reserve(host, &registry, &start.run_id, kept)?;
+        let assignment = placement.reserve(host, &registry, &start.run_id)?;
+        let old = members[i].origin.as_deref().unwrap_or_default();
+        let beside = delegation::beside(
+            &host.live,
+            &host.tasklists,
+            &settings,
+            (&req.space_id, req.activation_epoch),
+            &[old],
+        );
+        reviewed_now.complete(i, task, beside);
+        let (launch, brief) = (&reviewed_now.launches[i], &reviewed_now.members[i].brief);
         if !registry.is_authorized(&staged.root)
             || dunce::canonicalize(&staged.root).ok().as_ref() != Some(&staged.root)
         {
             return Err("stale_context".into());
         }
         let started = clock();
-        let spawn = match kept {
-            Some(p) => Ok((p.pty, p.talk.process())),
-            None => crate::modules::pty::worker::spawn_worker(
-                app,
-                meta.terminal_window(),
-                staged.tab,
-                staged.leaf,
-                &staged.root,
-                &launches[i],
-                None,
-            ),
-        };
+        let spawn = crate::modules::pty::worker::spawn_worker(
+            app,
+            meta.terminal_window(),
+            staged.tab,
+            staged.leaf,
+            &staged.root,
+            launch,
+            None,
+        );
         let rollback = |pty: u32, target: Option<&Target>| {
-            if kept.is_none() {
-                let ptys = app.state::<PtyState>();
-                crate::modules::pty::worker::rollback(&ptys, pty, target);
-            }
+            let ptys = app.state::<PtyState>();
+            crate::modules::pty::worker::rollback(&ptys, pty, target);
         };
         let (spawn, ended) = match spawn {
             Ok((pty, ended)) => (Ok(pty), ended),
@@ -400,12 +402,12 @@ pub(super) fn approve_member(
                 report: None,
                 report_state: None,
                 artifact: None,
-                paste: (launches[i].manual || kept.is_some()).then(|| members[i].brief.clone()),
+                paste: launch.manual.then(|| brief.clone()),
                 handed: None,
                 watched: false,
                 output: Default::default(),
                 wait: None,
-                paste_state: (launches[i].auto && kept.is_none()).then_some("typing"),
+                paste_state: launch.auto.then_some("typing"),
                 coordinator: coordinator.clone(),
                 owner_session: session.clone(),
                 role: members[i].role.clone(),
@@ -413,7 +415,7 @@ pub(super) fn approve_member(
                 complete: false,
                 talk: {
                     let mut talk = continuation::Talk::new(placement.path(), ended)
-                        .run_by(&members[i].provider, &launches[i]);
+                        .run_by(&members[i].provider, launch);
                     talk.checkout = Some(placement::Summary {
                         approved_automatically: auto.is_some(),
                         ..placement.summary("bound")
@@ -430,13 +432,12 @@ pub(super) fn approve_member(
                 revision: 1,
                 manual: false,
                 hidden: false,
-                ran: launches[i].ran(&members[i].brief),
+                ran: launch.ran(brief),
                 taken_over: false,
                 epoch: req.activation_epoch,
                 allow_id: auto.and_then(|s| s.allow_id),
-                reach_tools: reach_tools.get(i).copied().unwrap_or(false),
+                reach_tools: reviewed_now.tools.get(i).copied().unwrap_or(false),
                 reach_since: started,
-                seen_freebuff: kept.is_some(),
             },
         );
         if let Err(error) = s.commit_publish(
@@ -451,13 +452,6 @@ pub(super) fn approve_member(
                 .record_exit(&view, &start.run_id, &pty.to_string());
             rollback(pty, Some(&target));
             return Err(error);
-        }
-        if let Some(old) = kept {
-            let _ = host
-                .registry
-                .record_exit(&view, &old.run, &old.pty.to_string());
-            host.leave(&old.run, Some("done"));
-            host.tasks.keep_open(staged.leaf);
         }
         host.tasks.touch(&req.space_id);
         host.tasklists.start_run(
@@ -482,8 +476,8 @@ pub(super) fn approve_member(
         if let Some(t) = host.tickets.get_mut(approval_id) {
             t.commit_member(i + 1 == count);
         }
-        if launches[i].auto && kept.is_none() {
-            typing = Some((start.run_id.clone(), pty, members[i].brief.clone()));
+        if launch.auto {
+            typing = Some((start.run_id.clone(), pty, brief.clone()));
         }
         Ok(())
     })();

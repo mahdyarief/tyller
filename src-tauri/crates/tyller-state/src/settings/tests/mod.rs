@@ -492,91 +492,16 @@ fn automatic_manual_brief_round_trips_and_a_missing_auto_is_by_hand() {
 }
 
 #[test]
-fn freebuff_stays_by_hand_with_its_other_fields() {
-    let override_value = json!({
-        "label": "Freebuff", "command": "freebuff --x",
-        "brief": {"kind": "manual", "auto": true}
-    });
+fn freebuff_starts_by_itself_unless_the_owner_chose_otherwise() {
     let mut settings = Settings::default();
+    let brief = |s: &Settings| s.agent_launch("freebuff", "local").unwrap().brief;
+    assert_eq!(brief(&settings), AgentBrief::Manual { auto: true });
     save_agents(
         &mut settings,
-        json!({"stored": {"overrides": {"freebuff": override_value}}}),
+        json!({"stored": {"overrides": {"freebuff": {"brief": {"kind": "manual"}}}}}),
     )
     .unwrap();
-    let stored =
-        to_value(&settings).unwrap()["cliAgents"]["stored"]["overrides"]["freebuff"].clone();
-    assert_eq!(
-        stored["brief"],
-        json!({"kind": "manual"}),
-        "freebuff is never automatic"
-    );
-    assert_eq!(stored["label"], json!("Freebuff"));
-    assert_eq!(stored["command"], json!("freebuff --x"));
-    let launch = settings.agent_launch("freebuff", "local").unwrap();
-    assert_eq!(
-        (launch.brief, launch.command),
-        (AgentBrief::Manual { auto: false }, "freebuff --x".into())
-    );
-
-    let loaded = Settings::from_store(object(json!({"cliAgents": {
-        "stored": {"overrides": {"freebuff": override_value}}
-    }})));
-    let stored = to_value(&loaded).unwrap()["cliAgents"]["stored"]["overrides"]["freebuff"].clone();
-    assert_eq!(stored["brief"], json!({"kind": "manual"}));
-    assert_eq!(stored["label"], json!("Freebuff"));
-    assert_eq!(stored["command"], json!("freebuff --x"));
-}
-
-/// A stored `brief` once started `freebuff-auth run auto "<task>"`.
-#[test]
-fn freebuff_never_gets_its_task_or_a_model_whatever_is_stored() {
-    let person = (AgentBrief::Manual { auto: false }, None);
-    for brief in [
-        json!({"kind": "argument"}),
-        json!({"kind": "flag", "flag": "--prompt"}),
-        json!({"kind": "manual", "auto": true}),
-    ] {
-        let stored = json!({
-            "overrides": {
-                "freebuff": {"brief": brief, "modelFlag": "--model"},
-                "claude": {"brief": brief, "workspaceCommands": {"ssh:box": "npx @scope/x freebuff@1"}}
-            },
-            "custom": [{"id": "mine", "label": "Mine", "command": "freebuff-auth run auto",
-                "brief": brief, "modelFlag": "--model"}]
-        });
-        let file = json!({"cliAgents": {"stored": stored}});
-        let mut settings = Settings::from_store(object(file));
-        settings.cli_agents.set_freebuff_auth(true);
-        for (id, scope, command) in [
-            ("freebuff", "local", "freebuff-auth run auto"),
-            ("freebuff", "ssh:box", "freebuff"),
-            ("mine", "local", "freebuff-auth run auto"),
-            ("claude", "ssh:box", "npx @scope/x freebuff@1"),
-        ] {
-            let launch = settings.agent_launch(id, scope).unwrap();
-            assert_eq!(launch.command, command);
-            assert_eq!(
-                (launch.brief, launch.model_flag),
-                person,
-                "{id} {scope} {brief}"
-            );
-        }
-        let claude = settings.agent_launch("claude", "local").unwrap();
-        assert_eq!(
-            to_value(claude.brief).unwrap(),
-            brief,
-            "other agents keep theirs"
-        );
-        assert_eq!(claude.model_flag.as_deref(), Some("--model"));
-        if brief["kind"] != "manual" {
-            let kept = to_value(&settings).unwrap()["cliAgents"]["stored"]["overrides"]["freebuff"]
-                .clone();
-            assert_eq!(
-                kept["brief"], brief,
-                "the stored value is ignored, not rewritten"
-            );
-        }
-    }
+    assert_eq!(brief(&settings), AgentBrief::Manual { auto: false });
 }
 
 #[test]

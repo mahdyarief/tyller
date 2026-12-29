@@ -39,18 +39,13 @@ pub(in super::super) fn leave_run_bare(
         super::super::tasks::Task::finished(run_id, &run, state, now),
     );
     tasks.ended_run(run_id, &run, requested, now);
-    // Only the person can look at what Freebuff left: it has no session a
-    // coordinator could continue or read.
-    let needs_person = requested.is_none() && run.is_freebuff();
+    // Nobody else can paste the prompt that waited there.
+    let needs_person = requested.is_none() && run.to_paste().is_some();
     let early =
         run.report.is_none() && now.saturating_sub(run.started_at) <= super::super::REACH_EARLY_MS;
     let notes = [
         needs_person.then(|| {
-            if run.to_paste().is_some() {
-                return "Its terminal closed before the prompt was pasted. Start it again."
-                    .to_owned();
-            }
-            "Freebuff ended without a report. Check what it changed, or start it again.".to_owned()
+            "Its terminal closed before the prompt was pasted. Start it again.".to_owned()
         }),
         early.then(|| format!("Ended right after its start. It ran: {}", run.ran)),
     ];

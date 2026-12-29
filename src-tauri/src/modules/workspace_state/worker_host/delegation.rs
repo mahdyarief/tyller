@@ -14,6 +14,7 @@ mod auto;
 mod board;
 mod by_hand;
 pub(super) use board::*;
+pub(super) use by_hand::beside;
 mod write;
 #[cfg(unix)]
 pub(in super::super) use write::bot_write;

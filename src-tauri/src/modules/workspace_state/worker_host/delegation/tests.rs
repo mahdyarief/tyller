@@ -413,8 +413,7 @@ fn a_provider_is_required_and_an_old_role_must_still_match_it() {
         (
             json!({}),
             "unknown_agent:provider is required. Agents turned on: claude, codex, antigravity, \
-             pi, opencode, grok, freebuff (the person pastes its task, no setting changes that), \
-             openclaude, commandcode, kilo.",
+             pi, opencode, grok, freebuff, openclaude, commandcode, kilo.",
         ),
         (json!({"role":"gone"}), "unknown_role"),
         (
@@ -476,20 +475,6 @@ fn assign_without_a_role_reuses_the_provider_and_only_proposes() {
         public_run("run", &run, &Settings::default())["model"],
         "gpt-5"
     );
-    for (provider, ran, told) in [
-        ("freebuff", "agent", true),
-        ("mine", "/bin/freebuff-auth run auto", true),
-        ("codex", "codex", false),
-    ] {
-        let waiting = Live {
-            provider: provider.into(),
-            ran: ran.into(),
-            paste: Some("do it".into()),
-            ..super::super::tests::live("space")
-        };
-        let shown = public_run("r", &waiting, &Settings::default());
-        assert_eq!(shown["note"].is_string(), told, "{ran}");
-    }
     assert!(public_run("run", &run, &Settings::default())
         .get("artifact")
         .is_none());
@@ -1668,6 +1653,7 @@ fn a_proposed_follow_up_lists_exactly_what_reserve_will_answer() {
     let reserve_view = |host: &Workers| {
         let resumes = host.resumes(&place, std::slice::from_ref(&member));
         let scope = ReviewScope {
+            space: "Shop",
             root: &root,
             session: "doc",
             epoch,
@@ -2098,8 +2084,7 @@ fn an_unknown_agent_is_answered_with_the_names_that_are_turned_on() {
         assert_eq!(
             c.propose(&ask, &role_less_team(), &settings).unwrap_err(),
             "unknown_agent:Agents turned on: claude, codex, antigravity, pi, opencode, grok, \
-             freebuff (the person pastes its task, no setting changes that), openclaude, commandcode, \
-             kilo, command-code."
+             freebuff, openclaude, commandcode, kilo, command-code (the person pastes its task)."
         );
     }
 }
