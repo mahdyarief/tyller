@@ -445,3 +445,30 @@ it("refreshes held rows and orphans without a deletion control", async () => {
     null,
   );
 });
+
+it.each([
+  ["desktop", false],
+  ["/app", true],
+])(
+  "explains a folder without a repository calmly on %s",
+  async (_page, remote) => {
+    readOnly = remote;
+    list.mockResolvedValueOnce(null);
+    const view = render(() => (
+      <WorkerWorktrees spaceId="s" root="/projects" onOpen={vi.fn()} />
+    ));
+    await view.findByText(/need a Git repository.*shared folder/s);
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(view.queryByRole("switch")).toBeNull();
+    expect(view.queryByLabelText(/new worktree name/i)).toBeNull();
+    expect(view.queryByText("No worktrees yet.")).toBeNull();
+    expect(view.queryByText("Read only")).toBeNull();
+
+    // The folder became a repository.
+    list.mockResolvedValueOnce([]);
+    fireEvent.click(view.getByText("Reload"));
+    await view.findByText("No worktrees yet.");
+    expect(view.queryByText(/need a Git repository/)).toBeNull();
+    expect(view.getByRole("switch")).toBeTruthy();
+  },
+);
