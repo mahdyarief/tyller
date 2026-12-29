@@ -1,11 +1,12 @@
 use super::*;
 use serde_json::Value;
+use tyller_control_protocol::bot;
 
 pub(in super::super) fn dispatch(
     app: &AppHandle,
     identity: &grant::VerifiedConnection,
     key: &TurnKey,
-    args: Value,
+    call: bot::Call,
 ) -> Result<Value, String> {
     let slot = SPACES
         .lock()
@@ -33,7 +34,11 @@ pub(in super::super) fn dispatch(
             if session.path != writer.workspace {
                 return Err(STALE.into());
             }
-            Ok(writer.history(args))
+            Ok(if call.name == bot::GUIDE {
+                context::guide(&call.arguments)
+            } else {
+                writer.history(call.arguments)
+            })
         },
     )?
 }

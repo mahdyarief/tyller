@@ -37,7 +37,7 @@ fn a_message_to_a_working_worker_waits_for_its_report() {
         pass(&mut w, &h);
         let input = &w.queue[0].input;
         assert!(input.contains(r#"oldest first: ["commit · done · \"now\""]"#));
-        assert!(input.contains("newer than doneMeans replaces it"));
+        assert!(input.contains("the latest owner messages"));
     }
 }
 

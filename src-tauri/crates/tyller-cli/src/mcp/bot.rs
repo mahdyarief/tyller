@@ -77,6 +77,44 @@ impl Backend for Bridge {
 mod tests {
     use super::*;
     #[test]
+    fn a_report_review_sees_the_question_and_completion_fields() {
+        // What the host offers a review: ask_owner shares the grant of task_update.
+        let review = [
+            "task_list",
+            "ask_owner",
+            "task_update",
+            "task_send",
+            "agent_spawn",
+            "agent_assign",
+        ];
+        let mut bridge = Bridge {
+            socket: BufReader::new(UnixStream::pair().unwrap().0),
+            tools: review.map(String::from).to_vec(),
+        };
+        let mut server = Server {
+            backend: &mut bridge,
+            state: State::Ready,
+            incoming: mpsc::channel().1,
+            deferred: VecDeque::new(),
+            closed: false,
+        };
+        let list = request(&mut server, "tools/list", json!({}), &json!(1))
+            .unwrap()
+            .unwrap();
+        let tool = |name: &str| {
+            let tools = list["tools"].as_array().unwrap();
+            tools.iter().find(|t| t["name"] == name).cloned()
+        };
+        let has = |name: &str, field: &str| {
+            tool(name).unwrap()["inputSchema"]["properties"][field].is_object()
+        };
+        assert!(["question", "choices", "recommended"]
+            .iter()
+            .all(|f| has("ask_owner", f)));
+        assert!(["nextSteps", "why"].iter().all(|f| has("task_update", f)));
+        assert!(tool("coordinator_guide").is_none());
+    }
+    #[test]
     fn granted_writes_offer_neither_wait_nor_approval() {
         let (socket, peer) = UnixStream::pair().unwrap();
         let mut bridge = Bridge {
@@ -119,6 +157,7 @@ mod tests {
             .any(|t| t["name"] == "ask_owner"));
         for (name, args) in [
             ("history_read", json!({"query":"decision","before":64})),
+            ("coordinator_guide", json!({"name":"tasks"})),
             ("ask_owner", json!({"context":"Export","question":"Which?"})),
             (
                 "task_update",

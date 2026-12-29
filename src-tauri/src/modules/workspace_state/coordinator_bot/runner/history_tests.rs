@@ -15,7 +15,7 @@ fn old_decision_is_searchable_but_recent_correction_stays_visible_after_restart(
         };
         let j = start(&mut w, &h, p, &format!("r{n}"), input);
         if n == 1 {
-            assert!(!j.extra.contains("history_read"));
+            assert!(!j.extra.contains(context::HINT));
         }
         finish(&mut w, j);
     }
@@ -24,7 +24,7 @@ fn old_decision_is_searchable_but_recent_correction_stays_visible_after_restart(
     let j = start(&mut w, &h, p, "later", "current input");
     assert!(j.extra.contains("Correction: blue paint"));
     assert!(!j.extra.contains("Decision: green paint"));
-    assert_eq!(j.extra.matches("history_read").count(), 1);
+    assert_eq!(j.extra.matches(context::HINT).count(), 1);
     let hits = w.history(json!({"query":"PAINT"})).unwrap();
     assert_eq!(
         hits["messages"][0]["text"],
@@ -45,7 +45,7 @@ fn old_decision_is_searchable_but_recent_correction_stays_visible_after_restart(
     finish(&mut w, j);
     h.mcp.store(false, SeqCst);
     let j = start(&mut w, &h, p, "offline", "missing tool");
-    assert!(!j.extra.contains("history_read"));
+    assert!(!j.extra.contains(context::HINT));
     finish(&mut w, j);
     w.new_conversation(&fresh(p)).unwrap();
     drop(w);
@@ -90,7 +90,7 @@ fn switching_shares_only_the_approved_preview_and_never_unlocks_older_records() 
         let j = start(&mut w, &h, p, "b", "Next question");
         assert_eq!(j.extra.contains("Earlier decision"), history);
         assert_eq!(j.extra.contains("remembered detail"), memory);
-        assert!(!j.extra.contains("history_read"));
+        assert!(!j.extra.contains(context::HINT));
         assert_eq!(
             w.history(json!({"seq":seq})).unwrap()["messages"],
             json!([])

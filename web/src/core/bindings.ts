@@ -5028,6 +5028,8 @@ export type WorkQuestion_Deserialize = {
 	choices: string[],
 	recommended?: string | null,
 	confirm: boolean,
+	/**  The finished task this follows. The last choice stops, the others start work. */
+	next?: number | null,
 };
 
 /**  The open question of a task, so the person can answer it from the row. */
@@ -5037,6 +5039,8 @@ export type WorkQuestion_Serialize = {
 	choices: string[],
 	recommended: string | null,
 	confirm: boolean,
+	/**  The finished task this follows. The last choice stops, the others start work. */
+	next: number | null,
 };
 
 /**  Times are Unix milliseconds. */

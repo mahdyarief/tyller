@@ -82,7 +82,7 @@ impl Host for Profile {
     }
     fn start(&self, job: &Job) -> Result<Box<dyn Stream>, String> {
         assert!(!job.policy.mcp && !job.automatic);
-        assert!(job.extra.contains("Workers are not allowed"));
+        assert!(job.extra.contains("Task and worker tools are off"));
         Ok(Box::new(Reply(VecDeque::from([
             EngineEvent::Started {
                 thread: "one".into(),

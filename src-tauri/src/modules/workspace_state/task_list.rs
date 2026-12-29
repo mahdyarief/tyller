@@ -231,6 +231,8 @@ pub struct Change {
     pub status: Option<Status>,
     pub ask: Option<Decision>,
     pub checked: bool,
+    /// Asked on a linked task in the same write.
+    pub next: Option<NextSteps>,
     /// Added to those that the task has.
     pub links: Vec<String>,
 }
@@ -447,7 +449,14 @@ pub fn agent_update(
             changed: false,
         });
     };
-    store::replace(list, index, task)
+    let Some(next) = change.next else {
+        return store::replace(list, index, task);
+    };
+    let mut staged = list.clone();
+    let update = store::replace(&mut staged, index, task)?;
+    offer_next(&mut staged, &update.task, next, now)?;
+    *list = staged;
+    Ok(update)
 }
 
 #[cfg(test)]

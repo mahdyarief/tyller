@@ -7,7 +7,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     if op == "ask_owner" {
         return Some(json!({
             "name": op,
-            "description": "Ask the owner one decision only they can make. Start independent authorized work first, then pause only what depends on the answer. Send 2-4 real choices as buttons, best first, recommended as its exact label and why in context. Omit choices for a missing fact and never add Other: the owner always gets it last. To confirm checked work use task_update done instead. For the next step after a confirmed task omit task and give title and doneMeans. Supply task for existing work: a new question replaces its open one. Otherwise this creates a task, optionally with title and doneMeans.",
+            "description": "Ask one decision only the owner can make. Start independent authorized work first. Supply task for existing work. A new ask replaces its open question. For an independent decision omit task and supply title and doneMeans. Explain why in context. Give two to four real choices, best first, with its exact label in recommended. Omit choices for a missing fact and never add Other. For a new choice arising from verified completion use task_update instead.",
             "inputSchema": {
                 "type":"object", "additionalProperties":false,
                 "required":["context","question"],
@@ -38,10 +38,16 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
             entry["description"] = json!("Create one task per accepted piece of work before it starts, with title, doneMeans and requestId. Follow-ups reuse their task. No task for plain questions. Only split steps use parentTask.");
         }
         "task_update" => {
-            entry["inputSchema"]["properties"]["remindIn"] =
-                json!({"type":"integer","minimum":0,"maximum":129600});
-            entry["inputSchema"]["properties"]["remindWhy"] = text(140);
-            entry["description"] = json!("Update at the current revision. Before delivering work send done with result, checks and gaps in note, and its commits and pull request in links. Owners confirm root results. Waiting for something outside: status waiting with remindIn (minutes) and remindWhy. Tyller then reminds the owner once, and nobody watches in between, so never promise more. remindIn 0 cancels.");
+            let fields = &mut entry["inputSchema"]["properties"];
+            fields["nextSteps"] = json!({
+                "type":"array","maxItems":3,"uniqueItems":true,"items":text(80),
+                "description":"Only with done, when the result opens work not yet authorized (a study, audit, plan or review, or listed leftovers): 1-3 concrete next tasks from the result in the owner's language, best next action first. Never invent one or add stopping: the owner always gets it."
+            });
+            fields["remindIn"] = json!({"type":"integer","minimum":0,"maximum":129600});
+            fields["remindWhy"] = text(140);
+            fields["why"] = text(240);
+            fields["why"]["description"] = json!("With nextSteps: a short reason for the first one.");
+            entry["description"] = json!("Update one task at its current revision. For verified done include result, checks and gaps in note, and actual commit or PR links. Close it yourself. Include a linked follow-up decision in the same update, with nextSteps and why, only when further work needs a choice. Never request generic acceptance. Waiting for something outside: status waiting with remindIn (minutes) and remindWhy. Tyller then reminds the owner once, and nobody watches in between, so never promise more. remindIn 0 cancels.");
         }
         "task_send" => entry["description"] = json!("Send inbox text to a worker that still works. One that has reported needs agent_assign. Include questionRevision for directed replies."),
         _ => {}
@@ -59,14 +65,25 @@ fn only_the_private_catalog_offers_owner_decisions() {
     );
     assert_eq!(ask["inputSchema"]["properties"]["choices"]["maxItems"], 4);
     let description = ask["description"].as_str().unwrap();
-    assert!(description.contains("independent authorized work first"));
-    assert!(description.contains("exact label") && !description.contains("and stop"));
-    assert!(description.contains("never add Other") && description.contains("omit task"));
-    for field in ["name", "brief", "question", "choices", "recommended"] {
-        for op in ["task_create", "task_update"] {
-            let schema = catalog_tool(op, true).unwrap();
-            assert!(schema["inputSchema"]["properties"].get(field).is_none());
-        }
+    for part in [
+        "independent authorized work first",
+        "exact label",
+        "never add Other",
+        "use task_update instead",
+    ] {
+        assert!(description.contains(part), "{part}");
+    }
+    let fields = |op, bot| catalog_tool(op, bot).unwrap()["inputSchema"]["properties"].clone();
+    for field in ["question", "choices", "recommended"] {
+        assert!(fields("task_update", true)[field].is_null(), "{field}");
+    }
+    for field in ["nextSteps", "why"] {
+        assert!(fields("task_update", true)[field].is_object(), "{field}");
+        assert!(fields("task_update", false)[field].is_null(), "{field}");
+        assert!(fields("task_create", true)[field].is_null(), "{field}");
+    }
+    for op in ["task_create", "task_update"] {
+        assert!(fields(op, true)["name"].is_null() && fields(op, true)["brief"].is_null());
     }
     assert!(
         catalog_tool("task_create", false).unwrap()["inputSchema"]["properties"]["brief"]
