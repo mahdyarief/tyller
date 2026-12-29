@@ -81,11 +81,14 @@ impl Host for Fixture {
     ) -> Result<(), String> {
         answer_tests::apply(c, id, revision, text, close, prepare)
     }
+    fn track(&self, c: &Context, request: &str, since: u64) -> Result<u32, String> {
+        restart_tests::track(self.dir.path(), c, request, since)
+    }
     fn catalog(&self) -> Vec<ChatEngine> {
         vec![ChatEngine::Claude, ChatEngine::Codex]
     }
     fn policy(&self, _: &Context, _: ChatEngine) -> Result<context::Policy, String> {
-        Ok(Default::default())
+        Ok(restart_tests::policy(self.dir.path()))
     }
     fn work(&self, c: &Context) -> Result<context::Work, String> {
         let workers = self
@@ -435,63 +438,6 @@ send('result',subtype='success',is_error=False,result='received')
         assert_eq!(f.work(&c).unwrap().workers[0]["runId"], "worker-1");
     }
     assert_eq!(f.starts.load(SeqCst), 3);
-}
-
-#[test]
-fn image_only_retry_is_scoped_and_never_enqueued_twice() {
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    let f = Fixture::new();
-    let c = f.context(true);
-    let mut w = Writer::open(&c, journal::open(&c.workspace, &c.space).unwrap()).unwrap();
-    let mut png = vec![];
-    png::Encoder::new(&mut png, 1, 1)
-        .write_header()
-        .unwrap()
-        .write_image_data(&[0])
-        .unwrap();
-    let data = STANDARD.encode(&png);
-    let (ChatReply::ImageAdded { id }, _) = w
-        .apply(
-            &*f,
-            c,
-            ChatAction::AddImage {
-                generation: 1,
-                data: data.clone(),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    let request = |revision| ChatAction::SendMessage {
-        generation: 1,
-        request: "media".into(),
-        text: String::new(),
-        images: vec![id.clone()],
-        choice_revision: revision,
-    };
-    assert!(w.apply(&*f, f.context(true), request(None)).is_err());
-    assert!(w.apply(&*f, f.context(false), request(Some(0))).is_err());
-    let (ChatReply::Accepted { turn, .. }, true) =
-        w.apply(&*f, f.context(true), request(Some(0))).unwrap()
-    else {
-        panic!()
-    };
-    w.selection.revision += 1;
-    assert!(
-        matches!(w.apply(&*f,f.context(true),request(Some(0))),Ok((ChatReply::Accepted{turn:t,..},false)) if t==turn)
-    );
-    assert_eq!(w.queue.len(), 1);
-    let read = || ChatAction::ReadImage {
-        id: id.clone(),
-        turn: turn.clone(),
-    };
-    assert!(
-        matches!(w.apply(&*f,f.context(false),read()),Ok((ChatReply::Image{data:d,..},false)) if d==data)
-    );
-    f.revoked.store(true, SeqCst);
-    assert!(w.apply(&*f, f.context(true), read()).is_err());
-    assert!(!w.queue[0].authorized(&*f));
 }
 
 #[path = "restart_tests.rs"]

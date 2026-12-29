@@ -140,9 +140,72 @@ pub(in super::super) fn answer_task(
     close: bool,
     prepare: &mut dyn FnMut(&super::super::task_list::Task) -> Result<(), String>,
 ) -> Result<(), String> {
+    change_list(app, c, "Could not save your answer.", |list, now| {
+        let task = super::super::task_list::answer(list, id, revision, text, close, now)?;
+        prepare(&task)?;
+        Ok((close.then_some(id), ()))
+    })
+}
+
+/// The task of a chat request that ended without one.
+pub(in super::super) fn track_request(
+    app: &AppHandle,
+    c: &super::super::coordinator_bot::Context,
+    request: &str,
+    since: u64,
+) -> Result<u32, String> {
+    change_list(app, c, "unavailable", |list, now| {
+        Ok((None, record_request(list, request, since, now)?))
+    })
+}
+
+/// One request makes one task. The list itself remembers it, so a restart or a
+/// second try finds the task by its title and time.
+///
+/// The host cannot tell finished work from a claim, so the task waits for a look.
+pub(in super::super) fn record_request(
+    list: &mut super::super::task_list::TaskList,
+    request: &str,
+    since: u64,
+    now: u64,
+) -> Result<u32, String> {
+    use super::super::task_list::{self, Change, Status};
+    let first = request.trim().lines().next().unwrap_or_default();
+    let title = task_list::one_line(first, task_list::MAX_TITLE);
+    let note = task_list::one_line(request, task_list::MAX_NOTE);
+    let known = |t: &&task_list::Task| t.title == title && t.created_at >= since;
+    if let Some(task) = list.tasks.iter().find(known) {
+        return Ok(task.id);
+    }
+    let note = if note == title { "" } else { &note };
+    let task = task_list::create(list, &title, note, now).map_err(tasks::error_code)?;
+    let change = Change {
+        status: Some(Status::Waiting),
+        ..Default::default()
+    };
+    task_list::agent_update(
+        list,
+        task.id,
+        task.revision,
+        change,
+        Default::default(),
+        now,
+    )
+    .map_err(tasks::error_code)?;
+    Ok(task.id)
+}
+
+/// Changes the list of the chat's Space for its sender and saves it at once.
+/// `change` also names a task it closed.
+fn change_list<T>(
+    app: &AppHandle,
+    c: &super::super::coordinator_bot::Context,
+    unsaved: &str,
+    change: impl FnOnce(&mut super::super::task_list::TaskList, u64) -> Result<(Option<u32>, T), String>,
+) -> Result<T, String> {
     use super::super::task_list;
     let order = tasks::lock_flush();
-    app.state::<WorkspaceService>().with_session(|s| {
+    let result = app.state::<WorkspaceService>().with_session(|s| {
         let (meta, root) = super::super::usage::local_root(&s.model, &c.space.id)?;
         let pref = meta.orchestration.unwrap_or_default();
         if s.path != c.workspace
@@ -164,26 +227,51 @@ pub(in super::super) fn answer_task(
             .list_and_dirty(&meta.id)
             .ok_or("unavailable")?;
         let now = clock();
-        let task = task_list::answer(&mut list, id, revision, text, close, now)?;
+        let (closed, result) = change(&mut list, now)?;
         let bytes = task_list::encode_list(&list).map_err(|e| e.to_string())?;
-        prepare(&task)?;
         if !tasks::flush(vec![(path, bytes)]).is_empty() {
-            return Err("Could not save your answer.".into());
+            return Err(unsaved.into());
         }
         host.tasklists.restore(&meta.id, list, false);
-        if close {
+        if let Some(id) = closed {
             host.close_task_side_effects(&meta.id, id, now)
         }
-        Ok(())
+        Ok(result)
     })?;
     drop(order);
     panel_topic::sync(app, None);
-    Ok(())
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_request_is_one_waiting_task_until_the_list_is_full() {
+        use super::super::super::task_list::{SetBy, Status, TaskList};
+        let mut list = TaskList::new();
+        let text = format!("  Fix\u{202e} it\n{}", "x".repeat(300));
+        let id = record_request(&mut list, &text, 100, 110).unwrap();
+        let task = list.task(id).unwrap();
+        assert_eq!(
+            (task.title.as_str(), task.status),
+            ("Fix it", Status::Waiting)
+        );
+        assert_eq!(
+            (task.set_by, task.note.chars().count()),
+            (SetBy::Agent, 240)
+        );
+        // Found again also when closed. The same words sent later are new work.
+        list.tasks[0].status = Status::Done;
+        assert_eq!(record_request(&mut list, &text, 100, 120), Ok(id));
+        assert_ne!(record_request(&mut list, &text, 115, 120), Ok(id));
+        for i in 0..59 {
+            record_request(&mut list, &format!("Task {i}"), 0, 1).unwrap();
+        }
+        assert_eq!(list.open_count(), 60);
+        let error = record_request(&mut list, "More", 0, 1).unwrap_err();
+        assert_eq!(error, "queue_full");
+    }
     use crate::modules::workspace_state::coordinator_bot::SpaceKey;
     #[test]
     fn status_never_adopts_terminal_or_other_space() {

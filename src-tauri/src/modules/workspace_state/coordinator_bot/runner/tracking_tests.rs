@@ -1,43 +1,62 @@
-use super::super::tests::{idle, setup_with, wait_for};
+use super::super::tests::{idle, setup_tracking, setup_with, wait_for};
 use super::*;
 use engine::{EngineEvent as Event, Outcome};
 
-#[test]
-fn work_is_told_from_questions() {
-    for (request, reply, edited, expected) in [
-        ("Fix the login bug", "Done.", false, true),
-        ("Tolong perbaiki login", "Selesai.", false, true),
-        ("Can you fix the parser?", "Sure.", false, true),
-        ("the header looks odd", "I'll look into it.", false, true),
-        ("ログインを直して", "はい", true, true),
-        ("How do I fix the parser?", "I'll explain.", false, false),
-        ("Apa yang berubah?", "Tidak ada.", false, false),
-        ("Is the build green?", "Yes.", false, false),
-        ("thanks", "You're welcome.", false, false),
-        (
-            "the header looks odd",
-            "It uses the old font.",
-            false,
-            false,
-        ),
-    ] {
-        assert_eq!(accepted(request, reply, edited), expected, "{request}");
-    }
-    assert!(edits("Edit") && edits("file_write") && !edits("Shell") && !edits("Read"));
+fn did(tools: &[&str]) -> Work {
+    let mut work = Work::default();
+    tools.iter().for_each(|tool| work.tool(tool));
+    work
 }
 
-fn end(slot: &Slot, turn: &str) -> (TurnState, Option<String>) {
-    let guard = slot.lock().unwrap();
-    let page = guard.as_ref().unwrap().journal.page(None).unwrap();
-    page.records
-        .into_iter()
-        .rev()
-        .filter(|r| r.turn.as_deref() == Some(turn))
-        .find_map(|r| match r.item {
-            ChatItem::Turn { state, reason, .. } => Some((state, reason)),
-            _ => None,
-        })
-        .unwrap()
+#[test]
+fn work_is_told_from_questions() {
+    for (request, reply, tools, expected) in [
+        ("Fix the login bug", "Done.", &["Shell"][..], true),
+        ("Tolong perbaiki login", "Selesai.", &["tool"], true),
+        ("Can you fix the parser?", "Sure.", &["Read"], true),
+        (
+            "the header looks odd",
+            "I'll look into it.",
+            &["Read"],
+            true,
+        ),
+        ("ログインを直して", "はい", &["Edit"], true),
+        ("How do I fix it?", "Fixed.", &["Edit"], true),
+        // Nothing ran, or only the Coordinator's own books were read.
+        ("Fix the login bug", "Which one?", &[], false),
+        ("Update your memory", "Saved.", &["memory_update"], false),
+        ("Create a mind map", "Done.", &["mindmap_create"], false),
+        (
+            "How do I fix the parser?",
+            "I'll explain.",
+            &["Read"],
+            false,
+        ),
+        ("Show me the test results", "Green.", &["Shell"], false),
+        ("Apa yang berubah?", "Tidak ada.", &["Shell"], false),
+        ("Is the build green?", "Yes.", &["Shell"], false),
+        ("thanks", "You're welcome.", &[], false),
+        ("the header looks odd", "It is old.", &["Read"], false),
+    ] {
+        let work = did(tools);
+        assert_eq!(
+            accepted(request, reply, &work, false),
+            expected,
+            "{request}"
+        );
+    }
+    assert!(accepted("Fix the login bug", "", &did(&[]), true));
+    assert!(!accepted("Is it green?", "", &did(&[]), true));
+}
+
+/// The answer of the fake host. The words of the request choose it.
+pub(in super::super) fn track(request: &str) -> Result<u32, String> {
+    match request {
+        "fix when full" => Err("queue_full".into()),
+        "fix without rights" => Err("not granted".into()),
+        "fix on a bad disk" => Err("/private/path".into()),
+        _ => Ok(12),
+    }
 }
 
 fn text(text: &str) -> Event {
@@ -48,25 +67,67 @@ fn text(text: &str) -> Event {
 }
 
 #[test]
-fn a_finished_reply_without_a_task_is_marked_and_a_question_is_not() {
-    for (request, events, reason) in [
-        ("fix the bug", vec![text("Done.")], Some("untracked")),
+fn the_host_tracks_finished_work_once_and_says_why_it_could_not() {
+    let shell = || vec![Event::Tool("Shell"), text("Done.")];
+    for (request, tools, events, expected) in [
+        (
+            "fix the bug",
+            true,
+            shell(),
+            Some(r#"{"auto":true,"task":12}"#),
+        ),
         (
             "make it blue",
+            true,
             vec![Event::Tool("Edit"), text("Done.")],
-            Some("untracked"),
+            Some(r#"{"auto":true,"task":12}"#),
         ),
-        ("what is this?", vec![text("A parser.")], None),
+        (
+            "fix when full",
+            true,
+            shell(),
+            Some(r#"{"untracked":"queue_full"}"#),
+        ),
+        (
+            "fix without rights",
+            true,
+            shell(),
+            Some(r#"{"untracked":"not_granted"}"#),
+        ),
+        (
+            "fix on a bad disk",
+            true,
+            shell(),
+            Some(r#"{"untracked":"unavailable"}"#),
+        ),
+        ("what is this?", true, shell(), None),
+        // The person turned tasks off for this Space.
+        ("fix the bug", false, shell(), None),
     ] {
-        let (slot, send) = setup_with(events, Outcome::Completed);
-        let turn = send(request);
+        let (slot, send) = setup_tracking(tools, events, Outcome::Completed);
+        send(request);
         idle(&slot);
-        let expected = (TurnState::Completed, reason.map(str::to_owned));
-        assert_eq!(end(&slot, &turn), expected, "{request}");
-        // The same message again is the same turn, so there is one mark.
-        assert_eq!(send(request), turn);
+        // The same message again is the same turn.
+        send(request);
         idle(&slot);
-        assert_eq!(end(&slot, &turn), expected);
+        let guard = slot.lock().unwrap();
+        let page = guard.as_ref().unwrap().journal.page(None).unwrap();
+        let found: Vec<_> = page
+            .records
+            .iter()
+            .filter_map(|r| match &r.item {
+                ChatItem::EffectEnded {
+                    operation, receipt, ..
+                } if operation == OPERATION => receipt.as_deref(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(found, Vec::from_iter(expected), "{request}");
+        let last = page.records.iter().rev().find_map(|r| match &r.item {
+            ChatItem::Turn { state, reason, .. } => Some((*state, reason.clone())),
+            _ => None,
+        });
+        assert_eq!(last, Some((TurnState::Completed, None)));
     }
 }
 
@@ -86,7 +147,7 @@ fn a_receipt_binds_the_turn_to_its_task_across_pages() {
     };
     for item in [receipt(false, r#"{"task":7}"#), receipt(true, "{}")] {
         w.append(Some(&turn), item, Durability::Sync).unwrap();
-        assert!(!w.has_task(&turn, 1).unwrap());
+        assert_eq!(w.task_of(&turn, 1).unwrap(), None);
     }
     w.append(
         Some("other"),
@@ -94,12 +155,12 @@ fn a_receipt_binds_the_turn_to_its_task_across_pages() {
         Durability::Sync,
     )
     .unwrap();
-    assert!(!w.has_task(&turn, 1).unwrap());
+    assert_eq!(w.task_of(&turn, 1).unwrap(), None);
     w.append(
         Some(&turn),
         receipt(true, r#"{"task":7}"#),
         Durability::Sync,
     )
     .unwrap();
-    assert!(w.has_task(&turn, 1).unwrap());
+    assert_eq!(w.task_of(&turn, 1).unwrap(), Some(7));
 }

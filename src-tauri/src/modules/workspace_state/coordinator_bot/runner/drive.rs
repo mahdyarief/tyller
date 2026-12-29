@@ -215,13 +215,14 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     cause.filter(|_| stopped == Ok(false)).map(Into::into),
                 ),
             };
-            let reason = match state {
-                // A mark is optional: failing to work it out must not lose the reply.
-                TurnState::Completed if !job.automatic && job.review.is_none() => w
-                    .untracked(&job, &output.visible_text(false), output.edited)
-                    .unwrap_or_default(),
-                _ => reason,
-            };
+            if matches!(state, TurnState::Completed | TurnState::Uncertain) {
+                let interrupted = state == TurnState::Uncertain;
+                let text = output.visible_text(false);
+                // Tracking must not lose the reply.
+                if let Err(error) = w.track(&*host, &job, &text, &output.work, interrupted) {
+                    log::warn!("Could not track a Coordinator request: {error}");
+                }
+            }
             let next = (state == TurnState::Completed)
                 .then(|| w.next_step(&job.key, output.offer()))
                 .flatten();
@@ -334,9 +335,15 @@ fn pump(
                 phase = Some("working");
                 started = true
             }
-            Ok(Some(Event::Activity(name))) if started => phase = Some(name),
+            Ok(Some(Event::Activity(name))) if started => {
+                // A tool the host has no name for.
+                if name == "tool" {
+                    output.work.tool(name);
+                }
+                phase = Some(name)
+            }
             Ok(Some(Event::Tool(name))) if started => {
-                output.edited |= tracking::edits(name);
+                output.work.tool(name);
                 tool = format!("tool:{name}");
                 phase = Some(&tool);
             }

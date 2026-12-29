@@ -12,7 +12,7 @@ pub(super) struct Output {
     // The order of text and tools cannot be trusted.
     unclear: bool,
     pub(super) dirty: bool,
-    pub(super) edited: bool,
+    pub(super) work: tracking::Work,
     bytes: usize,
 }
 

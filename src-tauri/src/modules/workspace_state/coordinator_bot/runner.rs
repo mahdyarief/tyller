@@ -12,9 +12,7 @@ use std::{
 mod app_host;
 pub(super) mod chat_state;
 mod delta;
-mod drive;
-#[cfg(all(test, unix))]
-pub(super) use drive::settle;
+pub(super) mod drive;
 #[cfg(unix)]
 pub(super) mod history;
 #[cfg(all(test, target_os = "linux"))]
@@ -50,6 +48,9 @@ trait Host: Send + Sync {
         _close: bool,
         _prepare: &mut dyn FnMut(&ListTask) -> Result<(), String>,
     ) -> Result<(), String> {
+        Err(STALE.into())
+    }
+    fn track(&self, _c: &Context, _request: &str, _since: u64) -> Result<u32, String> {
         Err(STALE.into())
     }
     fn terminal(&self, _: &Context) -> bool {
