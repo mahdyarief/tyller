@@ -2,9 +2,11 @@ import { CodeEditor } from "@/features/editor/CodeEditor";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Disclosure } from "@/ui/disclosure";
+import { IconButton } from "@/ui/icon-button";
 import { MarkdownViewToggle } from "@/ui/markdown-view-toggle";
 import { Select } from "@/ui/select";
 import { EditorView } from "@codemirror/view";
+import { Delete02Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
   createSignal,
@@ -263,11 +265,10 @@ export default function MemoryEditor(props: {
                         {(line, i) => (
                           <div class="flex items-center justify-between gap-2 [overflow-wrap:anywhere]">
                             <span>{line}</span>
-                            <Button
-                              variant="ghost"
-                              size="sm"
+                            <IconButton
+                              label={`Delete line ${i() + 1}`}
+                              icon={Delete02Icon}
                               disabled={busy()}
-                              aria-label={`Delete line ${i() + 1}`}
                               onClick={() =>
                                 setDraft(
                                   draft()
@@ -276,9 +277,7 @@ export default function MemoryEditor(props: {
                                     .join("\n"),
                                 )
                               }
-                            >
-                              Delete
-                            </Button>
+                            />
                           </div>
                         )}
                       </For>

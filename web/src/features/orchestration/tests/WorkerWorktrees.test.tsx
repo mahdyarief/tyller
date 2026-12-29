@@ -215,7 +215,7 @@ it("keeps dirty worktrees, shows a branch conflict and reloads", async () => {
 
   const second = task({ id: "second", name: "second", branch: "task/second" });
   list.mockResolvedValueOnce([card(dirty), card(second)]);
-  fireEvent.click(view.getByText("Reload"));
+  fireEvent.click(view.getByRole("button", { name: "Reload" }));
   await view.findByText("task/second");
   expect(view.getByText("task/dirty")).toBeTruthy();
 });
@@ -225,7 +225,7 @@ it("keeps listed worktrees when a reload fails", async () => {
   const { view } = setup([dirty]);
   await view.findByText("task/dirty");
   list.mockRejectedValueOnce("git unavailable");
-  fireEvent.click(view.getByText("Reload"));
+  fireEvent.click(view.getByRole("button", { name: "Reload" }));
   const alert = await view.findByRole("alert");
   expect(alert.textContent).toContain("git unavailable");
   expect(view.getByText("task/dirty")).toBeTruthy();
@@ -466,7 +466,7 @@ it.each([
 
     // The folder became a repository.
     list.mockResolvedValueOnce([]);
-    fireEvent.click(view.getByText("Reload"));
+    fireEvent.click(view.getByRole("button", { name: "Reload" }));
     await view.findByText("No worktrees yet.");
     expect(view.queryByText(/need a Git repository/)).toBeNull();
     expect(view.getByRole("switch")).toBeTruthy();

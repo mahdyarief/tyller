@@ -7,6 +7,8 @@ import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
 import { AlertDialog, Dialog } from "@/ui/dialog";
 import { Disclosure } from "@/ui/disclosure";
+import { IconButton } from "@/ui/icon-button";
+import { Refresh01Icon } from "@hugeicons/core-free-icons";
 import { invoke } from "@tauri-apps/api/core";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { CARD, SettingGroup, SettingsError } from "../SettingsForm";
@@ -178,13 +180,12 @@ export function McpManager(props: { spaceId: string }) {
       plain
       action={
         <div class="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
+          <IconButton
+            label={problems() || !config().files.length ? "Retry" : "Refresh checks"}
+            icon={Refresh01Icon}
             disabled={loading() || status.checking()}
             onClick={refresh}
-          >
-            {problems() || !config().files.length ? "Retry" : "Refresh checks"}
-          </Button>
+          />
           <Button
             variant="outline"
             disabled={loading() || !config().files.length}

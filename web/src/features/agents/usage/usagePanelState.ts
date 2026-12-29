@@ -1,9 +1,9 @@
 import { hasFullAccess } from "@/core/remoteWorkspace";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { UsagePanelProps } from "./UsagePanel";
 import { add, choicesOf, emptySum, listed, same, sessionsOf } from "./UsageSessions";
 import type { Action, Range } from "./usageDisplay";
-import { addLocalDays, formatDateTime, localDateInput, parseDateInput } from "./usageDisplay";
+import { addLocalDays, localDateInput, parseDateInput } from "./usageDisplay";
 import { createUsageSource } from "./usageSource";
 
 export function createUsagePanel(props: UsagePanelProps) {
@@ -101,28 +101,18 @@ export function createUsagePanel(props: UsagePanelProps) {
     sessionsOf(filtered(), [...choices().sessions.keys()].reverse()),
   );
 
-  const quotaReset = (quota: {
-    windowMinutes: number;
-    usedPercent: number;
-    resetsAt: number | null;
-    at: number;
-  }) => {
-    if (quota.resetsAt == null) return "Reset time unavailable";
-    if (
-      !Number.isFinite(quota.resetsAt) ||
-      quota.resetsAt > 8_640_000_000_000_000
-    )
-      return "Reset time unavailable";
-    if (quota.resetsAt <= source.now()) return "Reset time passed";
-    return `Resets ${formatDateTime(quota.resetsAt)}`;
-  };
+  // Counts down between two readings, without a request.
+  const [tick, setTick] = createSignal(0);
+  const clock = setInterval(() => setTick(Date.now()), 30_000);
+  onCleanup(() => clearInterval(clock));
+  const now = () => Math.max(source.now(), tick());
   return {
     busy,
     denied,
     act,
     error,
     snapshot,
-    quotaReset,
+    now,
     stale: source.stale,
     range,
     setRange,

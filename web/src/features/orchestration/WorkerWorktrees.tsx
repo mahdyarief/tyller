@@ -12,8 +12,10 @@ import { hasFullAccess, isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
+import { IconButton } from "@/ui/icon-button";
 import { LoadingStatus } from "@/ui/loading-status";
 import { Switch } from "@/ui/switch";
+import { Refresh01Icon } from "@hugeicons/core-free-icons";
 import { listen } from "@tauri-apps/api/event";
 import { createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { lossOf, RemoveWorktree } from "../source-control/RemoveWorktree";
@@ -192,14 +194,7 @@ function Worktrees(props: Props) {
     >
       <header class="flex items-center gap-2">
         <strong class="flex-1 truncate">Worktrees · {root}</strong>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={busy() || checking()}
-          onClick={() => void load()}
-        >
-          Reload
-        </Button>
+        <IconButton label="Reload" icon={Refresh01Icon} disabled={busy() || checking()} onClick={() => void load()} />
       </header>
       <Show when={noRepo()}>
         <p class="text-koma-dim">

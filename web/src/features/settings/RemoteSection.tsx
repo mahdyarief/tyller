@@ -10,7 +10,6 @@ import {
   isRemoteWorkspace,
 } from "@/core/remoteWorkspace";
 import { useTopic } from "@/core/state";
-import { writeClipboardText } from "@/core/textClipboard";
 import { RemoteActivity } from "@/features/settings/RemoteActivity";
 import type { AuditEntry } from "@/features/settings/remoteActivityModel";
 import { relayDeviceId } from "@/features/spaces/lib/windows";
@@ -21,10 +20,10 @@ import {
   writeRemoteOptions,
 } from "@/features/web-remote/lastOptions";
 import { Button } from "@/ui/button";
+import { CopyButton } from "@/ui/copy-button";
 import { NumberInput } from "@/ui/number-input";
 import { Select } from "@/ui/select";
 import { Switch } from "@/ui/switch";
-import { toast } from "@/ui/toast";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createSignal, For, onCleanup, Show } from "solid-js";
@@ -49,29 +48,6 @@ const BIND_HINT: Record<RemoteBindChoice, string> = {
   tailscale: "Encrypted by Tailscale.",
   all: "Everyone on the local network can reach it.",
 };
-
-function CopyButton(props: { text: string; label: string; of?: string }) {
-  const [copied, setCopied] = createSignal(false);
-  return (
-    <Button
-      variant="outline"
-      aria-label={
-        props.of && `${copied() ? "Copied" : props.label} ${props.of}`
-      }
-      onClick={() =>
-        void writeClipboardText(props.text).then(
-          () => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          },
-          () => toast.error("Could not copy"),
-        )
-      }
-    >
-      {copied() ? "Copied" : props.label}
-    </Button>
-  );
-}
 
 /**
  * Remote access: the listener, its pairings and the devices that may watch,
@@ -231,7 +207,7 @@ export function RemoteSection() {
                 {(url) => (
                   <div class="flex min-w-0 items-center justify-between gap-2">
                     <span class="min-w-0 break-all select-text">{url}</span>
-                    <CopyButton text={url} label="Copy" of={url} />
+                    <CopyButton text={url} of={url} />
                   </div>
                 )}
               </For>
@@ -352,7 +328,7 @@ export function RemoteSection() {
                 <span class="min-w-0 text-[11px] break-all text-muted-foreground select-text">
                   {p().url}
                 </span>
-                <CopyButton text={p().url} label="Copy link" />
+                <CopyButton text={p().url} label="Copy link" size="default" />
               </div>
             </SettingRow>
           )}

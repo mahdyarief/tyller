@@ -3,8 +3,13 @@ import { errorMessage } from "@/core/errorMessage";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import { Switch } from "@/ui/switch";
-import { Wifi01Icon, WifiOff01Icon } from "@hugeicons/core-free-icons";
+import {
+  Copy01Icon,
+  Wifi01Icon,
+  WifiOff01Icon,
+} from "@hugeicons/core-free-icons";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { DeviceList } from "./DeviceList";
 import { readRemoteOptions } from "./lastOptions";
@@ -142,9 +147,7 @@ export function RemoteAccessPill(props: {
                 {(info()?.urls ?? []).map((url) => (
                   <li class="flex items-center gap-2">
                     <code class="min-w-0 flex-1 truncate text-xs">{url}</code>
-                    <Button type="button" variant="outline" aria-label={`Copy ${url}`} onClick={() => void copyUrl(url)}>
-                      Copy
-                    </Button>
+                    <IconButton label={`Copy ${url}`} icon={Copy01Icon} onClick={() => void copyUrl(url)} />
                   </li>
                 ))}
               </ul>

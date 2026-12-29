@@ -17,7 +17,7 @@ it("cancels stale scans, opens the exact message and returns to latest", async (
     const search = historySearch(request, vi.fn());
     return <><search.Toggle /><search.Panel />{search.page()?.records[0]?.seq ?? "live"}</>;
   });
-  fireEvent.click(screen.getByText("Search"));
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
   const field = await screen.findByRole("searchbox");
   fireEvent.input(field, { target: { value: "stale" } });
   await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));

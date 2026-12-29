@@ -1,9 +1,10 @@
 import { WindowControls } from "@/app/WindowControls";
 import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
 import { useNarrowViewport } from "@/core/useNarrowViewport";
-import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { IconButton } from "@/ui/icon-button";
 import {
+  Cancel01Icon,
   ComputerTerminal02Icon,
   InformationCircleIcon,
   KeyboardIcon,
@@ -229,14 +230,7 @@ export function SettingsWindow(
           </Show>
         </div>
         {props.onClose ? (
-          <Button
-            type="button"
-            variant="ghost"
-            class="mx-2 text-muted-foreground"
-            onClick={() => props.onClose?.()}
-          >
-            Close
-          </Button>
+          <IconButton label="Close" icon={Cancel01Icon} class="mx-2 text-muted-foreground" onClick={() => props.onClose?.()} />
         ) : (
           USE_CUSTOM_WINDOW_CONTROLS && <WindowControls closeOnly />
         )}

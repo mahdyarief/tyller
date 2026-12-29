@@ -1,34 +1,44 @@
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
+import { IconButton } from "@/ui/icon-button";
 import { toast } from "@/ui/toast";
-import { createSignal, onCleanup } from "solid-js";
+import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { createSignal, onCleanup, Show } from "solid-js";
 
-/** Copies an error or a log, so it can be pasted into a report as is. */
+/** Copies a text. An icon, unless a label has to say what is copied. */
 export function CopyButton(props: {
   text: string;
   label?: string;
+  /** Completes the name of the icon where several stand together. */
+  of?: string;
   size?: "sm" | "default";
 }) {
   const [copied, setCopied] = createSignal(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
+  const copy = () =>
+    void writeClipboardText(props.text).then(
+      () => {
+        setCopied(true);
+        clearTimeout(timer);
+        timer = setTimeout(() => setCopied(false), 1500);
+      },
+      (e) => toast.error("Couldn't copy", { description: String(e) }),
+    );
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size={props.size ?? "sm"}
-      onClick={() =>
-        void writeClipboardText(props.text).then(
-          () => {
-            setCopied(true);
-            clearTimeout(timer);
-            timer = setTimeout(() => setCopied(false), 1500);
-          },
-          (e) => toast.error("Couldn't copy", { description: String(e) }),
-        )
+    <Show
+      when={props.label}
+      fallback={
+        <IconButton
+          label={[copied() ? "Copied" : "Copy", props.of].filter(Boolean).join(" ")}
+          icon={copied() ? Tick02Icon : Copy01Icon}
+          onClick={copy}
+        />
       }
     >
-      {copied() ? "Copied" : (props.label ?? "Copy")}
-    </Button>
+      <Button type="button" variant="outline" size={props.size ?? "sm"} onClick={copy}>
+        {copied() ? "Copied" : props.label}
+      </Button>
+    </Show>
   );
 }

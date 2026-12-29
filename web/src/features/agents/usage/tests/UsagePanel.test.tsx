@@ -128,10 +128,10 @@ it("reads on mount, renders clients, quotas and explanations, and refreshes or c
   });
   const { view, request, close } = setup(data);
   await waitFor(() => expect(request).toHaveBeenCalledWith("space-a", "read"));
-  expect(await view.findByText("5h window")).toBeTruthy();
+  expect(await view.findByText("5-hour")).toBeTruthy();
   expect(view.getByText(/42\.5% used/)).toBeTruthy();
-  expect(view.getByText("7d window · Fable")).toBeTruthy();
-  expect(view.getByText(/as of/)).toBeTruthy();
+  expect(view.getByText("7-day · Fable")).toBeTruthy();
+  expect(view.getByText(/^updated \d+d ago$/)).toBeTruthy();
   expect(view.getByText("Signed in")).toBeTruthy();
   expect(view.queryByText(/Auth:/)).toBeNull();
   expect(view.queryByText("Version unavailable")).toBeNull();
@@ -213,6 +213,32 @@ it("shows only Not installed for a missing program", async () => {
   expect(view.queryByText("Version unavailable")).toBeNull();
   expect(view.queryByText("Auth: unknown")).toBeNull();
   expect(view.queryByText("No quota reported yet.")).toBeNull();
+});
+
+it("counts down to a reset, says a period once and marks a nearly used quota", async () => {
+  vi.useFakeTimers({ now: 1_700_000_000_000 });
+  const m = 60_000;
+  const quota = (windowMinutes: number, left: number, label?: string, usedPercent = 5) =>
+    ({ windowMinutes, usedPercent, resetsAt: now() + left, at: now() - 3 * m, label });
+  const { view, request } = setup(snapshot({ enabled: false, clients: [{
+    provider: "agy", installed: true, version: "1.6.4", auth: "authenticated",
+    quotas: [quota(300, 243 * m, "Gemini 5-hour"), quota(10080, (5 * 1440 + 14 * 60 + 9) * m, "Partner weekly", 85)],
+  }] }));
+  await flushAll();
+  const rows = () => view.getAllByRole("listitem").map((item) => item.textContent?.split(",")[0]);
+  expect(rows()).toEqual([
+    "5-hour · Gemini5% usedresets in 4h 3m",
+    "7-day · Partner85% usedresets in 5d 14h",
+  ]);
+  expect(view.getByText("updated 3m ago")).toBeTruthy();
+  expect(view.getAllByRole("listitem")[0].title).toMatch(/^5-hour · Gemini, 5% used, resets .*2023/);
+  expect(view.getByText("85% used").className).toContain("amber");
+  expect(view.getByText("5% used").className).not.toContain("amber");
+  vi.advanceTimersByTime(3 * m);
+  await flushAll();
+  expect(rows()[0]).toBe("5-hour · Gemini5% usedresets in 4h");
+  expect(view.getByText("updated 6m ago")).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it("keeps client name, version and login state on one line", async () => {
@@ -805,8 +831,8 @@ it("keeps non-denial errors retryable and shows stale quota wording", async () =
     ],
   });
   const second = setup(data);
-  expect(await second.view.findByText("45m window")).toBeTruthy();
-  expect(second.view.getByText(/Reset time passed/)).toBeTruthy();
+  expect(await second.view.findByText("45-minute")).toBeTruthy();
+  expect(second.view.getByText(/reset time passed/)).toBeTruthy();
   expect(second.view.getByText("Signed in")).toBeTruthy();
   expect(second.view.queryByText(/Auth:/)).toBeNull();
 });
@@ -920,9 +946,9 @@ it("shows the reason beside old windows, drops absurd reset times and marks butt
       ],
     }),
   );
-  expect(await view.findByText("5h window")).toBeTruthy();
+  expect(await view.findByText("5-hour")).toBeTruthy();
   expect(view.getByText("25% used")).toBeTruthy();
-  expect(view.getByText("Reset time unavailable")).toBeTruthy();
+  expect(view.getByText("no reset time")).toBeTruthy();
   expect(
     view.getByText("Claude's quota reply could not be read."),
   ).toBeTruthy();

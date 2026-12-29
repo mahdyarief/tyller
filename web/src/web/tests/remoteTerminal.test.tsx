@@ -1118,7 +1118,7 @@ describe("RemoteTerminal text selection", () => {
       "selected text",
     ));
     setData.mockClear();
-    view.getByTitle("Copy selection").click();
+    view.getByRole("button", { name: "Copy" }).click();
     await vi.waitFor(() => expect(setData).toHaveBeenCalledWith(
       "text/plain",
       "selected text",

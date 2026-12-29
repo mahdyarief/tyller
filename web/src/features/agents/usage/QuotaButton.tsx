@@ -3,8 +3,10 @@ import { createMemo, For, Show } from "solid-js";
 import {
   formatDateTime,
   formatPercent,
+  formatWindow,
   providerName,
   type UsageSnapshot,
+  usedTone,
 } from "./usageDisplay";
 import type { UsageSource } from "./usageSource";
 
@@ -27,13 +29,7 @@ export function quotaEntries(clients: Clients, now: number, stale: boolean) {
     const old = stale || !!client.quotaNote;
     const model =
       provider === "claude" && quota.label === "Fable" ? "Fable" : "";
-    const minutes = quota.windowMinutes;
-    const duration =
-      minutes % 1440 === 0
-        ? `${minutes / 1440}-day`
-        : minutes % 60 === 0
-          ? `${minutes / 60}-hour`
-          : `${minutes}-minute`;
+    const duration = formatWindow(quota.windowMinutes);
     const reset =
       quota.resetsAt && quota.resetsAt <= 8_640_000_000_000_000
         ? `resets ${formatDateTime(quota.resetsAt)}`
@@ -87,11 +83,7 @@ export function QuotaButton(props: {
               />
               <span
                 class={
-                  entry.used >= 90
-                    ? "font-semibold text-destructive"
-                    : entry.used >= 80
-                      ? "font-medium text-amber-600 dark:text-amber-400"
-                      : "text-koma-dim"
+                  usedTone(entry.used) || "text-koma-dim"
                 }
               >
                 {formatPercent(entry.used)}%
