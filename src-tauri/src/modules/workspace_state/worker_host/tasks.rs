@@ -9,11 +9,17 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
+mod disk;
 mod lists;
+mod pages;
+mod retention;
 mod runs;
 mod views;
+pub(super) use retention::Around;
 
+pub(super) use disk::*;
 pub(super) use lists::*;
+pub(in super::super) use pages::page;
 pub(super) use views::*;
 
 pub(super) const MAX_FINISHED: usize = 50;
@@ -284,18 +290,6 @@ impl Tasks {
         self.dirty.insert(space.to_owned());
     }
 
-    pub(super) fn clear(&mut self, space: &str) -> bool {
-        let Some(list) = self.finished.get_mut(space) else {
-            return false;
-        };
-        if list.is_empty() {
-            return false;
-        }
-        list.clear();
-        self.dirty.insert(space.to_owned());
-        true
-    }
-
     fn take_dirty(&mut self) -> Vec<(String, PathBuf)> {
         let spaces: Vec<String> = self.dirty.drain().collect();
         spaces
@@ -329,7 +323,7 @@ impl Workers {
     /// Write the changed Spaces. The workers lock is not held here, and a
     /// failed write never blocks a worker.
     pub(super) fn take_task_writes(&mut self) -> Vec<(PathBuf, Vec<u8>)> {
-        let mut writes = self.tasklists.take_writes();
+        let mut writes = self.tasklists.take_writes(&self.live);
         let dirty = self.tasks.take_dirty();
         let finished_writes: Vec<(PathBuf, Vec<u8>)> = dirty
             .into_iter()
@@ -386,7 +380,8 @@ pub(super) fn lock_flush() -> std::sync::MutexGuard<'static, ()> {
 }
 
 /// Writes and marks a failed Space dirty again for the next change or wake.
-/// Returns whether a task list became unsaved or saved again.
+/// Returns whether what a task list shows changed: it became unsaved or saved
+/// again, or old closed tasks left it for the archive.
 pub(super) fn flush_after_lock(
     workers: &std::sync::Mutex<Workers>,
     writes: Vec<(PathBuf, Vec<u8>)>,
@@ -422,13 +417,22 @@ pub(super) fn flush_tasks(workers: &std::sync::Mutex<Workers>) -> bool {
     flush_after_lock(workers, writes)
 }
 
-const MAX_REMEMBERED: usize = 128;
+/// More than `MAX_OPEN`, so a retry on a full list still finds its task.
+const MAX_REMEMBERED: usize = 256;
 
 #[derive(Default)]
 struct SpaceTasks {
     path: PathBuf,
     list: TaskList,
     dirty: bool,
+    /// Pages on their way to disk; their tasks are still in the list.
+    moves: Vec<task_list::Move>,
+    /// There are closed tasks outside the list.
+    archived: bool,
+    /// When the first automatic cleanup will remove something.
+    announced: Option<u64>,
+    /// How often tasks were removed, so that a page drops what it read before.
+    cleaned: u32,
     /// The last write failed: the file is older than what everyone sees.
     unsaved: bool,
     creates: HashMap<String, (String, u32)>,
@@ -442,43 +446,8 @@ struct SpaceTasks {
 pub(super) struct TaskLists {
     spaces: HashMap<String, SpaceTasks>,
     blocked: HashSet<String>,
-}
-
-pub(super) fn read(path: &Path) -> Vec<Task> {
-    use std::io::Read;
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let mut bytes = Vec::new();
-    if file
-        .take((MAX_BYTES + 1) as u64)
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
-        return Vec::new();
-    }
-    if bytes.len() > MAX_BYTES {
-        return Vec::new();
-    }
-    serde_json::from_slice::<File>(&bytes)
-        .map(|file| file.tasks)
-        .unwrap_or_default()
-}
-
-pub(super) fn flush(writes: Vec<(PathBuf, Vec<u8>)>) -> Vec<PathBuf> {
-    let mut failed = Vec::new();
-    for (path, bytes) in writes {
-        if crate::modules::fs::file::write_atomic(&path, &bytes).is_err() {
-            failed.push(path);
-            continue;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        }
-    }
-    failed
+    /// Runs that reported or ended, whose commits were not looked for yet.
+    pub(super) reported: Vec<(String, u32, String)>,
 }
 
 #[cfg(test)]

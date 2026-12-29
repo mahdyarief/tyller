@@ -38,6 +38,7 @@ let publish: (id: string, topic?: Topic) => void;
 let connect: (token: string | undefined) => void;
 let replies: Record<string, () => Promise<BoardReply> | BoardReply>;
 const add = vi.fn();
+const older = vi.fn();
 const reads = vi.fn();
 
 beforeEach(() => {
@@ -56,6 +57,7 @@ beforeEach(() => {
   };
   reads.mockReset();
   add.mockReset();
+  older.mockReset();
   replies = {
     a: () => boardReply([task(1, "Alpha plan"), task(2, "Ask me", { status: "needs_you", attention: "question", note: "Keep the column?" })]),
     b: () => boardReply([task(1, "Beta plan")]),
@@ -80,6 +82,7 @@ function open(more: {
   const calls = { switchSpace: vi.fn(), openTask: vi.fn(), close: vi.fn(), showWindow: vi.fn(async (_id: string): Promise<unknown> => null) };
   const send = async (request: { kind: string; spaceId: string }) => {
     if (request.kind === "addTask") return add(request);
+    if (request.kind === "closedTasks") return older(request);
     // The subscription is there before the read.
     expect(topics.held.get(`workers:${request.spaceId}`)).toBe(1);
     reads(request.spaceId);
@@ -623,4 +626,36 @@ it("shows Working first on a phone while nothing needs the person", async () => 
   publish("b", { activationEpoch: 1, revision: 3 });
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(radio("Working 1").getAttribute("aria-checked")).toBe("true");
+});
+
+it("reads older closed tasks of the shown Spaces and opens one of them", async () => {
+  const done = (id: number, title: string) => task(id, title, { status: "done", updatedAt: id });
+  replies.a = () => boardReply([done(9, "Newest")], { closedMore: true });
+  older.mockRejectedValueOnce({ code: "forbidden", message: "unavailable" });
+  older.mockResolvedValueOnce({ closed: [done(7, "Older"), done(9, "Stale copy")], closedNext: 5 });
+  older.mockResolvedValueOnce({ closed: [done(2, "Oldest")] });
+  const { openTask, close } = open();
+  await card("Newest");
+  const more = () => column("Done").getByRole("button", { name: "Show more" });
+  expect(screen.getByRole("heading", { name: /^Done/ }).textContent).toContain("1+");
+
+  fireEvent.click(more());
+  fireEvent.click(await column("Done").findByRole("button", { name: "Try again" }));
+  await card("Older");
+  expect(screen.queryByText("Stale copy")).toBeNull();
+  fireEvent.click(more());
+  await card("Oldest");
+  expect(column("Done").queryByRole("button", { name: "Show more" })).toBeNull();
+  expect(older.mock.calls.map(([request]) => [request.spaceId, request.before])).toEqual([
+    ["a", undefined], ["a", undefined], ["a", 5],
+  ]);
+
+  fireEvent.click(await card("Oldest"));
+  await vi.waitFor(() => expect(openTask).toHaveBeenCalledWith(2, alpha.key));
+  expect(close).toHaveBeenCalled();
+
+  // The host has no older ones any more: none stay on screen.
+  replies.a = () => boardReply([done(9, "Newest")], { closedMore: false });
+  publish("a", { activationEpoch: 1, revision: 2 });
+  await vi.waitFor(() => expect(screen.queryByText("Oldest")).toBeNull());
 });

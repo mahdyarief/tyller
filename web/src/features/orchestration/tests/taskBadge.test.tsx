@@ -18,7 +18,7 @@ function badges(task: Partial<TaskItem>, live?: Partial<Run>, finished?: Partial
     key: "k", props: {}, scope: { spaceId: "a", activationEpoch: 1 }, busy: () => false,
     runs: () => live ? [{ ...run, ...live }] : [],
     catalog: () => ({ tasks: [item], finished: finished ? [{ taskId: "r", ...finished }] : [] }),
-    confirmStop: () => undefined, continuing: () => undefined,
+    confirmStop: () => undefined, continuing: () => undefined, worktreeRoot: () => undefined,
   } as unknown as WorkerSession;
   const worker = { kind: "worker", run: "r", task: "2", summary: "" } as const;
   const row = render(() => <TaskItemRow task={item} session={session} now={0} />).container;

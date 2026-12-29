@@ -353,7 +353,7 @@ fn a_restarted_turn_that_waits_for_the_person_is_tracked_once() {
         ("", 1, None),
         ("off", 0, None),
         ("denied", 0, Some("Its device may not add tasks.")),
-        ("full", 60, Some("The task list is full.")),
+        ("full", task_list::MAX_OPEN, Some("The task list is full.")),
     ] {
         let f = Fixture::new();
         let c = f.context(false);
@@ -364,7 +364,7 @@ fn a_restarted_turn_that_waits_for_the_person_is_tracked_once() {
             fs::write(f.dir.path().join("denied"), "").unwrap();
         }
         if case == "full" {
-            for i in 0..60 {
+            for i in 0..task_list::MAX_OPEN {
                 track(f.dir.path(), &c, &format!("Task {i}"), 0).unwrap();
             }
         }

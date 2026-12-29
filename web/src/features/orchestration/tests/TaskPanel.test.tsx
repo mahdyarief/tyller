@@ -1529,23 +1529,6 @@ describe("rows, menus and text", () => {
     ).toBe(true);
   });
 
-  it("clears closed tasks and finished runs from the Closed header", async () => {
-    const { view, send } = await mount({
-      initial: {
-        ...base,
-        tasks: [task(1, "done", { title: "Closed one" })],
-      },
-      handle: (request) =>
-        request.kind === "list"
-          ? { ...base, tasks: [task(1, "done", { title: "Closed one" })] }
-          : request.kind === "clearTasks"
-            ? { runs: [], finished: [] }
-            : { runs: [] },
-    });
-    fireEvent.click(view.getByRole("button", { name: "Clear" }));
-    await waitFor(() => expect(kinds(send)).toContain("clearTasks"));
-  });
-
   it("keeps Stop worker for a completed or failed worker that still holds a slot", async () => {
     for (const state of ["complete", "failed"]) {
       const working = task(1, "in_progress", {

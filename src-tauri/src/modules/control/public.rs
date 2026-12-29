@@ -15,6 +15,9 @@ fn public_code(error: &str) -> &str {
     if error.starts_with("not_found:") {
         return "not_found";
     }
+    if error.starts_with("list_too_large:") {
+        return "list_too_large";
+    }
     match error {
         "stale_context"
         | "unsupported"
@@ -38,13 +41,14 @@ fn public_code(error: &str) -> &str {
 }
 
 /// A public error carries a detail only after `stale_context` (the current
-/// task), `unknown_agent` (the agents that are turned on) and `not_found` (what
-/// to do with an attached file).
+/// task), `unknown_agent` (the agents that are turned on), `not_found` (what
+/// to do with an attached file) and `list_too_large` (how to read it in pages).
 fn public_message(error: &str) -> &str {
     error
         .strip_prefix("stale_context:")
         .or_else(|| error.strip_prefix("unknown_agent:"))
         .or_else(|| error.strip_prefix("not_found:"))
+        .or_else(|| error.strip_prefix("list_too_large:"))
         .filter(|detail| !detail.is_empty())
         .unwrap_or("Public operation rejected")
 }

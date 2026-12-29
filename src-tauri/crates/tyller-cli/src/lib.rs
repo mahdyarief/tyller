@@ -28,9 +28,11 @@ use connection::{
     validate_endpoint, write_request,
 };
 use tyller_sdk::request_id;
+use wait::{
+    all_tasks, wait_command, wait_error, wait_loop, wait_state, WaitOutcome, WaitState, WaitStop,
+};
 #[cfg(test)]
 use wait::{cursor_of, Snapshot};
-use wait::{wait_command, wait_error, wait_loop, wait_state, WaitOutcome, WaitState, WaitStop};
 
 mod agent_cli;
 pub mod askpass;

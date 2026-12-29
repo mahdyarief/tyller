@@ -168,28 +168,26 @@ impl Workers {
 
     /// One row per task, in the order of the list.
     pub(super) fn task_rows(&self, view: &HostView, now: u64) -> Vec<Value> {
+        let tasks = self.tasklists.tasks(&view.scope.space_id).iter();
+        tasks.map(|task| self.task_row(view, task, now)).collect()
+    }
+
+    pub(super) fn task_row(&self, view: &HostView, task: &task_list::Task, now: u64) -> Value {
         let space = view.scope.space_id.as_str();
-        let finished = self.tasks.finished(space);
-        self.tasklists
-            .tasks(space)
-            .iter()
-            .map(|task| {
-                let reason = tasks::reasons(
-                    task,
-                    space,
-                    &self.live,
-                    Some(&view.scope.session_id),
-                    self.coordinators.get(space),
-                    self.chat_board(space, view.activation_epoch),
-                    now,
-                )
-                .into_iter()
-                .next();
-                let mut row = tasks::task_json(task, reason, false);
-                placement::task(&mut row, &task.runs, &self.live, finished);
-                row
-            })
-            .collect()
+        let reason = tasks::reasons(
+            task,
+            space,
+            &self.live,
+            Some(&view.scope.session_id),
+            self.coordinators.get(space),
+            self.chat_board(space, view.activation_epoch),
+            now,
+        )
+        .into_iter()
+        .next();
+        let mut row = tasks::task_json(task, reason, false);
+        placement::task(&mut row, &task.runs, &self.live, self.tasks.finished(space));
+        row
     }
 
     pub(super) fn snapshot(&self, view: &HostView) -> Value {

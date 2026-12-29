@@ -105,23 +105,15 @@ fn parse(reply: &str) -> Option<Vec<Draft>> {
 /// move a damaged file. Without a match a task counts as changed just now.
 fn changed_at(c: &Context) -> HashMap<(u32, u64), u64> {
     use super::super::super::super::task_list;
-    use std::io::Read;
-    let read = || {
-        let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root).ok()?;
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .ok()?
-            .take(256 * 1024)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        serde_json::from_slice::<task_list::TaskList>(&bytes).ok()
-    };
-    read().map_or_else(HashMap::new, |list| {
-        list.tasks
-            .iter()
-            .map(|t| ((t.id, t.revision), t.updated_at / 1000))
-            .collect()
-    })
+    task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root)
+        .ok()
+        .and_then(|path| task_list::peek(&path).ok())
+        .map_or_else(HashMap::new, |list| {
+            list.tasks
+                .iter()
+                .map(|t| ((t.id, t.revision), t.updated_at / 1000))
+                .collect()
+        })
 }
 
 fn revisions(tasks: &[Value]) -> HashMap<u32, u64> {

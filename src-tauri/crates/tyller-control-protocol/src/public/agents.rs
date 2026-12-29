@@ -1,6 +1,9 @@
 //! Strict validation for the public agent operations exposed to MCP callers.
 
 use serde_json::{Map, Value};
+
+pub mod links;
+
 pub const AGENT_OPS: &[&str] = &[
     "agent_list",
     "agent_status",
@@ -35,7 +38,8 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
         .as_object()
         .ok_or_else(|| vec!["args must be an object".to_owned()])?;
     let fields: &[(&str, usize, bool)] = match op {
-        "agent_list" | "task_list" => &[],
+        "agent_list" => &[],
+        "task_list" => &[("after", 0, false)],
         "agent_status" => &[("name", 64, false)],
         "agent_spawn" => &[
             ("name", 64, false),
@@ -75,6 +79,7 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
             ("note", 0, false),
             ("doneMeans", 0, false),
             ("title", 0, false),
+            ("links", 0, false),
         ],
         "agent_stop" => &[("name", 64, false), ("requestId", 128, false)],
         "task_inbox" => &[],
@@ -122,11 +127,12 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
     for &(key, max, multiline) in fields {
         let optional = match (op, key) {
             // The host answers a missing provider with the names it can use.
-            ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker")
+            ("task_list", "after")
+            | ("agent_spawn", "title" | "provider" | "model" | "task" | "newWorker")
             | ("agent_assign", "title" | "task")
             | ("agent_spawn" | "agent_assign", "placement" | "target" | "doneMeans")
             | ("task_create", "note" | "doneMeans")
-            | ("task_update", "status" | "note" | "doneMeans" | "title")
+            | ("task_update", "status" | "note" | "doneMeans" | "title" | "links")
             | ("task_send", "questionRevision")
             | ("task_report", "artifact" | "state" | "recipient" | "choices" | "suggestedIndex") => {
                 true
@@ -150,16 +156,17 @@ pub fn check(op: &str, args: Value, name: &dyn Fn(&str) -> String) -> Result<Val
         }
     }
     if op == "task_update"
-        && !["status", "note", "doneMeans", "title"]
+        && !["status", "note", "doneMeans", "title", "links"]
             .iter()
             .any(|key| obj.contains_key(*key))
     {
         problems.push(format!(
-            "at least one of {}, {}, {} or {} is required",
+            "at least one of {}, {}, {}, {} or {} is required",
             name("status"),
             name("note"),
             name("doneMeans"),
-            name("title")
+            name("title"),
+            name("links")
         ));
     }
     if op == "task_report" {
@@ -245,7 +252,13 @@ fn clean(
             }
             value.clone()
         }
-        "revision" | "questionRevision" | "suggestedIndex" => positive(0)
+        "links" => links::list(value).ok_or_else(|| {
+            format!(
+                "{called} must be 1 to {} commit hashes, pull request numbers like #12, or https addresses of a commit or pull request",
+                links::MAX_LINKS
+            )
+        })?,
+        "after" | "revision" | "questionRevision" | "suggestedIndex" => positive(0)
             .ok_or_else(|| format!("{called} must be a u32"))?
             .into(),
         "task" => positive(1)

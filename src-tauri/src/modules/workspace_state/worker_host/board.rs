@@ -8,6 +8,9 @@ use super::super::coordinator_bot::{
 use super::super::task_list::{one_line, SetBy, Status, Task as ListTask, REVIEW_NOTE};
 use super::*;
 
+mod cleanup;
+mod transfer;
+
 const MAX_PROGRESS: usize = 160;
 
 /// Orders the replies of one Tyller run. Each is made under the workspace lock,
@@ -37,24 +40,35 @@ pub(super) fn add_window(reply: &mut Value, caller: &Caller, meta: &SpaceMeta) {
     }
 }
 
-/// The two actions of the board, already admitted for this Space.
+/// The actions of the board and of older closed tasks, already admitted for this Space.
 pub(super) fn respond(
     admission: &Admission<'_>,
     host: &mut Workers,
     local_root: bool,
 ) -> Result<Value, String> {
     let view = &admission.view;
-    if let Action::AddTask {
-        request_id,
-        title,
-        note,
-    } = &admission.req.action
-    {
-        return host.add_task(view, request_id, title, note);
+    match &admission.req.action {
+        Action::Board => {
+            let mut reply = host.board(view, local_root)?;
+            add_window(&mut reply, admission.caller, admission.meta);
+            Ok(reply)
+        }
+        Action::ClosedTasks { before } => host.closed_tasks(view, *before),
+        Action::ExportTasks {
+            before,
+            closed_until,
+        } => host.export_tasks(view, *before, *closed_until),
+        Action::ImportTasks { rows, apply } => host.import_tasks(view, rows, *apply),
+        Action::PreviewCleanup { age } => host.preview_cleanup(view, *age),
+        Action::ApplyCleanup { until, digest } => host.apply_cleanup(view, *until, digest),
+        Action::SetCleanup { on } => host.set_cleanup(view, *on),
+        Action::AddTask {
+            request_id,
+            title,
+            note,
+        } => host.add_task(view, request_id, title, note),
+        _ => Err("invalid_request".into()),
     }
-    let mut reply = host.board(view, local_root)?;
-    add_window(&mut reply, admission.caller, admission.meta);
-    Ok(reply)
 }
 
 fn put(row: &mut Value, key: &str, value: Option<impl serde::Serialize>) {
@@ -71,9 +85,10 @@ fn progress(report: Option<&String>) -> Option<String> {
 impl Workers {
     /// The board makes its own rows, so the panel's are not built for it.
     pub(super) fn first_reply(&self, view: &HostView, action: &Action) -> Value {
-        match action {
-            Action::Board | Action::AddTask { .. } => Value::Null,
-            _ => self.snapshot(view),
+        if action.of_board() {
+            Value::Null
+        } else {
+            self.snapshot(view)
         }
     }
 
@@ -88,6 +103,10 @@ impl Workers {
                 Some(reason) => Some(reason.to_owned()),
                 None => self.attention(task, space).map(str::to_owned),
             };
+            let evidence = row["reason"]
+                .as_str()
+                .and_then(|reason| self.evidence(task, reason, view));
+            put(row, "evidence", evidence);
             put(row, "attention", attention);
             put(row, "parentTask", task.parent_task);
             let branch = row["checkout"]["branch"].as_str().map(str::to_owned);
@@ -98,15 +117,93 @@ impl Workers {
             }
         }
         let assign = view.permissions.allows(Permission::Assign);
-        Ok(json!({
+        let mut reply = json!({
             "enabled": true,
             "generation": next_generation(),
             "activationEpoch": view.activation_epoch,
+            "closedMore": self.tasklists.has_older(space),
             "canAdd": local_root && assign,
             "canSetStatus": assign,
             "coordinator": self.coordinator_state(space, view.activation_epoch),
             "tasks": rows,
-        }))
+        });
+        self.put_cleanup(&mut reply, space);
+        Ok(reply)
+    }
+
+    /// Closed tasks that are no longer in the list, with the fields of a list row.
+    pub(super) fn closed_tasks(
+        &self,
+        view: &HostView,
+        before: Option<u32>,
+    ) -> Result<Value, String> {
+        let space = view.scope.space_id.as_str();
+        if self.tasklists.is_blocked(space) {
+            return Err("unavailable".into());
+        }
+        let (tasks, next) = self.tasklists.older(space, before)?;
+        let now = clock();
+        let rows: Vec<Value> = tasks.iter().map(|t| self.task_row(view, t, now)).collect();
+        let mut reply = json!({ "closed": rows });
+        put(&mut reply, "closedNext", next);
+        Ok(reply)
+    }
+
+    /// Which question, proposals or stop requests a task waits on, written as
+    /// `evidenceOf` in TaskSuggestions.tsx does, so one dismissal counts in both
+    /// views. Like the panel, it names a request only to who may decide it.
+    fn evidence(&self, task: &ListTask, reason: &str, view: &HostView) -> Option<String> {
+        let space = view.scope.space_id.as_str();
+        let now = clock();
+        let terminal = self.coordinators.get(space).filter(|c| c.live);
+        let mut ids: Vec<String> = match reason {
+            "question" => task
+                .runs
+                .iter()
+                .filter_map(|id| Some((id, self.live.get(id)?)))
+                .filter(|(_, run)| run.space == space && !run.hidden)
+                .filter(|(_, run)| {
+                    run_status(run) == "question" && !run.to_coordinator(self.directed(run))
+                })
+                .map(|(id, run)| format!("{id}:{}", run.question_revision()))
+                .collect(),
+            "approval"
+                if view.permissions.allows(Permission::Assign)
+                    && view.permissions.allows(Permission::Approve) =>
+            {
+                let open = |board: &delegation::Board| -> Vec<(String, Option<u32>)> {
+                    let proposals = board.proposals.iter().filter(|(_, p)| p.until > now);
+                    proposals
+                        .filter_map(|(id, p)| Some((id.clone(), p.member.as_ref()?.task)))
+                        .collect()
+                };
+                // The panel lists the proposals of one owner at a time, the chat first.
+                let chat = self.chat_board(space, view.activation_epoch).map(open);
+                chat.filter(|found| !found.is_empty())
+                    .or_else(|| terminal.map(|c| open(&c.board)))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(_, of)| *of == Some(task.id))
+                    .map(|(id, _)| id)
+                    .collect()
+            }
+            "stop" if view.permissions.allows(Permission::Stop) => terminal
+                .into_iter()
+                .flat_map(|c| c.stops.iter().map(move |stop| (c.pty, stop)))
+                .filter(|(pty, (_, stop))| {
+                    stop.until > now
+                        && task.runs.contains(&stop.run)
+                        && self
+                            .live
+                            .get(&stop.run)
+                            .is_some_and(|run| stop.matches(run, &view.scope.session_id, *pty))
+                })
+                .map(|(_, (id, _))| id.clone())
+                .collect(),
+            _ => return None,
+        };
+        ids.sort();
+        Some(ids.join(","))
     }
 
     /// Who works, or last worked, on a run of this Space, and how far it is.
@@ -148,7 +245,9 @@ impl Workers {
     pub(super) fn board_state(&self, space: &str, epoch: u64) -> Value {
         json!([
             self.coordinator_state(space, epoch),
-            self.tasklists.is_unsaved(space)
+            self.tasklists.is_unsaved(space),
+            self.tasklists.has_older(space),
+            self.tasklists.cleanup_state(space),
         ])
     }
 

@@ -82,6 +82,11 @@ export function createMine(options: {
   return {
     repo,
     signedOut,
+    /** There is an answer, maybe an empty one. */
+    looked: () => {
+      const here = repo();
+      return here !== undefined && mine().has(nameOf(here));
+    },
     rows: () => {
       const here = repo();
       return (here && mine().get(nameOf(here))?.rows) ?? [];

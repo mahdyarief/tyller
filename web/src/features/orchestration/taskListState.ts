@@ -1,5 +1,6 @@
 import { agentSettings, enabledAgentProfiles } from "@/features/agents";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createOlderTasks } from "./olderTasks";
 import { continueRow, createMinuteClock, DONE_STATES, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
 import { awaitingReview, waitingLabel } from "./waitingLabel";
@@ -47,6 +48,8 @@ export type Entry = {
   kind: "header" | "more" | "task";
   group?: string;
   count?: number;
+  /** The count is only of the tasks read so far. */
+  more?: boolean;
   remaining?: number;
   task?: TaskItem;
 };
@@ -129,7 +132,18 @@ export function createTaskListState(props: TasksPageProps) {
     });
   }
 
-  const liveTasks = () => tasks() ?? [];
+  const olderTasks = createOlderTasks({
+    list: () => session.catalog(),
+    read: (before) => session.send({ ...session.scope, kind: "closedTasks", before }),
+  });
+  /** The list and the older closed tasks read so far; the list counts. */
+  const liveTasks = createMemo(() => {
+    const listed = tasks() ?? [];
+    const older = olderTasks.older();
+    if (!older.length) return listed;
+    const ids = new Set(listed.map((task) => task.id));
+    return [...listed, ...older.filter((task) => !ids.has(task.id))];
+  });
   const byRun = createMemo(() => new Map(session.runs().map(run => [run.runId, run])));
   const taskGroup = (task: TaskItem) => {
     const id = task.runs?.at(-1);
@@ -175,6 +189,7 @@ export function createTaskListState(props: TasksPageProps) {
       keys.push("h:closed");
       for (const task of closed)
         if (closedOpen() || holdsBox(task.id)) keys.push(`t:${task.id}`);
+      if (closedOpen() && olderTasks.hasOlder()) keys.push("m:closed");
     }
     return keys;
   };
@@ -201,6 +216,7 @@ export function createTaskListState(props: TasksPageProps) {
     setClosedOpen,
     setOpened,
     closedTasks,
+    ...olderTasks,
     openGroup,
     setMenuIds,
     hasTaskList,

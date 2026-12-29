@@ -418,3 +418,55 @@ fn a_device_without_view_reads_no_board_from_any_window() {
         assert!(caller.rights(&state, &meta, true).is_err());
     }
 }
+
+#[test]
+fn an_open_request_names_what_it_is_about() {
+    let evidence = |host: &Workers, permissions: Permissions| {
+        let scope = scope("a");
+        let view = HostView {
+            permissions,
+            ..host_view(&scope)
+        };
+        row(&host.board(&view, true).unwrap(), 1)["evidence"].clone()
+    };
+    let none = Permissions::none;
+    let decides = || {
+        none()
+            .allow(Permission::Assign)
+            .allow(Permission::Approve)
+            .allow(Permission::Stop)
+    };
+    let (mut host, _dir) = started();
+    assert_eq!(evidence(&host, decides()), Value::Null, "nothing is open");
+
+    let run = host.live.get_mut("run").unwrap();
+    run.report_state = Some("question".into());
+    run.ask(&json!({"choices": ["A", "B"]}), false);
+    for revision in [3, 4] {
+        host.live.get_mut("run").unwrap().task_revision = revision;
+        // The same as the panel says for this run.
+        let shown = host.snapshot(&host_view(&scope("a")))["runs"][0]["questionRevision"].clone();
+        assert_eq!(shown, revision);
+        assert_eq!(evidence(&host, none()), format!("run:{revision}"));
+    }
+
+    let mut terminal = delegation::tests::coordinator(5, true, 9);
+    let pty = terminal.pty;
+    let run = host.live.get_mut("run").unwrap();
+    run.report_state = None;
+    run.inbox.pending = None;
+    run.coordinator = Some(Owner::Terminal(pty));
+    let stop = delegation::tests::stop_for("run", run, u64::MAX);
+    terminal.stops.insert("stop-1".into(), stop);
+    host.coordinators.insert("a".into(), terminal);
+    assert_eq!(attention(&host).as_deref(), Some("stop"));
+    assert_eq!(evidence(&host, decides()), "stop-1");
+    assert_eq!(evidence(&host, none()), Value::Null);
+
+    let mut chat = delegation::Board::new(bot("a", 5), 5);
+    propose(&mut chat);
+    let id = chat.proposals.keys().next().unwrap().clone();
+    host.bots.insert("a".into(), chat);
+    assert_eq!(evidence(&host, decides()), id);
+    assert_eq!(evidence(&host, none()), Value::Null);
+}

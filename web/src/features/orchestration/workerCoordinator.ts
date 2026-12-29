@@ -114,9 +114,6 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
     }
     return act({ kind: "declineProposals", ids });
   }
-  function clearTasks() {
-    return act({ kind: "clearTasks" });
-  }
   function setTaskStatus(
     task: number,
     revision: number,
@@ -141,7 +138,6 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
     confirmStopRun,
     changeApproval,
     declineProposals,
-    clearTasks,
     setTaskStatus,
     endAllow,
   };
