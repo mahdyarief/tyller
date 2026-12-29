@@ -1,11 +1,37 @@
-//! What the owner wants forgotten goes from every record at once. The copies go
-//! first and the note last: after a failure it is still there to forget again.
+//! A forgotten note goes from memory: the index, the topics and every record of
+//! a tidy run. The chat is the owner's own record and stays as it is.
 use super::*;
-use memory::{fact, normalize, review, Words};
+use memory::{fact, normalize, review};
 use std::collections::BTreeSet;
+
+/// How many forgotten notes are recognized when the bot adds them again.
+const KNOWN: usize = 100;
 
 fn facts(text: &str) -> BTreeSet<&str> {
     text.lines().map(fact).filter(|f| !f.is_empty()).collect()
+}
+
+fn words(text: &str) -> BTreeSet<String> {
+    let words = text.split(|c: char| !c.is_alphanumeric());
+    let words = words.filter(|w| !w.is_empty());
+    words.map(str::to_lowercase).collect()
+}
+
+/// Recognizes a note in any case and punctuation without keeping its words.
+fn mark(note: &str) -> Result<String, String> {
+    let text = note.to_lowercase();
+    let words: Vec<_> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let plain = if words.is_empty() {
+        text.trim().to_owned()
+    } else {
+        words.join(" ")
+    };
+    let mut mark = super::super::super::super::worker_request::fingerprint(plain)?;
+    mark.truncate(16);
+    Ok(mark)
 }
 
 /// The notes that a save takes away for good. A corrected one stays in its undo.
@@ -29,15 +55,24 @@ pub(super) fn gone(old: &Document, text: &str, by: By) -> Result<BTreeSet<String
 }
 
 impl Writer {
+    /// The copies go first and the note last: after a failure it is still there
+    /// to forget again.
     pub(super) fn forget(&mut self, dir: &Path, facts: BTreeSet<String>) -> Result<(), String> {
-        let mut facts = facts;
-        let undos = review::forget(dir, &mut facts)?;
-        let words = Words::new(&facts)?;
-        self.journal.forget(&words, &undos)?;
+        let gone = review::forget(dir, facts)?;
+        for note in &gone {
+            let mark = mark(note)?;
+            self.memory.seen.forgotten.retain(|m| *m != mark);
+            self.memory.seen.forgotten.push(mark);
+        }
+        let over = self.memory.seen.forgotten.len().saturating_sub(KNOWN);
+        self.memory.seen.forgotten.drain(..over);
+        self.memory.persist(dir)?;
         for name in memory::topics(dir)? {
             let doc = Document::load(dir, &name)?;
             let lines = doc.text.lines();
-            let kept: Vec<_> = lines.filter(|line| !words.is(fact(line))).collect();
+            let kept: Vec<_> = lines
+                .filter(|line| !gone.iter().any(|note| review::same(note, line)))
+                .collect();
             if kept.len() < doc.text.lines().count() {
                 let saved = doc.save(dir, &kept.join("\n"))?;
                 if let Some((revision, _)) = self.memory.seen.authors.get_mut(&name) {
@@ -45,41 +80,53 @@ impl Writer {
                 }
             }
         }
-        self.wake.forget(&words);
-        self.wake.save(self)?;
         self.memory.undo = None;
-        // An open chat asks for whole pages again.
-        self.windows = Default::default();
-        if self.active.is_some() {
-            self.memory.forgotten.push(words);
+        Ok(())
+    }
+
+    /// Refuses a forgotten note that the bot adds again, unless the owner's own
+    /// words in this turn hold at least half of it.
+    #[cfg(any(unix, test))]
+    pub(super) fn stays_forgotten(&self, old: &str, new: &str) -> Result<(), String> {
+        let before = facts(old);
+        let owner = words(&self.memory.owner_text);
+        for note in facts(new).difference(&before) {
+            let own = words(note);
+            // An automatic turn can only save what the owner wrote since then.
+            let asked = self.memory.automatic
+                || (!own.is_empty() && own.intersection(&owner).count() * 2 >= own.len());
+            let known = self.memory.seen.forgotten.contains(&mark(note)?);
+            // The request to forget it holds the same words.
+            let now = self.memory.removed.iter().any(|gone| words(gone) == own);
+            if known && (now || !asked) {
+                return Err("memory_forgotten".into());
+            }
         }
         Ok(())
     }
 
-    /// The reply about it may repeat the words. They go when the turn ends.
-    pub(in super::super) fn forget_reply(&mut self) {
-        let words = std::mem::take(&mut self.memory.forgotten);
-        let failed = |w: &Words| self.journal.forget(w, &[]).is_err();
-        self.memory.forgotten = words.into_iter().filter(failed).collect();
-        if !self.memory.forgotten.is_empty() {
-            log::warn!("A forgotten note may still stand in the last reply");
+    /// A note that is saved again counts as wanted again.
+    pub(super) fn wanted(&mut self, text: &str) -> Result<(), String> {
+        for note in facts(text) {
+            let mark = mark(note)?;
+            self.memory.seen.forgotten.retain(|m| *m != mark);
         }
-        self.windows = Default::default();
+        Ok(())
     }
 
     /// A note that is only left in a topic or in the record of a tidy run.
     #[cfg(any(unix, test))]
     pub(super) fn forget_copy(&mut self, dir: &Path, note: &str) -> Result<(), String> {
-        let words = Words::new(&BTreeSet::from([note.to_owned()]))?;
-        let mut known = review::mentions(dir, &words);
+        let mut known = review::mentions(dir, note);
         for name in memory::topics(dir)? {
             let doc = Document::load(dir, &name)?;
-            known |= doc.text.lines().any(|line| words.is(fact(line)));
+            known |= doc.text.lines().any(|line| review::same(note, line));
         }
         if !known {
             return Err(CONFLICT.into());
         }
         self.forget(dir, BTreeSet::from([note.to_owned()]))?;
+        self.memory.removed.insert(note.to_owned());
         let turn = self.active.as_ref().map(|a| a.key.turn.clone());
         let seq = self.journal.page(None)?.records.last().map_or(0, |r| r.seq);
         self.memory.changed = true;

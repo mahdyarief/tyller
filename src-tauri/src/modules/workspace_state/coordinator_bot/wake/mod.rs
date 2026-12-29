@@ -4,7 +4,6 @@ mod answers;
 mod comments;
 pub(in super::super) use comments::bound;
 mod check_back;
-mod forget;
 mod look;
 mod tidy;
 pub(in super::super) use look::look;

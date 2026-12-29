@@ -319,20 +319,3 @@ it("shows a comment without its frame and links it to the task", () => {
   fireEvent.click(screen.getByRole("button", { name: "Comment on task #9 · Export" }));
   expect(openChatTask).toHaveBeenCalledWith(9);
 });
-
-it("drops loaded older pages once a note is forgotten, since they may still name it", () => {
-  const row = (seq: number, item: object) => ({ ...record(seq, ""), item }) as ReturnType<typeof record>;
-  const said = row(1, { kind: "user", text: "Totals are CSV", fingerprint: "f" });
-  const shared = record(2, "ok");
-  const gone = (change: string) =>
-    row(3, { kind: "memoryUpdated", document: "index", fact: "Fact removed", undo: "", first: false, author: "bot", change });
-  const before = { records: [said, shared], nextBefore: null };
-  const page = (change: string) => ({ records: [shared, gone(change)], nextBefore: 2 });
-  expect(latest(before, page("added")).records).toContain(said);
-  const clean = latest(before, page("forgotten"));
-  expect(clean.records).not.toContain(said);
-  expect(clean.nextBefore).toBe(2);
-  // Pages loaded after that are clean already and stay.
-  const loaded = { records: [said, ...clean.records], nextBefore: null };
-  expect(latest(loaded, page("forgotten")).records).toContain(said);
-});

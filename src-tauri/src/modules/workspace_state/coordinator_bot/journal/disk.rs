@@ -270,34 +270,6 @@ impl Disk {
         self.replace(&self.dir.join("index.json"), &serde_json::to_vec(index)?)
     }
 
-    /// Replaces a segment by the same records with other text.
-    pub fn rewrite(
-        &mut self,
-        segment: u64,
-        rows: &[(u64, ChatRecord)],
-    ) -> io::Result<(u64, Vec<(u64, Position)>)> {
-        let mut data = Vec::new();
-        let mut positions = Vec::new();
-        for (first, r) in rows {
-            let line = encode_range(*first, r)?;
-            let (offset, len) = (data.len() as u64, line.len());
-            positions.push((
-                r.seq,
-                Position {
-                    segment,
-                    offset,
-                    len,
-                },
-            ));
-            data.extend(line);
-        }
-        let path = self.path(segment);
-        let old = path.metadata()?.len();
-        self.replace(&path, &data)?;
-        self.bytes = self.bytes.saturating_sub(old) + data.len() as u64;
-        Ok((data.len() as u64, positions))
-    }
-
     // Only neighboring deltas can be folded without moving text past decisions.
     pub fn rotate(&mut self, index: &mut Index) -> io::Result<()> {
         let path = self.path(self.segment);

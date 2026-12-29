@@ -13,10 +13,8 @@ pub(super) const IO: &str = "memory_unavailable";
 const LIMIT: usize = super::MEMORY_BYTES;
 const TOPICS: usize = 16;
 pub(super) const STATE: &str = "memory-state.json";
-mod forget;
 pub(super) mod review;
 mod validate;
-pub use forget::Words;
 pub(super) use validate::{check, fact, normalize, today};
 
 pub(super) fn dir(c: &Context) -> Result<PathBuf, String> {

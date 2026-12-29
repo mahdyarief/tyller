@@ -24,6 +24,9 @@ struct Seen {
     handover_without_memory: Option<u64>,
     #[serde(default)]
     editor_digest: Option<String>,
+    /// Marks of forgotten notes, without their words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    forgotten: Vec<String>,
     #[serde(default)]
     authors: HashMap<String, (String, MemoryAuthor)>,
 }
@@ -53,8 +56,6 @@ pub(super) struct State {
     owner_text: String,
     allowed: bool,
     removed: std::collections::HashSet<String>,
-    /// What this turn made the bot forget. Its reply may still name it.
-    pub(super) forgotten: Vec<memory::Words>,
 }
 
 impl Job {
@@ -259,6 +260,7 @@ impl Writer {
             self.forget(dir, gone)?;
         }
         let new = old.save(dir, text)?;
+        self.wanted(&new.text)?;
         if old.revision == new.revision {
             return Ok(new);
         }
@@ -277,7 +279,7 @@ impl Writer {
             MemoryChange::Undone
         } else if tidied {
             MemoryChange::Tidied
-        } else if forgotten || (removed && added.is_none()) {
+        } else if removed && added.is_none() {
             MemoryChange::Forgotten
         } else if removed || (!index && !old.text.is_empty()) {
             MemoryChange::Corrected
@@ -329,7 +331,6 @@ impl Writer {
             "Change undone".into()
         } else if index {
             added
-                .filter(|_| !forgotten)
                 .map(|l| memory::fact(l).to_owned())
                 .unwrap_or_else(|| "Fact removed".into())
         } else {
@@ -487,6 +488,7 @@ impl Writer {
             }
             lines.join("\n")
         };
+        self.stays_forgotten(&doc.text, &text)?;
         self.save_document(&dir, doc, &text, By::Bot)?;
         Ok(json!({"saved":true}))
     }

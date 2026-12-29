@@ -139,55 +139,58 @@ pub(in super::super) fn record(dir: &Path, run: Run) -> Result<(), String> {
     replace(&dir.join(FILE), &text)
 }
 
-pub(in super::super) fn mentions(dir: &Path, words: &Words) -> bool {
-    let gone = runs(dir)
-        .unwrap_or_default()
-        .into_iter()
-        .flat_map(|r| r.gone);
-    gone.into_iter().any(|(p, _)| words.is(fact(&p.older)))
+/// Whether two lines are the same note, in any case and spacing.
+pub(in super::super) fn same(a: &str, b: &str) -> bool {
+    let plain = |line| {
+        let words: Vec<_> = fact(line).split_whitespace().collect();
+        let text = words.join(" ").to_lowercase();
+        text.trim_end_matches(['.', '!', '?']).to_owned()
+    };
+    plain(a) == plain(b)
+}
+
+pub(in super::super) fn mentions(dir: &Path, note: &str) -> bool {
+    let runs = runs(dir).unwrap_or_default();
+    let mut gone = runs.iter().flat_map(|r| &r.gone);
+    gone.any(|(p, _)| same(note, &p.older))
 }
 
 /// Takes forgotten notes out of every record, with the older notes that went
-/// because of them: those said the same or an earlier version of it. Adds them
-/// to `facts` and returns the runs that have nothing left to undo.
+/// because of them: those said the same or an earlier version of it. Returns
+/// all of them.
 pub(in super::super) fn forget(
     dir: &Path,
-    facts: &mut BTreeSet<String>,
-) -> Result<Vec<String>, String> {
+    mut facts: BTreeSet<String>,
+) -> Result<BTreeSet<String>, String> {
     let file = dir.join(FILE);
     let Ok(mut all) = runs(dir) else {
         // Nobody can tell what a damaged record holds.
-        return disk::remove_file(file)
-            .map(|()| vec![])
-            .map_err(|_| IO.into());
+        disk::remove_file(file).map_err(|_| IO)?;
+        return Ok(facts);
     };
-    let pairs = || all.iter().flat_map(|r| &r.gone).map(|(p, _)| p);
     loop {
-        let words = Words::new(facts)?;
-        let older = pairs().filter(|p| words.is(fact(&p.newer)));
-        let more: Vec<_> = older.map(|p| fact(&p.older).to_owned()).collect();
-        let known = facts.len();
-        facts.extend(more);
-        if facts.len() == known {
+        let known = |line: &str| facts.iter().any(|f| same(f, line));
+        let pairs = all.iter().flat_map(|r| &r.gone);
+        let older = pairs.filter(|(p, _)| known(&p.newer) && !known(&p.older));
+        let more: Vec<_> = older.map(|(p, _)| fact(&p.older).to_owned()).collect();
+        if more.is_empty() {
             break;
         }
+        facts.extend(more);
     }
-    let words = Words::new(facts)?;
-    let mut empty = vec![];
     let mut changed = false;
     for run in &mut all {
         let had = run.gone.len();
-        run.gone
-            .retain(|(p, _)| words.hide(&p.older).is_none() && words.hide(&p.newer).is_none());
+        run.gone.retain(|(p, _)| {
+            let known = |line| facts.iter().any(|f| same(f, line));
+            !known(&p.older) && !known(&p.newer)
+        });
         changed |= run.gone.len() < had;
-        if had > 0 && run.gone.is_empty() {
-            empty.push(run.id.clone());
-        }
     }
     if changed {
         replace(&file, &serde_json::to_string(&all).map_err(|_| IO)?)?;
     }
-    Ok(empty)
+    Ok(facts)
 }
 
 #[cfg(test)]

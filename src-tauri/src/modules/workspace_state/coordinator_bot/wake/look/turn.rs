@@ -60,20 +60,6 @@ fn read(
     }
 }
 
-impl Look {
-    pub(in super::super) fn forget(&mut self, words: &memory::Words) {
-        words.clean(&mut self.focus);
-        if let Some(last) = &mut self.last {
-            words.clean(&mut last.text);
-        }
-        for Offer { offer, .. } in &mut self.offers {
-            for text in [&mut offer.title, &mut offer.why, &mut offer.request] {
-                words.clean(text);
-            }
-        }
-    }
-}
-
 pub(super) fn run(
     slot: &Slot,
     host: &dyn Host,

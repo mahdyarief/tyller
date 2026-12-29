@@ -43,9 +43,6 @@ impl Writer {
             },
             Durability::Sync,
         )?;
-        if !self.memory.forgotten.is_empty() && !matches!(state, TurnState::AwaitingApproval) {
-            self.forget_reply();
-        }
         self.forget_answer(turn)
     }
 }

@@ -37,12 +37,6 @@ pub(in super::super) struct Reminders {
 }
 
 impl Reminders {
-    pub(super) fn forget(&mut self, words: &memory::Words) {
-        for r in self.tasks.values_mut() {
-            words.clean(&mut r.reason);
-        }
-    }
-
     pub(super) fn due(&self) -> Option<u64> {
         let open = self.tasks.values().filter(|r| r.told.is_none());
         open.map(|r| r.due).min()

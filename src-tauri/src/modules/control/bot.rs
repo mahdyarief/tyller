@@ -127,6 +127,7 @@ fn public_error(reason: String) -> String {
         | "request_conflict"
         | "memory_invalid"
         | "memory_conflict"
+        | "memory_forgotten"
         | "memory_secret"
         | "memory_review_required"
         | "memory_unavailable"
