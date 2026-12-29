@@ -176,7 +176,7 @@ it.each([
   expect(container.textContent).toContain(label);
   if (status === "waiting_paste") {
     expect(container.textContent).toContain("Possible trust prompt");
-    fireEvent.click(screen.getByText("Open terminal"));
+    fireEvent.click(screen.getByText("Open tab"));
     expect(focus).toHaveBeenCalledWith(1);
   }
   if (status === "exit" || status === "failed") {
@@ -251,23 +251,24 @@ it("uses only host-confirmed silence and clears the banner on resumed output", (
   flush();
   expect(screen.getByText("Needs check")).toBeTruthy();
   expect(screen.getByText("No terminal output for 2 min. Check the terminal for a prompt.")).toBeTruthy();
-  expect(screen.getByText("Open task").parentElement).toBe(screen.getByText("Open terminal").parentElement);
-  fireEvent.click(screen.getByText("Open terminal"));
+  expect(screen.queryByText("Open task")).toBeNull();
+  fireEvent.click(screen.getByText("Open tab"));
   expect(focus).toHaveBeenCalledWith(7);
   output(undefined);
   flush();
   expect(screen.getByText("Running")).toBeTruthy();
   expect(screen.queryByText(/No terminal output/)).toBeNull();
+  expect(screen.getByText("Open task")).toBeTruthy();
 });
 
-it("keeps Open task beside the finished title without an empty action row", () => {
+it("keeps Open task in the meta line of a finished task", () => {
   const session = {
     props: { openChatTask: vi.fn() }, runs: () => [],
     catalog: () => ({tasks: [{ id: 1, title: "Study", status: "done" }]}),
   } as unknown as WorkerSession;
   const worker = { kind: "worker", run: "", task: "1", summary: "" } as const;
   render(() => <TaskCard session={session} row={{ worker, seq: 1, record: record(1, ""), events: [] }} />);
-  expect(screen.getByText("Open task").parentElement).toBe(screen.getByText("Study").parentElement);
+  expect(screen.getByText("Open task").parentElement).toBe(screen.getByText("Task #1").closest(".agents-task-lines"));
 });
 
 it("shares one clock across visible live cards and releases the last subscription", () => {

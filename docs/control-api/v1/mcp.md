@@ -190,7 +190,7 @@ For `agent_spawn`:
   Quotes and leading `NAME=value` entries work. A leading `PATH=` also decides
   where the program is looked up; its relative entries are ignored.
 - For an agent set to manual briefs, approval opens the agent and the panel
-  shows the brief with a "Copy & open tab" button. The person pastes it; Tyller
+  shows a "Copy prompt" button, and the brief when the card is opened. The person pastes it; Tyller
   never types into the terminal. The wait ends when the person presses Enter
   there after a text about as long as the brief, or with the worker's first
   call.
@@ -336,7 +336,7 @@ is offered for pasting, like the first one, and its terminal goes on.
 A worker whose prompt the person pastes answers `agent_spawn` and `agent_assign`
 with `status: "waiting_paste"`, the whole `prompt` and `advice`. Assigning the same
 task again before the paste replaces that prompt and starts nothing. The task card
-has the prompt with a copy button, and `Mark as reported` for a worker that never
+has the prompt with a copy button, and `Mark as reported` in its More menu for a worker that never
 reports by itself.
 
 A start that failed answers `status: "failed"` with its `task` and says why in

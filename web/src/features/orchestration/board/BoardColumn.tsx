@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 import { ScrollArea } from "@/ui/scroll-area";
 import { createEffect, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { agentName } from "../AgentSelect";
+import { TONES } from "../TaskLines";
 import { TaskLinks } from "../TaskLinks";
 import { formatTaskTime } from "../TaskRowModel";
 import type { OlderCards } from "./boardOlder";
@@ -32,6 +33,7 @@ function Card(props: {
   const run = () => (task().run?.active ? task().run : undefined);
   const quiet = () => (task().attention === "quiet" ? run()?.quietSince : undefined);
   const label = () => cardLabel(task());
+  const note = () => (task().note === run()?.progress ? undefined : task().note);
   const about = createUniqueId();
   const time = () => {
     if (props.opening) return "Opening…";
@@ -56,6 +58,7 @@ function Card(props: {
         type="button"
         class="line-clamp-2 min-w-0 text-left text-xs font-medium break-words text-koma-fg outline-none after:absolute after:inset-0"
         aria-describedby={about}
+        title={note()}
         aria-busy={props.opening ? "true" : undefined}
         onClick={() => props.open(props.card)}
       >
@@ -64,9 +67,6 @@ function Card(props: {
       <div id={about} class="grid min-w-0 gap-1 text-[11px] text-koma-dim">
         <Show when={!props.card.nested && props.card.parent}>
           <p class="truncate">Part of {props.card.parent}</p>
-        </Show>
-        <Show when={task().note && task().note !== run()?.progress}>
-          <p class="line-clamp-2 break-words">{task().note}</p>
         </Show>
         <Show when={run()?.progress}>
           <p class="line-clamp-2 break-words text-koma-fg">
@@ -92,6 +92,13 @@ function Card(props: {
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+            </p>
+          )}
+        </Show>
+        <Show when={note()}>
+          {(text) => (
+            <p class={cn("truncate text-xs", task().attention ? TONES[task().attention === "failed" ? "failed" : "plain"] : "")}>
+              {text()}
             </p>
           )}
         </Show>

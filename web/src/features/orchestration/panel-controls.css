@@ -64,6 +64,23 @@
   align-items: start;
 }
 
+.agents-task-lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 4px;
+  align-items: start;
+}
+
+.agents-task-lines > [data-task-meta]:has(~ [data-task-note]) {
+  grid-column: 1 / -1;
+}
+
+/* The button is taller than its line but adds no height to the card. */
+.agents-task-lines > [data-step] {
+  margin-block: -4px;
+}
+
 .agents-ui article[class~="border-b"] > div:first-child {
   align-items: center;
 }

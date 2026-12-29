@@ -7,13 +7,15 @@ import { OpenCoordinator } from "./coordinatorTab";
 import { pasteHint } from "./PasteText";
 import { startReason } from "./StartWait";
 import type { TaskItemRowProps } from "./TaskItemRow";
-import { taskLiveRun } from "./TaskItemRow";
+import { copyBrief, taskLiveRun } from "./TaskItemRow";
+import type { Step } from "./TaskLines";
 import type { TaskRowData } from "./TaskRowModel";
 import { createMinuteClock, formatTaskTime, isTypingPaste, pasteStateLine, reachNotice, taskAttempts } from "./TaskRowModel";
 import { taskNextAction } from "./taskListState";
+import { askNote } from "./taskReviews";
 import { canFollowUp } from "./WorkerHandoff";
 import type { Run, TaskStatus } from "./WorkerPanel";
-import { waitingLabel, workerOutcome } from "./waitingLabel";
+import { awaitingReview, waitingLabel, workerOutcome } from "./waitingLabel";
 import { quietWorker } from "./workerStatus";
 
 export function createTaskItemRow(props: TaskItemRowProps) {
@@ -173,7 +175,6 @@ export function createTaskItemRow(props: TaskItemRowProps) {
         ?.querySelector<HTMLButtonElement>("[data-back]")
         ?.focus({ preventScroll: true });
   });
-  const [resultOpen, setResultOpen] = createSignal(true);
   const [writing, setWriting] = createSignal<string>();
   const asking = () => {
     const run = newest();
@@ -198,10 +199,6 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     return status !== "done" && status !== "canceled" && (!reason || reason === "brief") &&
       run?.status === "waiting_paste" && !isTypingPaste(run);
   };
-  // Freebuff's card has one button; the others are in its menu.
-  createEffect(waitingBrief, (waiting) => {
-    if (waiting) props.onOpen?.();
-  });
   const stopTarget = () => {
     const pending = session.confirmStop();
     if (!pending) return undefined;
@@ -280,22 +277,69 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   };
   /** The one thing to do for a task that waits for the person and asks nothing. */
   const openChat = useContext(OpenCoordinator);
-  const nextStep = (): { label: string; why?: string; run: () => void } | undefined => {
-    const { status, reason } = task();
-    if ((status !== "waiting" && status !== "needs_you") || reason || asking() || waitingBrief() || newest()?.canReport) return;
-    if (newest()?.recipient === "coordinator" || session.continuing()?.row === `task:${task().id}`) return;
-    if (canContinue()) return {
-      label: continueLabel(),
-      why: newest()?.canRetry || task().reuse ? undefined : "No idle worker",
-      run: () => props.onContinue?.(rowData()),
-    };
-    const tab = openTabId();
-    if (tab !== undefined) return { label: "Open tab", run: () => session.focus(tab) };
+  const nextStep = (): Step | undefined => {
+    const { status, reason, reuse } = task();
+    if ((status !== "waiting" && status !== "needs_you") || reason || asking() || newest()?.canReport) return;
+    if (newest()?.recipient === "coordinator") return;
+    if (canContinue()) {
+      const run = () => props.onContinue?.(rowData());
+      if (newest()?.canRetry) return { label: "Retry", name: continueLabel(), run };
+      const why = reuse ? `With ${reuse.name} · idle` : "With a new worker · no idle worker";
+      return { label: "Continue", name: continueLabel(), why, run };
+    }
     const chat = openChat();
-    return chat && { label: "Open Coordinator", run: chat };
+    return openTab(openTabId()) ?? (chat && { label: "Open Coordinator", run: chat });
   };
-  /** The row has its one main action, so every other control is in More. */
-  const primary = () => props.review ? !!props.review.ask : !!nextStep();
+  const openTab = (tab: number | undefined, why?: string): Step | undefined =>
+    tab === undefined ? undefined : { label: "Open tab", why, run: () => session.focus(tab) };
+  /** A worker the person gave its prompt may never report, so the person can. */
+  const byHand = () => {
+    const run = newest();
+    return !closed() && run && (run.byHand || run.canReport) && run.status !== "waiting_paste" ? run : undefined;
+  };
+  /** The card's one action. Every other control is in More. */
+  const step = createMemo((): Step | undefined => {
+    const { review } = props;
+    const run = newest();
+    if (waiting(task()) || session.continuing()?.row === `task:${task().id}`) return;
+    if (review?.ask) return {
+      label: review.label ?? "Review", name: review.name ?? "Review with Coordinator", busy: review.busy, run: review.ask,
+    };
+    if (startReason(run, task())) return openTab(run?.tabId);
+    if (run && waitingBrief()) {
+      if (!run.brief || run.tabId === undefined) return openTab(run.tabId);
+      // An open card has the prompt with its own copy button.
+      return props.opened ? undefined : {
+        label: "Copy prompt", name: "Copy prompt and open tab", run: () => copyBrief(run, session.focus, setNotCopied),
+      };
+    }
+    if (quiet()) return openTab(run?.tabId, "No recent terminal output");
+    const next = (review ? undefined : nextStep()) ?? openTab(nextAction()?.tab);
+    if (next) return next;
+    if (run && (props.opened || byHand())) return openTab(run.tabId);
+    return nextAction()?.review && !review && !props.opened ? { label: "View result", run: reviewResult } : undefined;
+  });
+  /** Why the card is here, the most telling reason first. Only an open card shows them all. */
+  const reasons = createMemo(() => {
+    if (waiting(task())) return [];
+    const run = newest();
+    const held = props.review?.note;
+    const note = held && awaitingReview(task()) ? "" : noteText();
+    const failed = accent() === "failed";
+    const ask = props.asked;
+    const hand = byHand()?.canReport && !props.review &&
+      `${run?.provider ? agentName(run.provider) : "This agent"} may not report by itself. When it is finished, choose Mark as reported in More.`;
+    const next = nextAction()?.text;
+    const rest = held || step()?.why || (!props.review && nextStep()) || (next === "Waiting for worker" && !props.opened) ? "" : next;
+    const all = [
+      startReason(run, task()),
+      failed && note,
+      ask && askNote(ask, session.runs().find((item) => item.runId === ask.run), now()),
+      held, hand, note, step()?.why, rest,
+    ];
+    return [...new Set(all.filter((text): text is string => !!text))];
+  });
+  const canCancel = () => session.catalog()?.canSetStatus === true && !closed() && !cancelBlocked();
   const [telling, setTelling] = createSignal(false);
   const canTell = () => !!props.tell && !waiting(task()) && !writes() && !asking();
   function endTelling() {
@@ -304,7 +348,8 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   }
   const hasActions = () =>
     canTell() ||
-    (primary() && showViewResult()) ||
+    canCancel() ||
+    showsResult() ||
     openTabId() !== undefined ||
     !!stopRun() ||
     !!newest()?.canTakeover ||
@@ -320,6 +365,11 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const ended = lastFinished();
     return !!ended && (!!ended.report || !!ended.artifact);
   };
+
+  const showsResult = () => !props.opened && showViewResult() && step()?.label !== "View result";
+  function reviewResult() {
+    props.onOpen?.();
+  }
 
   const [statusMenuOpen, setStatusMenuOpen] = createSignal(false);
   const [moreMenuOpen, setMoreMenuOpen] = createSignal(false);
@@ -344,7 +394,6 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     title,
     meta,
     hasActions,
-    primary,
     telling,
     setTelling,
     canTell,
@@ -373,19 +422,12 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     provider: () => (newest() ?? lastFinished())?.provider,
     pill,
     quiet,
-    nextAction,
-    nextStep,
     continueLabel,
-    focusDecision() {
-      const tab = nextAction()?.tab;
-      if (tab != null) session.focus(tab);
-    },
-    reviewResult() {
-      setResultOpen(true);
-      props.onOpen?.();
-    },
-    /** In the note's own line, so the reason adds no height next to the button. */
-    noteText: () => [props.review ? undefined : nextStep()?.why, noteText()].filter(Boolean).join(" · "),
+    reviewResult,
+    showsResult,
+    canCancel,
+    step,
+    reasons,
     writing,
     asking,
     notCopied,
@@ -393,13 +435,10 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     confirmCancel,
     setAsk,
     stopTarget,
-    resultOpen,
     reportText,
     artifactPath,
     lastFinished,
     waitingBrief,
-    showViewResult,
-    setResultOpen,
     reach,
   };
 }
