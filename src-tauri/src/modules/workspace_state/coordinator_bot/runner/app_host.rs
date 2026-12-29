@@ -162,6 +162,7 @@ impl Host for AppHandle {
         chat_state::follow(self, space);
     }
     fn settled(&self, space: &SpaceKey) {
+        super::super::super::usage::record_chat(self, space);
         chat_state::follow(self, space);
     }
 }

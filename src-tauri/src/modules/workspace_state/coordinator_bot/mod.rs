@@ -28,6 +28,7 @@ mod memory;
 mod reply_stats;
 mod triggers;
 pub use contract::*;
+pub(super) use journal::spent;
 pub use reply_stats::ReplyStats;
 
 /// Same bounded, validated index as a bot turn. Never expose the journal

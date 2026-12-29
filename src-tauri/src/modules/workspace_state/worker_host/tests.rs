@@ -553,6 +553,16 @@ fn pre_start_failure_restores_pending_for_retry() {
     assert_eq!(ticket.begin_approval(), Ok(false));
 }
 
+/// One run whose agent works in `folder`.
+pub(in super::super) fn working_in(space: &str, pty: u32, folder: &str) -> Workers {
+    let mut host = Workers::default();
+    let mut run = live(space);
+    run.pty = pty;
+    run.talk = continuation::Talk::new(folder, crate::modules::pty::worker::Ended::fake(false));
+    host.live.insert("run".into(), run);
+    host
+}
+
 pub(super) fn live(space: &str) -> Live {
     Live {
         retry_of: None,

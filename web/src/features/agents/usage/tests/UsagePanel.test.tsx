@@ -239,6 +239,38 @@ it("keeps client name, version and login state on one line", async () => {
   expect(line.textContent).not.toContain("Not installed");
 });
 
+it("shows Coordinator replies from just after local midnight and filters by them", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 30, 2, 17).getTime());
+  const { view } = setup(
+    snapshot({
+      rows: [
+        row({ workerName: "Builder" }),
+        row({
+          at: new Date(2026, 11, 30, 0, 47).getTime(),
+          provider: "codex",
+          session: "coordinator:codex",
+          worker: "coordinator",
+          workerName: "Coordinator",
+          model: "",
+          input: 80_000,
+          output: 300,
+          cacheRead: 6000,
+          cacheWrite: 0,
+          costMicros: null,
+        }),
+      ],
+    }),
+  );
+  await waitFor(() => expect(view.getAllByRole("listitem")).toHaveLength(2));
+  await choose(view, "Worker", "Coordinator");
+  await waitFor(() => expect(view.getAllByRole("listitem")).toHaveLength(1));
+  const text = view.getByRole("listitem").textContent;
+  expect(text).toContain("Coordinator");
+  expect(text).toContain("86.3K tokens · 1 message");
+  expect(view.container.textContent).toContain("without a price");
+});
+
 it("filters rows by provider, model, session, worker and local date range", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 5, 15, 12).getTime());

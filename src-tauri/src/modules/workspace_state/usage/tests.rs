@@ -83,6 +83,7 @@ fn test_binding(provider: &str, session: &str, worker: Option<&str>) -> Binding 
         session: session.into(),
         worker: worker.map(str::to_string),
         worker_name: None,
+        folder: None,
         host: None,
         pane: None,
         shared: false,
@@ -435,6 +436,9 @@ fn profile_change_has_no_trustworthy_key_so_no_field_is_invented() {
     assert_eq!(bindings[0].provider, "claude");
     assert_eq!(bindings[0].session, "sess-a");
 }
+
+#[path = "chat_tests.rs"]
+mod chat_tests;
 
 const S1: &str = "12345678-1234-1234-1234-123456789abc";
 const S2: &str = "12345678-1234-1234-1234-123456789abd";
