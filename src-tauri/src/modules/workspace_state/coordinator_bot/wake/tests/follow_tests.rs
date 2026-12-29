@@ -1,4 +1,5 @@
 use super::*;
+mod owner;
 fn event(w: &mut Writer, c: &Context, kind: &str, permit: bool) {
     let mut events = events::Inbox::default();
     let owner = Owner::Bot(c.space.clone(), c.activation);

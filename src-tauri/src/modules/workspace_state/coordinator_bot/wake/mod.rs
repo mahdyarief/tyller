@@ -48,6 +48,7 @@ pub(super) fn finish(
 }
 pub(in super::super::super) mod delegation;
 mod follow;
+pub(crate) use follow::OWNER;
 mod reconcile;
 mod review;
 #[cfg(target_os = "linux")]
@@ -57,7 +58,7 @@ mod access_tests;
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 enum Principal {
     Desktop(String),
     Device(String, u64),

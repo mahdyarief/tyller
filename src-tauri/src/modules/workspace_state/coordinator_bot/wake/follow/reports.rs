@@ -7,10 +7,11 @@ fn runs(book: &delegation::Book, id: u32) -> usize {
 
 /// The reports that ask for a decision. Progress does not.
 pub(in super::super) fn reviewable(summary: &str) -> bool {
-    matches!(
-        summary.split(" · ").nth(1),
-        Some("done" | "failed" | "question" | "exited")
-    )
+    !summary.starts_with(OWNER)
+        && matches!(
+            summary.split(" · ").nth(1),
+            Some("done" | "failed" | "question" | "exited")
+        )
 }
 
 impl Review {
@@ -58,19 +59,21 @@ impl Writer {
         let follow = &mut self.wake.follow;
         for record in &records {
             follow.checked = follow.checked.max(record.seq);
-            for (&id, r) in &mut follow.tasks {
+            for (&id, r) in follow.tasks.iter_mut().filter(|(_, r)| r.asked == 0) {
                 r.settle(id, record);
             }
         }
         for (&id, r) in &mut follow.tasks {
-            if r.runs.is_some_and(|before| runs(&book, id) > before) {
+            if r.asked > 0 {
+                r.runs = Some(runs(&book, id));
+            } else if r.runs.is_some_and(|before| runs(&book, id) > before) {
                 r.pending = false;
             }
         }
         Ok(())
     }
 
-    fn since(&self, cursor: u64) -> Result<Vec<ChatRecord>, String> {
+    pub(super) fn since(&self, cursor: u64) -> Result<Vec<ChatRecord>, String> {
         let mut before = None;
         let mut records = vec![];
         loop {
@@ -132,20 +135,21 @@ impl Writer {
             let answered = r.since > 0 && record.seq > r.since;
             if r.stopped
                 || book.stopped.contains(&id)
-                || record.seq <= r.seq
+                || (record.seq <= r.seq && r.asked == 0)
                 || (r.run == run && !answered && (r.terminal || r.last == digest))
             {
                 continue;
             }
             r.last = digest;
             r.terminal = !matches!(summary.split(" · ").nth(1), Some("question"));
-            r.seq = record.seq;
+            r.reopen(record.seq);
+            r.report = record.seq;
+            if r.asked == 0 {
+                r.by = None;
+            }
             r.run = run;
             r.since = 0;
             r.runs = Some(runs(&book, id));
-            r.pending = true;
-            r.fresh = true;
-            r.why = None;
             r.grouped = grouped;
             self.wake.follow.checked = self.wake.follow.checked.min(record.seq);
             found = true;

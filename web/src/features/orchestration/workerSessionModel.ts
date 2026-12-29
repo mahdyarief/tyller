@@ -169,6 +169,8 @@ export type Run = {
   canStop?: boolean;
   role?: string | null;
   canSend?: boolean;
+  /** It has reported, so it reads no messages until its next task. */
+  settled?: boolean;
   /** Freebuff: only a person writes to it, in its own tab. */
   byHand?: boolean;
   startedAt?: number;

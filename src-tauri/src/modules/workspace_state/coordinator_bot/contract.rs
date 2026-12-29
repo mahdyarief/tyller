@@ -60,6 +60,7 @@ pub enum ChatAction {
         edit: PolicyEdit,
     },
     Look(LookRequest),
+    InstructTask(Instruction),
     Snapshot {},
     Updates {
         cursor: String,
