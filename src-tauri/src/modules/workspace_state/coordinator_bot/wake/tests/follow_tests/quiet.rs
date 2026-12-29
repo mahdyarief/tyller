@@ -33,10 +33,10 @@ fn a_review_without_a_word_is_no_failure_but_a_cut_one_is() {
                 failed
             };
             assert_eq!(turns(&w), [expected]);
-            // Nothing was decided, so the report is still named, once.
+            // Nothing was decided, so the report stays open. Nobody has to start it.
             assert_eq!(pending(&w), 1);
             let open = |line: &&String| line.contains("still needs a review");
-            assert_eq!(notices(&w).iter().filter(open).count(), 1);
+            assert_eq!(notices(&w).iter().filter(open).count(), 0);
             assert_eq!(h.starts.load(SeqCst), 1);
         }
     }

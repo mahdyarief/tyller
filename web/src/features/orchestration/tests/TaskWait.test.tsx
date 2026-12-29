@@ -42,8 +42,9 @@ it.each([
   ["a reminder beside a check", { ...on, reminders: [{ ...hint, checkBack: false }, hint] }, /The Coordinator checks it .* Tyller reminds you /],
   ["a reminder", { reminders: [{ ...hint, checkBack: false }] }, /Tyller reminds you .*\d:\d\d/],
   ["an open request", { follow: { asked: [{ task: 5, state: "read" }], pending: [] } }, /answer from its worker/],
-  ["a review", { follow: { asked: [], pending: [{ task: 5, waiting: true }] } }, /checks the report next/],
-  ["a held review", { follow: { asked: [], pending: [{ task: 5, reason: "Hourly limit reached" }] } }, /waits for you\. Hourly limit reached/],
+  ["a review", { follow: { asked: [], pending: [{ task: 5, waiting: true }] } }, /Coordinator reviews it next/],
+  ["a held review", { follow: { asked: [], pending: [{ task: 5, waiting: true, reason: "Hourly limit reached, it goes on in about 5 min" }] } }, /reviews it by itself\. Hourly limit reached, it goes on in about 5 min\./],
+  ["a silent worker", { ...on, follow: { enabled: true, asked: [{ task: 5, state: "read", late: true }], pending: [] }, reminders: [{ ...hint, told: 9 }] }, /The Coordinator checks it now/],
 ])("names what ends the wait: %s", async (_, wake, line) => {
   expect(await shown({}, wake)).toMatch(line);
 });

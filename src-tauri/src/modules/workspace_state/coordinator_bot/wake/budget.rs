@@ -21,6 +21,14 @@ pub(super) fn now() -> u64 {
     time
 }
 
+/// Why something waits and when it goes on, in words for the person.
+pub(super) fn wait(why: &str, end: u64, time: u64) -> String {
+    match end.saturating_sub(time).div_ceil(60) {
+        0 => format!("{why}, it goes on now"),
+        left => format!("{why}, it goes on in about {left} min"),
+    }
+}
+
 impl State {
     pub(super) fn used(&self, time: u64, window: u64) -> u32 {
         self.spent
@@ -62,6 +70,13 @@ impl State {
     /// Automatic turns wait for a limit, not for a person.
     pub(super) fn waits_for_room(&self) -> bool {
         matches!(self.paused.as_deref(), Some(DAILY | HOURLY))
+    }
+
+    /// Why automatic turns are paused, with the end when it has one.
+    pub(super) fn pause_text(&self, time: u64) -> Option<String> {
+        let why = self.paused.as_ref()?;
+        let end = self.room_at(why, time);
+        Some(end.map_or_else(|| why.clone(), |end| wait(why, end, time)))
     }
 
     /// Goes on by itself once the limit has room. Tells whether it did.

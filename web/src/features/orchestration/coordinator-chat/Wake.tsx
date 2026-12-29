@@ -43,9 +43,10 @@ export function WakeSettings(props: {
   const status = () => props.status;
   const disabled = () => busy() || props.disabled;
   const mode = () => {
-    if (status().paused) return "Paused. Reports wait for you.";
-    if (!status().enabled && !status().follow?.enabled) return "Off. Reports wait for you.";
-    if (!left()) return "No turns left. Reports wait for you.";
+    if (status().paused?.endsWith("limit reached")) return "Paused until the limit has room, then it goes on by itself.";
+    if (status().paused) return "Paused. Tyller asks you about open work.";
+    if (!status().enabled && !status().follow?.enabled) return "Off. Tyller asks you about open work.";
+    if (!left()) return "No turns left. Reports wait until there is room.";
     return status().enabled ? "Reports are reviewed together in one turn." : "Each report gets its own review.";
   };
   const turns = () => {

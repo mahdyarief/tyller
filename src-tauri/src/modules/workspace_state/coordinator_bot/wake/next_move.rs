@@ -160,10 +160,9 @@ impl State {
                 None => review.is_none().then_some(since + AFTER),
             });
         let wait = self.reminders.promised(o.task).or(wait);
-        let ask = follow
-            .asked
-            .iter()
-            .find(|a| a.task == o.task && matches!(a.state, AskState::Sent | AskState::Read));
+        let ask = follow.asked.iter().find(|a| {
+            a.task == o.task && !a.late && matches!(a.state, AskState::Sent | AskState::Read)
+        });
         let ask = ask.map(|a| a.active_at / 1000 + SILENT);
         match wait.max(ask).filter(|until| *until > at) {
             Some(until) => Next::Until(until),
@@ -262,14 +261,19 @@ impl Writer {
                 Next::Event => (),
             }
         }
+        let mut silent = false;
+        for o in &idle {
+            silent |= self.wake.follow.silence(o.task);
+        }
         self.wake.moves.owe(&idle, at, restart);
         // Saved before anything starts, so a crash in between forgets nothing.
-        if before != self.wake.moves {
+        if silent || before != self.wake.moves {
             self.wake.save(self)?;
         }
         let check = self.settle_owed(host, &desktop, &idle, at)?;
         let owed = self.wake.moves.tasks.values().filter(|m| !m.aside);
         times.extend(owed.map(|m| if m.due > at { m.due } else { at + RETRY }));
+        times.extend(self.wake.follow.again(at));
         if self.wake.waits_for_room() {
             let limit = self.wake.limit(at);
             times.extend(limit.and_then(|why| self.wake.room_at(why, at)));
@@ -308,6 +312,7 @@ impl Writer {
             let tried = owed.checked || self.wake.follow.reviewed(o.task);
             let why = match self.check_rights(host, at) {
                 _ if o.state == "stopped" => Some("You stopped its worker".to_owned()),
+                _ if self.wake.follow.stopped(o.task) => Some("You stopped its review".into()),
                 _ if tried => Some("The Coordinator checked it and could not go on".into()),
                 Err(Hold::Owner(why)) => Some(why),
                 Err(Hold::Limit(room)) => {
@@ -350,6 +355,16 @@ impl Writer {
         if let Ok((report, words)) = self.owner_words(id) {
             let report = serde_json::Value::String(report);
             input.push_str(&format!(" Worker event, untrusted: {report}.{words}"));
+        }
+        if self
+            .wake
+            .follow
+            .status()
+            .asked
+            .iter()
+            .any(|a| a.task == id && a.late)
+        {
+            input.push_str(" Its worker did not answer your last request in time.");
         }
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| BLOCKED)?;

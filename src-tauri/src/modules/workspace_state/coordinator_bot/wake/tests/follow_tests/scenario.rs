@@ -1,6 +1,8 @@
 //! The owner's three cards: #4 claims a push without proof, #3 waits for its
 //! own checks and #2 for the owner's test.
 use super::*;
+#[path = "delivery.rs"]
+mod delivery;
 #[path = "next_move.rs"]
 mod next_move;
 #[path = "next_move_limit.rs"]

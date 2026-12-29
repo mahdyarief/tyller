@@ -38,7 +38,7 @@ impl State {
         let hold = |task, kind| Hold { task, kind };
         let asks = self.follow.status().asked.into_iter();
         let asks = asks
-            .filter(|ask| matches!(ask.state, AskState::Sent | AskState::Read))
+            .filter(|ask| matches!(ask.state, AskState::Sent | AskState::Read) && !ask.late)
             .map(|ask| hold(ask.task, HoldKind::Ask));
         let set = self.reminders.status().into_iter();
         let set = set
@@ -105,7 +105,10 @@ impl State {
         let time = now();
         let ago = |at: u64| time.saturating_sub(at) / 60;
         let reviews = self.reviews();
-        let held = reviews.pending.iter().filter(|r| !r.waiting);
+        let held = reviews
+            .pending
+            .iter()
+            .filter(|r| !r.waiting || r.reason.is_some());
         let held = held
             .filter(|r| !r.reviewing)
             .map(|r| json!({"task":r.task,"reviewHeld":r.reason.as_deref().unwrap_or("unknown")}));

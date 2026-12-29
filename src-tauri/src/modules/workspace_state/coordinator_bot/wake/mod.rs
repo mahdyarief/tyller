@@ -162,13 +162,13 @@ impl State {
     fn reviews(&self) -> FollowStatus {
         let mut follow = self.follow.status();
         let held = if self.owner.is_some() {
-            self.paused.clone()
+            self.pause_text(now())
         } else {
             self.follow.off.then(|| follow::OFF.into())
         };
         if held.is_some() {
             for r in follow.pending.iter_mut().filter(|r| r.waiting) {
-                r.waiting = false;
+                r.waiting = self.owner.is_some() && self.waits_for_room();
                 r.reason.clone_from(&held);
             }
         }
@@ -372,7 +372,8 @@ impl Writer {
     fn pause(&mut self, reason: &str) -> Result<(), String> {
         self.wake.paused = Some(reason.into());
         self.wake.save(self)?;
-        self.notice(format!("Automatic turns paused · {reason}"))
+        let why = self.wake.pause_text(now()).unwrap_or_default();
+        self.notice(format!("Automatic turns paused · {why}"))
     }
     pub(super) fn configure(
         &mut self,

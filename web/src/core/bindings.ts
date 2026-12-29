@@ -5208,6 +5208,8 @@ export type WorkerAsk = {
 	state: AskState,
 	sentAt: number,
 	activeAt: number,
+	/**  It took too long, so the Coordinator goes on without the answer. */
+	late: boolean,
 };
 
 export type WorkspaceCommand = WorkspaceCommand_Serialize | WorkspaceCommand_Deserialize;

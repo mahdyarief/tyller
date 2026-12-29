@@ -72,7 +72,8 @@ impl Writer {
             return vec![];
         };
         let next = self.wake.follow.ready();
-        let coming = |id| self.wake.paused.is_none() && next.iter().any(|(task, _)| *task == id);
+        let runs = self.wake.paused.is_none() || self.wake.waits_for_room();
+        let coming = |id| runs && next.iter().any(|(task, _)| *task == id);
         let lost = |t: &&serde_json::Value| {
             t["note"] == LOST_NOTE && t["status"] == "waiting" && t["next"] == "coordinator"
         };
@@ -139,6 +140,7 @@ impl Writer {
     ) -> Result<delegation::Book, String> {
         // A turn that ended during an approval never reached its transition.
         self.wake.follow.active = None;
+        let mut found = self.wake.follow.take_back();
         let book = delegation::load(&self.workspace, &self.space, self.change.activation_epoch)?;
         if book.runs.is_empty() {
             return Ok(book);
@@ -150,7 +152,6 @@ impl Writer {
             cursor = cursor.max(self.wake.cursor);
         }
         self.wake.follow.cursor = cursor;
-        let mut found = false;
         for record in self.since(cursor)? {
             self.wake.follow.cursor = record.seq;
             if record.source != "worker" || record.turn.is_some() {

@@ -2,6 +2,7 @@
 //! admission book, never from a report, current viewer or running engine.
 use super::*;
 mod hold;
+mod offer;
 mod outstanding;
 mod owner;
 mod reports;
@@ -9,9 +10,9 @@ pub(crate) use owner::OWNER;
 pub(super) use reports::reviewable;
 
 const CAP: u32 = 3;
+const STOPPED: &str = "You stopped its review";
+const CAPPED: &str = "Three automatic reviews left it open";
 pub(super) const OFF: &str = "Automatic reviews were off";
-const NOT_STARTED: &str = "The review could not start";
-const RETRY: &str = "Use Continue with Coordinator to review it now";
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Follow {
     pub(super) off: bool,
@@ -58,9 +59,13 @@ struct Review {
     /// Why this report got no automatic review.
     #[serde(default)]
     why: Option<String>,
-    /// When the limit in `why` has room again, in Unix seconds.
+    /// When the report is offered again by itself, in Unix seconds.
     #[serde(default)]
     until: Option<u64>,
+    /// The turn that took this report and has not run yet, with the newest event it
+    /// got. Taken is not reviewed: when the turn never runs, the report is offered again.
+    #[serde(default)]
+    admitted: Option<(String, u64)>,
     /// The worker report under review. `seq` can be a later owner message.
     #[serde(default)]
     report: u64,
@@ -92,7 +97,7 @@ impl Follow {
                         .as_ref()
                         .is_some_and(|a| a.tasks.contains(&task)),
                     paused: r.count >= CAP,
-                    waiting: r.fresh && r.count < CAP,
+                    waiting: (r.fresh || r.admitted.is_some()) && r.count < CAP,
                     reason: r.reason(now()).or_else(|| {
                         (!r.fresh && r.count > 0).then(|| "The last review left it open".into())
                     }),
@@ -122,6 +127,7 @@ impl Follow {
         for (&id, r) in &mut self.tasks {
             if r.pending && r.fresh && r.count >= CAP {
                 r.fresh = false;
+                r.why = Some(CAPPED.into());
                 held.push(id);
             }
         }
@@ -132,9 +138,7 @@ impl Follow {
     pub(super) fn admit(&mut self, turn: &str, tasks: Vec<u32>) {
         for id in &tasks {
             if let Some(r) = self.tasks.get_mut(id) {
-                r.fresh = false;
-                r.asked = 0;
-                r.count += 1;
+                r.admit(turn);
             }
         }
         self.active = (!tasks.is_empty()).then(|| Active {
@@ -189,7 +193,14 @@ impl Writer {
             TurnState::Running => {
                 // Saved first, so a restart in the middle can still tell why.
                 self.explain(&active.tasks, "The last review was interrupted");
-                if active.charge {
+                let automatic = active.charge || active.grouped;
+                let mut first = false;
+                for id in &active.tasks {
+                    let review = self.wake.follow.tasks.get_mut(id);
+                    first |= review.is_some_and(|r| r.consume(turn, automatic));
+                }
+                // One that goes on after a restart was charged before.
+                if active.charge && first {
                     let at = now();
                     self.wake.spend(at);
                 }
@@ -215,26 +226,24 @@ impl Writer {
         let mut open = vec![];
         for id in active.tasks {
             let r = self.wake.follow.tasks.get_mut(&id).ok_or(STALE)?;
-            if r.asked > 0 {
+            let ran = r.admitted.take().is_none();
+            if !ran && !stopped {
+                r.postpone(now());
+            } else if r.asked > 0 {
                 // The owner wrote again during this turn. The next one answers.
             } else if stopped {
                 r.pending = false;
                 // One Stop on a combined turn does not mute every task in it.
                 r.stopped |= !active.grouped;
-                open.push(id);
-            } else if r.pending {
+                r.why = Some(STOPPED.into());
                 open.push(id);
             }
         }
         self.wake.save(self)?;
         for id in open {
-            let notice = if stopped {
-                let next = if active.grouped { "" } else { "not " };
-                format!("You stopped the review of task #{id}. A new report on it is {next}reviewed automatically")
-            } else {
-                format!("Task #{id} still needs a review. {why}. {RETRY}")
-            };
-            self.notice(notice)?;
+            // Any other open report needs no word here: `next_move` goes on with it.
+            let next = if active.grouped { "" } else { "not " };
+            self.notice(format!("You stopped the review of task #{id}. A new report on it is {next}reviewed automatically"))?;
         }
         Ok(())
     }
@@ -290,7 +299,7 @@ impl Writer {
                 .runs
                 .get(&review.run)
                 .is_none_or(|(task, _)| *task != id)
-            || (automatic && (follow.off || self.wake.limit(now()).is_some()))
+            || (automatic && follow.off)
         {
             return Err(STALE.into());
         }
@@ -300,6 +309,11 @@ impl Writer {
     pub(in super::super) fn resume_follow(&mut self, job: &Job) {
         let check = self.wake.moves.owns(&job.key.turn);
         if let Some((task, _)) = job.review.as_ref().filter(|_| !check) {
+            let review = self.wake.follow.tasks.get_mut(task);
+            // The crash can have come before the save of its admission.
+            if let Some(r) = review.filter(|_| !job.continuing) {
+                r.admit(&job.key.turn);
+            }
             self.wake.follow.active = Some(Active {
                 turn: job.key.turn.clone(),
                 tasks: vec![*task],
@@ -360,7 +374,7 @@ impl Writer {
         job.review = Some((id, run));
         job.input = input;
         if let Some(r) = self.wake.follow.tasks.get_mut(&id) {
-            r.asked = 0;
+            r.admit(&turn);
         }
         self.wake.follow.active = Some(Active {
             turn,
@@ -389,7 +403,6 @@ impl Writer {
             .filter(|r| r.pending && r.seq == seq)
             .ok_or(STALE)?;
         r.count = 0;
-        r.fresh = false;
         r.why = None;
         self.launch_review(host, c, task, false)?;
         Ok((
@@ -398,83 +411,5 @@ impl Writer {
             },
             true,
         ))
-    }
-
-    /// Who an automatic review of this report runs as, or why it needs a person.
-    /// A device that started the worker reviews with its own rights only. Any other
-    /// worker was started on the desktop or by its default, so the desktop reviews.
-    fn ready_review(
-        &self,
-        host: &dyn Host,
-        book: &delegation::Book,
-        r: &Review,
-    ) -> Result<Context, &'static str> {
-        // Turning automatic turns off must not start one for an older report.
-        if self.wake.follow.off || r.grouped {
-            return Err(OFF);
-        }
-        if r.count >= CAP {
-            return Err("Three automatic reviews left it open");
-        }
-        if let Some(limit) = self.wake.limit(now()) {
-            return Err(limit);
-        }
-        let denied = "No permission for an automatic review";
-        let (_, by) = book.runs.get(&r.run).ok_or(denied)?;
-        let c = match r.by.as_ref().or(by.as_ref()) {
-            Some(device @ Principal::Device(..)) => {
-                let c = device.context(self);
-                if !host.terminal(&c) {
-                    return Err("The device that started or instructed this worker may not type in terminals");
-                }
-                c
-            }
-            _ => Principal::Desktop(scheduler::window(&self.space)).context(self),
-        };
-        if !host.current(&c, &manage(true)) {
-            return Err(denied);
-        }
-        if !self.engine_ready(host, &c) {
-            return Err("The Coordinator agent or its task tools are unavailable");
-        }
-        Ok(c)
-    }
-
-    pub(super) fn delegated(&mut self, host: &dyn Host) -> Result<(), String> {
-        if self.active.is_some() || !self.queue.is_empty() {
-            return Ok(());
-        }
-        let book = self.observe(host)?;
-        if self.wake.owner.is_some() {
-            return Ok(());
-        }
-        loop {
-            let next = self.wake.follow.tasks.iter();
-            let Some((&id, r)) = next
-                .filter(|(_, r)| r.pending && r.fresh)
-                .min_by_key(|(_, r)| r.seq)
-            else {
-                return Ok(());
-            };
-            let ready = self.ready_review(host, &book, r);
-            let why = ready.as_ref().err().map(|why| String::from(*why));
-            let until = why.as_ref().and_then(|why| self.wake.room_at(why, now()));
-            let r = self.wake.follow.tasks.get_mut(&id).ok_or(STALE)?;
-            r.fresh = false;
-            r.count += u32::from(ready.is_ok());
-            // Until the turn runs. A crash in the gap must not read as a review.
-            r.why = Some(why.unwrap_or_else(|| NOT_STARTED.into()));
-            r.until = until;
-            // Persist before accepting. A crash in the gap only leaves a manual action.
-            self.wake.save(self)?;
-            if let Ok(c) = ready {
-                if self.launch_review(host, c, id, true).is_ok() {
-                    return Ok(());
-                }
-            }
-            let r = self.wake.follow.tasks.get(&id).ok_or(STALE)?;
-            let why = r.reason(now()).unwrap_or_default();
-            self.notice(format!("Task #{id} is not reviewed yet. {why}. {RETRY}"))?;
-        }
     }
 }

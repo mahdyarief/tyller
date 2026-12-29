@@ -7,6 +7,7 @@ import { reminderTime } from "./coordinator-chat/Reminders";
 import { StatusCount } from "./coordinator-chat/StatusCount";
 import { runTask, taskAttempts } from "./TaskRowModel";
 import { readLink } from "./taskLinks";
+import { reviewNote } from "./taskReviews";
 import type { TaskItem, WorkerSession } from "./WorkerPanel";
 
 type Wake = Parameters<typeof FollowUps>[0]["wake"];
@@ -24,11 +25,10 @@ function next(wake: Wake, check: ReminderStatus) {
 /** What ends the wait, or that nothing in Tyller does. */
 function end(task: TaskItem, wake: Wake, check?: ReminderStatus) {
   const asked = wake?.follow?.asked.find((ask) => ask.task === task.id);
-  if (asked?.state === "sent" || asked?.state === "read") return "Waits for an answer from its worker.";
+  if (asked && !asked.late && (asked.state === "sent" || asked.state === "read")) return "Waits for an answer from its worker.";
   const review = wake?.follow?.pending.find((item) => item.task === task.id);
   if (review?.reviewing) return "The Coordinator checks the report now.";
-  if (review?.waiting) return "The Coordinator checks the report next.";
-  if (review) return `The report waits for you. ${review.reason ?? ""}`.trim();
+  if (review) return reviewNote(review);
   return check ? next(wake, check) : "Nothing reports this to Tyller.";
 }
 

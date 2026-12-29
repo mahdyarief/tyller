@@ -147,6 +147,8 @@ pub struct WorkerAsk {
     pub state: AskState,
     pub sent_at: u64,
     pub active_at: u64,
+    /// It took too long, so the Coordinator goes on without the answer.
+    pub late: bool,
 }
 
 #[derive(Debug, Serialize, Type)]
