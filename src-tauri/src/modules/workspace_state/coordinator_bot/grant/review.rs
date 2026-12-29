@@ -42,9 +42,13 @@ pub(super) fn restrict(
             ReadTool::TaskUpdate => {
                 args["task"] == *task
                     && args.get("title").is_none()
-                    && args.get("doneMeans").is_none()
-                    && matches!(args["status"].as_str(), Some("done" | "needs_you"))
+                    && match args.get("status").and_then(Value::as_str) {
+                        Some(status) => matches!(status, "done" | "needs_you"),
+                        None => args.get("doneMeans").is_some(),
+                    }
             }
+            // The worker of this task or another idle one, by name.
+            ReadTool::AgentAssign => args["task"] == *task && args.get("title").is_none(),
             ReadTool::AgentSpawn => args["task"] == *task && args["newWorker"] == true,
             _ => false,
         };

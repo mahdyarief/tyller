@@ -8,6 +8,7 @@ import { ChatMarkdown } from "./ChatMarkdown";
 import { TaskCard } from "./Events";
 import { record } from "./fixtures";
 import { HistoryRow } from "./HistoryRow";
+import { rows } from "./history";
 
 vi.mock("@/core/textClipboard", () => ({
   writeClipboardText: vi.fn(async () => {}),
@@ -217,6 +218,17 @@ it.each([
       row={{ worker, seq: 1, record: record(1, ""), events: [] }} />
   ));
   expect(screen.getByText(text)).toBeTruthy();
+});
+
+it("shows the person's words on the task without replacing the worker report", () => {
+  const events = ["Oak · done · Two files changed", "Owner message\ncommit · done · push"]
+    .map((summary, i) => ({ ...record(i + 1, ""), turn: null, item: { kind: "worker", run: "a", task: "1", summary } as const }));
+  const [row] = rows(events);
+  expect(row).toMatchObject({ status: "done", report: "Two files changed", asked: "commit · done · push" });
+  render(() => <TaskCard row={row} />);
+  expect(screen.getByText("commit · done · push").textContent).toBe("You: commit · done · push");
+  const next = { ...events[0], seq: 3, item: { ...events[0].item, run: "b" } };
+  expect(rows([...events, next])[0].asked).toBeUndefined();
 });
 
 it("uses only host-confirmed silence and clears the banner on resumed output", () => {

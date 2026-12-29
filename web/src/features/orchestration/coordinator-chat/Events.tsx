@@ -179,6 +179,9 @@ export function TaskCard(
           <p role="status" class="text-koma-dim">{reviewNote(r())}</p>
         )}
       </Show>
+      <Show when={props.row.asked}>
+        {(text) => <p class="whitespace-pre-wrap [overflow-wrap:anywhere]"><span class="text-koma-dim">You: </span>{text()}</p>}
+      </Show>
       <Show when={current().attention}>
         <p>
           Needs attention in the terminal.{" "}

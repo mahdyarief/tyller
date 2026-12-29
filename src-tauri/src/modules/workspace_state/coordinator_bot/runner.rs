@@ -291,6 +291,7 @@ impl Writer {
             | ChatAction::ListModels { generation, .. }
             | ChatAction::SelectEngine { generation, .. }
             | ChatAction::ContinueReply { generation, .. }
+            | ChatAction::InstructTask(Instruction { generation, .. })
             | ChatAction::Stop { generation, .. } => generation,
         };
         if let ChatAction::SendMessage {
@@ -375,10 +376,9 @@ impl Writer {
                 self.state(&turn, TurnState::Cancelled, None)?;
                 self.queue.remove(index);
             }
-            ChatAction::ContinueWorker { task, seq, .. } => {
-                return self.continue_worker(host, c, task, seq)
-            }
-            ChatAction::ConfigureFollow { enabled, .. } => return self.configure_follow(enabled),
+            ChatAction::ContinueWorker { .. }
+            | ChatAction::InstructTask(_)
+            | ChatAction::ConfigureFollow { .. } => return self.follow_action(host, c, action),
             ChatAction::ListModels { engine, .. } => return self.models(host, &c, engine),
             ChatAction::SetChoice {
                 choice_revision,

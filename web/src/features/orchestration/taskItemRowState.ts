@@ -181,7 +181,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   };
   const writes = () => {
     const run = liveRun();
-    return run?.canSend && !run.byHand ? run : undefined;
+    return run?.canSend && !run.settled && !run.byHand ? run : undefined;
   };
   const writesNow = () => {
     const run = writes();

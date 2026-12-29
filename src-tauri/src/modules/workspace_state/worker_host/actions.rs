@@ -60,14 +60,14 @@ pub(super) fn send_message(
     ) {
         return Err("stale_context".into());
     }
-    if run.deliver_message(
-        "user",
+    if host.tell(
         run_id,
         request_id,
         message,
         (root, relative),
         question_revision,
     )? {
+        let run = host.live.get(run_id).ok_or("stale_context")?;
         if question_revision.is_some() {
             host.tasklists.run_event(
                 &req.space_id,

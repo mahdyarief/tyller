@@ -228,6 +228,9 @@ impl Workers {
             if self.retry_task(view, id, run).is_some() {
                 row["canRetry"] = json!(true);
             }
+            if run.has_reported() {
+                row["settled"] = json!(true);
+            }
             if run.is_free() {
                 row["free"] = json!(true);
             }
