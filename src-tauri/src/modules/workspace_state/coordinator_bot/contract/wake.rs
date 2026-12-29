@@ -68,6 +68,9 @@ pub struct Closure {
     pub links: Vec<String>,
     #[serde(default)]
     pub verdict: Option<String>,
+    /// The worker run whose report this result comes from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
     #[serde(default)]
     pub follow_up: Option<ClosureLink>,
 }

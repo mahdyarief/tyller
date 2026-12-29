@@ -78,9 +78,42 @@ fn reason(value: &Value) -> bool {
     })
 }
 
+const TEXTS: [(&str, usize); 9] = [
+    ("context", 240),
+    ("question", 140),
+    ("choices", 80),
+    ("title", 80),
+    ("note", 240),
+    ("doneMeans", 240),
+    ("nextSteps", 80),
+    ("why", 240),
+    ("remindWhy", 140),
+];
+
+/// Names the one text that is too long, so a retry can shorten only that.
+fn fits(args: &Value) -> Result<(), String> {
+    for (name, max) in TEXTS {
+        let texts = match &args[name] {
+            Value::Array(items) => items.as_slice(),
+            one => std::slice::from_ref(one),
+        };
+        let long = texts.iter().filter_map(Value::as_str);
+        let long = long.map(|s| s.chars().count()).find(|n| *n > max);
+        if let Some(n) = long {
+            return Err(format!(
+                "invalid_params: {name} has {n} characters, the limit is {max}. Shorten only {name} and send the rest unchanged"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Extensions belong to the private Coordinator bridge only.
 pub fn validate_task(op: &str, mut args: Value) -> Result<Value, String> {
     use crate::public::agents::{forbidden, validate};
+    if matches!(op, "ask_owner" | "task_create" | "task_update") {
+        fits(&args)?;
+    }
     if op == "ask_owner" {
         // Reuse the exact question rules. The host resolves the revision under
         // the task lock, and derives the receipt key, never the caller.
@@ -231,6 +264,27 @@ mod tests {
         assert!(validate_task("ask_owner", existing.clone()).is_ok());
         existing["title"] = json!("Replace");
         assert!(validate_task("ask_owner", existing).is_err());
+    }
+
+    #[test]
+    fn a_refused_text_names_itself_its_length_and_the_limit() {
+        use serde_json::json;
+        let ask = json!({"context":"é".repeat(245),"question":"Test today?","choices":["Today","Monday"],"recommended":"Today"});
+        let error = validate_task("ask_owner", ask.clone()).unwrap_err();
+        assert!(
+            error.contains("context has 245 characters, the limit is 240"),
+            "{error}"
+        );
+        // Only that text changes, and the first retry passes.
+        let mut retry = ask;
+        retry["context"] = json!("é".repeat(240));
+        assert_eq!(validate_task("ask_owner", retry.clone()).unwrap(), retry);
+        retry["choices"][1] = json!("x".repeat(81));
+        let error = validate_task("ask_owner", retry).unwrap_err();
+        assert!(error.contains("choices has 81 characters, the limit is 80"));
+        let done = json!({"task":1,"revision":1,"status":"done","note":"n".repeat(241)});
+        let error = validate_task("task_update", done).unwrap_err();
+        assert!(error.contains("note has 241 characters"));
     }
 
     #[test]

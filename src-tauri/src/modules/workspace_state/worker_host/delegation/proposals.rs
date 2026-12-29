@@ -440,6 +440,7 @@ pub(in super::super) fn task_update_error(
                     "task": task.id,
                     "revision": task.revision,
                     "status": task.status.as_str(),
+                    "doneMeans": task.done_means,
                 })
             );
         }

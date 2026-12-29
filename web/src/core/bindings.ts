@@ -1384,6 +1384,8 @@ export type Closure_Deserialize = {
 	result: string,
 	links: string[],
 	verdict?: string | null,
+	/**  The worker run whose report this result comes from. */
+	report?: string | null,
 	followUp?: ClosureLink | null,
 };
 
@@ -1400,6 +1402,8 @@ export type Closure_Serialize = {
 	result: string,
 	links: string[],
 	verdict: string | null,
+	/**  The worker run whose report this result comes from. */
+	report?: string,
 	followUp: ClosureLink | null,
 };
 

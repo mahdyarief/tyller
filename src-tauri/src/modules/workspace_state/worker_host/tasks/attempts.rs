@@ -81,7 +81,7 @@ impl Attempts<'_> {
         let mut row = json!({"id":task.id,"title":task.title,"status":task.status.as_str(),
             "revision":task.revision,"personRevision":task.person_revision,
             "doneMeans":task.done_means,"parentTask":task.parent_task,"decision":task.decision,
-            "updatedAt":task.updated_at,"verdict":verdict(task)});
+            "updatedAt":task.updated_at,"verdict":task.verdict().unwrap_or(UNKNOWN)});
         if let Some(attempt) = self.row(task) {
             row["attempt"] = attempt;
         }
@@ -89,21 +89,9 @@ impl Attempts<'_> {
             row["next"] = json!(next);
             row["missing"] = json!(missing(task));
             row["note"] = json!(task.note);
+            row["setBy"] = json!(task.set_by);
         }
         row
-    }
-}
-
-/// The last judgment of the result, never the worker's own claim.
-fn verdict(task: &ListTask) -> &'static str {
-    if task.checked {
-        return "checked";
-    }
-    match task.decision.as_ref().filter(|d| d.confirm) {
-        Some(d) if d.closed => "accepted",
-        Some(d) if d.answer.is_some() => "changes_requested",
-        Some(_) => "met_not_confirmed",
-        None => UNKNOWN,
     }
 }
 

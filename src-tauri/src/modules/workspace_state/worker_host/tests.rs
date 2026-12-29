@@ -5024,7 +5024,7 @@ fn a_stale_task_update_carries_the_current_task() {
     let detail = text.strip_prefix("stale_context:").expect("code prefix");
     assert_eq!(
         serde_json::from_str::<Value>(detail).unwrap(),
-        json!({"task": task.id, "revision": 2, "status": "waiting"})
+        json!({"task": task.id, "revision": 2, "status": "waiting", "doneMeans": null})
     );
 }
 

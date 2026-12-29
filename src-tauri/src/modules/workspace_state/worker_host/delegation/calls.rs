@@ -256,6 +256,7 @@ pub(super) fn next_task(
     {
         args_with_task["task"] = json!(id);
         let stored = tasklists.task(&meta.id, id).filter(|_| !new_task);
+        by_hand::criteria_saved(c, args, stored)?;
         let stored = stored.and_then(|t| t.done_means.as_deref());
         by_hand::add_done_means(&mut args_with_task, &past.provider, settings, stored);
         if new_task {

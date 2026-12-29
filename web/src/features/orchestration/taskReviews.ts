@@ -1,4 +1,4 @@
-import type { ChatAccess_Serialize, ChatReply_Serialize, ChatSnapshot_Serialize, FollowReview, FollowReview_Serialize, WorkerAsk } from "@/core/bindings";
+import type { ChatAccess_Serialize, ChatAction, ChatReply_Serialize, ChatSnapshot_Serialize, FollowReview, WorkerAsk } from "@/core/bindings";
 import { keyedTopic } from "@/core/keyedTopic";
 import * as state from "@/core/state";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
@@ -13,6 +13,8 @@ export type TaskReview = {
   /** Asks the Coordinator to review it. Missing when this person may not. */
   ask?: () => void;
   busy?: boolean;
+  /** What the button says when it is no review. */
+  label?: string;
 };
 
 export function maySend(snapshot?: ChatSnapshot_Serialize, access?: ChatAccess_Serialize) {
@@ -101,12 +103,12 @@ export function createTaskReviews(session: WorkerSession) {
       if (waiting) refresh(reply() ? 1000 : 0);
     },
   );
-  async function ask({ task, seq }: FollowReview_Serialize, generation: number) {
+  async function act(task: number, action: ChatAction) {
     if (asking() !== undefined) return;
     setAsking(task);
     setRefused(undefined);
     try {
-      await chatRequest(scope, { kind: "continueWorker", task, seq, generation });
+      await chatRequest(scope, action);
     } catch {
       setRefused(task);
     } finally {
@@ -124,12 +126,28 @@ export function createTaskReviews(session: WorkerSession) {
       refresh(0);
     };
   }
+  /** Tyller gets no events from GitHub, so only a new reading ends this wait. */
+  function pullHold(task: TaskItem, { wake, snapshot, access }: Snapshot): TaskReview | undefined {
+    const seen = wake?.pulls?.find((item) => item.task === task.id);
+    if (task.status !== "waiting" || !seen || (seen.state !== "open" && seen.state !== "draft")) return;
+    const note = refused() === task.id
+      ? "GitHub could not be read. Try again."
+      : `Pull request #${seen.number} was open when last read.`;
+    if (!maySend(snapshot, access ?? undefined)) return { note };
+    return {
+      note,
+      label: `Refresh pull request #${seen.number}`,
+      busy: asking() !== undefined,
+      ask: () => void act(task.id, { kind: "readPull", task: task.id, link: seen.link }),
+    };
+  }
   function review(task: TaskItem): TaskReview | undefined {
     if (!listed(task)) return;
     if (!read()) return { note: "" };
     const current = reply();
     const open = current?.wake?.follow?.pending.find((item) => item.task === task.id);
-    if (!current || !open) return;
+    if (!current) return;
+    if (!open) return pullHold(task, current);
     const { snapshot, access } = current;
     const note = reviewNote(open);
     if (open.reviewing || open.waiting || !maySend(snapshot, access ?? undefined))
@@ -140,7 +158,9 @@ export function createTaskReviews(session: WorkerSession) {
     return {
       note: line,
       busy: busy || asking() !== undefined,
-      ask: () => void ask(open, snapshot.change.generation),
+      ask: () => void act(task.id, {
+        kind: "continueWorker", task: task.id, seq: open.seq, generation: snapshot.change.generation,
+      }),
     };
   }
   const asked = (task: TaskItem) => listed(task) || owing(task) ? owed(task) : undefined;

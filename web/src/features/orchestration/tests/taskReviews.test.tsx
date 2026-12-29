@@ -17,11 +17,12 @@ vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: (
 const review = { task: 2, seq: 8, reviewing: false, paused: false, waiting: false, reason: null };
 const NAME = "Continue with Coordinator";
 const calls = { focus: vi.fn(), openContinue: vi.fn(), openChat: vi.fn() };
-let pending: object[], asked: object[], chat: object, rights: object;
+let pending: object[], asked: object[], pulls: object[], chat: object, rights: object;
 beforeEach(() => {
   vi.clearAllMocks();
   pending = [review];
   asked = [];
+  pulls = [];
   chat = {};
   rights = {};
   api.request.mockReset().mockImplementation(async (_scope: unknown, action: ChatAction) => {
@@ -30,7 +31,7 @@ beforeEach(() => {
     return {
       ...reply, access: { ...reply.access, rights: { ...reply.access.rights, ...rights } },
       snapshot: { ...reply.snapshot, available: true, canAssign: true, readOnly: false, activeTurn: null, ...chat },
-      wake: { follow: { enabled: true, pending, asked } },
+      wake: { follow: { enabled: true, pending, asked }, pulls },
     };
   });
 });
@@ -55,7 +56,13 @@ it("asks the Coordinator from the task card and then shows the running review", 
   const button = await screen.findByRole("button", { name: NAME });
   expect(screen.getByText("Not reviewed yet.")).toBeTruthy();
   expect(screen.queryByText("Reported, coordinator checks it")).toBeNull();
-  expect(screen.getByRole("button", { name: "View result" })).toBeTruthy();
+  // One main action. The report and the rest are in More.
+  expect(main()).toEqual([NAME]);
+  expect(screen.queryByRole("button", { name: "View result" })).toBeNull();
+  expect(screen.queryByText(/^(Done|Worker reported done)$/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "View result" }));
+  expect(await screen.findByText("Two files changed")).toBeTruthy();
   pending = [{ ...review, reviewing: true }];
   fireEvent.click(button);
   expect(await screen.findByText("Coordinator reviewing…")).toBeTruthy();
@@ -157,8 +164,7 @@ it("keeps a failed worker and a verified retry as they were", async () => {
 it("keeps the card's buttons at the compact size of the app", async () => {
   mount({}, { canStart: true });
   await screen.findByRole("button", { name: NAME });
-  for (const name of [NAME, "View result", "Message Coordinator"])
-    expect(screen.getByRole("button", { name }).className).toMatch(/(^| )h-7( |$)/);
+  expect(screen.getByRole("button", { name: NAME }).className).toMatch(/(^| )h-7( |$)/);
   expect(document.querySelector("[data-task-id] button[class*='min-h-11']")).toBeNull();
 });
 
@@ -174,7 +180,9 @@ const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Mess
 const sends = () => api.request.mock.calls.map(([, action]) => action).filter((action) => action.kind === "instructTask");
 it("sends the person's words about a reported task to the Coordinator", async () => {
   mount({}, {}, worker({ status: "reported", report: "Two files changed", canSend: true, settled: true, tabId: 7 }));
-  fireEvent.click(await screen.findByRole("button", { name: TELL }));
+  await screen.findByRole("button", { name: NAME });
+  fireEvent.click(screen.getByRole("button", { name: /^More:/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: TELL }));
   flush();
   fireEvent.input(box(), { target: { value: " commit and push " } });
   flush();
@@ -204,13 +212,13 @@ it.each<[string, Partial<TaskItem>, object, Run[], boolean]>([
   if (!task.reason) await waitFor(() => expect(api.request).toHaveBeenCalled());
   await new Promise((done) => setTimeout(done, 20));
   flush();
-  expect(!!screen.queryByRole("button", { name: TELL })).toBe(coordinator);
   // A question has its answer field open at once.
   expect(!!screen.queryByRole("textbox", { name: "Message to page" })).toBe(!!task.reason);
   const more = screen.queryByRole("button", { name: /^More:/ });
-  if (!more || task.reason) return;
-  fireEvent.click(more);
+  if (more) fireEvent.click(more);
   flush();
+  expect(!!screen.queryByRole("menuitem", { name: TELL })).toBe(coordinator);
+  if (task.reason) return;
   expect(!!screen.queryByRole("menuitem", { name: "Message" })).toBe(!!live[0]?.canSend && !live[0].settled);
 });
 
@@ -276,4 +284,34 @@ it("offers one main action for a manual worker: the open review first, else the 
   mount({}, {}, [byHand]);
   expect(await screen.findByRole("button", { name: "Mark as reported" })).toBeTruthy();
   expect(main()).toEqual(["Mark as reported"]);
+});
+
+it("says that an open pull request holds a task, and one refresh ends it", async () => {
+  pending = [];
+  const link = "https://github.com/o/r/pull/12";
+  pulls = [{ task: 2, link, number: 12, state: "open", checks: null, head: "a", at: 1 }];
+  mount({}, { canStart: true }, worker({ status: "complete", complete: true }));
+  const refresh = await screen.findByRole("button", { name: "Refresh pull request #12" });
+  expect(screen.getByText("Pull request #12 was open when last read.")).toBeTruthy();
+  expect(main()).toEqual(["Refresh pull request #12"]);
+  api.request.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(refresh);
+  expect(await screen.findByText("GitHub could not be read. Try again.")).toBeTruthy();
+  pulls = [{ ...pulls[0], state: "merged" }];
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh pull request #12" }));
+  await screen.findByRole("button", { name: NEW });
+  expect(screen.queryByText(/was open when last read/)).toBeNull();
+  const reads = api.request.mock.calls.map(([, action]) => action).filter((action) => action.kind !== "snapshot");
+  // Nothing closes the task for the person.
+  expect(reads).toEqual([1, 2].map(() => ({ kind: "readPull", task: 2, link })));
+});
+
+it("keeps the answered question with the report, only when the card is open", async () => {
+  mount({ decision: { revision: 1, question: "Which format?", choices: ["CSV"], recommended: null, confirm: false, answer: "CSV" } });
+  await screen.findByRole("button", { name: NAME });
+  expect(screen.queryByText(/Which format/)).toBeNull();
+  fireEvent.click(screen.getByText("Fix the page"));
+  expect(await screen.findByText("Which format? Your answer: CSV")).toBeTruthy();
+  expect(screen.getByText("Two files changed")).toBeTruthy();
+  expect(main()).toEqual([NAME]);
 });

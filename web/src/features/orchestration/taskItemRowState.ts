@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, onCleanup, useContext } from "s
 import { agentName } from "./AgentSelect";
 import { reviewing } from "./ApprovalBar";
 import { approvalLabel, MAX_WORKERS } from "./approveGroup";
+import { waiting } from "./coordinator-chat/OwnerQuestion";
 import { OpenCoordinator } from "./coordinatorTab";
 import { pasteHint } from "./PasteText";
 import { startReason } from "./StartWait";
@@ -293,7 +294,17 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     const chat = openChat();
     return chat && { label: "Open Coordinator", run: chat };
   };
+  /** The row has its one main action, so every other control is in More. */
+  const primary = () => props.review ? !!props.review.ask : !!nextStep();
+  const [telling, setTelling] = createSignal(false);
+  const canTell = () => !!props.tell && !waiting(task()) && !writes() && !asking();
+  function endTelling() {
+    setTelling(false);
+    setTimeout(() => rowRef?.querySelector<HTMLButtonElement>("[data-continue]")?.focus());
+  }
   const hasActions = () =>
+    canTell() ||
+    (primary() && showViewResult()) ||
     openTabId() !== undefined ||
     !!stopRun() ||
     !!newest()?.canTakeover ||
@@ -333,6 +344,11 @@ export function createTaskItemRow(props: TaskItemRowProps) {
     title,
     meta,
     hasActions,
+    primary,
+    telling,
+    setTelling,
+    canTell,
+    endTelling,
     setMoreMenuOpen,
     openTabId,
     newest,

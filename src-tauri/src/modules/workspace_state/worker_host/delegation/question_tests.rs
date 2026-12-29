@@ -293,3 +293,71 @@ fn host_view_row(host: &Workers, id: &str) -> Value {
     let runs = reply["runs"].as_array().unwrap();
     runs.iter().find(|r| r["runId"] == id).unwrap().clone()
 }
+
+/// The review saw a worker start before its new criteria were on the task.
+#[test]
+fn changed_criteria_are_saved_before_the_same_worker_goes_on() {
+    use task_list::{Change, WorkerEvent};
+    let mut lists = tasks::TaskLists::default();
+    let key = crate::modules::workspace_state::coordinator_bot::SpaceKey {
+        id: "s".into(),
+        root: "/root".into(),
+    };
+    let board = Board::new(Owner::Bot(key, 5), 5);
+    let id = lists
+        .create_with_criteria("s", "Filter fix", "", "Desktop checked", 1)
+        .unwrap()
+        .id;
+    lists
+        .start_run("s", Some(id), "r1", "Filter fix", false, 2)
+        .unwrap();
+    let done = WorkerEvent::ReportedDone { run: "r1".into() };
+    lists.run_event("s", "r1", "Filter fix", done, true, 3);
+    let read = lists.task("s", id).unwrap().revision;
+    // Meanwhile the owner changes the same criteria.
+    let means = |text: &str| Change {
+        done_means: Some(text.into()),
+        ..Default::default()
+    };
+    let edit = means("Desktop checked at 1280 px");
+    lists.update_person("s", id, read, edit, 4).unwrap();
+
+    let mut args = json!({"requestId":"p","name":"ivy","task":id,"brief":"Verify the phone",
+        "doneMeans":"Desktop and phone checked"});
+    let refused = by_hand::criteria_saved(&board, &args, lists.task("s", id)).unwrap_err();
+    assert!(refused.starts_with("criteria_not_saved:") && refused.contains("1280 px"));
+    assert_eq!(lists.task("s", id).unwrap().runs, ["r1"], "nothing started");
+    let save = |lists: &mut tasks::TaskLists, revision, text: &str| {
+        let worker = Default::default();
+        lists
+            .agent_update_detail("s", None, id, revision, means(text), worker, 5)
+            .map_err(task_update_error)
+    };
+    let stale = save(&mut lists, read, "Desktop and phone checked").unwrap_err();
+    assert!(stale.starts_with("stale_context:") && stale.contains("1280 px"));
+    let both = "Desktop checked at 1280 px, phone checked";
+    save(&mut lists, read + 1, both).unwrap();
+    args.as_object_mut().unwrap().remove("doneMeans");
+    by_hand::criteria_saved(&board, &args, lists.task("s", id)).unwrap();
+    let (same, new) = resolve_proposal_task(
+        &mut lists,
+        &board,
+        "s",
+        "agent_assign",
+        &args,
+        Some("r1"),
+        6,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!((same, new), (id, false));
+    lists
+        .start_run("s", Some(id), "r2", "Filter fix", false, 7)
+        .unwrap();
+    let task = lists.task("s", id).unwrap();
+    assert_eq!(task.done_means.as_deref(), Some(both));
+    assert_eq!((task.runs.len(), lists.tasks("s").len()), (2, 1));
+    // A coordinator in a terminal keeps its own rules.
+    args["doneMeans"] = json!("Other");
+    by_hand::criteria_saved(&Board::terminal(1, 1), &args, Some(task)).unwrap();
+}

@@ -36,6 +36,33 @@ pub(super) fn add_done_means(
     }
 }
 
+/// New criteria go on the task first, at its current revision. Then the brief
+/// matches the task, and an edit by the owner is merged instead of lost.
+pub(super) fn criteria_saved(
+    c: &Board,
+    args: &Value,
+    task: Option<&super::super::super::task_list::Task>,
+) -> Result<(), String> {
+    let given = args["doneMeans"].as_str().map(str::trim);
+    let Some((given, task)) = given.filter(|t| !t.is_empty()).zip(task) else {
+        return Ok(());
+    };
+    let id = c.proposal_id(args)?;
+    let repeated = c.proposals.contains_key(&id) || c.declined.contains_key(&id);
+    if repeated
+        || !matches!(c.owner, Owner::Bot(..))
+        || task.done_means.as_deref().map(str::trim) == Some(given)
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "criteria_not_saved:{}",
+        json!({"task":task.id,"revision":task.revision,"doneMeans":task.done_means,
+            "advice":"Nothing started. Save the new doneMeans with task_update at this revision, \
+                keeping what still applies, then send this again without doneMeans."})
+    ))
+}
+
 impl Live {
     /// The prompt that waits for the person.
     pub(in super::super) fn to_paste(&self) -> Option<&str> {

@@ -56,7 +56,13 @@ impl Writer {
                     || (job.continuing && r.turn.as_ref() == Some(&job.key.turn))
             });
             let mut work = host.work(&job.context)?;
-            work.follow = self.wake.open_ends();
+            if job.review.is_none() && !job.automatic {
+                work.follow = self.wake.stalled(&work.tasks);
+                if !work.follow.is_empty() {
+                    self.wake.save(self)?;
+                }
+            }
+            work.follow.extend(self.wake.open_ends());
             let goal = if job.continuing {
                 if job.seq <= floor {
                     return Err(STALE.into());

@@ -5,14 +5,17 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
         return tool(op);
     }
     if op == "ask_owner" {
+        let mut reason = text(240);
+        reason["description"] =
+            json!("One short reason: what blocks it and why the first choice is best.");
         return Some(json!({
             "name": op,
-            "description": "Ask one decision only the owner can make. Start independent authorized work first. Supply task for existing work. A new ask replaces its open question. For an independent decision omit task and supply title and doneMeans. Explain why in context. Give two to four real choices, best first, with its exact label in recommended. Omit choices for a missing fact and never add Other. For a new choice arising from verified completion use task_update instead.",
+            "description": "Ask one decision only the owner can make. Start independent authorized work first. Supply task for existing work. A new ask replaces its open question. For an independent decision omit task and supply title and doneMeans. Give one short reason in context. Give two to four real choices, best first, with its exact label in recommended. Omit choices for a missing fact and never add Other. For a new choice arising from verified completion use task_update instead.",
             "inputSchema": {
                 "type":"object", "additionalProperties":false,
                 "required":["context","question"],
                 "properties":{
-                    "context":text(240), "question":text(140),
+                    "context":reason, "question":text(140),
                     "choices":{"type":"array","maxItems":4,"uniqueItems":true,"items":text(80)},
                     "recommended":text(80), "task":task_number(), "title":text(80), "doneMeans":text(240)
                 }
@@ -28,7 +31,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     }
     match op {
         "agent_spawn" => entry["description"] = json!("Propose a worker for repository, command, git, PR, web or long work. Include provider, goal, relative folder, checks and authorized actions. Without task it creates one from title and doneMeans. Reuse free workers via agent_assign. Up to four independent proposals. Report status and stop. Never poll. An agent whose prompt the owner pastes (Freebuff) is assigned the same way: Tyller opens its tab and types nothing. Give the owner the returned prompt unchanged. After an approval it is on the task card and in agent_status."),
-        "agent_assign" => entry["description"] = json!("Give a worker of yours its next task, by name. In a review of one task it always goes to the worker that reported. outcome is resume (same conversation), fresh (new one with the last report quoted) or blocked with a reason."),
+        "agent_assign" => entry["description"] = json!("Give a worker of yours its next task, by name. In a review of one task it always goes to the worker that reported. outcome is resume (same conversation), fresh (new one with the last report quoted) or blocked with a reason. When the criteria change, save them with task_update first."),
         "task_create" => {
             entry["inputSchema"]["properties"] = json!({
                 "title":text(80), "note":note(), "doneMeans":note(),

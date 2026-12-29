@@ -32,6 +32,19 @@ impl Task {
         self.status == Status::NeedsYou
             && self.decision.as_ref().is_some_and(|d| d.answer.is_none())
     }
+
+    /// The last judgment of the result, never the worker's own claim.
+    pub fn verdict(&self) -> Option<&'static str> {
+        if self.checked {
+            return Some("checked");
+        }
+        let asked = self.decision.as_ref().filter(|d| d.confirm)?;
+        Some(match asked {
+            d if d.closed => "accepted",
+            d if d.answer.is_some() => "changes_requested",
+            _ => "met_not_confirmed",
+        })
+    }
 }
 
 impl Change {
@@ -77,6 +90,12 @@ impl Change {
         }
         Ok(())
     }
+}
+
+/// The task that holds the next-step decision of a finished one.
+pub fn next_after(tasks: &[Task], id: u32) -> Option<u32> {
+    let from = |t: &&Task| t.decision.as_ref().and_then(|d| d.next) == Some(id);
+    tasks.iter().find(from).map(|t| t.id)
 }
 
 /// One linked decision for the new work that a finished task offers.
@@ -240,6 +259,21 @@ mod tests {
         assert!(!active.pending());
         ask(&mut list, true);
         assert!(list.tasks[0].checked && list.tasks[0].status == Status::Done);
+    }
+
+    #[test]
+    fn a_context_that_is_too_long_leaves_one_card_after_one_retry() {
+        use tyller_control_protocol::bot::validate_task;
+        let mut list = TaskList::new();
+        let mut args = serde_json::json!({"context":"x".repeat(245),"question":"Test today?","choices":["Today","Monday"],"recommended":"Today"});
+        assert!(validate_task("ask_owner", args.clone()).is_err());
+        args["context"] = "The phone check is the last one open".into();
+        let valid = validate_task("ask_owner", args).unwrap();
+        let task = ask_owner(&mut list, &valid, Default::default(), 1).unwrap();
+        assert!(task.pending() && list.tasks.len() == 1);
+        let asked = task.decision.unwrap();
+        assert_eq!(asked.choices, ["Today", "Monday"]);
+        assert_eq!(asked.recommended.as_deref(), Some("Today"));
     }
 
     #[test]

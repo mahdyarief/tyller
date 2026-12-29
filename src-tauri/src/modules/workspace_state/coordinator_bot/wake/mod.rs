@@ -91,6 +91,9 @@ pub(super) struct State {
     paused: Option<String>,
     cursor: u64,
     tasks: HashMap<u64, Task>,
+    /// Stalled tasks the Coordinator was told about, with their revision.
+    #[serde(default)]
+    stalled: HashMap<u64, u64>,
     #[serde(skip)]
     pending: Option<String>,
     #[serde(skip)]
@@ -129,6 +132,7 @@ impl State {
             paused: None,
             cursor: 0,
             tasks: HashMap::new(),
+            stalled: HashMap::new(),
             pending: None,
             review: None,
         };
@@ -150,7 +154,7 @@ impl State {
         }
         Ok(state)
     }
-    fn save(&self, w: &Writer) -> Result<(), String> {
+    pub(super) fn save(&self, w: &Writer) -> Result<(), String> {
         let bytes = serde_json::to_vec(self).map_err(|_| BLOCKED)?;
         fs::file::write_atomic(&path(&w.workspace, &w.space)?, &bytes).map_err(|_| BLOCKED.into())
     }
