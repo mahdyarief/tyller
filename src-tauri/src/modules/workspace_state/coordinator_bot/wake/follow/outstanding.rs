@@ -18,6 +18,11 @@ pub(super) struct Ask {
 }
 
 impl Ask {
+    /// Nobody answered it and no other worker took it over.
+    fn owed(&self) -> bool {
+        !matches!(self.state, AskState::Answered | AskState::Superseded)
+    }
+
     fn open(&self) -> bool {
         matches!(self.state, AskState::Sent | AskState::Read)
     }
@@ -69,17 +74,18 @@ impl Follow {
     /// What the host itself knows: a read inbox, a stop or a newer worker.
     pub(super) fn check_asks(&mut self, book: &delegation::Book) -> bool {
         let mut changed = false;
-        for (&id, ask) in self.asks.iter_mut().filter(|(_, a)| a.open()) {
+        for (&id, ask) in self.asks.iter_mut().filter(|(_, a)| a.owed()) {
             let before = ask.state;
-            if let Some(&at) = book.read.get(&ask.run).filter(|at| **at >= ask.sent) {
+            let read = book.read.get(&ask.run).filter(|at| **at >= ask.sent);
+            if let Some(&at) = read.filter(|_| ask.open()) {
                 ask.state = AskState::Read;
                 ask.active = ask.active.max(at);
             }
-            if reports::runs(book, id) > ask.runs {
-                ask.state = AskState::Superseded;
-            }
             if book.stopped.contains(&id) {
                 ask.state = AskState::Stopped;
+            }
+            if reports::runs(book, id) > ask.runs {
+                ask.state = AskState::Superseded;
             }
             changed |= before != ask.state;
         }
@@ -88,10 +94,9 @@ impl Follow {
 
     /// What the task cards show. An answered request says nothing more.
     pub(super) fn asked(&self) -> Vec<WorkerAsk> {
-        let shown = |a: &Ask| !matches!(a.state, AskState::Answered | AskState::Superseded);
         self.asks
             .iter()
-            .filter(|(_, a)| shown(a))
+            .filter(|(_, a)| a.owed())
             .map(|(&task, a)| WorkerAsk {
                 task,
                 run: a.run.clone(),
