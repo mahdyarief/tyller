@@ -1,7 +1,7 @@
 //! A promise to look again costs no turn and tells the owner once.
 use super::*;
 
-/// The Coordinator leaves the task waiting and promises to look at it again.
+/// The Coordinator promises to remind the owner of a task.
 fn promised(minutes_ago: i64) -> (tempfile::TempDir, Context, Writer, Arc<Fake>, u64) {
     let (dir, c, mut w, h) = setup(false);
     task(&h, 1, 0);
@@ -9,7 +9,7 @@ fn promised(minutes_ago: i64) -> (tempfile::TempDir, Context, Writer, Arc<Fake>,
     pass(&mut w, &h);
     let due = (now() as i64 - minutes_ago * 60) as u64;
     let waits =
-        json!({"task":5,"revision":1,"status":"waiting","remindAt":due,"remindWhy":"Check CI"});
+        json!({"task":5,"revision":1,"status":"in_progress","remindAt":due,"remindWhy":"Check CI"});
     turn(
         &mut w,
         &c,
@@ -39,7 +39,7 @@ fn ask(due: u64) -> Reminding {
 #[test]
 fn a_promise_is_told_once_at_its_time_and_costs_nothing() {
     let (_dir, _c, mut w, h, due) = promised(-60);
-    assert_eq!(pending(&w), 0, "waiting with a reminder settles the report");
+    assert_eq!(pending(&w), 0, "a reminder settles the report");
     assert_eq!(w.wake.reminders.due(), Some(due));
     assert!(!w.hear_promises().unwrap(), "a receipt counts once");
     // Off, paused and without room for a turn: a reminder needs none of it.

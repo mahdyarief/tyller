@@ -34,8 +34,10 @@ pub struct ReminderStatus {
     pub told: Option<u64>,
     /// The owner set it. Otherwise the Coordinator promised it.
     pub by_owner: bool,
-    /// Tyller set it for a wait that nothing else would end.
+    /// When a wait is looked at again that nothing else would end.
     pub check_back: bool,
+    /// The Coordinator does that check, so the owner has nothing to do.
+    pub by_coordinator: bool,
 }
 
 /// A pull request as GitHub showed it at `at`, in Unix seconds.

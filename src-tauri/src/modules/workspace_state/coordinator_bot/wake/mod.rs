@@ -90,9 +90,6 @@ pub(super) struct State {
     tidy: tidy::Tidy,
     #[serde(default)]
     pub(super) reminders: reminder::Reminders,
-    /// Waits that only a note explains, with the revision that began them.
-    #[serde(default)]
-    waits: check_back::Waits,
     #[serde(default)]
     pulls: pr::Pulls,
     #[serde(default)]
@@ -139,6 +136,7 @@ impl State {
         match std::fs::read(path(&c.workspace, &c.space)?) {
             Ok(bytes) => {
                 let mut saved: Self = serde_json::from_slice(&bytes).map_err(|_| BLOCKED)?;
+                saved.reminders.split();
                 if saved.activation == c.activation {
                     saved.look.reopen();
                     return Ok(saved);

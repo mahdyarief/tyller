@@ -8,7 +8,8 @@ afterEach(cleanup);
 type Wake = Parameters<typeof TaskWait>[0]["wake"];
 const task = { id: 5, title: "Order", status: "waiting", revision: 3, note: "The shop confirms the order" };
 const due = Date.now() / 1000 + 86400;
-const hint = { task: 5, revision: 3, reason: "", due, told: null, byOwner: false, checkBack: true };
+const hint = { task: 5, revision: 3, reason: "", due, told: null, byOwner: false, checkBack: true, byCoordinator: true };
+const on = { enabled: false, paused: null, follow: { enabled: true, asked: [], pending: [] } };
 
 async function shown(change: object, wake: object = {}, session: object = {}) {
   const source = {
@@ -21,19 +22,24 @@ async function shown(change: object, wake: object = {}, session: object = {}) {
   return (await screen.findByRole("listitem")).textContent;
 }
 
-it("says what the task waits for and that the owner checks it when nothing else does", async () => {
+it("says what the task waits for and that nothing reports it", async () => {
   const text = await shown({});
   expect(text).toContain("#5 Order");
   expect(text).toContain("The shop confirms the order");
-  expect(text).toContain("Nothing reports this to Tyller. Check it by hand.");
+  expect(text).toContain("Nothing reports this to Tyller.");
   expect(text).toContain("No worker.");
   expect(screen.getAllByRole("button")).toHaveLength(1);
 });
 
 it.each([
-  ["a hint", { reminders: [hint] }, /It is checked again .*\d:\d\d/],
-  ["a told hint", { reminders: [{ ...hint, told: 9, reason: "No change" }] }, /Check it by hand now/],
-  ["a hint the Coordinator takes", { reminders: [{ ...hint, told: 9 }] }, /The Coordinator checks it now/],
+  ["a check", { ...on, reminders: [hint] }, /The Coordinator checks it .*\d:\d\d.*\.$/],
+  ["a named check", { ...on, reminders: [{ ...hint, reason: "CI is green" }] }, /The Coordinator checks it .*\d:\d\d.*: CI is green\./],
+  ["a check at a limit", { ...on, enabled: true, paused: "Hourly limit reached", reminders: [hint] }, /The Coordinator checks it .*\d:\d\d/],
+  ["a check without automatic work", { reminders: [hint] }, /Automatic work is off, so Tyller asks you .*\d:\d\d/],
+  ["a check that runs", { ...on, reminders: [{ ...hint, told: 9 }] }, /The Coordinator checks it now/],
+  ["a hint for the owner", { reminders: [{ ...hint, byCoordinator: false }] }, /Tyller asks you to check it .*\d:\d\d/],
+  ["a told hint", { reminders: [{ ...hint, byCoordinator: false, told: 9, reason: "No change" }] }, /Check it by hand now/],
+  ["a reminder beside a check", { ...on, reminders: [{ ...hint, checkBack: false }, hint] }, /The Coordinator checks it .* Tyller reminds you /],
   ["a reminder", { reminders: [{ ...hint, checkBack: false }] }, /Tyller reminds you .*\d:\d\d/],
   ["an open request", { follow: { asked: [{ task: 5, state: "read" }], pending: [] } }, /answer from its worker/],
   ["a review", { follow: { asked: [], pending: [{ task: 5, waiting: true }] } }, /checks the report next/],

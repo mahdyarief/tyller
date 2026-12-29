@@ -101,7 +101,7 @@ fn a_wait_that_something_else_ends_gets_no_hint() {
         set(&h, row(3, other.clone()));
         assert!(!w.watch_waits(&*h, AT).unwrap(), "{other}");
     }
-    // A reminder that somebody asked for takes its place, and holds again.
+    // A reminder that somebody asked for stands beside it, and holds again.
     set(&h, row(3, json!({})));
     assert!(w.watch_waits(&*h, AT).unwrap());
     let remind = Reminding {
@@ -111,9 +111,10 @@ fn a_wait_that_something_else_ends_gets_no_hint() {
         reason: "Call the shop".into(),
     };
     w.set_reminder(&*h, &c, remind, AT).unwrap();
-    assert!(w.watch_waits(&*h, AT).unwrap());
+    assert!(!w.watch_waits(&*h, AT).unwrap());
     let status = w.wake.reminders.status();
-    assert!(status.len() == 1 && !status[0].check_back);
+    assert_eq!(status.iter().filter(|r| r.check_back).count(), 1);
+    assert_eq!((status.len(), w.wake.reminders.due()), (2, Some(AT + DAY)));
     assert_eq!(w.wake.holds().len(), 1);
 }
 

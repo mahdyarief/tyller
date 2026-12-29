@@ -11,19 +11,25 @@ import type { TaskItem, WorkerSession } from "./WorkerPanel";
 
 type Wake = Parameters<typeof FollowUps>[0]["wake"];
 
+/** Who checks a wait that nothing in Tyller ends, and when. */
+function next(wake: Wake, check: ReminderStatus) {
+  if (!check.byCoordinator) return check.told ? "Check it by hand now." : `Tyller asks you to check it ${reminderTime(check.due)}.`;
+  const works = wake?.enabled ? !wake.paused || wake.paused.endsWith("limit reached") : wake?.follow?.enabled;
+  const what = check.reason ? `: ${check.reason.replace(/\.$/, "")}.` : ".";
+  if (check.told) return works ? "The Coordinator checks it now." : "Tyller asks you how to go on.";
+  const when = reminderTime(check.due);
+  return works ? `The Coordinator checks it ${when}${what}` : `Automatic work is off, so Tyller asks you ${when}${what}`;
+}
+
 /** What ends the wait, or that nothing in Tyller does. */
-function end(task: TaskItem, wake: Wake, reminder?: ReminderStatus) {
+function end(task: TaskItem, wake: Wake, check?: ReminderStatus) {
   const asked = wake?.follow?.asked.find((ask) => ask.task === task.id);
   if (asked?.state === "sent" || asked?.state === "read") return "Waits for an answer from its worker.";
   const review = wake?.follow?.pending.find((item) => item.task === task.id);
   if (review?.reviewing) return "The Coordinator checks the report now.";
   if (review?.waiting) return "The Coordinator checks the report next.";
   if (review) return `The report waits for you. ${review.reason ?? ""}`.trim();
-  // A told hint without words is the Coordinator's to check.
-  if (reminder?.told) return reminder.reason ? "Check it by hand now." : "The Coordinator checks it now.";
-  if (reminder?.checkBack) return `Nothing reports this to Tyller. It is checked again ${reminderTime(reminder.due)}.`;
-  if (reminder) return `Tyller reminds you ${reminderTime(reminder.due)}.`;
-  return "Nothing reports this to Tyller. Check it by hand.";
+  return check ? next(wake, check) : "Nothing reports this to Tyller.";
 }
 
 /** Who had the task last. A missing record never reads as finished. */
@@ -48,7 +54,11 @@ function pull(task: TaskItem, wake: Wake) {
 /** The waiting tasks: for what, who had them and what comes next. It only informs. */
 export function TaskWait(props: { session?: WorkerSession; wake?: Wake }) {
   const rows = () => (props.session?.catalog?.()?.tasks ?? []).filter((task) => task.status === "waiting");
-  const reminder = (id: number) => props.wake?.reminders?.find((item) => item.task === id);
+  const set = (id: number, checkBack: boolean) => props.wake?.reminders?.find((item) => item.task === id && item.checkBack === checkBack);
+  const remind = (id: number) => {
+    const own = set(id, false);
+    return own && !own.told ? `Tyller reminds you ${reminderTime(own.due)}.` : "";
+  };
   return (
     <Show when={rows().length}>
       <Popover label="Waiting tasks" class="w-80 max-w-[calc(100vw-2rem)] p-2 text-xs"
@@ -65,7 +75,7 @@ export function TaskWait(props: { session?: WorkerSession; wake?: Wake }) {
                   <strong>#{task().id} {task().title}</strong>
                   <Show when={task().note}>{(note) => <p>{note()}</p>}</Show>
                   <p class="text-koma-dim">
-                    {[end(task(), props.wake, reminder(task().id)), holder(task(), props.session), pull(task(), props.wake)]
+                    {[end(task(), props.wake, set(task().id, true)), remind(task().id), holder(task(), props.session), pull(task(), props.wake)]
                       .filter(Boolean).join(" ")}
                   </p>
                 </li>

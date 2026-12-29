@@ -128,6 +128,15 @@ enum Hold {
 }
 
 impl State {
+    /// Whether the Coordinator looks after this task: it took it on, got it from
+    /// the owner or gave it to a worker, and the owner did not put it aside.
+    pub(super) fn takes(&self, o: &Open) -> bool {
+        let assigned = self.tasks.get(&o.task.into());
+        let assigned = assigned.is_some_and(|t| t.last_assignment > 0);
+        let ran = self.moves.staffed.contains(&o.task);
+        self.moves.used && !o.backlog && (o.accepted || assigned || ran)
+    }
+
     /// What moves this task next, with what only the chat knows.
     fn mover(&self, o: &Open, all: &[Open], at: u64) -> Next {
         let step = |c: &Open| {
@@ -143,14 +152,14 @@ impl State {
         let follow = self.reviews();
         // No turn runs here, so a report without a review waits for nobody.
         let review = follow.pending.iter().find(|r| r.task == o.task);
-        let set = self.reminders.status();
-        let set = set.iter().find(|r| r.task == o.task);
-        let set = set.filter(|r| !r.check_back || o.outside.is_some());
-        let wait = match (set, o.outside) {
-            (Some(r), _) => r.told.is_none().then_some(r.due),
-            (None, Some(since)) if review.is_none() => Some(since + AFTER),
-            _ => None,
-        };
+        // Its named time, else the three days of a wait without one.
+        let wait = o
+            .outside
+            .and_then(|since| match self.reminders.checks.get(&o.task) {
+                Some(check) => check.told.is_none().then_some(check.due),
+                None => review.is_none().then_some(since + AFTER),
+            });
+        let wait = self.reminders.promised(o.task).or(wait);
         let ask = follow
             .asked
             .iter()
@@ -244,10 +253,7 @@ impl Writer {
         let mut idle = vec![];
         let mut times = vec![];
         for o in &open {
-            let assigned = self.wake.tasks.get(&o.task.into());
-            let assigned = assigned.is_some_and(|t| t.last_assignment > 0);
-            let ran = self.wake.moves.staffed.contains(&o.task);
-            if o.backlog || !(o.accepted || assigned || ran) {
+            if !self.wake.takes(o) {
                 continue;
             }
             match self.wake.mover(o, &open, at) {

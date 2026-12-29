@@ -36,6 +36,8 @@ pub(crate) struct Open {
     pub planned: bool,
     /// Its note names something outside Tyller, since then.
     pub outside: Option<u64>,
+    /// The owner hid it until then.
+    pub snoozed: Option<u64>,
     pub run: Option<String>,
     /// What became of the newest worker.
     pub state: String,
@@ -82,10 +84,10 @@ pub(crate) fn describe(
     asks: Option<Next>,
     now: u64,
 ) -> Open {
-    let snoozed = task.snoozed(now * 1000).map(|at| Next::Until(at / 1000));
+    let snoozed = task.snoozed(now * 1000).map(|at| at / 1000);
     let owner = task.pending().then_some(Next::Event);
     let moves = worker.as_ref().map_or(Next::Nobody, |w| w.next(now));
-    let next = owner.or(asks).or(snoozed).unwrap_or(moves);
+    let next = owner.or(asks).or(snoozed.map(Next::Until)).unwrap_or(moves);
     let state = match &worker {
         Some(w) if w.live && w.state == "running" && next == Next::Nobody => "silent".into(),
         Some(w) => w.state.clone(),
@@ -100,6 +102,7 @@ pub(crate) fn describe(
         backlog: task.backlog(),
         planned: task.status == task_list::Status::Planned,
         outside: task.waits_outside().then_some(task.updated_at / 1000),
+        snoozed,
         run: task.runs.last().cloned(),
         next,
         text: json!({"id":task.id,"revision":task.revision,"title":task.title,"status":task.status.as_str(),

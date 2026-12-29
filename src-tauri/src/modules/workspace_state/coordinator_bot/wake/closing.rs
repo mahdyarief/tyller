@@ -53,14 +53,22 @@ impl State {
 
     /// Tasks that something in Tyller comes back to. A pull request does not:
     /// Tyller gets no events for it.
-    pub(super) fn wakes(&self) -> HashSet<u64> {
-        let holds = self.holds().into_iter();
-        let holds = holds.filter(|h| !matches!(h.kind, HoldKind::Pull(_)));
-        let mut wakes: HashSet<u64> = holds.map(|h| h.task.into()).collect();
-        let reviews = self.follow.status().pending.into_iter();
-        wakes.extend(reviews.map(|r| u64::from(r.task)));
-        wakes.extend(self.answers.iter().map(|a| u64::from(a.task())));
+    fn wakes(&self) -> HashSet<u64> {
+        let mut wakes = self.answers_due();
+        let set = self.holds().into_iter();
+        let set = set.filter(|h| h.kind == HoldKind::Reminder);
+        wakes.extend(set.map(|h| u64::from(h.task)));
         wakes
+    }
+
+    /// Tasks that get an answer from a worker, a review or the owner.
+    pub(super) fn answers_due(&self) -> HashSet<u64> {
+        let asks = self.holds().into_iter().filter(|h| h.kind == HoldKind::Ask);
+        let mut due: HashSet<u64> = asks.map(|h| h.task.into()).collect();
+        let reviews = self.follow.status().pending.into_iter();
+        due.extend(reviews.map(|r| u64::from(r.task)));
+        due.extend(self.answers.iter().map(|a| u64::from(a.task())));
+        due
     }
 
     /// Open work that nobody does and nothing will wake, told once for each change.
@@ -105,10 +113,9 @@ impl State {
             json!({"task":a.task,"request":a.state,"sentMinutesAgo":ago(a.sent_at / 1000),
                 "quietMinutes":ago(a.active_at / 1000)})
         });
-        // A hint for later is no promise that the Coordinator could name.
+        // A check without a reason is no promise that the Coordinator could name.
         let reminders = self.reminders.status().into_iter();
-        let reminders =
-            reminders.filter(|r| !r.check_back || (r.told.is_some() && !r.reason.is_empty()));
+        let reminders = reminders.filter(|r| !r.check_back || !r.reason.is_empty());
         let reminders = reminders.map(|r| {
             json!({"task":r.task,"reminder":r.reason,"told":r.told.is_some(),
                 "dueInMinutes":r.due.saturating_sub(time).div_ceil(60)})

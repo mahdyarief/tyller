@@ -29,6 +29,7 @@ impl Kit {
             workers: HashMap::new(),
             at,
             closed: false,
+            cut: false,
         };
         *h.board.lock().unwrap() = Some(board);
         // The owner has written in this chat once.
@@ -189,14 +190,11 @@ fn what_moves_a_task_leaves_it_alone_until_its_own_time() {
     let shop = k.task(Status::Waiting, "The shop confirms the order");
     let later = k.task(Status::InProgress, "Look again");
     let at = k.at;
-    let remind = Reminding {
-        task: later,
-        revision: 2,
-        due: at + 2 * HOUR,
-        reason: "The build is done".into(),
-    };
-    let desktop = Principal::from(&k.c).context(&k.w);
-    k.w.set_reminder(&*k.h, &desktop, remind, at).unwrap();
+    // The Coordinator said when it looks again.
+    let mut saved = serde_json::to_value(&k.w.wake).unwrap();
+    saved["reminders"]["tasks"][later.to_string()] = json!({"revision":2,"reason":"The build is done",
+        "due":at + 2 * HOUR,"expires":at + 9 * DAY,"by":null,"told":null});
+    k.w.wake = serde_json::from_value(saved).unwrap();
     let own = k.h.on_board(|b| {
         person_create(&mut b.list, "Someday", "", at * 1000)
             .unwrap()

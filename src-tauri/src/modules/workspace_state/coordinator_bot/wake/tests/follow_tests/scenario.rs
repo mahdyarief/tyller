@@ -7,6 +7,8 @@ mod next_move;
 mod next_move_limit;
 #[path = "next_move_owner.rs"]
 mod next_move_owner;
+#[path = "waits.rs"]
+mod waits;
 
 fn report(w: &mut Writer, c: &Context, run: &str, text: &str) {
     let owner = Owner::Bot(c.space.clone(), c.activation);
