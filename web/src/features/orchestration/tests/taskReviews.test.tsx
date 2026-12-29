@@ -5,6 +5,7 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OpenCoordinator } from "../coordinatorTab";
 import TasksPage from "../TasksPage";
+import { askNote } from "../taskReviews";
 import type { Run, TaskItem, WorkerResult, WorkerSession } from "../WorkerPanel";
 import { coordinatorReply } from "./fixtures/coordinator";
 
@@ -15,10 +16,11 @@ vi.mock("@/core/state", () => ({ useStateStreamToken: () => () => 1, useTopic: (
 const review = { task: 2, seq: 8, reviewing: false, paused: false, waiting: false, reason: null };
 const NAME = "Continue with Coordinator";
 const calls = { focus: vi.fn(), openContinue: vi.fn(), openChat: vi.fn() };
-let pending: object[], chat: object, rights: object;
+let pending: object[], asked: object[], chat: object, rights: object;
 beforeEach(() => {
   vi.clearAllMocks();
   pending = [review];
+  asked = [];
   chat = {};
   rights = {};
   api.request.mockReset().mockImplementation(async (_scope: unknown, action: ChatAction) => {
@@ -27,7 +29,7 @@ beforeEach(() => {
     return {
       ...reply, access: { ...reply.access, rights: { ...reply.access.rights, ...rights } },
       snapshot: { ...reply.snapshot, available: true, canAssign: true, readOnly: false, activeTurn: null, ...chat },
-      wake: { follow: { enabled: true, pending } },
+      wake: { follow: { enabled: true, pending, asked } },
     };
   });
 });
@@ -168,4 +170,27 @@ it.each<[string, Partial<TaskItem>, object, Run[], boolean]>([
   fireEvent.click(more);
   flush();
   expect(!!screen.queryByRole("menuitem", { name: "Message" })).toBe(!!live[0]?.canSend && !live[0].settled);
+});
+
+it("shows a request that a worker has not answered, also while its task runs", async () => {
+  pending = [];
+  asked = [{ task: 2, run: "r", state: "sent", sentAt: Date.now(), activeAt: Date.now() }];
+  const setTask = mount({}, {}, worker({ tabId: 7 }));
+  const line = "Follow-up sent, not read by the worker yet.";
+  expect(await screen.findByText(line)).toBeTruthy();
+  setTask((task) => ({ ...task, status: "in_progress", revision: 2 }));
+  flush();
+  expect(screen.getByText(line)).toBeTruthy();
+});
+
+it("calls out ten minutes without activity and nothing sooner", () => {
+  const ask = { task: 2, run: "r", state: "read" as const, sentAt: 0, activeAt: 60_000 };
+  const read = "The worker read the follow-up. No answer yet.";
+  expect(askNote(ask, undefined, 659_999)).toBe(read);
+  expect(askNote(ask, undefined, 660_000)).toBe(`${read} No activity for 10 min.`);
+  // It prints, or printed a moment ago.
+  expect(askNote(ask, worker({})[0], 900_000)).toBe(read);
+  expect(askNote(ask, worker({ quietSince: 600_000 })[0], 900_000)).toBe(read);
+  expect(askNote(ask, worker({ quietSince: 200_000 })[0], 900_000)).toBe(`${read} No activity for 11 min.`);
+  expect(askNote({ ...ask, state: "exited" }, undefined, 900_000)).toBe("The worker ended before it answered the follow-up.");
 });

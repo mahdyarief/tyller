@@ -93,6 +93,13 @@ pub(super) fn dispatch_scoped(
         if !op.is_empty() {
             run.called();
         }
+        if op == "task_inbox" && std::mem::take(&mut run.inbox.unread) {
+            if let Some(Owner::Bot(key, epoch)) = &run.coordinator {
+                use super::super::super::coordinator_bot;
+                coordinator_bot::delegation::read(&s.path, key, *epoch, &run_id, clock());
+                coordinator_bot::wake_signal(&key.id);
+            }
+        }
         let bound = matches!(&run.coordinator, Some(Owner::Bot(key,epoch)) if key.id==meta.id && key.root==root && *epoch==run.epoch && !run.taken_over)
             || coordinator_live
                 && !matches!(run.coordinator, Some(Owner::Bot(..)))

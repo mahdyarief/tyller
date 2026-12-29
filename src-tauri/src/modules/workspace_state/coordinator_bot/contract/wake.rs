@@ -20,6 +20,32 @@ pub struct WakeStatus {
 pub struct FollowStatus {
     pub enabled: bool,
     pub pending: Vec<FollowReview>,
+    /// Requests that a worker has not answered.
+    pub asked: Vec<WorkerAsk>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AskState {
+    /// In the inbox. Nothing proves that the worker read it.
+    Sent,
+    Read,
+    Answered,
+    /// Another worker took the task.
+    Superseded,
+    Stopped,
+    Exited,
+}
+
+/// Times are Unix milliseconds.
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkerAsk {
+    pub task: u32,
+    pub run: String,
+    pub state: AskState,
+    pub sent_at: u64,
+    pub active_at: u64,
 }
 
 #[derive(Debug, Serialize, Type)]

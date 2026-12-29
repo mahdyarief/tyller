@@ -1,3 +1,4 @@
+import type { WorkerAsk } from "@/core/bindings";
 import { For, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
 import { ClampedText } from "./ClampedText";
@@ -7,11 +8,13 @@ import {
   formatTaskTime,
   type taskAttempts,
 } from "./TaskRowModel";
+import { askNote } from "./taskReviews";
 import { OpenFileButton } from "./WorkerHandoff";
 
 type Props = Pick<TaskItemRowProps, "session" | "opened" | "now"> & {
   attempts: ReturnType<typeof taskAttempts>;
   note?: string;
+  asked?: WorkerAsk;
 };
 
 export function AttemptContext(props: Props) {
@@ -32,9 +35,16 @@ export function AttemptContext(props: Props) {
       parts.push(`Report: ${item.report}`);
     return parts.filter(Boolean).join(" · ");
   };
+  const asked = () => {
+    const ask = props.asked;
+    return ask && askNote(ask, session.runs()?.find((run) => run.runId === ask.run), now());
+  };
   const history = () => props.opened ? props.attempts.history : [];
   return (
     <>
+      <Show when={asked()}>
+        {(line) => <p data-worker-ask class="min-w-0 break-words text-koma-dim">{line()}</p>}
+      </Show>
       <Show when={summary()}>
         {(line) => <p class={props.opened ? "min-w-0 break-words text-koma-dim" : "min-w-0 truncate text-koma-dim"}>{line()}</p>}
       </Show>

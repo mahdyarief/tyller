@@ -2,6 +2,7 @@
 //! admission book, never from a report, current viewer or running engine.
 use super::*;
 mod hold;
+mod outstanding;
 mod owner;
 mod reports;
 pub(crate) use owner::OWNER;
@@ -27,6 +28,8 @@ pub(super) struct Follow {
     pub(super) off: bool,
     pub(super) cursor: u64,
     tasks: HashMap<u32, Review>,
+    #[serde(default)]
+    asks: HashMap<u32, outstanding::Ask>,
     /// Tool receipts up to here have been compared with the open reports.
     #[serde(default)]
     checked: u64,
@@ -87,6 +90,7 @@ impl Follow {
     pub(super) fn status(&self) -> FollowStatus {
         FollowStatus {
             enabled: !self.off,
+            asked: self.asked(),
             pending: self
                 .tasks
                 .iter()

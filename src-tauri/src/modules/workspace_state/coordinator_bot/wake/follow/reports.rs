@@ -1,7 +1,7 @@
 //! Which worker reports still wait for a decision, and what closes them.
 use super::*;
 
-fn runs(book: &delegation::Book, id: u32) -> usize {
+pub(super) fn runs(book: &delegation::Book, id: u32) -> usize {
     book.runs.values().filter(|(task, _)| *task == id).count()
 }
 
@@ -17,20 +17,21 @@ pub(in super::super) fn reviewable(summary: &str) -> bool {
 impl Review {
     /// A question for the person was recorded, the task closed or the worker was told
     /// what to do next. Prose and a proposal that still waits are not enough.
-    fn settle(&mut self, id: u32, record: &ChatRecord) {
+    /// True for a request that this worker still has to answer.
+    fn settle(&mut self, id: u32, record: &ChatRecord) -> bool {
         let ChatItem::EffectEnded {
             operation,
             receipt: Some(receipt),
             success: true,
         } = &record.item
         else {
-            return;
+            return false;
         };
         if !self.pending || record.source != "tool" || record.seq <= self.seq {
-            return;
+            return false;
         }
         let Ok(receipt) = serde_json::from_str::<serde_json::Value>(receipt) else {
-            return;
+            return false;
         };
         match operation.split(' ').next() {
             Some("task_update" | "ask_owner") if receipt["task"] == id => {
@@ -42,9 +43,11 @@ impl Review {
             {
                 self.pending = false;
                 self.since = record.seq;
+                return true;
             }
             _ => (),
         }
+        false
     }
 }
 
@@ -59,8 +62,14 @@ impl Writer {
         let follow = &mut self.wake.follow;
         for record in &records {
             follow.checked = follow.checked.max(record.seq);
+            let mut asked = vec![];
             for (&id, r) in follow.tasks.iter_mut().filter(|(_, r)| r.asked == 0) {
-                r.settle(id, record);
+                if r.settle(id, record) {
+                    asked.push(id);
+                }
+            }
+            for id in asked {
+                follow.ask(id, runs(&book, id), record);
             }
         }
         for (&id, r) in &mut follow.tasks {
@@ -124,9 +133,12 @@ impl Writer {
                 continue;
             };
             // The admission and the journal must agree on BOTH identities.
-            if task.as_deref().and_then(|v| v.parse::<u32>().ok()) != Some(id)
-                || !reviewable(&summary)
-            {
+            if task.as_deref().and_then(|v| v.parse::<u32>().ok()) != Some(id) {
+                continue;
+            }
+            let follow = &mut self.wake.follow;
+            found |= follow.hear(id, &run, &summary, record.seq, record.timestamp_ms);
+            if !reviewable(&summary) {
                 continue;
             }
             let digest =
@@ -157,12 +169,17 @@ impl Writer {
         let open = self.wake.follow.tasks.values().filter(|r| r.pending);
         let open = open.count();
         self.settle()?;
+        found |= self.wake.follow.check_asks(&book);
         // The person can close a task without the Coordinator.
-        if open > 0 {
+        if open > 0 || !self.wake.follow.asks.is_empty() {
             if let Ok(work) = host.work(&Principal::Desktop(String::new()).context(self)) {
+                let listed = |id: u32| work.tasks.iter().any(|t| t["id"] == id);
                 for (&id, r) in &mut self.wake.follow.tasks {
-                    r.pending &= work.tasks.iter().any(|t| t["id"] == id);
+                    r.pending &= listed(id);
                 }
+                let asks = self.wake.follow.asks.len();
+                self.wake.follow.asks.retain(|&id, _| listed(id));
+                found |= self.wake.follow.asks.len() != asks;
             }
         }
         let left = self.wake.follow.tasks.values().filter(|r| r.pending);

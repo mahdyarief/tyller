@@ -1,3 +1,4 @@
+import type { WorkerAsk } from "@/core/bindings";
 import { writeClipboardText } from "@/core/textClipboard";
 import { AgentGlyph } from "@/features/tabs/TabPresentation";
 import { Button } from "@/ui/button";
@@ -32,6 +33,7 @@ export type TaskItemRowProps = {
   task: TaskItem;
   session: WorkerSession;
   review?: TaskReview;
+  asked?: WorkerAsk;
   tell?: Tell;
   now?: number | (() => number);
   opened?: boolean;
@@ -361,7 +363,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
           </Show>
         </div>
       </Show>
-      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} note={noteText()} />
+      <AttemptContext session={session} now={props.now} opened={props.opened} attempts={rowState.attempts()} note={noteText()} asked={props.asked} />
       <Show when={reach()}>
         {(line) => (
           <p

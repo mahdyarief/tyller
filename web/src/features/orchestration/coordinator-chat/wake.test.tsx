@@ -55,7 +55,7 @@ it("uses host provenance to mark automatic turns", () => {
 
 it("allows the manager to opt out of delegated reviews separately",async()=>{
  const request=vi.fn().mockResolvedValue({kind:"changed"});
- render(()=><WakeSettings status={{follow:{enabled:true,pending:[]},enabled:false,paused:null,hourly:12,daily:48,hourUsed:0,dayUsed:0,canManage:true}} canAssign generation={1} disabled={false} request={request} refresh={vi.fn()}/>);
+ render(()=><WakeSettings status={{follow:{enabled:true,pending:[],asked:[]},enabled:false,paused:null,hourly:12,daily:48,hourUsed:0,dayUsed:0,canManage:true}} canAssign generation={1} disabled={false} request={request} refresh={vi.fn()}/>);
  fireEvent.click(screen.getByLabelText("Automatically review delegated worker reports"));
  await waitFor(()=>expect(request).toHaveBeenCalledWith({kind:"configureFollow",enabled:false,generation:1}));
 });
@@ -68,21 +68,21 @@ it.each([
   [{ enabled: false, follow: true, dayUsed: 47 }, "Each report gets its own review. 1 automatic turn left now."],
   [{ enabled: false, follow: true, hourUsed: 12 }, "No turns left. Reports wait for you. 0 automatic turns left now."],
 ])("shows the mode that can run and the shared allowance", ({ follow, ...state }, text) => {
-  render(() => <WakeSettings status={{ paused: null, hourly: 12, daily: 48, hourUsed: 3, dayUsed: 5, canManage: false, ...state, follow: { enabled: follow, pending: [] } }} canAssign={false} generation={2} disabled={false} request={vi.fn()} refresh={vi.fn()} />);
+  render(() => <WakeSettings status={{ paused: null, hourly: 12, daily: 48, hourUsed: 3, dayUsed: 5, canManage: false, ...state, follow: { enabled: follow, pending: [], asked: [] } }} canAssign={false} generation={2} disabled={false} request={vi.fn()} refresh={vi.fn()} />);
   const line = screen.getByText(/Each review uses one model turn/);
   expect(line.textContent).toContain(text);
   expect(screen.queryByText("Stop automatic reviews")).toBeNull();
 });
 
 it("does not call reviews off while each report still gets one", () => {
-  render(() => <WakeSettings status={{ enabled: false, paused: null, hourly: 12, daily: 48, hourUsed: 3, dayUsed: 5, canManage: true, follow: { enabled: true, pending: [] } }} canAssign generation={2} disabled={false} request={vi.fn()} refresh={vi.fn()} />);
+  render(() => <WakeSettings status={{ enabled: false, paused: null, hourly: 12, daily: 48, hourUsed: 3, dayUsed: 5, canManage: true, follow: { enabled: true, pending: [], asked: [] } }} canAssign generation={2} disabled={false} request={vi.fn()} refresh={vi.fn()} />);
   expect(screen.getByText(/3 of 12 this hour/).textContent).toContain("Automatic turns for worker reports");
 });
 
 it("stops both modes and keeps the chosen limits", async () => {
   const request = vi.fn().mockResolvedValue({ kind: "changed" });
   const refresh = vi.fn();
-  render(() => <WakeSettings status={{ enabled: true, paused: null, hourly: 7, daily: 9, hourUsed: 0, dayUsed: 0, canManage: true, follow: { enabled: true, pending: [] } }} canAssign generation={2} disabled={false} request={request} refresh={refresh} />);
+  render(() => <WakeSettings status={{ enabled: true, paused: null, hourly: 7, daily: 9, hourUsed: 0, dayUsed: 0, canManage: true, follow: { enabled: true, pending: [], asked: [] } }} canAssign generation={2} disabled={false} request={request} refresh={refresh} />);
   fireEvent.click(screen.getByText("Stop automatic reviews"));
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   expect(request.mock.calls.map(([action]) => action)).toEqual([

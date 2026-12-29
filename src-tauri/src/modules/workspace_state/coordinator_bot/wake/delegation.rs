@@ -13,6 +13,9 @@ pub(super) struct Book {
     always: Option<Principal>,
     pub(super) runs: HashMap<String, (u32, Option<Principal>)>,
     pub(super) stopped: std::collections::HashSet<u32>,
+    /// When each worker last read new inbox text, in Unix milliseconds.
+    #[serde(default)]
+    pub(super) read: HashMap<String, u64>,
 }
 fn path(root: &Path, space: &SpaceKey, epoch: u64) -> Result<PathBuf, String> {
     Ok(journal::directory(root, space)?.join(format!("delegated-{epoch}.json")))
@@ -47,6 +50,24 @@ pub(in super::super::super::super) fn setting(
     edit(root, &space, epoch, |b| {
         b.always = caller.map(Principal::caller)
     })
+}
+/// The worker itself opened its inbox. Only the host calls this.
+pub(in super::super::super::super) fn read(
+    root: &Path,
+    space: &SpaceKey,
+    epoch: u64,
+    run: &str,
+    at: u64,
+) {
+    let known = load(root, space, epoch).is_ok_and(|book| book.runs.contains_key(run));
+    if known
+        && edit(root, space, epoch, |b| {
+            b.read.insert(run.into(), at);
+        })
+        .is_err()
+    {
+        log::warn!("Could not record that a worker read its inbox");
+    }
 }
 pub(in super::super::super::super) fn stopped(
     root: &Path,

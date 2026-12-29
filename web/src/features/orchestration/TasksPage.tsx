@@ -143,6 +143,7 @@ export default function TasksPage(props: TasksPageProps) {
                       session={session}
                       review={reviews.review(entry().task!)}
                       tell={reviews.tell(entry().task!)}
+                      asked={reviews.asked(entry().task!)}
                       now={now}
                       opened={opened().has(entry().task!.id)}
                       onToggleOpened={() => toggleOpened(entry().task!.id)}

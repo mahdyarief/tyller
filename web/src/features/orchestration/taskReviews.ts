@@ -1,9 +1,9 @@
-import type { ChatAccess_Serialize, ChatReply_Serialize, ChatSnapshot_Serialize, FollowReview, FollowReview_Serialize } from "@/core/bindings";
+import type { ChatAccess_Serialize, ChatReply_Serialize, ChatSnapshot_Serialize, FollowReview, FollowReview_Serialize, WorkerAsk } from "@/core/bindings";
 import { keyedTopic } from "@/core/keyedTopic";
 import * as state from "@/core/state";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { chatRequest } from "./coordinator-chat/chatRequest";
-import type { TaskItem, WorkerSession } from "./WorkerPanel";
+import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
 
 type Snapshot = Extract<ChatReply_Serialize, { kind: "snapshot" }>;
 
@@ -28,10 +28,28 @@ export function reviewNote(review: FollowReview) {
   return review.reason ? `Not reviewed yet. ${review.reason}.` : "Not reviewed yet.";
 }
 
+const SILENT_MS = 600_000;
+const ASKS: Partial<Record<WorkerAsk["state"], string>> = {
+  sent: "Follow-up sent, not read by the worker yet.",
+  read: "The worker read the follow-up. No answer yet.",
+  exited: "The worker ended before it answered the follow-up.",
+  stopped: "Stopped before it answered the follow-up.",
+};
+
+/** What a worker still owes. Ten minutes without any activity are called out. */
+export function askNote(ask: WorkerAsk, run: Run | undefined, now: number) {
+  const line = ASKS[ask.state] ?? "";
+  if (ask.state !== "sent" && ask.state !== "read") return line;
+  // A running worker without a confirmed silence still prints.
+  if (run?.status === "running" && run.quietSince == null) return line;
+  const silent = now - Math.max(ask.activeAt, run?.quietSince ?? 0);
+  return silent < SILENT_MS ? line : `${line} No activity for ${Math.floor(silent / 60_000)} min.`;
+}
+
 const listed = (task: TaskItem) =>
   (task.status === "waiting" || task.status === "needs_you") && !task.reason && !!task.runs?.length;
 
-/** The open reviews of the Coordinator, read only while a listed task waits. */
+/** The open reviews of the Coordinator, read only while a listed task waits or its worker still owes an answer. */
 export function createTaskReviews(session: WorkerSession) {
   const scope = session.scope;
   const connection = state.useStateStreamToken();
@@ -39,8 +57,10 @@ export function createTaskReviews(session: WorkerSession) {
   const [read, setRead] = createSignal(false);
   const [asking, setAsking] = createSignal<number>();
   const [refused, setRefused] = createSignal<number>();
+  const owed = (task: TaskItem) => reply()?.wake?.follow?.asked.find((item) => item.task === task.id);
+  const owing = (task: TaskItem) => task.status === "in_progress" && !!owed(task);
   const waits = createMemo(() => (session.catalog()?.tasks ?? [])
-    .filter(listed)
+    .filter((task) => listed(task) || owing(task))
     .map((task) => `${task.id}:${task.revision}`).join());
   const topic = keyedTopic(
     () => waits() ? scope.spaceId : undefined,
@@ -123,5 +143,6 @@ export function createTaskReviews(session: WorkerSession) {
       ask: () => void ask(open, snapshot.change.generation),
     };
   }
-  return { review, tell };
+  const asked = (task: TaskItem) => listed(task) || owing(task) ? owed(task) : undefined;
+  return { review, tell, asked };
 }

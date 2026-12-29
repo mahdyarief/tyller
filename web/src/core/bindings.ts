@@ -723,6 +723,12 @@ export type ApplySelection_Serialize =
  */
 { kind: "file" } | { kind: "hunks"; items: HunkSelection_Serialize[] };
 
+export type AskState =
+/**  In the inbox. Nothing proves that the worker read it. */
+"sent" | "read" | "answered" |
+/**  Another worker took the task. */
+"superseded" | "stopped" | "exited";
+
 export type AssignmentRow = AssignmentRow_Serialize | AssignmentRow_Deserialize;
 
 export type AssignmentRow_Deserialize = {
@@ -1869,11 +1875,15 @@ export type FollowStatus = FollowStatus_Serialize | FollowStatus_Deserialize;
 export type FollowStatus_Deserialize = {
 	enabled: boolean,
 	pending: FollowReview_Deserialize[],
+	/**  Requests that a worker has not answered. */
+	asked: WorkerAsk[],
 };
 
 export type FollowStatus_Serialize = {
 	enabled: boolean,
 	pending: FollowReview_Serialize[],
+	/**  Requests that a worker has not answered. */
+	asked: WorkerAsk[],
 };
 
 export type FrontendResponse = FrontendResponse_Serialize | FrontendResponse_Deserialize;
@@ -4898,6 +4908,15 @@ export type WorkQuestion_Serialize = {
 	choices: string[],
 	recommended: string | null,
 	confirm: boolean,
+};
+
+/**  Times are Unix milliseconds. */
+export type WorkerAsk = {
+	task: number,
+	run: string,
+	state: AskState,
+	sentAt: number,
+	activeAt: number,
 };
 
 export type WorkspaceCommand = WorkspaceCommand_Serialize | WorkspaceCommand_Deserialize;
