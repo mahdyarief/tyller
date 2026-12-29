@@ -185,35 +185,25 @@ it.each([
   }
 });
 
-it("shows a manual continuation only when a report is pending without a review", () => {
-  const resume = vi.fn();
+it("tells in chat that a report is unreviewed and leaves the action to the task card", () => {
   const [reviewing, set] = createSignal(true);
+  const openChatTask = vi.fn();
+  const session = {
+    props: { openChatTask }, runs: () => [],
+    catalog: () => ({ tasks: [{ id: 1, title: "Oak", status: "waiting", revision: 1, runs: ["a"] }] }),
+  } as unknown as WorkerSession;
   const worker = { kind: "worker", run: "a", task: "1", summary: "" } as const;
   render(() => (
-    <TaskCard
-      resume={resume}
-      review={{ seq: 8, task: 1, paused: true, reviewing: reviewing() }}
-      row={{
-        worker,
-        seq: 1,
-        record: record(1, ""),
-        events: [],
-        report: "**Oak**",
-      }}
-    />
+    <TaskCard session={session} review={{ seq: 8, task: 1, paused: true, reviewing: reviewing() }}
+      row={{ worker, seq: 1, record: record(1, ""), events: [], report: "**Oak**" }} />
   ));
   expect(screen.getByText("Coordinator reviewing…")).toBeTruthy();
-  expect(screen.queryByText("Continue with Coordinator")).toBeNull();
   set(false);
   flush();
   expect(screen.getByText(/reviews paused/)).toBeTruthy();
-  fireEvent.click(screen.getByText("Continue with Coordinator"));
-  expect(resume).toHaveBeenCalledWith({
-    seq: 8,
-    task: 1,
-    paused: true,
-    reviewing: false,
-  });
+  expect(screen.queryByRole("button", { name: /Coordinator/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open task" }));
+  expect(openChatTask).toHaveBeenCalledWith(1);
 });
 
 it("uses only host-confirmed silence and clears the banner on resumed output", () => {

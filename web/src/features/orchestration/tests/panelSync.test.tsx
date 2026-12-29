@@ -13,6 +13,7 @@ import { workerBoard } from "../workerStatus";
 
 const topic = vi.hoisted(() => ({ revision: (): number => 0 }));
 vi.mock("@/core/state", () => ({
+  useStateStreamToken: () => () => undefined,
   useTopic: (key: string) => ({
     get value() {
       return key === "workers:a" ? { activationEpoch: 1, revision: topic.revision() } : undefined;

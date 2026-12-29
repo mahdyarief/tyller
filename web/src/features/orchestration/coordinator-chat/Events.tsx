@@ -3,6 +3,7 @@ import { Button } from "@/ui/button";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { startReason } from "../StartWait";
 import { TaskPill, workerLabel } from "../TaskPill";
+import { reviewNote } from "../taskReviews";
 import type {
   FinishedTask,
   Run,
@@ -47,7 +48,6 @@ function taskStatus(
 
 export type ReviewProps = {
   review?: import("@/core/bindings").FollowReview;
-  resume?: (review: import("@/core/bindings").FollowReview) => void;
 };
 const [tick, setTick] = createSignal(Date.now());
 let subscribers = 0;
@@ -176,29 +176,7 @@ export function TaskCard(
         }
       >
         {(r) => (
-          <Show
-            when={r().reviewing}
-            fallback={
-              <>
-                <p>
-                  {r().paused
-                    ? "Automatic reviews paused. Continue?"
-                    : "Report received. Not reviewed yet."}
-                </p>
-                <Show when={props.resume}>
-                  <Button
-                    class="self-start"
-                    size="sm"
-                    onClick={() => props.resume?.(r())}
-                  >
-                    Continue with Coordinator
-                  </Button>
-                </Show>
-              </>
-            }
-          >
-            <p role="status">Coordinator reviewing…</p>
-          </Show>
+          <p role="status" class="text-koma-dim">{reviewNote(r())}</p>
         )}
       </Show>
       <Show when={current().attention}>

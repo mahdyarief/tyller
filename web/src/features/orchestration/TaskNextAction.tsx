@@ -23,13 +23,14 @@ export function TaskNextAction(props: {
               >
                 {(text) => <span class="text-koma-dim">{text()}</span>}
               </Show>
-              <Show when={action().review}>
+              <Show when={action().review && !props.opened}>
                 <Button
                   size="sm"
                   variant="outline"
+                  class="max-sm:min-h-11 pointer-coarse:min-h-11"
                   onClick={props.row.reviewResult}
                 >
-                  Review result
+                  View result
                 </Button>
               </Show>
               <Show when={!props.opened && action().tab != null}>

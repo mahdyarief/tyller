@@ -63,7 +63,7 @@ it("offers the reported result with details folded and ignores an ended legacy t
     { runs: [run], coordinatorState: { state: "ended" } },
   );
   expect(view.queryByText("Coordinator ended")).toBeNull();
-  fireEvent.click(view.getByRole("button", { name: "Review result" }));
+  fireEvent.click(view.getByRole("button", { name: "View result" }));
   expect(view.onOpen).toHaveBeenCalledOnce();
 });
 
@@ -77,7 +77,7 @@ it("does not promote progress or a past attempt to a result", () => {
     },
   );
   expect(view.getByText("Review task")).toBeTruthy();
-  expect(view.queryByText("Review result")).toBeNull();
+  expect(view.queryByText(/(Review|View) result/)).toBeNull();
 });
 
 it("uses the latest finished result even with an older tab open", () => {
@@ -88,7 +88,7 @@ it("uses the latest finished result even with an older tab open", () => {
       finished: [{ taskId: "new", state: "done", report: "New" }],
     },
   );
-  fireEvent.click(view.getByRole("button", { name: "Review result" }));
+  fireEvent.click(view.getByRole("button", { name: "View result" }));
   flush();
   expect(view.getByText("New")).toBeTruthy();
   expect(view.queryByText("Output")).toBeNull();
@@ -101,7 +101,7 @@ it("prioritizes the host approval over a question and stored waiting without gra
   );
   expect(view.getByText("Awaiting approval")).toBeTruthy();
   expect(
-    view.queryByText(/To approve|Open tab|Review result/),
+    view.queryByText(/To approve|Open tab|View result/),
   ).toBeNull();
 });
 
@@ -122,7 +122,7 @@ it.each(["done", "canceled"] as const)(
       { stored, status: stored, reason: "question", setBy: "tyller" },
       { runs: [{ ...run, status: "question", tabId: 3 }] },
     );
-    expect(view.queryByText(/Review result|Open tab/)).toBeNull();
+    expect(view.queryByText(/View result|Open tab/)).toBeNull();
     expect(!!view.queryByText("Worker reported done")).toBe(stored === "done");
   },
 );
@@ -184,7 +184,7 @@ it("distinguishes progress from the system review note and ignores lookalike hum
     { runs: [run] },
   );
   expect(view.queryByText("Waiting for worker")).toBeNull();
-  expect(view.queryByText("Review result")).toBeNull();
+  expect(view.queryByText(/(Review|View) result/)).toBeNull();
 });
 
 it("does not send a reviewer to a previous result after history expires", () => {
@@ -197,7 +197,7 @@ it("does not send a reviewer to a previous result after history expires", () => 
     { finished: [{ taskId: "old", state: "done", report: "Old result" }] },
   );
   expect(view.getByText("Review result")).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Review result" })).toBeNull();
+  expect(view.queryByRole("button", { name: "View result" })).toBeNull();
 });
 
 it("shows running without a review prompt while the Coordinator works alone", () => {

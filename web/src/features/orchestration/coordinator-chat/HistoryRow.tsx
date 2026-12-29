@@ -179,13 +179,13 @@ function Details(props: { row: HistoryEntry; memory?: Memory }) {
 }
 
 export function HistoryRow(
-  props: Omit<import("./Events").ReviewProps, "resume"> & {
+  props: import("./Events").ReviewProps & {
     scope?: Scope;
     canApprove?: boolean;
     visible?: boolean;
     liveContext?: import("@/core/bindings").TurnContext | null;
     activity?: string | null;
-    resume?: (target: string | import("@/core/bindings").FollowReview) => void;
+    resume?: (turn: string) => void;
     activityAt?: number | null;
     compose?: () => void;
     switchAgent?: () => void;
@@ -307,7 +307,6 @@ export function HistoryRow(
         <TaskCard
           visible={props.visible}
           review={props.review}
-          resume={props.resume}
           compose={props.compose}
           agents={props.agents}
           row={row()}

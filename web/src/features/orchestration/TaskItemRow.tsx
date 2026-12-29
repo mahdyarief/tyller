@@ -14,6 +14,7 @@ import { ConfirmStop } from "./ConfirmStop";
 import ContinueBox from "./ContinueBox";
 import { OwnerQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
 import { PasteText } from "./PasteText";
+import { ReviewAction } from "./ReviewAction";
 import StartWait, { startReason } from "./StartWait";
 import { TaskDoneMeans } from "./TaskDoneMeans";
 import { TaskNextAction } from "./TaskNextAction";
@@ -21,12 +22,15 @@ import type { TaskRowData } from "./TaskRowModel";
 import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { MenuOpenWatcher, StatusText } from "./TaskStatus";
 import { createTaskItemRow } from "./taskItemRowState";
+import type { TaskReview } from "./taskReviews";
 import WorkerHandoff, { MessageForm, OpenFileButton } from "./WorkerHandoff";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
+import { awaitingReview } from "./waitingLabel";
 
 export type TaskItemRowProps = {
   task: TaskItem;
   session: WorkerSession;
+  review?: TaskReview;
   now?: number | (() => number);
   opened?: boolean;
   onToggleOpened?: () => void;
@@ -199,7 +203,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
         <span class="truncate">{meta()}</span>
       </p>
       <TaskDoneMeans text={props.opened ? task().doneMeans : undefined} />
-      <Show when={!waiting(task()) && noteText()}>
+      <Show when={!waiting(task()) && !(props.review && awaitingReview(task())) && noteText()}>
         {(text) => (
           <ClampedText
             data-task-note=""
@@ -369,6 +373,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
       </Show>
       <div class="flex min-w-0 flex-wrap items-center gap-2 [&:not(:has(span,button))]:hidden">
         <Show when={!waiting(task())}>
+          <ReviewAction review={props.review} />
           <TaskNextAction row={rowState} opened={props.opened} />
         </Show>
         <Show when={newest()?.byHand && newest()?.checkout?.branch && newest()?.tabId !== undefined}>

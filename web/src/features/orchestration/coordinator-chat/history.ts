@@ -3,15 +3,8 @@ import type {
   ChatPage_Serialize,
   ChatRecord_Serialize,
   ChatSnapshot_Serialize,
-  FollowReview,
   ReplyShape_Serialize,
 } from "@/core/bindings";
-
-export function resumeAction(target: string | FollowReview, generation: number) {
-  return typeof target === "string"
-    ? { kind: "continueReply" as const, turn: target, generation }
-    : { kind: "continueWorker" as const, task: target.task, seq: target.seq, generation };
-}
 
 export const turnStatus = {
   accepted: "Waiting",
