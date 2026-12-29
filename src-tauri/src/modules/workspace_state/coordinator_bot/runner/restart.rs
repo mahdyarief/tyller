@@ -126,6 +126,13 @@ impl Writer {
                 input.push_str("\nCheck unfinished operation: ");
                 input.push_str(&format!("{effect:?}"));
             }
+            let answer = r
+                .request
+                .as_deref()
+                .is_some_and(|id| id.starts_with("answer/"));
+            if policy.mcp && review.is_none() && r.source != "automatic" && !answer {
+                input.push_str(&self.continued_task(turn, r.seq));
+            }
             if input.len() > INPUT_BYTES {
                 return Err(BLOCKED.into());
             }
@@ -217,8 +224,10 @@ impl Writer {
         }
         self.resume_answers(host)?;
         self.queue.make_contiguous().sort_by_key(|job| job.seq);
-        if self.journal.interruption()?.is_some() {
-            let _ = self.continue_reply(host, None);
+        if let Some(cut) = self.journal.interruption()? {
+            if self.continue_reply(host, None).is_err() {
+                let _ = self.track_waiting(host, &cut.turn);
+            }
         }
         self.refresh()?;
         Ok(())

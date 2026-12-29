@@ -180,6 +180,9 @@ fn alternatives() -> impl Iterator<Item = ChatEngine> {
         .map(|entry| entry.id)
 }
 impl Host for Fake {
+    fn track(&self, _: &Context, request: &str, _: u64) -> Result<u32, String> {
+        tracking::tests::track(request)
+    }
     fn bridge_available(&self) -> bool {
         !self.missing_bridge.load(SeqCst)
     }
@@ -308,7 +311,15 @@ fn send(slot: &Slot, h: &Arc<Fake>, request: &str, input: &str) -> String {
 }
 /// One turn with the given events. Every send uses the same request key.
 pub(super) fn setup_with(events: Vec<Event>, outcome: Outcome) -> (Slot, impl Fn(&str) -> String) {
+    setup_tracking(false, events, outcome)
+}
+pub(super) fn setup_tracking(
+    mcp: bool,
+    events: Vec<Event>,
+    outcome: Outcome,
+) -> (Slot, impl Fn(&str) -> String) {
     let (slot, host) = setup();
+    host.mcp.store(mcp, SeqCst);
     *host.script.lock().unwrap() = Some((events.into(), outcome));
     let own = slot.clone();
     (slot, move |text: &str| send(&own, &host, "1", text))

@@ -50,6 +50,9 @@ trait Host: Send + Sync {
     ) -> Result<(), String> {
         Err(STALE.into())
     }
+    fn track(&self, _c: &Context, _request: &str, _since: u64) -> Result<u32, String> {
+        Err(STALE.into())
+    }
     fn terminal(&self, _: &Context) -> bool {
         false
     }

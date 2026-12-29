@@ -136,6 +136,17 @@ export function visible(records: ChatRecord_Serialize[]) {
   );
 }
 
+/** The task of a turn. The host writes `auto` for one it made, or why it could not. */
+type Tracked = { task?: number; auto?: boolean; untracked?: string };
+
+function receipt(item: ChatItem_Serialize): Tracked | undefined {
+  if (item.kind !== "effectEnded" || !item.receipt) return;
+  try {
+    const value = JSON.parse(item.receipt);
+    if (item.success ? Number.isInteger(value?.task) : typeof value?.untracked === "string") return value;
+  } catch { /* Older tools may have plain text receipts. */ }
+}
+
 type RecordItem = ChatRecord_Serialize;
 type Worker = Extract<ChatItem_Serialize, { kind: "worker" }>;
 type Turn = Extract<ChatItem_Serialize, { kind: "turn" }>;
@@ -160,6 +171,7 @@ export type HistoryEntry = {
   answeredAt?: number;
   previousFailure?: boolean;
   continued?: boolean;
+  tracked?: Tracked;
   worker?: Worker;
   title?: string;
   status?: string;
@@ -210,10 +222,13 @@ export function rows(records: RecordItem[]) {
       taskByRun.set(item.run, item.task);
   }
   const asks = new Map<string, NonNullable<HistoryEntry["ask"]>>();
+  const tracked = new Map<string, Tracked>();
   let lastTurn: HistoryEntry | undefined;
   let interrupted: HistoryEntry | undefined;
   for (const record of visible(records)) {
     const { seq, item, turn } = record;
+    const bound = receipt(item);
+    if (turn && bound) tracked.set(turn, bound);
     if (record.source === "tool" && item.kind === "effectEnded" && ["task_update", "ask_owner"].includes(item.operation) && item.success && item.receipt) {
       try {
         const ask = JSON.parse(item.receipt);
@@ -278,6 +293,7 @@ export function rows(records: RecordItem[]) {
       row.events.push(record);
   }
   for (const row of result) {
+    row.tracked = tracked.get(row.record.turn ?? "");
     if (row.state === "failed" || row.state === "uncertain" || row.state === "cancelled")
       row.previousFailure = row !== (row.state === "uncertain" ? interrupted : lastTurn);
     if (row.answer) {
