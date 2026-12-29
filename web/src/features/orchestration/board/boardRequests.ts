@@ -14,7 +14,7 @@ export type BoardSpace = {
   folder?: string;
 };
 
-/** Why a task needs the person; the host decides it. */
+/** What the host says about an open task: what the person decides, or what became of its worker. */
 export type Attention =
   | "approval"
   | "question"
@@ -25,7 +25,6 @@ export type Attention =
   | "failed"
   | "stopped"
   | "exited"
-  | "waiting"
   | "quiet";
 
 /** The agent of the task's latest run. */

@@ -48,7 +48,7 @@ function Card(props: {
       class={cn(
         "relative grid min-w-0 gap-1 rounded-md border bg-koma-bg px-2.5 py-2 hover:bg-koma-hover has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/30",
         props.attention ? "border-amber-500/50" : "border-koma-border",
-        task().attention === "failed" && props.attention && "border-red-700 dark:border-red-500",
+        task().attention === "failed" && "border-red-700 dark:border-red-500",
         task().status === "waiting" && !props.attention && "border-dashed",
         props.card.nested && "ml-4",
       )}

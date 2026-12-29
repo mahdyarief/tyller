@@ -6,12 +6,11 @@ import { agentName } from "../AgentSelect";
 import { ConfirmStop } from "../ConfirmStop";
 import { createMinuteClock, isTypingPaste } from "../TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "../WorkerPanel";
-import { quietWorker } from "../workerStatus";
 import { StatusCount } from "./StatusCount";
 
 function describe(run: Run, task?: TaskItem) {
   const starting = isTypingPaste(run) || run.status === "starting";
-  const needs = task?.status === "needs_you" || quietWorker(run, task) ||
+  const needs = task?.status === "needs_you" ||
     run.recipient === "person" || (run.status === "question" && run.recipient !== "coordinator") ||
     (run.status === "waiting_paste" && !starting);
   const waiting = !needs && !starting && (run.recipient === "coordinator" ||

@@ -53,6 +53,9 @@ impl Change {
         if ask.is_none() && old.pending() && !old.asks_host() {
             return Err("owner_answer_pending".into());
         }
+        if self.status == Some(Status::NeedsYou) && ask.is_none() {
+            return Err("question_missing: Nothing was saved. The owner can only answer a question. Send question with choices for one decision that only the owner can make. If you can go on yourself, do that, or set waiting when something outside Tyller has to happen first".into());
+        }
         if self.status == Some(Status::Done) {
             let note = self.note.as_deref().unwrap_or_default().trim();
             if note.is_empty() {

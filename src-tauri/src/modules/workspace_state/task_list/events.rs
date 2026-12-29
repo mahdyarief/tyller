@@ -90,7 +90,7 @@ pub fn worker_event(
             }
             dropped = record_run(&mut task, &run);
             task.reported_run = Some(run);
-            if coordinator_live {
+            if coordinator_live || success::open_steps(list, id).next().is_some() {
                 task.status = Status::Waiting;
                 explicit_note = Some(REVIEW_NOTE.to_owned());
             } else {
@@ -299,6 +299,20 @@ pub fn after_restart(
         } else if task.lost(live_runs) {
             lost::clear_old_words(task);
             task.ask_lost(now);
+            changed += 1;
+        } else if task.status == Status::NeedsYou
+            && task.set_by == SetBy::Tyller
+            && task.decision.is_none()
+        {
+            // An earlier version left it here without anything to decide.
+            let old = task.clone();
+            if task.accepted() {
+                task.status = Status::Waiting;
+            }
+            task.revision = task.revision.saturating_add(1);
+            task.updated_at = now;
+            task.offer_choices();
+            history::record(&old, task);
             changed += 1;
         } else if lost::clear_old_words(task) {
             changed += 1;

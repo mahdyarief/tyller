@@ -101,10 +101,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
   const accent = () => {
     if (closed()) return;
     if (pill() === "Failed") return "failed";
-    return task().status === "needs_you" || quiet() ||
-      waitingLabel(task(), newest(), lastFinished()?.state)
-      ? "needs_you"
-      : undefined;
+    return task().status === "needs_you" ? "needs_you" : undefined;
   };
   const checkout = () => task().checkout ?? newest()?.checkout;
   const checkoutLine = () => {

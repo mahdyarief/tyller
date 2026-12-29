@@ -286,6 +286,9 @@ pub(super) fn apply(
                     change.names_wait(old)?;
                     change.coordinator(old, args)?;
                 }
+                if pane.is_some() {
+                    change.names_result(tasklists.task(&meta.id, task_id).ok_or("not_found")?)?;
+                }
                 if change == Default::default() {
                     return Err("invalid_params".into());
                 }

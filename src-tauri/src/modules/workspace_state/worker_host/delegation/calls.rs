@@ -237,7 +237,9 @@ pub(super) fn worker_call(
                 _ => None,
             };
             if let Some(event) = event {
-                tasklists.run_event(&meta.id, &run_id, &title, event, coordinator_live, now);
+                // The chat's Coordinator judges its own work, also when it comes back later.
+                let owned = coordinator_live || matches!(run.coordinator, Some(Owner::Bot(..)));
+                tasklists.run_event(&meta.id, &run_id, &title, event, owned, now);
             }
             // Only the owning bot gets a journal event. Terminal coordinators
             // read their own runs directly and are never sent terminal input.

@@ -284,7 +284,8 @@ impl Workers {
         state
     }
 
-    /// Why a task without an open request still needs the person.
+    /// What the board says about a task without an open request. Only `asked` is
+    /// for the person.
     fn attention(&self, task: &ListTask, space: &str) -> Option<&'static str> {
         let newest = task.runs.last();
         let run = newest
@@ -317,7 +318,7 @@ impl Workers {
                     Some("done" | "ended" | "unknown") => Some("exited"),
                     _ if task.status == Status::NeedsYou => Some("asked"),
                     _ if run.is_some() => run?.quiet_since().map(|_| "quiet"),
-                    _ => Some("waiting"),
+                    _ => None,
                 };
             }
             Status::Planned | Status::InProgress => {}

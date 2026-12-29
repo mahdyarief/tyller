@@ -39,12 +39,16 @@ it("puts all six statuses in their column with their own label", () => {
   ]);
 });
 
-it("follows the attention of the host for every open status, never for a closed one", () => {
-  const row = (status: "in_progress" | "waiting" | "done", attention: "quiet" | "review") =>
+it("asks the person only for a decision and tells the rest beside the task", () => {
+  const row = (status: "in_progress" | "waiting" | "done", attention: "quiet" | "review" | "question") =>
     task(1, "a", { status, attention });
-  expect(columnOf(row("in_progress", "quiet"))).toBe("needs_you");
+  expect(columnOf(row("in_progress", "quiet"))).toBe("working");
   expect(cardLabel(row("in_progress", "quiet"))[0]).toBe("Quiet");
-  expect(columnOf(row("waiting", "review"))).toBe("needs_you");
+  expect(columnOf(row("waiting", "review"))).toBe("working");
+  expect(cardLabel(row("waiting", "review"))[0]).toBe("Ready for review");
+  expect(columnOf(row("waiting", "question"))).toBe("needs_you");
+  for (const told of ["failed", "stopped", "exited"] as const)
+    expect(columnOf(task(1, "a", { status: "waiting", attention: told }))).toBe("working");
   expect(columnOf(row("done", "review"))).toBe("done");
   expect(cardLabel(row("done", "review"))[0]).toBe("Done");
 });
@@ -95,7 +99,7 @@ it("gives every reason its own label and colours, and only Failed a solid one", 
   expect(cardLabel(task(1, "a", { status: "waiting", attention: "new" as never }))[0]).toBe("Needs you");
 });
 
-it("says Running only while a worker runs, and puts failures first", () => {
+it("says Running only while a worker runs, and leaves a failure out of Needs you", () => {
   const run = { active: true, startedAt: 1 };
   expect(cardLabel(task(1, "a", { status: "in_progress", run }))[0]).toBe("Running");
   expect(cardLabel(task(1, "a", { status: "in_progress", run: { ...run, active: false } }))[0]).toBe("In progress");
@@ -104,7 +108,7 @@ it("says Running only while a worker runs, and puts failures first", () => {
     task(1, "old question", { status: "waiting", attention: "question", updatedAt: 1 }),
     task(2, "new failure", { status: "waiting", attention: "failed", updatedAt: 9 }),
   ];
-  expect(titles(projectBoard([board(space("a", "Alpha"), rows)]).needs_you)).toEqual(["new failure", "old question"]);
+  expect(titles(projectBoard([board(space("a", "Alpha"), rows)]).needs_you)).toEqual(["old question"]);
 });
 
 it("puts parts under their task and counts them over all columns", () => {
@@ -153,13 +157,14 @@ it("words the elapsed time and the state of the Coordinator", () => {
   expect(text({ state: "idle", terminal: { name: "lead" } })).toBe("in terminal lead");
 });
 
-it("counts a quiet worker as running and as needing the person", () => {
+it("counts a quiet worker as running and only a question as needing the person", () => {
   const run = { active: true, startedAt: 1 };
   expect(countTasks([board(space("a", "Alpha"), [
     task(1, "a", { status: "in_progress", run }),
     task(2, "b", { status: "in_progress", run, attention: "quiet" }),
     task(3, "c", { status: "waiting", run: { ...run, active: false }, attention: "failed" }),
-  ])])).toEqual({ running: 2, needsYou: 2 });
+    task(4, "d", { status: "in_progress", run, attention: "question" }),
+  ])])).toEqual({ running: 3, needsYou: 1 });
 });
 
 it("says what is covered, without names on a paired device", () => {

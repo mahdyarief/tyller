@@ -16,6 +16,7 @@ mod lost;
 mod request;
 mod retention;
 mod snooze;
+mod success;
 pub use snooze::snooze;
 mod store;
 mod text;
@@ -28,6 +29,7 @@ pub use lost::{LOST_EVENT, LOST_NOTE};
 pub use request::record_request;
 pub use retention::*;
 pub use store::*;
+pub use success::check as check_success;
 pub use text::*;
 
 pub const MAX_OPEN: usize = 200;
@@ -460,6 +462,9 @@ pub fn agent_update(
         if status == Status::Planned && worker.running {
             return Err(TaskError::new("worker_running", "a worker still runs").current(&old));
         }
+    }
+    if change.status == Some(Status::Done) {
+        success::check(list, &old, &change)?;
     }
     let Some(task) = apply_change(&old, &change, SetBy::Agent, now, false)? else {
         return Ok(Update {

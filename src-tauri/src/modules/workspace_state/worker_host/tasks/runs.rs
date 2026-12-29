@@ -251,6 +251,16 @@ impl TaskLists {
         Ok(id)
     }
 
+    /// Why the result of this run may not close its task yet.
+    pub(in super::super) fn check_complete(&self, space: &str, run: &str) -> Result<(), String> {
+        let list = self.spaces.get(space).map(|s| &s.list);
+        let task = list.and_then(|l| Some((l, l.task(l.run_task(run)?)?)));
+        let Some((list, task)) = task.filter(|(_, t)| !t.status.is_closed()) else {
+            return Ok(());
+        };
+        task_list::check_success(list, task, &Change::default()).map_err(error_code)
+    }
+
     pub(in super::super) fn complete_run(
         &mut self,
         space: &str,

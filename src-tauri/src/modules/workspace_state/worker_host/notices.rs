@@ -248,15 +248,19 @@ fn task_item(task: &ListTask, attention: Option<&str>, mut notice: WorkNotice) -
                 "question" => (Kind::Attention, "Needs your answer"),
                 "stop" => (Kind::Attention, "Asks to stop a worker"),
                 "brief" => (Kind::Attention, "Needs its brief"),
-                "review" => (Kind::Attention, "Needs your check"),
+                "review" => (Kind::Attention, "Ready for review"),
                 "failed" => (Kind::Error, "Failed"),
                 "stopped" => (Kind::Attention, "Stopped"),
-                "waiting" => (Kind::Attention, "Waiting for you"),
+                "exited" => (Kind::Attention, "Worker ended"),
                 "quiet" => (Kind::Attention, "Worker is quiet"),
                 _ if question.is_some() => (Kind::Attention, "Needs your answer"),
                 _ => (Kind::Attention, "Needs you"),
             };
             notice.set(kind, label);
+            // These say what happened. There is nothing to decide.
+            if matches!(reason, "review" | "failed" | "stopped" | "exited" | "quiet") {
+                notice.group = NotificationGroup::New;
+            }
         }
     }
     notice.question = question.map(|asked| WorkQuestion {

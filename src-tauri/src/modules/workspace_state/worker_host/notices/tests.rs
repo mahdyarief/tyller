@@ -140,9 +140,10 @@ fn a_worker_names_its_terminal_and_a_second_failure_is_a_new_state() {
     assert_ne!(first, sign(&task));
     let notice = row(&place(), Some(1), String::new(), 1);
     let failed = task_item(&task, Some("failed"), notice).unwrap().notice;
+    // It happened. What the owner has to decide comes as a question.
     assert_eq!(
         (failed.kind, failed.group),
-        (Kind::Error, NotificationGroup::Needs)
+        (Kind::Error, NotificationGroup::New)
     );
 }
 

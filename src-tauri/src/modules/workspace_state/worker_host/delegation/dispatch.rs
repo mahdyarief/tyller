@@ -297,6 +297,7 @@ pub(super) fn dispatch_scoped(
                 {
                     return Err("stale_context".into());
                 }
+                tasklists.check_complete(&meta.id, &run_id)?;
                 r.complete = true;
                 r.updated_at = clock();
             }

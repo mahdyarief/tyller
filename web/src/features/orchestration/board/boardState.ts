@@ -53,9 +53,12 @@ export type BoardView = {
 };
 export type ListView = { limit: number; top: number };
 
+/** These say what became of the worker. The person has nothing to decide. */
+const TOLD: readonly Attention[] = ["review", "failed", "exited", "stopped", "quiet"];
+
 export function columnOf(task: BoardTask): ColumnId {
   if (task.status === "done" || task.status === "canceled") return "done";
-  if (task.attention) return "needs_you";
+  if (task.attention && !TOLD.includes(task.attention)) return "needs_you";
   return task.status === "planned" ? "backlog" : "working";
 }
 
@@ -76,14 +79,13 @@ const ATTENTION: Record<Attention, readonly [label: string, tone: string]> = {
   failed: ["Failed", "bg-red-700 font-semibold text-white"],
   exited: ["Exited", "bg-orange-500/20 text-orange-900 dark:text-orange-200"],
   stopped: ["Stopped", PLAIN],
-  waiting: ["Waiting", PLAIN],
   quiet: ["Quiet", "border-dashed border-foreground/50 text-koma-fg"],
 };
 
 /** Says Running only while a worker runs. */
 export function cardLabel(task: BoardTask): readonly [label: string, tone: string] {
-  if (columnOf(task) === "needs_you")
-    return (task.attention && ATTENTION[task.attention]) || ATTENTION.asked;
+  if (task.attention && columnOf(task) !== "done")
+    return ATTENTION[task.attention] || ATTENTION.asked;
   if (task.status === "in_progress" && task.run?.active)
     return ["Running", "bg-sidebar-ring/20 text-koma-fg"];
   return [
@@ -117,7 +119,7 @@ export function coordinatorText(
 
 export type SpaceCount = { running: number; needsYou: number };
 
-/** A quiet worker still runs, so a task can count twice. */
+/** A worker that asks still runs, so a task can count twice. */
 export const countTasks = (boards: readonly Shown[]): SpaceCount => {
   const tasks = boards.flatMap(({ reply }) => reply?.tasks ?? []);
   return {
@@ -217,12 +219,9 @@ export function projectBoard(boards: readonly Shown[]) {
         parts: parts.get(task.id),
       });
   }
-  const calm = ({ task }: BoardCard) => (task.attention === "failed" ? 0 : 1);
   columns.backlog.sort(byPlace);
   columns.working.sort(byPlace);
-  columns.needs_you.sort(
-    (a, b) => calm(a) - calm(b) || changed(a) - changed(b) || byPlace(a, b),
-  );
+  columns.needs_you.sort((a, b) => changed(a) - changed(b) || byPlace(a, b));
   columns.done.sort((a, b) => changed(b) - changed(a) || byPlace(a, b));
   for (const { id } of COLUMNS) columns[id] = nest(columns[id]);
   return columns;

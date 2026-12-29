@@ -231,12 +231,13 @@ impl Workers {
             .get(run_id)
             .filter(|r| !r.manual && !r.taken_over && !r.hidden)
         {
+            // The chat goes on with its work, also when it comes back later.
+            bound |= matches!(run.coordinator, Some(Owner::Bot(..)));
             if let Some(b) = self
                 .bots
                 .get_mut(&run.space)
                 .filter(|b| Some(&b.owner) == run.coordinator.as_ref())
             {
-                bound = true;
                 b.events.push(
                     run_id,
                     self.tasklists.run_task(&run.space, run_id),

@@ -107,7 +107,7 @@ fn the_board_gives_all_six_statuses_and_who_needs_the_person() {
         [
             ("planned", None),
             ("in_progress", None),
-            ("waiting", Some("waiting")),
+            ("waiting", None),
             ("needs_you", Some("asked")),
             ("done", None),
             ("canceled", None),

@@ -21,6 +21,7 @@ pub(super) fn remember<V>(
 pub(in super::super) fn error_code(error: TaskError) -> String {
     match error.code {
         "invalid_input" | "note_required" => "invalid_params".into(),
+        "steps_open" | "criteria_changed" => format!("{}: {}", error.code, error.message),
         code => code.into(),
     }
 }

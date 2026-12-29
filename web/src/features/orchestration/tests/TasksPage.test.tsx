@@ -816,7 +816,7 @@ it("shows wrapping acceptance criteria under the reason only when expanded", asy
   expect(view.container.querySelector("[data-task-note]")?.textContent).toBe("ReviewWith a new worker · no idle worker");
 });
 
-it("groups a worker report awaiting review under Needs you", async () => {
+it("keeps a worker report that the Coordinator reviews out of Needs you", async () => {
   const { view } = await mount({
     initial: {
       runs: [],
@@ -827,21 +827,23 @@ it("groups a worker report awaiting review under Needs you", async () => {
     },
   });
   await settle();
-  expect(view.getByRole("heading", { name: /Needs you/ })).toBeTruthy();
-  expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
+  expect(view.queryByRole("heading", { name: /Needs you/ })).toBeNull();
+  expect(view.getByRole("heading", { name: /Waiting/ })).toBeTruthy();
+  expect(view.getByText("Ready for review")).toBeTruthy();
 });
 
-it("groups waiting tasks without a live run under Needs you", async () => {
+it("shows waiting tasks without a question as waiting, not as needing the owner", async () => {
   const { view } = await mount({ initial: { runs: [], tasks: [
     { id: 1, title: "Verify output", status: "waiting", revision: 2,
       runs: ["lost"], note: "Tyller restarted, result unknown", setBy: "tyller" },
     { id: 2, title: "Get feedback", status: "waiting", revision: 1, runs: [] },
   ] } });
   await settle();
-  expect(view.getByRole("heading", { name: /Needs you/ }).textContent).toContain("2");
+  expect(view.queryByRole("heading", { name: /Needs you/ })).toBeNull();
+  expect(view.getByRole("heading", { name: /Waiting/ }).textContent).toContain("2");
   expect(view.queryByRole("heading", { name: /Running/ })).toBeNull();
   expect(view.getByText("Needs check")).toBeTruthy();
-  expect(view.getByText("Waiting")).toBeTruthy();
+  expect(view.container.querySelector("[data-accent=needs_you]")).toBeNull();
 });
 
 it("reads older closed tasks page by page and keeps them while the list changes", async () => {

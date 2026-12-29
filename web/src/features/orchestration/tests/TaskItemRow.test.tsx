@@ -222,7 +222,7 @@ it("shows running without a review prompt while the Coordinator works alone", ()
 
 it.each([
   ["needs_you", { status: "needs_you", reason: "question" }, {}],
-  ["needs_you", { setBy: "tyller", note: "Reported, coordinator checks it" }, {}],
+  [null, { setBy: "tyller", note: "Reported, coordinator checks it" }, {}],
   ["failed", {}, { runs: [{ ...run, status: "failed" }] }],
   [null, { status: "in_progress" }, { runs: [{ ...run, status: "running" }] }],
   [null, { status: "done" }, { runs: [{ ...run, status: "failed" }] }],

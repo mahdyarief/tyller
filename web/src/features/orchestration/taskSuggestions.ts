@@ -42,7 +42,7 @@ const DECISIONS: Partial<Record<Attention, string>> = {
   asked: "Waits for your answer",
 };
 /** Nothing is suggested for a state this version does not know. */
-const OTHERS: Attention[] = ["brief", "review", "failed", "stopped", "waiting", "quiet"];
+const OTHERS: Attention[] = ["brief", "review", "failed", "stopped", "quiet"];
 const OPEN = ["in_progress", "waiting", "needs_you"];
 
 function reasonOf({ task, attention, active }: SuggestionSource, now: number) {

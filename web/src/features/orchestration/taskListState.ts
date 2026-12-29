@@ -3,8 +3,7 @@ import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { createOlderTasks } from "./olderTasks";
 import { continueRow, createMinuteClock, DONE_STATES, finishedTask, isTypingPaste, runTask, type TaskRowData } from "./TaskRowModel";
 import type { Run, TaskItem, WorkerSession } from "./WorkerPanel";
-import { awaitingReview, waitingLabel } from "./waitingLabel";
-import { quietWorker } from "./workerStatus";
+import { awaitingReview } from "./waitingLabel";
 
 export function taskNextAction(
   task: TaskItem,
@@ -102,7 +101,7 @@ export function createTaskListState(props: TasksPageProps) {
     return !!result && (result.canStart ?? result.canManage ?? true);
   };
   const needsOwner = (run: Run) =>
-    quietWorker(run) || run.status === "question" ||
+    run.status === "question" ||
     (run.status === "waiting_paste" && !isTypingPaste(run));
   const needs = () => session.runs().filter(needsOwner).map(runTask);
   const done = () => [
@@ -147,17 +146,10 @@ export function createTaskListState(props: TasksPageProps) {
     const ids = new Set(listed.map((task) => task.id));
     return [...listed, ...older.filter((task) => !ids.has(task.id))];
   });
-  const byRun = createMemo(() => new Map(session.runs().map(run => [run.runId, run])));
-  const taskGroup = (task: TaskItem) => {
-    const id = task.runs?.at(-1);
-    const run = id ? byRun().get(id) : undefined;
-    if (waitingLabel(task, run) || quietWorker(run, task)) return "needs_you";
-    return task.status;
-  };
   const openGroup = (status: string) => {
     const list = liveTasks().filter(
       (task) =>
-        taskGroup(task) === status &&
+        task.status === status &&
         task.status !== "done" &&
         task.status !== "canceled",
     );
