@@ -8,7 +8,7 @@ import { Reminders } from "./Reminders";
 
 afterEach(cleanup);
 const item = (over: Partial<ReminderStatus> = {}): ReminderStatus => ({
-  task: 5, revision: 3, reason: "Check CI", due: Date.now() / 1000 + 60, told: null, byOwner: false, ...over,
+  task: 5, revision: 3, reason: "Check CI", due: Date.now() / 1000 + 60, told: null, byOwner: false, checkBack: false, ...over,
 });
 
 it("names the task, the reason and the time, and cancels one", async () => {
@@ -38,4 +38,12 @@ it("leaves out the reminder of a canceled task", () => {
   render(() => <FollowUps session={session} wake={wake} canAct request={vi.fn()} refresh={vi.fn()} />);
   expect(screen.queryByText(/Task #5/)).toBeNull();
   expect(screen.getByText(/Task #6/)).toBeTruthy();
+});
+
+it("keeps the day-three hint out of the way until it is told", () => {
+  const session = { catalog: () => ({ tasks: [] }), runs: () => [] } as unknown as WorkerSession;
+  const wake = { reminders: [item({ checkBack: true }), item({ task: 6, checkBack: true, told: 9 })] } as unknown as Parameters<typeof FollowUps>[0]["wake"];
+  render(() => <FollowUps session={session} wake={wake} canAct request={vi.fn()} refresh={vi.fn()} />);
+  expect(screen.queryByText(/Task #5/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Dismiss reminder for task #6" })).toBeTruthy();
 });

@@ -306,7 +306,7 @@ fn process(id: &str) -> Result<(), String> {
         return Ok(());
     }
     // An unfinished reply holds back turns, never a promise.
-    let promised = w.hear_promises()?;
+    let promised = w.hear_promises()? | w.watch_waits(&*host, now())?;
     if promised {
         register(&slot, w, &host, false);
     }

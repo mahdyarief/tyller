@@ -101,6 +101,7 @@ impl Writer {
             .over()
             .then(|| format!("Pull request #{}", seen.number));
         let line = next.pulls.note(task, link, seen, at);
+        next.reminders.looked(task);
         if let Some(reason) = ended {
             next.reminders.finish(task, &reason);
         }

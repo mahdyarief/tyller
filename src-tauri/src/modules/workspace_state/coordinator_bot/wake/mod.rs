@@ -1,6 +1,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 mod answers;
+mod check_back;
 mod look;
 pub(in super::super) use look::look;
 mod scheduler;
@@ -81,6 +82,9 @@ pub(super) struct State {
     look: look::Look,
     #[serde(default)]
     pub(super) reminders: reminder::Reminders,
+    /// Waits that only a note explains, with the revision that began them.
+    #[serde(default)]
+    waits: check_back::Waits,
     #[serde(default)]
     pulls: pr::Pulls,
     activation: u64,
@@ -123,6 +127,7 @@ impl State {
             follow: Default::default(),
             look: Default::default(),
             reminders: Default::default(),
+            waits: Default::default(),
             pulls: Default::default(),
             activation: c.activation,
             owner: None,

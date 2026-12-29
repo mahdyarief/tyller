@@ -92,7 +92,7 @@ Tyller refuses done with task_held while a worker owes an answer, a reminder is 
 
 const WAITING: &str = r#"## Waiting and status
 
-Never poll. End the turn after a handoff. A worker report, question, failure or exit can trigger review if enabled and admitted. Progress alone does not. The owner can request review manually. An owner answer can resume work. A waiting status, a PR link and an idle terminal schedule nothing. Promise a later check only when a wake is confirmed.
+Never poll. End the turn after a handoff. A worker report, question, failure or exit can trigger review if enabled and admitted. Progress alone does not. The owner can request review manually. An owner answer can resume work. A waiting status, a PR link and an idle terminal schedule no turn. A task that only its note explains gives the owner one hint after three days without a change. Promise a later check only when a wake is confirmed.
 
 When only something outside can finish the work, set status waiting with remindIn in minutes and remindWhy. Tyller tells the owner once at that time and starts no turn for you. Confirm the reminder only from a receipt with remindAt. Say what it is for, when it is due and who acts then. A new reminder replaces the task's old one.
 

@@ -22,6 +22,9 @@ struct Reminder {
     by: Option<Principal>,
     /// When the owner was told.
     told: Option<u64>,
+    /// Set by `check_back`.
+    #[serde(default)]
+    check: bool,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -49,13 +52,15 @@ impl Reminders {
                 due: r.due,
                 told: r.told,
                 by_owner: r.by.is_some(),
+                check_back: r.check,
             })
             .collect()
     }
 
     /// One reminder per task: a new one takes the place of the old one.
     fn set(&mut self, task: u32, reminder: Reminder) -> Result<String, String> {
-        if !self.tasks.contains_key(&task) && self.tasks.len() >= MAX {
+        let asked = self.tasks.values().filter(|r| !r.check).count();
+        if !self.asked(task) && asked >= MAX {
             return Err("too_many_reminders".into());
         }
         let line = format!("Reminder set · Task #{task} · {}", reminder.reason);
@@ -64,8 +69,47 @@ impl Reminders {
     }
 
     fn end(&mut self, task: u32) -> Option<String> {
-        let open = self.tasks.remove(&task)?.told.is_none();
+        let old = self.tasks.remove(&task)?;
+        // Nobody asked for a hint, so nobody misses it.
+        let open = old.told.is_none() && !old.check;
         open.then(|| format!("Reminder cancelled · Task #{task}"))
+    }
+
+    /// Whether somebody asked for a reminder of this task.
+    pub(super) fn asked(&self, task: u32) -> bool {
+        self.tasks.get(&task).is_some_and(|r| !r.check)
+    }
+
+    pub(super) fn check_back(&mut self, task: u32, revision: u64, due: u64) {
+        let reminder = Reminder {
+            revision,
+            reason: String::new(),
+            due,
+            // However long Tyller was closed, the task still waits.
+            expires: u64::MAX,
+            by: None,
+            told: None,
+            check: true,
+        };
+        self.tasks.insert(task, reminder);
+    }
+
+    /// What a hint will say, from what is known by then.
+    pub(super) fn explain(&mut self, task: u32, reason: String) {
+        let hint = self.tasks.get_mut(&task);
+        if let Some(hint) = hint.filter(|r| r.check && r.told.is_none()) {
+            hint.reason = reason;
+        }
+    }
+
+    /// The owner did what a told hint asked for.
+    pub(super) fn looked(&mut self, task: u32) {
+        self.tasks
+            .retain(|&id, r| id != task || !r.check || r.told.is_none());
+    }
+
+    pub(super) fn drop_check(&mut self, task: u32) {
+        self.tasks.retain(|&id, r| id != task || !r.check);
     }
 
     /// Ends a reminder that was only about this.
@@ -119,6 +163,7 @@ impl Reminders {
                     expires: due + EXPIRES,
                     by: None,
                     told: None,
+                    check: false,
                 };
                 self.set(task, reminder).ok()
             }
@@ -180,6 +225,7 @@ impl Writer {
         let desktop = Principal::Desktop(scheduler::window(&self.space)).context(self);
         let work = host.work(&desktop)?;
         let mut next = self.wake.clone();
+        next.check_back(&work.tasks, at);
         let mut lines = vec![];
         next.reminders.tasks.retain(|&id, r| {
             if r.told.is_some() || r.due > at {
@@ -245,6 +291,7 @@ impl Writer {
                 expires: ask.due + EXPIRES,
                 by: Some(Principal::from(c)),
                 told: None,
+                check: false,
             };
             Some(next.reminders.set(ask.task, reminder)?)
         };
