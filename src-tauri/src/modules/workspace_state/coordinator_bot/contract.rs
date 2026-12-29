@@ -244,6 +244,8 @@ pub enum ChatItem {
         text: String,
         partial: bool,
         truncated: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shape: Option<ReplyShape>,
     },
     Turn {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -319,6 +321,8 @@ pub struct ChatPage {
 
 mod snapshot;
 pub use snapshot::*;
+mod shape;
+pub use shape::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -489,11 +493,4 @@ pub struct ChatHit {
     pub timestamp_ms: u64,
     pub who: String,
     pub snippet: String,
-}
-
-#[derive(Debug, Serialize, Type)]
-pub struct ChatDelta {
-    pub base: String,
-    pub keep: Vec<u64>,
-    pub prefix: Option<(u64, u64)>,
 }

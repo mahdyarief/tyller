@@ -397,6 +397,7 @@ fn manual_continue_after_clear_keeps_its_own_goal_and_cannot_seed_the_new_chat()
             partial: false,
             truncated: false,
             batch: None,
+            shape: None,
         },
         Durability::Sync,
     )

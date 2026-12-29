@@ -129,6 +129,7 @@ mod tests {
                 text,
                 partial: true,
                 truncated: false,
+                shape: None,
             },
         }
     }

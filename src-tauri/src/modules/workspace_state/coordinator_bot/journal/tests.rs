@@ -2,6 +2,7 @@ use super::*;
 use std::{fs, io::Write};
 use TurnState::*;
 mod history;
+mod shape;
 struct Fixture {
     _dir: tempfile::TempDir,
     workspace: PathBuf,
@@ -81,6 +82,7 @@ fn answer(text: &str, partial: bool) -> ChatItem {
         text: text.into(),
         partial,
         truncated: false,
+        shape: None,
     }
 }
 

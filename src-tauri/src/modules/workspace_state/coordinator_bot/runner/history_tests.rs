@@ -152,6 +152,7 @@ fn queued_input_can_read_the_previous_reply_but_not_the_live_or_next_turn() {
         text: text.into(),
         partial: false,
         truncated: false,
+        shape: None,
     };
     w.append(Some(&j.key.turn), reply("previous reply"), Durability::Sync)
         .unwrap();

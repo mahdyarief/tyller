@@ -453,6 +453,7 @@ impl Output {
                 text: self.visible_text(partial),
                 partial,
                 truncated: false,
+                shape: None,
             },
             if partial {
                 Durability::Checkpoint

@@ -137,6 +137,7 @@ mod tests {
                         partial: false,
                         truncated: false,
                         text: format!("item {i}: {}", "😀".repeat(4000)),
+                        shape: None,
                     },
                 )
             })

@@ -1010,9 +1010,9 @@ export type ChatHit = {
 
 export type ChatItem = ChatItem_Serialize | ChatItem_Deserialize;
 
-export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; context?: TurnContext_Deserialize | null; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
+export type ChatItem_Deserialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor | null; change?: MemoryChange | null } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch?: number | null; text: string; partial: boolean; truncated: boolean; shape?: ReplyShape_Deserialize | null } | { kind: "turn"; context?: TurnContext_Deserialize | null; stats?: ReplyStats_Deserialize | null; state: TurnState; reason?: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task?: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string | null; generation: number; handover?: ChatHandover_Deserialize | null } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string | null; operation: string; success: boolean };
 
-export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean } | { kind: "turn"; context?: TurnContext_Serialize; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
+export type ChatItem_Serialize = { kind: "memoryUpdated"; document: string; fact: string; undo: string; first: boolean; author?: MemoryAuthor; change?: MemoryChange } | { kind: "user"; images?: string[]; text: string; fingerprint: string } | { kind: "assistant"; batch: number | null; text: string; partial: boolean; truncated: boolean; shape?: ReplyShape_Serialize } | { kind: "turn"; context?: TurnContext_Serialize; stats?: ReplyStats_Serialize; state: TurnState; reason: string | null } | { kind: "mindMap"; title: string; file: string } | { kind: "tool"; name: string; summary: string; allowed: boolean } | { kind: "worker"; run: string; task: string | null; summary: string } | { kind: "newConversation" } | { kind: "engineChanged"; effort?: string; generation: number; handover?: ChatHandover_Serialize } | { kind: "effectStarted"; operation: string } | { kind: "effectEnded"; receipt?: string; operation: string; success: boolean };
 
 export type ChatModel = ChatModel_Serialize | ChatModel_Deserialize;
 
@@ -3440,6 +3440,46 @@ export type RemoveBlocker = "locked" | "dirty" | "unmerged" | "dirtyIndex" | "ed
  */
 "inconclusive";
 
+export type ReplyRange = {
+	start: number,
+	end: number,
+};
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape = ReplyShape_Serialize | ReplyShape_Deserialize;
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape_Deserialize = {
+	version: number,
+	/**  All tool starts, including those past the listed ones. */
+	total: number,
+	steps: ReplyStep[],
+	/**  Null when nothing was written after the last tool. */
+	answer?: ReplyRange | null,
+};
+
+/**
+ *  Where the steps and the final answer of a settled reply are. Every offset
+ *  counts UTF-16 units in the full `text` of the same record. A record without
+ *  this, or with an unknown version, shows its whole text.
+ */
+export type ReplyShape_Serialize = {
+	version: number,
+	/**  All tool starts, including those past the listed ones. */
+	total: number,
+	steps: ReplyStep[],
+	/**  Null when nothing was written after the last tool. */
+	answer: ReplyRange | null,
+};
+
 export type ReplyStats = ReplyStats_Serialize | ReplyStats_Deserialize;
 
 export type ReplyStats_Deserialize = {
@@ -3458,6 +3498,13 @@ export type ReplyStats_Serialize = {
 	/**  Everything the provider counted: input, cache reads and writes, output. */
 	total?: number,
 	modelMs?: number,
+};
+
+/**  `label` is a name the host knows, never an argument or a title. */
+export type ReplyStep = {
+	label: string,
+	/**  The step started after the text before this offset. */
+	at: number,
 };
 
 export type ResourceUsage = ResourceUsage_Serialize | ResourceUsage_Deserialize;
