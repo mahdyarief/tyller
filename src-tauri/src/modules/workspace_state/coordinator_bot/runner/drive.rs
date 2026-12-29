@@ -222,12 +222,15 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                     .unwrap_or_default(),
                 _ => reason,
             };
+            let next = (state == TurnState::Completed)
+                .then(|| w.next_step(&job.key, output.offer()))
+                .flatten();
             output.write(w, turn, state != TurnState::Completed)?;
             if state != TurnState::Uncertain {
                 w.append(
                     Some(turn),
                     ChatItem::EffectEnded {
-                        receipt: None,
+                        receipt: next,
                         operation: format!("{}_turn", job.engine.id()),
                         success: state == TurnState::Completed,
                     },
@@ -413,6 +416,10 @@ impl Output {
         Ok(())
     }
 
+    fn offer(&self) -> Option<&str> {
+        next_step::split(&self.items.last()?.1, false).1
+    }
+
     fn visible_text(&self, partial: bool) -> String {
         let text = self
             .items
@@ -427,10 +434,11 @@ impl Output {
             })
             .collect::<Vec<_>>()
             .join("\n\n");
+        let (text, _) = next_step::split(&text, partial);
         if text.trim().is_empty() && partial {
             "…".to_owned()
         } else {
-            ChatItem::redact_answer(&text)
+            ChatItem::redact_answer(text)
         }
     }
 
