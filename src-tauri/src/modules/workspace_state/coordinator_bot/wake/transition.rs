@@ -1,4 +1,16 @@
 use super::*;
+
+/// Why a turn failed, in words for the person.
+pub(super) fn failure(reason: Option<&str>) -> &'static str {
+    match reason {
+        Some("quota_exhausted") => "Quota exhausted",
+        Some("login_required") => "Login required",
+        Some("model_unavailable") => "Model not available for this CLI",
+        Some("engine_unavailable") => "Engine unavailable",
+        _ => "Engine failed",
+    }
+}
+
 impl Writer {
     pub(in super::super) fn wake_transition(
         &mut self,
@@ -22,7 +34,7 @@ impl Writer {
             self.wake.review = None;
             return self.pause("Review expired or interrupted. Check the request before resuming");
         }
-        self.follow_transition(turn, state)?;
+        self.follow_transition(turn, state, reason)?;
         if !self.wake.watching() {
             return Ok(());
         }
@@ -47,13 +59,7 @@ impl Writer {
                             && (r.ends_with("_failed") || r == "engine_bridge_missing"))
                     }) =>
             {
-                self.pause(match reason {
-                    Some("quota_exhausted") => "Quota exhausted",
-                    Some("login_required") => "Login required",
-                    Some("model_unavailable") => "Model not available for this CLI",
-                    Some("engine_unavailable") => "Engine unavailable",
-                    _ => "Engine failed",
-                })?;
+                self.pause(failure(reason))?;
             }
             TurnState::Uncertain if automatic => self.pause(match reason {
                 Some("engine_silent") => "The agent was silent for 30 minutes",

@@ -6,6 +6,8 @@ pub(super) use reports::reviewable;
 
 const CAP: u32 = 3;
 pub(super) const OFF: &str = "Automatic reviews were off";
+const NOT_STARTED: &str = "The review could not start";
+const RETRY: &str = "Use Continue with Coordinator to review it now";
 /// What a report review must decide, alone or in a grouped turn.
 pub(super) const HANDOFF: &str = concat!(
     "Compare doneMeans with the evidence, not with the claim. ",
@@ -60,6 +62,20 @@ struct Review {
     /// Why this report got no automatic review.
     #[serde(default)]
     why: Option<String>,
+    /// When the limit in `why` has room again, in Unix seconds.
+    #[serde(default)]
+    until: Option<u64>,
+}
+
+impl Review {
+    fn reason(&self, time: u64) -> Option<String> {
+        let why = self.why.clone()?;
+        Some(match self.until.map(|at| at.saturating_sub(time)) {
+            Some(0) => format!("{why} earlier, there is room again"),
+            Some(left) => format!("{why}, room again in about {} min", left.div_ceil(60)),
+            None => why,
+        })
+    }
 }
 
 impl Follow {
@@ -79,7 +95,7 @@ impl Follow {
                         .is_some_and(|a| a.tasks.contains(&task)),
                     paused: r.count >= CAP,
                     waiting: r.fresh && r.count < CAP,
-                    reason: r.why.clone().or_else(|| {
+                    reason: r.reason(now()).or_else(|| {
                         (!r.fresh && r.count > 0).then(|| "The last review left it open".into())
                     }),
                 })
@@ -158,7 +174,12 @@ impl Writer {
         ))
     }
 
-    pub(super) fn follow_transition(&mut self, turn: &str, state: TurnState) -> Result<(), String> {
+    pub(super) fn follow_transition(
+        &mut self,
+        turn: &str,
+        state: TurnState,
+        reason: Option<&str>,
+    ) -> Result<(), String> {
         let Some(active) = self.wake.follow.active.clone() else {
             return Ok(());
         };
@@ -166,10 +187,14 @@ impl Writer {
             return Ok(());
         }
         match state {
-            TurnState::Running if active.charge => {
-                let at = now();
-                self.wake.spent.retain(|t| at.saturating_sub(*t) < 86400);
-                self.wake.spent.push(at);
+            TurnState::Running => {
+                // Saved first, so a restart in the middle can still tell why.
+                self.explain(&active.tasks, "The last review was interrupted");
+                if active.charge {
+                    let at = now();
+                    self.wake.spent.retain(|t| at.saturating_sub(*t) < 86400);
+                    self.wake.spent.push(at);
+                }
                 return self.wake.save(self);
             }
             // The same turn can continue, so its report stays open until then.
@@ -183,6 +208,12 @@ impl Writer {
         self.wake.follow.active = None;
         let stopped = state == TurnState::Cancelled && self.stopped_by_person(turn)?;
         self.settle()?;
+        let why = match state {
+            TurnState::Completed => "The last review ended without a decision".into(),
+            TurnState::Failed => format!("The last review failed: {}", transition::failure(reason)),
+            _ => "The last review was cancelled".into(),
+        };
+        self.explain(&active.tasks, &why);
         let mut open = vec![];
         for id in active.tasks {
             let r = self.wake.follow.tasks.get_mut(&id).ok_or(STALE)?;
@@ -190,15 +221,31 @@ impl Writer {
                 r.pending = false;
                 // One Stop on a combined turn does not mute every task in it.
                 r.stopped |= !active.grouped;
+                open.push(id);
             } else if r.pending {
                 open.push(id);
             }
         }
         self.wake.save(self)?;
         for id in open {
-            self.notice(format!("Worker report for task #{id} still needs a review"))?;
+            let notice = if stopped {
+                let next = if active.grouped { "" } else { "not " };
+                format!("You stopped the review of task #{id}. A new report on it is {next}reviewed automatically")
+            } else {
+                format!("Task #{id} still needs a review. {why}. {RETRY}")
+            };
+            self.notice(notice)?;
         }
         Ok(())
+    }
+
+    fn explain(&mut self, tasks: &[u32], why: &str) {
+        for id in tasks {
+            if let Some(r) = self.wake.follow.tasks.get_mut(id) {
+                r.why = Some(why.into());
+                r.until = None;
+            }
+        }
     }
 
     /// Lost permission also cancels a turn, but leaves its report open.
@@ -420,21 +467,23 @@ impl Writer {
             };
             let ready = self.ready_review(host, &book, r);
             let why = ready.as_ref().err().map(|why| String::from(*why));
+            let until = why.as_ref().and_then(|why| self.wake.room_at(why, now()));
             let r = self.wake.follow.tasks.get_mut(&id).ok_or(STALE)?;
             r.fresh = false;
             r.count += u32::from(ready.is_ok());
-            r.why = why;
+            // Until the turn runs. A crash in the gap must not read as a review.
+            r.why = Some(why.unwrap_or_else(|| NOT_STARTED.into()));
+            r.until = until;
             // Persist before accepting. A crash in the gap only leaves a manual action.
             self.wake.save(self)?;
             if let Ok(c) = ready {
                 if self.launch_review(host, c, id, true).is_ok() {
                     return Ok(());
                 }
-                let r = self.wake.follow.tasks.get_mut(&id).ok_or(STALE)?;
-                r.why = Some("The review could not start".into());
-                self.wake.save(self)?;
             }
-            self.notice(format!("Worker report for task #{id} not reviewed yet"))?;
+            let r = self.wake.follow.tasks.get(&id).ok_or(STALE)?;
+            let why = r.reason(now()).unwrap_or_default();
+            self.notice(format!("Task #{id} is not reviewed yet. {why}. {RETRY}"))?;
         }
     }
 }

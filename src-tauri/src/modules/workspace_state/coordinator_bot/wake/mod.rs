@@ -191,6 +191,19 @@ impl State {
             None
         }
     }
+    /// When a used up limit has room again. Any other hold has no known end.
+    fn room_at(&self, why: &str, time: u64) -> Option<u64> {
+        let (window, max) = match why {
+            "Daily limit reached" => (86400, self.daily),
+            "Hourly limit reached" => (3600, self.hourly),
+            _ => return None,
+        };
+        let mut used: Vec<_> = self.spent.iter().map(|at| at + window).collect();
+        used.retain(|end| *end > time);
+        used.sort_unstable();
+        used.get(used.len().checked_sub(max.max(1) as usize)?)
+            .copied()
+    }
     pub(super) fn status(&self, host: &dyn Host, c: &Context, engine: ChatEngine) -> WakeStatus {
         let time = now();
         let mut follow = self.follow.status();

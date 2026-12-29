@@ -708,7 +708,17 @@ fn nothing_saved_reviews_by_default_and_says_what_stops_it() {
         w = open_after(&c, &h);
         let review = card(&w, &h, &c);
         assert!(!review.waiting);
-        assert_eq!(review.reason.as_deref(), Some(reason));
+        let shown = review.reason.unwrap();
+        assert!(shown.starts_with(reason), "{shown}");
+        // Only a limit has a known end.
+        assert_eq!(shown.contains("room again in about"), stop == "limit");
+        let told = notices(&w);
+        assert_eq!(
+            told.len(),
+            usize::from(stop != "off") + usize::from(stop == "off") * 2
+        );
+        assert!(told[0].contains(reason) && told[0].ends_with("to review it now"));
+        assert_eq!(w.wake.spent.len(), if stop == "limit" { 12 } else { 0 });
     }
 }
 
@@ -782,4 +792,86 @@ fn a_follow_up_answer_and_a_failure_wake_by_default_until_the_cap() {
     let left = card(&w, &h, &c);
     assert!(left.paused && !left.waiting && left.reason.is_some());
     assert_eq!(w.wake.spent.len(), 3);
+}
+
+/// What the chat told the person, newest first.
+fn notices(w: &Writer) -> Vec<String> {
+    let records = w.journal.page(None).unwrap().records.into_iter().rev();
+    records
+        .filter_map(|r| match r.item {
+            ChatItem::Worker { run, summary, .. } if run.is_empty() => Some(summary),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_limit_tells_when_it_has_room_and_never_promises_a_retry() {
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    let start = now() - 3000;
+    w.wake.spent = vec![start; 12];
+    default_report(&mut w, &c, "done");
+    pass(&mut w, &h);
+    let shown = card(&w, &h, &c).reason.unwrap();
+    assert!(shown.contains("about 10 min"), "{shown}");
+    w.wake.spent = vec![start - 3600; 12];
+    let mut saved = serde_json::to_value(&w.wake).unwrap();
+    saved["follow"]["tasks"]["5"]["until"] = json!(start);
+    w.wake = serde_json::from_value(saved).unwrap();
+    assert!(card(&w, &h, &c).reason.unwrap().contains("room again"));
+    pass(&mut w, &h);
+    assert!(w.queue.is_empty(), "room alone starts no review");
+}
+
+#[test]
+fn a_review_that_never_started_differs_from_one_without_a_decision() {
+    // The app ended after the report was marked and before its turn ran.
+    let (_dir, c, mut w, h) = setup(false);
+    task(&h, 1, 0);
+    event(&mut w, &c, "done", true);
+    pass(&mut w, &h);
+    drop(w);
+    let w = open(&c);
+    let shown = card(&w, &h, &c).reason.unwrap();
+    assert_eq!(shown, "The review could not start");
+
+    for (end, person, reason, expected) in [
+        (
+            TurnState::Completed,
+            false,
+            None,
+            "ended without a decision",
+        ),
+        (
+            TurnState::Failed,
+            false,
+            Some("quota_exhausted"),
+            "Quota exhausted",
+        ),
+        (TurnState::Failed, false, Some("odd"), "Engine failed"),
+        (TurnState::Cancelled, false, None, "was cancelled"),
+        (TurnState::Uncertain, false, None, "was interrupted"),
+        (TurnState::Cancelled, true, None, "You stopped"),
+    ] {
+        let (_dir, c, mut w, h) = setup(false);
+        task(&h, 1, 0);
+        event(&mut w, &c, "done", true);
+        pass(&mut w, &h);
+        let key = w.queue.pop_front().unwrap().key;
+        w.state(&key.turn, TurnState::Running, None).unwrap();
+        if person {
+            w.mark_stopping(&key.turn).unwrap();
+        }
+        w.state(&key.turn, end, reason.map(str::to_owned)).unwrap();
+        if end != TurnState::Uncertain {
+            assert!(notices(&w)[0].contains(expected), "{:?}", notices(&w));
+        }
+        if !person {
+            let shown = card(&w, &h, &c).reason.unwrap();
+            assert!(shown.contains(expected), "{shown}");
+        }
+        // A notice is no turn.
+        assert!(w.queue.is_empty());
+    }
 }
