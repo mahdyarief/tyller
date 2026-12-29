@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use managed::ManagedAgent;
 #[cfg(test)]
 use managed::{ManagedPhase, ManagedRegistration};
+use policy::work::WorkNotice;
 #[cfg(test)]
 use policy::NotificationState;
 use policy::{AgentNotification, NotificationIntent, NotificationKind};
@@ -88,11 +89,26 @@ pub struct AgentsSummary<'a> {
     pub waiting_count: usize,
     pub unread_count: usize,
     pub badge: usize,
+    /// How many of `badge` need the person.
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "is_zero")]
+    pub needs: usize,
     pub attention_queue: Vec<u32>,
     pub next_waiting: Option<u32>,
     pub away_since: Option<u64>,
     pub muted_agents: &'a BTreeSet<String>,
     pub history: Vec<&'a AgentNotification>,
+    /// The tasks and Coordinator chats of every Space.
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub work: Vec<&'a WorkNotice>,
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub work_off: bool,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 #[derive(Default)]

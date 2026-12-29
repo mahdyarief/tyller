@@ -4,7 +4,6 @@ import {
   type AgentsSummary,
   commands,
 } from "@/core/commands";
-import { AgentAlerts } from "@/features/header/AgentAlerts";
 import type { BellDecision } from "@/features/header/BellCard";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -19,6 +18,9 @@ import {
   Show,
 } from "solid-js";
 
+const AgentAlerts = lazy(() => import("@/features/header/BellCard"), {
+  export: "AgentAlerts",
+});
 const BellCard = lazy(() => import("@/features/header/BellCard"), {
   export: "BellCard",
 });
@@ -44,8 +46,18 @@ export function NotificationBell(props: {
             session.pendingPermissions.length > 0),
       ) ?? [],
   );
-  const badge = () =>
-    (props.summary?.badge ?? 0) + (props.webDecisions?.length ?? 0);
+  const needs = () =>
+    (props.summary?.needs ?? 0) + (props.webDecisions?.length ?? 0);
+  const finished = () =>
+    (props.summary?.badge ?? 0) - (props.summary?.needs ?? 0);
+  const title = () =>
+    [
+      label,
+      needs() && `${needs()} need you`,
+      finished() && `${finished()} finished`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const [returnedAt, setReturnedAt] = createSignal(0);
   const [undoToken, setUndoToken] = createSignal<string>();
   const [pending, setPending] = createSignal(false);
@@ -98,7 +110,7 @@ export function NotificationBell(props: {
           variant="ghost"
           size="icon"
           class="relative size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-          title={label}
+          title={title()}
           aria-label={label}
           aria-haspopup="dialog"
           aria-expanded={trigger.open() ? "true" : "false"}
@@ -106,10 +118,17 @@ export function NotificationBell(props: {
           onClick={trigger.toggle}
         >
           <Icon icon={Notification01Icon} size={16} strokeWidth={1.75} />
-          <Show when={badge() > 0}>
-            <span class="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-semibold leading-none text-primary-foreground">
-              {badge() > 9 ? "9+" : badge()}
-            </span>
+          <Show when={needs() > 0}>
+            <Count
+              of={needs()}
+              class="-top-0.5 bg-primary text-primary-foreground"
+            />
+          </Show>
+          <Show when={finished() > 0}>
+            <Count
+              of={finished()}
+              class={`bg-accent text-foreground ring-1 ring-border ${needs() > 0 ? "-bottom-0.5" : "-top-0.5"}`}
+            />
           </Show>
         </Button>
       )}
@@ -118,6 +137,8 @@ export function NotificationBell(props: {
         <>
           <BellCard
             history={props.summary?.history ?? []}
+            work={props.summary?.work}
+            onOpen={close}
             entities={active()}
             decisions={props.webDecisions ?? []}
             activeCount={props.summary?.activeCount ?? 0}
@@ -134,6 +155,10 @@ export function NotificationBell(props: {
           />
           <AgentAlerts
             muted={props.summary?.mutedAgents}
+            workOff={props.summary?.workOff}
+            onMuteWork={(muted) =>
+              void acknowledge({ kind: "mute-work", muted })
+            }
             pending={pending()}
             onMute={(agent, muted) =>
               void acknowledge({ kind: "mute-agent", agent, muted })
@@ -142,5 +167,15 @@ export function NotificationBell(props: {
         </>
       )}
     </Popover>
+  );
+}
+
+function Count(props: { of: number; class: string }) {
+  return (
+    <span
+      class={`absolute -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[9px] font-semibold leading-none ${props.class}`}
+    >
+      {props.of > 9 ? "9+" : props.of}
+    </span>
   );
 }

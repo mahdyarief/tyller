@@ -25,6 +25,7 @@ pub(crate) mod cleanup;
 mod execute;
 mod files;
 mod live;
+pub(crate) mod notices;
 mod questions;
 mod reach;
 mod reserve;

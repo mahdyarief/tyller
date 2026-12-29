@@ -47,6 +47,7 @@ pub struct StateStream {
     tokens: StreamTokens,
     origins: OnceLock<AllowedOrigins>,
     remote_docs: OnceLock<Arc<dyn RemoteDocuments>>,
+    work: super::agent_state::work::WorkFeed,
 }
 
 #[derive(Default)]
@@ -117,9 +118,14 @@ impl StateStream {
         self.hub.value(topic)
     }
 
+    pub(crate) fn work_feed(&self) -> &super::agent_state::work::WorkFeed {
+        &self.work
+    }
+
     /// Wake remote scoped documents subscribed to `topic` after a native
     /// publish, so their poll loops deliver the fresh value.
     pub(crate) fn touch_remote_topic(&self, topic: &str) {
+        self.work.touched(topic);
         if let Some(access) = self.remote_docs.get() {
             access.touch_topic("", topic);
         }

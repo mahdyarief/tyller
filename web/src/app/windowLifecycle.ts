@@ -6,6 +6,7 @@ import {
   commands,
   type PaneNode,
   type Tab,
+  type WorkFocus,
 } from "@/core/commands";
 import { listenForAgentNotificationEffects } from "@/features/agents";
 import { paneLeafIds } from "@/features/panes";
@@ -22,6 +23,8 @@ type Options = {
   agents: () => Readonly<Record<string, AgentEntity | undefined>> | undefined;
   visiblePaneIds?: () => readonly number[] | undefined;
   activateAgent: (notification: AgentNotification) => void | Promise<void>;
+  /** The tasks or Coordinator chat on screen. */
+  work?: () => WorkFocus | undefined;
 };
 
 function paneCwd(node: PaneNode, id: number): string | null | undefined {
@@ -138,13 +141,15 @@ export function createWindowLifecycle(options: Options) {
         windowFocused: focused(),
         visibleLeaves: leaves,
         focusedLeaf: active !== null && leaves.includes(active) ? active : null,
+        work: options.work?.(),
       };
     },
     {
       equals: (previous, next) =>
         previous.windowFocused === next.windowFocused &&
         previous.visibleLeaves === next.visibleLeaves &&
-        previous.focusedLeaf === next.focusedLeaf,
+        previous.focusedLeaf === next.focusedLeaf &&
+        JSON.stringify(previous.work) === JSON.stringify(next.work),
     },
   );
   createEffect(

@@ -3,32 +3,6 @@
 use super::*;
 
 impl SolidAccess {
-    pub(super) fn bell_panes(
-        &self,
-        scope: &AccessScope,
-    ) -> Result<BTreeSet<(u32, u32)>, AccessError> {
-        let mut scope = scope.clone();
-        scope.space_ids = self
-            .app
-            .state::<WebRemoteState>()
-            .devices()
-            .granted_spaces(&scope.device_id, scope.grant_epoch)
-            .ok_or_else(AccessError::grant_changed)?;
-        let (_, entries, private) = self.workspace_service().remote_snapshot(&scope)?;
-        self.check_device(&scope)?;
-        Ok(entries
-            .into_iter()
-            .filter(|entry| !private.contains(&entry.tab.id))
-            .flat_map(|entry| {
-                entry
-                    .tab
-                    .panes
-                    .into_iter()
-                    .map(move |pane| (entry.tab.id, pane.leaf_id))
-            })
-            .collect())
-    }
-
     fn scoped_topic_frame(
         &self,
         scope: &AccessScope,
@@ -37,10 +11,10 @@ impl SolidAccess {
     ) -> Result<serde_json::Value, AccessError> {
         match topic {
             super::super::agent_state::SUMMARY => {
-                let panes = self.bell_panes(scope)?;
+                let bell = self.bell_scope(scope)?;
                 let label = self.relay_label_of(scope)?;
                 Ok(super::super::agent_state::browser_summary(
-                    &self.app, &label, &panes,
+                    &self.app, &label, &bell,
                 ))
             }
             "cli-decisions" => {

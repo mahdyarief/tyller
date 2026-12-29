@@ -1,9 +1,12 @@
 mod mute;
+pub mod work;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
+
+use work::WorkNotice;
 
 const COOLDOWN_MS: u64 = 2_000;
 const MAX_RECENT: usize = 64;
@@ -26,6 +29,8 @@ pub enum NotificationKind {
 #[serde(rename_all = "snake_case")]
 pub enum AgentSource {
     Terminal,
+    /// A task or a Coordinator chat; the id names its row.
+    Work,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -178,6 +183,12 @@ pub struct NotificationState {
     /// Leaf to durable pane id: tab and leaf numbers are new after each start.
     panes: BTreeMap<u32, String>,
     sequence: u64,
+    work: Vec<WorkNotice>,
+    /// The last state read of each task and chat, by Space.
+    work_seen: BTreeMap<String, BTreeMap<String, String>>,
+    work_off: bool,
+    #[serde(skip)]
+    work_panes: BTreeMap<u32, WorkNotice>,
 }
 
 struct Skipped {
@@ -185,13 +196,14 @@ struct Skipped {
     actor: String,
     at: u64,
     lines: Vec<AgentNotification>,
+    work: Vec<WorkNotice>,
 }
 
 impl NotificationState {
     /// `current` gives the tab and leaf that a durable pane has in this run.
     /// A line of a pane that is gone stays, without a place to go to.
     pub fn restore(&mut self, now: u64, current: &BTreeMap<String, (u32, u32)>) -> bool {
-        let pruned = self.prune(now);
+        let pruned = self.prune(now) | self.restore_work(now);
         let saved = std::mem::take(&mut self.panes);
         let place = |leaf: u32| Some((saved.get(&leaf)?, *current.get(saved.get(&leaf)?)?));
         for line in &mut self.history {
@@ -276,6 +288,9 @@ impl NotificationState {
             return None;
         }
         self.prune(now);
+        if let Some(effect) = self.fold(&intent.target, focus, settings, now) {
+            return effect;
+        }
         let muted = self.is_muted(intent.target.tab_id, intent.target.leaf_id);
         let visible = focus.focused && focus.visible;
         let delivery = if muted || visible {
@@ -326,6 +341,7 @@ impl NotificationState {
             .retain(|line| now.saturating_sub(line.at) < HISTORY_AGE_MS);
         self.history.truncate(MAX_HISTORY);
         let mut changed = self.history.len() != before;
+        changed |= self.prune_work(now);
         self.muted_panes.retain(|_, leaves| {
             let before = leaves.len();
             leaves.retain(|_, at| now.saturating_sub(*at) < HISTORY_AGE_MS);
@@ -378,6 +394,7 @@ impl NotificationState {
     /// The agent in this pane works again, so what it asked for is settled.
     pub fn answered(&mut self, leaf_id: u32) -> bool {
         self.clear(|line| line.group == NotificationGroup::Needs && line.target.leaf_id == leaf_id)
+            | self.drop_work(|row| row.leaf_id == Some(leaf_id))
     }
 
     pub fn dismiss(&mut self, id: &str, allows: impl Fn(&AgentNotification) -> bool) -> bool {
@@ -413,6 +430,7 @@ impl NotificationState {
             actor: actor.to_owned(),
             at: now,
             lines,
+            work: Vec::new(),
         });
         Some(token)
     }

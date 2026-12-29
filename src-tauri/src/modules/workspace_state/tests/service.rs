@@ -967,6 +967,17 @@ fn pty_base_accepts_only_current_stamp_when_never_widened() {
 }
 
 #[test]
+fn the_bell_reads_a_space_again_when_it_is_deleted() {
+    let mut s = session("unused".into());
+    let stream = StateStream::default();
+    let mut asked = stream.work_feed().listen().unwrap();
+    let kept = s.model.active_id().unwrap().to_owned();
+    s.publish(&stream, &[kept, "gone".into()]);
+    assert_eq!(asked.try_recv().unwrap(), ("gone".to_owned(), false));
+    assert!(asked.try_recv().is_err());
+}
+
+#[test]
 fn orchestration_toggles_widen_pty_base_to_earliest_compatible_stamp() {
     let mut s = session("unused".into());
     let stream = StateStream::default();

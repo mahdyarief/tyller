@@ -27,6 +27,11 @@ const EXCEPTIONS: [file: string, classes: string, reason: string][] = [
     "list row with two lines",
   ],
   [
+    "features/header/WorkRow.tsx",
+    "gap-2.5 rounded-md px-2 py-2",
+    "list row with two lines",
+  ],
+  [
     "features/settings/mcp/McpManager.tsx",
     "gap-0.5 px-3 py-2 text-left",
     "list row with two lines",

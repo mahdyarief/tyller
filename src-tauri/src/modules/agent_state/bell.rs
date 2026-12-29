@@ -23,24 +23,39 @@ pub enum AgentAcknowledgement {
         agent: String,
         muted: bool,
     },
+    /// The updates about tasks and the Coordinator, for every Space.
+    MuteWork {
+        muted: bool,
+    },
     Skip,
     Undo {
         token: String,
     },
 }
 
-type BellPanes = BTreeSet<(u32, u32)>;
+/// What a paired device may see in the bell.
+pub(in crate::modules) struct BellScope {
+    pub panes: BTreeSet<(u32, u32)>,
+    /// The Spaces whose tasks and chat it may follow.
+    pub spaces: BTreeSet<String>,
+}
 
-pub(super) fn allows_pane(panes: &BellPanes, line: &AgentNotification) -> bool {
+impl BellScope {
+    fn sees(&self, row: &WorkNotice) -> bool {
+        self.spaces.contains(&row.space_id)
+    }
+}
+
+pub(super) fn allows_pane(scope: &BellScope, line: &AgentNotification) -> bool {
     line.target
         .tab_id
-        .is_some_and(|tab| panes.contains(&(tab, line.target.leaf_id)))
+        .is_some_and(|tab| scope.panes.contains(&(tab, line.target.leaf_id)))
 }
 
 pub(in crate::modules) fn browser_summary(
     app: &AppHandle,
     label: &str,
-    panes: &BellPanes,
+    scope: &BellScope,
 ) -> serde_json::Value {
     let service = app.state::<AgentService>();
     let mut registry = lock_bell(app, &service);
@@ -55,20 +70,27 @@ pub(in crate::modules) fn browser_summary(
     serde_json::json!(WindowAgents::default().summary(
         registry.notifications.as_ref().unwrap(),
         away_since,
-        |line| allows_pane(panes, line),
+        |line| allows_pane(scope, line),
+        |row| scope.sees(row),
     ))
 }
 
 pub(in crate::modules) fn browser_acknowledge(
     app: &AppHandle,
     actor: &str,
-    panes: &BellPanes,
+    scope: &BellScope,
     acknowledgement: AgentAcknowledgement,
 ) -> Result<Option<String>, String> {
     if matches!(acknowledgement, AgentAcknowledgement::Activity { .. }) {
         return Err("agent activity acknowledgement is only available on the desktop".into());
     }
-    acknowledge_bell(app, actor, acknowledgement, |line| allows_pane(panes, line))
+    acknowledge_bell(
+        app,
+        actor,
+        acknowledgement,
+        |line| allows_pane(scope, line),
+        |row| scope.sees(row),
+    )
 }
 
 pub(super) fn apply_bell_action(
@@ -93,10 +115,7 @@ pub(super) fn apply_bell_action(
             bell.mute_agent(agent.as_str(), muted)
         }
         AgentAcknowledgement::Skip => {
-            let mut random = [0u8; 16];
-            getrandom::fill(&mut random).map_err(|_| "Could not create an undo token")?;
-            let token = random.iter().map(|byte| format!("{byte:02x}")).collect();
-            let token = bell.skip(actor, token, now, allows);
+            let token = bell.skip(actor, undo_token()?, now, allows);
             return Ok((token.is_some(), token));
         }
         AgentAcknowledgement::Undo { token } => {
@@ -105,9 +124,42 @@ pub(super) fn apply_bell_action(
             }
             true
         }
+        AgentAcknowledgement::MuteWork { muted } => bell.mute_work(muted),
         AgentAcknowledgement::Activity { .. } => return Err("invalid bell action".into()),
     };
     Ok((changed, None))
+}
+
+fn undo_token() -> Result<String, String> {
+    let mut random = [0u8; 16];
+    getrandom::fill(&mut random).map_err(|_| "Could not create an undo token")?;
+    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// The same action on the lines of the terminals and the rows of the work.
+pub(super) fn apply_action(
+    bell: &mut NotificationState,
+    actor: &str,
+    acknowledgement: AgentAcknowledgement,
+    now: u64,
+    allows: impl Fn(&AgentNotification) -> bool,
+    sees: impl Fn(&WorkNotice) -> bool,
+) -> Result<(bool, Option<String>), String> {
+    let work = match &acknowledgement {
+        AgentAcknowledgement::ReadHistory => bell.mark_work_read(&sees),
+        AgentAcknowledgement::ClearHistory => bell.clear_work(&sees),
+        AgentAcknowledgement::Dismiss { id } => bell.dismiss_work(id, &sees),
+        _ => false,
+    };
+    let skip = matches!(acknowledgement, AgentAcknowledgement::Skip);
+    let (changed, mut token) = apply_bell_action(bell, actor, acknowledgement, now, allows)?;
+    if skip {
+        let with = token.clone().map_or_else(undo_token, Ok)?;
+        if bell.skip_work(actor, &with, now, sees) {
+            token = Some(with);
+        }
+    }
+    Ok((changed || work || token.is_some(), token))
 }
 
 pub(super) fn acknowledge_bell(
@@ -115,13 +167,18 @@ pub(super) fn acknowledge_bell(
     actor: &str,
     acknowledgement: AgentAcknowledgement,
     allows: impl Fn(&AgentNotification) -> bool,
+    sees: impl Fn(&WorkNotice) -> bool,
 ) -> Result<Option<String>, String> {
+    let unmuted = matches!(
+        acknowledgement,
+        AgentAcknowledgement::MuteWork { muted: false }
+    );
     let service = app.state::<AgentService>();
     let now = now_ms();
     let mut registry = lock_bell(app, &service);
     let bell = registry.notifications.as_mut().unwrap();
     let expired = bell.prune(now);
-    let result = apply_bell_action(bell, actor, acknowledgement, now, allows);
+    let result = apply_action(bell, actor, acknowledgement, now, allows, sees);
     let changed = expired || matches!(result, Ok((true, _)));
     if changed {
         registry.bell_changed(app, None);
@@ -129,6 +186,9 @@ pub(super) fn acknowledge_bell(
     drop(registry);
     if changed {
         save_bell(app);
+    }
+    if unmuted {
+        work::read_all(app);
     }
     result.map(|(_, token)| token)
 }

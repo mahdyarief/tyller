@@ -27,6 +27,8 @@ export function AgentAlerts(props: {
   /** Unknown until the host has sent the bell. */
   muted?: readonly string[];
   pending: boolean;
+  workOff?: boolean;
+  onMuteWork: (muted: boolean) => void;
   onMute: (agent: string, muted: boolean) => void;
 }) {
   const [open, setOpen] = createSignal(false);
@@ -91,6 +93,16 @@ export function AgentAlerts(props: {
         </span>
       </button>
       <Show when={open()}>
+        <div class="flex min-h-7 items-center gap-2 px-2 py-1 text-[12px] text-muted-foreground pointer-coarse:min-h-10">
+          <span class="flex-1">Coordinator and tasks</span>
+          <Switch
+            size="sm"
+            aria-label="Coordinator and task updates"
+            checked={!props.workOff}
+            disabled={!props.muted || props.pending}
+            onCheckedChange={(checked) => props.onMuteWork(!checked)}
+          />
+        </div>
         <For each={agents}>
           {(agent) => (
             <div class="flex min-h-7 items-center gap-2 px-2 py-1 pointer-coarse:min-h-10">
