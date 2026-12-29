@@ -1,6 +1,12 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 mod answers;
+mod look;
+#[allow(
+    unused_imports,
+    reason = "Hooked up by the chat action named in the report"
+)]
+pub(in super::super) use look::look;
 mod scheduler;
 pub(crate) use scheduler::recheck;
 pub(in super::super) use scheduler::recover;
@@ -103,6 +109,8 @@ pub(super) struct State {
     answers: Vec<answers::Pending>,
     #[serde(default)]
     follow: follow::Follow,
+    #[serde(default)]
+    look: look::Look,
     activation: u64,
     owner: Option<Principal>,
     hourly: u32,
@@ -138,6 +146,7 @@ impl State {
         let mut state = Self {
             answers: vec![],
             follow: Default::default(),
+            look: Default::default(),
             activation: c.activation,
             owner: None,
             hourly: 12,
@@ -151,8 +160,9 @@ impl State {
         };
         match std::fs::read(path(&c.workspace, &c.space)?) {
             Ok(bytes) => {
-                let saved: Self = serde_json::from_slice(&bytes).map_err(|_| BLOCKED)?;
+                let mut saved: Self = serde_json::from_slice(&bytes).map_err(|_| BLOCKED)?;
                 if saved.activation == c.activation {
+                    saved.look.reopen();
                     return Ok(saved);
                 }
                 state.follow.off = saved.follow.off;
@@ -182,10 +192,11 @@ impl State {
             None
         }
     }
-    pub(super) fn status(&self, host: &dyn Host, c: &Context) -> WakeStatus {
+    pub(super) fn status(&self, host: &dyn Host, c: &Context, engine: ChatEngine) -> WakeStatus {
         let time = now();
         WakeStatus {
             follow: Some(self.follow.status()),
+            look: Some(self.look.status(host, engine)),
             enabled: self.owner.is_some(),
             hourly: self.hourly,
             daily: self.daily,
@@ -343,7 +354,7 @@ impl Writer {
                     ImageSupport::resolve(agent.id, choice.model_id.as_deref(), &agent.models)
                 }),
         );
-        let wake = Some(self.wake.status(host, c));
+        let wake = Some(self.wake.status(host, c, self.selection.engine));
         let policy_access = Some(host.current(
             c,
             &ChatAction::Policy {
