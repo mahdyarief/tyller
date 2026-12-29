@@ -346,7 +346,7 @@ impl Board {
         Ok(json!({"proposalId":id,"status":"pending_review"}))
     }
 
-    pub(super) fn waiting<'a>(
+    pub(in super::super) fn waiting<'a>(
         &'a self,
         now: u64,
         except: &'a str,

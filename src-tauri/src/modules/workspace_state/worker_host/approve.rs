@@ -244,16 +244,18 @@ pub(super) fn approve_member(
     }
     *admitted = Some((approval_id.clone(), batch.batch_id.clone()));
     let resume = resumes[i].as_deref();
+    let begun = continuation::Begun::new(&s.path, coordinator.as_ref(), &members[i]);
     let ends = host.ends_live(&members[i], continues[i], seat.as_ref());
     if claimed.is_none() && (continues[i] || ends) {
         let ptys = app.state::<PtyState>();
         let stop = |pty| crate::modules::pty::worker::stop(app, &ptys, pty);
         let (pty, ended) = if continues[i] {
-            host.claim(&view, &place, &members[i], resume, stop)?
+            host.claim(&view, &place, &members[i], resume, stop)
         } else {
             let run = members[i].origin.as_deref().ok_or("stale_context")?;
-            host.vacate(&view, run, stop)?
-        };
+            host.vacate(&view, run, stop)
+        }
+        .inspect_err(|_| begun.undo())?;
         *claimed = Some(Claimed { pty, ended, seat });
         return Ok(response);
     }
@@ -266,6 +268,7 @@ pub(super) fn approve_member(
     let mut closed = Vec::new();
     if let Some(old) = old {
         if continues[i] && resume.is_none_or(|id| continuation::open_elsewhere(&s.model, id, old)) {
+            begun.undo();
             return Err("stale_context".into());
         }
         // The old pane gives the session up, so its usage moves
@@ -471,6 +474,7 @@ pub(super) fn approve_member(
             person_start.then_some(caller),
             !person_start && team.approval_mode() == Approval::Always,
         );
+        begun.started(task, &start.run_id);
         service.changed(s);
         host.claimed_started(&req.space_id, coordinator, &requested_members[i]);
         if let Some(t) = host.tickets.get_mut(approval_id) {
@@ -481,7 +485,7 @@ pub(super) fn approve_member(
         }
         Ok(())
     })();
-    attempt?;
+    attempt.inspect_err(|_| begun.undo())?;
     if let Some((run_id, pty, text)) = typing {
         if !type_worker_brief(app, &req.space_id, &run_id, pty, text) {
             host.worker_typed(&req.space_id, &run_id, pty, TypeBrief::Stopped);

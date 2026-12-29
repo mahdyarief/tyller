@@ -22,7 +22,7 @@ pub(super) fn prepare(
 pub(super) fn restrict(
     identity: &VerifiedConnection,
     tool: ReadTool,
-    args: &Value,
+    args: &mut Value,
 ) -> Result<Option<(u32, String)>, String> {
     let review = identity
         .entries
@@ -47,13 +47,16 @@ pub(super) fn restrict(
                         None => args.get("doneMeans").is_some(),
                     }
             }
-            // The worker of this task or another idle one, by name.
             ReadTool::AgentAssign => args["task"] == *task && args.get("title").is_none(),
             ReadTool::AgentSpawn => args["task"] == *task && args["newWorker"] == true,
             _ => false,
         };
         if !valid {
             return Err(DENIED.into());
+        }
+        // The host names the worker. Its name can belong to another one by now.
+        if matches!(tool, ReadTool::AgentAssign) {
+            args["reviewedRun"] = run.as_str().into();
         }
     }
     Ok(review)

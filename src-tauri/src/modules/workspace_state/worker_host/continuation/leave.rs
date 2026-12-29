@@ -69,16 +69,26 @@ pub(in super::super) fn leave_run_bare(
     let Some(past) = Past::of(run_id, &run).filter(|p| p.coordinator.is_some()) else {
         return;
     };
-    exited.retain(|p| p.space != past.space || p.name != past.name);
+    remember(
+        exited,
+        Past {
+            busy: false,
+            settled: true,
+            in_use: false,
+            ..past
+        },
+    );
+}
+
+pub(super) fn remember(exited: &mut Vec<Past>, past: Past) {
+    exited.retain(|p| {
+        p.run != past.run
+            && (p.recalled || past.recalled || p.space != past.space || p.name != past.name)
+    });
     if exited.len() >= MAX_EXITED {
         exited.remove(0);
     }
-    exited.push(Past {
-        busy: false,
-        settled: true,
-        in_use: false,
-        ..past
-    });
+    exited.push(past);
 }
 
 /// Every way a run leaves the live list: exit, stop, a follow-up that

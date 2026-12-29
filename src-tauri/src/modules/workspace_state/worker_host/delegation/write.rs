@@ -45,6 +45,17 @@ pub(in super::super::super) fn bot_write(
         &key.id,
         super::super::super::task_list::tasklist_path(&s.path, &key.id, &root)?,
     );
+    let prior = match args["reviewedRun"].as_str() {
+        Some(run) if op == "agent_assign" => {
+            let ptys = app.state::<PtyState>();
+            let open = |pane| ptys.pane_target(pane, None).is_some();
+            match host.reviewed(&s.path, &owner, (run, args), open)? {
+                continuation::Reviewed::Go(prior) => Some(prior),
+                continuation::Reviewed::Answer(answer) => return Ok(answer),
+            }
+        }
+        _ => None,
+    };
     let Workers {
         bots,
         live,
@@ -64,7 +75,20 @@ pub(in super::super::super) fn bot_write(
         .for_each(|r| r.look(&app.state::<PtyState>()));
     let mut result = c.once(op, args, |c| {
         apply(
-            s, app, meta, &team, None, op, args, pending, c, live, tasks, tasklists, exited,
+            s,
+            app,
+            meta,
+            &team,
+            None,
+            op,
+            args,
+            pending,
+            c,
+            live,
+            tasks,
+            tasklists,
+            exited,
+            prior.as_ref(),
             auto_seq,
         )
     })?;
@@ -104,6 +128,7 @@ pub(super) fn apply(
     tasks: &mut tasks::Tasks,
     tasklists: &mut tasks::TaskLists,
     exited: &[continuation::Past],
+    prior: Option<&continuation::Prior>,
     auto_seq: &mut u64,
 ) -> Result<Value, String> {
     let owner = c.owner.clone();
@@ -365,6 +390,7 @@ pub(super) fn apply(
                 args,
                 live,
                 exited,
+                prior,
             },
             current,
             c,

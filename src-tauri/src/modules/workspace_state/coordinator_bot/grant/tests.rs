@@ -292,8 +292,18 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
         (Direct, json!({}), false),
         (Memory, json!({}), false),
     ] {
-        assert_eq!(review::restrict(&id, tool, &args).is_ok(), allowed)
+        let mut args = args.clone();
+        assert_eq!(review::restrict(&id, tool, &mut args).is_ok(), allowed);
+        // Only the host names the worker of the review.
+        let host = matches!(tool, AgentAssign) && allowed;
+        assert_eq!(args["reviewedRun"] == "r", host);
     }
+}
+
+#[test]
+fn a_model_cannot_name_the_reviewed_run() {
+    let args = serde_json::json!({"task":7,"name":"Oak","brief":"x","requestId":"1","reviewedRun":"other"});
+    assert!(bot::validate_task("agent_assign", args).is_err());
 }
 
 #[test]

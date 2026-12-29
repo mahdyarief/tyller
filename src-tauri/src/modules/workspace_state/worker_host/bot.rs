@@ -102,6 +102,7 @@ impl Workers {
         &mut self,
         s: &Session,
     ) -> Vec<super::super::coordinator_bot::events::Batch> {
+        self.keep_workers(&s.path);
         let mut batches = vec![];
         for (id, b) in &mut self.bots {
             let Ok((meta, root)) = super::super::usage::local_root(&s.model, id) else {

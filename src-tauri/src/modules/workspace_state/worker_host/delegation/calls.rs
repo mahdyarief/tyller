@@ -173,6 +173,8 @@ pub(super) struct NextTask<'a> {
     pub(super) args: &'a Value,
     pub(super) live: &'a HashMap<String, Live>,
     pub(super) exited: &'a [continuation::Past],
+    /// The exact worker of a review. Without it the name decides.
+    pub(super) prior: Option<&'a continuation::Prior>,
 }
 
 /// Gives a named worker its next task: in its own tab, or in a new one.
@@ -197,6 +199,7 @@ pub(super) fn next_task(
         args,
         live,
         exited,
+        prior,
     } = call;
     let model = &s.model;
     let pref = meta.orchestration.unwrap_or_default();
@@ -205,7 +208,7 @@ pub(super) fn next_task(
             && p.epoch == u64::from(pref.activation_epoch)
             && p.coordinator.as_ref() == Some(&owner)
             && (!matches!(&owner, Owner::Bot(..)) || !p.taken_over)
-            && args["name"] == p.name
+            && p.picked(prior, &args["name"])
     };
     // A process that has just exited may not be recorded yet.
     let gone = |r: &Live| state.pane_target(r.pane, Some(r.pty)).is_none();
@@ -227,6 +230,9 @@ pub(super) fn next_task(
     let root = meta.root.as_deref().unwrap_or_default();
     let epoch = u64::from(pref.activation_epoch);
     let mut args_with_task = args.clone();
+    if let Some(fields) = args_with_task.as_object_mut() {
+        fields.remove("reviewedRun");
+    }
     let mut created = None;
     if let Some((id, new_task)) =
         resolve_proposal_task(tasklists, &*c, &meta.id, op, args, Some(&past.run), clock())?
@@ -249,6 +255,19 @@ pub(super) fn next_task(
         !same_tab && live.values().any(|r| r.space == meta.id && r.name == name)
             || c.waiting(now, &own_id).any(|m| m.tab_name == name)
     });
+    let why_new = prior
+        .and_then(|p| p.why)
+        .or_else(|| match &past.talk.checkout {
+            Some(previous) if previous.task.map(u64::from) != args_with_task["task"].as_u64() => {
+                Some("A different task starts a fresh session.")
+            }
+            Some(previous) => past.why_new(settings, model, &previous.path),
+            None => past.why_new(settings, model, root),
+        });
+    let continues = why_new.is_none();
+    if let Some((prior, brief)) = prior.filter(|_| !continues).zip(args["brief"].as_str()) {
+        args_with_task["brief"] = json!(prior.brief(brief));
+    }
     let request = follow_up(&past, op, &args_with_task, &name);
     let capacity = || {
         if team.approval_mode() != Approval::Always
@@ -271,14 +290,9 @@ pub(super) fn next_task(
     if result["status"] != "pending_review" {
         return Ok(result);
     }
-    let why_new = match &past.talk.checkout {
-        Some(previous) if previous.task.map(u64::from) != args_with_task["task"].as_u64() => {
-            Some("A different task starts a fresh session.")
-        }
-        Some(previous) => past.why_new(settings, model, &previous.path),
-        None => past.why_new(settings, model, root),
-    };
-    let continues = why_new.is_none();
+    if prior.is_some() {
+        result["outcome"] = json!(if continues { "resume" } else { "fresh" });
+    }
     result["delivery"] = json!("new_run_requires_review");
     result["conversation"] = json!(conversation(continues));
     if let Some(reason) = why_new {

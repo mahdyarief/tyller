@@ -51,6 +51,8 @@ pub(in super::super) struct Talk {
     pub(in super::super) checkout:
         Option<crate::modules::workspace_state::worker_host::placement::Summary>,
     pub(super) ended: Ended,
+    /// Saved for a later review as it is now.
+    pub(super) kept: bool,
     /// The name its hooks report under, when that is not the agent's id.
     reports_as: Option<String>,
 }
@@ -76,6 +78,7 @@ impl Talk {
         self.reports_as.as_deref().unwrap_or(provider) == agent
     }
     pub(in super::super) fn seen(&mut self, id: &str) {
+        self.kept &= self.id.as_deref() == Some(id);
         self.lost |= !agent_resume::valid_session_id(id)
             || self.id.as_deref().is_some_and(|known| known != id);
         self.id = Some(id.to_owned());
@@ -89,6 +92,7 @@ impl Talk {
     }
     pub(in super::super) fn lose(&mut self) {
         self.lost = true;
+        self.kept = false;
     }
     pub(in super::super) fn ran_in(&self, root: &str) -> bool {
         self.root == root

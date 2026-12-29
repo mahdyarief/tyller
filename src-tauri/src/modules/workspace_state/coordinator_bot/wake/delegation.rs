@@ -16,7 +16,45 @@ pub(super) struct Book {
     /// When each worker last read new inbox text, in Unix milliseconds.
     #[serde(default)]
     pub(super) read: HashMap<String, u64>,
+    /// The workers a later review can go on with, also after a restart.
+    #[serde(default)]
+    kept: HashMap<String, Kept>,
+    /// Follow-ups that began, by the worker they follow.
+    #[serde(default)]
+    claims: HashMap<String, Claim>,
 }
+
+const MAX_KEPT: usize = 64;
+
+/// References only. The report itself stays in the history of the Space.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(in super::super::super::super) struct Kept {
+    pub task: u32,
+    pub name: String,
+    pub provider: String,
+    pub model: Option<String>,
+    pub role: Option<String>,
+    pub owner_session: String,
+    /// Tab, pane and terminal.
+    pub place: (u32, u32, u32),
+    pub pid: u32,
+    pub root: String,
+    pub checkout: Option<serde_json::Value>,
+    pub session: Option<String>,
+    pub taken_over: bool,
+    pub freebuff: bool,
+    /// Written when it left. Otherwise it was still running.
+    pub left: bool,
+    pub at: u64,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(in super::super::super::super) struct Claim {
+    pub task: u32,
+    /// None while the start is not proven.
+    pub successor: Option<String>,
+}
+
 fn path(root: &Path, space: &SpaceKey, epoch: u64) -> Result<PathBuf, String> {
     Ok(journal::directory(root, space)?.join(format!("delegated-{epoch}.json")))
 }
@@ -51,6 +89,55 @@ pub(in super::super::super::super) fn setting(
         b.always = caller.map(Principal::caller)
     })
 }
+fn owned(root: &Path, owner: Option<&Owner>, what: &str, update: impl FnOnce(&mut Book)) {
+    if let Some(Owner::Bot(space, epoch)) = owner {
+        if edit(root, space, *epoch, update).is_err() {
+            log::warn!("Could not record {what} for a later review");
+        }
+    }
+}
+pub(in super::super::super::super) fn keep(
+    root: &Path,
+    owner: Option<&Owner>,
+    run: &str,
+    kept: Kept,
+) {
+    owned(root, owner, "a worker", |b| {
+        b.kept.insert(run.into(), kept);
+        while b.kept.len() > MAX_KEPT {
+            let oldest = b.kept.iter().min_by_key(|(_, k)| k.at);
+            let Some(run) = oldest.map(|(run, _)| run.clone()) else {
+                break;
+            };
+            b.kept.remove(&run);
+            b.claims.remove(&run);
+        }
+    })
+}
+/// None takes the claim back.
+pub(in super::super::super::super) fn claim(
+    root: &Path,
+    owner: Option<&Owner>,
+    origin: &str,
+    claim: Option<Claim>,
+) {
+    owned(root, owner, "a follow-up", |b| {
+        match claim {
+            Some(claim) => b.claims.insert(origin.into(), claim),
+            None => b.claims.remove(origin),
+        };
+    })
+}
+pub(in super::super::super::super) fn recall(
+    root: &Path,
+    space: &SpaceKey,
+    epoch: u64,
+    run: &str,
+) -> (Option<Kept>, Option<Claim>) {
+    let mut book = load(root, space, epoch).unwrap_or_default();
+    (book.kept.remove(run), book.claims.remove(run))
+}
+
 /// The worker itself opened its inbox. Only the host calls this.
 pub(in super::super::super::super) fn read(
     root: &Path,

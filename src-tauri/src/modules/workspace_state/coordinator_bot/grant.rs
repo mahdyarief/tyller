@@ -380,8 +380,8 @@ pub(crate) fn dispatch(
         ReadTool::Direct => return policy::call(app, identity, key, call, connected),
         _ => {}
     }
-    let args = review::prepare(app, identity, &call.name, call.arguments)?;
-    let review = review::restrict(identity, tool, &args)?;
+    let mut args = review::prepare(app, identity, &call.name, call.arguments)?;
+    let review = review::restrict(identity, tool, &mut args)?;
     if bot::READS.contains(&call.name.as_str()) {
         return authorized(app, identity, Some(tool), |session, owner| {
             let mut value = worker_host::bot_read(app, session, owner, tool, &args)?;

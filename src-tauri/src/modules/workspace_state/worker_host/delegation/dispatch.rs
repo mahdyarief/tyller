@@ -192,6 +192,7 @@ pub(super) fn dispatch_scoped(
             tasks,
             tasklists,
             exited,
+            None,
             auto_seq,
         ),
         "task_list" => {

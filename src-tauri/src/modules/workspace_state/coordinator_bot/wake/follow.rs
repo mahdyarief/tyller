@@ -18,6 +18,7 @@ pub(super) const HANDOFF: &str = concat!(
     "An owner message newer than doneMeans replaces it where they differ: put it in doneMeans, then follow it. ",
     "If met, call task_update with the task number, its current revision, status done and a note with the small verified result, the checks and what stays unchecked. That asks the owner to confirm, so summarize it, ask nothing else on it now and do not call it closed. If stale, get task_list and use the latest revision. ",
     "If a check is missing, send it back to the worker: agent_assign with its name and the same task. task_send only reaches a worker that still works. ",
+    "In a single review agent_assign always goes to the worker that reported. Its outcome says resume, fresh or blocked. When blocked, a new worker may check the result read-only. Ask the owner before any write is repeated. ",
     "If the worker failed or exited, read its last report and choose: retry with the same worker, a new worker for the same task, or ask the owner. Never leave it at failed. ",
     "If a choice is open, apply the decision rule: settle it from the original request when possible and state the assumption. ",
     "Otherwise call ask_owner with the same task number: context names the blocker, the closest feasible alternative and the trade-off, then one question with choices and one recommended. ",

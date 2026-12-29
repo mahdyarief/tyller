@@ -16,8 +16,10 @@ use tyller_state::settings::Settings;
 use tyller_state::workspace::PaneNode;
 
 mod retry;
+mod reviewed;
 mod talk;
 
+pub(super) use reviewed::*;
 pub(super) use talk::*;
 
 /// Exited workers a coordinator can still name, over all Spaces.
@@ -80,6 +82,8 @@ pub(super) struct Past {
     pub(super) in_use: bool,
     /// Only the person starts, types in or ends Freebuff.
     pub(super) freebuff: bool,
+    /// Found again for one review. Its name can belong to another worker now.
+    pub(super) recalled: bool,
     pub(super) talk: Talk,
 }
 
@@ -92,7 +96,11 @@ impl Past {
 
     /// None for a worker that a person controls or that left its Space.
     pub(super) fn of(run_id: &str, run: &Live) -> Option<Self> {
-        (!run.manual && !run.hidden).then(|| Self {
+        (!run.manual && !run.hidden).then(|| Self::any(run_id, run))
+    }
+
+    fn any(run_id: &str, run: &Live) -> Self {
+        Self {
             run: run_id.to_owned(),
             space: run.space.clone(),
             epoch: run.epoch,
@@ -110,8 +118,9 @@ impl Past {
             settled: run.complete || run.report_state.is_some(),
             in_use: run.hands.in_use(),
             freebuff: run.is_freebuff(),
+            recalled: false,
             talk: run.talk.clone(),
-        })
+        }
     }
 
     /// The session a follow-up may continue, or why it may not, in words.
@@ -254,6 +263,11 @@ impl Workers {
             state,
             bound,
         );
+        if let Some(past) = self.exited.last().filter(|p| p.run == run_id) {
+            if matches!(past.coordinator, Some(Owner::Bot(..))) {
+                self.left.push(past.clone());
+            }
+        }
         if early {
             self.finished_reach
                 .insert(run_id.to_owned(), "stopped_early");
@@ -278,7 +292,8 @@ impl Workers {
             p.space != space
                 || p.epoch == epoch
                     && (p.coordinator == bound || matches!(&p.coordinator, Some(Owner::Bot(key, activation)) if key.id == space && *activation == epoch))
-                    && !live.values().any(|r| r.space == space && r.name == p.name)
+                    && (p.recalled
+                        || !live.values().any(|r| r.space == space && r.name == p.name))
         });
     }
 
@@ -297,6 +312,7 @@ impl Workers {
                 && past.epoch == at.epoch
                 && past.coordinator.is_some()
                 && past.coordinator == at.coordinator
+                && !(past.taken_over && matches!(past.coordinator, Some(Owner::Bot(..))))
                 && !matches!(&at.coordinator,Some(Owner::Bot(key,activation)) if key.id!=at.space || key.root!=at.root || *activation!=at.epoch)
                 && past.provider == member.provider
         })

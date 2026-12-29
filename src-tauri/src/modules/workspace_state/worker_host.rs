@@ -273,6 +273,8 @@ pub(crate) struct Workers {
     live: HashMap<String, Live>,
     /// Oldest first; only for follow-ups to a worker that has exited.
     exited: Vec<continuation::Past>,
+    /// Left since the last save. A later review can go on with them.
+    left: Vec<continuation::Past>,
     panels: HashMap<String, panel_topic::Panel>,
     /// When the panel topic wakes up to drop an expired decision.
     wake: Option<u64>,
