@@ -71,6 +71,37 @@ it("keeps revision feedback distinct from closing", () => {
     expect.objectContaining({ text: "Check mobile", close: false }),
   );
 });
+it("lists the recommended choice first and Other last, which opens a focused field", async () => {
+  send.mockResolvedValue({ kind: "accepted", request: "a", turn: "b" });
+  const view = render(() => <OwnerQuestion scope={scope} task={task} />);
+  const labels = () => view.getAllByRole("button").map((b) => b.textContent);
+  expect(labels()).toEqual(["TomorrowRecommended", "Today", "Other"]);
+  expect(view.queryByRole("textbox")).toBeNull();
+  fireEvent.click(view.getByText("Other"));
+  flush();
+  await waitFor(() => expect(document.activeElement).toBe(view.getByRole("textbox")));
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(view.getByText("Back"));
+  flush();
+  await waitFor(() => expect(document.activeElement?.textContent).toContain("Tomorrow"));
+  fireEvent.click(view.getByText("Other"));
+  flush();
+  fireEvent.input(view.getByRole("textbox"), { target: { value: "Next week" } });
+  flush();
+  fireEvent.click(view.getByText("Send"));
+  expect(send).toHaveBeenCalledWith(scope, expect.objectContaining({ text: "Next week", close: false }));
+});
+it("marks closing as recommended in a confirmation and asks a missing fact directly", () => {
+  const confirm = { ...task, decision: { ...task.decision, confirm: true, recommended: undefined, choices: ["Yes, close it", "Needs changes"] } };
+  const view = render(() => <OwnerQuestion scope={scope} task={confirm} />);
+  expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["Yes, close itRecommended", "Needs changes", "Other"]);
+  view.unmount();
+  const fact = { ...task, decision: { ...task.decision, choices: [], recommended: undefined } };
+  const open = render(() => <OwnerQuestion scope={scope} task={fact} />);
+  expect(open.getByRole("textbox")).toBeTruthy();
+  expect(open.queryByText("Other")).toBeNull();
+  expect(open.queryByText("Back")).toBeNull();
+});
 it("projects answered and replaced asks and keeps off-page open questions reachable", () => {
   const ask = record(1, "");
   ask.source = "tool";

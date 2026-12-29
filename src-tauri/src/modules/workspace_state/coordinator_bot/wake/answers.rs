@@ -1,7 +1,9 @@
 use super::*;
 
 /// Only the model reads this. The chat keeps the owner's own words.
-const RESUME: &str = "\n\nFollow this answer as written, even if it was not one of the choices. It settles only this question. Check the current state of the task and its workers before resuming: do not repeat finished or running work, and leave a newer question open.";
+const RESUME: &str = "\n\nFollow this answer as written, even if it was not one of the choices. It settles only this question. Check the current state of the task and its workers before resuming: do not repeat finished or running work, and leave a newer question open. If it asks for changes, give them to the worker of this task, a finished one through agent_assign. If it picks a next step, that is the owner's go for exactly that work: start it the normal way on the open task it names, else on this one after setting its title and doneMeans. Cancel this task if that leaves it unused or the owner wants nothing more.";
+/// After the owner confirms finished work. The closed task cannot hold a question.
+const CLOSED: &str = "\n\nThe owner confirmed this task and it is closed: leave it as it is. Look for sensible follow-ups in its request, the gaps in its report and the open tasks. If there are any, call ask_owner once without task: title and doneMeans for the next work, 2-4 concrete next tasks as choices, best first and recommended, why in context. With only one, offer it and a choice to stop here. Start nothing before the owner picks. If nothing sensible is left, say so in one short sentence and ask nothing. Never invent choices.";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Pending {
@@ -11,6 +13,8 @@ pub(super) struct Pending {
     question: u64,
     generation: u64,
     text: String,
+    #[serde(default)]
+    closed: bool,
     #[serde(skip)]
     turn: Option<String>,
 }
@@ -43,14 +47,18 @@ impl Writer {
         text: String,
         close: bool,
     ) -> Result<(ChatReply, bool), String> {
-        if !close {
-            self.next_policy(host, &c, false)?;
-        }
+        // Closing works without a chat agent. Only the next-step question needs one.
+        let policy = self.next_policy(host, &c, false);
+        let turn = if close {
+            policy.is_ok_and(|p| p.mcp)
+        } else {
+            policy.map(|_| true)?
+        };
         let mut next = self.wake.clone();
         host.answer(&c, task, revision, &text, close, &mut |row| {
-            if !close {
+            if turn {
                 let d = row.decision.as_ref().ok_or(STALE)?;
-                let label = if d.confirm {
+                let label = if d.confirm && !close {
                     "Needs changes"
                 } else {
                     "My answer"
@@ -69,39 +77,50 @@ impl Writer {
                     by: Principal::from(&c),
                     generation: self.change.generation,
                     text: input,
+                    closed: close,
                     turn: None,
                 });
             }
             if let Some(entry) = next.tasks.get_mut(&u64::from(task)) {
                 entry.person = row.person_revision;
             }
-            if !close || next.tasks.contains_key(&u64::from(task)) {
+            if turn || next.tasks.contains_key(&u64::from(task)) {
                 next.save(self)?;
             }
             Ok(())
         })?;
         self.wake = next;
-        if close {
-            return Ok((
+        let mut result = None;
+        if turn {
+            let action = self.wake.answers.last().ok_or(STALE)?.action();
+            let sent = self.submit(host, c, action);
+            if let Ok((ChatReply::Accepted { turn, .. }, _)) = &sent {
+                self.wake.answers.last_mut().unwrap().turn = Some(turn.clone());
+                self.guide_answer(turn, close);
+            } else if close {
+                // The task is closed either way, so only the follow-up is lost.
+                log::warn!("Could not start the next-step question");
+                self.wake.answers.pop();
+                self.wake.save(self)?;
+            }
+            result = Some(sent);
+        }
+        match result {
+            Some(sent) if !close => sent,
+            sent => Ok((
                 ChatReply::Changed {
                     change: self.change.clone(),
                 },
-                false,
-            ));
+                sent.is_some_and(|s| s.is_ok()),
+            )),
         }
-        let action = self.wake.answers.last().ok_or(STALE)?.action();
-        let result = self.submit(host, c, action)?;
-        if let ChatReply::Accepted { turn, .. } = &result.0 {
-            self.wake.answers.last_mut().unwrap().turn = Some(turn.clone());
-            self.guide_answer(turn);
-        }
-        Ok(result)
     }
     /// A restored job starts from the saved text, so this may run twice.
-    fn guide_answer(&mut self, turn: &str) {
+    fn guide_answer(&mut self, turn: &str, closed: bool) {
+        let guide = if closed { CLOSED } else { RESUME };
         let job = self.queue.iter_mut().find(|j| j.key.turn == turn);
-        if let Some(job) = job.filter(|j| !j.input.ends_with(RESUME)) {
-            job.input.push_str(RESUME);
+        if let Some(job) = job.filter(|j| !j.input.ends_with(guide)) {
+            job.input.push_str(guide);
         }
     }
     pub(in super::super) fn restoring_answer(&self, turn: &str) -> bool {
@@ -153,7 +172,7 @@ impl Writer {
         for p in self.wake.answers.clone() {
             if let Some(turn) = &p.turn {
                 if self.queue.iter().any(|j| j.key.turn == *turn) {
-                    self.guide_answer(turn);
+                    self.guide_answer(turn, p.closed);
                     continue;
                 }
             }
@@ -169,7 +188,7 @@ impl Writer {
             let (ChatReply::Accepted { turn, .. }, _) = self.submit(host, c, p.action())? else {
                 return Err(BLOCKED.into());
             };
-            self.guide_answer(&turn);
+            self.guide_answer(&turn, p.closed);
             if let Some(a) = self
                 .wake
                 .answers

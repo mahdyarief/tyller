@@ -7,7 +7,7 @@ pub(in super::super) fn catalog_tool(op: &str, bot: bool) -> Option<Value> {
     if op == "ask_owner" {
         return Some(json!({
             "name": op,
-            "description": "Ask the owner one decision only they can make. Start independent authorized work first, then pause only what depends on the answer. Send 2-4 real choices as buttons, best first, recommended as its exact label and why in context. Omit choices for a missing fact. Supply task for existing work: a new question replaces its open one. Otherwise this creates a task, optionally with title and doneMeans.",
+            "description": "Ask the owner one decision only they can make. Start independent authorized work first, then pause only what depends on the answer. Send 2-4 real choices as buttons, best first, recommended as its exact label and why in context. Omit choices for a missing fact and never add Other: the owner always gets it last. To confirm checked work use task_update done instead. For the next step after a confirmed task omit task and give title and doneMeans. Supply task for existing work: a new question replaces its open one. Otherwise this creates a task, optionally with title and doneMeans.",
             "inputSchema": {
                 "type":"object", "additionalProperties":false,
                 "required":["context","question"],
@@ -55,6 +55,7 @@ fn only_the_private_catalog_offers_owner_decisions() {
     let description = ask["description"].as_str().unwrap();
     assert!(description.contains("independent authorized work first"));
     assert!(description.contains("exact label") && !description.contains("and stop"));
+    assert!(description.contains("never add Other") && description.contains("omit task"));
     for field in ["name", "brief", "question", "choices", "recommended"] {
         for op in ["task_create", "task_update"] {
             let schema = catalog_tool(op, true).unwrap();

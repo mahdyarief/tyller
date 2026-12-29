@@ -9,7 +9,7 @@ pub(super) const OFF: &str = "Automatic reviews were off";
 /// What a report review must decide, alone or in a grouped turn.
 pub(super) const HANDOFF: &str = concat!(
     "Compare doneMeans with the evidence, not with the claim. ",
-    "If met, call task_update with the task number, its current revision, status done and a note with the small verified result, the checks and what stays unchecked, then summarize it for the owner. If stale, get task_list and use the latest revision. ",
+    "If met, call task_update with the task number, its current revision, status done and a note with the small verified result, the checks and what stays unchecked. That asks the owner to confirm, so summarize it, ask nothing else on it now and do not call it closed. If stale, get task_list and use the latest revision. ",
     "If a check is missing, send it back to the worker via task_send or propose a new worker for the same task. ",
     "If a choice is open, apply the decision rule: settle it from the original request when possible and state the assumption. ",
     "Otherwise call ask_owner with the same task number: context names the blocker, the closest feasible alternative and the trade-off, then one question with choices and one recommended. ",

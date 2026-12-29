@@ -517,7 +517,8 @@ fn a_task_closed_by_the_person_needs_no_review() {
     assert_eq!(pending(&w), 0);
 }
 
-const RULE: [&str; 6] = [
+const RULE: [&str; 7] = [
+    "asks the owner to confirm",
     "doneMeans with the evidence",
     "what stays unchecked",
     "send it back to the worker",

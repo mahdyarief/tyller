@@ -29,11 +29,20 @@ function Answer(props: {
   disabled?: boolean;
 }) {
   const [text, edit] = createSignal("");
-  const [changes, revise] = createSignal(false);
+  const [field, open] = createSignal<"" | "changes" | "other">("");
+  let choices: HTMLDivElement | undefined;
   const [busy, sending] = createSignal(false);
   const [error, fail] = createSignal("");
   const [sent, accepted] = createSignal("");
   const decision = () => props.task.decision;
+  // The host lists "Yes, close it" first in every confirmation.
+  const best = () => decision()?.confirm ? decision()?.choices?.[0] : decision()?.recommended;
+  const ordered = () => {
+    const all = decision()?.choices ?? [];
+    const first = all.filter((choice) => choice === best());
+    return [...first, ...all.filter((choice) => choice !== best())];
+  };
+  const typing = () => !!field() || !ordered().length;
   const disabled = () => props.disabled || busy();
   let pending = false;
   async function send(value: string, close = false) {
@@ -87,42 +96,50 @@ function Answer(props: {
         </Show>
         <p class="text-koma-dim">{props.task.note}</p>
         <strong class="text-sm">{decision()?.question}</strong>
-        <Show when={!changes()}>
-          <div class="flex flex-wrap gap-2 empty:hidden">
-            <For each={decision()?.choices}>
+        <Show when={!typing()}>
+          <div ref={choices} class="flex flex-wrap gap-2 empty:hidden">
+            <For each={ordered()}>
               {(choice, index) => (
                 <Button
                   class="h-auto min-h-7 max-w-full flex-wrap whitespace-normal py-1 max-sm:min-h-11"
                   disabled={disabled()}
                   variant={
-                    choice === decision()?.recommended ||
-                    (decision()?.confirm && !index())
-                      ? "default"
-                      : "outline"
+                    choice === best() ? "default" : "outline"
                   }
                   onClick={() =>
                     decision()?.confirm && index()
-                      ? revise(true)
+                      ? open("changes")
                       : void send(choice, decision()?.confirm === true)
                   }
                 >
                   {choice}
-                  <Show when={choice === decision()?.recommended}>
+                  <Show when={choice === best()}>
                     <span class="text-[11px] opacity-80">Recommended</span>
                   </Show>
                 </Button>
               )}
             </For>
+            <Button
+              class="h-auto min-h-7 max-sm:min-h-11"
+              disabled={disabled()}
+              variant="outline"
+              onClick={() => open("other")}
+            >
+              Other
+            </Button>
           </div>
         </Show>
-        <Show when={!decision()?.confirm || changes()}>
+        <Show when={typing()}>
           <div class="flex min-w-0 items-end gap-2">
             <Textarea
+              ref={(el) => {
+                if (field()) queueMicrotask(() => el.focus());
+              }}
               rows={1}
               class="max-h-36 min-h-7 min-w-0 flex-1 py-1 max-sm:min-h-11"
-              aria-label={changes() ? "Requested changes" : "Your answer"}
+              aria-label={field() === "changes" ? "Requested changes" : "Your answer"}
               placeholder={
-                changes() ? "What should change?" : "Write your answer"
+                field() === "changes" ? "What should change?" : "Write your answer"
               }
               value={text()}
               disabled={disabled()}
@@ -137,11 +154,14 @@ function Answer(props: {
               Send
             </Button>
           </div>
-          <Show when={changes()}>
+          <Show when={field()}>
             <Button
               class="self-start max-sm:min-h-11"
               variant="ghost"
-              onClick={() => revise(false)}
+              onClick={() => {
+                open("");
+                queueMicrotask(() => choices?.querySelector("button")?.focus());
+              }}
             >
               Back
             </Button>
