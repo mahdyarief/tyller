@@ -37,7 +37,11 @@ pub(super) fn attach_quotas(
             .get("installed")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let reading = if installed && matches!(provider.as_str(), "claude" | "codex" | "agy") {
+        let read = matches!(
+            provider.as_str(),
+            "claude" | "codex" | "agy" | "commandcode"
+        );
+        let reading = if installed && read {
             quota::reading(&provider, force, home, now)
         } else {
             quota::Reading {

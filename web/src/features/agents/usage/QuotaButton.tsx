@@ -11,7 +11,7 @@ import type { UsageSource } from "./usageSource";
 type Clients = UsageSnapshot["clients"];
 
 export function quotaEntries(clients: Clients, now: number, stale: boolean) {
-  return ["agy", "claude", "codex"].flatMap((provider) => {
+  return ["agy", "claude", "codex", "commandcode"].flatMap((provider) => {
     const client = clients.find((c) => c.provider === provider);
     if (!client?.installed || client.auth.toLowerCase() === "notauthenticated")
       return [];

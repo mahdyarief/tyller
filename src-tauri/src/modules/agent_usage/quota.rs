@@ -1,9 +1,9 @@
-//! Live account quota readings for Claude, Codex and agy.
+//! Live account quota readings for Claude, Codex, agy and CommandCode.
 //!
 //! Every provider is read on its own thread so a slow one never holds up
 //! another, and no lock of a workspace or usage ledger is held while waiting.
-//! Only the numbers are cached; the Claude token stays in memory for the one
-//! request and is never logged, stored or returned.
+//! Only the numbers are cached; a token stays in memory for its own requests
+//! and is never logged, stored or returned.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -22,12 +22,15 @@ use super::inventory;
 mod agy;
 mod claude;
 mod codex;
+mod commandcode;
 
 use agy::*;
 use claude::*;
 use codex::*;
+use commandcode::fetch_commandcode;
 
 const CLAUDE_ENDPOINT: &str = "https://api.anthropic.com/api/oauth/usage";
+const COMMANDCODE_ENDPOINT: &str = "https://api.commandcode.ai";
 const CLAUDE_TIMEOUT: Duration = Duration::from_secs(10);
 const CODEX_TIMEOUT: Duration = Duration::from_secs(10);
 const AGY_VERSION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -60,6 +63,15 @@ pub(super) const AGY_UPDATE: &str = "Update agy to see its quota.";
 pub(super) const AGY_CANNOT_START: &str = "agy could not start.";
 pub(super) const AGY_TIMEOUT_NOTE: &str = "agy did not answer in time.";
 pub(super) const AGY_FAILED: &str = "agy did not report its quota.";
+pub(super) const COMMANDCODE_SIGNED_OUT: &str =
+    "CommandCode is not signed in. Run commandcode login once.";
+pub(super) const COMMANDCODE_REFUSED: &str =
+    "CommandCode's login was refused. Run commandcode login once.";
+pub(super) const COMMANDCODE_RATE_LIMITED: &str =
+    "CommandCode's usage is rate limited right now. Try again later.";
+pub(super) const COMMANDCODE_TIMEOUT_NOTE: &str = "CommandCode did not answer in time.";
+pub(super) const COMMANDCODE_NETWORK: &str = "CommandCode's usage could not be reached.";
+pub(super) const COMMANDCODE_UNAVAILABLE: &str = "CommandCode's usage is unavailable.";
 
 const AGY_MIN_SUBCOMMAND_VERSION: &str = "1.5.22";
 const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -80,6 +92,8 @@ pub(super) struct Deps {
     pub path_env: Option<OsString>,
     pub config_dir: Option<PathBuf>,
     pub claude_endpoint: String,
+    pub commandcode_endpoint: String,
+    pub commandcode_key: Option<String>,
     pub claude_timeout: Duration,
     pub codex_timeout: Duration,
     pub agy_version_timeout: Duration,
@@ -109,6 +123,8 @@ impl Deps {
             path_env: std::env::var_os("PATH"),
             config_dir,
             claude_endpoint: CLAUDE_ENDPOINT.to_string(),
+            commandcode_endpoint: COMMANDCODE_ENDPOINT.to_string(),
+            commandcode_key: std::env::var("COMMAND_CODE_API_KEY").ok(),
             claude_timeout: CLAUDE_TIMEOUT,
             codex_timeout: CODEX_TIMEOUT,
             agy_version_timeout: AGY_VERSION_TIMEOUT,
@@ -289,7 +305,10 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             _ => String::new(),
         };
         drop(guard);
-        let current = claude_cred_stamp(deps);
+        let current = match provider.as_str() {
+            "commandcode" => commandcode::cred_stamp(deps),
+            _ => claude_cred_stamp(deps),
+        };
         guard = state().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(slot) = guard.get_mut(&key) {
             if current.as_deref() != Some(denied.as_str()) {
@@ -446,6 +465,7 @@ fn fetch(provider: &str, deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
         "claude" => fetch_claude(deps, now),
         "codex" => (fetch_codex(deps, now), None),
         "agy" => (fetch_agy(deps, now), None),
+        "commandcode" => fetch_commandcode(deps, now),
         _ => (
             failure("No quota is available for this provider.", now),
             None,

@@ -38,6 +38,7 @@ function fixture(): UsageSnapshot {
         quotas: [window(20), window(100, "Fable", 10080)],
       },
       { ...base, provider: "agy", quotas: [window(85, "Gemini 5-hour")] },
+      { ...base, provider: "commandcode", quotas: [window(30, "Pro, $21.00 left")] },
     ],
   };
 }
@@ -54,6 +55,7 @@ it("chooses the highest live percentage and names only model-specific windows", 
     ["agy", 85, ""],
     ["claude", 100, "Fable"],
     ["codex", 11, ""],
+    ["commandcode", 30, ""],
   ]);
   clients[0].auth = "NotAuthenticated";
   clients[1].quotas[1].resetsAt = Date.now();
@@ -63,6 +65,7 @@ it("chooses the highest live percentage and names only model-specific windows", 
   ).toEqual([
     [85, true],
     [20, false],
+    [30, false],
   ]);
 });
 

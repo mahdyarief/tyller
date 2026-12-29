@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-const PROVIDERS: [&str; 3] = ["claude", "codex", "agy"];
+const PROVIDERS: [&str; 4] = ["claude", "codex", "agy", "commandcode"];
 const VERSION_TIMEOUT: Duration = Duration::from_millis(1500);
 const AUTH_TIMEOUT: Duration = Duration::from_millis(2000);
 const MAX_VERSION_BYTES: usize = 512;
