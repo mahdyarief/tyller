@@ -47,7 +47,10 @@ pub(in super::super) fn task_activity(
             .map_err(|_| "unavailable")?
             .ok_or("not_found")?,
     };
-    Ok(host.activity(&c.space.id, task))
+    let mut activity = host.activity(&c.space.id, task);
+    drop(host);
+    activity.link_messages(c);
+    Ok(activity)
 }
 
 impl Workers {
@@ -65,6 +68,7 @@ impl Workers {
             task: task.id,
             earlier: entries.first().map(|entry| entry.kind) != Some(EntryKind::Created),
             entries,
+            sources: Vec::new(),
         }
     }
 }

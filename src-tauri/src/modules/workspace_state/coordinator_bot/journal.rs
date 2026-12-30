@@ -114,6 +114,7 @@ pub trait Journal: Send {
 
 mod closures;
 mod disk;
+mod evidence;
 mod host;
 pub use host::{archive, spent};
 #[cfg(unix)]

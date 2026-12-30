@@ -17,6 +17,10 @@ import { chatRequest } from "./coordinator-chat/chatRequest";
 import TaskComposer, {
   type TaskMessage,
 } from "./coordinator-chat/TaskComposer";
+import {
+  type MessageSource,
+  TaskEvidenceMessage,
+} from "./coordinator-chat/TaskEvidenceMessage";
 import { LinkChip } from "./LinkChip";
 import { formatTaskTime } from "./TaskRowModel";
 import { statusLabel } from "./TaskStatus";
@@ -103,6 +107,9 @@ export function entryLine(entry: Entry): [who: string, what: string] {
 
 function Row(props: {
   entry: Entry;
+  scope: WorkerSession["scope"];
+  task: number;
+  source?: MessageSource;
   now: number /** The entry before says the same. */;
   repeats: boolean;
 }) {
@@ -145,9 +152,12 @@ function Row(props: {
         )}
       </Show>
       <Show when={props.entry.images}>
-        {(count) => (
-          <p>{count() === 1 ? "1 image" : `${count()} images`}, in the chat</p>
-        )}
+        <TaskEvidenceMessage
+          scope={props.scope}
+          task={props.task}
+          entry={props.entry}
+          source={props.source}
+        />
       </Show>
       <Show
         when={
@@ -172,19 +182,22 @@ export default function TaskActivity(props: {
   focus?: number;
   now?: number | (() => number);
 }) {
-  const [activity, setActivity] = createSignal<Activity>();
+  const [activity, setActivity] = createSignal<
+    Activity & { sources?: MessageSource[] }
+  >();
   const [failed, setFailed] = createSignal(false);
   const [all, setAll] = createSignal(false);
   let serial = 0;
-  async function load(task = props.task.id) {
+  async function load(task = props.task.id, scope = props.session.scope) {
     const id = ++serial;
     try {
-      const reply = await chatRequest(props.session.scope, {
+      const reply = await chatRequest(scope, {
         kind: "taskActivity",
         task,
       });
       if (id !== serial) return;
-      if (reply.kind !== "activity") throw Error();
+      if (reply.kind !== "activity" || reply.activity.task !== task)
+        throw Error();
       setActivity(reply.activity);
       setFailed(false);
     } catch {
@@ -192,10 +205,32 @@ export default function TaskActivity(props: {
     }
   }
   // One value, so that other changes of the task read nothing.
+  const target = createMemo(() => {
+    const { spaceId, activationEpoch } = props.session.scope;
+    return JSON.stringify([
+      spaceId,
+      activationEpoch,
+      props.task.id,
+      props.task.createdAt,
+    ]);
+  });
   createEffect(
-    createMemo(() => `${props.task.id}/${props.task.activity}`),
-    (key) => {
-      void load(Number(key.split("/")[0]));
+    createMemo(
+      () => ({
+        key: target(),
+        task: props.task.id,
+        version: props.task.activity,
+        scope: props.session.scope,
+      }),
+      { equals: (a, b) => a.key === b.key && a.version === b.version },
+    ),
+    ({ key, task, scope }, previous) => {
+      if (previous?.key !== key) {
+        setActivity(undefined);
+        setAll(false);
+        setFailed(false);
+      }
+      void load(task, scope);
     },
   );
   onCleanup(() => {
@@ -235,7 +270,14 @@ export default function TaskActivity(props: {
       <ol class="task-activity">
         <For each={entries().slice(hidden())} keyed={(entry) => entry.id}>
           {(entry) => (
-            <Row entry={entry()} now={now()} repeats={repeats(entry())} />
+            <Row
+              entry={entry()}
+              task={props.task.id}
+              scope={props.session.scope}
+              source={activity()?.sources?.find((s) => s.entry === entry().id)}
+              now={now()}
+              repeats={repeats(entry())}
+            />
           )}
         </For>
       </ol>
