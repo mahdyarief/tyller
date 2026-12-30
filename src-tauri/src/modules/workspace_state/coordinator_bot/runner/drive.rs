@@ -157,6 +157,10 @@ pub(super) fn run(slot: Slot, host: Arc<dyn Host>) {
                 Err(e) => matches!(
                     e.as_str(),
                     "engine_spawn_failed"
+                        | "effort_refused"
+                        | "model_unavailable"
+                        | "images_unsupported"
+                        | "image_unavailable"
                         | "engine_bridge_spawn"
                         | "engine_bridge_missing"
                         | "engine_bridge_failed"
