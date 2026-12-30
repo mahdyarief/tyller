@@ -103,7 +103,7 @@ export default function BoardHeader(props: {
         <Show when={canAdd() && !props.adding}>
           <Button
             ref={props.addRef}
-            class="h-auto min-h-8 py-1 whitespace-normal"
+            class="h-auto min-h-7 py-1 whitespace-normal"
             onClick={() => props.add()}
           >
             <Icon icon={PlusSignIcon} aria-hidden="true" /> Add task

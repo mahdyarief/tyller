@@ -51,7 +51,7 @@ export function QuestionGroup(props: GroupProps) {
 }
 
 const option =
-  "min-h-11 h-auto max-w-full justify-start gap-2 whitespace-normal wrap-anywhere py-1.5 text-left text-[0.8125rem] aria-pressed:border-koma-accent aria-pressed:bg-koma-active";
+  "h-auto min-h-7 max-w-full justify-start gap-2 whitespace-normal wrap-anywhere py-1 text-left text-[0.8125rem]/4 max-sm:min-h-11 pointer-coarse:min-h-11 aria-pressed:border-koma-accent aria-pressed:bg-koma-active";
 function Row(props: GroupProps & { row: QuestionRow }) {
   const row = untrack(() => props.row);
   const state = createRowAnswer(props, row);
@@ -154,7 +154,7 @@ function Row(props: GroupProps & { row: QuestionRow }) {
         </Show>
         <Button
           type="button"
-          class="min-h-11 justify-self-start"
+          class="justify-self-start max-sm:min-h-11 pointer-coarse:min-h-11"
           disabled={state.disabled() || !state.ready()}
           aria-label={`Send answer to ${row.question}`}
           onClick={() => void state.send()}

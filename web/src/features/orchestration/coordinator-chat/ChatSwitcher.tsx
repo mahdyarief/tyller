@@ -82,7 +82,8 @@ export function ChatSwitcher(props: {
       }
     }
   }
-  const row = "w-full min-h-11 justify-start gap-2 text-xs";
+  const row =
+    "h-auto min-h-7 w-full justify-start gap-2 py-1 text-left text-xs whitespace-normal wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11";
   return (
     <Popover
       label="Conversations"
