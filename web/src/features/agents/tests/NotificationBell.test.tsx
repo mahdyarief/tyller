@@ -210,11 +210,20 @@ it("mutes an agent whose hooks are installed, and turns it on again", async () =
     />
   ));
   screen.getByRole("button", { name: "Agent notifications" }).click();
-  expect(await screen.findByText("1 on")).toBeDefined();
-  screen.getByRole("button", { name: /Agent alerts/ }).click();
+  const count = await screen.findByText("1 on");
+  const alerts = screen.getByRole("button", { name: /Agent alerts/ });
+  expect(alerts.contains(count)).toBe(true);
+  expect(alerts.classList.contains("text-popover-foreground")).toBe(true);
+  expect(alerts.classList.contains("text-xs")).toBe(true);
+  expect(alerts.classList.contains("h-7")).toBe(true);
+  expect(alerts.classList.contains("max-sm:min-h-11")).toBe(true);
+  expect(alerts.classList.contains("pointer-coarse:min-h-11")).toBe(true);
+  expect(alerts.getAttribute("aria-expanded")).toBe("false");
+  alerts.click();
   const codex = await screen.findByRole<HTMLInputElement>("switch", {
     name: "Codex alerts",
   });
+  expect(alerts.getAttribute("aria-expanded")).toBe("true");
   expect(codex.checked).toBe(true);
   codex.click();
   expect(native.agentAcknowledge).toHaveBeenLastCalledWith({

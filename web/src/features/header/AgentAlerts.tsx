@@ -1,6 +1,7 @@
 import { commands } from "@/core/commands";
 import { displayAgent } from "@/features/agents";
 import { AgentMark } from "@/features/header/AgentMark";
+import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Switch } from "@/ui/switch";
 import {
@@ -71,19 +72,18 @@ export function AgentAlerts(props: {
 
   return (
     <div class="border-t border-border/60 p-1">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen((previous) => !previous)}
-        class="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 transition-colors hover:text-foreground"
+        class="w-full justify-start px-2 text-popover-foreground max-sm:min-h-11 pointer-coarse:min-h-11"
       >
         <Icon icon={Notification03Icon} size={11} strokeWidth={2} />
         Agent alerts
-        <span class="ml-auto flex items-center gap-1.5 normal-case tracking-normal">
+        <span class="ml-auto flex items-center gap-1.5">
           <Show when={on()}>
-            <span class="text-[10px] text-muted-foreground/60">
-              {on()} on
-            </span>
+            <span>{on()} on</span>
           </Show>
           <Icon
             icon={open() ? ArrowUp01Icon : ArrowDown01Icon}
@@ -91,7 +91,7 @@ export function AgentAlerts(props: {
             strokeWidth={2}
           />
         </span>
-      </button>
+      </Button>
       <Show when={open()}>
         <div class="flex min-h-7 items-center gap-2 px-2 py-1 text-[12px] text-muted-foreground pointer-coarse:min-h-10">
           <span class="flex-1">Coordinator and tasks</span>
