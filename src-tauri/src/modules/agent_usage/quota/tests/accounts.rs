@@ -109,3 +109,53 @@ fn a_late_answer_after_the_account_changed_is_dropped() {
     assert_eq!(used(&wait_done(&b, "codex", NOW)), Some(90.0));
     let _ = fs::remove_dir_all(&home);
 }
+
+#[cfg(unix)]
+#[test]
+fn two_claude_accounts_are_read_from_their_own_folders() {
+    let home = temp_home("accounts-claude");
+    let bin = home.join(".local/bin");
+    write_script(&bin.join("claude"), "cat \"$CLAUDE_CONFIG_DIR/status\"");
+    let window = |used: u32| json!({ "five_hour": { "utilization": used } }).to_string();
+    let server = Server::start(vec![
+        (200, vec![], window(5), 0),
+        (200, vec![], window(100), 0),
+    ]);
+    // The CLI's own login is there too, and is used for neither.
+    write_file(
+        &home.join(".claude/.credentials.json"),
+        &credential("SECRET-own", 9_000_000_000_000),
+    );
+    let deps = |name: &str, plan: &str| {
+        let dir = home.join(name);
+        let status = json!({ "loggedIn": true, "subscriptionType": plan });
+        write_file(&dir.join("status"), &status.to_string());
+        let login = credential(&format!("SECRET-{name}"), 9_000_000_000_000);
+        write_file(&dir.join(".credentials.json"), &login);
+        Deps {
+            path_env: Some(bin.clone().into()),
+            account: Some(format!("{}-{name}", home.display())),
+            config_dir: Some(dir),
+            ..config(&home, &server.url)
+        }
+    };
+    let (a, b) = (deps("a", "pro"), deps("b", "max"));
+    let first = wait_done(&a, "claude", NOW);
+    let second = wait_done(&b, "claude", NOW);
+    assert_eq!(
+        (used(&first), first.plan.as_deref()),
+        (Some(5.0), Some("Pro"))
+    );
+    assert_eq!(second.plan.as_deref(), Some("Max"));
+    assert_eq!(second.state, AccountState::Exhausted);
+    assert_eq!(used(&wait_done(&a, "claude", NOW)), Some(5.0));
+    // A folder without a login says so; it never falls back to the CLI's own.
+    fs::remove_file(home.join("b/.credentials.json")).unwrap();
+    write_file(&home.join("b/status"), r#"{"loggedIn":false}"#);
+    let later = NOW + REUSE_MS;
+    assert!(reading_with(&b, "claude", false, later).pending);
+    let out = wait_done(&b, "claude", later);
+    assert_eq!(out.state, AccountState::SignedOut);
+    assert_eq!(server.count(), 2);
+    let _ = fs::remove_dir_all(&home);
+}

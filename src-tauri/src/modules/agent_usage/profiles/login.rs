@@ -94,5 +94,26 @@ pub(crate) fn next_login_in(
             profile.label
         ));
     }
+    let shared = own_folder::default_of(agent, home);
+    if let Some(name) = login_in_settings(agent, &shared) {
+        return Err(format!(
+            "The settings of {} on this computer set {name}, so it would not use the account \
+             \"{}\". Choose the default login in Usage, or remove that setting.",
+            agent.provider, profile.label
+        ));
+    }
     login_in(dir, home, &profile.reference).map(Some)
+}
+
+/// Claude Code also takes a login from its settings, which accounts share.
+/// Only the name of the setting is told, never its value.
+fn login_in_settings(agent: &Agent, shared: &Path) -> Option<&'static str> {
+    let text = std::fs::read_to_string(shared.join(agent.hooks_file)).ok()?;
+    let settings: serde_json::Value = serde_json::from_str(&text).ok()?;
+    if settings.get("apiKeyHelper").is_some() {
+        return Some("apiKeyHelper");
+    }
+    let env = settings.get("env")?;
+    let set = |name: &&&str| env.get(**name).is_some();
+    agent.logins.iter().find(set).copied()
 }

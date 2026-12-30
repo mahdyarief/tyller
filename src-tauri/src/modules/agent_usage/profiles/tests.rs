@@ -271,3 +271,58 @@ fn starts_at_the_same_time_each_get_one_whole_account() {
         }
     });
 }
+
+#[cfg(unix)]
+#[test]
+fn a_claude_account_keeps_its_own_login_and_shares_the_rest() {
+    let temp = tempfile::tempdir().unwrap();
+    let (dir, home) = (temp.path().join("data"), temp.path().join("home"));
+    let shared = home.join(".claude");
+    std::fs::create_dir_all(shared.join("projects/one")).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(shared.join(".credentials.json"), "SECRET").unwrap();
+    std::fs::write(home.join(".claude.json"), "SECRET").unwrap();
+    std::fs::write(shared.join("projects/one/a.jsonl"), "talk").unwrap();
+    std::fs::write(shared.join("settings.json"), r#"{"env":{"EDITOR":"vi"}}"#).unwrap();
+    let work = add(&dir, "claude", "Work").unwrap();
+    // The same name may be used for another agent.
+    let codex = add(&dir, "codex", "Work").unwrap();
+    assert!(select(&dir, "claude", Some(&codex)).is_err());
+    select(&dir, "claude", Some(&work)).unwrap();
+
+    let start =
+        |env: &[(&str, &str)]| next_login_in(&dir, &home, "claude", &launch(&["claude"], env));
+    let login = start(&[]).unwrap().unwrap();
+    assert_eq!(login.command(), "claude");
+    let own = folder(&dir, &work);
+    for private in [".credentials.json", ".claude.json"] {
+        assert!(!own.join(private).exists(), "{private}");
+    }
+    let talk = std::fs::read(own.join("projects/one/a.jsonl")).unwrap();
+    assert_eq!(talk, b"talk");
+    let mut command = CommandBuilder::new("claude");
+    command.env("ANTHROPIC_API_KEY", "SECRET");
+    command.env("CODEX_HOME", "/kept");
+    login.apply(&mut command);
+    assert_eq!(command.get_env("CLAUDE_CONFIG_DIR").unwrap(), own);
+    assert!(command.get_env("ANTHROPIC_API_KEY").is_none());
+    assert_eq!(command.get_env("CODEX_HOME").unwrap(), "/kept");
+    // Codex has no choice, so it stays with its own login.
+    let other = launch(&["codex"], &[]);
+    assert!(next_login_in(&dir, &home, "codex", &other)
+        .unwrap()
+        .is_none());
+
+    assert!(start(&[("ANTHROPIC_BASE_URL", "https://x.test")]).is_err());
+    for settings in [
+        r#"{"apiKeyHelper":"SECRET"}"#,
+        r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"SECRET"}}"#,
+    ] {
+        std::fs::write(shared.join("settings.json"), settings).unwrap();
+        let error = start(&[]).err().unwrap();
+        assert!(
+            error.contains("Work") && !error.contains("SECRET"),
+            "{error}"
+        );
+    }
+}
