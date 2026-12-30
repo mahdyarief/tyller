@@ -1,8 +1,11 @@
 import { workerAction } from "./lab-common.mjs";
 // agents-tasks.mjs --case stopped: what a worker's tab shows after a stop by the
 // coordinator, a stop by the person and an own end, each with and without a report.
+// While a task is open only the person's stop after a report closes a tab. At the end
+// three tasks are done: two tabs close by themselves after two quiet minutes.
 
 import { closePanel } from "./lab-common.mjs";
+import { sleep } from "./agents-tasks-helpers.mjs";
 const LINE = "[data-ended-terminal]";
 const OLD = /pending or disconnected|has exited|disconnected/i;
 
@@ -58,7 +61,7 @@ export async function stoppedFlow(run, check) {
   await ready("coordinator");
   await look("coordinator-reported");
   run.open("stop-reported");
-  await gone("coordinator-reported");
+  await shows("coordinator-reported", /Worker stopped by the coordinator at \d\d:\d\d/);
   await run.shot("stopped-1-coordinator-reported");
   await run.openPanel(wide);
   await run.openPanel(narrow);
@@ -109,5 +112,35 @@ export async function stoppedFlow(run, check) {
   await run.shot("stopped-8-opened-later");
   await wide.locator(LINE).filter({ visible: true }).getByRole("button", { name: "Close tab" }).click();
   await gone("itself-reported");
+
+  await ready("done");
+  await look("done-reported");
+  const list = () => workerAction(wide, { kind: "list" });
+  await run.wait("the last worker reported", 20_000, async () =>
+    (await list()).runs.some((r) => r.title === "done-reported" && r.report));
+  for (const name of ["coordinator-silent", "done-silent", "done-reported"]) {
+    const task = (await list()).tasks.find((t) => t.title === name);
+    await workerAction(wide, { kind: "setTaskStatus", task: task.id, revision: task.revision, status: "done" });
+  }
+  await sleep(20_000);
+  for (const name of ["coordinator-silent", "done-silent", "done-reported"])
+    for (const [width, page] of pages) {
+      await run.showWorker(page, name);
+      check(`${name}: ${width} keeps the tab at first`, (await tab(page, name).count()) === 1);
+    }
+  const closed = (name) => run.wait(`${name}: its tab closes with its task`, 150_000, async () => {
+    const left = await Promise.all(pages.map(([, page]) => tab(page, name).count()));
+    return left.every((count) => count === 0);
+  });
+  await Promise.all([closed("done-reported"), closed("coordinator-silent")]);
+  for (const name of ["done-silent", "person-silent"])
+    for (const [width, page] of pages) {
+      await run.showWorker(page, name);
+      check(`${name}: ${width} keeps the tab`, (await tab(page, name).count()) === 1);
+    }
+  const { runs, finished } = await list();
+  check("the finished worker is gone and its result is not", !runs.some((r) => r.title === "done-reported")
+    && finished.some((r) => r.title === "done-reported" && /Result of done-reported/.test(r.report)));
+  await run.shot("stopped-9-tasks-done");
   check("no page errors", run.pageErrors.length === 0, run.pageErrors.slice(0, 2).join(" | "));
 }

@@ -762,7 +762,7 @@ async function stoppedCoordinator(session) {
     if (!response.ok) event("tool-error", { role, tool: name, reason: safe(response.text).slice(0, 300) });
     return response.json ?? {};
   };
-  for (const by of ["coordinator", "person", "itself"]) {
+  for (const by of ["coordinator", "person", "itself", "done"]) {
     await gate(`spawn-${by}`, 240_000);
     for (const kind of ["reported", "silent"]) {
       const name = `${by}-${kind}`;
@@ -945,7 +945,7 @@ async function briefCoordinator(session) {
 }
 
 async function stoppedWorker(session) {
-  const name = /(coordinator|person|itself)-(reported|silent)/.exec(reportHead())?.[0];
+  const name = /(coordinator|person|itself|done)-(reported|silent)/.exec(reportHead())?.[0];
   console.log(`Last screen of ${name}`);
   if (name?.endsWith("reported"))
     await session.callTool("task_report", { message: `Result of ${name}`, state: "done" });
