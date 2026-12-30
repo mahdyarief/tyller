@@ -100,6 +100,8 @@ impl Past {
     }
 
     fn any(run_id: &str, run: &Live) -> Self {
+        // Its turn ended without a result, so the next one may go on there.
+        let stopped = run.talk.news.passed();
         Self {
             run: run_id.to_owned(),
             space: run.space.clone(),
@@ -114,8 +116,8 @@ impl Past {
             role: run.role.clone(),
             owner_session: run.owner_session.clone(),
             taken_over: run.taken_over,
-            busy: run.report.is_none() && !run.complete,
-            settled: run.complete || run.report_state.is_some(),
+            busy: run.report.is_none() && !run.complete && !stopped,
+            settled: run.complete || run.report_state.is_some() || stopped,
             in_use: run.hands.in_use(),
             recalled: false,
             talk: run.talk.clone(),
@@ -431,16 +433,23 @@ impl Workers {
     }
 
     /// Another agent started by the worker does not change its conversation.
-    fn session_seen(&mut self, pane: u32, pty: u32, agent: &str, id: &str, kind: HookKind) {
-        let own =
-            |r: &&mut Live| r.pty == pty && r.pane == pane && r.talk.is_from(&r.provider, agent);
-        if let Some(run) = self.live.values_mut().find(own) {
+    /// True when the turn of a worker with parts is over.
+    fn session_seen(&mut self, pane: u32, pty: u32, agent: &str, id: &str, kind: HookKind) -> bool {
+        let own = |r: &Live| r.pty == pty && r.pane == pane && r.talk.is_from(&r.provider, agent);
+        let mut over = None;
+        if let Some((run_id, run)) = self.live.iter_mut().find(|(_, r)| own(r)) {
             run.talk.seen(id);
             run.hands.event(kind, clock());
+            if !run.hands.turn_over() {
+                run.talk.news.works();
+            } else {
+                over = Some(run_id.clone());
+            }
         }
         for coordinator in self.coordinators.values_mut() {
             coordinator.session_seen(pane, pty, agent, id);
         }
+        over.is_some_and(|run| self.has_parts(&run))
     }
 }
 
@@ -452,7 +461,7 @@ pub(crate) fn session_seen(app: &AppHandle, event: &AgentEvent) {
     ) else {
         return;
     };
-    state
+    let over = state
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .session_seen(
@@ -462,6 +471,10 @@ pub(crate) fn session_seen(app: &AppHandle, event: &AgentEvent) {
             id,
             event.facts.kind,
         );
+    if over {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || panel_topic::sync(&app, None));
+    }
 }
 
 #[cfg(test)]

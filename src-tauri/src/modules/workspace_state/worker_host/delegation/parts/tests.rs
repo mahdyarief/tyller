@@ -2,6 +2,8 @@ use super::super::super::tests::{host_view, live};
 use super::*;
 use crate::modules::workspace_state::task_list::{Change, Status};
 
+mod wake;
+
 const SPACE: &str = "s";
 const OWNER: Owner = Owner::Terminal(9);
 

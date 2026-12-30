@@ -227,7 +227,14 @@ fn settled_agent(state: &WaitState) -> bool {
             || matches!(
                 run["status"].as_str(),
                 Some(
-                    "reported" | "question" | "failed" | "complete" | "done" | "ended" | "stopped"
+                    "reported"
+                        | "question"
+                        | "failed"
+                        | "idle"
+                        | "complete"
+                        | "done"
+                        | "ended"
+                        | "stopped"
                 )
             )
     })

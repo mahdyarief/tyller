@@ -9,6 +9,7 @@ import { runTask, taskAttempts } from "./TaskRowModel";
 import { readLink } from "./taskLinks";
 import { reviewNote } from "./taskReviews";
 import type { TaskItem, WorkerSession } from "./WorkerPanel";
+import { noteOf } from "./waitingLabel";
 
 type Wake = Parameters<typeof FollowUps>[0]["wake"];
 
@@ -73,7 +74,7 @@ export function TaskWait(props: { session?: WorkerSession; wake?: Wake }) {
               {(task) => (
                 <li class="min-w-0 [overflow-wrap:anywhere]">
                   <strong>#{task().id} {task().title}</strong>
-                  <Show when={task().note}>{(note) => <p>{note()}</p>}</Show>
+                  <Show when={noteOf(task())}>{(note) => <p>{note()}</p>}</Show>
                   <p class="text-koma-dim">
                     {[end(task(), props.wake, set(task().id, true)), remind(task().id), holder(task(), props.session), pull(task(), props.wake)]
                       .filter(Boolean).join(" ")}

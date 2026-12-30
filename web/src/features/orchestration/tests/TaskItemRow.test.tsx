@@ -8,7 +8,7 @@ import type {
   WorkerResult,
   WorkerSession,
 } from "../WorkerPanel";
-import { waitingLabel } from "../waitingLabel";
+import { noteOf, waitingLabel } from "../waitingLabel";
 
 vi.mock("@/features/agents", async (original) => ({
   ...(await original<object>()),
@@ -466,4 +466,8 @@ it("leaves work that a restart stopped with the Coordinator and out of Needs you
   expect(waitingLabel(task, undefined, "ended")).toBeUndefined();
   expect(waitingLabel({ ...task, note: "Reported, coordinator checks it" })).toBe("Ready for review");
   expect(waitingLabel({ ...task, note: "Something else" })).toBe("Needs check");
+  const reported = { ...task, note: "Reported, coordinator checks it" };
+  expect(noteOf(reported)).toBe(reported.note);
+  expect(noteOf({ ...reported, reportsTo: "lead" })).toBe("Reported, lead checks it");
+  expect(noteOf({ ...task, note: "Something else", reportsTo: "lead" })).toBe("Something else");
 });

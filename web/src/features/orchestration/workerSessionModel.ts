@@ -228,6 +228,8 @@ export type TaskItem = {
   parentTask?: number;
   /** Its worker split this part off, not the Coordinator. */
   byWorker?: boolean;
+  /** The worker that split this part off and checks it. */
+  reportsTo?: string;
   /** Commits and pull requests, the newest last. */
   links?: string[];
   branch?: string;

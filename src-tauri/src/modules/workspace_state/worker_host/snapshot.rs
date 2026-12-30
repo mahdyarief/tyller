@@ -186,6 +186,11 @@ impl Workers {
         .into_iter()
         .next();
         let mut row = tasks::task_json(task, reason, false);
+        let list = self.tasklists.tasks(space);
+        let leader = delegation::parts::leads(&self.live, list, task);
+        if let Some(leader) = leader.and_then(|id| self.live.get(&id)) {
+            row["reportsTo"] = json!(leader.name);
+        }
         placement::task(&mut row, &task.runs, &self.live, self.tasks.finished(space));
         row
     }

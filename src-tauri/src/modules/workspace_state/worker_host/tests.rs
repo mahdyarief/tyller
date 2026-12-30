@@ -1356,6 +1356,7 @@ fn a_refused_typing_thread_returns_under_held_lock_and_keeps_text() {
             "space",
             3,
             "worker text".into(),
+            false,
             |_| true,
             move |app, _| {
                 flag.store(true, Ordering::SeqCst);

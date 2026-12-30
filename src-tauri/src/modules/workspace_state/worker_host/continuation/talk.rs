@@ -3,6 +3,9 @@
 use super::*;
 use crate::modules::agent_usage::profiles::Profile;
 
+/// A person who pressed a key this recently may press another one.
+const TYPES_MS: u64 = 3_000;
+
 /// Whether a person goes on in the terminal of a worker that has reported.
 /// Tyller ends that process for the next task, and text a person has not sent
 /// yet, or work they asked for, would be lost.
@@ -15,18 +18,48 @@ pub(in super::super) struct Hands {
     pub(super) working: bool,
     pub(super) idle_at: u64,
     pub(in super::super) bound: bool,
+    /// When a person last pressed Enter.
+    pub(in super::super) sent_at: u64,
+    /// When its turn ended, by its hooks; 0 while it works or without them.
+    pub(super) over_at: u64,
 }
 
 impl Hands {
     pub(in super::super) fn in_use(&self) -> bool {
         self.typed_at > self.reported_at && (self.typed_at > self.prompt_at || self.working)
     }
-    pub(super) fn event(&mut self, kind: HookKind, now: u64) {
+    pub(in super::super) fn turn_over(&self) -> bool {
+        self.over_at > 0
+    }
+    pub(in super::super) fn over_since(&self) -> u64 {
+        self.over_at
+    }
+    /// The last key of a person or prompt it got.
+    pub(in super::super) fn last_input(&self) -> u64 {
+        self.typed_at.max(self.prompt_at)
+    }
+    /// The message that Tyller typed began a turn.
+    pub(in super::super) fn woken(&mut self) {
+        self.over_at = 0;
+    }
+    /// A person types, or left words in the prompt.
+    pub(in super::super) fn unsent(&self, now: u64) -> bool {
+        self.typed_at > self.sent_at.max(self.prompt_at)
+            || self.typed_at.saturating_add(TYPES_MS) > now
+    }
+    pub(in super::super) fn event(&mut self, kind: HookKind, now: u64) {
         self.idle_at = if matches!(kind, HookKind::Stop | HookKind::StopFailure) {
             now
         } else {
             0
         };
+        match kind {
+            HookKind::Stop | HookKind::StopFailure | HookKind::Interrupt => self.over_at = now,
+            HookKind::Prompt | HookKind::ToolStart | HookKind::PermissionRequest => {
+                self.over_at = 0
+            }
+            _ => {}
+        }
         match kind {
             HookKind::Prompt => {
                 self.prompt_at = now;
@@ -56,6 +89,8 @@ pub(in super::super) struct Talk {
     pub(super) kept: bool,
     /// The name its hooks report under, when that is not the agent's id.
     reports_as: Option<String>,
+    /// What its parts reported and no turn of it has read yet.
+    pub(in super::super) news: delegation::parts::wake::Wake,
 }
 
 impl Talk {
@@ -120,6 +155,10 @@ impl Talk {
     /// after it was lost or replaced.
     pub(in super::super) fn session_for(&self, root: &str) -> Option<&str> {
         (self.root == root).then(|| self.proven()).flatten()
+    }
+    /// Its hooks have reported.
+    pub(in super::super) fn heard(&self) -> bool {
+        self.id.is_some()
     }
     pub(in super::super) fn has_session(&self) -> bool {
         self.proven().is_some()

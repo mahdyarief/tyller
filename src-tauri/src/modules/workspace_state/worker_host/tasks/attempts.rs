@@ -117,6 +117,9 @@ impl Attempts<'_> {
             "revision":task.revision,"personRevision":task.person_revision,
             "doneMeans":task.done_means,"parentTask":task.parent_task,"decision":task.decision,
             "updatedAt":task.updated_at,"verdict":task.verdict().unwrap_or(UNKNOWN)});
+        if task.by_worker {
+            row["byWorker"] = json!(true);
+        }
         if let Some(attempt) = self.row(task) {
             row["attempt"] = attempt;
         }

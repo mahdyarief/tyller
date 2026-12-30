@@ -13,6 +13,7 @@ pub(in super::super) use reports::tell;
 mod stop;
 #[cfg(test)]
 mod tests;
+pub(in super::super) mod wake;
 
 pub(super) const OPS: [&str; 8] = [
     "agent_list",

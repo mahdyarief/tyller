@@ -23,6 +23,7 @@ const PART_PASTE: &str = "A worker waits until the person pastes its task. Tylle
 const PART_QUESTION: &str = "A worker of yours asks something: answer with task_send to its runId with questionRevision when supplied. If you cannot decide it, ask with task_report, state question, and pass the answer on.";
 const PART_IDLE: &str = "A part of your task is open and nobody works on it: give it to a worker with its task number, or do it yourself and close it with task_update. You cannot report done before.";
 const FAILED: &str = "A worker reported failed: read why, then call agent_assign with a new brief, or close its task with task_update.";
+const STUCK: &str = "A worker that split its task stopped without a result and could not be woken: read what its parts reported, then give it its task again with agent_assign, its name and the task number. Its conversation continues.";
 const IDLE: &str = "No worker runs or waits for approval, but a task is still open: if it is yours, go on with it, first with a free worker and agent_assign, or close it with task_update.";
 const SENT: &str = "Call agent_wait with the latest cursor until the worker reports.";
 const ASKED: &str =
@@ -96,6 +97,7 @@ pub(crate) fn after_wait(state: &WaitState) -> Option<String> {
         (look.done, DONE),
         (look.question, of(PART_QUESTION, QUESTION)),
         (look.failed, FAILED),
+        (look.stuck, STUCK),
     ] {
         if found {
             parts.push(text);
@@ -128,6 +130,7 @@ struct Look {
     done: bool,
     question: bool,
     failed: bool,
+    stuck: bool,
     paste: bool,
     approve: bool,
     busy: bool,
@@ -166,6 +169,7 @@ impl Look {
                 }
                 Some("question") => look.question = true,
                 Some("failed") => look.failed |= !answered,
+                Some("idle") => look.stuck |= !answered,
                 Some("reported") if run["reportState"] == "done" => look.done |= !answered,
                 Some("complete" | "done" | "ended" | "stopped") => {}
                 // While Tyller types the task itself, nobody has to paste it.
@@ -315,6 +319,9 @@ mod tests {
             json!([task("in_progress")]),
         );
         assert_eq!(text, Some(format!("{PASTE} {KEEP_WAITING}")));
+        let idle = run("idle", Value::Null);
+        let text = next(json!([idle]), json!([task("in_progress")]));
+        assert_eq!(text, Some(STUCK.to_owned()));
         let mut typing = run("waiting_paste", Value::Null);
         typing["pasteState"] = json!("typing");
         let text = next(json!([typing]), json!([task("in_progress")]));

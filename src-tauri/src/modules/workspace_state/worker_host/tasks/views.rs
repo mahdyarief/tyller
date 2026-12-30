@@ -188,6 +188,10 @@ pub(in super::super) fn agent_list_json(
             if !task.status.is_closed() && coordinator.is_some_and(|c| c.proposes(task.id, now)) {
                 value["proposed"] = json!(true);
             }
+            let leader = super::delegation::parts::leads(live, lists.tasks(space), task);
+            if let Some(leader) = leader.and_then(|id| live.get(&id)) {
+                value["reportsTo"] = json!(leader.name);
+            }
             value
         })
         .collect();

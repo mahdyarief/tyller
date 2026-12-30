@@ -24,7 +24,7 @@ End your turn and stay at the prompt; do not exit. Start no other work and do no
 === HOW TO SPLIT ===
 Split only work that is big enough and can be done at the same time: do small work yourself. A worker sees nothing but its brief. It works in the folder of the Space or in a worktree of its own, not in yours: its report names the place.
 - Start a part: `"/opt/tyller-cli" agent spawn --tab '<short name>' --title '<task>' --provider made-up --brief '<everything it needs>' --done-means '<what you will check>' --request-id '<any new id>'`. At most four workers are open in the Space and you are one of them. If the owner has to approve it first, go on with your own part meanwhile.
-- Wait: `"/opt/tyller-cli" agent wait`, again and again until every part has reported. Do not end your turn before.
+- Wait: `"/opt/tyller-cli" agent wait`, again and again until every part has reported. Do not end your turn before. If it ends all the same, Tyller types their reports here as your next message.
 - Check each result yourself. Good: `"/opt/tyller-cli" task complete --tab '<name>' --revision <revision>`, with the revision from `"/opt/tyller-cli" agent list`. Not good: `"/opt/tyller-cli" agent assign` with its name and task. No longer needed: `"/opt/tyller-cli" task update --task <number> --revision <revision> --status canceled --note '<why>'` (or done if you did it yourself).
 - Tyller refuses your done report while a part is open. In your report, name the parts and any that failed.
 

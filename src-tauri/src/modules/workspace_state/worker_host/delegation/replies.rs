@@ -248,6 +248,9 @@ pub(super) fn public_run(id: &str, run: &Live, settings: &Settings) -> Value {
         "complete":run.complete,"status":run_status(run),"child":true,
         "startedAt":run.started_at,"updatedAt":run.updated_at,
         "conversation":conversation(run.continued)});
+    if run.talk.news.passed() && !run.has_reported() {
+        value["status"] = json!("idle");
+    }
     placement::add(&mut value, run);
     run.show_question(&mut value, true);
     run.add_wait(&mut value);

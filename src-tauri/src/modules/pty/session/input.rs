@@ -99,6 +99,12 @@ impl Session {
         *self.touched.borrow()
     }
 
+    /// Only the next key of a person counts from here.
+    #[cfg(feature = "native-vt")]
+    pub(in crate::modules::pty) fn forget_typed(&self) {
+        self.touched.send_replace(false);
+    }
+
     #[cfg(feature = "native-vt")]
     pub(in crate::modules::pty) fn queue_native_blocking(
         &self,

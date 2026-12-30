@@ -33,6 +33,15 @@ export async function splitCoordinator({ call, event, gate, sleep, real }) {
   event("read", { label: "lead", run, tasks: await call("task_list", {}) });
   await gate("again", 240_000);
   event("answer", { label: "again", answer: await call("agent_assign", { name: "lead", task, brief: "lead second", requestId: "sp-2" }) });
+  // Its worker ends without a result, so it gets the task again.
+  const again = async (label, brief) => {
+    const lead = await call("agent_status", { name: "lead" });
+    event("answer", { label, status: lead.status, answer: await call("agent_assign", { name: "lead", task, brief, requestId: `sp-${label}` }) });
+  };
+  await gate("wake", 240_000);
+  await again("wake", "lead third");
+  await gate("restart", 400_000);
+  await again("restart", "lead fourth");
   await sleep(300_000);
 }
 
@@ -102,6 +111,25 @@ export async function splitWorker({ call, event, gate, sleep, head, brief, hook 
     await done();
   } else if (head === "lead second") {
     await say("reused", "agent_assign", { name: "rows", title: "Part again", brief: "rows stays", doneMeans: "It stays.", requestId: "fifth-id" });
+  }
+  if (head === "lead third") {
+    // It ends its turn too early, and once more after it was woken.
+    let screen = "";
+    process.stdin.on("data", (chunk) => {
+      screen += chunk;
+      if (!screen.endsWith("\r")) return;
+      event("woken", { head, text: screen.replace(/\x1b\[20[01]~/g, "") });
+      screen = "";
+      hook("UserPromptSubmit");
+      setTimeout(() => hook("Stop"), 1_000);
+    });
+    process.stdout.write("\x1b[?2004h> ");
+    await spawn("solo", "opencode", { newWorker: true, requestId: "sixth-id" });
+  } else if (head === "solo") {
+    await gate("solo", 240_000);
+    await done();
+  } else if (head === "lead fourth") {
+    await say("start open", "agent_assign", { name: "solo", brief: "open", doneMeans: "It is ready.", requestId: "seventh-id" });
   }
   hook("Stop");
   await sleep(600_000);

@@ -87,6 +87,15 @@ fn work_lost_in_a_restart_is_reviewed_again_and_never_left_alone() {
     w.look_again(&*h, false).unwrap();
     assert!(w.queue.is_empty());
     assert_eq!(w.unattended(&*h), [5], "reviews are off");
+    // A part of it that was lost too is asked about only once its task is closed.
+    let mut tasks = h.tasks.lock().unwrap();
+    let mut part = tasks[0].clone();
+    (part["id"], part["parentTask"], part["byWorker"]) = (json!(6), json!(5), json!(true));
+    tasks.push(part);
+    drop(tasks);
+    assert_eq!(w.unattended(&*h), [5], "one question for both");
+    h.tasks.lock().unwrap()[0]["status"] = json!("done");
+    assert_eq!(w.unattended(&*h), [6]);
 }
 #[test]
 fn no_spend_for_unattached_stopped_disabled_revoked_or_capped() {

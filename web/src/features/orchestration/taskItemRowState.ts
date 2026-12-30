@@ -17,7 +17,7 @@ import { taskEnded, taskResult } from "./taskOutcome";
 import { askNote } from "./taskReviews";
 import { canFollowUp } from "./WorkerHandoff";
 import type { Run, TaskStatus } from "./WorkerPanel";
-import { awaitingReview, waitingLabel, workerOutcome } from "./waitingLabel";
+import { awaitingReview, noteOf, waitingLabel, workerOutcome } from "./waitingLabel";
 import { quietWorker } from "./workerStatus";
 
 export function createTaskItemRow(props: TaskItemRowProps) {
@@ -146,7 +146,7 @@ export function createTaskItemRow(props: TaskItemRowProps) {
       }
       return task().note || (quiet() ? "" : "Needs you");
     }
-    const note = task().note ?? "";
+    const note = noteOf(task()) ?? "";
     const stopped = "Stopped by the coordinator";
     if (note === nextAction()?.text)
       return lastFinished()?.stoppedBy ? stopped : "";

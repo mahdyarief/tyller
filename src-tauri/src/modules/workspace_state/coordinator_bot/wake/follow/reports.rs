@@ -11,7 +11,7 @@ pub(in super::super) fn reviewable(summary: &str) -> bool {
     !summary.starts_with(OWNER)
         && matches!(
             summary.split(" · ").nth(1),
-            Some("done" | "failed" | "question" | "exited")
+            Some("done" | "failed" | "question" | "exited" | "idle")
         )
 }
 
@@ -77,7 +77,15 @@ impl Writer {
         let lost = |t: &&serde_json::Value| {
             t["note"] == LOST_NOTE && t["status"] == "waiting" && t["next"] == "coordinator"
         };
-        let ids = work.tasks.iter().filter(lost);
+        // Whoever goes on with the task leads its parts again, so it alone asks.
+        let led = |t: &serde_json::Value| {
+            let open = |p: &serde_json::Value| {
+                p["id"] == t["parentTask"]
+                    && !matches!(p["status"].as_str(), Some("done" | "canceled"))
+            };
+            t["byWorker"] == true && work.tasks.iter().any(open)
+        };
+        let ids = work.tasks.iter().filter(lost).filter(|t| !led(t));
         ids.filter_map(|t| u32::try_from(t["id"].as_u64()?).ok())
             .filter(|id| !coming(*id))
             .collect()

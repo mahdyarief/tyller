@@ -147,7 +147,7 @@ fn run_brief(
 ) -> std_mpsc::Receiver<TypeBrief> {
     let (tx, rx) = std_mpsc::channel();
     std::thread::spawn(move || {
-        let _ = tx.send(session.type_brief_with(text, still, timing));
+        let _ = tx.send(session.type_brief_with(text, still, timing, true));
     });
     rx
 }
@@ -166,6 +166,8 @@ fn stop(spawned: &Spawned) {
 // `-u`: the BSD cat of macOS otherwise holds its output until the end.
 const ECHO_SCRIPT: &str =
     "stty raw -echo; printf '\\033[?2004h'; printf READY; cat -uv | tee {LOG}";
+#[path = "type_brief/message.rs"]
+mod message;
 const TEXT: &str = "hello task";
 
 fn block_writer(session: &Arc<Session>) {
@@ -195,22 +197,6 @@ fn paste_and_one_enter_when_the_text_appears() {
     assert_eq!(log.matches("^[[200~").count(), 1, "{log:?}");
     assert_eq!(log.matches("^M").count(), 1, "one Enter: {log:?}");
     assert!(log.contains("hello task"), "{log:?}");
-    stop(&spawned);
-}
-
-#[test]
-fn without_mode_2004_it_is_not_ready_and_writes_nothing() {
-    let spawned = spawn_script("stty raw -echo; printf READY; cat -uv > {LOG}", 60, 10);
-    wait_screen(&spawned.session, "READY");
-    let timing = Timing {
-        ready_limit: Duration::from_millis(200),
-        ..timing()
-    };
-    let rx = run_brief(spawned.session.clone(), TEXT, || true, timing);
-    assert_eq!(result(rx), TypeBrief::Timeout);
-    thread::sleep(Duration::from_millis(50));
-    let log = log_text(&spawned.log);
-    assert!(!log.contains("^[[200~") && !log.contains("^M"), "{log:?}");
     stop(&spawned);
 }
 

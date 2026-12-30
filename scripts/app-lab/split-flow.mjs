@@ -127,8 +127,66 @@ export async function splitFlow(run, check) {
   await openTask(run, 1);
   await sleep(500);
   await run.shot("split-3-stopped");
+  await wakeFlow(run, check, { said, brief });
   const errors = run.events().filter((e) => ["hook-failed", "error", "tool-error", "cli-failed"].includes(e.event));
   check("no stand-in had an error", errors.length === 0, JSON.stringify(errors.slice(0, 2)));
+}
+
+/** The worker of a split task ends its turn too early; later Tyller itself is restarted. */
+async function wakeFlow(run, check, { said, brief }) {
+  const { wide } = run;
+  const woken = () => run.events().filter((e) => e.event === "woken");
+  const task = async () => (await workerAction(wide, { kind: "list" })).tasks.find((t) => t.id === 1);
+  run.open("wake");
+  await brief("lead third");
+  await said("lead third", "start solo");
+  await brief("solo");
+  await sleep(6_000);
+  check("nothing is typed while its part works", woken().length === 0);
+  run.open("solo");
+  await said("solo", "done");
+  const { text } = await run.waitEvent("the idle worker is woken", (e) => e.event === "woken", 30_000);
+  check("it reads the report and that all parts are in", /by worker solo · done: Result of solo/.test(text) && /All parts are in/.test(text), text);
+  const part = await run.wait("the part shows who checks it", 10_000, async () =>
+    (await workerAction(wide, { kind: "list" })).tasks.find((t) => t.title === "Part solo" && t.reportsTo === "lead"));
+  await openTask(run, part.id);
+  await sleep(500);
+  await run.shot("split-4-woken");
+  // It stops again. The Coordinator in its terminal prints nothing for two minutes.
+  const asks = await run.wait("the owner gets one question", 200_000, async () => {
+    const now = await task();
+    return now.status === "needs_you" && now.decision ? now : null;
+  });
+  check("the question says why nobody works on it", /Coordinator in its terminal does nothing/.test(asks.decision.question), asks.decision.question);
+  check("one report is one message", woken().length === 1, String(woken().length));
+  await openTask(run, 1);
+  await sleep(500);
+  await run.shot("split-5-asked");
+
+  run.open("restart");
+  const stopped = await run.waitEvent("the coordinator goes on with it", (e) => e.event === "answer" && e.label === "restart", 20_000);
+  check("the idle worker goes on in its tab and conversation", stopped.status === "idle" && stopped.answer.sameTab === true && stopped.answer.conversation === "continues", JSON.stringify(stopped));
+  await brief("lead fourth");
+  await said("lead fourth", "start open");
+  await brief("open");
+  await wide.waitForTimeout(4_500); // the workspace file is saved 3 s after a change
+  await run.stopApp();
+  await run.startApp({ label: "app-restart" });
+  for (const [name, page] of [["wide", wide], ["narrow", run.narrow]]) {
+    await page.goto(`${run.base}/app/`);
+    await run.waitAppReady(page, name);
+  }
+  await run.alignWindows(wide, run.narrow);
+  await run.openPanel(wide);
+  const list = await run.wait("the task asks after the restart", 20_000, async () => {
+    const now = await workerAction(wide, { kind: "list" });
+    return now.tasks.some((t) => t.status === "needs_you") ? now : null;
+  });
+  const asking = list.tasks.filter((t) => t.status === "needs_you");
+  check("open parts leave one question after a restart", asking.length === 1 && asking[0].id === 1 && !!asking[0].decision, JSON.stringify(list.tasks.map((t) => [t.id, t.status, t.note])));
+  await openTask(run, 1);
+  await sleep(500);
+  await run.shot("split-6-restarted");
 }
 
 /** --case split-real, with BRIEF_REAL_CLAUDE: one real program splits one small task in two. */

@@ -16,6 +16,8 @@ pub(crate) const AFTER: u64 = 3 * 86400;
 const ORPHAN: &str =
     "The chat history of this Space is gone, so nobody works on this task. How should it go on?";
 
+const STUCK: &str = "Its worker stopped without a result and the Coordinator in its terminal does nothing about it, so nobody works on this task. How should it go on?";
+
 /// What moves a task next. Times are Unix seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Next {
@@ -87,7 +89,7 @@ impl Worker {
         };
         match self.state.as_str() {
             _ if !self.live => Next::Nobody,
-            "complete" | "reported" | "failed" => Next::Nobody,
+            "complete" | "reported" | "failed" | "idle" => Next::Nobody,
             _ if self.by_hand => until(AFTER),
             "running" | "waiting_paste" => until(SILENT),
             _ => Next::Nobody,
@@ -161,6 +163,12 @@ impl Workers {
         let output = target.as_ref().and_then(|t| t.link.last_output());
         let state = match run_status(run) {
             "running" | "waiting_paste" if target.is_none() => "exited",
+            // It split its task and its turn is over, so its silence says all.
+            "running" | "reported" if run.talk.news.passed() && !run.has_reported() => "idle",
+            // A terminal Coordinator gets no review, so progress is still work.
+            "reported" if matches!(owner, Owner::Terminal(_)) && run.report_state.is_none() => {
+                "running"
+            }
             state => state,
         };
         Some(Worker {
@@ -175,13 +183,19 @@ impl Workers {
     }
 
     /// The person answers these on the card. A proposal ends by its own time.
-    fn asks(&self, task: &ListTask, space: &str, epoch: u64, now: u64) -> Option<Next> {
-        let board = self.chat_board(space, epoch);
+    fn asks(
+        &self,
+        task: &ListTask,
+        space: &str,
+        board: Option<&delegation::Board>,
+        terminal: Option<&delegation::Coordinator>,
+        now: u64,
+    ) -> Option<Next> {
         let run = task.runs.last().and_then(|id| self.live.get(id));
         // The review of its report answers a question for the Coordinator.
         let theirs =
             run.is_some_and(|r| r.to_coordinator(matches!(r.coordinator, Some(Owner::Bot(..)))));
-        let mut reasons = tasks::reasons(task, space, &self.live, None, None, board, now);
+        let mut reasons = tasks::reasons(task, space, &self.live, None, terminal, board, now);
         reasons.retain(|r| !theirs || *r != Reason::Question);
         let reason = *reasons.first()?;
         let until = |b: &delegation::Board| {
@@ -229,7 +243,13 @@ pub(in super::super) fn open_work(app: &AppHandle, c: &Context) -> Result<Vec<Op
         let open = host.tasklists.tasks(&meta.id).iter();
         let open = open.filter(|t| !t.status.is_closed()).map(|task| {
             let worker = host.worker(task, &owner, host.tasks.finished(&meta.id), &ptys);
-            let asks = host.asks(task, &meta.id, c.activation, now);
+            let asks = host.asks(
+                task,
+                &meta.id,
+                host.chat_board(&meta.id, c.activation),
+                None,
+                now,
+            );
             describe(task, worker, asks, now / 1000)
         });
         Ok(open.collect())
@@ -247,6 +267,95 @@ pub(in super::super) fn ask_next(
         task_list::ask_idle(list, task, revision, question, now)?;
         Ok((None, ()))
     })
+}
+
+/// A split task that nobody moves while a Coordinator in a terminal runs.
+pub(super) struct Stuck {
+    space: String,
+    epoch: u64,
+    pub(super) task: u32,
+    revision: u64,
+}
+
+impl Workers {
+    /// The guard of the chat, for a Coordinator that the host cannot wake: it
+    /// counts as the next mover only while its terminal shows life. `seen` is the
+    /// last output or call of a terminal, in milliseconds.
+    pub(super) fn stuck_parents(
+        &self,
+        ptys: &PtyState,
+        seen: impl Fn(u32, u32) -> u64,
+        now: u64,
+    ) -> (Vec<Stuck>, Option<u64>) {
+        let (mut stuck, mut again) = (vec![], None::<u64>);
+        for (space, c) in self.coordinators.iter().filter(|(_, c)| c.live) {
+            let owner = Owner::Terminal(c.pty);
+            let tasks = self.tasklists.tasks(space).iter();
+            let open: Vec<Open> = tasks
+                .filter(|t| !t.status.is_closed())
+                .map(|task| {
+                    let worker = self.worker(task, &owner, self.tasks.finished(space), ptys);
+                    let asks = self.asks(task, space, None, Some(c), now);
+                    describe(task, worker, asks, now / 1000)
+                })
+                .collect();
+            for o in open.iter().filter(|o| !o.belongs(&open)) {
+                let tasks = self.tasklists.tasks(space);
+                let split = tasks.iter().any(|t| t.split_from() == Some(o.task));
+                let Some(task) = tasks.iter().find(|t| t.id == o.task).filter(|_| split) else {
+                    continue;
+                };
+                // A result that waits for its check is an end of its own.
+                let result = matches!(o.state.as_str(), "reported" | "complete" | "done");
+                let outside = o.outside.is_some_and(|since| since + AFTER > now / 1000);
+                if o.backlog || outside || result || task.reported() || part_moves(o, &open) {
+                    continue;
+                }
+                let due = seen(c.pane, c.pty)
+                    .max(task.updated_at)
+                    .saturating_add(delegation::parts::wake::QUIET_MS);
+                if due > now {
+                    again = Some(again.map_or(due, |at| at.min(due)));
+                    continue;
+                }
+                stuck.push(Stuck {
+                    space: space.clone(),
+                    epoch: c.epoch.into(),
+                    task: o.task,
+                    revision: o.revision,
+                });
+            }
+        }
+        (stuck, again)
+    }
+}
+
+/// Whether anything moves this task or a part below it.
+fn part_moves(o: &Open, all: &[Open]) -> bool {
+    let below = |p: &&Open| p.part && p.parent == Some(o.task) && p.task > o.task;
+    o.next != Next::Nobody || all.iter().filter(below).any(|p| part_moves(p, all))
+}
+
+/// Asks the owner once about each: the open question then moves the task.
+pub(super) fn ask_stuck(app: &AppHandle, stuck: Vec<Stuck>) {
+    for s in stuck {
+        let context = app.state::<WorkspaceService>().with_session(|w| {
+            let (meta, root) = super::super::usage::local_root(&w.model, &s.space)?;
+            Ok(Context {
+                workspace: w.path.clone(),
+                space: super::super::coordinator_bot::SpaceKey {
+                    id: s.space.clone(),
+                    root,
+                },
+                activation: s.epoch,
+                caller: Caller::host(meta),
+            })
+        });
+        let asked = context.and_then(|c| ask_next(app, &c, (s.task, s.revision), STUCK));
+        if asked.is_err() {
+            log::warn!("Could not ask the owner about a split task");
+        }
+    }
 }
 
 /// Without its history the chat cannot go on with what its Coordinator took on.

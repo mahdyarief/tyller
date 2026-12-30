@@ -7,11 +7,12 @@ const MAX_TOLD: usize = 1200;
 /// What one inbox message takes.
 const MAX_BYTES: usize = 2048;
 
-/// Puts a message into the inbox of the leader.
+/// Puts a message into the inbox of the leader. `about` names the run or the
+/// part, so the leader is not woken for what it has settled.
 pub(in super::super::super) fn tell(
     live: &mut HashMap<String, Live>,
     leader: &str,
-    request: &str,
+    (about, request): (&str, &str),
     text: &str,
 ) {
     let Some(run) = live.get_mut(leader) else {
@@ -25,6 +26,7 @@ pub(in super::super::super) fn tell(
     {
         log::warn!("Could not tell a worker about its part: {}", error.code());
     }
+    run.talk.news.add(about, request, text);
 }
 
 /// Hands the last report of a part to its leader.
@@ -40,7 +42,7 @@ pub(in super::super) fn pass_on(
     if let Some(leader) = leader {
         let text = told(run_id, run, task);
         let request = format!("part/{run_id}/{}", run.task_revision);
-        tell(live, &leader, &request, &text);
+        tell(live, &leader, (run_id, &request), &text);
     }
 }
 
@@ -83,7 +85,9 @@ impl Workers {
                  Do it yourself if your task needs it, and say in your report what is left out.",
                 task.title
             );
-            tell(&mut self.live, &leader, &format!("declined/{id}"), &text);
+            let about = id.to_string();
+            let request = format!("declined/{id}");
+            tell(&mut self.live, &leader, (&about, &request), &text);
         }
     }
 }
