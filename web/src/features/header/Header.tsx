@@ -70,18 +70,24 @@ export function Header(props: Props) {
     />
   );
 
-  const action = (
-    label: "Toggle sidebar" | "Command palette" | "Settings",
-    close?: () => void,
-  ) => {
-    const sidebar = label === "Toggle sidebar";
-    const settings = label === "Settings";
-    const run = () =>
-      sidebar
-        ? props.onToggleSidebar
-        : settings
-          ? props.onOpenSettings
-          : props.onOpenCommandPalette;
+  const actions = {
+    "Toggle sidebar": [SidebarLeftIcon, 18, () => props.onToggleSidebar],
+    "Command palette": [
+      CommandIcon,
+      14,
+      () => props.onOpenCommandPalette,
+      "Command palette is only on the desktop",
+    ],
+    Settings: [
+      Settings01Icon,
+      15,
+      () => props.onOpenSettings,
+      "Settings are only on the desktop",
+    ],
+  } as const;
+  const expanded = () => (props.sidebarOpen ? "true" : "false");
+  const action = (label: keyof typeof actions, close?: () => void) => {
+    const [icon, size, run, unavailable] = actions[label];
     return (
       <Button
         variant="ghost"
@@ -92,23 +98,11 @@ export function Header(props: Props) {
           close?.();
           run()?.();
         }}
-        title={
-          run()
-            ? label
-            : settings
-              ? "Settings are only on the desktop"
-              : "Command palette is only on the desktop"
-        }
+        title={run() ? label : unavailable}
         aria-label={label}
-        aria-expanded={sidebar ? String(!!props.sidebarOpen) : undefined}
+        aria-expanded={label === "Toggle sidebar" ? expanded() : undefined}
       >
-        <Icon
-          icon={
-            sidebar ? SidebarLeftIcon : settings ? Settings01Icon : CommandIcon
-          }
-          size={sidebar ? 18 : settings ? 15 : 14}
-          strokeWidth={1.75}
-        />
+        <Icon icon={icon} size={size} strokeWidth={1.75} />
         {close && label}
       </Button>
     );

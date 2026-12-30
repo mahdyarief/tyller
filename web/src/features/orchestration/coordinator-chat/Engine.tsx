@@ -459,8 +459,7 @@ export function EngineSelector(props: {
                       : p.data.without_notes
                     : memory()
                       ? p.data.empty
-                      : p.data.empty_without_memory) ||
-                    "No previous context."}
+                      : p.data.empty_without_memory) || "No previous context."}
                 </pre>
               </Disclosure>
               <div class="flex flex-wrap gap-1">

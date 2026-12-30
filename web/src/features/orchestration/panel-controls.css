@@ -142,14 +142,6 @@
   }
 }
 
-/* Keep the selected agent legible beside a single-line draft.
-   The full model remains in the picker and its accessible label. */
-@media (width < 40rem) {
-  .coordinator-composer button[aria-haspopup="dialog"] > span.truncate.text-koma-dim {
-    display: none;
-  }
-}
-
 .owner-question {
   margin-block: 0.25rem;
   min-width: 0;
@@ -452,7 +444,12 @@
   grid-column: -2;
 }
 
-@media (width < 40rem) {
+/* Preserve the agent label in narrow splits. The picker still names the model. */
+@container (width < 40rem) {
+  .agent-choice button[aria-haspopup="dialog"] > span.truncate.text-koma-dim {
+    display: none;
+  }
+
   .agent-choice {
     gap: 0;
   }
@@ -471,10 +468,6 @@
   .agent-choice button[aria-haspopup="dialog"] {
     flex-shrink: 1;
     min-width: 44px;
-  }
-
-  .agent-choice button[aria-haspopup="dialog"] > span.truncate.text-koma-dim {
-    display: none;
   }
 
   .coordinator-composer .message-field {
