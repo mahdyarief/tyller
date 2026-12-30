@@ -11,7 +11,6 @@ import {
   DEFAULT_LOGIN,
   formatDateTime,
   limitAdvice,
-  providerName,
   quotaAsOf,
   quotaLabel,
   quotaSentence,
@@ -95,7 +94,7 @@ export function ClientCard(props: {
   change?: ChangeAccount;
 }) {
   const [adding, setAdding] = createSignal(false);
-  const name = () => providerName(props.client.provider);
+  const name = () => props.client.name ?? props.client.provider;
   const accounts = () => props.client.accounts ?? [];
   const many = () => accounts().length > 0;
   const version = () =>
@@ -192,7 +191,7 @@ export function ClientCard(props: {
             class="grid grid-cols-subgrid gap-y-2 *:col-span-4"
           >
             <AccountRow
-              agent={props.client.provider}
+              agent={name()}
               label={DEFAULT_LOGIN}
               reading={props.client}
               auth={props.client.auth}
@@ -205,7 +204,7 @@ export function ClientCard(props: {
             <For each={accounts()} keyed={(account) => account.account}>
               {(account) => (
                 <AccountRow
-                  agent={props.client.provider}
+                  agent={name()}
                   label={account().label}
                   reading={account()}
                   account={account()}

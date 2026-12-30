@@ -46,17 +46,13 @@ pub(super) fn attach_quotas(
             .get("installed")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let read = matches!(
-            provider.as_str(),
-            "claude" | "codex" | "agy" | "commandcode"
-        );
-        let reading = if installed && read {
+        let reading = if installed {
             quota::reading(&provider, force, home, now)
         } else {
             quota::Reading::default()
         };
         insert_reading(object, reading, ledger_path, &provider, None);
-        if installed && profiles::supported(&provider) {
+        if installed && agents::accounts(&provider).is_some() {
             let accounts = accounts(
                 &profiles,
                 &provider,

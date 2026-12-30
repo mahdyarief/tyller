@@ -11,6 +11,8 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use super::agents::{accounts, Accounts, Agent};
+
 mod login;
 mod own_folder;
 #[cfg(test)]
@@ -27,96 +29,8 @@ const MAX_FILE_BYTES: u64 = 64 * 1024;
 const MAX_PER_PROVIDER: usize = 8;
 const MAX_LABEL_CHARS: usize = 40;
 
-/// How one agent keeps its login apart. Every agent that can have extra
-/// accounts is in `AGENTS`; the others only show their own login.
-struct Agent {
-    /// Also the name of its program.
-    provider: &'static str,
-    /// The variable that names its folder.
-    home_var: &'static str,
-    /// That folder without the variable, from the home folder.
-    default_dir: &'static str,
-    /// The login itself: always the account's own file, never a link.
-    login_file: &'static str,
-    /// What the person types to sign in.
-    login_command: &'static str,
-    /// Variables that sign it in without the folder.
-    logins: &'static [&'static str],
-    /// Shared with the default folder, so that every account can go on with
-    /// every conversation. An account without these is not used.
-    conversations: &'static [&'static str],
-    /// Shared when the default folder has them.
-    settings: &'static [&'static str],
-    /// Where Tyller turns its hooks on; it may be written after the link.
-    hooks_file: &'static str,
-    /// Names the folder of the databases, which stay in the default folder.
-    data_var: Option<&'static str>,
-}
-
-const AGENTS: &[Agent] = &[CODEX, CLAUDE];
-
-const CLAUDE: Agent = Agent {
-    provider: "claude",
-    home_var: "CLAUDE_CONFIG_DIR",
-    default_dir: ".claude",
-    login_file: ".credentials.json",
-    // Its first start also asks for the setup; a worker would wait at that.
-    login_command: "claude",
-    logins: &[
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-        "ANTHROPIC_BASE_URL",
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "CLAUDE_CODE_USE_BEDROCK",
-        "CLAUDE_CODE_USE_VERTEX",
-    ],
-    conversations: &["projects"],
-    settings: &[
-        "CLAUDE.md",
-        "skills",
-        "agents",
-        "commands",
-        "plugins",
-        "rules",
-    ],
-    hooks_file: "settings.json",
-    data_var: None,
-};
-
-const CODEX: Agent = Agent {
-    provider: "codex",
-    home_var: "CODEX_HOME",
-    default_dir: ".codex",
-    login_file: "auth.json",
-    login_command: "codex login",
-    logins: &["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"],
-    conversations: &["sessions", "archived_sessions", "thread-writer-locks"],
-    settings: &[
-        "config.toml",
-        "AGENTS.md",
-        "skills",
-        "plugins",
-        "prompts",
-        "rules",
-    ],
-    hooks_file: "hooks.json",
-    data_var: Some("CODEX_SQLITE_HOME"),
-};
-
-/// Links between folders need a permission on Windows, and without them an
-/// account would lose its conversations.
-fn agent(provider: &str) -> Option<&'static Agent> {
-    AGENTS
-        .iter()
-        .find(|agent| cfg!(unix) && agent.provider == provider)
-}
-
-pub(super) fn supported(provider: &str) -> bool {
-    agent(provider).is_some()
-}
-
 pub(super) fn login_command(provider: &str) -> &'static str {
-    agent(provider).map_or("", |agent| agent.login_command)
+    accounts(provider).map_or("", |(_, accounts)| accounts.login_command)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,7 +148,7 @@ impl Profiles {
     fn apply(&mut self, change: &Change) -> Result<(), String> {
         match change {
             Change::Add { provider, label } => {
-                if !supported(provider) {
+                if accounts(provider).is_none() {
                     return Err("This agent cannot have extra accounts here.".into());
                 }
                 if self.of(provider).count() >= MAX_PER_PROVIDER {

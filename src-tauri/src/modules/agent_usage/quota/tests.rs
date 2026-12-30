@@ -1,3 +1,5 @@
+use super::agy::*;
+use super::codex::*;
 use super::*;
 use serde_json::json;
 use std::fs;
@@ -50,7 +52,7 @@ fn config(home: &Path, endpoint: &str) -> Deps {
         path_env: None,
         config_dir: None,
         account: None,
-        codex_home: None,
+        folder: None,
         claude_endpoint: endpoint.to_string(),
         commandcode_endpoint: endpoint.trim_end_matches("/api/oauth/usage").to_string(),
         commandcode_key: None,

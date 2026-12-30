@@ -1,6 +1,7 @@
 use super::super::super::task_list::{Change, WorkerView, MAX_OPEN};
 use super::super::tests::{host_view, live};
 use super::*;
+use crate::modules::agent_usage::profiles::Profile;
 use crate::modules::web_remote::devices::{Grant, OrchestrationGrant};
 
 mod cleanup;
@@ -203,7 +204,11 @@ fn the_account_of_a_run_is_named_and_kept_with_its_history() {
         .unwrap();
     let mut run = live("a");
     run.name = "worker-1".into();
-    run.talk.run_with("ref-work", "Work");
+    run.talk.run_with(Profile {
+        reference: "ref-work".into(),
+        provider: "test-agent".into(),
+        label: "Work".into(),
+    });
     host.live.insert("run".into(), run);
     let label = |host: &Workers| {
         let reply = host.board(&host_view(&scope), true).unwrap();

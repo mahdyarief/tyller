@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 mod adapters;
+mod agents;
 mod chat;
 mod inventory;
 mod ledger;

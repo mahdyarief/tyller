@@ -1,4 +1,4 @@
-//! Live account quota readings for Claude, Codex, agy and CommandCode.
+//! Live account quota readings of the agents in `agents`.
 //!
 //! Every provider is read on its own thread so a slow one never holds up
 //! another, and no lock of a workspace or usage ledger is held while waiting.
@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use serde_json::Value;
 
+use super::agents::{self, Agent, CLAUDE_FOLDER};
 use super::inventory;
 use super::profiles::Profile;
 
@@ -28,14 +29,14 @@ mod notes;
 mod slots;
 mod status;
 
-pub(super) use agy::is_direction_char;
-use agy::*;
+pub(super) use agy::{fetch_agy, is_direction_char};
 use claude::*;
-use codex::*;
-use commandcode::fetch_commandcode;
-use notes::*;
-pub(super) use slots::forget_account;
+pub(super) use claude::{claude_cred_stamp, fetch_claude};
+pub(super) use codex::fetch_codex;
+pub(super) use commandcode::{cred_stamp as commandcode_cred_stamp, fetch_commandcode};
+pub(super) use notes::*;
 use slots::*;
+pub(super) use slots::{forget_account, Hold, Stored};
 pub(super) use status::AccountState;
 use status::{plan_name, state_of};
 
@@ -80,8 +81,8 @@ pub(super) struct Deps {
     pub config_dir: Option<PathBuf>,
     /// The reference of an added account; none reads the CLI's own login.
     pub account: Option<String>,
-    /// Where that account's Codex keeps its login.
-    pub codex_home: Option<PathBuf>,
+    /// Where that account keeps its login.
+    pub folder: Option<PathBuf>,
     pub claude_endpoint: String,
     pub commandcode_endpoint: String,
     pub commandcode_key: Option<String>,
@@ -96,7 +97,7 @@ pub(super) struct Deps {
 
 impl Deps {
     pub(super) fn for_home(home: Option<&Path>) -> Self {
-        let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+        let config_dir = std::env::var_os(CLAUDE_FOLDER)
             .filter(|value| !value.is_empty())
             .map(PathBuf::from);
         let proxy_env = PROXY_ENV_KEYS
@@ -114,7 +115,7 @@ impl Deps {
             path_env: std::env::var_os("PATH"),
             config_dir,
             account: None,
-            codex_home: None,
+            folder: None,
             claude_endpoint: CLAUDE_ENDPOINT.to_string(),
             commandcode_endpoint: COMMANDCODE_ENDPOINT.to_string(),
             commandcode_key: std::env::var("COMMAND_CODE_API_KEY").ok(),
@@ -165,7 +166,7 @@ pub(super) struct Reading {
 }
 
 impl Reading {
-    fn of(provider: &str, stored: Option<&Stored>, pending: bool, now: u64) -> Self {
+    fn of(agent: &Agent, stored: Option<&Stored>, pending: bool, now: u64) -> Self {
         let Some(stored) = stored else {
             return Self {
                 pending,
@@ -173,7 +174,7 @@ impl Reading {
             };
         };
         Self {
-            state: state_of(provider, stored.note.as_deref(), &stored.quotas, now),
+            state: state_of(agent, stored.note.as_deref(), &stored.quotas, now),
             quotas: stored.quotas.clone(),
             note: stored.note.clone(),
             plan: stored.plan.clone(),
@@ -250,11 +251,10 @@ pub(super) fn account_reading(
 ) -> Reading {
     let mut deps = deps_for(home);
     deps.account = Some(account.reference.clone());
-    if account.provider == "codex" {
-        deps.codex_home = Some(folder);
-    } else {
-        deps.config_dir = Some(folder);
-    }
+    deps.folder = Some(folder);
+    let Some(agent) = agents::get(&account.provider) else {
+        return Reading::default();
+    };
     if ask {
         return reading_with(&deps, &account.provider, force, now);
     }
@@ -262,11 +262,14 @@ pub(super) fn account_reading(
     let slot = slots.by_key.get(&slots.key(&deps, &account.provider));
     let pending = slot.is_some_and(|slot| slot.in_flight);
     let stored = slot.and_then(|slot| slot.reading.as_ref());
-    Reading::of(&account.provider, stored, pending, now)
+    Reading::of(agent, stored, pending, now)
 }
 
 pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -> Reading {
     let provider = provider.trim().to_ascii_lowercase();
+    let Some(agent) = agents::get(&provider) else {
+        return Reading::default();
+    };
     let mut guard = slots();
     let mut key = guard.key(deps, &provider);
 
@@ -281,10 +284,7 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             _ => String::new(),
         };
         drop(guard);
-        let current = match provider.as_str() {
-            "commandcode" => commandcode::cred_stamp(deps),
-            _ => claude_cred_stamp(deps),
-        };
+        let current = (agent.login_stamp)(deps);
         guard = slots();
         key = guard.key(deps, &provider);
         if let Some(slot) = guard.by_key.get_mut(&key) {
@@ -297,7 +297,7 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
     let slot = guard.by_key.entry(key.clone()).or_default();
     slot.account.clone_from(&deps.account);
     if slot.in_flight {
-        return Reading::of(&provider, slot.reading.as_ref(), true, now);
+        return Reading::of(agent, slot.reading.as_ref(), true, now);
     }
     let held = match &slot.hold {
         Some(Hold::Until(until)) if now < *until => true,
@@ -305,16 +305,16 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         _ => false,
     };
     if held {
-        return Reading::of(&provider, slot.reading.as_ref(), false, now);
+        return Reading::of(agent, slot.reading.as_ref(), false, now);
     }
     if let Some(reading) = &slot.reading {
         let fresh = age_ms(now, reading.at).is_some_and(|age| age < REUSE_MS);
         if !force && fresh {
-            return Reading::of(&provider, slot.reading.as_ref(), false, now);
+            return Reading::of(agent, slot.reading.as_ref(), false, now);
         }
     }
     let note = slot.reading.as_ref().and_then(|r| r.note.as_deref());
-    let gap = match state_of(&provider, note, &[], now) {
+    let gap = match state_of(agent, note, &[], now) {
         AccountState::SignedOut => SIGN_IN_GAP_MS,
         _ => REFRESH_GAP_MS,
     };
@@ -323,7 +323,7 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             .last_attempt
             .is_some_and(|attempted| age_ms(now, attempted).is_some_and(|age| age < gap))
     {
-        return Reading::of(&provider, slot.reading.as_ref(), false, now);
+        return Reading::of(agent, slot.reading.as_ref(), false, now);
     }
 
     slot.in_flight = true;
@@ -335,7 +335,6 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
     drop(guard);
 
     let deps_cloned = deps.clone();
-    let provider_cloned = provider.clone();
     #[cfg(test)]
     let fail_spawn = FAIL_SPAWN.swap(false, Ordering::SeqCst);
     #[cfg(not(test))]
@@ -344,9 +343,9 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
         Err(std::io::Error::other("injected spawn failure"))
     } else {
         std::thread::Builder::new().spawn(move || {
-            let flight = Flight::new(key_for_thread, previous_for_thread);
+            let flight = Flight::new(agent, key_for_thread, previous_for_thread);
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                fetch(&provider_cloned, &deps_cloned, now)
+                fetch(agent, &deps_cloned, now)
             }));
             if let Ok((reading, hold)) = outcome {
                 flight.finish(reading, hold);
@@ -358,10 +357,10 @@ pub(super) fn reading_with(deps: &Deps, provider: &str, force: bool, now: u64) -
             slot.in_flight = false;
             slot.last_attempt = previous_attempt;
         }
-        return Reading::of(&provider, previous.as_ref(), false, now);
+        return Reading::of(agent, previous.as_ref(), false, now);
     }
 
-    Reading::of(&provider, previous.as_ref(), true, now)
+    Reading::of(agent, previous.as_ref(), true, now)
 }
 
 #[derive(Clone, Serialize)]
@@ -404,14 +403,14 @@ fn failure(note: &str, at: u64) -> Stored {
     }
 }
 
-fn fetch(provider: &str, deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
+fn fetch(agent: &Agent, deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
     #[cfg(test)]
     {
         let injected = PANIC_FETCH
             .lock()
             .ok()
             .and_then(|mut guard| match guard.as_deref() {
-                Some(name) if name == provider => {
+                Some(name) if name == agent.provider => {
                     *guard = None;
                     Some(())
                 }
@@ -421,16 +420,7 @@ fn fetch(provider: &str, deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
             panic!("injected quota fetch panic");
         }
     }
-    match provider {
-        "claude" => fetch_claude(deps, now),
-        "codex" => (fetch_codex(deps, now), None),
-        "agy" => (fetch_agy(deps, now), None),
-        "commandcode" => fetch_commandcode(deps, now),
-        _ => (
-            failure("No quota is available for this provider.", now),
-            None,
-        ),
-    }
+    (agent.read)(deps, now)
 }
 
 #[cfg(test)]

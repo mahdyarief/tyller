@@ -11,7 +11,7 @@ pub(in crate::modules::agent_usage) fn path(dir: &Path, reference: &str) -> Path
 }
 
 /// The folder the CLI uses by itself.
-pub(super) fn default_of(agent: &Agent, home: &Path) -> PathBuf {
+pub(super) fn default_of(agent: &Accounts, home: &Path) -> PathBuf {
     std::env::var_os(agent.home_var)
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
@@ -20,7 +20,7 @@ pub(super) fn default_of(agent: &Agent, home: &Path) -> PathBuf {
 
 /// Makes the folder ready for a start. Nothing that is already there is
 /// replaced or removed, and nothing is copied.
-pub(super) fn prepare(own: &Path, shared: &Path, agent: &Agent) -> Result<(), String> {
+pub(super) fn prepare(own: &Path, shared: &Path, agent: &Accounts) -> Result<(), String> {
     private_dir(own).map_err(|_| NOT_READY)?;
     let login = own.join(agent.login_file);
     if std::fs::symlink_metadata(&login).is_ok_and(|found| found.is_symlink()) {

@@ -18,9 +18,14 @@ pub(super) fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The folder of the account, or the one this computer names.
+fn own_folder(deps: &Deps) -> Option<&PathBuf> {
+    deps.folder.as_ref().or(deps.config_dir.as_ref())
+}
+
 fn claude_config_dir(deps: &Deps) -> Option<PathBuf> {
-    deps.config_dir
-        .clone()
+    own_folder(deps)
+        .cloned()
         .or_else(|| deps.home.as_ref().map(|home| home.join(".claude")))
 }
 
@@ -81,7 +86,7 @@ fn claude_credential(deps: &Deps) -> Option<Credentials> {
     if let Some(dir) = claude_config_dir(deps) {
         let scoped = keychain_service(&dir);
         push_candidate(&mut candidates, read_keychain_item(deps, &scoped));
-        if deps.config_dir.is_none() && scoped != "Claude Code-credentials" {
+        if own_folder(deps).is_none() && scoped != "Claude Code-credentials" {
             push_candidate(
                 &mut candidates,
                 read_keychain_item(deps, "Claude Code-credentials"),
@@ -114,7 +119,7 @@ fn claude_credential(deps: &Deps) -> Option<Credentials> {
     })
 }
 
-pub(super) fn claude_cred_stamp(deps: &Deps) -> Option<String> {
+pub(in crate::modules::agent_usage) fn claude_cred_stamp(deps: &Deps) -> Option<String> {
     claude_credential(deps).map(|creds| creds.stamp)
 }
 
@@ -223,10 +228,10 @@ fn claude_status(deps: &Deps) -> Option<(bool, Option<String>)> {
     let program = inventory::find_tool("claude", &dirs, deps.home.as_deref())?;
     let text = |path: &Path| path.to_str().map(str::to_owned);
     let home = deps.home.as_deref().and_then(text)?;
-    let config = deps.config_dir.as_deref().and_then(text);
+    let config = own_folder(deps).and_then(|dir| text(dir));
     let user = std::env::var("USER").unwrap_or_default();
     let mut env = vec![("HOME", home.as_str()), ("USER", user.as_str())];
-    env.extend(config.as_deref().map(|dir| ("CLAUDE_CONFIG_DIR", dir)));
+    env.extend(config.as_deref().map(|dir| (CLAUDE_FOLDER, dir)));
     let (_, stdout, _) = inventory::run_command(
         &program,
         &dirs,
@@ -241,7 +246,10 @@ fn claude_status(deps: &Deps) -> Option<(bool, Option<String>)> {
     Some((status.get("loggedIn")?.as_bool()?, plan.and_then(plan_name)))
 }
 
-pub(super) fn fetch_claude(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
+pub(in crate::modules::agent_usage) fn fetch_claude(
+    deps: &Deps,
+    now: u64,
+) -> (Stored, Option<Hold>) {
     let (signed_in, plan) = claude_status(deps).unwrap_or((true, None));
     if !signed_in {
         return (failure(CLAUDE_SIGNED_OUT, now), None);

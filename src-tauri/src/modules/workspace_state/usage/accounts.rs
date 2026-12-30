@@ -157,7 +157,7 @@ pub(super) fn open_sign_in(
 fn the_sign_in_terminal_tells_its_account_and_runs_nothing_of_the_name() {
     let temp = tempfile::tempdir().unwrap();
     let label = "$(touch made) `touch made`".to_owned();
-    let provider = "codex".to_owned();
+    let provider = "test-agent".to_owned();
     profiles::change(temp.path(), &Change::Add { provider, label }).unwrap();
     let list = std::fs::read(temp.path().join("agent-accounts.json")).unwrap();
     let list: Value = serde_json::from_slice(&list).unwrap();
@@ -172,7 +172,7 @@ fn the_sign_in_terminal_tells_its_account_and_runs_nothing_of_the_name() {
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.contains("\"$(touch made) `touch made`\""), "{text}");
-    assert!(text.contains("run: codex login"), "{text}");
+    assert!(text.contains("run: test-agent sign-in"), "{text}");
     assert!(!temp.path().join("made").exists());
 }
 
@@ -184,7 +184,7 @@ fn what_uses_an_account_is_named_only_where_the_caller_may_look() {
         let mut ended = worker::Ended::fake(exited);
         ended.account = Some(profiles::Profile {
             reference: account.into(),
-            provider: "codex".into(),
+            provider: "test-agent".into(),
             label: "Work".into(),
         });
         ended

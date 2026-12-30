@@ -99,6 +99,7 @@ it("reads on mount, renders clients, quotas and explanations, and refreshes or c
     clients: [
       {
         provider: "claude",
+        name: "Claude",
         installed: true,
         version: "2.1.0",
         auth: "unknown",
@@ -120,6 +121,7 @@ it("reads on mount, renders clients, quotas and explanations, and refreshes or c
       },
       {
         provider: "codex",
+        name: "Codex",
         installed: false,
         version: null,
         auth: "",
@@ -160,6 +162,7 @@ it("explains why no quota is shown per provider with one sentence", async () => 
   const clients = [
     {
       provider: "claude",
+      name: "Claude",
       installed: true,
       version: "2.1.0",
       auth: "Authenticated",
@@ -168,6 +171,7 @@ it("explains why no quota is shown per provider with one sentence", async () => 
     },
     {
       provider: "codex",
+      name: "Codex",
       installed: true,
       version: "0.5.0",
       auth: "Authenticated",
@@ -176,6 +180,7 @@ it("explains why no quota is shown per provider with one sentence", async () => 
     },
     {
       provider: "agy",
+      name: "agy",
       installed: true,
       version: "1.1.10",
       auth: "Unknown",
@@ -201,6 +206,7 @@ it("shows only Not installed for a missing program", async () => {
       clients: [
         {
           provider: "claude",
+          name: "Claude",
           installed: false,
           version: null,
           auth: "Unknown",
@@ -222,7 +228,7 @@ it("counts down to a reset, says a period once and marks a nearly used quota", a
   const quota = (windowMinutes: number, left: number, label?: string, usedPercent = 5) =>
     ({ windowMinutes, usedPercent, resetsAt: now() + left, at: now() - 3 * m, label });
   const { view, request } = setup(snapshot({ enabled: false, clients: [{
-    provider: "agy", installed: true, version: "1.6.4", auth: "authenticated",
+    provider: "agy", name: "agy", installed: true, version: "1.6.4", auth: "authenticated",
     quotas: [quota(300, 243 * m, "Gemini 5-hour"), quota(10080, (5 * 1440 + 14 * 60 + 9) * m, "Partner weekly", 85)],
   }] }));
   await flushAll();
@@ -248,6 +254,7 @@ it("keeps client name, version and login state on one line", async () => {
       clients: [
         {
           provider: "claude",
+          name: "Claude",
           installed: true,
           version: "2.1.0",
           auth: "Authenticated",
@@ -302,6 +309,10 @@ it("filters rows by provider, model, session, worker and local date range", asyn
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 5, 15, 12).getTime());
   const data = snapshot({
+    clients: [
+      { ...readyClient(), quotas: [] },
+      { ...readyClient(), quotas: [], provider: "codex", name: "Codex" },
+    ],
     rows: [
       row({
         provider: "claude",
@@ -555,6 +566,7 @@ async function flushAll() {
 function pendingClient() {
   return {
     provider: "claude",
+    name: "Claude",
     installed: true,
     version: "2.1.0",
     auth: "Authenticated",
@@ -566,6 +578,7 @@ function pendingClient() {
 function readyClient() {
   return {
     provider: "claude",
+    name: "Claude",
     installed: true,
     version: "2.1.0",
     auth: "Authenticated",
@@ -774,6 +787,7 @@ it("tells two sessions of one minute apart", async () => {
   const at = localStartOfDay() + 1000;
   const { view } = setup(
     snapshot({
+      clients: [readyClient()],
       rows: [
         row({ at, session: "a".repeat(64), worker: null }),
         row({ at, session: "b".repeat(64), worker: null }),
@@ -849,6 +863,7 @@ it("keeps non-denial errors retryable and shows stale quota wording", async () =
     clients: [
       {
         provider: "claude",
+        name: "Claude",
         installed: true,
         version: "1.0.0",
         auth: "authenticated",
@@ -911,6 +926,7 @@ it("shows Signed in, Not signed in or no login words at all", async () => {
       clients: [
         {
           provider: "claude",
+          name: "Claude",
           installed: true,
           version: "2.1.0",
           auth: "Unknown",
@@ -935,6 +951,7 @@ it("shows Signed in, Not signed in or no login words at all", async () => {
       clients: [
         {
           provider: "codex",
+          name: "Codex",
           installed: true,
           version: "0.5.0",
           auth: "NotAuthenticated",
@@ -943,6 +960,7 @@ it("shows Signed in, Not signed in or no login words at all", async () => {
         },
         {
           provider: "agy",
+          name: "agy",
           installed: true,
           version: "1.5.22",
           auth: "Unknown",
@@ -991,6 +1009,7 @@ it("shows the reason beside old windows, drops absurd reset times and marks butt
       clients: [
         {
           provider: "claude",
+          name: "Claude",
           installed: true,
           version: "2.1.0",
           auth: "Authenticated",
@@ -1052,6 +1071,7 @@ it("shows rows at once and fills version and login state on a poll", async () =>
     clients: [
       {
         provider: "claude",
+        name: "Claude",
         installed: true,
         version: null,
         auth: "Unknown",
@@ -1064,6 +1084,7 @@ it("shows rows at once and fills version and login state on a poll", async () =>
     clients: [
       {
         provider: "claude",
+        name: "Claude",
         installed: true,
         version: "2.1.0",
         auth: "NotAuthenticated",

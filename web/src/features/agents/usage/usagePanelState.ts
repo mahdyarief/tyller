@@ -74,7 +74,7 @@ export function createUsagePanel(props: UsagePanelProps) {
 
   // Equal choices stay the same objects, so a poll leaves an open menu alone.
   const rows = createMemo(() => snapshot()?.rows ?? []);
-  const choices = createMemo(() => choicesOf(rows()), {
+  const choices = createMemo(() => choicesOf(rows(), snapshot()?.clients ?? []), {
     equals: (a, b) =>
       same(Object.values(a).map(listed), Object.values(b).map(listed)),
   });

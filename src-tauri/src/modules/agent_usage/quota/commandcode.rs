@@ -19,7 +19,7 @@ fn login(deps: &Deps) -> Option<String> {
     usable(value.get("apiKey")?.as_str()?)
 }
 
-pub(super) fn cred_stamp(deps: &Deps) -> Option<String> {
+pub(in crate::modules::agent_usage) fn cred_stamp(deps: &Deps) -> Option<String> {
     login(deps).map(|key| sha256_hex(key.as_bytes()))
 }
 
@@ -132,7 +132,10 @@ pub(super) fn map_plan(
     })
 }
 
-pub(super) fn fetch_commandcode(deps: &Deps, now: u64) -> (Stored, Option<Hold>) {
+pub(in crate::modules::agent_usage) fn fetch_commandcode(
+    deps: &Deps,
+    now: u64,
+) -> (Stored, Option<Hold>) {
     let Some(key) = login(deps) else {
         return (failure(COMMANDCODE_SIGNED_OUT, now), None);
     };

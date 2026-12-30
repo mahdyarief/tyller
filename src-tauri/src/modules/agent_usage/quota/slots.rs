@@ -5,17 +5,17 @@ use std::sync::MutexGuard;
 use super::*;
 
 #[derive(Clone)]
-pub(super) struct Stored {
-    pub(super) quotas: Vec<Value>,
-    pub(super) note: Option<String>,
-    pub(super) plan: Option<String>,
+pub(in crate::modules::agent_usage) struct Stored {
+    pub(in crate::modules::agent_usage) quotas: Vec<Value>,
+    pub(in crate::modules::agent_usage) note: Option<String>,
+    pub(in crate::modules::agent_usage) plan: Option<String>,
     /// Counts for reuse. A refused reading is dated back, so it is not reused.
-    pub(super) at: u64,
-    pub(super) observed_at: u64,
+    pub(in crate::modules::agent_usage) at: u64,
+    pub(in crate::modules::agent_usage) observed_at: u64,
 }
 
 #[derive(Clone)]
-pub(super) enum Hold {
+pub(in crate::modules::agent_usage) enum Hold {
     Until(u64),
     Cred(String),
 }
@@ -66,14 +66,16 @@ pub(in crate::modules::agent_usage) fn forget_account(account: &str) {
 
 /// One reading that runs. It writes only to the slot it was started for.
 pub(super) struct Flight {
+    agent: &'static Agent,
     key: String,
     previous: Option<Stored>,
     done: bool,
 }
 
 impl Flight {
-    pub(super) fn new(key: String, previous: Option<Stored>) -> Self {
+    pub(super) fn new(agent: &'static Agent, key: String, previous: Option<Stored>) -> Self {
         Self {
+            agent,
             key,
             previous,
             done: false,
@@ -83,7 +85,8 @@ impl Flight {
     pub(super) fn finish(mut self, mut reading: Stored, hold: Option<Hold>) {
         // The last good reading stays, except after a sign-out: the next login
         // can be another person's.
-        let signed_out = state_of("", reading.note.as_deref(), &[], 0) == AccountState::SignedOut;
+        let signed_out =
+            state_of(self.agent, reading.note.as_deref(), &[], 0) == AccountState::SignedOut;
         if let Some(previous) = self.previous.as_ref().filter(|_| !signed_out) {
             if reading.note.is_some() && reading.quotas.is_empty() {
                 reading.quotas = previous.quotas.clone();
