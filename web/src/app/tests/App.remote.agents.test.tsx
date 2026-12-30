@@ -1081,6 +1081,12 @@ it("opens the board while any Space is on and a card in the Tasks of its Space",
   fireEvent.click(card);
   flush();
   update("b", true);
+  // The deferred Space switch mounts the lazy Tasks panel for the first time
+  // when this case runs alone. Wait for that import before checking its rows.
+  await vi.waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Board" })).toBeNull(),
+  );
+  await vi.dynamicImportSettled();
   await vi.waitFor(() =>
     expect(
       document.querySelector('[data-panel-frame] [data-task-id="7"]'),

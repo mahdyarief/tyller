@@ -62,7 +62,7 @@ describe("Agents panel controls", () => {
       /<div class="agents-ui contents">\s*<Loading>\s*<ApprovalBar/,
     );
     expect(app).toMatch(
-      /<div class="agents-ui contents">\s*<Loading>\s*<WorkerPanel/,
+      /<div ref=\{panel\} class="agents-ui contents">\s*<Loading>\s*<WorkerPanel/,
     );
   });
 });

@@ -141,7 +141,8 @@ function receipt({ source, item }: RecordItem): Tracked | undefined {
     const value = JSON.parse(item.receipt);
     const tracking = source === "bot" && item.operation === "track_turn";
     if (!item.success) {
-      if (tracking && typeof value?.untracked === "string") return { untracked: value.untracked };
+      if (tracking && typeof value?.untracked === "string")
+        return { untracked: value.untracked };
       return;
     }
     const task = value?.task;

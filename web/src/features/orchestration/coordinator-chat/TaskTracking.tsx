@@ -24,9 +24,14 @@ export function TrackedRequest(props: { row: HistoryEntry; session?: WorkerSessi
     const session = props.session;
     if (session && session.key === sessionKey(session.props)) return session;
   };
-  const id = () => props.row.tracked?.auto === true ? props.row.tracked.task : undefined;
-  const task = () => current()?.catalog()?.tasks?.find((task) => task.id === id());
-  const label = () => `#${id()} ${task()?.title ?? trackedTitle(props.row.user ?? "")}`.trim();
+  const id = () =>
+    props.row.tracked?.auto === true ? props.row.tracked.task : undefined;
+  const task = () =>
+    current()
+      ?.catalog()
+      ?.tasks?.find((task) => task.id === id());
+  const label = () =>
+    `#${id()} ${task()?.title ?? trackedTitle(props.row.user ?? "")}`.trim();
   const open = () => task() && current()?.props.openChatTask;
   const refusal = () => {
     const code = props.row.tracked?.untracked;
@@ -37,9 +42,17 @@ export function TrackedRequest(props: { row: HistoryEntry; session?: WorkerSessi
       {(task) => (
         <div aria-label="Tracked task" role="group" class="flex min-w-0 items-center gap-1 text-koma-dim">
           <span class="shrink-0">Tracked as</span>
-          <Show when={open()} fallback={<span class="truncate">{label()}</span>}>
-            <Button size="sm" variant="ghost" class="min-w-0 shrink max-sm:min-h-11" title={label()}
-              onClick={() => open()?.(task())}>
+          <Show
+            when={open()}
+            fallback={<span class="truncate">{label()}</span>}
+          >
+            <Button
+              size="sm"
+              variant="ghost"
+              class="min-w-0 shrink max-sm:min-h-11"
+              title={label()}
+              onClick={() => open()?.(task())}
+            >
               <span class="truncate">{label()}</span>
             </Button>
           </Show>
