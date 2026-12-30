@@ -17,7 +17,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { splitCoordinator, splitWorker } from "./split.mjs";
+import { alwaysCoordinator, splitCoordinator, splitWorker } from "./split.mjs";
 
 const NAME = process.env.REACH_FAKE_NAME || path.basename(process.argv[1]);
 const ARGV = process.argv.slice(2);
@@ -1040,11 +1040,11 @@ async function runMcp() {
   }
   if (scenario() === "stopped") await (role === "coordinator" ? stoppedCoordinator : stoppedWorker)(session);
   if (scenario().startsWith("brief") && role === "coordinator") await briefCoordinator(session);
-  if (scenario().startsWith("split") && role === "coordinator") await splitCoordinator({
+  if (/^(always|split)/.test(scenario()) && role === "coordinator") await (scenario() === "always" ? alwaysCoordinator : splitCoordinator)({
     call: async (name, args) => (await session.callTool(name, args, 15_000)).json ?? {},
     event: (name, data) => event(name, { role, ...data }), gate, sleep, real: scenario() === "split-real",
   });
-  if (/^(brief|reuse|split|groups.*)$/.test(scenario())) {
+  if (/^(always|brief|reuse|split|groups.*)$/.test(scenario())) {
     await (role === "coordinator" ? reuseCoordinator(session)
       : reuseWorker(async (message, artifact) =>
         (await session.callTool("task_report", { message, state: "done", ...(artifact ? { artifact } : {}) })).text,
@@ -1191,7 +1191,7 @@ async function runCliAgent() {
     event("error", { role, reason: "no CLI program in the report line" });
     process.exit(1);
   }
-  if (/^(brief|reuse|split|groups.*)$/.test(scenario())) {
+  if (/^(always|brief|reuse|split|groups.*)$/.test(scenario())) {
     await reuseWorker((message, file) => {
       const sent = shellRun(`${program} task report --message ${shq(message)} --state done ${DONE_FLAGS}${file ? ` --artifact ${shq(file)}` : ""}`);
       return sent.out + sent.err;

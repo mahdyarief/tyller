@@ -32,6 +32,7 @@ import path from "node:path";
 import { reuseFlow } from "./reuse-flow.mjs";
 import { stoppedFlow } from "./stopped-flow.mjs";
 import { approvalFlow } from "./approval-flow.mjs";
+import { alwaysFlow } from "./always-flow.mjs";
 import { installFlow } from "./install-flow.mjs";
 import { groupsFlow } from "./groups-flow.mjs";
 import { walkFlow } from "./groups-walk.mjs";
@@ -57,7 +58,7 @@ try {
   await run.startApp();
   if (["freebuff", "approval", "approval-cli", "approval-space"].includes(options.case)) run.base = run.base.replace("127.0.0.1", PLAIN_HOST);
   await run.openWindows();
-  await ({ freebuff: freebuffFlow, monitor: monitorFlow, names: namesFlow, stopped: stoppedFlow, reuse: reuseFlow, brief: briefFlow, "brief-real": briefRealFlow, split: splitFlow, "split-real": splitRealFlow, groups: groupsFlow, "groups-walk": walkFlow, "groups-walk-phone": (...all) => walkFlow(...all, { phone: true }), approval: approvalFlow, install: installFlow, small: smallFlow, "approval-cli": (...all) => approvalFlow(...all, { cli: true }), "approval-space": (...all) => approvalFlow(...all, { own: true }) }[options.case] ?? flow)(run, check);
+  await ({ always: alwaysFlow, freebuff: freebuffFlow, monitor: monitorFlow, names: namesFlow, stopped: stoppedFlow, reuse: reuseFlow, brief: briefFlow, "brief-real": briefRealFlow, split: splitFlow, "split-real": splitRealFlow, groups: groupsFlow, "groups-walk": walkFlow, "groups-walk-phone": (...all) => walkFlow(...all, { phone: true }), approval: approvalFlow, install: installFlow, small: smallFlow, "approval-cli": (...all) => approvalFlow(...all, { cli: true }), "approval-space": (...all) => approvalFlow(...all, { own: true }) }[options.case] ?? flow)(run, check);
   console.log("ALL PASS");
 } catch (error) {
   console.log(`FAIL case tasks: ${error.message}`);
