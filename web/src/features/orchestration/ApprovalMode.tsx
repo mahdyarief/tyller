@@ -1,9 +1,9 @@
 import type { Settings_Serialize } from "@/core/commands";
 import { useTopic } from "@/core/state";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, Show } from "solid-js";
-import { errorText } from "./approveGroup";
+import { Show } from "solid-js";
 import { SettingSelect } from "./SettingSelect";
+import { createSettingChoice } from "./settingChoice";
 
 export function AskFirstRule(props: { short?: boolean }) {
   const settings = useTopic("settings") as { value?: Settings_Serialize };
@@ -34,49 +34,26 @@ export function ApprovalMode(props: {
   canSetApproval?: boolean;
   onChange: (mode: "ask" | "always") => Promise<void>;
 }): JSX.Element {
-  const [pending, setPending] = createSignal(false);
-  const [error, setError] = createSignal("");
-  const [optimistic, setOptimistic] = createSignal<"ask" | "always">();
-  const value = () =>
-    optimistic() ?? (props.approval === "always" ? "always" : "ask");
-  createEffect(
-    () => props.approval,
-    () => {
-      setOptimistic(undefined);
-    },
-  );
-  const readOnly = () => props.canSetApproval !== true;
-  function change(next: "ask" | "always") {
-    if (pending() || readOnly() || next === value()) return;
-    const previous = value();
-    setError("");
-    setOptimistic(next);
-    setPending(true);
-    void (async () => {
-      try {
-        await props.onChange(next);
-      } catch (e) {
-        setOptimistic(previous);
-        setError(errorText(e));
-      } finally {
-        setPending(false);
-      }
-    })();
-  }
+  const choice = createSettingChoice<"ask" | "always">({
+    saved: () => (props.approval === "always" ? "always" : props.approval && "ask") || undefined,
+    fallback: "ask",
+    canChange: () => props.canSetApproval,
+    save: (next) => props.onChange(next),
+  });
   return (
     <Show when={props.approval !== undefined}>
       <SettingSelect
         label="Worker approval"
-        value={value()}
+        value={choice.value()}
         options={props.compact ? CHAT_APPROVALS : APPROVALS}
-        disabled={readOnly() || pending()}
-        onChange={change}
-        note={<Show when={value() === "always"} fallback={<AskFirstRule short={props.compact} />}>
+        disabled={choice.disabled()}
+        onChange={choice.change}
+        note={<Show when={choice.value() === "always"} fallback={<AskFirstRule short={props.compact} />}>
           {props.compact
             ? "No prompt. Up to 4 workers at your cost."
             : "Workers start without asking, at most 4 at once, at your cost."}
         </Show>}
-        error={error()}
+        error={choice.error()}
       />
     </Show>
   );

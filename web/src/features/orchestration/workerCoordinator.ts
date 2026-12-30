@@ -103,6 +103,21 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
       setBusy(false);
     }
   }
+  async function changeSubLevels(levels: number) {
+    if (state.pending) return;
+    state.pending = "setSubLevels";
+    const current = ++state.generation;
+    setBusy(true);
+    try {
+      const result = await send({ ...scope, kind: "setSubLevels", levels });
+      if (current !== state.generation) return;
+      if (result.runs) setRuns(result.runs);
+      setCatalog(mergeCatalog(catalog(), result));
+    } finally {
+      state.pending = undefined;
+      setBusy(false);
+    }
+  }
   function declineProposals(ids: string[]) {
     // Claimed workers are only held here; the host has nothing to decline.
     if (untrack(group)?.claimed) {
@@ -137,6 +152,7 @@ export function createCoordinatorActions(props: WorkerSessionProps, state: Retur
     startContinue,
     confirmStopRun,
     changeApproval,
+    changeSubLevels,
     declineProposals,
     setTaskStatus,
     endAllow,

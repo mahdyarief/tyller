@@ -6,7 +6,7 @@ import type { TaskItem } from "./workerSessionModel";
 /** A task the viewer may already see, with what its host knows about it. */
 export type SuggestionSource = {
   space: string;
-  task: Pick<TaskItem, "id" | "title" | "status" | "revision" | "decision" | "snoozedUntil" | "createdAt" | "updatedAt">;
+  task: Pick<TaskItem, "id" | "title" | "status" | "revision" | "decision" | "snoozedUntil" | "createdAt" | "updatedAt" | "parentTask" | "byWorker">;
   attention?: Attention;
   /** A worker is on it now, or may be. */
   active: boolean;
@@ -59,12 +59,17 @@ function reasonOf({ task, attention, active }: SuggestionSource, now: number) {
   if (days >= NEGLECTED_DAYS) return { rank: 2, reason: "neglected", why: `No change for ${days} days` };
 }
 
+/** The worker that split its task checks this result itself while it works. */
+const checkedByWorker = ({ space, task, attention }: SuggestionSource, all: readonly SuggestionSource[]) =>
+  attention === "review" && !!task.byWorker &&
+  all.some((other) => other.active && other.space === space && other.task.id === task.parentTask);
+
 /** Every task worth a look, best first and in the same order on every read. */
 export function rankSuggestions(sources: readonly SuggestionSource[], now: number) {
   return sources
     .flatMap((source) => {
       const found = reasonOf(source, now);
-      if (!found) return [];
+      if (!found || checkedByWorker(source, sources)) return [];
       const { space, task, evidence } = source;
       return {
         rank: found.rank,

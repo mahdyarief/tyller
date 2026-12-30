@@ -174,6 +174,7 @@ export default function TasksPage(props: TasksPageProps) {
                       opened={opened().has(entry().task!.id)}
                       onToggleOpened={() => toggleOpened(entry().task!.id)}
                       onOpen={() => openRow(entry().task!.id)}
+                      onOpenTask={showTask}
                       onMenuOpen={setMenuOpen}
                       onConfirmOpen={setConfirmOpen}
                       onContinue={canStart() ? continueTask : undefined}

@@ -120,7 +120,8 @@ export type Request =
       total: number;
     }
   | { kind: "endAllow" }
-  | { kind: "setApproval"; mode: "ask" | "always" };
+  | { kind: "setApproval"; mode: "ask" | "always" }
+  | { kind: "setSubLevels"; levels: number };
 
 export type Reach = "connected" | "waiting" | "missing" | "stopped_early";
 
@@ -223,6 +224,10 @@ export type TaskItem = {
   setBy?: string;
   revision: number;
   runs?: string[];
+  /** The task this one is a part of. */
+  parentTask?: number;
+  /** Its worker split this part off, not the Coordinator. */
+  byWorker?: boolean;
   /** Commits and pull requests, the newest last. */
   links?: string[];
   branch?: string;
@@ -336,6 +341,8 @@ export type WorkerResult = {
   access?: "full" | "limited";
   approval?: "ask" | "always";
   canSetApproval?: boolean;
+  /** Levels of workers below the Coordinator's own ones; 0 is off. */
+  subWorkerLevels?: number;
   allowed?: Allowed;
   canAllow?: boolean;
   tabId?: number;

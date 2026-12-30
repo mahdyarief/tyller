@@ -4,6 +4,7 @@ import { ApprovalMode } from "./ApprovalMode";
 import CoordinatorAccess from "./CoordinatorAccess";
 import { CoordinatorChat } from "./CoordinatorChat";
 import RulesRow from "./RulesRow";
+import { SubWorkerLevels } from "./SubWorkerLevels";
 import { AllowedNotice } from "./TaskRow";
 import type { WorkerSession } from "./WorkerPanel";
 
@@ -37,6 +38,11 @@ export default function CoordinatorPage(props: {
             approval={session.catalog()?.approval}
             canSetApproval={session.catalog()?.canSetApproval}
             onChange={session.changeApproval}
+          />
+          <SubWorkerLevels
+            levels={session.catalog()?.subWorkerLevels}
+            canChange={session.catalog()?.canSetApproval}
+            onChange={session.changeSubLevels}
           />
           <AllowedNotice
             allowed={session.catalog()?.allowed}

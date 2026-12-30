@@ -16,6 +16,7 @@ import { startReason } from "./StartWait";
 import { TaskFolds, TaskResult } from "./TaskDetail";
 import { TaskLines } from "./TaskLines";
 import { TaskLinks } from "./TaskLinks";
+import { partsMeta } from "./TaskParts";
 import type { TaskRowData } from "./TaskRowModel";
 import { DONE_STATES, isTypingPaste, pasteStateLine } from "./TaskRowModel";
 import StatusMenu, { StatusText } from "./TaskStatus";
@@ -33,6 +34,7 @@ export type TaskItemRowProps = {
   opened?: boolean;
   onToggleOpened?: () => void;
   onOpen?: () => void;
+  onOpenTask?: (task: TaskItem) => void;
   onMenuOpen?: (id: number, open: boolean) => void;
   onConfirmOpen?: (open: boolean) => void;
   onContinue?: (item: TaskRowData) => void;
@@ -99,7 +101,8 @@ const TONES = { needs_you: "plain", failed: "failed", none: "dim" } as const;
 
 export function TaskItemRow(props: TaskItemRowProps) {
   const rowState: ReturnType<typeof createTaskItemRow> = createTaskItemRow(props);
-  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, meta, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, waitingBrief, reach } = rowState;
+  const { task, session, cancelBlocked, pickStatus, setStatusMenuOpen, title, hasActions, setMoreMenuOpen, openTabId, newest, setNotCopied, writesNow, writes, setWriting, stopRun, stopWorker, move, canContinue, rowData, writing, asking, notCopied, ask, confirmCancel, setAsk, stopTarget, waitingBrief, reach } = rowState;
+  const meta = () => partsMeta(rowState.meta(), session, task(), props.opened);
   const heading = () => (
     <strong
       data-task-title
@@ -299,7 +302,7 @@ export function TaskItemRow(props: TaskItemRowProps) {
         <Show when={!task().activity && task().decision?.answer ? task().decision : undefined}>
           {(asked) => <p class="min-w-0 break-words text-koma-dim">{asked().question} Your answer: {asked().answer}</p>}
         </Show>
-        <TaskFolds row={rowState} />
+        <TaskFolds row={rowState} openTask={props.onOpenTask} />
       </Show>
     </article>
   );

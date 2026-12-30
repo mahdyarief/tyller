@@ -272,6 +272,50 @@ it("returns the approval mode to the old value on an error", async () => {
   expect(kinds(send).filter((kind) => kind === "setApproval")).toHaveLength(1);
 });
 
+it("saves the sub-worker levels once and goes back on an error", async () => {
+  const initial: WorkerResult = {
+    runs: [],
+    canStart: true,
+    approval: "ask",
+    canSetApproval: true,
+    subWorkerLevels: 3,
+  };
+  let refuse = false;
+  const { view, send } = await mount({
+    initial,
+    handle: (request) => {
+      if (request.kind === "list") return initial;
+      if (request.kind !== "setSubLevels") return { runs: [] };
+      if (refuse) return Promise.reject(new Error("Cannot save team settings"));
+      return { runs: [], subWorkerLevels: request.levels };
+    },
+  });
+  const levels = view.getByRole<HTMLButtonElement>("button", { name: /^Sub-worker levels/ });
+  expect(levels.textContent).toBe("3 levels");
+  await choose(levels, "Off");
+  await settle();
+  expect(levels.textContent).toBe("Off");
+  expect(view.getByText("Only the Coordinator starts workers.")).toBeTruthy();
+  expect(send.mock.calls.map(([r]) => r).filter((r) => r.kind === "setSubLevels")).toMatchObject([
+    { levels: 0, spaceId: "A" },
+  ]);
+  refuse = true;
+  await choose(levels, "1 level");
+  expect((await view.findByRole("alert")).textContent).toContain("The team settings could not be saved.");
+  expect(levels.textContent).toBe("Off");
+});
+
+it("shows the sub-worker levels read-only without the right and absent on an old host", async () => {
+  const base: WorkerResult = { runs: [], canStart: true, approval: "ask" };
+  const readOnly = await mount({ initial: { ...base, subWorkerLevels: 1, canSetApproval: false } });
+  expect(
+    readOnly.view.getByRole<HTMLButtonElement>("button", { name: /^Sub-worker levels/ }).disabled,
+  ).toBe(true);
+  cleanup();
+  const old = await mount({ initial: base });
+  expect(old.view.queryByRole("button", { name: /^Sub-worker levels/ })).toBeNull();
+});
+
 it("shows the approval mode read-only without the right and absent on an old host", async () => {
   const readOnly = await mount({
     initial: {

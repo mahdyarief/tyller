@@ -3,9 +3,11 @@ import { Disclosure } from "@/ui/disclosure";
 import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
 import { AttemptOutput, EarlierAttempts } from "./AttemptContext";
 import Checkout from "./Checkout";
+import { TaskParts } from "./TaskParts";
 import { formatTaskTime } from "./TaskRowModel";
 import type { createTaskItemRow } from "./taskItemRowState";
 import WorkerHandoff from "./WorkerHandoff";
+import type { TaskItem } from "./WorkerPanel";
 
 const TaskActivity = lazy(() => import("./TaskActivity"));
 
@@ -33,7 +35,7 @@ export function TaskResult(props: Row) {
 }
 
 /** Everything else of an open task. Each part opens in its place. */
-export function TaskFolds(props: Row) {
+export function TaskFolds(props: Row & { openTask?: (task: TaskItem) => void }) {
   const { task, session, now, newest, result, earlier, checkout, checkoutLine, checkoutWarning, commenting, canComment, comment } = props.row;
   const [activity, setActivity] = createSignal(false);
   createEffect(commenting, (asked) => { if (asked) setActivity(true); });
@@ -41,6 +43,7 @@ export function TaskFolds(props: Row) {
   const events = () => task().activity ?? 0;
   return (
     <div class="mt-1 flex min-w-0 flex-col gap-0! border-t border-koma-border pt-1 text-koma-dim empty:hidden">
+      <TaskParts session={session} task={task()} open={props.openTask} />
       <Show when={task().doneMeans}>
         {(text) => (
           <Disclosure open={!newest() && !result()} summary="Done means">

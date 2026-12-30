@@ -100,3 +100,9 @@ it("ends a dismissal with a new revision, reason or question, and not before", (
   expect(ids([asked({ attention: "approval" })], [key])).toEqual([1]);
   expect(ids([asked({ evidence: "r:2" })], [key])).toEqual([1]);
 });
+
+it("leaves the result of a part to the worker that split the task while it works", () => {
+  const part = source(2, "waiting", { attention: "review", task: { parentTask: 1, byWorker: true } });
+  expect(ids([source(1, "in_progress", { active: true }), part])).toEqual([]);
+  expect(ids([source(1, "in_progress"), part])).toEqual([2]);
+});
