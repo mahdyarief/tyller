@@ -433,3 +433,74 @@ fn short_pull_reference_cannot_move_to_another_repository_after_restart() {
     assert!(w.wake.pulls.status().is_empty());
     assert!(receipts(&w).is_empty());
 }
+
+#[test]
+fn silent_revision_before_a_later_note_survives_restarting_between_edits() {
+    for rename in [true, false] {
+        for (at, expected) in [(599990, Event), (600000, Event), (600001, Elapsed)] {
+            let (_dir, c, mut w, h) = setup(false);
+            let mut list = board(&c);
+            list.tasks[0].note = "Initial".into();
+            save(&c, &list);
+            assert!(edit(&mut w, &h, &c, ChatAction::WaitTask(ask("silent", false))).unwrap());
+            let history = list.tasks[0].history.clone();
+            let change = task_list::Change {
+                title: rename.then(|| "Renamed".into()),
+                note: (!rename).then(String::new),
+                ..Default::default()
+            };
+            assert!(
+                task_list::agent_update(&mut list, 1, 1, change, Default::default(), at)
+                    .unwrap()
+                    .changed
+            );
+            assert_eq!(list.tasks[0].history, history);
+            save(&c, &list);
+            drop(w);
+            drop(list);
+            let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root).unwrap();
+            let mut list = task_list::peek(&path).unwrap();
+            let mut w = open(&c);
+            let change = task_list::Change {
+                note: Some("Later".into()),
+                ..Default::default()
+            };
+            task_list::person_update(&mut list, 1, 2, change, 600140).unwrap();
+            save(&c, &list);
+            assert!(w.collect_waits(&*h, 601).unwrap());
+            assert_eq!(w.wake.waits.status()[0].state, expected);
+            drop(w);
+            let mut w = open(&c);
+            assert!(!w.collect_waits(&*h, 602).unwrap());
+            assert_eq!(receipts(&w).len(), 1);
+            assert_eq!(h.starts.load(SeqCst), 0);
+        }
+    }
+}
+
+#[test]
+fn deadlines_use_only_later_revisions_and_retain_legacy_history() {
+    let (_dir, c, _w, _h) = setup(false);
+    let mut list = board(&c);
+    let activity = list.tasks[0].activity();
+    for revision in 1..=90 {
+        let change = task_list::Change {
+            note: Some(format!("Edit {revision}")),
+            ..Default::default()
+        };
+        task_list::person_update(&mut list, 1, revision, change, 1000 + revision).unwrap();
+    }
+    let task = &list.tasks[0];
+    assert!(task.changed_by(88, activity, 1088));
+    assert!(!task.changed_by(89, activity, 1088));
+    let mut saved = serde_json::to_value(task).unwrap();
+    let times = saved
+        .as_object_mut()
+        .unwrap()
+        .remove("priorUpdates")
+        .unwrap();
+    assert_eq!(times.as_array().unwrap().len(), 80);
+    let legacy: task_list::Task = serde_json::from_value(saved).unwrap();
+    assert!(legacy.changed_by(88, activity, 1088));
+    assert!(!legacy.changed_by(88, activity, 1000));
+}

@@ -125,6 +125,7 @@ fn go_on(
         said.outcome = Some("answered".into());
     }
     if !task.pending() {
+        task.remember_update(task.updated_at);
         task.revision = task.revision.saturating_add(1);
         task.person_revision = task.person_revision.saturating_add(1);
         task.updated_at = now;

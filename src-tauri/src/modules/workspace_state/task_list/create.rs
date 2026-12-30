@@ -93,6 +93,7 @@ fn build(
         links: Vec::new(),
         branch: None,
         history: Vec::new(),
+        prior_updates: Vec::new(),
         snoozed: None,
         flow: None,
     }))

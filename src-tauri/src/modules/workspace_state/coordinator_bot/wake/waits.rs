@@ -173,11 +173,7 @@ impl Entry {
         }
         // A second edit after the deadline must not hide an earlier event on restart.
         let deadline = ask.due.saturating_mul(1000);
-        let changed = t.updated_at <= deadline
-            || t.history
-                .iter()
-                .any(|e| e.id > self.activity && e.at <= deadline);
-        if t.revision > ask.revision && changed {
+        if t.changed_by(ask.revision, self.activity, deadline) {
             return Some(Event);
         }
         (at >= ask.due).then_some(Elapsed)

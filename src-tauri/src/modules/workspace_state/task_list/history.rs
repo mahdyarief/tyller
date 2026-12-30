@@ -83,6 +83,35 @@ impl Entry {
 }
 
 impl Task {
+    // One timestamp per preceding revision, even for renames and cleared notes
+    // that have no visible entry. Existing files start with an empty window.
+    pub(super) fn remember_update(&mut self, at: u64) {
+        if self.prior_updates.len() >= MAX_ENTRIES {
+            self.prior_updates
+                .drain(..=self.prior_updates.len() - MAX_ENTRIES);
+        }
+        self.prior_updates.push(at);
+    }
+
+    pub fn changed_by(&self, revision: u64, activity: u32, deadline: u64) -> bool {
+        if self.revision <= revision {
+            return false;
+        }
+        let prior = usize::try_from(self.revision - revision - 1).unwrap_or(usize::MAX);
+        self.updated_at <= deadline
+            || self
+                .prior_updates
+                .iter()
+                .rev()
+                .take(prior)
+                .any(|&at| at <= deadline)
+            || (prior > self.prior_updates.len()
+                && self
+                    .history
+                    .iter()
+                    .any(|e| e.id > activity && e.at <= deadline))
+    }
+
     /// The number of the newest entry. It moves with every change of the history.
     pub fn activity(&self) -> u32 {
         self.history.last().map_or(0, |entry| entry.id)
@@ -111,6 +140,9 @@ pub(super) fn born(mut task: Task) -> Task {
 
 /// Adds what changed between `old` and `new`.
 pub(super) fn record(old: &Task, new: &mut Task) {
+    if new.revision > old.revision {
+        new.remember_update(old.updated_at);
+    }
     let (by, at) = (new.set_by, new.updated_at);
     let entry = |kind, text: &str| Entry::new(kind, by, at, text);
     let mut added = Vec::new();

@@ -135,6 +135,8 @@ pub struct Task {
     pub person_revision: u64,
     pub created_at: u64,
     pub updated_at: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    prior_updates: Vec<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reported_run: Option<String>,
     /// A proposal for this task waits for the person. Kept in the file, as the

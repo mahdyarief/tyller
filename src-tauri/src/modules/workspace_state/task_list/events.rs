@@ -400,6 +400,7 @@ pub fn import_runs(list: &mut TaskList, records: &[RunRecord], now: u64) -> usiz
             links: Vec::new(),
             branch: None,
             history: Vec::new(),
+            prior_updates: Vec::new(),
             snoozed: None,
             flow: None,
         }));
