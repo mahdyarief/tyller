@@ -75,14 +75,19 @@ fn overdue_timer_refresh_and_done_share_one_read_and_emit_one_observation() {
             )
         });
         let start = Instant::now();
-        while !checks::tests::joined(&input.scope, 12, 3)
-            && start.elapsed() < Duration::from_secs(5)
-        {
+        let reading_together =
+            || checks::tests::joined(&input.scope, 12, 3) && app.source.reads.load(SeqCst) == 1;
+        while !reading_together() && start.elapsed() < Duration::from_secs(5) {
             std::thread::yield_now();
         }
-        let shared = checks::tests::joined(&input.scope, 12, 3);
+        // Probe from outside the three callers, after they have entered the
+        // shared read and before releasing its source. Always free the barrier
+        // before an assertion can unwind the scoped threads.
+        let shared = reading_together();
+        let writer_free = app.slot.try_lock().is_ok();
         app.source.blocked.as_ref().unwrap().wait();
         assert!(shared);
+        assert!(writer_free, "writer locked during the shared read");
         let batch = done.join().unwrap();
         assert!(batch.current() && batch.permit().unwrap_err().contains("still open"));
         refresh.join().unwrap().unwrap();
