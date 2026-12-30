@@ -8,6 +8,8 @@ pub(super) struct Found {
     look: Look,
     stuck: Vec<next_move::Stuck>,
     again: Option<u64>,
+    /// A worker that waited for a place has one.
+    held: bool,
 }
 
 pub(super) fn look(app: &AppHandle, host: &mut Workers, now: u64) -> Found {
@@ -37,7 +39,12 @@ pub(super) fn look(app: &AppHandle, host: &mut Workers, now: u64) -> Found {
     let planned = host.leaders_at.filter(|at| *at > now);
     let again = next.filter(|at| planned.is_none_or(|planned| *at < planned));
     host.leaders_at = again.or(planned);
-    Found { look, stuck, again }
+    Found {
+        look,
+        stuck,
+        again,
+        held: host.has_held(),
+    }
 }
 
 impl Found {
@@ -48,6 +55,10 @@ impl Found {
         }
         if let Some(at) = self.again {
             expire_at(app.clone(), at);
+        }
+        if self.held {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || start_held(&app));
         }
         if !self.stuck.is_empty() {
             let app = app.clone();

@@ -33,7 +33,6 @@ pub(in super::super) enum Asks {
     OutsideSession,
     NotClean,
     StartFailed,
-    Limit,
 }
 
 impl Asks {
@@ -44,7 +43,6 @@ impl Asks {
             Self::OutsideSession => "outside_session",
             Self::NotClean => "not_clean",
             Self::StartFailed => "start_failed",
-            Self::Limit => "limit_reached",
         }
     }
     pub(in super::super) fn line(self) -> &'static str {
@@ -54,7 +52,6 @@ impl Asks {
             Self::OutsideSession => "This is more than you allowed for this session.",
             Self::NotClean => "Only workers in a clean worktree of their own start without asking.",
             Self::StartFailed => "It could not start by itself.",
-            Self::Limit => "Four workers are open, so this one has to wait.",
         }
     }
     pub(in super::super) fn log(self, space: &str, provider: &str, op: &str) {

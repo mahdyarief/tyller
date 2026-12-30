@@ -236,7 +236,9 @@ pub(super) fn auto_start_with(
                     );
                 }
             }
-            if let Some(c) = host.start_board(start) {
+            // One that waited goes back in the queue, see `start_held`.
+            let waits = start.waited && matches!(result, AutoResult::LimitReached(_));
+            if let Some(c) = host.start_board(start).filter(|_| !waits) {
                 c.forget_start(&start.proposal_id);
             }
         } else {
@@ -284,14 +286,14 @@ pub(super) fn auto_start_with(
 
 /// Starts one proposal without a click through the existing reserve and approve
 /// path, outside the control request and the workers lock.
-pub(super) fn auto_start(app: &AppHandle, start: delegation::PendingStart) -> AutoResult {
+pub(super) fn auto_start(app: &AppHandle, start: &delegation::PendingStart) -> AutoResult {
     let state = app.state::<Mutex<Workers>>();
     let cli = app
         .try_state::<crate::modules::control::ControlState>()
         .and_then(|state| state.cli_path());
     auto_start_with(
         state.inner(),
-        &start,
+        start,
         cli.as_deref(),
         |start| {
             let reserve = Request {
@@ -361,7 +363,7 @@ pub(super) fn starts_all(owner: &Owner, mut team: Team) -> Team {
 /// Starts what still waits on a card once the owner has chosen to allow
 /// everything. Their Coordinator asked before, so no turn of it is needed.
 pub(super) fn start_waiting(app: &AppHandle, space: &str) {
-    let found = app.state::<WorkspaceService>().with_session(|s| {
+    let held = app.state::<WorkspaceService>().with_session(|s| {
         let (meta, root) = super::usage::local_root(&s.model, space)?;
         let pref = meta.orchestration.filter(|p| p.enabled);
         let epoch = u64::from(pref.ok_or("orchestration_disabled")?.activation_epoch);
@@ -369,73 +371,111 @@ pub(super) fn start_waiting(app: &AppHandle, space: &str) {
         let state = app.state::<Mutex<Workers>>();
         let mut host = state.lock().map_err(|_| "unavailable")?;
         let at = (meta, root.as_str(), s.stamp.boot_id.as_str(), epoch);
-        Ok(host.waiting_starts(&team, &agent_settings(app), at))
+        host.hold_waiting(&team, &agent_settings(app), at);
+        Ok(())
     });
-    for start in found.unwrap_or_default() {
-        auto_start(app, start);
+    match held {
+        Ok(()) => start_held(app),
+        Err(error) => log::warn!("workers: open cards were kept code={}", failed_code(&error)),
     }
-    panel_topic::sync(app, Some(space));
+}
+
+/// Starts them one after another, so that each counts in the limit of the next.
+pub(super) fn start_held(app: &AppHandle) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let next = || app.state::<Mutex<Workers>>().lock().ok()?.next_held();
+    while let Some(start) = next() {
+        let space = start.space_id.clone();
+        if let AutoResult::LimitReached(_) = auto_start(app, &start) {
+            if let Ok(mut host) = app.state::<Mutex<Workers>>().lock() {
+                host.hold_again(start);
+            }
+            return;
+        }
+        panel_topic::sync(app, Some(&space));
+    }
 }
 
 impl Workers {
-    pub(super) fn waiting_starts(
+    /// Takes the open cards of a Space whose owner allows everything.
+    pub(super) fn hold_waiting(
         &mut self,
         team: &Team,
         settings: &tyller_state::settings::Settings,
         (meta, root, boot_id, epoch): (&SpaceMeta, &str, &str, u64),
-    ) -> Vec<delegation::PendingStart> {
+    ) {
         let space = meta.id.as_str();
-        let now = clock();
-        let mut room = allow::free_slots(&self.live, space, epoch);
+        // The same choice after another save.
+        for start in self.held.iter_mut().filter(|s| s.space_id == space) {
+            start.team_revision = team.revision;
+        }
         let bot = self.bots.get_mut(space);
         let bot = bot.filter(|b| team.mcp && b.current(space, root, epoch));
         let terminal = self.coordinators.get_mut(space).filter(|c| c.live);
-        let mut starts = vec![];
         for board in bot.into_iter().chain(terminal.map(|c| &mut c.board)) {
             let team = starts_all(&board.owner, team.clone());
             if team.approval_mode() != Approval::Always {
+                // The owner wants to be asked again, also for what still waits.
+                let theirs =
+                    |s: &delegation::PendingStart| s.space_id == space && s.owner == board.owner;
+                let held = std::mem::take(&mut self.held);
+                let (back, kept): (Vec<_>, _) = held.into_iter().partition(theirs);
+                self.held = kept;
+                for start in back {
+                    if let Some(p) = board.proposals.get_mut(&start.proposal_id) {
+                        delegation::Asks::AskFirst.log(space, &start.member.provider, "waiting");
+                        p.why = Some(delegation::Asks::AskFirst);
+                        p.member = Some(start.member);
+                    }
+                }
                 continue;
             }
-            let mut ids: Vec<_> = board
-                .proposals
-                .iter()
-                .filter_map(|(id, p)| {
-                    Some((p.until, id.clone(), p.member.as_ref()?.origin.clone()))
-                })
-                .collect();
+            let open = board.proposals.iter().filter(|(_, p)| p.member.is_some());
+            let mut ids: Vec<_> = open.map(|(id, p)| (p.until, id.clone())).collect();
             ids.sort();
-            for (_, id, origin) in ids {
-                // A next task goes on in the tab of its worker.
-                let seated = origin.is_some_and(|run| self.live.contains_key(&run));
-                if !seated && room == 0 {
-                    if let Some(p) = board.proposals.get_mut(&id) {
-                        p.why = Some(delegation::Asks::Limit);
-                    }
-                    delegation::Asks::Limit.log(space, "-", "waiting");
-                    continue;
-                }
-                room -= usize::from(!seated);
-                let start = delegation::admit_auto(
-                    board,
-                    &id,
-                    delegation::AdmitCtx {
-                        op: "waiting",
-                        meta,
-                        team: &team,
-                        settings,
-                        root,
-                        space_id: space,
-                        boot_id,
-                        epoch,
-                        followup_ends_live: false,
-                        verify: &|_, _| Err("stale_context".into()),
-                        seq: &mut self.auto_seq,
-                    },
-                    now,
-                );
-                starts.extend(start.map(|s| delegation::PendingStart { waited: true, ..s }));
+            for (_, id) in ids {
+                let ctx = delegation::AdmitCtx {
+                    op: "waiting",
+                    meta,
+                    team: &team,
+                    settings,
+                    root,
+                    space_id: space,
+                    boot_id,
+                    epoch,
+                    followup_ends_live: false,
+                    verify: &|_, _| Err("stale_context".into()),
+                    seq: &mut self.auto_seq,
+                };
+                let start = delegation::admit_auto(board, &id, ctx, clock());
+                let waited = |s| delegation::PendingStart { waited: true, ..s };
+                self.held.extend(start.map(waited));
             }
         }
-        starts
+    }
+
+    /// The first held start that has a place: a free one, or that of its worker.
+    fn held_ready(&self) -> Option<usize> {
+        self.held.iter().position(|s| {
+            let origin = s.member.origin.as_ref();
+            origin.is_some_and(|run| self.live.contains_key(run))
+                || !allow::at_capacity(&self.live, &s.space_id, s.activation_epoch)
+        })
+    }
+
+    /// Another worker took the place first, so it waits for the next one.
+    pub(super) fn hold_again(&mut self, mut start: delegation::PendingStart) {
+        self.auto_seq = self.auto_seq.saturating_add(1);
+        start.request_id = format!("auto-{}", self.auto_seq);
+        self.held.insert(0, start);
+    }
+
+    pub(super) fn has_held(&self) -> bool {
+        self.held_ready().is_some()
+    }
+
+    pub(super) fn next_held(&mut self) -> Option<delegation::PendingStart> {
+        self.held_ready().map(|at| self.held.remove(at))
     }
 }

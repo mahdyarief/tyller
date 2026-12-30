@@ -507,7 +507,7 @@ binding commands.
 - **Local PTY required.** The MCP client runs inside the authorized host terminal. Browser sessions use the scoped relay for human controls. SSH and private terminals get no tools.
 - **Human approvals.** With "Always allow", worker launch, follow-up runs and stops
   never wait for a human, whoever started the worker before, and what waits when it is
-  chosen starts then. With "Ask first" they wait, except for what the owner allowed for the
+  chosen starts then, or as soon as one of the 4 places is free. With "Ask first" they wait, except for what the owner allowed for the
   session or for clean worktrees, and the card says why it asks; proposals expire after 24 hours, an opened review after 10 minutes, stop requests after 60
   seconds, and each queue caps at 16 per coordinator. A coordinator cannot approve its own request or change this choice.
 - **Capability-filtered surface.** In addition to the workspace tools, a worker sees only

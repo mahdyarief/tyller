@@ -112,7 +112,7 @@ pub(in super::super::super) fn finish_call(
 ) -> Result<Value, String> {
     if let Some(start) = pending {
         let (space, task) = (start.space_id.clone(), start.member.task);
-        match super::super::auto_start(app, start) {
+        match super::super::auto_start(app, &start) {
             super::super::AutoResult::Started => {
                 result["status"] = json!("starting");
                 if result.get("delivery").is_some() {

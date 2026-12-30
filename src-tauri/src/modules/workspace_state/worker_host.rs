@@ -293,6 +293,8 @@ pub(crate) struct Workers {
     watching: bool,
     /// When the workers that split a task are looked at again.
     leaders_at: Option<u64>,
+    /// Admitted when the owner chose to allow everything, until they have a place.
+    held: Vec<delegation::PendingStart>,
     allow_seq: u64,
     auto_seq: u64,
     /// Last contact by pty, copied from the control server.

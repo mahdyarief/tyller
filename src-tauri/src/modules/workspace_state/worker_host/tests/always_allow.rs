@@ -12,11 +12,13 @@ fn cards(rig: &AutoRig) -> Vec<Option<&'static str>> {
     open.map(|p| p.why.map(delegation::Asks::line)).collect()
 }
 
-fn waiting(rig: &AutoRig) -> Vec<delegation::PendingStart> {
+/// What starts now, after the open cards were taken.
+fn started(rig: &AutoRig) -> Vec<delegation::PendingStart> {
     let root = rig.meta.root.as_deref().unwrap();
     let at = (&rig.meta, root, "boot", rig.epoch);
     let mut host = rig.workers.lock().unwrap();
-    host.waiting_starts(&rig.team(), &rig.settings, at)
+    host.hold_waiting(&rig.team(), &rig.settings, at);
+    std::iter::from_fn(|| host.next_held()).collect()
 }
 
 #[test]
@@ -73,25 +75,67 @@ fn open_cards_start_once_everything_is_allowed() {
     for name in ["a", "b"] {
         assert!(rig.admit(&spawn_args(name, name), false).is_none());
     }
-    assert!(waiting(&rig).is_empty(), "Ask first keeps them");
+    assert!(started(&rig).is_empty(), "Ask first keeps them");
     assert_eq!(cards(&rig).len(), 2);
-    rig.write_team(|team| team.approval = Some(Approval::Always));
+    let team = rig.write_team(|team| team.approval = Some(Approval::Always));
     {
-        // One place is left.
         let mut host = rig.workers.lock().unwrap();
-        for i in 0..3 {
+        for i in 0..4 {
             let id = format!("r{i}");
             start_run(&mut host, &rig.space, &id, 10 + i);
             host.live.get_mut(&id).unwrap().epoch = rig.epoch;
         }
     }
-    let starts = waiting(&rig);
-    assert_eq!(starts.len(), 1);
-    assert!(starts[0].waited);
-    assert_eq!(cards(&rig), [Some(delegation::Asks::Limit.line())]);
-    rig.workers.lock().unwrap().live.clear();
-    assert_eq!(waiting(&rig).len(), 1);
-    assert!(cards(&rig).is_empty() && waiting(&rig).is_empty());
+    // Four are open: no card stays, and both start once there is a place.
+    assert!(started(&rig).is_empty());
+    assert!(cards(&rig).is_empty());
+    let mut host = rig.workers.lock().unwrap();
+    assert!(!host.has_held());
+    host.live.remove("r0");
+    assert!(host.has_held());
+    let first = host.next_held().unwrap();
+    assert!(first.waited && first.team_revision == team.revision);
+    assert!(host.next_held().is_some() && host.next_held().is_none());
+}
+
+#[test]
+fn a_waiting_start_is_never_lost() {
+    let rig = AutoRig::new(Approval::Ask);
+    let mut args = spawn_args("a", "a");
+    args["task"] = json!(7);
+    assert!(rig.admit(&args, false).is_none());
+    let allow = |mode| rig.write_team(|team| team.approval = Some(mode));
+    allow(Approval::Always);
+    let start = started(&rig).remove(0);
+
+    // Another worker took the place between the look and the start.
+    let refused = |_: &_| Err("limit_reached".to_owned());
+    let result = auto_start::auto_start_with(&rig.workers, &start, None, refused, |_, _| {
+        panic!("nothing was reserved")
+    });
+    assert!(matches!(result, AutoResult::LimitReached(_)));
+    let mut host = rig.workers.lock().unwrap();
+    let first = start.request_id.clone();
+    host.hold_again(start);
+    assert!(host.has_held());
+    assert_ne!(host.held[0].request_id, first);
+    drop(host);
+
+    // Ask first brings its card back.
+    allow(Approval::Ask);
+    assert!(started(&rig).is_empty());
+    assert_eq!(cards(&rig), [Some(delegation::Asks::AskFirst.line())]);
+
+    // A closed task starts nothing.
+    allow(Approval::Always);
+    let root = rig.meta.root.as_deref().unwrap();
+    let at = (&rig.meta, root, "boot", rig.epoch);
+    host = rig.workers.lock().unwrap();
+    host.hold_waiting(&rig.team(), &rig.settings, at);
+    assert!(host.has_held());
+    let task = host.held[0].member.task.unwrap();
+    host.close_task_side_effects(&rig.space, task, 1);
+    assert!(!host.has_held());
 }
 
 #[test]
@@ -111,9 +155,9 @@ fn full_access_starts_the_waiting_workers_of_the_chat_only() {
     host.bots.insert(rig.space.clone(), board);
     drop(host);
     assert!(rig.admit(&spawn_args("own", "own"), false).is_none());
-    assert!(waiting(&rig).is_empty());
+    assert!(started(&rig).is_empty());
     rig.write_team(|team| team.access = Some(CoordinatorAccess::Full));
-    let starts = waiting(&rig);
+    let starts = started(&rig);
     assert_eq!(starts.len(), 1);
     assert!(starts[0].owner == owner);
     assert_eq!(cards(&rig).len(), 1, "the terminal keeps its own choice");

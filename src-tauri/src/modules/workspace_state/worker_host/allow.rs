@@ -284,15 +284,11 @@ pub(super) fn auto_stop(
 /// finished or taken-over worker that is still open holds its slot until it
 /// exits or is stopped.
 pub(super) fn at_capacity(live: &HashMap<String, Live>, space: &str, epoch: u64) -> bool {
-    free_slots(live, space, epoch) == 0
-}
-
-pub(super) fn free_slots(live: &HashMap<String, Live>, space: &str, epoch: u64) -> usize {
     let running = live
         .values()
         .filter(|r| r.space == space && r.epoch == epoch)
         .count();
-    crate::modules::agent_tasks::MAX_ACTIVE_WORKERS_PER_SPACE.saturating_sub(running)
+    running >= crate::modules::agent_tasks::MAX_ACTIVE_WORKERS_PER_SPACE
 }
 
 /// Whether a finished worker of this coordinator holds a slot, so that waiting
