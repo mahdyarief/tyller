@@ -196,6 +196,7 @@ fn every_bridge_operation_requires_current_space_and_generation() {
         let valid = |key: &TurnKey| entries.validate(&id, key, &revision(), Some(tool)).is_ok();
         assert!(valid(&id.key));
         let permit = AutoPermit {
+            request: "request".into(),
             key: id.key.clone(),
             connection: id.connection,
             tool,
@@ -294,6 +295,11 @@ fn review_actions_are_bound_to_the_approved_task_and_worker() {
         (TaskSend, json!({"id":"r"}), true),
         (TaskSend, json!({"id":"other"}), false),
         (AgentStatus, json!({"name":"Oak"}), true),
+        (
+            RequestStatus,
+            json!({"operation":"task_create","requestId":"id"}),
+            true,
+        ),
         (Direct, json!({}), false),
         (Memory, json!({}), false),
     ] {
@@ -385,4 +391,15 @@ fn a_review_reads_only_workers_of_its_task() {
     assert!(read(json!({"name":"Oak","task":null})).is_err());
     let rows = read(json!({"tasks":[{"id":7},{"id":8}]})).unwrap();
     assert_eq!(rows, json!({"tasks":[{"id":7}]}));
+}
+
+#[test]
+fn request_tracking_offers_a_private_read() {
+    assert!(bot::TOOLS.contains(&"request_status"));
+    assert!(ReadTool::parse("request_status").is_ok());
+    assert!(tyller_control_protocol::public::agents::validate(
+        "request_status",
+        serde_json::json!({"operation":"agent_spawn","requestId":"id"})
+    )
+    .is_err());
 }

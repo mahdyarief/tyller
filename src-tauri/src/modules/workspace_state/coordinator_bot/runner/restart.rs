@@ -2,7 +2,7 @@ use super::*;
 
 const CHECK: &str = concat!(
     "Your reply stopped. Commands may already have run. First use read tools to inspect the latest action and any running work. ",
-    "Skip completed actions. Continue the remaining task. ",
+    "Skip completed actions. Read request_status before replacing an assignment. Never restart an uncertain write. Continue the remaining task. ",
     "Ask before proceeding if the result or permission is unclear."
 );
 const BACKOFF: [u64; 3] = [15, 60, 180];
@@ -134,13 +134,18 @@ impl Writer {
                 images.clear();
                 input.push_str(" The original images are unavailable. Ask for them if needed.");
             }
+            let uncertain = tracking::unconfirmed(&saved.effects);
             for effect in saved.effects {
                 input.push_str("\nCheck unfinished operation: ");
                 input.push_str(&format!("{effect:?}"));
             }
             let answer = r.request.as_deref().is_some_and(wake::bound);
             if policy.mcp && review.is_none() && r.source != "automatic" && !answer {
-                input.push_str(&self.continued_task(turn, r.seq, about));
+                if uncertain {
+                    input.push_str("\nUse request_status to verify the interrupted operation. Do not create a replacement task or start another worker.");
+                } else {
+                    input.push_str(&self.continued_task(turn, r.seq, about));
+                }
             }
             if let Some((id, _)) = &review {
                 input.push('\n');
@@ -239,8 +244,22 @@ impl Writer {
         self.resume_answers(host)?;
         self.queue.make_contiguous().sort_by_key(|job| job.seq);
         if let Some(cut) = self.journal.interruption()? {
-            if self.continue_reply(host, None).is_err() {
-                let _ = self.track_waiting(host, &cut.turn);
+            #[cfg(any(unix, test))]
+            journal::status::reconcile(
+                &self.workspace,
+                &TurnKey {
+                    space: self.space.clone(),
+                    activation: self.change.activation_epoch,
+                    generation: self.change.generation,
+                    turn: cut.turn.clone(),
+                },
+            )?;
+            let claimed = self.journal.saved(&cut.turn)?.is_some_and(|s| s.tracking);
+            if claimed {
+                self.track_waiting(host, &cut.turn)?;
+            }
+            if self.continue_reply(host, None).is_err() && !claimed {
+                self.track_waiting(host, &cut.turn)?;
             }
         }
         self.refresh()?;

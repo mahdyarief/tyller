@@ -233,6 +233,9 @@ impl Workers {
                 }
             }
         }
+        if claim.is_some() {
+            return Ok(blocked(INTERRUPTED));
+        }
         Ok(Reviewed::Go(Prior {
             run: run.to_owned(),
             why,
@@ -252,7 +255,10 @@ impl Workers {
         let list = self.tasklists.task(space, task).ok_or("not_found")?;
         let newer = list.runs.iter().rev().take_while(|id| *id != run);
         let live = newer.filter(|id| self.live.get(*id).is_some_and(|r| !r.has_reported()));
-        let next = live.last().or(claim.and_then(|c| c.successor.as_ref()));
+        let next = match claim {
+            Some(c) => c.successor.as_ref(),
+            None => live.last(),
+        };
         if let Some(next) = next.filter(|id| *id != run) {
             // Only the owner can give this one its prompt.
             if let Some(mut waits) = self.waits_for_paste(space, task) {

@@ -31,7 +31,7 @@ send(id=5,result=dict(data=[dict(model='listed',isDefault=True,hidden=False)]))
 p=read()['params']
 assert p['ephemeral'] and p['approvalPolicy']=='never' and p['sandbox']=='read-only'
 assert 'model' not in p and p['threadSource']=='user'
-allowed='history_read coordinator_guide task_list agent_list agent_status task_create task_update ask_owner agent_spawn agent_assign task_send mindmap_create file_read file_write recipe_run memory_list memory_read memory_remember memory_update memory_forget memory_write'.split()
+allowed='history_read coordinator_guide request_status task_list agent_list agent_status task_create task_update ask_owner agent_spawn agent_assign task_send mindmap_create file_read file_write recipe_run memory_list memory_read memory_remember memory_update memory_forget memory_write'.split()
 for key in list(p['config']):
     if key.endswith('.approval_mode'):
         assert key in ['mcp_servers.tyller.tools.'+a+'.approval_mode' for a in allowed]
@@ -91,8 +91,8 @@ impl Host for Fixture {
             Ok(list.task(end.task).unwrap().clone())
         })
     }
-    fn track(&self, c: &Context, request: &str, since: u64, named: &[u64]) -> Result<u32, String> {
-        restart_tests::track(self.dir.path(), c, request, since, named)
+    fn track(&self, c: &Context, request: &str, turn: &str, named: &[u64]) -> Result<u32, String> {
+        restart_tests::track(self.dir.path(), c, request, turn, named)
     }
     fn catalog(&self) -> Vec<ChatEngine> {
         vec![ChatEngine::Claude, ChatEngine::Codex]

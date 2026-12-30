@@ -225,7 +225,9 @@ fn an_interrupted_follow_up_never_resumes_and_a_started_one_is_the_answer() {
     let (path, owner, member) = (rig.path(), rig.owner.clone(), rig.member());
     let begun = Begun::new(&path, Some(&owner), &member);
     rig.restart();
-    assert_eq!(rig.prior().why, Some(INTERRUPTED));
+    let reply = rig.answer(false);
+    assert_eq!(reply["status"], "blocked");
+    assert_eq!(reply["reason"], INTERRUPTED);
     assert_eq!(rig.resume(), None);
 
     begun.started(rig.task, "next");

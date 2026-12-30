@@ -185,8 +185,9 @@ fn the_task_of_an_untracked_request_is_checked_and_closed_without_the_owner() {
     let mut k = Kit::new(false);
     let at = k.at * 1000;
     let text = format!("Verify the report of #14\n{}", "with its files ".repeat(9));
-    let id =
-        k.h.on_board(|b| record_request(&mut b.list, &text, at, at, &[]).unwrap());
+    let id = k.h.on_board(|b| {
+        record_request(&mut b.list, &text, (1, &format!("turn-{at}")), at, &[]).unwrap()
+    });
     k.settle();
     assert_eq!(k.checks(), [id]);
     k.h.on_board(|b| b.list.tasks[0].status = Status::Done);

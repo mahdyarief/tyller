@@ -123,6 +123,8 @@ mod replay;
 pub(super) mod restart;
 mod search;
 mod split;
+#[cfg(any(unix, test))]
+pub(super) mod status;
 #[cfg(test)]
 mod tests;
 
@@ -206,7 +208,7 @@ struct Index {
     queued: Vec<String>,
     effects: BTreeMap<String, Vec<String>>,
     #[serde(skip)]
-    tool_calls: HashMap<String, (String, Option<u64>)>,
+    tool_calls: HashMap<String, receipts::Call>,
     #[serde(skip)]
     engine: Option<ChatEngine>,
     #[serde(skip)]
@@ -446,6 +448,7 @@ impl Writer {
                 break;
             }
             let mut record = self.disk.read(*pos).map_err(|_| ERROR)?;
+            restart::show_tracking(&mut record);
             if let ChatItem::Turn {
                 state: TurnState::Queued,
                 reason,

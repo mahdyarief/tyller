@@ -1,0 +1,226 @@
+use super::*;
+use serde_json::{json, Value};
+use tyller_state::agents::policy::{
+    work::{WorkItem, WorkQuestion},
+    NotificationDelivery,
+};
+
+const CLOCK: WorkClock = WorkClock { now: 20, since: 1 };
+
+fn key(space: &str, task: u32) -> Value {
+    json!({"spaceId":space,"activationEpoch":3,"task":task,"revision":5,"questionRevision":4})
+}
+
+fn view(decisions: Value) -> Value {
+    let mut work = json!({"spaceId":"a","tasks":true,"chat":false});
+    if !decisions.is_null() {
+        work["decisions"] = decisions;
+    }
+    work
+}
+
+fn window(registry: &mut Registry, name: &str, focused: bool, work: Value) {
+    let focus = serde_json::from_value(json!({
+        "windowFocused":focused,"visibleLeaves":[],"focusedLeaf":null,"work":work
+    }))
+    .unwrap();
+    registry.windows.insert(
+        name.into(),
+        Owner {
+            focus: Some(focus),
+            ..Default::default()
+        },
+    );
+}
+
+fn snapshot(space: &str, tasks: &[u32]) -> WorkRead {
+    let items = tasks
+        .iter()
+        .map(|&task| WorkItem {
+            sign: "Needs your answer:4:run".into(),
+            weak: false,
+            notice: WorkNotice {
+                id: WorkNotice::key(space, Some(task)),
+                space_id: space.into(),
+                space_name: space.into(),
+                activation_epoch: 3,
+                task: Some(task),
+                revision: 5,
+                title: "Export".into(),
+                note: String::new(),
+                label: "Needs your answer".into(),
+                kind: NotificationKind::Attention,
+                group: NotificationGroup::Needs,
+                agent: None,
+                provider: None,
+                leaf_id: None,
+                at: 10,
+                read: false,
+                question: Some(WorkQuestion {
+                    revision: 4,
+                    question: "Which?".into(),
+                    choices: vec![],
+                    recommended: None,
+                    confirm: false,
+                    next: None,
+                }),
+            },
+        })
+        .collect();
+    WorkRead {
+        space: space.into(),
+        part: WorkPart::Tasks,
+        items,
+        panes: Default::default(),
+    }
+}
+
+fn read(r: &mut Registry, snapshot: WorkRead) -> Vec<WorkNotice> {
+    take(r, vec![snapshot], true, &CLOCK).1
+}
+
+#[test]
+fn decision_focus_only_silences_the_exact_rows_across_spaces() {
+    let mut r = Registry::default();
+    window(
+        &mut r,
+        "main",
+        true,
+        view(json!([key("a", 1), key("b", 2)])),
+    );
+    for (space, other) in [("a", 2), ("b", 1)] {
+        let news = read(&mut r, snapshot(space, &[1, 2]));
+        assert_eq!(news.len(), 1);
+        assert_eq!(news[0].task, Some(other));
+        let (_, effect) = r.announce(&news, NotificationSettings::default()).unwrap();
+        assert_eq!(effect.delivery, NotificationDelivery::Toast);
+        assert!(effect.sound);
+        let bell = r.notifications.as_ref().unwrap();
+        for row in bell.work().iter().filter(|row| row.space_id == space) {
+            assert_eq!(row.read, row.task != Some(other));
+        }
+        assert!(read(&mut r, snapshot(space, &[1, 2])).is_empty());
+    }
+}
+
+#[test]
+fn decision_focus_does_not_infer_a_decision_from_the_space() {
+    for visible in [Value::Null, json!([]), json!([key("b", 1)])] {
+        let mut r = Registry::default();
+        window(&mut r, "main", true, view(visible));
+        assert_eq!(read(&mut r, snapshot("a", &[1])).len(), 1);
+    }
+}
+
+#[test]
+fn decision_focus_revised_or_reactivated_rows_are_new_even_with_the_same_label() {
+    for field in ["revision", "question", "activation"] {
+        let mut r = Registry::default();
+        window(&mut r, "main", true, view(json!([key("a", 1)])));
+        assert!(read(&mut r, snapshot("a", &[1])).is_empty());
+        let mut next = snapshot("a", &[1]);
+        let row = &mut next.items[0].notice;
+        match field {
+            "revision" => row.revision += 1,
+            "question" => row.question.as_mut().unwrap().revision += 1,
+            _ => row.activation_epoch += 1,
+        }
+        assert_eq!(read(&mut r, next).len(), 1, "{field}");
+    }
+}
+
+#[test]
+fn decision_focus_after_delivery_marks_only_visible_requests_and_does_not_dismiss_them() {
+    let mut r = Registry::default();
+    let mut rows = snapshot("a", &[1, 2, 3]);
+    rows.items[1].notice.set(NotificationKind::Error, "Failed");
+    rows.items[2].notice.leaf_id = Some(5);
+    assert_eq!(read(&mut r, rows).len(), 3);
+    assert_eq!(read(&mut r, snapshot("b", &[1])).len(), 1);
+    let visible = view(json!([key("a", 1), key("a", 3)]));
+    let bell = r.notifications.as_mut().unwrap();
+    let view: WorkFocus = serde_json::from_value(visible).unwrap();
+    assert!(saw(bell, &view));
+    assert!(!saw(bell, &view));
+    assert_eq!(bell.work().len(), 4);
+    for row in bell.work() {
+        assert_eq!(row.read, row.space_id == "a" && row.task == Some(1));
+    }
+}
+
+#[test]
+fn decision_focus_lost_or_remote_does_not_hide_native_delivery() {
+    let mut r = Registry::default();
+    let visible = view(json!([key("a", 1)]));
+    window(&mut r, "main", false, visible.clone());
+    window(&mut r, "remote-1", true, visible);
+    let news = read(&mut r, snapshot("a", &[1]));
+    assert_eq!(news.len(), 1);
+    let (label, effect) = r.announce(&news, NotificationSettings::default()).unwrap();
+    assert_eq!(
+        (label.as_str(), effect.delivery),
+        ("main", NotificationDelivery::Native)
+    );
+    assert!(effect.sound);
+    let quiet = NotificationSettings {
+        sound: false,
+        enabled: true,
+    };
+    assert!(!r.announce(&news, quiet).unwrap().1.sound);
+    assert!(take(&mut r, vec![snapshot("a", &[2])], false, &CLOCK)
+        .1
+        .is_empty());
+    assert!(r.notifications.as_ref().unwrap().work().is_empty());
+}
+
+#[test]
+fn decision_focus_after_a_remote_answer_clears_only_the_answered_row() {
+    let mut r = Registry::default();
+    window(&mut r, "main", true, view(json!([key("a", 1)])));
+    let news = read(&mut r, snapshot("a", &[1, 2]));
+    assert_eq!(news[0].task, Some(2));
+    assert!(read(&mut r, snapshot("a", &[2])).is_empty());
+    let rows = r.notifications.as_ref().unwrap().work();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].task, Some(2));
+    assert!(!rows[0].read);
+    let mut next = snapshot("a", &[1, 2]);
+    next.items[0].notice.question.as_mut().unwrap().revision += 1;
+    let news = read(&mut r, next);
+    assert_eq!(news.len(), 1);
+    assert_eq!(news[0].task, Some(1));
+}
+
+#[test]
+fn decision_focus_without_question_identity_only_covers_a_request_without_a_question() {
+    let mut r = Registry::default();
+    let mut request = key("a", 1);
+    request.as_object_mut().unwrap().remove("questionRevision");
+    window(&mut r, "main", true, view(json!([request])));
+    let mut rows = snapshot("a", &[1]);
+    rows.items[0].notice.question = None;
+    assert!(read(&mut r, rows).is_empty());
+    assert_eq!(read(&mut r, snapshot("a", &[1])).len(), 1);
+}
+
+#[test]
+fn decision_focus_leaves_routine_results_quiet_and_keeps_the_chat_independent() {
+    let mut r = Registry::default();
+    window(&mut r, "main", true, view(json!([key("a", 1)])));
+    for space in ["a", "b"] {
+        let mut done = snapshot(space, &[1]);
+        let row = &mut done.items[0].notice;
+        row.question = None;
+        row.set(NotificationKind::Finished, "Done");
+        let news = read(&mut r, done);
+        assert!(r.announce(&news, NotificationSettings::default()).is_none());
+        assert_eq!(news.is_empty(), space == "a");
+    }
+    let mut chat = snapshot("a", &[1]);
+    chat.part = WorkPart::Chat;
+    let row = &mut chat.items[0].notice;
+    row.question = None;
+    row.task = None;
+    row.id = WorkNotice::key("a", None);
+    assert_eq!(read(&mut r, chat).len(), 1);
+}

@@ -446,17 +446,15 @@ const WORK_CLOCK: tyller_state::agents::policy::work::WorkClock =
 #[test]
 fn work_is_told_in_the_window_in_use_unless_it_shows_it_already() {
     use tyller_state::agents::policy::NotificationDelivery;
-    let focus = |space: &str, focused| Owner {
-        focus: Some(AgentFocus {
-            window_focused: focused,
-            visible_leaves: BTreeSet::new(),
-            focused_leaf: None,
-            work: Some(WorkFocus {
-                space_id: space.into(),
-                chat: false,
-                tasks: true,
-            }),
-        }),
+    let focus = |space: &str, focused: bool| Owner {
+        focus: Some(
+            serde_json::from_value(serde_json::json!({
+                "windowFocused":focused,"visibleLeaves":[],"focusedLeaf":null,
+                "work":{"spaceId":space,"chat":false,"tasks":true,
+                "decisions":[{"spaceId":space,"activationEpoch":1,"task":1,"revision":1}]}
+            }))
+            .unwrap(),
+        ),
         ..Default::default()
     };
     let mut registry = Registry::default();

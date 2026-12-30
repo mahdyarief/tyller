@@ -271,7 +271,7 @@ mod tests {
     fn the_task_of_an_untracked_request_waits_for_nothing_outside() {
         let mut list = TaskList::new();
         let text = format!("Verify it\n{}", "details ".repeat(9));
-        record_request(&mut list, &text, 1, 5, &[]).unwrap();
+        record_request(&mut list, &text, (1, "turn"), 5, &[]).unwrap();
         assert!(list.tasks[0].status == Status::Waiting && !list.tasks[0].note.is_empty());
         assert!(!list.tasks[0].waits_outside() && list.tasks[0].accepted());
         let wait = Change {

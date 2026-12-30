@@ -43,6 +43,9 @@ pub struct WorkFocus {
     space_id: String,
     chat: bool,
     tasks: bool,
+    #[serde(default)]
+    #[specta(optional)]
+    decisions: Option<Vec<work::WorkDecisionFocus>>,
 }
 
 impl AgentFocus {

@@ -203,6 +203,7 @@ pub struct Saved {
     pub origin: Option<Origin>,
     pub record: ChatRecord,
     pub effects: Vec<String>,
+    pub tracking: bool,
 }
 
 impl Writer {
@@ -262,6 +263,11 @@ impl Writer {
             origin,
             record,
             effects,
+            tracking: self
+                .index
+                .effects
+                .get(turn)
+                .is_some_and(|ops| ops.iter().any(|op| op == TRACK)),
         }))
     }
 }
@@ -292,4 +298,55 @@ impl Index {
         }
         false
     }
+}
+
+pub(in super::super) const TRACK: &str = "track_turn";
+
+// An interrupted turn cannot start another effect. Save a standalone host
+// notice readable by previous versions and expose it as the usual receipt.
+pub(in super::super) fn tracked(
+    j: &mut dyn Journal,
+    user: ChatRecord,
+    task: u32,
+) -> Result<(), String> {
+    let turn = user.turn.as_deref().ok_or(ERROR)?;
+    let notice = ChatRecord {
+        source: format!("{TRACK}/{turn}"),
+        turn: None,
+        request: None,
+        item: ChatItem::Worker {
+            run: String::new(),
+            task: Some(task.to_string()),
+            summary: format!("Tracked as #{task}"),
+        },
+        ..user
+    };
+    j.append(notice, Durability::Sync).map(|_| ())
+}
+
+pub(super) fn show_tracking(r: &mut ChatRecord) {
+    let ChatItem::Worker {
+        task: Some(task),
+        run,
+        ..
+    } = &r.item
+    else {
+        return;
+    };
+    let Some(turn) = r.source.strip_prefix("track_turn/") else {
+        return;
+    };
+    let Ok(task) = task.parse::<u32>() else {
+        return;
+    };
+    if !run.is_empty() || r.turn.is_some() || turn.is_empty() {
+        return;
+    }
+    r.turn = Some(turn.to_owned());
+    r.source = "bot".into();
+    r.item = ChatItem::EffectEnded {
+        operation: TRACK.into(),
+        success: true,
+        receipt: Some(serde_json::json!({"task":task,"auto":true}).to_string()),
+    };
 }

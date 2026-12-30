@@ -174,6 +174,8 @@ pub struct TaskList {
     pub tasks: Vec<Task>,
     #[serde(default)]
     pub forgotten: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    turns: std::collections::BTreeMap<String, u32>,
     #[serde(default, skip_serializing_if = "Cleanup::is_default")]
     pub cleanup: Cleanup,
     /// Tasks below this number are from before kinds and plans. A file from then
@@ -182,18 +184,13 @@ pub struct TaskList {
     pub kinds_from: Option<u32>,
 }
 
-impl Default for TaskList {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl TaskList {
     pub fn new() -> Self {
         Self {
             next_id: 1,
             tasks: Vec::new(),
             forgotten: Vec::new(),
+            turns: Default::default(),
             cleanup: Cleanup::default(),
             kinds_from: Some(1),
         }

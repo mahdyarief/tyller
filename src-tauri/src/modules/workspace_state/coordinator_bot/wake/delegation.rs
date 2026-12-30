@@ -22,6 +22,8 @@ pub(super) struct Book {
     /// Follow-ups that began, by the worker they follow.
     #[serde(default)]
     claims: HashMap<String, Claim>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    requests: HashMap<String, String>,
 }
 
 const MAX_KEPT: usize = 64;
@@ -183,6 +185,7 @@ pub(in super::super::super::super) fn stopped(
         }
     })
 }
+#[cfg(test)]
 pub(in super::super::super::super) fn approved(
     root: &Path,
     owner: Option<&Owner>,
@@ -190,6 +193,18 @@ pub(in super::super::super::super) fn approved(
     run: &str,
     caller: Option<&Caller>,
     always: bool,
+) {
+    approved_request(root, owner, task, run, caller, always, None);
+}
+
+pub(in super::super::super::super) fn approved_request(
+    root: &Path,
+    owner: Option<&Owner>,
+    task: u32,
+    run: &str,
+    caller: Option<&Caller>,
+    always: bool,
+    request: Option<&str>,
 ) {
     let Some(Owner::Bot(space, epoch)) = owner else {
         return;
@@ -201,9 +216,26 @@ pub(in super::super::super::super) fn approved(
             caller.map(Principal::caller)
         };
         b.runs.insert(run.into(), (task, by));
+        if let Some(request) = request {
+            b.requests.insert(request.into(), run.into());
+        }
     })
     .is_err()
     {
         log::warn!("Could not record worker approval for automatic review");
     }
+}
+
+#[cfg(any(unix, test))]
+pub(in super::super::super) fn issued(
+    root: &Path,
+    space: &SpaceKey,
+    epoch: u64,
+    request: &str,
+) -> Result<Option<(u32, String)>, String> {
+    let book = load(root, space, epoch)?;
+    let Some(run) = book.requests.get(request) else {
+        return Ok(None);
+    };
+    Ok(book.runs.get(run).map(|(task, _)| (*task, run.clone())))
 }
