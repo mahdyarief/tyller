@@ -141,6 +141,9 @@ impl Writer {
                     .ok_or(STALE)?,
             },
         };
+        if continuing && (!host.catalog().contains(&r.engine) || !host.ready(&c, r.engine)) {
+            return Err("engine_unavailable".into());
+        }
         let review = self.restore_review(&r, r.source == "automatic")?;
         let ChatItem::User {
             text, mut images, ..

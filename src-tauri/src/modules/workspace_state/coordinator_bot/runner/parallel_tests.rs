@@ -581,3 +581,148 @@ fn moved_interruption_keeps_its_decision_across_forget_and_a_clean_destination()
         assert_eq!(f.starts.load(SeqCst), 3);
     }
 }
+
+#[test]
+fn unavailable_agent_requires_explicit_queue_and_interruption_decisions_before_switch() {
+    use super::super::restart_tests;
+    let f = Fixture::new();
+    if std::env::var("TYLLER_TEST_PHASE").as_deref() == Ok("end") {
+        let side = create(&f);
+        let a = sent(&f, BASE, false, "a", "hold");
+        streaming(&f, BASE);
+        sent(&f, &side, true, "b", "hold");
+        streaming(&f, &side);
+        let revision = snapshot(&f, BASE).chats.unwrap().revision;
+        call(
+            &f,
+            BASE,
+            false,
+            ChatAction::HandoffChat {
+                revision,
+                target: side.clone(),
+            },
+        )
+        .unwrap();
+        sent(&f, &side, false, "later", "keep my queued message");
+        let c = f.context(false);
+        let key = TurnKey {
+            turn: a,
+            space: c.space,
+            generation: 1,
+            activation: 1,
+        };
+        let args = serde_json::json!({"requestId":"open","title":"Export"});
+        let _ = journal::receipts::dispatch(&c.workspace, &key, "task_create", &args, |_| {
+            fs::write(c.workspace.with_extension("issued"), b"once").unwrap();
+            restart_tests::kill_self()
+        });
+        panic!()
+    }
+    restart_tests::child(&f, "end");
+    let current = ChatEngine::Codex;
+    let engine = ChatEngine::Claude;
+    fs::write(f.dir.path().join(format!("missing-{}", current.id())), "").unwrap();
+    let side = snapshot(&f, "latest").chats.unwrap().home;
+    let view = || snapshot(&f, &side);
+    let cuts = || view().chats.unwrap().interruptions.unwrap();
+    let pending = cuts();
+    assert_eq!(pending.len(), 2);
+    assert!(pending
+        .iter()
+        .any(|b| b.2.as_deref() == Some("effect_uncertain")));
+    assert!(!view().available);
+    let queued = view().chats.unwrap().items[1].pending[0].clone();
+    let end = |i: usize| ChatAction::EndReply {
+        turn: pending[i].0.clone(),
+        seq: pending[i].1,
+        generation: 1,
+    };
+    assert!(call(&f, &side, false, end(0)).is_err());
+    call(&f, &side, true, stop(&queued)).unwrap();
+    reopen(&f);
+    assert!(view()
+        .page
+        .records
+        .iter()
+        .any(|r| matches!(&r.item,ChatItem::User{text,..} if text=="keep my queued message")));
+    assert!(call(
+        &f,
+        &side,
+        false,
+        ChatAction::ContinueReply {
+            turn: pending[0].0.clone(),
+            generation: 1
+        }
+    )
+    .is_err());
+    assert!(call(
+        &f,
+        &side,
+        false,
+        ChatAction::EndReply {
+            turn: pending[0].0.clone(),
+            seq: pending[1].1,
+            generation: 1
+        }
+    )
+    .is_err());
+    assert!(call(&f, BASE, false, end(0)).is_err());
+    f.revoked.store(true, SeqCst);
+    assert!(call(&f, &side, true, end(0)).is_err());
+    f.revoked.store(false, SeqCst);
+    fs::write(f.dir.path().join("full"), "").unwrap();
+    assert!(call(&f, &side, true, end(0)).is_err());
+    call(&f, &side, false, end(0)).unwrap();
+    assert!(call(&f, &side, false, end(0)).is_err());
+    let pick = || {
+        call(
+            &f,
+            &side,
+            false,
+            ChatAction::SelectEngine {
+                generation: 1,
+                engine,
+            },
+        )
+    };
+    assert_eq!(pick().err().as_deref(), Some("continue_required"));
+    reopen(&f);
+    assert_eq!(cuts(), pending[1..]);
+    fs::write(f.dir.path().join("terminal"), "").unwrap();
+    call(&f, &side, true, end(1)).unwrap();
+    reopen(&f);
+    assert!(cuts().is_empty());
+    assert!(view().page.records.iter().any(|r|matches!(&r.item,ChatItem::Turn{state:TurnState::Uncertain,reason,..} if reason.as_deref()==Some("effect_uncertain"))));
+    let ChatReply::Preview { review, .. } = pick().unwrap() else {
+        panic!()
+    };
+    call(
+        &f,
+        &side,
+        false,
+        ChatAction::ConfirmEngine {
+            engine,
+            generation: 1,
+            review,
+            sharing: Sharing::EmptyWithoutMemory,
+        },
+    )
+    .unwrap();
+    assert_eq!(f.starts.load(SeqCst), 0);
+    fs::write(f.dir.path().join("chats"), "").unwrap();
+    let ChatReply::Accepted { turn, .. } =
+        call(&f, &side, false, super::collaboration::next_send("fresh")).unwrap()
+    else {
+        panic!()
+    };
+    assert!(wait_for(&f, &side, &turn, TurnState::Completed));
+    reopen(&f);
+    assert!(!fs::read_to_string(f.dir.path().join(turn))
+        .unwrap()
+        .contains("keep my queued message"));
+    assert_eq!(
+        fs::read(f.context(false).workspace.with_extension("issued")).unwrap(),
+        b"once"
+    );
+    assert_eq!(f.starts.load(SeqCst), 1);
+}

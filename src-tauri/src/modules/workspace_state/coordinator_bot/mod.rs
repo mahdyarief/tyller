@@ -130,6 +130,7 @@ fn permitted(grant: &OrchestrationGrant, action: &ChatAction) -> bool {
             | ChatAction::AnswerTask(_)
             | ChatAction::CommentTask(_)
             | ChatAction::SendMessage { .. } => grant.assign,
+            ChatAction::EndReply { .. } => grant.manage && grant.stop && grant.assign,
             ChatAction::Stop { .. } => grant.stop,
             ChatAction::MemorySave { .. }
             | ChatAction::MemoryUndo { .. }
@@ -200,6 +201,7 @@ fn validate(request: &ChatRequest) -> Result<(), String> {
                 && valid_images(images)
                 && text.len() <= INPUT_BYTES
         }
+        ChatAction::EndReply { turn, seq, .. } => valid_id(turn) && *seq > 0,
         ChatAction::ContinueReply { turn, .. } | ChatAction::Stop { turn, .. } => valid_id(turn),
         ChatAction::Updates { cursor } => valid_id(cursor),
         ChatAction::Search { query, before } => {

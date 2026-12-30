@@ -502,3 +502,64 @@ it("withholds automatic reads until the selected reply loads, even after a faile
   await waitFor(() => expect(visibleChat()?.id).toBe(base));
   expect(visibleChat()?.locating).toBeFalsy();
 });
+
+it("permits an explicit end with a missing launcher only after queue cancellation", async () => {
+  let data = read(base);
+  const list = chats(base);
+  list.interruptions = [["cut", 18, "effect_uncertain"]];
+  list.stopGeneration = 2;
+  list.items[0].pending = ["queued"];
+  list.items[0].queued = 1;
+  data.snapshot.chats = list;
+  data.snapshot.available = false;
+  data.access.ready = false;
+  data.access.rights.manage = true;
+  data.access.rights.stop = true;
+  api.request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind === "stop") {
+      data = {
+        ...data,
+        snapshot: {
+          ...data.snapshot,
+          chats: { ...list, items: chats(base).items },
+        },
+      };
+      return { kind: "changed", change: data.snapshot.change };
+    }
+    return data;
+  });
+  mount();
+  fireEvent.click(await screen.findByText("End reply #18…"));
+  await screen.findByText(/Their text stays in history/);
+  expect(screen.queryByText("End without retrying")).toBeNull();
+  expect(screen.queryByText("Continue")).toBeNull();
+  await menu();
+  fireEvent.click(await screen.findByText("Cancel queued message 1"));
+  fireEvent.click(await screen.findByText("End without retrying"));
+  expect(
+    api.request.mock.calls
+      .map(([r]) => r.action)
+      .filter((a) =>
+        ["stop", "endReply", "continueReply", "sendMessage"].includes(a.kind),
+      ),
+  ).toEqual([
+    { kind: "stop", turn: "queued", generation: 2 },
+    { kind: "endReply", turn: "cut", seq: 18, generation: 2 },
+  ]);
+});
+it.each(["manage", "send", "stop"] as const)(
+  "requires %s permission to end a reply",
+  async (right) => {
+    const data = read(base);
+    data.snapshot.chats = {
+      ...chats(base),
+      interruptions: [["cut", 18, "manual"]],
+      stopGeneration: 2,
+    };
+    data.access.rights[right] = false;
+    api.request.mockResolvedValue(data);
+    mount();
+    await screen.findByText("Left history");
+    expect(screen.queryByText(/End reply/)).toBeNull();
+  },
+);

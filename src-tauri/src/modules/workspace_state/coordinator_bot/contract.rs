@@ -128,6 +128,11 @@ pub enum ChatAction {
         text: String,
         generation: u64,
     },
+    EndReply {
+        turn: String,
+        seq: u64,
+        generation: u64,
+    },
     ContinueReply {
         turn: String,
         generation: u64,

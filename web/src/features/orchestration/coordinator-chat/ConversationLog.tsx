@@ -1,5 +1,6 @@
 import type { ChatSnapshot_Serialize } from "@/core/bindings";
 import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
 import { createMemo, For, Show } from "solid-js";
 import type { CoordinatorChatProps } from "../CoordinatorChat";
 import { HistoryRow } from "./HistoryRow";
@@ -29,6 +30,7 @@ export function ConversationLog(
     next,
     replies,
     questions,
+    canEnd,
     resume,
     resuming,
     view,
@@ -50,11 +52,9 @@ export function ConversationLog(
   } = view;
   const current = () => props.current;
   const room = () => current().chats;
-  const waiting = (turn?: string | null) =>
-    !!turn &&
-    room()
-      ?.items.find((item) => item.id === room()?.current)
-      ?.pending?.includes(turn);
+  const pending = () =>
+    room()?.items.find((item) => item.id === room()?.current)?.pending;
+  const waiting = (turn?: string | null) => !!turn && pending()?.includes(turn);
   const hidden = createMemo(() => {
     const present = new Set(
       displayed()
@@ -180,6 +180,41 @@ export function ConversationLog(
               </div>
             )}
           </For>
+          <Show when={canEnd() && !current().activeTurn}>
+            <For each={room()?.interruptions} keyed={(cut) => cut[1]}>
+              {(cut) => (
+                <Disclosure
+                  class="text-xs"
+                  summaryClass="min-h-8 pointer-coarse:min-h-11"
+                  summary={`End reply #${cut()[1]}…`}
+                >
+                  <p>
+                    Actions may have run. Check Tasks and history. Ending skips
+                    retry and leaves tasks unchanged.
+                  </p>
+                  <Show
+                    when={!pending()?.length}
+                    fallback={
+                      <p>
+                        Cancel queued messages in Conversations first. Their
+                        text stays in history.
+                      </p>
+                    }
+                  >
+                    <Button
+                      variant="outline"
+                      class="pointer-coarse:min-h-11"
+                      size="sm"
+                      disabled={resuming()}
+                      onClick={() => void resume(cut()[0], cut()[1])}
+                    >
+                      End without retrying
+                    </Button>
+                  </Show>
+                </Disclosure>
+              )}
+            </For>
+          </Show>
           <questions.Earlier />
           <Show when={!search.page() && fallbackStatus(current(), history())}>
             {(status) => (

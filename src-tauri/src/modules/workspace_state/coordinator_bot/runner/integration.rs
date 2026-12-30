@@ -115,8 +115,13 @@ impl Host for Fixture {
     fn notes(&self, _: &Context) -> Result<String, String> {
         Ok(String::new())
     }
-    fn available(&self, _: ChatEngine) -> bool {
+    fn available(&self, engine: ChatEngine) -> bool {
         self.dir.path().join("fake").exists()
+            && !self
+                .dir
+                .path()
+                .join(format!("missing-{}", engine.id()))
+                .exists()
     }
     fn terminal(&self, c: &Context) -> bool {
         matches!(c.caller, Caller::Desktop(_)) || self.dir.path().join("terminal").exists()

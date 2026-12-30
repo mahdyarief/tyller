@@ -249,3 +249,22 @@ fn space_chats_reads_never_grant_transfers() {
     assert!(!permitted(&rights, &move_chat));
     assert!(!permitted(&rights, &ChatAction::LocateTurn { seq: 7 }));
 }
+
+#[test]
+fn ending_an_interruption_requires_all_owner_controls() {
+    let action = ChatAction::EndReply {
+        turn: "t".into(),
+        seq: 4,
+        generation: 1,
+    };
+    for flags in 0..16 {
+        let rights = OrchestrationGrant {
+            view: flags & 1 != 0,
+            manage: flags & 2 != 0,
+            stop: flags & 4 != 0,
+            assign: flags & 8 != 0,
+            ..Default::default()
+        };
+        assert_eq!(permitted(&rights, &action), flags == 15);
+    }
+}

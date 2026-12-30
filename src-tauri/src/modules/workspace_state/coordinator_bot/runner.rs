@@ -171,6 +171,7 @@ impl Writer {
             | ChatAction::SetChoice { generation, .. }
             | ChatAction::ListModels { generation, .. }
             | ChatAction::SelectEngine { generation, .. }
+            | ChatAction::EndReply { generation, .. }
             | ChatAction::ContinueReply { generation, .. }
             | ChatAction::InstructTask(Instruction { generation, .. })
             | ChatAction::CommentTask(TaskComment { generation, .. })
@@ -260,6 +261,12 @@ impl Writer {
                 return self.new_conversation(&c);
             }
             ChatAction::SendMessage { .. } => return self.submit(host, c, action),
+            ChatAction::EndReply { ref turn, seq, .. } => {
+                if !host.wait_access(&c, self.selection.engine, &action) {
+                    return Err(STALE.into());
+                }
+                self.end_reply(turn, seq)?;
+            }
             ChatAction::ContinueReply { turn, .. } => {
                 self.continue_reply(host, Some((c, &turn)))?;
             }

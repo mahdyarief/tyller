@@ -339,7 +339,7 @@ fn confirm_side(f: &Arc<Fixture>, forget: bool) -> (String, String) {
     (side, without_notes)
 }
 
-fn next_send(key: &str) -> ChatAction {
+pub(super) fn next_send(key: &str) -> ChatAction {
     let mut a = send(key, "follow up");
     if let ChatAction::SendMessage { generation, .. } = &mut a {
         *generation = 2;

@@ -285,6 +285,15 @@ impl Writer {
 
 impl Index {
     pub(super) fn retire_previous(&mut self, r: &ChatRecord) {
+        // A turnless owner decision leaves the uncertain record and receipts
+        // intact. It only retires the ability to resume this particular turn.
+        if let Some(turn) = r.source.strip_prefix("end_reply/") {
+            if r.turn.is_none() && matches!(r.item, ChatItem::Worker { task: None, .. }) {
+                self.restart.interrupted.retain(|b| b.turn != turn);
+                self.restart.queued.remove(turn);
+                self.pending_rows.remove(turn);
+            }
+        }
         // A stop or an approval changes the state of a live turn. Neither
         // supersedes an unrelated decision that moved into the same chat.
         let fresh = matches!(

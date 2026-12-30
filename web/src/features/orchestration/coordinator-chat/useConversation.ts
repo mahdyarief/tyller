@@ -242,16 +242,25 @@ export function useConversation(
   );
   const [resuming, setResuming] = createSignal(false);
   let continuing = false;
-  async function resume(turn: string) {
+  const canEnd = () =>
+    active() &&
+    writable() &&
+    snapshot()?.chats?.stopGeneration &&
+    access()?.rights.stop &&
+    access()?.rights.manage &&
+    access()?.rights.send;
+  async function resume(turn: string, seq?: number) {
     const current = snapshot();
     const chats = current?.chats;
     if (
       !current ||
       !active() ||
-      !canSend() ||
+      !(seq ? canEnd() : canSend()) ||
       continuing ||
       current.activeTurn ||
-      chats?.interruptions?.every(([id]) => id !== turn) ||
+      chats?.interruptions?.every(
+        ([id, n]) => id !== turn || (seq && n !== seq),
+      ) ||
       chats?.items
         .find((item) => item.id === chats.current)
         ?.pending?.includes(turn)
@@ -261,13 +270,13 @@ export function useConversation(
     setResuming(true);
     setNotice("");
     try {
-      await request({
-        kind: "continueReply",
-        turn,
-        generation: current.change.generation,
-      });
+      const generation = current.change.generation;
+      if (seq) await request({ kind: "endReply", turn, seq, generation });
+      else await request({ kind: "continueReply", turn, generation });
     } catch {
-      setNotice("Could not continue. Check the task and try again.");
+      setNotice(
+        "Check the interrupted reply and your access before trying again.",
+      );
     } finally {
       continuing = false;
       setResuming(false);
@@ -306,6 +315,7 @@ export function useConversation(
     questions,
     around,
     phone,
+    canEnd,
     resume,
     resuming,
   };

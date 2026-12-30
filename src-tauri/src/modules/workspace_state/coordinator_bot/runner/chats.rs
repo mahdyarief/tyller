@@ -81,6 +81,7 @@ impl Writer {
         }
         match &action {
             ChatAction::ReadImage { turn, .. }
+            | ChatAction::EndReply { turn, .. }
             | ChatAction::ContinueReply { turn, .. }
             | ChatAction::Stop { turn, .. }
                 if routes.turn(turn) != chat =>
@@ -133,6 +134,28 @@ impl Writer {
             }
         }
         Ok(result)
+    }
+
+    // Ending one decision must neither launch the next queued message nor
+    // change a task or a tool receipt. Cancel waiting messages separately.
+    pub(super) fn end_reply(&mut self, turn: &str, seq: u64) -> Result<(), String> {
+        let routes = self.journal.routes()?;
+        let chat = self.address();
+        if !self
+            .owner_interruptions(&routes, chat)?
+            .iter()
+            .any(|b| b.turn == turn && b.seq == seq)
+            || routes.live.iter().any(|(t, _)| routes.turn(t) == chat)
+            || self.queue.iter().any(|j| routes.turn(&j.key.turn) == chat)
+        {
+            return Err(STALE.into());
+        }
+        self.route_notice(
+            format!("end_reply/{turn}"),
+            format!(
+                "Ended reply #{seq} without retrying. Check Tasks and history for any effects."
+            ),
+        )
     }
 
     pub(super) fn route_notice(&mut self, source: String, summary: String) -> Result<(), String> {

@@ -270,7 +270,7 @@ export function EngineSelector(props: {
       if (String(error).includes("continue_required")) {
         setExpected(undefined);
         setNotice(
-          "Continue interrupted replies in Conversations before switching agents.",
+          "Continue interrupted replies in Conversations or choose End reply in each affected chat before switching agents.",
         );
         props.refresh();
         return;
