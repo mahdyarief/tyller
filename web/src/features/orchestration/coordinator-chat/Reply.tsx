@@ -19,12 +19,13 @@ const working = ["accepted", "queued", "running", "awaitingApproval"];
 /** Copy and Reply under a finished answer. An older answer shows them on hover or focus. */
 export function AnswerActions(props: { row: HistoryEntry; newest?: boolean; reply?: () => void }) {
   const settled = () => !props.row.partial && !working.includes(props.row.state ?? "");
+  // The chat cuts touch areas at its left edge, so on touch they reach further right.
   return (
     <Show when={settled()}>
       <div
         role="group"
         aria-label="Answer actions"
-        class={`flex w-fit select-none gap-1 text-muted-foreground transition-opacity ${props.newest ? "" : "[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-within:opacity-100"}`}
+        class={`pointer-coarse:[&>button]:after:left-[calc(50%+8px)] flex w-fit select-none gap-1 text-muted-foreground transition-opacity ${props.newest ? "" : "[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-within:opacity-100"}`}
       >
         <CopyButton text={props.row.answer?.join("") ?? ""} of="answer" />
         <Show when={props.reply}>
@@ -126,7 +127,7 @@ export function answerReplies(
           <div role="group" aria-label="Replying to Coordinator"
             class="hit-dense order-first col-span-full flex min-w-0 items-center justify-between gap-1 rounded-lg bg-muted/70 px-1 whitespace-nowrap">
             <QuoteLine label="Replying to Coordinator" excerpt={reply().excerpt} open={(keyboard) => void reveal(reply(), keyboard)} />
-            <IconButton size="icon-xs" label="Cancel reply" icon={Cancel01Icon} disabled={chat.locked()}
+            <IconButton size="icon-xs" class="[--hit-width:44px] pointer-coarse:ml-2" label="Cancel reply" icon={Cancel01Icon} disabled={chat.locked()}
               onClick={() => { cancel(); chat.focus(); }} />
           </div>
         )}
