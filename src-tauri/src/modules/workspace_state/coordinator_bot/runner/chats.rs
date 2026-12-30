@@ -220,7 +220,12 @@ impl Writer {
         Ok((ChatReply::Located { chat_id }, false))
     }
 
-    pub(super) fn project(&self, reply: &mut ChatReply) -> Result<(), String> {
+    pub(super) fn project(
+        &self,
+        reply: &mut ChatReply,
+        host: &dyn Host,
+        c: &Context,
+    ) -> Result<(), String> {
         let ChatReply::Snapshot {
             snapshot, access, ..
         } = reply
@@ -267,9 +272,19 @@ impl Writer {
         {
             chats.stop_generation = Some(snapshot.change.generation);
         }
+        let cuts = self.owner_interruptions(&routes, id)?;
+        if let Some(cut) = cuts.first().filter(|_| chats.stop_generation.is_some()) {
+            let end = ChatAction::EndReply {
+                turn: cut.turn.clone(),
+                seq: cut.seq,
+                generation: snapshot.change.generation,
+            };
+            if host.current(c, &end) && host.wait_access(c, snapshot.engine, &end) {
+                chats.end_generation = chats.stop_generation;
+            }
+        }
         chats.interruptions = Some(
-            self.owner_interruptions(&routes, id)?
-                .into_iter()
+            cuts.into_iter()
                 .map(|cut| (cut.turn, cut.seq, cut.reason))
                 .collect(),
         );

@@ -245,7 +245,7 @@ export function useConversation(
   const canEnd = () =>
     active() &&
     writable() &&
-    snapshot()?.chats?.stopGeneration &&
+    snapshot()?.chats?.endGeneration === snapshot()?.change.generation &&
     access()?.rights.stop &&
     access()?.rights.manage &&
     access()?.rights.send;

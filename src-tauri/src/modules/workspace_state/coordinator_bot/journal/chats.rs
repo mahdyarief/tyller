@@ -390,6 +390,7 @@ impl Routes {
             notices: vec![],
             interruptions: None,
             stop_generation: None,
+            end_generation: None,
             current: chat.into(),
             home: self.home.clone(),
             revision: self.revision,

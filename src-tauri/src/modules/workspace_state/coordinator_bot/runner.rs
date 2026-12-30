@@ -101,7 +101,7 @@ impl Writer {
                     ChatAction::Updates { cursor } => Some(cursor.as_str()),
                     _ => None,
                 };
-                self.project(&mut reply)?;
+                self.project(&mut reply, host, &c)?;
                 self.windows.encode(&mut reply, since);
                 return Ok((reply, false));
             }

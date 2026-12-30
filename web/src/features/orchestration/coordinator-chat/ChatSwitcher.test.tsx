@@ -508,14 +508,62 @@ it("permits an explicit end with a missing launcher only after queue cancellatio
   const list = chats(base);
   list.interruptions = [["cut", 18, "effect_uncertain"]];
   list.stopGeneration = 2;
+  list.endGeneration = 2;
   list.items[0].pending = ["queued"];
   list.items[0].queued = 1;
   data.snapshot.chats = list;
   data.snapshot.available = false;
   data.access.ready = false;
-  data.access.rights.manage = true;
-  data.access.rights.stop = true;
+  data.access.agents = data.access.agents.map((agent) => ({
+    ...agent,
+    available: agent.id === "claude",
+    reason: agent.id === "claude" ? null : "launcherUnavailable",
+  }));
   api.request.mockImplementation(async ({ action }: ChatRequest) => {
+    if (action.kind === "listModels")
+      return {
+        kind: "models",
+        engine: action.engine,
+        remembered: null,
+        reason: null,
+        models: [],
+      };
+    if (action.kind === "setChoice")
+      return {
+        kind: "preview",
+        cursor: 20,
+        model: null,
+        review: "approved",
+        full: "private",
+        without_notes: "history",
+        empty: "notes",
+        empty_without_memory: "",
+      };
+    if (action.kind === "sendMessage")
+      return { kind: "accepted", turn: "new", request: action.request };
+    if (action.kind === "endReply" || action.kind === "confirmEngine") {
+      const switched = action.kind === "confirmEngine";
+      data = {
+        ...data,
+        access: {
+          ...data.access,
+          active: { agentId: switched ? "claude" : "codex", modelId: null },
+          ready: switched,
+        },
+        snapshot: {
+          ...data.snapshot,
+          chats: chats(base),
+          change: {
+            activationEpoch: 4,
+            revision: switched ? 21 : 20,
+            generation: switched ? 3 : 2,
+          },
+          available: switched,
+          engine: switched ? "claude" : "codex",
+        },
+      };
+      return { kind: "changed", change: data.snapshot.change };
+    }
     if (action.kind === "stop") {
       data = {
         ...data,
@@ -546,6 +594,43 @@ it("permits an explicit end with a missing launcher only after queue cancellatio
     { kind: "stop", turn: "queued", generation: 2 },
     { kind: "endReply", turn: "cut", seq: 18, generation: 2 },
   ]);
+  await waitFor(() => expect(screen.queryByText("End reply #18…")).toBeNull());
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByText("Codex · CLI default"));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^Agent Claude Code/ }),
+  );
+  fireEvent.click(await screen.findByText("Review context"));
+  fireEvent.click(await screen.findByText("Show context"));
+  await screen.findByText("private");
+  fireEvent.click(await screen.findByLabelText("Start without prior context"));
+  await screen.findByText("notes");
+  fireEvent.click(screen.getByLabelText("Include memory"));
+  await screen.findByText("No previous context.");
+  fireEvent.click(screen.getByText("Confirm switch"));
+  await screen.findByText("Claude Code · CLI default");
+  type("new message only");
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(
+      api.request.mock.calls
+        .map(([r]) => r.action)
+        .filter((a) => a.kind === "confirmEngine" || a.kind === "sendMessage"),
+    ).toEqual([
+      {
+        kind: "confirmEngine",
+        engine: "claude",
+        generation: 2,
+        review: "approved",
+        sharing: "emptyWithoutMemory",
+      },
+      expect.objectContaining({
+        kind: "sendMessage",
+        generation: 3,
+        text: "new message only",
+      }),
+    ]),
+  );
 });
 it.each(["manage", "send", "stop"] as const)(
   "requires %s permission to end a reply",
@@ -555,8 +640,9 @@ it.each(["manage", "send", "stop"] as const)(
       ...chats(base),
       interruptions: [["cut", 18, "manual"]],
       stopGeneration: 2,
+      endGeneration: 2,
     };
-    data.access.rights[right] = false;
+    data.access.rights = { ...data.access.rights, [right]: false };
     api.request.mockResolvedValue(data);
     mount();
     await screen.findByText("Left history");
