@@ -167,7 +167,7 @@ function Conversation(props: CoordinatorChatProps) {
       if (epoch === scope.activationEpoch && (revision !== current?.revision || generation !== current?.generation)) refresh();
     },
   );
-  // Saving Space permissions changes readiness without adding chat records.
+  // Space access can change without a chat record.
   createEffect(() => [props.session?.catalog?.()?.mcp, props.session?.catalog?.()?.access] as const, ([mcp, mode], old) => {
     if (old && (mcp !== old[0] || mode !== old[1])) refresh();
   });
@@ -282,7 +282,14 @@ function Conversation(props: CoordinatorChatProps) {
     writable: () => !!(active() && writable() && (access()?.rights.manage ?? !remote))});
   const questions = ownerQuestions(scope, () => props.session, displayed, () => log, () => !active() || !writable() || !snapshot()?.canAssign);
   let searchTrigger!: HTMLSpanElement, picker: HTMLButtonElement | undefined;
-  const around = () => ({ session: props.session, wake: wake(), canAct: active() && canSend(), request, refresh, ready: snapshot() });
+  const around = () => ({
+    session: props.session,
+    wake: wake(),
+    canAct: active() && canSend(),
+    request,
+    refresh,
+    ready: snapshot(),
+  });
   const phone = () => window.matchMedia?.("(max-width: 639px)")?.matches;
   createEffect(createMemo(() => canSend() && snapshot()?.available && (props.focused ?? 1)), (focus) => {
     if (focus) queueMicrotask(() => composer?.focus({ preventScroll: true }));

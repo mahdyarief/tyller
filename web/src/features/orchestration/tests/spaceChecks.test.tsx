@@ -371,3 +371,44 @@ it("never reports success for an unrelated response or exposes a transport error
   await screen.findByText(/choose a new deadline/);
   expect(screen.queryByText(/private details|Wait saved/)).toBeNull();
 });
+it("keeps the chosen task across reordering and requires a new choice if it disappears", async () => {
+  const next = { ...task, id: 6, title: "Next" };
+  const [tasks, update] = createSignal([task]);
+  const request = vi.fn().mockResolvedValue({ kind: "changed" });
+  render(() => (
+    <TaskPullRequest
+      tasks={tasks()}
+      seen={[]}
+      reminders={[]}
+      wake={wake}
+      canAct
+      request={request}
+      refresh={vi.fn()}
+    />
+  ));
+  fireEvent.click(button(/Checks and waits/));
+  await screen.findByRole("button", { name: /Task to watch #5/ });
+  update([next, task]);
+  flush();
+  expect(button(/Task to watch #5/)).toBeTruthy();
+  update([next]);
+  flush();
+  expect(screen.queryByRole("button", { name: /Wait for change/ })).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.keyDown(button(/Task to watch Choose a task/), { key: "Enter" });
+  const option = await screen.findByRole("option", { name: /#6 Next/ });
+  fireEvent.keyDown(option, { key: "Enter" });
+  flush();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Wait for change/ }),
+  );
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: "waitTask",
+        task: 6,
+        trigger: "taskChanged",
+      }),
+    ),
+  );
+});

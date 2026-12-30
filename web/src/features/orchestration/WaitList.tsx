@@ -1,7 +1,7 @@
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
 import { Select } from "@/ui/select";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import type { CheckActions } from "./checkActions";
 import { reminderTime } from "./coordinator-chat/Reminders";
 import { type CheckTask, openTask, type WaitStatus } from "./taskChecks";
@@ -108,11 +108,12 @@ export function WaitSetup(props: {
       label: `#${task.id} ${task.title ?? ""}`.trim(),
     })),
   );
-  const [selected, choose] = createSignal<number>();
-  const selectedId = () =>
-    options().find((o) => o.value === selected())?.value ?? options()[0]?.value;
+  // A snapshot can reorder or remove tasks while the picker is open.
+  const [selected, choose] = createSignal(
+    untrack(() => (options().length === 1 ? options()[0].value : 0)),
+  );
   const task = () =>
-    props.tasks.find((t) => t.id === selectedId() && openTask(t));
+    props.tasks.find((t) => t.id === selected() && openTask(t));
   return (
     <Show when={options().length}>
       <div class="flex flex-wrap items-center gap-2">
@@ -134,7 +135,14 @@ export function WaitSetup(props: {
           <div class="flex flex-wrap items-center gap-2">
             <Select
               label="Task to watch"
-              options={options()}
+              options={
+                task()
+                  ? options()
+                  : [
+                      { value: 0, label: "Choose a task", disabled: true },
+                      ...options(),
+                    ]
+              }
               value={task()?.id ?? 0}
               onChange={choose}
               class="min-w-0 max-w-full grow basis-40 pointer-coarse:h-11"
