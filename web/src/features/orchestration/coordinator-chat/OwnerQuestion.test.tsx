@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
-import { flush } from "solid-js";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { WorkerSession } from "../WorkerPanel";
 import type { TaskItem } from "../workerSessionModel";
@@ -211,4 +211,70 @@ it("names an open question in one line that opens its task", () => {
   fireEvent.click(view.getByRole("button", { name: /^Open / }));
   expect(open).toHaveBeenCalledWith(2);
   expect(send).not.toHaveBeenCalled();
+});
+
+const jump = (tasks: () => TaskItem[], open?: (task: number) => void, log?: HTMLElement) =>
+  render(() => {
+    const live = { props: { openChatTask: open }, catalog: () => ({ tasks: tasks() }) } as unknown as WorkerSession;
+    const q = ownerQuestions(scope, () => live, () => [], () => log, () => false);
+    return <q.Jump />;
+  });
+it("shows no chip when nothing asks the owner", () => {
+  const answered = { ...task, decision: { ...task.decision, answer: "Today" } };
+  const view = jump(() => [answered, { ...task, id: 4, status: "in_progress" }], vi.fn());
+  expect(view.queryByRole("button")).toBeNull();
+});
+it("opens the only task that asks with one click", () => {
+  const open = vi.fn();
+  const view = jump(() => [task, { ...task, id: 4, status: "in_progress" }], open);
+  const chip = view.getByRole("button", { name: "Needs you · 1" });
+  expect(chip.getAttribute("aria-haspopup")).toBeNull();
+  fireEvent.click(chip);
+  expect(open.mock.calls).toEqual([[2]]);
+});
+it("lists several, the longest wait first, and goes straight to the last one left", async () => {
+  const open = vi.fn();
+  const [tasks, update] = createSignal<TaskItem[]>([
+    { ...task, id: 2, title: "New", updatedAt: 30 },
+    { ...task, id: 3, title: "Old", updatedAt: 10 },
+    { ...task, id: 4, title: "Busy", status: "in_progress", updatedAt: 1 },
+  ]);
+  const view = jump(tasks, open);
+  fireEvent.click(view.getByRole("button", { name: "Needs you · 2" }));
+  const items = await screen.findAllByRole("menuitem");
+  expect(items.map((item) => item.textContent)).toEqual(["#3Old", "#2New"]);
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.click(items[0]);
+  expect(open.mock.calls).toEqual([[3]]);
+  update((all) => all.filter((item) => item.id !== 3));
+  flush();
+  fireEvent.click(view.getByRole("button", { name: "Needs you · 1" }));
+  expect(open.mock.calls).toEqual([[3], [2]]);
+});
+it("goes to the question in the chat where tasks cannot be opened", () => {
+  const log = document.createElement("div");
+  log.innerHTML = '<section data-owner-question="2" tabindex="-1"></section>';
+  document.body.append(log);
+  const view = jump(() => [task], undefined, log);
+  fireEvent.click(view.getByRole("button", { name: "Needs you · 1" }));
+  expect(document.activeElement).toBe(log.firstElementChild);
+  log.remove();
+});
+it("goes to the next open question of the list after an answer, and to none after the last", async () => {
+  accept();
+  const view = render(() => (
+    <div role="list">
+      {[1, 2, 3].map((id) => <OwnerQuestion inline scope={scope} task={{ ...task, id }} />)}
+    </div>
+  ));
+  const question = (id: number) => view.container.querySelector<HTMLElement>(`[data-owner-question="${id}"]`);
+  const answer = (id: number) => fireEvent.click(question(id)!.querySelector("button")!);
+  answer(2);
+  await waitFor(() => expect(document.activeElement).toBe(question(3)));
+  expect(question(2)).toBeNull();
+  answer(3);
+  await waitFor(() => expect(document.activeElement).toBe(question(1)));
+  answer(1);
+  await waitFor(() => expect(question(1)).toBeNull());
+  expect(document.activeElement).toBe(document.body);
 });

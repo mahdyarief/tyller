@@ -891,6 +891,28 @@ it("reads older closed tasks page by page and keeps them while the list changes"
   expect(view.getByText("5")).toBeTruthy();
 });
 
+it("opens a task that asks the owner at its question, not on a choice", async () => {
+  const scroll = vi.fn();
+  const previous = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = scroll;
+  const task = (id: number, status: "needs_you" | "in_progress") => ({
+    id, title: `Task ${id}`, status, note: "", setBy: "agent" as const, revision: 2, runs: [],
+    decision: status === "needs_you" ? { revision: 2, question: `Which ${id}?`, choices: ["A", "B"], confirm: false } : undefined,
+  });
+  const props = (taskId: number) => ({ key: "here", openRun: { taskId, key: "here" } });
+  const tasks = [task(1, "needs_you"), task(2, "needs_you"), task(3, "in_progress")];
+  const first = await mount({ initial: { ...base, tasks }, props: props(2) });
+  await waitFor(() => expect(document.activeElement).toBe(first.view.container.querySelector('[data-owner-question="2"]')));
+  expect(document.activeElement?.textContent).toContain("Which 2?");
+  expect(scroll.mock.contexts.at(-1)).toBe(document.activeElement);
+  cleanup();
+  const second = await mount({ initial: { ...base, tasks }, props: props(3) });
+  await settle();
+  expect(second.view.container.contains(document.activeElement)).toBe(false);
+  expect(scroll).toHaveBeenLastCalledWith({ block: "nearest" });
+  Element.prototype.scrollIntoView = previous;
+});
+
 it("reads older pages until the task that was opened elsewhere is there", async () => {
   const done = (id: number, title: string) => ({
     id, title, status: "done" as const, note: "", setBy: "person" as const,

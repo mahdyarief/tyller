@@ -1,4 +1,5 @@
 import { createEffect, untrack } from "solid-js";
+import { showQuestion, waiting } from "./coordinator-chat/OwnerQuestion";
 import type { createTaskListState } from "./taskListState";
 import { GROUPS } from "./taskListState";
 
@@ -127,11 +128,12 @@ export function maintainTaskOrder(taskState: ReturnType<typeof createTaskListSta
       if (status === "done" || status === "canceled") setClosedOpen(true);
       if (status === "planned") taskState.setPlannedLimit(liveTasks().length);
       setOpened((previous) => new Set(previous).add(id));
-      setTimeout(() =>
-        taskState.listRef
-          ?.querySelector(`[data-task-id="${id}"]`)
-          ?.scrollIntoView?.({ block: "nearest" }),
-      );
+      const asks = waiting(found.task);
+      setTimeout(() => {
+        const row = taskState.listRef?.querySelector(`[data-task-id="${id}"]`);
+        row?.scrollIntoView?.({ block: asks ? "start" : "nearest" });
+        if (asks) showQuestion(row?.querySelector<HTMLElement>("[data-owner-question]"));
+      });
     },
   );
 }

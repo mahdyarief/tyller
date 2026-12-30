@@ -1,4 +1,6 @@
 import { Button } from "@/ui/button";
+import { MenuItem } from "@/ui/menu-items";
+import { DropdownMenu } from "@/ui/menu-popup";
 import { createMemo, createSignal, For, Loading, lazy, Show } from "solid-js";
 import type { RulesPlace } from "../rules";
 import type { WorkerSession } from "../WorkerPanel";
@@ -16,6 +18,12 @@ const ROW = "h-auto min-h-7 w-full justify-start whitespace-normal rounded-none 
 type Scope = Parameters<typeof chatRequest>[0];
 export const waiting = (t: TaskItem) =>
   t.status === "needs_you" && !!t.decision && !t.decision.answer;
+
+/** Focuses the question, not a choice: a held Enter must not answer it. */
+export function showQuestion(question?: HTMLElement | null) {
+  question?.scrollIntoView?.({ block: "nearest" });
+  question?.focus({ preventScroll: true });
+}
 
 export function OwnerQuestion(props: {
   task: TaskItem;
@@ -40,6 +48,7 @@ function Answer(props: {
 }) {
   const [field, open] = createSignal<"" | "changes" | "other">("");
   let choices: HTMLDivElement | undefined;
+  let section: HTMLElement | undefined;
   const [busy, sending] = createSignal(false);
   const [error, fail] = createSignal("");
   const [sent, accepted] = createSignal("");
@@ -71,7 +80,11 @@ function Answer(props: {
     });
     // The host also settles some choices alone, without a turn.
     if (result.kind !== "changed" && (close || result.kind !== "accepted")) throw Error();
+    // In the task list the next open question follows, else the first one.
+    const asked = [...(section?.closest('[role="list"]')?.querySelectorAll<HTMLElement>("[data-owner-question]") ?? [])];
+    const next = asked[asked.indexOf(section!) + 1] ?? asked[0];
     accepted(text);
+    if (next !== section) showQuestion(next);
   }
   async function send(value: string, close = false) {
     if (pending || disabled()) return;
@@ -92,7 +105,9 @@ function Answer(props: {
       fallback={<p class="truncate text-koma-dim">You · {sent()}</p>}
     >
       <section
+        ref={section}
         data-owner-question={props.task.id}
+        tabindex={-1}
         aria-label="Needs you"
         class={`owner-question flex flex-col ${props.inline ? "" : "rounded-xl border border-koma-border bg-card p-3"}`}
       >
@@ -190,28 +205,55 @@ export function ownerQuestions(
     );
     return open().filter((t) => !seen.has(`${t.id}/${t.decision?.revision}`));
   });
-  let next = 0;
+  // The longest wait first, as in the Needs you column of the Board.
+  const oldest = createMemo(() =>
+    [...open()].sort((a, b) => (a.updatedAt ?? a.createdAt ?? 0) - (b.updatedAt ?? b.createdAt ?? 0) || a.id - b.id),
+  );
+  const show = (task: TaskItem) => {
+    const openTask = session()?.props?.openChatTask;
+    if (openTask) openTask(task.id);
+    else showQuestion(log()?.querySelector(`[data-owner-question="${task.id}"]`));
+  };
   function Jump() {
+    const label = () => `Needs you · ${open().length}`;
+    const tone = "text-amber-800 dark:text-amber-300 max-sm:min-h-11";
     return (
       <Show when={open().length}>
-        <Button
-          variant="ghost"
-          class="text-amber-800 dark:text-amber-300 max-sm:min-h-11"
-          onClick={() => {
-            const cards = log()?.querySelectorAll<HTMLElement>(
-              "[data-owner-question]",
-            );
-            if (cards?.length) {
-              const card = cards[next++ % cards.length];
-              card.scrollIntoView({ block: "center" });
-              card
-                .querySelector<HTMLElement>("button,textarea")
-                ?.focus({ preventScroll: true });
-            }
-          }}
+        <Show
+          when={open().length > 1}
+          fallback={<Button variant="ghost" class={tone} onClick={() => show(open()[0])}>{label()}</Button>}
         >
-          Needs you · {open().length}
-        </Button>
+          <DropdownMenu
+            label="Needs you"
+            align="end"
+            class="w-max max-w-[min(22rem,calc(100vw-1rem))]"
+            trigger={({ id, triggerId, open: shown, toggle, onKeyDown }) => (
+              <Button
+                id={triggerId}
+                variant="ghost"
+                class={tone}
+                aria-haspopup="menu"
+                aria-expanded={shown() ? "true" : "false"}
+                aria-controls={shown() ? id : undefined}
+                onClick={toggle}
+                onKeyDown={onKeyDown}
+              >
+                {label()}
+              </Button>
+            )}
+          >
+            {() => (
+              <For each={oldest()} keyed={(task) => task.id}>
+                {(task) => (
+                  <MenuItem class="pointer-coarse:min-h-11" title={task().title} onSelect={() => show(task())}>
+                    <span class="shrink-0 text-koma-dim">#{task().id}</span>
+                    <span class="truncate">{task().title}</span>
+                  </MenuItem>
+                )}
+              </For>
+            )}
+          </DropdownMenu>
+        </Show>
       </Show>
     );
   }
