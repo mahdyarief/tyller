@@ -1,6 +1,7 @@
 import type { ChatAction } from "@/core/bindings";
 import { isRemoteWorkspace } from "@/core/remoteWorkspace";
 import { Button } from "@/ui/button";
+import { Disclosure } from "@/ui/disclosure";
 import { ImageFilePicker } from "@/ui/image-file-picker";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { DecisionSlot } from "./ApprovalBar";
@@ -242,10 +243,9 @@ function Conversation(props: CoordinatorChatProps & {
                     Open continuing chat
                   </Button>
                   <Show when={draft()}>
-                    <details class="w-full">
-                      <summary class="cursor-pointer py-3">Unsent draft · select text to copy</summary>
+                    <Disclosure class="w-full" summaryClass="min-h-11" summary="Unsent draft · select text to copy">
                       <p class="whitespace-pre-wrap break-words select-text">{draft()}</p>
-                    </details>
+                    </Disclosure>
                   </Show>
                 </div>
               )}

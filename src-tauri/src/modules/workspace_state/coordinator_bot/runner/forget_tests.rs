@@ -388,7 +388,10 @@ fn recall_retains_first_and_last_of_101_removals() {
     for i in 1..=notes.len() {
         save(&mut w, &h, p, &notes[i..].join("\n"));
     }
-    eprintln!("101 memory removals with persistence: {:?}", writes.elapsed());
+    eprintln!(
+        "101 memory removals with persistence: {:?}",
+        writes.elapsed()
+    );
     assert!(!memory_bytes(p).contains("lilac"));
     drop(w);
     let mut w = reopen(p);

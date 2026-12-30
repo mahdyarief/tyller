@@ -29,7 +29,10 @@ function create(scope: Scope, remote: boolean, key: string, about?: string) {
     scope.activationEpoch,
     remote,
     () => entries.length,
-    about ?? (scope.chatId && scope.chatId !== "base" ? `chat/${scope.chatId}` : undefined),
+    about ??
+      (scope.chatId && scope.chatId !== "base"
+        ? `chat/${scope.chatId}`
+        : undefined),
   );
   let field: HTMLTextAreaElement | undefined;
   let edit = text.edit;
@@ -248,7 +251,7 @@ export function messageDraft(scope: Scope, remote: boolean, about?: string) {
   const key = JSON.stringify([
     scope.spaceId,
     scope.activationEpoch,
-    about ? undefined : scope.chatId ?? "base",
+    about ? undefined : (scope.chatId ?? "base"),
     remote,
     remote ? remoteContextKey() : "",
     about,

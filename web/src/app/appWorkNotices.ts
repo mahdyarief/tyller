@@ -7,8 +7,10 @@ import {
 } from "@/core/commands";
 import { createWorkAlerts } from "@/features/agents/workAlerts";
 import { questionRevision, workNotices } from "@/features/agents/workNotices";
-import { openTurn } from "@/features/orchestration/coordinator-chat/chatNavigation";
-import { isCoordinator } from "@/features/orchestration/coordinatorTab";
+import {
+  isCoordinator,
+  openTurn,
+} from "@/features/orchestration/coordinatorTab";
 import {
   createEffect,
   createMemo,

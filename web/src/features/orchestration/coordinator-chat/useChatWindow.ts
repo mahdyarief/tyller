@@ -22,7 +22,10 @@ import { historySearch } from "./Search";
 
 type Snapshot = ChatSnapshot_Serialize;
 export function useChatWindow(
-  props: { session?: WorkerSession; select: (id: string, automatic?: boolean) => void },
+  props: {
+    session?: WorkerSession;
+    select: (id: string, automatic?: boolean) => void;
+  },
   scope: Scope,
   remote: boolean,
   media: ImageDraft,

@@ -1,12 +1,11 @@
 import { Disclosure } from "@/ui/disclosure";
-import { For, Loading, lazy, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { agentName } from "./AgentSelect";
+import { ChatMarkdown } from "./coordinator-chat/ChatMarkdown";
 import { PathText } from "./PathText";
 import { conversationLabel, formatTaskTime, type TaskRowData, type taskAttempts } from "./TaskRowModel";
 import { OpenFileButton } from "./WorkerHandoff";
 import type { WorkerSession } from "./WorkerPanel";
-
-const ChatMarkdown = lazy(async () => ({ default: (await import("./coordinator-chat/ChatMarkdown")).ChatMarkdown }));
 
 /** What a closed card says of its attempts when it has no reason to show. */
 export function AttemptContext(props: { attempts: ReturnType<typeof taskAttempts> }) {
@@ -30,11 +29,7 @@ export function AttemptOutput(props: { session: WorkerSession; item: TaskRowData
   return (
     <>
       <Show when={props.report}>
-        {(text) => (
-          <Loading fallback={<p class="whitespace-pre-wrap break-words">{text()}</p>}>
-            <ChatMarkdown text={text()} />
-          </Loading>
-        )}
+        {(text) => <ChatMarkdown text={text()} />}
       </Show>
       <Show when={props.item.artifact}>
         {(path) => (

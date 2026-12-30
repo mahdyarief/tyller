@@ -140,12 +140,20 @@ fn grouped_handoff_delivers_once_and_forget_filters_the_bound_turn_after_restart
             .page
             .records
             .iter()
-            .filter(|r| {
-                r.request.as_ref() == Some(&request) && matches!(r.item, ChatItem::User { .. })
-            })
+            .filter(|r| r.request.as_ref() == Some(&request))
             .collect();
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].turn.as_ref(), Some(&turn));
+        // One durable admission writes the owner's message and its queue state together.
+        assert_eq!(records.len(), 2);
+        assert!(records.iter().all(|r| r.turn.as_ref() == Some(&turn)));
+        assert!(matches!(records[0].item, ChatItem::User { .. }));
+        assert!(matches!(
+            records[1].item,
+            ChatItem::Turn {
+                state: TurnState::Queued,
+                ..
+            }
+        ));
+        assert_eq!(records[1].seq, records[0].seq + 1);
         assert_eq!(
             target
                 .page

@@ -10,8 +10,8 @@ import {
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CoordinatorChat } from "../CoordinatorChat";
+import { openTurn } from "../coordinatorTab";
 import type { WorkerSession } from "../WorkerPanel";
-import { openTurn } from "./chatNavigation";
 import { locateMessage } from "./chatRequest";
 import { record, reply } from "./fixtures";
 
@@ -345,4 +345,42 @@ it("uses the last bell selection even if two locators return in reverse order", 
   expect(screen.queryByDisplayValue("local draft")).toBeNull();
   await select(1);
   expect(screen.getByDisplayValue("local draft")).toBeTruthy();
+});
+
+it("keeps an archived unsent draft copyable behind a disclosure without sending or moving it", async () => {
+  let moved = false;
+  api.request.mockImplementation(async ({ chatId, action }: ChatRequest) => {
+    if (action.kind === "handoffChat") {
+      moved = true;
+      return { kind: "located", chatId: side };
+    }
+    const value = read(chatId ?? base);
+    if (moved && value.snapshot.chats) {
+      value.snapshot.chats.home = side;
+      value.snapshot.chats.items[0].archived = true;
+      value.snapshot.chats.items[0].target = side;
+      value.snapshot.readOnly = chatId === base;
+    }
+    return value;
+  });
+  mount();
+  await screen.findByText("Left history");
+  type("copy this later");
+  await menu();
+  fireEvent.click(await screen.findByText("Hand off and archive…"));
+  fireEvent.click(await screen.findByText("Move to Chat 2"));
+  await screen.findByText("Right history");
+  expect(screen.queryByDisplayValue("copy this later")).toBeNull();
+  await select(1);
+  const summary = (await screen.findByText(/Unsent draft/)).closest("summary");
+  if (!summary) throw new Error("Missing draft disclosure");
+  expect(summary.parentElement?.hasAttribute("open")).toBe(false);
+  fireEvent.click(summary);
+  expect(summary.parentElement?.hasAttribute("open")).toBe(true);
+  expect(await screen.findByText("copy this later")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open continuing chat" }));
+  await screen.findByText("Right history");
+  expect(
+    api.request.mock.calls.some(([r]) => r.action.kind === "sendMessage"),
+  ).toBe(false);
 });

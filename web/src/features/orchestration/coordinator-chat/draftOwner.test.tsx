@@ -172,9 +172,16 @@ it("keeps written and selected row answers with just one paired device and grant
   const about = "answer/1/2/format@100";
   const slot = () => drafts(true).slot(scope, about);
   const saved = slot();
-  const value = JSON.stringify({ selected: ["CSV"], text: "Name", other: true });
+  const value = JSON.stringify({
+    selected: ["CSV"],
+    text: "Name",
+    other: true,
+  });
   saved.save(value);
-  for (const [device, grant] of [["b", "1"], ["a", "2"]]) {
+  for (const [device, grant] of [
+    ["b", "1"],
+    ["a", "2"],
+  ]) {
     pair(device, grant, "d");
     expect(slot().initial).toBe("");
     saved.save("Lost access");

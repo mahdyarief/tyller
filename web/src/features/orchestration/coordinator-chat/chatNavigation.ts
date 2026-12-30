@@ -1,18 +1,6 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
+import { type Place, pendingTurn, publishTurn } from "../coordinatorTab";
 import { chatRequest } from "./chatRequest";
-
-type Place = { spaceId: string; activationEpoch: number };
-type Destination = Place & { revision: number; until: number };
-const [target, publish] = createSignal<Destination>();
-
-// The tab may already be open, or it may mount after the bell click.
-export function openTurn({
-  spaceId,
-  activationEpoch,
-  revision,
-}: Place & { revision: number }) {
-  publish({ spaceId, activationEpoch, revision, until: Date.now() + 10000 });
-}
 
 export function chatSelection(place: Place) {
   const [id, setId] = createSignal<string>();
@@ -32,7 +20,7 @@ export function chatSelection(place: Place) {
   onCleanup(() => {
     serial++;
   });
-  createEffect(target, (row) => {
+  createEffect(pendingTurn, (row) => {
     if (
       !row ||
       row.until < Date.now() ||
@@ -40,7 +28,7 @@ export function chatSelection(place: Place) {
       place.activationEpoch !== row.activationEpoch
     )
       return;
-    publish(undefined);
+    publishTurn(undefined);
     if (!row.revision) return;
     const key = ++serial;
     void chatRequest(row, { kind: "locateTurn", seq: row.revision })

@@ -82,7 +82,8 @@ const ERROR_TEXT: Record<string, string> = {
   worker_running:
     "A worker is still running on this task. Stop the worker first.",
   note_required: "Write a note before choosing Needs you.",
-  owner_answer_pending: "Open the task and answer the remaining questions first.",
+  owner_answer_pending:
+    "Open the task and answer the remaining questions first.",
   frontend_not_ready: "Tyller is still loading. Try again in a moment.",
   frontend_unavailable: "Tyller is not reachable right now. Try again.",
   frontend_error: "Tyller could not show that. Try again.",

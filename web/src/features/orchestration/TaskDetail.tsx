@@ -1,16 +1,15 @@
 import { Button } from "@/ui/button";
 import { Disclosure } from "@/ui/disclosure";
-import { createEffect, createSignal, For, Loading, lazy, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { AttemptOutput, EarlierAttempts } from "./AttemptContext";
 import { approvalPlan, waiting } from "./coordinator-chat/OwnerQuestion";
+import TaskActivity from "./TaskActivity";
 import { PlanFold } from "./TaskFlow";
 import { TaskParts } from "./TaskParts";
 import { formatTaskTime } from "./TaskRowModel";
 import type { createTaskItemRow } from "./taskItemRowState";
 import WorkerHandoff from "./WorkerHandoff";
 import type { TaskItem } from "./WorkerPanel";
-
-const TaskActivity = lazy(() => import("./TaskActivity"));
 
 type Row = { row: ReturnType<typeof createTaskItemRow> };
 const plural = (count: number, word: string) =>
@@ -143,15 +142,13 @@ export function TaskFolds(
           >
             <Show when={activity()}>
               <div class="pl-5">
-                <Loading>
-                  <TaskActivity
-                    task={task()}
-                    session={session}
-                    now={now()}
-                    comment={canComment()}
-                    focus={commenting()}
-                  />
-                </Loading>
+                <TaskActivity
+                  task={task()}
+                  session={session}
+                  now={now()}
+                  comment={canComment()}
+                  focus={commenting()}
+                />
               </div>
             </Show>
           </Disclosure>

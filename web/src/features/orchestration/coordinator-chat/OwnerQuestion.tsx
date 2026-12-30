@@ -7,8 +7,6 @@ import {
   createMemo,
   createSignal,
   For,
-  Loading,
-  lazy,
   onCleanup,
   Show,
   untrack,
@@ -22,10 +20,9 @@ import { chatRequest } from "./chatRequest";
 import type { HistoryEntry } from "./history";
 import { QuestionGroup } from "./QuestionGroup";
 import { questionsLeft } from "./questionRows";
-import type { TaskMessage } from "./TaskComposer";
+import TaskComposer, { type TaskMessage } from "./TaskComposer";
 import { delivery } from "./taskDelivery";
 
-const TaskComposer = lazy(() => import("./TaskComposer"));
 const SELECT_PLAN = "Use the plan buttons to approve or request changes.";
 const GONE = "Question changed or already answered. Check Tasks.";
 const gone = (e: unknown) =>
@@ -278,31 +275,27 @@ function Answer(props: {
           />
         </Show>
         <Show when={typing()}>
-          <Loading>
-            <TaskComposer
-              scope={scope}
-              about={about}
-              createdAt={props.task.createdAt}
-              label={
-                field() === "changes" ? "Requested changes" : "Your answer"
-              }
-              placeholder={
-                field() === "changes"
-                  ? "What should change?"
-                  : "Write your answer"
-              }
-              place={props.place}
-              limit={2048}
-              disabled={props.disabled}
-              focus={!!field()}
-              refused={(e) =>
-                e instanceof Error && e.message === SELECT_PLAN
-                  ? SELECT_PLAN
-                  : gone(e)
-              }
-              send={(message) => answer(message.text, false, message)}
-            />
-          </Loading>
+          <TaskComposer
+            scope={scope}
+            about={about}
+            createdAt={props.task.createdAt}
+            label={field() === "changes" ? "Requested changes" : "Your answer"}
+            placeholder={
+              field() === "changes"
+                ? "What should change?"
+                : "Write your answer"
+            }
+            place={props.place}
+            limit={2048}
+            disabled={props.disabled}
+            focus={!!field()}
+            refused={(e) =>
+              e instanceof Error && e.message === SELECT_PLAN
+                ? SELECT_PLAN
+                : gone(e)
+            }
+            send={(message) => answer(message.text, false, message)}
+          />
           <Show when={field()}>
             <Button
               class="self-start max-sm:min-h-11"
@@ -420,7 +413,9 @@ export function ownerQuestions(
   }
   const card = (task: () => TaskItem) => (
     <Show
-      when={!task().decision?.questions?.length && session()?.props?.openChatTask}
+      when={
+        !task().decision?.questions?.length && session()?.props?.openChatTask
+      }
       fallback={
         <OwnerQuestion scope={scope} task={task()} disabled={disabled()} />
       }
