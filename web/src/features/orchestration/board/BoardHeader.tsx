@@ -66,13 +66,11 @@ export default function BoardHeader(props: {
           <Show when={visible()}>
             <p class="flex min-w-0 flex-wrap items-baseline gap-x-2 tabular-nums">
               <span>
-                {count().running} active{" "}
-                {count().running === 1 ? "run" : "runs"}
+                {`${count().running} active run${count().running === 1 ? "" : "s"}`}
               </span>
               <Show when={count().needsYou}>
                 <span class="font-semibold text-(--board-decision) max-md:sr-only">
-                  {count().needsYou} {count().needsYou === 1 ? "needs" : "need"}{" "}
-                  you
+                  {`${count().needsYou} need${count().needsYou === 1 ? "s" : ""} you`}
                 </span>
               </Show>
               <Show when={updated()}>

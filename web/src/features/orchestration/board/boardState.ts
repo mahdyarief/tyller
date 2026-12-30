@@ -88,13 +88,16 @@ const ATTENTION: Record<Attention, readonly [label: string, tone: string]> = {
   quiet: ["Quiet", "border-dashed border-foreground/50 text-koma-fg"],
 };
 
+const activeRuns = (task: BoardTask) =>
+  task.activeRuns ?? Number(!!task.run?.active);
+
 /** Says Running only while a worker runs. */
 export function cardLabel(
   task: BoardTask,
 ): readonly [label: string, tone: string] {
   if (task.attention && columnOf(task) !== "done")
     return ATTENTION[task.attention] || ATTENTION.asked;
-  if (task.status === "in_progress" && task.run?.active)
+  if (task.status === "in_progress" && activeRuns(task))
     return ["Running", "bg-sidebar-ring/20 text-koma-fg"];
   return [
     statusLabel(task.status),
@@ -129,11 +132,15 @@ export type SpaceCount = { running: number; needsYou: number };
 
 /** A worker that asks still runs, so a task can count twice. */
 export const countTasks = (boards: readonly Shown[]): SpaceCount => {
-  const tasks = boards.flatMap(({ reply }) => reply?.tasks ?? []);
-  return {
-    running: tasks.filter((task) => task.run?.active).length,
-    needsYou: tasks.filter((task) => columnOf(task) === "needs_you").length,
-  };
+  let running = 0;
+  let needsYou = 0;
+  for (const { reply } of boards) {
+    for (const task of reply?.tasks ?? []) {
+      running += activeRuns(task);
+      if (columnOf(task) === "needs_you") needsYou++;
+    }
+  }
+  return { running, needsYou };
 };
 
 export type Shown = Pick<SpaceBoard, "space" | "reply" | "problem" | "readAt">;
@@ -246,7 +253,7 @@ export const suggestTasks = (boards: readonly Shown[], now: number) =>
           space: space.spaceId,
           task,
           attention,
-          active: !!task.run?.active,
+          active: !!activeRuns(task),
           evidence: attention === "review" ? task.runs?.at(-1) : task.evidence,
         };
       }),

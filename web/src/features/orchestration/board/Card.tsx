@@ -30,10 +30,11 @@ export default function Card(props: {
     const phase = task().phases?.find((step) => step.now);
     return phase && [phase];
   });
+  const other = () => !run() && !!task().activeRuns;
   const routineWork = () =>
     task().status === "in_progress" &&
     !task().attention &&
-    (run() || currentStep());
+    (run() || other() || currentStep());
   const question = () => {
     const decision = task().decision;
     if (!props.attention || decision?.answer || decision?.closed) return;
@@ -127,6 +128,7 @@ export default function Card(props: {
       >
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <TaskSteps phases={currentStep()} />
+          {other() && "Still running"}
           <Show
             when={
               !props.attention && !routineWork() && task().status !== "done"
@@ -152,6 +154,7 @@ export default function Card(props: {
                 />
                 <span class="min-w-0">
                   {[
+                    other() && "Last run",
                     agent().name,
                     agentName(agent().provider),
                     agent().account,

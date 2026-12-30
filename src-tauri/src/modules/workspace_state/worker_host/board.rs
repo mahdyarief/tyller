@@ -98,6 +98,7 @@ impl Workers {
             return Err("unavailable".into());
         }
         let mut rows = self.task_rows(view, clock());
+        let mut counted = std::collections::HashSet::new();
         for (row, task) in rows.iter_mut().zip(self.tasklists.tasks(space)) {
             let attention = match row["reason"].as_str() {
                 Some(reason) => Some(reason.to_owned()),
@@ -113,7 +114,30 @@ impl Workers {
             fields.map(|row| ["plan", "summary"].map(|key| row.remove(key)));
             let branch = row["checkout"]["branch"].as_str().map(str::to_owned);
             put(row, "branch", branch);
-            if let Some((agent, run)) = task.runs.last().and_then(|id| self.worker_of(id, space)) {
+            let Some(latest) = task.runs.last() else {
+                continue;
+            };
+            // Like run_task, credit a shared ID to the first task only. Keep
+            // the newest run as history even if an older one still works.
+            let before = counted.len();
+            let mut latest_active = false;
+            for id in &task.runs {
+                if self.live.get(id).is_some_and(|run| {
+                    run.space == space
+                        && run.epoch == view.activation_epoch
+                        && !run.hidden
+                        && !run.manual
+                        && !run.taken_over
+                        && !run.complete
+                        && !run.has_reported()
+                        && !run.talk.ended()
+                }) && counted.insert(id)
+                {
+                    latest_active |= id == latest;
+                }
+            }
+            row["activeRuns"] = json!(counted.len() - before);
+            if let Some((agent, run)) = self.worker_of(latest, space, latest_active) {
                 row["agent"] = agent;
                 row["run"] = run;
             }
@@ -209,7 +233,7 @@ impl Workers {
     }
 
     /// Who works, or last worked, on a run of this Space, and how far it is.
-    fn worker_of(&self, id: &str, space: &str) -> Option<(Value, Value)> {
+    fn worker_of(&self, id: &str, space: &str, active: bool) -> Option<(Value, Value)> {
         if let Some(run) = self.live.get(id) {
             if run.hidden || run.space != space {
                 return None;
@@ -223,7 +247,7 @@ impl Workers {
                 "coordinator",
                 self.directed(run).then_some(true),
             );
-            let mut row = json!({"active": true, "startedAt": run.started_at});
+            let mut row = json!({"active": active, "startedAt": run.started_at});
             let reported = Some(run.hands.reported_at).filter(|at| *at > 0);
             put(&mut row, "reportedAt", reported);
             put(&mut row, "progress", progress(run.report.as_ref()));

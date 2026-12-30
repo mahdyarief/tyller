@@ -57,6 +57,8 @@ export type BoardTask = TaskItem & {
   evidence?: string;
   agent?: BoardAgent;
   run?: BoardRun;
+  /** All active assignments on this task. Older hosts only describe the latest. */
+  activeRuns?: number;
   /** A task of the same Space, which may be gone. */
   parentTask?: number;
 };
