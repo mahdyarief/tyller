@@ -1,4 +1,5 @@
 import type { QuestionAnswer_Deserialize } from "@/core/bindings";
+import type { WorkerSession } from "../WorkerPanel";
 import type { TaskItem } from "../workerSessionModel";
 
 export type Selection = Pick<QuestionAnswer_Deserialize, "selected" | "text">;
@@ -13,6 +14,14 @@ export type QuestionRow = {
   allowText: boolean;
   answer?: Selection;
 };
+/** Keep question cards and history scoped to the same conversation. */
+export function tasksForChat(
+  session: WorkerSession | undefined,
+  belongs: (task: number) => boolean,
+) {
+  return session?.catalog?.()?.tasks?.filter((task) => belongs(task.id));
+}
+
 export function questionsLeft(task: TaskItem) {
   return task.decision?.questions?.filter((q) => !q.answer) ?? [];
 }

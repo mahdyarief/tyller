@@ -19,6 +19,7 @@ import { createdMaps } from "./createdMaps";
 import { fetchWindow, mergeWindow } from "./delta";
 import { prepend, rows } from "./history";
 import { latestMessages } from "./JumpToLatest";
+import { tasksForChat } from "./questionRows";
 import { historySearch } from "./Search";
 
 type Snapshot = ChatSnapshot_Serialize;
@@ -65,9 +66,7 @@ export function useChatWindow(
     records: [],
     nextBefore: null,
   });
-  const chatTasks = createMemo(() =>
-    props.session?.catalog?.()?.tasks?.filter((t) => belongs(t.id)),
-  );
+  const chatTasks = createMemo(() => tasksForChat(props.session, belongs));
   const entries = createMemo(() => rows(history().records, chatTasks));
   const [ready, setReady] = createSignal(false);
   const [failed, setFailed] = createSignal(false);

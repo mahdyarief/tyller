@@ -19,7 +19,7 @@ import { AnswerDrafts } from "./AnswerDrafts";
 import { chatRequest } from "./chatRequest";
 import type { HistoryEntry } from "./history";
 import { QuestionGroup } from "./QuestionGroup";
-import { questionsLeft } from "./questionRows";
+import { questionsLeft, tasksForChat } from "./questionRows";
 import TaskComposer, { type TaskMessage } from "./TaskComposer";
 import { delivery } from "./taskDelivery";
 
@@ -332,8 +332,7 @@ export function ownerQuestions(
   disabled: () => boolean,
   belongs: (task: number) => boolean = () => true,
 ) {
-  const tasks = (): TaskItem[] =>
-    (session()?.catalog?.()?.tasks ?? []).filter((t) => belongs(t.id));
+  const tasks = createMemo(() => tasksForChat(session(), belongs) ?? []);
   const open = createMemo(() => tasks().filter(waiting));
   const missing = createMemo(() => {
     const seen = new Set(

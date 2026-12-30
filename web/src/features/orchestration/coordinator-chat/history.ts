@@ -267,7 +267,10 @@ function fits({ version, total, steps, answer }: ReplyShape_Serialize, text: str
 }
 
 // Keep the same DOM key across cumulative text batches and worker retries.
-export function rows(records: RecordItem[], tasks?: () => TaskItem[] | undefined) {
+export function rows(
+  records: RecordItem[],
+  tasks?: () => TaskItem[] | undefined,
+) {
   const groups = new Map<string, HistoryEntry>();
   const result: HistoryEntry[] = [];
   const taskByRun = new Map<string, string>();
@@ -324,11 +327,22 @@ export function rows(records: RecordItem[], tasks?: () => TaskItem[] | undefined
       const ask = question?.ask;
       // Only the host can issue answer/ requests. Re-check this chat's tasks
       // when displayed, including after a handoff or a change of access.
-      if (turn && request?.startsWith("answer/") && (source === "desktop" || source === "browser")) {
+      if (
+        turn &&
+        request?.startsWith("answer/") &&
+        (source === "desktop" || source === "browser")
+      ) {
         const target = question ?? row;
         target.groupAnswer = () => {
-          const task = tasks?.()?.find((t) => request === `answer/${t.id}/${t.decision?.revision}`);
-          if (task && (ask ? task.decision?.question === ask.question : target.user === item.text))
+          const task = tasks?.()?.find(
+            (t) => request === `answer/${t.id}/${t.decision?.revision}`,
+          );
+          if (
+            task &&
+            (ask
+              ? task.decision?.question === ask.question
+              : target.user === item.text)
+          )
             return displayAnswer(task, item.text, true);
         };
       }

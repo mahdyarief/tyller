@@ -8,6 +8,7 @@ import { record } from "./fixtures";
 import { HistoryRow } from "./HistoryRow";
 import { rows } from "./history";
 import { ownerQuestions } from "./OwnerQuestion";
+import { tasksForChat } from "./questionRows";
 
 afterEach(cleanup);
 
@@ -183,4 +184,32 @@ it("keeps all text when a legacy turn groups multiple user records", () => {
   const merged = rows([sent(), extra], () => [task])[0];
   expect(merged.user).toBe(`${raw}Extra`);
   expect(merged.groupAnswer?.()).toBeUndefined();
+});
+
+it("rechecks a historical reply after a handoff or loss of catalog access", () => {
+  const session = {
+    catalog: () => ({ tasks: [task] }),
+  } as unknown as WorkerSession;
+  const [access, setAccess] = createSignal<WorkerSession | undefined>(session);
+  const [owner, setOwner] = createSignal(1);
+  const message = sent();
+  const [row] = rows([message], () =>
+    tasksForChat(access(), (id) => id === owner()),
+  );
+  const view = render(() => <HistoryRow row={row} />);
+  const check = (text: string) => {
+    flush();
+    expect(view.container.textContent).toContain(text);
+    expect(row.user).toBe(raw);
+    expect(row.record).toBe(message);
+  };
+  check(display);
+  setOwner(2);
+  check(raw);
+  setOwner(1);
+  check(display);
+  setAccess(undefined);
+  check(raw);
+  setAccess(session);
+  check(display);
 });
