@@ -445,14 +445,14 @@ export type AgentFocus_Deserialize = {
 	windowFocused: boolean,
 	visibleLeaves: number[],
 	focusedLeaf?: number | null,
-	work?: WorkFocus | null,
+	work?: WorkFocus_Deserialize | null,
 };
 
 export type AgentFocus_Serialize = {
 	windowFocused: boolean,
 	visibleLeaves: number[],
 	focusedLeaf: number | null,
-	work?: WorkFocus | null,
+	work?: WorkFocus_Serialize | null,
 };
 
 export type AgentLaunchCommands = {
@@ -5126,11 +5126,44 @@ export type WakeStatus_Serialize = {
 	canManage: boolean,
 };
 
+/**  A visible request, identified without the question text or its answers. */
+export type WorkDecisionFocus = WorkDecisionFocus_Serialize | WorkDecisionFocus_Deserialize;
+
+/**  A visible request, identified without the question text or its answers. */
+export type WorkDecisionFocus_Deserialize = {
+	spaceId: string,
+	activationEpoch: number,
+	task: number,
+	revision: number,
+	questionRevision?: number | null,
+};
+
+/**  A visible request, identified without the question text or its answers. */
+export type WorkDecisionFocus_Serialize = {
+	spaceId: string,
+	activationEpoch: number,
+	task: number,
+	revision: number,
+	questionRevision?: number | null,
+};
+
 /**  The tasks or Coordinator chat on screen in a desktop window. */
-export type WorkFocus = {
+export type WorkFocus = WorkFocus_Serialize | WorkFocus_Deserialize;
+
+/**  The tasks or Coordinator chat on screen in a desktop window. */
+export type WorkFocus_Deserialize = {
 	spaceId: string,
 	chat: boolean,
 	tasks: boolean,
+	decisions?: WorkDecisionFocus_Deserialize[] | null,
+};
+
+/**  The tasks or Coordinator chat on screen in a desktop window. */
+export type WorkFocus_Serialize = {
+	spaceId: string,
+	chat: boolean,
+	tasks: boolean,
+	decisions?: WorkDecisionFocus_Serialize[] | null,
 };
 
 export type WorkNotice = WorkNotice_Serialize | WorkNotice_Deserialize;

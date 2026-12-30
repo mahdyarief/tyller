@@ -119,15 +119,57 @@ fn apply(app: &AppHandle, space: &str, reads: notices::Reads, since: u64) {
     }
 }
 
+/// A visible request, identified without the question text or its answers.
+#[derive(Deserialize, PartialEq, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkDecisionFocus {
+    space_id: String,
+    activation_epoch: u64,
+    task: u32,
+    revision: u64,
+    #[serde(default)]
+    #[specta(optional)]
+    question_revision: Option<u64>,
+}
+
+impl WorkFocus {
+    fn sees(&self, row: &WorkNotice) -> bool {
+        let Some(task) = row.task else {
+            return self.chat && self.space_id == row.space_id;
+        };
+        if row.group == NotificationGroup::New {
+            return self.tasks && self.space_id == row.space_id;
+        }
+        // A terminal prompt is visible only in the terminal itself.
+        row.leaf_id.is_none()
+            && self
+                .decisions
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .any(|d| {
+                    d.space_id == row.space_id
+                        && d.activation_epoch == row.activation_epoch
+                        && d.task == task
+                        && d.revision == row.revision
+                        && d.question_revision == row.question.as_ref().map(|q| q.revision)
+                })
+    }
+}
+
 pub(super) fn take(
     registry: &mut Registry,
     reads: Vec<WorkRead>,
     enabled: bool,
     clock: &WorkClock,
 ) -> (bool, Vec<WorkNotice>) {
+    let views: Vec<_> = desktop(&registry.windows)
+        .filter(|(_, focus)| focus.window_focused)
+        .filter_map(|(_, focus)| focus.work.as_ref())
+        .collect();
+    let looking = |row: &WorkNotice| views.iter().any(|view| view.sees(row));
     let mut result = (false, Vec::new());
     for read in reads {
-        let looking = registry.looks_at(&read.space, read.part);
         let bell = registry.notifications.get_or_insert_with(Default::default);
         let (changed, news) = bell.read_work(read, looking, enabled, clock);
         result.0 |= changed;
@@ -136,35 +178,25 @@ pub(super) fn take(
     result
 }
 
-/// Opening the chat or the tasks settles what finished there.
+/// Opening a view settles routine results. Only visible decisions are read.
 pub(super) fn saw(bell: &mut NotificationState, view: &WorkFocus) -> bool {
     let chat = view.chat && bell.saw_work(&view.space_id, WorkPart::Chat);
     let tasks = view.tasks && bell.saw_work(&view.space_id, WorkPart::Tasks);
-    chat || tasks
+    let decisions = bell.mark_work_read(|row| {
+        row.task.is_some() && row.group == NotificationGroup::Needs && view.sees(row)
+    });
+    chat || tasks || decisions
+}
+
+/// A paired device handles its own visibility. It cannot mute the desktop.
+fn desktop(windows: &BTreeMap<String, Owner>) -> impl Iterator<Item = (&String, &AgentFocus)> {
+    windows
+        .iter()
+        .filter(|(label, _)| !label.starts_with("remote-"))
+        .filter_map(|(label, owner)| Some((label, owner.focus.as_ref()?)))
 }
 
 impl Registry {
-    fn desktop(&self) -> impl Iterator<Item = (&String, &AgentFocus)> {
-        self.windows
-            .iter()
-            .filter(|(label, _)| !label.starts_with("remote-"))
-            .filter_map(|(label, owner)| Some((label, owner.focus.as_ref()?)))
-    }
-
-    /// Only a desktop window: a device leaves out what it shows itself.
-    fn looks_at(&self, space: &str, part: WorkPart) -> bool {
-        self.desktop().any(|(_, focus)| {
-            focus.window_focused
-                && focus.work.as_ref().is_some_and(|view| {
-                    view.space_id == space
-                        && match part {
-                            WorkPart::Chat => view.chat,
-                            WorkPart::Tasks => view.tasks,
-                        }
-                })
-        })
-    }
-
     /// One alert for one read, in the window the person uses. Without a window
     /// only the bell of the devices has it. A result never interrupts: it waits
     /// in the bell and on its task.
@@ -180,8 +212,8 @@ impl Registry {
         let first = needs()
             .find(|row| row.kind == NotificationKind::Attention)
             .or(needs().next())?;
-        let focused = self.desktop().find(|(_, focus)| focus.window_focused);
-        let (label, _) = focused.or_else(|| self.desktop().next())?;
+        let focused = desktop(&self.windows).find(|(_, focus)| focus.window_focused);
+        let (label, _) = focused.or_else(|| desktop(&self.windows).next())?;
         let focus = NotificationFocus {
             focused: focused.is_some(),
             visible: false,
@@ -195,3 +227,6 @@ impl Registry {
         Some((label.clone(), effect))
     }
 }
+
+#[cfg(test)]
+mod tests;

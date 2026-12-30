@@ -66,6 +66,29 @@ impl WorkNotice {
         self.label = label.to_owned();
     }
 
+    /// A new activation or revision can repeat the same label and run. Upgrade a
+    /// saved legacy sign without replaying an unchanged or dismissed request.
+    fn stamp(&self, sign: String, before: Option<&String>, prior: Option<&Self>) -> (String, bool) {
+        if self.task.is_none() || self.group != NotificationGroup::Needs {
+            return (sign, false);
+        }
+        let question = self.question.as_ref().map(|q| q.revision);
+        let legacy = before == Some(&sign)
+            && prior.is_none_or(|old| {
+                old.activation_epoch == self.activation_epoch
+                    && old.revision == self.revision
+                    && old.question.as_ref().map(|q| q.revision) == question
+            });
+        let question = question.map(|n| n.to_string()).unwrap_or_default();
+        (
+            format!(
+                "task:{}:{}:{question}:{sign}",
+                self.activation_epoch, self.revision
+            ),
+            legacy,
+        )
+    }
+
     fn in_part(&self, space: &str, part: WorkPart) -> bool {
         self.space_id == space && (self.task.is_none()) == (part == WorkPart::Chat)
     }
@@ -120,7 +143,7 @@ impl NotificationState {
     pub fn read_work(
         &mut self,
         read: WorkRead,
-        looking: bool,
+        visible: impl Fn(&WorkNotice) -> bool,
         enabled: bool,
         clock: &WorkClock,
     ) -> (bool, Vec<WorkNotice>) {
@@ -153,17 +176,22 @@ impl NotificationState {
         });
         let mut news = Vec::new();
         for WorkItem { sign, weak, notice } in items {
-            let same = before.get(&notice.id) == Some(&sign);
-            seen.insert(notice.id.clone(), sign);
             let row = old.remove(&notice.id);
-            if let Some(row) = row.as_ref().filter(|row| weak && row.leaf_id.is_some()) {
+            let looking = visible(&notice);
+            let previous = before.get(&notice.id);
+            let (sign, legacy) = notice.stamp(sign, previous, row.as_ref());
+            let same = legacy || previous == Some(&sign);
+            seen.insert(notice.id.clone(), sign);
+            if let Some(row) = row.as_ref().filter(|row| {
+                weak && row.leaf_id.is_some() && row.activation_epoch == notice.activation_epoch
+            }) {
                 self.work.push(row.clone());
                 continue;
             }
             if same {
                 self.work.extend(row.map(|row| WorkNotice {
                     at: row.at,
-                    read: row.read,
+                    read: row.read || looking,
                     ..notice
                 }));
                 continue;
@@ -188,7 +216,11 @@ impl NotificationState {
         self.work.extend(old.into_values().filter(|row| {
             row.leaf_id
                 .and_then(|leaf| panes.get(&leaf))
-                .is_some_and(|task| task.group == NotificationGroup::Needs)
+                .is_some_and(|task| {
+                    task.group == NotificationGroup::Needs
+                        && task.activation_epoch == row.activation_epoch
+                        && task.id == row.id
+                })
         }));
         self.sort_work();
         (
@@ -222,7 +254,11 @@ impl NotificationState {
 
     /// The person opened the chat or the tasks: what finished there is no news.
     pub fn saw_work(&mut self, space: &str, part: WorkPart) -> bool {
-        self.drop_work(|row| row.in_part(space, part) && row.kind != NotificationKind::Attention)
+        self.drop_work(|row| {
+            row.in_part(space, part)
+                && row.kind != NotificationKind::Attention
+                && (part == WorkPart::Chat || row.group == NotificationGroup::New)
+        })
     }
 
     pub fn mute_work(&mut self, muted: bool) -> bool {
