@@ -189,8 +189,8 @@ export function createAppBase(props: AppProps) {
   const prefs = native
     ? (useTopic("settings") as { value?: Settings_Serialize })
     : undefined;
-  // /app/ reads the agent start commands for its launcher and a few terminal
-  // and explorer choices; no other desktop setting applies to the page.
+  // /app/ reads shared choices such as UI zoom from the same topic.
+  // Keep desktop-only preferences out of the browser by default.
   const remotePrefs = remote
     ? (useTopic("settings") as { value?: Settings_Serialize })
     : undefined;

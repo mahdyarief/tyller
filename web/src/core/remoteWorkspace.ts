@@ -42,9 +42,10 @@ export function remoteDraftOwner(context: RemoteContext | null = current) {
     session.label,
     session.tab,
     session.grantEpoch,
-    grant.app,
-    grant.tabs,
-    grant.input,
+    // Missing permissions serialize as null, distinct from an explicit denial.
+    grant?.app,
+    grant?.tabs,
+    grant?.input,
   ]);
 }
 
@@ -68,7 +69,9 @@ export function subscribeRemoteContext(
   listener: (context: RemoteContext | null) => void,
 ): () => void {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /** The ready remote context, or null in the native desktop webview. */
