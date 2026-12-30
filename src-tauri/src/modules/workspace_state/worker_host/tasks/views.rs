@@ -156,7 +156,12 @@ pub(in super::super) fn task_json(
 }
 
 /// The panel gets every phase. An agent gets the one it is in, and the plan while it is open.
-fn add_flow(value: &mut Value, task: &ListTask, flow: &task_list::flow::Flow, agent: bool) {
+pub(in super::super) fn add_flow(
+    value: &mut Value,
+    task: &ListTask,
+    flow: &task_list::flow::Flow,
+    agent: bool,
+) {
     let (steps, now) = flow.progress();
     value["kind"] = json!(flow.kind);
     if agent {

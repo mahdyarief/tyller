@@ -237,3 +237,31 @@ fn a_turn_that_never_ran_gives_its_report_back() {
     k.look(300);
     assert_eq!(k.checks(), [id]);
 }
+
+/// A feature has a report for each part, the review and the tests.
+#[test]
+fn each_phase_has_its_own_three_reviews() {
+    let (_dir, c, mut w, h) = setup(false);
+    let phase = |phase: &str| {
+        *h.tasks.lock().unwrap() = vec![json!({"id":5,"revision":1,"personRevision":0,
+            "title":"Export","status":"waiting","kind":"feature","phase":phase})];
+    };
+    let mut first = true;
+    let mut reviewed = |w: &mut Writer| {
+        event(w, &c, "question", first);
+        first = false;
+        w.delegated(&*h).unwrap();
+        !w.queue.is_empty()
+    };
+    for name in ["execute", "review"] {
+        phase(name);
+        for _ in 0..3 {
+            assert!(reviewed(&mut w), "{name}");
+            w = run(w, &h);
+        }
+        assert!(!reviewed(&mut w), "{name}");
+    }
+    // Going back for a finding is no new phase.
+    phase("execute");
+    assert!(!reviewed(&mut w));
+}

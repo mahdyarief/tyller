@@ -47,7 +47,9 @@ pub(super) fn restrict(
                         // Nobody ever had it, so its check may leave it for later.
                         Some("planned") => run.is_empty(),
                         Some(status) => matches!(status, "done" | "needs_you"),
-                        None => args.get("doneMeans").is_some(),
+                        None => ["doneMeans", "kind", "plan"]
+                            .iter()
+                            .any(|key| args.get(key).is_some()),
                     }
             }
             ReadTool::AgentAssign => args["task"] == *task && args.get("title").is_none(),

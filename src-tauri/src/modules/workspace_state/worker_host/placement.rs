@@ -204,11 +204,12 @@ impl ReviewPlacement {
             if self.implicit_shared {
                 return Err("shared_required".into());
             }
+            // One that reported only waits at its prompt, so a reviewer may follow it.
             if live
                 .talk
                 .checkout
                 .as_ref()
-                .is_some_and(|c| c.task == Some(self.task))
+                .is_some_and(|c| c.task == Some(self.task) && !live.is_free())
             {
                 return Err("worker_still_running".into());
             }
@@ -217,8 +218,9 @@ impl ReviewPlacement {
             return Ok(None);
         };
         if let Some((_, old, stage)) = &plan.previous {
-            if *stage != AssignmentStage::Failed && !host.past(old).is_some_and(|p| p.talk.ended())
-            {
+            let left = host.past(old).is_some_and(|p| p.talk.ended())
+                || host.live.get(old).is_some_and(Live::is_free);
+            if *stage != AssignmentStage::Failed && !left {
                 return Err("worker_still_running".into());
             }
         }

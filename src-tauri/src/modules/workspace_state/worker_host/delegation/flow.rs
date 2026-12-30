@@ -19,8 +19,8 @@ pub(super) fn may_start(
     if !matches!(owner, Owner::Bot(..)) {
         return Ok(());
     }
-    flow::may_start(lists.tasks(space), id, worker, phase(args), team.plan_first)
-        .map_err(tasks::error_code)
+    let list = lists.list(space).ok_or("not_found")?;
+    flow::may_start(list, id, worker, phase(args), team.plan_first).map_err(tasks::error_code)
 }
 
 /// The terminals of those that made the change, when the next worker has to check it.

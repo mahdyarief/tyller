@@ -292,21 +292,27 @@ pub fn authors(tasks: &[Task], id: u32) -> Vec<&str> {
     made.map(|job| job.worker.as_str()).collect()
 }
 
+/// Made before kinds and plans, or part of such a task.
+fn from_before(list: &TaskList, id: u32) -> bool {
+    let parent = || list.task(id)?.parent_task.filter(|parent| *parent < id);
+    list.kinds_from.is_none_or(|first| id < first)
+        || parent().is_some_and(|parent| from_before(list, parent))
+}
+
 /// Whether the Coordinator may start this worker on this task now.
 pub fn may_start(
-    tasks: &[Task],
+    list: &TaskList,
     id: u32,
     worker: &str,
     phase: Option<Phase>,
     plan_first: bool,
 ) -> Result<(), TaskError> {
-    let Some((task, flow)) = root(tasks, id).and_then(|task| Some((task, task.flow.as_ref()?)))
+    let Some((task, flow)) =
+        root(&list.tasks, id).and_then(|task| Some((task, task.flow.as_ref()?)))
     else {
-        // Work from before kinds goes on as it was.
-        let started = tasks
-            .iter()
-            .any(|task| task.id == id && !task.runs.is_empty());
-        return started.then_some(()).ok_or_else(|| {
+        // Work from before kinds, or that the owner started, goes on as it was.
+        let started = list.task(id).is_some_and(|task| !task.runs.is_empty());
+        return (started || from_before(list, id)).then_some(()).ok_or_else(|| {
             error("kind_missing", format!("Nothing started. Say what kind of work this is: feature (also an improvement), fix, risky_fix or question. For task #{id} save kind with task_update, and for a feature its plan too. For new work without a task send kind here"))
         });
     };

@@ -120,6 +120,9 @@ impl Attempts<'_> {
         if task.by_worker {
             row["byWorker"] = json!(true);
         }
+        if let Some(flow) = &task.flow {
+            add_flow(&mut row, task, flow, true);
+        }
         if let Some(attempt) = self.row(task) {
             row["attempt"] = attempt;
         }
@@ -189,6 +192,9 @@ fn fit(rows: &mut [Value], max: usize) {
         if row["note"].is_string() {
             row["note"] = Value::Null;
         }
+        if row["plan"].is_object() {
+            row["plan"] = Value::Null;
+        }
         if row["attempt"]["report"].is_string() {
             row["attempt"]["report"] = Value::Null;
             row["attempt"]["reportCut"] = json!(true);
@@ -214,6 +220,10 @@ fn fit(rows: &mut [Value], max: usize) {
 }
 
 impl TaskLists {
+    pub(in super::super) fn list(&self, space: &str) -> Option<&task_list::TaskList> {
+        self.spaces.get(space).map(|s| &s.list)
+    }
+
     pub(in super::super) fn peek(
         &self,
         space: &str,

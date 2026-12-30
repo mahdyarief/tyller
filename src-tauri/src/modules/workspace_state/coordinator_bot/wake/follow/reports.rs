@@ -22,6 +22,18 @@ fn lost(summary: &str) -> bool {
     parts.next() == Some("exited") && parts.next().is_some_and(|s| s.starts_with(LOST_EVENT))
 }
 
+/// How far a task with phases is, 0 for one without.
+fn step(task: &serde_json::Value) -> u8 {
+    match task["phase"].as_str() {
+        _ if task["kind"].is_null() => 0,
+        Some("plan") => 1,
+        Some("execute") => 2,
+        Some("review") => 3,
+        Some("test") => 4,
+        _ => 5,
+    }
+}
+
 impl Review {
     /// A question for the person was recorded, the task closed or the worker was told
     /// what to do next. Prose and a proposal that still waits are not enough.
@@ -218,6 +230,12 @@ impl Writer {
                 let listed = |id: u32| work.tasks.iter().any(|t| t["id"] == id);
                 for (&id, r) in &mut self.wake.follow.tasks {
                     r.pending &= listed(id);
+                    let row = work.tasks.iter().find(|t| t["id"] == id);
+                    let step = row.map_or(0, step);
+                    if step > r.step {
+                        (r.step, r.count) = (step, 0);
+                        found = true;
+                    }
                 }
                 let asks = self.wake.follow.asks.len();
                 self.wake.follow.asks.retain(|&id, _| listed(id));

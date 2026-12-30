@@ -113,6 +113,11 @@ pub(crate) fn describe(
         Some(w) => w.state.clone(),
         None => "none".into(),
     };
+    let mut text = json!({"id":task.id,"revision":task.revision,"title":task.title,"status":task.status.as_str(),
+        "note":task.note,"doneMeans":task.done_means,"ownerSaid":task.owner_said(),"lastWorker":state});
+    if let Some(flow) = &task.flow {
+        tasks::add_flow(&mut text, task, flow, true);
+    }
     Open {
         task: task.id,
         revision: task.revision,
@@ -127,8 +132,7 @@ pub(crate) fn describe(
         run: task.runs.last().cloned(),
         next,
         report: task.last_report().map(str::to_owned),
-        text: json!({"id":task.id,"revision":task.revision,"title":task.title,"status":task.status.as_str(),
-            "note":task.note,"doneMeans":task.done_means,"ownerSaid":task.owner_said(),"lastWorker":state}),
+        text,
         state,
     }
 }

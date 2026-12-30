@@ -86,7 +86,7 @@ fn failed_reason(code: &str) -> &'static str {
             "This Space is not a Git repository, so a worker cannot get a worktree or a target branch here. Start it again with placement shared."
         }
         "worker_still_running" => {
-            "Another worker of this task is still open. Go on with that one, or stop it first."
+            "Another worker of this task is still open and has not reported done. Wait for its report, then start this one."
         }
         "unknown_agent" => "This agent is turned off in Settings.",
         "unsupported_command" => {

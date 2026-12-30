@@ -26,7 +26,7 @@ fn event(list: &mut TaskList, id: u32, event: WorkerEvent) {
 }
 
 fn start(list: &mut TaskList, worker: &str, phase: Option<Phase>) {
-    may_start(&list.tasks, 1, worker, phase, false).unwrap();
+    may_start(&list, 1, worker, phase, false).unwrap();
     begin(list, 1, worker, worker, phase);
     event(list, 1, WorkerEvent::Started { run: worker.into() });
 }
@@ -64,7 +64,7 @@ fn close(list: &mut TaskList, args: Value) -> Result<Update, TaskError> {
 fn a_feature_moves_only_by_what_happened() {
     let mut list = with(json!({"kind":"feature"}));
     assert_eq!(line(&list), "Plan* Execute Review Test");
-    let refused = may_start(&list.tasks, 1, "oak", None, false).unwrap_err();
+    let refused = may_start(&list, 1, "oak", None, false).unwrap_err();
     assert_eq!(refused.code, "plan_missing");
     assert!(refused.message.contains("goal, parts") && refused.message.contains("#1"));
 
@@ -146,9 +146,9 @@ fn the_author_neither_reviews_nor_tests() {
     let mut list = with(json!({"kind":"feature","plan":plan()}));
     start(&mut list, "oak", None);
     for phase in [Phase::Review, Phase::Test] {
-        let refused = may_start(&list.tasks, 1, "oak", Some(phase), false).unwrap_err();
+        let refused = may_start(&list, 1, "oak", Some(phase), false).unwrap_err();
         assert!(refused.code == "own_work" && refused.message.contains("newWorker true"));
-        may_start(&list.tasks, 1, "ash", Some(phase), false).unwrap();
+        may_start(&list, 1, "ash", Some(phase), false).unwrap();
     }
     assert_eq!(authors(&list.tasks, 1), ["oak"]);
     // A reviewer that is asked again still reviews.
@@ -242,13 +242,11 @@ fn parts_move_the_phases_of_the_task_they_belong_to() {
     create(&mut list, "Export of dates", "", 2).unwrap();
     list.tasks[1].parent_task = Some(1);
     assert_eq!(
-        may_start(&list.tasks, 2, "oak", None, false)
-            .unwrap_err()
-            .code,
+        may_start(&list, 2, "oak", None, false).unwrap_err().code,
         "plan_missing"
     );
     list.tasks[0].flow = merge(&list.tasks[0], &json!({"plan":plan()})).unwrap();
-    may_start(&list.tasks, 2, "oak", None, false).unwrap();
+    may_start(&list, 2, "oak", None, false).unwrap();
     begin(&mut list, 2, "oak", "oak", None);
     event(&mut list, 2, WorkerEvent::Started { run: "oak".into() });
     assert_eq!(authors(&list.tasks, 1), ["oak"]);
@@ -264,7 +262,7 @@ fn parts_move_the_phases_of_the_task_they_belong_to() {
 fn work_from_before_kinds_goes_on_and_new_work_says_its_kind() {
     let mut list = TaskList::new();
     create(&mut list, "Export", "", 1).unwrap();
-    let refused = may_start(&list.tasks, 1, "oak", None, false).unwrap_err();
+    let refused = may_start(&list, 1, "oak", None, false).unwrap_err();
     assert!(refused.code == "kind_missing" && refused.message.contains("task_update"));
     let old: Task = serde_json::from_value(
         json!({"id":1,"title":"Old","status":"in_progress","runs":["r"],
@@ -272,10 +270,41 @@ fn work_from_before_kinds_goes_on_and_new_work_says_its_kind() {
     )
     .unwrap();
     list.tasks[0] = old;
-    may_start(&list.tasks, 1, "oak", Some(Phase::Review), true).unwrap();
+    may_start(&list, 1, "oak", Some(Phase::Review), true).unwrap();
     begin(&mut list, 1, "oak", "oak", None);
     assert!(list.tasks[0].flow.is_none() && !list.tasks[0].phased());
     assert!(close(&mut list, json!({})).unwrap().changed);
+    // Never started, and a part of it made since.
+    list.tasks[0].runs.clear();
+    assert!(
+        may_start(&list, 1, "oak", None, true).is_err(),
+        "made after"
+    );
+    list.kinds_from = Some(2);
+    create(&mut list, "Part", "", 2).unwrap();
+    assert!(may_start(&list, 2, "oak", None, true).is_err());
+    list.tasks[1].parent_task = Some(1);
+    may_start(&list, 2, "oak", None, true).unwrap();
+    may_start(&list, 1, "oak", None, true).unwrap();
+}
+
+#[test]
+fn a_file_from_before_kinds_marks_its_tasks_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("list.json");
+    let mut list = TaskList::new();
+    create(&mut list, "Old", "", 1).unwrap();
+    let mut old = serde_json::to_value(&list).unwrap();
+    old.as_object_mut().unwrap().remove("kindsFrom");
+    std::fs::write(&path, old.to_string()).unwrap();
+    let mut list = load(&path).unwrap();
+    create(&mut list, "New", "", 1).unwrap();
+    std::fs::write(&path, encode_list(&list).unwrap()).unwrap();
+    let list = load(&path).unwrap();
+    assert!(may_start(&list, 1, "oak", None, true).is_ok());
+    let refused = may_start(&list, 2, "oak", None, true).unwrap_err();
+    assert_eq!(refused.code, "kind_missing");
+    assert_eq!(load(&dir.path().join("none")).unwrap().kinds_from, Some(1));
 }
 
 #[test]
@@ -314,8 +343,7 @@ fn the_owner_approves_exactly_this_plan() {
             .unwrap()
             .task
     };
-    let start =
-        |list: &TaskList| may_start(&list.tasks, 1, "oak", None, true).map_err(|e| e.message);
+    let start = |list: &TaskList| may_start(&list, 1, "oak", None, true).map_err(|e| e.message);
     assert!(start(&list).unwrap_err().contains("Save the plan again"));
     let asked = ask(&mut list, json!({"plan":plan()}));
     assert!(asked.pending() && line(&list) == "Plan* Execute Review Test");

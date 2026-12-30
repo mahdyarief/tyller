@@ -1,6 +1,6 @@
 //! What the Coordinator hears when Tyller refuses one of its calls: the reason and
 //! the one thing that goes on from there. Raw host, path and process errors never pass.
-use crate::modules::workspace_state::worker_host::failed_code;
+use crate::modules::workspace_state::worker_host::{failed_code, FLOW_CODES};
 
 /// Tyller writes the text after these codes for an agent.
 const WRITTEN: [&str; 16] = [
@@ -67,7 +67,9 @@ pub(super) fn public_error(reason: String) -> String {
     }
     let head = reason.split(':').next().unwrap_or_default();
     if reason.starts_with("stale_context:{") && reason.len() < 4096
-        || reason.len() > head.len() + 1 && reason.len() < 4096 && WRITTEN.contains(&head)
+        || reason.len() > head.len() + 1
+            && reason.len() < 4096
+            && (WRITTEN.contains(&head) || FLOW_CODES.contains(&head))
     {
         return reason;
     }
@@ -117,6 +119,10 @@ mod tests {
             "review_scope:This turn reviews only task #14.",
         ] {
             assert_eq!(public_error(text.into()), text);
+        }
+        for code in FLOW_CODES {
+            let text = format!("{code}: Nothing started. Save the plan first");
+            assert_eq!(public_error(text.clone()), text);
         }
         for code in [
             "owner_answer_pending",

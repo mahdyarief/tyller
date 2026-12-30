@@ -59,6 +59,10 @@ impl Change {
         if self.status == Some(Status::Done) {
             let note = self.note.as_deref().unwrap_or_default().trim();
             if note.is_empty() {
+                // It closes with a summary, which is then the note.
+                if let Some(flow) = self.flow.as_ref().or(old.flow.as_ref()) {
+                    flow::check(old, flow).map_err(|e| format!("{}: {}", e.code, e.message))?;
+                }
                 return Err("note_required: describe result, checks and gaps".into());
             }
             self.checked = true;

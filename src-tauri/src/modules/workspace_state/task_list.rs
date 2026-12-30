@@ -176,6 +176,10 @@ pub struct TaskList {
     pub forgotten: Vec<String>,
     #[serde(default, skip_serializing_if = "Cleanup::is_default")]
     pub cleanup: Cleanup,
+    /// Tasks below this number are from before kinds and plans. A file from then
+    /// has none, so loading it sets the number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds_from: Option<u32>,
 }
 
 impl Default for TaskList {
@@ -191,6 +195,7 @@ impl TaskList {
             tasks: Vec::new(),
             forgotten: Vec::new(),
             cleanup: Cleanup::default(),
+            kinds_from: Some(1),
         }
     }
 

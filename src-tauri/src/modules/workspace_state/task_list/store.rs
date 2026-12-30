@@ -56,6 +56,7 @@ pub fn load(path: &Path) -> Result<TaskList, Unreadable> {
         .next_id
         .max(highest.saturating_add(1))
         .max(archive::next_free(path));
+    list.kinds_from.get_or_insert(list.next_id);
     Ok(list)
 }
 

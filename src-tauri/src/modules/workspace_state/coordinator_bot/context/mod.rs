@@ -199,7 +199,7 @@ fn brief(task: &Value) -> Value {
         row.retain(|key, _| {
             !matches!(
                 key.as_str(),
-                "attempt" | "note" | "personRevision" | "setBy"
+                "attempt" | "note" | "personRevision" | "plan" | "setBy"
             )
         });
         if !state.is_null() {

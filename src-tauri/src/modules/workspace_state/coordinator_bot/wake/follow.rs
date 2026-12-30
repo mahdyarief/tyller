@@ -39,6 +39,9 @@ struct Review {
     seq: u64,
     run: String,
     count: u32,
+    /// The furthest phase of its task so far. Each new one gets its own reviews.
+    #[serde(default)]
+    step: u8,
     stopped: bool,
     pending: bool,
     terminal: bool,

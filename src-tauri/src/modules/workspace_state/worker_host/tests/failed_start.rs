@@ -252,6 +252,34 @@ fn an_automatic_start_outside_git_shares_the_folder_with_an_open_worker() {
 }
 
 #[test]
+fn the_next_worker_of_a_task_starts_once_the_last_one_reported() {
+    for (state, starts) in [(None, false), (Some("failed"), false), (Some("done"), true)] {
+        let rig = rig();
+        open_worker(&rig);
+        let task = create(&rig);
+        {
+            let mut host = rig.workers.lock().unwrap();
+            let author = host.live.get_mut("other").unwrap();
+            author.report_state = state.map(String::from);
+            author.talk.checkout = Some(
+                serde_json::from_value(json!({"root":"/project","task":task,"path":"/tree",
+                    "dirty":false,"state":"bound"}))
+                .unwrap(),
+            );
+        }
+        let args =
+            json!({"name":"ash","provider":"codex","brief":"Review","requestId":"a","task":task});
+        match run_start(&rig, &admit(&rig, &args)) {
+            AutoResult::Started => assert!(starts, "{state:?}"),
+            AutoResult::Failed(why) => {
+                assert!(!starts && why.contains("Wait for its report"), "{why}")
+            }
+            _ => panic!("{state:?}"),
+        }
+    }
+}
+
+#[test]
 fn a_used_name_never_hides_why_the_first_start_failed() {
     let rig = rig();
     let task = create(&rig);

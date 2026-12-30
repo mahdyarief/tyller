@@ -101,6 +101,20 @@ fn the_panel_and_the_agents_read_the_phases() {
         (&agent["phase"], &agent["kind"]),
         (&json!("execute"), &json!("feature"))
     );
+    let live = HashMap::new();
+    let attempts = tasks::Attempts {
+        seen: HashMap::new(),
+        live: &live,
+        finished: &[],
+    };
+    let row = attempts.describe(&task);
+    assert_eq!(
+        (&row["phase"], &row["kind"]),
+        (&agent["phase"], &agent["kind"])
+    );
+    assert_eq!(row["plan"]["parts"][0]["worker"], "oak");
+    let open = super::super::next_move::describe(&task, None, None, 1);
+    assert_eq!(open.text["phase"], "execute");
     let old = made(json!({}), &team).1;
     let old = tasks::task_json(&old, None, false);
     assert!(old.get("phases").is_none() && old.get("kind").is_none());
@@ -126,4 +140,11 @@ fn the_summary_is_the_note_and_limited_access_needs_a_tester() {
         Some("It opens")
     );
     assert!(close(&limited).unwrap_err().contains("phase test"));
+    // Without a note it hears about the summary, not about a note.
+    let mut change = Change {
+        status: Some(Status::Done),
+        ..Default::default()
+    };
+    let refused = change.coordinator(&task, &json!({})).unwrap_err();
+    assert!(refused.starts_with("phase_open: ") && refused.contains("Send summary"));
 }
