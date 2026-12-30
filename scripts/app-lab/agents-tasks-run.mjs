@@ -1,5 +1,6 @@
 import { seedWorkerProject, watchWorkerScope } from "./lab-common.mjs";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
@@ -100,12 +101,18 @@ exec "$(dirname "$0")/claude" "$@"
         ] } } }));
       }
     }
-    if (["freebuff", "monitor"].includes(this.options.case)) {
+    const asked = {
       // These cases show the paste by hand, so their agent is set to it.
+      freebuff: { freebuff: { brief: { kind: "manual" } } },
+      monitor: { freebuff: { brief: { kind: "manual" } } },
+      // The real program keeps its own permission questions.
+      "brief-real": { claude: { workers: "ask" } },
+    }[this.options.case];
+    if (asked) {
       for (const id of ["io.github.mahdyarief.tyller", BASE_ID]) {
         const data = path.join(this.root, "xdg/data", id);
         fs.mkdirSync(data, { recursive: true });
-        fs.writeFileSync(path.join(data, "tyller-settings.json"), JSON.stringify({ cliAgents: { stored: { overrides: { freebuff: { brief: { kind: "manual" } } } } } }));
+        fs.writeFileSync(path.join(data, "tyller-settings.json"), JSON.stringify({ cliAgents: { stored: { overrides: asked } } }));
       }
     }
     const switches = path.join(this.home, "reach-fake");
@@ -127,6 +134,16 @@ exec "$(dirname "$0")/claude" "$@"
       REACH_FAKE_C: "0",
       REACH_FAKE_SCENARIO: this.options.case,
     };
+    if (this.options.case === "brief-real") {
+      // The real program with the login of this computer. With the folders of this run
+      // it would move its own launcher into them, so it gets none, and no updates.
+      const real = process.env.BRIEF_REAL_CLAUDE || fail("BRIEF_REAL_CLAUDE is the path of the real program");
+      const hook = (event) => [{ hooks: [{ type: "command", command: `"$TYLLER_CLI" hook claude ${event}` }] }];
+      const settings = JSON.stringify({ hooks: Object.fromEntries(["SessionStart", "UserPromptSubmit", "Stop"].map((name) => [name, hook(name)])) });
+      fs.writeFileSync(path.join(this.root, "claude-settings.json"), settings);
+      fs.rmSync(path.join(fakebin, "claude"));
+      fs.writeFileSync(path.join(fakebin, "claude"), `#!/bin/sh\nunset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME\nexport HOME=${JSON.stringify(os.homedir())} DISABLE_AUTOUPDATER=1 DISABLE_INSTALLATION_CHECKS=1\nexec ${JSON.stringify(real)} --setting-sources project --settings ${JSON.stringify(path.join(this.root, "claude-settings.json"))} --model haiku --permission-mode acceptEdits --disallowedTools=Bash "$@"\n`, { mode: 0o755 });
+    }
     if (this.options.case === "install") prepareInstall(this, fakebin);
     if (this.options.case.startsWith("groups-walk")) prepareWalk(this, BASE_ID);
   }

@@ -37,6 +37,7 @@ import { smallFlow } from "./small-flow.mjs";
 import { check, note } from "./lab-common.mjs";
 import { PLAIN_HOST, TMP, parseArgs } from "./agents-tasks-helpers.mjs";
 import { Run } from "./agents-tasks-run.mjs";
+import { briefFlow, briefRealFlow } from "./brief-flow.mjs";
 import { flow } from "./tasks-flow.mjs";
 import { freebuffFlow } from "./freebuff-flow.mjs";
 import { monitorFlow } from "./monitor-flow.mjs";
@@ -53,7 +54,7 @@ try {
   await run.startApp();
   if (["freebuff", "approval", "approval-cli", "approval-space"].includes(options.case)) run.base = run.base.replace("127.0.0.1", PLAIN_HOST);
   await run.openWindows();
-  await ({ freebuff: freebuffFlow, monitor: monitorFlow, names: namesFlow, stopped: stoppedFlow, reuse: reuseFlow, groups: groupsFlow, "groups-walk": walkFlow, "groups-walk-phone": (...all) => walkFlow(...all, { phone: true }), approval: approvalFlow, install: installFlow, small: smallFlow, "approval-cli": (...all) => approvalFlow(...all, { cli: true }), "approval-space": (...all) => approvalFlow(...all, { own: true }) }[options.case] ?? flow)(run, check);
+  await ({ freebuff: freebuffFlow, monitor: monitorFlow, names: namesFlow, stopped: stoppedFlow, reuse: reuseFlow, brief: briefFlow, "brief-real": briefRealFlow, groups: groupsFlow, "groups-walk": walkFlow, "groups-walk-phone": (...all) => walkFlow(...all, { phone: true }), approval: approvalFlow, install: installFlow, small: smallFlow, "approval-cli": (...all) => approvalFlow(...all, { cli: true }), "approval-space": (...all) => approvalFlow(...all, { own: true }) }[options.case] ?? flow)(run, check);
   console.log("ALL PASS");
 } catch (error) {
   console.log(`FAIL case tasks: ${error.message}`);
