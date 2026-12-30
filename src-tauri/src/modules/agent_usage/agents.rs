@@ -64,6 +64,7 @@ pub(super) struct Accounts {
 
 pub(super) const CLAUDE_FOLDER: &str = "CLAUDE_CONFIG_DIR";
 pub(super) const CODEX_FOLDER: &str = "CODEX_HOME";
+pub(super) const CODEX_DATA: &str = "CODEX_SQLITE_HOME";
 /// The help of `agy acp` lists it; the other commands take it too.
 pub(super) const AGY_FOLDER: &str = "--gemini_dir";
 /// Without it the login goes to the keyring, which has one place for all folders.
@@ -150,7 +151,7 @@ static AGENTS: &[Agent] = &[
                 "rules",
             ],
             hooks_file: "hooks.json",
-            data_var: Some("CODEX_SQLITE_HOME"),
+            data_var: Some(CODEX_DATA),
         }),
     },
     Agent {

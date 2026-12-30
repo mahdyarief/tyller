@@ -1,6 +1,7 @@
 //! Two accounts of one provider never show each other's quota.
 
 use super::*;
+use crate::modules::agent_usage::profiles;
 
 const NOW: u64 = 1_700_000_000_000;
 
@@ -209,5 +210,71 @@ fn two_agy_accounts_are_read_from_their_own_folders() {
         assert_eq!(reading.state, AccountState::SignedOut);
         assert!(!reading.note.unwrap().contains("SECRET"));
     }
+    let _ = fs::remove_dir_all(&home);
+}
+
+/// Like the real Codex: it looks for its login in its own folder, and in a
+/// place without databases it first reads every conversation, which is longer
+/// than a reading may take.
+#[cfg(unix)]
+#[test]
+fn a_sign_in_to_an_added_account_leaves_the_default_row_as_it_is() {
+    let home = temp_home("accounts-sign-in");
+    let bin = home.join(".local/bin");
+    write_script(
+        &bin.join("codex"),
+        "own=${CODEX_HOME:-$HOME/.codex}\n\
+         [ \"$1\" = login ] && { echo \"$2 $3\" > \"$own/auth.json\"; exit; }\n\
+         [ -e \"${CODEX_SQLITE_HOME:-$own}/state\" ] || exec sleep 20\n\
+         read -r plan used < \"$own/auth.json\" || plan=\n\
+         while IFS= read -r line; do case \"$line\" in\n\
+         *'\"initialize\"'*) echo '{\"id\":1,\"result\":{}}' ;;\n\
+         *account/read*) [ -n \"$plan\" ] || echo '{\"id\":3,\"result\":{\"account\":null,\"requiresOpenaiAuth\":true}}' ;;\n\
+         *rateLimits/read*) [ -z \"$plan\" ] || echo \"{\\\"id\\\":2,\\\"result\\\":{\\\"rateLimits\\\":{\\\"planType\\\":\\\"$plan\\\",\\\"primary\\\":{\\\"usedPercent\\\":$used,\\\"windowDurationMins\\\":10080}}}}\" ;;\n\
+         esac; done",
+    );
+    write_file(&home.join(".codex/auth.json"), "plus 88\n");
+    write_file(&home.join(".codex/state"), "");
+    let dir = home.join("data");
+    fs::create_dir_all(&dir).unwrap();
+    let (provider, label) = ("codex".to_owned(), "Work".to_owned());
+    profiles::change(&dir, &profiles::Change::Add { provider, label }).unwrap();
+    let list = profiles::Profiles::load(&dir).unwrap();
+    let work = list.of("codex").next().unwrap();
+    let default = Deps {
+        path_env: Some(bin.clone().into()),
+        codex_timeout: Duration::from_secs(4),
+        ..config(&home, "http://127.0.0.1:1/unused")
+    };
+    let added = Deps {
+        account: Some(work.reference.clone()),
+        folder: Some(profiles::ready(&dir, work, Some(&home)).unwrap()),
+        ..default.clone()
+    };
+    let shows = |deps: &Deps, now| {
+        let reading = wait_done(deps, "codex", now);
+        (reading.plan.clone(), used(&reading), reading.note)
+    };
+    let plus = (Some("Plus".to_owned()), Some(88.0), None);
+    assert_eq!(shows(&default, NOW), plus);
+    let signed_out = Some(CODEX_SIGNED_OUT.to_owned());
+    assert_eq!(shows(&added, NOW), (None, None, signed_out));
+
+    // What the person types in the terminal of that account.
+    let login = profiles::login_in(&dir, &home, &work.reference).unwrap();
+    let mut terminal = portable_pty::CommandBuilder::new(bin.join("codex"));
+    login.apply(&mut terminal);
+    let env = terminal.iter_full_env_as_str();
+    let signed_in = std::process::Command::new(bin.join("codex"))
+        .args(["login", "prolite", "0"])
+        .env("HOME", &home)
+        .envs(env.filter(|(name, _)| name.starts_with("CODEX_")))
+        .status();
+    assert!(signed_in.unwrap().success());
+
+    let later = NOW + REUSE_MS + 1;
+    let prolite = (Some("Prolite".to_owned()), Some(0.0), None);
+    assert_eq!(shows(&added, later), prolite);
+    assert_eq!(shows(&default, later), plus);
     let _ = fs::remove_dir_all(&home);
 }

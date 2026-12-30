@@ -23,6 +23,15 @@ pub(super) fn default_of(agent: &Accounts, home: &Path) -> PathBuf {
         .unwrap_or_else(|| home.join(agent.default_dir))
 }
 
+/// Where an account's process finds the databases, which stay in the default
+/// folder. In a new place the CLI first reads every conversation again.
+pub(in crate::modules::agent_usage) fn data(
+    agent: &Accounts,
+    home: &Path,
+) -> Option<(&'static str, PathBuf)> {
+    Some((agent.data_var?, default_of(agent, home)))
+}
+
 /// Also before a reading: some CLIs make conversation folders then, and a
 /// folder with conversations of its own is not used.
 pub(in crate::modules::agent_usage) fn ready(

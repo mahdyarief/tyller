@@ -70,7 +70,8 @@ export function AccountRow(props: {
     const account = props.account;
     const state = props.reading.accountState;
     // Only a refresh asks an account that is not in use.
-    if (account && state === "unknown" && !account.observedAt && !account.quotaPending)
+    const { observedAt, quotaPending } = props.reading;
+    if (state === "unknown" && !observedAt && !quotaPending)
       return "Not checked yet. Refresh to see its status.";
     if (!account || (state !== "signedOut" && state !== "stale")) return undefined;
     return props.change

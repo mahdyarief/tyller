@@ -206,3 +206,11 @@ it("keeps every account header in one order: choice, name, plan, age, state, act
   expect(header("Home").contains(screen.getByRole("textbox", { name: "Account name" }))).toBe(true);
   expect(header("Home").textContent).not.toContain("Plus");
 });
+
+it("says that the default login was not read, beside an account that was", async () => {
+  const first = snapshot([account("Work")]);
+  Object.assign(first.clients[0], { accountState: "unknown", plan: undefined, quotas: [] });
+  await setup(first);
+  expect(screen.getByText("Not checked yet. Refresh to see its status.")).toBeTruthy();
+  expect(screen.getAllByText("30% used")).toHaveLength(1);
+});

@@ -51,7 +51,11 @@ pub(super) fn attach_quotas(
         } else {
             quota::Reading::default()
         };
-        insert_reading(object, reading, ledger_path, &provider, None);
+        // Accounts share the conversations, and a log does not name its login:
+        // with more than one, only the reading tells whose numbers these are.
+        let one_login = profiles.of(&provider).next().is_none();
+        let logged = one_login.then(|| quota_key(&provider, None));
+        insert_reading(object, reading, ledger_path, logged);
         if installed && agents::accounts(&provider).is_some() {
             let accounts = accounts(
                 &profiles,
@@ -60,7 +64,8 @@ pub(super) fn attach_quotas(
                 force,
                 |account, reading| {
                     let mut entry = serde_json::Map::new();
-                    insert_reading(&mut entry, reading, ledger_path, &provider, Some(account));
+                    let logged = Some(quota_key(&provider, Some(account)));
+                    insert_reading(&mut entry, reading, ledger_path, logged);
                     entry
                 },
                 home,
@@ -100,15 +105,15 @@ fn accounts(
     Value::Array(entries.collect())
 }
 
+/// `logged` is the `quota_key` of the logs that stand in for a missing reading.
 fn insert_reading(
     object: &mut serde_json::Map<String, Value>,
     reading: quota::Reading,
     ledger_path: &Path,
-    provider: &str,
-    account: Option<&str>,
+    logged: Option<String>,
 ) {
     let quotas = if reading.quotas.is_empty() {
-        json!(cached_quotas(ledger_path, &quota_key(provider, account)))
+        json!(logged.map_or_else(Vec::new, |key| cached_quotas(ledger_path, &key)))
     } else {
         Value::Array(reading.quotas)
     };

@@ -102,7 +102,7 @@ pub(crate) fn login_in(dir: &Path, home: &Path, reference: &str) -> Result<Login
         profile,
         accounts: agent,
         folder: own,
-        data: agent.data_var.map(|name| (name, shared)),
+        data: own_folder::data(agent, home),
     })
 }
 

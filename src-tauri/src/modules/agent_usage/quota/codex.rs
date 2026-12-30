@@ -1,5 +1,5 @@
-use super::super::agents::CODEX_FOLDER;
-use super::super::inventory;
+use super::super::agents::{accounts, CODEX_DATA, CODEX_FOLDER};
+use super::super::{inventory, profiles};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
@@ -31,6 +31,7 @@ fn codex_command(path: &Path, dirs: &[PathBuf], deps: &Deps) -> Option<Command> 
         "APPDATA",
         "LOCALAPPDATA",
         CODEX_FOLDER,
+        CODEX_DATA,
         "XDG_CONFIG_HOME",
     ] {
         if let Some(value) = std::env::var_os(key) {
@@ -44,6 +45,13 @@ fn codex_command(path: &Path, dirs: &[PathBuf], deps: &Deps) -> Option<Command> 
     }
     if let Some(folder) = &deps.folder {
         command.env(CODEX_FOLDER, folder);
+        // As at a start: a place the person chose is shared already.
+        let chosen = std::env::var_os(CODEX_DATA).is_some_and(|set| !set.is_empty());
+        let (_, agent) = accounts("codex")?;
+        let data = profiles::data(agent, deps.home.as_deref()?);
+        if let Some((name, folder)) = data.filter(|_| !chosen) {
+            command.env(name, folder);
+        }
     }
     for (key, value) in &deps.proxy_env {
         command.env(key, value);

@@ -67,10 +67,16 @@ fn a_made_up_agent_gets_accounts_from_its_entry_alone() {
         .unwrap();
     }
     let ledger = dir.join("ledger.json");
+    // Numbers from the shared conversations, of a login nobody knows.
+    let logged = serde_json::from_value(json!([{
+        "windowMinutes": 300, "usedPercent": 99.0, "resetsAt": null, "at": 1,
+    }]));
+    quota_cache::cache_quotas(&ledger, "test-agent", logged.unwrap());
     let snapshot = |force, now| loop {
         let mut clients = vec![json!({ "provider": "test-agent", "installed": true })];
         quota_cache::attach_quotas(&mut clients, &ledger, true, force, Some(&home), now);
         let accounts = clients[0]["accounts"].as_array().unwrap().clone();
+        assert_ne!(clients[0]["quotas"][0]["usedPercent"], 99.0);
         if accounts.iter().all(|a| a["quotaPending"] == false) {
             return accounts;
         }
