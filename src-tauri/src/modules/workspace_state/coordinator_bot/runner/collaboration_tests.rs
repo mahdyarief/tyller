@@ -470,31 +470,5 @@ fn archived_or_forgotten_previews_cannot_cross_the_new_boundary() {
     }
 }
 
-#[test]
-fn failed_spawn_keeps_the_preview_for_the_same_owner_and_unchanged_access_only() {
-    for full in [false, true] {
-        let f = Fixture::new();
-        if full {
-            for marker in ["full", "terminal"] {
-                fs::write(f.dir.path().join(marker), "").unwrap();
-            }
-        }
-        let (side, preview) = confirm_side(&f, false);
-        fs::remove_file(f.dir.path().join("chats")).unwrap();
-        let ChatReply::Accepted { turn, .. } =
-            call(&f, &side, false, next_send("missing")).unwrap()
-        else {
-            panic!()
-        };
-        reopen(&f);
-        assert!(snapshot(&f,&side).page.records.iter().any(|r|r.turn.as_ref()==Some(&turn)&&matches!(&r.item,ChatItem::Turn{state:TurnState::Failed,reason,..}if reason.as_deref()==Some("engine_spawn_failed"))));
-        fs::write(f.dir.path().join("chats"), "").unwrap();
-        assert!(!next_context(&f, BASE, "other").contains(FACT));
-        call(&f, &side, true, next_send("another")).unwrap();
-        reopen(&f);
-        assert_eq!(f.starts.load(SeqCst), 3);
-        assert_eq!(next_context(&f, &side, "retry"), preview);
-        reopen(&f);
-        assert!(!next_context(&f, &side, "later").contains(FACT));
-    }
-}
+#[path = "reapproval_tests.rs"]
+mod reapproval;

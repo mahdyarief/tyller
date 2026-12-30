@@ -74,6 +74,13 @@ impl Frozen {
 }
 
 impl Selection {
+    pub(in super::super) fn needs_review(&self, c: &Context, chat: &str) -> Result<bool, String> {
+        let Some(frozen) = self.frozen.as_ref().filter(|f| f.chat == chat) else {
+            return Ok(false);
+        };
+        Ok(frozen.caller != context::principal(c)?)
+    }
+
     pub(in super::super) fn engine_source(&self) -> Result<String, String> {
         let frozen = self.frozen.as_ref().ok_or(BLOCKED)?;
         Ok(format!(

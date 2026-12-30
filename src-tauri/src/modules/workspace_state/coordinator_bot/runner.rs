@@ -414,6 +414,17 @@ fn dispatch_in(
         }
     }
     let writer = guard.as_mut().ok_or(STALE)?;
+    // Reject new interactive messages before admission. Existing requests must
+    // still go through the normal route, payload and receipt checks.
+    if let ChatAction::SendMessage { request, text, .. } = &action {
+        let chat = chat_id.as_deref().unwrap_or(journal::chats::BASE);
+        if !selection::is_clear(text)
+            && writer.selection.needs_review(&c, chat)?
+            && writer.journal.request_turn(request)?.is_none()
+        {
+            return Err("context_review_required".into());
+        }
+    }
     let applied = writer.route(chat_id, &*host, c, action);
     writer.settle_comments(&*host);
     let (reply, changed) = applied?;

@@ -288,6 +288,9 @@ impl Writer {
                 .map(|cut| (cut.turn, cut.seq, cut.reason))
                 .collect(),
         );
+        if !snapshot.read_only && self.selection.needs_review(c, id)? {
+            chats.review_required = Some(true);
+        }
         snapshot.chats = Some(chats);
         Ok(())
     }

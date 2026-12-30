@@ -28,7 +28,9 @@ impl Writer {
         if let Some(value) = &effort {
             registry::models::validate_effort(c, engine, model.as_deref(), value)?;
         }
-        if handover && !pending {
+        if (handover && !pending)
+            || (!handover && self.selection.needs_review(c, self.address())?)
+        {
             let preview = self.preview(host, c, engine, model)?;
             self.selection.review.as_mut().ok_or(STALE)?.effort = effort;
             return Ok((preview, false));

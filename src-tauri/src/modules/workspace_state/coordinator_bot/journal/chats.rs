@@ -391,6 +391,7 @@ impl Routes {
             interruptions: None,
             stop_generation: None,
             end_generation: None,
+            review_required: None,
             current: chat.into(),
             home: self.home.clone(),
             revision: self.revision,

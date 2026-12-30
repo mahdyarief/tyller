@@ -35,17 +35,21 @@ impl Job {
         if self.automatic && !host.current(&self.context, &wake::manage(true)) {
             return false;
         }
-        host.current(
-            &self.context,
-            &ChatAction::SendMessage {
-                images: vec![],
-                choice_revision: None,
-                generation: self.key.generation,
-                request: String::new(),
-                text: String::new(),
-            },
-        )
+        can_send(host, &self.context, self.key.generation)
     }
+}
+
+fn can_send(host: &dyn Host, c: &Context, generation: u64) -> bool {
+    host.current(
+        c,
+        &ChatAction::SendMessage {
+            images: vec![],
+            choice_revision: None,
+            generation,
+            request: String::new(),
+            text: String::new(),
+        },
+    )
 }
 
 struct Checkpoint {
@@ -190,6 +194,18 @@ impl Writer {
             .unwrap_or_default())
     }
 
+    fn review_access(&self, host: &dyn Host, c: &Context, policy: &Policy) -> Result<(), String> {
+        if self.selection.needs_review(c, self.address())? {
+            if !can_send(host, c, self.change.generation) {
+                return Err(STALE.into());
+            }
+            if policy.full && !host.terminal(c) {
+                return Err("terminal_input_required".into());
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn preview(
         &mut self,
         host: &dyn Host,
@@ -202,6 +218,7 @@ impl Writer {
             return Err("continue_required".into());
         }
         let policy = policy(host, c, engine, model)?;
+        self.review_access(host, c, &policy)?;
         let routes = self.journal.routes()?;
         let chat = self.address().to_owned();
         let (digest, notes) = self.memory.snapshot(c, host)?;
@@ -274,6 +291,7 @@ impl Writer {
         {
             return Err(STALE.into());
         }
+        self.review_access(host, c, &review.policy)?;
         // Only turnless reports may cross the frozen boundary. No preview changes in place.
         if snapshot.change.revision > review.cursor
             && (snapshot

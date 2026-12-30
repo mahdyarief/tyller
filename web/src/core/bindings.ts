@@ -4406,6 +4406,8 @@ export type SpaceChats = SpaceChats_Serialize | SpaceChats_Deserialize;
 export type SpaceChats_Deserialize = {
 	stopGeneration?: number | null,
 	endGeneration?: number | null,
+	/**  An unused approval in this chat belongs to another caller. */
+	reviewRequired?: boolean | null,
 	/**
 	 *  Owner decisions for this destination, independent of history pagination.
 	 *  Older hosts omit the list, while an empty list retires every old button.
@@ -4423,6 +4425,8 @@ export type SpaceChats_Deserialize = {
 export type SpaceChats_Serialize = {
 	stopGeneration?: number,
 	endGeneration?: number,
+	/**  An unused approval in this chat belongs to another caller. */
+	reviewRequired?: boolean,
 	/**
 	 *  Owner decisions for this destination, independent of history pagination.
 	 *  Older hosts omit the list, while an empty list retires every old button.

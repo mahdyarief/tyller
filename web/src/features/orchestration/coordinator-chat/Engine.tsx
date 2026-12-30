@@ -128,6 +128,7 @@ export function EngineSelector(props: {
     ["awaitingApproval", "queued", "running", "accepted"].includes(
       props.snapshot.state ?? "",
     );
+  const required = () => !!props.snapshot.chats?.reviewRequired;
   const stamp = () =>
     JSON.stringify([
       props.snapshot.change.activationEpoch,
@@ -164,6 +165,7 @@ export function EngineSelector(props: {
       !!expected() ||
       !!review() ||
       saving() ||
+      required() ||
       notice() === stale,
     (hold) => {
       props.onHold?.(hold);
@@ -210,6 +212,7 @@ export function EngineSelector(props: {
     setNotice("");
     setExpected(undefined);
     if (
+      !required() &&
       !props.access?.pending &&
       choice.agentId === active().agentId &&
       choice.modelId === active().modelId &&
@@ -259,8 +262,8 @@ export function EngineSelector(props: {
         props.refresh();
         return;
       }
-      setHistory(true);
-      setMemory(true);
+      setHistory(!required());
+      setMemory(!required());
       setReview({
         data,
         choice,
@@ -286,6 +289,7 @@ export function EngineSelector(props: {
       setSaving(false);
     }
   }
+  const renewing = () => review()?.choice.agentId === active().agentId;
   async function confirm() {
     const p = review();
     if (!p || blocked()) return;
@@ -379,6 +383,19 @@ export function EngineSelector(props: {
               : "Review the next agent before sending."}
         </p>
       </Show>
+      <Show when={required()}>
+        <p role="status">
+          Another session approved this context.{" "}
+          <Show when={editable()} fallback="Ask a Space manager to review it.">
+            <Button
+              disabled={blocked() || busy() || props.notReady}
+              onClick={() => void select(active())}
+            >
+              Review context
+            </Button>
+          </Show>
+        </p>
+      </Show>
       <Show when={expected() && !review()}>
         <p role="status">Waiting for the agent change…</p>
       </Show>
@@ -393,7 +410,7 @@ export function EngineSelector(props: {
       <Show when={review()}>
         {(p) => (
           <Dialog
-            title={`Switch to ${choiceLabel(agents(), p().choice)}`}
+            title={`${renewing() ? "Review context for" : "Switch to"} ${choiceLabel(agents(), p().choice)}`}
             onDismiss={() => {
               if (!saving()) setReview(undefined);
             }}
@@ -439,7 +456,7 @@ export function EngineSelector(props: {
               </Disclosure>
               <div class="flex flex-wrap gap-1">
                 <Button disabled={blocked()} onClick={() => void confirm()}>
-                  Confirm switch
+                  {renewing() ? "Confirm context" : "Confirm switch"}
                 </Button>
                 <Button
                   variant="ghost"

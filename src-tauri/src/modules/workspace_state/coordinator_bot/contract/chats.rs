@@ -14,6 +14,10 @@ pub struct SpaceChats {
     #[specta(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_generation: Option<u64>,
+    /// An unused approval in this chat belongs to another caller.
+    #[specta(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_required: Option<bool>,
     /// Owner decisions for this destination, independent of history pagination.
     /// Older hosts omit the list, while an empty list retires every old button.
     #[specta(optional)]

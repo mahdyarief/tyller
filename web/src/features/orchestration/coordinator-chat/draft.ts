@@ -105,6 +105,8 @@ export function rejectionCode(error: unknown) {
 
 export function rejectionReason(error: unknown) {
   switch (rejectionCode(error)) {
+    case "context_review_required":
+      return "Message not sent. Review context for this session.";
     case "continue_required":
       return "Check the interrupted replies and choose Continue or End reply for each one before using /clear.";
     case "turn_busy":
