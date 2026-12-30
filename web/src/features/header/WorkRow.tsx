@@ -107,7 +107,7 @@ export function WorkRow(props: {
         </Show>
         <button
           type="button"
-          class="flex size-7 shrink-0 items-center justify-center rounded-md pointer-coarse:size-9 text-muted-foreground hover:bg-popover hover:text-foreground disabled:opacity-50"
+          class="flex size-7 shrink-0 items-center justify-center rounded-md pointer-coarse:size-11 text-muted-foreground hover:bg-popover hover:text-foreground disabled:opacity-50"
           aria-label="Dismiss notification"
           title="Dismiss notification"
           disabled={props.pending}
