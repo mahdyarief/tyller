@@ -8,6 +8,8 @@ import { fallbackStatus } from "./history";
 import { recovery } from "./ReplyProgress";
 import type { useConversation } from "./useConversation";
 import { Welcome } from "./Welcome";
+import "./conversation-log.css";
+
 export function ConversationLog(
   props: CoordinatorChatProps & {
     state: ReturnType<typeof useConversation>;
@@ -64,14 +66,8 @@ export function ConversationLog(
     return room()?.interruptions?.filter(([turn]) => !present.has(turn)) ?? [];
   });
   return (
-    <div class="relative mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1">
-      <div
-        ref={setLog}
-        role="log"
-        aria-label="Chat history"
-        aria-live="off"
-        class="h-full select-text overflow-y-auto [overflow-anchor:none]"
-      >
+    <div class="chat-history">
+      <div ref={setLog} role="log" aria-label="Chat history" aria-live="off">
         <div class={displayed().length ? "flow-root" : "h-full"}>
           <Show when={viewed().nextBefore !== null}>
             <Button

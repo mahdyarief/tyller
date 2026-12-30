@@ -36,10 +36,7 @@ export function historySearch(
     cancel();
     setQuery("");
     show(false);
-    if (page()) {
-      select(undefined);
-      queueMicrotask(scroll);
-    }
+    select(undefined);
   }
   async function scan(query: string, id: number) {
     let before: number | null = null;

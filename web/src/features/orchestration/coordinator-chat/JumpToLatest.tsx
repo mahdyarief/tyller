@@ -1,7 +1,7 @@
 import type { ChatSnapshot_Serialize as Snapshot } from "@/core/bindings";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { ArrowDown02Icon } from "@hugeicons/core-free-icons";
+import { ArrowUp02Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import type { historySearch } from "./Search";
 
@@ -10,22 +10,39 @@ export function latestMessages(
   search: ReturnType<typeof historySearch>,
   composer: () => HTMLTextAreaElement | undefined,
 ) {
-  const [away, setAway] = createSignal(false);
+  // Negative above the viewport, positive below it, zero while in view.
+  const [away, setAway] = createSignal(0);
   let following = true;
   let destination = 0;
   let lastTop = 0;
 
+  // The scrollport is the offset parent. Keep space for actions below
+  // the last bubble without following questions past the message.
+  function target(el: HTMLElement) {
+    const messages = el.querySelectorAll<HTMLElement>(
+      "article > [data-message]",
+    );
+    const message = messages[messages.length - 1];
+    const bottom = message
+      ? message.offsetTop + message.offsetHeight
+      : el.scrollHeight;
+    const end = Math.max(
+      0,
+      Math.min(el.scrollHeight, bottom + el.clientHeight / 3) - el.clientHeight,
+    );
+    return { bottom, end };
+  }
+
   function follow() {
     following = true;
     destination = 0;
-    setAway(false);
+    setAway(0);
   }
 
   function measure() {
     const el = log();
     if (!el?.clientHeight || search.page()) return;
-    const end = el.scrollHeight - el.clientHeight;
-    const gap = end - el.scrollTop;
+    const { bottom, end } = target(el);
     if (destination) {
       // The tail can grow while the browser animates to the old end.
       if (el.scrollTop >= Math.min(destination, end) - 1) {
@@ -35,16 +52,23 @@ export function latestMessages(
       lastTop = el.scrollTop;
       if (destination || following) return;
     }
-    if (gap <= 32) return follow();
+    if (Math.abs(end - el.scrollTop) <= 32) return follow();
     following = false;
-    setAway(true);
+    const gap = bottom - el.scrollTop;
+    setAway(gap < 32 ? -1 : Number(gap > el.clientHeight));
   }
 
   function resize() {
     const el = log();
     if (!el?.clientHeight || search.page()) return;
-    if (following) el.scrollTop = el.scrollHeight;
-    else measure();
+    const selection = window.getSelection();
+    if (
+      following &&
+      !el.querySelector(":focus") &&
+      (selection?.isCollapsed || !el.contains(selection?.anchorNode ?? null))
+    ) {
+      el.scrollTop = target(el).end;
+    } else measure();
   }
 
   function received(previous: Snapshot | undefined, next: Snapshot) {
@@ -54,14 +78,20 @@ export function latestMessages(
     }
   }
 
-  function jump(event: MouseEvent) {
+  function jump(event?: MouseEvent) {
     const el = log();
     if (!el) return;
-    if (event.detail === 0) composer()?.focus({ preventScroll: true });
+    if (event?.detail === 0) composer()?.focus({ preventScroll: true });
     if (search.page()) return search.close();
-    const end = el.scrollHeight - el.clientHeight;
-    if (end - el.scrollTop <= el.clientHeight * 2 &&
-      !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    // Only explicit navigation and sending may move the outer chat.
+    el.scrollIntoView?.({ block: "end" });
+    const { end } = target(el);
+    if (
+      event &&
+      end > el.scrollTop &&
+      end - el.scrollTop <= el.clientHeight * 2 &&
+      !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
       lastTop = el.scrollTop;
       destination = end;
       el.scrollTo({ top: end, behavior: "smooth" });
@@ -72,15 +102,19 @@ export function latestMessages(
   }
 
   function Jump() {
-    createEffect(() => !!search.page(), (older, wasOlder) => {
-      if (older) destination = 0;
-      else if (wasOlder) follow();
-    });
+    createEffect(
+      () => !!search.page(),
+      (older, wasOlder) => {
+        if (older) destination = 0;
+        else if (wasOlder) queueMicrotask(jump);
+      },
+    );
     onSettled(() => {
       const el = log();
       if (!el) return;
       el.addEventListener("scroll", measure, { passive: true });
-      const observer = typeof ResizeObserver !== "undefined" && new ResizeObserver(resize);
+      const observer =
+        typeof ResizeObserver !== "undefined" && new ResizeObserver(resize);
       if (observer) {
         observer.observe(el);
         if (el.firstElementChild) observer.observe(el.firstElementChild);
@@ -92,20 +126,23 @@ export function latestMessages(
       };
     });
     return (
-      <Show when={away() || search.page()}>
-        <Button variant="outline" size="icon" aria-label="Jump to latest"
-          // Half of it lies in the gap below the chat, so that it hides little text.
-          class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-card dark:bg-card dark:hover:bg-secondary shadow-md pointer-coarse:-bottom-3.5"
-          onMouseDown={event => event.preventDefault()} onClick={jump}>
-          <Icon icon={ArrowDown02Icon} size={16} aria-hidden="true" />
+      <Show when={away() !== 0 || search.page()}>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Jump to latest"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={jump}
+        >
+          <Icon
+            class={away() < 0 && !search.page() ? "" : "rotate-180"}
+            icon={ArrowUp02Icon}
+            size={16}
+            aria-hidden="true"
+          />
         </Button>
       </Show>
     );
   }
-  // Your own message belongs in view, wherever you were reading.
-  function sent() {
-    follow();
-    resize();
-  }
-  return { Jump, received, measure, sent };
+  return { Jump, received, measure, sent: jump };
 }

@@ -181,7 +181,7 @@ export function HistoryRow(
   return (
     <article
       data-last-seq={row().lastSeq}
-      class={`group/row flex min-w-0 flex-col gap-1 text-xs leading-relaxed [overflow-wrap:anywhere] empty:hidden ${row().worker ? "py-1" : "py-3"}`}
+      class={`group/row ${row().worker ? "py-1" : "py-3"}`}
     >
       <Show when={row().record.item.kind === "newConversation"}>
         <div class="flex items-center gap-3 text-koma-dim before:flex-1 before:border-t before:border-koma-border after:flex-1 after:border-t after:border-koma-border">
@@ -246,7 +246,7 @@ export function HistoryRow(
         }}
       </Show>
       <Show when={row().user !== undefined && !woken()}>
-        <div class="mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap">
+        <div data-message="user">
           <Show when={quote()}>
             {(quote) => (
               <RepliedTo
@@ -327,7 +327,10 @@ export function HistoryRow(
       <Show when={row().answer}>
         {(answer) => (
           <>
-            <div class="text-[13px] leading-5 text-koma-fg">
+            <div
+              data-message="reply"
+              class="text-[13px] leading-5 text-koma-fg"
+            >
               <ChatProse text={answer().join("")} />
             </div>
             <Show when={row().truncated}>

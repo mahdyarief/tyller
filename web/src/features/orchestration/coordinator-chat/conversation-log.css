@@ -1,0 +1,28 @@
+@reference "../../../app/styles/globals.css";
+
+.chat-history {
+  @apply relative mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1;
+}
+
+/* Anchor message offsets to the log even when the outer chat also scrolls. */
+.chat-history > [role="log"] {
+  @apply relative h-full select-text overflow-y-auto;
+  overflow-anchor: none;
+}
+
+/* Keep the jump target and its touch area clear of messages and decisions. */
+.chat-history:has(> button) {
+  @apply mb-7 pointer-coarse:mb-11;
+}
+
+.chat-history > button {
+  @apply absolute top-full left-1/2 -translate-x-1/2 rounded-full pointer-coarse:size-11;
+}
+
+.chat-history > [role="log"] > div > article {
+  @apply flex min-w-0 flex-col gap-1 text-xs leading-relaxed wrap-anywhere empty:hidden;
+}
+
+.chat-history [data-message="user"] {
+  @apply mb-3 max-w-[90%] self-end rounded-xl rounded-br-sm bg-koma-accent/15 text-[13px] px-3 py-2 whitespace-pre-wrap;
+}
