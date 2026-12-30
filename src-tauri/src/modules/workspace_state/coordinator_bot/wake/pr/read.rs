@@ -128,6 +128,7 @@ impl Batch {
             return Err(STALE.into());
         }
         let mut next = w.wake.clone();
+        next.pulls.retain_current(self);
         let task = self.request.task;
         let mut lines = vec![];
         for row in &self.rows {

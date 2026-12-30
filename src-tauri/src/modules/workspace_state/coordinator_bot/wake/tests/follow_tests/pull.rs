@@ -255,3 +255,56 @@ fn a_first_failure_has_no_fake_status_and_legacy_success_is_marked_stale() {
     assert_eq!(old.status()[0].at, 7);
     assert!(old.reads()[0].stale);
 }
+
+#[test]
+fn a_passive_check_keeps_the_other_alias_until_the_last_link_is_gone() {
+    let (_dir, c, w, h) = setup(false);
+    let app = reader(w, h);
+    let save = |ask| {
+        let read = pr::check(&app, &c, &ask, 1).unwrap();
+        read.apply(&app, &mut app.slot.lock().unwrap(), &c).unwrap();
+    };
+    save(ask());
+    let other = || PullAsk {
+        task: 5,
+        link: "#13".into(),
+    };
+    *app.links.lock().unwrap() = vec!["#12".into(), "#13".into()];
+    save(other());
+    let before = app.slot.lock().unwrap().wake.pulls.status();
+    assert_eq!(before.len(), 2);
+    assert!(before
+        .iter()
+        .any(|r| r.link == "#12" && r.state == State::Open));
+    *app.links.lock().unwrap() = vec!["#13".into()];
+    save(other());
+    let w = app.slot.lock().unwrap();
+    assert_eq!(w.wake.pulls.status().len(), 1);
+    assert_eq!(w.wake.pulls.status()[0].number, 13);
+    assert!(lines(&w).is_empty() && w.queue.is_empty());
+}
+
+#[test]
+fn an_unknown_repository_cannot_move_a_success_to_a_foreign_url() {
+    let (_dir, c, w, h) = setup(false);
+    let app = reader(w, h);
+    let mut ask = ask();
+    let first = pr::check(&app, &c, &ask, 1).unwrap();
+    let mut w = app.slot.lock().unwrap();
+    first.apply(&app, &mut w, &c).unwrap();
+    drop(w);
+    ask.link = "https://github.com/another/project/pull/12".into();
+    app.links.lock().unwrap().push(ask.link.clone());
+    app.source.unknown.store(true, SeqCst);
+    let failure = pr::check(&app, &c, &ask, 1).unwrap();
+    let mut w = app.slot.lock().unwrap();
+    failure.apply(&app, &mut w, &c).unwrap();
+    assert_eq!(w.wake.pulls.status().len(), 1);
+    assert_eq!(w.wake.pulls.status()[0].link, LINK);
+    assert!(w
+        .wake
+        .pulls
+        .reads()
+        .iter()
+        .any(|r| r.link == ask.link && r.stale && r.last_success.is_none()));
+}

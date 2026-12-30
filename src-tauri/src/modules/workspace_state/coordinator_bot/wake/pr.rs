@@ -82,6 +82,42 @@ impl Pulls {
             .collect()
     }
 
+    // Old links can fall off the bounded task list without changing its
+    // revision. Do not let those holds evict a newly linked PR.
+    fn retain_current(&mut self, batch: &Batch) {
+        let task = batch.request.task;
+        let Some(old) = self.0.remove(&task) else {
+            return;
+        };
+        let mut rows = std::iter::once(old.first)
+            .chain(old.more)
+            .filter_map(|mut r| {
+                if matches!((&batch.repo, &r.repo), (Some(a), Some(b)) if a != b) {
+                    return None;
+                }
+                let links = &batch.request.links;
+                if !links.contains(&r.link) {
+                    let repo = r.repo.as_ref()?;
+                    let short = format!("#{}", r.seen.number);
+                    let url = format!("https://{repo}/pull/{}", r.seen.number);
+                    r.link = links
+                        .iter()
+                        .find(|l| **l == short || l.eq_ignore_ascii_case(&url))?
+                        .clone();
+                }
+                Some(r)
+            });
+        if let Some(first) = rows.next() {
+            self.0.insert(
+                task,
+                TaskReads {
+                    first,
+                    more: rows.collect(),
+                },
+            );
+        }
+    }
+
     fn note(
         &mut self,
         task: u32,
@@ -98,10 +134,20 @@ impl Pulls {
             .flat_map(|r| std::iter::once(r.first).chain(r.more))
             .collect();
         // A changed repository must never inherit the old head of a short link.
-        let old = rows.iter().find(|r| {
-            r.seen.number == number
-                && (repo.is_none() || r.repo == repo || r.repo.is_none() && r.link == link)
+        let index = rows.iter().position(|r| {
+            if r.seen.number != number {
+                return false;
+            }
+            match (&repo, &r.repo) {
+                (Some(now), Some(old)) => now == old,
+                (None, Some(old)) => {
+                    link == format!("#{number}")
+                        || link.eq_ignore_ascii_case(&format!("https://{old}/pull/{number}"))
+                }
+                _ => r.link == link,
+            }
         });
+        let old = index.map(|i| &rows[i]);
         let line = seen
             .as_ref()
             .filter(|s| old.is_none_or(|r| r.at == 0 || r.seen != **s))
@@ -118,7 +164,10 @@ impl Pulls {
                 head: String::new(),
                 checks: None,
             });
-        rows.retain(|r| r.seen.number != number && r.link != link);
+        if let Some(i) = index {
+            rows.remove(i);
+        }
+        rows.retain(|r| r.link != link);
         rows.push(Look {
             link,
             repo,
