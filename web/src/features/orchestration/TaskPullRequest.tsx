@@ -1,4 +1,4 @@
-import { checksName, stateName } from "@/features/github/lib/words";
+import { checksName, stateName } from "@/features/github";
 import { Button } from "@/ui/button";
 import { Popover } from "@/ui/popover";
 import { For, Show } from "solid-js";
@@ -66,7 +66,7 @@ function Pull(props: { row: PullRow; actions: CheckActions; canAct: boolean }) {
                 size="sm"
                 variant="outline"
                 class="pointer-coarse:h-11"
-                disabled={a.changing() || watching()}
+                disabled={a.changing(task(), r()) || watching()}
                 aria-label={`Check pull request #${r().number} once ${time()} for task #${task().id}`}
                 onClick={() => a.schedule(task(), r())}
               >
@@ -79,7 +79,7 @@ function Pull(props: { row: PullRow; actions: CheckActions; canAct: boolean }) {
               size="sm"
               variant="ghost"
               class="pointer-coarse:h-11"
-              disabled={a.changing() || a.reminded(task().id)}
+              disabled={a.reminding(task()) || a.reminded(task().id)}
               aria-label={`Remind me of pull request #${r().number} ${time()} for task #${task().id}`}
               onClick={() => a.remind(r())}
             >
@@ -269,7 +269,10 @@ function ChecksPanel(props: CheckProps) {
 
 export function TaskPullRequest(props: CheckProps) {
   return (
-    <Show keyed when={JSON.stringify([props.context, props.wake?.pullRepo])}>
+    <Show
+      keyed
+      when={JSON.stringify([props.space, props.context, props.wake?.pullRepo])}
+    >
       {(_key: string) => <ChecksPanel {...props} />}
     </Show>
   );

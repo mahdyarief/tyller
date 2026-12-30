@@ -6,8 +6,7 @@ import type {
   WaitStatus_Serialize as WaitStatus,
   WakeStatus_Serialize,
 } from "@/core/bindings";
-import { nameOf } from "@/features/github/lib/links";
-import { stateName } from "@/features/github/lib/words";
+import { nameOf, stateName } from "@/features/github";
 import { readLink } from "./taskLinks";
 
 export type { WaitStatus };

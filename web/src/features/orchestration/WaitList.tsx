@@ -153,8 +153,8 @@ export function WaitSetup(props: {
                   variant="outline"
                   size="sm"
                   class="pointer-coarse:h-11"
-                  disabled={a.changing() || a.scheduled(current())}
-                  onClick={() => a.schedule(current())}
+                  disabled={a.changing(current()) || a.scheduled(current())}
+                  onClick={() => a.scheduleChange(task)}
                 >
                   {a.scheduled(current())
                     ? "Waiting for change"

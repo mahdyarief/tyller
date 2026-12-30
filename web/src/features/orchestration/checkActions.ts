@@ -34,6 +34,9 @@ const now = () => Math.floor(Date.now() / 1000);
 const key = (task: CheckTask, link?: string) =>
   JSON.stringify([task.id, task.revision, link]);
 
+const waitKey = (w: WaitStatus) =>
+  JSON.stringify([w.request, w.task, w.revision, w.trigger, w.link, w.due]);
+
 function problem(error: unknown, fallback: string) {
   const code = errorMessage(error);
   if (code.includes("stale_context"))
@@ -61,8 +64,17 @@ export function createCheckActions(props: CheckProps) {
   // Solid batches signal writes. Claim synchronously, before a second click.
   const claimed = new Set<string>();
   const [pending, setPending] = createSignal<readonly string[]>([]);
-  const [failure, setFailure] = createSignal("");
-  const [notice, setNotice] = createSignal("");
+  const [feedback, setFeedback] = createSignal<{
+    text: string;
+    success: boolean;
+    visible: () => boolean;
+  }>();
+  const message = createMemo(() => {
+    const item = feedback();
+    return props.canAct && item?.visible() ? item : undefined;
+  });
+  const failure = () => !message()?.success && message()?.text;
+  const notice = () => message()?.success && message()?.text;
   const attempts = new Map<string, Start>();
   let latest = 0;
   let disposed = false;
@@ -85,25 +97,38 @@ export function createCheckActions(props: CheckProps) {
       return (
         w.trigger === "pull" &&
         !!w.link &&
+        !!task.links?.includes(w.link) &&
         readLink(w.link).number === row.number
       );
     });
   const reading = (row: PullRow) => busy(key(row.task, row.link));
-  const cancelling = (w: WaitStatus) => busy(`cancel/${w.request}`);
-  const changing = () => busy("add");
-  async function run(id: string, action: Action, done: string, failed: string) {
+  const cancelling = (w: WaitStatus) => busy(`cancel/${waitKey(w)}`);
+  const changing = (task: CheckTask, row?: PullRow) =>
+    busy(`wait/${key(task, row?.link)}`);
+  const reminding = (task: CheckTask) => busy(`remind/${key(task)}`);
+  const linked = (id: string) => rows().some((r) => key(r.task, r.link) === id);
+  async function run(
+    id: string,
+    action: Action,
+    visible: (success: boolean) => boolean,
+    done: string,
+    failed: string,
+  ) {
     if (disposed || !props.canAct || claimed.has(id)) return;
     const serial = ++latest;
     claimed.add(id);
     setPending([...claimed]);
-    setFailure("");
-    setNotice("");
+    setFeedback(undefined);
+    const show = (success: boolean, text: string) => {
+      if (disposed || !props.canAct || serial !== latest || !visible(success))
+        return;
+      setFeedback({ text, success, visible: () => visible(success) });
+    };
     try {
       await sendCheck(props.request, action);
-      if (!disposed && props.canAct && serial === latest) setNotice(done);
+      show(true, done);
     } catch (e) {
-      if (!disposed && props.canAct && serial === latest)
-        setFailure(problem(e, failed));
+      show(false, problem(e, failed));
     } finally {
       if (!disposed) {
         claimed.delete(id);
@@ -114,9 +139,11 @@ export function createCheckActions(props: CheckProps) {
   }
   function read(row: PullRow) {
     if (!readable(row) || !rows().includes(row)) return;
+    const id = key(row.task, row.link);
     void run(
-      key(row.task, row.link),
+      id,
       { kind: "readPull", task: row.task.id, link: row.link },
+      () => linked(id) && readable(row),
       "",
       "GitHub could not be read. Try again.",
     );
@@ -124,8 +151,9 @@ export function createCheckActions(props: CheckProps) {
   function remind(row: PullRow) {
     if (!rows().includes(row) || !current(row.task) || reminded(row.task.id))
       return;
+    const id = key(row.task, row.link);
     void run(
-      "add",
+      `remind/${key(row.task)}`,
       {
         kind: "remind",
         task: row.task.id,
@@ -133,14 +161,23 @@ export function createCheckActions(props: CheckProps) {
         due: now() + delay(),
         reason: `Pull request #${row.number}`,
       },
+      () => linked(id) && current(row.task),
       "Reminder set.",
       "The reminder was not set. Try again.",
     );
   }
-  function schedule(task: CheckTask, row?: PullRow) {
+  function scheduleChange(selected: () => CheckTask | undefined) {
+    const task = selected();
+    if (task) schedule(task, undefined, selected);
+  }
+  function schedule(
+    task: CheckTask,
+    row?: PullRow,
+    selected?: () => CheckTask | undefined,
+  ) {
     if (
       disposed ||
-      changing() ||
+      changing(task, row) ||
       !mayWait() ||
       !current(task) ||
       scheduled(task, row)
@@ -151,7 +188,7 @@ export function createCheckActions(props: CheckProps) {
       (!row.local ||
         !readable(row) ||
         !rows().includes(row) ||
-        row.task.id !== task.id)
+        key(row.task) !== key(task))
     )
       return;
     const id = key(task, row?.link);
@@ -173,17 +210,31 @@ export function createCheckActions(props: CheckProps) {
       attempts.set(id, action);
     }
     void run(
-      "add",
+      `wait/${id}`,
       action,
+      () =>
+        mayWait() &&
+        current(task) &&
+        key(task, row?.link) === id &&
+        (!selected || selected()?.id === task.id) &&
+        (!row || (linked(id) && readable(row))),
       "Wait saved.",
       "Wait not confirmed. Check active waits before trying again.",
     );
   }
   function cancel(w: WaitStatus) {
     if (!mayWait() || !active().includes(w)) return;
+    const id = waitKey(w);
     void run(
-      `cancel/${w.request}`,
+      `cancel/${id}`,
       { kind: "cancelWait", task: w.task, request: w.request },
+      (success) =>
+        mayWait() &&
+        waits().some(
+          (item) =>
+            waitKey(item) === id &&
+            (activeWait(item) || (success && item.state === "cancelled")),
+        ),
       "Wait cancelled.",
       "Cancellation not confirmed. Check active waits.",
     );
@@ -204,6 +255,8 @@ export function createCheckActions(props: CheckProps) {
     reading,
     cancelling,
     changing,
+    reminding,
+    scheduleChange,
     read,
     remind,
     schedule,

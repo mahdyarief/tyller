@@ -38,7 +38,7 @@ In Coordinator, open **Checks** under the Space name on desktop or in `/app`. **
 
 Choose a deadline, then check **Active waits** or cancel one entry. **Recent results** stays in this Space. A missed check resumes when Tyller reopens. Failed reads can retry after one minute and then five minutes. The last successful result stays marked out of date. These checks receive no GitHub events and never start an agent or change a PR.
 
-Save PR links on the task before asking an agent to finish it. Tyller checks all linked PRs in the Space repository again at completion. Green CI, a closed PR without a merge, or an unavailable result cannot confirm a merge. Other repositories are references. You can still close the task yourself.
+Save PR links on the task before asking an agent to finish it. Tyller checks all linked PRs in the Space repository again at completion. Green CI, a closed PR without a merge, or an unavailable result cannot confirm a merge. Other repositories are references. For a combined result, Tyller rechecks the checkout after reading the PRs. You can still close the task yourself. If a linked PR still shows as open or draft, use **Refresh** to update its status for worktree cleanup. The task stays closed.
 
 <img src="docs/images/agents.webp" width="900" alt="The Agents panel beside a coordinator terminal: one worker task waits for an answer to its question, one is in progress, and one has reported and waits for the coordinator" />
 

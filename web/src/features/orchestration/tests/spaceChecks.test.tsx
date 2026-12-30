@@ -94,11 +94,14 @@ async function panel(values: Partial<CheckProps> = {}) {
   const request = vi.fn().mockResolvedValue({ kind: "changed" }),
     refresh = vi.fn();
   const [status, set] = createSignal<Checks>(values.wake ?? wake);
+  const [tasks, replaceTasks] = createSignal<CheckProps["tasks"]>(
+    values.tasks ?? [task],
+  );
   const [allowed, allow] = createSignal(values.canAct ?? true);
   const [scope, move] = createSignal("space-A/1");
   render(() => (
     <TaskPullRequest
-      tasks={values.tasks ?? [task]}
+      tasks={tasks()}
       space="Atlas"
       context={scope()}
       seen={values.seen ?? []}
@@ -111,7 +114,7 @@ async function panel(values: Partial<CheckProps> = {}) {
   ));
   fireEvent.click(button(/Checks and waits/));
   await screen.findByText(/No GitHub events/);
-  return { request, refresh, set, allow, move };
+  return { request, refresh, set, allow, move, replaceTasks };
 }
 it("distinguishes stale, failed and closed checks while retaining the last successful head and time", async () => {
   const prior = {
@@ -435,4 +438,108 @@ it("shows the Rust timer receipt after restart and cancels just that request", a
       request: "one",
     }),
   );
+});
+
+function deferred(ui: Awaited<ReturnType<typeof panel>>) {
+  let resolve!: (result: unknown) => void;
+  let reject!: (reason: string) => void;
+  ui.request.mockImplementationOnce(
+    () =>
+      new Promise((yes, no) => {
+        resolve = yes;
+        reject = no;
+      }),
+  );
+  return {
+    fail: () => reject("stale_context"),
+    succeed: () => resolve({ kind: "changed" }),
+  };
+}
+
+it.each([
+  ["task", { ...task, id: 6 }],
+  ["revision", { ...task, revision: 4 }],
+  ["link", { ...task, links: ["#13"] }],
+] satisfies [string, typeof task][])(
+  "discards a late Refresh failure after a change of %s",
+  async (_, replacement) => {
+    const ui = await panel();
+    const read = deferred(ui);
+    fireEvent.click(button(/Refresh pull request #12/));
+    ui.replaceTasks([replacement]);
+    flush();
+    if (replacement.links.includes("#12"))
+      expect(button(/Refresh pull request #12/).disabled).toBe(false);
+    read.fail();
+    await waitFor(() => expect(ui.refresh).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(ui.request).toHaveBeenCalledExactlyOnceWith({
+      kind: "readPull",
+      task: 5,
+      link: "#12",
+    });
+  },
+);
+
+it("tracks the chosen task while a change wait is pending without blocking a new choice", async () => {
+  const ui = await panel();
+  ui.replaceTasks([task, { ...task, id: 6, title: "Next" }]);
+  flush();
+  const pending = deferred(ui);
+  fireEvent.click(button(/Wait for change/));
+  flush();
+  expect(button(/Wait for change/).disabled).toBe(true);
+  fireEvent.keyDown(button(/Task to watch #5/), { key: "Enter" });
+  const option = await screen.findByRole("option", { name: /#6 Next/ });
+  fireEvent.keyDown(option, { key: "Enter" });
+  flush();
+  expect(button(/Wait for change/).disabled).toBe(false);
+  pending.succeed();
+  await waitFor(() => expect(ui.refresh).toHaveBeenCalledOnce());
+  expect(screen.queryByText("Wait saved.")).toBeNull();
+  expect(ui.request).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ task: 5, revision: 3, trigger: "taskChanged" }),
+  );
+});
+
+it("scopes a pending PR wait to its revision and link", async () => {
+  const ui = await panel();
+  const pending = deferred(ui);
+  fireEvent.click(button(/Check pull request #12 once/));
+  flush();
+  expect(button(/Check pull request #12 once/).disabled).toBe(true);
+  expect(button(/Check pull request #13 once/).disabled).toBe(false);
+  ui.replaceTasks([{ ...task, revision: 4 }]);
+  flush();
+  expect(button(/Check pull request #12 once/).disabled).toBe(false);
+  pending.fail();
+  await waitFor(() => expect(ui.refresh).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("only confirms cancellation for the original wait and outcome", async () => {
+  const ui = await panel({ wake: { ...wake, waits: [watch] } });
+  const pending = deferred(ui);
+  fireEvent.click(button(/Cancel wait/));
+  ui.set({ ...wake, waits: [{ ...watch, request: "other" }] });
+  flush();
+  expect(button(/Cancel wait/).disabled).toBe(false);
+  pending.succeed();
+  await waitFor(() => expect(ui.refresh).toHaveBeenCalledOnce());
+  expect(screen.queryByText("Wait cancelled.")).toBeNull();
+  const another = deferred(ui);
+  fireEvent.click(button(/Cancel wait/));
+  ui.set({
+    ...wake,
+    waits: [{ ...watch, request: "other", state: "cancelled" }],
+  });
+  flush();
+  another.succeed();
+  expect(await screen.findByText("Wait cancelled.")).toBeTruthy();
+  ui.set({
+    ...wake,
+    waits: [{ ...watch, request: "other", state: "checked" }],
+  });
+  flush();
+  expect(screen.queryByText("Wait cancelled.")).toBeNull();
 });
