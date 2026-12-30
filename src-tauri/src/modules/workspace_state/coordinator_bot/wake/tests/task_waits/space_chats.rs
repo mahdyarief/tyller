@@ -134,3 +134,93 @@ fn accepts_wait_actions_in_chat_and_private_bridge() {
     assert!(parsed.is_ok(), "{parsed:?}");
     assert!(tyller_control_protocol::bot::validate_task("task_wait", ask).is_ok());
 }
+
+#[test]
+fn same_pull_two_chats_keep_distinct_waits_and_passive_results_after_restart() {
+    use crate::modules::github::{GithubCheckState, GithubState};
+    let (_d, c, mut w, h) = setup(false);
+    let mut list = board(&c);
+    task_list::person_create(&mut list, "Verify", "", 1).unwrap();
+    list.tasks[1].links = vec!["#12".into()];
+    save(&c, &list);
+    let (ChatReply::Located { chat_id }, _) = w
+        .route(None, &*h, c.clone(), ChatAction::CreateChat { revision: 0 })
+        .unwrap()
+    else {
+        panic!()
+    };
+    w.route(
+        Some(chat_id.clone()),
+        &*h,
+        c.clone(),
+        ChatAction::SendMessage {
+            generation: 1,
+            choice_revision: None,
+            images: vec![],
+            request: "own".into(),
+            text: "Verify".into(),
+        },
+    )
+    .unwrap();
+    let job = w.queue.pop_front().unwrap();
+    let user = w.journal.read(job.seq).unwrap().unwrap();
+    journal::restart::tracked(&mut *w.journal, user, 2).unwrap();
+    w.state(&job.key.turn, TurnState::Cancelled, None).unwrap();
+    let due = now() + 86400;
+    for (task, chat, wrong) in [(1, "base", chat_id.as_str()), (2, chat_id.as_str(), "base")] {
+        let action = || {
+            ChatAction::WaitTask(WaitTask {
+                task,
+                due,
+                ..ask(&format!("job{task}"), true)
+            })
+        };
+        assert!(w
+            .route(Some(wrong.into()), &*h, c.clone(), action())
+            .is_err());
+        w.route(Some(chat.into()), &*h, c.clone(), action())
+            .unwrap();
+    }
+    drop(w);
+    let mut w = open(&c);
+    assert_eq!(w.wake.waits.status().len(), 2);
+    for _ in 0..2 {
+        let ticket = w.claim_wait(&*h, due + 1).unwrap().unwrap();
+        let ask = ticket.ask.clone();
+        let seen = pr::Seen {
+            number: 12,
+            head: "123abcd".into(),
+            state: GithubState::Open,
+            checks: Some(GithubCheckState::Passed),
+        };
+        w.accept_wait(&*h, ticket, due + 2, |w, c| {
+            w.note_pull(&*h, c, ask, seen, due + 2)?;
+            Ok(true)
+        })
+        .unwrap();
+    }
+    drop(w);
+    let mut w = open(&c);
+    assert!(w.claim_wait(&*h, due + 3).unwrap().is_none());
+    assert!(w.wake.waits.status().iter().all(|x| x.state == Checked));
+    assert_eq!(w.wake.pulls.status().len(), 2);
+    for (id, chat) in [(1, "base"), (2, chat_id.as_str())] {
+        let events: Vec<_> = w
+            .journal
+            .page_in(None, chat)
+            .unwrap()
+            .records
+            .into_iter()
+            .filter_map(|r| match r.item {
+                ChatItem::Worker {
+                    task: Some(task),
+                    summary,
+                    ..
+                } if summary.contains("Pull request #12") => Some(task),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(events, [id.to_string()]);
+    }
+    assert_eq!(h.starts.load(SeqCst), 0);
+}

@@ -384,9 +384,11 @@ fn recall_retains_first_and_last_of_101_removals() {
     let mut w = reopen(p);
     let notes = (0..101).map(|n| format!("lilac{n:04}")).collect::<Vec<_>>();
     save(&mut w, &h, p, &notes.join("\n"));
+    let writes = std::time::Instant::now();
     for i in 1..=notes.len() {
         save(&mut w, &h, p, &notes[i..].join("\n"));
     }
+    eprintln!("101 memory removals with persistence: {:?}", writes.elapsed());
     assert!(!memory_bytes(p).contains("lilac"));
     drop(w);
     let mut w = reopen(p);

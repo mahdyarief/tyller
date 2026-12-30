@@ -19,6 +19,7 @@ pub(super) fn intercept(job: &Job, dir: &std::path::Path) -> Option<Box<dyn Stre
     if !dir.join("chats").exists() {
         return None;
     }
+    collaboration::capture(job, dir);
     if job.input == "Ask before export" {
         let c = &job.context;
         let path = task_list::tasklist_path(&c.workspace, &c.space.id, &c.space.root).unwrap();
@@ -492,3 +493,6 @@ fn queued_device_loses_authority_after_move_and_cannot_run_in_new_space() {
     assert!(call(&other, &side, false, send("other", "finish")).is_err());
     assert_eq!(other.starts.load(SeqCst), 0);
 }
+
+#[path = "collaboration_tests.rs"]
+mod collaboration;
