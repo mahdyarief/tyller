@@ -236,7 +236,7 @@ it("keeps decisions in their chat and targets Space checks at each task owner", 
   const session = {
     key: JSON.stringify(["boot", "switch", 4]),
     scope,
-    props: { ...scope, openChatTask: vi.fn() },
+    props: { ...scope, name: "Default", openChatTask: vi.fn() },
     catalog: () => ({ tasks }),
     runs: () => [],
   } as unknown as WorkerSession;
@@ -253,7 +253,9 @@ it("keeps decisions in their chat and targets Space checks at each task owner", 
       };
     return { kind: "changed", change: reply().snapshot.change };
   });
-  render(() => <CoordinatorChat {...scope} session={session} />);
+  render(() => (
+    <CoordinatorChat {...scope} session={session} toggleTasks={vi.fn()} />
+  ));
   await screen.findByText("Name 1?");
   expect(screen.queryByText("Name 2?")).toBeNull();
   expect(
@@ -263,6 +265,17 @@ it("keeps decisions in their chat and targets Space checks at each task owner", 
   expect(await screen.findByText("Name 2?")).toBeTruthy();
   expect(screen.queryByText("Name 1?")).toBeNull();
   expect(screen.getAllByText("1 question left")).toHaveLength(1);
+  const settings = screen.getByLabelText("Chat settings");
+  const checks = screen.getByLabelText(/Checks and waits/);
+  const title = checks.closest(".chat-title");
+  expect(title?.textContent).toContain("Default");
+  expect(title?.contains(settings)).toBe(false);
+  expect(settings.closest(".chat-header")?.contains(checks)).toBe(true);
+  fireEvent.click(settings);
+  await screen.findByText("Memory");
+  expect(checks.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(settings);
+  await waitFor(() => expect(screen.queryByText("Memory")).toBeNull());
   const field = screen.getByLabelText("Your answer to Name 2?");
   fireEvent.input(field, { target: { value: "Ledger" } });
   flush();

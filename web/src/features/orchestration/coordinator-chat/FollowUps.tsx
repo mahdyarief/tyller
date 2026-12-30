@@ -42,15 +42,17 @@ export function FollowUps(props: Around) {
   );
 }
 
-/** The Space, and on a line of its own what is still open: waiting tasks, pull requests and running workers. */
+/** The Space and its open work share a row in narrow panels. */
 export function ChatTitle(
   props: Around & { ready?: ChatSnapshot_Serialize; canCheck: boolean },
 ) {
   return (
-    <>
-      <strong class="min-w-0 grow basis-0 truncate">{props.session?.props.name || "Coordinator"}</strong>
+    <div class="chat-title">
+      <strong class="min-w-0 grow basis-0 truncate">
+        {props.session?.props.name || "Coordinator"}
+      </strong>
       <Show when={props.ready}>
-        <div class="relative z-1 order-last -mt-1 pointer-coarse:mt-1 flex min-w-0 basis-full gap-4 empty:hidden">
+        <div class="order-last flex min-w-0 basis-full gap-4 empty:hidden">
           <TaskWait session={props.session} wake={props.wake} />
           <TaskPullRequest
             tasks={tasks(props)}
@@ -73,6 +75,6 @@ export function ChatTitle(
           <RunningWorkers session={props.session} />
         </div>
       </Show>
-    </>
+    </div>
   );
 }

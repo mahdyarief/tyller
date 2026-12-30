@@ -151,7 +151,7 @@ function Conversation(
       aria-label="Space chat"
       class="flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-y-auto bg-koma-bg p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] text-xs text-koma-fg"
     >
-      <header class="flex flex-wrap shrink-0 items-center gap-x-2 gap-y-0! border-b border-koma-border pb-2">
+      <header class="chat-header shrink-0 border-b border-koma-border pb-2">
         <ChatTitle {...around()} />
         <Show when={active() && snapshot()?.chats}>
           {(chats) => (

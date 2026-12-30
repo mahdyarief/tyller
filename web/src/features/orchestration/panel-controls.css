@@ -351,3 +351,52 @@
     content: none;
   }
 }
+
+.chat-header {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+
+.chat-title {
+  display: contents;
+}
+
+/* Group the Space and counts above the actions in a split or on a phone. */
+@container (width < 30rem) {
+  .chat-title {
+    display: flex;
+    align-items: center;
+    flex-basis: 100%;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .chat-title > strong {
+    flex: 1 0 min(33%, 8rem);
+  }
+
+  .chat-title > div {
+    flex-basis: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 8px;
+  }
+
+  .chat-header > button {
+    padding-inline: 4px;
+  }
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .chat-header button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .chat-header button::after {
+    content: none;
+  }
+}

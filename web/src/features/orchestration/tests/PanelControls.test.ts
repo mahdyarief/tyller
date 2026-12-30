@@ -75,3 +75,13 @@ it("keeps preview and approval targets in separate rows in the portal", () => {
     /\.context-review :is\(summary, button\)::after\s*\{\s*content: none/,
   );
 });
+
+it("groups the Space and counts by panel width and contains touch targets", () => {
+  expect(css).toMatch(
+    /@container \(width < 30rem\)\s*\{\s*\.chat-title\s*\{[^}]*flex-basis: 100%/,
+  );
+  expect(css).toMatch(
+    /\.chat-header button\s*\{\s*min-width: 44px;\s*min-height: 44px/,
+  );
+  expect(css).toMatch(/\.chat-header button::after\s*\{\s*content: none/);
+});
